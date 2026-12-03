@@ -236,6 +236,7 @@ fn quest_scripts_calling_every_binding_with_hostile_arguments_never_panic() {
                             charges: i32::MIN,
                             name: String::new(),
                             stackable: true,
+                            ..Default::default()
                         }),
                         None,
                         None,

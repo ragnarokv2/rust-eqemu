@@ -242,6 +242,8 @@ pub struct Client {
     pub zoneinpacket_timer: Timer,
     pub position_update_timer: Timer,
     pub tic_timer: Timer,
+    /// `consume_food_timer`: `DoStaminaHungerUpdate` every 46 s (92 s for a monk), scaled by Metabolism
+    pub consume_food_timer: Timer,
     /// `charm_update_timer`: scaling items are asked for their scale factor every 6 s
     pub charm_update_timer: Timer,
     /// Mob::m_clear_wearchange_cache_timer (10 minutes) and m_last_seen_wearchange: what wear
@@ -471,6 +473,7 @@ impl Client {
             zoneinpacket_timer: Timer::new(1000),
             position_update_timer: Timer::new(10000),
             tic_timer: Timer::new(6000),
+            consume_food_timer: Timer::new(46000),
             charm_update_timer: Timer::new(6000),
             clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
             last_seen_wearchange: Default::default(),

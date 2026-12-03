@@ -12,16 +12,21 @@
 
 mod api;
 mod bindings;
+mod buff_api;
 mod constants;
 pub mod cz_api;
 mod data_api;
+mod entity_list_api;
 mod eq_misc;
 mod expedition_api;
+mod get_api;
+mod group_api;
 mod handin;
 mod host;
 mod instance_api;
 mod item_api;
 mod item_fields;
+mod item_inst_api;
 mod mob_api;
 mod object_api;
 mod saylink_inject;
@@ -30,11 +35,11 @@ mod zone_events;
 
 pub use host::{
     BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
-    DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, HostAction,
-    IllusionArgs, InstanceCall, ItemInfo, ItemVal, LdonStats, LosTarget, MobInfo, MobOp, MobQuery,
-    ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED,
-    STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED, SlotItem, SpawnInfo,
-    SpawnOp, SpawnSlot, SummonItem, TradeData,
+    DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
+    HostAction, IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats, ListOp,
+    LosTarget, MobInfo, MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC,
+    STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED,
+    STATE_STUNNED, SlotItem, SpawnInfo, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,
@@ -763,7 +768,7 @@ impl QuestEngine {
         let type_id = inn.host.npc_type_id(npc);
         let mut ret = 0;
         if self.has_quest_sub(type_id, Event::Trade) {
-            handin::begin(&inn.lua.borrow(), npc, trade);
+            handin::begin(&inn.lua.borrow(), &inn.host, npc, trade);
             ret = inn.event_npc_all(&NpcArgs {
                 event: Event::Trade,
                 npc,
@@ -928,6 +933,7 @@ impl QuestEngine {
 
     /// Drop every quest timer of a mob (done when the mob is removed from the zone).
     pub fn stop_mob_timers(&self, entity_id: u32) {
+        handin::forget(&self.0.lua.borrow(), entity_id);
         self.0
             .st
             .borrow_mut()

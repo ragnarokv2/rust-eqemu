@@ -299,6 +299,13 @@ impl Server {
         if c.casting.is_casting() {
             return;
         }
+        // DoCastingChecksOnCaster for the item slot
+        if self.caster_requirement_fails(caster, entry) {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&caster) else {
+            return;
+        };
         let cast = Cast {
             spell: entry.clone(),
             target: Some(target),
@@ -441,12 +448,23 @@ impl Server {
         {
             self.buff_fade_by_effect(id, 94, None);
         }
+        // the caster must pass the spell's requirement (before the mana, as DoCastingChecksOnCaster)
+        if self.caster_requirement_fails(id, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
+        // the target must pass the spell's restriction
+        if self.target_restriction_fails(id, target, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
+        let c = &self.entity.clients[&id];
         let origin = c.position;
         let Some(zone) = self.zone.as_mut() else {
             return;
@@ -716,7 +734,6 @@ impl Server {
         } else {
             entry.formula.recast_time
         };
-        let c = self.entity.clients.get_mut(&id).unwrap();
         let cost = self
             .rules
             .f()
@@ -730,17 +747,25 @@ impl Server {
             )
             .max(0) as u32;
         // an MGB costs twice the mana (never more than there is) and is used up
-        let mgb_cost = entry.can_mgb && c.combat.mgb;
+        let mgb_cost = entry.can_mgb && self.entity.clients[&id].combat.mgb;
         let cost = if mgb_cost { cost * 2 } else { cost };
         if mgb_cost {
-            c.combat.mgb = false;
+            self.entity.clients.get_mut(&id).unwrap().combat.mgb = false;
         }
-        c.mana = (c.mana - i64::from(cost)).max(0);
+        // DoHPToManaCovert: an SE_HPToMana buff pays the cost in hit points and keeps the mana
+        let paid_in_hp = cost > 0 && self.do_hp_to_mana_convert(id, i64::from(cost));
+        let c = self.entity.clients.get_mut(&id).unwrap();
+        if !paid_in_hp {
+            c.mana = (c.mana - i64::from(cost)).max(0);
+        }
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
         }
         if recast_ms != 0 {
             c.casting.recast.insert(entry.id, Timer::new(recast_ms));
+        }
+        if cost > 0 && !paid_in_hp {
+            Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
         for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;

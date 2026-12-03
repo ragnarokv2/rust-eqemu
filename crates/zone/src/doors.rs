@@ -1406,6 +1406,7 @@ impl Server {
                     charges: i32::from(inst.charges),
                     name: crate::item_data::ItemDataExt::name(&*inst.item),
                     stackable: inst.item.Stackable != 0,
+                    ..Default::default()
                 });
             }
             // EVENT_PLAYER_PICKUP (the item id, the object): a non-zero return sends the click

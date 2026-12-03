@@ -4,6 +4,7 @@
 use eq_rof2::ops::*;
 
 use crate::client::*;
+use crate::live_opcodes::{RACE_BOAT, RACE_ROWBOAT};
 use crate::pod;
 use crate::structs::emu::*;
 use crate::{Server, log, unix_now};
@@ -199,7 +200,7 @@ impl Server {
             .await;
     }
 
-    /// Handle_OP_ClientUpdate (no boats, no client-controlled mobs, no maps/water in this port).
+    /// Handle_OP_ClientUpdate (no boats, no maps/water in this port; a client controlled mob is the Eye of Zomm).
     pub fn handle_client_update(&mut self, id: u16, d: &[u8]) {
         // IsAIControlled: a feared client does not move itself
         if self.client_ai_controlled(id) {
@@ -220,10 +221,61 @@ impl Server {
         let range = self.rules.i("Range:ClientPositionUpdates") as f32;
         let Some(c) = self.cl(id) else { return };
         if ppu.spawn_id != 0 && ppu.spawn_id != id {
-            // a boat or an Eye of Zomm: there are no such mobs here
+            let controlled = c.combat.controlled_mob;
+            let to = [
+                ppu.x_pos,
+                ppu.y_pos,
+                ppu.z_pos,
+                eq12_to_float(ppu.heading() as i32),
+            ];
+            let Some(npc) = self.entity.npcs.get_mut(&{ ppu.spawn_id }) else {
+                return;
+            };
+            if npc.race == RACE_BOAT || npc.race == RACE_ROWBOAT {
+                // a controllable boat: the delta of the steerer, the old position with it to the clients
+                // near the boat (not the steerer; upstream builds the update before the move), then the move
+                npc.delta = [
+                    ppu.delta_x,
+                    ppu.delta_y,
+                    ppu.delta_z,
+                    eq10_to_float(ppu.delta_heading()),
+                ];
+                let (u, at) = (crate::zone_npcs::npc_position_update(npc), npc.position);
+                let bytes = pod::to_vec(&u);
+                for o in self.entity.clients.values_mut() {
+                    let d: f32 = (0..3).map(|i| (o.position[i] - at[i]).powi(2)).sum();
+                    if o.id != id && d < 300.0 * 300.0 && o.connected() {
+                        o.queue(OP_ClientUpdate, bytes.clone());
+                    }
+                }
+                self.gm_move_npc(ppu.spawn_id, to);
+            } else if controlled != 0 && ppu.spawn_id == controlled {
+                // an Eye of Zomm (any client controlled mob) follows the updates of the client
+                self.gm_move_npc(controlled, to);
+            }
             return;
         }
-        let (cx, cy, cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);
+        // a client on a boat sends its position as an offset from the boat
+        let (mut cx, mut cy, mut cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);
+        let mut new_heading = eq12_to_float(ppu.heading() as i32);
+        if { ppu.vehicle_id } != 0 {
+            match self.entity.npcs.get(&{ ppu.vehicle_id }) {
+                None => log!(Error, "Can't find boat for client position offset."),
+                Some(boat) if boat.turning => return,
+                Some(boat) => {
+                    let theta = (f64::from(boat.position[3]) * 360.0 / 512.0) % 360.0;
+                    let thetar = theta * std::f64::consts::PI / 180.0;
+                    let (sine, cosine) = (thetar.sin(), thetar.cos());
+                    let (ox, oy) = (f64::from(cx), f64::from(cy));
+                    // boat x is inverted (positive to the left), y is toward the heading
+                    cx = boat.position[0] + (ox * cosine + oy * sine) as f32;
+                    cy = boat.position[1] + (-ox * sine + oy * cosine) as f32;
+                    cz += boat.position[2];
+                    new_heading += boat.position[3];
+                }
+            }
+        }
+        let Some(c) = self.cl(id) else { return };
         if !std::mem::replace(&mut c.first_update_logged, true) {
             log!(
                 Zoning,
@@ -234,7 +286,6 @@ impl Server {
                 c.position[2]
             );
         }
-        let new_heading = eq12_to_float(ppu.heading() as i32);
         if c.buffs.rooted && [cx, cy, cz] != c.position[..3] {
             c.position[3] = new_heading;
             c.queue(OP_ClientUpdate, pod::to_vec(&c.make_spawn_update()));
@@ -453,7 +504,13 @@ impl Server {
                 self.calc_item_scale(id);
             }
             let Some(c) = self.cl(id) else { return false };
+            // this is independent of the tick timer
+            if c.consume_food_timer.check() {
+                self.do_stamina_hunger_update(id);
+            }
+            let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
+                self.sync_consume_timer(id);
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let health = {
                     let (data, rules) = (&self.combat_data, &self.rules);
@@ -756,6 +813,80 @@ mod tests {
         ppu.delta_x = 0.0;
         assert_eq!(send(&mut s, &ppu), 1);
         assert_eq!(send(&mut s, &ppu), 0);
+    }
+}
+
+#[cfg(test)]
+mod boat_tests {
+    use super::*;
+    use crate::spell_effects::tests::zone_fixture;
+
+    fn ppu(spawn: u16, vehicle: u16, x: f32, y: f32) -> Vec<u8> {
+        let mut p: PlayerPositionUpdateClient_Struct = pod::zeroed();
+        p.spawn_id = spawn;
+        p.vehicle_id = vehicle;
+        p.x_pos = x;
+        p.y_pos = y;
+        p.delta_x = 2.0;
+        pod::bytes(&p).to_vec()
+    }
+
+    /// Handle_OP_ClientUpdate for a controllable boat: the steerer's delta and position move the boat,
+    /// the clients near it (not the steerer) get its update.
+    #[tokio::test]
+    async fn the_steerers_updates_move_a_controllable_boat() {
+        let (mut s, steer, boat) = zone_fixture();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let watcher = s.entity.add_client(c);
+        s.entity.npcs.get_mut(&boat).unwrap().race = RACE_BOAT;
+        s.cl(steer).unwrap().outbox.clear();
+        s.cl(watcher).unwrap().outbox.clear();
+        s.handle_client_update(steer, &ppu(boat, 0, 50.0, 60.0));
+        let n = &s.entity.npcs[&boat];
+        assert_eq!(
+            (n.position[0], n.position[1], n.delta[0]),
+            (50.0, 60.0, 2.0)
+        );
+        let count = |s: &mut Server, id| {
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_ClientUpdate)
+                .count()
+        };
+        // the near-update (old position) and the move; the steerer gets only the move
+        assert_eq!(count(&mut s, watcher), 2);
+        assert_eq!(count(&mut s, steer), 1);
+        // a plain NPC that is not the client's controlled mob is not moved
+        s.entity.npcs.get_mut(&boat).unwrap().race = 1;
+        s.handle_client_update(steer, &ppu(boat, 0, 70.0, 70.0));
+        assert_eq!(s.entity.npcs[&boat].position[0], 50.0);
+    }
+
+    /// A client on a boat sends its position as an offset turned by the boat's heading.
+    #[tokio::test]
+    async fn a_client_on_a_boat_is_placed_by_the_boats_offset() {
+        let (mut s, rider, boat) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&boat).unwrap();
+            n.position = [100.0, 200.0, 5.0, 128.0]; // a quarter turn
+        }
+        s.handle_client_update(rider, &ppu(rider, boat, 10.0, 0.0));
+        let c = &s.entity.clients[&rider];
+        assert!((c.position[0] - 100.0).abs() < 0.01, "{:?}", c.position);
+        assert!((c.position[1] - 190.0).abs() < 0.01, "{:?}", c.position);
+        assert_eq!(c.position[2], 5.0);
+        assert_eq!(c.position[3], 128.0);
+        // a missing boat: the raw position is used
+        s.handle_client_update(rider, &ppu(rider, 999, 3.0, 4.0));
+        assert_eq!(s.entity.clients[&rider].position[0], 3.0);
+        // a turning boat: the update is dropped
+        s.entity.npcs.get_mut(&boat).unwrap().turning = true;
+        s.handle_client_update(rider, &ppu(rider, boat, 7.0, 7.0));
+        assert_eq!(s.entity.clients[&rider].position[0], 3.0);
     }
 }
 

@@ -453,6 +453,7 @@ impl Bot {
     }
     /// Move the item in a general slot into a sub-slot of the bag in another general slot.
     pub fn move_item_to_bag(&self, from_slot: i16, bag_slot: i16, sub: i16) {
+        self.model.lock().unwrap().inv.remove(&from_slot);
         let mut b = Vec::with_capacity(28);
         for v in [0i16, 0, from_slot, -1, -1, 0, 0, 0, bag_slot, sub, -1, 0] {
             b.extend(v.to_le_bytes());
@@ -582,6 +583,26 @@ impl Bot {
     /// Move an item between two server slots (OP_MoveItem); trade slots are 3000-3007, the cursor 33.
     pub fn move_item_slot(&self, from: u32, to: u32, count: u32) {
         self.send_raw(ops::OP_MoveItem, wire::move_item_slot(from, to, count));
+        // the model follows the bot's own move (a whole stack): an item goes where it is put, what was there
+        // goes back to where it came from; the trade window and the bags are not tracked
+        let mut m = self.model.lock().unwrap();
+        let (from, to) = (from as i16, to as i16);
+        if let Some(item) = m.inv.remove(&from) {
+            if let Some(old) = m.inv.remove(&to) {
+                m.inv.insert(from, old);
+            }
+            if (22..=33).contains(&to) {
+                m.inv.insert(to, item);
+            }
+        }
+    }
+    /// The lowest possession slot the bot knows this item in (its own model of what it carries).
+    pub fn item_slot(&self, item_id: u32) -> Option<i16> {
+        self.with_model(|m| m.inv.iter().find(|e| *e.1 == item_id).map(|e| *e.0))
+    }
+    /// The bot gave that slot's item away (sold, sent by parcel, destroyed).
+    pub fn forget_slot(&self, slot: i16) {
+        self.model.lock().unwrap().inv.remove(&slot);
     }
     /// Move coin (OP_MoveCoin): slot 1 is the purse, 3 the trade window; type 0 copper .. 3 platinum.
     pub fn move_coin(&self, from: i32, to: i32, coin_type: i32, amount: i32) {
@@ -613,6 +634,7 @@ impl Bot {
     /// Destroy the item on the cursor (OP_DeleteItem from slot 33).
     pub fn destroy_cursor(&self) {
         self.send_raw(ops::OP_DeleteItem, wire::destroy_cursor());
+        self.forget_slot(33);
     }
     /// Guild chat (/gu, channel 0).
     pub fn guild_say(&self, text: &str) {

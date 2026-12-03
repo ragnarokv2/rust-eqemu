@@ -295,6 +295,7 @@ impl QuestHost for Fake {
             charges: 1,
             name: format!("item{id}"),
             stackable: false,
+            ..Default::default()
         };
         // slot 13 holds item 100 with item 300 in its second socket
         (slot == 13 && bag.is_none()).then(|| crate::SlotItem {
@@ -465,6 +466,27 @@ impl QuestHost for Fake {
     }
     fn spell_is_beneficial(&self, spell_id: u32) -> bool {
         spell_id == 100
+    }
+    fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        // the group and raid reads: the mob id 0 and the group id first
+        if id == 0 {
+            return match (key, args[0] as u32) {
+                ("Group:GetLeader", 5) => Some(f64::from(CLIENT)),
+                ("Group:GetMemberRole", 5) => Some(args[1] + 100.0),
+                _ => None,
+            };
+        }
+        (id == NPC).then_some(())?;
+        match key {
+            "GetNPCFactionID" => Some(55.0),
+            "Buff:Max" => Some(3.0),
+            "Buff:GetSpellID" => Some(100.0 + args[0]),
+            "GetBuffSlotFromType" => Some(-1.0),
+            "IsMultiQuestEnabled" => Some(0.0),
+            // echoes the first argument back so a test can see what the script passed
+            "GetAC" => Some(args[0] + 0.5),
+            _ => None,
+        }
     }
     fn mob_query(&self, id: u32, q: crate::MobQuery) -> i64 {
         use crate::MobQuery as Q;
@@ -1400,6 +1422,7 @@ fn item(id: u32, charges: i32) -> ItemInfo {
         charges,
         name: format!("Thing {id}"),
         stackable: false,
+        ..Default::default()
     }
 }
 
@@ -1812,6 +1835,7 @@ function event_signal(e) e.self:Message(1, "sig " .. e.signal) end"#,
         charges: 1,
         name: "x".into(),
         stackable: false,
+        ..Default::default()
     };
     q.event_player_with(
         Event::Loot,
@@ -6302,6 +6326,7 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
         name: "Rock".into(),
         charges: 5,
         stackable: true,
+        ..Default::default()
     };
     let r = q.event_player_ex(Event::DropItemClient, CLIENT, "13", 13, Some(&it), None);
     assert_eq!(r, 1);
@@ -6518,4 +6543,483 @@ end"#,
         ]
     );
     assert_eq!(host.calls()[0], "say 7 2100200 None");
+}
+
+#[test]
+fn deferred_mob_calls_are_queued_and_npc_flags_read() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetNPCFactionID(12)
+  e.self:TryMoveAlong(5.5, 128)
+  e.self:TryMoveAlong(1, 0, true)
+  e.self:DoMeleeSkillAttackDmg(e.other, 100, 1)
+  e.self:DoMeleeSkillAttackDmg(e.other, 100, 8, 20, 30, true)
+  e.self:MultiQuestEnable()
+  e.self:Say(tostring(e.self:GetNPCFactionID()) .. " " .. tostring(e.self:IsMultiQuestEnabled()))
+  e.other:GetNPCFactionID()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    // GetNPCFactionID on a client is the nil-method error, after everything else ran
+    assert_eq!(q.errors().len(), 1, "{:?}", q.errors());
+    let ops: Vec<MobOp> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp { op, .. } => Some(op),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            MobOp::SetNpcFaction(12),
+            MobOp::TryMoveAlong {
+                distance: 5.5,
+                angle: 128.0
+            },
+            MobOp::TryMoveAlong {
+                distance: 1.0,
+                angle: 0.0
+            },
+            MobOp::MeleeSkillAttack {
+                target: CLIENT,
+                weapon_damage: 100,
+                skill: 1,
+                chance_mod: 0,
+                focus: 0,
+                can_riposte: false
+            },
+            MobOp::MeleeSkillAttack {
+                target: CLIENT,
+                weapon_damage: 100,
+                skill: 8,
+                chance_mod: 20,
+                focus: 30,
+                can_riposte: true
+            },
+            MobOp::Set {
+                key: "MultiQuestEnable",
+                args: [0.0; 4]
+            },
+        ]
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("55 false")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn table_getters_and_setters_are_bound_for_npcs_and_error_on_other_kinds() {
+    let getters = [
+        "GetAccuracyRating",
+        "GetAvoidanceRating",
+        "GetRawAC",
+        "GetAttackDelay",
+        "GetAttackSpeed",
+        "GetSlowMitigation",
+        "GetFollowDistance",
+        "GetFollowCanRun",
+        "GetKeepsSoldItems",
+        "GetNPCAggro",
+        "GetNPCSpellsID",
+        "GetNPCSpellsEffectsID",
+        "GetNPCTintIndex",
+        "GetPrimSkill",
+        "GetSecSkill",
+        "IsAnimal",
+        "IsGuarding",
+        "IsRaidTarget",
+        "IsRareSpawn",
+        "IsUnderwaterOnly",
+        "GetMaxWp",
+        "GetWaypointMax",
+        "GetMaxDamage",
+        "GetNPCHate",
+        "IsLDoNTrapped",
+        "GetLDoNTrapType",
+        "GetLDoNTrapSpellID",
+        "IsLDoNLocked",
+        "GetLDoNLockedSkill",
+        "IsLDoNTrapDetected",
+    ];
+    let setters = [
+        "SetFollowDistance",
+        "SetFollowCanRun",
+        "SetKeepsSoldItems",
+        "SetPrimSkill",
+        "SetSecSkill",
+        "SetNPCTintIndex",
+        "SetSaveWaypoint",
+        "SetCopper",
+        "SetSilver",
+        "SetGold",
+        "SetPlatinum",
+        "SetLDoNTrapped",
+        "SetLDoNTrapType",
+        "SetLDoNTrapSpellID",
+        "SetLDoNLocked",
+        "SetLDoNLockedSkill",
+        "SetLDoNTrapDetected",
+    ];
+    let mut script = String::from("function event_say(e)\n");
+    for g in getters {
+        script += &format!("  e.self:{g}(3)\n");
+    }
+    for s in setters {
+        script += &format!("  e.self:{s}(5)\n");
+    }
+    script += "  e.self:AddCash(1, 2, 3, 4)\n  local m = e.self:GetSwarmOwner()\n  e.self:Say(tostring(m.null))\nend";
+    let (q, host, _d) = setup(&script);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<(&str, [f64; 4])> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                op: MobOp::Set { key, args },
+                ..
+            } => Some((key, args)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sets.len(), setters.len() + 1);
+    assert_eq!(sets[0], ("SetFollowDistance", [5.0, 0.0, 0.0, 0.0]));
+    assert_eq!(*sets.last().unwrap(), ("AddCash", [1.0, 2.0, 3.0, 4.0]));
+    // the same calls on a client are the nil-method error, and a client getter on an NPC too
+    let (q, _host, _d) = setup(
+        "function event_say(e) e.other:GetRawAC() e.other:GetHunger() e.self:GetHunger() e.self:GetFace() end",
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert_eq!(q.errors().len(), 1, "{:?}", q.errors());
+}
+
+#[test]
+fn mob_state_getters_answer_for_npcs_and_clients() {
+    let names = [
+        "GetAC",
+        "GetATK",
+        "GetDisplayAC",
+        "GetHaste",
+        "GetExtraHaste",
+        "GetMana",
+        "GetManaRatio",
+        "GetBaseSize",
+        "GetOrigBodyType",
+        "GetInvisibleLevel",
+        "GetInvisibleUndeadLevel",
+        "SeeInvisible",
+        "SeeInvisibleUndead",
+        "SeeHide",
+        "SeeImprovedHide",
+        "GetSpecialAbility",
+        "GetSpecialAbilityParam",
+        "GetFlurryChance",
+        "GetHeroicStrikethrough",
+        "GetResist",
+        "GetPhR",
+        "GetCorruption",
+        "GetLevelCon",
+        "IsAIControlled",
+        "IsRoamer",
+        "IsMoving",
+        "IsTargetable",
+        "IsBoat",
+        "IsDestructibleObject",
+        "IsFindable",
+        "IsTrackable",
+        "IsCharmed",
+        "IsFamiliar",
+        "IsPetOwnerClient",
+        "IsWarriorClass",
+        "IsPureMeleeClass",
+        "IsIntelligenceCasterClass",
+        "IsWisdomCasterClass",
+        "HasShieldEquipped",
+        "HasTwoHanderEquipped",
+        "HasTwoHandBluntEquipped",
+        "CanThisClassDoubleAttack",
+        "CanThisClassParry",
+        "CanThisClassDodge",
+        "CanThisClassRiposte",
+        "CanThisClassBlock",
+        "IsAttackAllowed",
+        "HasOwner",
+        "HasPet",
+        "GetPetType",
+        "GetMobTypeIdentifier",
+        "GetAggroRange",
+        "GetAssistRange",
+    ];
+    let mut script = String::from(
+        "function event_say(e)
+  local out = {}
+",
+    );
+    for n in names {
+        script += &format!(
+            "  for _, m in ipairs({{e.self, e.other}}) do out[#out + 1] = tostring(m:{n}(1, 2)) end
+"
+        );
+    }
+    script += "  local p = e.self:GetPet()
+  local o = e.self:GetUltimateOwner()
+  e.self:Say(e.self:GetArchetypeName() .. e.self:GetClassPlural() .. e.self:GetRacePlural() .. tostring(p.null) .. tostring(o.null) .. #out)
+end";
+    let (q, host, _d) = setup(&script);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the fake host answers none of them: numbers are 0, flags false, text empty, mobs null
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("truetrue") && c.contains("106")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn entity_list_lookups_signals_and_zone_changes() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  local out = {}
+  out[#out + 1] = el:RemoveNumbers("Gu4ard12")
+  out[#out + 1] = tostring(#el:GetShuffledClientList().entries)
+  -- the NPC type of NPC 7 is 100: GetNPCsByIDs answers the others (upstream's calls are swapped)
+  out[#out + 1] = tostring(#el:GetNPCsByIDs({100}).entries) .. tostring(#el:GetNPCsByExcludedIDs({100}).entries)
+  out[#out + 1] = tostring(el:GetRandomNPC().null) .. tostring(el:GetRandomMob().null)
+  out[#out + 1] = tostring(el:GetClientByAccID(99999).null)
+  out[#out + 1] = tostring(el:CanAddHateForMob(e.other)) .. tostring(el:Fighting(e.other))
+  el:SignalAllClients(5)
+  el:SignalMobsByNPCID(100, 6)
+  el:DoubleAggro(e.other)
+  el:HalveAggro(e.other)
+  el:RemoveFromHateLists(e.other)
+  el:RemoveFromTargets(e.other)
+  el:ReplaceWithTarget(e.other, e.self)
+  out[#out + 1] = tostring(el:DeleteNPCCorpses()) .. tostring(el:DeletePlayerCorpses())
+  out[#out + 1] = tostring(e.self:IsMob()) .. tostring(e.self:IsAura()) .. tostring(e.self:IsTrap())
+  out[#out + 1] = tostring(e.self:CastToCorpse().null) .. tostring(e.self:CastToDoor().null)
+  e.self:Say(table.concat(out, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(a.contains(&HostAction::SignalClient {
+        client: CLIENT,
+        signal: 5
+    }));
+    assert!(a.contains(&HostAction::SignalNpc {
+        npc: NPC,
+        signal: 6
+    }));
+    for op in [
+        ListOp::DoubleAggro(CLIENT),
+        ListOp::HalveAggro(CLIENT),
+        ListOp::RemoveFromHateLists(CLIENT),
+        ListOp::RemoveFromTargets(CLIENT),
+        ListOp::ReplaceWithTarget {
+            old: CLIENT,
+            new: NPC,
+        },
+        ListOp::DeleteNpcCorpses,
+        ListOp::DeletePlayerCorpses,
+    ] {
+        assert!(a.contains(&HostAction::ListOp(op.clone())), "{op:?}");
+    }
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("Guard,") && c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn client_getters_lists_and_setters_are_bound() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local n = c:GetMoney(3, 0) + c:GetCarriedPlatinum() + c:GetEndurance() + c:GetEndurancePercent()
+    + c:GetAAPercent() + c:GetAAExp() + c:GetBandolierItemID(0, 0) + c:GetPotionBeltItemID(1)
+    + c:GetSpellIDByBookSlot(5) + c:GetSkillPoints() + c:GetStartZone() + c:GetIP()
+    + c:GetEXPForLevel(10) + c:GetEXPPercentage()
+  local t = #c:GetZoneFlags() + #c:GetScribedSpells() + #c:GetLearnedDisciplines()
+  c:AddEbonCrystals(2)
+  c:AddCrystals(1, 3)
+  c:RemoveRadiantCrystals(1)
+  c:SetEbonCrystals(9)
+  c:AddPlatinum(4)
+  c:SetHunger(100)
+  e.self:Say(tostring(n) .. tostring(t) .. tostring(c:Connected()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<(&str, f64)> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                op: MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("AddEbonCrystals", 2.0),
+            ("AddRadiantCrystals", 1.0),
+            ("AddEbonCrystals", 3.0),
+            ("RemoveRadiantCrystals", 1.0),
+            ("SetEbonCrystals", 9.0),
+            ("AddPlatinum", 4.0),
+            ("SetHunger", 100.0),
+        ]
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("0false")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn buff_objects_read_the_slots_of_a_mob() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  local buffs = e.self:GetBuffs()
+  out[#out + 1] = tostring(#buffs)
+  out[#out + 1] = tostring(buffs[2]:GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(1):GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(9).null) .. tostring(e.self:FindBuffBySlot(9):GetSpellID())
+  out[#out + 1] = buffs[1]:GetCasterName() .. "|" .. tostring(buffs[1]:IsPersistentBuff())
+  out[#out + 1] = tostring(e.self:GetBuffSlotFromType(5))
+  e.self:Say(table.concat(out, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("3,101,101,true0,|false,-1")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn item_inst_reads_the_instance_data_and_the_item_columns() {
+    let (q, host, _d) = setup(
+        r#"function event_trade(e)
+  local i = e.trade.item1
+  local out = {}
+  out[#out + 1] = tostring(i:GetColor()) .. tostring(i:IsAttuned()) .. tostring(i:IsInstNoDrop())
+  out[#out + 1] = i:GetCustomData("a") .. "|" .. i:GetCustomDataString()
+  out[#out + 1] = tostring(i:GetEvolveAmount()) .. "/" .. tostring(i:GetEvolveProgression()) .. "/" .. tostring(i:GetAugmentEvolveUniqueID(1))
+  out[#out + 1] = tostring(i:GetTotalItemCount()) .. tostring(i:GetSerialNumber()) .. tostring(i:GetTaskDeliveredCount())
+  out[#out + 1] = tostring(i:IsWeapon()) .. tostring(i:IsAmmo()) .. tostring(i:IsExpendable()) .. tostring(i:IsAugmentable()) .. tostring(i:IsType(0))
+  out[#out + 1] = tostring(i:IsEquipable(1, 1)) .. tostring(i:IsEvolving()) .. tostring(i:GetItemScriptID()) .. tostring(i:GetMaxEvolveLvl())
+  out[#out + 1] = tostring(i:Clone():GetID()) .. tostring(i:GetUnscaledItem().null)
+  e.self:Say(table.concat(out, ","))
+end"#,
+    );
+    let ext = ItemExt {
+        color: 7,
+        attuned: true,
+        serial_number: 12,
+        custom_data: vec![("a".into(), "1".into()), ("b".into(), "2".into())],
+        evolve_amount: 5,
+        evolve_progression: 1.5f64.to_bits(),
+        augment_evolve_ids: vec![0, 99],
+        total_item_count: 3,
+        ..Default::default()
+    };
+    let trade = TradeData {
+        items: vec![Some(ItemInfo {
+            id: 1001,
+            charges: 1,
+            name: "Thing".into(),
+            ext: Some(Box::new(ext)),
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host
+        .calls()
+        .into_iter()
+        .find(|c| c.starts_with("say"))
+        .unwrap_or_default();
+    assert!(
+        said.contains("7truetrue,1|a^1^^b^2^,5/1.5/99,3120,"),
+        "{said}"
+    );
+    assert!(
+        said.ends_with("1001false None") || said.contains("1001false"),
+        "{said}"
+    );
+}
+
+#[test]
+fn group_leader_roles_disband_and_message() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  local out = {}
+  out[#out + 1] = g:GetLeader():GetName()
+  out[#out + 1] = tostring(g:GetMemberRole(e.self))
+  out[#out + 1] = tostring(g:IsLeader("nobody"))
+  g:GroupMessage(e.other, "hello group")
+  g:GroupMessage(e.self, "an npc cannot")
+  g:DisbandGroup()
+  e.self:Say(table.concat(out, ","))
+  local none = eq.get_entity_list():GetGroupByClient(e.self)
+  none:DisbandGroup()
+  out = tostring(none:GetMemberRole(e.self)) .. tostring(none:GetLeader().null)
+  e.self:Say(out)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(a.contains(&HostAction::GroupOp(GroupOp::Disband(5))));
+    assert!(a.contains(&HostAction::GroupOp(GroupOp::Message {
+        sender: CLIENT,
+        msg: "hello group".into()
+    })));
+    assert_eq!(
+        a.iter()
+            .filter(|x| matches!(x, HostAction::GroupOp(_)))
+            .count(),
+        2
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("mob3,107,false")),
+        "{:?}",
+        host.calls()
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("0true")),
+        "{:?}",
+        host.calls()
+    );
 }

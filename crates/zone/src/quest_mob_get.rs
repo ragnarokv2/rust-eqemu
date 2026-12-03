@@ -1,0 +1,1062 @@
+//! The table-driven script reads and writes of one mob (`QuestHost::mob_get`, `MobOp::Set`: the
+//! rows of eq-quest-lua `get_api.rs`, keyed by the Lua name), `Mob::TryMoveAlong` and
+//! `NPC::SetNPCFactionID`.
+
+use std::sync::Arc;
+
+use eq_map::{BEST_Z_INVALID, Vec3};
+
+use crate::Server;
+
+/// A script number: the flags are 0 / 1
+trait Num {
+    fn num(self) -> f64;
+}
+macro_rules! num {
+    ($($t:ty),*) => {$(impl Num for $t { fn num(self) -> f64 { self as f64 } })*};
+}
+num!(u8, u16, u32, i16, i32, i64, usize, f32, f64);
+impl Num for bool {
+    fn num(self) -> f64 {
+        f64::from(u8::from(self))
+    }
+}
+fn b<T: Num>(v: T) -> f64 {
+    v.num()
+}
+
+/// `FastMath::lut_sin` / `lut_cos`: the heading (512 per circle) as a float, computed in double
+fn lut(i: i32, cos: bool) -> f32 {
+    let a = f64::from(i & 0x1ff) * std::f64::consts::PI * 2.0 / 512.0;
+    (if cos { a.cos() } else { a.sin() }) as f32
+}
+
+impl Server {
+    /// `Mob::TryMoveAlong(distance, angle, send)` of an NPC (a client's movement is its own): the new spot
+    /// `distance` along `angle` from the heading, on the map's ground, stopped by a wall, then `Teleport`.
+    pub(crate) fn quest_try_move_along(&mut self, id: u16, distance: f32, angle: f32) {
+        let Some(zone) = self.zone.as_mut() else {
+            return;
+        };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let angle = crate::movement::fix_heading_misc(angle + n.position[3]);
+        let here = Vec3::new(n.position[0], n.position[1], n.position[2]);
+        let mut new = here;
+        new.x += distance * lut(angle as i32, false);
+        new.y += distance * lut(angle as i32, true);
+        new.z += n.z_offset();
+        let sp = &mut zone.spawns;
+        if let Some(map) = sp.map.as_ref() {
+            let z = map.find_closest_z(&new, None);
+            if z != BEST_Z_INVALID {
+                new.z = z;
+            }
+            let mut hit = Vec3::ZERO;
+            if map.line_intersects_zone(here, new, 0.0, Some(&mut hit)) {
+                new = hit;
+            }
+        }
+        let mut out = vec![];
+        let ctx = crate::movement::Ctx {
+            map: sp.map.as_ref(),
+            water: sp.water.as_ref(),
+            pathing: sp.pathing.as_mut(),
+            rules: &self.rules,
+            frame_time: sp.frame_time,
+            now: crate::timer::current_time(),
+            out: &mut out,
+        };
+        new.z = crate::movement::get_fixed_z(&ctx, n, new, 5);
+        let h = n.position[3];
+        crate::movement::teleport(n, new.x, new.y, new.z, h);
+    }
+
+    /// `NPC::SetNPCFactionID`: the NPC's own copy of its type takes the id (every faction read goes through it)
+    pub(crate) fn quest_set_npc_faction(&mut self, id: u16, faction: i32) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            Arc::make_mut(&mut n.npc_type).combat.faction = faction;
+        }
+    }
+
+    /// `QuestHost::mob_get`
+    pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        if id == 0 {
+            return self.quest_group_get(key, args);
+        }
+        let npc = self.entity.npcs.get(&id);
+        let t = npc.map(|n| &*n.npc_type);
+        let c = self.entity.clients.get(&id);
+        let ms = self.entity.mob_ref(id);
+        // the formula view of the mob, for the combat stats
+        let fm = || self.fighter(id);
+        let f = self.rules.f();
+        let r = &self.rules.formula;
+        let class = ms
+            .map(|m| m.class_)
+            .map(|k| if k >= 20 { k - 19 } else { k });
+        Some(match key {
+            "Buff:Max" => ms.map_or(0.0, |m| m.buffs.slots.len() as f64),
+            "GetBuffSlotFromType" => {
+                // the first buff with an effect of that type (-1: none)
+                let kind = args[0] as i64 as i32;
+                let found = ms?.buffs.slots.iter().position(|s| {
+                    s.as_ref().is_some_and(|bf| {
+                        self.spells
+                            .get(bf.row.spell_id)
+                            .is_some_and(|sp| sp.formula.effect_id.contains(&kind))
+                    })
+                });
+                found.map_or(-1.0, |i| i as f64)
+            }
+            k if k.starts_with("Buff:") => {
+                let slot = usize::try_from(args[0] as i64).ok()?;
+                let bf = ms?.buffs.slots.get(slot)?.as_ref();
+                // an empty slot is the unknown spell, everything else 0
+                let Some(bf) = bf else {
+                    return Some(if k == "Buff:GetSpellID" { 65535.0 } else { 0.0 });
+                };
+                let row = &bf.row;
+                match k {
+                    "Buff:GetCastOnX" => b(row.caston_x),
+                    "Buff:GetCastOnY" => b(row.caston_y),
+                    "Buff:GetCastOnZ" => b(row.caston_z),
+                    "Buff:GetCasterID" => b(bf.caster),
+                    "Buff:GetCasterLevel" => b(row.caster_level),
+                    "Buff:GetCounters" => b(row.counters),
+                    "Buff:GetDOTRune" => b(row.dot_rune),
+                    "Buff:GetExtraDIChance" => b(row.ExtraDIChance),
+                    "Buff:GetInstrumentModifier" => b(row.instrument_mod),
+                    "Buff:GetMagicRune" => b(row.magic_rune),
+                    "Buff:GetMeleeRune" => b(row.melee_rune),
+                    "Buff:GetNumberOfHits" => b(row.numhits),
+                    "Buff:GetSpellID" => b(row.spell_id),
+                    "Buff:GetTicsRemaining" => b(row.ticsremaining),
+                    "Buff:IsCasterClient" => b(self.entity.clients.contains_key(&bf.caster)),
+                    "Buff:IsPersistentBuff" => b(row.persistent != 0),
+                    // the root break chance, the virus spread time and the client update flag are not kept
+                    _ => 0.0,
+                }
+            }
+            "IsMob" => b(ms.is_some()),
+            "IsAura" => b(npc?.aura.is_some()),
+            // beacons, doors, encounters, objects and traps are not mobs here
+            "GetAC" => b(fm()?.ac),
+            "GetATK" => b(fm()?.atk),
+            "GetDisplayAC" => {
+                let m = fm()?;
+                (1000 * (i64::from(f.ac_sum(&m, r, true)) + i64::from(f.compute_defense(&m, r)))
+                    / 847) as f64
+            }
+            "GetHaste" => b(f.haste(&fm()?, r, None)),
+            "GetExtraHaste" => b(fm()?.extra_haste),
+            "GetMana" => ms?.mana as f64,
+            "GetManaRatio" => {
+                let m = ms?;
+                if m.max_mana == 0 {
+                    100.0
+                } else {
+                    100.0 * m.mana as f64 / m.max_mana as f64
+                }
+            }
+            "GetBaseSize" => npc.map_or(f64::from(ms?.size), |n| f64::from(n.npc_type.size)),
+            "GetAggroRange" => f64::from(npc?.aggro_range()),
+            "GetAssistRange" => f64::from(npc?.assist_range()),
+            "GetOrigBodyType" => b(ms?.orig_bodytype),
+            "GetInvisibleLevel" => b(ms?.invisible),
+            "GetInvisibleUndeadLevel" => b(ms?.invisible_undead),
+            "SeeInvisible" => b(ms?.see_invis),
+            "SeeInvisibleUndead" => b(ms?.see_invis_undead),
+            "SeeHide" => b(t?.see_hide != 0),
+            "SeeImprovedHide" => b(t?.see_improved_hide != 0),
+            "GetSpecialAbility" => {
+                let a = usize::try_from(args[0] as i64).ok()?;
+                b(*fm()?.special.get(a)?)
+            }
+            "GetSpecialAbilityParam" => {
+                let (a, p) = (
+                    usize::try_from(args[0] as i64).ok()?,
+                    usize::try_from(args[1] as i64).ok()?,
+                );
+                b(*fm()?.special_param.get(a)?.get(p)?)
+            }
+            // GetSpecialAbilityParam(SpecialAbility::Flurry, 0)
+            "GetFlurryChance" => b(fm()?.special_param[5][0]),
+            "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
+            "GetResist" => b(f.get_resist(&fm()?, args[0] as i64 as u8)),
+            "GetPhR" => b(fm()?.phr),
+            "GetCorruption" => b(fm()?.corrup),
+            "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),
+            "IsAIControlled" => b(fm()?.ai_controlled),
+            "IsRoamer" => b(npc?.wp.roamer),
+            "IsMoving" => b(ms?.moving),
+            "IsTargetable" => b(npc.is_none_or(|n| n.targetable)),
+            "IsBoat" => b(npc?.is_boat),
+            "IsDestructibleObject" => b(npc?.destructible),
+            "IsFindable" => b(npc?.findable),
+            "IsTrackable" => b(t?.trackable),
+            // PetType::Charmed / Familiar
+            "IsCharmed" => b(npc?.pet.as_ref()?.pet_type == 3),
+            "IsFamiliar" => b(npc?.pet.as_ref()?.pet_type == 0),
+            "IsPetOwnerClient" => b(fm()?.pet_owner_client),
+            "IsWarriorClass" => b(matches!(class?, 1 | 3 | 4 | 5 | 7 | 8 | 9 | 15 | 16)),
+            "IsPureMeleeClass" => b(matches!(class?, 1 | 7 | 9 | 16)),
+            "IsIntelligenceCasterClass" => b(matches!(class?, 5 | 8 | 11..=14)),
+            "IsWisdomCasterClass" => b(matches!(class?, 2 | 3 | 4 | 6 | 10 | 15)),
+            "HasShieldEquipped" => b(fm()?.shield),
+            "HasTwoHanderEquipped" => b(fm()?.two_hander),
+            "HasTwoHandBluntEquipped" => b(fm()?.two_hand_blunt),
+            "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&fm()?)),
+            "CanThisClassParry" => b(f.can_this_class_parry(&fm()?)),
+            "CanThisClassDodge" => b(f.can_this_class_dodge(&fm()?)),
+            "CanThisClassRiposte" => b(f.can_this_class_riposte(&fm()?)),
+            "CanThisClassBlock" => b(f.can_this_class_block(&fm()?)),
+            "IsAttackAllowed" => b(self.attack_allowed(id, args[0] as i64 as u16)),
+            "HasOwner" => b(self.owner_of(id).is_some()),
+            "HasPet" => b(self.pet_of(id).is_some()),
+            "GetPetType" => b(npc.and_then(|n| n.pet.as_ref()).map_or(255, |p| p.pet_type)),
+            "GetPet" => b(self.pet_of(id).unwrap_or(0)),
+            "GetUltimateOwner" => b(self.ultimate_owner(id)),
+            "GetMobTypeIdentifier" => match (c, t) {
+                (Some(c), _) => b(c.character_id),
+                (_, Some(t)) => b(t.npc_id),
+                _ => 0.0,
+            },
+            "GetMoney" => {
+                let pp = &c?.pp;
+                let (t, st) = (args[0] as i64, args[1] as i64);
+                let v = match (t, st) {
+                    (0, 0) => pp.copper,
+                    (0, 1) => pp.copper_bank,
+                    (0, 2) => pp.copper_cursor,
+                    (1, 0) => pp.silver,
+                    (1, 1) => pp.silver_bank,
+                    (1, 2) => pp.silver_cursor,
+                    (2, 0) => pp.gold,
+                    (2, 1) => pp.gold_bank,
+                    (2, 2) => pp.gold_cursor,
+                    (3, 0) => pp.platinum,
+                    (3, 1) => pp.platinum_bank,
+                    (3, 2) => pp.platinum_cursor,
+                    (3, 3) => pp.platinum_shared,
+                    _ => 0,
+                };
+                f64::from(v as u32)
+            }
+            "GetCarriedPlatinum" => {
+                let pp = &c?.pp;
+                f64::from(
+                    (pp.platinum as u32)
+                        .wrapping_add(pp.gold as u32 / 10)
+                        .wrapping_add(pp.silver as u32 / 100)
+                        .wrapping_add(pp.copper as u32 / 1000),
+                )
+            }
+            "GetEndurance" => ms?.endurance as f64,
+            "GetEndurancePercent" => {
+                let m = ms?;
+                if m.max_end == 0 {
+                    0.0
+                } else {
+                    f64::from((m.endurance as f32 / m.max_end as f32 * 100.0) as u8)
+                }
+            }
+            "GetAAPercent" => b(fm()?.per_aa),
+            "GetAAExp" => b(c?.pp.expAA),
+            "GetBandolierItemID" => {
+                let (s, i) = (args[0] as i64, args[1] as i64);
+                if (0..=3).contains(&s) && (0..=3).contains(&i) {
+                    b(c?.pp.bandoliers[s as usize].Items[i as usize].ID)
+                } else {
+                    0.0
+                }
+            }
+            "GetPotionBeltItemID" => {
+                let s = args[0] as i64;
+                if (0..=4).contains(&s) {
+                    b(c?.pp.potionbelt.Items[s as usize].ID)
+                } else {
+                    0.0
+                }
+            }
+            "GetSpellIDByBookSlot" => {
+                let s = args[0] as i64;
+                // the C++ lets slot 720 through (one past the book); that reads as nothing here
+                b({ c?.pp.spell_book }
+                    .get(usize::try_from(s).ok()?)
+                    .copied()
+                    .unwrap_or(0))
+            }
+            "GetSkillPoints" => b(c?.pp.points),
+            "GetStartZone" => b(c?.pp.binds[4].zone_id),
+            "GetIP" => b(c?.ip),
+            "Connected" => b(c?.client_state == crate::client::ClientState::Connected),
+            "GetEXPForLevel" => b(f.exp_for_level(&fm()?, r, args[0] as i64 as u16)),
+            // GetEXPPercentage: the position between this level's and the next one's experience
+            "GetEXPPercentage" => {
+                let m = fm()?;
+                let lvl = u16::from(ms?.level);
+                let (min, max) = (f.exp_for_level(&m, r, lvl), f.exp_for_level(&m, r, lvl + 1));
+                let norm = if min != max {
+                    (m.exp.wrapping_sub(min)) as f32 / (max.wrapping_sub(min)) as f32
+                } else {
+                    0.0
+                };
+                let scaled = (330.0 * norm) as i32;
+                (f64::from(scaled) * 100.0 / 330.0).round()
+            }
+            "GetAnon" => f64::from(c?.pp.anon),
+            "GetAFK" => f64::from(c?.is_afk),
+            "GetBaseFace" | "GetFace" => f64::from(c?.pp.face),
+            "GetBaseSTR" => f64::from(c?.pp.STR as u8),
+            "GetBaseSTA" => f64::from(c?.pp.STA as u8),
+            "GetBaseCHA" => f64::from(c?.pp.CHA as u8),
+            "GetBaseDEX" => f64::from(c?.pp.DEX as u8),
+            "GetBaseINT" => f64::from(c?.pp.INT as u8),
+            "GetBaseAGI" => f64::from(c?.pp.AGI as u8),
+            "GetBaseWIS" => f64::from(c?.pp.WIS as u8),
+            "GetEXP" => f64::from(c?.pp.exp),
+            "GetPVPPoints" => f64::from(c?.pp.PVPCurrentPoints),
+            "GetRadiantCrystals" => f64::from(c?.pp.currentRadCrystals),
+            "GetEbonCrystals" => f64::from(c?.pp.currentEbonCrystals),
+            "GetRaidPoints" => f64::from(c?.pp.raid_leadership_points),
+            "GetGroupPoints" => f64::from(c?.pp.group_leadership_points),
+            "GetTotalSecondsPlayed" => f64::from(c?.total_seconds_played),
+            "GetHorseId" => f64::from(c?.horse_id),
+            "GetAAPoints" => f64::from(c?.pp.aapoints),
+            "GetHunger" => f64::from(c?.pp.hunger_level),
+            "GetThirst" => f64::from(c?.pp.thirst_level),
+            "GetIntoxication" => f64::from(c?.pp.intoxication as i32),
+            "GetNPCFactionID" => f64::from(t?.combat.faction),
+            "IsMultiQuestEnabled" => f64::from(t?.multiquest_enabled),
+            "GetAccuracyRating" => f64::from(t?.combat.accuracy),
+            "GetAvoidanceRating" => f64::from(t?.combat.avoidance),
+            "GetRawAC" => f64::from(t?.combat.ac),
+            "GetAttackDelay" => f64::from(t?.combat.attack_delay),
+            "GetAttackSpeed" => f64::from(t?.combat.attack_speed),
+            "GetSlowMitigation" => f64::from(t?.combat.slow_mitigation),
+            "GetFollowDistance" => f64::from(npc?.follow_distance as u32),
+            "GetFollowCanRun" => f64::from(npc?.follow_can_run),
+            "GetKeepsSoldItems" => f64::from(t?.keeps_sold_items),
+            "GetNPCAggro" => f64::from(npc?.npc_aggro),
+            "GetNPCSpellsID" => f64::from(t?.npc_spells_id),
+            "GetNPCSpellsEffectsID" => f64::from(t?.npc_spells_effects_id),
+            "GetNPCTintIndex" => f64::from(t?.m_npc_tint_id),
+            "GetPrimSkill" => t?.combat.skill as f64,
+            "GetSecSkill" => t?.combat.secondary_skill as f64,
+            // BodyType::Animal
+            "IsAnimal" => f64::from(npc?.bodytype == 21),
+            "IsGuarding" => f64::from(npc?.guard_point[3] != 0.0),
+            "IsRaidTarget" => f64::from(t?.raid_target),
+            "IsRareSpawn" => f64::from(t?.rare_spawn),
+            "IsUnderwaterOnly" => f64::from(t?.underwater),
+            "GetMaxWp" => f64::from(npc?.wp.max_wp),
+            // `wp_m` is only ever set by SetWaypointMax
+            "GetWaypointMax" => 0.0,
+            // NPC::GetMaxDamage(tlevel): the 40 to 49 band uses the NPC's own level (kept C++ quirk)
+            "GetMaxDamage" => {
+                let tl = args[0] as i64 as u8 as i64;
+                (match tl {
+                    ..40 => tl * 2 + 2,
+                    40..50 => i64::from(npc?.level) * 25 / 10 + 2,
+                    50..60 => (tl * 3 + 2) + (tl - 50) * 30,
+                    _ => (tl * 3 + 2) + (tl - 50) * 35,
+                }) as f64
+            }
+            "GetNPCHate" => npc?.combat.hate.hate_of(args[0] as u16) as f64,
+            "GetSwarmOwner" => f64::from(npc?.swarm.as_ref().map_or(0, |s| s.owner)),
+            "GetSwarmTarget" => f64::from(npc?.swarm.as_ref().map_or(0, |s| s.target)),
+            "IsLDoNTrapped" => f64::from(npc?.ldon.trapped),
+            "GetLDoNTrapType" => f64::from(npc?.ldon.trap_type),
+            "GetLDoNTrapSpellID" => f64::from(npc?.ldon.spell_id),
+            "IsLDoNLocked" => f64::from(npc?.ldon.locked),
+            "GetLDoNLockedSkill" => f64::from(npc?.ldon.locked_skill),
+            "IsLDoNTrapDetected" => f64::from(npc?.ldon.detected),
+            _ => return None,
+        })
+    }
+
+    /// `HostAction::ListOp`: the `EntityList` calls that change the zone
+    pub(crate) async fn quest_list_op(&mut self, op: eq_quest_lua::ListOp) {
+        use eq_quest_lua::ListOp;
+        match op {
+            // SetHateAmountOnEnt(who, hate, hate * 2): the second number is the damage (upstream quirk)
+            ListOp::DoubleAggro(who) => {
+                for n in self.entity.npcs.values_mut() {
+                    if n.combat.hate.contains(who as u16) {
+                        let h = n.combat.hate.hate_of(who as u16);
+                        n.combat.hate.set_amounts(who as u16, h, h * 2);
+                    }
+                }
+            }
+            ListOp::HalveAggro(who) => {
+                for n in self.entity.npcs.values_mut() {
+                    if n.combat.hate.contains(who as u16) {
+                        let h = n.combat.hate.hate_of(who as u16);
+                        n.combat.hate.set_amounts(who as u16, h / 2, 0);
+                    }
+                }
+            }
+            ListOp::RemoveFromHateLists(who) | ListOp::RemoveFromTargets(who) => {
+                self.remove_from_hate_lists(who as u16);
+            }
+            ListOp::ReplaceWithTarget { old, new } => {
+                for n in self.entity.npcs.values_mut() {
+                    if n.combat.hate.contains(old as u16) {
+                        n.combat.hate.remove(old as u16);
+                        n.combat.hate.add(new as u16, 1, 0);
+                    }
+                }
+            }
+            ListOp::DeleteNpcCorpses => {
+                for c in self
+                    .entity
+                    .corpses
+                    .values_mut()
+                    .filter(|c| c.player.is_none())
+                {
+                    c.loot.depop = true;
+                }
+            }
+            ListOp::DeletePlayerCorpses => {
+                let ids: Vec<u16> = self
+                    .entity
+                    .corpses
+                    .iter()
+                    .filter(|(_, c)| c.player.is_some())
+                    .map(|(&i, _)| i)
+                    .collect();
+                for id in ids {
+                    self.delete_player_corpse(id).await;
+                }
+            }
+        }
+    }
+
+    /// the entity that owns a pet or a swarm pet (`GetOwnerID` when that mob is in the zone)
+    fn owner_of(&self, id: u16) -> Option<u16> {
+        let n = self.entity.npcs.get(&id)?;
+        let o = n
+            .pet
+            .as_ref()
+            .map(|p| p.owner)
+            .or_else(|| n.swarm.as_ref().map(|s| s.owner))
+            .filter(|&o| o != 0)?;
+        self.entity.mob_ref(o).map(|_| o)
+    }
+
+    /// `Group:` and `Raid:` reads (the mob id 0): the group or raid is `args[0]`
+    fn quest_group_get(&self, key: &str, args: [f64; 2]) -> Option<f64> {
+        let gid = args[0] as i64 as u32;
+        let client = |name: &str| self.entity.by_name(name.as_bytes());
+        Some(match key {
+            "Group:GetLeader" => f64::from(client(&self.groups.get_group(gid)?.leader_name)?),
+            "Group:GetMemberRole" => {
+                let name = self.name_of(args[1] as i64 as u16);
+                let g = self.groups.get_group(gid)?;
+                g.members
+                    .iter()
+                    .find(|m| m.name.eq_ignore_ascii_case(&name))
+                    .map_or(0.0, |m| f64::from(m.roles))
+            }
+            "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
+            _ => return None,
+        })
+    }
+
+    /// `QuestHost::mob_get_list`
+    pub(crate) fn quest_mob_get_list(&self, id: u16, key: &str) -> Option<Vec<u32>> {
+        let c = self.entity.clients.get(&id)?;
+        let valid = |s: u32| s != 0 && self.spells.get(s as u16).is_some() && s < 0xFFFF;
+        Some(match key {
+            "GetZoneFlags" => {
+                let mut v: Vec<u32> = c.zone_flags.iter().copied().collect();
+                v.sort_unstable();
+                v
+            }
+            "GetScribedSpells" => {
+                let book = { c.pp.spell_book };
+                book.into_iter().filter(|&s| valid(s)).collect()
+            }
+            "GetLearnedDisciplines" => {
+                let d = { c.pp.disciplines.values };
+                d.into_iter().filter(|&s| valid(s)).collect()
+            }
+            _ => return None,
+        })
+    }
+
+    /// `QuestHost::mob_get_str`
+    pub(crate) fn quest_mob_get_str(&self, id: u16, key: &str, args: [f64; 2]) -> Option<String> {
+        if id == 0 {
+            let gid = args[0] as i64 as u32;
+            return match key {
+                "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
+                "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
+                "Raid:GetGroupLeaderNames" => Some(
+                    self.raids
+                        .raids
+                        .get(&gid)?
+                        .members
+                        .iter()
+                        .filter(|m| m.is_group_leader)
+                        .map(|m| m.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                _ => None,
+            };
+        }
+        let m = self.entity.mob_ref(id)?;
+        if key == "Buff:GetCasterName" {
+            let slot = usize::try_from(args[0] as i64).ok()?;
+            return Some(m.buffs.slots.get(slot)?.as_ref()?.row.caster_name.clone());
+        }
+        let class = if m.class_ >= 20 {
+            m.class_ - 19
+        } else {
+            m.class_
+        };
+        let raw = m.class_;
+        Some(match key {
+            "GetArchetypeName" => match class {
+                3..=5 | 8 | 15 => "Hybrid",
+                2 | 6 | 10..=14 => "Caster",
+                1 | 7 | 9 | 16 => "Melee",
+                _ => "Hybrid",
+            }
+            .into(),
+            // GetClassPlural: the GM classes and the rest are "Classes"
+            "GetClassPlural" => match raw {
+                1 => "Warriors",
+                2 => "Clerics",
+                3 => "Paladins",
+                4 => "Rangers",
+                5 => "Shadow Knights",
+                6 => "Druids",
+                7 => "Monks",
+                8 => "Bards",
+                9 => "Rogues",
+                10 => "Shamans",
+                11 => "Necromancers",
+                12 => "Wizards",
+                13 => "Magicians",
+                14 => "Enchanters",
+                15 => "Beastlords",
+                16 => "Berserkers",
+                _ => "Classes",
+            }
+            .into(),
+            "GetRacePlural" => match self.base_race_of(id) {
+                1 => "Humans",
+                2 => "Barbarians",
+                3 => "Erudites",
+                4 => "Wood Elves",
+                5 => "High Elves",
+                6 => "Dark Elves",
+                7 => "Half Elves",
+                8 => "Dwarves",
+                9 => "Trolls",
+                10 => "Ogres",
+                11 => "Halflings",
+                12 => "Gnomes",
+                128 => "Iksar",
+                130 => "Vah Shir",
+                330 => "Frogloks",
+                522 => "Drakkin",
+                _ => "Races",
+            }
+            .into(),
+            _ => return None,
+        })
+    }
+
+    /// `Mob::GetBaseRace`: a client's saved race, an NPC's type race
+    fn base_race_of(&self, id: u16) -> u16 {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| c.pp.race as u16)
+            .or_else(|| self.entity.npcs.get(&id).map(|n| n.npc_type.race))
+            .unwrap_or(0)
+    }
+
+    /// `MobOp::Set` for the keys that need the zone's async parts (the database, the item cache); the rest
+    /// are `quest_mob_set`
+    pub(crate) async fn quest_mob_set_async(&mut self, id: u16, key: &'static str, a: [f64; 4]) {
+        let n = a[0] as i64 as u32;
+        match key {
+            "AddEbonCrystals" | "AddRadiantCrystals" => {
+                let ebon = key == "AddEbonCrystals";
+                let rule = if ebon {
+                    "Zone:EbonCrystalItemID"
+                } else {
+                    "Zone:RadiantCrystalItemID"
+                };
+                let item = self.rules.i(rule) as u32;
+                self.add_crystal_kind(id, n, item, ebon).await;
+            }
+            "RemoveEbonCrystals" | "RemoveRadiantCrystals" => {
+                self.remove_crystals(id, n, key == "RemoveEbonCrystals")
+                    .await;
+            }
+            "SetEbonCrystals" | "SetRadiantCrystals" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    if key == "SetEbonCrystals" {
+                        c.pp.currentEbonCrystals = n;
+                    } else {
+                        c.pp.currentRadCrystals = n;
+                    }
+                    self.save_client_currency(id).await;
+                    self.send_crystal_counts(id);
+                }
+            }
+            // AddPlatinum(n): AddMoneyToPP(n * 1000 copper)
+            "AddPlatinum" => {
+                let coin = crate::loot::Coin {
+                    platinum: n,
+                    ..Default::default()
+                };
+                self.add_money_to_pp_update(id, coin, false).await;
+            }
+            _ => self.quest_mob_set(id, key, a),
+        }
+    }
+
+    /// `MobOp::Set`
+    pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
+        // the clients' keys
+        match key {
+            "AddPVPPoints" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let p = a[0] as i64 as u32;
+                    c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(p);
+                    c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(p);
+                }
+                return;
+            }
+            "SetHunger" | "SetThirst" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let v = a[0] as i64 as i32;
+                    let shown = |v: i32| (if v > 6000 { 6000 } else { v }) as u32;
+                    let (food, water) = if key == "SetHunger" {
+                        c.pp.hunger_level = v;
+                        (v as u32, shown(c.pp.thirst_level))
+                    } else {
+                        c.pp.thirst_level = v;
+                        (shown(c.pp.hunger_level), v as u32)
+                    };
+                    let mut p = food.to_le_bytes().to_vec();
+                    p.extend(water.to_le_bytes());
+                    c.queue(eq_rof2::ops::OP_Stamina, p);
+                }
+                return;
+            }
+            _ => {}
+        }
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        match key {
+            "MultiQuestEnable" => Arc::make_mut(&mut n.npc_type).multiquest_enabled = true,
+            "SetFollowDistance" => n.follow_distance = a[0] as i64 as u32 as i32,
+            "SetFollowCanRun" => n.follow_can_run = a[0] != 0.0,
+            "SetKeepsSoldItems" => Arc::make_mut(&mut n.npc_type).keeps_sold_items = a[0] != 0.0,
+            "SetPrimSkill" => {
+                Arc::make_mut(&mut n.npc_type).combat.skill = a[0] as i64 as u8 as usize
+            }
+            "SetSecSkill" => {
+                Arc::make_mut(&mut n.npc_type).combat.secondary_skill = a[0] as i64 as u8 as usize
+            }
+            "SetSaveWaypoint" => n.wp.save_wp = a[0] as i64 as u16 as i32,
+            "SetCopper" => n.loot_coin.copper = a[0] as i64 as u32,
+            "SetSilver" => n.loot_coin.silver = a[0] as i64 as u32,
+            "SetGold" => n.loot_coin.gold = a[0] as i64 as u32,
+            "SetPlatinum" => n.loot_coin.platinum = a[0] as i64 as u32,
+            // AddCash is AddLootCash: the loot coin becomes these amounts
+            "AddCash" => {
+                n.loot_coin = crate::loot::Coin {
+                    copper: a[0] as i64 as u32,
+                    silver: a[1] as i64 as u32,
+                    gold: a[2] as i64 as u32,
+                    platinum: a[3] as i64 as u32,
+                }
+            }
+            "SetLDoNTrapped" => n.ldon.trapped = a[0] != 0.0,
+            "SetLDoNTrapType" => n.ldon.trap_type = a[0] as i64 as u8,
+            "SetLDoNTrapSpellID" => n.ldon.spell_id = a[0] as i64 as u16,
+            "SetLDoNLocked" => n.ldon.locked = a[0] != 0.0,
+            "SetLDoNLockedSkill" => n.ldon.locked_skill = a[0] as i64 as u16,
+            "SetLDoNTrapDetected" => n.ldon.detected = a[0] != 0.0,
+            // SetNPCTintIndex: only the appearance packet (the stored index is not changed)
+            "SetNPCTintIndex" => {
+                // AppearanceType::NPCTintIndex
+                self.send_appearance(id, 39, a[0] as i64 as u32, true);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn server_with_npc(pos: [f32; 4]) -> (Server, u16) {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = NpcType {
+            name: "Guard_Test".into(),
+            ..Default::default()
+        };
+        let id = s.add_npc(Npc::new(Arc::new(t), 0, pos, None));
+        (s, id)
+    }
+
+    #[test]
+    fn set_npc_faction_id_changes_the_npcs_own_type_only() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let other = s.add_npc(Npc::new(
+            s.entity.npcs[&id].npc_type.clone(),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        s.quest_set_npc_faction(id, 77);
+        assert_eq!(s.entity.npcs[&id].npc_type.combat.faction, 77);
+        assert_eq!(s.quest_mob_get(id, "GetNPCFactionID", [0.0; 2]), Some(77.0));
+        assert_eq!(s.entity.npcs[&other].npc_type.combat.faction, 0);
+        // not an NPC: no answer
+        assert_eq!(s.quest_mob_get(60000, "GetNPCFactionID", [0.0; 2]), None);
+    }
+
+    #[test]
+    fn multiquest_enable_sets_the_flag_the_hand_in_asks_for() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        assert_eq!(
+            s.quest_mob_get(id, "IsMultiQuestEnabled", [0.0; 2]),
+            Some(0.0)
+        );
+        s.quest_mob_set(id, "MultiQuestEnable", [0.0; 4]);
+        assert_eq!(
+            s.quest_mob_get(id, "IsMultiQuestEnabled", [0.0; 2]),
+            Some(1.0)
+        );
+    }
+
+    #[test]
+    fn try_move_along_teleports_along_the_heading_without_a_map() {
+        // heading 128 + angle 0: sin(128 * 2 pi / 512) = 1, so +x
+        let (mut s, id) = server_with_npc([10.0, 20.0, 5.0, 128.0]);
+        s.quest_try_move_along(id, 5.0, 0.0);
+        let n = &s.entity.npcs[&id];
+        assert!(
+            n.mv.commands.iter().any(|c| matches!(
+                c,
+                crate::movement::Cmd::Teleport { x, y, .. }
+                    if (*x - 15.0).abs() < 1e-3 && (*y - 20.0).abs() < 1e-3
+            )),
+            "{:?}",
+            n.mv.commands
+        );
+        // the angle adds to the heading: 128 + 128 = 256, cos = -1, so -y
+        let (mut s, id) = server_with_npc([10.0, 20.0, 5.0, 128.0]);
+        s.quest_try_move_along(id, 5.0, 128.0);
+        assert!(s.entity.npcs[&id].mv.commands.iter().any(|c| matches!(
+            c,
+            crate::movement::Cmd::Teleport { x, y, .. }
+                if (*x - 10.0).abs() < 1e-3 && (*y - 15.0).abs() < 1e-3
+        )));
+    }
+
+    #[test]
+    fn npc_getters_and_setters_work_on_the_npcs_own_state() {
+        let (mut s, id) = server_with_npc([1.0, 2.0, 3.0, 64.0]);
+        let get = |s: &Server, k: &str, a: f64| s.quest_mob_get(id, k, [a, 0.0]);
+        // the type's values
+        assert_eq!(get(&s, "GetNPCAggro", 0.0), Some(0.0));
+        assert_eq!(get(&s, "IsGuarding", 0.0), Some(0.0));
+        s.entity.npcs.get_mut(&id).unwrap().guard_point = [1.0, 2.0, 3.0, 9.0];
+        assert_eq!(get(&s, "IsGuarding", 0.0), Some(1.0));
+        // GetMaxDamage: below 40, the 40s use this NPC's level (0 here), the 50s and over
+        assert_eq!(get(&s, "GetMaxDamage", 10.0), Some(22.0));
+        assert_eq!(get(&s, "GetMaxDamage", 45.0), Some(2.0));
+        assert_eq!(get(&s, "GetMaxDamage", 55.0), Some(167.0 + 150.0));
+        assert_eq!(get(&s, "GetMaxDamage", 60.0), Some(182.0 + 350.0));
+        // setters
+        s.quest_mob_set(id, "SetFollowDistance", [400.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "SetFollowCanRun", [1.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "SetPrimSkill", [7.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "SetLDoNLockedSkill", [300.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "SetLDoNTrapped", [1.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "AddCash", [1.0, 2.0, 3.0, 4.0]);
+        s.quest_mob_set(id, "SetGold", [9.0, 0.0, 0.0, 0.0]);
+        assert_eq!(get(&s, "GetFollowDistance", 0.0), Some(400.0));
+        assert_eq!(get(&s, "GetFollowCanRun", 0.0), Some(1.0));
+        assert_eq!(get(&s, "GetPrimSkill", 0.0), Some(7.0));
+        assert_eq!(get(&s, "GetLDoNLockedSkill", 0.0), Some(300.0));
+        assert_eq!(get(&s, "IsLDoNTrapped", 0.0), Some(1.0));
+        let c = &s.entity.npcs[&id].loot_coin;
+        assert_eq!((c.copper, c.silver, c.gold, c.platinum), (1, 2, 9, 4));
+        // hate: an entry
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .combat
+            .hate
+            .add(77, 40, 0);
+        assert_eq!(get(&s, "GetNPCHate", 77.0), Some(40.0));
+        assert_eq!(get(&s, "GetNPCHate", 78.0), Some(0.0));
+    }
+
+    #[test]
+    fn client_getters_read_the_profile() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.STR = 91;
+        c.pp.face = 3;
+        c.pp.hunger_level = 4000;
+        c.pp.exp = 12345;
+        c.pp.aapoints = 7;
+        c.is_afk = true;
+        c.horse_id = 42;
+        c.total_seconds_played = 99;
+        let id = s.entity.add_client(c);
+        let get = |k: &str| s.quest_mob_get(id, k, [0.0; 2]);
+        assert_eq!(get("GetBaseSTR"), Some(91.0));
+        assert_eq!(get("GetFace"), Some(3.0));
+        assert_eq!(get("GetHunger"), Some(4000.0));
+        assert_eq!(get("GetEXP"), Some(12345.0));
+        assert_eq!(get("GetAAPoints"), Some(7.0));
+        assert_eq!(get("GetAFK"), Some(1.0));
+        assert_eq!(get("GetHorseId"), Some(42.0));
+        assert_eq!(get("GetTotalSecondsPlayed"), Some(99.0));
+        // an NPC has none of it
+        assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
+    }
+
+    #[test]
+    fn mob_state_getters_use_the_zone_mob() {
+        let (mut s, id) = server_with_npc([1.0, 2.0, 3.0, 64.0]);
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.class_ = 1;
+            n.mob.mana = 30;
+            n.mob.max_mana = 60;
+            n.mob.invisible = 2;
+            n.wp.roamer = true;
+            n.is_boat = true;
+        }
+        let g = |s: &Server, k: &str, a: f64, b: f64| s.quest_mob_get(id, k, [a, b]);
+        assert_eq!(g(&s, "GetMana", 0.0, 0.0), Some(30.0));
+        assert_eq!(g(&s, "GetManaRatio", 0.0, 0.0), Some(50.0));
+        assert_eq!(g(&s, "GetInvisibleLevel", 0.0, 0.0), Some(2.0));
+        assert_eq!(g(&s, "IsRoamer", 0.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "IsBoat", 0.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "IsWarriorClass", 0.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "IsWisdomCasterClass", 0.0, 0.0), Some(0.0));
+        assert_eq!(g(&s, "IsPureMeleeClass", 0.0, 0.0), Some(1.0));
+        // a special ability set on the NPC, and one out of range
+        s.quest_mob_op(
+            id,
+            eq_quest_lua::MobOp::SetSpecialAbility {
+                ability: 5,
+                level: 1,
+            },
+        );
+        assert_eq!(g(&s, "GetSpecialAbility", 5.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "GetSpecialAbility", 9999.0, 0.0), None);
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetArchetypeName", [0.0; 2])
+                .as_deref(),
+            Some("Melee")
+        );
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetClassPlural", [0.0; 2])
+                .as_deref(),
+            Some("Warriors")
+        );
+        // GM classes are "Classes" and an unknown race is "Races"
+        s.entity.npcs.get_mut(&id).unwrap().mob.class_ = 20;
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetClassPlural", [0.0; 2])
+                .as_deref(),
+            Some("Classes")
+        );
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetRacePlural", [0.0; 2])
+                .as_deref(),
+            Some("Races")
+        );
+        // no pet, no owner
+        assert_eq!(g(&s, "HasPet", 0.0, 0.0), Some(0.0));
+        assert_eq!(g(&s, "HasOwner", 0.0, 0.0), Some(0.0));
+        assert_eq!(g(&s, "GetPetType", 0.0, 0.0), Some(255.0));
+    }
+
+    #[tokio::test]
+    async fn entity_list_aggro_calls_change_every_npcs_hate_list() {
+        use eq_quest_lua::ListOp;
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let id2 = s.add_npc(Npc::new(
+            s.entity.npcs[&id].npc_type.clone(),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .combat
+            .hate
+            .add(77, 40, 0);
+        s.entity
+            .npcs
+            .get_mut(&id2)
+            .unwrap()
+            .combat
+            .hate
+            .add(78, 5, 0);
+        // the damage of the entry becomes twice the hate (upstream's quirk), another mob is untouched
+        s.quest_list_op(ListOp::DoubleAggro(77)).await;
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(77), 40);
+        s.quest_list_op(ListOp::HalveAggro(77)).await;
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(77), 20);
+        assert!(!s.entity.npcs[&id2].combat.hate.contains(77));
+        s.quest_list_op(ListOp::ReplaceWithTarget { old: 77, new: 90 })
+            .await;
+        assert!(!s.entity.npcs[&id].combat.hate.contains(77));
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(90), 1);
+        s.quest_list_op(ListOp::RemoveFromHateLists(90)).await;
+        assert!(!s.entity.npcs[&id].combat.hate.contains(90));
+        assert!(s.entity.npcs[&id2].combat.hate.contains(78));
+    }
+
+    #[tokio::test]
+    async fn client_money_crystal_and_list_calls() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.platinum = 5;
+        c.pp.gold = 25;
+        c.pp.silver = 300;
+        c.pp.copper = 2500;
+        c.pp.platinum_bank = 77;
+        c.pp.binds[4].zone_id = 12;
+        c.pp.points = 9;
+        c.ip = 42;
+        c.zone_flags.insert(30);
+        c.zone_flags.insert(10);
+        let mut book = [0xFFFF_FFFFu32; 720];
+        book[3] = 200;
+        c.pp.spell_book = book;
+        let id = s.entity.add_client(c);
+        let get = |s: &Server, k: &str, a: f64, b: f64| s.quest_mob_get(id, k, [a, b]);
+        assert_eq!(get(&s, "GetMoney", 3.0, 0.0), Some(5.0));
+        assert_eq!(get(&s, "GetMoney", 3.0, 1.0), Some(77.0));
+        assert_eq!(get(&s, "GetMoney", 0.0, 3.0), Some(0.0));
+        // 5 + 25 / 10 + 300 / 100 + 2500 / 1000
+        assert_eq!(get(&s, "GetCarriedPlatinum", 0.0, 0.0), Some(12.0));
+        assert_eq!(get(&s, "GetStartZone", 0.0, 0.0), Some(12.0));
+        assert_eq!(get(&s, "GetSkillPoints", 0.0, 0.0), Some(9.0));
+        assert_eq!(get(&s, "GetIP", 0.0, 0.0), Some(42.0));
+        assert_eq!(get(&s, "GetSpellIDByBookSlot", 3.0, 0.0), Some(200.0));
+        assert_eq!(get(&s, "GetBandolierItemID", 9.0, 0.0), Some(0.0));
+        assert_eq!(s.quest_mob_get_list(id, "GetZoneFlags"), Some(vec![10, 30]));
+        // no such spell is known to the zone: nothing is scribed
+        assert_eq!(s.quest_mob_get_list(id, "GetScribedSpells"), Some(vec![]));
+        // the setters: crystals and platinum
+        s.quest_mob_set_async(id, "SetEbonCrystals", [8.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(id, "RemoveEbonCrystals", [3.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.currentEbonCrystals }, 5);
+        s.quest_mob_set_async(id, "AddPlatinum", [4.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.platinum }, 9);
+        s.quest_mob_set_async(id, "AddPVPPoints", [6.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.PVPCurrentPoints }, 6);
+        s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);
+    }
+
+    #[test]
+    fn buff_slots_are_read_by_slot() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.buffs.slots = vec![
+                None,
+                Some(Buff {
+                    row: CharacterBuffs {
+                        spell_id: 200,
+                        caster_level: 33,
+                        caster_name: "Bob".into(),
+                        ticsremaining: 14,
+                        persistent: 1,
+                        ..Default::default()
+                    },
+                    caster: 55,
+                }),
+            ];
+        }
+        let g = |s: &Server, k: &str, slot: f64| s.quest_mob_get(id, k, [slot, 0.0]);
+        assert_eq!(g(&s, "Buff:Max", 0.0), Some(2.0));
+        assert_eq!(g(&s, "Buff:GetSpellID", 0.0), Some(65535.0));
+        assert_eq!(g(&s, "Buff:GetSpellID", 1.0), Some(200.0));
+        assert_eq!(g(&s, "Buff:GetCasterLevel", 1.0), Some(33.0));
+        assert_eq!(g(&s, "Buff:GetCasterID", 1.0), Some(55.0));
+        assert_eq!(g(&s, "Buff:GetTicsRemaining", 1.0), Some(14.0));
+        assert_eq!(g(&s, "Buff:IsPersistentBuff", 1.0), Some(1.0));
+        assert_eq!(g(&s, "Buff:IsCasterClient", 1.0), Some(0.0));
+        assert_eq!(g(&s, "Buff:GetSpellID", 5.0), None);
+        assert_eq!(
+            s.quest_mob_get_str(id, "Buff:GetCasterName", [1.0, 0.0])
+                .as_deref(),
+            Some("Bob")
+        );
+        assert_eq!(g(&s, "GetBuffSlotFromType", 7.0), Some(-1.0));
+    }
+
+    #[test]
+    fn group_and_raid_reads_use_the_group_id() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Tester".to_vec();
+        let id = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(9, "tester".into());
+        g.add_member("Tester".into(), 1, false);
+        g.members[0].roles = 3;
+        s.groups.groups.insert(9, g);
+        let name = s.name_of(id);
+        assert_eq!(name, "Tester");
+        assert_eq!(
+            s.quest_mob_get(0, "Group:GetLeader", [9.0, 0.0]),
+            Some(f64::from(id))
+        );
+        assert_eq!(
+            s.quest_mob_get(0, "Group:GetMemberRole", [9.0, f64::from(id)]),
+            Some(3.0)
+        );
+        assert_eq!(s.quest_mob_get(0, "Group:GetLeader", [10.0, 0.0]), None);
+        assert_eq!(
+            s.quest_mob_get_str(0, "Group:GetLeaderName", [9.0, 0.0])
+                .as_deref(),
+            Some("tester")
+        );
+    }
+}

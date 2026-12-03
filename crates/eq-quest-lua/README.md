@@ -11,8 +11,8 @@ What is in it (details and limits in [PORTING_STATUS.md](../../PORTING_STATUS.md
 - script discovery and its precedence (NPC, player, global NPC, global player and encounter scripts, per
   zone and instance version), one environment per script, `script_init.lua`, event dispatch local, then
   global, then encounter;
-- the player, NPC and encounter events the zone raises, with their argument tables (item and spell scripts
-  are not bound);
+- the player, NPC and encounter events the zone raises, with their argument tables (item scripts, spell
+  scripts and zone scripts are bound too, see PORTING_STATUS.md);
 - the `Mob`, `Client`, `NPC`, `EntityList`, `Group`, `Door`, `Spawn` and related
   bindings (`src/bindings.rs`, `src/api.rs`, `src/eq_misc.rs`), the `eq.*` functions, the constant tables
   (`src/constants.rs`), data buckets (`src/data_api.rs`), instances and dynamic zones
@@ -20,7 +20,7 @@ What is in it (details and limits in [PORTING_STATUS.md](../../PORTING_STATUS.md
 - timers, proximities, and errors logged and kept (`#questerrors`), never propagated into the zone.
 
 Weighted by how often a server's quest scripts call each function (the gap audit's method over a large
-quest set), the bound API covers about 99% of the calls. Not bound: bots and mercenaries, a few rarely
+quest set), the bound API covers every name the 3,998 quest files call except `eq.discord_send` and `eq.spawn_from_spawn2` (re-measured 2026-12-03; about 70% of the upstream method names are bound). Not bound: bots and mercenaries, a few rarely
 used functions listed in the gap list, and whatever a script reaches that the zone itself has not ported.
 
 ## Building

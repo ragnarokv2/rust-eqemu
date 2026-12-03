@@ -128,6 +128,8 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 416
             | 440
             | 496
+            | 115
+            | 233
     )
 }
 
@@ -245,6 +247,9 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         200 => b.proc_chance_spa = 0,
         250 => b.spell_proc_chance = 0,
         279 => b.flurry_chance = 0,
+        324 => b.more.hp_to_mana_convert = 0,
+        233 => b.more.metabolism = 0,
+        115 => b.hunger = false,
         266 => b.extra_attack_chance = [0; 2],
         498 => b.extra_attack_chance_primary = [0; 2],
         499 => b.extra_attack_chance_secondary = [0; 2],
@@ -547,6 +552,17 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         260 => add_singing_mod(b, limit, v),
         118 => b.amplification += v,
         261 => b.song_mod_cap += v,
+        // HPToMana: the lowest ratio wins (a lower one is more favorable)
+        324 => {
+            if b.more.hp_to_mana_convert == 0
+                || i64::from(b.more.hp_to_mana_convert) >= i64::from(v)
+            {
+                b.more.hp_to_mana_convert = fx.base as u32;
+            }
+        }
+        // Metabolism adds up; Hunger (Song of Sustenance) is a flag
+        233 => b.more.metabolism = b.more.metabolism.saturating_add(v),
+        115 => b.hunger = true,
         266 => best_extra_attack(&mut b.extra_attack_chance, v, limit),
         498 => best_extra_attack(&mut b.extra_attack_chance_primary, v, limit),
         499 => best_extra_attack(&mut b.extra_attack_chance_secondary, v, limit),

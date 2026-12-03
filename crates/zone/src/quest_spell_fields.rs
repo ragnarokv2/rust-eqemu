@@ -1,13 +1,7 @@
 //! The `Lua_Spell` getters over `SpellData`. `index` is the effect, class or component slot of the
 //! getters that take one (out of range: 0, as the C++ arrays would be read for a valid index only).
 //!
-//! Not bound (no matching column is kept in `SpellData`): `AEDuration`, `Activated`, `AllowRest`,
-//! `CanMGB`, `CastOnOther`, `CastOnYou`, `CastRestriction`, `CastingAnim`, `DamageShieldType`,
-//! `Deities`, `DescNum`, `EffectDescNum`, `EnvironmentType`, `EndurTimerIndex`, `InCombat`,
-//! `MaxDist`, `MaxDistMod`, `MaxTargets`, `MinDist`, `MinDistMod`, `NimbusEffect`, `OtherCasts`,
-//! `OutOfCombat`, `PVPResistCalc`, `PVPResistCap`, `Player1`, `PowerfulFlag`, `PushBack`,
-//! `PushUp`, `RecourseLink`, `SpellFades`, `TimeOfDay`, `ViralTargets`, `ViralTimer`, `YouCast`,
-//! `ZoneType`.
+//! Not bound (the table kept here has no such column): `DamageShieldType`, `PowerfulFlag`.
 
 use eq_quest_lua::ItemVal;
 
@@ -66,6 +60,41 @@ pub(crate) fn spell_field(s: &SpellData, name: &str, index: usize) -> Option<Ite
         "DirectionalStart" => Int(i64::from(s.cone_start)),
         "DirectionalEnd" => Int(i64::from(s.cone_stop)),
         "ShortBuffBox" => Bool(s.short_buff),
+        "AEDuration" => Int(i64::from(s.extra.ints.ae_duration)),
+        "Activated" => Int(i64::from(s.extra.ints.activated)),
+        "AllowRest" => Bool(s.extra.ints.allow_rest != 0),
+        "BonusHate" => Int(i64::from(s.extra.ints.bonus_hate)),
+        "CanMGB" => Bool(s.can_mgb),
+        "CastRestriction" => Int(i64::from(s.cast_restriction)),
+        "CastingAnim" => Int(i64::from(s.extra.ints.casting_anim)),
+        "Deities" => Int(i64::from(s.extra.deities.get(index).copied().unwrap_or(0))),
+        "DescNum" => Int(i64::from(s.extra.ints.desc_num)),
+        "EffectDescNum" => Int(i64::from(s.extra.ints.effect_desc_num)),
+        "EndurTimerIndex" => Int(i64::from(s.extra.ints.endur_timer_index)),
+        "EnvironmentType" => Int(i64::from(s.extra.ints.environment_type)),
+        "InCombat" => Bool(s.extra.ints.in_combat != 0),
+        "OutOfCombat" => Bool(s.extra.ints.out_of_combat != 0),
+        "MaxDist" => Float(f64::from(s.extra.ints.max_dist)),
+        "MaxDistMod" => Float(f64::from(s.extra.ints.max_dist_mod)),
+        "MinDist" => Float(f64::from(s.extra.ints.min_dist)),
+        "MinDistMod" => Float(f64::from(s.extra.ints.min_dist_mod)),
+        "MaxTargets" => Int(i64::from(s.extra.ints.max_targets)),
+        "NimbusEffect" => Int(i64::from(s.extra.ints.nimbus_effect)),
+        "OtherCasts" => Str(s.extra.other_casts.clone()),
+        "YouCast" => Str(s.extra.you_cast.clone()),
+        "CastOnYou" => Str(s.extra.cast_on_you.clone()),
+        "CastOnOther" => Str(s.extra.cast_on_other.clone()),
+        "SpellFades" => Str(s.extra.spell_fades.clone()),
+        "Player1" => Str(s.extra.player_1.clone()),
+        "PVPResistCalc" => Int(i64::from(s.extra.ints.pvp_resist_calc)),
+        "PVPResistCap" => Int(i64::from(s.extra.ints.pvp_resist_cap)),
+        "PushBack" => Float(f64::from(s.push_back)),
+        "PushUp" => Float(f64::from(s.push_up)),
+        "RecourseLink" => Int(i64::from(s.extra.ints.recourse_link)),
+        "TimeOfDay" => Int(i64::from(s.extra.ints.time_of_day)),
+        "ViralTargets" => Int(i64::from(s.extra.ints.viral_targets)),
+        "ViralTimer" => Int(i64::from(s.extra.ints.viral_timer)),
+        "ZoneType" => Int(i64::from(s.extra.ints.zone_type)),
         "SpellCategory" => Int(i64::from(s.spell_class)),
         _ => return None,
     })
@@ -93,5 +122,26 @@ mod tests {
         assert_eq!(spell_field(&s, "Classes", 1), Some(ItemVal::Int(20)));
         assert_eq!(spell_field(&s, "CastTime", 0), Some(ItemVal::Int(3000)));
         assert_eq!(spell_field(&s, "Bogus", 0), None);
+        // the columns kept in the boxed extra
+        let row = SpellsNew {
+            AEDuration: 2500,
+            deities3: 201,
+            you_cast: "You cast".into(),
+            maxtargets: 6,
+            min_dist: 2.5,
+            nimbuseffect: 77,
+            ..Default::default()
+        };
+        let s = SpellData::from_row(row, 4001);
+        assert_eq!(spell_field(&s, "AEDuration", 0), Some(ItemVal::Int(2500)));
+        assert_eq!(spell_field(&s, "Deities", 3), Some(ItemVal::Int(201)));
+        assert_eq!(spell_field(&s, "Deities", 99), Some(ItemVal::Int(0)));
+        assert_eq!(
+            spell_field(&s, "YouCast", 0),
+            Some(ItemVal::Str("You cast".into()))
+        );
+        assert_eq!(spell_field(&s, "MaxTargets", 0), Some(ItemVal::Int(6)));
+        assert_eq!(spell_field(&s, "MinDist", 0), Some(ItemVal::Float(2.5)));
+        assert_eq!(spell_field(&s, "NimbusEffect", 0), Some(ItemVal::Int(77)));
     }
 }

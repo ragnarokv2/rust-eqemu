@@ -375,6 +375,11 @@ impl SoakReport {
 
 /// The task the soak seed creates (a kill task nobody finishes) and the pet spell it scribes.
 pub const SOAK_TASK_ID: u32 = 1_900_001;
+/// The tradeskill oven every bot starts with (a bag, and the item the pair steps exchange), the potion the
+/// merchant sells in its first slot and the two ingredients of the soak recipe.
+const OVEN_ID: u32 = 1_900_101;
+const POTION_ID: u32 = 1000;
+const INGREDIENT_IDS: [u32; 2] = [1_900_102, 1_900_103];
 pub const SOAK_PET_SPELL_ID: u32 = 2;
 /// A self buff (armor class) the spell step casts.
 pub const SOAK_BUFF_SPELL_ID: u32 = 3;
@@ -544,6 +549,8 @@ struct GroupCoordination {
     reached: Vec<AtomicU64>,
     left: Vec<AtomicU64>,
     invites: Vec<Arc<Notify>>,
+    /// per bot: it has what the step exchanges (the oven) and can take part
+    ready: Vec<AtomicBool>,
 }
 
 impl GroupCoordination {
@@ -551,6 +558,7 @@ impl GroupCoordination {
         Self {
             reached: (0..num_bots).map(|_| AtomicU64::new(0)).collect(),
             left: (0..num_bots).map(|_| AtomicU64::new(0)).collect(),
+            ready: (0..num_bots).map(|_| AtomicBool::new(false)).collect(),
             invites: (0..num_bots.div_ceil(2))
                 .map(|_| Arc::new(Notify::new()))
                 .collect(),
@@ -1279,6 +1287,8 @@ impl BotWorker {
         self.walk_next_to(bot, mid as u16).await;
         bot.target_id(mid as u16);
         self.open_merchant(bot, mid).await?;
+        let potions = |m: &crate::model::Model| m.inv.values().filter(|&&i| i == POTION_ID).count();
+        let before = bot.with_model(potions);
         let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
         bot.buy_item(mid, 1);
         if !bot
@@ -1289,14 +1299,33 @@ impl BotWorker {
             return Err("buy: no OP_ShopPlayerBuy answer".into());
         }
         self.out("items_bought");
-        let sell0 = bot.op_count(ops::OP_ShopPlayerSell);
-        bot.sell_item(mid, 24);
-        let sold = bot
-            .wait_op(ops::OP_ShopPlayerSell, sell0, Duration::from_secs(2))
-            .await;
+        // it lands in the first free slot, which the bot reads from the item packet of the purchase
+        if bot
+            .wait_until(|m| potions(m) > before, Duration::from_secs(3))
+            .await
+            .is_err()
+        {
+            bot.close_shop();
+            return Err("buy: the potion never showed in the inventory".into());
+        }
+        // every potion it carries (one a failed sale left too)
+        let mut sold_all = true;
+        while let Some(slot) = bot.item_slot(POTION_ID) {
+            let sell0 = bot.op_count(ops::OP_ShopPlayerSell);
+            bot.sell_item(mid, slot as u32);
+            let sold = bot
+                .wait_op(ops::OP_ShopPlayerSell, sell0, Duration::from_secs(2))
+                .await;
+            self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
+            if !sold {
+                sold_all = false;
+                break;
+            }
+            bot.forget_slot(slot);
+        }
         bot.close_shop();
-        self.metrics.packets_sent.fetch_add(3, Ordering::Relaxed);
-        if !sold {
+        self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
+        if !sold_all {
             return Err("sell: no OP_ShopPlayerSell answer".into());
         }
         self.out("items_sold");
@@ -1408,10 +1437,19 @@ impl BotWorker {
         let Some(mid) = merchant else {
             return Err("no merchant to buy ingredients from".into());
         };
+        // the oven is wherever the bot's inventory has it (a trade or a parcel put it back in the first free slot)
+        let Some(oven) = bot.item_slot(OVEN_ID) else {
+            self.out("tradeskill_skipped_no_oven");
+            return Ok(());
+        };
         self.walk_next_to(bot, mid as u16).await;
         bot.target_id(mid as u16);
         self.open_merchant(bot, mid).await?;
-        for (merchant_slot, bag_sub) in [(2u32, 0i16), (3, 1)] {
+        for (n, (merchant_slot, bag_sub)) in [(2u32, 0i16), (3, 1)].into_iter().enumerate() {
+            let ingredient = INGREDIENT_IDS[n];
+            let have =
+                |m: &crate::model::Model| m.inv.values().filter(|&&i| i == ingredient).count();
+            let before = bot.with_model(have);
             let buy0 = bot.op_count(ops::OP_ShopPlayerBuy);
             bot.buy_item(mid, merchant_slot);
             if !bot
@@ -1421,14 +1459,28 @@ impl BotWorker {
                 bot.close_shop();
                 return Err(format!("ingredient {merchant_slot} not sold"));
             }
-            // it lands in general slot 2 (24) and goes into the oven
-            bot.move_item_to_bag(24, 23, bag_sub);
+            // it lands in the first free slot and goes into the oven
+            if bot
+                .wait_until(|m| have(m) > before, Duration::from_secs(3))
+                .await
+                .is_err()
+            {
+                bot.close_shop();
+                return Err(format!(
+                    "ingredient {merchant_slot} never showed in the inventory"
+                ));
+            }
+            let Some(slot) = bot.item_slot(ingredient) else {
+                bot.close_shop();
+                return Err(format!("ingredient {merchant_slot} not in the inventory"));
+            };
+            bot.move_item_to_bag(slot, oven, bag_sub);
             tokio::time::sleep(Duration::from_millis(150)).await;
         }
         bot.close_shop();
         self.out("ingredients_bought");
         let n0 = bot.with_model(|m| m.messages.len());
-        bot.combine(23);
+        bot.combine(oven);
         self.metrics.packets_sent.fetch_add(8, Ordering::Relaxed);
         bot.wait_until(
             |m| m.messages[n0..].iter().any(|i| RESULTS.contains(i)),
@@ -1718,12 +1770,28 @@ impl BotWorker {
     /// put the same slot in the window, so each is back to an oven in slot 23 whatever the way it ends.
     async fn step_trade(&self, bot: &Bot) -> Result<(), String> {
         let coord = self.trade_coord.clone();
+        let has_oven = bot.item_slot(OVEN_ID).is_some();
+        coord.ready[self.idx].store(has_oven, Ordering::Release);
         let Some((inviter, partner, loop_no)) = self.pair_meet(&coord).await else {
             return Ok(());
         };
+        // a pair trades ovens only when both have one (else the one that has it would give it away for nothing)
+        if !(has_oven && coord.ready[partner].load(Ordering::Acquire)) {
+            self.out("trade_skipped_no_oven");
+            self.pair_leave(&coord, partner, loop_no).await;
+            return Ok(());
+        }
         let r = self
             .trade_with(bot, inviter, partner, (loop_no % 3) as u8)
             .await;
+        if r.is_err()
+            && let Some(pid) = Self::partner_spawn_id(bot, partner)
+        {
+            // a trade the other side opened late, or one that did not finish, keeps the oven in the window:
+            // close it, or the next buy lands in slot 23 and the parcel step sends the potion
+            bot.trade_cancel(pid);
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
         self.pair_leave(&coord, partner, loop_no).await;
         r
     }
@@ -1739,7 +1807,7 @@ impl BotWorker {
             self.out("trade_skipped_partner_not_in_my_zone");
             return Ok(());
         };
-        let wait = Duration::from_secs(5);
+        let wait = Duration::from_secs(12);
         let req0 = bot.op_count(ops::OP_TradeRequest);
         let ack0 = bot.op_count(ops::OP_TradeRequestAck);
         let fin0 = bot.op_count(ops::OP_FinishTrade);
@@ -1760,7 +1828,10 @@ impl BotWorker {
         }
         self.metrics.packets_sent.fetch_add(4, Ordering::Relaxed);
         // the oven goes through the cursor into the window
-        bot.move_item_slot(23, 33, 0);
+        let Some(oven) = bot.item_slot(OVEN_ID) else {
+            return Err("trade: no oven to put in the window".into());
+        };
+        bot.move_item_slot(oven as u32, 33, 0);
         bot.move_item_slot(33, 3000, 0);
         tokio::time::sleep(Duration::from_millis(700)).await;
         match variant {
@@ -1855,10 +1926,40 @@ impl BotWorker {
     /// waits for the parcel of the other and retrieves it (it lands in the freed slot 23).
     async fn step_parcel(&self, bot: &Bot) -> Result<(), String> {
         let coord = self.parcel_coord.clone();
+        let has_oven = bot.item_slot(OVEN_ID).is_some();
+        coord.ready[self.idx].store(has_oven, Ordering::Release);
         let Some((_, partner, loop_no)) = self.pair_meet(&coord).await else {
             return Ok(());
         };
+        if !(has_oven && coord.ready[partner].load(Ordering::Acquire)) {
+            self.out("parcel_skipped_no_oven");
+            self.pair_leave(&coord, partner, loop_no).await;
+            return Ok(());
+        }
         let r = self.parcel_with(bot, partner).await;
+        if r.is_err() {
+            // a send the zone answered late, or a parcel that came later than the wait: the oven is in a
+            // mailbox and slot 23 is free for the next purchase. Ask for it from every slot a mailbox fills
+            // (a retrieve that finds nothing there is refused and harmless).
+            let mid = bot.with_model(|m| {
+                m.spawns
+                    .values()
+                    .find(|s| s.info.is_npc && s.info.name.contains("Merchant"))
+                    .map(|s| s.info.id)
+            });
+            let me = bot.with_model(|m| m.me.id as u32);
+            if let Some(mid) = mid {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                for slot in 1..=4u32 {
+                    let mut retrieve = Vec::new();
+                    for v in [mid, me, slot, 1_900_101u32] {
+                        retrieve.extend(v.to_le_bytes());
+                    }
+                    bot.send_raw(ops::OP_ShopRetrieveParcel, retrieve);
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+            }
+        }
         self.pair_leave(&coord, partner, loop_no).await;
         r
     }
@@ -1874,15 +1975,18 @@ impl BotWorker {
             return Err("parcel: no merchant in the zone".into());
         };
         let me = bot.with_model(|m| m.me.id as u32);
-        let wait = Duration::from_secs(6);
+        let wait = Duration::from_secs(20);
         let sent0 = bot.op_count(ops::OP_ShopSendParcel);
         let ret0 = bot.op_count(ops::OP_ShopRetrieveParcel);
         let del0 = bot.op_count(ops::OP_ShopDeleteParcel);
         let (n0, t0) = bot.with_model(|m| (m.messages.len(), m.texts.len()));
         let mut p: eq_rof2::structs::rof2::Parcel_Struct = eq_rof2::pod::zeroed();
         p.npc_id = mid;
+        let Some(oven) = bot.item_slot(OVEN_ID) else {
+            return Err("parcel: no oven to send".into());
+        };
         p.inventory_slot = eq_rof2::slots::server_to_rof2_typeless_slot(
-            23,
+            oven as u32,
             eq_rof2::consts::eq::invtype::typePossessions,
         );
         p.quantity = 1;
@@ -1898,6 +2002,8 @@ impl BotWorker {
         if !bot.wait_op(ops::OP_ShopSendParcel, sent0, wait).await {
             return Err("parcel: the send was not answered".into());
         }
+        // the oven is in the partner's mailbox now
+        bot.forget_slot(oven);
         // the parcel of the partner: "You have received a new parcel delivery" (string 6465) when the world
         // delivers it (the icon packets also come with the bot's own send, so they say nothing)
         if bot
@@ -1927,6 +2033,17 @@ impl BotWorker {
             return Err(format!(
                 "parcel: the retrieve was refused, messages {msgs:?}, texts {texts:?}"
             ));
+        }
+        // and the partner's oven is in the inventory
+        if bot
+            .wait_until(
+                |m| m.inv.values().any(|&i| i == OVEN_ID),
+                Duration::from_secs(3),
+            )
+            .await
+            .is_err()
+        {
+            return Err("parcel: the retrieved oven never showed in the inventory".into());
         }
         self.out("parcels_exchanged");
         tokio::time::sleep(Duration::from_millis(400)).await;

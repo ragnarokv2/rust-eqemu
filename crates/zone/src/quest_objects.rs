@@ -46,7 +46,7 @@ impl Server {
     }
 
     /// `CreateDeSpawnPacket` + `CreateSpawnPacket` to every client: the object appears again
-    fn repop_object(&mut self, id: u16) {
+    pub(crate) fn repop_object(&mut self, id: u16) {
         let Some(o) = self.entity.objects.get(&id) else {
             return;
         };

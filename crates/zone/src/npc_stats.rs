@@ -1,7 +1,7 @@
 //! NPC::ModifyNPCStat (zone/npc.cpp): the stat an `e.self:ModifyNPCStat(stat, value)` quest call changes.
 //! The NPC keeps its own copy of the type's stats from then on (`Arc::make_mut`). Not applied: the stats
-//! this port has no field for (sta, wis, cha, see_invis*, see_hide, regen, healscale/spellscale, charm_*
-//! and default_*, npc_spells_id/npc_spells_effects_id, slow_mitigation, max_mana).
+//! this port has no field for (see_invis*, see_hide, charm_*
+//! and default_*, npc_spells_id/npc_spells_effects_id, max_mana).
 
 use std::sync::Arc;
 
@@ -71,6 +71,14 @@ impl Npc {
                     }
                     "attack_count" => c.attack_count = i as i16,
                     "heroic_strikethrough" => c.heroic_strikethrough = i,
+                    "sta" => c.stamina = i,
+                    "wis" => c.wisdom = i,
+                    "cha" => c.charisma = i,
+                    "slow_mitigation" => c.slow_mitigation = i,
+                    "hp_regen" => c.hp_regen = i64::from(i),
+                    "hp_regen_per_second" => c.hp_regen_per_second = i64::from(i),
+                    "spellscale" => c.spell_scale = f,
+                    "healscale" => c.heal_scale = f,
                     _ => return false,
                 }
             }

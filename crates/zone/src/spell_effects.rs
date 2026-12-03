@@ -844,6 +844,11 @@ impl Server {
                     | 166
                     | crate::spell_melee::SE_BIND_SIGHT
                     | crate::spell_melee::SE_MASS_GROUP_BUFF
+                    | crate::spell_last::SE_SUMMON_PC
+                    | crate::spell_last::SE_EYE_OF_ZOMM
+                    | crate::spell_last::SE_STOP_RAIN
+                    | crate::spell_last::SE_FLESH_TO_BONE
+                    | crate::spell_last::SE_GROUP_FEAR_IMMUNITY
                     | crate::spell_pets::SE_WAKE_THE_DEAD
                     | crate::spell_pets::SE_DOPPELGANGER
                     | crate::spell_pets::SE_ARMY_OF_THE_DEAD
@@ -870,6 +875,12 @@ impl Server {
             );
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
+                    // a restriction in the limit value: nothing happens (and no message) when the target fails it
+                    if entry.limit_value[i] != 0
+                        && !self.pass_cast_restriction(target, entry.limit_value[i])
+                    {
+                        continue;
+                    }
                     // Lay on Hands with the Improved Lay on Hands AA heals the whole of the target
                     let amount = if entry.id == crate::spells::SPELL_LAY_ON_HANDS
                         && self.entity.clients.get(&caster).is_some_and(|c| {
@@ -963,6 +974,11 @@ impl Server {
                 | crate::spell_melee::SE_ADD_FACTION
                 | crate::spell_melee::SE_BIND_SIGHT
                 | crate::spell_melee::SE_MASS_GROUP_BUFF
+                | crate::spell_last::SE_SUMMON_PC
+                | crate::spell_last::SE_EYE_OF_ZOMM
+                | crate::spell_last::SE_STOP_RAIN
+                | crate::spell_last::SE_FLESH_TO_BONE
+                | crate::spell_last::SE_GROUP_FEAR_IMMUNITY
                 | crate::spell_pets::SE_WAKE_THE_DEAD
                 | crate::spell_pets::SE_DOPPELGANGER
                 | crate::spell_pets::SE_ARMY_OF_THE_DEAD
@@ -1374,9 +1390,16 @@ impl Server {
                         }
                         continue;
                     }
+                    // DoBuffTic SE_LocateCorpse: a client faces its closest corpse each tic, and (the case has no
+                    // break upstream) goes on into the distance removal check below
+                    if effect == crate::spell_corpse::SE_LOCATE_CORPSE
+                        && self.entity.clients.contains_key(&id)
+                    {
+                        self.locate_corpse(id);
+                    }
                     // DoBuffTic SE_DistanceRemoval: the buff fades when its target has moved too far from where
                     // it was hit
-                    if effect == 441 {
+                    if effect == 441 || effect == crate::spell_corpse::SE_LOCATE_CORPSE {
                         let far = self.combat_body(id).is_some_and(|b| {
                             let d = |p: f32, at: i32| (p as i32 - at).pow(2);
                             d(b.pos[0], buff.row.caston_x)
@@ -1401,6 +1424,12 @@ impl Server {
                         continue;
                     }
                     if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
+                        continue;
+                    }
+                    if effect == se::CURRENT_HP
+                        && entry.limit_value[i] != 0
+                        && !self.pass_cast_restriction(id, entry.limit_value[i])
+                    {
                         continue;
                     }
                     let amount = self.rules.f().calc_spell_effect_value(

@@ -389,6 +389,10 @@ impl Server {
         if let Some((cur, max)) = group_hp_update {
             self.send_group_hp_update(target, cur, max);
         }
+        // Mob::Damage: the buffs that wait for a requirement (SE 442 / 443) are tried after a hit
+        if hit.damage_done > 0 {
+            Box::pin(self.try_trigger_on_cast_requirement(target)).await;
+        }
         if let Some((spell, tick)) = spell {
             if !tick {
                 let packet = eq_rof2::structs::emu::CombatDamage_Struct {
@@ -456,6 +460,17 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
+        // a multi-quest NPC drops the items its quest kept (NoDrop ones stay with it)
+        if let Some(kept) = n.multiquest_items.take() {
+            self.load_items(kept.iter().map(|k| k.0).collect()).await;
+            for &(item_id, charges) in kept.iter() {
+                if let Some(item) = self.get_item(item_id)
+                    && item.NoDrop != 0
+                {
+                    crate::loot::npc_add_item(&mut n, &item, charges as u16, false, [0; 6]);
+                }
+            }
+        }
         n.combat_record.stop(crate::unix_now());
         // an opened LDoN chest plays its animation
         if n.class_ == crate::ldon::CLASS_LDON_TREASURE {

@@ -203,6 +203,33 @@ pub struct ItemInfo {
     pub charges: i32,
     pub name: String,
     pub stackable: bool,
+    /// what only an instance has (color, attuned, custom data, the evolving details); None for an item
+    /// that is only known by its id
+    pub ext: Option<Box<ItemExt>>,
+}
+
+/// The instance data of an `ItemInfo` (`ItemInstance`)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ItemExt {
+    pub color: u32,
+    pub attuned: bool,
+    pub price: u32,
+    pub serial_number: i32,
+    pub task_delivered_count: i32,
+    /// `GetCustomData`, in key order
+    pub custom_data: Vec<(String, String)>,
+    pub evolve_unique_id: u64,
+    pub evolve_character_id: u32,
+    pub evolve_item_id: u32,
+    pub evolve_activated: bool,
+    pub evolve_equipped: bool,
+    pub evolve_amount: u64,
+    /// the progression as `f64::to_bits`
+    pub evolve_progression: u64,
+    pub evolve_final_item_id: u32,
+    /// the number of items in a bag (the bag itself counts 1) and the unique ids of the evolving augments
+    pub total_item_count: u8,
+    pub augment_evolve_ids: Vec<u64>,
 }
 
 /// One field of an item's data (`Lua_Item` getters): numbers, flags and names.
@@ -444,6 +471,16 @@ pub enum HostAction {
         silver: u32,
         gold: u32,
         platinum: u32,
+    },
+    /// A call of `EntityList` that changes the zone
+    ListOp(ListOp),
+    /// A call of `Group` that changes the zone
+    GroupOp(GroupOp),
+    /// A multi-quest NPC keeps these (item id, charges) from its hand-ins: the items its requirements
+    /// matched, which it drops with its loot when it dies (the list replaces the earlier one)
+    MultiQuestItems {
+        npc: u32,
+        items: Vec<(u32, i32)>,
     },
     /// `NPC::ReturnHandinItems`: give back what the hand-in did not use. `items` are trade slots
     /// (0-3) of the trade being handled, each with the charges to set when the item is stackable
@@ -991,6 +1028,36 @@ pub enum ObjectOp {
     Repop,
 }
 
+/// What a `Group` call changes (`HostAction::GroupOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum GroupOp {
+    /// `Group:DisbandGroup()`
+    Disband(u32),
+    /// `Group:GroupMessage(sender, message)`: the group chat of the client `sender`
+    Message { sender: u32, msg: String },
+}
+
+/// What an `EntityList` call changes (`HostAction::ListOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ListOp {
+    /// `DoubleAggro(who)`: every NPC that hates `who` sets that hate's damage to twice the hate (upstream quirk)
+    DoubleAggro(u32),
+    /// `HalveAggro(who)`
+    HalveAggro(u32),
+    /// `RemoveFromHateLists(who)`: every NPC drops `who` from its hate list
+    RemoveFromHateLists(u32),
+    /// `RemoveFromTargets(who)`
+    RemoveFromTargets(u32),
+    /// `ReplaceWithTarget(old, new)`: an AI mob that hated `old` hates `new` (1) instead
+    ReplaceWithTarget {
+        old: u32,
+        new: u32,
+    },
+    /// `DeleteNPCCorpses()` / `DeletePlayerCorpses()`
+    DeleteNpcCorpses,
+    DeletePlayerCorpses,
+}
+
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MobQuery {
@@ -1268,6 +1335,27 @@ pub enum MobOp {
     SetTexture(u8),
     /// `Mob:FaceTarget([mob])`: turn toward the mob (none: the mob's target)
     FaceTarget(Option<u32>),
+    /// A table-driven setter (`get_api.rs`): the Lua name and the numeric arguments of the call
+    Set {
+        key: &'static str,
+        args: [f64; 4],
+    },
+    /// `NPC:SetNPCFactionID(id)`
+    SetNpcFaction(i32),
+    /// `Mob:TryMoveAlong(distance, angle[, send])`
+    TryMoveAlong {
+        distance: f32,
+        angle: f32,
+    },
+    /// `Mob:DoMeleeSkillAttackDmg(other, weapon_damage, skill[, chance_mod[, focus[, can_riposte]]])`
+    MeleeSkillAttack {
+        target: u32,
+        weapon_damage: i32,
+        skill: i32,
+        chance_mod: i32,
+        focus: i32,
+        can_riposte: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -1670,6 +1758,18 @@ pub trait QuestHost {
     }
     /// `GetSpellName(spell_id)`; None for a spell that does not exist
     fn spell_name(&self, _spell_id: u32) -> Option<String> {
+        None
+    }
+    /// A live read of one mob by name: the zone matches the key (`None`: not known for this mob).
+    fn mob_get(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<f64> {
+        None
+    }
+    /// `mob_get` for a getter that answers a list of numbers.
+    fn mob_get_list(&self, _id: u32, _key: &'static str) -> Option<Vec<u32>> {
+        None
+    }
+    /// `mob_get` for a getter that answers text.
+    fn mob_get_str(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<String> {
         None
     }
     /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).

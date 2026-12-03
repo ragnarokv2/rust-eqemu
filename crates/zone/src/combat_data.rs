@@ -261,6 +261,14 @@ pub struct NpcCombatData {
     pub skill: usize,
     pub secondary_skill: usize,
     pub attack_count: i16,
+    pub stamina: i32,
+    pub charisma: i32,
+    /// npc_types.hp_regen_rate / hp_regen_per_second
+    pub hp_regen: i64,
+    pub hp_regen_per_second: i64,
+    /// npc_types.spellscale / healscale
+    pub spell_scale: f32,
+    pub heal_scale: f32,
 }
 
 impl From<&NpcTypes> for NpcCombatData {
@@ -299,6 +307,12 @@ impl From<&NpcTypes> for NpcCombatData {
             skill: n.prim_melee_type as usize,
             secondary_skill: n.sec_melee_type as usize,
             attack_count: n.attack_count,
+            stamina: n.STA as i32,
+            charisma: n.CHA as i32,
+            hp_regen: n.hp_regen_rate,
+            hp_regen_per_second: n.hp_regen_per_second,
+            spell_scale: n.spellscale,
+            heal_scale: n.healscale,
         }
     }
 }

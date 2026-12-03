@@ -63,6 +63,8 @@ pub struct NpcType {
     pub maxlevel: u8,
     pub unique_spawn_by_name: bool,
     pub underwater: bool,
+    /// npc_types.multiquest_enabled (`NPC:MultiQuestEnable` sets it)
+    pub multiquest_enabled: bool,
     pub no_target_hotkey: bool,
     pub armtexture: u8,
     pub bracertexture: u8,
@@ -179,6 +181,7 @@ impl NpcType {
         t.maxlevel = n.maxlevel as u8;
         t.unique_spawn_by_name = n.unique_spawn_by_name != 0;
         t.underwater = n.underwater != 0;
+        t.multiquest_enabled = n.multiquest_enabled != 0;
         t.no_target_hotkey = n.no_target_hotkey != 0;
         t.light = (n.light & 0x0F) as u8;
         t.armtexture = n.armtexture as u8;

@@ -524,6 +524,72 @@ pub fn inventory_summary(d: &[u8]) -> Option<(u32, Option<(u8, u16)>)> {
     Some((n, first))
 }
 
+/// Where an item is and what it is: the part of an item serialization (`ItemSerializationHeader`, then the
+/// strings and the body) a bot's inventory model needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemRef {
+    /// RoF2 inventory type: 0 possessions, 1 bank, 2 shared bank, 3 trade, ...
+    pub slot_type: u8,
+    pub slot: u16,
+    /// the slot inside the bag (0xffff: not in a bag)
+    pub sub: u16,
+    pub item_id: u32,
+    pub stack: u32,
+}
+
+/// The items serialized in an OP_CharInventory (after its count) or an OP_ItemPacket (after its type): each one
+/// starts with its serial number as 16 digits and a NUL, so the items (and the contents of their bags) are found by
+/// scanning for that. An evolving item is skipped (its body has an extra block).
+pub fn item_refs(d: &[u8]) -> Vec<ItemRef> {
+    const HEADER: usize = 77;
+    const HEADER_FINISH: usize = 26;
+    let cstr_end = |from: usize| {
+        d.get(from..)
+            .and_then(|r| r.iter().position(|&b| b == 0))
+            .map(|n| from + n + 1)
+    };
+    let mut out = vec![];
+    let mut i = 0;
+    while i + HEADER <= d.len() {
+        let digits = d[i..i + 16].iter().all(u8::is_ascii_digit);
+        if !(digits && d[i + 16] == 0) {
+            i += 1;
+            continue;
+        }
+        let stack = u32::from_le_bytes([d[i + 17], d[i + 18], d[i + 19], d[i + 20]]);
+        let slot_type = d[i + 25];
+        let slot = u16::from_le_bytes([d[i + 26], d[i + 27]]);
+        let sub = u16::from_le_bytes([d[i + 28], d[i + 29]]);
+        let evolving = d[i + 76] != 0;
+        i += HEADER;
+        if evolving {
+            continue;
+        }
+        // the two ornament strings, the finish header, the name, the lore and the id file, one byte, the body
+        let Some(p) = cstr_end(i).and_then(&cstr_end) else {
+            break;
+        };
+        let p = p + HEADER_FINISH;
+        let Some(p) = cstr_end(p)
+            .and_then(&cstr_end)
+            .and_then(&cstr_end)
+            .map(|x| x + 1)
+        else {
+            break;
+        };
+        let Some(id) = d.get(p..p + 4) else { break };
+        out.push(ItemRef {
+            slot_type,
+            slot,
+            sub,
+            item_id: u32::from_le_bytes([id[0], id[1], id[2], id[3]]),
+            stack,
+        });
+        i = p + 4;
+    }
+    out
+}
+
 /// The unique item serial numbers of an OP_CharInventory: every item is serialized with its serial as
 /// 16 decimal digits (RoF2 `serial_number_rof`). Found by scanning, so the order is the packet's.
 pub fn item_serials(d: &[u8]) -> Vec<u64> {
@@ -935,5 +1001,61 @@ mod tests {
         assert!(player_profile(&[0; 10], "x").is_none());
         assert!(zone_points(&[9, 0, 0, 0]).is_none());
         assert!(zone_server_info(&[0; 10]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod item_ref_tests {
+    use super::*;
+    use eq_rof2::buf::W;
+    use eq_rof2::item::{ItemInstance, serialize_item};
+
+    fn inst(id: u32, serial: i32, charges: i16) -> ItemInstance {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        for (i, b) in b"Test Item".iter().enumerate() {
+            d.Name[i] = *b as i8;
+        }
+        let mut i = ItemInstance::new(d);
+        i.serial_number = serial;
+        i.charges = charges;
+        i
+    }
+
+    #[test]
+    fn the_slot_and_the_item_id_of_an_item_packet_are_read_back() {
+        for (slot, id) in [(23i16, 1_900_101u32), (30, 1000), (33, 1_900_102)] {
+            let mut w = W::grow();
+            serialize_item(&mut w, &inst(id, 77, 1), slot, 0, 103).unwrap();
+            let refs = item_refs(&w.into_vec());
+            assert_eq!(refs.len(), 1, "slot {slot}");
+            assert_eq!(
+                (refs[0].slot_type, refs[0].slot, refs[0].item_id),
+                (0, slot as u16, id)
+            );
+            assert_eq!(refs[0].sub, 0xffff);
+        }
+        // an item in a bag is in the bag's slot, with its index
+        let mut w = W::grow();
+        serialize_item(&mut w, &inst(1000, 5, 1), 4010, 0, 103).unwrap();
+        let r = item_refs(&w.into_vec());
+        assert_eq!(
+            (r[0].slot_type, r[0].slot, r[0].sub, r[0].item_id),
+            (0, 23, 0, 1000)
+        );
+    }
+
+    #[test]
+    fn two_items_in_a_row_and_noise_are_told_apart() {
+        let mut w = W::grow();
+        serialize_item(&mut w, &inst(11, 1, 1), 23, 0, 103).unwrap();
+        serialize_item(&mut w, &inst(22, 2, 1), 24, 0, 103).unwrap();
+        let refs = item_refs(&w.into_vec());
+        assert_eq!(
+            refs.iter().map(|r| (r.slot, r.item_id)).collect::<Vec<_>>(),
+            vec![(23, 11), (24, 22)]
+        );
+        assert!(item_refs(&[1, 2, 3]).is_empty());
+        assert!(item_refs(b"0000000000000001\0 truncated").is_empty());
     }
 }

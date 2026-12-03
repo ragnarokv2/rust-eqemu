@@ -127,6 +127,7 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
         225 => b.give_double_attack = b.give_double_attack.wrapping_add(v as u32),
         200 => add(&mut b.proc_chance_spa),
         250 => add(&mut b.spell_proc_chance),
+        233 => add(&mut b.more.metabolism),
         173 => add(&mut b.riposte_chance),
         174 => add(&mut b.dodge_chance),
         175 => add(&mut b.parry_chance),

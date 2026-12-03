@@ -681,12 +681,7 @@ impl Server {
                 .into_owned()
             });
         let loot_data = format!("{} {} {corpse_name} {lootee}", inst.id(), inst.charges);
-        let info = crate::quest::ItemInfo {
-            id: inst.id(),
-            charges: i32::from(inst.charges),
-            name: crate::item_data::ItemDataExt::name(&*inst.item),
-            stackable: inst.item.Stackable != 0,
-        };
+        let info = crate::item_scripts::item_info(&inst);
         let corpse_ref = eq_quest_lua::EntRef::corpse(u32::from(lootee));
         let mut prevent_loot = self.quest_event_player_ex(
             crate::quest::Event::Loot,
@@ -704,12 +699,7 @@ impl Server {
             eq_quest_lua::ZoneArgs {
                 other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
                 corpse: Some(corpse_ref),
-                item: Some(crate::quest::ItemInfo {
-                    id: inst.id(),
-                    charges: i32::from(inst.charges),
-                    name: crate::item_data::ItemDataExt::name(&*inst.item),
-                    stackable: inst.item.Stackable != 0,
-                }),
+                item: Some(crate::item_scripts::item_info(&inst)),
                 ..Default::default()
             },
         ) != 0

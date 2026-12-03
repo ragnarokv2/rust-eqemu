@@ -92,6 +92,10 @@ pub struct Combat {
     pub(crate) bind_sight: Option<u16>,
     /// `HasMGB` (SE_MassGroupBuff): the next group buff hits everyone in range
     pub(crate) mgb: bool,
+    /// `aa_timers[aaTimerWarcry]` (SE_GroupFearImmunity): immune to fear while it runs
+    pub(crate) warcry: TimerState,
+    /// `controlled_mob_id` (SE_EyeOfZomm): the temporary pet this client moves with its own position updates
+    pub(crate) controlled_mob: u16,
     pub(crate) knightattack: Timer,
     /// the proc limit timers (`spell_proclimit_timer`): (origin, kind) -> timer; origin is the buff spell, or
     /// minus the AA rank id
@@ -204,6 +208,8 @@ impl Default for Combat {
             aa_rampage: TimerState::default(),
             bind_sight: None,
             mgb: false,
+            warcry: TimerState::default(),
+            controlled_mob: 0,
             knightattack: Timer::new(1000),
             proc_limits: HashMap::new(),
             bindwound: None,
@@ -653,17 +659,33 @@ pub(crate) fn resolve_with(
     a: &mut Mob,
     d: &Mob,
     r: &eq_formulas::Rules,
+    hit: DamageHitInfo,
+    riposte: bool,
+    rng: &mut impl EqRandom,
+    ups: &mut Vec<usize>,
+) -> (DamageHitInfo, Option<i32>) {
+    resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0)
+}
+
+/// `resolve_with` with the `chance_mod` of `GetTotalToHit(skill, chance_mod)` (`DoMeleeSkillAttackDmg`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_chance(
+    f: &eq_formulas::DynFormulas,
+    a: &mut Mob,
+    d: &Mob,
+    r: &eq_formulas::Rules,
     mut hit: DamageHitInfo,
     riposte: bool,
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
+    chance_mod: i32,
 ) -> (DamageHitInfo, Option<i32>) {
     if hit.base_damage < 0 {
         hit.damage_done = DMG_INVULNERABLE;
         return (hit, None);
     }
     hit.offense = f.offense(a, r, hit.skill);
-    hit.tohit = f.total_to_hit(a, r, hit.skill, 0);
+    hit.tohit = f.total_to_hit(a, r, hit.skill, chance_mod);
     hit.damage_done = 1;
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))
@@ -1908,7 +1930,7 @@ pub(crate) fn mob_health(id: u16, current: i64, max: i64) -> Vec<u8> {
     ]
 }
 
-fn weapon_damage_bonus(level: u8, weapon: Option<&ItemInstance>) -> i64 {
+pub(crate) fn weapon_damage_bonus(level: u8, weapon: Option<&ItemInstance>) -> i64 {
     let level = i32::from(level);
     let mut bonus = 1 + (level - 28) / 3;
     let Some(w) = weapon else {

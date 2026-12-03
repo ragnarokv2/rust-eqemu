@@ -332,12 +332,7 @@ impl QuestHost for ThreadHost {
                 None => slot,
             };
             let inst = c.items.inv.get(slot)?;
-            let info = |i: &crate::item_instance::ItemInstance| eq_quest_lua::ItemInfo {
-                id: i.id(),
-                charges: i32::from(i.charges),
-                name: crate::item_data::ItemDataExt::name(&*i.item).to_string(),
-                stackable: i.item.Stackable != 0,
-            };
+            let info = |i: &crate::item_instance::ItemInstance| crate::item_scripts::item_info(i);
             // ItemInstance::GetAugment: only a common item has augments
             let augments = if inst.is_class_common() {
                 (0..6u8).map(|i| inst.get(i).map(info)).collect()
@@ -437,6 +432,18 @@ impl QuestHost for ThreadHost {
             })
         })
         .flatten()
+    }
+    fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        self.ask(move |s| s.quest_mob_get(id as u16, key, args))
+            .flatten()
+    }
+    fn mob_get_list(&self, id: u32, key: &'static str) -> Option<Vec<u32>> {
+        self.ask(move |s| s.quest_mob_get_list(id as u16, key))
+            .flatten()
+    }
+    fn mob_get_str(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<String> {
+        self.ask(move |s| s.quest_mob_get_str(id as u16, key, args))
+            .flatten()
     }
     fn mob_query(&self, id: u32, q: eq_quest_lua::MobQuery) -> i64 {
         self.ask(move |s| s.quest_mob_query(id as u16, q))

@@ -1273,6 +1273,25 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
             }
         }
         report.findings_count = report.findings.len();
+        // what the bots ended up carrying: the slot of every item kind (the oven should be in slot 23, and
+        // little else should be in the general slots)
+        let rows: Vec<(i32, u32, u64)> = conn
+            .query(format!(
+                "SELECT slot_id, item_id, COUNT(*) FROM {prefix}inventory WHERE slot_id BETWEEN 22 AND 34 OR slot_id >= 3000 GROUP BY slot_id, item_id ORDER BY slot_id, item_id"
+            ))
+            .await
+            .unwrap_or_default();
+        println!("inventory by slot and item (slot, item, characters):");
+        for (slot, item, n) in rows {
+            println!("  slot {slot} item {item}: {n}");
+        }
+        let parcels: Vec<(u32, u64)> = conn
+            .query(format!(
+                "SELECT item_id, COUNT(*) FROM {prefix}character_parcels GROUP BY item_id"
+            ))
+            .await
+            .unwrap_or_default();
+        println!("parcels left in mailboxes (item, count): {parcels:?}");
     }
 
     // Save the report to the output folder

@@ -1,8 +1,7 @@
 //! The `Lua_Zone` getters over the running zone and its `zone` table row (`ZoneStore::GetZone*`).
 //!
-//! Not bound: `GetUnderworldTeleportIndex`, `GetLavaDamage`, `GetMinimumLavaDamage`, `GetSkyLock`
-//! beyond the flag, the timers (`GetTimerDuration`...), `HasMap`, `HasWaterMap`, `HasWeather`,
-//! `HasGraveyard`, `IsUCSServerAvailable`, `IsSpellBlocked`, `GetZoneTotalBlockedSpells`,
+//! Not bound: the zone timers (`GetTimerDuration`...), `HasGraveyard` and the graveyard point (the
+//! graveyard table is not read), `IsSpellBlocked`, `GetZoneTotalBlockedSpells`,
 //! `GetInstanceTimeRemaining` and the experience modifier setters.
 
 use eq_db_repos::tables::zone::Zone as ZoneRow;
@@ -27,6 +26,45 @@ pub(crate) fn zone_field(z: &Zone, row: Option<&ZoneRow>, name: &str) -> Option<
         "GetSafeY" => Float(f64::from(z.safe_points[1])),
         "GetSafeZ" => Float(f64::from(z.safe_points[2])),
         "GetSafeHeading" => Float(f64::from(z.safe_points[3])),
+        "HasMap" => Bool(z.spawns.map.is_some()),
+        "HasWaterMap" => Bool(z.spawns.water.is_some()),
+        "IsUCSServerAvailable" => Bool(z.ucss_available),
+        "GetFogRed" => r(&|w| Int(i64::from(w.fog_red)), Int(0)),
+        "GetFogGreen" => r(&|w| Int(i64::from(w.fog_green)), Int(0)),
+        "GetFogBlue" => r(&|w| Int(i64::from(w.fog_blue)), Int(0)),
+        "GetFogMinimumClip" => r(&|w| Float(f64::from(w.fog_minclip)), Float(0.0)),
+        "GetFogMaximumClip" => r(&|w| Float(f64::from(w.fog_maxclip)), Float(0.0)),
+        "GetRainChance" => r(&|w| Int(i64::from(w.rain_chance1)), Int(0)),
+        "GetRainDuration" => r(&|w| Int(i64::from(w.rain_duration1)), Int(0)),
+        "GetSnowChance" => r(&|w| Int(i64::from(w.snow_chance1)), Int(0)),
+        "GetSnowDuration" => r(&|w| Int(i64::from(w.snow_duration1)), Int(0)),
+        "GetSkyLock" => r(&|w| Int(i64::from(w.skylock)), Int(0)),
+        "GetLavaDamage" => r(&|w| Int(i64::from(w.lava_damage)), Int(0)),
+        "GetMinimumLavaDamage" => r(&|w| Int(i64::from(w.min_lava_damage)), Int(0)),
+        "GetUnderworldTeleportIndex" => r(&|w| Int(i64::from(w.underworld_teleport_index)), Int(0)),
+        "BuffTimersSuspended" => r(&|w| Bool(w.suspendbuffs != 0), Bool(false)),
+        // Zone::HasWeather: any rain or snow chance in the zone's row
+        "HasWeather" => r(
+            &|w| {
+                Bool(
+                    [
+                        w.rain_chance1,
+                        w.rain_chance2,
+                        w.rain_chance3,
+                        w.rain_chance4,
+                    ]
+                    .iter()
+                    .chain(&[
+                        w.snow_chance1,
+                        w.snow_chance2,
+                        w.snow_chance3,
+                        w.snow_chance4,
+                    ])
+                    .any(|&c| c != 0),
+                )
+            },
+            Bool(false),
+        ),
         "GetZoneType" => int(i64::from(z.zone_type)),
         "GetGraveyardID" => int(z.graveyard_id as i64),
         "IsCity" => Bool(z.is_city),
@@ -108,5 +146,38 @@ mod tests {
             Some(ItemVal::Int(0))
         );
         assert_eq!(zone_field(&z, None, "Bogus"), None);
+        // the row's fog, weather, lava and map reads
+        let row = eq_db_repos::tables::zone::Zone {
+            fog_red: 9,
+            rain_chance1: 20,
+            lava_damage: 5,
+            skylock: 1,
+            ..Default::default()
+        };
+        assert_eq!(
+            zone_field(&z, Some(&row), "GetFogRed"),
+            Some(ItemVal::Int(9))
+        );
+        assert_eq!(
+            zone_field(&z, Some(&row), "HasWeather"),
+            Some(ItemVal::Bool(true))
+        );
+        assert_eq!(
+            zone_field(&z, None, "HasWeather"),
+            Some(ItemVal::Bool(false))
+        );
+        assert_eq!(
+            zone_field(&z, Some(&row), "GetLavaDamage"),
+            Some(ItemVal::Int(5))
+        );
+        assert_eq!(
+            zone_field(&z, Some(&row), "GetSkyLock"),
+            Some(ItemVal::Int(1))
+        );
+        assert_eq!(zone_field(&z, None, "HasMap"), Some(ItemVal::Bool(false)));
+        assert_eq!(
+            zone_field(&z, None, "IsUCSServerAvailable"),
+            Some(ItemVal::Bool(false))
+        );
     }
 }

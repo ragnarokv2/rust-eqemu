@@ -317,6 +317,10 @@ impl Server {
         {
             self.set_body_type(id, orig, false);
         }
+        // SE_EyeOfZomm fades: the eye goes
+        if spell.formula.effect_id.contains(&67) {
+            self.eye_of_zomm_faded(id);
+        }
         // SE_BindSight fades: the client sees from its own place again
         if spell.formula.effect_id.contains(&73)
             && let Some(c) = self.entity.clients.get_mut(&id)

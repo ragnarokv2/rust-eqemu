@@ -98,6 +98,95 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 ) != 0)
         },
     );
+    // Entity::CastToCorpse / CastToDoor / CastToObject: a corpse is itself, anything else is the null object
+    m.add_method("CastToCorpse", |lua, e, ()| {
+        mk(
+            lua,
+            &e.host,
+            if e.r.kind == EntKind::Corpse {
+                e.r
+            } else {
+                null()
+            },
+        )
+    });
+    m.add_method("CastToDoor", |lua, e, ()| {
+        crate::data_api::door_object(lua, &e.host, 0)
+    });
+    m.add_method("CastToObject", |lua, e, ()| {
+        crate::object_api::object(lua, &e.host, 0)
+    });
+    // Client::AddCrystals(radiant, ebon): both counts go up (the unsigned arguments are never negative)
+    m.add_method("AddCrystals", |_, e, (radiant, ebon): (u32, u32)| {
+        if e.r.kind == EntKind::Client {
+            for (key, n) in [("AddRadiantCrystals", radiant), ("AddEbonCrystals", ebon)] {
+                if n != 0 {
+                    e.host.act(HostAction::MobOp {
+                        id: e.r.id,
+                        op: MobOp::Set {
+                            key,
+                            args: [f64::from(n), 0.0, 0.0, 0.0],
+                        },
+                    });
+                }
+            }
+        }
+        Ok(())
+    });
+    // Mob::TryMoveAlong(distance, angle[, send])
+    m.add_method(
+        "TryMoveAlong",
+        |_, e, (distance, angle, _send): (f32, f32, Option<bool>)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::TryMoveAlong { distance, angle },
+                });
+            }
+            Ok(())
+        },
+    );
+    // Mob::DoMeleeSkillAttackDmg(other, weapon_damage, skill[, chance_mod = 0[, focus = 0[, can_riposte = false]]])
+    #[allow(clippy::type_complexity)]
+    m.add_method(
+        "DoMeleeSkillAttackDmg",
+        |_,
+         e,
+         (o, weapon_damage, skill, chance_mod, focus, can_riposte): (
+            Option<AnyUserData>,
+            i32,
+            i32,
+            Option<i32>,
+            Option<i32>,
+            Option<bool>,
+        )| {
+            let t = target(o);
+            if e.r.kind != EntKind::Null && t.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::MeleeSkillAttack {
+                        target: t.id,
+                        weapon_damage,
+                        skill,
+                        chance_mod: chance_mod.unwrap_or(0),
+                        focus: focus.unwrap_or(0),
+                        can_riposte: can_riposte.unwrap_or(false),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // NPC::SetNPCFactionID(id)
+    m.add_method("SetNPCFactionID", |_, e, id: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetNpcFaction(id),
+            });
+        }
+        Ok(())
+    });
     // Mob::GetHateDamageTop(other): the one on the hate list with the most damage
     m.add_method("GetHateDamageTop", |lua, e, _o: Option<AnyUserData>| {
         let id = if e.r.kind == EntKind::Null {

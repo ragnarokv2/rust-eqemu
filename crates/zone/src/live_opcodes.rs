@@ -29,8 +29,8 @@ pub const FILTER_COUNT: usize = 29;
 const TGB_ON: u32 = 293;
 const TGB_OFF: u32 = 294;
 /// Race::Boat and Race::Rowboat
-const RACE_BOAT: u16 = 72;
-const RACE_ROWBOAT: u16 = 502;
+pub(crate) const RACE_BOAT: u16 = 141;
+pub(crate) const RACE_ROWBOAT: u16 = 502;
 /// EQ::textures::weaponPrimary
 const WEAPON_PRIMARY: u8 = 7;
 pub(crate) const MAX_TRIBUTE_TIERS: usize = 10;

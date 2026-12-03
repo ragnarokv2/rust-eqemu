@@ -50,6 +50,7 @@ pub mod eqtime;
 pub mod evolving_items;
 pub mod faction;
 pub mod fishing;
+pub mod food;
 pub mod forced_movement;
 #[cfg(test)]
 mod fuzz;
@@ -91,6 +92,9 @@ mod gmcmd_rest23;
 mod gmcmd_rest24;
 mod gmcmd_rest25;
 mod gmcmd_rest26;
+mod gmcmd_rest27;
+mod gmcmd_rest28;
+mod gmcmd_rest29;
 mod gmcmd_rest3;
 mod gmcmd_rest4;
 mod gmcmd_rest5;
@@ -167,6 +171,7 @@ pub mod names;
 pub mod net;
 pub mod npc;
 pub mod npc_hooks;
+mod npc_scale;
 pub mod npc_spells;
 pub mod npc_stats;
 pub mod npc_types;
@@ -197,11 +202,13 @@ pub mod spell_illusion;
 pub mod spell_immunity;
 pub mod spell_invis;
 pub mod spell_kill;
+pub mod spell_last;
 pub mod spell_melee;
 pub mod spell_misc;
 pub mod spell_mods;
 pub mod spell_pets;
 pub mod spell_rest;
+pub mod spell_restriction;
 pub mod spell_summon_item;
 pub mod spell_tail;
 pub mod spell_targets;
@@ -247,6 +254,7 @@ mod quest_api;
 mod quest_corpses;
 pub mod quest_instances;
 mod quest_item_fields;
+mod quest_mob_get;
 mod quest_mob_ops;
 mod quest_mob_query;
 mod quest_objects;
@@ -508,6 +516,9 @@ pub struct Server {
     pub trade_cancel_action: u32,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
+    pub npc_scale: npc_scale::NpcScale,
+    pub movement_stats: movement::MovementStats,
+    pub gm_tools: gmcmd_rest29::GmTools,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
     /// client list keepalive that stops world from timing the zone's players out
     pub interserver_timer: timer::Timer,
@@ -626,6 +637,9 @@ impl Server {
             signal_timers: Vec::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
+            npc_scale: Default::default(),
+            movement_stats: Default::default(),
+            gm_tools: Default::default(),
             interserver_timer: timer::Timer::new(10_000),
             update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),

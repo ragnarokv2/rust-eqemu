@@ -95,6 +95,14 @@ impl UserData for Zone {
                 })
             });
         }
+        // Zone::IsWaterZone(z): Kedge Keep, and the Plane of Water below z 0
+        m.add_method("IsWaterZone", |_, z, height: f32| {
+            Ok(match z.host.zone_ids().0 {
+                64 => true,
+                216 => height < 0.0,
+                _ => false,
+            })
+        });
         m.add_method("GetVariables", |lua, z, ()| {
             lua.create_sequence_from(z.host.zone_var_names())
         });

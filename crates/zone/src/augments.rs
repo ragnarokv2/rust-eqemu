@@ -350,6 +350,19 @@ impl Server {
             self.rules.i("Zone:RadiantCrystalItemID") as u32,
         );
         for (amount, item, is_ebon) in [(ebon, ebon_item, true), (radiant, rad_item, false)] {
+            self.add_crystal_kind(id, amount, item, is_ebon).await;
+        }
+    }
+
+    /// `Client::AddEbonCrystals` or `AddRadiantCrystals` (the item is the crystal's)
+    pub(crate) async fn add_crystal_kind(
+        &mut self,
+        id: u16,
+        amount: u32,
+        item: u32,
+        is_ebon: bool,
+    ) {
+        {
             let Some(c) = self.cl(id) else { return };
             if is_ebon {
                 c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_add(amount);
@@ -375,7 +388,7 @@ impl Server {
     }
 
     /// `Client::RemoveEbonCrystals` / `RemoveRadiantCrystals`
-    async fn remove_crystals(&mut self, id: u16, amount: u32, ebon: bool) {
+    pub(crate) async fn remove_crystals(&mut self, id: u16, amount: u32, ebon: bool) {
         let Some(c) = self.cl(id) else { return };
         if ebon {
             c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_sub(amount);
@@ -708,5 +721,53 @@ mod tests {
         s.handle_crystal_reclaim(id).await;
         assert_eq!(total(&mut s, id, EBON), 0);
         assert_eq!({ s.cl(id).unwrap().pp.currentEbonCrystals }, 250);
+    }
+
+    /// The world-container sealer (`Object::HandleAugmentation`, what `#augmentitem` runs): the augmentable item and
+    /// the augment in the container come out as one augmented item on the cursor, and the container is empty.
+    #[tokio::test]
+    async fn the_sealer_augments_the_item_and_clears_the_container() {
+        let (mut s, id) = world();
+        let mk = |s: &mut Server, item: u32| {
+            ItemInstance::create_base(s.get_item(item).unwrap(), 1, &mut s.items.serials)
+        };
+        let mut bag_data = data(7050);
+        bag_data.ItemClass = 1;
+        let mut bag =
+            ItemInstance::create_base(std::sync::Arc::new(bag_data), 1, &mut s.items.serials);
+        let (sword, aug) = (mk(&mut s, SWORD), mk(&mut s, AUG));
+        bag.contents.insert(0, aug);
+        s.tradeskills.objects.insert(
+            id,
+            crate::tradeskills::WorldContainer {
+                id: 5,
+                c_type: 0,
+                inst: Some(bag),
+            },
+        );
+        // one item in the sealer: the second slot is empty
+        s.cmd_augmentitem(id).await;
+        assert!(s.cl(id).unwrap().items.inv.cursor.is_empty());
+        s.tradeskills
+            .objects
+            .get_mut(&id)
+            .unwrap()
+            .inst
+            .as_mut()
+            .unwrap()
+            .contents
+            .insert(1, sword);
+        s.cmd_augmentitem(id).await;
+        let cur = s.cl(id).unwrap().items.inv.cursor.front().cloned().unwrap();
+        assert_eq!({ cur.item.ID }, SWORD);
+        assert_eq!(cur.augment(0).map(|a| a.item.ID), Some(AUG));
+        assert!(
+            s.tradeskills.objects[&id]
+                .inst
+                .as_ref()
+                .unwrap()
+                .contents
+                .is_empty()
+        );
     }
 }

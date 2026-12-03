@@ -1092,12 +1092,33 @@ fn dev_tools(root: &Path) -> Result<Inventory, String> {
         "utils/scripts/build/windows-build.ps1",
         "utils/scripts/build/should-release/main.go",
     ];
+    // decided 2026-12-03, third list: tools that cannot do their work with the reference server
+    // (upstream 1d9cb5c and its database), each with what stops it
+    const NO_USE: &[(&str, &str)] = &[
+        (
+            "utils/scripts/factionmod.pl",
+            "S5 cannot work with the reference: it reads 55 mod_ columns of faction_list, which has none",
+        ),
+        (
+            "utils/scripts/generate_salvage.py",
+            "S5 cannot work with the reference: its first query has an unclosed backtick",
+        ),
+        (
+            "utils/scripts/serialize_items.pl",
+            "S5 cannot work with the reference: it needs item_fieldlist.h, which upstream does not have",
+        ),
+        (
+            "utils/scripts/throwpackets.pl",
+            "S5 cannot work with the reference: PerlPacket::SetOpcode leaves OP_Unknown, so nothing is sent",
+        ),
+    ];
     let rows = upstream(root, "dev_tools")?
         .into_iter()
         .map(|r| {
             let ex = CPP_TREE
                 .contains(&r[0].as_str())
-                .then_some("S5 acts on the C++ source tree");
+                .then_some("S5 acts on the C++ source tree")
+                .or_else(|| NO_USE.iter().find(|(u, _)| *u == r[0]).map(|(_, why)| *why));
             let mut x = row(&r[0], None, ex);
             x.bot = "-".into();
             x.note = format!("{} lines", r[2]);

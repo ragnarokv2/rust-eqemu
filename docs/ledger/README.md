@@ -19,7 +19,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1866 | 0 | 5167 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
-| Developer tools | `dev-tools.tsv` | 32 | 11 | 21 | 11 | 10 | 0 | not counted |
+| Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 11 | 6 | 0 | not counted |
 
 ## States
 
@@ -137,9 +137,9 @@ Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `data
 
 Unit: a program folder of `utils/` or a program file of `utils/scripts`. Present: only by an entry in `evidence.tsv` that names the Rust program; nothing is detected.
 
-Excluded: S5 acts on the C++ source tree: 11.
+Excluded: S5 acts on the C++ source tree: 11; S5 cannot work with the reference: PerlPacket::SetOpcode leaves OP_Unknown, so nothing is sent: 1; S5 cannot work with the reference: it needs item_fieldlist.h, which upstream does not have: 1; S5 cannot work with the reference: it reads 55 mod_ columns of faction_list, which has none: 1; S5 cannot work with the reference: its first query has an unclosed backtick: 1.
 
-Missing (10): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/combat-sim`, `utils/scripts/Examples/ListIteration.pl`, `utils/scripts/convert_maps_to_mmfs.pl`, `utils/scripts/factionmod.pl`, `utils/scripts/generate_salvage.py`, `utils/scripts/linux_installer/install.sh`, `utils/scripts/serialize_items.pl`, `utils/scripts/throwpackets.pl`.
+Missing (6): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/combat-sim`, `utils/scripts/Examples/ListIteration.pl`, `utils/scripts/convert_maps_to_mmfs.pl`, `utils/scripts/linux_installer/install.sh`.
 
 ## Counts that are not part of the check
 

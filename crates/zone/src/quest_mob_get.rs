@@ -67,7 +67,30 @@ impl Server {
     pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
         let npc = self.entity.npcs.get(&id);
         let t = npc.map(|n| &*n.npc_type);
+        let c = self.entity.clients.get(&id);
         Some(match key {
+            "GetAnon" => f64::from(c?.pp.anon),
+            "GetAFK" => f64::from(c?.is_afk),
+            "GetBaseFace" | "GetFace" => f64::from(c?.pp.face),
+            "GetBaseSTR" => f64::from(c?.pp.STR as u8),
+            "GetBaseSTA" => f64::from(c?.pp.STA as u8),
+            "GetBaseCHA" => f64::from(c?.pp.CHA as u8),
+            "GetBaseDEX" => f64::from(c?.pp.DEX as u8),
+            "GetBaseINT" => f64::from(c?.pp.INT as u8),
+            "GetBaseAGI" => f64::from(c?.pp.AGI as u8),
+            "GetBaseWIS" => f64::from(c?.pp.WIS as u8),
+            "GetEXP" => f64::from(c?.pp.exp),
+            "GetPVPPoints" => f64::from(c?.pp.PVPCurrentPoints),
+            "GetRadiantCrystals" => f64::from(c?.pp.currentRadCrystals),
+            "GetEbonCrystals" => f64::from(c?.pp.currentEbonCrystals),
+            "GetRaidPoints" => f64::from(c?.pp.raid_leadership_points),
+            "GetGroupPoints" => f64::from(c?.pp.group_leadership_points),
+            "GetTotalSecondsPlayed" => f64::from(c?.total_seconds_played),
+            "GetHorseId" => f64::from(c?.horse_id),
+            "GetAAPoints" => f64::from(c?.pp.aapoints),
+            "GetHunger" => f64::from(c?.pp.hunger_level),
+            "GetThirst" => f64::from(c?.pp.thirst_level),
+            "GetIntoxication" => f64::from(c?.pp.intoxication as i32),
             "GetNPCFactionID" => f64::from(t?.combat.faction),
             "IsMultiQuestEnabled" => f64::from(t?.multiquest_enabled),
             "GetAccuracyRating" => f64::from(t?.combat.accuracy),
@@ -281,5 +304,31 @@ mod tests {
             .add(77, 40, 0);
         assert_eq!(get(&s, "GetNPCHate", 77.0), Some(40.0));
         assert_eq!(get(&s, "GetNPCHate", 78.0), Some(0.0));
+    }
+
+    #[test]
+    fn client_getters_read_the_profile() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.STR = 91;
+        c.pp.face = 3;
+        c.pp.hunger_level = 4000;
+        c.pp.exp = 12345;
+        c.pp.aapoints = 7;
+        c.is_afk = true;
+        c.horse_id = 42;
+        c.total_seconds_played = 99;
+        let id = s.entity.add_client(c);
+        let get = |k: &str| s.quest_mob_get(id, k, [0.0; 2]);
+        assert_eq!(get("GetBaseSTR"), Some(91.0));
+        assert_eq!(get("GetFace"), Some(3.0));
+        assert_eq!(get("GetHunger"), Some(4000.0));
+        assert_eq!(get("GetEXP"), Some(12345.0));
+        assert_eq!(get("GetAAPoints"), Some(7.0));
+        assert_eq!(get("GetAFK"), Some(1.0));
+        assert_eq!(get("GetHorseId"), Some(42.0));
+        assert_eq!(get("GetTotalSecondsPlayed"), Some(99.0));
+        // an NPC has none of it
+        assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
     }
 }

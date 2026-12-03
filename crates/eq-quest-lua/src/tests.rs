@@ -6674,8 +6674,10 @@ fn table_getters_and_setters_are_bound_for_npcs_and_error_on_other_kinds() {
     assert_eq!(sets.len(), setters.len() + 1);
     assert_eq!(sets[0], ("SetFollowDistance", [5.0, 0.0, 0.0, 0.0]));
     assert_eq!(*sets.last().unwrap(), ("AddCash", [1.0, 2.0, 3.0, 4.0]));
-    // the same calls on a client are the nil-method error
-    let (q, _host, _d) = setup("function event_say(e) e.other:GetRawAC() end");
+    // the same calls on a client are the nil-method error, and a client getter on an NPC too
+    let (q, _host, _d) = setup(
+        "function event_say(e) e.other:GetRawAC() e.other:GetHunger() e.self:GetHunger() e.self:GetFace() end",
+    );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
-    assert_eq!(q.errors().len(), 1);
+    assert_eq!(q.errors().len(), 1, "{:?}", q.errors());
 }

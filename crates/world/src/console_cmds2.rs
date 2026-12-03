@@ -3,9 +3,10 @@
 //!
 //! Fixed vs C++ (memory safety): upstream's `czmove` writes `std::string` members into a raw packet buffer that
 //! never constructed them; here the packet is the fixed layout of `czww.rs`, so the command works.
-//! `api`: get_zone_list, get_server_counts, lock_status, get_reload_types and reload are ported (the JSON is
-//! pretty printed with three spaces as jsoncpp does, but not byte for byte); not ported: get_client_list,
-//! get_database_schema, get_guild_details (they answer with an empty `data`).
+//! `api`: get_zone_list, get_server_counts, lock_status, get_reload_types, reload, get_client_list (also `full`),
+//! get_database_schema and get_guild_details are ported (the JSON is pretty printed with three spaces as jsoncpp does,
+//! but not byte for byte; get_guild_details has only what world keeps of a guild: its name, tribute and online
+//! members).
 
 use crate::console_cmds::CZ_UPDATE_TYPES;
 use crate::text::lossy;
@@ -475,6 +476,97 @@ impl World {
         self.cline(id, &text.replace('\n', "\r\n"));
     }
 
+    /// `ClientList::GetClientList` row
+    fn api_client_row(&self, c: &crate::cle::Cle, full: bool) -> Value {
+        let mut row = json!({
+            "id": c.id,
+            "name": lossy(&c.name),
+            "level": c.level,
+            "ip": crate::text::long2ip(c.ip),
+            "gm": c.gm,
+            "race": c.race,
+            "class": c.class_,
+            "client_version": c.client_version,
+            "admin": c.admin,
+            "account_id": c.account_id,
+            "account_name": lossy(&c.account_name),
+            "character_id": c.char_id,
+            "anon": c.anon,
+            "guild_id": c.guild_id,
+        });
+        let o = row.as_object_mut().expect("an object");
+        if full {
+            o.insert("loginserver_account_id".into(), c.ls_id.into());
+            o.insert(
+                "loginserver_name".into(),
+                lossy(&c.login_account_name).into(),
+            );
+            o.insert("online".into(), (c.online as u8).into());
+            o.insert("world_admin".into(), c.world_admin.into());
+            o.insert("guild_rank".into(), c.guild_rank.into());
+            o.insert("guild_tribute_opt_in".into(), c.guild_tribute_opt_in.into());
+            o.insert("instance".into(), c.instance.into());
+            o.insert("is_local_client".into(), c.is_local.into());
+            o.insert("lfg".into(), c.lfg.into());
+            o.insert("lfg_comments".into(), lossy(&c.lfg_comments).into());
+            o.insert("lfg_from_level".into(), c.lfg_from_level.into());
+            o.insert("lfg_match_filter".into(), c.lfg_match_filter.into());
+            o.insert("lfg_to_level".into(), c.lfg_to_level.into());
+            o.insert("tells_off".into(), c.tells_off.into());
+            o.insert("zone".into(), c.zone.into());
+        }
+        o.insert("server".into(), self.api_server_row(c.server, full));
+        row
+    }
+
+    fn api_server_row(&self, server: Option<u32>, full: bool) -> Value {
+        let Some(z) = server.and_then(|s| self.zone(s)) else {
+            return Value::Null;
+        };
+        let mut s = json!({
+            "zone_id": z.zone_id,
+            "zone_long_name": lossy(&z.long_name),
+            "zone_name": lossy(&z.zone_name),
+            "zone_os_pid": z.os_pid,
+            "id": z.id,
+        });
+        if full {
+            let o = s.as_object_mut().expect("an object");
+            o.insert("client_address".into(), lossy(&z.client_address).into());
+            o.insert(
+                "client_local_address".into(),
+                lossy(&z.client_local_address).into(),
+            );
+            o.insert("client_port".into(), z.client_port.into());
+            o.insert("instance_id".into(), z.instance_id.into());
+            o.insert("ip".into(), z.peer.ip().to_string().into());
+            o.insert("is_booting".into(), z.is_booting_up.into());
+            o.insert("launch_name".into(), lossy(&z.launcher_name).into());
+            o.insert("launched_name".into(), lossy(&z.launched_name).into());
+            o.insert("number_players".into(), z.num_players.into());
+            o.insert("port".into(), z.peer.port().into());
+            o.insert("previous_zone_id".into(), z.prev_zone_id.into());
+            o.insert("static_zone".into(), z.is_static.into());
+        }
+        s
+    }
+
+    /// `ClientList::GetGuildClientList` row
+    fn api_guild_member_row(&self, c: &crate::cle::Cle) -> Value {
+        json!({
+            "account_id": c.account_id,
+            "account_name": lossy(&c.account_name),
+            "admin": c.admin,
+            "id": c.id,
+            "ip": crate::text::long2ip(c.ip),
+            "loginserver_account_id": c.ls_id,
+            "loginserver_name": lossy(&c.login_account_name),
+            "online": c.online as u8,
+            "world_admin": c.world_admin,
+            "server": self.api_server_row(c.server, true),
+        })
+    }
+
     async fn api_data(&mut self, method: &str, a: &[String]) -> Value {
         match method {
             "get_zone_list" => Value::Array(
@@ -508,6 +600,67 @@ impl World {
                 "zone_count": self.zs.len(),
                 "client_count": self.cles.iter().filter(|c| c.online >= crate::cle::Status::Zoning).count(),
             }),
+            "get_client_list" => {
+                let full = a.get(1).is_some_and(|s| s == "full");
+                Value::Array(
+                    self.cles
+                        .iter()
+                        .map(|c| self.api_client_row(c, full))
+                        .collect(),
+                )
+            }
+            "get_database_schema" => {
+                use crate::schema_tables as t;
+                let list = |l: &[&str]| Value::Array(l.iter().map(|s| Value::from(*s)).collect());
+                let cols: serde_json::Map<String, Value> = t::CHARACTER_TABLES
+                    .iter()
+                    .map(|(a, b)| ((*a).to_string(), Value::from(*b)))
+                    .collect();
+                json!([{
+                    "character_table_columns": cols,
+                    "content_tables": list(t::CONTENT_TABLES),
+                    "login_tables": list(t::LOGIN_TABLES),
+                    "player_tables": list(t::PLAYER_TABLES),
+                    "server_tables": list(t::SERVER_TABLES),
+                    "state_tables": list(t::STATE_TABLES),
+                    "version_tables": list(t::VERSION_TABLES),
+                }])
+            }
+            "get_guild_details" => {
+                let c = a.get(1).cloned().unwrap_or_default();
+                if c.is_empty() {
+                    return Value::Null;
+                }
+                let gid: u32 = c.parse().unwrap_or(0);
+                // upstream: a bad or unknown id sets a local string that is never returned
+                let Some(g) = (gid != 0).then(|| self.guilds.guilds.get(&gid)).flatten() else {
+                    return Value::Null;
+                };
+                let members: Vec<Value> = self
+                    .cles
+                    .iter()
+                    .filter(|c| c.guild_id == gid)
+                    .map(|c| self.api_guild_member_row(c))
+                    .collect();
+                let t = &g.tribute;
+                let mut rows = members;
+                // shortcut: world keeps only the name and the tribute of a guild; the leader, status, motd, url,
+                // channel, rank names and the permission functions of the C++ row are not in this row
+                rows.push(json!({
+                    "guild_id": c,
+                    "guild_name": lossy(&g.name),
+                    "tribute": {
+                        "favor": t.favor,
+                        "id1": t.id_1,
+                        "id1_tier": t.id_1_tier,
+                        "id2": t.id_2,
+                        "id2_tier": t.id_2_tier,
+                        "time_remaining": t.time_remaining,
+                        "enabled": t.enabled,
+                    },
+                }));
+                Value::Array(rows)
+            }
             "lock_status" => json!({ "locked": self.cfg.locked }),
             "get_reload_types" => Value::Array(
                 RELOAD_NAMES

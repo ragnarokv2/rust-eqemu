@@ -1198,7 +1198,10 @@ impl Server {
             .cl(id)
             .is_some_and(|c| c.take_money_from_pp(total, false))
         {
-            // the C++ logs a possible hack event
+            self.pe_possible_hack(
+                id,
+                "Attempted to buy something in bazaar but did not have enough money.",
+            );
             self.trade_request_failed(id, tbs);
             return;
         }
@@ -1771,7 +1774,14 @@ impl Server {
             .cl(id)
             .is_some_and(|c| c.take_money_from_pp(total_cost + fee, false))
         {
-            // the C++ logs a possible hack event
+            let who = self.name_of(id);
+            self.pe_possible_hack(
+                id,
+                &format!(
+                    "{who} attempted to buy {} in bazaar but did not have enough money.",
+                    buy.item.name()
+                ),
+            );
             self.trader_active_transaction(item.id, false).await;
             fail(self, tbs, INSUFFICIENT_FUNDS);
             return;

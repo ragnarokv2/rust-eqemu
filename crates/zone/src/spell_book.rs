@@ -231,6 +231,13 @@ impl Server {
                     book.contains(&spell_id)
                 }) {
                     self.client_mem_spell(id, spell, slot).await;
+                } else {
+                    self.pe_possible_hack(
+                        id,
+                        &format!(
+                            "OP_MemorizeSpell [{spell_id}] but we don't have this spell scribed"
+                        ),
+                    );
                 }
             }
             MEM_FORGET => self.client_unmem_spell(id, slot).await,

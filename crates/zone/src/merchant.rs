@@ -1186,6 +1186,20 @@ impl Server {
             .get(&id)
             .is_some_and(|cl| cl.get_carried_money() >= total_price as u64);
         if !affordable {
+            if let Some(c) = self.entity.clients.get(&id) {
+                let msg = format!(
+                    "Vendor Cheat attempted to buy qty [{}] of item_id [{}] item_name[{}] that cost [{}] copper but only has platinum [{}] gold [{}] silver [{}] copper [{}]",
+                    quantity,
+                    { item.ID },
+                    item.name(),
+                    total_price,
+                    { c.pp.platinum },
+                    { c.pp.gold },
+                    { c.pp.silver },
+                    { c.pp.copper }
+                );
+                self.pe_possible_hack(id, &msg);
+            }
             return;
         }
         if !self.buy_has_room(id, &inst) {

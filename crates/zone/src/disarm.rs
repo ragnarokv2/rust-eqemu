@@ -56,6 +56,14 @@ impl Server {
         c.combat.ability2.start(8000);
         // the source must be the sender, the target must be the sender's target and a living mob
         if source != u32::from(id) {
+            // a source that is a mob but not the sender
+            if u16::try_from(source).is_ok_and(|s| self.entity.mob_ref(s).is_some()) {
+                let name = self.name_of(id);
+                self.pe_possible_hack(
+                    id,
+                    &format!("Player {name} ({id}) sent OP_Disarm with source ID of: {source}"),
+                );
+            }
             return;
         }
         let Ok(target) = u16::try_from(target) else {

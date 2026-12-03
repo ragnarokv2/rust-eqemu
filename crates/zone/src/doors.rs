@@ -1174,7 +1174,13 @@ impl Server {
                     inst.item.name(),
                     { inst.item.ID }
                 );
+                let msg = format!(
+                    "Tried to drop an item on the ground that was no-drop! item_name [{}] item_id ({})",
+                    inst.item.name(),
+                    { inst.item.ID }
+                );
                 cl.items.inv.delete_item(slot, 0);
+                self.pe_possible_hack(id, &msg);
                 // (upstream stops here: the client keeps the item until it relogs)
                 if slot == invslot::slotCursor {
                     self.send_cursor_buffer(id).await;

@@ -1382,12 +1382,13 @@ impl Server {
         {
             let banker = self.closest_banker(id);
             if banker.as_ref().is_none_or(|b| b.1 > USE_NPC_RANGE2) {
-                log!(
-                    Inventory,
+                let msg = format!(
                     "Player tried to make use of a banker (items) but banker [{}] is non-existent or too far away [{}] units",
                     banker.as_ref().map_or("UNKNOWN NPC", |b| b.0.as_str()),
                     banker.as_ref().map_or(0, |b| b.1 as u32)
                 );
+                log!(Inventory, "{msg}");
+                self.pe_possible_hack(id, &msg);
                 if let Some(cl) = self.cl(id) {
                     cl.kick("Inventory desync");
                 }

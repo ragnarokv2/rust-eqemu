@@ -37,6 +37,7 @@ pub mod pod;
 pub mod rule_defaults;
 pub mod rules;
 pub mod scheduler;
+pub mod schema_tables;
 pub mod shared_tasks;
 #[rustfmt::skip]
 pub mod structs;

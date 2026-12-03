@@ -746,4 +746,38 @@ mod tests {
         assert!(t.contains("   \"locked\": false"), "{t}");
         assert!(t.contains("\"zone_count\": 0"));
     }
+
+    #[tokio::test]
+    async fn api_lists_clients_the_schema_and_a_guild() {
+        let mut w = world();
+        let mut rx = open(&mut w, "127.0.0.1:5000").await;
+        text(&mut rx);
+        let mut c = crate::cle::Cle::blank(7);
+        c.name = b"Bob".to_vec();
+        c.level = 20;
+        c.guild_id = 3;
+        c.online = crate::cle::Status::InZone;
+        w.cles.push(c);
+        w.guilds.guilds.insert(
+            3,
+            crate::guilds::GuildInfo {
+                name: b"Rats".to_vec(),
+                ..Default::default()
+            },
+        );
+        w.console_event(ConsoleEv::Lines(
+            1,
+            b"api get_client_list\napi get_client_list full\napi get_database_schema\napi get_guild_details 3\napi get_guild_details 99\n".to_vec(),
+        ))
+        .await;
+        let t = text(&mut rx);
+        assert!(t.contains("\"name\": \"Bob\""), "{t}");
+        assert!(
+            t.contains("\"lfg_to_level\""),
+            "full list carries the lfg fields"
+        );
+        assert!(t.contains("\"character_table_columns\""));
+        assert!(t.contains("\"guild_name\": \"Rats\""));
+        assert!(t.contains("\"id1_tier\""));
+    }
 }

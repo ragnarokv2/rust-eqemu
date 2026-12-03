@@ -747,6 +747,7 @@ impl Server {
                 .unwrap()
                 .queue(OP_MobHealth, packet);
         }
+        self.target_hack_check(id);
         self.client_target_changed(id);
     }
 
@@ -812,6 +813,26 @@ impl Server {
         let Some(a) = crate::pod::read::<SpawnAppearance_Struct>(body) else {
             return;
         };
+        // AppearanceType::Sneak (15) with a parameter and no Sneak skill, and ::Size (29), are possible hacks
+        if body.len() == size_of::<SpawnAppearance_Struct>() && a.spawn_id == id {
+            if a.r#type == 29 {
+                self.pe_possible_hack(
+                    id,
+                    &format!(
+                        "Player sent OP_SpawnAppearance with AppearanceType::Size [{}]",
+                        { a.parameter }
+                    ),
+                );
+            } else if a.r#type == 15 && a.parameter != 0 && !self.has_skill(id, 8) {
+                self.pe_possible_hack(
+                    id,
+                    &format!(
+                        "Player sent OP_SpawnAppearance with AppearanceType::Sneak [{}]",
+                        { a.parameter }
+                    ),
+                );
+            }
+        }
         if body.len() != size_of::<SpawnAppearance_Struct>()
             || a.spawn_id != id
             || a.r#type != crate::npc::APPEARANCE_ANIMATION

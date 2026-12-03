@@ -489,6 +489,7 @@ impl Server {
             ClientState::Disconnected => {
                 Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=d): {}", self.name_of(id));
+                self.pe_possible_hack(id, "/MQInstantCamp: Possible instant camp disconnect");
                 return false;
             }
             ClientState::Error => {

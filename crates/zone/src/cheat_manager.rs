@@ -20,6 +20,7 @@ pub enum Exempt {
     ShadowStep = 0,
     KnockBack = 1,
     Port = 2,
+    Assist = 3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,7 +38,7 @@ pub enum Cheat {
 
 #[derive(Clone, Debug, Default)]
 pub struct CheatManager {
-    exempt: [bool; 3],
+    exempt: [bool; 4],
     distance_since_last_check: f32,
     moved: bool,
     time_since_last_position_check: u32,
@@ -319,6 +320,68 @@ impl Server {
         }
         if let Some(c) = self.cl(id) {
             c.cheat.time_since_last_memorization = now;
+        }
+    }
+
+    /// The checks of `Handle_OP_TargetCommand` after a target is set: a GM, `Character:AllowMQTarget`, an assist
+    /// that was just allowed, a client, a port, or an extended target may target anything; an untargetable body
+    /// type, or a mob beyond the zone's clip plane, is a possible hack and the target is dropped.
+    /// shortcut: a zone with no clip plane (0) is not checked (the C++ would drop every target); the Sense
+    /// exemption and a bot's pet are not ported.
+    pub fn target_hack_check(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let Some(t) = c.combat.target else { return };
+        if c.get_gm() || self.rules.b("Character:AllowMQTarget") {
+            return;
+        }
+        if c.cheat.exempt(Exempt::Assist) {
+            if let Some(c) = self.cl(id) {
+                c.cheat.exempt[Exempt::Assist as usize] = false;
+            }
+            return;
+        }
+        if self.entity.clients.contains_key(&t) {
+            return;
+        }
+        let Some(m) = self.entity.mob_ref(t) else {
+            return;
+        };
+        let (tname, tpos, body) = (eq_db_repos::latin1_decode(&m.name), m.position, m.bodytype);
+        let who = eq_db_repos::latin1_decode(&c.name);
+        let (pos, port, xt) = (c.position, c.cheat.exempt(Exempt::Port), c.xt.has(t));
+        if matches!(body, 11 | 60 | 67) {
+            let msg = format!(
+                "[{who}] attempting to target something untargetable [{tname}] bodytype [{body}]"
+            );
+            self.pe_possible_hack(id, &msg);
+            if let Some(c) = self.cl(id) {
+                c.combat.target = None;
+            }
+            return;
+        }
+        if port || xt {
+            return;
+        }
+        let clip = self.zone.as_ref().map_or(0.0, |z| z.newzone_data.maxclip);
+        let d2 =
+            (pos[0] - tpos[0]).powi(2) + (pos[1] - tpos[1]).powi(2) + (pos[2] - tpos[2]).powi(2);
+        if clip > 0.0 && d2 > clip * clip {
+            let msg = format!(
+                "{who} attempting to target something beyond the clip plane of {:.2} units, from ({:.2}, {:.2}, {:.2}) to {tname} ({:.2}, {:.2}, {:.2})",
+                clip * clip,
+                pos[0],
+                pos[1],
+                pos[2],
+                tpos[0],
+                tpos[1],
+                tpos[2]
+            );
+            self.pe_possible_hack(id, &msg);
+            if let Some(c) = self.cl(id) {
+                c.combat.target = None;
+            }
         }
     }
 

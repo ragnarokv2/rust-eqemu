@@ -179,7 +179,7 @@ impl Server {
 
     /// `Client::MoveItemToInventory`: where the client puts a returned item: stacks first (main slots, then
     /// their bags), then the first free slot (bags are looked into when they come up), then the cursor.
-    async fn move_item_to_inventory(&mut self, id: u16, mut item: ItemInstance) -> bool {
+    pub(crate) async fn move_item_to_inventory(&mut self, id: u16, mut item: ItemInstance) -> bool {
         if !self.entity.clients.contains_key(&id) {
             return false;
         }

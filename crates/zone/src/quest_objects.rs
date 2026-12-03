@@ -116,7 +116,7 @@ impl Server {
             }
             ObjectOp::Close => {
                 if let Some(u) = self.entity.objects.get(&id).and_then(|o| o.user) {
-                    self.close_object_of(u);
+                    self.close_object_of(u).await;
                 }
             }
             ObjectOp::StartDecay => {

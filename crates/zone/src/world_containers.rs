@@ -1,0 +1,362 @@
+//! World tradeskill containers (forge, oven, kiln, brew barrel, loom ...): the part of zone/object.cpp that
+//! holds items (`Object::PutItem`, `PopItem`, `Close`, the item half of `HandleClick`),
+//! `ZoneDatabase::LoadWorldContainer` / `SaveWorldContainer` and step 3 of `Client::SwapItem`.
+//!
+//! The object's `item` is the container instance (an `ItemInstWorldContainer` for a plain object); the
+//! client's `m_tradeskill_object` is `tradeskills.objects`. Not ported: `Object::Save()` after each put
+//! (it rewrites the unchanged object row; only `object_contents` is saved).
+use crate::inventory::packet_type;
+use crate::inventory_profile::{InventoryProfile, invslot};
+use crate::item_data::item;
+use crate::item_instance::{ByFlag, ItemInstance};
+use crate::tradeskills::WorldContainer;
+use crate::{Server, log};
+use eq_db_repos::tables::object_contents::ObjectContents;
+use eq_rof2::ops::{OP_ClearObject, OP_ClientReady};
+use std::collections::HashMap;
+
+/// EQ::invtype::WORLD_SIZE
+const WORLD_SIZE: u8 = 10;
+
+impl Server {
+    /// `ItemInstance(ItemInstWorldContainer)`: a bag of ten slots without an item id.
+    pub(crate) fn new_world_container(&mut self) -> ItemInstance {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ItemClass = item::ITEM_CLASS_BAG;
+        d.BagSlots = WORLD_SIZE;
+        let mut i = ItemInstance::new(std::sync::Arc::new(d), 0, &mut self.items.serials);
+        i.world_container = true;
+        i
+    }
+
+    /// The container instance of the tradeskill object the client has open (`m_tradeskill_object->m_inst`).
+    pub(crate) fn world_inst(&self, client: u16) -> Option<&ItemInstance> {
+        let w = self.tradeskills.objects.get(&client)?;
+        self.entity.objects.get(&w.entity)?.item.as_ref()
+    }
+
+    pub(crate) fn world_inst_mut(&mut self, client: u16) -> Option<&mut ItemInstance> {
+        let w = self.tradeskills.objects.get(&client)?;
+        self.entity.objects.get_mut(&w.entity)?.item.as_mut()
+    }
+
+    /// The `object_contents` rows of the given parents, by parent (the first half of LoadWorldContainer);
+    /// their items are loaded into the item cache.
+    pub(crate) async fn world_container_rows(
+        &mut self,
+        parents: &[u32],
+    ) -> HashMap<u32, Vec<ObjectContents>> {
+        let mut out: HashMap<u32, Vec<ObjectContents>> = HashMap::new();
+        if parents.is_empty() {
+            return out;
+        }
+        let list: Vec<String> = parents.iter().map(u32::to_string).collect();
+        let w = format!("parentid IN ({})", list.join(","));
+        let db = self.db.clone();
+        let rows: Vec<ObjectContents> = crate::db::ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<ObjectContents>().get_where(&mut c, &w).await
+            }
+            .await,
+            "LoadWorldContainer",
+        );
+        let mut ids = Vec::new();
+        for r in &rows {
+            ids.push(r.itemid);
+            ids.extend([r.augslot1, r.augslot2, r.augslot3, r.augslot4, r.augslot5]);
+            ids.push(r.augslot6 as u32);
+        }
+        ids.retain(|&i| i != 0);
+        self.load_items(ids).await;
+        for r in rows {
+            out.entry(r.parentid).or_default().push(r);
+        }
+        out
+    }
+
+    /// The second half of LoadWorldContainer: the rows go into the container (an item that does not
+    /// exist is skipped, augments only go into common items).
+    pub(crate) fn fill_world_container(
+        &mut self,
+        inst: &mut ItemInstance,
+        rows: &[ObjectContents],
+    ) {
+        for e in rows {
+            let Some(data) = self.get_item(e.itemid) else {
+                continue;
+            };
+            let Ok(idx) = u8::try_from(e.bagidx) else {
+                continue;
+            };
+            if idx >= WORLD_SIZE {
+                continue;
+            }
+            let mut it = ItemInstance::create_base(data, e.charges, &mut self.items.serials);
+            if it.is_class_common() {
+                let augs = [e.augslot1, e.augslot2, e.augslot3, e.augslot4, e.augslot5];
+                for (slot, aug) in augs.into_iter().chain([e.augslot6 as u32]).enumerate() {
+                    if aug != 0
+                        && let Some(d) = self.get_item(aug)
+                    {
+                        let a = ItemInstance::create_base(d, 1, &mut self.items.serials);
+                        it.put_augment(slot as u8, a);
+                    }
+                }
+            }
+            inst.put(idx, it);
+        }
+    }
+
+    /// ZoneDatabase::SaveWorldContainer for the object (DeleteWorldContainer, then one row per item).
+    /// `client` only picks the write-behind queue.
+    pub(crate) async fn save_world_container(&mut self, oid: u16, client: u16) {
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        let Some(o) = self.entity.objects.get(&oid) else {
+            return;
+        };
+        let parent = o.db_id;
+        let Some(inst) = o.item.as_ref() else { return };
+        if parent == 0 {
+            return;
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let mut rows = Vec::new();
+        for idx in 0..WORLD_SIZE {
+            let Some(it) = inst.get(idx) else { continue };
+            let a = it.augment_ids();
+            rows.push(format!(
+                "({zone_id},{parent},{idx},{},{},FROM_UNIXTIME({now}),{},{},{},{},{},{})",
+                it.id(),
+                it.charges,
+                a[0],
+                a[1],
+                a[2],
+                a[3],
+                a[4],
+                a[5] as i32
+            ));
+        }
+        let t = self.db.t("object_contents");
+        let cid = self.cl(client).map_or(0, |c| c.character_id);
+        self.queue_sql(
+            cid,
+            format!("DELETE FROM {t} WHERE parentid = {parent} AND zoneid = {zone_id}"),
+        )
+        .await;
+        if !rows.is_empty() {
+            self.queue_sql(
+                cid,
+                format!(
+                    "REPLACE INTO {t} (zoneid, parentid, bagidx, itemid, charges, droptime, augslot1, augslot2, augslot3, augslot4, augslot5, augslot6) VALUES {}",
+                    rows.join(",")
+                ),
+            )
+            .await;
+        }
+    }
+
+    /// The tradeskill half of Object::HandleClick after the action packet: the clicker becomes the user
+    /// and is shown what is inside. (A second click of the user, or of another client, stops before.)
+    pub(crate) async fn open_world_container(&mut self, sender: u16, oid: u16) {
+        // opening another one closes the one before
+        if self
+            .tradeskills
+            .objects
+            .get(&sender)
+            .is_some_and(|w| w.entity != oid)
+        {
+            Box::pin(self.close_object_of(sender)).await;
+        }
+        let Some(o) = self.entity.objects.get_mut(&oid) else {
+            return;
+        };
+        o.user = Some(sender);
+        self.tradeskills.objects.insert(
+            sender,
+            WorldContainer {
+                id: o.db_id,
+                c_type: o.kind as u8,
+                entity: oid,
+            },
+        );
+        let fresh_user = o.last_user != Some(sender);
+        let Some(inst) = o.item.as_mut().filter(|i| i.is_class_bag()) else {
+            return;
+        };
+        let mut changed = false;
+        if fresh_user && !inst.contents.is_empty() {
+            // ClearByFlags(byFlagSet, byFlagSet): kept, it deletes every item of the container
+            inst.clear_by_flags(ByFlag::Set, ByFlag::Set);
+            changed = true;
+        }
+        let items: Vec<(u8, ItemInstance)> = (0..WORLD_SIZE)
+            .filter_map(|i| inst.get(i).map(|x| (i, x.clone())))
+            .collect();
+        if changed {
+            self.save_world_container(oid, sender).await;
+        }
+        if let Some(c) = self.cl(sender) {
+            c.queue(OP_ClientReady, vec![]);
+        }
+        for (i, inst) in items {
+            self.send_item_packet(
+                sender,
+                invslot::WORLD_BEGIN + i16::from(i),
+                &inst,
+                packet_type::WORLD_CONTAINER,
+            );
+        }
+    }
+
+    /// Object::Close for the container this client is using: what is left inside goes back into the
+    /// client's inventory, OP_ClearObject goes to the client.
+    pub(crate) async fn close_object_of(&mut self, id: u16) {
+        self.tradeskills.objects.remove(&id);
+        let Some((&oid, o)) = self
+            .entity
+            .objects
+            .iter_mut()
+            .find(|(_, o)| o.user == Some(id))
+        else {
+            return;
+        };
+        o.last_user = Some(id);
+        o.user = None;
+        let left: Vec<ItemInstance> = o
+            .item
+            .as_mut()
+            .map(|i| std::mem::take(&mut i.contents).into_values().collect())
+            .unwrap_or_default();
+        if !left.is_empty() {
+            // Fixed vs C++: the emptied container is saved too (the C++ leaves the rows, so the items
+            // come back after a zone restart)
+            self.save_world_container(oid, id).await;
+        }
+        for it in left {
+            self.move_item_to_inventory(id, it).await;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            // ClearObject_Struct {Clear}
+            c.queue(OP_ClearObject, 1u32.to_le_bytes().to_vec());
+        }
+    }
+
+    /// Step 3 of Client::SwapItem: an item taken out of, or put into, the open world container (None: the
+    /// client has none open, the swap goes on).
+    pub(crate) async fn swap_world_container(
+        &mut self,
+        id: u16,
+        src: i16,
+        dst: i16,
+        dstitemid: u32,
+    ) -> Option<bool> {
+        let w = self.tradeskills.objects.get(&id)?.clone();
+        let world = invslot::WORLD_BEGIN..=invslot::WORLD_END;
+        if world.contains(&src) {
+            // picking up an item from the world container
+            let idx = InventoryProfile::calc_bag_idx(src);
+            let popped = self
+                .entity
+                .objects
+                .get_mut(&w.entity)?
+                .item
+                .as_mut()?
+                .pop(idx);
+            self.save_world_container(w.entity, id).await;
+            if let Some(it) = popped {
+                self.put_item_in_inventory(id, dst, it, false).await;
+            }
+            return Some(true);
+        }
+        if !world.contains(&dst) {
+            return None;
+        }
+        let idx = InventoryProfile::calc_bag_idx(dst);
+        let world_inst = self
+            .entity
+            .objects
+            .get_mut(&w.entity)?
+            .item
+            .as_mut()?
+            .pop(idx);
+        let Some(src_inst) = self.cl(id).and_then(|c| c.items.inv.get(src).cloned()) else {
+            if let Some(wi) = world_inst {
+                self.put_world_item(w.entity, idx, wi);
+            }
+            return Some(false);
+        };
+        let mut stacked = None;
+        if let Some(mut wi) = world_inst {
+            if wi.id() == src_inst.id() && src_inst.is_stackable() {
+                // same stackable item: fill the stack, what does not fit stays on the source
+                let total = i32::from(wi.charges) + i32::from(src_inst.charges);
+                let cap = i32::from(wi.item.StackSize);
+                let (wc, sc) = if total > cap {
+                    (cap, total - cap)
+                } else {
+                    (total, 0)
+                };
+                wi.charges = wc as i16;
+                stacked = Some(sc as i16);
+                self.put_world_item(w.entity, idx, wi);
+            } else {
+                // swap with what is in the container
+                let Some(c) = self.cl(id) else {
+                    return Some(false);
+                };
+                let inv_inst = c.items.inv.pop_item(src);
+                c.items.inv.put_item(src, wi);
+                if let Some(x) = inv_inst {
+                    self.put_world_item(w.entity, idx, x);
+                }
+            }
+        } else if let Some(c) = self.cl(id) {
+            // an empty slot: the item moves in
+            if let Some(x) = c.items.inv.pop_item(src) {
+                self.put_world_item(w.entity, idx, x);
+            }
+        }
+        match stacked {
+            Some(0) => {
+                if let Some(c) = self.cl(id) {
+                    c.items.inv.pop_item(src);
+                }
+            }
+            Some(rest) => {
+                if let Some(it) = self.cl(id).and_then(|c| c.items.inv.get_mut(src)) {
+                    it.charges = rest;
+                }
+            }
+            None => {}
+        }
+        self.save_world_container(w.entity, id).await;
+        if src == invslot::slotCursor {
+            if dstitemid == 0 {
+                self.send_cursor_buffer(id).await;
+            }
+            self.inv_save(id, crate::inventory::Save::Cursor).await;
+        } else {
+            self.inv_save(id, crate::inventory::Save::Slot(src)).await;
+        }
+        log!(
+            Inventory,
+            "world container [{}]: slot [{src}] to [{dst}]",
+            w.id
+        );
+        Some(true)
+    }
+
+    fn put_world_item(&mut self, oid: u16, idx: u8, it: ItemInstance) {
+        if let Some(i) = self
+            .entity
+            .objects
+            .get_mut(&oid)
+            .and_then(|o| o.item.as_mut())
+        {
+            i.put(idx, it);
+        }
+    }
+}

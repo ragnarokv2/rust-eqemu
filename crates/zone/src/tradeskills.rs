@@ -81,12 +81,13 @@ const WORLD_SIZE: u8 = 10;
 const BAG_SLOT_COUNT: u8 = 200;
 
 /// A tradeskill object the client has open (the C++ `Client::m_tradeskill_object`): the object id,
-/// its combine type (`Object::m_type`) and its container instance (`m_inst`).
+/// its combine type (`Object::m_type`) and the entity id of the object, whose `item` is the container
+/// instance (`m_inst`, see `Server::world_inst`).
 #[derive(Clone, Debug)]
 pub struct WorldContainer {
     pub id: u32,
     pub c_type: u8,
-    pub inst: Option<ItemInstance>,
+    pub entity: u16,
 }
 
 type Rows = Vec<Vec<Option<Vec<u8>>>>;
@@ -990,9 +991,7 @@ impl Server {
     }
 
     pub(crate) async fn clear_world_container(&mut self, id: u16, obj_id: u32) {
-        if let Some(w) = self.tradeskills.objects.get_mut(&id)
-            && let Some(i) = w.inst.as_mut()
-        {
+        if let Some(i) = self.world_inst_mut(id) {
             i.clear();
         }
         if let Some(c) = self.cl(id) {
@@ -1028,7 +1027,7 @@ impl Server {
                 return;
             };
             c_type = w.c_type;
-            inst = w.inst.clone();
+            inst = self.world_inst(id).cloned();
             worldcontainer = true;
             if let Some(i) = &inst {
                 some_id = i.id();
@@ -1270,9 +1269,7 @@ impl Server {
     /// `container->Clear()` on the inventory item (or the world object's instance).
     fn clear_container(&mut self, id: u16, slot: i16, world: bool) {
         if world {
-            if let Some(w) = self.tradeskills.objects.get_mut(&id)
-                && let Some(i) = w.inst.as_mut()
-            {
+            if let Some(i) = self.world_inst_mut(id) {
                 i.clear();
             }
         } else if let Some(c) = self.cl(id)

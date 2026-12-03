@@ -39,6 +39,7 @@ pub mod packet_type {
     pub const LOOT: i32 = 0x66;
     pub const TRADE_VIEW: i32 = 0x65;
     pub const TRADE: i32 = 0x67;
+    pub const WORLD_CONTAINER: i32 = 0x6B;
     pub const LIMBO: i32 = 0x6A;
     pub const TRIBUTE_ITEM: i32 = 0x6C;
     pub const GUILD_TRIBUTE_ITEM: i32 = 0x6D;
@@ -1563,7 +1564,10 @@ impl Server {
         {
             return r;
         }
-        // Step 3: world containers (tradeskill objects) are not ported: there is never one open.
+        // Step 3: the world container (tradeskill object) the client has open
+        if let Some(r) = self.swap_world_container(id, src, dst, dstitemid).await {
+            return r;
+        }
         // Step 4: entity trade
         if (invslot::TRADE_BEGIN..=invslot::TRADE_END).contains(&dst) {
             if src != invslot::slotCursor {

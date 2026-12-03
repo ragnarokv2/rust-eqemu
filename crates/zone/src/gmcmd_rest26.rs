@@ -3806,10 +3806,7 @@ impl Server {
             }
         };
         let container = if world {
-            self.tradeskills
-                .objects
-                .get(&id)
-                .and_then(|w| w.inst.clone())
+            self.world_inst(id).cloned()
         } else {
             let alt = self.rules.i("Inventory:AlternateAugmentationSealer");
             let inst = self

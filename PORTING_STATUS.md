@@ -38,7 +38,7 @@ packets, parcel and evolve integrity. Soak: 50 bots for 30 minutes with no panic
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Most of it is ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI (aggro, factions, fear and flee, NPC spell casting); melee, special attacks and the player skills; client and NPC spells, spell effects (focus, procs, criticals, damage shields, runes), buffs and bard songs; pets (summoned, charmed, swarm, suspended, pet AAs); NPC loot, global loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants, fishing, foraging, mounts; alternate advancement (purchase, activation, leadership AAs); groups, raids and XTargets; guilds, the guild bank and tribute; the bazaar, barter, parcels and LFG/LFP; doors, objects, ground spawns, traps and the key ring; tradeskills; evolving items; tasks and shared tasks; instances, dynamic zones and expeditions; LDoN adventures; PvP and duels; GM commands, GM opcodes and petitions; the NPC give window and player to player trades; a Lua quest engine and API. |
-| Not ported in the zone | - | Bots and mercenaries (the seven mercenary opcodes), the Perl quest engine, the GM commands `#door`, `#object`, `#gearup` and `#set zone` (they answer "not ported yet"; `#gearup` and the `#door`/`#object` model download stay out on purpose), a few sub commands of `#corpse`, `#ai`, `#task`, `#guild`, `#movement`, `#npcloot`, `#grid` and `#npcedit`, world containers in the zone (a combine at a forge or oven, see "zone tradeskills"), blocked spells of the zone, global buffs, and the spell effects whose bonus has no consumer in this port (see "Zone spell effects, non-focus remainder" and the gap list in the notes below). Every upstream client opcode except the mercenary ones has a handler. |
+| Not ported in the zone | - | Bots and mercenaries (the seven mercenary opcodes), the Perl quest engine, the GM commands `#door`, `#object`, `#gearup` and `#set zone` (they answer "not ported yet"; `#gearup` and the `#door`/`#object` model download stay out on purpose), a few sub commands of `#corpse`, `#ai`, `#task`, `#guild`, `#movement`, `#npcloot`, `#grid` and `#npcedit`, blocked spells of the zone, global buffs, and the spell effects whose bonus has no consumer in this port (see "Zone spell effects, non-focus remainder" and the gap list in the notes below). Every upstream client opcode except the mercenary ones has a handler. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Spell scripts (`<zone>/spells/<id>.lua`, `global/spells/<id>.lua`) are bound (see "Lua spell scripts" below). Item scripts and scaling items are ported (see "Lua item scripts"); bots, mercs and the rest of the gap list are not bound (the W4b batches in "Lua quests in the zone" bound `StatBonuses`, the `Object`, `Spawn`, `Door`, `Corpse` and `Expedition` leftovers and more; every name with a call site in the server quests is bound, W4c added the last four: `MultiQuestEnable`, `TryMoveAlong`, `DoMeleeSkillAttackDmg` and `SetNPCFactionID`); weighted by use in the server quests dir (name match, the gap audit's method, re-measured 2026-12-03) the bound API covers every name the 3,998 quest files call except `eq.discord_send` and `eq.spawn_from_spawn2` (one call each). Without weights about 70% of the upstream method names are bound (the rest has no call site in those quests: Buff, Database, most of Spell and ItemInst, the cross-zone Group/Raid helpers, the `eq.is_*_spell` family). Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -655,8 +655,9 @@ C++ function became:
     (The item bonuses are ported, see "zone vitals"; `OP_WearChange` is ported, see "zone opcodes a real
     client sends while playing".)
   - the buyer checks (`CheckIfMovedItemIsPartOfBuyLines`) and the trader's satchel re-put for pre-RoF2 clients (a trader moving a satchel or what is in it ends trader mode, ported).
-  - world containers (tradeskill objects): a move to or from slots 4000-4009 is refused with no
-    container open; with one open the combine code owns the slots (see "zone tradeskills").
+  - world containers (tradeskill objects): step 3 of `SwapItem` is ported (`world_containers.rs`): a move out of slots
+    4000-4009 pops the item into the destination, a move in puts it (an empty slot, a stack topped up to the stack size, or a swap
+    with what is there), with no container open the move goes on as before.
   - trades: ported (see "zone player to player trades"); a move into a trade slot with no trade partner leaves the item on
     the cursor and resends it (Fixed vs C++: the C++ summons a new item of the same id and deletes the cursor one, which
     loses a bag's contents and an item's augments).
@@ -1465,8 +1466,22 @@ The rolls draw in the C++ order from `zone->random` (the `Roll(aa_chance)` draw 
 Not ported (needs systems that are not ported yet): quest events (`EVENT_COMBINE*` are raised, see "Lua quest events, second audit"; `EVENT_SKILL_UP` is raised since 2026-12-03), group
 messages (`has successfully fashioned`), task updates, the new-tradeskill-title notice, and the spell/AA/item
 bonuses (`ReduceTradeskillFail`, `SalvageChance` (so the salvage roll never happens), `TradeSkillMastery`, item `skillmod`: all 0),
-`Object::HandleAugmentation` (belongs to `OP_AugmentItem`), `OP_TradeSkillRecipeInspect`, the world-container objects themselves:
-nothing fills `State::objects` yet (the doors code only opens and closes the container), so a combine in a world container (forge, oven) does not happen in the zone; combines in inventory containers work.
+`Object::HandleAugmentation` (belongs to `OP_AugmentItem`), `OP_TradeSkillRecipeInspect`.
+World containers (forge, oven, kiln, brew barrel, loom: the objects of the `object` table whose type is not "temporary") are ported
+(`world_containers.rs`, `doors.rs`): at zone boot each such object gets a container instance (`ItemInstWorldContainer`, ten slots,
+or its bag item) and its rows of `object_contents` (`LoadWorldContainer`); a click sends the action packet and, for the first
+user, `OP_ClientReady` plus the contents as `ItemPacketWorldContainer` items in slots 4000-4009, and registers the container as the
+client's `tradeskills.objects` entry (`m_tradeskill_object`); another client gets the "someone else is using that" answer; moving items
+in and out saves `object_contents` (`SaveWorldContainer`); `OP_TradeSkillCombine` against slot 1000 then finds the container (type, items), the
+result goes to the cursor and the container is emptied and its rows deleted; closing (`OP_ClickObjectAction`, a camp, zoning, another
+click on another container) returns what is left to the client (`MoveItemToInventory`) and sends `OP_ClearObject`. Tests: unit tests
+(`world_containers_tests.rs`), a fake-client combine in a world oven with a real recipe and the `object_contents` rows
+(`itest_world_containers.rs`, scratch `zz_rusttrade_wc_*`). Kept C++ behaviour: opening it as a different client than the last one
+runs `ClearByFlags(byFlagSet, byFlagSet)`, which falls through and deletes every item inside (so what a client leaves in a container when it
+disconnects is gone for the next user, and the rows saved at load are cleared at the first click); the combine type of a world
+container is `Object::m_type`. Fixed vs C++: the container is saved after `PopItem` and `Close` (the C++ leaves the rows of the popped items in
+`object_contents`, so they come back after a zone restart: duplicated items). Not ported: `Object::Save()` after each put (it only rewrites
+the unchanged object row), the objects of `#object` (see its commands).
 Kept C++ behaviour: the combine consumes the container contents before the roll; `OP_RecipeAutoCombine` answers the alchemy/tinkering/poison
 class gates with an empty `OP_TradeSkillCombine` and does not honour `replace_container`; `(must_learn & 0xf)` is checked as `== 1` in
 `OP_TradeSkillCombine` and as non-zero in auto-combine; stage 2 of the skill-up is rolled even when stage 1 failed; the unsigned
@@ -1580,7 +1595,7 @@ objects each, random position inside the box, respawn timers), `EntityList::Make
 doors), `Doors::HandleClick` (open and close, GM, guild doors, key item in the inventory or on the cursor, lock pick on the cursor, trigger
 doors, teleport doors through `OP_RequestClientZoneChange` and the existing `OP_ZoneChange` code), `Handle_OP_ClickDoor`,
 `Object::HandleClick` (ground spawn pickup to the cursor with the lore check, the click broadcast, the respawn timer, temporary objects and their
-decay; tradeskill containers only as objects: `OP_ClickObjectAction` open and close, one user at a time, nothing is combined),
+decay; tradeskill containers: `OP_ClickObjectAction` open and close, one user at a time, the items inside and the combine, see "zone tradeskills"),
 `Handle_OP_ClickObjectAction`, NPCs opening doors (`Mob::HandleDoorOpen`, `EntityList::OpenDoorsNear`).
 Key ring: a door click with the right key adds it to the `keyring` table (unless the door has `nokeyring`; `Client::KeyRingAdd`: not twice, not item 0, "Added to keyring." or the item link with `World:UseItemLinksForKeyRing`), and a locked door with nothing held opens when its key is on the ring ("You got it open!"); the key ring is read from the table on each such click (no in-memory copy). Not ported: lock pick skill-ups and the pick timer, LDoN doors, quest events, player event logs, object
 saving, door editing commands, the DROPPED_ITEM / POSSIBLE_HACK player events and EVENT_DROP_ITEM(_CLIENT), `#door`/`#object` dev tools, combining in containers.

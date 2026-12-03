@@ -759,37 +759,25 @@ mod tests {
             ItemInstance::create_base(std::sync::Arc::new(bag_data), 1, &mut s.items.serials);
         let (sword, aug) = (mk(&mut s, SWORD), mk(&mut s, AUG));
         bag.contents.insert(0, aug);
+        let mut o = crate::doors::Object::blank(eq_rof2::pod::zeroed(), 0);
+        o.item = Some(bag);
+        let oid = s.add_object(o, false);
         s.tradeskills.objects.insert(
             id,
             crate::tradeskills::WorldContainer {
                 id: 5,
                 c_type: 0,
-                inst: Some(bag),
+                entity: oid,
             },
         );
         // one item in the sealer: the second slot is empty
         s.cmd_augmentitem(id).await;
         assert!(s.cl(id).unwrap().items.inv.cursor.is_empty());
-        s.tradeskills
-            .objects
-            .get_mut(&id)
-            .unwrap()
-            .inst
-            .as_mut()
-            .unwrap()
-            .contents
-            .insert(1, sword);
+        s.world_inst_mut(id).unwrap().contents.insert(1, sword);
         s.cmd_augmentitem(id).await;
         let cur = s.cl(id).unwrap().items.inv.cursor.front().cloned().unwrap();
         assert_eq!({ cur.item.ID }, SWORD);
         assert_eq!(cur.augment(0).map(|a| a.item.ID), Some(AUG));
-        assert!(
-            s.tradeskills.objects[&id]
-                .inst
-                .as_ref()
-                .unwrap()
-                .contents
-                .is_empty()
-        );
+        assert!(s.world_inst(id).unwrap().contents.is_empty());
     }
 }

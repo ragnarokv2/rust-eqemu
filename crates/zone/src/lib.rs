@@ -155,6 +155,8 @@ mod itest_trade;
 mod itest_trader;
 #[cfg(test)]
 mod itest_tradeskills;
+#[cfg(test)]
+mod itest_world_containers;
 pub mod ldon;
 pub mod leadership;
 #[cfg(test)]
@@ -298,6 +300,9 @@ pub mod tradeskills;
 pub mod vitals;
 #[cfg(test)]
 mod vitals_tests;
+mod world_containers;
+#[cfg(test)]
+mod world_containers_tests;
 pub mod worldops;
 pub mod worldserver;
 pub mod xtargets;

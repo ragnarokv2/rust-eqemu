@@ -5906,3 +5906,53 @@ end"#,
         "say 7 2110 truefalsetruefalsetrue truefalse truefalsetrue mob3 4010 None"
     );
 }
+
+#[test]
+fn mob_damage_heal_area_melee_and_nimbus_send_their_ops() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local o, me = e.other, e.self
+  me:Damage(o, 50, 0, 1)
+  me:HealDamage(9)
+  me:HealDamage(7, o)
+  me:DamageArea(5)
+  me:DamageAreaClients(6, 30)
+  me:DamageAreaNPCsPercentage(10, 20)
+  me:SetDisableMelee(true)
+  me:AddNimbusEffect(11)
+  me:RemoveNimbusEffect(11)
+  me:RemoveAllNimbusEffects()
+  me:Say(tostring(me:IsMeleeDisabled()) .. me:GetNimbusEffect2())
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().get_mut(&NPC).unwrap().state = crate::STATE_MELEE_DISABLED;
+    host.mobs.borrow_mut().get_mut(&NPC).unwrap().nimbus = [1, 2, 3];
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let op = |op| A::MobOp { id: NPC, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(MobOp::Damage { from: CLIENT, damage: 50, spell_id: 0, skill: 1 }),
+            op(MobOp::HealDamage { amount: 9, caster: 0 }),
+            op(MobOp::HealDamage { amount: 7, caster: CLIENT }),
+            op(MobOp::DamageArea { damage: 5, distance: 0, filter: 0, percent: false }),
+            op(MobOp::DamageArea { damage: 6, distance: 30, filter: 1, percent: false }),
+            op(MobOp::DamageArea { damage: 10, distance: 20, filter: 2, percent: true }),
+            op(MobOp::SetDisableMelee(true)),
+            op(MobOp::Nimbus { effect: 11, add: true }),
+            op(MobOp::Nimbus { effect: 11, add: false }),
+            op(MobOp::RemoveAllNimbus),
+        ]
+    );
+    assert_eq!(host.calls()[0], "say 7 true2 None");
+}

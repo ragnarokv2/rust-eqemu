@@ -137,6 +137,8 @@ pub struct MobInfo {
     pub spawn_point_id: u32,
     /// the mob is invulnerable (`Mob:GetInvul`)
     pub invul: bool,
+    /// the nimbus effects the mob wears (`GetNimbusEffect1` .. `3`)
+    pub nimbus: [u32; 3],
     /// NPC:GetGuardPoint*
     pub guard_point: [f32; 4],
     /// a client's task ids in its slots, the (task, activity) pairs that are active, and the
@@ -192,6 +194,7 @@ pub const STATE_IN_GUILD: u32 = 1024;
 pub const STATE_DUELING: u32 = 2048;
 pub const STATE_EXP_ENABLED: u32 = 4096;
 pub const STATE_AUTO_ATTACK: u32 = 8192;
+pub const STATE_MELEE_DISABLED: u32 = 16384;
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -885,6 +888,27 @@ pub enum DoorOp {
 /// What a script changes about one mob (`HostAction::MobOp`), applied by the zone after the event.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MobOp {
+    /// `Mob:Damage(from, damage, spell_id, skill)`: `Mob::Damage` with the entity `from` (0 = none)
+    Damage {
+        from: u32,
+        damage: i64,
+        spell_id: i32,
+        skill: i32,
+    },
+    /// `Mob:HealDamage(amount[, caster])`
+    HealDamage { amount: u64, caster: u32 },
+    /// `Mob:DamageArea*`: `EntityList::DamageArea` around the mob; filter 0 = every mob, 1 = clients, 2 = NPCs
+    DamageArea {
+        damage: i64,
+        distance: u32,
+        filter: u8,
+        percent: bool,
+    },
+    /// `Mob:SetDisableMelee(on)`
+    SetDisableMelee(bool),
+    /// `Mob:AddNimbusEffect(effect)` / `RemoveNimbusEffect(effect)` (`add` false) / `RemoveAllNimbusEffects` (effect 0)
+    Nimbus { effect: i32, add: bool },
+    RemoveAllNimbus,
     /// `Mob:SetSpecialAbility(ability, level)`
     SetSpecialAbility { ability: i32, level: i32 },
     /// `Mob:SetSpecialAbilityParam(ability, param, value)`

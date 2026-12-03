@@ -5,7 +5,7 @@ use mlua::{AnyUserData, UserDataMethods};
 
 use crate::api::{info, kind_of, mk, null};
 use crate::bindings::Ent;
-use crate::host::{EntKind, EntRef, ItemVal, MobQuery};
+use crate::host::{EntKind, EntRef, HostAction, ItemVal, MobOp, MobQuery, STATE_MELEE_DISABLED};
 use crate::item_fields::ITEM_FIELDS;
 
 /// The entity `o` of an `AnyUserData` argument (a null object when it is none).
@@ -121,4 +121,60 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             _ => 0,
         })
     });
+
+    // ---- state changes (HostAction::MobOp) ----
+    let op = |e: &Ent, op: MobOp| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp { id: e.r.id, op });
+        }
+    };
+    // Mob::Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])
+    m.add_method(
+        "Damage",
+        move |_, e, (from, damage, spell_id, skill): (Option<AnyUserData>, i64, i32, i32)| {
+            op(e, MobOp::Damage { from: target(from).id, damage, spell_id, skill });
+            Ok(())
+        },
+    );
+    // Mob::HealDamage(amount[, caster])
+    m.add_method("HealDamage", move |_, e, (amount, caster): (u64, Option<AnyUserData>)| {
+        op(e, MobOp::HealDamage { amount, caster: target(caster).id });
+        Ok(())
+    });
+    // Mob::DamageArea*(damage[, distance]): every mob (0), the clients (1) or the NPCs (2) around
+    for (name, filter, percent) in [
+        ("DamageArea", 0u8, false),
+        ("DamageAreaPercentage", 0, true),
+        ("DamageAreaClients", 1, false),
+        ("DamageAreaClientsPercentage", 1, true),
+        ("DamageAreaNPCs", 2, false),
+        ("DamageAreaNPCsPercentage", 2, true),
+    ] {
+        m.add_method(name, move |_, e, (damage, distance): (i64, Option<u32>)| {
+            op(e, MobOp::DamageArea { damage, distance: distance.unwrap_or(0), filter, percent });
+            Ok(())
+        });
+    }
+    m.add_method("SetDisableMelee", move |_, e, on: bool| {
+        op(e, MobOp::SetDisableMelee(on));
+        Ok(())
+    });
+    m.add_method("IsMeleeDisabled", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.state & STATE_MELEE_DISABLED != 0))
+    });
+    m.add_method("AddNimbusEffect", move |_, e, effect: i32| {
+        op(e, MobOp::Nimbus { effect, add: true });
+        Ok(())
+    });
+    m.add_method("RemoveNimbusEffect", move |_, e, effect: i32| {
+        op(e, MobOp::Nimbus { effect, add: false });
+        Ok(())
+    });
+    m.add_method("RemoveAllNimbusEffects", move |_, e, ()| {
+        op(e, MobOp::RemoveAllNimbus);
+        Ok(())
+    });
+    for (name, i) in [("GetNimbusEffect1", 0), ("GetNimbusEffect2", 1), ("GetNimbusEffect3", 2)] {
+        m.add_method(name, move |_, e, ()| Ok(info(e).map_or(0, |m| m.nimbus[i])));
+    }
 }

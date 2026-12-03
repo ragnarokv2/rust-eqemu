@@ -111,13 +111,18 @@ impl Server {
             cur_wp_pause: n.wp.cur_wp_pause,
             spawn_group_id: n.spawn_group_id,
             invul: n.invulnerable,
+            nimbus: n.combat.nimbus,
             casting: n.casting.is_casting(),
             state: mob_state_bits(
                 &n.buffs,
                 n.combat.stun.is_active(),
                 n.ai.is_feared(),
                 n.combat.enraged,
-            ),
+            ) | if n.combat.melee_disabled {
+                eq_quest_lua::STATE_MELEE_DISABLED
+            } else {
+                0
+            },
             appearance: n.appearance,
             npc_stats: {
                 let c = &n.npc_type.combat;
@@ -272,8 +277,10 @@ impl Server {
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
             casting: c.casting.is_casting(),
+            nimbus: c.combat.nimbus,
             state: mob_state_bits(&c.buffs, c.combat.stun.is_active(), false, c.combat.enraged)
                 | [
+                    (c.combat.melee_disabled, eq_quest_lua::STATE_MELEE_DISABLED),
                     (c.combat.dead, eq_quest_lua::STATE_DEAD),
                     (c.is_ld(), eq_quest_lua::STATE_LINKDEAD),
                     (c.is_in_a_guild(), eq_quest_lua::STATE_IN_GUILD),
@@ -864,6 +871,24 @@ impl Server {
                 eq_quest_lua::MobOp::Kill => {
                     let hit = eq_formulas::combat::DamageHitInfo::default();
                     self.npc_death(id as u16, id as u16, &hit, None).await;
+                }
+                eq_quest_lua::MobOp::Damage {
+                    from,
+                    damage,
+                    spell_id,
+                    skill,
+                } => {
+                    self.quest_damage(from as u16, id as u16, damage, spell_id, skill)
+                        .await;
+                }
+                eq_quest_lua::MobOp::DamageArea {
+                    damage,
+                    distance,
+                    filter,
+                    percent,
+                } => {
+                    self.quest_damage_area(id as u16, damage, distance, filter, percent)
+                        .await;
                 }
                 eq_quest_lua::MobOp::ClientSave => {
                     self.client_save(id as u16, 1).await;

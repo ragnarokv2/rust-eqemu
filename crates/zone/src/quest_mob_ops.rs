@@ -496,6 +496,37 @@ impl Server {
                     n.combat.hate.set_amounts(target as u16, hate, damage);
                 }
             }
+            MobOp::HealDamage { amount, caster: _ } => {
+                // Mob::HealDamage: what fits under the maximum (the heal messages are not sent)
+                if let Some((cur, max)) = self.mob_hp(id) {
+                    self.heal_exact(id, i64::try_from(amount).unwrap_or(i64::MAX).min((max - cur).max(0)));
+                }
+            }
+            MobOp::SetDisableMelee(on) => {
+                if let Some(m) = self.entity.mob_mut(id) {
+                    m.combat.melee_disabled = on;
+                }
+            }
+            MobOp::Nimbus { effect, add } => {
+                if let Some(m) = self.entity.mob_mut(id) {
+                    let n = &mut m.combat.nimbus;
+                    if add {
+                        // SetNimbusEffect: the first free of the three
+                        if let Some(slot) = n.iter_mut().find(|v| **v == 0) {
+                            *slot = effect as u32;
+                        }
+                    } else if let Some(slot) = n.iter_mut().find(|v| **v == effect as u32) {
+                        *slot = 0;
+                    }
+                }
+                self.send_nimbus(id, effect as u32, add);
+            }
+            MobOp::RemoveAllNimbus => {
+                let all = self.entity.mob_mut(id).map(|m| std::mem::take(&mut m.combat.nimbus));
+                for e in all.into_iter().flatten() {
+                    self.send_nimbus(id, e, false);
+                }
+            }
             MobOp::SetInvul(on) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.invulnerable = on;
@@ -515,6 +546,8 @@ impl Server {
             // the async ones are run by `apply_action` before this
             MobOp::AddDzLockout { .. }
             | MobOp::Kill
+            | MobOp::Damage { .. }
+            | MobOp::DamageArea { .. }
             | MobOp::ClientSave
             | MobOp::NukeItem { .. }
             | MobOp::AltCurrencyAdd { .. }
@@ -838,6 +871,56 @@ mod tests {
         s.quest_mob_op(a, MobOp::CopyHateList(u32::from(b)));
         let got: Vec<_> = s.entity.npcs[&b].combat.hate.entries().collect();
         assert_eq!(got, [(900, 50, 7), (901, 5, 0)]);
+    }
+
+    /// Mob:HealDamage heals up to the maximum, SetDisableMelee flags the mob, the nimbus effects fill the three
+    /// slots in order and go out one by one.
+    #[test]
+    fn a_script_heals_flags_melee_and_wears_nimbus_effects() {
+        let (mut s, id) = server_with_npc();
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            (n.max_hp, n.current_hp) = (100, 40);
+        }
+        s.quest_mob_op(id, MobOp::HealDamage { amount: 30, caster: 0 });
+        assert_eq!(s.entity.npcs[&id].current_hp, 70);
+        s.quest_mob_op(id, MobOp::HealDamage { amount: 1000, caster: 0 });
+        assert_eq!(s.entity.npcs[&id].current_hp, 100);
+        s.quest_mob_op(id, MobOp::SetDisableMelee(true));
+        assert!(s.entity.npcs[&id].combat.melee_disabled);
+        for e in [5, 6, 7, 8] {
+            s.quest_mob_op(id, MobOp::Nimbus { effect: e, add: true });
+        }
+        assert_eq!(s.entity.npcs[&id].combat.nimbus, [5, 6, 7], "a fourth effect has no slot");
+        s.quest_mob_op(id, MobOp::Nimbus { effect: 6, add: false });
+        assert_eq!(s.entity.npcs[&id].combat.nimbus, [5, 0, 7]);
+        s.quest_mob_op(id, MobOp::RemoveAllNimbus);
+        assert_eq!(s.entity.npcs[&id].combat.nimbus, [0; 3]);
+    }
+
+    /// Mob:Damage and Mob:DamageArea*: the target loses the hit points; the area skips the sender, takes the
+    /// clients / NPCs by filter and the distance, and a percentage is of each one's own maximum.
+    #[tokio::test]
+    async fn a_script_damages_one_mob_and_an_area() {
+        let (mut s, a) = server_with_npc();
+        let mk = |s: &mut Server, pos: [f32; 4]| {
+            let id = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, pos, None));
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            (n.max_hp, n.current_hp) = (1000, 1000);
+            id
+        };
+        let near = mk(&mut s, [3.0, 4.0, 0.0, 0.0]);
+        let far = mk(&mut s, [300.0, 0.0, 0.0, 0.0]);
+        let hp = |s: &Server, id| s.entity.npcs[&id].current_hp;
+        s.entity.npcs.get_mut(&a).unwrap().position = [0.0; 4];
+        s.quest_damage(a, near, 10, 0xFFFF, 1).await;
+        assert_eq!(hp(&s, near), 990);
+        s.quest_damage_area(a, 20, 10, 2, false).await;
+        assert_eq!((hp(&s, near), hp(&s, far)), (970, 1000), "within 10 only");
+        s.quest_damage_area(a, 5, 0, 2, true).await;
+        assert_eq!((hp(&s, near), hp(&s, far)), (920, 950), "5% of 1000 (the sender is skipped)");
+        s.quest_damage_area(a, 7, 0, 1, false).await;
+        assert_eq!((hp(&s, near), hp(&s, far)), (920, 950), "no clients here");
     }
 
     /// Mob:SetInvisible and Client:SetGM (the flag, the GM inventory and the message).

@@ -45,6 +45,9 @@ impl Default for AttackTimers {
 /// Mob's combat state: both kinds carry all of it (a client has no hate list or rampage array of its
 /// own to speak of, an NPC no faction cache or hide/sneak timers; the unused part stays at its default).
 pub struct Combat {
+    /// `m_DisableMelee` (`Mob:SetDisableMelee`) and `nimbus_effect1` .. `3`
+    pub melee_disabled: bool,
+    pub nimbus: [u32; 3],
     pub target: Option<u16>,
     pub auto_attack: bool,
     /// ranger auto fire (`auto_fire`)
@@ -145,6 +148,8 @@ impl Combat {
 impl Default for Combat {
     fn default() -> Self {
         Self {
+            melee_disabled: false,
+            nimbus: [0; 3],
             target: None,
             auto_attack: false,
             auto_fire: false,

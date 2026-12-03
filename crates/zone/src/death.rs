@@ -142,7 +142,7 @@ impl Server {
         Some(rest)
     }
 
-    async fn apply_damage(
+    pub(crate) async fn apply_damage(
         &mut self,
         source: u16,
         target: u16,

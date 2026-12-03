@@ -95,7 +95,7 @@ impl Server {
     }
 
     /// `SetHP(GetHP() + amount); SendHPUpdate()` for a heal that stays under the maximum.
-    fn heal_exact(&mut self, id: u16, amount: i64) {
+    pub(crate) fn heal_exact(&mut self, id: u16, amount: i64) {
         let Some((cur, max)) = self.mob_hp(id) else {
             return;
         };

@@ -1119,24 +1119,7 @@ impl Server {
             self.queue_task_state(client_id).await;
         }
 
-        // PlayerEvent::TASK_ACCEPT
-        if self.pe_enabled(crate::player_events::kind::TASK_ACCEPT) {
-            let npc = self
-                .entity
-                .npcs
-                .get(&mob_id)
-                .map(|n| (n.npc_type.npc_id, self.clean_name(mob_id)));
-            let (npc_id, npc_name) = npc.map_or((0, "No NPC".to_string()), |(i, n)| {
-                (i, eq_db_repos::latin1_decode(&n))
-            });
-            let data = crate::pe_body!(
-                "npc_id" => npc_id,
-                "npc_name" => npc_name,
-                "task_id" => task_id,
-                "task_name" => task.title.clone(),
-            );
-            self.record_player_event(client_id, crate::player_events::kind::TASK_ACCEPT, data);
-        }
+        self.pe_task_accept(client_id, mob_id, task_id, &task.title);
 
         // Fire events
         let tid_str = task_id.to_string();
@@ -1320,14 +1303,15 @@ impl Server {
         } else {
             None
         };
-        if let Some(k) = pe_kind.filter(|&k| self.pe_enabled(k)) {
-            let data = crate::pe_body!(
-                "task_id" => task_id,
-                "task_name" => task.title.clone(),
-                "activity_id" => activity_id as u32,
-                "done_count" => done as u32,
+        if let Some(k) = pe_kind {
+            self.pe_task_progress(
+                client_id,
+                k,
+                task_id,
+                &task.title,
+                activity_id as u32,
+                done as u32,
             );
-            self.record_player_event(client_id, k, data);
         }
 
         if is_stage_complete {

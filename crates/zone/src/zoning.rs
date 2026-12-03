@@ -4,13 +4,12 @@
 use eq_rof2::ops::*;
 
 use crate::client::*;
-use crate::player_events::kind;
 use crate::pod::{self, strcpy, strn0cpy};
 use crate::servertalk::OP_ZONE_TO_ZONE_REQUEST;
 use crate::structs::emu::*;
 use crate::worldserver::chat;
 use crate::zone::{Zone, ZonePoint};
-use crate::{Server, log, pe_body};
+use crate::{Server, log};
 
 /// ZONEPOINT_NOZONE_RANGE / ZONEPOINT_ZONE_RANGE (zone/common.h)
 const ZONEPOINT_RANGE: f32 = 40000.0;
@@ -373,27 +372,20 @@ impl Server {
                 return;
             }
         }
-        if self.pe_enabled(kind::ZONING)
-            && let Some(cz) = self.zone.as_ref()
         {
             let to_long = self
                 .store
                 .zone_long_name(target_zone_id)
                 .unwrap_or("")
                 .to_string();
-            let data = pe_body!(
-                "from_zone_long_name" => cz.long_name.clone(),
-                "from_zone_short_name" => cz.short_name.clone(),
-                "from_zone_id" => cz.zone_id as i32,
-                "from_instance_id" => cz.instance_id as i32,
-                "from_instance_version" => cz.instance_version as i32,
-                "to_zone_long_name" => to_long,
-                "to_zone_short_name" => target_name.clone(),
-                "to_zone_id" => target_zone_id as i32,
-                "to_instance_id" => target_instance_id as i32,
-                "to_instance_version" => target_instance_version as i32,
+            self.pe_zoning(
+                id,
+                &to_long,
+                &target_name,
+                target_zone_id,
+                target_instance_id,
+                target_instance_version as u32,
             );
-            self.record_player_event(id, kind::ZONING, data);
         }
         let Some(c) = self.cl(id) else { return };
         let mut ignore_restrictions = c.zonesummon_ignorerestrictions;

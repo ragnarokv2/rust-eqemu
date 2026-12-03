@@ -181,6 +181,162 @@ impl Server {
         }
     }
 
+    /// PlayerEvent::DEATH (a separate function: its locals stay out of the death handler's debug frame)
+    #[inline(never)]
+    pub fn pe_death(
+        &mut self,
+        id: u16,
+        source: u16,
+        damage: i64,
+        skill: usize,
+        spell: Option<u16>,
+    ) {
+        if !self.pe_enabled(kind::DEATH) {
+            return;
+        }
+        let killer = self
+            .mob_name(source)
+            .map(|n| eq_db_repos::latin1_decode(&n));
+        let spell_name = spell
+            .and_then(|s| self.spells.get(s))
+            .map(|s| s.name.clone());
+        let skill_name = crate::gm_names::SKILL_NAMES
+            .iter()
+            .find(|(k, _)| usize::from(*k) == skill)
+            .map(|(_, n)| (*n).to_string());
+        let data = pe_body!(
+            "killer_id" => if killer.is_some() { u32::from(source) } else { 0 },
+            "killer_name" => killer.unwrap_or_else(|| "No Killer".into()),
+            "damage" => damage,
+            "spell_id" => spell.map_or(0, u32::from),
+            "spell_name" => spell_name.unwrap_or_else(|| "No Spell".into()),
+            "skill_id" => skill as i32,
+            "skill_name" => skill_name.unwrap_or_else(|| "No Skill".into()),
+        );
+        self.record_player_event(id, kind::DEATH, data);
+    }
+
+    /// PlayerEvent::LOOT_ITEM from an NPC corpse: the augment ids are left out when 0
+    #[inline(never)]
+    pub fn pe_loot(&mut self, id: u16, corpse: u16, inst: &crate::item_instance::ItemInstance) {
+        if !self.pe_enabled(kind::LOOT_ITEM) {
+            return;
+        }
+        let it = &inst.item;
+        let mut f: Vec<(&str, Value)> = vec![
+            ("item_id", { it.ID }.into()),
+            (
+                "item_name",
+                eq_db_repos::latin1_decode(&crate::pod::cstr(&{ it.Name })).into(),
+            ),
+            ("charges", inst.charges.into()),
+        ];
+        const AUG: [&str; 6] = [
+            "augment_1_id",
+            "augment_2_id",
+            "augment_3_id",
+            "augment_4_id",
+            "augment_5_id",
+            "augment_6_id",
+        ];
+        for (i, k) in AUG.iter().enumerate() {
+            let a = inst.augment(i as u8).map_or(0, |a| a.item.ID);
+            if a != 0 {
+                f.push((k, a.into()));
+            }
+        }
+        let (npc_id, cname) = self.entity.corpses.get(&corpse).map_or((0, vec![]), |c| {
+            (
+                c.loot.npc_type_id,
+                crate::npc::remove_numbers(&crate::pod::cstr(&c.spawn.spawn.name)),
+            )
+        });
+        f.push(("npc_id", npc_id.into()));
+        f.push(("corpse_name", eq_db_repos::latin1_decode(&cname).into()));
+        self.record_player_event(id, kind::LOOT_ITEM, body(&f));
+    }
+
+    /// PlayerEvent::TASK_ACCEPT
+    #[inline(never)]
+    pub fn pe_task_accept(&mut self, id: u16, mob: u16, task_id: u32, title: &str) {
+        if !self.pe_enabled(kind::TASK_ACCEPT) {
+            return;
+        }
+        let npc = self
+            .entity
+            .npcs
+            .get(&mob)
+            .map(|n| (n.npc_type.npc_id, self.clean_name(mob)));
+        let (npc_id, npc_name) = npc.map_or((0, "No NPC".to_string()), |(i, n)| {
+            (i, eq_db_repos::latin1_decode(&n))
+        });
+        let data = pe_body!("npc_id" => npc_id, "npc_name" => npc_name, "task_id" => task_id, "task_name" => title);
+        self.record_player_event(id, kind::TASK_ACCEPT, data);
+    }
+
+    /// PlayerEvent::TASK_UPDATE / TASK_COMPLETE
+    #[inline(never)]
+    pub fn pe_task_progress(
+        &mut self,
+        id: u16,
+        event: i32,
+        task_id: u32,
+        title: &str,
+        activity: u32,
+        done: u32,
+    ) {
+        if !self.pe_enabled(event) {
+            return;
+        }
+        let data = pe_body!("task_id" => task_id, "task_name" => title, "activity_id" => activity, "done_count" => done);
+        self.record_player_event(id, event, data);
+    }
+
+    /// PlayerEvent::ZONING
+    #[inline(never)]
+    pub fn pe_zoning(
+        &mut self,
+        id: u16,
+        to_long: &str,
+        to_short: &str,
+        to_zone: u32,
+        to_instance: u32,
+        to_version: u32,
+    ) {
+        if !self.pe_enabled(kind::ZONING) {
+            return;
+        }
+        let Some(cz) = self.zone.as_ref() else { return };
+        let data = pe_body!(
+            "from_zone_long_name" => cz.long_name.clone(),
+            "from_zone_short_name" => cz.short_name.clone(),
+            "from_zone_id" => cz.zone_id as i32,
+            "from_instance_id" => cz.instance_id as i32,
+            "from_instance_version" => cz.instance_version as i32,
+            "to_zone_long_name" => to_long,
+            "to_zone_short_name" => to_short,
+            "to_zone_id" => to_zone as i32,
+            "to_instance_id" => to_instance as i32,
+            "to_instance_version" => to_version as i32,
+        );
+        self.record_player_event(id, kind::ZONING, data);
+    }
+
+    /// PlayerEvent::REZ_ACCEPTED
+    #[inline(never)]
+    pub fn pe_rez(&mut self, id: u16, rezzer: &[u8], spell: u16) {
+        if !self.pe_enabled(kind::REZ_ACCEPTED) {
+            return;
+        }
+        let spell_name = self
+            .spells
+            .get(spell)
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
+        let data = pe_body!("resurrecter_name" => eq_db_repos::latin1_decode(rezzer), "spell_name" => spell_name, "spell_id" => u32::from(spell));
+        self.record_player_event(id, kind::REZ_ACCEPTED, data);
+    }
+
     /// GetName() of whatever the client targets, "NONE" without a target.
     pub fn pe_target_name(&self, id: u16) -> String {
         let t = self.entity.clients.get(&id).and_then(|c| c.combat.target);

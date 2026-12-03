@@ -415,6 +415,11 @@ impl Server {
 
     /// Does what a script asked for beyond chat and items.
     pub(crate) async fn quest_do(&mut self, a: HostAction) {
+        // boxed: the future of every action stays out of the caller's stack frame
+        Box::pin(self.quest_do_inner(a)).await
+    }
+
+    async fn quest_do_inner(&mut self, a: HostAction) {
         match a {
             HostAction::SignalNpcType {
                 npc_type,

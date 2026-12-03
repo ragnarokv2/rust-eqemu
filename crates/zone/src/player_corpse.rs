@@ -1566,18 +1566,8 @@ impl Server {
         );
         let corpse_name = c.pending_rezz_corpse_name.clone();
         let action = r.action;
-        if action == 1 && self.pe_enabled(crate::player_events::kind::REZ_ACCEPTED) {
-            let spell_name = self
-                .spells
-                .get(spell)
-                .map(|s| s.name.clone())
-                .unwrap_or_default();
-            let data = crate::pe_body!(
-                "resurrecter_name" => eq_db_repos::latin1_decode(&pod::cstr(&{ r.rezzer_name })),
-                "spell_name" => spell_name,
-                "spell_id" => u32::from(spell),
-            );
-            self.record_player_event(id, crate::player_events::kind::REZ_ACCEPTED, data);
+        if action == 1 {
+            self.pe_rez(id, &pod::cstr(&{ r.rezzer_name }), spell);
         }
         self.rezz_answer(id, action, spell, zone, instance, pos)
             .await;

@@ -395,6 +395,8 @@ pub struct Server {
     /// characters whose last session was saved without waiting for the writer (a drop that was
     /// not a logout): the next zone-in waits for those saves
     pub saves_unflushed: std::collections::HashSet<u32>,
+    /// this zone's side of the hand over of characters between the zones of one process (`rust-server`)
+    pub handoffs: Option<host::ZoneHandoffs>,
     /// OP_ZoneEntry reads on their way (zone_entry.rs): the token of each client's task, the results,
     /// and the NoRentExpired answer kept for the inventory packets
     pub zone_entry_token: u64,
@@ -428,6 +430,7 @@ impl Server {
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
+            handoffs: None,
             zone_entry_token: 0,
             zone_entry_gate: std::sync::Arc::new(tokio::sync::Semaphore::new(
                 zone_entry::MAX_READS,
@@ -991,6 +994,14 @@ async fn run_with(
     if let Some(content) = hosted.as_ref().and_then(|h| h.content.as_ref()) {
         s.items.source = Box::new(item_data::PooledItems::new(content.items.clone()));
     }
+    if let Some(saves) = hosted.as_ref().and_then(|h| h.saves.as_ref()) {
+        // before the metrics are set up: each zone times the jobs it queues itself
+        s.writer = saves.clone();
+    }
+    s.handoffs = hosted
+        .as_ref()
+        .and_then(|h| h.handoffs.as_ref())
+        .map(|h| h.zone());
     s.hosted = hosted;
     s.enable_metrics_if_configured();
     s.rules = Rules::with_defaults(hooks.rules);

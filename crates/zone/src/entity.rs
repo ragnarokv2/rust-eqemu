@@ -527,6 +527,11 @@ impl Server {
             );
         } else {
             self.client_update_who(id, 1);
+            // the next zone waits for the last save made here (client_destroy), when it is a zone of
+            // this process
+            if let (Some(h), Some(c)) = (&self.handoffs, self.entity.clients.get(&id)) {
+                h.leaving(c.character_id);
+            }
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 pod::strn0cpy(&mut zc2.char_name, &c.name);
                 zc2.zoneID = ztz.requested_zone_id as u16;

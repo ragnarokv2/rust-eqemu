@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use rust_zone::host::{ContentCache, Hosted, State, Status, WorldLink};
+use rust_zone::host::{ContentCache, Handoffs, Hosted, State, Status, WorldLink};
 use tokio::sync::{Notify, watch};
 
 /// The stack of a zone thread: the zone loop's futures are large (`rust-zone`'s `main` uses the same).
@@ -190,6 +190,10 @@ pub struct Supervisor {
     world_link: Option<WorldLink>,
     /// what the zones read once between them (`rust_zone::host::ContentCache`)
     content: Arc<ContentCache>,
+    /// the save queue the zones share (`saves::Saves`); `None`: every zone has its own
+    saves: Option<rust_zone::writer::DbWriter>,
+    /// the characters on their way from one zone to another
+    handoffs: Arc<Handoffs>,
     stop: watch::Sender<bool>,
     wake: Arc<Notify>,
     slots: Vec<Slot>,
@@ -207,6 +211,8 @@ impl Supervisor {
             zone_main,
             world_link,
             content: ContentCache::new(),
+            saves: None,
+            handoffs: Handoffs::new(),
             stop: watch::channel(false).0,
             wake: Arc::new(Notify::new()),
             slots: Vec::new(),
@@ -214,6 +220,11 @@ impl Supervisor {
             holdoff: Holdoff::default(),
             panics: 0,
         }
+    }
+
+    /// The zones queue their saves on `saves` (the host's, which outlives them) and not on their own.
+    pub fn share_saves(&mut self, saves: rust_zone::writer::DbWriter) {
+        self.saves = Some(saves);
     }
 
     pub fn zones(&self) -> Vec<ZoneInfo> {
@@ -251,6 +262,8 @@ impl Supervisor {
                 world_link: self.world_link.clone(),
                 status: status.clone(),
                 content: Some(self.content.clone()),
+                saves: self.saves.clone(),
+                handoffs: Some(self.handoffs.clone()),
             },
         };
         let (main, ended) = (self.zone_main.clone(), WakeOnDrop(self.wake.clone()));
@@ -328,6 +341,12 @@ impl Supervisor {
                         slot.status.clients(),
                         panic_text(p.as_ref())
                     );
+                    if let Some(saves) = &self.saves {
+                        eq_log::info!(
+                            "[host] The saves that zone had queued are written by the shared queue ([{}] job(s) queued in all)",
+                            saves.queued()
+                        );
+                    }
                     false
                 }
                 None => true,

@@ -251,7 +251,7 @@ impl Server {
     ) {
         if self.writer.is_sync() || self.db.pool.is_none() {
             // tests: the writer runs inline, so does this
-            if flush_first {
+            if flush_first || self.writer.is_shared() {
                 self.writer.flush_at(job.cid, "zone_entry").await;
             }
             let reads = read_zone_entry(job).await;
@@ -268,7 +268,23 @@ impl Server {
             self.zone_entry_gate.clone(),
         );
         let cid = job.cid;
+        // a character that comes from another zone of this process: that zone's last save first
+        let arrival = self
+            .handoffs
+            .as_ref()
+            .map(|h| h.arrival(cid, crate::host::HANDOFF_PATIENCE));
+        // on a shared queue the unflushed saves may be another zone's, which this one knows nothing of
+        let flush_first = flush_first || writer.is_shared();
         tokio::spawn(async move {
+            if let Some(arrival) = arrival
+                && !arrival.await
+            {
+                log!(
+                    Warning,
+                    "Character [{cid}] is still held by the zone it left after {:?}; reading it as it is",
+                    crate::host::HANDOFF_PATIENCE
+                );
+            }
             let _slot = gate.acquire_owned().await;
             // the saves of this character's last session are in the tables before they are read
             if flush_first {

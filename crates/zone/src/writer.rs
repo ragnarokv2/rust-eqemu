@@ -10,6 +10,11 @@
 //!
 //! In tests (`sync`) a job runs inline in `submit`, so a test sees the rows as soon as the
 //! handler returns.
+//!
+//! The zones of one process (`rust-server`) share one queue (`DbWriter::shared`): its jobs run on the
+//! host's runtime and pool, not on the zone's. A zone that crashes takes none of its queued saves with
+//! it, and the saves of a character run in submit order across zones, so the zone a character arrives
+//! in waits for the saves of the zone it left (`flush`).
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -22,7 +27,8 @@ use crate::db::Db;
 
 type Job = Box<dyn Fn(Db) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + Sync>;
 
-type Shard = mpsc::UnboundedSender<(u32, Job)>;
+/// The latency histogram is the submitting zone's (a shared queue serves several).
+type Shard = mpsc::UnboundedSender<(u32, Job, Option<Arc<eq_metrics::Histogram>>)>;
 
 const SHARDS: usize = 16;
 
@@ -41,8 +47,10 @@ pub struct DbWriter {
     pending: Arc<Pending>,
     /// characters whose saves are dropped (`lock_character`)
     locked: Arc<Mutex<std::collections::HashSet<u32>>>,
-    /// time of each job (metrics; None = off)
+    /// time of each job this handle submits (metrics; None = off)
     latency: Option<Arc<eq_metrics::Histogram>>,
+    /// where the jobs run; `None`: on the runtime of the first `submit`
+    runtime: Option<tokio::runtime::Handle>,
 }
 
 impl DbWriter {
@@ -54,10 +62,26 @@ impl DbWriter {
             pending: Arc::default(),
             locked: Arc::default(),
             latency: None,
+            runtime: None,
         }
     }
 
-    /// Time every job into `h`. Call before the first `submit` (the shard tasks copy it).
+    /// A queue for the zones of one process: every zone gets a clone. The jobs run on `runtime` with
+    /// `db`, which must be a pool of that runtime's own (a connection made on one runtime hangs when
+    /// another one drives it), so they go on when the zone that queued them is gone.
+    pub fn shared(db: Db, runtime: tokio::runtime::Handle) -> DbWriter {
+        DbWriter {
+            runtime: Some(runtime),
+            ..DbWriter::new(db)
+        }
+    }
+
+    /// Whether other zones queue here too: a character's saves may then come from the zone it left.
+    pub fn is_shared(&self) -> bool {
+        self.runtime.is_some()
+    }
+
+    /// Time every job this handle submits into `h`.
     pub fn set_latency(&mut self, h: Arc<eq_metrics::Histogram>) {
         self.latency = Some(h);
     }
@@ -118,11 +142,11 @@ impl DbWriter {
         let mut shards = self.shards.lock().unwrap_or_else(|e| e.into_inner());
         if shards.is_empty() {
             for _ in 0..SHARDS {
-                let (tx, mut rx) = mpsc::unbounded_channel::<(u32, Job)>();
-                let (db, pending, latency) =
-                    (self.db.clone(), self.pending.clone(), self.latency.clone());
-                tokio::spawn(async move {
-                    while let Some((cid, job)) = rx.recv().await {
+                let (tx, mut rx) =
+                    mpsc::unbounded_channel::<(u32, Job, Option<Arc<eq_metrics::Histogram>>)>();
+                let (db, pending) = (self.db.clone(), self.pending.clone());
+                let shard = async move {
+                    while let Some((cid, job, latency)) = rx.recv().await {
                         // a panicking job must not end the shard: its character's later jobs and
                         // every flush() would wait forever
                         let (job, db2) = (std::sync::Arc::new(job), db.clone());
@@ -143,12 +167,16 @@ impl DbWriter {
                         }
                         pending.done.notify_waiters();
                     }
-                });
+                };
+                match &self.runtime {
+                    Some(rt) => drop(rt.spawn(shard)),
+                    None => drop(tokio::spawn(shard)),
+                }
                 shards.push(tx);
             }
         }
         let shard = character_id as usize % SHARDS;
-        let _ = shards[shard].send((character_id, job));
+        let _ = shards[shard].send((character_id, job, self.latency.clone()));
     }
 
     /// Wait until every job submitted so far for `character_id` has finished.
@@ -393,6 +421,96 @@ mod tests {
         .await;
         w.flush(3).await;
         assert_eq!(tries.load(Ordering::SeqCst), 3);
+    }
+
+    /// The queue of a process with several zones: the jobs run on the host's runtime, so the saves a
+    /// zone queued are written after its own runtime is gone (the zone crashed), and another zone waits
+    /// for them with `flush` (the character arrives there).
+    #[test]
+    fn a_shared_queue_outlives_the_zone_that_filled_it() {
+        let host = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let shared = DbWriter::shared(Db::none(), host.handle().clone());
+        assert!(shared.is_shared() && !DbWriter::new(Db::none()).is_shared());
+        let log = Arc::new(Mutex::new(vec![]));
+        let (go, gate) = tokio::sync::watch::channel(false);
+
+        // zone A queues three saves of character 7 that cannot finish yet, and dies
+        let (w, l) = (shared.clone(), log.clone());
+        std::thread::spawn(move || {
+            let zone = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            zone.block_on(async {
+                for i in 0..3u32 {
+                    let (l, gate) = (l.clone(), gate.clone());
+                    w.submit(7, move |_| {
+                        let (l, mut gate) = (l.clone(), gate.clone());
+                        async move {
+                            while !*gate.borrow_and_update() {
+                                gate.changed().await.unwrap();
+                            }
+                            l.lock().unwrap().push(i);
+                        }
+                    })
+                    .await;
+                }
+            });
+            // the zone's runtime is dropped here with everything it ran
+        })
+        .join()
+        .unwrap();
+        assert_eq!(shared.queued(), 3);
+
+        // zone B: the character arrives; its saves from zone A are waited for, then B's own follow
+        let zone_b = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        zone_b.block_on(async {
+            let w = shared.clone();
+            let waited = tokio::time::timeout(std::time::Duration::from_millis(50), w.flush(7));
+            assert!(
+                waited.await.is_err(),
+                "the saves of zone A are not written yet"
+            );
+            go.send(true).unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(5), w.flush(7))
+                .await
+                .expect("the saves of zone A are written");
+            assert_eq!(*log.lock().unwrap(), vec![0, 1, 2]);
+            let l = log.clone();
+            w.submit(7, move |_| {
+                let l = l.clone();
+                async move { l.lock().unwrap().push(3) }
+            })
+            .await;
+            w.flush_all().await;
+            assert_eq!(*log.lock().unwrap(), vec![0, 1, 2, 3]);
+            assert_eq!(w.queued(), 0);
+        });
+    }
+
+    /// Each zone times the jobs it queued itself, also on a shared queue.
+    #[tokio::test]
+    async fn a_shared_queue_times_each_zones_own_jobs() {
+        let mut a = DbWriter::shared(Db::none(), tokio::runtime::Handle::current());
+        let mut b = a.clone();
+        let (ha, hb) = (
+            Arc::new(eq_metrics::Histogram::default()),
+            Arc::new(eq_metrics::Histogram::default()),
+        );
+        a.set_latency(ha.clone());
+        a.submit(1, |_| async {}).await;
+        b.set_latency(hb.clone());
+        b.submit(1, |_| async {}).await;
+        b.submit(2, |_| async {}).await;
+        a.flush_all().await;
+        assert_eq!((ha.count(), hb.count()), (1, 2));
     }
 
     #[tokio::test]

@@ -10,6 +10,7 @@
 //! `rust-world` and `rust-zone` stay as they are: the same code as separate processes.
 
 pub mod link;
+pub mod saves;
 pub mod zones;
 
 use std::path::{Path, PathBuf};
@@ -144,8 +145,22 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
         cfg.static_zones.len()
     );
 
+    // one save queue for all zones, on a thread of its own: what a zone queued is written even when
+    // that zone is gone
+    let saves = match rust_zone::config::Config::load(&dir)
+        .and_then(|c| saves::Saves::start(c.db).map_err(|e| e.to_string()))
+    {
+        Ok(s) => Some(s),
+        Err(e) => {
+            eq_log::warn!("[host] No shared save queue ({e}); every zone keeps its own");
+            None
+        }
+    };
     let links = LocalLinks::new(world_events.clone());
     let mut zones = Supervisor::new(cfg, zone_main(dir, hooks.zone), Some(links.zone_link()));
+    if let Some(s) = &saves {
+        zones.share_saves(s.writer.clone());
+    }
     zones
         .run(async {
             let world_ended = async {
@@ -163,6 +178,11 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
     // the zones first: they tell world about their clients while they save and kick them
     eq_log::info!("[host] Shutting down the zones");
     let zones_ended = zones.stop_all(SHUTDOWN_WAIT).await;
+    // each zone waited for its saves; what a zone that did not end left queued is written now
+    let saves_written = match saves {
+        Some(s) => s.stop(SHUTDOWN_WAIT).await,
+        None => true,
+    };
     eq_log::info!("[host] Shutting down world");
     let _ = world_events.send(rust_world::Ev::Shutdown);
     let end = std::time::Instant::now() + SHUTDOWN_WAIT;
@@ -178,5 +198,5 @@ async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
         return 1;
     }
     eq_log::info!("[host] Shutdown complete");
-    if zones_ended { 0 } else { 1 }
+    if zones_ended && saves_written { 0 } else { 1 }
 }

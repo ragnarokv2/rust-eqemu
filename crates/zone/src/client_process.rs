@@ -610,6 +610,13 @@ impl Server {
                 self.saves_unflushed.insert(cid);
             }
         }
+        // the last save is queued: a zone of this process the character went to may read now (after
+        // the shared queue wrote it)
+        if let Some(cid) = self.cl(id).map(|c| c.character_id)
+            && let Some(h) = &self.handoffs
+        {
+            h.left(cid);
+        }
         self.pet_owner_left(id).await;
         // ~Client: the horse goes with its rider
         self.set_horse_id(id, 0);
@@ -932,5 +939,72 @@ mod zone_line_tests {
         assert!(!s.update_who_tick(), "restarted");
         crate::timer::set_for_test(250_000);
         assert!(s.update_who_tick());
+    }
+}
+
+#[cfg(test)]
+mod handoff_tests {
+    use std::time::Duration;
+
+    use crate::host::Handoffs;
+    use crate::itest::{dead_db, server};
+    use crate::pod;
+    use crate::structs::emu::ZoneToZone_Struct;
+
+    fn reply(name: &[u8], response: i8) -> ZoneToZone_Struct {
+        let mut z: ZoneToZone_Struct = pod::zeroed();
+        pod::strn0cpy(&mut z.name, name);
+        z.current_zone_id = 1;
+        z.requested_zone_id = 2;
+        z.response = response;
+        z
+    }
+
+    /// The zones of one process: the zone a character is sent on from holds it from world's yes until
+    /// its last save is queued (the client's connection ended), and the zone it arrives in waits for
+    /// that. A refused zone change holds nothing, and a zone that ends lets go of what it held.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_zone_a_character_leaves_holds_it_until_its_last_save_is_queued() {
+        let short = Duration::from_millis(30);
+        let all = Handoffs::new();
+        let (mut a, _rx_a) = server(0, dead_db(), vec![]);
+        let (mut b, _rx_b) = server(0, dead_db(), vec![]);
+        a.handoffs = Some(all.zone());
+        b.handoffs = Some(all.zone());
+        let id = a.client_new("127.0.0.1:1".parse().unwrap());
+        {
+            let c = a.cl(id).unwrap();
+            c.character_id = 77;
+            c.name = b"Tester".to_vec();
+            c.client_state = crate::client::ClientState::Connected;
+        }
+        let arrives = |z: &crate::Server| z.handoffs.as_ref().unwrap().arrival(77, short);
+
+        // world says no: the character stays, nothing is held
+        a.zone_to_zone_reply(&reply(b"Tester", 0)).await;
+        assert!(all.is_empty());
+        assert!(arrives(&b).await);
+
+        // world says yes: the client is told to go, and zone B waits
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert_eq!(all.len(), 1);
+        assert!(!arrives(&b).await, "zone A has not saved the character yet");
+        // the client's connection to zone A ends: the last save is queued, zone B may go on
+        a.client_destroy(id).await;
+        assert!(all.is_empty());
+        assert!(arrives(&b).await);
+
+        // a zone that ends while it holds a character (a crash too: the Server is dropped) lets it go
+        let id = a.client_new("127.0.0.1:2".parse().unwrap());
+        {
+            let c = a.cl(id).unwrap();
+            c.character_id = 77;
+            c.name = b"Tester".to_vec();
+            c.client_state = crate::client::ClientState::Connected;
+        }
+        a.zone_to_zone_reply(&reply(b"Tester", 1)).await;
+        assert!(!arrives(&b).await);
+        drop(a);
+        assert!(arrives(&b).await);
     }
 }

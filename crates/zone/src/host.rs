@@ -26,6 +26,10 @@ pub struct Hosted {
     pub status: Arc<Status>,
     /// the content the host's zones share; `None`: every zone reads its own, as `rust-zone` does
     pub content: Option<Arc<ContentCache>>,
+    /// the save queue the host's zones share (`DbWriter::shared`); `None`: the zone's own
+    pub saves: Option<crate::writer::DbWriter>,
+    /// the characters on their way between the host's zones; `None`: nothing is known of other zones
+    pub handoffs: Option<Arc<Handoffs>>,
 }
 
 /// Where a hosted zone is in its life.
@@ -228,6 +232,110 @@ impl ContentCache {
     }
 }
 
+/// How long a zone waits for the zone a character comes from to queue its last save. That zone does it
+/// when the client's connection to it ends, which the client does before it connects here; a zone that
+/// takes longer is stuck, and the character is read as the tables have it.
+pub const HANDOFF_PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The characters on their way from one zone of the process to another. Between separate zone
+/// processes nothing says when the zone a character left has saved it for the last time: the next zone
+/// reads the tables when the client arrives and takes what is there. Here the zone that lets a
+/// character go says so, and says again when its last save is queued; the zone the character arrives in
+/// waits for that, and then for the shared save queue to write it (`DbWriter::flush`), before it reads.
+///
+/// The character's data still travels through the database: the hand over is of the moment it is
+/// complete there, not of the loaded character.
+#[derive(Default)]
+pub struct Handoffs {
+    /// character id -> the key of the zone that has not queued its last save yet
+    leaving: std::sync::Mutex<std::collections::HashMap<u32, u64>>,
+    changed: tokio::sync::Notify,
+    next_key: AtomicU64,
+}
+
+impl Handoffs {
+    pub fn new() -> Arc<Handoffs> {
+        Arc::new(Handoffs::default())
+    }
+
+    /// One zone's side. Dropped with the zone (also when it crashes): whatever it still held is let go.
+    pub fn zone(self: &Arc<Self>) -> ZoneHandoffs {
+        ZoneHandoffs {
+            all: self.clone(),
+            key: self.next_key.fetch_add(1, Ordering::Relaxed) + 1,
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<u32, u64>> {
+        self.leaving.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// How many characters are between two zones.
+    pub fn len(&self) -> usize {
+        self.lock().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+/// One zone's handle on `Handoffs`.
+pub struct ZoneHandoffs {
+    all: Arc<Handoffs>,
+    key: u64,
+}
+
+impl ZoneHandoffs {
+    /// The character was told to go to another zone and still has unsaved state here.
+    pub fn leaving(&self, character_id: u32) {
+        self.all.lock().insert(character_id, self.key);
+    }
+
+    /// The character's last save here is queued (or it stays after all). Nothing happens when another
+    /// zone holds the character by now.
+    pub fn left(&self, character_id: u32) {
+        let mut l = self.all.lock();
+        if l.get(&character_id) == Some(&self.key) {
+            l.remove(&character_id);
+            drop(l);
+            self.all.changed.notify_waiters();
+        }
+    }
+
+    /// Resolves when no other zone holds the character any more: `true`, or `false` after `patience`.
+    /// A character this zone itself let go is not waited for: its saves are this zone's own.
+    pub fn arrival(
+        &self,
+        character_id: u32,
+        patience: std::time::Duration,
+    ) -> impl Future<Output = bool> + Send + 'static + use<> {
+        let (all, key) = (self.all.clone(), self.key);
+        async move {
+            let held = async {
+                loop {
+                    let changed = all.changed.notified();
+                    tokio::pin!(changed);
+                    // enable before the check so a release in between is not missed
+                    changed.as_mut().enable();
+                    if all.lock().get(&character_id).is_none_or(|k| *k == key) {
+                        return;
+                    }
+                    changed.await;
+                }
+            };
+            tokio::time::timeout(patience, held).await.is_ok()
+        }
+    }
+}
+
+impl Drop for ZoneHandoffs {
+    fn drop(&mut self) {
+        self.all.lock().retain(|_, k| *k != self.key);
+        self.all.changed.notify_waiters();
+    }
+}
+
 /// What ends the zone loop from outside: the process's signals, or the host's word for a hosted zone.
 /// Resolves with the signal number, 0 for the host.
 pub(crate) fn shutdown(hosted: Option<&Hosted>) -> impl Future<Output = i32> + use<> {
@@ -275,6 +383,8 @@ mod tests {
             world_link: None,
             status: Status::new(|| {}),
             content: None,
+            saves: None,
+            handoffs: None,
         };
         let f = shutdown(Some(&h));
         tokio::pin!(f);
@@ -405,5 +515,42 @@ mod tests {
             assert!(lazy.get::<u32>("k", &db, &["variables"]).await.is_ok());
         })
         .await;
+    }
+
+    /// A character that zone A lets go is waited for in zone B until A has queued its last save, or A
+    /// is gone, or the patience is over; A does not wait for itself.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_zone_waits_for_the_zone_a_character_comes_from() {
+        let short = std::time::Duration::from_millis(30);
+        let long = std::time::Duration::from_secs(5);
+        let all = Handoffs::new();
+        let (a, b) = (all.zone(), all.zone());
+        // nobody holds the character: no wait
+        assert!(b.arrival(7, short).await);
+
+        a.leaving(7);
+        assert_eq!(all.len(), 1);
+        assert!(a.arrival(7, short).await, "the zone itself does not wait");
+        assert!(!b.arrival(7, short).await, "A has not saved yet");
+        let waiting = tokio::spawn(b.arrival(7, long));
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        // B cannot release what A holds
+        b.left(7);
+        tokio::task::yield_now().await;
+        assert!(!waiting.is_finished());
+        a.left(7);
+        assert!(waiting.await.unwrap());
+        assert!(all.is_empty());
+
+        // a zone that ends (or crashes) lets go of everything it held
+        a.leaving(7);
+        a.leaving(8);
+        b.leaving(9);
+        let waiting = tokio::spawn(b.arrival(8, long));
+        tokio::task::yield_now().await;
+        drop(a);
+        assert!(waiting.await.unwrap());
+        assert_eq!(all.len(), 1);
     }
 }

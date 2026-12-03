@@ -69,7 +69,7 @@ impl Default for Vitals {
 /// SkillMeditate
 const MEDITATE: usize = 31;
 
-/// Client::CalcCurrentWeight (RoF2 coin has no weight; Packrat is not ported)
+/// Client::CalcCurrentWeight (RoF2 coin has no weight)
 pub fn current_weight(c: &Client) -> i32 {
     let mut total: i32 = 0;
     for slot in invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END {
@@ -99,6 +99,17 @@ pub fn current_weight(c: &Client) -> i32 {
             }
             total += w;
         }
+    }
+    // Packrat (SPA 221): a percent off the whole weight, from the AAs, the buffs and the worn effects
+    let mut worn = eq_formulas::StatBonuses::default();
+    for fx in c.vitals.worn_fx.iter().filter(|f| f.id == 221) {
+        crate::spell_bonuses::apply_spell_bonus(&mut worn, &Default::default(), fx);
+    }
+    let packrat = f32::from(c.buffs.stats.more.packrat)
+        + f32::from(c.aa.bonuses.more.packrat)
+        + f32::from(worn.more.packrat);
+    if packrat > 0.0 {
+        total = (total as u32 as f32 * (1.0 - packrat / 100.0)) as u32 as i32;
     }
     total
 }

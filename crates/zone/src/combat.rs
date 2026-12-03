@@ -720,6 +720,11 @@ pub(crate) fn resolve_chance(
     let extra_mincap = f.outgoing_archery_backstab(a, r, d, &mut hit, rng);
     let min_mod = hit.base_damage * i64::from(f.melee_min_damage_mod_se(a, skill)) / 100;
     hit.min_damage += i64::from(f.skill_dmg_amt(a, skill));
+    // shielding mod2: the defender's item shielding trims the flat damage
+    let shielding = i64::from(d.itembonuses.more.melee_mitigation);
+    if shielding != 0 {
+        hit.min_damage -= hit.min_damage * shielding / 100;
+    }
     f.apply_melee_damage_mods(a, d, skill, &mut hit.damage_done);
     let min_mod = min_mod.max(extra_mincap);
     if min_mod != 0 && hit.damage_done < min_mod {

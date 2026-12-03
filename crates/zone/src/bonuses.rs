@@ -31,6 +31,11 @@ pub struct ItemBonuses {
     pub bard: [i32; 5],
     /// MR FR CR PR DR Corrup
     pub resist: [i32; 6],
+    /// the heroic part of MR FR CR PR DR Corrup (HeroicMR..) and the resist cap mods (item HeroicMR..)
+    pub heroic_resist: [i32; 6],
+    pub resist_cap_mod: [i32; 6],
+    /// `SkillDamageAmount[skill]` of the item extra damage (ExtraDmgSkill / ExtraDmgAmt)
+    pub skill_damage_amount: std::collections::BTreeMap<usize, i32>,
     pub hp_regen: i32,
     pub mana_regen: i32,
     pub end_regen: i32,
@@ -173,6 +178,23 @@ fn add_item(
     ];
     for (i, (v, hv)) in r.into_iter().enumerate() {
         b.resist[i] += bonus(v + hv);
+    }
+    for (i, (_, hv)) in r.into_iter().enumerate() {
+        b.heroic_resist[i] += bonus(hv);
+        b.resist_cap_mod[i] += hv;
+    }
+    // ExtraDmgAmt / ExtraDmgSkill: flat damage for one skill (ExtraDmgSkill is unsigned: ALL_SKILLS, -1,
+    // is never <= HIGHEST_SKILL, so that branch of the C++ is unreachable)
+    if item.ExtraDmgAmt != 0 && (item.ExtraDmgSkill as usize) <= eq_formulas::mob::HIGHEST_SKILL {
+        let cur = b
+            .skill_damage_amount
+            .entry(item.ExtraDmgSkill as usize)
+            .or_insert(0);
+        *cur = capped(
+            *cur,
+            item.ExtraDmgAmt,
+            cx.rules.i("Character:ItemExtraDmgCap"),
+        );
     }
     // the worn effect (`ItemEffectWorn`) is a spell whose effects join the item bonuses
     if item.Worn.Effect > 0 && item.Worn.Type == 2 {
@@ -436,8 +458,42 @@ impl ItemBonuses {
             avoid_melee_chance: self.avoid_melee_chance,
             strike_through: self.strike_through,
             clairvoyance: self.clairvoyance,
+            hp_regen: i64::from(self.hp_regen),
+            endurance_regen: i64::from(self.end_regen),
+            mr_cap_mod: self.resist_cap_mod[0],
+            fr_cap_mod: self.resist_cap_mod[1],
+            cr_cap_mod: self.resist_cap_mod[2],
+            pr_cap_mod: self.resist_cap_mod[3],
+            dr_cap_mod: self.resist_cap_mod[4],
+            corrup_cap_mod: self.resist_cap_mod[5],
+            skill_damage_amount: {
+                let mut a = [0; eq_formulas::mob::HIGHEST_SKILL + 2];
+                for (&s, &v) in &self.skill_damage_amount {
+                    a[s] = v;
+                }
+                a
+            },
             more: Box::new(eq_formulas::mob::StatBonusesMore {
                 stun_resist: self.stun_resist,
+                damage_shield: self.damage_shield,
+                spell_shield: self.spell_shield,
+                melee_mitigation: self.melee_mitigation,
+                do_t_shielding: self.dot_shielding,
+                heal_amt: self.heal_amt,
+                spell_dmg: self.spell_dmg,
+                ds_mitigation: self.ds_mitigation,
+                proc_chance: self.proc_chance,
+                mana_regen: i64::from(self.mana_regen),
+                heroic_str: self.heroic[0],
+                heroic_sta: self.heroic[1],
+                heroic_int: self.heroic[4],
+                heroic_wis: self.heroic[5],
+                heroic_mr: self.heroic_resist[0],
+                heroic_fr: self.heroic_resist[1],
+                heroic_cr: self.heroic_resist[2],
+                heroic_pr: self.heroic_resist[3],
+                heroic_dr: self.heroic_resist[4],
+                heroic_corrup: self.heroic_resist[5],
                 ..Default::default()
             }),
             ..StatBonuses::default()

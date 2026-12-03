@@ -123,6 +123,7 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 301
             | 349
             | 253
+            | 221
             | 312
             | 342
             | 231
@@ -289,6 +290,7 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         301 => b.more.archery_damage_modifier = 0,
         349 => b.more.shield_equip_dmg_mod = 0,
         253 => b.more.frontal_backstab_min_dmg = false,
+        221 => b.more.packrat = 0,
         312 => b.more.sanctuary = false,
         342 => b.more.immune_to_flee = false,
         195 => b.more.stun_resist = 0,
@@ -671,6 +673,7 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
         253 => b.more.frontal_backstab_min_dmg = true,
+        221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
         312 => b.more.sanctuary = true,
         342 => b.more.immune_to_flee = true,
         195 => {

@@ -220,6 +220,7 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
         253 => b.more.frontal_backstab_min_dmg = true,
+        221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
         195 => b.more.stun_resist = b.more.stun_resist.wrapping_add(v),
         231 => b.more.stun_bash_chance = b.more.stun_bash_chance.wrapping_add(v as i8),
         293 => b.more.frontal_stun_resist = b.more.frontal_stun_resist.wrapping_add(v as u8),

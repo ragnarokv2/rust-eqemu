@@ -845,6 +845,7 @@ impl Server {
                     | crate::spell_melee::SE_BIND_SIGHT
                     | crate::spell_melee::SE_MASS_GROUP_BUFF
                     | crate::spell_last::SE_SUMMON_PC
+                    | crate::spell_last::SE_EYE_OF_ZOMM
                     | crate::spell_last::SE_STOP_RAIN
                     | crate::spell_last::SE_FLESH_TO_BONE
                     | crate::spell_last::SE_GROUP_FEAR_IMMUNITY
@@ -974,6 +975,7 @@ impl Server {
                 | crate::spell_melee::SE_BIND_SIGHT
                 | crate::spell_melee::SE_MASS_GROUP_BUFF
                 | crate::spell_last::SE_SUMMON_PC
+                | crate::spell_last::SE_EYE_OF_ZOMM
                 | crate::spell_last::SE_STOP_RAIN
                 | crate::spell_last::SE_FLESH_TO_BONE
                 | crate::spell_last::SE_GROUP_FEAR_IMMUNITY

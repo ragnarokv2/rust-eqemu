@@ -199,7 +199,7 @@ impl Server {
             .await;
     }
 
-    /// Handle_OP_ClientUpdate (no boats, no client-controlled mobs, no maps/water in this port).
+    /// Handle_OP_ClientUpdate (no boats, no maps/water in this port; a client controlled mob is the Eye of Zomm).
     pub fn handle_client_update(&mut self, id: u16, d: &[u8]) {
         // IsAIControlled: a feared client does not move itself
         if self.client_ai_controlled(id) {
@@ -220,7 +220,21 @@ impl Server {
         let range = self.rules.i("Range:ClientPositionUpdates") as f32;
         let Some(c) = self.cl(id) else { return };
         if ppu.spawn_id != 0 && ppu.spawn_id != id {
-            // a boat or an Eye of Zomm: there are no such mobs here
+            // an Eye of Zomm (any client controlled mob) follows the updates of the client; there are no
+            // controllable boats here
+            let controlled = c.combat.controlled_mob;
+            if controlled != 0
+                && ppu.spawn_id == controlled
+                && self.entity.npcs.contains_key(&controlled)
+            {
+                let to = [
+                    ppu.x_pos,
+                    ppu.y_pos,
+                    ppu.z_pos,
+                    eq12_to_float(ppu.heading() as i32),
+                ];
+                self.gm_move_npc(controlled, to);
+            }
             return;
         }
         let (cx, cy, cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);

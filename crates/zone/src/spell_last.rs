@@ -10,6 +10,7 @@ use crate::Server;
 use crate::client::ZoneMode;
 use crate::inventory_profile::invslot;
 
+pub(crate) const SE_EYE_OF_ZOMM: i32 = 67;
 pub(crate) const SE_SUMMON_PC: i32 = 82;
 pub(crate) const SE_STOP_RAIN: i32 = 93;
 pub(crate) const SE_GROUP_FEAR_IMMUNITY: i32 = 204;
@@ -116,6 +117,68 @@ impl Server {
                 self.melee_range(a, b, los)
             }
             _ => false,
+        }
+    }
+
+    /// SE_EyeOfZomm: a temporary pet "Eye_of_<caster>" (the spell's pet, for the buff's duration x 6 seconds) that the
+    /// caster moves with its own position updates.
+    pub(crate) async fn eye_of_zomm_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) {
+        if !self.entity.clients.contains_key(&caster) {
+            return;
+        }
+        let (Some(cm), Some(tm)) = (self.spell_mob(caster), self.spell_mob(target)) else {
+            return;
+        };
+        let ticks = self.rules.f().calc_buff_duration(
+            &self.rules.formula,
+            entry.id,
+            &entry.formula,
+            &cm,
+            &tm,
+            0,
+        );
+        let name = format!("Eye_of_{}", self.clean_name_s(caster)).into_bytes();
+        let eyes = self
+            .temporary_pets(
+                caster,
+                entry.id,
+                None,
+                Some(name),
+                (ticks * 6).max(0) as u32,
+                false,
+                false,
+            )
+            .await;
+        if let Some(&eye) = eyes.last()
+            && let Some(c) = self.entity.clients.get_mut(&caster)
+        {
+            c.combat.controlled_mob = eye;
+        }
+    }
+
+    /// The fade of an SE_EyeOfZomm buff: the eye goes after 6 more seconds (a new one waits for it) and the client
+    /// controls nothing.
+    pub(crate) fn eye_of_zomm_faded(&mut self, id: u16) {
+        let Some(eye) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .map(|c| std::mem::take(&mut c.combat.controlled_mob))
+        else {
+            return;
+        };
+        if let Some(s) = self
+            .entity
+            .npcs
+            .get_mut(&eye)
+            .and_then(|n| n.swarm.as_mut())
+        {
+            s.duration = crate::timer::Timer::new(6000);
         }
     }
 
@@ -291,5 +354,54 @@ mod tests {
             (z.zone_weather, z.weather_intensity),
             (crate::zone::WEATHER_NONE, 0)
         );
+    }
+
+    /// The Eye of Zomm follows the position updates its controller sends for it; the fade of the buff gives it
+    /// 6 more seconds and lets go of the control.
+    #[test]
+    fn the_eye_follows_its_controller_and_goes_after_the_fade() {
+        use crate::pet_kinds::SwarmInfo;
+        let (mut s, caster, eye) = zone_fixture();
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .combat
+            .controlled_mob = eye;
+        let mut p: crate::structs::emu::PlayerPositionUpdateClient_Struct = crate::pod::zeroed();
+        (p.spawn_id, p.x_pos, p.y_pos, p.z_pos) = (eye, 11.0, 22.0, 3.0);
+        s.handle_client_update(caster, &crate::pod::to_vec(&p));
+        assert_eq!(s.entity.npcs[&eye].position[..3], [11.0, 22.0, 3.0]);
+        // not the controlled mob: left alone
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .combat
+            .controlled_mob = 0;
+        p.x_pos = 99.0;
+        s.handle_client_update(caster, &crate::pod::to_vec(&p));
+        assert_eq!(s.entity.npcs[&eye].position[0], 11.0);
+        // the fade
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .combat
+            .controlled_mob = eye;
+        s.entity.npcs.get_mut(&eye).unwrap().swarm = Some(SwarmInfo {
+            owner: caster,
+            duration: crate::timer::Timer::new(600_000),
+            target: 0,
+        });
+        s.eye_of_zomm_faded(caster);
+        assert_eq!(s.entity.clients[&caster].combat.controlled_mob, 0);
+        let left = s.entity.npcs[&eye]
+            .swarm
+            .as_ref()
+            .unwrap()
+            .duration
+            .remaining();
+        assert!(left <= 6000, "{left}");
     }
 }

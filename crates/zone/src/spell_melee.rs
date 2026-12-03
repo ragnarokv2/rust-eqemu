@@ -45,6 +45,9 @@ impl Server {
             SE_ADD_FACTION => self.add_faction_effect(caster, target, amount),
             SE_BIND_SIGHT => self.bind_sight_effect(caster, target),
             SE_MASS_GROUP_BUFF => self.mass_group_buff_effect(target),
+            crate::spell_last::SE_EYE_OF_ZOMM => {
+                Box::pin(self.eye_of_zomm_effect(caster, target, entry)).await;
+            }
             crate::spell_last::SE_SUMMON_PC => {
                 if caster != 0 {
                     self.summon_pc_effect(caster, target);

@@ -94,6 +94,8 @@ pub struct Combat {
     pub(crate) mgb: bool,
     /// `aa_timers[aaTimerWarcry]` (SE_GroupFearImmunity): immune to fear while it runs
     pub(crate) warcry: TimerState,
+    /// `controlled_mob_id` (SE_EyeOfZomm): the temporary pet this client moves with its own position updates
+    pub(crate) controlled_mob: u16,
     pub(crate) knightattack: Timer,
     /// the proc limit timers (`spell_proclimit_timer`): (origin, kind) -> timer; origin is the buff spell, or
     /// minus the AA rank id
@@ -207,6 +209,7 @@ impl Default for Combat {
             bind_sight: None,
             mgb: false,
             warcry: TimerState::default(),
+            controlled_mob: 0,
             knightattack: Timer::new(1000),
             proc_limits: HashMap::new(),
             bindwound: None,

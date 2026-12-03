@@ -753,10 +753,14 @@ impl Server {
 
     pub(crate) fn handle_auto_attack(&mut self, id: u16, body: &[u8]) {
         let [on, _, _, _] = body else { return };
+        let controlled = self.client_ai_controlled(id);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
         match on {
+            // IsAIControlled: the flag changes, the attack timers do not
+            0 if controlled => c.combat.auto_attack = false,
+            1 if controlled && !c.combat.dead => c.combat.auto_attack = true,
             0 => {
                 c.combat.auto_attack = false;
                 c.combat.timers.primary.disable();
@@ -809,6 +813,9 @@ impl Server {
     }
 
     pub(crate) fn handle_melee_appearance(&mut self, id: u16, body: &[u8]) {
+        if self.client_ai_controlled(id) {
+            return;
+        }
         use crate::structs::emu::SpawnAppearance_Struct;
         let Some(a) = crate::pod::read::<SpawnAppearance_Struct>(body) else {
             return;

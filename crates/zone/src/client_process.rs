@@ -209,6 +209,10 @@ impl Server {
 
     /// Handle_OP_ClientUpdate (no boats, no client-controlled mobs, no maps/water in this port).
     pub fn handle_client_update(&mut self, id: u16, d: &[u8]) {
+        // IsAIControlled: a feared client does not move itself
+        if self.client_ai_controlled(id) {
+            return;
+        }
         let sz = size_of::<PlayerPositionUpdateClient_Struct>();
         if d.len() != sz && d.len() != sz + 1 {
             log!(

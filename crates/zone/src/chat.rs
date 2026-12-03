@@ -155,7 +155,12 @@ impl Server {
         };
         // cm->message is read as a C string: up to the first NUL, or the end of the packet
         let msg: Vec<u8> = d[hdr..].iter().take_while(|&&c| c != 0).copied().collect();
+        let controlled = self.client_ai_controlled(id);
         let Some(c) = self.cl(id) else { return };
+        if controlled && c.pp.gm == 0 {
+            c.message(chat::RED, "You try to speak but can't move your mouth!");
+            return;
+        }
         let lang = cm.language;
         let skill = if lang <= LANG_UNKNOWN27 as u32 {
             c.pp.languages[lang as usize]

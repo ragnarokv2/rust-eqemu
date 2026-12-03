@@ -333,6 +333,12 @@ impl Server {
     }
 
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
+        if self.client_ai_controlled(id) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, crate::client_fear::NOT_IN_CONTROL);
+            }
+            return;
+        }
         let Ok(request) = pod::read::<CastSpell_Struct>(packet) else {
             return;
         };

@@ -1214,6 +1214,30 @@ impl Server {
                             break;
                         }
                     }
+                    // DoBuffTic SE_Fear: like the root, a resist check may break it (a charisma check)
+                    if effect == 23 {
+                        let mut rng =
+                            FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+                        if rng.roll(self.rules.i("Spells:FearBreakCheckChance"))
+                            && self.rules.f().resist_spell(
+                                &target,
+                                &self.rules.formula,
+                                entry.formula.resist_type as u8,
+                                entry.id,
+                                &entry.formula,
+                                caster.as_deref(),
+                                None,
+                                ResistOptions {
+                                    charisma_check: true,
+                                    ..Default::default()
+                                },
+                                &mut rng,
+                            ) < 100.0
+                        {
+                            self.fade_spell_buff(id, slot);
+                            break;
+                        }
+                    }
                     // DoBuffTic: the invisibility effects
                     if matches!(effect, 12 | 314 | 28 | 315 | 29 | 316) {
                         self.invisibility_tick(
@@ -1378,6 +1402,7 @@ pub(crate) mod tests {
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
         s.rules.set("Spells:RootBreakCheckChance", "0");
+        s.rules.set("Spells:FearBreakCheckChance", "0");
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.class_ = 6;
         c.level = 10;
@@ -2252,6 +2277,46 @@ end"#,
             .as_ref()
             .map(|b| b.row.ticsremaining);
         assert_eq!(left, Some(4));
+    }
+
+    /// SE_Fear on a client (`Client::AI_Start`): the zone runs it from fear point to fear point, its own
+    /// position updates, casts and chat are refused, and the control comes back when the buff fades.
+    #[tokio::test]
+    async fn a_feared_client_is_run_by_the_zone_until_the_fear_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let fear = spell(342, 23, 0, 100, true);
+        s.spells.insert_for_test(fear.clone());
+        let buff = Buff {
+            row: CharacterBuffs {
+                spell_id: 342,
+                caster_level: 10,
+                ticsremaining: 3,
+                ..Default::default()
+            },
+            caster: npc,
+        };
+        let slot = s.add_spell_buff(caster, &fear, buff).unwrap();
+        s.fear_effect(npc, caster, &fear, 23, slot as i32);
+        assert!(s.client_ai_controlled(caster));
+        let start = s.entity.clients[&caster].position;
+        s.zone.as_mut().unwrap().spawns.frame_time = 0.1;
+        for i in 1..60 {
+            crate::timer::set_for_test(10_000 + i * 150);
+            s.client_fear_process();
+        }
+        let now = s.entity.clients[&caster].position;
+        assert!(
+            (now[0] - start[0]).abs() + (now[1] - start[1]).abs() > 1.0,
+            "the feared client ran: {start:?} -> {now:?}"
+        );
+        // its own position update is ignored while the zone runs it
+        let mut ppu: crate::structs::emu::PlayerPositionUpdateClient_Struct = crate::pod::zeroed();
+        ppu.x_pos = 9999.0;
+        s.handle_client_update(caster, crate::pod::bytes(&ppu));
+        assert_ne!(s.entity.clients[&caster].position[0], 9999.0);
+        // the buff ends: control is back and no stand-in is left
+        s.fade_spell_buff(caster, slot);
+        assert!(!s.client_ai_controlled(caster));
     }
 
     /// SE_MeleeLifetap: a hit heals the attacker by the percent of its damage.

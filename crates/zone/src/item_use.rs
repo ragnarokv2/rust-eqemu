@@ -235,6 +235,12 @@ impl Server {
                 c.cheat.process_item_verify_request(slot, target);
             }
         }
+        if self.client_ai_controlled(id) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, crate::client_fear::NOT_IN_CONTROL);
+            }
+            return;
+        }
         if d.len() != 8 {
             log!(
                 Error,

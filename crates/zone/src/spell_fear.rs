@@ -74,6 +74,10 @@ impl Server {
             }
         }
         if self.rules.b("Combat:EnableFearPathing") {
+            if self.entity.clients.contains_key(&target) {
+                // Client::AI_Start: the zone runs the client
+                self.client_ai_start(target);
+            }
             self.start_spell_fleeing(target);
         } else if let Ok(slot) = usize::try_from(buff_slot)
             && let Some(tics) = self
@@ -98,6 +102,9 @@ impl Server {
             .entity
             .mob_ref(id)
             .map_or((false, false), |m| (m.buffs.feared, m.buffs.blind));
+        if !feared && !blind && self.client_ai_controlled(id) {
+            self.client_ai_stop(id);
+        }
         if !feared
             && !blind
             && let Some(n) = self.entity.npcs.get_mut(&id)

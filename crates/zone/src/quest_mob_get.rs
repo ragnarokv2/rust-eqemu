@@ -332,6 +332,12 @@ impl Server {
             "GetIntoxication" => f64::from(c?.pp.intoxication as i32),
             "GetNPCFactionID" => f64::from(t?.combat.faction),
             "IsMultiQuestEnabled" => f64::from(t?.multiquest_enabled),
+            "HasAISpellEffect" => {
+                f64::from(npc?.spell_effects.iter().any(|e| f64::from(e.0) == args[0]))
+            }
+            "HasSpecialAbilities" => f64::from(npc?.ai.special.iter().any(|v| *v != 0)),
+            "GetSpellScale" => f64::from(npc?.npc_type.combat.spell_scale),
+            "GetHealScale" => f64::from(npc?.npc_type.combat.heal_scale),
             "GetAccuracyRating" => f64::from(t?.combat.accuracy),
             "GetAvoidanceRating" => f64::from(t?.combat.avoidance),
             "GetRawAC" => f64::from(t?.combat.ac),
@@ -1018,6 +1024,20 @@ impl Server {
         };
         match key {
             "MultiQuestEnable" => Arc::make_mut(&mut n.npc_type).multiquest_enabled = true,
+            // NPC::AddSpellEffectToNPCList(id, base, limit, max): a zero id does nothing. shortcut: the
+            // list is kept, the bonuses are not recalculated from it (CalcBonuses of AI effects is not ported).
+            "AddAISpellEffect" => {
+                if a[0] as i64 as u16 != 0 {
+                    n.spell_effects.push((
+                        a[0] as i64 as u16,
+                        a[1] as i64 as i32,
+                        a[2] as i64 as i32,
+                        a[3] as i64 as i32,
+                    ));
+                }
+            }
+            "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
+            "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
             "SetFollowDistance" => n.follow_distance = a[0] as i64 as u32 as i32,
             "SetFollowCanRun" => n.follow_can_run = a[0] != 0.0,
             "SetKeepsSoldItems" => Arc::make_mut(&mut n.npc_type).keeps_sold_items = a[0] != 0.0,
@@ -1488,6 +1508,31 @@ mod tests {
         assert!(s.entity.npcs[&nid].mob.combat.stun.is_active());
         s.quest_mob_set(nid, "UnStun", [0.0; 4]);
         assert!(!s.entity.npcs[&nid].mob.combat.stun.is_active());
+    }
+
+    #[test]
+    fn npc_ai_spell_effects_special_abilities_and_scales() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let has = |s: &Server, e: f64| s.quest_mob_get(id, "HasAISpellEffect", [e, 0.0]);
+        assert_eq!(has(&s, 5.0), Some(0.0));
+        s.quest_mob_set(id, "AddAISpellEffect", [5.0, 10.0, 20.0, 30.0]);
+        s.quest_mob_set(id, "AddAISpellEffect", [0.0, 1.0, 1.0, 1.0]);
+        assert_eq!(s.entity.npcs[&id].spell_effects, vec![(5, 10, 20, 30)]);
+        assert_eq!(has(&s, 5.0), Some(1.0));
+        s.quest_mob_set(id, "RemoveAISpellEffect", [5.0, 0.0, 0.0, 0.0]);
+        assert_eq!(has(&s, 5.0), Some(0.0));
+        assert_eq!(
+            s.quest_mob_get(id, "HasSpecialAbilities", [0.0; 2]),
+            Some(0.0)
+        );
+        s.entity.npcs.get_mut(&id).unwrap().ai.special[0] = 1;
+        assert_eq!(
+            s.quest_mob_get(id, "HasSpecialAbilities", [0.0; 2]),
+            Some(1.0)
+        );
+        s.quest_mob_set(id, "SetSp2", [77.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&id].spawn_group_id, 77);
+        assert_eq!(s.quest_mob_get(id, "GetSpellScale", [0.0; 2]), Some(0.0));
     }
 
     #[tokio::test]

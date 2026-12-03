@@ -34,6 +34,10 @@ use Who::*;
 const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetNPCFactionID", Npc, Int),
     ("IsMultiQuestEnabled", Npc, Bool),
+    ("HasAISpellEffect", Npc, Bool),
+    ("HasSpecialAbilities", Npc, Bool),
+    ("GetSpellScale", Npc, Float),
+    ("GetHealScale", Npc, Float),
     // ---- NPC state the zone keeps ----
     ("GetAccuracyRating", Npc, Int),
     ("GetAvoidanceRating", Npc, Int),
@@ -183,6 +187,9 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
 const SETTERS: &[(&str, Who)] = &[
     ("MultiQuestEnable", Npc),
+    ("AddAISpellEffect", Npc),
+    ("RemoveAISpellEffect", Npc),
+    ("SetSp2", Npc),
     ("SetFollowDistance", Mob),
     ("SetFollowCanRun", Mob),
     ("SetKeepsSoldItems", Mob),

@@ -7477,7 +7477,7 @@ zone/mob_ai.cpp NPC::AI_PursueCastCheck	unknown		-
 zone/mob_ai.cpp NPC::AI_SetupNextWaypoint	present	crates/zone/src/movement.rs	-	
 zone/mob_ai.cpp NPC::AI_Start	present	crates/zone/src/movement.rs	-	
 zone/mob_ai.cpp NPC::AI_Stop	unknown		-	
-zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	unknown		-	
+zone/mob_ai.cpp NPC::AddSpellEffectToNPCList	present	crates/zone/src/quest_mob_get.rs	-	
 zone/mob_ai.cpp NPC::AddSpellToNPCList	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_ai.cpp NPC::ApplyAISpellEffects	present	crates/zone/src/spell_effects.rs	-	
 zone/mob_ai.cpp NPC::CheckSignal	unknown		-	

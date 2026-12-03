@@ -1975,7 +1975,7 @@ MySQLPreparedStmt:rows_affected	missing			method
 MySQLPreparedStmt:set_options	missing			method
 NPC:AI_SetRoambox	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpell	present	crates/eq-quest-lua		method, 2 overloads
-NPC:AddAISpellEffect	missing			method
+NPC:AddAISpellEffect	present	crates/eq-quest-lua		method
 NPC:AddCash	present	crates/eq-quest-lua		method
 NPC:AddItem	present	crates/eq-quest-lua		method, 8 overloads
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
@@ -2009,7 +2009,7 @@ NPC:GetGrid	present	crates/eq-quest-lua		method
 NPC:GetGuardPointX	present	crates/eq-quest-lua		method
 NPC:GetGuardPointY	present	crates/eq-quest-lua		method
 NPC:GetGuardPointZ	present	crates/eq-quest-lua		method
-NPC:GetHealScale	missing			method
+NPC:GetHealScale	present	crates/eq-quest-lua		method
 NPC:GetItemIDBySlot	present	crates/eq-quest-lua		method
 NPC:GetKeepsSoldItems	present	crates/eq-quest-lua		method
 NPC:GetLDoNLockedSkill	present	crates/eq-quest-lua		method
@@ -2047,13 +2047,13 @@ NPC:GetSpawnPointY	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointZ	present	crates/eq-quest-lua		method
 NPC:GetSpellFocusDMG	missing			method
 NPC:GetSpellFocusHeal	missing			method
-NPC:GetSpellScale	missing			method
+NPC:GetSpellScale	present	crates/eq-quest-lua		method
 NPC:GetSwarmOwner	present	crates/eq-quest-lua		method
 NPC:GetSwarmTarget	present	crates/eq-quest-lua		method
 NPC:GetWaypointMax	present	crates/eq-quest-lua		method
-NPC:HasAISpellEffect	missing			method
+NPC:HasAISpellEffect	present	crates/eq-quest-lua		method
 NPC:HasItem	present	crates/eq-quest-lua		method
-NPC:HasSpecialAbilities	missing			method
+NPC:HasSpecialAbilities	present	crates/eq-quest-lua		method
 NPC:IsAnimal	present	crates/eq-quest-lua		method
 NPC:IsGuarding	present	crates/eq-quest-lua		method
 NPC:IsLDoNLocked	present	crates/eq-quest-lua		method
@@ -2077,7 +2077,7 @@ NPC:PickPocket	missing			method
 NPC:RecalculateSkills	missing			method
 NPC:ReloadSpells	missing			method
 NPC:RemoveAISpell	present	crates/eq-quest-lua		method
-NPC:RemoveAISpellEffect	missing			method
+NPC:RemoveAISpellEffect	present	crates/eq-quest-lua		method
 NPC:RemoveCash	present	crates/eq-quest-lua		method
 NPC:RemoveItem	present	crates/eq-quest-lua		method, 3 overloads
 NPC:ResumeWandering	present	crates/eq-quest-lua		method
@@ -2109,7 +2109,7 @@ NPC:SetSaveWaypoint	present	crates/eq-quest-lua		method
 NPC:SetSecSkill	present	crates/eq-quest-lua		method
 NPC:SetSilver	present	crates/eq-quest-lua		method
 NPC:SetSimpleRoamBox	missing			method, 3 overloads
-NPC:SetSp2	missing			method
+NPC:SetSp2	present	crates/eq-quest-lua		method
 NPC:SetSpellFocusDMG	missing			method
 NPC:SetSpellFocusHeal	missing			method
 NPC:SetSwarmTarget	missing			method

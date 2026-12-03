@@ -2,14 +2,16 @@
 //! gmcmd.rs and the helpers of gmcmd_cmds.rs; each command keeps the upstream usage text and answers.
 //!
 //! Ported here: aggrozone, fleeinfo, zsave, delpetition, shutdown, disarmtrap, sensetrap, picklock,
-//! disablerecipe, enablerecipe, ipban, ban, delacct, suspend, suspendmulti, revoke.
+//! disablerecipe, enablerecipe, ipban, ban, delacct, suspend, suspendmulti, revoke, zonebootup,
+//! zoneshutdown, worldwide, merchantshop, raidloot, npccast, roambox, dbspawn2, modifynpcstat.
 
 use eq_db_repos::escape;
 use eq_db_repos::repo::query_affected;
 use eq_db_repos::tables::account::Account;
 
 use crate::Server;
-use crate::gmcmd::{Sep, to_int};
+use crate::czww::{Msg, What, Who};
+use crate::gmcmd::{Sep, to_float, to_int};
 use crate::gmcmd_cmds::Tgt;
 use crate::worldserver::Deferred;
 
@@ -48,6 +50,15 @@ impl Server {
             "command_suspend" => self.cmd_suspend(id, sep).await,
             "command_suspendmulti" => self.cmd_suspendmulti(id, sep).await,
             "command_revoke" => self.cmd_revoke(id, sep).await,
+            "command_zonebootup" => self.cmd_zonebootup(id, sep),
+            "command_zoneshutdown" => self.cmd_zoneshutdown(id, sep).await,
+            "command_worldwide" => self.cmd_worldwide(id, sep),
+            "command_merchantshop" => self.cmd_merchantshop(id, sep),
+            "command_raidloot" => self.cmd_raidloot(id, sep),
+            "command_npccast" => self.cmd_npccast(id, sep).await,
+            "command_roambox" => self.cmd_roambox(id, sep).await,
+            "command_dbspawn2" => self.cmd_dbspawn2(id, sep).await,
+            "command_modifynpcstat" => self.cmd_modifynpcstat(id, sep),
             _ => return false,
         }
         true
@@ -781,6 +792,702 @@ fn revoke_packet(admin: &[u8], name: &str, toggle: bool) -> Vec<u8> {
     p
 }
 
+// ---- zone servers and the world ---------------------------------------------------------
+
+/// The usage of #worldwide, by sub command
+const WORLDWIDE_USAGE: [(&str, &str); 5] = [
+    (
+        "cast",
+        "Usage: #worldwide cast [Spell ID] [Disable Message] - Cast a spell worldwide, use 1 for Disable Message to not send a global message",
+    ),
+    (
+        "message",
+        "Usage: #worldwide message [Message] - Send a message worldwide",
+    ),
+    (
+        "move",
+        "Usage: #worldwide move [Zone ID|Zone Short Name] - Move all players worldwide to specified zone",
+    ),
+    (
+        "moveinstance",
+        "Usage: #worldwide moveinstance [Instance ID] - Move all players worldwide to specified instance",
+    ),
+    (
+        "remove",
+        "Usage: #worldwide remove [Spell ID] - Remove a spell worldwide",
+    ),
+];
+
+/// ServerZoneStateChange_Struct { zone_server_id u32, zone_id u32, instance_id u16, is_static bool,
+/// admin_name[64] }
+fn zone_state_change_packet(
+    zone_server_id: u32,
+    zone_id: u32,
+    instance_id: u16,
+    is_static: bool,
+    admin: &[u8],
+) -> Vec<u8> {
+    let mut p = vec![0u8; 75];
+    p[0..4].copy_from_slice(&zone_server_id.to_le_bytes());
+    p[4..8].copy_from_slice(&zone_id.to_le_bytes());
+    p[8..10].copy_from_slice(&instance_id.to_le_bytes());
+    p[10] = u8::from(is_static);
+    put_name(&mut p, 11, 64, admin);
+    p
+}
+
+impl Server {
+    /// `Strings::IsNumber(arg) ? Strings::ToUnsignedInt(arg) : ZoneID(arg)`
+    fn gap_b_zone_id(&self, sep: &Sep, i: usize) -> u32 {
+        if sep.is_number(i) {
+            to_u32(&sep.a(i))
+        } else {
+            self.store.zone_id(&sep.a(i))
+        }
+    }
+
+    fn gap_b_caller_name(&self, id: u16) -> Vec<u8> {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| c.name.clone())
+            .unwrap_or_default()
+    }
+
+    /// command_zonebootup (gm_commands/zonebootup.cpp): ServerOP_ZoneBootup to the world, which boots the
+    /// zone on the named zone server. As upstream: the third argument is read as the word "static" and
+    /// the fourth as the instance id, and the "does not exist" answer names the first argument.
+    fn cmd_zonebootup(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(1) {
+            self.gm_msg(
+                id,
+                "Usage: #zonebootup [Zone Server ID] [Zone ID|Zone Short Name] [Instance ID]",
+            );
+            return;
+        }
+        if !self.world.connected() {
+            self.gm_msg(id, "World server disconnected.");
+            return;
+        }
+        let zone_server_id = to_u32(&sep.a(1));
+        let zone_id = self.gap_b_zone_id(sep, 2);
+        let is_static = sep.argnum > 2 && sep.a(3).eq_ignore_ascii_case("static");
+        let instance_id = if sep.argnum > 3 {
+            to_u32(&sep.a(4)) as u16
+        } else {
+            0
+        };
+        if zone_id == 0 {
+            self.gm_msg(id, &format!("Zone '{}' does not exist.", sep.a(1)));
+            return;
+        }
+        let admin = self.gap_b_caller_name(id);
+        self.world.send(
+            crate::servertalk::OP_ZONE_BOOTUP,
+            &zone_state_change_packet(zone_server_id, zone_id, instance_id, is_static, &admin),
+        );
+    }
+
+    /// command_zoneshutdown (gm_commands/zoneshutdown.cpp): ServerOP_ZoneShutdown to the world for a
+    /// zone or an instance. As upstream the "does not exist" answer for a zone names the first argument.
+    /// A zone id that no zone has gets an empty long name here (upstream formats a null pointer).
+    async fn cmd_zoneshutdown(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #zoneshutdown instance [Instance ID]",
+            "Usage: #zoneshutdown zone [Zone ID|Zone Short Name]",
+        ];
+        let is_instance = sep.a(1).eq_ignore_ascii_case("instance");
+        let is_zone = sep.a(1).eq_ignore_ascii_case("zone");
+        if sep.argnum < 2 || (!is_instance && !is_zone) {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        if !self.world.connected() {
+            self.gm_msg(id, "World server disconnected.");
+            return;
+        }
+        let (mut zone_id, mut instance_id) = (0u32, 0u16);
+        let message;
+        if is_instance {
+            instance_id = if sep.is_number(2) {
+                to_u32(&sep.a(2)) as u16
+            } else {
+                0
+            };
+            if !self.db.check_instance_exists(instance_id).await {
+                self.gm_msg(id, &format!("Instance ID '{instance_id}' does not exist."));
+                return;
+            }
+            message = format!("Instance ID {instance_id}");
+        } else {
+            zone_id = self.gap_b_zone_id(sep, 2);
+            if zone_id == 0 {
+                self.gm_msg(id, &format!("Zone '{}' does not exist.", sep.a(1)));
+                return;
+            }
+            message = format!(
+                "{} (ID {zone_id})",
+                self.store.zone_long_name(zone_id).unwrap_or_default()
+            );
+        }
+        self.gm_msg(id, &format!("Attempting to shut down {message}."));
+        let admin = self.gap_b_caller_name(id);
+        self.world.send(
+            crate::servertalk::OP_ZONE_SHUTDOWN,
+            &zone_state_change_packet(0, zone_id, instance_id, false, &admin),
+        );
+    }
+
+    /// QuestManager::WorldWideSpell / WorldWideMessage / WorldWideMove with the default status range
+    /// (AccountStatus::Player to AccountStatus::Player: everybody)
+    fn gap_b_world_wide(&mut self, what: What) {
+        self.send_cz_ww(&Msg {
+            who: Who::Status { min: 0, max: 0 },
+            what,
+        });
+    }
+
+    /// command_worldwide (gm_commands/worldwide.cpp): a spell cast on or removed from everybody, a
+    /// message to everybody, or everybody moved to a zone or an instance, through the world
+    /// (ServerOP_WWSpell, ServerOP_WWMessage, ServerOP_WWMove).
+    fn cmd_worldwide(&mut self, id: u16, sep: &Sep) {
+        let sub = sep.a(1).to_lowercase();
+        let Some(usage) = WORLDWIDE_USAGE
+            .iter()
+            .find(|u| sep.argnum > 0 && u.0 == sub)
+            .map(|u| u.1)
+        else {
+            for u in WORLDWIDE_USAGE {
+                self.gm_msg(id, u.1);
+            }
+            return;
+        };
+        match sub.as_str() {
+            "cast" | "remove" => {
+                if !sep.is_number(2) {
+                    self.gm_msg(id, usage);
+                    return;
+                }
+                let cast = sub == "cast";
+                let spell_id = to_u32(&sep.a(2));
+                let disable_message = sep.is_number(3) && to_int(&sep.a(3)) as i32 != 0;
+                let Some(name) = u16::try_from(spell_id)
+                    .ok()
+                    .and_then(|s| self.spells.get(s))
+                    .map(|e| e.name.clone())
+                else {
+                    self.gm_msg(id, &format!("Spell ID {spell_id} could not be found."));
+                    return;
+                };
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "World Wide {} Spell | Spell: {name} ({spell_id})",
+                        if cast { "Cast" } else { "Remove" }
+                    ),
+                );
+                self.gap_b_world_wide(What::Spell { cast, spell_id });
+                if cast && !disable_message {
+                    self.gap_b_world_wide(What::Message {
+                        typ: crate::worldserver::chat::YELLOW,
+                        text: format!("[SYSTEM] A GM has cast [{name}] world-wide!"),
+                    });
+                }
+            }
+            "message" => {
+                let text = sep.plus(2);
+                if text.is_empty() {
+                    self.gm_msg(id, usage);
+                    return;
+                }
+                self.gap_b_world_wide(What::Message {
+                    typ: crate::worldserver::chat::WHITE,
+                    text,
+                });
+            }
+            "move" => {
+                let zone_id = u32::from(self.gap_b_zone_id(sep, 2) as u16);
+                let Some(short) = self
+                    .store
+                    .zone_name(zone_id)
+                    .filter(|_| zone_id != 0)
+                    .map(str::to_string)
+                else {
+                    self.gm_msg(id, &format!("Zone ID {zone_id} could not be found."));
+                    return;
+                };
+                let long = self
+                    .store
+                    .zone_long_name(zone_id)
+                    .unwrap_or_default()
+                    .to_string();
+                self.gm_msg(
+                    id,
+                    &format!("World Wide Zone | Zone: {long} ({short}) ID: {zone_id}"),
+                );
+                self.gap_b_world_wide(What::MoveZone {
+                    zone: short,
+                    pos: [0.0; 4],
+                });
+            }
+            _ => {
+                if !sep.is_number(2) {
+                    self.gm_msg(id, usage);
+                    return;
+                }
+                let instance_id = to_u32(&sep.a(2)) as u16;
+                self.gm_msg(
+                    id,
+                    &format!("World Wide Zone Instance | Instance ID: {instance_id}"),
+                );
+                self.gap_b_world_wide(What::MoveInstance {
+                    instance_id,
+                    pos: [0.0; 4],
+                });
+            }
+        }
+    }
+
+    /// command_merchantshop (gm_commands/merchantshop.cpp): NPC::MerchantOpenShop / MerchantCloseShop on
+    /// the targeted merchant.
+    fn cmd_merchantshop(&mut self, id: u16, sep: &Sep) {
+        // Class::Merchant, DiscordMerchant, AdventureMerchant, NorrathsKeepersMerchant,
+        // DarkReignMerchant, AlternateCurrencyMerchant
+        let merchant = match self.gm_target(id) {
+            Some(Tgt::Npc(n)) => self
+                .entity
+                .npcs
+                .get(&n)
+                .filter(|x| matches!(x.class_, 41 | 59 | 61 | 67 | 68 | 70))
+                .map(|_| n),
+            _ => None,
+        };
+        let Some(n) = merchant else {
+            self.gm_msg(id, "You must target a merchant.");
+            return;
+        };
+        let is_close = sep.a(1).eq_ignore_ascii_case("close");
+        let is_open = sep.a(1).eq_ignore_ascii_case("open");
+        if sep.argnum == 0 || (!is_close && !is_open) {
+            self.gm_msg(
+                id,
+                "#merchantshop close - Close your targeted merchant's shop",
+            );
+            self.gm_msg(
+                id,
+                "#merchantshop open - Open your targeted merchant's shop",
+            );
+            return;
+        }
+        if let Some(x) = self.entity.npcs.get_mut(&n) {
+            x.merchant_open = is_open;
+        }
+        let d = self.target_desc(id, Tgt::Npc(n), false);
+        self.gm_msg(
+            id,
+            &format!(
+                "{} shop for {d}.",
+                if is_close { "Closed" } else { "Opened" }
+            ),
+        );
+    }
+
+    /// command_raidloot (gm_commands/raidloot.cpp). As upstream the command only answers: it names the
+    /// loot type the raid leader asked for and does not change the raid.
+    fn cmd_raidloot(&mut self, id: u16, sep: &Sep) {
+        let usage = "Usage: #raidloot [All|GroupLeader|RaidLeader|Selected]";
+        if sep.argnum == 0 {
+            self.gm_msg(id, usage);
+            return;
+        }
+        let Some(raid) = self
+            .raid_of_client(id)
+            .and_then(|r| self.raids.raids.get(&r))
+        else {
+            self.gm_msg(id, "You must be in a Raid to use this command.");
+            return;
+        };
+        if raid.leader != self.gm_name(Tgt::Client(id)) {
+            self.gm_msg(id, "You must be the Raid Leader to use this command.");
+            return;
+        }
+        let arg = sep.a(1).to_lowercase();
+        // RaidLootTypes: RaidLeader 1, GroupLeader 2, Selected 3, All 4
+        let (name, loot_type) = if arg.contains("all") {
+            ("All", 4)
+        } else if arg.contains("groupleader") {
+            ("GroupLeader", 2)
+        } else if arg.contains("raidleader") {
+            ("RaidLeader", 1)
+        } else if arg.contains("selected") {
+            ("Selected", 3)
+        } else {
+            self.gm_msg(id, usage);
+            return;
+        };
+        self.gm_msg(id, &format!("Loot type changed to {name} ({loot_type})."));
+    }
+
+    /// EntityList::GetMob(name): the client or NPC of that name (the NPC by its numbered name). Corpses
+    /// are not looked up.
+    fn gap_b_mob_by_name(&self, name: &str) -> Option<Tgt> {
+        let b = eq_db_repos::latin1_encode(name);
+        if let Some(c) = self.entity.by_name(&b) {
+            return Some(Tgt::Client(c));
+        }
+        self.entity
+            .npcs
+            .values()
+            .filter(|n| n.name.eq_ignore_ascii_case(&b))
+            .map(|n| n.id)
+            .min()
+            .map(Tgt::Npc)
+    }
+
+    /// EntityList::GetMob(id) for clients and NPCs
+    fn gap_b_mob_by_id(&self, eid: u16) -> Option<Tgt> {
+        if self.entity.clients.contains_key(&eid) {
+            Some(Tgt::Client(eid))
+        } else if self.entity.npcs.contains_key(&eid) {
+            Some(Tgt::Npc(eid))
+        } else {
+            None
+        }
+    }
+
+    /// command_npccast (gm_commands/npccast.cpp): the targeted NPC casts a spell on an entity named or
+    /// given by entity id (`Mob::CastSpell(spell_id, target_id)`: the spell's own cast time). As
+    /// upstream there is no usage text: other arguments answer nothing. Differs from upstream in one
+    /// point: a corpse is not found as the spell's target (EntityList::GetMob falls back to corpses).
+    async fn cmd_npccast(&mut self, id: u16, sep: &Sep) {
+        let Some(Tgt::Npc(npc)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        if !sep.is_number(2) {
+            return;
+        }
+        let by_id = sep.is_number(1);
+        let spell_id = to_u32(&sep.a(2));
+        let spell_target = if by_id {
+            self.gap_b_mob_by_id(to_u32(&sep.a(1)) as u16)
+        } else {
+            self.gap_b_mob_by_name(&sep.a(1))
+        };
+        let spell = u16::try_from(spell_id)
+            .ok()
+            .and_then(|s| self.spells.get(s))
+            .map(|e| e.name.clone());
+        match (spell_target, spell) {
+            (Some(t), Some(name)) => {
+                let caster = self.target_desc(id, Tgt::Npc(npc), false);
+                let on = self.target_desc(id, t, false);
+                self.gm_msg(
+                    id,
+                    &format!("{caster} casting {name} ({spell_id}) on {on}."),
+                );
+                self.quest_cast_spell(npc, t.id(), spell_id, -1).await;
+            }
+            (None, _) => {
+                let m = if by_id {
+                    format!("Entity ID {} was not found", to_u32(&sep.a(1)) as u16)
+                } else {
+                    format!("Entity {} was not found", sep.a(1))
+                };
+                self.gm_msg(id, &m);
+            }
+            (Some(_), None) => {
+                self.gm_msg(id, &format!("Spell ID {spell_id} was not found"));
+            }
+        }
+    }
+
+    /// command_roambox (gm_commands/roambox.cpp): the roam box of the targeted NPC's spawn group is
+    /// written to `spawngroup` (a square of the given size around the NPC), or cleared.
+    async fn cmd_roambox(&mut self, id: u16, sep: &Sep) {
+        let Some(Tgt::Npc(npc)) = self.gm_target(id) else {
+            self.gm_msg(id, "You need a valid NPC target for this command");
+            return;
+        };
+        let usage = [
+            "#roambox remove - Remove a roambox from an NPC",
+            "#roambox set [Box Size] [Delay] - Set a roambox for an NPC",
+        ];
+        if sep.argnum == 0 {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        let Some((spawn_group_id, x, y)) = self
+            .entity
+            .npcs
+            .get(&npc)
+            .map(|n| (n.spawn_group_id as i32, n.position[0], n.position[1]))
+        else {
+            return;
+        };
+        if spawn_group_id <= 0 {
+            self.gap_b_msg(id, CHAT_RED, "NPC needs a valid SpawnGroup!");
+            return;
+        }
+        let is_remove = sep.a(1).eq_ignore_ascii_case("remove");
+        let is_set = sep.a(1).eq_ignore_ascii_case("set");
+        if !is_remove && !is_set {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        let t = self.db.t("spawngroup");
+        if is_remove {
+            let _ = self
+                .gap_b_exec(&format!(
+                    "UPDATE `{t}` SET dist = 0, min_x = 0, max_x = 0, min_y = 0, max_y = 0, delay = 0 WHERE id = {spawn_group_id}"
+                ))
+                .await;
+            let name = self.gm_name(Tgt::Npc(npc));
+            self.gm_msg(
+                id,
+                &format!(
+                    "Roambox has been removed from {name} ({npc}) on spawn group ID {spawn_group_id}."
+                ),
+            );
+            return;
+        }
+        let (mut box_size, mut delay) = (0.0f32, 15000i32);
+        if sep.argnum >= 2 {
+            box_size = to_float(&sep.a(2));
+            if sep.argnum == 3 {
+                delay = to_int(&sep.a(3)) as i32;
+            }
+        }
+        if box_size == 0.0 {
+            self.gm_msg(id, "Box size must be greater than 0.");
+            return;
+        }
+        let half = box_size / 2.0;
+        let changed = self
+            .gap_b_exec(&format!(
+                "UPDATE `{t}` SET dist = {:.6}, min_x = {:.6}, max_x = {:.2}, min_y = {:.6}, max_y = {:.6}, delay = {delay} WHERE id = {spawn_group_id}",
+                half,
+                x - half,
+                x + half,
+                y - half,
+                y + half
+            ))
+            .await
+            .unwrap_or(0);
+        let d = self.target_desc(id, Tgt::Npc(npc), false);
+        if changed == 0 {
+            self.gm_msg(id, &format!("Failed to set roambox for {d}."));
+            return;
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "Roambox set to box size of {box_size} for {d} on spawn group ID {spawn_group_id} with a delay of {} ({delay}).",
+                crate::worldserver::milliseconds_to_time(delay as u32)
+            ),
+        );
+    }
+
+    /// command_dbspawn2 (gm_commands/dbspawn2.cpp) and ZoneDatabase::CreateSpawn2: a `spawn2` row for a
+    /// spawn group at the caller's place.
+    async fn cmd_dbspawn2(&mut self, id: u16, sep: &Sep) {
+        use eq_db_repos::tables::spawn2::Spawn2;
+        if sep.argnum == 0 || !sep.is_number(1) || !sep.is_number(2) || !sep.is_number(3) {
+            self.gm_msg(
+                id,
+                "Usage: #dbspawn2 [Spawngroup ID] [Respawn] [Variance] [Condition ID] [Condition Minimum]",
+            );
+            self.gm_msg(id, "Note: Respawn and Variance are in Seconds.");
+            return;
+        }
+        let (Some(p), Some((short, desc))) = (
+            self.entity.clients.get(&id).map(|c| c.position),
+            self.zone
+                .as_ref()
+                .map(|z| (z.short_name.clone(), z.description())),
+        ) else {
+            return;
+        };
+        let spawngroup_id = to_u32(&sep.a(1));
+        let respawn = to_u32(&sep.a(2));
+        let variance = to_u32(&sep.a(3));
+        let condition_id = if sep.is_number(4) {
+            to_u32(&sep.a(4)) as u16
+        } else {
+            0
+        };
+        let condition_minimum = if sep.is_number(5) {
+            to_u32(&sep.a(5)) as i16
+        } else {
+            0
+        };
+        let e = Spawn2 {
+            spawngroupID: spawngroup_id as i32,
+            zone: short,
+            x: p[0],
+            y: p[1],
+            z: p[2],
+            heading: p[3],
+            respawntime: respawn as i32,
+            variance: variance as i32,
+            _condition: u32::from(condition_id),
+            cond_value: i32::from(condition_minimum),
+            ..Default::default()
+        };
+        let r: crate::db::R<Spawn2> = async {
+            let mut c = self.db.conn().await?;
+            self.db.repo::<Spawn2>().insert_one(&mut c, e).await
+        }
+        .await;
+        if crate::db::ok(r, "CreateSpawn2").id == 0 {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Failed to add Spawngroup ID {spawngroup_id} to {desc} at {:.2}, {:.2}, {:.2}, {:.2}.",
+                    p[0], p[1], p[2], p[3]
+                ),
+            );
+            return;
+        }
+        let lines = [
+            format!("ID: {spawngroup_id}"),
+            format!("Zone: {desc}"),
+            format!(
+                "Position: {:.2}, {:.2}, {:.2}, {:.2}",
+                p[0], p[1], p[2], p[3]
+            ),
+            format!(
+                "Respawn: {} ({respawn})",
+                crate::strings::seconds_to_time(i64::from(respawn as i32))
+            ),
+            format!(
+                "Variance: {} ({variance})",
+                crate::strings::seconds_to_time(i64::from(variance as i32))
+            ),
+            format!("Condition ID: {condition_id} Condition Minimum: {condition_minimum}"),
+        ];
+        for l in lines {
+            self.gm_msg(id, &format!("Spawngroup Added | {l}"));
+        }
+    }
+}
+
+// ---- NPCs -------------------------------------------------------------------------------
+
+/// GetModifyNPCStatMap (gm_commands/modifynpcstat.cpp), in the order of the std::map
+const MODIFY_NPC_STATS: [(&str, &str); 46] = [
+    ("_int", "Intelligence"),
+    ("ac", "Armor Class"),
+    ("accuracy", "Accuracy"),
+    ("aggro", "Aggro"),
+    ("agi", "Agility"),
+    ("assist", "Assist"),
+    ("atk", "Attack"),
+    ("attack_count", "Attack Count"),
+    ("attack_delay", "Attack Delay"),
+    ("attack_speed", "Attack Speed"),
+    ("avoidance", "Avoidance"),
+    ("cha", "Charisma"),
+    ("cr", "Cold Resist"),
+    ("dex", "Dexterity"),
+    ("dr", "Disease Resist"),
+    ("fr", "Fire Resist"),
+    ("healscale", "Heal Scale"),
+    ("heroic_strikethrough", "Heroic Strikethrough"),
+    ("hp_regen", "HP Regen"),
+    ("hp_regen_per_second", "HP Regen Per Second"),
+    ("int", "Intelligence"),
+    ("keeps_sold_items", "Keeps Sold Items"),
+    ("level", "Level"),
+    ("loottable_id", "Loottable ID"),
+    ("mana_regen", "Mana Regen"),
+    ("max_hit", "Maximum Damage"),
+    ("max_hp", "Maximum Hit Points"),
+    ("min_hit", "Minimum Damage"),
+    ("mr", "Magic Resist"),
+    ("npc_spells_effects_id", "NPC Spells Effects ID"),
+    ("npc_spells_id", "NPC Spells ID"),
+    ("phr", "Physical Resist"),
+    ("pr", "Poison Resist"),
+    ("runspeed", "Run Speed"),
+    ("see_hide", "See Hide"),
+    ("see_improved_hide", "See Improved Hide"),
+    ("see_invis", "See Invisible"),
+    ("see_invis_undead", "See Invisible vs. Undead"),
+    ("slow_mitigation", "Slow Mitigation"),
+    ("special_abilities", "Special Abilities"),
+    ("special_attacks", "Special Attacks"),
+    ("spellscale", "Spell Scale"),
+    ("sta", "Stamina"),
+    ("str", "Strength"),
+    ("trackable", "Trackable"),
+    ("wis", "Wisdom"),
+];
+
+impl Server {
+    /// command_modifynpcstat (gm_commands/modifynpcstat.cpp): NPC::ModifyNPCStat on the targeted NPC.
+    /// Differs from upstream for the stats `Npc::modify_stat` (npc_stats.rs) has no field for (sta, wis,
+    /// cha, the see_* flags, the regens, healscale, spellscale, the spell list ids, slow_mitigation,
+    /// special_attacks): the command says that the stat is not ported and changes nothing, where
+    /// upstream answers "Stat Modified".
+    fn cmd_modifynpcstat(&mut self, id: u16, sep: &Sep) {
+        let usage = |s: &mut Server| {
+            s.gm_msg(id, "Usage: #modifynpcstat [Stat] [Value]");
+            for (stat, what) in MODIFY_NPC_STATS {
+                s.gm_msg(
+                    id,
+                    &format!("Usage: #modifynpcstat {stat} [Value] - Modifies an NPC's {what}"),
+                );
+            }
+        };
+        if sep.argnum == 0 {
+            usage(self);
+            return;
+        }
+        let Some(Tgt::Npc(npc)) = self.gm_target(id) else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let (stat, value) = (sep.a(1), sep.a(2));
+        if stat.is_empty() || value.is_empty() {
+            usage(self);
+            return;
+        }
+        let Some(what) = MODIFY_NPC_STATS.iter().find(|s| s.0 == stat).map(|s| s.1) else {
+            self.gm_msg(id, &format!("Stat '{stat}' does not exist."));
+            return;
+        };
+        let applied = self
+            .entity
+            .npcs
+            .get_mut(&npc)
+            .is_some_and(|n| n.modify_stat(&stat, &value));
+        if !applied {
+            self.gm_msg(
+                id,
+                &format!("Stat {what} ({stat}) is not ported: nothing was changed."),
+            );
+            return;
+        }
+        // ModifyNPCStat: SetEntityVariable("modify_stat_<stat>", value)
+        self.quest_prox
+            .npc_vars
+            .insert((npc, format!("modify_stat_{stat}")), value.clone());
+        let d = self.target_desc(id, Tgt::Npc(npc), false);
+        self.gm_msg(id, &format!("Stat Modified | Target: {d}"));
+        self.gm_msg(
+            id,
+            &format!("Stat Modified | Stat: {what} ({stat}) Value: {value}"),
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1116,5 +1823,404 @@ mod tests {
         assert_eq!(flag_update_packet(7, -2), [7, 0, 0, 0, 0xFE, 0xFF]);
         let r = revoke_packet(b"Admin", "Other", true);
         assert_eq!((r.len(), &r[64..69], r[128]), (129, &b"Other"[..], 1));
+    }
+
+    /// The (opcode, body) of the packets sent to the world.
+    fn world_sent(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>) -> Vec<(u16, Vec<u8>)> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|f| eq_servertalk::parse_message(&f[5..]).map(|(op, d)| (op, d.to_vec())))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn zonebootup_and_zoneshutdown_send_the_state_change_to_the_world() {
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#zonebootup 3").await,
+            ["Usage: #zonebootup [Zone Server ID] [Zone ID|Zone Short Name] [Instance ID]"]
+        );
+        // no world link
+        assert_eq!(
+            run(&mut s, a, "#zonebootup 3 qeynos2").await,
+            ["World server disconnected."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#zoneshutdown zone qeynos2").await,
+            ["World server disconnected."]
+        );
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        assert_eq!(
+            run(&mut s, a, "#zonebootup 3 nosuchzone").await,
+            ["Zone '3' does not exist."]
+        );
+        assert!(
+            run(&mut s, a, "#zonebootup 3 qeynos2 static 9")
+                .await
+                .is_empty()
+        );
+        let sent = world_sent(&mut rx);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, crate::servertalk::OP_ZONE_BOOTUP);
+        let p = &sent[0].1;
+        assert_eq!(p.len(), 75);
+        assert_eq!(&p[..11], [3, 0, 0, 0, 2, 0, 0, 0, 9, 0, 1]);
+        assert_eq!(&p[11..17], b"Admin\0");
+        // #zoneshutdown
+        assert_eq!(
+            run(&mut s, a, "#zoneshutdown").await,
+            [
+                "Usage: #zoneshutdown instance [Instance ID]",
+                "Usage: #zoneshutdown zone [Zone ID|Zone Short Name]"
+            ]
+        );
+        assert_eq!(run(&mut s, a, "#zoneshutdown both 1").await.len(), 2);
+        assert_eq!(
+            run(&mut s, a, "#zoneshutdown zone nosuchzone").await,
+            ["Zone 'zone' does not exist."]
+        );
+        // no database: no instance exists
+        assert_eq!(
+            run(&mut s, a, "#zoneshutdown instance 12").await,
+            ["Instance ID '12' does not exist."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#zoneshutdown zone 2").await,
+            ["Attempting to shut down North Qeynos (ID 2)."]
+        );
+        let sent = world_sent(&mut rx);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, crate::servertalk::OP_ZONE_SHUTDOWN);
+        assert_eq!(&sent[0].1[..11], [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(&sent[0].1[11..17], b"Admin\0");
+    }
+
+    #[tokio::test]
+    async fn worldwide_sends_spells_messages_and_moves_to_the_world() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, a, _) = gm();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.name = "Test Bolt".into();
+        sp.formula.effect_id = [254; 12];
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        assert_eq!(run(&mut s, a, "#worldwide").await.len(), 5);
+        assert_eq!(run(&mut s, a, "#worldwide dance").await.len(), 5);
+        assert_eq!(
+            run(&mut s, a, "#worldwide cast").await,
+            [WORLDWIDE_USAGE[0].1]
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide remove 999").await,
+            ["Spell ID 999 could not be found."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide message").await,
+            [WORLDWIDE_USAGE[1].1]
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide move nosuchzone").await,
+            ["Zone ID 0 could not be found."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide moveinstance x").await,
+            [WORLDWIDE_USAGE[3].1]
+        );
+        assert!(world_sent(&mut rx).is_empty());
+        // a cast tells everybody unless the message is disabled
+        assert_eq!(
+            run(&mut s, a, "#worldwide cast 10").await,
+            ["World Wide Cast Spell | Spell: Test Bolt (10)"]
+        );
+        let sent = world_sent(&mut rx);
+        let ops: Vec<u16> = sent.iter().map(|p| p.0).collect();
+        assert_eq!(ops, [crate::czww::OP_WW_SPELL, crate::czww::OP_WW_MESSAGE]);
+        let m = crate::czww::parse(sent[1].0, &sent[1].1).unwrap();
+        assert_eq!(
+            m.what,
+            What::Message {
+                typ: 15,
+                text: "[SYSTEM] A GM has cast [Test Bolt] world-wide!".into()
+            }
+        );
+        assert_eq!(m.who, Who::Status { min: 0, max: 0 });
+        run(&mut s, a, "#worldwide cast 10 1").await;
+        let sent = world_sent(&mut rx);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            crate::czww::parse(sent[0].0, &sent[0].1).unwrap().what,
+            What::Spell {
+                cast: true,
+                spell_id: 10
+            }
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide remove 10").await,
+            ["World Wide Remove Spell | Spell: Test Bolt (10)"]
+        );
+        assert_eq!(
+            crate::czww::parse(crate::czww::OP_WW_SPELL, &world_sent(&mut rx)[0].1)
+                .unwrap()
+                .what,
+            What::Spell {
+                cast: false,
+                spell_id: 10
+            }
+        );
+        assert!(
+            run(&mut s, a, "#worldwide message hello all")
+                .await
+                .is_empty()
+        );
+        assert_eq!(
+            crate::czww::parse(crate::czww::OP_WW_MESSAGE, &world_sent(&mut rx)[0].1)
+                .unwrap()
+                .what,
+            What::Message {
+                typ: 0,
+                text: "hello all".into()
+            }
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide move qeynos2").await,
+            ["World Wide Zone | Zone: North Qeynos (qeynos2) ID: 2"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#worldwide moveinstance 7").await,
+            ["World Wide Zone Instance | Instance ID: 7"]
+        );
+        let sent = world_sent(&mut rx);
+        assert_eq!(
+            sent.iter().map(|p| p.0).collect::<Vec<_>>(),
+            [crate::czww::OP_WW_MOVE, crate::czww::OP_WW_MOVE]
+        );
+        assert!(matches!(
+            crate::czww::parse(sent[0].0, &sent[0].1).unwrap().what,
+            What::MoveZone { zone, .. } if zone == "qeynos2"
+        ));
+        assert!(matches!(
+            crate::czww::parse(sent[1].0, &sent[1].1).unwrap().what,
+            What::MoveInstance { instance_id: 7, .. }
+        ));
+    }
+
+    #[tokio::test]
+    async fn merchantshop_and_raidloot() {
+        let (mut s, a, _) = gm();
+        let n = npc(&mut s, "a_guard", [0.0; 4]);
+        assert_eq!(
+            run(&mut s, a, "#merchantshop open").await,
+            ["You must target a merchant."]
+        );
+        target(&mut s, a, n);
+        assert_eq!(
+            run(&mut s, a, "#merchantshop open").await,
+            ["You must target a merchant."]
+        );
+        s.entity.npcs.get_mut(&n).unwrap().class_ = 41;
+        assert_eq!(
+            run(&mut s, a, "#merchantshop").await,
+            [
+                "#merchantshop close - Close your targeted merchant's shop",
+                "#merchantshop open - Open your targeted merchant's shop"
+            ]
+        );
+        assert_eq!(run(&mut s, a, "#merchantshop shut").await.len(), 2);
+        assert_eq!(
+            run(&mut s, a, "#merchantshop close").await,
+            [format!("Closed shop for a guard ({n}).")]
+        );
+        assert!(!s.entity.npcs[&n].merchant_open);
+        assert_eq!(
+            run(&mut s, a, "#merchantshop OPEN").await,
+            [format!("Opened shop for a guard ({n}).")]
+        );
+        assert!(s.entity.npcs[&n].merchant_open);
+        // #raidloot
+        assert_eq!(
+            run(&mut s, a, "#raidloot").await,
+            ["Usage: #raidloot [All|GroupLeader|RaidLeader|Selected]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#raidloot all").await,
+            ["You must be in a Raid to use this command."]
+        );
+        let mut raid = crate::raids::Raid::new(5, "Other");
+        for name in ["Other", "Admin"] {
+            raid.members.push(crate::raids::RaidMember {
+                name: name.into(),
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(5, raid);
+        assert_eq!(
+            run(&mut s, a, "#raidloot all").await,
+            ["You must be the Raid Leader to use this command."]
+        );
+        s.raids.raids.get_mut(&5).unwrap().leader = "Admin".into();
+        assert_eq!(
+            run(&mut s, a, "#raidloot everyone").await,
+            ["Usage: #raidloot [All|GroupLeader|RaidLeader|Selected]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#raidloot GroupLeader").await,
+            ["Loot type changed to GroupLeader (2)."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#raidloot selected").await,
+            ["Loot type changed to Selected (3)."]
+        );
+        // the answer is all the command does
+        assert_eq!(
+            s.raids.raids[&5].loot_type,
+            crate::raids::Raid::new(1, "x").loot_type
+        );
+    }
+
+    #[tokio::test]
+    async fn npccast_starts_the_cast_of_the_targeted_npc() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, a, b) = gm();
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.name = "Test Bolt".into();
+        sp.formula.effect_id = [254; 12];
+        sp.formula.target_type = 5;
+        sp.range = 200.0;
+        sp.formula.cast_time = 2000;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        assert_eq!(
+            run(&mut s, a, "#npccast Other 10").await,
+            ["You must target an NPC to use this command."]
+        );
+        let n = npc(&mut s, "a_shaman", [0.0; 4]);
+        target(&mut s, a, n);
+        // no usage text upstream
+        assert!(run(&mut s, a, "#npccast").await.is_empty());
+        assert_eq!(
+            run(&mut s, a, "#npccast Nobody 10").await,
+            ["Entity Nobody was not found"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#npccast 9999 10").await,
+            ["Entity ID 9999 was not found"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#npccast Other 77").await,
+            ["Spell ID 77 was not found"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#npccast other 10").await,
+            [format!(
+                "a shaman ({n}) casting Test Bolt (10) on Other ({b})."
+            )]
+        );
+        assert!(s.entity.npcs[&n].mob.casting.is_casting());
+        s.entity.npcs.get_mut(&n).unwrap().mob.casting.active = None;
+        assert_eq!(
+            run(&mut s, a, &format!("#npccast {a} 10")).await,
+            [format!(
+                "a shaman ({n}) casting Test Bolt (10) on yourself."
+            )]
+        );
+        assert!(s.entity.npcs[&n].mob.casting.is_casting());
+    }
+
+    #[tokio::test]
+    async fn roambox_dbspawn2_and_modifynpcstat() {
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#roambox set 100").await,
+            ["You need a valid NPC target for this command"]
+        );
+        let n = npc(&mut s, "a_rat", [10.0, 20.0, 0.0, 0.0]);
+        target(&mut s, a, n);
+        assert_eq!(
+            run(&mut s, a, "#roambox").await,
+            [
+                "#roambox remove - Remove a roambox from an NPC",
+                "#roambox set [Box Size] [Delay] - Set a roambox for an NPC"
+            ]
+        );
+        s.command_dispatch(a, b"#roambox set 100", false).await;
+        assert_eq!(
+            said_typed(&mut s, a),
+            [(CHAT_RED, "NPC needs a valid SpawnGroup!".to_string())]
+        );
+        s.entity.npcs.get_mut(&n).unwrap().spawn_group_id = 44;
+        assert_eq!(run(&mut s, a, "#roambox move").await.len(), 2);
+        assert_eq!(
+            run(&mut s, a, "#roambox set").await,
+            ["Box size must be greater than 0."]
+        );
+        // no database: no row changed
+        assert_eq!(
+            run(&mut s, a, "#roambox set 100 5000").await,
+            [format!("Failed to set roambox for a rat ({n}).")]
+        );
+        assert_eq!(
+            run(&mut s, a, "#roambox remove").await,
+            [format!(
+                "Roambox has been removed from a rat ({n}) on spawn group ID 44."
+            )]
+        );
+        // #dbspawn2
+        assert_eq!(
+            run(&mut s, a, "#dbspawn2 5 60").await,
+            [
+                "Usage: #dbspawn2 [Spawngroup ID] [Respawn] [Variance] [Condition ID] [Condition Minimum]",
+                "Note: Respawn and Variance are in Seconds."
+            ]
+        );
+        s.entity.clients.get_mut(&a).unwrap().position = [1.0, 2.5, 3.0, 64.0];
+        let desc = s.zone.as_ref().unwrap().description();
+        assert_eq!(
+            run(&mut s, a, "#dbspawn2 5 60 10").await,
+            [format!(
+                "Failed to add Spawngroup ID 5 to {desc} at 1.00, 2.50, 3.00, 64.00."
+            )]
+        );
+        // #modifynpcstat
+        let out = run(&mut s, a, "#modifynpcstat").await;
+        assert_eq!(out.len(), 47);
+        assert_eq!(out[0], "Usage: #modifynpcstat [Stat] [Value]");
+        assert_eq!(
+            out[1],
+            "Usage: #modifynpcstat _int [Value] - Modifies an NPC's Intelligence"
+        );
+        assert_eq!(
+            out[46],
+            "Usage: #modifynpcstat wis [Value] - Modifies an NPC's Wisdom"
+        );
+        assert!(MODIFY_NPC_STATS.windows(2).all(|w| w[0].0 < w[1].0));
+        assert_eq!(run(&mut s, a, "#modifynpcstat ac").await.len(), 47);
+        assert_eq!(
+            run(&mut s, a, "#modifynpcstat luck 5").await,
+            ["Stat 'luck' does not exist."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#modifynpcstat ac 250").await,
+            [
+                format!("Stat Modified | Target: a rat ({n})"),
+                "Stat Modified | Stat: Armor Class (ac) Value: 250".to_string()
+            ]
+        );
+        assert_eq!(s.entity.npcs[&n].npc_type.combat.ac, 250);
+        assert_eq!(
+            s.quest_prox.npc_vars[&(n, "modify_stat_ac".to_string())],
+            "250"
+        );
+        // a stat this port's NPCs do not have
+        assert_eq!(
+            run(&mut s, a, "#modifynpcstat wis 90").await,
+            ["Stat Wisdom (wis) is not ported: nothing was changed."]
+        );
+        target(&mut s, a, a);
+        assert_eq!(
+            run(&mut s, a, "#modifynpcstat ac 1").await,
+            ["You must target an NPC to use this command."]
+        );
     }
 }

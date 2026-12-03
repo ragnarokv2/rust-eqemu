@@ -317,6 +317,12 @@ impl Server {
         {
             self.set_body_type(id, orig, false);
         }
+        // SE_BindSight fades: the client sees from its own place again
+        if spell.formula.effect_id.contains(&73)
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            c.combat.bind_sight = None;
+        }
     }
 
     /// SE_PercentalHeal (a percent of the target's maximum hit points, damage when negative, at most the

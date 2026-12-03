@@ -243,7 +243,11 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         482 => b.damage_modifier3 = [0; SK],
         186 => b.min_damage_modifier = [0; SK],
         200 => b.proc_chance_spa = 0,
+        250 => b.spell_proc_chance = 0,
         279 => b.flurry_chance = 0,
+        266 => b.extra_attack_chance = [0; 2],
+        498 => b.extra_attack_chance_primary = [0; 2],
+        499 => b.extra_attack_chance_secondary = [0; 2],
         216 => b.accuracy[ALL_SKILLS] = 0,
         214 => b.percent_max_hp_change = 0,
         190 => b.endurance = 0,
@@ -280,6 +284,26 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
                 *s = 0;
             }
         }
+        _ => {}
+    }
+}
+
+/// The strongest extra attack chance wins and brings its number of attacks (a limit of 0 is one).
+pub(crate) fn best_extra_attack(slot: &mut [i32; 2], chance: i32, limit: i32) {
+    if slot[0] < chance {
+        *slot = [chance, if limit != 0 { limit } else { 1 }];
+    }
+}
+
+/// SE_AddSingingMod: the limit value is the item type of the instrument (23 wind, 24 stringed, 25 brass,
+/// 26 percussion, 50 singing).
+pub(crate) fn add_singing_mod(b: &mut StatBonuses, limit: i32, v: i32) {
+    match limit {
+        23 => b.wind_mod += v,
+        24 => b.stringed_mod += v,
+        25 => b.brass_mod += v,
+        26 => b.percussion_mod += v,
+        50 => b.singing_mod += v,
         _ => {}
     }
 }
@@ -506,7 +530,26 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         45 => b.vampirism = b.vampirism.saturating_add(v),
         178 => worst_else_best(&mut b.melee_lifetap, v),
         200 => worst_then_best(&mut b.proc_chance_spa, v),
+        250 => b.spell_proc_chance = b.spell_proc_chance.saturating_add(v),
         279 => b.flurry_chance = b.flurry_chance.saturating_add(v),
+        // AllInstrumentMod: the best of the five; AddSingingMod: one of them
+        179 => {
+            for m in [
+                &mut b.singing_mod,
+                &mut b.brass_mod,
+                &mut b.percussion_mod,
+                &mut b.wind_mod,
+                &mut b.stringed_mod,
+            ] {
+                *m = (*m).max(v);
+            }
+        }
+        260 => add_singing_mod(b, limit, v),
+        118 => b.amplification += v,
+        261 => b.song_mod_cap += v,
+        266 => best_extra_attack(&mut b.extra_attack_chance, v, limit),
+        498 => best_extra_attack(&mut b.extra_attack_chance_primary, v, limit),
+        499 => best_extra_attack(&mut b.extra_attack_chance_secondary, v, limit),
         182 => {
             // Hundred Hands: the strongest increase or decrease of the weapon delay
             if (v > 0 && v > b.hundred_hands) || (v < 0 && v < b.hundred_hands) {
@@ -771,5 +814,46 @@ mod tests {
         apply_spell_bonus(&mut b, &mob(), &p);
         assert_eq!(b.skill_proc, [100, 101, 0, 0]);
         assert_eq!(b.skill_proc_success, [101, 0, 0, 0]);
+    }
+
+    /// The extra attack effects keep the strongest chance with its number of attacks (a limit of 0 is one).
+    #[test]
+    fn extra_attack_chances_keep_the_strongest() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(266, 10, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(266, 5, 3));
+        assert_eq!(b.extra_attack_chance, [10, 1]);
+        apply_spell_bonus(&mut b, &mob(), &fx(266, 20, 2));
+        assert_eq!(b.extra_attack_chance, [20, 2]);
+        apply_spell_bonus(&mut b, &mob(), &fx(498, 7, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(499, 9, 4));
+        assert_eq!(b.extra_attack_chance_primary, [7, 1]);
+        assert_eq!(b.extra_attack_chance_secondary, [9, 4]);
+    }
+
+    /// The instrument effects: AllInstrumentMod raises every instrument to its best value, AddSingingMod adds to
+    /// the instrument of its item type, Amplification and the song cap add up.
+    #[test]
+    fn instrument_mod_effects() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(179, 20, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(179, 15, 0));
+        assert_eq!(
+            [
+                b.singing_mod,
+                b.brass_mod,
+                b.percussion_mod,
+                b.wind_mod,
+                b.stringed_mod
+            ],
+            [20; 5]
+        );
+        apply_spell_bonus(&mut b, &mob(), &fx(260, 4, 26));
+        apply_spell_bonus(&mut b, &mob(), &fx(260, 4, 99));
+        assert_eq!((b.percussion_mod, b.wind_mod), (24, 20));
+        apply_spell_bonus(&mut b, &mob(), &fx(118, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(118, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(261, 30, 0));
+        assert_eq!((b.amplification, b.song_mod_cap), (10, 30));
     }
 }

@@ -23,6 +23,8 @@ use crate::spell_mods::FocusKind;
 /// SE_FrenziedDevastation: more spell critical chance
 const FRENZIED_DEVASTATION: i32 = 212;
 const CRITICAL_SPELL_CHANCE: i32 = 294;
+/// SE_SpellCritChance: adds to the same `CriticalSpellChance` bonus as 294 (without its damage limit)
+const SPELL_CRIT_CHANCE: i32 = 170;
 const SPELL_CRIT_DMG_INCREASE: i32 = 155;
 const CRITICAL_DOT_CHANCE: i32 = 273;
 const DOT_CRIT_DMG_INCREASE: i32 = 375;
@@ -210,6 +212,7 @@ impl Server {
         let base = value;
         let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
         chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
+        chance += self.bonus_sum(caster, SPELL_CRIT_CHANCE);
         chance += self.bonus_sum(caster, FRENZIED_DEVASTATION);
         let wizard = client_class.is_some_and(|(is_wizard, level)| {
             is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
@@ -492,6 +495,18 @@ mod tests {
         // a DoT tick takes the flat and percent damage foci too
         let dot = spell(20, true, 10);
         assert_eq!(s.act_dot_damage(client, &dot, -10, client), -10 - 1 - 25);
+    }
+
+    /// SE_SpellCritChance (170) is a critical chance of its own: with no base chance a sure one makes a critical.
+    #[test]
+    fn spell_crit_chance_effect_adds_to_the_critical_chance() {
+        let (mut s, client, _npc) = world(5);
+        let nuke = spell(10, true, 0);
+        bonus_buff(&mut s, client, SPELL_CRIT_DMG_INCREASE, 50, 0);
+        // the ratio bonus alone does nothing: no critical
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -100);
+        bonus_buff(&mut s, client, SPELL_CRIT_CHANCE, 100, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -150);
     }
 
     /// A critical blast: the ratio is the base plus SE_SpellCritDmgIncrease and the limit value of

@@ -947,8 +947,7 @@ impl Server {
         } else {
             100 - haste
         };
-        // SkillReuseTime bonuses are not tracked: 0
-        let skill_reduction = 0;
+        let skill_reduction = self.skill_reuse_time(id, m_skill);
         let mut reuse;
         if m_atk == 100 && m_skill == sk::BASH {
             if target != id {
@@ -1378,6 +1377,7 @@ impl Server {
             return;
         }
         let rogue = c.has_class(class::ROGUE);
+        let reduction = self.skill_reuse_time(id, sk::HIDE);
         let c = self.entity.clients.get_mut(&id).unwrap();
         let timer = if sneak {
             &mut c.combat.sneak
@@ -1391,7 +1391,7 @@ impl Server {
         let reuse = if sneak {
             SNEAK_REUSE - 1
         } else {
-            (HIDE_REUSE).max(1) - 1
+            (HIDE_REUSE - reduction).max(1) - 1
         };
         let timer = if sneak {
             &mut c.combat.sneak

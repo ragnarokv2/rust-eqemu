@@ -9,6 +9,8 @@ pub(crate) const SE_APPLY_EFFECT: i32 = 374;
 pub(crate) const SE_SPELL_TRIGGER: i32 = 340;
 pub(crate) const SE_CHANCE_BEST_IN_SPELL_GRP: i32 = 469;
 pub(crate) const SE_TRIGGER_BEST_IN_SPELL_GRP: i32 = 470;
+pub(crate) const SE_TRIGGER_MELEE_THRESHOLD: i32 = 453;
+pub(crate) const SE_TRIGGER_SPELL_THRESHOLD: i32 = 454;
 
 impl Server {
     /// `Client::GetHighestScribedSpellinSpellGroup`: the highest ranked scribed spell of the group.
@@ -93,6 +95,54 @@ impl Server {
         false
     }
 
+    /// `Mob::TryTriggerThreshHold`: a buff of SE_TriggerMeleeThreshold 453 / SE_TriggerSpellThreshold 454 (base: the
+    /// spell to cast, limit: the damage that must be beaten) fades when a single hit beats the limit and casts the
+    /// spell: a beneficial one on the mob itself, another one at the attacker.
+    pub(crate) async fn try_trigger_threshold(
+        &mut self,
+        target: u16,
+        damage: i64,
+        effect: i32,
+        attacker: u16,
+    ) {
+        if damage <= 0 {
+            return;
+        }
+        let Some(m) = self.entity.mob_ref(target) else {
+            return;
+        };
+        let slots: Vec<(usize, u16)> = m
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| b.as_ref().map(|b| (i, b.row.spell_id)))
+            .collect();
+        for (slot, sid) in slots {
+            let Some(sp) = self.spells.get(sid).cloned() else {
+                continue;
+            };
+            for i in 0..sp.formula.effect_id.len() {
+                if sp.formula.effect_id[i] != effect || damage <= i64::from(sp.limit_value[i]) {
+                    continue;
+                }
+                let trigger = sp.formula.base_value[i];
+                self.fade_spell_buff(target, slot);
+                if !self.valid_spell(trigger) {
+                    continue;
+                }
+                let Some(trig) = self.spells.get(trigger as u16).cloned() else {
+                    continue;
+                };
+                if trig.is_beneficial() {
+                    self.cast_trigger(target, target, trig.id).await;
+                } else if attacker != 0 && self.fighter_alive(attacker) {
+                    self.cast_trigger(target, attacker, trig.id).await;
+                }
+            }
+        }
+    }
+
     pub(crate) fn valid_spell(&self, id: i32) -> bool {
         u16::try_from(id).is_ok_and(|id| id != 0 && self.spells.get(id).is_some())
     }
@@ -131,6 +181,55 @@ impl Server {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buffs::Buff;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+
+    /// A threshold buff (SE 453 melee, 454 spell) fades when one hit beats its limit and not before; the
+    /// beneficial spell it names is cast on its owner.
+    #[tokio::test]
+    async fn a_threshold_buff_fades_on_a_big_enough_hit() {
+        let (mut s, client, npc) = zone_fixture();
+        for (effect, id) in [
+            (SE_TRIGGER_MELEE_THRESHOLD, 940),
+            (SE_TRIGGER_SPELL_THRESHOLD, 941),
+        ] {
+            let mut b = spell(id, effect, 950, 50, false);
+            b.limit_value[0] = 100;
+            s.spells.insert_for_test(b);
+            let heal = spell(950, 0, 10, 0, false);
+            s.spells.insert_for_test(heal);
+            let buffs = s.buffs_mut(client).unwrap();
+            if buffs.slots.is_empty() {
+                buffs.slots.push(None);
+            }
+            buffs.slots[0] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: id,
+                    caster_level: 10,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+            // the wrong kind and a small hit leave it
+            let other = if effect == SE_TRIGGER_MELEE_THRESHOLD {
+                SE_TRIGGER_SPELL_THRESHOLD
+            } else {
+                SE_TRIGGER_MELEE_THRESHOLD
+            };
+            s.try_trigger_threshold(client, 500, other, npc).await;
+            s.try_trigger_threshold(client, 100, effect, npc).await;
+            assert!(s.buffs_mut(client).unwrap().slots[0].is_some());
+            s.try_trigger_threshold(client, 101, effect, npc).await;
+            assert!(s.buffs_mut(client).unwrap().slots[0].is_none());
         }
     }
 }

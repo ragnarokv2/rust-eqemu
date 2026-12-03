@@ -60,6 +60,8 @@ pub struct Combat {
     pub(crate) timers: AttackTimers,
     pub(crate) stun: TimerState,
     pub factions: HashMap<i32, i32>,
+    /// `current_alliance_faction` / `current_alliance_mod` (SE_AddFaction): one alliance spell at a time
+    pub(crate) alliance: (i32, i32),
     /// the combat ability timers (`pTimerCombatAbility`, `pTimerCombatAbility2`, `pTimerTaunt`,
     /// `pTimerHide`, `pTimerSneak`) and the ranged timer; they hold seconds as milliseconds
     pub(crate) ability: TimerState,
@@ -84,6 +86,12 @@ pub struct Combat {
     /// `pTimerLayHands` and `pTimerHarmTouch` (4300 s) and an NPC knight's `knightattack_timer`
     pub(crate) lay_hands: TimerState,
     pub(crate) harm_touch: TimerState,
+    /// `aa_timers[aaTimerRampage]` (SE_AEMelee)
+    pub(crate) aa_rampage: TimerState,
+    /// `bind_sight_target` (SE_BindSight)
+    pub(crate) bind_sight: Option<u16>,
+    /// `HasMGB` (SE_MassGroupBuff): the next group buff hits everyone in range
+    pub(crate) mgb: bool,
     pub(crate) knightattack: Timer,
     /// the proc limit timers (`spell_proclimit_timer`): (origin, kind) -> timer; origin is the buff spell, or
     /// minus the AA rank id
@@ -134,6 +142,21 @@ impl TimerState {
     }
 }
 
+/// The `ExtraAttackChance` bonuses of the three sources: (summed chance, most attacks); `kind` 0 is the two
+/// hander's (SE 266), 1 the one handed primary (498), 2 the secondary (499).
+fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
+    let pick = |b: &eq_formulas::mob::StatBonuses| match kind {
+        0 => b.extra_attack_chance,
+        1 => b.extra_attack_chance_primary,
+        _ => b.extra_attack_chance_secondary,
+    };
+    let all = [&m.aabonuses, &m.spellbonuses, &m.itembonuses].map(pick);
+    (
+        all.iter().map(|a| a[0]).sum(),
+        all.iter().map(|a| a[1]).max().unwrap_or(0),
+    )
+}
+
 impl Combat {
     /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
     /// the rampage ability (an id already on the array is not added again).
@@ -161,6 +184,7 @@ impl Default for Combat {
             timers: AttackTimers::default(),
             stun: TimerState::default(),
             factions: HashMap::new(),
+            alliance: (0, 0),
             ability: TimerState::default(),
             ability2: TimerState::default(),
             taunt: TimerState::default(),
@@ -177,6 +201,9 @@ impl Default for Combat {
             mend: TimerState::default(),
             lay_hands: TimerState::default(),
             harm_touch: TimerState::default(),
+            aa_rampage: TimerState::default(),
+            bind_sight: None,
+            mgb: false,
             knightattack: Timer::new(1000),
             proc_limits: HashMap::new(),
             bindwound: None,
@@ -955,41 +982,15 @@ impl Server {
         // boxed: it lives across the swings, and this future is made for every client on every pass
         let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {
-            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-            if self.client_double_attack(&m) {
-                Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-                let triple = if self.rules.b("Combat:ClassicTripleAttack") {
-                    m.level >= 60
-                        && matches!(
-                            m.class,
-                            class::WARRIOR | class::RANGER | class::MONK | class::BERSERKER
-                        )
-                } else {
-                    m.has_skill[skill::TRIPLE_ATTACK]
-                };
-                if triple
-                    && self.rules.f().client_check_triple_attack(
-                        &m,
-                        &self.rules.formula,
-                        &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
-                    )
-                {
-                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-                    // Flurry (SE 279): up to two more swings, each rolled on the chance
-                    let flurry = m.spellbonuses.flurry_chance
-                        + m.itembonuses.flurry_chance
-                        + m.aabonuses.flurry_chance;
-                    if flurry != 0 && self.roll_percent(i64::from(flurry)) {
-                        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-                        if self.roll_percent(i64::from(flurry)) {
-                            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
-                        }
-                        if let Some(c) = self.entity.clients.get_mut(&id) {
-                            // Chat::NPCFlurry, YOU_FLURRY
-                            c.message_string(305, 128);
-                        }
-                    }
-                }
+            Box::pin(self.client_attack_rounds(id, target, &m)).await;
+            // the Rampage AA / SE_AEMelee timer: an area attack with every round
+            if self
+                .entity
+                .clients
+                .get_mut(&id)
+                .is_some_and(|c| c.combat.aa_rampage.active())
+            {
+                Box::pin(self.ae_attack(id, 40.0, SLOT_PRIMARY, 0, false, 1)).await;
             }
         }
         if off
@@ -1001,6 +1002,60 @@ impl Server {
             Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             if m.get_skill(skill::DOUBLE_ATTACK) > 149 && self.client_double_attack(&m) {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
+                let (chance, atks) = extra_attacks(&m, 2);
+                if chance != 0 && self.roll_percent(i64::from(chance)) {
+                    for _ in 0..atks {
+                        Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Client::DoAttackRounds` for the primary hand (the double attack, the triple attack and flurry): one
+    /// swing, then the extra ones the skills and bonuses give. Not ported: the extra attack chance bonuses.
+    pub(crate) async fn client_attack_rounds(&mut self, id: u16, target: u16, m: &Mob) {
+        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+        if self.client_double_attack(m) {
+            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+            // ExtraAttackChance (a two hander) or ExtraAttackChancePrimary: a chance of more swings
+            let (chance, atks) = extra_attacks(m, if m.two_hander { 0 } else { 1 });
+            if chance != 0 && self.roll_percent(i64::from(chance)) {
+                for _ in 0..atks {
+                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                }
+            }
+            let triple = if self.rules.b("Combat:ClassicTripleAttack") {
+                m.level >= 60
+                    && matches!(
+                        m.class,
+                        class::WARRIOR | class::RANGER | class::MONK | class::BERSERKER
+                    )
+            } else {
+                m.has_skill[skill::TRIPLE_ATTACK]
+            };
+            if triple
+                && self.rules.f().client_check_triple_attack(
+                    m,
+                    &self.rules.formula,
+                    &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+                )
+            {
+                Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                // Flurry (SE 279): up to two more swings, each rolled on the chance
+                let flurry = m.spellbonuses.flurry_chance
+                    + m.itembonuses.flurry_chance
+                    + m.aabonuses.flurry_chance;
+                if flurry != 0 && self.roll_percent(i64::from(flurry)) {
+                    Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                    if self.roll_percent(i64::from(flurry)) {
+                        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                    }
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        // Chat::NPCFlurry, YOU_FLURRY
+                        c.message_string(305, 128);
+                    }
+                }
             }
         }
     }

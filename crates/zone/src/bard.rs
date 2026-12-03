@@ -50,14 +50,42 @@ pub fn is_pulsing_song(s: &SpellData) -> bool {
 }
 
 impl Server {
-    /// Mob::GetInstrumentMod (items only): tenths, 10 = no bonus.
-    pub(crate) fn instrument_mod(&self, caster: u16, s: &SpellData) -> u32 {
-        let Some(c) = self.entity.clients.get(&caster) else {
+    /// `Mob::GetInstrumentMod`: tenths, 10 = no bonus. The best of the worn instrument and the buffs' mod per
+    /// instrument (the skill is needed except for singing), plus the AA mod for a bard song, Amplification for
+    /// singing, the base effects focus and the song cap. Amplification itself and a non bard get only the
+    /// base effects focus.
+    pub(crate) fn instrument_mod(&mut self, caster: u16, s: &SpellData) -> u32 {
+        const SPELL_AMPLIFICATION: u16 = 2603;
+        let Some(class) = self.entity.clients.get(&caster).map(|c| c.class_) else {
             return 10;
         };
-        if c.class_ != BARD || self.rules.f().is_discipline(s.id, &s.formula) {
-            return 10;
+        // the other classes (and Amplification, disciplines) get the base effects focus only, and only
+        // when they have one (`HasBaseEffectFocus`: the focus search is deep, the cast path is not)
+        if class != BARD
+            || self.rules.f().is_discipline(s.id, &s.formula)
+            || s.id == SPELL_AMPLIFICATION
+        {
+            if !self.has_focus_kind(caster, crate::spell_mods::FocusKind::BaseEffects) {
+                return 10;
+            }
+            return (10
+                + self.focus_effect(caster, crate::spell_mods::FocusKind::BaseEffects, s) / 10)
+                .max(0) as u32;
         }
+        self.bard_instrument_mod(caster, s)
+    }
+
+    /// The bard half of `instrument_mod`, apart so that the cast path does not carry its `Mob` copies in its stack
+    /// frame (debug frames: the 512 KB stack test of `#castspell`).
+    #[inline(never)]
+    fn bard_instrument_mod(&mut self, caster: u16, s: &SpellData) -> u32 {
+        let Some(m) = self.spell_mob(caster) else {
+            return 10;
+        };
+        let base_focus = |srv: &mut Self| -> u32 {
+            (10 + srv.focus_effect(caster, crate::spell_mods::FocusKind::BaseEffects, s) / 10)
+                .max(0) as u32
+        };
         let rules = &self.rules;
         let cap = if rules.b("Character:UseSpellFileSongCap") {
             let c = s.song_cap / 10;
@@ -65,31 +93,43 @@ impl Server {
         } else {
             rules.i("Character:BaseInstrumentSoftCap")
         };
-        // 0 singing, 1 brass, 2 stringed, 3 percussion, 4 wind (the order of ItemBonuses::bard)
-        let (index, needs_skill) = match s.formula.skill {
-            // EQ::skills: Brass 12, Singing 41, Stringed 49, Wind 54, Percussion 70
-            12 => (1, true),
-            41 => (0, false),
-            49 => (2, true),
-            54 => (4, true),
-            70 => (3, true),
+        let (a, sp, it) = (&m.aabonuses, &m.spellbonuses, &m.itembonuses);
+        // (item, spell, aa) of the instrument; singing needs no skill
+        let (item, spell, aa, needs_skill) = match s.formula.skill {
+            12 => (it.brass_mod, sp.brass_mod, a.brass_mod, true),
+            41 => (it.singing_mod, sp.singing_mod, a.singing_mod, false),
+            49 => (it.stringed_mod, sp.stringed_mod, a.stringed_mod, true),
+            54 => (it.wind_mod, sp.wind_mod, a.wind_mod, true),
+            70 => (it.percussion_mod, sp.percussion_mod, a.percussion_mod, true),
             _ => return 10,
         };
-        let skills = c.pp.skills;
-        let skill = skills.get(s.formula.skill as usize).copied().unwrap_or(0);
-        let item = crate::bonuses::ItemBonuses::calc(c, rules).bard[index];
-        let mut m = if item == 0 || (needs_skill && skill == 0) {
+        let skill = i32::from(m.skill[s.formula.skill as usize]);
+        let mut e = if (item == 0 && spell == 0) || (needs_skill && skill == 0) {
             10
         } else {
-            item
+            item.max(spell)
         };
-        if m < 10 {
-            m = 10;
+        if is_bard_song(s) {
+            e += aa;
+            if s.formula.skill == 41 {
+                e += a.amplification + sp.amplification + it.amplification;
+            }
         }
-        if cap != 0 && m > cap.max(10) {
-            m = cap.max(10);
+        if self.has_focus_kind(caster, crate::spell_mods::FocusKind::BaseEffects) {
+            e += base_focus(self) as i32 - 10;
         }
-        m as u32
+        if e < 10 {
+            e = 10;
+        }
+        if cap != 0 {
+            let cap = cap + a.song_mod_cap + sp.song_mod_cap + it.song_mod_cap;
+            // a negative modifier leaves the cap at 10
+            let cap = if cap <= 0 { 10 } else { cap };
+            if e > cap {
+                e = cap;
+            }
+        }
+        e as u32
     }
 
     /// CastSpell's bard branch: remember a pulsing song, ending the one before it.

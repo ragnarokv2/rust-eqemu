@@ -211,9 +211,26 @@ impl Server {
         };
         let mut absorbed = self.reduce_damage(target, hit.damage_done, kind);
         if kind == crate::spell_mods::DamageKind::Melee {
-            // ReduceAllDamage, then the counted incoming hits (TryTriggerThreshHold is not ported)
+            // ReduceAllDamage, TryTriggerThreshHold, then the counted incoming hits
             absorbed = self.reduce_all_damage(target, absorbed);
+            Box::pin(self.try_trigger_threshold(
+                target,
+                absorbed,
+                crate::spell_triggers::SE_TRIGGER_MELEE_THRESHOLD,
+                source,
+            ))
+            .await;
             self.check_numhits_type(target, crate::spell_mods::NUMHIT_INCOMING_HIT_SUCCESS);
+        } else {
+            // a spell's damage goes through ReduceAllDamage and the spell threshold too
+            absorbed = self.reduce_all_damage(target, absorbed);
+            Box::pin(self.try_trigger_threshold(
+                target,
+                absorbed,
+                crate::spell_triggers::SE_TRIGGER_SPELL_THRESHOLD,
+                source,
+            ))
+            .await;
         }
         if spell.is_some()
             && absorbed != hit.damage_done

@@ -255,6 +255,11 @@ impl Server {
         resist_adjust: Option<i32>,
         reflect_effectiveness: i32,
     ) {
+        // a revive spell on a player corpse
+        if self.entity.corpses.contains_key(&target) {
+            Box::pin(self.corpse_land(caster, target, entry)).await;
+            return;
+        }
         let Some(mut defender) = self.spell_mob(target) else {
             return;
         };
@@ -537,6 +542,42 @@ impl Server {
                 return;
             }
         }
+        let summoned = Box::pin(self.land_effects(
+            caster,
+            target,
+            m,
+            entry,
+            &defender,
+            resist,
+            imod,
+            buff_slot,
+            timed,
+            reflect_effectiveness,
+        ))
+        .await;
+        Box::pin(self.finish_summoned_item(target, summoned)).await;
+        Box::pin(self.cast_spell_on_land(target, caster, entry)).await;
+    }
+
+    /// The effect loop of `Mob::SpellEffect` for one landing, apart from `land_spell_full`: every temporary of
+    /// its arms takes a slot in the debug frame, and the cast path (`#castspell` on a 512 KB stack) has no room
+    /// for the sum of them under the checks that come before.
+    #[allow(clippy::too_many_arguments)]
+    async fn land_effects(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        defender: &Mob,
+        resist: f32,
+        imod: u32,
+        buff_slot: i32,
+        timed: bool,
+        reflect_effectiveness: i32,
+    ) -> Option<crate::item_instance::ItemInstance> {
+        let s = &entry.formula;
+
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
         for (i, &effect) in s.effect_id.iter().enumerate() {
@@ -721,7 +762,7 @@ impl Server {
                     }
                     SE_GATE => {
                         let value = self.rules.f().calc_spell_effect_value(
-                            &defender,
+                            defender,
                             &self.rules.formula,
                             entry.id,
                             s,
@@ -787,13 +828,33 @@ impl Server {
                     | 41
                     | 84
                     | 103
+                    | crate::spell_corpse::SE_LOCATE_CORPSE
+                    | crate::spell_corpse::SE_SENSE_DEAD
+                    | crate::spell_corpse::SE_SENSE_SUMMONED
+                    | crate::spell_corpse::SE_SENSE_ANIMALS
+                    | crate::spell_corpse::SE_SENTINEL
+                    | crate::spell_corpse::SE_SUMMON_CORPSE
+                    | crate::spell_corpse::SE_SUMMON_CORPSE_ZONE
+                    | crate::spell_corpse::SE_SUMMON_AND_RES_ALL_CORPSES
+                    | crate::spell_melee::SE_FADING_MEMORIES
+                    | crate::spell_melee::SE_RAMPAGE
+                    | crate::spell_melee::SE_ADD_FACTION
+                    | 164
+                    | 165
+                    | 166
+                    | crate::spell_melee::SE_BIND_SIGHT
+                    | crate::spell_melee::SE_MASS_GROUP_BUFF
+                    | crate::spell_pets::SE_WAKE_THE_DEAD
+                    | crate::spell_pets::SE_DOPPELGANGER
+                    | crate::spell_pets::SE_ARMY_OF_THE_DEAD
+                    | crate::spell_melee::SE_AE_MELEE
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
                 continue;
             }
             let amount = self.rules.f().calc_spell_effect_value(
-                &defender,
+                defender,
                 &self.rules.formula,
                 entry.id,
                 s,
@@ -895,14 +956,34 @@ impl Server {
                 199 | 206 | 401 | 402 | 350 | 400 | 153 | 187 | 41 | 84 | 103 => {
                     Box::pin(self.tail_effect(caster, target, entry, i, effect, amount)).await;
                 }
+                // one boxed arm for this wave's effects: the cast path keeps its small stack frame
+                crate::spell_melee::SE_FADING_MEMORIES
+                | crate::spell_melee::SE_RAMPAGE
+                | crate::spell_melee::SE_AE_MELEE
+                | crate::spell_melee::SE_ADD_FACTION
+                | crate::spell_melee::SE_BIND_SIGHT
+                | crate::spell_melee::SE_MASS_GROUP_BUFF
+                | crate::spell_pets::SE_WAKE_THE_DEAD
+                | crate::spell_pets::SE_DOPPELGANGER
+                | crate::spell_pets::SE_ARMY_OF_THE_DEAD
+                | crate::spell_corpse::SE_LOCATE_CORPSE
+                | crate::spell_corpse::SE_SENSE_DEAD
+                | crate::spell_corpse::SE_SENSE_SUMMONED
+                | crate::spell_corpse::SE_SENSE_ANIMALS
+                | crate::spell_corpse::SE_SENTINEL
+                | crate::spell_corpse::SE_SUMMON_CORPSE
+                | crate::spell_corpse::SE_SUMMON_CORPSE_ZONE
+                | crate::spell_corpse::SE_SUMMON_AND_RES_ALL_CORPSES
+                | 164..=166 => {
+                    Box::pin(self.wave_effect(caster, target, entry, i, effect, amount)).await;
+                }
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
                     Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;
                 }
                 _ => {}
             }
         }
-        Box::pin(self.finish_summoned_item(target, summoned)).await;
-        Box::pin(self.cast_spell_on_land(target, caster, entry)).await;
+        summoned
     }
 
     /// `Mob::CastSpellOnLand`: the target casts the spells its 481 buffs name (a helpful one on itself, a harmful one at

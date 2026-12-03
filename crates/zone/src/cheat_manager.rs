@@ -365,9 +365,19 @@ impl Server {
             return;
         }
         let clip = self.zone.as_ref().map_or(0.0, |z| z.newzone_data.maxclip);
-        let d2 =
-            (pos[0] - tpos[0]).powi(2) + (pos[1] - tpos[1]).powi(2) + (pos[2] - tpos[2]).powi(2);
-        if clip > 0.0 && d2 > clip * clip {
+        let dist2 = |a: [f32; 4]| {
+            (a[0] - tpos[0]).powi(2) + (a[1] - tpos[1]).powi(2) + (a[2] - tpos[2]).powi(2)
+        };
+        // SE_BindSight: a client that sees through another mob may target what that mob can see (the
+        // check is only made when the target is out of the bind sight's clip distance)
+        let bound = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.combat.bind_sight)
+            .and_then(|b| self.entity.mob_ref(b).map(|m| m.position));
+        let d2 = dist2(pos);
+        if clip > 0.0 && d2 > clip * clip && bound.is_none_or(|b| dist2(b) > clip * clip) {
             let msg = format!(
                 "{who} attempting to target something beyond the clip plane of {:.2} units, from ({:.2}, {:.2}, {:.2}) to {tname} ({:.2}, {:.2}, {:.2})",
                 clip * clip,

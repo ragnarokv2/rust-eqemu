@@ -1723,6 +1723,52 @@ impl Inner {
                     t.set("other", self.ent(lua, o)?)?;
                 }
             }
+            // handle_player_equip_item: "quantity slot" and the item id as extra data
+            Event::EquipItemClient | Event::UnequipItemClient => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("item_id", self.player_ed.get())?;
+                t.set("item_quantity", n(0))?;
+                t.set("slot_id", n(1))?;
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+            }
+            // handle_player_connect: "last login, seconds since it, first login"
+            Event::Connect => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("last_login", n(0))?;
+                t.set("seconds_since_last_login", n(1))?;
+                t.set("is_first_login", n(2) != 0)?;
+            }
+            // handle_player_skill_up / handle_player_language_skill_up
+            Event::SkillUp | Event::LanguageSkillUp => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("skill_id", n(0))?;
+                t.set("skill_value", n(1))?;
+                t.set("skill_max", n(2))?;
+                if event == Event::SkillUp {
+                    t.set("is_tradeskill", n(3))?;
+                }
+            }
+            // handle_player_consider: the entity id and the mob
+            Event::Consider => {
+                t.set("entity_id", data.trim().parse::<i64>().unwrap_or(0))?;
+                if let Some(o) = self.player_extra.borrow().1 {
+                    t.set("other", self.ent(lua, o)?)?;
+                }
+            }
             // handle_player_level_up / _level_down / _exp_gain: the number in the data
             Event::LevelUp => t.set("levels_gained", data.trim().parse::<i64>().unwrap_or(0))?,
             Event::LevelDown => t.set("levels_lost", data.trim().parse::<i64>().unwrap_or(0))?,

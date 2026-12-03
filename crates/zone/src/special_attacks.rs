@@ -510,8 +510,8 @@ impl Server {
         }
     }
 
-    /// `Client::CheckIncreaseSkill` (the EVENT_USE_SKILL / EVENT_SKILL_UP quest events and the
-    /// player event log are not raised). The new value is sent and saved at the next
+    /// `Client::CheckIncreaseSkill` (EVENT_SKILL_UP is raised; EVENT_USE_SKILL and the player
+    /// event log are not). The new value is sent and saved at the next
     /// `flush_skill_saves`.
     pub(crate) fn check_increase_skill(
         &mut self,
@@ -564,6 +564,12 @@ impl Server {
         b.extend(value.to_le_bytes());
         c.queue(OP_SkillUpdate, b);
         self.skill_saves.push((c.character_id, s, value as u16));
+        // EVENT_SKILL_UP: "skill, new value, maximum, is a tradeskill (0)"
+        self.quest_event_player(
+            crate::quest::Event::SkillUp,
+            id,
+            &format!("{s} {value} {maxskill} 0"),
+        );
         true
     }
 

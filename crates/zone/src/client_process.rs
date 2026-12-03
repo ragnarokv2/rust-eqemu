@@ -332,6 +332,8 @@ impl Server {
                 crate::unix_now() as u32,
             );
         }
+        // EVENT_DISCONNECT
+        self.quest_event_player(crate::quest::Event::Disconnect, id, "");
         // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
         // here held the loop 12 s in 3 minutes)
         if let Some(c) = self.cl(id) {

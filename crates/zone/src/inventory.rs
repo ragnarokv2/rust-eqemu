@@ -1698,7 +1698,9 @@ impl Server {
                 Inventory,
                 "Moving entire item from slot [{src}] to slot [{dst}]"
             );
-            // trader's satchel re-put (bazaar), quest EVENT_EQUIP_ITEM / UNEQUIP: not ported
+            // EVENT_EQUIP_ITEM / UNEQUIP_ITEM and the *_CLIENT forms; the trader's satchel re-put
+            // (bazaar) is not ported
+            self.quest_swap_events(id, src, dst, &src_i, dst_inst.as_ref());
         }
         // SendWearChange for equipment slots: appearance updates are not ported
         // Step 7: save
@@ -2016,6 +2018,77 @@ mod tests {
         };
         assert!(!s.swap_item(id, &mut mi).await);
         assert!(s.cl(id).unwrap().items.inv.get(23).is_some());
+    }
+
+    /// EVENT_EQUIP_ITEM / EVENT_UNEQUIP_ITEM (the item's script) and the *_CLIENT forms (the player
+    /// script) of a swap that wears an item and one that takes it off.
+    #[tokio::test]
+    async fn wearing_and_removing_an_item_raise_the_equip_events() {
+        let (mut s, id) = server_with_client();
+        let dir = std::env::temp_dir().join(format!("zz_equip_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global/items")).unwrap();
+        std::fs::write(
+            dir.join("global/items/15.lua"),
+            "function event_equip_item(e) e.owner:Message(15, 'item on ' .. e.slot_id) end\n\
+             function event_unequip_item(e) e.owner:Message(15, 'item off ' .. e.slot_id) end",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_equip_item_client(e) e.self:Message(15, 'client on ' .. e.item_id .. ' ' .. e.item_quantity .. ' ' .. e.slot_id) end\n\
+             function event_unequip_item_client(e) e.self:Message(15, 'client off ' .. e.item_id .. ' ' .. e.slot_id) end",
+        )
+        .unwrap();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let ring = test_item(15, |d| {
+            d.Slots = 1 << 2;
+            d.Races = 65535;
+            d.Classes = 65535;
+        });
+        put(&mut s, id, 23, ring, 0);
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 2,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        let mut mi = MoveItem {
+            from_slot: 2,
+            to_slot: 23,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        s.quest_flush().await;
+        let has = |s: &mut Server, text: &str| {
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        for t in [
+            "item on 2",
+            "client on 15 1 2",
+            "item off 2",
+            "client off 15 2",
+        ] {
+            assert!(has(&mut s, t), "{t}");
+        }
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

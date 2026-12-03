@@ -111,6 +111,56 @@ impl Server {
             && self.quest_event_item(id, inst, event, "", slot as u32).0 != 0
     }
 
+    /// The equip and unequip events of `Client::SwapItem` for an item moved from `src` to `dst`
+    /// (`dst_inst` is what stood in `dst`): the item scripts' `EVENT_EQUIP_ITEM` /
+    /// `EVENT_UNEQUIP_ITEM` and the player script's `*_CLIENT` forms (quantity and slot, the item
+    /// id as extra data).
+    pub(crate) fn quest_swap_events(
+        &mut self,
+        id: u16,
+        src: i16,
+        dst: i16,
+        src_inst: &ItemInstance,
+        dst_inst: Option<&ItemInstance>,
+    ) {
+        let end = invslot::EQUIPMENT_END;
+        let fire = |s: &mut Self, inst: &ItemInstance, on: bool, slot: i16| {
+            let (item_event, client_event) = if on {
+                (Event::EquipItem, Event::EquipItemClient)
+            } else {
+                (Event::UnequipItem, Event::UnequipItemClient)
+            };
+            if s.quest_item_has_sub(inst, item_event) {
+                s.quest_event_item(id, inst, item_event, "", slot as u32);
+            }
+            let qty = if inst.is_stackable() {
+                i32::from(inst.charges)
+            } else {
+                1
+            };
+            s.quest_event_player_ex(
+                client_event,
+                id,
+                &format!("{qty} {slot}"),
+                inst.id(),
+                Some(item_info(inst)),
+                None,
+            );
+        };
+        if src <= end {
+            fire(self, src_inst, false, src);
+            if let Some(d) = dst_inst {
+                fire(self, d, true, src);
+            }
+        }
+        if dst <= end {
+            if let Some(d) = dst_inst {
+                fire(self, d, false, dst);
+            }
+            fire(self, src_inst, true, dst);
+        }
+    }
+
     /// `Client::CalcItemScale()`: every scaling item (and augment) gets `EVENT_SCALE_CALC`.
     pub(crate) fn calc_item_scale(&mut self, id: u16) {
         if self.item_scale_pass(id, false) {

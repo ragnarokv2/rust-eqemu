@@ -1455,6 +1455,16 @@ impl Server {
         }
         let ingame = self.cl(id).is_some_and(|c| c.ingame);
         if ingame {
+            // EVENT_CONNECT: "last login, seconds since it, first login"
+            if let Some(c) = self.entity.clients.get(&id) {
+                let (last, first) = (c.pp.lastlogin, c.first_login == 0);
+                let data = format!(
+                    "{last} {} {}",
+                    crate::unix_now().saturating_sub(i64::from(last)),
+                    u8::from(first)
+                );
+                self.quest_event_player(crate::quest::Event::Connect, id, &data);
+            }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
             // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
             self.writer

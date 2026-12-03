@@ -3828,7 +3828,11 @@ end
 function event_player_pickup(e) e.self:Message(3, "pick " .. e.item:GetID() .. " " .. e.item:GetName()) end
 function event_fish_success(e) e.self:Message(4, "fish " .. e.item:GetID()) end
 function event_zone(e) e.self:Message(5, e.from_zone_id .. " " .. e.zone_id .. " " .. e.instance_version) end
-function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end"#,
+function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end
+function event_connect(e) e.self:Message(7, e.last_login .. " " .. e.seconds_since_last_login .. " " .. tostring(e.is_first_login)) end
+function event_skill_up(e) e.self:Message(8, e.skill_id .. " " .. e.skill_value .. " " .. e.skill_max .. " " .. e.is_tradeskill) end
+function event_language_skill_up(e) e.self:Message(9, e.skill_id .. " " .. e.skill_value .. " " .. e.skill_max) end
+function event_consider(e) e.self:Message(10, e.entity_id .. " " .. tostring(e.other:IsNPC())) return 1 end"#,
     );
     let (q, host) = engine(&d);
     host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
@@ -3851,6 +3855,18 @@ function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end"#,
     q.event_player_ex(Event::FishSuccess, CLIENT, "", 55, Some(&it), None);
     q.event_player_ex(Event::Zone, CLIENT, "1 0 0 2 0 0", 0, None, None);
     q.event_player_ex(Event::LevelUp, CLIENT, "2", 0, None, None);
+    q.event_player_ex(Event::Connect, CLIENT, "1000 50 1", 0, None, None);
+    q.event_player_ex(Event::SkillUp, CLIENT, "7 12 200 0", 0, None, None);
+    q.event_player_ex(Event::LanguageSkillUp, CLIENT, "3 5 100", 0, None, None);
+    let r = q.event_player_ex(
+        Event::Consider,
+        CLIENT,
+        "7",
+        0,
+        None,
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r, 1);
     assert_eq!(
         host.calls(),
         vec![
@@ -3860,6 +3876,10 @@ function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end"#,
             format!("message {CLIENT} 4 fish 55"),
             format!("message {CLIENT} 5 1 2 0"),
             format!("message {CLIENT} 6 up 2"),
+            format!("message {CLIENT} 7 1000 50 true"),
+            format!("message {CLIENT} 8 7 12 200 0"),
+            format!("message {CLIENT} 9 3 5 100"),
+            format!("message {CLIENT} 10 7 true"),
         ]
     );
     assert!(q.errors().is_empty(), "{:?}", q.errors());

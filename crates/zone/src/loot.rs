@@ -237,6 +237,8 @@ pub enum GlobalLootRule {
 /// GlobalLootEntry: a loot table and the rules an NPC must pass to get it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlobalLootEntry {
+    pub id: u32,
+    pub description: String,
     pub loottable_id: u32,
     pub rules: Vec<(GlobalLootRule, i32)>,
 }
@@ -269,6 +271,8 @@ impl GlobalLootEntry {
             rules.push((R::HotZone, i32::from(e.hot_zone)));
         }
         GlobalLootEntry {
+            id: e.id as u32,
+            description: e.description.clone(),
             loottable_id: e.loottable_id as u32,
             rules,
         }

@@ -1671,26 +1671,8 @@ impl Server {
         };
         let lines = match t {
             Tgt::Npc(i) => {
-                let Some(n) = self.entity.npcs.get(&i) else {
-                    return;
-                };
-                vec![
-                    format!(
-                        "NPC | {} | ID: {} | NPC Type ID: {}",
-                        eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&n.name)),
-                        i,
-                        n.npc_type.npc_id
-                    ),
-                    format!(
-                        "Level: {} | Class: {} | Race: {} | Gender: {} | Body Type: {}",
-                        n.level, n.class_, n.race, n.gender, n.bodytype
-                    ),
-                    format!("Health: {} / {}", commify(n.current_hp), commify(n.max_hp)),
-                    format!(
-                        "Location: {:.2}, {:.2}, {:.2} | Heading: {:.2}",
-                        n.position[0], n.position[1], n.position[2], n.position[3]
-                    ),
-                ]
+                self.npc_show_stats(id, i);
+                return;
             }
             Tgt::Client(i) => {
                 let Some(c) = self.entity.clients.get(&i) else {

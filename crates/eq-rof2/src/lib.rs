@@ -206,6 +206,9 @@ pub struct Extension {
     /// `SAY_LINK_BODY_SIZE` of the server and of RoF2 (stock: 56). The first extension that sets
     /// it wins. Both sides use the same value, so say-link conversion stays the identity.
     pub say_link_body_size: Option<usize>,
+    /// `SAYLINK_ITEM_ID`, the item id a quest saylink carries (stock: 0xFFFFF). A fork whose item
+    /// table uses that id sets another one. The first extension that sets it wins.
+    pub saylink_item_id: Option<u32>,
 }
 
 impl Extension {
@@ -218,6 +221,7 @@ impl Extension {
         placeable: |_| false,
         item_fixup: |_, _| {},
         say_link_body_size: None,
+        saylink_item_id: None,
     };
 }
 
@@ -254,6 +258,14 @@ pub fn say_link_body_size() -> usize {
         .iter()
         .find_map(|e| e.say_link_body_size)
         .unwrap_or(consts::eq::constants::SAY_LINK_BODY_SIZE as usize)
+}
+
+/// `SAYLINK_ITEM_ID` in force.
+pub fn saylink_item_id() -> u32 {
+    extensions()
+        .iter()
+        .find_map(|e| e.saylink_item_id)
+        .unwrap_or(0xF_FFFF)
 }
 
 fn all_names() -> impl Iterator<Item = &'static str> {

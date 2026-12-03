@@ -36,7 +36,6 @@ const CLOSE_INVDOOR: u8 = 0x02;
 pub const OBJECT_STATIC_LOCKED: u32 = 0;
 pub const OBJECT_TEMPORARY: u32 = 1;
 /// SAYLINK_ITEM_ID: ground spawn item ids are below it
-const SAYLINK_ITEM_ID: u32 = 0xFFFFF;
 /// ItemPacketWorldContainer
 const PACKET_WORLD_CONTAINER: i32 = 0x6B;
 /// Chat::LightBlue
@@ -352,7 +351,7 @@ impl Server {
         self.load_items(ids).await;
         let mut added = 0u32;
         for r in rows {
-            if !(1..SAYLINK_ITEM_ID).contains(&r.item) {
+            if !(1..crate::inventory::saylink_item_id()).contains(&r.item) {
                 continue;
             }
             let Some(item) = self.get_item(r.item) else {

@@ -6,7 +6,7 @@ use eq_rof2::pod::{self, zeroed};
 use eq_rof2::structs::emu;
 use eq_rof2::{
     Context, EmuOp, Extension, ItemInstance, decode, decode_stock, encode, encode_stock,
-    extensions, opcodes, ops, register, say_link_body_size,
+    extensions, opcodes, ops, register, say_link_body_size, saylink_item_id,
 };
 use std::collections::HashMap;
 
@@ -23,6 +23,7 @@ static FIRST: Extension = Extension {
         ibs.Deity = 0x77;
     },
     say_link_body_size: Some(77),
+    saylink_item_id: Some(0xF423F),
     ..Extension::NONE
 };
 
@@ -36,6 +37,7 @@ static SECOND: Extension = Extension {
     },
     placeable: |id| id == 7,
     say_link_body_size: Some(99),
+    saylink_item_id: Some(1),
     ..Extension::NONE
 };
 
@@ -98,6 +100,11 @@ fn two_extensions_in_registration_order() {
     assert_eq!(
         say_link_body_size(),
         77,
+        "the first extension that sets it wins"
+    );
+    assert_eq!(
+        saylink_item_id(),
+        0xF423F,
         "the first extension that sets it wins"
     );
 

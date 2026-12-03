@@ -182,8 +182,10 @@ fn link_wrap(body: String, text: String) -> String {
     format!("{x}{body}{text}{x}", x = '')
 }
 
-/// `SAYLINK_ITEM_ID`: the item id of a quest saylink
-pub const SAYLINK_ITEM_ID: u32 = 0xF_FFFF;
+/// `SAYLINK_ITEM_ID`: the item id of a quest saylink (0xFFFFF unless an eq_rof2 extension says another)
+pub fn saylink_item_id() -> u32 {
+    eq_rof2::saylink_item_id()
+}
 /// `EQ::constants::SAY_LINK_TEXT_SIZE`
 const SAY_LINK_TEXT_SIZE: usize = 256;
 
@@ -193,7 +195,7 @@ const SAY_LINK_TEXT_SIZE: usize = 256;
 pub fn quest_saylink(saylink_id: u32, silent: bool, text: &str) -> String {
     let mut aug = [0; 6];
     aug[usize::from(silent)] = saylink_id;
-    let body = link_body(SAYLINK_ITEM_ID, aug, 0, 0, 0, link_width());
+    let body = link_body(saylink_item_id(), aug, 0, 0, 0, link_width());
     if text.chars().count() > SAY_LINK_TEXT_SIZE {
         return "<LINKER ERROR>".into();
     }

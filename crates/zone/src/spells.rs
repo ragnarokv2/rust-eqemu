@@ -183,6 +183,36 @@ fn interrupt_chance(from: [f32; 4], to: [f32; 4], skill: u32, attacks: u8) -> Op
 }
 
 impl Server {
+    /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
+    async fn after_cast_foci(
+        &mut self,
+        id: u16,
+        entry: &SpellData,
+        mob: &Mob,
+        targets: &[u16],
+        target: Option<u16>,
+    ) {
+        // TryTwincast: the focus is the chance of casting it once more for free
+        let twin = self.focus_effect(id, crate::spell_mods::FocusKind::Twincast, entry);
+        if twin > 0 && self.roll_percent(i64::from(twin)) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(264, &format!("You twincast {}!", entry.name));
+            }
+            for &target in targets {
+                self.land_spell(id, target, mob, entry).await;
+            }
+        }
+        // TryTriggerOnCastFocusEffect: the focus spells fire at the caster's target
+        if let Some(t) = target {
+            for proc in self.trigger_on_cast_spells(id, entry) {
+                if let Some(ps) = self.spells.get(proc).cloned()
+                    && let Some(pm) = self.spell_mob_for(id, &ps)
+                {
+                    self.land_spell(id, t, &pm, &ps).await;
+                }
+            }
+        }
+    }
     pub(crate) fn spell_mob(&self, id: u16) -> Option<Mob> {
         if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
             return Some(crate::combat::client_mob(c, &self.combat_data, &self.rules));
@@ -645,26 +675,7 @@ impl Server {
         for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;
         }
-        // TryTwincast: the focus is the chance of casting it once more for free
-        let twin = self.focus_effect(id, crate::spell_mods::FocusKind::Twincast, entry);
-        if twin > 0 && self.roll_percent(i64::from(twin)) {
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                c.message(264, &format!("You twincast {}!", entry.name));
-            }
-            for &target in &targets {
-                self.land_spell(id, target, &mob, entry).await;
-            }
-        }
-        // TryTriggerOnCastFocusEffect: the focus spells fire at the caster's target
-        if let Some(t) = cast.target {
-            for proc in self.trigger_on_cast_spells(id, entry) {
-                if let Some(ps) = self.spells.get(proc).cloned()
-                    && let Some(pm) = self.spell_mob_for(id, &ps)
-                {
-                    self.land_spell(id, t, &pm, &ps).await;
-                }
-            }
-        }
+        Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
         if cast.item_slot >= 0 {

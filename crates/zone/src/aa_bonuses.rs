@@ -1,0 +1,205 @@
+//! `Mob::ApplyAABonuses` (bonuses.cpp): one effect of an AA rank folded into the client's `aabonuses` for the
+//! `StatBonuses` fields the ported formulas read. Almost every case is `field += base_value`; the exceptions
+//! (strongest wins, skill indexed, limit value used) follow the C++. Effects without a field here are read
+//! straight from the ranks by `Server::aa_effect_sum`.
+
+use eq_formulas::{
+    StatBonuses,
+    mob::{ALL_SKILLS, HIGHEST_SKILL},
+};
+
+/// `limit_value > HIGHEST_SKILL` ends the case; -1 is "all skills".
+fn skill_slot(limit: i32) -> Option<usize> {
+    if limit > HIGHEST_SKILL as i32 {
+        None
+    } else if limit == -1 {
+        Some(ALL_SKILLS)
+    } else {
+        usize::try_from(limit).ok()
+    }
+}
+
+/// `if (v < 0 && cur > v) cur = v; else if (v > 0 && cur < v) cur = v;`
+fn strongest(cur: &mut i32, v: i32) {
+    if (v < 0 && *cur > v) || (v > 0 && *cur < v) {
+        *cur = v;
+    }
+}
+
+/// `if (v < 0 && cur > v) cur = v; else if (cur < v) cur = v;`
+fn strongest_either(cur: &mut i32, v: i32) {
+    if (v < 0 && *cur > v) || *cur < v {
+        *cur = v;
+    }
+}
+
+pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i32) {
+    let add = |f: &mut i32| *f = f.wrapping_add(v);
+    match effect {
+        1 | 416 => add(&mut b.ac),
+        2 => add(&mut b.atk),
+        0 => b.hp_regen = b.hp_regen.wrapping_add(i64::from(v)),
+        189 => b.endurance_regen = b.endurance_regen.wrapping_add(i64::from(v)),
+        4 => add(&mut b.str),
+        5 => add(&mut b.dex),
+        6 => add(&mut b.agi),
+        7 => add(&mut b.sta),
+        8 => add(&mut b.int),
+        9 => add(&mut b.wis),
+        // IsBlankSpellEffect: CHA with no base value is skipped
+        10 if v != 0 => add(&mut b.cha),
+        46 => add(&mut b.fr),
+        47 => add(&mut b.cr),
+        48 => add(&mut b.pr),
+        49 => add(&mut b.dr),
+        50 => add(&mut b.mr),
+        370 => add(&mut b.corrup),
+        69 => b.flat_max_hp_change += i64::from(v),
+        97 => b.mana += i64::from(v),
+        190 => b.endurance += i64::from(v),
+        214 => b.percent_max_hp_change += i64::from(v),
+        262 => {
+            // RaiseStatCap: the limit value names the stat (the resist caps are not carried)
+            let cap = match limit {
+                0 => &mut b.str_cap_mod,
+                1 => &mut b.sta_cap_mod,
+                2 => &mut b.agi_cap_mod,
+                3 => &mut b.dex_cap_mod,
+                4 => &mut b.wis_cap_mod,
+                5 => &mut b.int_cap_mod,
+                6 => &mut b.cha_cap_mod,
+                _ => return,
+            };
+            *cap += v;
+        }
+        102 => b.fearless = true,
+        43 => b.berserk_spa = true,
+        180 => add(&mut b.resist_spell_chance),
+        181 => add(&mut b.resist_fear_chance),
+        172 => add(&mut b.avoid_melee_chance_effect),
+        259 => add(&mut b.combat_stability),
+        320 => add(&mut b.shield_block),
+        114 => add(&mut b.hatemod),
+        222 => add(&mut b.block_behind),
+        196 | 292 => add(&mut b.strike_through),
+        177 => add(&mut b.double_attack_chance),
+        225 => b.give_double_attack = b.give_double_attack.wrapping_add(v as u32),
+        200 => add(&mut b.proc_chance_spa),
+        173 => add(&mut b.riposte_chance),
+        174 => add(&mut b.dodge_chance),
+        175 => add(&mut b.parry_chance),
+        188 => add(&mut b.increase_block_chance),
+        279 => add(&mut b.flurry_chance),
+        171 => add(&mut b.cripp_blow_chance),
+        304 => add(&mut b.offhand_riposte_fail),
+        276 => add(&mut b.ambidexterity),
+        168 => add(&mut b.melee_mitigation_effect),
+        45 => add(&mut b.vampirism),
+        178 => strongest_either(&mut b.melee_lifetap, v),
+        110 => add(&mut b.increase_archery),
+        518 => add(&mut b.attack_accuracy_max_percent),
+        516 => add(&mut b.ac_mitigation_max_percent),
+        515 => add(&mut b.ac_avoidance_max_percent),
+        474 => add(&mut b.pet_crit_melee_damage_pct_owner),
+        238 => b.illusion_persistence = v,
+        212 => b.frenzied_devastation += limit,
+        184 => {
+            if let Some(s) = skill_slot(limit) {
+                b.hit_chance_effect[s] += v;
+            }
+        }
+        216 => {
+            // Accuracy: the all-skills slot only grows; any other limit adds into its own slot
+            if limit == -1 {
+                if b.accuracy[ALL_SKILLS] < v {
+                    b.accuracy[ALL_SKILLS] = v;
+                }
+            } else if let Some(s) = skill_slot(limit)
+                && b.accuracy[s] < v
+            {
+                b.accuracy[s] += v;
+            }
+        }
+        169 | 330 | 220 | 185 | 459 | 482 => {
+            let Some(s) = skill_slot(limit) else { return };
+            match effect {
+                169 => b.critical_hit_chance[s] += v,
+                330 => b.crit_dmg_mod[s] += v,
+                220 => b.skill_damage_amount[s] += v,
+                185 => b.damage_modifier[s] += v,
+                459 => b.damage_modifier2[s] += v,
+                _ => b.damage_modifier3[s] += v,
+            }
+        }
+        496 => {
+            if let Some(s) = skill_slot(limit) {
+                strongest(&mut b.crit_dmg_mod_no_stack[s], v);
+            }
+        }
+        219 => {
+            if b.slay_undead[0] < v {
+                b.slay_undead = [v, limit];
+            }
+        }
+        278 => {
+            if b.finishing_blow[1] < limit {
+                b.finishing_blow = [v, limit];
+            }
+        }
+        440 => {
+            if (b.finishing_blow_lvl[0] as i64) < i64::from(v) {
+                b.finishing_blow_lvl = [v as u32, limit as u32];
+            }
+        }
+        378 => {
+            for e in (0..b.se_resist.len()).step_by(2) {
+                if b.se_resist[e + 1] == 0 || (b.se_resist[e] == limit && b.se_resist[e + 1] < v) {
+                    b.se_resist[e] = limit;
+                    b.se_resist[e + 1] = v;
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aa_effects_fold_into_the_bonuses() {
+        let mut b = StatBonuses::default();
+        for (e, v, l) in [
+            (1, 5, 0),
+            (1, 7, 0),
+            (46, 3, 0),
+            (214, 2, 0),
+            (279, 4, 0),
+            (185, 10, 3),
+            (185, 6, 3),
+            (169, 8, -1),
+            (169, 9, 999),
+            (10, 0, 0),
+            (212, 99, 7),
+            (102, 0, 0),
+        ] {
+            apply_aa_bonus(&mut b, e, v, l);
+        }
+        assert_eq!(b.ac, 12);
+        assert_eq!(b.fr, 3);
+        assert_eq!(b.percent_max_hp_change, 2);
+        assert_eq!(b.flurry_chance, 4);
+        assert_eq!(b.damage_modifier[3], 16);
+        assert_eq!(b.critical_hit_chance[ALL_SKILLS], 8);
+        // a limit past the last skill ends the case; CHA with no base is skipped
+        assert_eq!(b.cha, 0);
+        assert_eq!(b.frenzied_devastation, 7);
+        assert!(b.fearless);
+        // the strongest crit damage cap per direction
+        apply_aa_bonus(&mut b, 496, 20, 1);
+        apply_aa_bonus(&mut b, 496, 10, 1);
+        assert_eq!(b.crit_dmg_mod_no_stack[1], 20);
+    }
+}

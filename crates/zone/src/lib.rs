@@ -10,6 +10,7 @@
 //! (`writer.rs`).
 
 pub mod aa;
+pub mod aa_bonuses;
 #[cfg(test)]
 mod aa_tests;
 pub mod adventure;

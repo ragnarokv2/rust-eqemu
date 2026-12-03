@@ -171,6 +171,9 @@ runs the first 16 (the soak is open there, see the end of this section).
 `EQEMU_REQUIRE_SERVER` is set there, and with it a test that would skip panics instead. Before this the
 scenarios had only been run by hand on the owner's Windows machine with the owner's database.
 
+`crates/eq-bot/acceptance-db.sh` sets up the same database on a Linux machine without Docker (47 s from
+nothing, measured in the cloud container), so a failure of the workflow can be reproduced with one command.
+
 Not in the workflow: the 4 other soak runs (25 and 50 bots for 10 minutes, the reload run and the
 configurable one, all started by hand), the 2 `diff_cpp` tests (they need a C++ build), and the database
 tests of the other crates (`rust-zone`, `rust-world` and the rest of the 29 files of A1), which have not

@@ -113,6 +113,19 @@ model; login crypto and layouts; scenario skipping) and `tests/full_flow.rs`, wh
 `RUST_LOGIN_TABLE_PREFIX`), rust-world and rust-zone in-process, and runs a bot through login, character
 creation, zone-in with NPC spawns, say, move, target and camp, then runs the scenario list.
 
+`EQEMU_SERVER_DIR` is a folder with an `eqemu_config.json` whose `server.database` names a PEQ database.
+Without it the tests that need a database skip themselves; with `EQEMU_REQUIRE_SERVER` set as well, a
+test that would skip fails instead. The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
+`tests/full_flow.rs`, `tests/coverage.rs` and two soak runs this way on every push, on a MariaDB with the
+PEQ dump. On Linux, `crates/eq-bot/acceptance-db.sh` sets up the same database and server folder on your
+own machine (it needs `mariadb-server` and `unzip`) and prints the command to run:
+
+```
+crates/eq-bot/acceptance-db.sh
+EQEMU_SERVER_DIR=$PWD/target/acceptance/server EQEMU_REQUIRE_SERVER=1 \
+  cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast
+```
+
 ## Soak harness
 
 `src/soak.rs` and `tests/soak.rs` run N bots at once through a loop: zone in, walk, say, target, fight and

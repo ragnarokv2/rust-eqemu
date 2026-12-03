@@ -45,7 +45,11 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 171..=177
             | 180
             | 181
+            | 168
             | 184
+            | 185
+            | 186
+            | 197
             | 188
             | 189
             | 190
@@ -54,6 +58,10 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 212
             | 214
             | 216
+            | 220
+            | 418
+            | 459
+            | 482
             | 219
             | 222
             | 225
@@ -254,6 +262,31 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         216 => {
             if limit <= HIGHEST_SKILL as i32 {
                 hit_slot(&mut b.accuracy[ALL_SKILLS], v);
+            }
+        }
+        168 => b.melee_mitigation_effect = b.melee_mitigation_effect.saturating_add(v),
+        185 | 459 | 482 | 186 => {
+            // the strongest per direction: a negative value only replaces a lower one, a positive a higher
+            let arr = match fx.id {
+                185 => &mut b.damage_modifier,
+                459 => &mut b.damage_modifier2,
+                482 => &mut b.damage_modifier3,
+                _ => &mut b.min_damage_modifier,
+            };
+            if let Some(s) = skill_slot(limit)
+                && ((v < 0 && arr[s] > v) || (v > 0 && arr[s] < v))
+            {
+                arr[s] = v;
+            }
+        }
+        220 | 418 | 197 => {
+            let arr = match fx.id {
+                220 => &mut b.skill_damage_amount,
+                418 => &mut b.skill_damage_amount2,
+                _ => &mut b.skill_dmg_taken,
+            };
+            if let Some(s) = skill_slot(limit) {
+                arr[s] = arr[s].saturating_add(v);
             }
         }
         188 => worst_else_best(&mut b.increase_block_chance, v),

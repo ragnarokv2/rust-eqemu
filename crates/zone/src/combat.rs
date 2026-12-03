@@ -604,6 +604,14 @@ pub(crate) fn resolve_with(
         return (hit, None);
     }
     f.apply_damage_table(a, r, &mut hit, rng);
+    // CommonOutgoingHitSuccess: SPA 186 minimum, SPA 220 / 418 flat damage, SPA 185 / 459 / 482
+    let skill = hit.skill;
+    let min_mod = hit.base_damage * i64::from(f.melee_min_damage_mod_se(a, skill)) / 100;
+    hit.min_damage += i64::from(f.skill_dmg_amt(a, skill));
+    f.apply_melee_damage_mods(a, d, skill, &mut hit.damage_done);
+    if min_mod != 0 && hit.damage_done < min_mod {
+        hit.damage_done = min_mod;
+    }
     // TryPetCriticalHit (a client's pet) is not ported: such a pet never crits
     let stun = if a.is_pet {
         None
@@ -1338,6 +1346,8 @@ impl Server {
                 .map(|n| &n.combat)
                 .or_else(|| self.entity.clients.get(&target).map(|c| &c.combat))
                 .map_or(0, |c| c.skill_dmg_taken_for(hit.skill));
+            // the effects' part (SE 197: item and spell bonuses), the sum at least -100
+            let m = (m + self.rules.f().skill_dmg_taken_se(&d, hit.skill)).max(-100);
             hit.damage_done += hit.damage_done * i64::from(m) / 100;
         }
         if let Some(ms) = stun {
@@ -1786,6 +1796,46 @@ mod tests {
         let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
+    }
+
+    /// SE 185 / 186 / 220 in the melee resolver: a damage modifier scales the hit, a minimum raises it, a
+    /// flat skill damage adds to it.
+    #[test]
+    fn spell_damage_effects_change_the_melee_hit() {
+        let r = eq_formulas::Rules::default();
+        let d = Mob {
+            is_client: true,
+            level: 1,
+            sitting: true,
+            ..Default::default()
+        };
+        let run = |mut a: Mob| {
+            let mut script = Scripted::default();
+            let mut rng = FormulaRandom(&mut script);
+            let hit = DamageHitInfo {
+                base_damage: 100,
+                skill: skill::HAND_TO_HAND,
+                ..Default::default()
+            };
+            resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng)
+                .0
+                .damage_done
+        };
+        let base = Mob {
+            is_npc: true,
+            level: 1,
+            ..Default::default()
+        };
+        let plain = run(base.clone());
+        let mut boosted = base.clone();
+        boosted.spellbonuses.damage_modifier[eq_formulas::mob::ALL_SKILLS] = 100;
+        assert!(run(boosted) > plain);
+        let mut flat = base.clone();
+        flat.spellbonuses.skill_damage_amount[skill::HAND_TO_HAND] = 40;
+        assert_eq!(run(flat), plain + 40);
+        let mut floor = base;
+        floor.spellbonuses.min_damage_modifier[eq_formulas::mob::ALL_SKILLS] = 300;
+        assert!(run(floor) >= 300);
     }
 
     // Upstream Client::Process (client_process.cpp:398-440): attack_timer.Check() resets the timer

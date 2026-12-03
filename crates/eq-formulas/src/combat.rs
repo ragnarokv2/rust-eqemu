@@ -928,6 +928,66 @@ pub(crate) fn crit_dmg_mod<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i16 {
     m as i16
 }
 
+/// `Mob::GetMeleeDamageMod_SE`: the three damage modifier effects, all skills and the skill, at least -100
+pub(crate) fn melee_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
+    let mob = m.as_ref();
+    let d = sum3(mob, |b| b.damage_modifier[ALL_SKILLS])
+        + sum3(mob, |b| b.damage_modifier[s])
+        + sum3(mob, |b| b.damage_modifier2[ALL_SKILLS])
+        + sum3(mob, |b| b.damage_modifier2[s])
+        + sum3(mob, |b| b.damage_modifier3[ALL_SKILLS])
+        + sum3(mob, |b| b.damage_modifier3[s]);
+    d.max(-100)
+}
+
+/// `Mob::GetMeleeMinDamageMod_SE` (item and spell bonuses only)
+pub(crate) fn melee_min_damage_mod_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
+    let mob = m.as_ref();
+    let d = mob.itembonuses.min_damage_modifier[s]
+        + mob.spellbonuses.min_damage_modifier[s]
+        + mob.itembonuses.min_damage_modifier[ALL_SKILLS]
+        + mob.spellbonuses.min_damage_modifier[ALL_SKILLS];
+    d.max(-100)
+}
+
+/// `Mob::GetSkillDmgAmt`: the flat damage of SE 220 and 418, all skills and the skill
+pub(crate) fn skill_dmg_amt<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
+    let mob = m.as_ref();
+    sum3(mob, |b| b.skill_damage_amount[ALL_SKILLS])
+        + sum3(mob, |b| b.skill_damage_amount[s])
+        + sum3(mob, |b| b.skill_damage_amount2[ALL_SKILLS])
+        + sum3(mob, |b| b.skill_damage_amount2[s])
+}
+
+/// The effect part of `Mob::GetSkillDmgTaken` (item and spell bonuses; the script modifier is the zone's)
+pub(crate) fn skill_dmg_taken_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i32 {
+    let mob = m.as_ref();
+    mob.itembonuses.skill_dmg_taken[ALL_SKILLS]
+        + mob.spellbonuses.skill_dmg_taken[ALL_SKILLS]
+        + mob.itembonuses.skill_dmg_taken[s]
+        + mob.spellbonuses.skill_dmg_taken[s]
+}
+
+/// `Mob::ApplyMeleeDamageMods` without the positional and per-call options: the damage effect percent, a
+/// warrior defender -5, a client's melee mitigation effect.
+pub(crate) fn apply_melee_damage_mods<F: Formulas + ?Sized>(
+    f: &F,
+    a: &F::M,
+    d: &F::M,
+    skill: usize,
+    damage: &mut i64,
+) {
+    let def = d.as_ref();
+    let mut bonus = i64::from(f.melee_damage_mod_se(a, skill));
+    if def.is_client || def.is_bot || def.is_merc {
+        if def.class == class::WARRIOR {
+            bonus -= 5;
+        }
+        bonus += i64::from(sum3(def, |b| b.melee_mitigation_effect));
+    }
+    *damage += *damage * bonus / 100;
+}
+
 pub(crate) fn cripp_blow_chance<F: Formulas + ?Sized>(m: &F::M) -> i16 {
     let mob = m.as_ref();
     let c = sum3(mob, |b| b.cripp_blow_chance) as i16;

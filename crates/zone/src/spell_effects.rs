@@ -422,6 +422,32 @@ impl Server {
                 }
                 continue;
             }
+            // SE_SkillAttack: the caster's skill attack on the target, the base value as weapon damage
+            // (the chance-to-hit bonus of the limit value and the focus are not carried)
+            if effect == 193 {
+                if self.entity.mob_ref(caster).is_some() {
+                    // the dummy skill 67 (Begging) of Feral Swipe and its kin is Offense
+                    let skill = if s.skill == 67 {
+                        33
+                    } else {
+                        s.skill.max(0) as usize
+                    };
+                    let base = i64::from(s.base_value[i]);
+                    let base = if base > 0 {
+                        base
+                    } else {
+                        eq_formulas::combat::DMG_INVULNERABLE
+                    };
+                    let min = self
+                        .entity
+                        .npcs
+                        .get(&caster)
+                        .map_or(0, |n| i64::from(n.npc_type.combat.min_damage));
+                    Box::pin(self.do_special_attack_damage(caster, target, skill, base, min, -1))
+                        .await;
+                }
+                continue;
+            }
             // SE_ApplyEffect, SE_SpellTrigger and the spell group triggers (spell_triggers.rs)
             if matches!(effect, 340 | 374 | 469 | 470) {
                 self.spell_trigger_effect(caster, target, entry, i, &mut trigger_done)
@@ -543,7 +569,23 @@ impl Server {
             }
             if !matches!(
                 effect,
-                se::CURRENT_HP_ONCE | 358 | STUN | 35 | 36 | 116 | 369 | 27 | 154 | 209 | 291 | 63
+                se::CURRENT_HP_ONCE
+                    | 358
+                    | STUN
+                    | 35
+                    | 36
+                    | 116
+                    | 369
+                    | 27
+                    | 154
+                    | 209
+                    | 291
+                    | 63
+                    | 189
+                    | 198
+                    | 57
+                    | 89
+                    | 298
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -596,6 +638,9 @@ impl Server {
                 se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
                 27 | 154 | 209 | 291 => self.dispel_effect(caster, target, entry, i, amount),
                 192 => self.hate_effect(caster, target, amount),
+                189 | 198 => self.endurance_effect(target, amount),
+                57 => self.levitate_effect(target, entry.limit_value[i]),
+                89 | 298 => self.model_size_effect(target, effect, amount, entry.limit_value[i]),
                 63 => self.wipe_hate_effect(caster, target, entry, amount),
                 35 | 36 | 116 | 369 => {
                     Box::pin(self.cure_counters(caster, target, effect, amount)).await;
@@ -1691,5 +1736,55 @@ end"#,
         s.spells.insert_for_test(blur.clone());
         s.land_spell(caster, npc, &mob, &blur).await;
         assert!(!s.entity.npcs[&npc].combat.hate.contains(caster));
+    }
+
+    /// SE_SkillAttack: the caster attacks with the spell's skill and hates the target for the damage.
+    #[tokio::test]
+    async fn skill_attack_puts_hate_on_the_target() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut kick = spell(310, 193, 60, 0, true);
+        kick.formula.skill = 30;
+        s.spells.insert_for_test(kick.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &kick).await;
+        assert!(s.entity.npcs[&npc].combat.hate.hate_of(caster) > 0);
+    }
+
+    /// SE_CurrentEndurance on a client, SE_Levitate (and its fade) and SE_ModelSize.
+    #[tokio::test]
+    async fn endurance_levitate_and_model_size() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().max_end = 100;
+        let mob = s.spell_mob(caster).unwrap();
+        let end = spell(320, 189, 40, 0, false);
+        s.spells.insert_for_test(end.clone());
+        s.land_spell(caster, caster, &mob, &end).await;
+        assert_eq!(s.entity.clients[&caster].endurance, 40);
+        // levitate: a flag-less buff that sends the fly mode and takes it back
+        let lev = spell(321, 57, 0, 100, false);
+        s.spells.insert_for_test(lev.clone());
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, caster, &mob, &lev).await;
+        let fly = |s: &Server, v: u32| {
+            s.entity.clients[&caster].outbox.iter().any(|(op, d)| {
+                *op == OP_SpawnAppearance
+                    && u16::from_le_bytes([d[2], d[3]]) == 19
+                    && u32::from_le_bytes([d[4], d[5], d[6], d[7]]) == v
+            })
+        };
+        assert!(fly(&s, 2));
+        s.fade_spell_buff(caster, 0);
+        assert!(fly(&s, 0));
+        // shrink (SE 89 at 50 percent) on an NPC of size 6
+        s.entity.npcs.get_mut(&npc).unwrap().size = 6.0;
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new({
+            let mut t = (*s.entity.npcs[&npc].npc_type).clone();
+            t.size = 6.0;
+            t
+        });
+        let shrink = spell(322, 89, 50, 100, true);
+        s.spells.insert_for_test(shrink.clone());
+        s.land_spell(caster, npc, &mob, &shrink).await;
+        assert_eq!(s.entity.npcs[&npc].size, 3.0);
     }
 }

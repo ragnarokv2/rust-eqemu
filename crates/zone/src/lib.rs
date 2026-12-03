@@ -159,6 +159,7 @@ pub mod spell_effects;
 pub mod spell_hate;
 pub mod spell_illusion;
 pub mod spell_immunity;
+pub mod spell_misc;
 pub mod spell_mods;
 pub mod spell_summon_item;
 pub mod spell_targets;

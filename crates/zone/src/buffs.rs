@@ -375,6 +375,14 @@ impl Server {
         {
             self.illusion_faded(id);
         }
+        // BuffFadeBySlot -> SE_Levitate: the float ends unless another buff keeps it up
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&57))
+        {
+            self.levitate_faded(id);
+        }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self
             .spells

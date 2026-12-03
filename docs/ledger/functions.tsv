@@ -6486,7 +6486,7 @@ zone/lua_parser_events.cpp handle_zone_popup	unknown		-
 zone/lua_parser_events.cpp handle_zone_signal	unknown		-	
 zone/lua_parser_events.cpp handle_zone_spawn	unknown		-	
 zone/lua_parser_events.cpp handle_zone_timer	unknown		-	
-zone/lua_parser_events.cpp handle_zone_timer_pause_resume_start	unknown		-	
+zone/lua_parser_events.cpp handle_zone_timer_pause_resume_start	present	crates/eq-quest-lua/src/zone_events.rs	-	
 zone/lua_parser_events.cpp handle_zone_timer_stop	unknown		-	
 zone/lua_raid.cpp Lua_Raid::BalanceHP	excluded	counted in lua-api	-	
 zone/lua_raid.cpp Lua_Raid::CastGroupSpell	excluded	counted in lua-api	-	
@@ -7542,7 +7542,7 @@ zone/npc.cpp NPC::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-
 zone/npc.cpp NPC::CanPathTo	present	crates/zone/src/movement.rs	-	
 zone/npc.cpp NPC::CanPetTakeItem	unknown		-	
 zone/npc.cpp NPC::CanTalk	unknown		-	
-zone/npc.cpp NPC::ChangeLastName	unknown		-	
+zone/npc.cpp NPC::ChangeLastName	present	crates/zone/src/quest_group.rs	-	
 zone/npc.cpp NPC::CheckHandin	present	crates/eq-quest-lua/src/handin.rs	-	
 zone/npc.cpp NPC::CheckNPCFactionAlly	present	crates/zone/src/faction.rs	-	
 zone/npc.cpp NPC::ClearLastName	unknown		-	
@@ -11390,7 +11390,7 @@ zone/zone.cpp Zone::LoadZoneBlockedSpells	present	crates/zone/src/blocked_spells
 zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadZoneObjects	present	crates/zone/src/doors.rs	-	
-zone/zone.cpp Zone::PauseTimer	unknown		-	
+zone/zone.cpp Zone::PauseTimer	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/zone.cpp Zone::Process	present	crates/zone/src/instance_zone.rs	-	
 zone/zone.cpp Zone::ReloadContentFlags	unknown		-	
 zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
@@ -11419,7 +11419,7 @@ zone/zone.cpp Zone::SetIsHotzone	unknown		-
 zone/zone.cpp Zone::SetQuestHotReloadQueued	unknown		-	
 zone/zone.cpp Zone::SetSecondsBeforeIdle	unknown		-	
 zone/zone.cpp Zone::SetTime	present	crates/zone/src/gmcmd_cmds.rs	-	
-zone/zone.cpp Zone::SetTimer	unknown		-	
+zone/zone.cpp Zone::SetTimer	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/zone.cpp Zone::SetUCSServerAvailable	unknown		-	
 zone/zone.cpp Zone::SetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Shutdown	present	crates/zone/src/entity.rs	-	

@@ -174,6 +174,44 @@ impl Server {
     }
 }
 
+impl Server {
+    /// `HostAction::ClientOp`
+    pub(crate) async fn quest_client_op(&mut self, id: u16, op: eq_quest_lua::ClientOp) {
+        use eq_quest_lua::ClientOp;
+        match op {
+            ClientOp::GotoPlayer { name, char_id } => {
+                let name = if char_id != 0 {
+                    self.char_name_by_id(char_id).await
+                } else {
+                    name
+                };
+                self.client_goto_player(id, &name).await;
+            }
+            ClientOp::Title { text, suffix } => self.set_title(id, &text, suffix),
+            ClientOp::LastName { text } => {
+                if self.entity.clients.contains_key(&id) {
+                    self.change_last_name(id, &text);
+                } else if let Some(n) = self.entity.npcs.get(&id) {
+                    // NPC::ChangeLastName: only OP_GMLastName, the NPC keeps its type's last name
+                    let name = n.mob.name.clone();
+                    let mut p = vec![0u8; 200];
+                    let k = name.len().min(63);
+                    p[0..k].copy_from_slice(&name[..k]);
+                    p[64..64 + k].copy_from_slice(&name[..k]);
+                    let b = text.as_bytes();
+                    let k = b.len().min(63);
+                    p[128..128 + k].copy_from_slice(&b[..k]);
+                    for i in 0..4 {
+                        p[192 + i * 2] = 1;
+                    }
+                    self.entity
+                        .queue_clients(Some(id), false, eq_rof2::ops::OP_GMLastName, &p);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[tokio::test]
@@ -211,6 +249,37 @@ mod tests {
         s.quest_item_set(id, 24, -1, "SetCharges", 3, "").await;
         s.quest_inv_delete(id, 23, 0).await;
         assert!(s.cl(id).unwrap().items.inv.get(23).is_none());
+    }
+
+    #[tokio::test]
+    async fn client_op_title_sets_the_suffix() {
+        use eq_quest_lua::ClientOp;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut ids = vec![];
+        for n in [&b"Aaa"[..], b"Bbb", b"Ccc"] {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.name = n.to_vec();
+            ids.push(s.entity.add_client(c));
+        }
+        s.quest_client_op(
+            ids[0],
+            ClientOp::Title {
+                text: "Hero".into(),
+                suffix: true,
+            },
+        )
+        .await;
+        assert_eq!(
+            s.cl(ids[0]).unwrap().pp.suffix[..4]
+                .iter()
+                .map(|&b| b as u8)
+                .collect::<Vec<_>>(),
+            b"Hero"
+        );
     }
 
     #[test]

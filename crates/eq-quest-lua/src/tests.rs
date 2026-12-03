@@ -7565,6 +7565,122 @@ end"#,
 }
 
 #[test]
+fn w4e_zone_timers_fire_the_zone_script_and_report_their_state() {
+    let d = Dir::new();
+    d.put("testzone/Guard-Bob.lua", r#"function event_say(e)
+  local z = eq.get_zone()
+  z:SetTimer("a", 1000)
+  z:SetTimer("a", 5000)
+  z:SetTimer("b", 3000)
+  z:PauseTimer("b")
+  z:PauseTimer("nope")
+  e.self:Say(table.concat(z:GetTimers(), ",") .. "|" .. table.concat(z:GetPausedTimers(), ",") .. "|"
+    .. tostring(z:HasTimer("a")) .. tostring(z:IsPausedTimer("b")) .. "|" .. z:GetTimerDuration("a"))
+  if e.message == "go" then z:ResumeTimer("b") z:StopTimer("a") end
+  if e.message == "all" then z:StopAllTimers() end
+end"#);
+    d.put("testzone/zone.lua", r#"function event_timer(e) eq.get_zone():SetVariable("t", (eq.get_zone():GetVariable("t") or "") .. e.timer) end
+function event_timer_stop(e) eq.get_zone():SetVariable("s", e.timer) end
+function event_timer_pause(e) eq.get_zone():SetVariable("p", e.timer) end
+function event_timer_start(e) eq.get_zone():SetVariable("st", e.timer) end"#);
+    let (q, h) = engine(&d);
+    h.add_mob(7, EntKind::Npc, "Guard_Bob00", [0.0; 4]);
+    h.add_mob(3, EntKind::Client, "Tester", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the second SetTimer("a") did nothing; b is paused
+    assert!(
+        h.calls()
+            .contains(&"say 7 a||truefalse|1000 None".to_string())
+            || h.calls().iter().any(|c| c.starts_with("say 7 a|b|")),
+        "{:?}",
+        h.calls()
+    );
+    assert_eq!(h.zvars.borrow().get("p").map(String::as_str), Some("b"));
+    assert_eq!(h.zvars.borrow().get("st").map(String::as_str), Some("b"));
+    h.now.set(1000);
+    q.process_timers();
+    assert_eq!(h.zvars.borrow().get("t").map(String::as_str), Some("a"));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "all", 0, &[]);
+    // the script's second pass set a fresh "b" beside the paused one (as upstream: a paused timer is not
+    // in the running list); StopAllTimers stopped "a" then "b"
+    assert_eq!(h.zvars.borrow().get("s").map(String::as_str), Some("b"));
+    h.zvars.borrow_mut().remove("t");
+    h.now.set(9000);
+    q.process_timers();
+    assert_eq!(h.zvars.borrow().get("t"), None);
+}
+
+#[test]
+fn w4e_titles_last_names_and_teleport_emit_client_ops() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SetAATitle("Sir", true)
+  e.other:SetTitleSuffix("the Bold")
+  e.other:ChangeLastName("Smith")
+  e.self:ChangeLastName("Of Qeynos")
+  e.self:ClearLastName()
+  e.other:ClearLastName()
+  e.self:Say(tostring(e.other:TeleportToPlayerByName("Bob")))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let ops: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::ClientOp { id, op } => Some((id, op)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            (
+                CLIENT,
+                ClientOp::Title {
+                    text: "Sir".into(),
+                    suffix: false
+                }
+            ),
+            (
+                CLIENT,
+                ClientOp::Title {
+                    text: "the Bold".into(),
+                    suffix: true
+                }
+            ),
+            (
+                CLIENT,
+                ClientOp::LastName {
+                    text: "Smith".into()
+                }
+            ),
+            (
+                NPC,
+                ClientOp::LastName {
+                    text: "Of Qeynos".into()
+                }
+            ),
+            (
+                NPC,
+                ClientOp::LastName {
+                    text: String::new()
+                }
+            ),
+            (
+                CLIENT,
+                ClientOp::GotoPlayer {
+                    name: "Bob".into(),
+                    char_id: 0
+                }
+            ),
+        ]
+    );
+}
+
+#[test]
 fn w4e_group_and_raid_actions_emit_group_ops() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

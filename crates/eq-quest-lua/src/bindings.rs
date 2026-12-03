@@ -351,6 +351,79 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             v.and_then(|u| u.borrow::<Ent>().ok().map(|e| TimerOwner::Mob(e.r)))
         };
 
+        // Zone:SetTimer(name, ms) and the rest of the zone's timers (`zone_timers`)
+        if let Value::Table(t) = g.get::<Value>("Zone")? {
+            let i = inner.clone();
+            t.set(
+                "SetTimer",
+                lua.create_function(move |_, (_this, name, ms): (Value, String, u32)| {
+                    i("SetTimer")?.zone_set_timer(&name, ms);
+                    Ok(())
+                })?,
+            )?;
+            for (name, stop) in [("StopTimer", true), ("PauseTimer", false)] {
+                let i = inner.clone();
+                t.set(
+                    name,
+                    lua.create_function(move |_, (_this, timer): (Value, String)| {
+                        i(name)?.zone_pause_stop(&timer, stop);
+                        Ok(())
+                    })?,
+                )?;
+            }
+            let i = inner.clone();
+            t.set(
+                "ResumeTimer",
+                lua.create_function(move |_, (_this, timer): (Value, String)| {
+                    i("ResumeTimer")?.resume_timer(&timer, Some(TimerOwner::Zone));
+                    Ok(())
+                })?,
+            )?;
+            let i = inner.clone();
+            t.set(
+                "StopAllTimers",
+                lua.create_function(move |_, _this: Value| {
+                    i("StopAllTimers")?.stop_all_timers(TimerOwner::Zone);
+                    Ok(())
+                })?,
+            )?;
+            let i = inner.clone();
+            t.set(
+                "HasTimer",
+                lua.create_function(move |_, (_this, timer): (Value, String)| {
+                    Ok(i("HasTimer")?.timer_of(&timer, TimerOwner::Zone).is_some())
+                })?,
+            )?;
+            let i = inner.clone();
+            t.set(
+                "IsPausedTimer",
+                lua.create_function(move |_, (_this, timer): (Value, String)| {
+                    Ok(i("IsPausedTimer")?.is_paused_timer(&timer, Some(TimerOwner::Zone)))
+                })?,
+            )?;
+            for (name, remaining) in [("GetTimerRemainingTime", true), ("GetTimerDuration", false)]
+            {
+                let i = inner.clone();
+                t.set(
+                    name,
+                    lua.create_function(move |_, (_this, timer): (Value, String)| {
+                        Ok(i(name)?.timer_of(&timer, TimerOwner::Zone).map_or(
+                            0,
+                            |(left, interval)| if remaining { left } else { interval },
+                        ))
+                    })?,
+                )?;
+            }
+            for (name, paused) in [("GetTimers", false), ("GetPausedTimers", true)] {
+                let i = inner.clone();
+                t.set(
+                    name,
+                    lua.create_function(move |lua, _this: Value| {
+                        lua.create_sequence_from(i(name)?.timer_names(&TimerOwner::Zone, paused))
+                    })?,
+                )?;
+            }
+        }
         let i = inner.clone();
         eq.set(
             "set_timer",

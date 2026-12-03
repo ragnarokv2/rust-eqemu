@@ -13,6 +13,8 @@ fn cell(s: &str) -> String {
 impl Server {
     pub(crate) async fn run_sub_rest(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
+            "SetTitle" => self.set_title_cmd(id, sep, false).await,
+            "SetTitleSuffix" => self.set_title_cmd(id, sep, true).await,
             "ShowTimers" => self.show_timers(id),
             "ShowFlags" => self.show_flags(id),
             "ShowXTargets" => self.show_xtargets(id, sep),
@@ -200,6 +202,91 @@ impl Server {
     }
 }
 
+impl Server {
+    /// #set title / #set title_suffix (SetTitle, SetTitleSuffix); TitleManager::CreateNewPlayerTitle and
+    /// CreateNewPlayerSuffix add the `titles` row when the owner has none. The world is not told to
+    /// reload titles: this zone reads the rows when a client asks.
+    async fn set_title_cmd(&mut self, id: u16, sep: &Sep, suffix: bool) {
+        let word = if suffix { "title_suffix" } else { "title" };
+        let (what, whats) = if suffix {
+            ("Title suffix", "title suffix")
+        } else {
+            ("Title", "title")
+        };
+        let need = if suffix { 1 } else { 2 };
+        if sep.argnum < need {
+            self.gm_msg(id, &format!("Usage: #set {word} [{what}]"));
+            self.gm_msg(id, "Note: Use \"-1\" to remove title.");
+            return;
+        }
+        let raw = sep.plus(2);
+        let is_remove = raw.eq_ignore_ascii_case("-1");
+        let mut text = if is_remove { String::new() } else { raw };
+        let t = self.show_client_target(id);
+        if text.len() > 31 {
+            self.gm_msg(id, &format!("{what} must be 31 characters or less."));
+            return;
+        }
+        text = text.replace('_', " ");
+        if is_remove {
+            self.set_title(t, "", suffix);
+        } else if !text.is_empty() {
+            self.set_title(t, &text, suffix);
+            self.create_player_title_row(t, &text, suffix).await;
+        }
+        self.client_save(t, 0).await;
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        let tail = if is_remove {
+            ".".to_string()
+        } else {
+            format!(" to '{text}'.")
+        };
+        self.gm_msg(
+            id,
+            &format!(
+                "{what} has been {}{} for {d}{tail}",
+                if is_remove { "removed" } else { "changed" },
+                if is_remove { "" } else { " and saved" },
+            ),
+        );
+        let _ = whats;
+    }
+
+    async fn create_player_title_row(&mut self, t: u16, text: &str, suffix: bool) {
+        use eq_db_repos::tables::titles::Titles;
+        let Some(cid) = self.entity.clients.get(&t).map(|c| c.character_id) else {
+            return;
+        };
+        let col = if suffix { "suffix" } else { "prefix" };
+        let Ok(mut conn) = self.db.conn().await else {
+            return;
+        };
+        let repo = self.db.repo::<Titles>();
+        let found = crate::db::ok(
+            repo.get_where(
+                &mut conn,
+                &format!(
+                    "`char_id` = {cid} AND `{col}` = '{}'",
+                    crate::gmcmd_cmds::escape(text)
+                ),
+            )
+            .await,
+            "CreateNewPlayerTitle",
+        );
+        if !found.is_empty() {
+            return;
+        }
+        let mut e = Titles::default();
+        e.char_id = cid as i32;
+        if suffix {
+            e.suffix = text.to_string();
+        } else {
+            e.prefix = text.to_string();
+        }
+        crate::db::ok(repo.insert_one(&mut conn, e).await, "CreateNewPlayerTitle");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
@@ -231,5 +318,30 @@ mod tests {
         let l = run(&mut s, a, "#show flags").await;
         assert_eq!(l[0], "You have the following zone flags:");
         assert!(l.last().unwrap().ends_with("found for yourself."), "{l:?}");
+    }
+
+    #[tokio::test]
+    async fn set_title_usage_remove_and_length() {
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#set title").await,
+            [
+                "Usage: #set title [Title]",
+                "Note: Use \"-1\" to remove title."
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#set title -1").await,
+            ["Title has been removed for yourself."]
+        );
+        let long = "x".repeat(32);
+        assert_eq!(
+            run(&mut s, a, &format!("#set title {long}")).await,
+            ["Title must be 31 characters or less."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#set title_suffix -1").await,
+            ["Title suffix has been removed for yourself."]
+        );
     }
 }

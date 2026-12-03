@@ -752,6 +752,13 @@ impl Server {
                     return false;
                 }
             }
+            // CastSpell: DoCastingChecksOnCaster (caster_requirement_id) and OnTarget (cast_restriction)
+            // refuse the cast: the next spell of the list
+            if self.caster_requirement_fails(id, &entry)
+                || self.target_restriction_fails(id, t, &entry)
+            {
+                continue;
+            }
             self.npc_begin_cast(id, i, t, mana_cost);
             // the gates the C++ passes as oDontDoAgainBefore: the cast time plus a little
             let until = now.wrapping_add(f.cast_time + f.recovery_time + 1000);
@@ -921,6 +928,11 @@ impl Server {
         if self.entity.clients.contains_key(&caster) {
             self.cast_spell_from_item_slot(caster, target, &entry, -1, ms)
                 .await;
+            return;
+        }
+        if self.caster_requirement_fails(caster, &entry)
+            || self.target_restriction_fails(caster, target, &entry)
+        {
             return;
         }
         let Some(n) = self.entity.npcs.get_mut(&caster) else {

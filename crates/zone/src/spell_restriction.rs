@@ -5,9 +5,7 @@
 //! upstream lets through unhandled ("not handled, just allow them to pass") are written out below.
 //! Kept C++ quirks: `IS_NOT_ANIMAL_OR_HUMANOID` is true for everything (an `||` of two `!=`), `IS_LEVEL_ABOVE_34`
 //! tests `< 34`, `IS_GIANT` is true for giants, `IS_END_OR_MANA_*` read the endurance of a non client as 0.
-//! Not ported: the caster requirement field of the spell and the cast restriction message (the spells table of
-//! this port has neither the caster requirement column nor the dstr strings), stances, expansion locks and
-//! achievements (they pass, as upstream), `IsBot` / `IsMerc` (never).
+//! Not ported: stances, expansion locks and achievements (they pass, as upstream), `IsBot` / `IsMerc` (never).
 
 use crate::Server;
 
@@ -445,6 +443,48 @@ impl Server {
         })
     }
 
+    /// The two restriction checks of `CastSpell` (`DoCastingChecksOnCaster` for `caster_requirement_id`,
+    /// `DoCastingChecksOnTarget` for `cast_restriction`): `true` when the cast is stopped. Only a client is
+    /// told why (`SendCastRestrictionMessage`).
+    pub(crate) fn caster_requirement_fails(
+        &mut self,
+        caster: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        if entry.caster_requirement == 0
+            || self.pass_cast_restriction(caster, entry.caster_requirement)
+        {
+            return false;
+        }
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message(
+                13,
+                &cast_restriction_message(entry.caster_requirement, false, disc),
+            );
+        }
+        true
+    }
+
+    pub(crate) fn target_restriction_fails(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
+        {
+            return false;
+        }
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message(
+                13,
+                &cast_restriction_message(entry.cast_restriction, true, disc),
+            );
+        }
+        true
+    }
     /// `Mob::PassCastRestriction(value)` for the mob `id` (a restriction of 0 or less always passes; a mob that
     /// is not there passes nothing).
     pub(crate) fn pass_cast_restriction(&self, id: u16, value: i32) -> bool {
@@ -489,10 +529,1006 @@ impl Server {
     }
 }
 
+/// `Mob::SendCastRestrictionMessage`: the text a client is told when its target (`target_requirement`) or it
+/// itself does not meet a restriction. Generated from the C++ switch; the two spaces after the prefix are the
+/// C++'s. Ids without a case get the plain default text.
+pub(crate) fn cast_restriction_message(
+    requirement: i32,
+    target_requirement: bool,
+    discipline: bool,
+) -> String {
+    let prefix = if target_requirement {
+        "Your target does not meet the spell requirements. "
+    } else if discipline {
+        "Your combat ability is interrupted. "
+    } else {
+        "Your spell is interrupted. "
+    };
+    let (spell, caster) = match requirement {
+        100 => (
+            "This spell will only work on animals or humanoid creatures.",
+            "This spell will only work on animals or humanoid creatures.",
+        ),
+        101 => (
+            "This spell will only work on dragons.",
+            "This spell will only work on dragons.",
+        ),
+        102 => (
+            "This spell will only work on animals or insects.",
+            "This spell will only work on animals or insects.",
+        ),
+        103 => (
+            "This spell will only work on humanoids, lycanthropes, giants, Kael Drakkel giants, Coldain, animals, insects, constructs, dragons, Skyshrine dragons, Muramites, or creatures constructed from magic.",
+            "This spell will only work on humanoids, lycanthropes, giants, Kael Drakkel giants, Coldain, animals, insects, constructs, dragons, Skyshrine dragons, Muramites, or creatures constructed from magic.",
+        ),
+        104 => (
+            "This spell will only work on humanoids, lycanthropes, giants, Kael Drakkel giants, Coldain, animals, or insects.",
+            "This spell will only work on humanoids, lycanthropes, giants, Kael Drakkel giants, Coldain, animals, or insects.",
+        ),
+        105 => (
+            "This spell will only work on plants.",
+            "This spell will only work on plants.",
+        ),
+        106 => (
+            "This spell will only work on animals.",
+            "This spell will only work on animals.",
+        ),
+        108 => (
+            "This spell will only work on targets that are neither animals or humanoid.",
+            "This spell will only work on targets that are neither animals or humanoid.",
+        ),
+        109 => (
+            "This spell will only work on bixies.",
+            "This spell will only work on bixies.",
+        ),
+        110 => (
+            "This spell will only work on harpies.",
+            "This spell will only work on harpies.",
+        ),
+        111 => (
+            "This spell will only work on gnolls.",
+            "This spell will only work on gnolls.",
+        ),
+        112 => (
+            "This spell will only work on fungusoids.",
+            "This spell will only work on fungusoids.",
+        ),
+        113 => (
+            "This spell will only work on kobolds.",
+            "This spell will only work on kobolds.",
+        ),
+        114 => (
+            "This spell will only work on undead creatures or the Shades of Frostcrypt.",
+            "This spell will only work on undead creatures or the Shades of Frostcrypt.",
+        ),
+        115 => (
+            "This spell will only work on Drakkin.",
+            "This spell will only work on Drakkin.",
+        ),
+        116 => (
+            "This spell will only work on undead creatures or the inhabitants of Valdeholm.",
+            "This spell will only work on undead creatures or the inhabitants of Valdeholm.",
+        ),
+        117 => (
+            "This spell will only work on plants or animals.",
+            "This spell will only work on plants or animals.",
+        ),
+        118 => (
+            "This spell will only work on constructs, elementals, or summoned elemental minions.",
+            "This spell will only work on constructs, elementals, or summoned elemental minions.",
+        ),
+        119 => (
+            "This spell will only work on wizards.",
+            "This spell will only work on wizards.",
+        ),
+        120 => (
+            "This spell will only work on undead.",
+            "This spell will only work on undead.",
+        ),
+        121 => (
+            "This spell will only work on creatures that are not undead, constructs, elementals, or vampires.",
+            "This spell will only work on creatures that are not undead, constructs, elementals, or vampires.",
+        ),
+        122 => (
+            "This spell will only work on Fae or pixies.",
+            "This spell will only work on Fae or pixies.",
+        ),
+        123 => (
+            "This spell will only work on humanoids.",
+            "This spell will only work on humanoids.",
+        ),
+        124 => (
+            "The Essence Extractor whirrs but does not light up.",
+            "The Essence Extractor whirrs but does not light up.",
+        ),
+        125 => (
+            "This spell will only work on clockwork gnomes.",
+            "This spell will only work on clockwork gnomes.",
+        ),
+        126 => (
+            "This spell will only work on wisps at or below 10 pct of their maximum HP.",
+            "This spell will only work on wisps at or below 10 pct of their maximum HP.",
+        ),
+        127 => (
+            "This spell will only work on non-bard targets that can bash or kick.",
+            "This spell will only work on non-bard targets that can bash or kick.",
+        ),
+        128 => (
+            "This spell will only affect melee classes (warriors, monks, rogues, and berserkers).",
+            "This ability can only be used by melee classes (warriors, monks, rogues, and berserkers).",
+        ),
+        129 => (
+            "This spell will only affect pure caster classes (necromancers, wizards, magicians, and enchanters).",
+            "This ability can only be used by pure caster classes (necromancers, wizards, magicians, and enchanters).",
+        ),
+        130 => (
+            "This spell will only affect hybrid classes (paladins, rangers, shadow knights, bards, and beastlords).",
+            "This ability can only be used by hybrid classes (paladins, rangers, shadow knights, bards, and beastlords).",
+        ),
+        131 => (
+            "This spell will only affect Warriors.",
+            "This ability can only be used by Warriors.",
+        ),
+        132 => (
+            "This spell will only affect Clerics.",
+            "This ability can only be used by Clerics.",
+        ),
+        133 => (
+            "This spell will only affect Paladins.",
+            "This ability can only be used by Paladins.",
+        ),
+        134 => (
+            "This spell will only affect Warriors.",
+            "This ability can only be used by Warriors.",
+        ),
+        135 => (
+            "This spell will only affect Shadow Knights.",
+            "This ability can only be used by Shadow Knights.",
+        ),
+        136 => (
+            "This spell will only affect Druids.",
+            "This ability can only be used by Druids.",
+        ),
+        137 => (
+            "This spell will only affect Monks.",
+            "This ability can only be used by Monks.",
+        ),
+        138 => (
+            "This spell will only affect Bards.",
+            "This ability can only be used by Bards..",
+        ),
+        139 => (
+            "This spell will only affect Rogues.",
+            "This ability can only be used by Rogues.",
+        ),
+        140 => (
+            "This spell will only affect Shamans.",
+            "This ability can only be used by Shamans.",
+        ),
+        141 => (
+            "This spell will only affect Necromancers.",
+            "This ability can only be used by Necromancers.",
+        ),
+        142 => (
+            "This spell will only affect Wizards.",
+            "This ability can only be used by Wizards.",
+        ),
+        143 => (
+            "This spell will only affect Magicians.",
+            "This ability can only be used by Magicians.",
+        ),
+        144 => (
+            "This spell will only affect Enchanters.",
+            "This ability can only be used by Enchanters.",
+        ),
+        145 => (
+            "This spell will only affect Beastlords.",
+            "This ability can only be used by Beastlords.",
+        ),
+        146 => (
+            "This spell will only affect Berserkers.",
+            "This ability can only be used by Berserkers.",
+        ),
+        147 => (
+            "This spell will only affect priest classes (clerics, druids, and shaman).",
+            "This ability can only be used by priest classes (clerics, druids, and shaman).",
+        ),
+        148 => (
+            "This spell will not affect Warriors, Paladins, or Shadow Knights.",
+            "This ability can only be used by Warriors, Paladins, or Shadow Knights.",
+        ),
+        150 => (
+            "This spell will not affect any target over level 100.",
+            "This spell will not affect any target over level 100.",
+        ),
+        190 => (
+            "This spell will not affect raid bosses.",
+            "This spell will not affect raid bosses.",
+        ),
+        191 => (
+            "This spell will only affect raid bosses.",
+            "This spell will only affect raid bosses.",
+        ),
+        192 => (
+            "This spell will only cast if you have Frenzied Burnout active.",
+            "This spell will only cast if you have Frenzied Burnout active.",
+        ),
+        193 => (
+            "This spell will only cast if you do not have Frenzied Burnout active.",
+            "This spell will only cast if you do not have Frenzied Burnout active.",
+        ),
+        201 => (
+            "Your taret's HP must be at or above 75 pct of its maximum.",
+            "Your taret's HP must be at or above 75 pct of its maximum.",
+        ),
+        203 => (
+            "Your target's HP must be at 20 pct of its maximum or below.",
+            "Your target's HP must be at 20 pct of its maximum or below.",
+        ),
+        204 => (
+            "Your target's HP must be at 50 pct of its maximum or below.",
+            "Your target's HP must be at 50 pct of its maximum or below.",
+        ),
+        205 => (
+            "Your target's HP must be at 75 pct of its maximum or below.",
+            "Your target's HP must be at 75 pct of its maximum or below.",
+        ),
+        216 => (
+            "This spell will only affect creatures that are not in combat.",
+            "This spell will only affect creatures that are not in combat.",
+        ),
+        221 => (
+            "Your target must have least 1 pet on their hate list.",
+            "Your target must have least 1 pet on their hate list.",
+        ),
+        222 => (
+            "Your target must have least 2 pets on their hate list.",
+            "Your target must have least 2 pets on their hate list.",
+        ),
+        223 => (
+            "Your target must have least 3 pets on their hate list.",
+            "Your target must have least 3 pets on their hate list.",
+        ),
+        224 => (
+            "Your target must have least 4 pets on their hate list.",
+            "Your target must have least 4 pets on their hate list.",
+        ),
+        225 => (
+            "Your target must have least 5 pets on their hate list.",
+            "Your target must have least 5 pets on their hate list.",
+        ),
+        226 => (
+            "Your target must have least 6 pets on their hate list.",
+            "Your target must have least 6 pets on their hate list.",
+        ),
+        227 => (
+            "Your target must have least 7 pets on their hate list.",
+            "Your target must have least 7 pets on their hate list.",
+        ),
+        228 => (
+            "Your target must have least 8 pets on their hate list.",
+            "Your target must have least 8 pets on their hate list.",
+        ),
+        229 => (
+            "Your target must have least 9 pets on their hate list.",
+            "Your target must have least 9 pets on their hate list.",
+        ),
+        230 => (
+            "Your target must have least 10 pets on their hate list.",
+            "Your target must have least 10 pets on their hate list.",
+        ),
+        231 => (
+            "Your target must have least 11 pets on their hate list.",
+            "Your target must have least 11 pets on their hate list.",
+        ),
+        232 => (
+            "Your target must have least 12 pets on their hate list.",
+            "Your target must have least 12 pets on their hate list.",
+        ),
+        233 => (
+            "Your target must have least 13 pets on their hate list.",
+            "Your target must have least 13 pets on their hate list.",
+        ),
+        234 => (
+            "Your target must have least 14 pets on their hate list.",
+            "Your target must have least 14 pets on their hate list.",
+        ),
+        235 => (
+            "Your target must have least 15 pets on their hate list.",
+            "Your target must have least 15 pets on their hate list.",
+        ),
+        236 => (
+            "Your target must have least 16 pets on their hate list.",
+            "Your target must have least 16 pets on their hate list.",
+        ),
+        237 => (
+            "Your target must have least 17 pets on their hate list.",
+            "Your target must have least 17 pets on their hate list.",
+        ),
+        238 => (
+            "Your target must have least 18 pets on their hate list.",
+            "Your target must have least 18 pets on their hate list.",
+        ),
+        239 => (
+            "Your target must have least 19 pets on their hate list.",
+            "Your target must have least 19 pets on their hate list.",
+        ),
+        240 => (
+            "Your target must have least 20 pets on their hate list.",
+            "Your target must have least 20 pets on their hate list.",
+        ),
+        250 => (
+            "Your target's HP must be at 35 pct of its maximum or below.",
+            "Your target's HP must be at 35 pct of its maximum or below.",
+        ),
+        260 => (
+            "Your target must have between 1 and 2 pets on their hate list.",
+            "Your target must have between 1 and 2 pets on their hate list.",
+        ),
+        261 => (
+            "Your target must have between 3 and 5 pets on their hate list.",
+            "Your target must have between 3 and 5 pets on their hate list.",
+        ),
+        262 => (
+            "Your target must have between 6 and 9 pets on their hate list.",
+            "Your target must have between 6 and 9 pets on their hate list.",
+        ),
+        263 => (
+            "Your target must have between 10 and 14 pets on their hate list.",
+            "Your target must have between 10 and 14 pets on their hate list.",
+        ),
+        264 => (
+            "Your target must have between 15 or more pets on their hate list.",
+            "Your target must have between 15 or more pets on their hate list.",
+        ),
+        304 => (
+            "This spell will only affect plate or chain wearing classes.",
+            "This spell will only affect plate or chain wearing classes.",
+        ),
+        350 => (
+            "Your target's HP must be between 5 pct and 9 pct of its maximum.",
+            "This ability requires you to be between 5 pct and 9 pct of your maximum HP.",
+        ),
+        351 => (
+            "Your target's HP must be between 10 pct and 14 pct of its maximum.",
+            "This ability requires you to be between 10 pct and 14 pct of your maximum HP.",
+        ),
+        352 => (
+            "Your target's HP must be between 15 pct and 19 pct of its maximum.",
+            "This ability requires you to be between 15 pct and 19 pct of your maximum HP.",
+        ),
+        353 => (
+            "Your target's HP must be between 20 pct and 54 pct of its maximum.",
+            "This ability requires you to be between 20 pct and 24 pct of your maximum HP.",
+        ),
+        354 => (
+            "Your target's HP must be between 25 pct and 29 pct of its maximum.",
+            "This ability requires you to be between 25 pct and 29 pct of your maximum HP.",
+        ),
+        355 => (
+            "Your target's HP must be between 30 pct and 34 pct of its maximum.",
+            "This ability requires you to be between 30 pct and 34 pct of your maximum HP.",
+        ),
+        356 => (
+            "Your target's HP must be between 35 pct and 39 pct of its maximum.",
+            "This ability requires you to be between 35 pct and 39 pct of your maximum HP.",
+        ),
+        357 => (
+            "Your target's HP must be between 40 pct and 44 pct of its maximum.",
+            "This ability requires you to be between 40 pct and 44 pct of your maximum HP.",
+        ),
+        358 => (
+            "Your target's HP must be between 45 pct and 49 pct of its maximum.",
+            "This ability requires you to be between 45 pct and 49 pct of your maximum HP.",
+        ),
+        359 => (
+            "Your target's HP must be between 50 pct and 54 pct of its maximum.",
+            "This ability requires you to be between 50 pct and 54 pct of your maximum HP.",
+        ),
+        360 => (
+            "Your target's HP must be between 55 pct and 59 pct of its maximum.",
+            "This ability requires you to be between 55 pct and 59 pct of your maximum HP.",
+        ),
+        398 => (
+            "Your target's HP must be between 5 pct and 15 pct of its maximum.",
+            "This ability requires you to be between 5 pct and 15 pct of your maximum HP.",
+        ),
+        399 => (
+            "Your target's HP must be between 15 pct and 25 pct of its maximum.",
+            "This ability requires you to be between 15 pct and 25 pct of your maximum HP.",
+        ),
+        400 => (
+            "Your target's HP must be at 25 pct of its maximum or below.",
+            "Your target's HP must be at 25 pct of its maximum or below.",
+        ),
+        401 => (
+            "Your target's HP must be between 25 pct and 35 pct of its maximum.",
+            "This ability requires you to be between 25 pct and 35 pct of your maximum HP.",
+        ),
+        402 => (
+            "Your target's HP must be between 35 pct and 45 pct of its maximum.",
+            "This ability requires you to be between 35 pct and 45 pct of your maximum HP.",
+        ),
+        403 => (
+            "Your target's HP must be between 45 pct and 55 pct of its maximum.",
+            "This ability requires you to be between 45 pct and 55 pct of your maximum HP.",
+        ),
+        404 => (
+            "Your target's HP must be between 55 pct and 65 pct of its maximum.",
+            "This ability requires you to be between 55 pct and 65 pct of your maximum HP.",
+        ),
+        405 => (
+            "Your target's HP must be between 65 pct and 75 pct of its maximum.",
+            "This ability requires you to be between 65 pct and 75 pct of your maximum HP.",
+        ),
+        406 => (
+            "Your target's HP must be between 75 pct and 85 pct of its maximum.",
+            "This ability requires you to be between 75 pct and 85 pct of your maximum HP.",
+        ),
+        407 => (
+            "Your target's HP must be between 85 pct and 95 pct of its maximum.",
+            "This ability requires you to be between 85 pct and 95 pct of your maximum HP.",
+        ),
+        408 => (
+            "Your target's HP must be at least 45 pct of its maximum.",
+            "This ability requires you to be at least 45 pct of your maximum HP.",
+        ),
+        409 => (
+            "Your target's HP must be at least 55 pct of its maximum.",
+            "This ability requires you to be at least 55 pct of your maximum HP.",
+        ),
+        410 => (
+            "Your target has too much HP to be affected by this spell.",
+            "Your target has too much HP to be affected by this spell.",
+        ),
+        411 => (
+            "Your target has too much HP to be affected by this spell.",
+            "Your target has too much HP to be affected by this spell.",
+        ),
+        412 => (
+            "Your target's HP must be at or above 99 pct of its maximum.",
+            "This ability requires you to be at or above 99 pct of your maximum HP.",
+        ),
+        429 => (
+            "You must have at least 10 pct of your maximum mana available to cast this spell.",
+            "You must have at least 10 pct of your maximum mana available to cast this spell.",
+        ),
+        501 => (
+            "Your target's HP must be at 5 pct of its maximum or below.",
+            "This ability requires you to be at or below 5 pct of your maximum HP.",
+        ),
+        502 => (
+            "Your target's HP must be at 10 pct of its maximum or below.",
+            "This ability requires you to be at or below 10 pct of your maximum HP.",
+        ),
+        503 => (
+            "Your target's HP must be at 15 pct of its maximum or below.",
+            "This ability requires you to be at or below 15 pct of your maximum HP.",
+        ),
+        504 => (
+            "Your target's HP must be at 20 pct of its maximum or below.",
+            "This ability requires you to be at or below 20 pct of your maximum HP.",
+        ),
+        505 => (
+            "Your target's HP must be at 25 pct of its maximum or below.",
+            "This ability requires you to be at or below 25 pct of your maximum HP.",
+        ),
+        506 => (
+            "Your target's HP must be at 30 pct of its maximum or below.",
+            "This ability requires you to be at or below 30 pct of your maximum HP.",
+        ),
+        507 => (
+            "Your target's HP must be at 35 pct of its maximum or below.",
+            "This ability requires you to be at or below 35 pct of your maximum HP.",
+        ),
+        508 => (
+            "Your target's HP must be at 40 pct of its maximum or below.",
+            "This ability requires you to be at or below 40 pct of your maximum HP.",
+        ),
+        509 => (
+            "Your target's HP must be at 45 pct of its maximum or below.",
+            "This ability requires you to be at or below 45 pct of your maximum HP.",
+        ),
+        510 => (
+            "Your target's HP must be at 50 pct of its maximum or below.",
+            "This ability requires you to be at or below 50 pct of your maximum HP.",
+        ),
+        511 => (
+            "Your target's HP must be at 55 pct of its maximum or below.",
+            "This ability requires you to be at or below 55 pct of your maximum HP.",
+        ),
+        512 => (
+            "Your target's HP must be at 60 pct of its maximum or below.",
+            "This ability requires you to be at or below 60 pct of your maximum HP.",
+        ),
+        513 => (
+            "Your target's HP must be at 65 pct of its maximum or below.",
+            "This ability requires you to be at or below 65 pct of your maximum HP.",
+        ),
+        514 => (
+            "Your target's HP must be at 70 pct of its maximum or below.",
+            "This ability requires you to be at or below 70 pct of your maximum HP.",
+        ),
+        515 => (
+            "Your target's HP must be at 75 pct of its maximum or below.",
+            "This ability requires you to be at or below 75 pct of your maximum HP.",
+        ),
+        516 => (
+            "Your target's HP must be at 80 pct of its maximum or below.",
+            "This ability requires you to be at or below 80 pct of your maximum HP.",
+        ),
+        517 => (
+            "Your target's HP must be at 85 pct of its maximum or below.",
+            "This ability requires you to be at or below 85 pct of your maximum HP.",
+        ),
+        518 => (
+            "Your target's HP must be at 90 pct of its maximum or below.",
+            "This ability requires you to be at or below 90 pct of your maximum HP.",
+        ),
+        519 => (
+            "Your target's HP must be at 95 pct of its maximum or below.",
+            "This ability requires you to be at or below 95 pct of your maximum HP.",
+        ),
+        522 => (
+            "This ability requires you to be at or below 40 pct of your maximum endurance.",
+            "This ability requires you to be at or below 40 pct of your maximum endurance.",
+        ),
+        523 => (
+            "This spells requires you to be at or below 40 pct of your maximum mana.",
+            "This spells requires you to be at or below 40 pct of your maximum mana.",
+        ),
+        524 => (
+            "Your target's HP must be at least 21 pct of its maximum.",
+            "Your target's HP must be at least 21 pct of its maximum.",
+        ),
+        600 => (
+            "This spell will only work on creatures with an undefined body type.",
+            "This spell will only work on creatures with an undefined body type.",
+        ),
+        601 => (
+            "This spell will only work on humanoid creatures.",
+            "This spell will only work on humanoid creatures.",
+        ),
+        602 => (
+            "This spell will only work on lycanthrope creatures.",
+            "This spell will only work on lycanthrope creatures.",
+        ),
+        603 => (
+            "This spell will only work on undead creatures.",
+            "This spell will only work on undead creatures.",
+        ),
+        604 => (
+            "This spell will only work on giants.",
+            "This spell will only work on giants.",
+        ),
+        605 => (
+            "This spell will only work on constructs.",
+            "This spell will only work on constructs.",
+        ),
+        606 => (
+            "This spell will only work on extraplanar creatures.",
+            "This spell will only work on extraplanar creatures.",
+        ),
+        607 => (
+            "This spell will only work on creatures constructed from magic.",
+            "This spell will only work on creatures constructed from magic.",
+        ),
+        608 => (
+            "This spell will only work on animated undead servants.",
+            "This spell will only work on animated undead servants.",
+        ),
+        609 => (
+            "This spell will only work on the Giants of Kael Drakkal.",
+            "This spell will only work on the Giants of Kael Drakkal.",
+        ),
+        610 => (
+            "This spell will only work on Coldain Dwarves.",
+            "This spell will only work on Coldain Dwarves.",
+        ),
+        612 => (
+            "This spell will only work on vampires.",
+            "This spell will only work on vampires.",
+        ),
+        613 => (
+            "This spell will only work on Aten Ha Ra.",
+            "This spell will only work on Aten Ha Ra.",
+        ),
+        614 => (
+            "This spell will only work on Greater Ahkevans.",
+            "This spell will only work on Greater Ahkevans.",
+        ),
+        615 => (
+            "This spell will only work on Khati Sha.",
+            "This spell will only work on Khati Sha.",
+        ),
+        616 => (
+            "This spell will only work on Lord Inquisitor Seru.",
+            "This spell will only work on Lord Inquisitor Seru.",
+        ),
+        617 => (
+            "This spell will only work on Grieg Veneficus.",
+            "This spell will only work on Grieg Veneficus.",
+        ),
+        619 => (
+            "This spell will only work on creatures from the Plane of War.",
+            "This spell will only work on creatures from the Plane of War.",
+        ),
+        620 => (
+            "This spell will only work on Luggalds.",
+            "This spell will only work on Luggalds.",
+        ),
+        621 => (
+            "This spell will only work on animals.",
+            "This spell will only work on animals.",
+        ),
+        622 => (
+            "This spell will only work on insects.",
+            "This spell will only work on insects.",
+        ),
+        623 => (
+            "This spell will only work on monsters.",
+            "This spell will only work on monsters.",
+        ),
+        624 => (
+            "This spell will only work on elemental creatures.",
+            "This spell will only work on elemental creatures.",
+        ),
+        625 => (
+            "This spell will only work on plants.",
+            "This spell will only work on plants.",
+        ),
+        626 => (
+            "This spell will only work on dragons.",
+            "This spell will only work on dragons.",
+        ),
+        627 => (
+            "This spell will only work on summoned elementals.",
+            "This spell will only work on summoned elementals.",
+        ),
+        630 => (
+            "This spell will only work on Dragons of Veeshan's Temple.",
+            "This spell will only work on Dragons of Veeshan's Temple.",
+        ),
+        631 => (
+            "This spell will only work on familiars.",
+            "This spell will only work on familiars.",
+        ),
+        634 => (
+            "This spell will only work on Muramites.",
+            "This spell will only work on Muramites.",
+        ),
+        635 => (
+            "This spell will only targets that are not undead or summoned.",
+            "This spell will only targets that are not undead or summoned.",
+        ),
+        636 => (
+            "This spell will not affect plants.",
+            "This spell will not affect plants.",
+        ),
+        700 => (
+            "This spell will not work on adventurers.",
+            "This spell will not work on adventurers.",
+        ),
+        701 => (
+            "This spell will only work on adventurers.",
+            "This spell will only work on adventurers.",
+        ),
+        800 => (
+            "This spell will only work on level 43 or higher adventurers.",
+            "This spell will only work on level 43 or higher adventurers.",
+        ),
+        815 => (
+            "This spell will only work on treants.",
+            "This spell will only work on treants.",
+        ),
+        816 => (
+            "This spell will only work on bixies.",
+            "This spell will only work on bixies.",
+        ),
+        817 => (
+            "This spell will only work on scarecrows.",
+            "This spell will only work on scarecrows.",
+        ),
+        818 => (
+            "This spell will only work on vampires, undead, or animated undead creatures.",
+            "This spell will only work on vampires, undead, or animated undead creatures.",
+        ),
+        819 => (
+            "This spell will not work on vampires or undead creatures.",
+            "This spell will not work on vampires or undead creatures.",
+        ),
+        820 => (
+            "This spell will only work on knights, hybrids, or melee classes.",
+            "This spell will only work on knights, hybrids, or melee classes.",
+        ),
+        821 => (
+            "This spell will only work on warriors, casters, or priests.",
+            "This spell will only work on warriors, casters, or priests.",
+        ),
+        825 => (
+            "This ability requires you to be at or below 21 pct of your maximum endurance.",
+            "This ability requires you to be at or below 21 pct of your maximum endurance.",
+        ),
+        826 => (
+            "This ability requires you to be at or below 25 pct of your maximum endurance.",
+            "This ability requires you to be at or below 25 pct of your maximum endurance.",
+        ),
+        827 => (
+            "This ability requires you to be at or below 29 pct of your maximum endurance.",
+            "This ability requires you to be at or below 29 pct of your maximum endurance.",
+        ),
+        842 => (
+            "This spell will only work on humanoids up to level 84.",
+            "This spell will only work on humanoids up to level 84.",
+        ),
+        843 => (
+            "This spell will only work on humanoids up to level 86.",
+            "This spell will only work on humanoids up to level 86.",
+        ),
+        844 => (
+            "This spell will only work on humanoids up to level 88.",
+            "This spell will only work on humanoids up to level 88.",
+        ),
+        845 => (
+            "This spell will only work on targets afflicted by Crystallized Flame.",
+            "This spell will only work on targets afflicted by Crystallized Flame.",
+        ),
+        847 => (
+            "This spell will only work on targets afflicted by Incendiary Ooze.",
+            "This spell will only work on targets afflicted by Incendiary Ooze.",
+        ),
+        860 => (
+            "This spell will ony work targets level up to level 90.",
+            "This spell will ony work targets level up to level 90.",
+        ),
+        861 => (
+            "This spell will ony work targets level up to level 92.",
+            "This spell will ony work targets level up to level 92.",
+        ),
+        862 => (
+            "This spell will ony work targets level up to level 94.",
+            "This spell will ony work targets level up to level 94.",
+        ),
+        863 => (
+            "This spell will ony work targets level up to level 95.",
+            "This spell will ony work targets level up to level 95.",
+        ),
+        864 => (
+            "This spell will ony work targets level up to level 97.",
+            "This spell will ony work targets level up to level 97.",
+        ),
+        865 => (
+            "This spell will ony work targets level up to level 99.",
+            "This spell will ony work targets level up to level 99.",
+        ),
+        869 => (
+            "This spell will ony work targets level up to level 100.",
+            "This spell will ony work targets level up to level 100.",
+        ),
+        870 => (
+            "This spell will ony work targets level up to level 102.",
+            "This spell will ony work targets level up to level 102.",
+        ),
+        871 => (
+            "This spell will ony work targets level up to level 104.",
+            "This spell will ony work targets level up to level 104.",
+        ),
+        872 => (
+            "This spell will ony work targets level up to level 105.",
+            "This spell will ony work targets level up to level 105.",
+        ),
+        873 => (
+            "This spell will ony work targets level up to level 107.",
+            "This spell will ony work targets level up to level 107.",
+        ),
+        874 => (
+            "This spell will ony work targets level up to level 109.",
+            "This spell will ony work targets level up to level 109.",
+        ),
+        875 => (
+            "This spell will ony work targets level up to level 110.",
+            "This spell will ony work targets level up to level 110.",
+        ),
+        876 => (
+            "This spell will ony work targets level up to level 112.",
+            "This spell will ony work targets level up to level 112.",
+        ),
+        877 => (
+            "This spell will ony work targets level up to level 114.",
+            "This spell will ony work targets level up to level 114.",
+        ),
+        997 => (
+            "This spell will only transport adventurers who have gained access to Esianti: Palace of the Winds.",
+            "This spell will only transport adventurers who have gained access to Esianti: Palace of the Winds.",
+        ),
+        1000 => (
+            "This spell will only work on targets between level 1 and 75.",
+            "This spell will only work on targets between level 1 and 75.",
+        ),
+        1001 => (
+            "This spell will only work on targets between level 76 and 85.",
+            "This spell will only work on targets between level 76 and 85.",
+        ),
+        1002 => (
+            "This spell will only work on targets between level 86 and 95.",
+            "This spell will only work on targets between level 86 and 95.",
+        ),
+        1003 => (
+            "This spell will only work on targets between level 96 and 105.",
+            "This spell will only work on targets between level 96 and 105.",
+        ),
+        1004 => (
+            "Your target's HP must be at 80 pct of its maximum or below.",
+            "Your target's HP must be at 80 pct of its maximum or below.",
+        ),
+        1474 => (
+            "Your target must be level 35 or higher.",
+            "Your target must be level 35 or higher.",
+        ),
+        2000 => (
+            "You must be in your two-handed stance to use this ability.",
+            "You must be in your two-handed stance to use this ability.",
+        ),
+        2001 => (
+            "You must be in your dual-wielding stance to use this ability.",
+            "You must be in your dual-wielding stance to use this ability.",
+        ),
+        2002 => (
+            "You must be in your shield stance to use this ability.",
+            "You must be in your shield stance to use this ability.",
+        ),
+        2010 => (
+            "You may not use this ability if you are in your two-handed stance.",
+            "You may not use this ability if you are in your two-handed stance.",
+        ),
+        2011 => (
+            "You may not use this ability if you are in your dual-wielding stance.",
+            "You may not use this ability if you are in your dual-wielding stance.",
+        ),
+        2012 => (
+            "You may not use this ability if you are in your shield stance.",
+            "You may not use this ability if you are in your shield stance.",
+        ),
+        2761 => (
+            "Your target must be level 46 or below.",
+            "Your target must be level 46 or below.",
+        ),
+        8450 => (
+            "This spell will not take hold until the effects of the previous Mana Burn have expired.",
+            "This spell will not take hold until the effects of the previous Mana Burn have expired.",
+        ),
+        11044 => (
+            "Your target wouldn't look right as that Jann.",
+            "Your target wouldn't look right as that Jann.",
+        ),
+        11090 => (
+            "Your target wouldn't look right as that Jann.",
+            "Your target wouldn't look right as that Jann.",
+        ),
+        11209 => (
+            "Your target wouldn't look right as that Jann.",
+            "Your target wouldn't look right as that Jann.",
+        ),
+        11210 => (
+            "Your target wouldn't look right as that Jann.",
+            "Your target wouldn't look right as that Jann.",
+        ),
+        11211 => (
+            "Your target wouldn't look right as that Jann.",
+            "Your target wouldn't look right as that Jann.",
+        ),
+        11248 => (
+            "Your target wouldn't look right as that Jann.",
+            "Your target wouldn't look right as that Jann.",
+        ),
+        11260 => (
+            "You must travel to Stratos at least once before wishing to go there.",
+            "You must travel to Stratos at least once before wishing to go there.",
+        ),
+        11261 => (
+            "You must travel to Aalishai at least once before wishing to go there.",
+            "You must travel to Aalishai at least once before wishing to go there.",
+        ),
+        11268 => (
+            "You must travel to Mearatas at least once before wishing to go there.",
+            "You must travel to Mearatas at least once before wishing to go there.",
+        ),
+        16010 => (
+            "This target must be above 50 pct of its maximum hit points.",
+            "This target must be above 50 pct of its maximum hit points.",
+        ),
+        16031 => (
+            " This target must be at oe below 50 pct of its maximum hit points.",
+            " This target must be at oe below 50 pct of its maximum hit points.",
+        ),
+        27672 => (
+            "You must be wielding a weapon or shield in your offhand to use this ability.",
+            "You must be wielding a weapon or shield in your offhand to use this ability.",
+        ),
+        29556 => (
+            "This spell will not work while Pact of Fate Recourse is active.",
+            "This spell will not work while Pact of Fate Recourse is active.",
+        ),
+        32339 => (
+            "Your target cannot receive another Quiet Prayer this soon.",
+            "Your target cannot receive another Quiet Prayer this soon.",
+        ),
+        38311 => (
+            "This ability requires you to be at or below 20 pct of your maximum mana.",
+            "This ability requires you to be at or below 20 pct of your maximum mana.",
+        ),
+        38312 => (
+            "This ability requires you to be at or above 50 pct of your maximum mana.",
+            "This ability requires you to be at or above 50 pct of your maximum mana.",
+        ),
+        39281 => (
+            "You have completed Legendary Answerer.",
+            "You have completed Legendary Answerer.",
+        ),
+        40297 => (
+            "This spell will not affect anyone that currently has Rogue's Fury active.",
+            "This spell will not affect anyone that currently has Rogue's Fury active.",
+        ),
+        42280 => (
+            "You must complete Legendary Answerer.",
+            "You must complete Legendary Answerer.",
+        ),
+        49326 => (
+            "This spell can only be used on summoned or undead.",
+            "This spell can only be used on summoned or undead.",
+        ),
+        49529 => (
+            "This ability requires you to be a caster or priest.",
+            "This ability requires you to be a caster or priest.",
+        ),
+        49543 => (
+            "You must have at least 20 pct of your maximum mana and endurance to use this ability.",
+            "You must have at least 20 pct of your maximum mana and endurance to use this ability.",
+        ),
+        49573 => (
+            "Your target already has 30 pct or more of their maximum mana or endurance.",
+            "Your target already has 30 pct or more of their maximum mana or endurance.",
+        ),
+        49574 => (
+            "This spell will only affect Bards.",
+            "This ability can only be used by Bards.",
+        ),
+        49575 => (
+            "This spell can not affect Bards.",
+            "This ability can not be used by Bards.",
+        ),
+        49612 => (
+            "This ability cannot be activated while Furious Rampage is active.",
+            "This ability cannot be activated while Furious Rampage is active.",
+        ),
+        49809 => (
+            "You can only perform this solo if you have less than 30 pct mana or endurance.",
+            "You can only perform this solo if you have less than 30 pct mana or endurance.",
+        ),
+        50003 => (
+            "This spell will not work if you have the Harmonious Precision line active.",
+            "This spell will not work if you have the Harmonious Precision line active.",
+        ),
+        50009 => (
+            "This spell will not work if you have the Harmonious Expanse line active.",
+            "This spell will not work if you have the Harmonious Expanse line active.",
+        ),
+        _ if target_requirement => {
+            return "Your target does not meet the spell requirements.".into();
+        }
+        _ => return "Your spell would not take hold on your target.".into(),
+    };
+    format!(
+        "{prefix} {}",
+        if target_requirement { spell } else { caster }
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::spell_effects::tests::{spell, zone_fixture};
+    const IS_DRAGON: i32 = 101;
 
     fn npc() -> RMob {
         RMob {
@@ -572,5 +1608,62 @@ mod tests {
         s.entity.npcs.get_mut(&npc_id).unwrap().current_hp = 5;
         s.land_spell(caster, npc_id, &mob, &hit).await;
         assert!(s.entity.npcs.get(&npc_id).is_none_or(|n| n.current_hp < 5));
+    }
+
+    #[test]
+    fn the_restriction_texts_follow_who_failed() {
+        // an id without a case upstream: the plain default texts
+        assert_eq!(
+            cast_restriction_message(9999, true, false),
+            "Your target does not meet the spell requirements."
+        );
+        assert_eq!(
+            cast_restriction_message(9999, false, false),
+            "Your spell would not take hold on your target."
+        );
+        // IS_DRAGON (the prefix ends with a space and the text starts with one: two spaces)
+        assert_eq!(
+            cast_restriction_message(IS_DRAGON, true, false),
+            "Your target does not meet the spell requirements.  This spell will only work on dragons."
+        );
+        assert_eq!(
+            cast_restriction_message(IS_DRAGON, false, true),
+            "Your combat ability is interrupted.  This spell will only work on dragons."
+        );
+    }
+
+    /// A cast from a script by an NPC is stopped by the spell's caster requirement and by the restriction
+    /// its target must pass (`CastSpell`'s checks); a client is told which.
+    #[tokio::test]
+    async fn caster_requirement_and_target_restriction_stop_an_npc_cast() {
+        let (mut s, client, npc_id) = zone_fixture();
+        let mut sp = spell(971, 0, -20, 0, true);
+        sp.formula.cast_time = 3000;
+        let casting = |s: &Server| s.entity.npcs[&npc_id].mob.casting.is_casting();
+        // the fixture NPC has 100 of 100 hit points: IS_HP_BELOW_50_PCT (510) fails for it
+        sp.caster_requirement = 510;
+        s.spells.insert_for_test(sp.clone());
+        s.quest_cast_spell(npc_id, client, 971, -1).await;
+        assert!(!casting(&s), "the caster does not pass");
+        s.entity.npcs.get_mut(&npc_id).unwrap().current_hp = 40;
+        s.quest_cast_spell(npc_id, client, 971, -1).await;
+        assert!(casting(&s), "it does now");
+        // the target restriction: the client has far more than 10 percent of its hit points
+        s.entity.npcs.get_mut(&npc_id).unwrap().mob.casting.active = None;
+        sp.caster_requirement = 0;
+        sp.cast_restriction = 502;
+        s.spells.insert_for_test(sp);
+        s.quest_cast_spell(npc_id, client, 971, -1).await;
+        assert!(!casting(&s));
+        // a client caster is told why
+        let mut sp = spell(972, 0, -20, 0, true);
+        sp.caster_requirement = 101;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.caster_requirement_fails(client, &sp));
+        let told = s.entity.clients[&client].outbox.iter().any(|(_, b)| {
+            String::from_utf8_lossy(b)
+                .contains("Your spell is interrupted.  This spell will only work on dragons.")
+        });
+        assert!(told);
     }
 }

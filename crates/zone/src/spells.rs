@@ -441,19 +441,19 @@ impl Server {
         {
             self.buff_fade_by_effect(id, 94, None);
         }
+        // the caster must pass the spell's requirement (before the mana, as DoCastingChecksOnCaster)
+        if self.caster_requirement_fails(id, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
-        // the target must pass the spell's restriction (upstream words the reason; this says only that it failed)
-        if entry.cast_restriction != 0
-            && !self.pass_cast_restriction(target, entry.cast_restriction)
-        {
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                c.message(13, "Your target does not meet the spell requirements.");
-            }
+        // the target must pass the spell's restriction
+        if self.target_restriction_fails(id, target, &entry) {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }

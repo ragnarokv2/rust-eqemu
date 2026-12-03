@@ -39,6 +39,8 @@ pub struct SpellData {
     pub can_mgb: bool,
     /// `cast_restriction`: the SpellRestriction the target must pass (spell_restriction.rs)
     pub cast_restriction: i32,
+    /// `caster_requirement_id` (the column `field220`): the SpellRestriction the caster must pass
+    pub caster_requirement: i32,
     /// `sneaking` (the C++ `sneak`): needs hiding first
     pub sneak: bool,
     /// `no_block`: a blocked-buff list cannot hold it
@@ -176,6 +178,7 @@ impl SpellData {
             cast_not_standing: r.cast_not_standing != 0,
             can_mgb: r.can_mgb != 0,
             cast_restriction: r.CastRestriction,
+            caster_requirement: r.field220,
             sneak: r.sneaking != 0,
             no_block: r.no_block != 0,
             affect_index: r.SpellAffectIndex,

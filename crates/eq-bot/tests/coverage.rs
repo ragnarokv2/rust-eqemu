@@ -1434,8 +1434,18 @@ fn group4_gm_opcodes_are_refused_for_a_player() {
             zc_a,
             "the player did not go to the victim"
         );
-        assert_eq!(b.with_model(|m| (m.me.x, m.me.y, m.me.z)), b_pos);
-        assert_eq!(a.with_model(|m| (m.me.x, m.me.y, m.me.z)), a_pos);
+        // within one unit: the zone's own position update for a client that zoned in (SendMobPositions)
+        // carries z in eighths (-38.22 arrives as -38.125) and may come after the position was read above;
+        // the summon would have moved the victim to 1000, 1000, 1000
+        let near = |p: (f32, f32, f32), q: (f32, f32, f32)| {
+            (p.0 - q.0).abs() < 1.0 && (p.1 - q.1).abs() < 1.0 && (p.2 - q.2).abs() < 1.0
+        };
+        let (b_now, a_now) = (
+            b.with_model(|m| (m.me.x, m.me.y, m.me.z)),
+            a.with_model(|m| (m.me.x, m.me.y, m.me.z)),
+        );
+        assert!(near(b_now, b_pos), "the victim moved: {b_pos:?} -> {b_now:?}");
+        assert!(near(a_now, a_pos), "the player moved: {a_pos:?} -> {a_now:?}");
         // the kick, kill, summon and goto are each answered with the same refusal; the summon of a
         // non-corpse returns silently (upstream: a plain status check), so three messages at least
         let refusals = a.with_model(|m| {

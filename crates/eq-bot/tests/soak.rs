@@ -178,6 +178,8 @@ const EMPTY_TABLES: &[&str] = &[
     "character_instance_safereturns",
     "player_event_log_settings",
     "npc_types_tint",
+    // read at zone boot and for a world container; empty here
+    "npc_emotes",
     "spawn2_disabled",
     "spawn_conditions",
     "spawn_condition_values",

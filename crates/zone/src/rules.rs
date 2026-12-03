@@ -102,6 +102,13 @@ impl Rules {
         }
     }
 
+    /// ResetRules: every rule back to its default, the active rule set stays
+    pub fn reset(&mut self) {
+        let fresh = Rules::with_defaults(self.defaults);
+        self.values = fresh.values;
+        self.formula = fresh.formula;
+    }
+
     /// The rules the formulas read.
     pub fn formula_rules(&self) -> &eq_formulas::Rules {
         &self.formula

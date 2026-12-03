@@ -68,6 +68,8 @@ mod gmcmd_npcspawn;
 mod gmcmd_rest;
 mod gmcmd_rest10;
 mod gmcmd_rest11;
+mod gmcmd_rest12;
+mod gmcmd_rest13;
 mod gmcmd_rest2;
 mod gmcmd_rest3;
 mod gmcmd_rest4;

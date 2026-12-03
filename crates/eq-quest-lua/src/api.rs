@@ -744,7 +744,7 @@ pub(crate) fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
     }
 }
 
-fn client_only(e: &Ent, method: &str) -> mlua::Result<()> {
+pub(crate) fn client_only(e: &Ent, method: &str) -> mlua::Result<()> {
     if e.r.kind == EntKind::Client {
         Ok(())
     } else {
@@ -2866,6 +2866,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     crate::expedition_api::add_client_methods(m);
+    crate::move_api::add_methods(m);
     m.add_method(
         "MovePCInstance",
         |_, e, (zone_id, instance_id, x, y, z, h): (u32, u32, f32, f32, f32, f32)| {

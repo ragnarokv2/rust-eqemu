@@ -32,6 +32,7 @@ mod item_api;
 mod item_fields;
 mod item_inst_api;
 mod mob_api;
+mod move_api;
 mod object_api;
 mod packet_api;
 mod saylink_inject;
@@ -40,8 +41,8 @@ mod zone_events;
 
 pub use act_api::ActOp;
 pub use host::{
-    BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
-    DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
+    BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,
+    DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
     HostAction, IllusionArgs, InstanceCall, ItemExt, ItemInfo, ItemVal, LdonStats, ListOp,
     LosTarget, MobInfo, MobOp, MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC,
     STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED,
@@ -592,6 +593,8 @@ pub struct QuestPaths {
 pub(crate) enum TimerOwner {
     Mob(EntRef),
     Encounter(String),
+    /// `Zone::SetTimer`: the zone's own script hears EVENT_TIMER
+    Zone,
 }
 
 #[derive(Clone, Debug)]
@@ -2465,7 +2468,15 @@ impl Inner {
     /// EVENT_TIMER_START / _PAUSE / _RESUME / _STOP: the owner's own script hears of its timers
     /// shortcut: a handler that sets a timer from its own timer event more than 8 deep is not run (the C++ has no limit)
     fn timer_event(&self, owner: &TimerOwner, event: Event, data: String) {
-        let TimerOwner::Mob(m) = owner else { return };
+        let m = match owner {
+            TimerOwner::Mob(m) => m,
+            TimerOwner::Zone => {
+                // shortcut: the depth limit below is not applied to a zone's timer events
+                self.event_zone(event, &data, 0, &ZoneArgs::default());
+                return;
+            }
+            TimerOwner::Encounter(_) => return,
+        };
         thread_local! {
             static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
         }
@@ -2496,6 +2507,26 @@ impl Inner {
                 self.event_player_all(event, m.id, &data);
             }
             _ => {}
+        }
+    }
+
+    /// `Zone::SetTimer(name, ms)`: nothing happens when the zone already has that timer
+    pub(crate) fn zone_set_timer(&self, name: &str, ms: u32) {
+        if self.timer_of(name, TimerOwner::Zone).is_some() {
+            return;
+        }
+        self.set_timer(name, ms, Some(TimerOwner::Zone));
+    }
+
+    /// `Zone::PauseTimer` / `StopTimer`: a timer that is running (a paused one is left alone)
+    pub(crate) fn zone_pause_stop(&self, name: &str, stop: bool) {
+        if self.timer_of(name, TimerOwner::Zone).is_none() {
+            return;
+        }
+        if stop {
+            self.stop_timer(name, Some(TimerOwner::Zone));
+        } else {
+            self.pause_timer(name, Some(TimerOwner::Zone));
         }
     }
 
@@ -2658,6 +2689,9 @@ impl Inner {
             match owner {
                 TimerOwner::Encounter(enc) => {
                     self.event_encounter(Event::Timer, &enc, &name, None);
+                }
+                TimerOwner::Zone => {
+                    self.event_zone(Event::Timer, &name, 0, &ZoneArgs::default());
                 }
                 TimerOwner::Mob(m) if m.kind == EntKind::Client => {
                     self.event_player_all(Event::Timer, m.id, &name);

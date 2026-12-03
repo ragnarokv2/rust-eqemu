@@ -1423,6 +1423,9 @@ impl Server {
                     }
                 }
             }
+            HostAction::ClientOp { id, op } => {
+                self.quest_client_op(id as u16, op).await;
+            }
             HostAction::ItemSet {
                 client,
                 slot,

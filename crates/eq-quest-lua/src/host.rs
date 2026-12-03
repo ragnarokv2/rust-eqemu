@@ -284,6 +284,11 @@ pub struct TradeData {
 /// event returns.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HostAction {
+    /// A client or NPC call that needs the zone's async parts (zoning, the database, packets)
+    ClientOp {
+        id: u32,
+        op: ClientOp,
+    },
     /// `ItemInst:Set*` of an instance that came from `Inventory:GetItem(slot[, bag])`: the change goes back to
     /// that slot of the client's inventory (`bag` -1: none). `key` names the call, `num` and `text` hold its value.
     ItemSet {
@@ -1109,6 +1114,17 @@ pub enum GroupOp {
         group: u32,
         coin: [u32; 4],
     },
+}
+
+/// `HostAction::ClientOp`
+#[derive(Clone, Debug, PartialEq)]
+pub enum ClientOp {
+    /// `Client:TeleportToPlayerByName` / `ByCharID` (`char_id` != 0)
+    GotoPlayer { name: String, char_id: u32 },
+    /// `Client:SetAATitle` / `SetTitleSuffix`
+    Title { text: String, suffix: bool },
+    /// `Client:ChangeLastName`, `NPC:ChangeLastName` / `ClearLastName`
+    LastName { text: String },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).

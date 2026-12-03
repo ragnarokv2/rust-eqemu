@@ -215,7 +215,7 @@ Client:CampAllBots	missing			method, 2 overloads
 Client:CanEnterZone	missing			method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
-Client:ChangeLastName	missing			method
+Client:ChangeLastName	present	crates/eq-quest-lua		method
 Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Client:CheckIncreaseSkill	missing			method, 2 overloads
 Client:CheckSpecializeIncrease	missing			method
@@ -517,7 +517,7 @@ Client:SendZoneFlagInfo	missing			method
 Client:SetAAEXPModifier	missing			method, 3 overloads
 Client:SetAAEXPPercentage	missing			method
 Client:SetAAPoints	present	crates/eq-quest-lua		method
-Client:SetAATitle	missing			method, 2 overloads
+Client:SetAATitle	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetAFK	missing			method
 Client:SetAccountBucket	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetAccountFlag	missing			method
@@ -571,7 +571,7 @@ Client:SetStartZone	present	crates/eq-quest-lua		method, 4 overloads
 Client:SetStats	missing			method
 Client:SetThirst	present	crates/eq-quest-lua		method
 Client:SetTint	present	crates/eq-quest-lua		method
-Client:SetTitleSuffix	missing			method
+Client:SetTitleSuffix	present	crates/eq-quest-lua		method
 Client:SetZoneFlag	present	crates/eq-quest-lua		method
 Client:ShowZoneShardMenu	missing			method
 Client:Signal	present	crates/eq-quest-lua		method
@@ -588,8 +588,8 @@ Client:TeleportGroupToPlayerByCharID	missing			method
 Client:TeleportGroupToPlayerByName	missing			method
 Client:TeleportRaidToPlayerByCharID	missing			method
 Client:TeleportRaidToPlayerByName	missing			method
-Client:TeleportToPlayerByCharID	missing			method
-Client:TeleportToPlayerByName	missing			method
+Client:TeleportToPlayerByCharID	present	crates/eq-quest-lua		method
+Client:TeleportToPlayerByName	present	crates/eq-quest-lua		method
 Client:Thirsty	present	crates/eq-quest-lua		method
 Client:TrainDisc	missing			method
 Client:TrainDiscBySpellID	present	crates/eq-quest-lua		method
@@ -1981,11 +1981,11 @@ NPC:AddItem	present	crates/eq-quest-lua		method, 8 overloads
 NPC:AddLootTable	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AssignWaypoints	present	crates/eq-quest-lua		method
 NPC:CalculateNewWaypoint	missing			method
-NPC:ChangeLastName	missing			method
+NPC:ChangeLastName	present	crates/eq-quest-lua		method
 NPC:CheckHandin	present	crates/eq-quest-lua		method
 NPC:CheckNPCFactionAlly	missing			method
 NPC:ClearItemList	present	crates/eq-quest-lua		method
-NPC:ClearLastName	missing			method
+NPC:ClearLastName	present	crates/eq-quest-lua		method
 NPC:CountItem	present	crates/eq-quest-lua		method
 NPC:CountLoot	present	crates/eq-quest-lua		method
 NPC:DeleteBucket	present	crates/eq-quest-lua		method

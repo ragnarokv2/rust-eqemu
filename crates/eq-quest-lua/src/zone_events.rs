@@ -209,7 +209,19 @@ impl Inner {
                 t.set("other", ent(a.other)?)?;
             }
             Event::Signal => t.set("signal", data.trim().parse::<i64>().unwrap_or(0))?,
-            Event::Timer => t.set("timer", data)?,
+            Event::Timer | Event::TimerStop => t.set("timer", data)?,
+            // handle_zone_timer_pause_resume_start: "name duration"
+            Event::TimerStart | Event::TimerPause | Event::TimerResume => {
+                let mut parts = data.split_whitespace();
+                t.set("timer", parts.next().unwrap_or(""))?;
+                t.set(
+                    "duration",
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .unwrap_or(0),
+                )?;
+            }
             Event::Payload => crate::set_payload_args(t, data)?,
             _ => {}
         }

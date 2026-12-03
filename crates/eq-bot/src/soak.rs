@@ -1724,6 +1724,14 @@ impl BotWorker {
         let r = self
             .trade_with(bot, inviter, partner, (loop_no % 3) as u8)
             .await;
+        if r.is_err()
+            && let Some(pid) = Self::partner_spawn_id(bot, partner)
+        {
+            // a trade the other side opened late, or one that did not finish, keeps the oven in the window:
+            // close it, or the next buy lands in slot 23 and the parcel step sends the potion
+            bot.trade_cancel(pid);
+            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
         self.pair_leave(&coord, partner, loop_no).await;
         r
     }
@@ -1739,7 +1747,7 @@ impl BotWorker {
             self.out("trade_skipped_partner_not_in_my_zone");
             return Ok(());
         };
-        let wait = Duration::from_secs(5);
+        let wait = Duration::from_secs(12);
         let req0 = bot.op_count(ops::OP_TradeRequest);
         let ack0 = bot.op_count(ops::OP_TradeRequestAck);
         let fin0 = bot.op_count(ops::OP_FinishTrade);
@@ -1859,6 +1867,29 @@ impl BotWorker {
             return Ok(());
         };
         let r = self.parcel_with(bot, partner).await;
+        if r.is_err() {
+            // a send the zone answered late, or a parcel that came later than the wait: the oven is in a
+            // mailbox and slot 23 is free for the next purchase. Ask for it from every slot a mailbox fills
+            // (a retrieve that finds nothing there is refused and harmless).
+            let mid = bot.with_model(|m| {
+                m.spawns
+                    .values()
+                    .find(|s| s.info.is_npc && s.info.name.contains("Merchant"))
+                    .map(|s| s.info.id)
+            });
+            let me = bot.with_model(|m| m.me.id as u32);
+            if let Some(mid) = mid {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                for slot in 1..=4u32 {
+                    let mut retrieve = Vec::new();
+                    for v in [mid, me, slot, 1_900_101u32] {
+                        retrieve.extend(v.to_le_bytes());
+                    }
+                    bot.send_raw(ops::OP_ShopRetrieveParcel, retrieve);
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                }
+            }
+        }
         self.pair_leave(&coord, partner, loop_no).await;
         r
     }
@@ -1874,7 +1905,7 @@ impl BotWorker {
             return Err("parcel: no merchant in the zone".into());
         };
         let me = bot.with_model(|m| m.me.id as u32);
-        let wait = Duration::from_secs(6);
+        let wait = Duration::from_secs(20);
         let sent0 = bot.op_count(ops::OP_ShopSendParcel);
         let ret0 = bot.op_count(ops::OP_ShopRetrieveParcel);
         let del0 = bot.op_count(ops::OP_ShopDeleteParcel);

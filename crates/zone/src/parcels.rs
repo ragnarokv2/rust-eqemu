@@ -466,6 +466,7 @@ impl Server {
 
     /// Client::DoParcelSend
     async fn do_parcel_send(&mut self, id: u16, p: &Parcel_Struct) {
+        let started = std::time::Instant::now();
         // IsCasting(): StopCasting()
         if self
             .entity
@@ -492,6 +493,7 @@ impl Server {
             r.map(|o| o.unwrap_or_default()),
             "GetParcelCountAndCharacterName",
         );
+        let t_name = started.elapsed();
         let Some(merchant) = self.parcel_merchant_name(npc_id) else {
             self.send_parcel_ack(id);
             return;
@@ -567,6 +569,14 @@ impl Server {
         let mut next_slot = INVALID_INDEX as i32;
         if !to.character_name.is_empty() {
             next_slot = self.find_next_free_parcel_slot(to.char_id).await;
+            if started.elapsed() > std::time::Duration::from_millis(250) {
+                log!(
+                    Warning,
+                    "OP_ShopSendParcel: the name lookup took {} ms and the free slot {} ms",
+                    t_name.as_millis(),
+                    (started.elapsed() - t_name).as_millis()
+                );
+            }
             if next_slot == INVALID_INDEX as i32 {
                 if let Some(c) = self.cl(id) {
                     c.message(
@@ -703,6 +713,7 @@ impl Server {
                     Ok::<_, mysql_async::Error>(row)
                 }
                 .await;
+                let t_insert = started.elapsed();
                 let row_id = r.as_ref().map_or(0, |r| r.id);
                 if row_id == 0 {
                     log!(
@@ -727,6 +738,15 @@ impl Server {
                     if out.quantity == 0 { 1 } else { out.quantity },
                 )
                 .await;
+                if started.elapsed() > std::time::Duration::from_millis(250) {
+                    log!(
+                        Warning,
+                        "OP_ShopSendParcel took {} ms (until the row was written {} ms, removing the item {} ms)",
+                        started.elapsed().as_millis(),
+                        t_insert.as_millis(),
+                        (started.elapsed() - t_insert).as_millis()
+                    );
+                }
                 if let Some(c) = self.cl(id) {
                     c.queue(OP_ShopSendParcel, vec![]);
                     // a stack sends exactly what was asked, so nothing is put back
@@ -904,6 +924,25 @@ impl Server {
             .and_then(|c| c.parcel.parcels.get(&slot_id))
             .filter(|p| p.item_id == item_id)
             .cloned();
+        if p.is_none() {
+            let held: Vec<(u32, u32)> = self
+                .entity
+                .clients
+                .get(&id)
+                .map(|c| {
+                    c.parcel
+                        .parcels
+                        .iter()
+                        .map(|(s, p)| (*s, p.item_id))
+                        .collect()
+                })
+                .unwrap_or_default();
+            log!(
+                Error,
+                "Handle_OP_ShopRetrieveParcel: no parcel with item {item_id} in slot {slot_id} for {} (the mailbox has (slot, item) {held:?})",
+                self.name_of(id)
+            );
+        }
         if let Some(p) = p {
             let quantity = p.quantity;
             let cid = self.entity.clients.get(&id).map_or(0, |c| c.character_id);

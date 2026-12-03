@@ -577,6 +577,11 @@ impl Server {
     /// window) and its trade slots go to `with`. `with == giver` is the cancel: everything goes back.
     /// The caller resets the trade.
     async fn finish_trade(&mut self, giver: u16, with: u16, coin_in: [u32; 4]) {
+        log!(
+            Trading,
+            "Finishing trade with client [{}]",
+            self.name_of(with)
+        );
         self.add_money_to_pp(giver, coin_of(coin_in)).await;
         let same = giver == with;
         let allow = same || self.can_trade_fv_no_drop_item(giver);
@@ -705,6 +710,31 @@ impl Server {
         inst: ItemInstance,
         allow_no_drop: bool,
     ) {
+        let kind = if inst.is_class_bag() {
+            "container"
+        } else {
+            "item"
+        };
+        log!(
+            Trading,
+            "Giving {kind} [{}] ([{}]) in slot [{slot}] to [{}]",
+            inst.item.name(),
+            inst.id(),
+            self.name_of(with)
+        );
+        if !(inst.item.NoDrop != 0 || allow_no_drop) {
+            log!(
+                Trading,
+                "{} [{}] ([{}]) is NoDrop, returning to giver",
+                if inst.is_class_bag() {
+                    "Container"
+                } else {
+                    "Item"
+                },
+                inst.item.name(),
+                inst.id()
+            );
+        }
         let free = if inst.item.NoDrop != 0 || allow_no_drop {
             self.cl(with).map_or(INVALID_INDEX, |c| {
                 c.items
@@ -718,7 +748,28 @@ impl Server {
             && self
                 .put_item_in_inventory(with, free, inst.clone(), true)
                 .await;
-        if !placed {
+        if placed {
+            log!(
+                Trading,
+                "{} [{}] ([{}]) successfully transferred, deleting from trade slot",
+                if inst.is_class_bag() {
+                    "Container"
+                } else {
+                    "Item"
+                },
+                inst.item.name(),
+                inst.id()
+            );
+        } else {
+            if free == INVALID_INDEX {
+                log!(
+                    Trading,
+                    "[{}]'s inventory is full, returning {kind} [{}] ([{}]) to giver",
+                    self.name_of(with),
+                    inst.item.name(),
+                    inst.id()
+                );
+            }
             // the save failed after the item was put in memory: undo, so it is not in two places
             if free != INVALID_INDEX
                 && free != invslot::slotCursor

@@ -65,6 +65,7 @@ mod gmcmd_more;
 mod gmcmd_npcedit;
 mod gmcmd_npcspawn;
 mod gmcmd_rest;
+mod gmcmd_rest10;
 mod gmcmd_rest2;
 mod gmcmd_rest3;
 mod gmcmd_rest4;

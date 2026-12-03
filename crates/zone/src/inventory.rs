@@ -232,6 +232,20 @@ pub fn item_link_inst(inst: &crate::item_instance::ItemInstance) -> String {
     link_wrap(body, inst.item.name())
 }
 
+/// The link of an item with augments that is not an instance: `SayLinkLootItem` (an item of a loot
+/// list, `evolving` false) or `SayLinkItemInst` of a just created item (no ornament icon yet).
+pub fn item_link_augmented(item: &ItemData, augs: [u32; 6], evolving: bool) -> String {
+    let body = link_body(
+        item.ID,
+        augs,
+        u32::from(evolving),
+        item.LoreGroup as u32,
+        0,
+        link_width(),
+    );
+    link_wrap(body, item.name())
+}
+
 /// Client::IsAugmentRestricted
 pub fn is_augment_restricted(item_type: u8, restriction: u32) -> bool {
     let allowed: &[u8] = match restriction {

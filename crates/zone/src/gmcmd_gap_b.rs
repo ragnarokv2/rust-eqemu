@@ -3,7 +3,8 @@
 //!
 //! Ported here: aggrozone, fleeinfo, zsave, delpetition, shutdown, disarmtrap, sensetrap, picklock,
 //! disablerecipe, enablerecipe, ipban, ban, delacct, suspend, suspendmulti, revoke, zonebootup,
-//! zoneshutdown, worldwide, merchantshop, raidloot, npccast, roambox, dbspawn2, modifynpcstat.
+//! zoneshutdown, worldwide, merchantshop, raidloot, npccast, roambox, dbspawn2, modifynpcstat, npcloot,
+//! dzkickplayers, mysql.
 
 use eq_db_repos::escape;
 use eq_db_repos::repo::query_affected;
@@ -11,7 +12,7 @@ use eq_db_repos::tables::account::Account;
 
 use crate::Server;
 use crate::czww::{Msg, What, Who};
-use crate::gmcmd::{Sep, to_float, to_int};
+use crate::gmcmd::{Sep, to_bool, to_float, to_int};
 use crate::gmcmd_cmds::Tgt;
 use crate::worldserver::Deferred;
 
@@ -59,6 +60,9 @@ impl Server {
             "command_roambox" => self.cmd_roambox(id, sep).await,
             "command_dbspawn2" => self.cmd_dbspawn2(id, sep).await,
             "command_modifynpcstat" => self.cmd_modifynpcstat(id, sep),
+            "command_npcloot" => self.cmd_npcloot(id, sep).await,
+            "command_dzkickplayers" => self.cmd_dzkickplayers(id).await,
+            "command_mysql" => self.cmd_mysql(id, sep).await,
             _ => return false,
         }
         true
@@ -1488,6 +1492,337 @@ impl Server {
     }
 }
 
+// ---- loot, expeditions, the database ----------------------------------------------------
+
+/// The usage of #npcloot, by sub command
+const NPCLOOT_USAGE: [(&str, &str); 4] = [
+    (
+        "add",
+        "Usage: #npcloot add [Item ID] [Charges] [Equip] [Augment 1 ID] [Augment 2 ID] [Augment 3 ID] [Augment 4 ID] [Augment 5 ID] [Augment 6 ID] - Adds the specified item to an NPC's loot",
+    ),
+    (
+        "money",
+        "Usage: #npcloot money [Platinum] [Gold] [Silver] [Copper] - Set an NPC's current money",
+    ),
+    (
+        "remove",
+        "Usage: #npcloot remove [All|Item ID] - Remove loot from an NPC by ID or remove all loot",
+    ),
+    (
+        "show",
+        "Usage: #npcloot show - Shows target NPC's or Corpse's current loot",
+    ),
+];
+
+/// One line of #mysql: the field's name and the value as the C++ shows `row[i]`
+fn mysql_line(field: &str, value: Option<&[u8]>) -> String {
+    let value = match value {
+        None => "NULL".to_string(),
+        Some([]) => "Empty String".to_string(),
+        Some(b) => eq_db_repos::latin1_decode(b),
+    };
+    format!("{field} | {value} ")
+}
+
+impl Server {
+    /// NPC::CountItem: the charges of the loot items of that id (an item without charges counts once); 0
+    /// for an item the database does not have
+    fn gap_b_npc_count_item(&self, npc: u16, item_id: u32) -> u32 {
+        if self.get_item(item_id).is_none() {
+            return 0;
+        }
+        self.entity.npcs.get(&npc).map_or(0, |n| {
+            n.loot_items
+                .iter()
+                .filter(|l| l.item_id == item_id)
+                .map(|l| u32::from(l.charges).max(1))
+                .sum()
+        })
+    }
+
+    /// The item lines of NPC::QueryLoot / Corpse::QueryLoot (`name` is the corpse's "Name: ") and the
+    /// money line. Items the database does not have are left out, as upstream.
+    fn gap_b_query_loot(
+        &mut self,
+        id: u16,
+        items: &[crate::loot::LootItem],
+        coin: crate::loot::Coin,
+        name: &str,
+    ) {
+        let mut number = 0;
+        for l in items {
+            let Some(item) = self.get_item(l.item_id) else {
+                continue;
+            };
+            number += 1;
+            let link = crate::inventory::item_link_augmented(&item, l.augs, false);
+            let amount = if l.charges > 1 {
+                format!(" Amount: {}", l.charges)
+            } else {
+                String::new()
+            };
+            self.gm_msg(
+                id,
+                &format!("Item {number} | {name}{link} ({}){amount}", l.item_id),
+            );
+        }
+        if !coin.is_empty() {
+            self.gm_msg(id, &format!("Money | {}", crate::corpse::money(coin)));
+        }
+    }
+
+    /// command_npcloot (gm_commands/npcloot.cpp) with NPC::AddItem, AddLootCash, CountItem, RemoveItem,
+    /// NPC::QueryLoot and Corpse::QueryLoot: the loot of the targeted NPC is shown or changed, the loot
+    /// of a targeted corpse is shown. Kept from upstream: `remove` takes the first loot entry of an item
+    /// and reports the count of all of them. Limits of this port: an item added with Equip is worn but
+    /// no wear change packet is sent (loot.rs npc_add_item), and a client cannot target a corpse yet
+    /// (handle_melee_target keeps clients and NPCs), so the corpse part is only reached once it can.
+    async fn cmd_npcloot(&mut self, id: u16, sep: &Sep) {
+        use crate::item_data::ItemDataExt;
+        let raw = self.entity.clients.get(&id).and_then(|c| c.combat.target);
+        let npc = raw.filter(|t| self.entity.npcs.contains_key(t));
+        let corpse = raw.filter(|t| npc.is_none() && self.entity.corpses.contains_key(t));
+        if npc.is_none() && corpse.is_none() {
+            self.gm_msg(
+                id,
+                "You must target an NPC or a Corpse to use this command.",
+            );
+            return;
+        }
+        let sub = sep.a(1).to_lowercase();
+        let Some(usage) = NPCLOOT_USAGE
+            .iter()
+            .find(|u| sep.argnum > 0 && u.0 == sub)
+            .map(|u| u.1)
+        else {
+            for u in NPCLOOT_USAGE {
+                self.gm_msg(id, u.1);
+            }
+            return;
+        };
+        if sub == "show" {
+            if let Some(n) = npc.and_then(|n| self.entity.npcs.get(&n)) {
+                let (items, coin) = (n.loot_items.clone(), n.loot_coin);
+                let head = format!(
+                    "Loot | {} ({}) ID: {} Loottable ID: {}",
+                    eq_db_repos::latin1_decode(&n.name),
+                    n.id,
+                    n.npc_type.npc_id,
+                    n.npc_type.loottable_id
+                );
+                self.load_items(items.iter().map(|l| l.item_id).collect())
+                    .await;
+                if !items.is_empty() {
+                    self.gm_msg(id, &head);
+                }
+                self.gap_b_query_loot(id, &items, coin, "");
+            } else if let Some(c) = corpse.and_then(|c| self.entity.corpses.get(&c)) {
+                let (items, coin) = (c.loot.items.clone(), c.loot.coin);
+                let head = format!(
+                    "Loot | Name: {} ID: {}",
+                    eq_db_repos::latin1_decode(&crate::pod::cstr(&c.spawn.spawn.name)),
+                    c.loot.npc_type_id
+                );
+                self.load_items(items.iter().map(|l| l.item_id).collect())
+                    .await;
+                if !items.is_empty() {
+                    self.gm_msg(id, &head);
+                }
+                self.gap_b_query_loot(id, &items, coin, "Name: ");
+            }
+            return;
+        }
+        if sub == "add" {
+            let Some(npc) = npc.filter(|_| sep.is_number(2)) else {
+                self.gm_msg(id, usage);
+                return;
+            };
+            let item_id = to_u32(&sep.a(2));
+            let charges = if sep.is_number(3) {
+                to_u32(&sep.a(3)) as u16
+            } else {
+                1
+            };
+            let equip = sep.argnum >= 4 && to_bool(&sep.a(4));
+            let augs: [u32; 6] = std::array::from_fn(|i| {
+                if sep.is_number(5 + i) {
+                    to_u32(&sep.a(5 + i))
+                } else {
+                    0
+                }
+            });
+            self.load_items(std::iter::once(item_id).chain(augs).collect())
+                .await;
+            let Some(item) = self.get_item(item_id) else {
+                self.gm_msg(id, &format!("Item ID {item_id} could not be found"));
+                return;
+            };
+            if let Some(n) = self.entity.npcs.get_mut(&npc) {
+                crate::loot::npc_add_item(n, &item, charges, equip, augs);
+            }
+            // the link is the one of SharedDatabase::CreateItem's instance: it holds the augments
+            // that exist, when the item takes augments at all
+            let held: [u32; 6] = std::array::from_fn(|i| {
+                if item.is_class_common() && self.get_item(augs[i]).is_some() {
+                    augs[i]
+                } else {
+                    0
+                }
+            });
+            let link = crate::inventory::item_link_augmented(&item, held, item.EvolvingItem != 0);
+            let d = self.target_desc(id, Tgt::Npc(npc), false);
+            self.gm_msg(id, &format!("Added {link} ({item_id}) to {d}."));
+            return;
+        }
+        // money and remove are for NPCs
+        let Some(npc) = npc else {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        };
+        let d = self.target_desc(id, Tgt::Npc(npc), false);
+        if sub == "money" {
+            if !sep.is_number(2) {
+                self.gm_msg(id, usage);
+                return;
+            }
+            let coin_arg = |i: usize| {
+                if i == 2 || sep.is_number(i) {
+                    to_int(&sep.a(i)).clamp(0, 65535) as u32
+                } else {
+                    0
+                }
+            };
+            let coin = crate::loot::Coin {
+                platinum: coin_arg(2),
+                gold: coin_arg(3),
+                silver: coin_arg(4),
+                copper: coin_arg(5),
+            };
+            if let Some(n) = self.entity.npcs.get_mut(&npc) {
+                n.loot_coin = coin;
+            }
+            let money = if coin.is_empty() {
+                "no money".to_string()
+            } else {
+                crate::corpse::money(coin)
+            };
+            self.gm_msg(id, &format!("{d} now has {money}."));
+            return;
+        }
+        // remove
+        if sep.a(2).eq_ignore_ascii_case("all") {
+            // NPC::GetLootList: the item ids, each once, in the order of the loot list
+            let mut ids: Vec<u32> = Vec::new();
+            for l in self
+                .entity
+                .npcs
+                .get(&npc)
+                .map_or(&[][..], |n| &n.loot_items)
+            {
+                if !ids.contains(&l.item_id) {
+                    ids.push(l.item_id);
+                }
+            }
+            self.load_items(ids.clone()).await;
+            let mut total = 0;
+            for item_id in ids {
+                let count = self.gap_b_npc_count_item(npc, item_id);
+                if let Some(n) = self.entity.npcs.get_mut(&npc) {
+                    crate::loot::npc_remove_item(n, item_id, 0, 0);
+                }
+                let link = crate::inventory::item_link(self.get_item(item_id).as_deref());
+                self.gm_msg(id, &format!("Removed {count} {link} ({item_id}) from {d}."));
+                total += count;
+            }
+            if total == 0 {
+                self.gm_msg(id, &format!("{d} has no items to remove."));
+            } else {
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "{total} Item{} removed from {d}.",
+                        if total != 1 { "s" } else { "" }
+                    ),
+                );
+            }
+            return;
+        }
+        if !sep.is_number(2) {
+            self.gm_msg(id, usage);
+            return;
+        }
+        let item_id = to_u32(&sep.a(2));
+        self.load_items(vec![item_id]).await;
+        let count = self.gap_b_npc_count_item(npc, item_id);
+        let link = crate::inventory::item_link(self.get_item(item_id).as_deref());
+        if count == 0 {
+            self.gm_msg(id, &format!("{d} does not have any {link} ({item_id})."));
+            return;
+        }
+        if let Some(n) = self.entity.npcs.get_mut(&npc) {
+            crate::loot::npc_remove_item(n, item_id, 0, 0);
+        }
+        self.gm_msg(id, &format!("Removed {count} {link} ({item_id}) from {d}."));
+    }
+
+    /// command_dzkickplayers (gm_commands/dzkickplayers.cpp): DynamicZone::DzKickPlayers on the
+    /// caller's expedition (the leader removes everybody). Without an expedition nothing is said.
+    async fn cmd_dzkickplayers(&mut self, id: u16) {
+        self.dz_kick_players(id).await;
+    }
+
+    /// command_mysql (gm_commands/mysql.cpp): runs a statement on the database and shows every field of
+    /// every row as "name | value". A `#` in the statement stands for `%`. A statement that fails
+    /// answers nothing, as upstream. The texts are what the client shows upstream, where they pass
+    /// through printf (`%%` is `%`); a `%` in a row's value, which printf would garble there, is shown
+    /// as it is.
+    async fn cmd_mysql(&mut self, id: u16, sep: &Sep) {
+        let is_help = sep.a(1).eq_ignore_ascii_case("help");
+        let is_query = sep.a(1).eq_ignore_ascii_case("query");
+        if sep.argnum == 0 || (!is_help && !is_query) {
+            self.gm_msg(id, "Usage: #mysql [Help|Query] [SQL Query]");
+            return;
+        }
+        if is_help || sep.argnum < 2 {
+            for l in [
+                "Usage: #mysql query \"Query goes here quoted\"",
+                "Note: To use 'LIKE \"%something%\"  replace the % with a #",
+                "Example: #mysql query \"SELECT * FROM items WHERE `name` LIKE \"#Apple#\"",
+            ] {
+                self.gm_msg(id, l);
+            }
+            return;
+        }
+        let query = sep.a(2).replace('#', "%");
+        let r: crate::db::R<Vec<mysql_async::Row>> = async {
+            let mut c = self.db.conn().await?;
+            eq_db_repos::repo::query_raw(&mut c, &query).await
+        }
+        .await;
+        let rows = match r {
+            Ok(rows) => rows,
+            Err(e) => {
+                crate::db::note_fail();
+                crate::log!(Error, "MySQL query failed ({query}): {e}");
+                return;
+            }
+        };
+        self.gm_msg(id, &format!("Running Query: '{query}'"));
+        for row in rows {
+            let columns = row.columns();
+            for (i, value) in row.unwrap().into_iter().enumerate() {
+                let field = columns.get(i).map(|c| c.name_str()).unwrap_or_default();
+                let line = match value {
+                    mysql_async::Value::NULL => mysql_line(&field, None),
+                    mysql_async::Value::Bytes(b) => mysql_line(&field, Some(&b)),
+                    other => mysql_line(&field, Some(other.as_sql(true).as_bytes())),
+                };
+                self.gm_msg(id, &line);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2222,5 +2557,177 @@ mod tests {
             run(&mut s, a, "#modifynpcstat ac 1").await,
             ["You must target an NPC to use this command."]
         );
+    }
+
+    fn known_items(s: &mut Server, items: &[(u32, &str)]) {
+        use eq_rof2::structs::emu::ItemData;
+        let mut src = crate::item_data::DbItems::default();
+        for (item_id, name) in items {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = *item_id;
+            crate::pod::strcpy(&mut d.Name, name.as_bytes());
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+    }
+
+    #[tokio::test]
+    async fn npcloot_changes_and_shows_the_loot_of_an_npc() {
+        let (mut s, a, b) = gm();
+        known_items(&mut s, &[(500, "Rusty Sword"), (501, "Shiny Gem")]);
+        let none = ["You must target an NPC or a Corpse to use this command."];
+        assert_eq!(run(&mut s, a, "#npcloot show").await, none);
+        target(&mut s, a, b);
+        assert_eq!(run(&mut s, a, "#npcloot show").await, none);
+        let n = npc(&mut s, "a_rat", [0.0; 4]);
+        target(&mut s, a, n);
+        let usage: Vec<&str> = NPCLOOT_USAGE.iter().map(|u| u.1).collect();
+        assert_eq!(run(&mut s, a, "#npcloot").await, usage);
+        assert_eq!(run(&mut s, a, "#npcloot steal 500").await, usage);
+        // nothing to show yet
+        assert!(run(&mut s, a, "#npcloot show").await.is_empty());
+        // add
+        assert_eq!(run(&mut s, a, "#npcloot add sword").await, [usage[0]]);
+        assert_eq!(
+            run(&mut s, a, "#npcloot add 999").await,
+            ["Item ID 999 could not be found"]
+        );
+        let sword = crate::inventory::item_link(s.get_item(500).as_deref());
+        let gem = crate::inventory::item_link(s.get_item(501).as_deref());
+        assert!(sword.contains("Rusty Sword"));
+        assert_eq!(
+            run(&mut s, a, "#npcloot add 500 3").await,
+            [format!("Added {sword} (500) to a rat ({n}).")]
+        );
+        // an augment that exists is on the link, one that does not is not
+        let out = run(&mut s, a, "#npcloot add 500 1 0 501 999").await;
+        let item = s.get_item(500).unwrap();
+        let with_gem = crate::inventory::item_link_augmented(&item, [501, 0, 0, 0, 0, 0], false);
+        assert_ne!(with_gem, sword);
+        assert_eq!(out, [format!("Added {with_gem} (500) to a rat ({n}).")]);
+        let loot = &s.entity.npcs[&n].loot_items;
+        assert_eq!(
+            loot.iter()
+                .map(|l| (l.item_id, l.charges))
+                .collect::<Vec<_>>(),
+            [(500, 3), (500, 1)]
+        );
+        assert_eq!(loot[1].augs, [501, 999, 0, 0, 0, 0]);
+        // money
+        assert_eq!(run(&mut s, a, "#npcloot money lots").await, [usage[1]]);
+        assert_eq!(
+            run(&mut s, a, "#npcloot money 1 2 0 70000").await,
+            [format!(
+                "a rat ({n}) now has 1 platinum, 2 gold, and 65,535 copper."
+            )]
+        );
+        let name = String::from_utf8_lossy(&s.entity.npcs[&n].name).into_owned();
+        let loot_aug = crate::inventory::item_link_augmented(&item, [501, 999, 0, 0, 0, 0], false);
+        assert_eq!(
+            run(&mut s, a, "#npcloot show").await,
+            [
+                format!("Loot | {name} ({n}) ID: 0 Loottable ID: 0"),
+                format!("Item 1 | {sword} (500) Amount: 3"),
+                format!("Item 2 | {loot_aug} (500)"),
+                "Money | 1 platinum, 2 gold, and 65,535 copper".to_string()
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#npcloot money 0").await,
+            [format!("a rat ({n}) now has no money.")]
+        );
+        assert!(s.entity.npcs[&n].loot_coin.is_empty());
+        // remove: the first entry goes, the count is the one of all entries (as upstream)
+        assert_eq!(run(&mut s, a, "#npcloot remove").await, [usage[2]]);
+        assert_eq!(
+            run(&mut s, a, "#npcloot remove 501").await,
+            [format!("a rat ({n}) does not have any {gem} (501).")]
+        );
+        assert_eq!(
+            run(&mut s, a, "#npcloot remove 500").await,
+            [format!("Removed 4 {sword} (500) from a rat ({n}).")]
+        );
+        assert_eq!(s.entity.npcs[&n].loot_items.len(), 1);
+        assert_eq!(
+            run(&mut s, a, "#npcloot remove ALL").await,
+            [
+                format!("Removed 1 {sword} (500) from a rat ({n})."),
+                format!("1 Item removed from a rat ({n}).")
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#npcloot remove all").await,
+            [format!("a rat ({n}) has no items to remove.")]
+        );
+    }
+
+    #[tokio::test]
+    async fn npcloot_shows_the_loot_of_a_corpse() {
+        let (mut s, a, _) = gm();
+        known_items(&mut s, &[(500, "Rusty Sword")]);
+        let mut loot = crate::corpse::CorpseLoot::empty(20, 0);
+        loot.npc_type_id = 77;
+        loot.items.push(crate::loot::LootItem {
+            charges: 2,
+            ..crate::loot::LootItem::new(500)
+        });
+        // an item the database does not have is not listed
+        loot.items.push(crate::loot::LootItem::new(999));
+        loot.coin.gold = 3;
+        let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut spawn.spawn.name, b"a_rat's_corpse900");
+        s.entity.corpses.insert(
+            900,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn,
+                decay: crate::timer::Timer::new(600_000),
+                loot,
+                player: None,
+            },
+        );
+        target(&mut s, a, 900);
+        let sword = crate::inventory::item_link(s.get_item(500).as_deref());
+        assert_eq!(
+            run(&mut s, a, "#npcloot show").await,
+            [
+                "Loot | Name: a_rat's_corpse900 ID: 77".to_string(),
+                format!("Item 1 | Name: {sword} (500) Amount: 2"),
+                "Money | 3 gold".to_string()
+            ]
+        );
+        // a corpse's loot is only shown
+        assert_eq!(
+            run(&mut s, a, "#npcloot add 500").await,
+            [NPCLOOT_USAGE[0].1]
+        );
+        for line in ["#npcloot money 1", "#npcloot remove all"] {
+            assert_eq!(
+                run(&mut s, a, line).await,
+                ["You must target an NPC to use this command."]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn dzkickplayers_and_mysql() {
+        let (mut s, a, _) = gm();
+        // no expedition: nothing happens
+        assert!(run(&mut s, a, "#dzkickplayers").await.is_empty());
+        let usage = ["Usage: #mysql [Help|Query] [SQL Query]"];
+        assert_eq!(run(&mut s, a, "#mysql").await, usage);
+        assert_eq!(run(&mut s, a, "#mysql drop").await, usage);
+        let help = [
+            "Usage: #mysql query \"Query goes here quoted\"",
+            "Note: To use 'LIKE \"%something%\"  replace the % with a #",
+            "Example: #mysql query \"SELECT * FROM items WHERE `name` LIKE \"#Apple#\"",
+        ];
+        assert_eq!(run(&mut s, a, "#mysql help").await, help);
+        assert_eq!(run(&mut s, a, "#mysql query").await, help);
+        // the statement fails (no database): nothing is said
+        assert!(run(&mut s, a, "#mysql query \"SELECT 1\"").await.is_empty());
+        assert_eq!(mysql_line("name", Some(b"Apple")), "name | Apple ");
+        assert_eq!(mysql_line("lore", Some(b"")), "lore | Empty String ");
+        assert_eq!(mysql_line("idfile", None), "idfile | NULL ");
     }
 }

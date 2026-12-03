@@ -100,8 +100,38 @@ impl Server {
         }
     }
 
-    /// Client::HandlePacket. False = the client must go (the connecting code kicked it).
+    /// EVENT_UNHANDLED_OPCODE of a packet without a handler, when a player script has the event:
+    /// the script gets the packet (`e.packet`) and whether the client was still connecting.
+    fn unhandled_opcode_event(
+        &mut self,
+        id: u16,
+        op: EmuOp,
+        wire: u16,
+        d: &[u8],
+        connecting: bool,
+    ) {
+        let event = crate::quest::Event::UnhandledOpcode;
+        if !self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.player_has_sub(event))
+        {
+            return;
+        }
+        let data = eq_quest_lua::unhandled_opcode_data(connecting, op.0, wire, d);
+        self.quest_event_player(event, id, &data);
+    }
+
+    /// Client::HandlePacket for a packet whose opcode on the wire is not known (tests, a packet
+    /// the zone hands itself): the number the patch file has for the emu opcode.
     pub async fn handle_packet(&mut self, id: u16, op: EmuOp, d: &[u8]) -> bool {
+        let wire = eq_rof2::opcodes().emu_to_eq(op);
+        self.handle_packet_wire(id, op, d, wire).await
+    }
+
+    /// Client::HandlePacket. False = the client must go (the connecting code kicked it). `wire`
+    /// is the opcode the packet came with (`GetProtocolOpcode` of the packet a script sees).
+    pub async fn handle_packet_wire(&mut self, id: u16, op: EmuOp, d: &[u8], wire: u16) -> bool {
         if op == OP_AckPacket {
             return true;
         }
@@ -112,6 +142,7 @@ impl Server {
             ClientState::Connecting => {
                 if !self.handle_connecting(id, op, d).await {
                     self.note_unhandled_opcode(op, d.len(), true);
+                    self.unhandled_opcode_event(id, op, wire, d, true);
                 }
                 if self
                     .cl(id)
@@ -122,6 +153,7 @@ impl Server {
             }
             ClientState::Connected if !self.handle_connected(id, op, d).await => {
                 self.note_unhandled_opcode(op, d.len(), false);
+                self.unhandled_opcode_event(id, op, wire, d, false);
             }
             _ => {}
         }

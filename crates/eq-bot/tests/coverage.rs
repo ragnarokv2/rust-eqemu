@@ -1396,6 +1396,46 @@ fn group4_petition_submit_and_the_gm_is_told() {
     });
 }
 
+/// Lua's `Packet`, `Opcode` and `Client:QueuePacket`, and EVENT_UNHANDLED_OPCODE: the bot sends a packet
+/// the zone has no handler for (OP_Marquee is one the server sends); the player script of the harness
+/// reads it and answers with an OP_SpecialMesg it builds itself, which arrives as a text.
+#[test]
+fn group4_a_script_answers_a_packet_the_zone_has_no_handler_for() {
+    run(|st| async move {
+        let name = "Packetpal";
+        let mut a = st.new_character("packetpal", name).await;
+        st.enter(&mut a, name).await;
+        let before = a.with_model(|m| m.texts.len());
+
+        // not the script's packet: the number at the start is another one, the script stays silent
+        let mut other = 1u32.to_le_bytes().to_vec();
+        other.extend_from_slice(b"no\0");
+        a.send_raw(ops::OP_Marquee, other);
+        let mut body = 0x00C0_FFEEu32.to_le_bytes().to_vec();
+        body.extend_from_slice(b"ping\0");
+        a.send_raw(ops::OP_Marquee, body);
+        let want = "the script read ping in 9 bytes, connecting false";
+        a.wait_until(
+            |m| m.texts.iter().any(|t| t == want),
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            panic!(
+                "the script's packet arrived as a text: {e:?}; texts {:?}",
+                a.with_model(|m| m.texts[before..].to_vec())
+            )
+        });
+        let said = a.with_model(|m| {
+            m.texts[before..]
+                .iter()
+                .filter(|t| t.starts_with("the script read"))
+                .count()
+        });
+        assert_eq!(said, 1, "one answer: the other packet was not the script's");
+    });
+}
+
 #[test]
 fn group4_gm_opcodes_are_refused_for_a_player() {
     run(|st| async move {
@@ -1444,8 +1484,14 @@ fn group4_gm_opcodes_are_refused_for_a_player() {
             b.with_model(|m| (m.me.x, m.me.y, m.me.z)),
             a.with_model(|m| (m.me.x, m.me.y, m.me.z)),
         );
-        assert!(near(b_now, b_pos), "the victim moved: {b_pos:?} -> {b_now:?}");
-        assert!(near(a_now, a_pos), "the player moved: {a_pos:?} -> {a_now:?}");
+        assert!(
+            near(b_now, b_pos),
+            "the victim moved: {b_pos:?} -> {b_now:?}"
+        );
+        assert!(
+            near(a_now, a_pos),
+            "the player moved: {a_pos:?} -> {a_now:?}"
+        );
         // the kick, kill, summon and goto are each answered with the same refusal; the summon of a
         // non-corpse returns silently (upstream: a plain status check), so three messages at least
         let refusals = a.with_model(|m| {

@@ -16,6 +16,20 @@ use crate::timer::Timer;
 
 /// STREAM_IDENT_WAIT_MS
 const STREAM_IDENT_WAIT_MS: u32 = 30000;
+
+/// Not an emu opcode: an outbox entry with this number carries a packet with an opcode bypass
+/// (`EQApplicationPacket::SetOpcodeBypass`, which only a script's `Packet` sets), laid out by
+/// [`wire_packet`].
+pub const OP_WIRE: EmuOp = EmuOp(u16::MAX);
+
+/// The data of an [`OP_WIRE`] entry: the opcode for the wire, the emu opcode, the body.
+pub fn wire_packet(bypass: u16, op: EmuOp, body: &[u8]) -> Vec<u8> {
+    let mut d = Vec::with_capacity(4 + body.len());
+    d.extend_from_slice(&bypass.to_le_bytes());
+    d.extend_from_slice(&op.0.to_le_bytes());
+    d.extend_from_slice(body);
+    d
+}
 /// sizeof(RoF2::structs::LoginInfo_Struct) (rof2_structs.h: ends at 488)
 const ROF2_LOGIN_INFO_SIZE: usize = 488;
 
@@ -257,6 +271,20 @@ impl Net {
         if matches!(p.conn.status, Status::Disconnecting | Status::Disconnected) {
             return;
         }
+        // EQStream::QueuePacket: a packet with an opcode bypass goes through the patch's encoder
+        // for its emu opcode like any other and then leaves with the bypass as its opcode. The
+        // encoders of upstream that reuse the packet they were given keep the bypass and the few
+        // that build a new one lose it; here every packet the encoder returns under the same emu
+        // opcode keeps it.
+        let (op, data, bypass) = match (op == OP_WIRE, data) {
+            (false, _) => (op, data, 0),
+            (true, [b0, b1, o0, o1, body @ ..]) => (
+                EmuOp(u16::from_le_bytes([*o0, *o1])),
+                body,
+                u16::from_le_bytes([*b0, *b1]),
+            ),
+            (true, _) => return,
+        };
         if let Some(m) = &self.metrics {
             m.opcode_out(op.name());
         }
@@ -274,7 +302,11 @@ impl Net {
         };
         let now = Instant::now();
         for pk in out {
-            let wire = self.ops.emu_to_eq(pk.emu);
+            let wire = if bypass != 0 && pk.emu == op {
+                bypass
+            } else {
+                self.ops.emu_to_eq(pk.emu)
+            };
             if wire == 0 {
                 // no opcode in patch_RoF2.conf: the C++ sends opcode 0, which the client ignores
                 log!(Netcode, "No RoF2 opcode for [{}]; sent as 0", pk.emu.name());

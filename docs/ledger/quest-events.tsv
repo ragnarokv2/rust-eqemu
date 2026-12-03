@@ -79,7 +79,7 @@ EVENT_ENTER_AREA	missing			event_enter_area: a name in crates/eq-quest-lua, its 
 EVENT_LEAVE_AREA	missing			event_leave_area: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
 EVENT_DEATH_COMPLETE	present	crates/zone/src/quest.rs	tests/soak.rs	event_death_complete
-EVENT_UNHANDLED_OPCODE	missing			event_unhandled_opcode: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode
 EVENT_TICK	present	crates/zone/src/quest.rs		event_tick
 EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_spawn_zone
 EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs		event_death_zone

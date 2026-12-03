@@ -472,6 +472,18 @@ pub enum HostAction {
         gold: u32,
         platinum: u32,
     },
+    /// `Client:QueuePacket(packet, ack_req, client_connection_status, filter)` (Client::QueuePacket):
+    /// the emu opcode and the packet's bytes; `bypass`, when not 0, is the opcode for the wire.
+    /// `required_state` is a `Mob::CLIENT_CONN_STATUS` (1 = connected, 6 = any) and `filter` an
+    /// `eqFilterType` (0 = none)
+    QueuePacket {
+        client: u32,
+        opcode: u16,
+        bypass: u16,
+        data: Vec<u8>,
+        required_state: i32,
+        filter: i32,
+    },
     /// A call of `EntityList` that changes the zone
     ListOp(ListOp),
     /// A call of `Group` that changes the zone

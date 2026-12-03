@@ -223,6 +223,7 @@ pub fn registered() -> Vec<Registered> {
     record::<crate::expedition_api::Expedition>(&["Expedition"], &mut out);
     record::<crate::item_api::Item>(&["Item"], &mut out);
     record::<crate::object_api::Object>(&["Object"], &mut out);
+    record::<crate::packet_api::Packet>(&["Packet"], &mut out);
     record::<crate::stat_bonuses_api::LuaStatBonuses>(&["StatBonuses"], &mut out);
 
     // the global tables of a fresh state, one level deep

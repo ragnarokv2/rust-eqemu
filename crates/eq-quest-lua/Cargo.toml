@@ -8,4 +8,5 @@ publish = false
 
 [dependencies]
 eq-formulas = { path = "../eq-formulas" }
+eq-rof2 = { path = "../eq-rof2" }
 mlua = { version = "0.10", features = ["luajit", "vendored"] }

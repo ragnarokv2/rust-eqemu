@@ -1134,7 +1134,7 @@ zone/client.cpp Client::ProcessInspectRequest	unknown		-
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::QuestReadBook	unknown		-	
 zone/client.cpp Client::QuestReward	unknown		-	2 definitions
-zone/client.cpp Client::QueuePacket	unknown		-	
+zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::ReadBookByName	unknown		-	
 zone/client.cpp Client::ReconnectUCS	unknown		-	
@@ -6446,7 +6446,7 @@ zone/lua_parser_events.cpp handle_player_merchant	unknown		-
 zone/lua_parser_events.cpp handle_player_merchant_open	unknown		-	
 zone/lua_parser_events.cpp handle_player_merchant_presell	unknown		-	
 zone/lua_parser_events.cpp handle_player_null	unknown		-	
-zone/lua_parser_events.cpp handle_player_packet	unknown		-	
+zone/lua_parser_events.cpp handle_player_packet	present	crates/eq-quest-lua/src/packet_api.rs	-	
 zone/lua_parser_events.cpp handle_player_payload	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_pet_command	unknown		-	
 zone/lua_parser_events.cpp handle_player_pick_up	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -10204,7 +10204,7 @@ zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubGlobal	un
 zone/quest_parser_collection.cpp QuestParserCollection::MercHasQuestSubLocal	unknown		-	
 zone/quest_parser_collection.cpp QuestParserCollection::NPCHasEncounterSub	unknown		-	
 zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasEncounterSub	unknown		-	
-zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSub	unknown		-	
+zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubGlobal	unknown		-	
 zone/quest_parser_collection.cpp QuestParserCollection::PlayerHasQuestSubLocal	unknown		-	
 zone/quest_parser_collection.cpp QuestParserCollection::QuestParserCollection	unknown		-	
@@ -11750,7 +11750,7 @@ world/client.cpp Client::HandleZoneChangePacket	unknown		-
 world/client.cpp Client::LoadDataBucketsCache	unknown		-	
 world/client.cpp Client::OPCharCreate	unknown		-	
 world/client.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
-world/client.cpp Client::QueuePacket	unknown		-	
+world/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 world/client.cpp Client::RecordPossibleHack	unknown		-	
 world/client.cpp Client::SendApproveWorld	present	crates/world/src/charsel.rs	-	
 world/client.cpp Client::SendCharInfo	present	crates/world/src/client.rs	-	
@@ -13787,7 +13787,7 @@ common/net/eqstream.cpp EQ::Net::EQStream::GetRemoteIP	unknown		-
 common/net/eqstream.cpp EQ::Net::EQStream::GetState	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStream::GetStats	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStream::PopPacket	unknown		-	
-common/net/eqstream.cpp EQ::Net::EQStream::QueuePacket	unknown		-	
+common/net/eqstream.cpp EQ::Net::EQStream::QueuePacket	present	crates/zone/src/net.rs	-	
 common/net/eqstream.cpp EQ::Net::EQStream::ResetStats	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStream::~EQStream	unknown		-	
 common/net/eqstream.cpp EQ::Net::EQStreamManager::EQStreamManager	unknown		-	

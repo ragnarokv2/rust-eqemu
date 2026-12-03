@@ -7298,3 +7298,142 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(host.calls().len(), 1, "{:?}", host.calls());
 }
+
+// zone/lua_packet.cpp: the Packet class, the Opcode constants, Client:QueuePacket and the packet of
+// event_unhandled_opcode
+#[test]
+fn packet_class_opcodes_queue_packet_and_unhandled_opcode() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_unhandled_opcode(e)
+  local p = e.packet
+  local out = {tostring(e.connecting), p:GetOpcode(), p:GetProtocolOpcode(), p:GetRawOpcode(), p:GetSize(),
+    p:ReadInt8(0), p:ReadInt16(0), p:ReadInt32(0), p:ReadInt8(4), p:ReadInt32(2), p:ReadInt8(-1),
+    p:ReadString(1), #p:ReadFixedLengthString(0, 5), #p:ReadFixedLengthString(1, 5), tostring(p.valid)}
+  e.self:Message(15, table.concat(out, ","))
+
+  -- every write with and without an offset
+  local q = Packet(Opcode.Marquee, 40)
+  q:WriteInt8(0x81)
+  q:WriteInt16(0x8002)
+  q:WriteInt32(0x80000003)
+  q:WriteFloat(1.5)
+  q:WriteString("ab")
+  q:WriteFixedLengthString("cd")
+  local at = q:GetWritePosition()
+  q:WriteInt8(30, 7)
+  q:WriteInt16(31, 0x0908)
+  q:WriteInt32(33, -2)
+  q:WriteString(37, "ef")
+  q:WriteInt32(38, 1)              -- does not fit: nothing is written
+  q:WriteString(38, "xyz")         -- does not fit either
+  q:WriteFixedLengthString(20, "g", 4)
+  q:SetWritePosition(24)
+  q:WriteDouble(2.5)
+  q:WriteInt64(100, 5)             -- outside
+  e.self:Message(15, table.concat({q:GetOpcode() == Opcode.Marquee and "marquee" or "?", q:GetSize(), at,
+    q:GetWritePosition(), q:ReadInt8(0), q:ReadInt16(1), q:ReadInt32(3), q:ReadFloat(7), q:ReadString(11),
+    q:ReadInt32(14), q:ReadString(18), q:ReadDouble(24), q:ReadInt64(24) ~= 0 and "set" or "zero"}, ","))
+  e.self:QueuePacket(q)
+  e.self:QueuePacket(q, false, 6, 3)
+
+  -- a raw packet: the number is the one on the wire
+  local r = Packet(0x1234, 2, true)
+  r:WriteInt16(0xBEEF)
+  r:WriteInt16(1)                  -- past the end: dropped, the position still moves
+  e.self:Message(15, table.concat({r:GetOpcode(), r:GetRawOpcode(), r:GetWritePosition(), r:GetSize()}, ","))
+  e.self:QueuePacket(r)
+  r:SetOpcode(0x4321)
+  r:SetRawOpcode(Opcode.Camp)
+  e.self:QueuePacket(r, true, 1)
+
+  -- the null object answers defaults and is not sent
+  local n = Packet()
+  n:WriteInt8(1)
+  e.self:Message(15, table.concat({tostring(n.null), tostring(n.valid), n:GetSize(), n:ReadInt32(0),
+    "[" .. n:ReadString(0) .. "]"}, ","))
+  e.self:QueuePacket(n)
+  e.self:Message(15, table.concat({Opcode.ExploreUnknown, Opcode["0x0193"], Opcode.AAAction, Opcode.ZoneEntry,
+    tostring(Opcode.Unknown)}, ","))
+end"#,
+    );
+    let (q, h) = engine(&d);
+    let data = crate::unhandled_opcode_data(true, 77, 0x5a5a, &[0xff, b'h', b'i', 0, 0x7f]);
+    assert_eq!(data, "1 77 23130 ff6869007f");
+    q.event_player(Event::UnhandledOpcode, CLIENT, &data, 1);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let zone_entry = eq_rof2::ops::NAMES
+        .iter()
+        .position(|n| *n == "OP_ZoneEntry")
+        .unwrap();
+    let said: Vec<String> = h
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("message"))
+        .collect();
+    assert_eq!(
+        said,
+        vec![
+            // the last byte alone, the first four as one number, a read that runs past the end is 0; the
+            // text read at 18 in the next line runs on to the first NUL
+            format!("message {CLIENT} 15 true,77,23130,0,5,-1,26879,6908159,127,0,0,hi,5,0,true"),
+            format!(
+                "message {CLIENT} 15 marquee,40,20,32,-127,-32766,-2147483645,1.5,ab,2,cdg,2.5,set"
+            ),
+            format!("message {CLIENT} 15 0,4660,4,2"),
+            format!("message {CLIENT} 15 true,false,0,0,[]"),
+            format!("message {CLIENT} 15 1,2,4,{zone_entry},nil"),
+        ],
+        "{said:#?}"
+    );
+    let marquee = eq_rof2::ops::NAMES
+        .iter()
+        .position(|n| *n == "OP_Marquee")
+        .unwrap() as u16;
+    let camp = eq_rof2::ops::NAMES
+        .iter()
+        .position(|n| *n == "OP_Camp")
+        .unwrap() as u16;
+    let mut body = vec![0u8; 40];
+    body[0] = 0x81;
+    body[1..3].copy_from_slice(&0x8002u16.to_le_bytes());
+    body[3..7].copy_from_slice(&0x8000_0003u32.to_le_bytes());
+    body[7..11].copy_from_slice(&1.5f32.to_le_bytes());
+    body[11..14].copy_from_slice(b"ab\0");
+    body[14..18].copy_from_slice(&2u32.to_le_bytes());
+    body[18..20].copy_from_slice(b"cd");
+    body[20] = b'g';
+    body[24..32].copy_from_slice(&2.5f64.to_le_bytes());
+    body[30] = 7;
+    body[31..33].copy_from_slice(&0x0908u16.to_le_bytes());
+    body[33..37].copy_from_slice(&(-2i32).to_le_bytes());
+    body[37..40].copy_from_slice(b"ef\0");
+    // the double was written last, over the bytes at 30 and 31
+    body[24..32].copy_from_slice(&2.5f64.to_le_bytes());
+    let queue = |opcode, bypass, data: &[u8], required_state, filter| HostAction::QueuePacket {
+        client: CLIENT,
+        opcode,
+        bypass,
+        data: data.to_vec(),
+        required_state,
+        filter,
+    };
+    assert_eq!(
+        h.actions(),
+        vec![
+            queue(marquee, 0, &body, 1, 0),
+            queue(marquee, 0, &body, 6, 3),
+            queue(0, 0x1234, &[0xef, 0xbe], 1, 0),
+            queue(camp, 0x4321, &[0xef, 0xbe], 1, 0),
+        ]
+    );
+    // every name of the upstream list has a number
+    let lua = q.0.lua.borrow();
+    let opcode: mlua::Table = lua.globals().get("Opcode").unwrap();
+    assert_eq!(
+        opcode.pairs::<String, i64>().count(),
+        crate::packet_api::OPCODE_NAMES.len()
+    );
+    assert_eq!(crate::packet_api::OPCODE_NAMES.len(), 546);
+}

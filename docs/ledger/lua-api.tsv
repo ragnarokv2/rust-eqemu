@@ -474,7 +474,7 @@ Client:PushItemOnCursor	present	crates/eq-quest-lua		method
 Client:PutItemInInventory	missing			method
 Client:QuestReadBook	missing			method
 Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
-Client:QueuePacket	missing			method, 4 overloads
+Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
 Client:ReadBookByName	missing			method
 Client:RefundAA	missing			method
 Client:ReloadDataBuckets	missing			method
@@ -690,7 +690,7 @@ Door:GetKeyItem	present	crates/eq-quest-lua		method
 Door:GetLockPick	present	crates/eq-quest-lua		method
 Door:GetNoKeyring	present	crates/eq-quest-lua		method
 Door:GetOpenType	present	crates/eq-quest-lua		method
-Door:GetSize	present	crates/eq-quest-lua		method
+Door:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Door:GetTriggerDoorID	present	crates/eq-quest-lua		method
 Door:GetTriggerType	present	crates/eq-quest-lua		method
 Door:GetX	present	crates/eq-quest-lua		method
@@ -1781,7 +1781,7 @@ Mob:GetRunspeed	missing			method
 Mob:GetSTA	present	crates/eq-quest-lua		method
 Mob:GetSTR	present	crates/eq-quest-lua		method
 Mob:GetShuffledHateList	present	crates/eq-quest-lua		method
-Mob:GetSize	present	crates/eq-quest-lua		method
+Mob:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetSkill	present	crates/eq-quest-lua		method
 Mob:GetSkillDmgAmt	missing			method
 Mob:GetSkillDmgTaken	missing			method
@@ -2160,578 +2160,578 @@ Object:VarSave	missing			method
 Object.null (property)	present	crates/eq-quest-lua		property
 Object.valid (property)	present	crates/eq-quest-lua		property
 ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-Opcode.0x0193	missing			constant
-Opcode.0x0347	missing			constant
-Opcode.AAAction	missing			constant
-Opcode.AAExpUpdate	missing			constant
-Opcode.AcceptNewTask	missing			constant
-Opcode.AckPacket	missing			constant
-Opcode.Action	missing			constant
-Opcode.Action2	missing			constant
-Opcode.AdventureData	missing			constant
-Opcode.AdventureDetails	missing			constant
-Opcode.AdventureFinish	missing			constant
-Opcode.AdventureInfo	missing			constant
-Opcode.AdventureInfoRequest	missing			constant
-Opcode.AdventureLeaderboardReply	missing			constant
-Opcode.AdventureLeaderboardRequest	missing			constant
-Opcode.AdventureMerchantPurchase	missing			constant
-Opcode.AdventureMerchantRequest	missing			constant
-Opcode.AdventureMerchantResponse	missing			constant
-Opcode.AdventureMerchantSell	missing			constant
-Opcode.AdventurePointsUpdate	missing			constant
-Opcode.AdventureRequest	missing			constant
-Opcode.AdventureStatsReply	missing			constant
-Opcode.AdventureStatsRequest	missing			constant
-Opcode.AdventureUpdate	missing			constant
-Opcode.AltCurrency	missing			constant
-Opcode.AltCurrencyMerchantReply	missing			constant
-Opcode.AltCurrencyMerchantRequest	missing			constant
-Opcode.AltCurrencyPurchase	missing			constant
-Opcode.AltCurrencyReclaim	missing			constant
-Opcode.AltCurrencySell	missing			constant
-Opcode.AltCurrencySellSelection	missing			constant
-Opcode.Animation	missing			constant
-Opcode.AnnoyingZoneUnknown	missing			constant
-Opcode.ApplyPoison	missing			constant
-Opcode.ApproveName	missing			constant
-Opcode.ApproveWorld	missing			constant
-Opcode.ApproveZone	missing			constant
-Opcode.Assist	missing			constant
-Opcode.AssistGroup	missing			constant
-Opcode.AugmentInfo	missing			constant
-Opcode.AugmentItem	missing			constant
-Opcode.AutoAttack	missing			constant
-Opcode.AutoAttack2	missing			constant
-Opcode.AutoFire	missing			constant
-Opcode.Bandolier	missing			constant
-Opcode.BankerChange	missing			constant
-Opcode.Barter	missing			constant
-Opcode.Bazaar	missing			constant
-Opcode.BazaarInspect	missing			constant
-Opcode.BazaarSearch	missing			constant
-Opcode.BecomeCorpse	missing			constant
-Opcode.BecomeTrader	missing			constant
-Opcode.Begging	missing			constant
-Opcode.BeginCast	missing			constant
-Opcode.Bind_Wound	missing			constant
-Opcode.BlockedBuffs	missing			constant
-Opcode.BoardBoat	missing			constant
-Opcode.Buff	missing			constant
-Opcode.BuffCreate	missing			constant
-Opcode.BuffRemoveRequest	missing			constant
-Opcode.Bug	missing			constant
-Opcode.CameraEffect	missing			constant
-Opcode.Camp	missing			constant
-Opcode.CancelTask	missing			constant
-Opcode.CancelTrade	missing			constant
-Opcode.CastSpell	missing			constant
-Opcode.ChangeSize	missing			constant
-Opcode.ChannelMessage	missing			constant
-Opcode.CharInventory	missing			constant
-Opcode.CharacterCreate	missing			constant
-Opcode.CharacterCreateRequest	missing			constant
-Opcode.Charm	missing			constant
-Opcode.ChatMessage	missing			constant
-Opcode.ClearBlockedBuffs	missing			constant
-Opcode.ClearNPCMarks	missing			constant
-Opcode.ClearObject	missing			constant
-Opcode.ClearSurname	missing			constant
-Opcode.ClickDoor	missing			constant
-Opcode.ClickObject	missing			constant
-Opcode.ClickObjectAction	missing			constant
-Opcode.ClientError	missing			constant
-Opcode.ClientReady	missing			constant
-Opcode.ClientTimeStamp	missing			constant
-Opcode.ClientUpdate	missing			constant
-Opcode.CloseContainer	missing			constant
-Opcode.CloseTributeMaster	missing			constant
-Opcode.ColoredText	missing			constant
-Opcode.CombatAbility	missing			constant
-Opcode.Command	missing			constant
-Opcode.CompletedTasks	missing			constant
-Opcode.ConfirmDelete	missing			constant
-Opcode.Consent	missing			constant
-Opcode.ConsentDeny	missing			constant
-Opcode.ConsentResponse	missing			constant
-Opcode.Consider	missing			constant
-Opcode.ConsiderCorpse	missing			constant
-Opcode.Consume	missing			constant
-Opcode.ControlBoat	missing			constant
-Opcode.CorpseDrag	missing			constant
-Opcode.CorpseDrop	missing			constant
-Opcode.CrashDump	missing			constant
-Opcode.CrystalCountUpdate	missing			constant
-Opcode.CrystalCreate	missing			constant
-Opcode.CrystalReclaim	missing			constant
-Opcode.CustomTitles	missing			constant
-Opcode.Damage	missing			constant
-Opcode.Death	missing			constant
-Opcode.DelegateAbility	missing			constant
-Opcode.DeleteCharacter	missing			constant
-Opcode.DeleteCharge	missing			constant
-Opcode.DeleteItem	missing			constant
-Opcode.DeletePetition	missing			constant
-Opcode.DeleteSpawn	missing			constant
-Opcode.DeleteSpell	missing			constant
-Opcode.DenyResponse	missing			constant
-Opcode.Disarm	missing			constant
-Opcode.DisarmTraps	missing			constant
-Opcode.DisciplineTimer	missing			constant
-Opcode.DisciplineUpdate	missing			constant
-Opcode.DiscordMerchantInventory	missing			constant
-Opcode.DoGroupLeadershipAbility	missing			constant
-Opcode.DuelAccept	missing			constant
-Opcode.DuelDecline	missing			constant
-Opcode.DumpName	missing			constant
-Opcode.Dye	missing			constant
-Opcode.DynamicWall	missing			constant
-Opcode.DzAddPlayer	missing			constant
-Opcode.DzChooseZone	missing			constant
-Opcode.DzChooseZoneReply	missing			constant
-Opcode.DzCompass	missing			constant
-Opcode.DzExpeditionEndsWarning	missing			constant
-Opcode.DzExpeditionInfo	missing			constant
-Opcode.DzExpeditionInvite	missing			constant
-Opcode.DzExpeditionInviteResponse	missing			constant
-Opcode.DzExpeditionLockoutTimers	missing			constant
-Opcode.DzListTimers	missing			constant
-Opcode.DzMakeLeader	missing			constant
-Opcode.DzMemberList	missing			constant
-Opcode.DzMemberListName	missing			constant
-Opcode.DzMemberListStatus	missing			constant
-Opcode.DzPlayerList	missing			constant
-Opcode.DzQuit	missing			constant
-Opcode.DzRemovePlayer	missing			constant
-Opcode.DzSetLeaderName	missing			constant
-Opcode.DzSwapPlayer	missing			constant
-Opcode.Emote	missing			constant
-Opcode.EndLootRequest	missing			constant
-Opcode.EnduranceUpdate	missing			constant
-Opcode.EnterChat	missing			constant
-Opcode.EnterWorld	missing			constant
-Opcode.EnvDamage	missing			constant
-Opcode.ExpUpdate	missing			constant
-Opcode.ExpansionInfo	missing			constant
-Opcode.ExploreUnknown	missing			constant
-Opcode.FaceChange	missing			constant
-Opcode.Feedback	missing			constant
-Opcode.FeignDeath	missing			constant
-Opcode.FellowshipUpdate	missing			constant
-Opcode.FindPersonReply	missing			constant
-Opcode.FindPersonRequest	missing			constant
-Opcode.FinishTrade	missing			constant
-Opcode.FinishWindow	missing			constant
-Opcode.FinishWindow2	missing			constant
-Opcode.Fishing	missing			constant
-Opcode.Fling	missing			constant
-Opcode.FloatListThing	missing			constant
-Opcode.Forage	missing			constant
-Opcode.ForceFindPerson	missing			constant
-Opcode.FormattedMessage	missing			constant
-Opcode.FriendsWho	missing			constant
-Opcode.GMApproval	missing			constant
-Opcode.GMBecomeNPC	missing			constant
-Opcode.GMDelCorpse	missing			constant
-Opcode.GMEmoteZone	missing			constant
-Opcode.GMEndTraining	missing			constant
-Opcode.GMEndTrainingResponse	missing			constant
-Opcode.GMFind	missing			constant
-Opcode.GMGoto	missing			constant
-Opcode.GMHideMe	missing			constant
-Opcode.GMKick	missing			constant
-Opcode.GMKill	missing			constant
-Opcode.GMLastName	missing			constant
-Opcode.GMNameChange	missing			constant
-Opcode.GMSearchCorpse	missing			constant
-Opcode.GMServers	missing			constant
-Opcode.GMSummon	missing			constant
-Opcode.GMToggle	missing			constant
-Opcode.GMTrainSkill	missing			constant
-Opcode.GMTrainSkillConfirm	missing			constant
-Opcode.GMTraining	missing			constant
-Opcode.GMZoneRequest	missing			constant
-Opcode.GMZoneRequest2	missing			constant
-Opcode.GetGuildMOTD	missing			constant
-Opcode.GetGuildMOTDReply	missing			constant
-Opcode.GetGuildsList	missing			constant
-Opcode.GiveMoney	missing			constant
-Opcode.GroundSpawn	missing			constant
-Opcode.GroupAcknowledge	missing			constant
-Opcode.GroupCancelInvite	missing			constant
-Opcode.GroupDelete	missing			constant
-Opcode.GroupDisband	missing			constant
-Opcode.GroupDisbandOther	missing			constant
-Opcode.GroupDisbandYou	missing			constant
-Opcode.GroupFollow	missing			constant
-Opcode.GroupFollow2	missing			constant
-Opcode.GroupInvite	missing			constant
-Opcode.GroupInvite2	missing			constant
-Opcode.GroupLeaderChange	missing			constant
-Opcode.GroupLeadershipAAUpdate	missing			constant
-Opcode.GroupMakeLeader	missing			constant
-Opcode.GroupRoles	missing			constant
-Opcode.GroupUpdate	missing			constant
-Opcode.GroupUpdateB	missing			constant
-Opcode.GroupUpdateLeaderAA	missing			constant
-Opcode.GuildBank	missing			constant
-Opcode.GuildCreate	missing			constant
-Opcode.GuildDelete	missing			constant
-Opcode.GuildDemote	missing			constant
-Opcode.GuildInvite	missing			constant
-Opcode.GuildInviteAccept	missing			constant
-Opcode.GuildLeader	missing			constant
-Opcode.GuildMOTD	missing			constant
-Opcode.GuildManageAdd	missing			constant
-Opcode.GuildManageBanker	missing			constant
-Opcode.GuildManageRemove	missing			constant
-Opcode.GuildManageStatus	missing			constant
-Opcode.GuildMemberLevelUpdate	missing			constant
-Opcode.GuildMemberList	missing			constant
-Opcode.GuildMemberUpdate	missing			constant
-Opcode.GuildPeace	missing			constant
-Opcode.GuildPromote	missing			constant
-Opcode.GuildPublicNote	missing			constant
-Opcode.GuildRemove	missing			constant
-Opcode.GuildStatus	missing			constant
-Opcode.GuildTributeInfo	missing			constant
-Opcode.GuildUpdate	missing			constant
-Opcode.GuildWar	missing			constant
-Opcode.GuildsList	missing			constant
-Opcode.HPUpdate	missing			constant
-Opcode.Heartbeat	missing			constant
-Opcode.Hide	missing			constant
-Opcode.HideCorpse	missing			constant
-Opcode.Illusion	missing			constant
-Opcode.IncreaseStats	missing			constant
-Opcode.InitialHPUpdate	missing			constant
-Opcode.InitialMobHealth	missing			constant
-Opcode.InspectAnswer	missing			constant
-Opcode.InspectMessageUpdate	missing			constant
-Opcode.InspectRequest	missing			constant
-Opcode.InstillDoubt	missing			constant
-Opcode.InterruptCast	missing			constant
-Opcode.ItemLinkClick	missing			constant
-Opcode.ItemLinkResponse	missing			constant
-Opcode.ItemLinkText	missing			constant
-Opcode.ItemName	missing			constant
-Opcode.ItemPacket	missing			constant
-Opcode.ItemPreview	missing			constant
-Opcode.ItemPreviewRequest	missing			constant
-Opcode.ItemVerifyReply	missing			constant
-Opcode.ItemVerifyRequest	missing			constant
-Opcode.ItemViewUnknown	missing			constant
-Opcode.Jump	missing			constant
-Opcode.KeyRing	missing			constant
-Opcode.KnowledgeBase	missing			constant
-Opcode.LDoNButton	missing			constant
-Opcode.LDoNDisarmTraps	missing			constant
-Opcode.LDoNInspect	missing			constant
-Opcode.LDoNOpen	missing			constant
-Opcode.LDoNPickLock	missing			constant
-Opcode.LDoNSenseTraps	missing			constant
-Opcode.LFGAppearance	missing			constant
-Opcode.LFGCommand	missing			constant
-Opcode.LFGGetMatchesRequest	missing			constant
-Opcode.LFGGetMatchesResponse	missing			constant
-Opcode.LFGResponse	missing			constant
-Opcode.LFGuild	missing			constant
-Opcode.LFPCommand	missing			constant
-Opcode.LFPGetMatchesRequest	missing			constant
-Opcode.LFPGetMatchesResponse	missing			constant
-Opcode.LeadershipExpToggle	missing			constant
-Opcode.LeadershipExpUpdate	missing			constant
-Opcode.LeaveAdventure	missing			constant
-Opcode.LeaveBoat	missing			constant
-Opcode.LevelAppearance	missing			constant
-Opcode.LevelUpdate	missing			constant
-Opcode.LoadSpellSet	missing			constant
-Opcode.LocInfo	missing			constant
-Opcode.LockoutTimerInfo	missing			constant
-Opcode.LogServer	missing			constant
-Opcode.Login	missing			constant
-Opcode.LoginAccepted	missing			constant
-Opcode.LoginComplete	missing			constant
-Opcode.LoginUnknown1	missing			constant
-Opcode.LoginUnknown2	missing			constant
-Opcode.Logout	missing			constant
-Opcode.LogoutReply	missing			constant
-Opcode.LootComplete	missing			constant
-Opcode.LootItem	missing			constant
-Opcode.LootRequest	missing			constant
-Opcode.MOTD	missing			constant
-Opcode.ManaChange	missing			constant
-Opcode.ManaUpdate	missing			constant
-Opcode.MarkNPC	missing			constant
-Opcode.Marquee	missing			constant
-Opcode.MemorizeSpell	missing			constant
-Opcode.Mend	missing			constant
-Opcode.MendHPUpdate	missing			constant
-Opcode.MercenaryAssign	missing			constant
-Opcode.MercenaryCommand	missing			constant
-Opcode.MercenaryDataRequest	missing			constant
-Opcode.MercenaryDataResponse	missing			constant
-Opcode.MercenaryDataUpdate	missing			constant
-Opcode.MercenaryDataUpdateRequest	missing			constant
-Opcode.MercenaryDismiss	missing			constant
-Opcode.MercenaryHire	missing			constant
-Opcode.MercenarySuspendRequest	missing			constant
-Opcode.MercenarySuspendResponse	missing			constant
-Opcode.MercenaryTimer	missing			constant
-Opcode.MercenaryTimerRequest	missing			constant
-Opcode.MercenaryUnknown1	missing			constant
-Opcode.MercenaryUnsuspendResponse	missing			constant
-Opcode.MobEnduranceUpdate	missing			constant
-Opcode.MobHealth	missing			constant
-Opcode.MobManaUpdate	missing			constant
-Opcode.MobRename	missing			constant
-Opcode.MobUpdate	missing			constant
-Opcode.MoneyOnCorpse	missing			constant
-Opcode.MoneyUpdate	missing			constant
-Opcode.MoveCoin	missing			constant
-Opcode.MoveDoor	missing			constant
-Opcode.MoveItem	missing			constant
-Opcode.MoveLogDisregard	missing			constant
-Opcode.MoveLogRequest	missing			constant
-Opcode.MultiLineMsg	missing			constant
-Opcode.NewSpawn	missing			constant
-Opcode.NewTitlesAvailable	missing			constant
-Opcode.NewZone	missing			constant
-Opcode.OnLevelMessage	missing			constant
-Opcode.OpenContainer	missing			constant
-Opcode.OpenDiscordMerchant	missing			constant
-Opcode.OpenGuildTributeMaster	missing			constant
-Opcode.OpenInventory	missing			constant
-Opcode.OpenTributeMaster	missing			constant
-Opcode.PDeletePetition	missing			constant
-Opcode.PVPLeaderBoardDetailsReply	missing			constant
-Opcode.PVPLeaderBoardDetailsRequest	missing			constant
-Opcode.PVPLeaderBoardReply	missing			constant
-Opcode.PVPLeaderBoardRequest	missing			constant
-Opcode.PVPStats	missing			constant
-Opcode.PetBuffWindow	missing			constant
-Opcode.PetCommands	missing			constant
-Opcode.Petition	missing			constant
-Opcode.PetitionBug	missing			constant
-Opcode.PetitionCheckIn	missing			constant
-Opcode.PetitionCheckout	missing			constant
-Opcode.PetitionCheckout2	missing			constant
-Opcode.PetitionDelete	missing			constant
-Opcode.PetitionQue	missing			constant
-Opcode.PetitionRefresh	missing			constant
-Opcode.PetitionResolve	missing			constant
-Opcode.PetitionSearch	missing			constant
-Opcode.PetitionSearchResults	missing			constant
-Opcode.PetitionSearchText	missing			constant
-Opcode.PetitionUnCheckout	missing			constant
-Opcode.PetitionUpdate	missing			constant
-Opcode.PickPocket	missing			constant
-Opcode.PickZoneWindow	missing			constant
-Opcode.PlayEverquestRequest	missing			constant
-Opcode.PlayEverquestResponse	missing			constant
-Opcode.PlayMP3	missing			constant
-Opcode.PlayerProfile	missing			constant
-Opcode.PlayerStateAdd	missing			constant
-Opcode.PlayerStateRemove	missing			constant
-Opcode.Poll	missing			constant
-Opcode.PollResponse	missing			constant
-Opcode.PopupResponse	missing			constant
-Opcode.PotionBelt	missing			constant
-Opcode.PreLogoutReply	missing			constant
-Opcode.PurchaseLeadershipAA	missing			constant
-Opcode.QueryResponseThing	missing			constant
-Opcode.RaidInvite	missing			constant
-Opcode.RaidJoin	missing			constant
-Opcode.RaidUpdate	missing			constant
-Opcode.RandomNameGenerator	missing			constant
-Opcode.RandomReply	missing			constant
-Opcode.RandomReq	missing			constant
-Opcode.ReadBook	missing			constant
-Opcode.RecipeAutoCombine	missing			constant
-Opcode.RecipeDetails	missing			constant
-Opcode.RecipeReply	missing			constant
-Opcode.RecipesFavorite	missing			constant
-Opcode.RecipesSearch	missing			constant
-Opcode.ReclaimCrystals	missing			constant
-Opcode.ReloadUI	missing			constant
-Opcode.RemoveAllDoors	missing			constant
-Opcode.RemoveBlockedBuffs	missing			constant
-Opcode.RemoveNimbusEffect	missing			constant
-Opcode.Report	missing			constant
-Opcode.ReqClientSpawn	missing			constant
-Opcode.ReqNewZone	missing			constant
-Opcode.RequestClientZoneChange	missing			constant
-Opcode.RequestDuel	missing			constant
-Opcode.RequestKnowledgeBase	missing			constant
-Opcode.RequestTitles	missing			constant
-Opcode.RespawnWindow	missing			constant
-Opcode.RespondAA	missing			constant
-Opcode.RestState	missing			constant
-Opcode.Rewind	missing			constant
-Opcode.RezzAnswer	missing			constant
-Opcode.RezzComplete	missing			constant
-Opcode.RezzRequest	missing			constant
-Opcode.Sacrifice	missing			constant
-Opcode.SafeFallSuccess	missing			constant
-Opcode.SafePoint	missing			constant
-Opcode.Save	missing			constant
-Opcode.SaveOnZoneReq	missing			constant
-Opcode.SelectTribute	missing			constant
-Opcode.SendAAStats	missing			constant
-Opcode.SendAATable	missing			constant
-Opcode.SendCharInfo	missing			constant
-Opcode.SendExpZonein	missing			constant
-Opcode.SendFindableNPCs	missing			constant
-Opcode.SendGuildTributes	missing			constant
-Opcode.SendLoginInfo	missing			constant
-Opcode.SendMaxCharacters	missing			constant
-Opcode.SendMembership	missing			constant
-Opcode.SendMembershipDetails	missing			constant
-Opcode.SendSystemStats	missing			constant
-Opcode.SendTitleList	missing			constant
-Opcode.SendTributes	missing			constant
-Opcode.SendZonepoints	missing			constant
-Opcode.SenseHeading	missing			constant
-Opcode.SenseTraps	missing			constant
-Opcode.ServerListRequest	missing			constant
-Opcode.ServerListResponse	missing			constant
-Opcode.SessionReady	missing			constant
-Opcode.SetChatServer	missing			constant
-Opcode.SetChatServer2	missing			constant
-Opcode.SetGroupTarget	missing			constant
-Opcode.SetGuildMOTD	missing			constant
-Opcode.SetGuildRank	missing			constant
-Opcode.SetRunMode	missing			constant
-Opcode.SetServerFilter	missing			constant
-Opcode.SetStartCity	missing			constant
-Opcode.SetTitle	missing			constant
-Opcode.SetTitleReply	missing			constant
-Opcode.SharedTaskPlayerList	missing			constant
-Opcode.Shielding	missing			constant
-Opcode.ShopDelItem	missing			constant
-Opcode.ShopEnd	missing			constant
-Opcode.ShopEndConfirm	missing			constant
-Opcode.ShopItem	missing			constant
-Opcode.ShopPlayerBuy	missing			constant
-Opcode.ShopPlayerSell	missing			constant
-Opcode.ShopRequest	missing			constant
-Opcode.SimpleMessage	missing			constant
-Opcode.SkillUpdate	missing			constant
-Opcode.Sneak	missing			constant
-Opcode.Some3ByteHPUpdate	missing			constant
-Opcode.Some6ByteHPUpdate	missing			constant
-Opcode.SomeItemPacketMaybe	missing			constant
-Opcode.Sound	missing			constant
-Opcode.SpawnAppearance	missing			constant
-Opcode.SpawnDoor	missing			constant
-Opcode.SpawnPositionUpdate	missing			constant
-Opcode.SpecialMesg	missing			constant
-Opcode.SpellEffect	missing			constant
-Opcode.Split	missing			constant
-Opcode.Stamina	missing			constant
-Opcode.Stun	missing			constant
-Opcode.Surname	missing			constant
-Opcode.SwapSpell	missing			constant
-Opcode.TGB	missing			constant
-Opcode.TargetBuffs	missing			constant
-Opcode.TargetCommand	missing			constant
-Opcode.TargetHoTT	missing			constant
-Opcode.TargetMouse	missing			constant
-Opcode.TargetReject	missing			constant
-Opcode.TaskActivity	missing			constant
-Opcode.TaskActivityComplete	missing			constant
-Opcode.TaskDescription	missing			constant
-Opcode.TaskHistoryReply	missing			constant
-Opcode.TaskHistoryRequest	missing			constant
-Opcode.TaskSelectWindow	missing			constant
-Opcode.Taunt	missing			constant
-Opcode.TestBuff	missing			constant
-Opcode.TimeOfDay	missing			constant
-Opcode.Track	missing			constant
-Opcode.TrackTarget	missing			constant
-Opcode.TrackUnknown	missing			constant
-Opcode.TradeAcceptClick	missing			constant
-Opcode.TradeBusy	missing			constant
-Opcode.TradeCoins	missing			constant
-Opcode.TradeMoneyUpdate	missing			constant
-Opcode.TradeRequest	missing			constant
-Opcode.TradeRequestAck	missing			constant
-Opcode.TradeSkillCombine	missing			constant
-Opcode.TradeSkillRecipeInspect	missing			constant
-Opcode.Trader	missing			constant
-Opcode.TraderBuy	missing			constant
-Opcode.TraderDelItem	missing			constant
-Opcode.TraderItemUpdate	missing			constant
-Opcode.TraderShop	missing			constant
-Opcode.Translocate	missing			constant
-Opcode.TributeInfo	missing			constant
-Opcode.TributeItem	missing			constant
-Opcode.TributeMoney	missing			constant
-Opcode.TributeNPC	missing			constant
-Opcode.TributePointUpdate	missing			constant
-Opcode.TributeTimer	missing			constant
-Opcode.TributeToggle	missing			constant
-Opcode.TributeUpdate	missing			constant
-Opcode.Untargetable	missing			constant
-Opcode.UpdateAA	missing			constant
-Opcode.UpdateLeadershipAA	missing			constant
-Opcode.VetClaimReply	missing			constant
-Opcode.VetClaimRequest	missing			constant
-Opcode.VetRewardsAvaliable	missing			constant
-Opcode.VoiceMacroIn	missing			constant
-Opcode.VoiceMacroOut	missing			constant
-Opcode.WeaponEquip1	missing			constant
-Opcode.WearChange	missing			constant
-Opcode.Weather	missing			constant
-Opcode.Weblink	missing			constant
-Opcode.WhoAllRequest	missing			constant
-Opcode.WhoAllResponse	missing			constant
-Opcode.WorldClientReady	missing			constant
-Opcode.WorldComplete	missing			constant
-Opcode.WorldLogout	missing			constant
-Opcode.WorldObjectsSent	missing			constant
-Opcode.WorldUnknown001	missing			constant
-Opcode.World_Client_CRC1	missing			constant
-Opcode.World_Client_CRC2	missing			constant
-Opcode.XTargetAutoAddHaters	missing			constant
-Opcode.XTargetRequest	missing			constant
-Opcode.XTargetResponse	missing			constant
-Opcode.YellForHelp	missing			constant
-Opcode.ZoneChange	missing			constant
-Opcode.ZoneComplete	missing			constant
-Opcode.ZoneEntry	missing			constant
-Opcode.ZoneGuildList	missing			constant
-Opcode.ZoneInUnknown	missing			constant
-Opcode.ZonePlayerToBind	missing			constant
-Opcode.ZoneServerInfo	missing			constant
-Opcode.ZoneSpawns	missing			constant
-Opcode.ZoneUnavail	missing			constant
-Packet:GetOpcode	missing			method
-Packet:GetProtocolOpcode	missing			method
-Packet:GetRawOpcode	missing			method
-Packet:GetSize	missing			method
-Packet:GetWritePosition	missing			method
-Packet:ReadDouble	missing			method
-Packet:ReadFixedLengthString	missing			method
-Packet:ReadFloat	missing			method
-Packet:ReadInt16	missing			method
-Packet:ReadInt32	missing			method
-Packet:ReadInt64	missing			method
-Packet:ReadInt8	missing			method
-Packet:ReadString	missing			method
-Packet:SetOpcode	missing			method
-Packet:SetRawOpcode	missing			method
-Packet:SetWritePosition	missing			method
-Packet:WriteDouble	missing			method, 2 overloads
-Packet:WriteFixedLengthString	missing			method, 2 overloads
-Packet:WriteFloat	missing			method, 2 overloads
-Packet:WriteInt16	missing			method, 2 overloads
-Packet:WriteInt32	missing			method, 2 overloads
-Packet:WriteInt64	missing			method, 2 overloads
-Packet:WriteInt8	missing			method, 2 overloads
-Packet:WriteString	missing			method, 2 overloads
-Packet.null (property)	missing			property
-Packet.valid (property)	missing			property
+Opcode.0x0193	present	crates/eq-quest-lua		constant
+Opcode.0x0347	present	crates/eq-quest-lua		constant
+Opcode.AAAction	present	crates/eq-quest-lua		constant
+Opcode.AAExpUpdate	present	crates/eq-quest-lua		constant
+Opcode.AcceptNewTask	present	crates/eq-quest-lua		constant
+Opcode.AckPacket	present	crates/eq-quest-lua		constant
+Opcode.Action	present	crates/eq-quest-lua		constant
+Opcode.Action2	present	crates/eq-quest-lua		constant
+Opcode.AdventureData	present	crates/eq-quest-lua		constant
+Opcode.AdventureDetails	present	crates/eq-quest-lua		constant
+Opcode.AdventureFinish	present	crates/eq-quest-lua		constant
+Opcode.AdventureInfo	present	crates/eq-quest-lua		constant
+Opcode.AdventureInfoRequest	present	crates/eq-quest-lua		constant
+Opcode.AdventureLeaderboardReply	present	crates/eq-quest-lua		constant
+Opcode.AdventureLeaderboardRequest	present	crates/eq-quest-lua		constant
+Opcode.AdventureMerchantPurchase	present	crates/eq-quest-lua		constant
+Opcode.AdventureMerchantRequest	present	crates/eq-quest-lua		constant
+Opcode.AdventureMerchantResponse	present	crates/eq-quest-lua		constant
+Opcode.AdventureMerchantSell	present	crates/eq-quest-lua		constant
+Opcode.AdventurePointsUpdate	present	crates/eq-quest-lua		constant
+Opcode.AdventureRequest	present	crates/eq-quest-lua		constant
+Opcode.AdventureStatsReply	present	crates/eq-quest-lua		constant
+Opcode.AdventureStatsRequest	present	crates/eq-quest-lua		constant
+Opcode.AdventureUpdate	present	crates/eq-quest-lua		constant
+Opcode.AltCurrency	present	crates/eq-quest-lua		constant
+Opcode.AltCurrencyMerchantReply	present	crates/eq-quest-lua		constant
+Opcode.AltCurrencyMerchantRequest	present	crates/eq-quest-lua		constant
+Opcode.AltCurrencyPurchase	present	crates/eq-quest-lua		constant
+Opcode.AltCurrencyReclaim	present	crates/eq-quest-lua		constant
+Opcode.AltCurrencySell	present	crates/eq-quest-lua		constant
+Opcode.AltCurrencySellSelection	present	crates/eq-quest-lua		constant
+Opcode.Animation	present	crates/eq-quest-lua		constant
+Opcode.AnnoyingZoneUnknown	present	crates/eq-quest-lua		constant
+Opcode.ApplyPoison	present	crates/eq-quest-lua		constant
+Opcode.ApproveName	present	crates/eq-quest-lua		constant
+Opcode.ApproveWorld	present	crates/eq-quest-lua		constant
+Opcode.ApproveZone	present	crates/eq-quest-lua		constant
+Opcode.Assist	present	crates/eq-quest-lua		constant
+Opcode.AssistGroup	present	crates/eq-quest-lua		constant
+Opcode.AugmentInfo	present	crates/eq-quest-lua		constant
+Opcode.AugmentItem	present	crates/eq-quest-lua		constant
+Opcode.AutoAttack	present	crates/eq-quest-lua		constant
+Opcode.AutoAttack2	present	crates/eq-quest-lua		constant
+Opcode.AutoFire	present	crates/eq-quest-lua		constant
+Opcode.Bandolier	present	crates/eq-quest-lua		constant
+Opcode.BankerChange	present	crates/eq-quest-lua		constant
+Opcode.Barter	present	crates/eq-quest-lua		constant
+Opcode.Bazaar	present	crates/eq-quest-lua		constant
+Opcode.BazaarInspect	present	crates/eq-quest-lua		constant
+Opcode.BazaarSearch	present	crates/eq-quest-lua		constant
+Opcode.BecomeCorpse	present	crates/eq-quest-lua		constant
+Opcode.BecomeTrader	present	crates/eq-quest-lua		constant
+Opcode.Begging	present	crates/eq-quest-lua		constant
+Opcode.BeginCast	present	crates/eq-quest-lua		constant
+Opcode.Bind_Wound	present	crates/eq-quest-lua		constant
+Opcode.BlockedBuffs	present	crates/eq-quest-lua		constant
+Opcode.BoardBoat	present	crates/eq-quest-lua		constant
+Opcode.Buff	present	crates/eq-quest-lua		constant
+Opcode.BuffCreate	present	crates/eq-quest-lua		constant
+Opcode.BuffRemoveRequest	present	crates/eq-quest-lua		constant
+Opcode.Bug	present	crates/eq-quest-lua		constant
+Opcode.CameraEffect	present	crates/eq-quest-lua		constant
+Opcode.Camp	present	crates/eq-quest-lua		constant
+Opcode.CancelTask	present	crates/eq-quest-lua		constant
+Opcode.CancelTrade	present	crates/eq-quest-lua		constant
+Opcode.CastSpell	present	crates/eq-quest-lua		constant
+Opcode.ChangeSize	present	crates/eq-quest-lua		constant
+Opcode.ChannelMessage	present	crates/eq-quest-lua		constant
+Opcode.CharInventory	present	crates/eq-quest-lua		constant
+Opcode.CharacterCreate	present	crates/eq-quest-lua		constant
+Opcode.CharacterCreateRequest	present	crates/eq-quest-lua		constant
+Opcode.Charm	present	crates/eq-quest-lua		constant
+Opcode.ChatMessage	present	crates/eq-quest-lua		constant
+Opcode.ClearBlockedBuffs	present	crates/eq-quest-lua		constant
+Opcode.ClearNPCMarks	present	crates/eq-quest-lua		constant
+Opcode.ClearObject	present	crates/eq-quest-lua		constant
+Opcode.ClearSurname	present	crates/eq-quest-lua		constant
+Opcode.ClickDoor	present	crates/eq-quest-lua		constant
+Opcode.ClickObject	present	crates/eq-quest-lua		constant
+Opcode.ClickObjectAction	present	crates/eq-quest-lua		constant
+Opcode.ClientError	present	crates/eq-quest-lua		constant
+Opcode.ClientReady	present	crates/eq-quest-lua		constant
+Opcode.ClientTimeStamp	present	crates/eq-quest-lua		constant
+Opcode.ClientUpdate	present	crates/eq-quest-lua		constant
+Opcode.CloseContainer	present	crates/eq-quest-lua		constant
+Opcode.CloseTributeMaster	present	crates/eq-quest-lua		constant
+Opcode.ColoredText	present	crates/eq-quest-lua		constant
+Opcode.CombatAbility	present	crates/eq-quest-lua		constant
+Opcode.Command	present	crates/eq-quest-lua		constant
+Opcode.CompletedTasks	present	crates/eq-quest-lua		constant
+Opcode.ConfirmDelete	present	crates/eq-quest-lua		constant
+Opcode.Consent	present	crates/eq-quest-lua		constant
+Opcode.ConsentDeny	present	crates/eq-quest-lua		constant
+Opcode.ConsentResponse	present	crates/eq-quest-lua		constant
+Opcode.Consider	present	crates/eq-quest-lua		constant
+Opcode.ConsiderCorpse	present	crates/eq-quest-lua		constant
+Opcode.Consume	present	crates/eq-quest-lua		constant
+Opcode.ControlBoat	present	crates/eq-quest-lua		constant
+Opcode.CorpseDrag	present	crates/eq-quest-lua		constant
+Opcode.CorpseDrop	present	crates/eq-quest-lua		constant
+Opcode.CrashDump	present	crates/eq-quest-lua		constant
+Opcode.CrystalCountUpdate	present	crates/eq-quest-lua		constant
+Opcode.CrystalCreate	present	crates/eq-quest-lua		constant
+Opcode.CrystalReclaim	present	crates/eq-quest-lua		constant
+Opcode.CustomTitles	present	crates/eq-quest-lua		constant
+Opcode.Damage	present	crates/eq-quest-lua		constant
+Opcode.Death	present	crates/eq-quest-lua		constant
+Opcode.DelegateAbility	present	crates/eq-quest-lua		constant
+Opcode.DeleteCharacter	present	crates/eq-quest-lua		constant
+Opcode.DeleteCharge	present	crates/eq-quest-lua		constant
+Opcode.DeleteItem	present	crates/eq-quest-lua		constant
+Opcode.DeletePetition	present	crates/eq-quest-lua		constant
+Opcode.DeleteSpawn	present	crates/eq-quest-lua		constant
+Opcode.DeleteSpell	present	crates/eq-quest-lua		constant
+Opcode.DenyResponse	present	crates/eq-quest-lua		constant
+Opcode.Disarm	present	crates/eq-quest-lua		constant
+Opcode.DisarmTraps	present	crates/eq-quest-lua		constant
+Opcode.DisciplineTimer	present	crates/eq-quest-lua		constant
+Opcode.DisciplineUpdate	present	crates/eq-quest-lua		constant
+Opcode.DiscordMerchantInventory	present	crates/eq-quest-lua		constant
+Opcode.DoGroupLeadershipAbility	present	crates/eq-quest-lua		constant
+Opcode.DuelAccept	present	crates/eq-quest-lua		constant
+Opcode.DuelDecline	present	crates/eq-quest-lua		constant
+Opcode.DumpName	present	crates/eq-quest-lua		constant
+Opcode.Dye	present	crates/eq-quest-lua		constant
+Opcode.DynamicWall	present	crates/eq-quest-lua		constant
+Opcode.DzAddPlayer	present	crates/eq-quest-lua		constant
+Opcode.DzChooseZone	present	crates/eq-quest-lua		constant
+Opcode.DzChooseZoneReply	present	crates/eq-quest-lua		constant
+Opcode.DzCompass	present	crates/eq-quest-lua		constant
+Opcode.DzExpeditionEndsWarning	present	crates/eq-quest-lua		constant
+Opcode.DzExpeditionInfo	present	crates/eq-quest-lua		constant
+Opcode.DzExpeditionInvite	present	crates/eq-quest-lua		constant
+Opcode.DzExpeditionInviteResponse	present	crates/eq-quest-lua		constant
+Opcode.DzExpeditionLockoutTimers	present	crates/eq-quest-lua		constant
+Opcode.DzListTimers	present	crates/eq-quest-lua		constant
+Opcode.DzMakeLeader	present	crates/eq-quest-lua		constant
+Opcode.DzMemberList	present	crates/eq-quest-lua		constant
+Opcode.DzMemberListName	present	crates/eq-quest-lua		constant
+Opcode.DzMemberListStatus	present	crates/eq-quest-lua		constant
+Opcode.DzPlayerList	present	crates/eq-quest-lua		constant
+Opcode.DzQuit	present	crates/eq-quest-lua		constant
+Opcode.DzRemovePlayer	present	crates/eq-quest-lua		constant
+Opcode.DzSetLeaderName	present	crates/eq-quest-lua		constant
+Opcode.DzSwapPlayer	present	crates/eq-quest-lua		constant
+Opcode.Emote	present	crates/eq-quest-lua		constant
+Opcode.EndLootRequest	present	crates/eq-quest-lua		constant
+Opcode.EnduranceUpdate	present	crates/eq-quest-lua		constant
+Opcode.EnterChat	present	crates/eq-quest-lua		constant
+Opcode.EnterWorld	present	crates/eq-quest-lua		constant
+Opcode.EnvDamage	present	crates/eq-quest-lua		constant
+Opcode.ExpUpdate	present	crates/eq-quest-lua		constant
+Opcode.ExpansionInfo	present	crates/eq-quest-lua		constant
+Opcode.ExploreUnknown	present	crates/eq-quest-lua		constant
+Opcode.FaceChange	present	crates/eq-quest-lua		constant
+Opcode.Feedback	present	crates/eq-quest-lua		constant
+Opcode.FeignDeath	present	crates/eq-quest-lua		constant
+Opcode.FellowshipUpdate	present	crates/eq-quest-lua		constant
+Opcode.FindPersonReply	present	crates/eq-quest-lua		constant
+Opcode.FindPersonRequest	present	crates/eq-quest-lua		constant
+Opcode.FinishTrade	present	crates/eq-quest-lua		constant
+Opcode.FinishWindow	present	crates/eq-quest-lua		constant
+Opcode.FinishWindow2	present	crates/eq-quest-lua		constant
+Opcode.Fishing	present	crates/eq-quest-lua		constant
+Opcode.Fling	present	crates/eq-quest-lua		constant
+Opcode.FloatListThing	present	crates/eq-quest-lua		constant
+Opcode.Forage	present	crates/eq-quest-lua		constant
+Opcode.ForceFindPerson	present	crates/eq-quest-lua		constant
+Opcode.FormattedMessage	present	crates/eq-quest-lua		constant
+Opcode.FriendsWho	present	crates/eq-quest-lua		constant
+Opcode.GMApproval	present	crates/eq-quest-lua		constant
+Opcode.GMBecomeNPC	present	crates/eq-quest-lua		constant
+Opcode.GMDelCorpse	present	crates/eq-quest-lua		constant
+Opcode.GMEmoteZone	present	crates/eq-quest-lua		constant
+Opcode.GMEndTraining	present	crates/eq-quest-lua		constant
+Opcode.GMEndTrainingResponse	present	crates/eq-quest-lua		constant
+Opcode.GMFind	present	crates/eq-quest-lua		constant
+Opcode.GMGoto	present	crates/eq-quest-lua		constant
+Opcode.GMHideMe	present	crates/eq-quest-lua		constant
+Opcode.GMKick	present	crates/eq-quest-lua		constant
+Opcode.GMKill	present	crates/eq-quest-lua		constant
+Opcode.GMLastName	present	crates/eq-quest-lua		constant
+Opcode.GMNameChange	present	crates/eq-quest-lua		constant
+Opcode.GMSearchCorpse	present	crates/eq-quest-lua		constant
+Opcode.GMServers	present	crates/eq-quest-lua		constant
+Opcode.GMSummon	present	crates/eq-quest-lua		constant
+Opcode.GMToggle	present	crates/eq-quest-lua		constant
+Opcode.GMTrainSkill	present	crates/eq-quest-lua		constant
+Opcode.GMTrainSkillConfirm	present	crates/eq-quest-lua		constant
+Opcode.GMTraining	present	crates/eq-quest-lua		constant
+Opcode.GMZoneRequest	present	crates/eq-quest-lua		constant
+Opcode.GMZoneRequest2	present	crates/eq-quest-lua		constant
+Opcode.GetGuildMOTD	present	crates/eq-quest-lua		constant
+Opcode.GetGuildMOTDReply	present	crates/eq-quest-lua		constant
+Opcode.GetGuildsList	present	crates/eq-quest-lua		constant
+Opcode.GiveMoney	present	crates/eq-quest-lua		constant
+Opcode.GroundSpawn	present	crates/eq-quest-lua		constant
+Opcode.GroupAcknowledge	present	crates/eq-quest-lua		constant
+Opcode.GroupCancelInvite	present	crates/eq-quest-lua		constant
+Opcode.GroupDelete	present	crates/eq-quest-lua		constant
+Opcode.GroupDisband	present	crates/eq-quest-lua		constant
+Opcode.GroupDisbandOther	present	crates/eq-quest-lua		constant
+Opcode.GroupDisbandYou	present	crates/eq-quest-lua		constant
+Opcode.GroupFollow	present	crates/eq-quest-lua		constant
+Opcode.GroupFollow2	present	crates/eq-quest-lua		constant
+Opcode.GroupInvite	present	crates/eq-quest-lua		constant
+Opcode.GroupInvite2	present	crates/eq-quest-lua		constant
+Opcode.GroupLeaderChange	present	crates/eq-quest-lua		constant
+Opcode.GroupLeadershipAAUpdate	present	crates/eq-quest-lua		constant
+Opcode.GroupMakeLeader	present	crates/eq-quest-lua		constant
+Opcode.GroupRoles	present	crates/eq-quest-lua		constant
+Opcode.GroupUpdate	present	crates/eq-quest-lua		constant
+Opcode.GroupUpdateB	present	crates/eq-quest-lua		constant
+Opcode.GroupUpdateLeaderAA	present	crates/eq-quest-lua		constant
+Opcode.GuildBank	present	crates/eq-quest-lua		constant
+Opcode.GuildCreate	present	crates/eq-quest-lua		constant
+Opcode.GuildDelete	present	crates/eq-quest-lua		constant
+Opcode.GuildDemote	present	crates/eq-quest-lua		constant
+Opcode.GuildInvite	present	crates/eq-quest-lua		constant
+Opcode.GuildInviteAccept	present	crates/eq-quest-lua		constant
+Opcode.GuildLeader	present	crates/eq-quest-lua		constant
+Opcode.GuildMOTD	present	crates/eq-quest-lua		constant
+Opcode.GuildManageAdd	present	crates/eq-quest-lua		constant
+Opcode.GuildManageBanker	present	crates/eq-quest-lua		constant
+Opcode.GuildManageRemove	present	crates/eq-quest-lua		constant
+Opcode.GuildManageStatus	present	crates/eq-quest-lua		constant
+Opcode.GuildMemberLevelUpdate	present	crates/eq-quest-lua		constant
+Opcode.GuildMemberList	present	crates/eq-quest-lua		constant
+Opcode.GuildMemberUpdate	present	crates/eq-quest-lua		constant
+Opcode.GuildPeace	present	crates/eq-quest-lua		constant
+Opcode.GuildPromote	present	crates/eq-quest-lua		constant
+Opcode.GuildPublicNote	present	crates/eq-quest-lua		constant
+Opcode.GuildRemove	present	crates/eq-quest-lua		constant
+Opcode.GuildStatus	present	crates/eq-quest-lua		constant
+Opcode.GuildTributeInfo	present	crates/eq-quest-lua		constant
+Opcode.GuildUpdate	present	crates/eq-quest-lua		constant
+Opcode.GuildWar	present	crates/eq-quest-lua		constant
+Opcode.GuildsList	present	crates/eq-quest-lua		constant
+Opcode.HPUpdate	present	crates/eq-quest-lua		constant
+Opcode.Heartbeat	present	crates/eq-quest-lua		constant
+Opcode.Hide	present	crates/eq-quest-lua		constant
+Opcode.HideCorpse	present	crates/eq-quest-lua		constant
+Opcode.Illusion	present	crates/eq-quest-lua		constant
+Opcode.IncreaseStats	present	crates/eq-quest-lua		constant
+Opcode.InitialHPUpdate	present	crates/eq-quest-lua		constant
+Opcode.InitialMobHealth	present	crates/eq-quest-lua		constant
+Opcode.InspectAnswer	present	crates/eq-quest-lua		constant
+Opcode.InspectMessageUpdate	present	crates/eq-quest-lua		constant
+Opcode.InspectRequest	present	crates/eq-quest-lua		constant
+Opcode.InstillDoubt	present	crates/eq-quest-lua		constant
+Opcode.InterruptCast	present	crates/eq-quest-lua		constant
+Opcode.ItemLinkClick	present	crates/eq-quest-lua		constant
+Opcode.ItemLinkResponse	present	crates/eq-quest-lua		constant
+Opcode.ItemLinkText	present	crates/eq-quest-lua		constant
+Opcode.ItemName	present	crates/eq-quest-lua		constant
+Opcode.ItemPacket	present	crates/eq-quest-lua		constant
+Opcode.ItemPreview	present	crates/eq-quest-lua		constant
+Opcode.ItemPreviewRequest	present	crates/eq-quest-lua		constant
+Opcode.ItemVerifyReply	present	crates/eq-quest-lua		constant
+Opcode.ItemVerifyRequest	present	crates/eq-quest-lua		constant
+Opcode.ItemViewUnknown	present	crates/eq-quest-lua		constant
+Opcode.Jump	present	crates/eq-quest-lua		constant
+Opcode.KeyRing	present	crates/eq-quest-lua		constant
+Opcode.KnowledgeBase	present	crates/eq-quest-lua		constant
+Opcode.LDoNButton	present	crates/eq-quest-lua		constant
+Opcode.LDoNDisarmTraps	present	crates/eq-quest-lua		constant
+Opcode.LDoNInspect	present	crates/eq-quest-lua		constant
+Opcode.LDoNOpen	present	crates/eq-quest-lua		constant
+Opcode.LDoNPickLock	present	crates/eq-quest-lua		constant
+Opcode.LDoNSenseTraps	present	crates/eq-quest-lua		constant
+Opcode.LFGAppearance	present	crates/eq-quest-lua		constant
+Opcode.LFGCommand	present	crates/eq-quest-lua		constant
+Opcode.LFGGetMatchesRequest	present	crates/eq-quest-lua		constant
+Opcode.LFGGetMatchesResponse	present	crates/eq-quest-lua		constant
+Opcode.LFGResponse	present	crates/eq-quest-lua		constant
+Opcode.LFGuild	present	crates/eq-quest-lua		constant
+Opcode.LFPCommand	present	crates/eq-quest-lua		constant
+Opcode.LFPGetMatchesRequest	present	crates/eq-quest-lua		constant
+Opcode.LFPGetMatchesResponse	present	crates/eq-quest-lua		constant
+Opcode.LeadershipExpToggle	present	crates/eq-quest-lua		constant
+Opcode.LeadershipExpUpdate	present	crates/eq-quest-lua		constant
+Opcode.LeaveAdventure	present	crates/eq-quest-lua		constant
+Opcode.LeaveBoat	present	crates/eq-quest-lua		constant
+Opcode.LevelAppearance	present	crates/eq-quest-lua		constant
+Opcode.LevelUpdate	present	crates/eq-quest-lua		constant
+Opcode.LoadSpellSet	present	crates/eq-quest-lua		constant
+Opcode.LocInfo	present	crates/eq-quest-lua		constant
+Opcode.LockoutTimerInfo	present	crates/eq-quest-lua		constant
+Opcode.LogServer	present	crates/eq-quest-lua		constant
+Opcode.Login	present	crates/eq-quest-lua		constant
+Opcode.LoginAccepted	present	crates/eq-quest-lua		constant
+Opcode.LoginComplete	present	crates/eq-quest-lua		constant
+Opcode.LoginUnknown1	present	crates/eq-quest-lua		constant
+Opcode.LoginUnknown2	present	crates/eq-quest-lua		constant
+Opcode.Logout	present	crates/eq-quest-lua		constant
+Opcode.LogoutReply	present	crates/eq-quest-lua		constant
+Opcode.LootComplete	present	crates/eq-quest-lua		constant
+Opcode.LootItem	present	crates/eq-quest-lua		constant
+Opcode.LootRequest	present	crates/eq-quest-lua		constant
+Opcode.MOTD	present	crates/eq-quest-lua		constant
+Opcode.ManaChange	present	crates/eq-quest-lua		constant
+Opcode.ManaUpdate	present	crates/eq-quest-lua		constant
+Opcode.MarkNPC	present	crates/eq-quest-lua		constant
+Opcode.Marquee	present	crates/eq-quest-lua	tests/common/mod.rs	constant
+Opcode.MemorizeSpell	present	crates/eq-quest-lua		constant
+Opcode.Mend	present	crates/eq-quest-lua		constant
+Opcode.MendHPUpdate	present	crates/eq-quest-lua		constant
+Opcode.MercenaryAssign	present	crates/eq-quest-lua		constant
+Opcode.MercenaryCommand	present	crates/eq-quest-lua		constant
+Opcode.MercenaryDataRequest	present	crates/eq-quest-lua		constant
+Opcode.MercenaryDataResponse	present	crates/eq-quest-lua		constant
+Opcode.MercenaryDataUpdate	present	crates/eq-quest-lua		constant
+Opcode.MercenaryDataUpdateRequest	present	crates/eq-quest-lua		constant
+Opcode.MercenaryDismiss	present	crates/eq-quest-lua		constant
+Opcode.MercenaryHire	present	crates/eq-quest-lua		constant
+Opcode.MercenarySuspendRequest	present	crates/eq-quest-lua		constant
+Opcode.MercenarySuspendResponse	present	crates/eq-quest-lua		constant
+Opcode.MercenaryTimer	present	crates/eq-quest-lua		constant
+Opcode.MercenaryTimerRequest	present	crates/eq-quest-lua		constant
+Opcode.MercenaryUnknown1	present	crates/eq-quest-lua		constant
+Opcode.MercenaryUnsuspendResponse	present	crates/eq-quest-lua		constant
+Opcode.MobEnduranceUpdate	present	crates/eq-quest-lua		constant
+Opcode.MobHealth	present	crates/eq-quest-lua		constant
+Opcode.MobManaUpdate	present	crates/eq-quest-lua		constant
+Opcode.MobRename	present	crates/eq-quest-lua		constant
+Opcode.MobUpdate	present	crates/eq-quest-lua		constant
+Opcode.MoneyOnCorpse	present	crates/eq-quest-lua		constant
+Opcode.MoneyUpdate	present	crates/eq-quest-lua		constant
+Opcode.MoveCoin	present	crates/eq-quest-lua		constant
+Opcode.MoveDoor	present	crates/eq-quest-lua		constant
+Opcode.MoveItem	present	crates/eq-quest-lua		constant
+Opcode.MoveLogDisregard	present	crates/eq-quest-lua		constant
+Opcode.MoveLogRequest	present	crates/eq-quest-lua		constant
+Opcode.MultiLineMsg	present	crates/eq-quest-lua		constant
+Opcode.NewSpawn	present	crates/eq-quest-lua		constant
+Opcode.NewTitlesAvailable	present	crates/eq-quest-lua		constant
+Opcode.NewZone	present	crates/eq-quest-lua		constant
+Opcode.OnLevelMessage	present	crates/eq-quest-lua		constant
+Opcode.OpenContainer	present	crates/eq-quest-lua		constant
+Opcode.OpenDiscordMerchant	present	crates/eq-quest-lua		constant
+Opcode.OpenGuildTributeMaster	present	crates/eq-quest-lua		constant
+Opcode.OpenInventory	present	crates/eq-quest-lua		constant
+Opcode.OpenTributeMaster	present	crates/eq-quest-lua		constant
+Opcode.PDeletePetition	present	crates/eq-quest-lua		constant
+Opcode.PVPLeaderBoardDetailsReply	present	crates/eq-quest-lua		constant
+Opcode.PVPLeaderBoardDetailsRequest	present	crates/eq-quest-lua		constant
+Opcode.PVPLeaderBoardReply	present	crates/eq-quest-lua		constant
+Opcode.PVPLeaderBoardRequest	present	crates/eq-quest-lua		constant
+Opcode.PVPStats	present	crates/eq-quest-lua		constant
+Opcode.PetBuffWindow	present	crates/eq-quest-lua		constant
+Opcode.PetCommands	present	crates/eq-quest-lua		constant
+Opcode.Petition	present	crates/eq-quest-lua		constant
+Opcode.PetitionBug	present	crates/eq-quest-lua		constant
+Opcode.PetitionCheckIn	present	crates/eq-quest-lua		constant
+Opcode.PetitionCheckout	present	crates/eq-quest-lua		constant
+Opcode.PetitionCheckout2	present	crates/eq-quest-lua		constant
+Opcode.PetitionDelete	present	crates/eq-quest-lua		constant
+Opcode.PetitionQue	present	crates/eq-quest-lua		constant
+Opcode.PetitionRefresh	present	crates/eq-quest-lua		constant
+Opcode.PetitionResolve	present	crates/eq-quest-lua		constant
+Opcode.PetitionSearch	present	crates/eq-quest-lua		constant
+Opcode.PetitionSearchResults	present	crates/eq-quest-lua		constant
+Opcode.PetitionSearchText	present	crates/eq-quest-lua		constant
+Opcode.PetitionUnCheckout	present	crates/eq-quest-lua		constant
+Opcode.PetitionUpdate	present	crates/eq-quest-lua		constant
+Opcode.PickPocket	present	crates/eq-quest-lua		constant
+Opcode.PickZoneWindow	present	crates/eq-quest-lua		constant
+Opcode.PlayEverquestRequest	present	crates/eq-quest-lua		constant
+Opcode.PlayEverquestResponse	present	crates/eq-quest-lua		constant
+Opcode.PlayMP3	present	crates/eq-quest-lua		constant
+Opcode.PlayerProfile	present	crates/eq-quest-lua		constant
+Opcode.PlayerStateAdd	present	crates/eq-quest-lua		constant
+Opcode.PlayerStateRemove	present	crates/eq-quest-lua		constant
+Opcode.Poll	present	crates/eq-quest-lua		constant
+Opcode.PollResponse	present	crates/eq-quest-lua		constant
+Opcode.PopupResponse	present	crates/eq-quest-lua		constant
+Opcode.PotionBelt	present	crates/eq-quest-lua		constant
+Opcode.PreLogoutReply	present	crates/eq-quest-lua		constant
+Opcode.PurchaseLeadershipAA	present	crates/eq-quest-lua		constant
+Opcode.QueryResponseThing	present	crates/eq-quest-lua		constant
+Opcode.RaidInvite	present	crates/eq-quest-lua		constant
+Opcode.RaidJoin	present	crates/eq-quest-lua		constant
+Opcode.RaidUpdate	present	crates/eq-quest-lua		constant
+Opcode.RandomNameGenerator	present	crates/eq-quest-lua		constant
+Opcode.RandomReply	present	crates/eq-quest-lua		constant
+Opcode.RandomReq	present	crates/eq-quest-lua		constant
+Opcode.ReadBook	present	crates/eq-quest-lua		constant
+Opcode.RecipeAutoCombine	present	crates/eq-quest-lua		constant
+Opcode.RecipeDetails	present	crates/eq-quest-lua		constant
+Opcode.RecipeReply	present	crates/eq-quest-lua		constant
+Opcode.RecipesFavorite	present	crates/eq-quest-lua		constant
+Opcode.RecipesSearch	present	crates/eq-quest-lua		constant
+Opcode.ReclaimCrystals	present	crates/eq-quest-lua		constant
+Opcode.ReloadUI	present	crates/eq-quest-lua		constant
+Opcode.RemoveAllDoors	present	crates/eq-quest-lua		constant
+Opcode.RemoveBlockedBuffs	present	crates/eq-quest-lua		constant
+Opcode.RemoveNimbusEffect	present	crates/eq-quest-lua		constant
+Opcode.Report	present	crates/eq-quest-lua		constant
+Opcode.ReqClientSpawn	present	crates/eq-quest-lua		constant
+Opcode.ReqNewZone	present	crates/eq-quest-lua		constant
+Opcode.RequestClientZoneChange	present	crates/eq-quest-lua		constant
+Opcode.RequestDuel	present	crates/eq-quest-lua		constant
+Opcode.RequestKnowledgeBase	present	crates/eq-quest-lua		constant
+Opcode.RequestTitles	present	crates/eq-quest-lua		constant
+Opcode.RespawnWindow	present	crates/eq-quest-lua		constant
+Opcode.RespondAA	present	crates/eq-quest-lua		constant
+Opcode.RestState	present	crates/eq-quest-lua		constant
+Opcode.Rewind	present	crates/eq-quest-lua		constant
+Opcode.RezzAnswer	present	crates/eq-quest-lua		constant
+Opcode.RezzComplete	present	crates/eq-quest-lua		constant
+Opcode.RezzRequest	present	crates/eq-quest-lua		constant
+Opcode.Sacrifice	present	crates/eq-quest-lua		constant
+Opcode.SafeFallSuccess	present	crates/eq-quest-lua		constant
+Opcode.SafePoint	present	crates/eq-quest-lua		constant
+Opcode.Save	present	crates/eq-quest-lua		constant
+Opcode.SaveOnZoneReq	present	crates/eq-quest-lua		constant
+Opcode.SelectTribute	present	crates/eq-quest-lua		constant
+Opcode.SendAAStats	present	crates/eq-quest-lua		constant
+Opcode.SendAATable	present	crates/eq-quest-lua		constant
+Opcode.SendCharInfo	present	crates/eq-quest-lua		constant
+Opcode.SendExpZonein	present	crates/eq-quest-lua		constant
+Opcode.SendFindableNPCs	present	crates/eq-quest-lua		constant
+Opcode.SendGuildTributes	present	crates/eq-quest-lua		constant
+Opcode.SendLoginInfo	present	crates/eq-quest-lua		constant
+Opcode.SendMaxCharacters	present	crates/eq-quest-lua		constant
+Opcode.SendMembership	present	crates/eq-quest-lua		constant
+Opcode.SendMembershipDetails	present	crates/eq-quest-lua		constant
+Opcode.SendSystemStats	present	crates/eq-quest-lua		constant
+Opcode.SendTitleList	present	crates/eq-quest-lua		constant
+Opcode.SendTributes	present	crates/eq-quest-lua		constant
+Opcode.SendZonepoints	present	crates/eq-quest-lua		constant
+Opcode.SenseHeading	present	crates/eq-quest-lua		constant
+Opcode.SenseTraps	present	crates/eq-quest-lua		constant
+Opcode.ServerListRequest	present	crates/eq-quest-lua		constant
+Opcode.ServerListResponse	present	crates/eq-quest-lua		constant
+Opcode.SessionReady	present	crates/eq-quest-lua		constant
+Opcode.SetChatServer	present	crates/eq-quest-lua		constant
+Opcode.SetChatServer2	present	crates/eq-quest-lua		constant
+Opcode.SetGroupTarget	present	crates/eq-quest-lua		constant
+Opcode.SetGuildMOTD	present	crates/eq-quest-lua		constant
+Opcode.SetGuildRank	present	crates/eq-quest-lua		constant
+Opcode.SetRunMode	present	crates/eq-quest-lua		constant
+Opcode.SetServerFilter	present	crates/eq-quest-lua		constant
+Opcode.SetStartCity	present	crates/eq-quest-lua		constant
+Opcode.SetTitle	present	crates/eq-quest-lua		constant
+Opcode.SetTitleReply	present	crates/eq-quest-lua		constant
+Opcode.SharedTaskPlayerList	present	crates/eq-quest-lua		constant
+Opcode.Shielding	present	crates/eq-quest-lua		constant
+Opcode.ShopDelItem	present	crates/eq-quest-lua		constant
+Opcode.ShopEnd	present	crates/eq-quest-lua		constant
+Opcode.ShopEndConfirm	present	crates/eq-quest-lua		constant
+Opcode.ShopItem	present	crates/eq-quest-lua		constant
+Opcode.ShopPlayerBuy	present	crates/eq-quest-lua		constant
+Opcode.ShopPlayerSell	present	crates/eq-quest-lua		constant
+Opcode.ShopRequest	present	crates/eq-quest-lua		constant
+Opcode.SimpleMessage	present	crates/eq-quest-lua		constant
+Opcode.SkillUpdate	present	crates/eq-quest-lua		constant
+Opcode.Sneak	present	crates/eq-quest-lua		constant
+Opcode.Some3ByteHPUpdate	present	crates/eq-quest-lua		constant
+Opcode.Some6ByteHPUpdate	present	crates/eq-quest-lua		constant
+Opcode.SomeItemPacketMaybe	present	crates/eq-quest-lua		constant
+Opcode.Sound	present	crates/eq-quest-lua		constant
+Opcode.SpawnAppearance	present	crates/eq-quest-lua		constant
+Opcode.SpawnDoor	present	crates/eq-quest-lua		constant
+Opcode.SpawnPositionUpdate	present	crates/eq-quest-lua		constant
+Opcode.SpecialMesg	present	crates/eq-quest-lua	tests/common/mod.rs	constant
+Opcode.SpellEffect	present	crates/eq-quest-lua		constant
+Opcode.Split	present	crates/eq-quest-lua		constant
+Opcode.Stamina	present	crates/eq-quest-lua		constant
+Opcode.Stun	present	crates/eq-quest-lua		constant
+Opcode.Surname	present	crates/eq-quest-lua		constant
+Opcode.SwapSpell	present	crates/eq-quest-lua		constant
+Opcode.TGB	present	crates/eq-quest-lua		constant
+Opcode.TargetBuffs	present	crates/eq-quest-lua		constant
+Opcode.TargetCommand	present	crates/eq-quest-lua		constant
+Opcode.TargetHoTT	present	crates/eq-quest-lua		constant
+Opcode.TargetMouse	present	crates/eq-quest-lua		constant
+Opcode.TargetReject	present	crates/eq-quest-lua		constant
+Opcode.TaskActivity	present	crates/eq-quest-lua		constant
+Opcode.TaskActivityComplete	present	crates/eq-quest-lua		constant
+Opcode.TaskDescription	present	crates/eq-quest-lua		constant
+Opcode.TaskHistoryReply	present	crates/eq-quest-lua		constant
+Opcode.TaskHistoryRequest	present	crates/eq-quest-lua		constant
+Opcode.TaskSelectWindow	present	crates/eq-quest-lua		constant
+Opcode.Taunt	present	crates/eq-quest-lua		constant
+Opcode.TestBuff	present	crates/eq-quest-lua		constant
+Opcode.TimeOfDay	present	crates/eq-quest-lua		constant
+Opcode.Track	present	crates/eq-quest-lua		constant
+Opcode.TrackTarget	present	crates/eq-quest-lua		constant
+Opcode.TrackUnknown	present	crates/eq-quest-lua		constant
+Opcode.TradeAcceptClick	present	crates/eq-quest-lua		constant
+Opcode.TradeBusy	present	crates/eq-quest-lua		constant
+Opcode.TradeCoins	present	crates/eq-quest-lua		constant
+Opcode.TradeMoneyUpdate	present	crates/eq-quest-lua		constant
+Opcode.TradeRequest	present	crates/eq-quest-lua		constant
+Opcode.TradeRequestAck	present	crates/eq-quest-lua		constant
+Opcode.TradeSkillCombine	present	crates/eq-quest-lua		constant
+Opcode.TradeSkillRecipeInspect	present	crates/eq-quest-lua		constant
+Opcode.Trader	present	crates/eq-quest-lua		constant
+Opcode.TraderBuy	present	crates/eq-quest-lua		constant
+Opcode.TraderDelItem	present	crates/eq-quest-lua		constant
+Opcode.TraderItemUpdate	present	crates/eq-quest-lua		constant
+Opcode.TraderShop	present	crates/eq-quest-lua		constant
+Opcode.Translocate	present	crates/eq-quest-lua		constant
+Opcode.TributeInfo	present	crates/eq-quest-lua		constant
+Opcode.TributeItem	present	crates/eq-quest-lua		constant
+Opcode.TributeMoney	present	crates/eq-quest-lua		constant
+Opcode.TributeNPC	present	crates/eq-quest-lua		constant
+Opcode.TributePointUpdate	present	crates/eq-quest-lua		constant
+Opcode.TributeTimer	present	crates/eq-quest-lua		constant
+Opcode.TributeToggle	present	crates/eq-quest-lua		constant
+Opcode.TributeUpdate	present	crates/eq-quest-lua		constant
+Opcode.Untargetable	present	crates/eq-quest-lua		constant
+Opcode.UpdateAA	present	crates/eq-quest-lua		constant
+Opcode.UpdateLeadershipAA	present	crates/eq-quest-lua		constant
+Opcode.VetClaimReply	present	crates/eq-quest-lua		constant
+Opcode.VetClaimRequest	present	crates/eq-quest-lua		constant
+Opcode.VetRewardsAvaliable	present	crates/eq-quest-lua		constant
+Opcode.VoiceMacroIn	present	crates/eq-quest-lua		constant
+Opcode.VoiceMacroOut	present	crates/eq-quest-lua		constant
+Opcode.WeaponEquip1	present	crates/eq-quest-lua		constant
+Opcode.WearChange	present	crates/eq-quest-lua		constant
+Opcode.Weather	present	crates/eq-quest-lua		constant
+Opcode.Weblink	present	crates/eq-quest-lua		constant
+Opcode.WhoAllRequest	present	crates/eq-quest-lua		constant
+Opcode.WhoAllResponse	present	crates/eq-quest-lua		constant
+Opcode.WorldClientReady	present	crates/eq-quest-lua		constant
+Opcode.WorldComplete	present	crates/eq-quest-lua		constant
+Opcode.WorldLogout	present	crates/eq-quest-lua		constant
+Opcode.WorldObjectsSent	present	crates/eq-quest-lua		constant
+Opcode.WorldUnknown001	present	crates/eq-quest-lua		constant
+Opcode.World_Client_CRC1	present	crates/eq-quest-lua		constant
+Opcode.World_Client_CRC2	present	crates/eq-quest-lua		constant
+Opcode.XTargetAutoAddHaters	present	crates/eq-quest-lua		constant
+Opcode.XTargetRequest	present	crates/eq-quest-lua		constant
+Opcode.XTargetResponse	present	crates/eq-quest-lua		constant
+Opcode.YellForHelp	present	crates/eq-quest-lua		constant
+Opcode.ZoneChange	present	crates/eq-quest-lua		constant
+Opcode.ZoneComplete	present	crates/eq-quest-lua		constant
+Opcode.ZoneEntry	present	crates/eq-quest-lua		constant
+Opcode.ZoneGuildList	present	crates/eq-quest-lua		constant
+Opcode.ZoneInUnknown	present	crates/eq-quest-lua		constant
+Opcode.ZonePlayerToBind	present	crates/eq-quest-lua		constant
+Opcode.ZoneServerInfo	present	crates/eq-quest-lua		constant
+Opcode.ZoneSpawns	present	crates/eq-quest-lua		constant
+Opcode.ZoneUnavail	present	crates/eq-quest-lua		constant
+Packet:GetOpcode	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Packet:GetProtocolOpcode	present	crates/eq-quest-lua		method
+Packet:GetRawOpcode	present	crates/eq-quest-lua		method
+Packet:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Packet:GetWritePosition	present	crates/eq-quest-lua		method
+Packet:ReadDouble	present	crates/eq-quest-lua		method
+Packet:ReadFixedLengthString	present	crates/eq-quest-lua		method
+Packet:ReadFloat	present	crates/eq-quest-lua		method
+Packet:ReadInt16	present	crates/eq-quest-lua		method
+Packet:ReadInt32	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Packet:ReadInt64	present	crates/eq-quest-lua		method
+Packet:ReadInt8	present	crates/eq-quest-lua		method
+Packet:ReadString	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Packet:SetOpcode	present	crates/eq-quest-lua		method
+Packet:SetRawOpcode	present	crates/eq-quest-lua		method
+Packet:SetWritePosition	present	crates/eq-quest-lua		method
+Packet:WriteDouble	present	crates/eq-quest-lua		method, 2 overloads
+Packet:WriteFixedLengthString	present	crates/eq-quest-lua		method, 2 overloads
+Packet:WriteFloat	present	crates/eq-quest-lua		method, 2 overloads
+Packet:WriteInt16	present	crates/eq-quest-lua		method, 2 overloads
+Packet:WriteInt32	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overloads
+Packet:WriteInt64	present	crates/eq-quest-lua		method, 2 overloads
+Packet:WriteInt8	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overloads
+Packet:WriteString	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overloads
+Packet.null (property)	present	crates/eq-quest-lua		property
+Packet.valid (property)	present	crates/eq-quest-lua		property
 Raid:BalanceHP	missing			method
 Raid:CastGroupSpell	missing			method
 Raid:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads

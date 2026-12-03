@@ -588,13 +588,13 @@ impl Server {
         let mut valid = true;
         loop {
             let p = self.net.as_mut().and_then(|n| n.pop(&addr));
-            let Some((op, d, _wire)) = p else { break };
+            let Some((op, d, wire)) = p else { break };
             let t = self.timed().then(std::time::Instant::now);
             let cpu0 = self
                 .loop_stats
                 .is_some()
                 .then(crate::loop_stats::thread_cpu);
-            let ok = self.handle_packet(id, op, &d).await;
+            let ok = self.handle_packet_wire(id, op, &d, wire).await;
             if let Some(t) = t {
                 let us = t.elapsed().as_micros() as u32;
                 if let Some(st) = &self.loop_stats {

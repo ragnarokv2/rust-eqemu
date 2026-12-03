@@ -31,6 +31,7 @@ mod item_fields;
 mod item_inst_api;
 mod mob_api;
 mod object_api;
+mod packet_api;
 mod saylink_inject;
 mod stat_bonuses_api;
 mod zone_events;
@@ -47,6 +48,7 @@ pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,
     STATE_LINKDEAD, STATE_MELEE_DISABLED,
 };
+pub use packet_api::unhandled_opcode_data;
 pub use zone_events::ZoneArgs;
 
 pub use mlua;
@@ -840,6 +842,16 @@ impl QuestEngine {
     pub fn event_player(&self, event: Event, client: u32, data: &str, extra_data: u32) -> i32 {
         let _ = extra_data;
         self.0.event_player_all(event, client, data)
+    }
+
+    /// `QuestParserCollection::PlayerHasQuestSub`: `player.lua` or `global_player.lua` has the event's
+    /// function, or an encounter registered a player handler for it.
+    pub fn player_has_sub(&self, event: Event) -> bool {
+        let name = event.lua_name();
+        (self.0.ensure_player(PlayerPkg::Local) && self.0.has_function(name, "player"))
+            || (self.0.ensure_player(PlayerPkg::Global)
+                && self.0.has_function(name, "global_player"))
+            || self.0.has_encounter_sub("player", event)
     }
 
     /// `QuestParserCollection::EventEncounter`; `info` is the string `eq.load_encounter_with_data` passes
@@ -1893,6 +1905,7 @@ impl Inner {
                 }
             }
             Event::Payload => set_payload_args(t, data)?,
+            Event::UnhandledOpcode => packet_api::set_event_args(lua, t, data)?,
             // handle_player_command: the first word without its '#', and the others by position (an empty one
             // leaves a hole)
             Event::Command => {

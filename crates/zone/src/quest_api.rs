@@ -1094,6 +1094,19 @@ impl Server {
                 let hooks = self.hooks.clone();
                 hooks.quest_custom_action(self, &name, id, &args).await;
             }
+            // Client::QueuePacket(app, ack_req, required_state, filter)
+            HostAction::QueuePacket {
+                client,
+                opcode,
+                bypass,
+                data,
+                required_state,
+                filter,
+            } => {
+                if let Some(c) = self.entity.clients.get_mut(&(client as u16)) {
+                    c.queue_from_script(opcode, bypass, data, required_state, filter);
+                }
+            }
             HostAction::Marquee {
                 client,
                 typ,

@@ -105,7 +105,7 @@ impl Ent {
         self.r.kind != EntKind::Null
     }
 
-    fn client_only(&self, method: &str) -> mlua::Result<()> {
+    pub(crate) fn client_only(&self, method: &str) -> mlua::Result<()> {
         if self.r.kind == EntKind::Client {
             Ok(())
         } else {
@@ -224,6 +224,7 @@ impl UserData for Ent {
         crate::get_api::add_ent_methods(m);
         crate::hate_api::add_ent_methods(m);
         crate::buff_api::add_ent_methods(m);
+        crate::packet_api::add_ent_methods(m);
         m.add_method("AssignTask", |_, e, args: Variadic<Value>| {
             e.client_only("AssignTask")?;
             let task_id = match args.first() {
@@ -329,6 +330,7 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             ev.set(e.table_name(), e.id())?;
         }
         g.set("Event", ev)?;
+        crate::packet_api::install(lua)?;
         // MT, Class, Faction, Slot, Zone, ... (lua_register_message_types and the other constant tables)
         for (name, values) in crate::constants::TABLES {
             let t = lua.create_table()?;

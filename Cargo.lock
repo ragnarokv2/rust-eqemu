@@ -431,6 +431,7 @@ name = "eq-quest-lua"
 version = "0.1.0"
 dependencies = [
  "eq-formulas",
+ "eq-rof2",
  "mlua",
 ]
 

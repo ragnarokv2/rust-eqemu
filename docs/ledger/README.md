@@ -12,11 +12,11 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 376 | 9 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 132 | 1 | 0 | 133 |
-| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 106 | 38 | 0 | 139 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 2997 | 1580 | 0 | 4563 |
+| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 107 | 37 | 0 | 138 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3570 | 1007 | 0 | 4551 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 347 | 137 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 629 | 217 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1776 | 0 | 5257 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1781 | 0 | 5252 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
@@ -89,7 +89,7 @@ Unit: an event code of `zone/event_codes.h`. Present: `crates/eq-quest-lua` maps
 
 Excluded: S1 bots: 6.
 
-Missing (38): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_CAST_BEGIN`, `EVENT_HATE_LIST`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_GROUP_CHANGE`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_FEIGN_DEATH`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ENTER_AREA`, `EVENT_LEAVE_AREA`, `EVENT_UNHANDLED_OPCODE`, `EVENT_USE_SKILL`, `EVENT_CONSIDER_CORPSE`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_OPEN`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_ENTITY_VARIABLE_DELETE`, `EVENT_ENTITY_VARIABLE_SET`, `EVENT_ENTITY_VARIABLE_UPDATE`, `EVENT_AA_LOSS`, `EVENT_SPELL_BLOCKED`, `EVENT_PET_COMMAND`.
+Missing (37): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_CAST_BEGIN`, `EVENT_HATE_LIST`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_GROUP_CHANGE`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_FEIGN_DEATH`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ENTER_AREA`, `EVENT_LEAVE_AREA`, `EVENT_USE_SKILL`, `EVENT_CONSIDER_CORPSE`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_OPEN`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_ENTITY_VARIABLE_DELETE`, `EVENT_ENTITY_VARIABLE_SET`, `EVENT_ENTITY_VARIABLE_UPDATE`, `EVENT_AA_LOSS`, `EVENT_SPELL_BLOCKED`, `EVENT_PET_COMMAND`.
 
 ### Lua API (`lua-api.tsv`)
 
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (1580), by the first word of the unit: Opcode 546, eq 394, Client 233, Mob 154, Zones 40, NPC 32, EntityList 29, Packet 26, ItemInst 16, Inventory 13, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Raid 7, Entity 6, Event 6, Group 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Database 4, Door 4, Corpse 3, ExpeditionLockMessage 3, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (1007), by the first word of the unit: eq 394, Client 232, Mob 154, Zones 40, NPC 32, EntityList 29, ItemInst 16, Inventory 13, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Raid 7, Entity 6, Event 6, Group 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Database 4, Door 4, Corpse 3, ExpeditionLockMessage 3, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

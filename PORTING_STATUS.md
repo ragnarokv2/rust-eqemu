@@ -2121,6 +2121,18 @@ Ported from `aggro.cpp`, `mob_ai.cpp` (non-casting parts), `fearpath.cpp`, `fact
 - **Unhandled client opcodes** (`client_packet.rs`): each unhandled opcode is logged once by name at Info (upstream's
   PacketClientServer category is off by default, and upstream itself logs nothing here, it only raises EVENT_UNHANDLED_OPCODE);
   a count per opcode is logged at shutdown.
+  EVENT_UNHANDLED_OPCODE is raised too, for a connecting and a connected client, when `player.lua`, `global_player.lua`
+  or an encounter has the event (`PlayerHasQuestSub`, asked per packet): `e.packet` is a copy of the packet and
+  `e.connecting` says which of the two states it came in.
+- **Lua `Packet`, `Opcode`, `Client:QueuePacket`** (`crates/eq-quest-lua/src/packet_api.rs`, zone/lua_packet.cpp): the 26
+  names of `Packet` (the three constructors, the reads and the writes with and without an offset, the opcode and write
+  position calls, `null`/`valid`), the 546 `Opcode` constants (the numbers of the emu opcode list) and
+  `Client:QueuePacket(packet, ack_req, client_connection_status, filter)` (Client::QueuePacket's filter and state rules;
+  `ack_req` has no effect: every packet of this port is sent reliably). A packet with an opcode bypass
+  (`Packet(op, size, true)`, `SetOpcode`) leaves with that number on the wire (`net::OP_WIRE`). Two differences from the C++:
+  a write without an offset that does not fit the buffer is dropped (the C++ writes past the buffer), and a size over
+  1 MiB is an error. `Character:AutoIdleFilterPackets` is not applied to these packets (nor to any other). Bot scenario:
+  `group4_a_script_answers_a_packet_the_zone_has_no_handler_for`.
 - **Lua**: the class tables `Entity Mob Client NPC Corpse Spell ItemInst Item EntityList Group Raid Doors Object Database` are globals
   and a missing method on an object falls back to them (Client -> Mob -> Entity), so `lua_modules/client_ext.lua` etc. load.
   New: `eq.set_proximity / clear_proximity / enable_proximity_say / disable_proximity_say` with EVENT_ENTER, EVENT_EXIT

@@ -559,6 +559,53 @@ impl Client {
         }
     }
 
+    /// Client::QueuePacket(app, ack_req, required_state, filter) for a packet a script built
+    /// (`Client:QueuePacket`): dropped when the client hides the filter, held while the client is
+    /// not in the state asked for (CLIENT_CONNECTINGALL takes any), else sent. With an opcode
+    /// bypass it travels as [`crate::net::OP_WIRE`]. `Character:AutoIdleFilterPackets` is not
+    /// applied (no packet is filtered for an idle client in this port).
+    pub fn queue_from_script(
+        &mut self,
+        opcode: u16,
+        bypass: u16,
+        data: Vec<u8>,
+        required_state: i32,
+        filter: i32,
+    ) {
+        // eqFilterType FilterNone, eqFilterMode FilterHide
+        if filter != 0
+            && usize::try_from(filter)
+                .ok()
+                .and_then(|f| self.filters.get(f))
+                .is_some_and(|mode| *mode == 0)
+        {
+            return;
+        }
+        let (op, data) = if bypass == 0 {
+            (EmuOp(opcode), data)
+        } else {
+            (
+                crate::net::OP_WIRE,
+                crate::net::wire_packet(bypass, EmuOp(opcode), &data),
+            )
+        };
+        // Mob::CLIENT_CONN_STATUS
+        let state = match self.client_state {
+            ClientState::Connecting => 0,
+            ClientState::Connected => 1,
+            ClientState::LinkDead => 2,
+            ClientState::Kicked => 3,
+            ClientState::Disconnected => 4,
+            ClientState::Error => 5,
+        };
+        const CLIENT_CONNECTINGALL: i32 = 6;
+        if required_state != CLIENT_CONNECTINGALL && state != required_state {
+            self.pending.push((op, data));
+        } else {
+            self.outbox.push((op, data));
+        }
+    }
+
     /// SendAllPackets: the held packets, in order.
     pub fn send_all_packets(&mut self) {
         let p = std::mem::take(&mut self.pending);

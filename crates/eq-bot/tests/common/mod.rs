@@ -492,7 +492,8 @@ pub async fn boot(
     wait_for(&mut lrx, "world registered", 20).await;
 
     // ---- zone (a free dynamic process that connects to world)
-    // the quest script of the expedition scenario: a player script that answers what the bots say
+    // the quest script of the expedition scenario and of the unhandled packet scenario: a player script that
+    // answers what the bots say and send
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     std::fs::create_dir_all(qdir.join("quests").join(&short)).unwrap();
     std::fs::write(
@@ -514,6 +515,29 @@ pub async fn boot(
       eq.update_instance_timer(exp:GetInstanceID(), 4)
     end
   end
+end
+-- the scenario of a packet the zone has no handler for: the script reads it and answers with a text
+-- message it builds byte by byte (the layout of OP_SpecialMesg: three bytes, the type, a target, the
+-- sender's name, a location, the text)
+function event_unhandled_opcode(e)
+  local p = e.packet
+  if p:GetOpcode() ~= Opcode.Marquee or p:ReadInt32(0) ~= 0xC0FFEE then
+    return
+  end
+  local text = "the script read " .. p:ReadString(4) .. " in " .. p:GetSize() .. " bytes, connecting "
+    .. tostring(e.connecting)
+  local q = Packet(Opcode.SpecialMesg, 3 + 4 + 4 + 1 + 12 + #text + 1)
+  q:WriteInt8(0)
+  q:WriteInt8(0)
+  q:WriteInt8(0)
+  q:WriteInt32(15)
+  q:WriteInt32(0)
+  q:WriteString("")
+  q:WriteInt32(0)
+  q:WriteInt32(0)
+  q:WriteInt32(0)
+  q:WriteString(text)
+  e.self:QueuePacket(q)
 end
 "#
         ),

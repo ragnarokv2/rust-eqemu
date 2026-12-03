@@ -153,6 +153,8 @@ enum Req {
     },
     /// QuestParserCollection::ZoneHasQuestSub
     ZoneHasSub(Event, Sender<bool>),
+    /// QuestParserCollection::PlayerHasQuestSub
+    PlayerHasSub(Event, Sender<bool>),
     /// QuestParserCollection::EventZone
     Zone {
         event: Event,
@@ -1057,6 +1059,9 @@ fn engine_thread(
             Req::ZoneHasSub(event, reply) => {
                 let _ = reply.send(engine.zone_has_sub(event));
             }
+            Req::PlayerHasSub(event, reply) => {
+                let _ = reply.send(engine.player_has_sub(event));
+            }
             Req::Zone {
                 event,
                 data,
@@ -1461,6 +1466,21 @@ impl Quests {
             .unwrap_or_else(|e| e.into_inner())
             .insert(key, b);
         b
+    }
+
+    /// `PlayerHasQuestSub` (the player scripts are loaded on first use). Asked each time: an encounter
+    /// can register a player handler at any moment.
+    pub(crate) fn player_has_sub(&self, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(Req::PlayerHasSub(event, tx)).is_ok())
+            .unwrap_or(false);
+        sent && rx.recv().unwrap_or(false)
     }
 
     /// `ItemHasQuestSub` (loads the item's script on first use).

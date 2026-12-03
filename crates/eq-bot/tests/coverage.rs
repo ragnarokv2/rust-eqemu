@@ -785,7 +785,7 @@ fn group3_zoning_after_the_client_list_entry_would_have_gone_stale() {
         tokio::time::sleep(Duration::from_secs(26)).await;
         zone_via_line(&bot, 3);
         bot.wait_until(
-            |m| m.me.zone_id == 3 && m.me.id != 0,
+            |m| m.me.zone_id == 3 && m.zoned_in(),
             Duration::from_secs(60),
         )
         .await
@@ -832,7 +832,7 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         // A -> B on the idle process; A then empties and shuts down on its own
         zone_via_line(&bot, 3);
         bot.wait_until(
-            |m| m.me.zone_id == 3 && m.me.id != 0,
+            |m| m.me.zone_id == 3 && m.zoned_in(),
             Duration::from_secs(60),
         )
         .await
@@ -842,7 +842,7 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         // B -> C: the only free process is the one that ran A
         zone_via_line(&bot, 4);
         bot.wait_until(
-            |m| m.me.zone_id == 4 && m.me.id != 0,
+            |m| m.me.zone_id == 4 && m.zoned_in(),
             Duration::from_secs(60),
         )
         .await
@@ -1672,7 +1672,7 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
         }
         for bot in [&a, &b] {
             bot.wait_until(
-                |m| m.me.zone_id == 345 && m.me.id != 0,
+                |m| m.me.zone_id == 345 && m.zoned_in(),
                 Duration::from_secs(90),
             )
             .await

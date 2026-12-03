@@ -1,19 +1,19 @@
 # World client opcodes. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
 OP_ApproveName	present	crates/world/src/client.rs	src/bot.rs	
-OP_ApproveWorld	missing			
+OP_ApproveWorld	present	crates/world/src/client.rs		
 OP_CharacterCreate	present	crates/world/src/client.rs	src/bot.rs	
 OP_CharacterCreateRequest	present	crates/world/src/client.rs		
-OP_CrashDump	missing			
+OP_CrashDump	present	crates/world/src/client.rs		
 OP_DeleteCharacter	present	crates/world/src/client.rs		
 OP_EnterWorld	present	crates/world/src/client.rs	src/bot.rs	
-OP_LoginComplete	missing			
-OP_LoginUnknown1	missing			
-OP_LoginUnknown2	missing			
+OP_LoginComplete	present	crates/world/src/client.rs		
+OP_LoginUnknown1	present	crates/world/src/client.rs		
+OP_LoginUnknown2	present	crates/world/src/client.rs		
 OP_RandomNameGenerator	present	crates/world/src/client.rs		
 OP_SendLoginInfo	present	crates/world/src/client.rs	src/bot.rs	
-OP_WearChange	missing			
-OP_WorldClientReady	missing			
+OP_WearChange	present	crates/world/src/client.rs		
+OP_WorldClientReady	present	crates/world/src/client.rs		
 OP_WorldComplete	present	crates/world/src/client.rs		
 OP_WorldLogout	present	crates/world/src/client.rs		
 OP_World_Client_CRC1	present	crates/world/src/client.rs		

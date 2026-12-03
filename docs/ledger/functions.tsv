@@ -1730,7 +1730,7 @@ zone/client_packet.cpp Client::IsFilteredAFKPacket	unknown		-
 zone/client_packet.cpp Client::RecordKilledNPCEvent	present	crates/zone/src/player_events_more.rs	-	
 zone/client_packet.cpp Client::RecordStats	unknown		-	
 zone/client_packet.cpp Client::ReloadExpansionProfileSetting	unknown		-	
-zone/client_packet.cpp Client::SendMobPositions	present	crates/zone/src/zone_npcs.rs	-	
+zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs	-	
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
 zone/client_packet.cpp Client::SyncWorldPositionsToClient	unknown		-	
 zone/client_packet.cpp MapOpcodes	unknown		-	

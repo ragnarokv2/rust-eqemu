@@ -25,6 +25,10 @@ pub struct Me {
     pub heading: f32,
     /// our hit points in percent (from OP_HPUpdate for our own spawn; 100 until the server tells)
     pub hp_pct: u8,
+    /// how often the zone has told us where we are in this zone (an OP_ClientUpdate with our id). The
+    /// first is part of the zone-in (Client::SendMobPositions, after OP_ClientReady): until it has come,
+    /// a position we walked to is overwritten by it.
+    pub placed: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -245,6 +249,7 @@ impl Model {
                         // the server's word on where we are (teleport, push)
                         (self.me.x, self.me.y, self.me.z, self.me.heading) =
                             (u.x, u.y, u.z, u.heading);
+                        self.me.placed += 1;
                     }
                     ev.push(Event::Position { id: u.id });
                 }
@@ -548,6 +553,12 @@ impl Model {
         self.objects.clear();
         self.inventory = None;
         self.me.id = 0;
+        self.me.placed = 0;
+    }
+
+    /// The zone-in is over: we know our spawn id and the zone has placed us (`Me::placed`).
+    pub fn zoned_in(&self) -> bool {
+        self.me.id != 0 && self.me.placed > 0
     }
 }
 

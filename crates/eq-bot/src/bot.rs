@@ -340,7 +340,7 @@ impl Bot {
     }
 
     /// Enter the world as `name`, follow world to the zone server and zone in (through
-    /// OP_ClientReady).
+    /// OP_ClientReady and the zone's first OP_ClientUpdate about us).
     pub async fn enter_world(&mut self, name: &str) -> Result<()> {
         let t = self.cfg.timeout;
         let mut w = self.world.take().ok_or("not logged in to world")?;
@@ -378,6 +378,12 @@ impl Bot {
         sub.wait_for(|e| *e == Event::ZonedIn, t + Duration::from_secs(5))
             .await
             .map_err(|e| BotError(format!("zone-in did not finish: {e}")))?;
+        // The zone answers OP_ClientReady with its own word on where every mob stands, we included
+        // (Client::SendMobPositions). A step we walked before that arrives would be overwritten by it,
+        // so the zone-in ends with it. A server that does not send it within 5 s is entered all the same.
+        let _ = self
+            .wait_until(|m| m.me.placed > 0, Duration::from_secs(5))
+            .await;
         Ok(())
     }
 

@@ -1477,7 +1477,7 @@ end
         }
         for (i, bot) in bots.iter().enumerate() {
             bot.wait_until(
-                |m| m.me.instance != 0 && m.me.zone_id == home && m.me.id != 0,
+                |m| m.me.instance != 0 && m.me.zone_id == home && m.zoned_in(),
                 Duration::from_secs(120),
             )
             .await

@@ -692,7 +692,9 @@ impl Stack {
     /// Enter the world with a character made by `new_character` and wait for NPC spawns.
     pub async fn enter(&self, bot: &mut Bot, name: &str) {
         bot.enter_world(name).await.expect("enter world");
-        bot.wait_until(|m| m.me.id != 0, Duration::from_secs(15))
+        // not `me.id != 0` alone: the zone's own word on where we stand comes after OP_ClientReady, and a
+        // bot that has walked before it arrives is put back to where it zoned in
+        bot.wait_until(|m| m.zoned_in(), Duration::from_secs(15))
             .await
             .expect("zone-in");
     }

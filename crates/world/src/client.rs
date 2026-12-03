@@ -546,7 +546,18 @@ impl World {
                 self.queue(id, op::OP_ZoneChange, d);
                 true
             }
-            _ => true,
+            // "Essentially we are just 'eating' these packets, indicating they are handled."
+            op::OP_LoginUnknown1
+            | op::OP_LoginUnknown2
+            | op::OP_CrashDump
+            | op::OP_WearChange
+            | op::OP_LoginComplete
+            | op::OP_ApproveWorld
+            | op::OP_WorldClientReady => true,
+            _ => {
+                eq_log::log!(General, Netcode, "Received unknown EQApplicationPacket");
+                true
+            }
         }
     }
 

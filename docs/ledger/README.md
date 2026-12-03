@@ -8,7 +8,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Inventory | File | Upstream units | Excluded | In scope | Present | Missing | Unknown | In scope and not named by eq-bot |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 236 |
-| World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 13 | 7 | 0 | 15 |
+| World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 15 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 376 | 9 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
@@ -60,8 +60,6 @@ Excluded: S2 mercenaries: 8.
 ### World client opcodes (`world-client-opcodes.tsv`)
 
 Unit: a `case OP_x` label of `world/client.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/world/src`. Bot: an eq-bot file names `OP_x`.
-
-Missing (7): `OP_ApproveWorld`, `OP_CrashDump`, `OP_LoginComplete`, `OP_LoginUnknown1`, `OP_LoginUnknown2`, `OP_WearChange`, `OP_WorldClientReady`.
 
 ### Server-to-server opcodes a program handles (`server-opcodes.tsv`)
 

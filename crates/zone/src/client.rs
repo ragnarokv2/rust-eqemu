@@ -300,6 +300,14 @@ impl Client {
                 class_: 0,
                 level: 0,
                 bodytype: 1,
+                orig_bodytype: 1,
+                nobuff_invisible: 0,
+                invisible: 0,
+                invisible_undead: 0,
+                invisible_animals: 0,
+                see_invis: 0,
+                innate_see_invis: 0,
+                see_invis_undead: 0,
                 deity: 0,
                 size: 0.0,
                 runspeed: 0.7,
@@ -579,7 +587,7 @@ impl Client {
         s.npc_tint_id = 0;
         s.light = self.items.inv.find_brightest_light_type();
         s.showhelm = (self.pp.showhelm != 0) as u8;
-        s.invis = 0;
+        s.invis = u8::from(self.invisible != 0 || self.combat.hidden);
         s.IsMercenary = 0;
         s.targetable_with_hotkey = 1;
         s.untargetable = 1;

@@ -353,6 +353,9 @@ pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
         race: m.race,
         gender: m.gender,
         spellbonuses: m.buffs.stats.clone(),
+        invisible: m.invisible != 0,
+        invisible_undead: m.invisible_undead != 0,
+        see_invis_undead: m.see_invis_undead != 0,
         ..Mob::default()
     }
 }
@@ -688,6 +691,8 @@ impl Server {
             return;
         };
         let target = u16::try_from(u32::from_le_bytes(data)).ok();
+        // OP_TargetCommand: a mob that is invisible to the client cannot be targeted by command
+        let invisible = target.is_some_and(|t| self.is_invisible_to(t, id));
         let c = &self.entity.clients[&id];
         let npc = target
             .and_then(|t| self.entity.npcs.get(&t))
@@ -697,8 +702,9 @@ impl Server {
             .filter(|c| c.spawned && !c.gm_hide_me);
         let target_body = npc.map(Body::from).or_else(|| client.map(Body::from));
         if op == OP_TargetCommand {
-            let allowed = target_body
-                .is_some_and(|b| c.pp.gm != 0 || dist_squared(c.into(), b) <= 200.0 * 200.0);
+            let allowed = target_body.is_some_and(|b| {
+                c.pp.gm != 0 || (!invisible && dist_squared(c.into(), b) <= 200.0 * 200.0)
+            });
             let c = self.entity.clients.get_mut(&id).unwrap();
             if allowed {
                 c.queue(op, body.to_vec());
@@ -1103,6 +1109,8 @@ impl Server {
             let damage = hit.damage_done;
             Box::pin(self.deliver_hit(source, target, hit, hate)).await;
             self.melee_life_tap(source, damage).await;
+            // Client::Attack / NPC::Attack: CommonBreakInvisibleFromCombat
+            self.common_break_invisible_from_combat(source);
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit
@@ -1570,7 +1578,7 @@ impl Server {
             .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0)
         {
             let a: Body = (&*n).into();
-            let radius = n.npc_type.aggroradius as f32;
+            let radius = n.aggro_range();
             // a pet never aggros on a client by itself
             let scan_clients: &[u16] = if n.pet.is_some() {
                 &[]
@@ -1600,7 +1608,13 @@ impl Server {
                 });
                 let w = crate::aggro::WillAggro {
                     victim_client: true,
-                    victim_blocked: !c.connected(),
+                    victim_blocked: !c.connected()
+                        || crate::spell_invis::is_invisible(
+                            &c.mob,
+                            c.combat.hidden,
+                            &n.mob,
+                            n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0,
+                        ),
                     npc_owned: n.pet.is_some(),
                     victim_pet_exempt: false,
                     victim_npc_immune: false,

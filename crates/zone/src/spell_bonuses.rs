@@ -9,16 +9,26 @@ use eq_formulas::{
     mob::{ALL_SKILLS, HIGHEST_SKILL},
 };
 
+/// `MAX_INVISIBILTY_LEVEL`
+pub(crate) const MAX_INVISIBILITY_LEVEL: i32 = 254;
+
 /// One spell effect slot with its resolved value (`CalcSpellEffectValue`).
+#[derive(Default)]
 pub(crate) struct Fx {
     pub id: i32,
     pub value: i32,
     pub limit: i32,
     pub base: i32,
+    pub max: i32,
+    /// the spell (or NPC spell effect row, 0) the slot belongs to
+    pub spell: u16,
 }
 
 /// What `ApplySpellsBonuses` reads from the mob itself.
+#[derive(Default)]
 pub(crate) struct BonusMob {
+    /// `GetLevel()`
+    pub level: i32,
     /// `GetSlowMitigation()` (NPC type column, percent)
     pub slow_mitigation: i32,
     /// the mob has `SpecialAbility::SlowImmunity`
@@ -31,7 +41,20 @@ pub(crate) fn handles(effect: i32) -> bool {
         effect,
         0 | 1 | 2
             | 4..=11
+            | 12
+            | 13
             | 24
+            | 28
+            | 29
+            | 30
+            | 86
+            | 94
+            | 158
+            | 314
+            | 315
+            | 316
+            | 427
+            | 429
             | 46..=50
             | 69
             | 97
@@ -243,6 +266,53 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
                 }
             }
         }
+        // Invisibility, Invisibility2: the level is capped, the best wins
+        12 | 314 => b.invisibility = b.invisibility.max(v.min(MAX_INVISIBILITY_LEVEL)),
+        28 | 315 => b.invisibility_verse_undead = b.invisibility_verse_undead.max(v),
+        29 | 316 => {
+            b.invisibility_verse_animal = b
+                .invisibility_verse_animal
+                .max(v.min(MAX_INVISIBILITY_LEVEL))
+        }
+        94 => b.negate_if_combat = true,
+        13 => b.see_invis = b.see_invis.max(v.min(MAX_INVISIBILITY_LEVEL)),
+        24 => b.endurance_reduction = b.endurance_reduction.saturating_add(i64::from(v)),
+        // ChangeFrenzyRad and Harmony: the smallest range wins, a target above the level limit takes none
+        30 | 86 if fx.max != 0 && m.level > fx.max => {}
+        30 => {
+            if b.aggro_range == -1.0 || (v as f32) < b.aggro_range {
+                b.aggro_range = v as f32;
+            }
+        }
+        86 => {
+            if b.assist_range == -1.0 || (v as f32) < b.assist_range {
+                b.assist_range = v as f32;
+            }
+        }
+        // Reflect: chance, resistance modifier (limit) and damage effectiveness (max) of the best chance
+        158 => {
+            if b.reflect[0] < v {
+                b.reflect = [v, limit, fx.max];
+            }
+        }
+        // SkillProcAttempt / SkillProcSuccess: each spell takes one of MAX_SKILL_PROCS slots once
+        427 | 429 if fx.spell != 0 => {
+            let slots = if fx.id == 427 {
+                &mut b.skill_proc
+            } else {
+                &mut b.skill_proc_success
+            };
+            let id = u32::from(fx.spell);
+            for slot in slots.iter_mut() {
+                if *slot == id {
+                    break;
+                }
+                if *slot == 0 {
+                    *slot = id;
+                    break;
+                }
+            }
+        }
         110 => b.increase_archery = b.increase_archery.saturating_add(v),
         102 => b.fearless = true,
         181 => b.resist_fear_chance = b.resist_fear_chance.saturating_add(v),
@@ -371,13 +441,11 @@ mod tests {
             value,
             limit,
             base: value,
+            ..Default::default()
         }
     }
     fn mob() -> BonusMob {
-        BonusMob {
-            slow_mitigation: 0,
-            slow_immune: false,
-        }
+        BonusMob::default()
     }
 
     #[test]
@@ -390,7 +458,7 @@ mod tests {
         // a 60% slow (value 40) with 50% mitigation: -60 + 30
         let m = BonusMob {
             slow_mitigation: 50,
-            slow_immune: false,
+            ..Default::default()
         };
         let mut b = StatBonuses::default();
         apply_spell_bonus(&mut b, &m, &fx(11, 40, 0));
@@ -406,8 +474,8 @@ mod tests {
         assert_eq!(b.inhibitmelee, 20);
         let mut b = StatBonuses::default();
         let m = BonusMob {
-            slow_mitigation: 0,
             slow_immune: true,
+            ..Default::default()
         };
         apply_spell_bonus(&mut b, &m, &fx(371, 20, 0));
         assert_eq!(b.inhibitmelee, 0);
@@ -478,5 +546,67 @@ mod tests {
         apply_spell_bonus(&mut b, &mob(), &fx(378, 30, 23));
         apply_spell_bonus(&mut b, &mob(), &fx(378, 40, 22));
         assert_eq!(&b.se_resist[..4], &[22, 40, 23, 30]);
+    }
+
+    #[test]
+    fn range_reflect_invisibility_stamina_and_skill_procs() {
+        let mut b = StatBonuses::default();
+        // Harmony and Change Frenzy Radius: the smallest range wins, a target above the max level takes none
+        let m = BonusMob {
+            level: 30,
+            ..Default::default()
+        };
+        let mut f = fx(86, 60, 0);
+        apply_spell_bonus(&mut b, &m, &f);
+        f.value = 40;
+        apply_spell_bonus(&mut b, &m, &f);
+        f.value = 50;
+        apply_spell_bonus(&mut b, &m, &f);
+        assert_eq!(b.assist_range, 40.0);
+        f.value = 5;
+        f.max = 20;
+        apply_spell_bonus(&mut b, &m, &f);
+        assert_eq!(b.assist_range, 40.0);
+        f.id = 30;
+        f.max = 0;
+        apply_spell_bonus(&mut b, &m, &f);
+        assert_eq!((b.aggro_range, b.assist_range), (5.0, 40.0));
+        // Reflect: the best chance brings its resist modifier and effectiveness
+        let mut r = fx(158, 20, 5);
+        r.max = 50;
+        apply_spell_bonus(&mut b, &mob(), &r);
+        let mut weaker = fx(158, 10, 9);
+        weaker.max = 99;
+        apply_spell_bonus(&mut b, &mob(), &weaker);
+        assert_eq!(b.reflect, [20, 5, 50]);
+        // invisibility levels are capped at 254, undead invisibility is not
+        apply_spell_bonus(&mut b, &mob(), &fx(12, 300, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(314, 3, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(28, 300, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(316, 7, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(13, 2, 0));
+        assert_eq!(
+            (
+                b.invisibility,
+                b.invisibility_verse_undead,
+                b.invisibility_verse_animal,
+                b.see_invis
+            ),
+            (254, 300, 7, 2)
+        );
+        apply_spell_bonus(&mut b, &mob(), &fx(24, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(24, 3, 0));
+        assert_eq!(b.endurance_reduction, 8);
+        // a spell takes one skill proc slot once, each kind apart
+        let mut p = fx(427, 1, 0);
+        p.spell = 100;
+        apply_spell_bonus(&mut b, &mob(), &p);
+        apply_spell_bonus(&mut b, &mob(), &p);
+        p.spell = 101;
+        apply_spell_bonus(&mut b, &mob(), &p);
+        p.id = 429;
+        apply_spell_bonus(&mut b, &mob(), &p);
+        assert_eq!(b.skill_proc, [100, 101, 0, 0]);
+        assert_eq!(b.skill_proc_success, [101, 0, 0, 0]);
     }
 }

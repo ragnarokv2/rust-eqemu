@@ -363,6 +363,8 @@ impl Server {
         {
             return;
         }
+        // Handle_OP_CastSpell: BreakInvisibleSpells
+        self.break_invisible_spells(id);
         let level = mob
             .class
             .checked_sub(1)
@@ -406,6 +408,14 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         };
+        // CastSpell: a negate-if-combat buff ends with a cast
+        if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| m.buffs.stats.negate_if_combat)
+        {
+            self.buff_fade_by_effect(id, 94, None);
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {

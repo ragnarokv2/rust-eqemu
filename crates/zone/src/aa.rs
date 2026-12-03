@@ -848,7 +848,6 @@ const STAND_TO_CAST: u32 = 12441;
 impl Server {
     /// Client::ActivateAlternateAdvancementAbility: an AA's spell cast from a hotkey, with its
     /// re-use timer and expendable charge, or the toggle of a passive.
-    /// shortcut: Mob::BreakInvisibleSpells (invisibility buffs) is not ported.
     pub async fn activate_aa(&mut self, id: u16, rank_id: i32, mut target_id: u16) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
@@ -1158,8 +1157,9 @@ impl Server {
         self.reset_aa_timer(id, rank_id);
     }
 
-    /// Mob::CommonBreakInvisible: hiding ends (BreakInvisibleSpells is not ported)
+    /// Mob::CommonBreakInvisible: invisibility spells and hiding end
     pub(crate) fn common_break_invisible(&mut self, id: u16) {
+        self.break_invisible_spells(id);
         let Some(c) = self.cl(id) else { return };
         if !c.combat.hidden {
             return;

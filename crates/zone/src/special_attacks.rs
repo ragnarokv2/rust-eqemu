@@ -1608,6 +1608,7 @@ impl Server {
             Box::pin(self.delete_item_in_inventory(id, ammo_slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::ARCHERY, Some(target), -15);
+        self.common_break_invisible_from_combat(id);
         Box::pin(self.flush_skill_saves()).await;
         true
     }
@@ -1738,6 +1739,7 @@ impl Server {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::THROWING, Some(target), -15);
+        self.common_break_invisible_from_combat(id);
         Box::pin(self.flush_skill_saves()).await;
     }
 
@@ -2495,7 +2497,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        let aggro_range = n.npc_type.aggroradius as f32;
+        let aggro_range = n.aggro_range();
         let spawn = n.spawn_point;
         let pos = n.position;
         let dist2 = (pos[0] - spawn[0]).powi(2) + (pos[1] - spawn[1]).powi(2);

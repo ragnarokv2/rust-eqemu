@@ -1139,7 +1139,10 @@ impl Server {
             }
         }
         for slot in fade {
-            self.fade_spell_buff(id, slot);
+            self.num_hits_spent(id, slot);
+            if !self.try_fade_effect(id, slot) {
+                self.fade_spell_buff(id, slot);
+            }
         }
     }
 

@@ -287,6 +287,26 @@ pub struct Npc {
 }
 
 impl Npc {
+    /// `Mob::GetAggroRange`: a Change Frenzy Radius buff replaces the NPC type's range
+    pub fn aggro_range(&self) -> f32 {
+        let r = self.buffs.stats.aggro_range;
+        if r == -1.0 {
+            self.npc_type.aggroradius as f32
+        } else {
+            r
+        }
+    }
+
+    /// `Mob::GetAssistRange`: a Harmony buff replaces the NPC type's range
+    pub fn assist_range(&self) -> f32 {
+        let r = self.buffs.stats.assist_range;
+        if r == -1.0 {
+            self.npc_type.assistradius as f32
+        } else {
+            r
+        }
+    }
+
     /// Mob::SetSpecialAbility keeps the type's `special_abilities` in step with the AI state
     /// (the combat code reads the column)
     pub fn sync_special_abilities(&mut self) {
@@ -374,6 +394,14 @@ impl Npc {
                 class_: t.class_,
                 level,
                 bodytype: t.bodytype,
+                orig_bodytype: t.bodytype,
+                nobuff_invisible: 0,
+                invisible: 0,
+                invisible_undead: 0,
+                invisible_animals: 0,
+                see_invis: 0,
+                innate_see_invis: 0,
+                see_invis_undead: 0,
                 deity: t.deity,
                 size,
                 runspeed,
@@ -597,7 +625,7 @@ impl Npc {
         s.npc_tint_id = self.npc_type.m_npc_tint_id;
         s.light = self.light;
         s.showhelm = (self.helmtexture != 0xFF) as u8;
-        s.invis = 0;
+        s.invis = u8::from(self.invisible != 0);
         s.NPC = 1;
         s.IsMercenary = 0;
         s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };

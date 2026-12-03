@@ -257,7 +257,7 @@ impl Server {
 
     /// `CheckNumHitsRemaining(type, 0, spell_id)`: the buff of `spell_id` counts one hit when its type is
     /// `kind`, and fades at none left.
-    fn check_numhits_of(&mut self, id: u16, spell: u16, kind: i32) {
+    pub(crate) fn check_numhits_of(&mut self, id: u16, spell: u16, kind: i32) {
         if self
             .spells
             .get(spell)
@@ -277,7 +277,10 @@ impl Server {
             }
         }
         if let Some(slot) = fade {
-            self.fade_spell_buff(id, slot);
+            self.num_hits_spent(id, slot);
+            if !self.try_fade_effect(id, slot) {
+                self.fade_spell_buff(id, slot);
+            }
         }
     }
 
@@ -287,7 +290,7 @@ impl Server {
     }
 
     /// `GetWeaponSpeedbyHand` in ms: the attack timer of the hand, at least `Combat:MinHastedDelay`.
-    fn weapon_speed(&self, id: u16, hand: i32) -> u32 {
+    pub(crate) fn weapon_speed(&self, id: u16, hand: i32) -> u32 {
         let timers = if let Some(c) = self.entity.clients.get(&id) {
             &c.combat.timers
         } else if let Some(n) = self.entity.npcs.get(&id) {
@@ -462,11 +465,15 @@ impl Server {
         let Some(inst) = inst.filter(|i| !i.is_class_bag()) else {
             // no weapon: only buff procs (hand to hand)
             Box::pin(self.try_spell_proc(id, on, hand, None)).await;
+            Box::pin(self.try_skill_proc(id, on, SKILL_HAND_TO_HAND, 0, true, hand)).await;
             return;
         };
         let item = inst.item.clone();
         Box::pin(self.try_weapon_proc(id, on, hand, Some(&inst), &item)).await;
         Box::pin(self.try_spell_proc(id, on, hand, Some(&item))).await;
+        // Mob::DoAttack: a hit that landed also tries the success skill procs once more (kept)
+        let skill = crate::combat::weapon_skill(item.ItemType) as i32;
+        Box::pin(self.try_skill_proc(id, on, skill, 0, true, hand)).await;
     }
 
     /// Whether a buff on `id` has `effect`. Also asked before a buff walk that needs the formulas'
@@ -671,6 +678,12 @@ impl Server {
                 Box::pin(self.exec_weapon_proc(id, p.spell, on)).await;
                 self.proc_fired(id, &p, kind);
             }
+        }
+        // TryCastOnSkillUse is not ported; the skill procs of SE_SkillProcAttempt / SE_SkillProcSuccess
+        // (the ranged ones are tried in the ranged attacks)
+        if !ranged {
+            Box::pin(self.try_skill_proc(id, on, skill, 0, false, hand)).await;
+            Box::pin(self.try_skill_proc(id, on, skill, 0, true, hand)).await;
         }
     }
 }
@@ -1031,5 +1044,31 @@ mod tests {
         // the NPC being hit: its defensive proc strikes the client
         s.trigger_defensive_procs(client, npc, SLOT_PRIMARY).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 435);
+    }
+
+    /// SE_SkillProcSuccess: a buff names the proc spell, its chance and the skill; the proc lands on the
+    /// target when the skill is that one, and the attempt list is not the success list.
+    #[tokio::test]
+    async fn skill_proc_buffs_proc_on_their_skill_only() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(820, 40));
+        let mut base = SpellData::from_row(SpellsNew::default(), 821);
+        base.formula.effect_id = [254; 12];
+        base.formula.effect_id[0] = 429;
+        base.formula.base_value[0] = 820;
+        base.formula.effect_id[1] = 428;
+        base.formula.base_value[1] = 28;
+        base.limit_value[0] = 100;
+        s.spells.insert_for_test(base);
+        s.buffs_mut(client).unwrap().stats.skill_proc_success = [821, 0, 0, 0];
+        s.try_skill_proc(client, npc, 7, 60000, true, SLOT_PRIMARY)
+            .await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+        s.try_skill_proc(client, npc, 28, 60000, false, SLOT_PRIMARY)
+            .await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+        s.try_skill_proc(client, npc, 28, 60000, true, SLOT_PRIMARY)
+            .await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 960);
     }
 }

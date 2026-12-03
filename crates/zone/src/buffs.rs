@@ -34,6 +34,9 @@ pub struct Buffs {
     pub(crate) blind: bool,
     pub(crate) speed: i32,
     pub(crate) tick: Timer,
+    /// `endupkeep_timer` (1 s) and `endur_upkeep`: a buff with an endurance upkeep is up
+    pub(crate) endupkeep: Timer,
+    pub(crate) endur_upkeep: bool,
     loaded: bool,
     dirty: bool,
 }
@@ -53,6 +56,8 @@ impl Default for Buffs {
             blind: false,
             speed: 0,
             tick: Timer::new(6000),
+            endupkeep: Timer::new(1000),
+            endur_upkeep: false,
             loaded: false,
             dirty: false,
         }
@@ -324,6 +329,10 @@ impl Server {
         let buffs = self.buffs_mut(id).unwrap();
         buffs.slots[slot] = Some(buff.clone());
         buffs.dirty = true;
+        // Mob::SpellEffect: SetEndurUpkeep(true)
+        if spell.formula.endurance_upkeep > 0 {
+            buffs.endur_upkeep = true;
+        }
         self.queue_buff_packet(id, slot, &buff, false);
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
@@ -395,6 +404,10 @@ impl Server {
             .is_some_and(|s| s.formula.effect_id.iter().any(|&e| matches!(e, 20 | 23)))
         {
             self.fear_faded(id);
+        }
+        // BuffFadeBySlot -> SE_SetBodyType
+        if let Some(sp) = self.spells.get(buff.row.spell_id).cloned() {
+            self.rest_effects_faded(id, &sp);
         }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self

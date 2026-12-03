@@ -100,7 +100,7 @@ impl Server {
     }
 
     /// `Mob::GetExtraSpellAmt`: how much of an item's spell damage / heal amount applies to a spell.
-    fn extra_spell_amt(&self, spell: &SpellData, amount: i64, base: i64) -> i64 {
+    pub(crate) fn extra_spell_amt(&self, spell: &SpellData, amount: i64, base: i64) -> i64 {
         let as_percent = self.rules.b("Spells:ItemExtraSpellAmtCalcAsPercent");
         if self.rules.b("Spells:FlatItemExtraSpellAmt") {
             return if as_percent {
@@ -130,7 +130,7 @@ impl Server {
     }
 
     /// `spells[spell].classes[(GetClass() % 17) - 1] >= GetLevel() - 5` or the rule that waives it.
-    fn item_amt_applies(&self, caster: u16, spell: &SpellData) -> bool {
+    pub(crate) fn item_amt_applies(&self, caster: u16, spell: &SpellData) -> bool {
         if spell.no_heal_damage_item_mod {
             return false;
         }

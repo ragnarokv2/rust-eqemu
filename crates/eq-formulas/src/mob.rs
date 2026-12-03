@@ -178,6 +178,21 @@ input_struct! {
         "HPPercCap" hp_perc_cap: [i32; 2] = [0; 2],
         "ManaPercCap" mana_perc_cap: [i32; 2] = [0; 2],
         "EndPercCap" end_perc_cap: [i32; 2] = [0; 2],
+        /// `SpellEffect::ChangeFrenzyRad` (the buff's aggro range, -1 for none)
+        "AggroRange" aggro_range: f32 = -1.0,
+        /// `SpellEffect::Harmony` (the buff's assist range, -1 for none)
+        "AssistRange" assist_range: f32 = -1.0,
+        /// `[REFLECT_CHANCE, REFLECT_RESISTANCE_MOD, REFLECT_DMG_EFFECTIVENESS]`
+        "reflect" reflect: [i32; 3] = [0; 3],
+        "EnduranceReduction" endurance_reduction: i64 = 0,
+        "invisibility" invisibility: i32 = 0,
+        "invisibility_verse_undead" invisibility_verse_undead: i32 = 0,
+        "invisibility_verse_animal" invisibility_verse_animal: i32 = 0,
+        "SeeInvis" see_invis: i32 = 0,
+        "NegateIfCombat" negate_if_combat: bool = false,
+        /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
+        "SkillProc" skill_proc: [u32; 4] = [0; 4],
+        "SkillProcSuccess" skill_proc_success: [u32; 4] = [0; 4],
     }
 }
 

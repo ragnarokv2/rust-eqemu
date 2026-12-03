@@ -44,6 +44,7 @@ impl Server {
                 slow_immune: n.is_some_and(|n| {
                     crate::combat_data::ability(&n.npc_type.special_abilities, SLOW_IMMUNITY).0 != 0
                 }),
+                level: i32::from(mob.level),
             }
         };
         let mut mana_regen = 0i64;
@@ -101,6 +102,8 @@ impl Server {
                                     as i32,
                                 limit: entry.limit_value[i],
                                 base: entry.formula.base_value[i],
+                                max: entry.formula.max_value[i],
+                                spell: entry.id,
                             },
                         ),
                     }
@@ -108,7 +111,7 @@ impl Server {
             }
         }
         // NPC::ApplyAISpellEffects: the `npc_spells_effects` rows count as buff effects with their base value
-        for &(effect, base, limit, _max) in self
+        for &(effect, base, limit, max) in self
             .entity
             .npcs
             .get(&id)
@@ -129,6 +132,8 @@ impl Server {
                         value: base,
                         limit,
                         base,
+                        max,
+                        spell: 0,
                     },
                 ),
                 _ => {}
@@ -155,6 +160,7 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
         }
+        self.calc_invisible_levels(id);
     }
 
     /// `Mob::SpellOnTarget`: `spell` lands on exactly `target` (no target list, no mana, no cast
@@ -191,6 +197,21 @@ impl Server {
         m: &Mob,
         entry: &SpellData,
         resist_adjust: Option<i32>,
+    ) {
+        self.land_spell_full(caster, target, m, entry, resist_adjust, 0)
+            .await;
+    }
+
+    /// `SpellOnTarget` with its `reflect_effectiveness`: not 0 for a spell the target of a first landing
+    /// sent back (the damage is then the reflected damage and the spell cannot be reflected again).
+    pub(crate) async fn land_spell_full(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        resist_adjust: Option<i32>,
+        reflect_effectiveness: i32,
     ) {
         let Some(mut defender) = self.spell_mob(target) else {
             return;
@@ -240,6 +261,30 @@ impl Server {
         }
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
             return;
+        }
+        // Harmony of a client needs a target within its level (SpellOnTarget)
+        if self.harmony_blocks(caster, target, entry) {
+            return;
+        }
+        // SE_Reflect: the target sends the spell back at the caster, who then resists and takes it as
+        // the reflector's spell (its focus effects are not applied)
+        if reflect_effectiveness == 0
+            && let Some((effectiveness, adjust)) = self.try_reflect(caster, target, entry)
+        {
+            Box::pin(self.land_spell_full(
+                target,
+                caster,
+                &defender,
+                entry,
+                resist_adjust.map(|a| a - adjust),
+                effectiveness,
+            ))
+            .await;
+            return;
+        }
+        // IsResistableSpell: any detrimental spell cast on you drops invisibility, whatever it does
+        if s.detrimental {
+            self.break_invisible_spells(target);
         }
         let r = &self.rules.formula;
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
@@ -636,6 +681,8 @@ impl Server {
                     | 57
                     | 89
                     | 298
+                    | crate::spell_rest::SE_SPIN_TARGET
+                    | crate::spell_rest::SE_SET_BODY_TYPE
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -676,7 +723,18 @@ impl Server {
                     };
                     // GetActSpellDamage / GetActSpellHealing: focus, item amounts, criticals (a direct cast)
                     if !timed {
-                        if hp < 0 {
+                        if hp < 0 && reflect_effectiveness != 0 {
+                            // a reflected spell: the base damage, not the formula's
+                            let base = (i64::from(s.base_value[i]) as f64
+                                * f64::from(resist)
+                                * 0.01) as i64;
+                            hp = self.act_reflected_spell_damage(
+                                caster,
+                                entry,
+                                base,
+                                reflect_effectiveness,
+                            );
+                        } else if hp < 0 {
                             hp = self.act_spell_damage(caster, entry, hp, target);
                         } else if hp > 0 {
                             hp = self.act_spell_healing(caster, entry, hp, target);
@@ -707,6 +765,12 @@ impl Server {
                         amount += amount * focus / 100;
                     }
                     self.spell_stun(target, amount, s.max_value[i], s.detrimental);
+                }
+                crate::spell_rest::SE_SPIN_TARGET => {
+                    self.spin_target_effect(caster, target, entry, i, amount);
+                }
+                crate::spell_rest::SE_SET_BODY_TYPE => {
+                    self.set_body_type(target, s.base_value[i] as u8, false);
                 }
                 _ => {}
             }
@@ -925,6 +989,7 @@ impl Server {
 
     pub(crate) async fn process_spell_ticks(&mut self) {
         self.flush_fade_casts().await;
+        self.process_endurance_upkeep();
         let ids: Vec<_> = self
             .entity
             .clients
@@ -1023,6 +1088,18 @@ impl Server {
                             break;
                         }
                     }
+                    // DoBuffTic: the invisibility effects
+                    if matches!(effect, 12 | 314 | 28 | 315 | 29 | 316) {
+                        self.invisibility_tick(
+                            id,
+                            slot,
+                            buff.caster,
+                            &entry,
+                            effect,
+                            buff.row.ticsremaining,
+                        );
+                        continue;
+                    }
                     // DoBuffTic SE_InterruptCasting: a cast in progress (not one castable while stunned)
                     // may break on every tic
                     if effect == INTERRUPT_CASTING {
@@ -1108,7 +1185,7 @@ impl Server {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
@@ -1116,7 +1193,13 @@ mod tests {
     use eq_db_repos::tables::spells_new::SpellsNew;
     use std::sync::Arc;
 
-    fn spell(id: u16, effect: i32, value: i32, duration: u32, detrimental: bool) -> SpellData {
+    pub(crate) fn spell(
+        id: u16,
+        effect: i32,
+        value: i32,
+        duration: u32,
+        detrimental: bool,
+    ) -> SpellData {
         let mut spell = SpellData::from_row(SpellsNew::default(), id);
         spell.formula.effect_id = [254; 12];
         spell.formula.effect_id[0] = effect;
@@ -1129,7 +1212,7 @@ mod tests {
         spell
     }
 
-    fn zone_fixture() -> (Server, u16, u16) {
+    pub(crate) fn zone_fixture() -> (Server, u16, u16) {
         crate::timer::set_for_test(0);
         let (mut s, _) = crate::itest::server(
             0,
@@ -1902,8 +1985,7 @@ end"#,
         use crate::spell_bonuses::{BonusMob, Fx, apply_spell_bonus};
         let mut b = eq_formulas::StatBonuses::default();
         let m = BonusMob {
-            slow_mitigation: 0,
-            slow_immune: false,
+            ..Default::default()
         };
         for v in [30, 80, -20, -60, 50] {
             apply_spell_bonus(
@@ -1912,8 +1994,8 @@ end"#,
                 &Fx {
                     id: 182,
                     value: v,
-                    limit: 0,
                     base: v,
+                    ..Default::default()
                 },
             );
         }

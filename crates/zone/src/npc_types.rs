@@ -52,6 +52,11 @@ pub struct NpcType {
     pub d_melee_texture2: u32,
     pub aggroradius: i32,
     pub assistradius: i32,
+    /// `see_invis`, `see_invis_undead` (levels and chances), `see_hide`, `see_improved_hide`
+    pub see_invis: i16,
+    pub see_invis_undead: i16,
+    pub see_hide: i8,
+    pub see_improved_hide: i8,
     pub spawn_limit: u8,
     pub findable: bool,
     pub trackable: bool,
@@ -133,6 +138,10 @@ impl NpcType {
             combat: n.into(),
             ..NpcType::default()
         };
+        t.see_invis = n.see_invis;
+        t.see_invis_undead = n.see_invis_undead;
+        t.see_hide = n.see_hide;
+        t.see_improved_hide = n.see_improved_hide;
         t.aggroradius = n.aggroradius as i32;
         if t.aggroradius <= 0 {
             t.aggroradius = 70;

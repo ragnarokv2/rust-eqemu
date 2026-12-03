@@ -507,14 +507,8 @@ impl Server {
             }
             MobOp::SetBodyType {
                 bodytype,
-                overwrite_orig: _,
-            } => {
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.bodytype = bodytype;
-                } else if let Some(c) = self.entity.clients.get_mut(&id) {
-                    c.bodytype = bodytype;
-                }
-            }
+                overwrite_orig,
+            } => self.set_body_type(id, bodytype, overwrite_orig),
             MobOp::SetRace(race) => {
                 self.send_illusion(
                     id,

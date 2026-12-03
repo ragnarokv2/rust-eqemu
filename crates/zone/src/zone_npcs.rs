@@ -887,6 +887,18 @@ impl Server {
             None => self.entity.get_free_id(),
         };
         npc.id = id;
+        // Mob::Mob: the see invisible levels of the NPC type's `see_invis` columns
+        {
+            let t = npc.npc_type.clone();
+            if let Some(z) = self.zone.as_mut() {
+                let mut roll = || z.spawns.random.int(0, 99);
+                npc.innate_see_invis =
+                    crate::spell_invis::see_invis_level(i32::from(t.see_invis), &mut roll);
+                npc.see_invis_undead =
+                    crate::spell_invis::see_invis_level(i32::from(t.see_invis_undead), &mut roll);
+                npc.see_invis = npc.innate_see_invis;
+            }
+        }
         // NPC::NPC: RemoveNumbers then MakeNameUnique over the mob list (clients and NPCs)
         let names: Vec<Vec<u8>> = self
             .entity

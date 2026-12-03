@@ -78,6 +78,8 @@ pub struct SpellData {
     pub dispel_flag: i32,
     /// `hate_added`: when not 0 it replaces the hate the effects add up to
     pub hate_added: i32,
+    /// `reflectable`: SE_Reflect can send the spell back
+    pub reflectable: bool,
     /// `no_detrimental_spell_aggro`
     pub no_detrimental_spell_aggro: bool,
 }
@@ -201,6 +203,7 @@ impl SpellData {
             disallow_sit: r.disallow_sit != 0,
             dispel_flag: r.nodispell,
             hate_added: r.HateAdded,
+            reflectable: r.reflectable != 0,
             no_detrimental_spell_aggro: r.field198 != 0,
             formula: Spell {
                 valid: true,

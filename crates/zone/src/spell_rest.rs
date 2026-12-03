@@ -1,0 +1,415 @@
+//! Spell effects of the non-focus remainder: SE_Reflect (`SpellOnTarget`'s reflect block and
+//! `GetActReflectedSpellDamage`), the Harmony level check (`HarmonySpellLevelCheck`), SE_SpinTarget,
+//! SE_SetBodyType (`Mob::SetBodyType`) and `Mob::CastOnNumHitFade`.
+//!
+//! Not ported here: the cast-time Harmony check of `DoCastingChecksOnTarget` (the cast checks on the target
+//! do not exist in this port), the NPC spell focus / spell scale and the skill damage amount parts of
+//! `GetActReflectedSpellDamage`.
+
+use crate::Server;
+use crate::spell_data::SpellData;
+
+const SHOUT: u32 = 262;
+const SPELL_FAILURE: u32 = 289;
+const SPELLS: u32 = 264;
+/// "Your target is immune to the stun portion of this effect."
+const IMMUNE_STUN: u32 = 241;
+/// "Your target looks unaffected."
+const SPELL_NO_EFFECT: u32 = 268;
+/// "%1's spell has been reflected by %2."
+const SPELL_REFLECT: u32 = 9082;
+/// `NumHit::OffensiveSpellProcs`
+const NUMHIT_OFFENSIVE_PROCS: i32 = 11;
+/// `NumHit::ReflectSpell`
+const NUMHIT_REFLECT_SPELL: i32 = 9;
+/// `SpecialAbility::PacifyImmunity`
+const PACIFY_IMMUNITY: usize = 31;
+/// `SpecialAbility::StunImmunity`
+const STUN_IMMUNITY: usize = 15;
+
+pub(crate) const SE_SPIN_TARGET: i32 = 64;
+pub(crate) const SE_SET_BODY_TYPE: i32 = 367;
+pub(crate) const SE_CAST_ON_NUM_HIT_FADE: i32 = 406;
+
+/// `Spells:ReflectType`
+const REFLECT_SINGLE_TARGET_SPELLS_ONLY: i32 = 1;
+const REFLECT_ALL_PLAYER_SPELLS: i32 = 2;
+const REFLECT_ALL_SINGLE_TARGET_SPELLS: i32 = 3;
+const REFLECT_ALL_SPELLS: i32 = 4;
+/// `ST_Target`
+const ST_TARGET: i32 = 5;
+
+impl Server {
+    /// `Mob::HarmonySpellLevelCheck`: Harmony and Change Frenzy Radius take hold only up to their max level,
+    /// and not on a mob immune to pacify.
+    pub(crate) fn harmony_level_check(&self, spell: &SpellData, target: u16) -> bool {
+        let Some(t) = self.spell_mob(target) else {
+            return false;
+        };
+        let f = &spell.formula;
+        !(0..f.effect_id.len()).any(|i| {
+            matches!(f.effect_id[i], 30 | 86)
+                && ((f.max_value[i] != 0 && i32::from(t.level) > f.max_value[i])
+                    || t.special[PACIFY_IMMUNITY] != 0)
+        })
+    }
+
+    /// `SpellOnTarget`'s special case: a client's Harmony spell that fails the level check does not land
+    /// ("Your target looks unaffected.").
+    pub(crate) fn harmony_blocks(&mut self, caster: u16, target: u16, spell: &SpellData) -> bool {
+        if !self.entity.clients.contains_key(&caster)
+            || !crate::spell_hate::is_harmony_spell(spell)
+            || self.harmony_level_check(spell, target)
+        {
+            return false;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message_string(SPELL_FAILURE, SPELL_NO_EFFECT);
+        }
+        true
+    }
+
+    /// The reflect block of `SpellOnTarget`: when `target` reflects the detrimental spell, the
+    /// (effectiveness, resistance modifier) of the reflection. The spell and the AA / item chances come in turn;
+    /// only the spell bonus is carried (the AA and item reflect bonuses are not).
+    pub(crate) fn try_reflect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+    ) -> Option<(i32, i32)> {
+        let reflect = self.entity.mob_ref(target)?.buffs.stats.reflect;
+        if !spell.reflectable || caster == target || !spell.formula.detrimental || reflect[0] == 0 {
+            return None;
+        }
+        let player_spell = spell.formula.classes.iter().any(|&c| c < 255);
+        let single = spell.formula.target_type == ST_TARGET;
+        let can = match self.rules.i("Spells:ReflectType") {
+            REFLECT_SINGLE_TARGET_SPELLS_ONLY => single && player_spell,
+            REFLECT_ALL_PLAYER_SPELLS => player_spell,
+            REFLECT_ALL_SINGLE_TARGET_SPELLS => single,
+            REFLECT_ALL_SPELLS => true,
+            _ => false,
+        };
+        if !can || !self.roll_percent(i64::from(reflect[0])) {
+            return None;
+        }
+        let effectiveness = if reflect[2] != 0 { reflect[2] } else { 100 };
+        let (from, to) = (self.clean_name(caster), self.clean_name(target));
+        if self.rules.b("Spells:ReflectMessagesClose") {
+            if let Some(body) = self.combat_body(caster) {
+                let range = self.rules.i("Range:SpellMessages") as f32;
+                self.message_close_string(body, range, SPELLS, SPELL_REFLECT, &[&from, &to]);
+            }
+        } else if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message_string_args(SPELLS, SPELL_REFLECT, &[&from, &to]);
+        }
+        self.check_numhits_type(caster, NUMHIT_REFLECT_SPELL);
+        Some((effectiveness, reflect[1]))
+    }
+
+    /// `Mob::GetActReflectedSpellDamage`: the base damage (negative) of the spell scaled by the
+    /// effectiveness, plus the reflector's item spell damage.
+    pub(crate) fn act_reflected_spell_damage(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        effectiveness: i32,
+    ) -> i64 {
+        let base = value;
+        let mut value = value * i64::from(effectiveness) / 100;
+        if self.entity.clients.contains_key(&caster) && self.item_amt_applies(caster, spell) {
+            let spell_dmg = self.entity.clients.get(&caster).map_or(0, |c| {
+                i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
+            });
+            if spell_dmg > 0 {
+                value -= self.extra_spell_amt(spell, spell_dmg, base);
+            }
+        }
+        value
+    }
+
+    /// SE_SpinTarget: the client does the spinning; the server stuns for the effect value unless the target
+    /// is stun immune or above the max level (an NPC caster's spell may ignore the level).
+    pub(crate) fn spin_target_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+        i: usize,
+        amount: i64,
+    ) {
+        let Some(t) = self.spell_mob(target) else {
+            return;
+        };
+        let max = match spell.formula.max_value[i] {
+            0 => self.rules.i("Spells:BaseImmunityLevel"),
+            m => m,
+        };
+        let npc_caster = self.entity.npcs.contains_key(&caster);
+        let caster_exists = self.entity.mob_ref(caster).is_some();
+        let immune = t.special[STUN_IMMUNITY] != 0
+            || (i32::from(t.level) > max
+                && caster_exists
+                && (!npc_caster || !self.rules.b("Spells:NPCIgnoreBaseImmunity")));
+        if immune {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message_string(SHOUT, IMMUNE_STUN);
+            }
+        } else {
+            self.spell_stun(target, amount, 0, false);
+        }
+    }
+
+    /// `Mob::SetBodyType(new_body, overwrite_orig)`: a change to or from the Special (11) or 65+ body types
+    /// sends the NPC's spawn again.
+    pub(crate) fn set_body_type(&mut self, id: u16, new_body: u8, overwrite_orig: bool) {
+        let Some(m) = self.mob_mut(id) else { return };
+        let respawn = m.bodytype == 11 || m.bodytype >= 65 || new_body == 11 || new_body >= 65;
+        if overwrite_orig {
+            m.orig_bodytype = new_body;
+        }
+        m.bodytype = new_body;
+        if !respawn {
+            return;
+        }
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        if !n.spawned {
+            return;
+        }
+        let spawn = n.create_spawn_packet(&self.rules);
+        let delete = crate::structs::emu::DeleteSpawn_Struct {
+            spawn_id: u32::from(id),
+            Decay: 1,
+        };
+        self.entity.queue_clients(
+            Some(id),
+            false,
+            eq_rof2::ops::OP_DeleteSpawn,
+            crate::pod::bytes(&delete),
+        );
+        self.entity.queue_clients(
+            Some(id),
+            false,
+            eq_rof2::ops::OP_NewSpawn,
+            crate::pod::bytes(&spawn),
+        );
+    }
+
+    /// `Mob::TrySkillProc`: the spells of `SE_SkillProcAttempt` / `SE_SkillProcSuccess` buffs name a proc spell
+    /// (base value), its chance in percent of the skill proc chance (limit value) and the skill
+    /// (`SE_LimitToSkill`) it follows; one proc per call. Kept: the `LimitToSkill[skill]` gate of the bonuses
+    /// is the proc spell's own limit here, and the item and AA skill procs are not carried.
+    pub(crate) async fn try_skill_proc(
+        &mut self,
+        id: u16,
+        on: u16,
+        skill: i32,
+        reuse_ms: u32,
+        success: bool,
+        hand: i32,
+    ) {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        let list = if success {
+            m.buffs.stats.skill_proc_success
+        } else {
+            m.buffs.stats.skill_proc
+        };
+        if list.iter().all(|&s| s == 0) {
+            return;
+        }
+        let dead = |s: &Server, who: u16| {
+            s.entity.mob_ref(who).is_none()
+                || s.entity.npcs.get(&who).is_some_and(|n| n.current_hp <= 0)
+                || s.entity.clients.get(&who).is_some_and(|c| c.combat.dead)
+        };
+        if dead(self, on) {
+            return;
+        }
+        let per_minute = self.rules.r("Combat:AvgProcsPerMinute");
+        let chance = if reuse_ms == 0 && hand != 0 {
+            let mut c = self.weapon_speed(id, hand) as f32 * per_minute / 60000.0;
+            if hand == crate::procs::SLOT_SECONDARY {
+                c /= 2.0;
+            }
+            c
+        } else {
+            reuse_ms as f32 * per_minute / 60000.0
+        };
+        let mut can_proc = true;
+        for base in list {
+            if !can_proc {
+                break;
+            }
+            let Some(sp) = self.spells.get(base as u16).cloned() else {
+                continue;
+            };
+            let (mut proc_spell, mut proc_mod) = (0i32, 0.0f32);
+            for i in 0..sp.formula.effect_id.len() {
+                match sp.formula.effect_id[i] {
+                    427 | 429 => {
+                        proc_spell = sp.formula.base_value[i];
+                        proc_mod = sp.limit_value[i] as f32;
+                    }
+                    428 if sp.formula.base_value[i] <= 77 => {
+                        if can_proc
+                            && sp.formula.base_value[i] == skill
+                            && self.valid_spell(proc_spell)
+                            && self.proc_roll(chance * (proc_mod / 100.0))
+                        {
+                            Box::pin(self.exec_weapon_proc(id, proc_spell as u16, on)).await;
+                            self.check_numhits_of(id, base as u16, NUMHIT_OFFENSIVE_PROCS);
+                            can_proc = false;
+                            break;
+                        }
+                    }
+                    _ => {
+                        proc_spell = 0;
+                        proc_mod = 0.0;
+                    }
+                }
+            }
+        }
+    }
+
+    /// `BuffFadeBySlot` -> SE_SetBodyType: the original body type comes back.
+    pub(crate) fn rest_effects_faded(&mut self, id: u16, spell: &SpellData) {
+        if spell.formula.effect_id.contains(&SE_SET_BODY_TYPE)
+            && let Some(orig) = self.entity.mob_ref(id).map(|m| m.orig_bodytype)
+        {
+            self.set_body_type(id, orig, false);
+        }
+    }
+
+    /// `Mob::CastOnNumHitFade(spell_id)`: every SE_CastonNumHitFade of the spent buff casts its spell on the
+    /// buffed mob. The cast waits for the next spell pass (`flush_fade_casts`) like the other fade casts.
+    pub(crate) fn cast_on_num_hit_fade(&mut self, id: u16, spell: u16) {
+        let Some(sp) = self.spells.get(spell) else {
+            return;
+        };
+        let casts: Vec<u16> = (0..sp.formula.effect_id.len())
+            .filter(|&i| sp.formula.effect_id[i] == SE_CAST_ON_NUM_HIT_FADE)
+            .filter(|&i| self.valid_spell(sp.formula.base_value[i]))
+            .map(|i| sp.formula.base_value[i] as u16)
+            .collect();
+        for cast in casts {
+            self.fade_casts.push((id, cast));
+        }
+    }
+
+    /// The buff in `slot` is used up by its hit count: `CastOnNumHitFade`, then the fade.
+    pub(crate) fn num_hits_spent(&mut self, id: u16, slot: usize) {
+        let spell = self
+            .entity
+            .mob_ref(id)
+            .and_then(|m| m.buffs.slots.get(slot)?.as_ref())
+            .map(|b| b.row.spell_id);
+        if let Some(spell) = spell {
+            self.cast_on_num_hit_fade(id, spell);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// SE_SpinTarget stuns for the effect value up to its max level (the NPC fixture is level 10).
+    #[tokio::test]
+    async fn spin_target_stuns_up_to_its_max_level() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut spin = spell(300, 64, 3000, 0, true);
+        spin.formula.max_value[0] = 9;
+        s.land_spell(caster, npc, &mob, &spin).await;
+        assert!(!s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
+        spin.formula.max_value[0] = 10;
+        s.land_spell(caster, npc, &mob, &spin).await;
+        assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
+    }
+
+    /// SE_SetBodyType sets the body type, the fade puts the original back.
+    #[tokio::test]
+    async fn set_body_type_lasts_until_the_buff_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let orig = s.entity.npcs[&npc].bodytype;
+        let sp = spell(301, 367, 21, 100, true);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &mob, &sp).await;
+        assert_eq!(s.entity.npcs[&npc].bodytype, 21);
+        assert_eq!(s.entity.npcs[&npc].orig_bodytype, orig);
+        s.fade_spell_buff(npc, 0);
+        assert_eq!(s.entity.npcs[&npc].bodytype, orig);
+        // overwriting the original sticks
+        s.set_body_type(npc, 7, true);
+        s.set_body_type(npc, 9, false);
+        assert_eq!(s.entity.npcs[&npc].orig_bodytype, 7);
+    }
+
+    /// Harmony and Change Frenzy Radius buffs replace the NPC's aggro and assist range.
+    #[tokio::test]
+    async fn harmony_buffs_change_the_ranges_and_the_level_check() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let base = s.entity.npcs[&npc].aggro_range();
+        let mut harmony = spell(302, 86, 25, 100, true);
+        harmony.formula.effect_id[1] = 30;
+        harmony.formula.formula[1] = 100;
+        harmony.formula.base_value[1] = 15;
+        harmony.formula.max_value[0] = 9;
+        harmony.formula.max_value[1] = 9;
+        s.spells.insert_for_test(harmony.clone());
+        // the NPC is level 10: above the max level of the spell, so the client's cast does not land
+        assert!(!s.harmony_level_check(&harmony, npc));
+        assert!(s.harmony_blocks(caster, npc, &harmony));
+        s.land_spell(caster, npc, &mob, &harmony).await;
+        assert!(s.entity.npcs[&npc].buffs.slots.iter().all(Option::is_none));
+        harmony.formula.max_value = [0; 12];
+        s.spells.insert_for_test(harmony.clone());
+        assert!(s.harmony_level_check(&harmony, npc));
+        s.land_spell(caster, npc, &mob, &harmony).await;
+        let n = &s.entity.npcs[&npc];
+        assert_eq!((n.assist_range(), n.aggro_range()), (25.0, 15.0));
+        s.fade_spell_buff(npc, 0);
+        assert_eq!(s.entity.npcs[&npc].assist_range(), base);
+    }
+
+    /// SE_Reflect: a reflectable nuke goes back at the caster for the reflect effectiveness of its base
+    /// damage; a spell that is not reflectable lands.
+    #[tokio::test]
+    async fn reflect_sends_the_spell_back_at_the_caster() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.clients.get_mut(&caster).unwrap().current_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.stats.reflect = [100, 0, 50];
+        let mut nuke = spell(303, 0, -100, 0, true);
+        nuke.formula.target_type = 5;
+        nuke.reflectable = true;
+        s.spells.insert_for_test(nuke.clone());
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
+        assert_eq!(s.entity.clients[&caster].current_hp, 950);
+        // not reflectable: the NPC takes it
+        nuke.reflectable = false;
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert!(s.entity.npcs.get(&npc).is_none_or(|n| n.current_hp < 100));
+    }
+
+    /// `CastOnNumHitFade`: the spent buff's SE_CastonNumHitFade spell is queued on the buffed mob.
+    #[tokio::test]
+    async fn spent_hit_counts_cast_the_num_hit_fade_spell() {
+        let (mut s, _caster, npc) = zone_fixture();
+        let follow = spell(305, 0, 5, 0, false);
+        s.spells.insert_for_test(follow);
+        let sp = spell(304, 406, 305, 100, false);
+        s.spells.insert_for_test(sp);
+        s.cast_on_num_hit_fade(npc, 304);
+        assert_eq!(s.fade_casts, vec![(npc, 305)]);
+    }
+}

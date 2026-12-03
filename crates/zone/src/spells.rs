@@ -504,11 +504,16 @@ impl Server {
                 || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
                     && c.class_ != crate::bard::BARD
-                    && interrupt_chance(cast.origin, c.position, c.pp.skills[18], cast.attacks)
-                        .is_some_and(|chance| {
-                            self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
-                                > f64::from(chance)
-                        })));
+                    && interrupt_chance(
+                        cast.origin,
+                        c.position,
+                        c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                        cast.attacks,
+                    )
+                    .is_some_and(|chance| {
+                        self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
+                            > f64::from(chance)
+                    })));
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
@@ -823,6 +828,14 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The roll that decides whether a hit or a step breaks a cast reads Channeling (13), as spells.cpp does;
+    /// it read slot 18, which is Divination.
+    #[test]
+    fn the_interrupt_roll_reads_the_channeling_skill() {
+        assert_eq!(eq_formulas::mob::skill::CHANNELING, 13);
+        assert_eq!(eq_formulas::mob::skill::DEFENSE, 15);
+    }
 
     #[test]
     fn moving_and_taking_hits_reduce_concentration() {

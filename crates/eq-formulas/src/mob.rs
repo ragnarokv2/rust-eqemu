@@ -21,6 +21,7 @@ pub mod skill {
     pub const TWO_HAND_SLASHING: usize = 3;
     pub const ARCHERY: usize = 7;
     pub const BLOCK: usize = 11;
+    pub const CHANNELING: usize = 13;
     pub const DEFENSE: usize = 15;
     pub const DODGE: usize = 19;
     pub const DOUBLE_ATTACK: usize = 20;

@@ -1020,6 +1020,44 @@ fn setup(script: &str) -> (QuestEngine, Rc<Fake>, Dir) {
 }
 
 #[test]
+fn mob_state_reads_come_from_the_snapshot_bits() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local m = e.self
+  e.other:Message(1, table.concat({tostring(m:IsRooted()), tostring(m:IsStunned()),
+    tostring(m:IsFeared()), tostring(m:IsMezzed()), tostring(m:IsSilenced()),
+    tostring(m:IsAmnesiad()), tostring(m:DivineAura()), tostring(m:IsEnraged())}, " "))
+  e.other:Message(2, table.concat({e.other:GetWeight(), tostring(e.other:Hungry()), tostring(e.other:Thirsty())}, " "))
+end"#,
+    );
+    host.rules
+        .borrow_mut()
+        .insert("Character:EnableFoodRequirement".into(), "true".into());
+    {
+        let mut mobs = host.mobs.borrow_mut();
+        let c = mobs.get_mut(&3).unwrap();
+        (c.weight, c.hunger, c.thirst) = (123, 3000, 3001);
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    host.mobs.borrow_mut().get_mut(&7).unwrap().state =
+        crate::STATE_ROOTED | crate::STATE_MEZZED | crate::STATE_ENRAGED;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    let calls = host.calls();
+    assert!(
+        calls[0].ends_with("false false false false false false false false"),
+        "{calls:?}"
+    );
+    assert!(
+        calls[1].ends_with("123 true false"),
+        "weight, hungry at 3000, thirst above it: {calls:?}"
+    );
+    assert!(
+        calls[2].ends_with("true false false true false false false true"),
+        "{calls:?}"
+    );
+}
+
+#[test]
 fn mob_reads_come_from_the_snapshot() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -1582,6 +1620,9 @@ function event_say(e)
         eq.assign_task(101)
     elseif e.message == "client_assign" then
         e.other:AssignTask(103, 7, false)
+    elseif e.message == "client_selector" then
+        e.other:TaskSelector({201, "x", 202})
+        e.other:TaskSelector("not a table")
     end
 end
 "#,
@@ -1604,6 +1645,18 @@ end
         &[],
     );
     assert_eq!(h.calls(), vec!["assign_task 3 7 103 false"]);
+    h.calls.borrow_mut().clear();
+
+    // Client:TaskSelector: the client is its own mob; only the numbers of a table count
+    q.event_npc(
+        Event::Say,
+        7,
+        Some(EntRef::client(3)),
+        "client_selector",
+        0,
+        &[],
+    );
+    assert_eq!(h.calls(), vec!["task_selector 3 3 [201, 202] false"]);
 }
 
 #[test]

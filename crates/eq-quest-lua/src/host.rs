@@ -167,7 +167,23 @@ pub struct MobInfo {
     pub npc_stats: Vec<(&'static str, f32)>,
     /// the spells of the buffs and the entity id of each one's caster
     pub buffs: Vec<(u16, u16)>,
+    /// what the spells and the AI make of the mob: the `STATE_*` bits (`Mob:IsRooted`...)
+    pub state: u32,
+    /// a client's carried weight (`Client::GetWeight`), hunger and thirst levels
+    pub weight: i32,
+    pub hunger: i32,
+    pub thirst: i32,
 }
+
+/// `MobInfo::state` bits
+pub const STATE_ROOTED: u32 = 1;
+pub const STATE_STUNNED: u32 = 2;
+pub const STATE_FEARED: u32 = 4;
+pub const STATE_MEZZED: u32 = 8;
+pub const STATE_SILENCED: u32 = 16;
+pub const STATE_AMNESIAC: u32 = 32;
+pub const STATE_DIVINE_AURA: u32 = 64;
+pub const STATE_ENRAGED: u32 = 128;
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -870,6 +870,37 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
         }))
     });
+    // Client::GetWeight, Hungry, Thirsty (a GM or a server without the food requirement is never
+    // hungry)
+    m.add_method("GetWeight", |_, e, ()| {
+        Ok(info(e).map_or(0, |i| i.weight as u32))
+    });
+    for (name, thirst) in [("Hungry", false), ("Thirsty", true)] {
+        m.add_method(name, move |_, e, ()| {
+            let required = matches!(
+                e.host.rule("Character:EnableFoodRequirement").as_deref(),
+                Some("true" | "1")
+            );
+            Ok(info(e).is_some_and(|i| {
+                !i.gm && required && (if thirst { i.thirst } else { i.hunger }) <= 3000
+            }))
+        });
+    }
+    // Mob::IsRooted / IsStunned / IsFeared / IsMezzed / IsSilenced / IsAmnesiad / DivineAura / IsEnraged
+    for (name, bit) in [
+        ("IsRooted", crate::host::STATE_ROOTED),
+        ("IsStunned", crate::host::STATE_STUNNED),
+        ("IsFeared", crate::host::STATE_FEARED),
+        ("IsMezzed", crate::host::STATE_MEZZED),
+        ("IsSilenced", crate::host::STATE_SILENCED),
+        ("IsAmnesiad", crate::host::STATE_AMNESIAC),
+        ("DivineAura", crate::host::STATE_DIVINE_AURA),
+        ("IsEnraged", crate::host::STATE_ENRAGED),
+    ] {
+        m.add_method(name, move |_, e, ()| {
+            Ok(info(e).is_some_and(|i| i.state & bit != 0))
+        });
+    }
     // ---- state changes of one mob (HostAction::MobOp) ----
     let op = |e: &Ent, op: MobOp| {
         if e.r.kind != EntKind::Null {

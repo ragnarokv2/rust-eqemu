@@ -16,6 +16,27 @@ use crate::npc::Npc;
 use crate::quest::{EntInfo, EntKind, Event, HostAction, Snapshot};
 use crate::{log, pod};
 
+/// `MobInfo::state` of a mob: the bits scripts read with `Mob:IsRooted()` and friends.
+fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged: bool) -> u32 {
+    use eq_quest_lua::{
+        STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED,
+        STATE_SILENCED, STATE_STUNNED,
+    };
+    [
+        (b.rooted, STATE_ROOTED),
+        (stunned, STATE_STUNNED),
+        (feared, STATE_FEARED),
+        (b.mezzed, STATE_MEZZED),
+        (b.silenced, STATE_SILENCED),
+        (b.amnesiac, STATE_AMNESIAC),
+        (b.divine_aura, STATE_DIVINE_AURA),
+        (enraged, STATE_ENRAGED),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .fold(0, |acc, (_, bit)| acc | bit)
+}
+
 impl Server {
     /// `Client::GetSTR` .. `GetCHA`: base plus item bonuses (shortcut: the spell bonuses are not added)
     pub(crate) fn lua_client_stat(&self, client: u16, stat: usize) -> i32 {
@@ -91,6 +112,12 @@ impl Server {
             spawn_group_id: n.spawn_group_id,
             invul: n.invulnerable,
             casting: n.casting.is_casting(),
+            state: mob_state_bits(
+                &n.buffs,
+                n.combat.stun.is_active(),
+                n.ai.is_feared(),
+                n.combat.enraged,
+            ),
             appearance: n.appearance,
             npc_stats: {
                 let c = &n.npc_type.combat;
@@ -245,6 +272,10 @@ impl Server {
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
             casting: c.casting.is_casting(),
+            state: mob_state_bits(&c.buffs, c.combat.stun.is_active(), false, c.combat.enraged),
+            weight: c.vitals.weight,
+            hunger: c.pp.hunger_level,
+            thirst: c.pp.thirst_level,
             appearance: u8::from(c.combat.sitting),
             buffs: c
                 .buffs

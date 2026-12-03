@@ -215,6 +215,27 @@ impl UserData for Ent {
                 .assign_task(e.r.id, npc_id.unwrap_or(0), task_id, enforce);
             Ok(())
         });
+        // Client:TaskSelector(tasks[, ignore_cooldown]): `TaskQuestSetSelector(self, tasks)` with the
+        // client as its own "mob"; a non-table argument does nothing
+        m.add_method(
+            "TaskSelector",
+            |_, e, (table, ignore_cooldown): (Value, Option<bool>)| {
+                e.client_only("TaskSelector")?;
+                let Value::Table(table) = table else {
+                    return Ok(());
+                };
+                let tasks: Vec<u32> = (1..=40)
+                    .filter_map(|i| match table.get::<Value>(i) {
+                        Ok(Value::Integer(n)) => Some(n as u32),
+                        Ok(Value::Number(n)) => Some(n as u32),
+                        _ => None,
+                    })
+                    .collect();
+                e.host
+                    .task_selector(e.r.id, e.r.id, &tasks, ignore_cooldown.unwrap_or(false));
+                Ok(())
+            },
+        );
         // the grants are applied after the script (the result is not known when the call returns)
         m.add_method(
             "GrantAlternateAdvancementAbility",

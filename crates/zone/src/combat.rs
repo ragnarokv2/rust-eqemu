@@ -119,6 +119,11 @@ impl TimerState {
         self.0.is_some()
     }
 
+    /// `active` without the side effect of dropping a lapsed timer (a read of a snapshot)
+    pub(crate) fn is_active(&self) -> bool {
+        self.0.as_ref().is_some_and(|t| t.remaining() > 0)
+    }
+
     pub(crate) fn start(&mut self, ms: i32) {
         if ms > 0 {
             self.0 = Some(Timer::new(ms as u32));

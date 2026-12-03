@@ -25,8 +25,9 @@ mod saylink_inject;
 pub use host::{
     BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind,
     EntRef, ExpCall, ExpReply, FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo,
-    LdonStats, LosTarget, MobInfo, MobOp, QuestHost, SlotItem, SpawnOp, SpawnSlot, SummonItem,
-    TradeData,
+    LdonStats, LosTarget, MobInfo, MobOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA,
+    STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
+    SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
 
 pub use mlua;

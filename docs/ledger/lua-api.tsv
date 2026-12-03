@@ -196,7 +196,7 @@ Client:AddMoneyToPP	present	crates/eq-quest-lua		method, 2 overloads
 Client:AddPVPPoints	present	crates/eq-quest-lua		method
 Client:AddPlatinum	present	crates/eq-quest-lua		method, 2 overloads
 Client:AddRadiantCrystals	present	crates/eq-quest-lua		method
-Client:AddSkill	missing			method
+Client:AddSkill	present	crates/eq-quest-lua		method
 Client:Admin	present	crates/eq-quest-lua		method
 Client:ApplySpell	missing			method, 5 overloads
 Client:ApplySpellGroup	missing			method, 5 overloads
@@ -225,7 +225,7 @@ Client:ClearNameChange	missing			method
 Client:ClearPEQZoneFlag	missing			method
 Client:ClearXTargets	missing			method
 Client:ClearZoneFlag	present	crates/eq-quest-lua		method
-Client:CompleteTask	missing			method
+Client:CompleteTask	present	crates/eq-quest-lua		method
 Client:Connected	present	crates/eq-quest-lua		method
 Client:CountAugmentEquippedByID	missing			method
 Client:CountItem	present	crates/eq-quest-lua		method
@@ -255,7 +255,7 @@ Client:EnableAreaRegens	present	crates/eq-quest-lua		method
 Client:EnableTitleSet	present	crates/eq-quest-lua		method
 Client:EndSharedTask	missing			method, 2 overloads
 Client:Escape	missing			method
-Client:FailTask	missing			method
+Client:FailTask	present	crates/eq-quest-lua		method
 Client:FilteredMessage	missing			method
 Client:FindEmptyMemSlot	missing			method
 Client:FindMemmedSpellBySlot	missing			method
@@ -418,7 +418,7 @@ Client:HasZoneFlag	present	crates/eq-quest-lua		method
 Client:Hungry	present	crates/eq-quest-lua		method
 Client:InZone	missing			method
 Client:IncStats	missing			method
-Client:IncreaseLanguageSkill	missing			method, 2 overloads
+Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncreaseSkill	missing			method, 2 overloads
 Client:IncrementAA	missing			method
 Client:IsAutoAttackEnabled	present	crates/eq-quest-lua		method
@@ -444,7 +444,7 @@ Client:KeyRingClear	missing			method
 Client:KeyRingList	missing			method, 2 overloads
 Client:KeyRingRemove	missing			method
 Client:Kick	missing			method
-Client:LearnDisciplines	missing			method
+Client:LearnDisciplines	present	crates/eq-quest-lua		method
 Client:LearnRecipe	present	crates/eq-quest-lua		method
 Client:LeaveGroup	missing			method
 Client:LoadPEQZoneFlags	missing			method
@@ -453,8 +453,8 @@ Client:LockSharedTask	missing			method
 Client:MarkSingleCompassLoc	present	crates/eq-quest-lua		method, 2 overloads
 Client:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 Client:MaxSkill	present	crates/eq-quest-lua		method
-Client:MaxSkills	missing			method
-Client:MemSpell	missing			method, 2 overloads
+Client:MaxSkills	present	crates/eq-quest-lua		method
+Client:MemSpell	present	crates/eq-quest-lua		method, 2 overloads
 Client:MemmedCount	present	crates/eq-quest-lua		method
 Client:MovePC	present	crates/eq-quest-lua		method
 Client:MovePCDynamicZone	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method, 6 overloads
@@ -476,7 +476,7 @@ Client:QuestReadBook	missing			method
 Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
 Client:ReadBookByName	missing			method
-Client:RefundAA	missing			method
+Client:RefundAA	present	crates/eq-quest-lua		method
 Client:ReloadDataBuckets	missing			method
 Client:RemoveAAPoints	missing			method
 Client:RemoveAllExpeditionLockouts	missing			method, 2 overloads
@@ -487,7 +487,7 @@ Client:RemoveItem	present	crates/eq-quest-lua		method, 2 overloads
 Client:RemoveLDoNLoss	missing			method
 Client:RemoveLDoNWin	missing			method
 Client:RemoveRadiantCrystals	present	crates/eq-quest-lua		method
-Client:ResetAA	missing			method
+Client:ResetAA	present	crates/eq-quest-lua		method
 Client:ResetAllCastbarCooldowns	missing			method
 Client:ResetAllDisciplineTimers	missing			method
 Client:ResetAlternateAdvancementRank	missing			method
@@ -499,7 +499,7 @@ Client:ResetLeadershipAA	missing			method
 Client:ResetTrade	missing			method
 Client:RewardFaction	present	crates/eq-quest-lua		method
 Client:Save	present	crates/eq-quest-lua		method, 2 overloads
-Client:ScribeSpell	missing			method, 2 overloads
+Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpells	missing			method
 Client:SendColoredText	present	crates/eq-quest-lua		method
 Client:SendGMCommand	missing			method, 2 overloads
@@ -516,7 +516,7 @@ Client:SendWebLink	missing			method
 Client:SendZoneFlagInfo	missing			method
 Client:SetAAEXPModifier	missing			method, 3 overloads
 Client:SetAAEXPPercentage	missing			method
-Client:SetAAPoints	missing			method
+Client:SetAAPoints	present	crates/eq-quest-lua		method
 Client:SetAATitle	missing			method, 2 overloads
 Client:SetAFK	missing			method
 Client:SetAccountBucket	present	crates/eq-quest-lua		method, 2 overloads
@@ -548,14 +548,14 @@ Client:SetFactionLevel2	present	crates/eq-quest-lua		method
 Client:SetFeigned	missing			method
 Client:SetGM	present	crates/eq-quest-lua		method
 Client:SetGMStatus	missing			method
-Client:SetHideMe	missing			method
+Client:SetHideMe	present	crates/eq-quest-lua		method
 Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
 Client:SetIPExemption	missing			method
 Client:SetInvulnerableEnvironmentDamage	missing			method
 Client:SetItemCooldown	missing			method
 Client:SetLDoNPoints	missing			method
-Client:SetLanguageSkill	missing			method
+Client:SetLanguageSkill	present	crates/eq-quest-lua		method
 Client:SetMaterial	missing			method
 Client:SetPEQZoneFlag	missing			method
 Client:SetPVP	present	crates/eq-quest-lua		method
@@ -567,10 +567,10 @@ Client:SetSkillPoints	missing			method
 Client:SetSpellDuration	missing			method, 5 overloads
 Client:SetSpellDurationGroup	missing			method, 5 overloads
 Client:SetSpellDurationRaid	missing			method, 6 overloads
-Client:SetStartZone	missing			method, 4 overloads
+Client:SetStartZone	present	crates/eq-quest-lua		method, 4 overloads
 Client:SetStats	missing			method
 Client:SetThirst	present	crates/eq-quest-lua		method
-Client:SetTint	missing			method
+Client:SetTint	present	crates/eq-quest-lua		method
 Client:SetTitleSuffix	missing			method
 Client:SetZoneFlag	present	crates/eq-quest-lua		method
 Client:ShowZoneShardMenu	missing			method
@@ -592,19 +592,19 @@ Client:TeleportToPlayerByCharID	missing			method
 Client:TeleportToPlayerByName	missing			method
 Client:Thirsty	present	crates/eq-quest-lua		method
 Client:TrainDisc	missing			method
-Client:TrainDiscBySpellID	missing			method
+Client:TrainDiscBySpellID	present	crates/eq-quest-lua		method
 Client:UnFreeze	present	crates/eq-quest-lua		method
 Client:UncompleteTask	missing			method
-Client:Undye	missing			method
-Client:UnmemSpell	missing			method, 2 overloads
-Client:UnmemSpellAll	missing			method, 2 overloads
-Client:UnmemSpellBySpellID	missing			method
-Client:UnscribeSpell	missing			method, 2 overloads
-Client:UnscribeSpellAll	missing			method, 2 overloads
-Client:UnscribeSpellBySpellID	missing			method, 2 overloads
-Client:UntrainDisc	missing			method, 2 overloads
-Client:UntrainDiscAll	missing			method, 2 overloads
-Client:UntrainDiscBySpellID	missing			method, 2 overloads
+Client:Undye	present	crates/eq-quest-lua		method
+Client:UnmemSpell	present	crates/eq-quest-lua		method, 2 overloads
+Client:UnmemSpellAll	present	crates/eq-quest-lua		method, 2 overloads
+Client:UnmemSpellBySpellID	present	crates/eq-quest-lua		method
+Client:UnscribeSpell	present	crates/eq-quest-lua		method, 2 overloads
+Client:UnscribeSpellAll	present	crates/eq-quest-lua		method, 2 overloads
+Client:UnscribeSpellBySpellID	present	crates/eq-quest-lua		method, 2 overloads
+Client:UntrainDisc	present	crates/eq-quest-lua		method, 2 overloads
+Client:UntrainDiscAll	present	crates/eq-quest-lua		method, 2 overloads
+Client:UntrainDiscBySpellID	present	crates/eq-quest-lua		method, 2 overloads
 Client:UpdateAdmin	missing			method, 2 overloads
 Client:UpdateGroupAAs	missing			method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
@@ -1069,7 +1069,7 @@ Group:IsGroupMember	present	crates/eq-quest-lua		method, 2 overloads
 Group:IsLeader	present	crates/eq-quest-lua		method, 2 overloads
 Group:SetLeader	missing			method
 Group:SplitExp	missing			method
-Group:SplitMoney	missing			method, 2 overloads
+Group:SplitMoney	present	crates/eq-quest-lua		method, 2 overloads
 Group:TeleportGroup	present	crates/eq-quest-lua		method
 Group.null (property)	present	crates/eq-quest-lua		property
 Group.valid (property)	present	crates/eq-quest-lua		property
@@ -1563,18 +1563,18 @@ Mob:CanThisClassDualWield	missing			method
 Mob:CanThisClassParry	present	crates/eq-quest-lua		method
 Mob:CanThisClassRiposte	present	crates/eq-quest-lua		method
 Mob:CastSpell	present	crates/eq-quest-lua		method, 7 overloads
-Mob:ChangeBeard	missing			method
-Mob:ChangeBeardColor	missing			method
-Mob:ChangeDrakkinDetails	missing			method
-Mob:ChangeDrakkinHeritage	missing			method
-Mob:ChangeDrakkinTattoo	missing			method
-Mob:ChangeEyeColor1	missing			method
-Mob:ChangeEyeColor2	missing			method
+Mob:ChangeBeard	present	crates/eq-quest-lua		method
+Mob:ChangeBeardColor	present	crates/eq-quest-lua		method
+Mob:ChangeDrakkinDetails	present	crates/eq-quest-lua		method
+Mob:ChangeDrakkinHeritage	present	crates/eq-quest-lua		method
+Mob:ChangeDrakkinTattoo	present	crates/eq-quest-lua		method
+Mob:ChangeEyeColor1	present	crates/eq-quest-lua		method
+Mob:ChangeEyeColor2	present	crates/eq-quest-lua		method
 Mob:ChangeGender	present	crates/eq-quest-lua		method
-Mob:ChangeHairColor	missing			method
-Mob:ChangeHairStyle	missing			method
-Mob:ChangeHelmTexture	missing			method
-Mob:ChangeLuclinFace	missing			method
+Mob:ChangeHairColor	present	crates/eq-quest-lua		method
+Mob:ChangeHairStyle	present	crates/eq-quest-lua		method
+Mob:ChangeHelmTexture	present	crates/eq-quest-lua		method
+Mob:ChangeLuclinFace	present	crates/eq-quest-lua		method
 Mob:ChangeRace	present	crates/eq-quest-lua		method
 Mob:ChangeSize	present	crates/eq-quest-lua		method, 2 overloads
 Mob:ChangeTexture	present	crates/eq-quest-lua		method
@@ -1887,9 +1887,9 @@ Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua		method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua		method
 Mob:RemovePet	missing			method
 Mob:ResistSpell	missing			method, 4 overloads
-Mob:RestoreEndurance	missing			method
-Mob:RestoreHealth	missing			method
-Mob:RestoreMana	missing			method
+Mob:RestoreEndurance	present	crates/eq-quest-lua		method
+Mob:RestoreHealth	present	crates/eq-quest-lua		method
+Mob:RestoreMana	present	crates/eq-quest-lua		method
 Mob:ResumeTimer	present	crates/eq-quest-lua		method
 Mob:RunTo	missing			method
 Mob:Say	present	crates/eq-quest-lua	tests/full_flow.rs tests/soak.rs	method, 2 overloads
@@ -1926,7 +1926,7 @@ Mob:SetHeading	present	crates/eq-quest-lua		method
 Mob:SetInvisible	present	crates/eq-quest-lua		method
 Mob:SetInvul	present	crates/eq-quest-lua		method
 Mob:SetLevel	present	crates/eq-quest-lua		method, 2 overloads
-Mob:SetMana	missing			method
+Mob:SetMana	present	crates/eq-quest-lua		method
 Mob:SetOOCRegen	present	crates/eq-quest-lua		method
 Mob:SetPet	missing			method
 Mob:SetPetOrder	missing			method
@@ -1958,7 +1958,7 @@ Mob:TempName	present	crates/eq-quest-lua		method, 2 overloads
 Mob:ThrowingAttack	missing			method
 Mob:TryFinishingBlow	missing			method
 Mob:TryMoveAlong	present	crates/eq-quest-lua		method, 2 overloads
-Mob:UnStun	missing			method
+Mob:UnStun	present	crates/eq-quest-lua		method
 Mob:WalkTo	missing			method
 Mob:WearChange	missing			method, 3 overloads
 Mob:WipeHateList	present	crates/eq-quest-lua		method

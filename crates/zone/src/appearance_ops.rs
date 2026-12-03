@@ -16,6 +16,8 @@ use crate::structs::emu::Spawn_Struct;
 /// `Vial of Prismatic Dye`
 const PRISMATIC_DYE: u32 = 32557;
 /// `EQ::textures::LastTintableTexture` (the feet)
+/// `EQ::textures::materialInvalid`
+const INVALID_MATERIAL: u8 = 255;
 const LAST_TINTABLE_TEXTURE: usize = 6;
 /// `FACE_ACCEPTED`
 const FACE_ACCEPTED: u32 = 12028;
@@ -38,6 +40,81 @@ impl Server {
         w.wear_slot_id = slot as u8;
         self.entity
             .queue_clients(Some(id), false, OP_WearChange, eq_rof2::pod::bytes(&w));
+    }
+
+    /// `Client::SetTint(slot, color)` of a script: the profile's tint of the material slot and the
+    /// `character_material` row (the C++ stores the inventory slot it was given as the row's slot); no packet.
+    pub(crate) async fn quest_set_tint(&mut self, id: u16, slot: i16, color: u32) {
+        let mat = InventoryProfile::calc_material_from_slot(slot);
+        if mat == INVALID_MATERIAL {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.pp.item_tint.Slot[usize::from(mat)].Color = color;
+        let cid = c.character_id;
+        self.save_material_color(cid, slot as u8, color).await;
+    }
+
+    /// `ZoneDatabase::SaveCharacterMaterialColor` (REPLACE: the same row is written over)
+    async fn save_material_color(&mut self, cid: u32, slot: u8, color: u32) {
+        let Ok(mut conn) = self.db.conn().await else {
+            return;
+        };
+        let repo = self.db.repo::<CharacterMaterial>();
+        crate::db::ok(
+            repo.delete_where(&mut conn, &format!("id = {cid} AND slot = {slot}"))
+                .await,
+            "SaveCharacterMaterialColor",
+        );
+        crate::db::ok(
+            repo.insert_many(
+                &mut conn,
+                &[CharacterMaterial {
+                    id: cid,
+                    slot,
+                    blue: color as u8,
+                    green: (color >> 8) as u8,
+                    red: (color >> 16) as u8,
+                    use_tint: u8::MAX,
+                    color,
+                }],
+            )
+            .await,
+            "SaveCharacterMaterialColor",
+        );
+    }
+
+    /// `Client::Undye`: every worn piece gets its item's own color back, the tints are cleared, the looks resent
+    /// and the character's rows deleted.
+    pub(crate) async fn quest_undye(&mut self, id: u16) {
+        for mat in 0..=8u8 {
+            let slot = InventoryProfile::calc_slot_from_material(mat);
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
+            let worn = c.items.inv.get_mut(slot).map(|inst| {
+                inst.color = inst.item.Color;
+            });
+            c.pp.item_tint.Slot[usize::from(mat)].Color = 0;
+            if worn.is_some() {
+                self.inv_save(id, Save::Slot(slot)).await;
+            }
+            self.send_wear_change(id, usize::from(mat));
+        }
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        if let Ok(mut conn) = self.db.conn().await {
+            crate::db::ok(
+                self.db
+                    .repo::<CharacterMaterial>()
+                    .delete_where(&mut conn, &format!("id = {cid}"))
+                    .await,
+                "DeleteCharacterMaterialColor",
+            );
+        }
     }
 
     /// `Handle_OP_Dye`: a TintProfile (nine tints). Each worn armor tint that differs costs a Vial of Prismatic

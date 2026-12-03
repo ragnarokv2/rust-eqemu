@@ -1464,6 +1464,12 @@ impl Server {
 
     async fn set_skill_all_max(&mut self, id: u16) {
         let t = self.client_target(id);
+        self.max_skills(t).await;
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        self.gm_msg(id, &format!("Maxed skills for {d}."));
+    }
+
+    pub(crate) async fn max_skills(&mut self, t: u16) {
         // Client::MaxSkills: raised, never lowered; specializations top out at 50
         for (skill, _) in SKILL_NAMES {
             let skill = usize::from(*skill);
@@ -1482,8 +1488,6 @@ impl Server {
                 self.set_skill(t, skill, want as u16).await;
             }
         }
-        let d = self.target_desc(id, Tgt::Client(t), false);
-        self.gm_msg(id, &format!("Maxed skills for {d}."));
     }
 
     /// #set mana / #set endurance

@@ -6,6 +6,8 @@ use std::sync::Arc;
 
 use eq_map::{BEST_Z_INVALID, Vec3};
 
+use eq_rof2::ops::OP_SkillUpdate;
+
 use crate::Server;
 
 /// A script number: the flags are 0 / 1
@@ -620,6 +622,231 @@ impl Server {
                 };
                 self.add_money_to_pp_update(id, coin, false).await;
             }
+            // Client::SetLanguageSkill(language, skill) / IncreaseLanguageSkill(language[, increase])
+            "SetLanguageSkill" | "IncreaseLanguageSkill" => {
+                let lang = n as usize;
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                if lang >= c.pp.languages.len() {
+                    return;
+                }
+                let v = if key == "SetLanguageSkill" {
+                    a[1] as i64 as u8
+                } else {
+                    // the increase defaults to 1 as the C++ binding does
+                    c.pp.languages[lang].saturating_add(if a[1] == 0.0 {
+                        1
+                    } else {
+                        a[1] as i64 as u8
+                    })
+                }
+                .min(100);
+                c.pp.languages[lang] = v;
+                let cid = c.character_id;
+                let mut b = (100 + lang as u32).to_le_bytes().to_vec();
+                b.extend(u32::from(v).to_le_bytes());
+                c.queue(OP_SkillUpdate, b);
+                // LANG_SKILL_IMPROVED
+                c.message_string(270, 449);
+                let sql = format!(
+                    "REPLACE INTO `{}` (id, lang_id, value) VALUES ({cid}, {lang}, {v})",
+                    self.db.t("character_languages")
+                );
+                self.queue_sql(cid, sql).await;
+            }
+            // Client::AddSkill(skill, value): up to the class cap (specialization rules included)
+            "AddSkill" => {
+                let skill = n as usize;
+                let Some(c) = self.entity.clients.get(&id) else {
+                    return;
+                };
+                if skill > crate::tradeskills::skill::HIGHEST_SKILL {
+                    return;
+                }
+                let value = c.pp.skills[skill] + a[1] as i64 as u32;
+                let (_, cap) = self.skill_caps_of(id, skill);
+                let max = self
+                    .max_skill_after_specialization(id, skill, cap as u16)
+                    .await;
+                self.set_skill(id, skill, value.min(u32::from(max)) as u16)
+                    .await;
+            }
+            "MaxSkills" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.max_skills(id).await;
+                }
+            }
+            "SetTint" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.quest_set_tint(id, n as i16, a[1] as i64 as u32).await;
+                }
+            }
+            "Undye" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.quest_undye(id).await;
+                }
+            }
+            // Client::MemSpell / UnmemSpell / ScribeSpell / UnscribeSpell and the by-id and all forms.
+            // shortcut: update_client is always true (the client is told); UnscribeSpellBySpellID saves the
+            // book at once where the C++ defers the save
+            "MemSpell" | "ScribeSpell" => {
+                if self.entity.clients.contains_key(&id) {
+                    let (spell, slot) = (n as u16, a[1] as i64);
+                    if slot >= 0 && key == "MemSpell" {
+                        self.client_mem_spell(id, spell, slot as usize).await;
+                    } else if slot >= 0 {
+                        self.client_scribe_spell(id, spell, slot as usize).await;
+                    }
+                }
+            }
+            "UnmemSpell" | "UnmemSpellBySpellID" | "UnmemSpellAll" => {
+                let Some(mem) = self.entity.clients.get(&id).map(|c| c.pp.mem_spells) else {
+                    return;
+                };
+                let slots: Vec<usize> = match key {
+                    "UnmemSpell" => (0..crate::zonedb::SPELL_GEM_COUNT)
+                        .filter(|&g| g as i64 == a[0] as i64)
+                        .collect(),
+                    "UnmemSpellBySpellID" => (0..crate::zonedb::SPELL_GEM_COUNT)
+                        .filter(|&g| mem[g] == n)
+                        .take(1)
+                        .collect(),
+                    _ => (0..crate::zonedb::SPELL_GEM_COUNT)
+                        .filter(|&g| self.spells.is_valid(mem[g]))
+                        .collect(),
+                };
+                for g in slots {
+                    self.client_unmem_spell(id, g).await;
+                }
+            }
+            "UnscribeSpell" | "UnscribeSpellBySpellID" | "UnscribeSpellAll" => {
+                let Some(book) = self.entity.clients.get(&id).map(|c| c.pp.spell_book) else {
+                    return;
+                };
+                let slots: Vec<usize> = match key {
+                    "UnscribeSpell" => (0..crate::zonedb::SPELLBOOK_SIZE)
+                        .filter(|&g| g as i64 == a[0] as i64)
+                        .collect(),
+                    "UnscribeSpellBySpellID" => (0..crate::zonedb::SPELLBOOK_SIZE)
+                        .filter(|&g| self.spells.is_valid(book[g]) && book[g] == n)
+                        .take(1)
+                        .collect(),
+                    _ => (0..crate::zonedb::SPELLBOOK_SIZE)
+                        .filter(|&g| book[g] != u32::MAX)
+                        .collect(),
+                };
+                if !slots.is_empty() {
+                    for g in slots {
+                        self.client_unscribe_spell(id, g);
+                    }
+                    self.save_spells(id).await;
+                }
+            }
+            // Client::TrainDiscBySpellID / UntrainDisc / UntrainDiscBySpellID / UntrainDiscAll / LearnDisciplines
+            // (shortcut: LearnDisciplines does not hand its count back; update_client is always true)
+            "TrainDiscBySpellID" => {
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                let mut d = c.pp.disciplines;
+                let vals = d.values;
+                if let Some(slot) = vals.iter().position(|&v| v == 0) {
+                    d.values[slot] = n;
+                    c.pp.disciplines = d;
+                    let cid = c.character_id;
+                    let sql = format!(
+                        "REPLACE INTO `{}` (id, slot_id, disc_id) VALUES ({cid}, {slot}, {n})",
+                        self.db.t("character_disciplines")
+                    );
+                    self.queue_sql(cid, sql).await;
+                    self.send_discipline_update(id);
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            crate::inventory::chat_color::YELLOW,
+                            "You have learned a new combat ability!",
+                        );
+                    }
+                }
+            }
+            "UntrainDisc" | "UntrainDiscBySpellID" => {
+                let Some(vals) = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map(|c| c.pp.disciplines.values)
+                else {
+                    return;
+                };
+                let slot = if key == "UntrainDisc" {
+                    usize::try_from(a[0] as i64)
+                        .ok()
+                        .filter(|&s| s < vals.len())
+                } else {
+                    vals.iter().position(|&v| v == n)
+                };
+                if let Some(slot) = slot {
+                    self.untrain_disc(id, slot).await;
+                }
+            }
+            "UntrainDiscAll" => {
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                let mut d = c.pp.disciplines;
+                let vals = d.values;
+                if vals.iter().any(|&v| v != 0) {
+                    d.values = [0; 100];
+                    c.pp.disciplines = d;
+                    self.send_discipline_update(id);
+                    self.save_disciplines(id).await;
+                }
+            }
+            "LearnDisciplines" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.client_learn_disciplines(id, n as u8, a[1] as i64 as u8)
+                        .await;
+                }
+            }
+            // Client::ResetAA / RefundAA
+            "ResetAA" | "RefundAA" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.reset_aa(id).await;
+                }
+            }
+            // Client::SetAAPoints: EVENT_AA_GAIN for an increase (shortcut: no EVENT_AA_LOSS yet), then the stats
+            "SetAAPoints" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let old = c.pp.aapoints;
+                    c.pp.aapoints = n;
+                    if n > old {
+                        c.pending_events
+                            .push((crate::quest::Event::AaGain, (n - old).to_string()));
+                    }
+                    self.send_aa_stats(id);
+                    self.flush_client_events(id);
+                }
+            }
+            "SetStartZone" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.set_start_zone(id, n, a[1] as f32, a[2] as f32, a[3] as f32, 0.0);
+                }
+            }
+            "CompleteTask" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.complete_task(id, n).await;
+                }
+            }
+            "FailTask" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.fail_task(id, n).await;
+                }
+            }
+            "SetHideMe" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.set_hide_me(id, a[0] != 0.0).await;
+                }
+            }
             _ => self.quest_mob_set(id, key, a),
         }
     }
@@ -628,6 +855,94 @@ impl Server {
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
         // the clients' keys
         match key {
+            // Mob::ChangeHairColor .. ChangeDrakkinDetails: the look field only (inline in mob.h, no packet)
+            "ChangeHairColor"
+            | "ChangeBeardColor"
+            | "ChangeEyeColor1"
+            | "ChangeEyeColor2"
+            | "ChangeHairStyle"
+            | "ChangeLuclinFace"
+            | "ChangeBeard"
+            | "ChangeDrakkinHeritage"
+            | "ChangeDrakkinTattoo"
+            | "ChangeDrakkinDetails"
+            | "ChangeHelmTexture" => {
+                let v = a[0] as i64 as u8;
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    let t = std::sync::Arc::make_mut(&mut n.npc_type);
+                    match key {
+                        "ChangeHairColor" => t.haircolor = v,
+                        "ChangeBeardColor" => t.beardcolor = v,
+                        "ChangeEyeColor1" => t.eyecolor1 = v,
+                        "ChangeEyeColor2" => t.eyecolor2 = v,
+                        "ChangeHairStyle" => t.hairstyle = v,
+                        "ChangeLuclinFace" => t.luclinface = v,
+                        "ChangeBeard" => t.beard = v,
+                        "ChangeDrakkinHeritage" => t.drakkin_heritage = u32::from(v),
+                        "ChangeDrakkinTattoo" => t.drakkin_tattoo = u32::from(v),
+                        "ChangeDrakkinDetails" => t.drakkin_details = u32::from(v),
+                        _ => n.helmtexture = v,
+                    }
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    // shortcut: a client's look is its profile (the Mob copy is not kept apart);
+                    // ChangeHelmTexture has no client field
+                    let p = &mut c.pp;
+                    match key {
+                        "ChangeHairColor" => p.haircolor = v,
+                        "ChangeBeardColor" => p.beardcolor = v,
+                        "ChangeEyeColor1" => p.eyecolor1 = v,
+                        "ChangeEyeColor2" => p.eyecolor2 = v,
+                        "ChangeHairStyle" => p.hairstyle = v,
+                        "ChangeLuclinFace" => p.face = v,
+                        "ChangeBeard" => p.beard = v,
+                        "ChangeDrakkinHeritage" => p.drakkin_heritage = u32::from(v),
+                        "ChangeDrakkinTattoo" => p.drakkin_tattoo = u32::from(v),
+                        "ChangeDrakkinDetails" => p.drakkin_details = u32::from(v),
+                        _ => {}
+                    }
+                }
+                return;
+            }
+            // Mob::RestoreHealth (SetMaxHP + SendHPUpdate) / RestoreMana / RestoreEndurance
+            "RestoreHealth" => {
+                if let Some((_, max)) = self.mob_hp(id) {
+                    self.set_hp_and_send(id, max);
+                }
+                return;
+            }
+            "RestoreMana" | "SetMana" | "RestoreEndurance" => {
+                if let Some(m) = self.mob_mut(id) {
+                    let (v, cap) = match key {
+                        "SetMana" => (a[0] as i64, m.max_mana),
+                        "RestoreMana" => (m.max_mana, m.max_mana),
+                        _ => (m.max_end, m.max_end),
+                    };
+                    let v = v.clamp(0, cap.max(0));
+                    if key == "RestoreEndurance" {
+                        m.endurance = v;
+                    } else {
+                        m.mana = v;
+                    }
+                }
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.check_mana_end_update();
+                }
+                return;
+            }
+            // Mob::UnStun: a running stun timer stops (a client is told with OP_Stun 0)
+            "UnStun" => {
+                if let Some(m) = self.mob_mut(id)
+                    && m.combat.stun.active()
+                {
+                    m.combat.stun.stop();
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        let mut packet: eq_rof2::structs::emu::Stun_Struct = eq_rof2::pod::zeroed();
+                        packet.duration = 0;
+                        c.queue(eq_rof2::ops::OP_Stun, eq_rof2::pod::bytes(&packet).to_vec());
+                    }
+                }
+                return;
+            }
             // Client::Stand / Sit / Duck: SetAppearance(eaStanding / eaSitting / eaCrouching)
             "Stand" | "Sit" | "Duck" => {
                 if self.entity.clients.contains_key(&id) {
@@ -1117,5 +1432,133 @@ mod tests {
                 .iter()
                 .any(|(op, _)| *op == eq_rof2::ops::OP_SpawnAppearance)
         );
+    }
+
+    #[test]
+    fn look_restore_and_unstun_calls() {
+        let (mut s, nid) = server_with_npc([0.0; 4]);
+        s.quest_mob_set(nid, "ChangeHairColor", [9.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(nid, "ChangeDrakkinTattoo", [4.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(nid, "ChangeHelmTexture", [3.0, 0.0, 0.0, 0.0]);
+        let n = &s.entity.npcs[&nid];
+        assert_eq!(
+            (
+                n.npc_type.haircolor,
+                n.npc_type.drakkin_tattoo,
+                n.helmtexture
+            ),
+            (9, 4, 3)
+        );
+        // mana and HP restores
+        s.entity.npcs.get_mut(&nid).unwrap().mob.max_mana = 100;
+        s.quest_mob_set(nid, "SetMana", [500.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 100);
+        s.quest_mob_set(nid, "SetMana", [-5.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 0);
+        s.quest_mob_set(nid, "RestoreMana", [0.0; 4]);
+        assert_eq!(s.entity.npcs[&nid].mob.mana, 100);
+        let max = s.entity.npcs[&nid].max_hp;
+        s.entity.npcs.get_mut(&nid).unwrap().current_hp = 1;
+        s.quest_mob_set(nid, "RestoreHealth", [0.0; 4]);
+        assert_eq!(s.entity.npcs[&nid].current_hp, max);
+        // UnStun ends a running stun
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .mob
+            .combat
+            .stun
+            .start(60_000);
+        assert!(s.entity.npcs[&nid].mob.combat.stun.is_active());
+        s.quest_mob_set(nid, "UnStun", [0.0; 4]);
+        assert!(!s.entity.npcs[&nid].mob.combat.stun.is_active());
+    }
+
+    #[tokio::test]
+    async fn client_aa_points_start_zone_and_hide_calls() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.aapoints = 4;
+        c.pp.binds[4].zone_id = 12;
+        let id = s.entity.add_client(c);
+        s.quest_mob_set_async(id, "SetAAPoints", [9.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.aapoints }, 9);
+        s.quest_mob_set_async(id, "SetAAPoints", [2.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.aapoints }, 2);
+        // zone 0 clears the home city
+        s.quest_mob_set_async(id, "SetStartZone", [0.0; 4]).await;
+        assert_eq!({ s.entity.clients[&id].pp.binds[4].zone_id }, 0);
+        s.quest_mob_set_async(id, "SetHideMe", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(s.entity.clients[&id].gm_hide_me);
+        // SetTint(chest slot 17, color): the chest's material slot (1); a slot with no material is ignored
+        s.quest_mob_set_async(id, "SetTint", [17.0, 0x00aa_bbcc as f64, 0.0, 0.0])
+            .await;
+        assert_eq!(
+            { s.entity.clients[&id].pp.item_tint.Slot[1].Color },
+            0x00aa_bbcc
+        );
+        s.quest_mob_set_async(id, "SetTint", [23.0, 5.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(id, "Undye", [0.0; 4]).await;
+        assert_eq!({ s.entity.clients[&id].pp.item_tint.Slot[1].Color }, 0);
+        // languages: set, then raised by 1 (the default) and capped at 100
+        s.quest_mob_set_async(id, "SetLanguageSkill", [3.0, 99.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.entity.clients[&id].pp.languages[3], 99);
+        s.quest_mob_set_async(id, "IncreaseLanguageSkill", [3.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(id, "IncreaseLanguageSkill", [3.0, 5.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.entity.clients[&id].pp.languages[3], 100);
+        // a language out of range changes nothing
+        s.quest_mob_set_async(id, "SetLanguageSkill", [200.0, 5.0, 0.0, 0.0])
+            .await;
+    }
+
+    #[tokio::test]
+    async fn client_spell_book_and_gem_calls() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 10);
+        sp.formula.effect_id = [254; 12];
+        s.spells.insert_for_test(sp);
+        s.spells.records = 11;
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.spell_book = [u32::MAX; crate::zonedb::SPELLBOOK_SIZE];
+        c.pp.mem_spells = [u32::MAX; 12];
+        let id = s.entity.add_client(c);
+        let set = |k| (id, k, [10.0, 4.0, 0.0, 0.0]);
+        let (i, k, a) = set("ScribeSpell");
+        s.quest_mob_set_async(i, k, a).await;
+        assert_eq!({ s.entity.clients[&id].pp.spell_book }[4], 10);
+        let (i, k, a) = set("MemSpell");
+        s.quest_mob_set_async(i, k, a).await;
+        assert_eq!({ s.entity.clients[&id].pp.mem_spells }[4], 10);
+        s.quest_mob_set_async(id, "UnmemSpellBySpellID", [10.0; 4])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.mem_spells }[4], u32::MAX);
+        s.quest_mob_set_async(id, "UnscribeSpellBySpellID", [10.0; 4])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.spell_book }[4], u32::MAX);
+        // disciplines: trained into the first free slot, untrained by spell id, then all
+        s.quest_mob_set_async(id, "TrainDiscBySpellID", [10.0; 4])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.disciplines.values }[0], 10);
+        s.quest_mob_set_async(id, "UntrainDiscBySpellID", [10.0; 4])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.disciplines.values }[0], 0);
+        s.quest_mob_set_async(id, "TrainDiscBySpellID", [11.0; 4])
+            .await;
+        s.quest_mob_set_async(id, "UntrainDiscAll", [0.0; 4]).await;
+        assert_eq!({ s.entity.clients[&id].pp.disciplines.values }[0], 0);
+        // out of range slots change nothing
+        s.quest_mob_set_async(id, "MemSpell", [10.0, 99.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(id, "UnscribeSpellAll", [0.0; 4])
+            .await;
     }
 }

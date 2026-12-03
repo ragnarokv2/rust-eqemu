@@ -921,7 +921,7 @@ zone/client.cpp Client::AddPacket	present	crates/zone/src/client.rs	-	2 definiti
 zone/client.cpp Client::AddPlatinum	unknown		-	
 zone/client.cpp Client::AddRadiantCrystals	unknown		-	
 zone/client.cpp Client::AddRespawnOption	unknown		-	
-zone/client.cpp Client::AddSkill	unknown		-	
+zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	unknown		-	
 zone/client.cpp Client::ApplySpell	unknown		-	
 zone/client.cpp Client::ApplyWeaponsStance	unknown		-	
@@ -1223,7 +1223,7 @@ zone/client.cpp Client::SendZonePoints	present	crates/zone/src/zone.rs	-
 zone/client.cpp Client::ServerFilter	present	crates/zone/src/live_opcodes.rs	-	
 zone/client.cpp Client::SetAAEXPModifier	unknown		-	
 zone/client.cpp Client::SetAAEXPPercentage	unknown		-	
-zone/client.cpp Client::SetAAPoints	unknown		-	
+zone/client.cpp Client::SetAAPoints	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetAFK	unknown		-	
 zone/client.cpp Client::SetAccountBucket	unknown		-	
 zone/client.cpp Client::SetAccountFlag	unknown		-	
@@ -1267,7 +1267,7 @@ zone/client.cpp Client::SetSpellDuration	unknown		-
 zone/client.cpp Client::SetStartZone	present	crates/zone/src/gmcmd_rest10.rs	-	
 zone/client.cpp Client::SetStats	unknown		-	
 zone/client.cpp Client::SetThirst	unknown		-	
-zone/client.cpp Client::SetTint	unknown		-	2 definitions
+zone/client.cpp Client::SetTint	present	crates/zone/src/appearance_ops.rs	-	2 definitions
 zone/client.cpp Client::SetTrackingID	unknown		-	
 zone/client.cpp Client::ShowDevToolsMenu	unknown		-	
 zone/client.cpp Client::ShowSkillsWindow	unknown		-	
@@ -1291,7 +1291,7 @@ zone/client.cpp Client::TryItemTimer	unknown		-
 zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/client.cpp Client::Undye	present	crates/zone/src/gmcmd_rest.rs	-	
+zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
 zone/client.cpp Client::UpdateGroupAAs	unknown		-	
@@ -1955,7 +1955,7 @@ zone/effects.cpp Client::ResetAllDisciplineTimers	unknown		-
 zone/effects.cpp Client::ResetDisciplineTimer	unknown		-	
 zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
-zone/effects.cpp Client::TrainDiscBySpellID	unknown		-	
+zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/effects.cpp Client::TrainDiscipline	unknown		-	
 zone/effects.cpp Client::UseDiscipline	unknown		-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
@@ -10814,7 +10814,7 @@ zone/spells.cpp Client::InitializeBuffSlots	unknown		-
 zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	unknown		-	
 zone/spells.cpp Client::LoadSpellGroupCache	unknown		-	
 zone/spells.cpp Client::MakeBuffFadePacket	unknown		-	
-zone/spells.cpp Client::MemSpell	present	crates/zone/src/spell_book.rs	-	
+zone/spells.cpp Client::MemSpell	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Client::MemmedCount	unknown		-	
 zone/spells.cpp Client::ResetAllCastbarCooldowns	unknown		-	
 zone/spells.cpp Client::ResetCastbarCooldownBySlot	unknown		-	
@@ -10922,7 +10922,7 @@ zone/spells.cpp Mob::Spin	unknown		-
 zone/spells.cpp Mob::StopCastSpell	unknown		-	
 zone/spells.cpp Mob::StopCasting	unknown		-	
 zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	
-zone/spells.cpp Mob::UnStun	unknown		-	
+zone/spells.cpp Mob::UnStun	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::UseBardSpellLogic	unknown		-	
 zone/spells.cpp Mob::ZeroBardPulseVars	unknown		-	
 zone/spells.cpp Mob::ZeroCastingVars	unknown		-	
@@ -11574,7 +11574,7 @@ zone/zonedb.cpp ZoneDatabase::SaveCharacterEXPModifier	unknown		-
 zone/zonedb.cpp ZoneDatabase::SaveCharacterInvSnapshot	present	crates/zone/src/inventory_db.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterLanguage	unknown		-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterLeadershipAbilities	present	crates/zone/src/leadership.rs	-	
-zone/zonedb.cpp ZoneDatabase::SaveCharacterMaterialColor	unknown		-	
+zone/zonedb.cpp ZoneDatabase::SaveCharacterMaterialColor	present	crates/zone/src/appearance_ops.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterMemorizedSpell	unknown		-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterPotionBelt	unknown		-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterSkill	unknown		-	

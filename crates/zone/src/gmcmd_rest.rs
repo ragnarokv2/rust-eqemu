@@ -429,7 +429,7 @@ impl Server {
     }
 
     /// Client::SendDisciplineUpdate
-    fn send_discipline_update(&mut self, id: u16) {
+    pub(crate) fn send_discipline_update(&mut self, id: u16) {
         if let Some(c) = self.cl(id) {
             let d = c.pp.disciplines;
             c.queue(eq_rof2::ops::OP_DisciplineUpdate, crate::pod::to_vec(&d));
@@ -437,7 +437,7 @@ impl Server {
     }
 
     /// Client::SaveDisciplines: the valid slots are replaced, the others deleted
-    async fn save_disciplines(&mut self, id: u16) {
+    pub(crate) async fn save_disciplines(&mut self, id: u16) {
         use eq_db_repos::tables::character_disciplines::CharacterDisciplines;
         let Some(c) = self.entity.clients.get(&id) else {
             return;
@@ -602,7 +602,7 @@ impl Server {
     }
 
     /// Client::UntrainDisc(slot, update_client = true, defer_save = false)
-    async fn untrain_disc(&mut self, id: u16, slot: usize) {
+    pub(crate) async fn untrain_disc(&mut self, id: u16, slot: usize) {
         use eq_db_repos::tables::character_disciplines::CharacterDisciplines;
         let Some(c) = self.cl(id) else { return };
         let cid = c.character_id;

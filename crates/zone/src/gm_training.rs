@@ -53,7 +53,7 @@ impl Server {
     }
 
     /// Client::GetMaxSkillAfterSpecializationRules
-    async fn max_skill_after_specialization(
+    pub(crate) async fn max_skill_after_specialization(
         &mut self,
         id: u16,
         skill: usize,

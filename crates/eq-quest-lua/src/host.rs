@@ -1063,6 +1063,8 @@ pub enum GroupOp {
     Disband(u32),
     /// `Group:GroupMessage(sender, message)`: the group chat of the client `sender`
     Message { sender: u32, msg: String },
+    /// `Group:SplitMoney(copper, silver, gold, platinum, splitter)` (`coin` in that order)
+    SplitMoney { splitter: u32, coin: [u32; 4] },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).

@@ -354,7 +354,7 @@ impl Server {
         if raid {
             self.raid_split_money(&members, coin).await;
         } else {
-            self.group_split_money(id, &members, coin).await;
+            self.group_split_money(id, &members, coin, true).await;
         }
     }
 
@@ -376,13 +376,25 @@ impl Server {
     }
 
     /// `Group::SplitMoney(.., splitter, share = true)`: each gets an equal part, the splitter the remainder
-    async fn group_split_money(&mut self, splitter: u16, members: &[u16], coin: Coin) {
+    /// `share` false (a script's call, the /autosplit path): a random member gets the remainder and nobody the
+    /// "shares the money" message
+    pub(crate) async fn group_split_money(
+        &mut self,
+        splitter: u16,
+        members: &[u16],
+        coin: Coin,
+        share: bool,
+    ) {
         if (coin.copper | coin.silver | coin.gold | coin.platinum) == 0
             || !members.contains(&splitter)
         {
             return;
         }
         let n = members.len() as u32;
+        let lucky = members[self
+            .zone
+            .as_mut()
+            .map_or(0, |z| z.spawns.random.int(0, n as i32 - 1) as usize)];
         for &m in members {
             let mut get = Coin {
                 copper: coin.copper / n,
@@ -390,13 +402,13 @@ impl Server {
                 gold: coin.gold / n,
                 platinum: coin.platinum / n,
             };
-            if m == splitter {
+            if m == if share { splitter } else { lucky } {
                 get.copper += coin.copper % n;
                 get.silver += coin.silver % n;
                 get.gold += coin.gold % n;
                 get.platinum += coin.platinum % n;
             }
-            if m != splitter {
+            if share && m != splitter {
                 let name = self
                     .entity
                     .clients
@@ -419,6 +431,38 @@ impl Server {
                 }
             }
         }
+    }
+
+    /// `Lua_Group::SplitMoney(.., splitter)`: `Group::SplitMoney(.., share = false)` over the clients of the
+    /// splitter's group in this zone
+    pub(crate) async fn quest_group_split_money(&mut self, splitter: u16, c: [u32; 4]) {
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&splitter)
+            .map(|c| String::from_utf8_lossy(&c.name).to_string())
+        else {
+            return;
+        };
+        let members: Vec<u16> = self
+            .groups
+            .get_group_by_client_name(&name)
+            .map(|g| {
+                g.members
+                    .iter()
+                    .filter(|m| !m.is_merc)
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let coin = Coin {
+            copper: c[0],
+            silver: c[1],
+            gold: c[2],
+            platinum: c[3],
+        };
+        self.group_split_money(splitter, &members, coin, false)
+            .await;
     }
 
     /// `Raid::SplitMoney(gid, ..)`: what does not divide moves down a denomination, then every member of the
@@ -686,6 +730,25 @@ mod tests {
         assert_eq!(purse(&mut s, v[0]), before);
         // a short packet
         s.handle_split(v[0], &[0u8; 8]).await;
+    }
+
+    /// `Group:SplitMoney(.., splitter)` of a script: nothing is taken from the splitter, the money is made
+    /// by the call, every coin lands on a member (a random one gets the remainder)
+    #[tokio::test]
+    async fn a_script_group_split_hands_out_every_coin() {
+        let (mut s, v) = world(3);
+        for &i in &v {
+            give_money(&mut s, i, 0);
+        }
+        group_of(&mut s, &v);
+        s.quest_group_split_money(v[0], [0, 0, 0, 7]).await;
+        let parts: Vec<u64> = v.iter().map(|&i| purse(&mut s, i)).collect();
+        assert_eq!(parts.iter().sum::<u64>(), 7000);
+        assert!(parts.iter().all(|&p| p >= 2000));
+        // a splitter outside any group does nothing
+        let (mut s, v) = world(2);
+        s.quest_group_split_money(v[0], [5, 5, 5, 5]).await;
+        assert_eq!(purse(&mut s, v[0]) + purse(&mut s, v[1]), 0);
     }
 
     /// A raid group split moves what does not divide down a denomination and gives everybody the same.

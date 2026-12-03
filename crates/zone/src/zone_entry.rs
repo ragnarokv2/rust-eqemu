@@ -78,8 +78,24 @@ pub struct ConnectReads {
     pub disciplines:
         Result<Vec<eq_db_repos::tables::character_disciplines::CharacterDisciplines>, String>,
     pub group: Option<GroupReads>,
+    /// where the group log was when the reads began (a change of this group or character after it: read again)
+    pub group_seq: u64,
+    /// `Server::connect_seq` when the reads began: the raid, shared task and dynamic zone reads below are stale
+    /// when it moved
+    pub seq: u64,
     /// the character's `total_tribute` of the guild tribute zone-in message (a guild member only)
     pub total_tribute: Option<u32>,
+    /// the `raid_members` row of the character: its raid id, None for no raid
+    pub raid_id: Option<u32>,
+    /// the shared task rows of the zone-in (None: the task system is off)
+    pub shared_task: Option<SharedTaskRows>,
+    pub dz_lockouts: Vec<crate::dz_db::DzLockout>,
+}
+
+/// The raw rows `load_shared_task_state` reads: the character's task, and its activity states.
+pub struct SharedTaskRows {
+    pub task: Vec<Vec<Option<Vec<u8>>>>,
+    pub activities: Vec<Vec<Option<Vec<u8>>>>,
 }
 
 /// The zone-in reads of `complete_connect`, on the task: after the character's saves and the group writes.
@@ -89,6 +105,8 @@ pub async fn read_connect(
     cid: u32,
     name: &str,
     in_guild: bool,
+    (group_seq, seq): (u64, u64),
+    task_system: bool,
 ) -> ConnectReads {
     let zone_flags = db.zone_flags(cid).await;
     let disciplines = async {
@@ -118,12 +136,66 @@ pub async fn read_connect(
     } else {
         None
     };
+    let raid_id = {
+        use eq_db_repos::tables::raid_members::RaidMembers;
+        match db.conn().await {
+            Ok(mut conn) => db
+                .repo::<RaidMembers>()
+                .get_where(
+                    &mut conn,
+                    &format!("name = '{}' LIMIT 1", eq_db_repos::escape(name)),
+                )
+                .await
+                .ok()
+                .and_then(|r| r.first().map(|m| m.raidid as u32)),
+            Err(_) => None,
+        }
+    };
+    let shared_task = if task_system {
+        Some(read_shared_task_rows(db, cid).await)
+    } else {
+        None
+    };
+    let dz_lockouts = db.dz_character_lockouts(cid).await;
     ConnectReads {
         zone_flags,
         disciplines,
         group,
+        group_seq,
+        seq,
         total_tribute,
+        raid_id,
+        shared_task,
+        dz_lockouts,
     }
+}
+
+/// The two reads of `load_shared_task_state`.
+pub async fn read_shared_task_rows(db: &Db, cid: u32) -> SharedTaskRows {
+    let t = |n: &str| db.t(n);
+    let task = db
+        .raw(&format!(
+            "SELECT st.id, st.task_id, UNIX_TIMESTAMP(st.accepted_time) FROM {} m JOIN {} st ON st.id = m.shared_task_id              WHERE m.character_id = {cid} LIMIT 1",
+            t("shared_task_members"),
+            t("shared_tasks")
+        ))
+        .await;
+    let shared_id = task
+        .first()
+        .and_then(|r| r.first())
+        .and_then(|c| c.as_ref())
+        .and_then(|b| String::from_utf8_lossy(b).trim().parse::<i64>().ok());
+    let activities = match shared_id {
+        Some(shared_id) => {
+            db.raw(&format!(
+                "SELECT activity_id, done_count, UNIX_TIMESTAMP(completed_time) FROM {} WHERE shared_task_id = {shared_id}",
+                t("shared_task_activity_state")
+            ))
+            .await
+        }
+        None => vec![],
+    };
+    SharedTaskRows { task, activities }
 }
 
 /// What the task needs from the server, copied.
@@ -335,6 +407,11 @@ impl Server {
         );
         let cid = job.cid;
         let (db, name) = (job.db.clone(), job.name.clone());
+        let seqs = (
+            self.group_log.seq(),
+            self.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+        );
+        let task_system = job.rules.b("TaskSystem:EnableTaskSystem");
         // a character that comes from another zone of this process: that zone's last save first
         let arrival = self
             .handoffs
@@ -358,8 +435,18 @@ impl Server {
                 writer.flush_at(cid, "zone_entry").await;
             }
             let mut reads = read_zone_entry(job).await;
-            reads.connect =
-                Some(read_connect(&db, &writer, cid, &name, reads.guild.is_some()).await);
+            reads.connect = Some(
+                read_connect(
+                    &db,
+                    &writer,
+                    cid,
+                    &name,
+                    reads.guild.is_some(),
+                    seqs,
+                    task_system,
+                )
+                .await,
+            );
             mailbox
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -399,6 +486,13 @@ impl Server {
             return;
         }
         self.finish_zone_entry(id, reads).await;
+    }
+
+    /// The prefetched reads of a client that is zoning in, when no raid, shared task or dynamic zone change
+    /// came since they were read (`connect_seq`); None: read for yourself.
+    pub(crate) fn fresh_connect(&self, id: u16) -> Option<&ConnectReads> {
+        let seq = self.connect_seq.load(std::sync::atomic::Ordering::Relaxed);
+        self.zone_in_connect.get(&id).filter(|c| c.seq == seq)
     }
 
     /// A client left: its pending reads are forgotten.
@@ -478,6 +572,57 @@ mod tests {
         assert!(s.zone_entry_mailbox.lock().unwrap().is_empty());
     }
 
+    /// Prefetched reads that found nothing (no group, no raid, no shared task, no lockouts).
+    fn nothing_read(s: &Server) -> ConnectReads {
+        ConnectReads {
+            zone_flags: vec![],
+            disciplines: Ok(vec![]),
+            group: None,
+            group_seq: s.group_log.seq(),
+            seq: s.connect_seq.load(std::sync::atomic::Ordering::Relaxed),
+            total_tribute: None,
+            raid_id: None,
+            shared_task: None,
+            dz_lockouts: vec![],
+        }
+    }
+
+    /// A change that names the character (a join from another zone) makes what was read stale: the connect reads
+    /// again (it waits for the group queue here); a change of some other group does not.
+    #[tokio::test]
+    async fn a_change_of_its_own_group_makes_the_prefetched_group_stale() {
+        let (mut s, id, _) = waiting_client().await;
+        s.cl(id).unwrap().name = b"Late".to_vec();
+        s.writer.set_sync(false);
+        let (go, gate) = tokio::sync::watch::channel(false);
+        s.writer
+            .submit(crate::groups::GROUP_KEY, move |_| {
+                let mut gate = gate.clone();
+                async move {
+                    let _ = gate.wait_for(|open| *open).await;
+                }
+            })
+            .await;
+        s.zone_in_connect.insert(id, nothing_read(&s));
+        // another group changed: still no wait
+        s.group_log.note(99, 5, "Somebody");
+        tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            s.client_connect_group(id),
+        )
+        .await
+        .expect("a change of another group does not make it stale");
+        // this character joined a group elsewhere: read again, which waits for the queue
+        s.group_log.note(7, 0, "late");
+        let waits = tokio::time::timeout(
+            std::time::Duration::from_millis(300),
+            s.client_connect_group(id),
+        )
+        .await;
+        assert!(waits.is_err(), "its own change makes the prefetch stale");
+        let _ = go.send(true);
+    }
+
     /// The soak's `cc: group` stall: the group reads of `complete_connect` waited for the group shard of the write
     /// queue on the zone thread (3.5 s under 50 bots). With the reads taken at zone entry they must not.
     #[tokio::test]
@@ -502,15 +647,7 @@ mod tests {
         .await;
         assert!(waits.is_err(), "the live read waits for the group writes");
         // with them (the character is in no group) it goes on at once
-        s.zone_in_connect.insert(
-            id,
-            ConnectReads {
-                zone_flags: vec![],
-                disciplines: Ok(vec![]),
-                group: None,
-                total_tribute: None,
-            },
-        );
+        s.zone_in_connect.insert(id, nothing_read(&s));
         tokio::time::timeout(
             std::time::Duration::from_secs(2),
             s.client_connect_group(id),

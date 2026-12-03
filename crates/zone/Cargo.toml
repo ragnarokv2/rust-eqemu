@@ -30,4 +30,5 @@ eq-quest-lua = { path = "../eq-quest-lua" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 serde_json = "1"
+socket2 = "0.6"
 rand = "0.9"

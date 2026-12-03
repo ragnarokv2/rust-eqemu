@@ -438,6 +438,10 @@ pub struct Server {
     pub zone_in_tasks: std::collections::HashSet<u16>,
     /// the `complete_connect` reads of the clients that are zoning in (zone_entry.rs)
     pub zone_in_connect: HashMap<u16, zone_entry::ConnectReads>,
+    /// what the groups of this zone did (a prefetched group read is stale when a change touched it)
+    pub group_log: groups::GroupLog,
+    /// bumped by every raid, shared task and dynamic zone change this zone hears of or makes
+    pub connect_seq: std::sync::atomic::AtomicU64,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -485,6 +489,8 @@ impl Server {
             zone_in_no_rent: HashMap::new(),
             zone_in_tasks: Default::default(),
             zone_in_connect: HashMap::new(),
+            group_log: Default::default(),
+            connect_seq: Default::default(),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),
@@ -880,6 +886,10 @@ impl Server {
                     return;
                 }
             };
+        match size_udp_buffer(&sock) {
+            Ok(n) => log!(Info, "UDP receive buffer: [{n}] bytes"),
+            Err(e) => log!(Warning, "Unable to size the UDP receive buffer: {e}"),
+        }
         let r = &self.rules;
         let opts = eq_stream::Opts {
             resend_delay_ms: r.i("Network:ResendDelayBaseMS") as f64,
@@ -918,6 +928,19 @@ impl Server {
 /// does not fit there, as it would for the C++ while its loop is busy. The EQ stream resends what
 /// the peer did not acknowledge, so a drop costs a retransmit, never a lost packet.
 const UDP_QUEUE: usize = 16384;
+
+/// The socket's own receive buffer. The queue above only fills while the loop runs; while the loop waits (a
+/// database read, a long handler) the datagrams pile up in the socket, and the operating system's default (64 KB
+/// on Windows: some 50 datagrams) overflows in the first moments of a stall: the soak (50 bots, stalls of up to
+/// 6.7 s) lost datagrams there long before the queue was full. 4 MB holds a few seconds of 50 bots.
+const UDP_RCVBUF: usize = 4 << 20;
+
+/// Asks for `UDP_RCVBUF` bytes of receive buffer; the size the system really gave is returned (it may cap it).
+fn size_udp_buffer(sock: &tokio::net::UdpSocket) -> std::io::Result<usize> {
+    let s = socket2::SockRef::from(sock);
+    s.set_recv_buffer_size(UDP_RCVBUF)?;
+    s.recv_buffer_size()
+}
 
 /// The receive task: queues each datagram, waiting for room when the queue is full.
 async fn udp_reader(
@@ -1287,6 +1310,14 @@ mod tests {
         assert!(s.zone.as_mut().unwrap().get_auth(b"Admitted").is_none());
         drain_link_events(&mut s, &mut rx).await;
         assert!(s.zone.as_mut().unwrap().get_auth(b"Admitted").is_some());
+    }
+
+    #[tokio::test]
+    async fn the_udp_socket_gets_a_receive_buffer_that_holds_a_stall() {
+        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        // the system may cap what it gives, but not below a megabyte on any platform this runs on
+        let got = size_udp_buffer(&sock).unwrap();
+        assert!(got >= 1 << 20, "receive buffer of {got} bytes");
     }
 
     #[tokio::test]

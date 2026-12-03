@@ -256,7 +256,11 @@ impl Server {
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
-        let l = self.db.dz_character_lockouts(char_id).await;
+        // read at zone entry on a task (zone_entry.rs) when nothing about dynamic zones changed since
+        let l = match self.fresh_connect(id).map(|c| c.dz_lockouts.clone()) {
+            Some(l) => l,
+            None => self.db.dz_character_lockouts(char_id).await,
+        };
         let p = Self::dz_lockout_timers_packet(&l, unix_now() as i64);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.queue(OP_DzExpeditionLockoutTimers, p);

@@ -557,6 +557,14 @@ pub enum Deferred {
 
 impl Server {
     pub fn defer(&mut self, d: Deferred) {
+        if matches!(
+            d,
+            Deferred::Raid(..) | Deferred::SharedTask(..) | Deferred::Dz(..)
+        ) {
+            // what a client zoning in has prefetched about them may be stale now (zone_entry.rs)
+            self.connect_seq
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         self.deferred.push(d);
     }
 

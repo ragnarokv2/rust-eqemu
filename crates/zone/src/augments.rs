@@ -344,13 +344,14 @@ impl Server {
     }
 
     /// `Client::AddEbonCrystals` / `AddRadiantCrystals`: the counts, saved, sent, and "You receive ..."
-    pub(crate) async fn add_crystals(&mut self, id: u16, ebon: u32, radiant: u32) {
+    pub(crate) async fn add_crystals(&mut self, id: u16, ebon: u32, radiant: u32, reclaim: bool) {
         let (ebon_item, rad_item) = (
             self.rules.i("Zone:EbonCrystalItemID") as u32,
             self.rules.i("Zone:RadiantCrystalItemID") as u32,
         );
         for (amount, item, is_ebon) in [(ebon, ebon_item, true), (radiant, rad_item, false)] {
-            self.add_crystal_kind(id, amount, item, is_ebon).await;
+            self.add_crystal_kind(id, amount, item, is_ebon, reclaim)
+                .await;
         }
     }
 
@@ -361,6 +362,7 @@ impl Server {
         amount: u32,
         item: u32,
         is_ebon: bool,
+        reclaim: bool,
     ) {
         {
             let Some(c) = self.cl(id) else { return };
@@ -384,11 +386,24 @@ impl Server {
                     &[format!("{amount} {name}").as_bytes()],
                 );
             }
+            // EVENT_CRYSTAL_GAIN: "ebon radiant is_reclaim"
+            let data = if is_ebon {
+                format!("{amount} 0 {}", u8::from(reclaim))
+            } else {
+                format!("0 {amount} {}", u8::from(reclaim))
+            };
+            self.quest_event_player(crate::quest::Event::CrystalGain, id, &data);
         }
     }
 
     /// `Client::RemoveEbonCrystals` / `RemoveRadiantCrystals`
-    pub(crate) async fn remove_crystals(&mut self, id: u16, amount: u32, ebon: bool) {
+    pub(crate) async fn remove_crystals(
+        &mut self,
+        id: u16,
+        amount: u32,
+        ebon: bool,
+        reclaim: bool,
+    ) {
         let Some(c) = self.cl(id) else { return };
         if ebon {
             c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_sub(amount);
@@ -397,6 +412,13 @@ impl Server {
         }
         self.save_client_currency(id).await;
         self.send_crystal_counts(id);
+        // EVENT_CRYSTAL_LOSS: "ebon radiant is_reclaim"
+        let data = if ebon {
+            format!("{amount} 0 {}", u8::from(reclaim))
+        } else {
+            format!("0 {amount} {}", u8::from(reclaim))
+        };
+        self.quest_event_player(crate::quest::Event::CrystalLoss, id, &data);
     }
 
     /// `Handle_OP_CrystalCreate`: CrystalReclaim_Struct {type, amount}: crystals from the count become the
@@ -449,7 +471,7 @@ impl Server {
         {
             return;
         }
-        self.remove_crystals(id, amount, ebon).await;
+        self.remove_crystals(id, amount, ebon, true).await;
     }
 
     /// `Handle_OP_CrystalReclaim`: every crystal item on the character goes back to the counts
@@ -464,7 +486,7 @@ impl Server {
         let ebon = self.nuke_item(id, ebon_item, wh).await;
         let radiant = self.nuke_item(id, rad_item, wh).await;
         if ebon + radiant > 0 {
-            self.add_crystals(id, ebon, radiant).await;
+            self.add_crystals(id, ebon, radiant, true).await;
         }
     }
 }

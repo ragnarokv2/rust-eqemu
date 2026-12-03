@@ -7047,3 +7047,62 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn crystal_alt_currency_respawn_and_charm_events_carry_their_arguments() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player_v0.lua",
+        r#"function event_crystal_gain(e)
+  e.self:Message(1, "g " .. e.ebon_amount .. "," .. e.radiant_amount .. "," .. tostring(e.is_reclaim))
+end
+function event_crystal_loss(e)
+  e.self:Message(2, "l " .. e.ebon_amount .. "," .. e.radiant_amount .. "," .. tostring(e.is_reclaim))
+end
+function event_alt_currency_gain(e) e.self:Message(3, "a " .. e.currency_id .. "," .. e.amount .. "," .. e.total) end
+function event_alt_currency_loss(e) e.self:Message(4, "b " .. e.currency_id .. "," .. e.amount .. "," .. e.total) end
+function event_respawn(e) e.self:Message(5, "r " .. e.option .. "," .. tostring(e.resurrect)) end"#,
+    );
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_charm_start(e) e.self:Say("start " .. e.other:GetName()) end
+function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::CrystalGain, CLIENT, "5 0 1", 0);
+    q.event_player(Event::CrystalLoss, CLIENT, "0 2 0", 0);
+    q.event_player(Event::AltCurrencyGain, CLIENT, "7 30 130", 0);
+    q.event_player(Event::AltCurrencyLoss, CLIENT, "7 10 120", 0);
+    q.event_player_ex(Event::Respawn, CLIENT, "2", 1, None, None);
+    q.event_npc(
+        Event::CharmStart,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "",
+        0,
+        &[],
+    );
+    q.event_npc(
+        Event::CharmEnd,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "",
+        0,
+        &[],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = h.calls();
+    for want in [
+        "message 3 1 g 5,0,true",
+        "message 3 2 l 0,2,false",
+        "message 3 3 a 7,30,130",
+        "message 3 4 b 7,10,120",
+        "message 3 5 r 2,true",
+    ] {
+        assert!(calls.contains(&want.to_string()), "{want}: {calls:?}");
+    }
+    assert!(
+        calls.iter().filter(|c| c.starts_with("say 7")).count() == 2,
+        "{calls:?}"
+    );
+}

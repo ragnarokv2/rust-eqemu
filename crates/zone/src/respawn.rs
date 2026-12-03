@@ -131,6 +131,15 @@ impl Server {
                 }
                 self.clear_hover(id);
             }
+            // EVENT_RESPAWN once they are back in the same zone: the option as asked, 1 for the rez option
+            self.quest_event_player_ex(
+                crate::quest::Event::Respawn,
+                id,
+                &option.to_string(),
+                u32::from(is_rez),
+                None,
+                None,
+            );
         } else {
             // heading to a different zone
             let (z, i, pos) = (chosen.zone_id, chosen.instance_id, chosen.pos);

@@ -588,6 +588,29 @@ end"#,
         assert_eq!(c.trade, TradeState::default());
     }
 
+    /// EVENT_CRYSTAL_GAIN / _LOSS reach a player script from the script's own crystal calls (and a reclaim says so).
+    #[tokio::test(flavor = "current_thread")]
+    async fn crystal_events_reach_the_player_script() {
+        let (mut s, cid, _nid, dir) = setup_in("function event_trade(e) end");
+        std::fs::write(
+            dir.join("testzone").join("player_v0.lua"),
+            "function event_crystal_gain(e) e.self:Message(15, 'gain ' .. e.ebon_amount .. ' ' .. e.radiant_amount .. ' ' .. tostring(e.is_reclaim)) end
+function event_crystal_loss(e) e.self:Message(15, 'loss ' .. e.ebon_amount .. ' ' .. e.radiant_amount .. ' ' .. tostring(e.is_reclaim)) end",
+        )
+        .unwrap();
+        let _ = s.server_reload(crate::hot_reload::kind::QUESTS, None).await;
+        s.quest_mob_set_async(cid, "AddEbonCrystals", [4.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(cid, "RemoveRadiantCrystals", [2.0, 0.0, 0.0, 0.0])
+            .await;
+        s.add_crystals(cid, 0, 3, true).await;
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("gain 4 0 false"), "{t}");
+        assert!(t.contains("loss 0 2 false"), "{t}");
+        assert!(t.contains("gain 0 3 true"), "{t}");
+    }
+
     async fn hand(s: &mut Server, cid: u16, nid: u16, slots: &[(i16, u32)]) {
         let mut req = u32::from(nid).to_le_bytes().to_vec();
         req.extend(u32::from(cid).to_le_bytes());

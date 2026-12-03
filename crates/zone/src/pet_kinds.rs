@@ -136,6 +136,15 @@ impl Server {
             n.pet = Some(PetState::new(caster, owner_name, pet_type::CHARMED, 0, 0));
         }
         self.pet_stand_after_charm(target);
+        // NPC::ModifyStatsOnCharm(false, charmer): EVENT_CHARM_START
+        self.quest_event_npc(
+            crate::quest::Event::CharmStart,
+            target,
+            Some(eq_quest_lua::EntRef::client(u32::from(caster))),
+            "",
+            0,
+            &[],
+        );
         for (b, s) in [
             (crate::pets::button::SIT, 0),
             (crate::pets::button::FOLLOW, 1),
@@ -200,6 +209,18 @@ impl Server {
         else {
             return;
         };
+        // NPC::ModifyStatsOnCharm(true, GetOwner()): EVENT_CHARM_END
+        self.quest_event_npc(
+            crate::quest::Event::CharmEnd,
+            id,
+            self.entity
+                .clients
+                .contains_key(&owner)
+                .then(|| eq_quest_lua::EntRef::client(u32::from(owner))),
+            "",
+            0,
+            &[],
+        );
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.guard_point = n.guard_point_charm;
             // SetOwnerID(0), SetPetType(None), SetHeld(false) ...: the whole pet state

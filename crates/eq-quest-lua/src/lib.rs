@@ -1517,7 +1517,12 @@ impl Inner {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("joined", matches!(a.data.trim(), "1" | "true"))?;
             }
-            Event::KilledMerit | Event::Enter | Event::Exit => {
+            // handle_npc_single_mob: the charmer (or the owner it is freed from)
+            Event::KilledMerit
+            | Event::Enter
+            | Event::Exit
+            | Event::CharmStart
+            | Event::CharmEnd => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
             }
             Event::WaypointArrive | Event::WaypointDepart => {
@@ -1823,6 +1828,33 @@ impl Inner {
                 t.set("env_damage", next())?;
                 t.set("env_damage_type", next())?;
                 t.set("env_final_damage", next())?;
+            }
+            // handle_player_crystal_gain_loss: "ebon radiant is_reclaim"
+            Event::CrystalGain | Event::CrystalLoss => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("ebon_amount", n(0))?;
+                t.set("radiant_amount", n(1))?;
+                t.set("is_reclaim", n(2) != 0)?;
+            }
+            // handle_player_alt_currency_gain_loss: "currency_id amount total"
+            Event::AltCurrencyGain | Event::AltCurrencyLoss => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("currency_id", n(0))?;
+                t.set("amount", n(1))?;
+                t.set("total", n(2))?;
+            }
+            // handle_player_respawn: the option, and whether it was the resurrect one (the extra data)
+            Event::Respawn => {
+                t.set("option", data.trim().parse::<i64>().unwrap_or(0))?;
+                t.set("resurrect", self.player_ed.get() != 0)?;
             }
             Event::LdonPointsGain | Event::LdonPointsLoss => {
                 let mut parts = data.split_whitespace();

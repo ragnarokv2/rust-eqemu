@@ -12,6 +12,7 @@ use crate::gm_names::{BODY_TYPE_NAMES, SKILL_NAMES};
 use crate::gmcmd::{Sep, to_int};
 use crate::gmcmd_cmds::Tgt;
 use crate::npc::Npc;
+use crate::npc_types::NpcType;
 
 fn yn(b: bool) -> &'static str {
     if b { "Yes" } else { "No" }
@@ -29,6 +30,10 @@ impl Server {
         match func {
             "ShowNPCType" => self.show_npc_type(id, sep).await,
             "ShowAggro" => self.show_aggro(id, sep),
+            "ShowZonePoints" => self.show_zone_points(id).await,
+            "ShowProximity" => self.show_proximity(id).await,
+            "SetName" => self.set_name(id, sep).await,
+            "SetChecksum" => self.set_checksum(id).await,
             "ShowZoneGlobalLoot" => self.show_zone_global_loot(id),
             "ShowNPCGlobalLoot" => self.show_npc_global_loot(id),
             _ => return false,
@@ -796,6 +801,280 @@ impl Server {
     }
 }
 
+impl Server {
+    /// NPC::SpawnNodeNPC / NPC::SpawnZonePointNodeNPC: a level 200 marker NPC that the GM commands drop on
+    /// a point (race 127 `Node` with a last name, or race 2254 for a zone point corner).
+    pub(crate) fn spawn_node_npc(
+        &mut self,
+        name: &str,
+        last_name: &str,
+        pos: [f32; 4],
+        zone_point: bool,
+    ) -> u16 {
+        let t = NpcType {
+            name: name.chars().take(59).collect(),
+            lastname: last_name.to_string(),
+            current_hp: 4_000_000,
+            max_hp: 4_000_000,
+            race: if zone_point { 2254 } else { 127 },
+            gender: if zone_point { 2 } else { 0 },
+            class_: 9,
+            level: 200,
+            texture: 1,
+            light: 1,
+            size: if zone_point { 5.0 } else { 3.0 },
+            runspeed: if zone_point { 0.0 } else { 1.25 },
+            d_melee_texture1: u32::from(!zone_point),
+            d_melee_texture2: u32::from(!zone_point),
+            merchanttype: 1,
+            bodytype: 1,
+            show_name: true,
+            findable: true,
+            special_abilities:
+                "12,1^13,1^14,1^15,1^16,1^17,1^19,1^22,1^24,1^25,1^28,1^31,1^35,1^39,1^42,1"
+                    .to_string(),
+            ..NpcType::default()
+        };
+        let mut npc = Npc::new(Arc::new(t), 0, pos, None);
+        npc.flymode = 1;
+        self.add_npc(npc)
+    }
+
+    /// #show zone_points: the virtual and client side zone points of the zone, with a marker NPC on each corner
+    /// (the "Goto" saylinks are plain text `#goto x y z`).
+    pub(crate) async fn show_zone_points(&mut self, id: u16) {
+        let ids: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.race == 127 || n.race == 2254)
+            .map(|(i, _)| *i)
+            .collect();
+        for i in ids {
+            self.npc_depop(i, false).await;
+        }
+        let Some(z) = self.zone.as_ref() else { return };
+        let virt = z.virtual_zone_point_list.clone();
+        let cs = z.zone_point_list.clone();
+        let mut found = 0;
+        self.gm_msg(id, "Listing zone points...");
+        self.gm_msg(id, "------------------------------------------------");
+        for p in &virt {
+            let long = self
+                .store
+                .zone_long_name(p.target_zone_id)
+                .unwrap_or("")
+                .to_string();
+            self.gm_msg(
+                id,
+                &format!(
+                    "Virtual Zone Point [#goto {:.0} {:.0} {:.0}] x [{}] y [{}] z [{}] h [{}] width [{}] height [{}] | To [{long}] ({}) x [{}] y [{}] z [{}] h [{}]",
+                    p.x, p.y, p.z, p.x, p.y, p.z, p.heading, p.width, p.height, p.target_zone_id,
+                    p.target_x, p.target_y, p.target_z, p.target_heading
+                ),
+            );
+            let name = format!("ZonePoint To [{long}]");
+            let hw = p.width as f32 / 2.0;
+            for dz in [0.0, p.height as f32] {
+                for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (-1.0, 1.0)] {
+                    self.spawn_node_npc(
+                        &name,
+                        "",
+                        [p.x + sx * hw, p.y + sy * hw, p.z + dz, p.heading],
+                        true,
+                    );
+                }
+            }
+            found += 1;
+        }
+        for p in &cs {
+            let long = self
+                .store
+                .zone_long_name(u32::from(p.target_zone_id))
+                .unwrap_or("")
+                .to_string();
+            self.spawn_node_npc(
+                &format!("ZonePoint To [{long}]"),
+                "",
+                [p.x, p.y, p.z, p.heading],
+                true,
+            );
+            self.gm_msg(
+                id,
+                &format!(
+                    "Client Side Zone Point [#goto {:.0} {:.0} {:.0}] x [{}] y [{}] z [{}] h [{}] number [{}] | To [{long}] ({}) x [{}] y [{}] z [{}] h [{}]",
+                    p.x, p.y, p.z, p.x, p.y, p.z, p.heading, p.number, p.target_zone_id,
+                    p.target_x, p.target_y, p.target_z, p.target_heading
+                ),
+            );
+            found += 1;
+        }
+        if found == 0 {
+            self.gm_msg(id, "There were no zone points found.");
+        }
+        self.gm_msg(id, "------------------------------------------------");
+    }
+
+    /// #show proximity: clears the old marker NPCs; a NPC's proximity box is not ported (nothing is drawn)
+    pub(crate) async fn show_proximity(&mut self, id: u16) {
+        if !matches!(self.gm_target(id), Some(Tgt::Npc(_))) {
+            self.gm_msg(id, "You must target an NPC to use this command.");
+            return;
+        }
+        let ids: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.name.windows(9).any(|w| w == b"Proximity"))
+            .map(|(i, _)| *i)
+            .collect();
+        for i in ids {
+            self.npc_depop(i, false).await;
+        }
+    }
+
+    /// #set name: Client::ChangeFirstName(name, gm name). Not ported: SendRename (the world's character list keeps
+    /// the old name until the next login).
+    pub(crate) async fn set_name(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 {
+            self.gm_msg(id, "Usage: #set name [Name]");
+            return;
+        }
+        let Some(Tgt::Client(t)) = self.gm_target(id) else {
+            return;
+        };
+        let new = sep.a(2);
+        let old = self
+            .entity
+            .clients
+            .get(&t)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+            .unwrap_or_default();
+        if self.change_first_name(id, t, &new).await {
+            self.gm_msg(id, &format!("Successfully renamed {old} to {new}"));
+        } else {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Unable to rename {old}. Check that the new name '{new}' isn't already taken (Including Pet Names), or isn't invalid"
+                ),
+            );
+        }
+    }
+
+    async fn change_first_name(&mut self, gm: u16, t: u16, new: &str) -> bool {
+        // Database::CheckNameFilter(name, false): 4 to 15 letters, no letter three times in a row, none of the
+        // `name_filter` words inside
+        let b = new.as_bytes();
+        if b.len() < 4
+            || b.len() > 15
+            || !b.iter().all(u8::is_ascii_alphabetic)
+            || b.windows(3).any(|w| w[0] == w[1] && w[1] == w[2])
+        {
+            return false;
+        }
+        let esc = eq_db_repos::escape(new);
+        if self.is_name_used(new).await
+            || !self
+                .db
+                .raw(&format!(
+                    "SELECT 1 FROM `{}` WHERE `name` = '{esc}' LIMIT 1",
+                    self.db.t("character_pet_name")
+                ))
+                .await
+                .is_empty()
+            || self
+                .db
+                .raw(&format!(
+                    "SELECT 1 FROM `{}` WHERE '{}' LIKE CONCAT('%', `name`, '%') AND `name` <> '' LIMIT 1",
+                    self.db.t("name_filter"),
+                    new.to_lowercase()
+                ))
+                .await
+                .first()
+                .is_some()
+        {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get(&t) else {
+            return false;
+        };
+        let (cid, aid, old) = (c.character_id, c.account_id, c.name.clone());
+        if self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET `name` = '{esc}' WHERE `id` = {cid}",
+                self.db.t("character_data")
+            ))
+            .await
+            .is_none()
+        {
+            return false;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&t) {
+            c.name = new.as_bytes().to_vec();
+            crate::pod::strn0cpy(&mut c.pp.name, new.as_bytes());
+        }
+        Box::pin(self.client_save(t, 0)).await;
+        let _ = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET `charname` = '{esc}' WHERE `id` = {aid}",
+                self.db.t("account")
+            ))
+            .await;
+        self.client_update_who(t, 0);
+        let gm_name = self
+            .entity
+            .clients
+            .get(&gm)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        let mut out = vec![0u8; 196];
+        for (at, v) in [(0, &old[..]), (64, &gm_name[..]), (128, new.as_bytes())] {
+            let n = v.len().min(63);
+            out[at..at + n].copy_from_slice(&v[..n]);
+        }
+        out[193..196].fill(1);
+        self.entity
+            .queue_clients(Some(t), false, eq_rof2::ops::OP_GMNameChange, &out);
+        true
+    }
+
+    /// #set checksum: copies the CRCs of the GM's account into the `variables` and reloads rules and variables
+    pub(crate) async fn set_checksum(&mut self, id: u16) {
+        let aid = self.entity.clients.get(&id).map_or(0, |c| c.account_id);
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `crc_eqgame`, `crc_skillcaps`, `crc_basedata` FROM `{}` WHERE `id` = {aid}",
+                self.db.t("account")
+            ))
+            .await;
+        let Some(r) = rows.first() else {
+            self.gm_msg(id, "Your account was not found!");
+            return;
+        };
+        for (i, var) in ["crc_eqgame", "crc_skillcaps", "crc_basedata"]
+            .iter()
+            .enumerate()
+        {
+            let v = eq_db_repos::latin1_decode(r[i].as_deref().unwrap_or_default());
+            let _ = self
+                .db
+                .raw_ok(&format!(
+                    "REPLACE INTO `{}` (`varname`, `value`, `information`) VALUES ('{var}', '{}', '')",
+                    self.db.t("variables"),
+                    eq_db_repos::escape(&v)
+                ))
+                .await;
+        }
+        self.gm_msg(id, "Attempting to reload Rules globally.");
+        self.send_reload(crate::hot_reload::kind::RULES, true);
+        self.gm_msg(id, "Attempting to reload Variables globally.");
+        self.send_reload(30, true);
+    }
+}
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
@@ -875,5 +1154,31 @@ mod tests {
             "{r:?}"
         );
         let _ = m;
+    }
+
+    #[tokio::test]
+    async fn small_show_and_set_commands() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#set name").await,
+            ["Usage: #set name [Name]"]
+        );
+        // no target: the C++ answers nothing
+        assert!(run(&mut s, a, "#set name Fluffy").await.is_empty());
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(b);
+        let r = run(&mut s, a, "#set name abc").await;
+        assert!(r[0].starts_with("Unable to rename "), "{r:?}");
+        let r = run(&mut s, a, "#set name Aaabbb").await;
+        assert!(r[0].starts_with("Unable to rename "), "{r:?}");
+        assert_eq!(
+            run(&mut s, a, "#show proximity").await,
+            ["You must target an NPC to use this command."]
+        );
+        let r = run(&mut s, a, "#show zone_points").await;
+        assert_eq!(r[0], "Listing zone points...");
+        let n = s.spawn_node_npc("ZonePoint To [x]", "", [1.0, 2.0, 3.0, 0.0], true);
+        assert_eq!(s.entity.npcs[&n].race, 2254);
+        run(&mut s, a, "#show zone_points").await;
+        assert!(s.entity.npcs[&n].p_depop);
     }
 }

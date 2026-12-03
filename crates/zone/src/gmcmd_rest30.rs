@@ -101,8 +101,12 @@ impl Server {
     /// EntityList::MovePlayerCorpsesToGraveyard(force_move_from_instance): Corpse::Save, then the row goes to
     /// the graveyard (MovePlayerCorpseToGraveyard) or to the non-instanced zone (MovePlayerCorpseToNonInstance);
     /// the moved corpses leave the zone. Returns how many moved.
-    pub(crate) async fn move_player_corpses_to_graveyard(&mut self, force_move_from_instance: bool) -> usize {
-        let Some((zone_id, instance_id)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id)) else {
+    pub(crate) async fn move_player_corpses_to_graveyard(
+        &mut self,
+        force_move_from_instance: bool,
+    ) -> usize {
+        let Some((zone_id, instance_id)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id))
+        else {
             return 0;
         };
         let graveyard = self.zone_graveyard().await;
@@ -130,7 +134,10 @@ impl Server {
                 Some((gz, p)) => format!(
                     "UPDATE `{t}` SET `zone_id` = {gz}, `instance_id` = {}, `x` = {:.2}, `y` = {:.2}, `z` = {:.2}, `heading` = {:.2}, `was_at_graveyard` = 1 WHERE `id` = {db_id}",
                     if gz == zone_id { instance_id } else { 0 },
-                    p[0], p[1], p[2], p[3]
+                    p[0],
+                    p[1],
+                    p[2],
+                    p[3]
                 ),
                 None => format!("UPDATE `{t}` SET `instance_id` = 0 WHERE `id` = {db_id}"),
             };
@@ -151,7 +158,11 @@ impl Server {
             return;
         }
         let zid = self.zone.as_ref().map_or(0, |z| z.zone_id);
-        let long = self.store.zone_long_name(zid).unwrap_or_default().to_string();
+        let long = self
+            .store
+            .zone_long_name(zid)
+            .unwrap_or_default()
+            .to_string();
         let short = self.store.zone_name(zid).unwrap_or_default().to_string();
         self.gm_msg(
             id,
@@ -205,7 +216,12 @@ impl Server {
         }
         let f = crate::gmcmd::to_int(&sep.a(2)) as i32;
         self.quest_set_npc_faction(npc, f);
-        let name = self.combat_data.faction_names.get(&f).cloned().unwrap_or_default();
+        let name = self
+            .combat_data
+            .faction_names
+            .get(&f)
+            .cloned()
+            .unwrap_or_default();
         let d = self.target_desc(id, crate::gmcmd_cmds::Tgt::Npc(npc), false);
         let what = if name.is_empty() {
             f.to_string()
@@ -289,10 +305,7 @@ impl Server {
                 if id != t
                     && let Some(c) = self.entity.clients.get_mut(&t)
                 {
-                    c.message(
-                        0,
-                        "Your task timers have been purged by a GM.",
-                    );
+                    c.message(0, "Your task timers have been purged by a GM.");
                 }
                 // Client::PurgeTaskTimers
                 let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
@@ -338,8 +351,17 @@ impl Server {
         let text = if gid == crate::guilds::GUILD_NONE {
             format!("{you} {is} not in a guild.")
         } else {
-            let name = self.guilds.get_guild_name(gid).unwrap_or_default().to_string();
-            if self.guilds.guilds.get(&gid).is_some_and(|g| g.leader == cid) {
+            let name = self
+                .guilds
+                .get_guild_name(gid)
+                .unwrap_or_default()
+                .to_string();
+            if self
+                .guilds
+                .guilds
+                .get(&gid)
+                .is_some_and(|g| g.leader == cid)
+            {
                 format!("{you} {is} the leader of {name}.")
             } else {
                 let r = self.guilds.get_rank_name(gid, rank);
@@ -508,7 +530,14 @@ impl Server {
             self.db.add_client_to_instance(inst as u16, cid).await;
         }
         let to = [f(2) as f32, f(3) as f32, f(4) as f32, f(5) as f32];
-        self.zone_pc(id, zone, inst, to, 0, crate::client::ZoneMode::ZoneSolicited);
+        self.zone_pc(
+            id,
+            zone,
+            inst,
+            to,
+            0,
+            crate::client::ZoneMode::ZoneSolicited,
+        );
         true
     }
 
@@ -599,7 +628,10 @@ mod tests {
         let n = npc(&mut s, "a_rat");
         s.entity.npcs.get_mut(&n).unwrap().loot_coin.platinum = 5;
         target(&mut s, a, n);
-        assert_eq!(run(&mut s, a, "#npcloot show").await, ["Money | 5 platinum"]);
+        assert_eq!(
+            run(&mut s, a, "#npcloot show").await,
+            ["Money | 5 platinum"]
+        );
         assert_eq!(
             run(&mut s, a, "#corpse inspectloot").await,
             ["You must target a corpse to use this command."]
@@ -617,13 +649,17 @@ mod tests {
         target(&mut s, a, b);
         let said = run(&mut s, a, "#nudge x=1 h=2").await;
         assert!(
-            said[0].ends_with("to 11.00, 20.00, 30.00, 42.00 with offsets of 1.00, 0.00, 0.00, 2.00."),
+            said[0]
+                .ends_with("to 11.00, 20.00, 30.00, 42.00 with offsets of 1.00, 0.00, 0.00, 2.00."),
             "{said:?}"
         );
         assert_eq!(s.entity.clients[&b].position, [11.0, 20.0, 30.0, 42.0]);
         s.cl(b).unwrap().pp.group_leadership_points = 3;
         let said = run(&mut s, a, "#resetaa leadership").await;
-        assert!(said[0].starts_with("Successfully reset all Leadership AAs for "), "{said:?}");
+        assert!(
+            said[0].starts_with("Successfully reset all Leadership AAs for "),
+            "{said:?}"
+        );
         assert_eq!({ s.entity.clients[&b].pp.group_leadership_points }, 0);
     }
 
@@ -631,15 +667,20 @@ mod tests {
     async fn uncomplete_removes_the_completed_task_and_guild_status_answers() {
         let (mut s, a, _) = gm();
         let c = s.cl(a).unwrap();
-        c.tasks.completed_tasks.push(crate::tasks::CompletedTaskInformation {
-            task_id: 7,
-            completed_time: 1,
-            activity_done: [false; crate::tasks::MAXACTIVITIESPERTASK],
-        });
+        c.tasks
+            .completed_tasks
+            .push(crate::tasks::CompletedTaskInformation {
+                task_id: 7,
+                completed_time: 1,
+                activity_done: [false; crate::tasks::MAXACTIVITIESPERTASK],
+            });
         assert!(s.client_uncomplete_task(a, 7).await);
         assert!(!s.client_uncomplete_task(a, 7).await);
         s.cl(a).unwrap().guild_id = crate::guilds::GUILD_NONE;
-        assert_eq!(run(&mut s, a, "#guild status").await, ["You are not in a guild."]);
+        assert_eq!(
+            run(&mut s, a, "#guild status").await,
+            ["You are not in a guild."]
+        );
         assert_eq!(
             run(&mut s, a, "#guild details x").await,
             ["Usage: #guild details [Guild ID]"]

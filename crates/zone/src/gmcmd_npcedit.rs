@@ -2,8 +2,8 @@
 //! sub commands that set one column from one number come from `npcedit_table.rs` (generated);
 //! the others are here.
 //!
-//! Not ported: `setanimation` (the spawn animation names), `featuresave` of the facial features
-//! (the zone keeps no hair, beard or eye of an NPC apart from its type).
+//! `featuresave` writes the gender, texture, helm texture and size of the live NPC; its face, hair, beard and
+//! drakkin columns are the type's own (the zone keeps no other copy), so they stay as they are.
 
 use crate::Server;
 use crate::gm_names::{BODY_TYPE_NAMES, FLYMODE_NAMES, SKILL_NAMES};
@@ -194,6 +194,64 @@ impl Server {
                     "{tag} now hits from {} to {} damage.",
                     commify(i64::from(num(sep, 2))),
                     commify(i64::from(num(sep, 3)))
+                ))
+            }
+            "alt_currency_id" => {
+                if !sep.is_number(2) {
+                    self.gm_msg(
+                        id,
+                        "Usage: #npcedit alt_currency_id [Alternate Currency ID] - Sets an NPC's Alternate Currency ID",
+                    );
+                    return None;
+                }
+                let currency = num(sep, 2);
+                let item = self.currency_item_id(currency).await;
+                sets.push(("alt_currency_id".into(), currency.to_string()));
+                let what = if item != 0 {
+                    let link = crate::inventory::item_link(self.get_item(item).as_deref());
+                    format!("{link} ({currency})")
+                } else {
+                    currency.to_string()
+                };
+                Some(format!("{tag} is now using Alternate Currency {what}."))
+            }
+            "featuresave" => {
+                // the body and the spawn look of the live NPC; the face, hair and beard of an NPC are the
+                // ones of its type, so those columns stay as they are
+                let n = &self.entity.npcs[&nid];
+                let (gender, texture, helm, size) = (n.gender, n.texture, n.helmtexture, n.size);
+                sets.push(("gender".into(), gender.to_string()));
+                sets.push(("texture".into(), texture.to_string()));
+                sets.push(("helmtexture".into(), helm.to_string()));
+                sets.push(("size".into(), size.to_string()));
+                // the C++ prints the number without "NPC ID"
+                Some(format!(
+                    "{} saved with all current body and facial feature settings.",
+                    tag.trim_start_matches("NPC ID ")
+                ))
+            }
+            "setanimation" => {
+                if !sep.is_number(2) {
+                    self.gm_msg(
+                        id,
+                        "Usage: #npcedit setanimation [Animation ID] - Sets an NPC's Animation on Spawn (Stored in spawn2 table)",
+                    );
+                    return None;
+                }
+                const NAMES: [&str; 5] = ["Standing", "Sitting", "Crouching", "Laying", "Looting"];
+                let anim = num(sep, 2).min(4);
+                let group = self.entity.npcs[&nid].spawn_group_id;
+                self.db
+                    .raw(&format!(
+                        "UPDATE {} SET animation = {anim} WHERE spawngroupID = {group}",
+                        self.db.t("spawn2")
+                    ))
+                    .await;
+                self.quest_set_appearance(nid, anim);
+                Some(format!(
+                    "{tag} is now using Spawn Animation {} ({anim}) on Spawn Group ID {}.",
+                    NAMES[anim as usize],
+                    commify(i64::from(group))
                 ))
             }
             "color" => {

@@ -194,7 +194,11 @@ impl Server {
             34 => {
                 let (short, file, version) = {
                     let z = self.zone.as_ref().unwrap();
-                    (z.short_name.clone(), z.file_name.clone(), z.instance_version)
+                    (
+                        z.short_name.clone(),
+                        z.file_name.clone(),
+                        z.instance_version,
+                    )
                 };
                 if let Some(mut z) = self.zone.take() {
                     if !z.load_zone_cfg(&self.store, &self.rules, &short, version) {

@@ -332,11 +332,7 @@ impl Server {
                     .await;
                 self.gm_msg(id, &format!("Highest grid ID in this zone is {max}."));
             }
-            _ => {
-                if self.target_npc(id).is_some() {
-                    self.gm_msg(id, &format!("The command #grid {sub} is not ported yet."));
-                }
-            }
+            _ => self.grid_nodes_cmd(id, sub == "show").await,
         }
     }
 }

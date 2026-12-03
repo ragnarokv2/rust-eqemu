@@ -75,7 +75,10 @@ impl Server {
                     return;
                 }
                 if min > max {
-                    self.gm_msg(id, "Minimum Clip must be less than or equal to Maximum Clip!");
+                    self.gm_msg(
+                        id,
+                        "Minimum Clip must be less than or equal to Maximum Clip!",
+                    );
                     return;
                 }
                 if let Some(z) = self.zone.as_mut() {
@@ -103,7 +106,10 @@ impl Server {
                 self.send_newzone_data();
                 self.gm_msg(
                     id,
-                    &format!("Clipping Changed | Zone: {desc} Permanent: {}", yes(permanent)),
+                    &format!(
+                        "Clipping Changed | Zone: {desc} Permanent: {}",
+                        yes(permanent)
+                    ),
                 );
                 self.gm_msg(
                     id,
@@ -160,7 +166,11 @@ impl Server {
                     self.gm_msg(id, &format!("Zone ID {zone_id} could not be found."));
                     return;
                 }
-                let short = self.store.zone_name(zone_id).unwrap_or("unknown").to_string();
+                let short = self
+                    .store
+                    .zone_name(zone_id)
+                    .unwrap_or("unknown")
+                    .to_string();
                 let long = self
                     .store
                     .zone_long_name(zone_id)

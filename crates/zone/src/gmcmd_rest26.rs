@@ -2387,7 +2387,7 @@ impl Server {
 
 /// DatabaseSchema::GetCharacterTables (table, character id column) without `guilds`, which Database::CopyCharacter
 /// skips; `instance_list_player` is keyed by its character column (the world's hard delete uses the same list)
-const CHARACTER_TABLES: &[(&str, &str)] = &[
+pub(crate) const CHARACTER_TABLES: &[(&str, &str)] = &[
     ("adventure_stats", "player_id"),
     ("char_recipe_list", "char_id"),
     ("character_aa_disabled", "character_id"),

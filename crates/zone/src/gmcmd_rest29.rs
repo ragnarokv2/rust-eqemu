@@ -20,6 +20,8 @@ use crate::gmcmd::{Sep, to_int};
 pub struct GmTools {
     pub door: HashMap<u16, u16>,
     pub object: HashMap<u16, u16>,
+    /// the marker NPCs of `#grid show` and the grid each belongs to (the C++ entity variable `grid_id`)
+    pub grid_nodes: HashMap<u16, i32>,
 }
 
 fn link(cmd: &str, label: &str) -> String {

@@ -273,10 +273,7 @@ impl Server {
             "ShowStats" => self.show_stats(id, false),
             "ShowNPCStats" => self.show_stats(id, true),
             "ShowWho" => Box::pin(self.show_who(id, sep)).await,
-            "ShowZoneStatus" => self.gm_msg(
-                id,
-                "#show zone_status needs the world server's zone list, which is not ported.",
-            ),
+            "ShowZoneStatus" => self.show_zone_status(id),
             _ => {
                 if Box::pin(self.run_sub_more(id, func, sep)).await {
                     return;

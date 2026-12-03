@@ -388,6 +388,15 @@ impl QuestHost for Fake {
             _ => None,
         }
     }
+    fn spell_field(&self, id: u32, name: &str, index: usize) -> Option<crate::ItemVal> {
+        use crate::ItemVal::*;
+        match name {
+            "CastTime" => Some(Int(3000)),
+            "Base" => Some(Int(-(index as i64) * 10 - i64::from(id))),
+            "Name" => Some(Str("Smite".into())),
+            _ => None,
+        }
+    }
     fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
         use crate::ItemVal::*;
         match name {
@@ -5601,6 +5610,25 @@ end"#;
     assert!(say_only.contains("[<x|") && !say_only.contains("[<y|") && !say_only.contains("[<z|"));
     let msg_only = run(&[("Chat:AutoInjectSaylinksToClientMessage", "true")]);
     assert!(!msg_only.contains("[<x|") && msg_only.contains("[<y|") && msg_only.contains("[<z|"));
+}
+
+#[test]
+fn spell_getters_read_through_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_cast_on(e)
+  e.self:Say(e.spell:Name() .. " " .. e.spell:CastTime() .. " " .. e.spell:Base(2) .. " " .. e.spell:Base() .. " " .. e.spell:Mana())
+end"#,
+    );
+    q.event_npc(
+        Event::CastOn,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "2000 1 10 3",
+        0,
+        &[],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 Smite 3000 -2020 -2000 0 None"]);
 }
 
 #[test]

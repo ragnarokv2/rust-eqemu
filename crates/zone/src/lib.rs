@@ -212,6 +212,7 @@ pub mod quest_instances;
 mod quest_item_fields;
 mod quest_mob_ops;
 pub mod quest_prox;
+mod quest_spell_fields;
 pub mod random;
 pub mod shared_tasks;
 pub mod spell_client_ops;

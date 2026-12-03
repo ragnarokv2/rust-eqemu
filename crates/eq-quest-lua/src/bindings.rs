@@ -72,6 +72,29 @@ impl UserData for Spell {
             class_lookup(lua, &["Spell"], key)
         });
         m.add_method("ID", |_, s, ()| Ok(if s.valid { s.id } else { 0 }));
+        for &name in crate::item_fields::SPELL_FIELDS
+            .iter()
+            .filter(|n| **n != "ID")
+        {
+            m.add_method(name, move |lua, s, index: Option<usize>| {
+                let host = lua
+                    .app_data_ref::<Rc<dyn QuestHost>>()
+                    .map(|h| Rc::clone(&h));
+                let v = host
+                    .filter(|_| s.valid)
+                    .and_then(|h| h.spell_field(s.id, name, index.unwrap_or(0)));
+                Ok(match v {
+                    Some(crate::ItemVal::Int(n)) => Value::Integer(n),
+                    Some(crate::ItemVal::Float(n)) => Value::Number(n),
+                    Some(crate::ItemVal::Bool(b)) => Value::Boolean(b),
+                    Some(crate::ItemVal::Str(s)) => Value::String(lua.create_string(&s)?),
+                    None if name == "Name" || name == "TeleportZone" => {
+                        Value::String(lua.create_string("")?)
+                    }
+                    None => Value::Integer(0),
+                })
+            });
+        }
     }
 }
 

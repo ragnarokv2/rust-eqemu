@@ -204,6 +204,123 @@ impl Server {
         aggro + i64::from(spell.extra_hate) + non_modified
     }
 
+    /// `Mob::CheckHealAggroAmount`: the hate a healing or buffing spell of `caster` puts on the NPCs fighting `target`.
+    pub(crate) fn check_heal_aggro_amount(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        target: u16,
+        heal_possible: i64,
+    ) -> i64 {
+        let Some(m) = self.spell_mob(caster) else {
+            return 0;
+        };
+        let target_level = self
+            .entity
+            .mob_ref(target)
+            .map_or(1, |t| i64::from(t.level));
+        let f = &spell.formula;
+        let mut aggro = 0i64;
+        let mut ignore_default_buff = false;
+        for o in 0..f.effect_id.len() {
+            let value = |s: &mut Self| -> i64 {
+                let mut rng =
+                    crate::combat::FormulaRandom(s.zone.as_mut().unwrap().spawns.random.as_mut());
+                s.rules
+                    .f()
+                    .calc_spell_effect_value_formula(
+                        &m,
+                        f.formula[o],
+                        i64::from(f.base_value[o]),
+                        i64::from(f.max_value[o]),
+                        i32::from(m.level),
+                        f,
+                        0,
+                        &mut rng,
+                    )
+                    .value
+            };
+            match f.effect_id[o] {
+                e::CURRENT_HP | 147 => {
+                    if heal_possible == 0 {
+                        aggro += 1;
+                        continue;
+                    }
+                    let mut val = value(self);
+                    if val > 0 {
+                        val = val.min(heal_possible) * 2 / 3;
+                        val = val.min(if target_level > 50 { 1500 } else { 800 });
+                    }
+                    aggro += val.max(1);
+                }
+                55 => {
+                    aggro += value(self) * 2;
+                    ignore_default_buff = true;
+                }
+                100 => {
+                    aggro += 10;
+                    ignore_default_buff = true;
+                }
+                _ => {}
+            }
+        }
+        if self
+            .entity
+            .npcs
+            .get(&caster)
+            .is_some_and(|n| n.pet.is_some())
+        {
+            aggro = aggro * i64::from(self.rules.i("Aggro:PetSpellAggroMod")) / 100;
+        }
+        if !ignore_default_buff
+            && (f.buff_duration != 0 || f.buff_duration_formula != 0)
+            && spell.is_beneficial()
+        {
+            aggro = if crate::bard::is_bard_song(spell) {
+                2
+            } else {
+                9
+            };
+        }
+        if spell.hate_added != 0 {
+            aggro = i64::from(spell.hate_added);
+        }
+        if aggro > 0 {
+            let hate_mod = i64::from(self.rules.i("Aggro:SpellAggroMod"))
+                + i64::from(self.focus_effect(caster, FocusKind::HateMod, spell));
+            aggro = aggro * hate_mod / 100;
+        }
+        (aggro + i64::from(spell.extra_hate)).max(0)
+    }
+
+    /// `EntityList::AddHealAggro`: every NPC (not a pet, not feared) with `target` on its hate list may put `caster` on
+    /// it, half of the time; a stunned or mezzed one with a fraction of `hate`.
+    pub(crate) fn add_heal_aggro(&mut self, target: u16, caster: u16, hate: i64) {
+        if hate == 0 {
+            return;
+        }
+        let npcs: Vec<(u16, bool)> = self
+            .entity
+            .npcs
+            .values_mut()
+            .filter(|n| {
+                n.combat.hate.contains(target)
+                    && n.pet.is_none()
+                    && !n.ai.is_feared()
+                    && !n.buffs.feared
+            })
+            .map(|n| (n.id, n.buffs.mezzed || n.combat.stun.active()))
+            .collect();
+        for (npc, disabled) in npcs {
+            // the witness check placeholder
+            if self.roll_percent(50) {
+                continue;
+            }
+            let hate = if disabled && hate > 4 { hate / 4 } else { hate };
+            self.spell_hate(caster, npc, hate, 0);
+        }
+    }
+
     /// `SpellOnTarget`'s hate for a detrimental spell on an NPC: a positive amount adds hate (with the
     /// initial bonus when new), anything else lowers the caster's hate to at least 1.
     pub(crate) fn spell_aggro(&mut self, caster: u16, target: u16, spell: &SpellData) {

@@ -366,6 +366,22 @@ impl Server {
         if s.detrimental && self.entity.npcs.contains_key(&target) {
             self.spell_aggro(caster, target, entry);
         }
+        // SpellOnTarget: a helpful spell puts hate on those who fight the target (not between NPCs)
+        else if !s.detrimental
+            && entry.is_beneficial()
+            && !s.effect_id.contains(&82)
+            && !(self.entity.npcs.contains_key(&target)
+                && self.entity.npcs.contains_key(&caster)
+                && !self.entity.npcs.get(&caster).is_some_and(|n| {
+                    n.pet
+                        .as_ref()
+                        .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                }))
+        {
+            let missing = self.mob_hp(target).map_or(0, |(hp, max)| (max - hp).max(0));
+            let hate = self.check_heal_aggro_amount(caster, entry, target, missing);
+            self.add_heal_aggro(target, caster, hate);
+        }
         // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
         if entry.feedbackable && caster != target {
             Box::pin(self.damage_shield(target, caster, true)).await;
@@ -416,7 +432,7 @@ impl Server {
                 },
                 caster,
             };
-            self.init_buff_runes(&mut buff, entry, &defender);
+            self.init_buff_runes(&mut buff, entry, &defender, caster);
             let Some(slot) = self.add_spell_buff(target, entry, buff) else {
                 return;
             };
@@ -831,6 +847,7 @@ impl Server {
                     }
                     self.spell_stun(target, amount, s.max_value[i], s.detrimental);
                 }
+                389 | 390 => self.focus_timer_effect(target, entry, effect == 390),
                 crate::spell_rest::SE_SPIN_TARGET => {
                     self.spin_target_effect(caster, target, entry, i, amount);
                 }
@@ -851,6 +868,28 @@ impl Server {
             }
         }
         Box::pin(self.finish_summoned_item(target, summoned)).await;
+        Box::pin(self.cast_spell_on_land(target, caster, entry)).await;
+    }
+
+    /// `Mob::CastSpellOnLand`: the target casts the spells its 481 buffs name (a helpful one on itself, a harmful one at
+    /// its own target unless that is itself). A trigger needs a mob that can cast: not a dead one.
+    async fn cast_spell_on_land(&mut self, target: u16, caster: u16, entry: &SpellData) {
+        for proc in self.cast_spell_on_land_spells(target, caster, entry) {
+            let Some(ps) = self.spells.get(proc).cloned() else {
+                continue;
+            };
+            let Some(pm) = self.spell_mob_for(target, &ps) else {
+                continue;
+            };
+            let to = if ps.is_beneficial() {
+                Some(target)
+            } else {
+                self.mob_target(target).filter(|&t| t != target)
+            };
+            if let Some(to) = to {
+                Box::pin(self.land_spell(target, to, &pm, &ps)).await;
+            }
+        }
     }
 
     /// `100 + other->spellbonuses.hatemod` (the item and AA parts are not carried), at least 1

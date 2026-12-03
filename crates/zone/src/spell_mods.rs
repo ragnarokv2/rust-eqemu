@@ -139,6 +139,14 @@ pub enum FocusKind {
     StunTime,
     /// SE_TriggerOnCast (339): the spell to cast (the effect's limit value) when its chance rolls
     TriggerOnCast,
+    /// SE_Fc_Cast_Spell_On_Land (481): on the target, the spell (limit value) it casts when hit
+    CastSpellOnLand,
+    /// SE_FcLimitUse (420, numhits percent) and SE_FcIncreaseNumHits (421, flat numhits) on a buff the caster lands
+    LimitUse,
+    IncreaseNumHits,
+    /// SE_FcTimerRefresh (389) and SE_FcTimerLockout (390): read from the casting spell's own effects, per memorized spell
+    TimerRefresh,
+    TimerLockout,
 }
 
 impl FocusKind {
@@ -181,6 +189,11 @@ impl FocusKind {
             FocusKind::ReduceRecast => &[310],
             FocusKind::StunTime => &[133],
             FocusKind::TriggerOnCast => &[339],
+            FocusKind::CastSpellOnLand => &[481],
+            FocusKind::LimitUse => &[420],
+            FocusKind::IncreaseNumHits => &[421],
+            FocusKind::TimerRefresh => &[389],
+            FocusKind::TimerLockout => &[390],
         }
     }
 
@@ -298,6 +311,8 @@ pub struct FocusWho {
     pub spell_caster: Option<(u16, u8)>,
     /// who cast the buff the focus comes from (0 for an item or an AA)
     pub buff_caster: u16,
+    /// SE 511 `Ff_FocusTimerMin`: (the mob that owns the timer, the focus spell id, or the negative AA rank id)
+    pub timer: Option<(u16, i32)>,
 }
 
 const LIMIT_MANA_MIN: i32 = 348;
@@ -474,6 +489,9 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                     None => {}
                 }
             }
+            // SE_LimitUseMin / SE_LimitUseType: the spell's numhits and their type
+            422 if base > target.numhits => return None,
+            423 if base != target.numhits_type => return None,
             479 | 480 => {
                 // the spell's first slot with the effect named by the limit value
                 if let Some(i) = t.effect_id.iter().position(|&x| x == e.limit) {
@@ -522,6 +540,7 @@ pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
         item_click: None,
         spell_caster: None,
         buff_caster: 0,
+        timer: None,
     };
     // class / race limits need the caster: tests of the other limits pass none
     let effs: Vec<FocusEff> = spell_effs(focus)
@@ -572,6 +591,18 @@ impl Server {
         let Some(level_modifier) = focus_limits(effs, target, who) else {
             return 0;
         };
+        // SE 511 Ff_FocusTimerMin: the focus is off while its timer runs, and starts it when it applies
+        let timer_ms = effs.iter().find(|e| e.id == 511).map_or(0, |e| e.limit);
+        if let (Some((mob, key)), true) = (who.timer, effs.iter().any(|e| e.id == 511))
+            && self.entity.mob_mut(mob).is_some_and(|m| {
+                m.casting
+                    .focus_timers
+                    .get_mut(&key)
+                    .is_some_and(|t| t.remaining() > 0)
+            })
+        {
+            return 0;
+        }
         // haste, cast time and recast foci of an item click need an SE 415 limit (`try_apply_to_item_click`)
         if who.item_click.is_some()
             && matches!(
@@ -654,7 +685,7 @@ impl Server {
                     }
                 }
                 FocusKind::ReduceRecast => value = e.base / 1000,
-                FocusKind::TriggerOnCast => {
+                FocusKind::TriggerOnCast | FocusKind::CastSpellOnLand => {
                     value = if self.roll_percent(i64::from(e.base)) {
                         e.limit
                     } else {
@@ -668,6 +699,16 @@ impl Server {
                     }
                 }
             }
+        }
+        // the best-focus pass only picks; the rolled pass that follows starts the timer
+        if timer_ms > 0
+            && !best_focus
+            && let Some((mob, key)) = who.timer
+            && let Some(m) = self.entity.mob_mut(mob)
+        {
+            m.casting
+                .focus_timers
+                .insert(key, crate::timer::Timer::new(timer_ms as u32));
         }
         (i64::from(value) * i64::from(level_modifier) / 100) as i32
     }
@@ -751,27 +792,30 @@ impl Server {
             } else {
                 vec![]
             };
-        let aa_ranks: Vec<Vec<FocusEff>> = match (client, self.zone.as_ref().map(|z| z.aa.clone()))
-        {
-            (Some(c), Some(data)) => {
-                c.aa.ranks
-                    .iter()
-                    .filter_map(|(&id, &(points, _))| data.ability_and_rank(id, points as i32))
-                    .filter(|(_, r)| !r.effects.is_empty())
-                    .map(|(_, r)| {
-                        r.effects
-                            .iter()
-                            .map(|e| FocusEff {
-                                id: e.effect_id,
-                                base: e.base_value,
-                                limit: e.limit_value,
-                            })
-                            .collect()
-                    })
-                    .collect()
-            }
-            _ => vec![],
-        };
+        let aa_ranks: Vec<(i32, Vec<FocusEff>)> =
+            match (client, self.zone.as_ref().map(|z| z.aa.clone())) {
+                (Some(c), Some(data)) => {
+                    c.aa.ranks
+                        .iter()
+                        .filter_map(|(&id, &(points, _))| data.ability_and_rank(id, points as i32))
+                        .filter(|(_, r)| !r.effects.is_empty())
+                        .map(|(_, r)| {
+                            (
+                                r.id,
+                                r.effects
+                                    .iter()
+                                    .map(|e| FocusEff {
+                                        id: e.effect_id,
+                                        base: e.base_value,
+                                        limit: e.limit_value,
+                                    })
+                                    .collect(),
+                            )
+                        })
+                        .collect()
+                }
+                _ => vec![],
+            };
         // LiveLikeFocusEffects: the best focus is picked without rolling, then rolled once
         let rand_effectiveness =
             self.rules.b("Spells:LiveLikeFocusEffects") && kind.random_effectiveness();
@@ -782,6 +826,7 @@ impl Server {
             for (n, (id, name)) in foci.iter().enumerate() {
                 let who = FocusWho {
                     buff_caster: casters.get(n).copied().unwrap_or(0),
+                    timer: Some((caster, i32::from(*id))),
                     ..who
                 };
                 let Some(fs) = s.spells.get(*id).cloned() else {
@@ -811,6 +856,7 @@ impl Server {
                         .position(|(i, _)| i == id)
                         .and_then(|n| casters.get(n).copied())
                         .unwrap_or(0),
+                    timer: Some((caster, i32::from(*id))),
                     ..who
                 };
                 real = s.calc_focus(kind, &spell_effs(&fs), spell, &who, false, false);
@@ -840,7 +886,11 @@ impl Server {
         }
         // AAs: the best (largest, or most negative) of the ranks
         let mut total_aa = 0i32;
-        for effs in &aa_ranks {
+        for (rank, effs) in &aa_ranks {
+            let who = FocusWho {
+                timer: Some((caster, -rank)),
+                ..who
+            };
             let v = self.calc_focus(kind, effs, spell, &who, false, true);
             if (v > 0 && total_aa >= 0 && v > total_aa) || (v < 0 && v < total_aa) {
                 total_aa = v;
@@ -880,6 +930,7 @@ impl Server {
             item_click,
             spell_caster: None,
             buff_caster: 0,
+            timer: None,
         })
     }
 
@@ -943,6 +994,95 @@ impl Server {
         out
     }
 
+    /// `Mob::CastSpellOnLand`: the spells the SE_Fc_Cast_Spell_On_Land buffs of `target` fire (cast by the target) when
+    /// `spell` of `caster` lands on it. Every such buff loses a hit, a roll that fails too.
+    pub(crate) fn cast_spell_on_land_spells(
+        &mut self,
+        target: u16,
+        caster: u16,
+        spell: &SpellData,
+    ) -> Vec<u16> {
+        let Some(m) = self.entity.mob_ref(target) else {
+            return vec![];
+        };
+        let buffs: Vec<(usize, u16, u16)> = m
+            .buffs
+            .slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| b.as_ref().map(|b| (i, b.row.spell_id, b.caster)))
+            .collect();
+        let mut out = vec![];
+        for (slot, id, buff_caster) in buffs {
+            let Some(fs) = self.spells.get(id).cloned() else {
+                continue;
+            };
+            if id == spell.id || !fs.formula.effect_id.contains(&481) {
+                continue;
+            }
+            let Some(mut who) = self.focus_who(target, spell) else {
+                continue;
+            };
+            who.buff_caster = buff_caster;
+            who.spell_caster = self.entity.mob_ref(caster).map(|m| (caster, m.class_));
+            let proc = self.calc_focus(
+                FocusKind::CastSpellOnLand,
+                &spell_effs(&fs),
+                spell,
+                &who,
+                false,
+                false,
+            );
+            if proc > 0 && i32::from(spell.id) != proc {
+                out.push(proc as u16);
+            }
+            self.numhit_matching(target, slot);
+        }
+        out
+    }
+
+    /// `Mob::SpellEffect` SE_FcTimerRefresh / SE_FcTimerLockout (client only): `cast` (the spell holding the effect) clears
+    /// the recast of each memorized spell its limits allow, or (`lockout`) puts it on a recast of the effect's
+    /// milliseconds, but not the spell being cast. The mana is sent again as `SetMana(GetMana())` does.
+    pub(crate) fn focus_timer_effect(&mut self, id: u16, cast: &SpellData, lockout: bool) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let gems = c.pp.mem_spells;
+        let casting = c.casting.casting_spell_id();
+        let kind = if lockout {
+            FocusKind::TimerLockout
+        } else {
+            FocusKind::TimerRefresh
+        };
+        let effs = spell_effs(cast);
+        for gem in gems {
+            let Some(mem) = u16::try_from(gem)
+                .ok()
+                .and_then(|g| self.spells.get(g).cloned())
+            else {
+                continue;
+            };
+            let Some(who) = self.focus_who(id, &mem) else {
+                continue;
+            };
+            let value = self.calc_focus(kind, &effs, &mem, &who, false, false);
+            if value == 0 {
+                continue;
+            }
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return;
+            };
+            if !lockout {
+                c.casting.clear_recast(mem.id);
+            } else if casting != Some(mem.id) {
+                c.casting
+                    .start_recast(mem.id, (value / 1000).max(0) as u32 * 1000);
+            }
+        }
+        self.send_spell_mana(id, 0, -1, true);
+    }
+
     /// The caster's `Mob` for casting `spell`: the focus inputs the formulas read (cast time, duration, range, mana cost).
     pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Mob> {
         let mut m = self.spell_mob(id)?;
@@ -999,13 +1139,24 @@ impl Server {
     /// What a buff's effects start with (`Mob::SpellEffect` with a buff slot): the rune amounts of SE_Rune and
     /// SE_AbsorbMagicAtt (their value), of the mitigation runes and the threshold guards (the effect's max
     /// value), the DoT rune, and the number of hits an SE_NegateAttacks buff takes.
-    pub(crate) fn init_buff_runes(&mut self, buff: &mut Buff, spell: &SpellData, target: &Mob) {
+    pub(crate) fn init_buff_runes(
+        &mut self,
+        buff: &mut Buff,
+        spell: &SpellData,
+        target: &Mob,
+        caster: u16,
+    ) {
+        // `buffs[slot].hit_number = spells[spell].hit_number`, grown by the caster's FcLimitUse / FcIncreaseNumHits
+        if spell.numhits > 0 {
+            let mut hits = spell.numhits;
+            if caster != 0 {
+                hits += hits * self.focus_effect(caster, FocusKind::LimitUse, spell) / 100;
+                hits += self.focus_effect(caster, FocusKind::IncreaseNumHits, spell);
+            }
+            buff.row.numhits = hits.max(0) as u32;
+        }
         let Some(z) = self.zone.as_mut() else { return };
         let mut rng = FormulaRandom(z.spawns.random.as_mut());
-        // `buffs[slot].hit_number = spells[spell].hit_number`
-        if spell.numhits > 0 {
-            buff.row.numhits = spell.numhits as u32;
-        }
         for (i, &e) in spell.formula.effect_id.iter().enumerate() {
             let max = spell.formula.max_value[i];
             match e {
@@ -2245,7 +2396,7 @@ mod tests {
             },
             caster: 0,
         };
-        s.init_buff_runes(&mut buff, &spell, &mob);
+        s.init_buff_runes(&mut buff, &spell, &mob, 0);
         assert_eq!(buff.row.numhits, 2);
         let b = s.buffs_mut(client).unwrap();
         b.slots.resize_with(4, || None);
@@ -2455,6 +2606,141 @@ mod tests {
     }
 
     #[test]
+    fn cast_spell_on_land_fires_from_the_targets_buffs() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(focus_of(600, 481, 100, 700));
+        buff_at(&mut s, npc, 0, 600, |r| r.numhits = 2);
+        assert_eq!(s.cast_spell_on_land_spells(npc, client, &nuke()), vec![700]);
+        // the buff loses a hit per landing spell, and fades with the last
+        assert_eq!(
+            s.buffs_mut(npc).unwrap().slots[0]
+                .as_ref()
+                .unwrap()
+                .row
+                .numhits,
+            1
+        );
+        // its own spell never triggers it
+        let mut own = nuke();
+        own.id = 600;
+        assert!(s.cast_spell_on_land_spells(npc, client, &own).is_empty());
+        // a failed chance roll casts nothing but still costs the hit
+        s.spells.insert_for_test(focus_of(601, 481, 0, 701));
+        buff_at(&mut s, npc, 1, 601, |r| r.numhits = 3);
+        assert!(s.cast_spell_on_land_spells(npc, client, &nuke()).len() <= 1);
+        assert_eq!(
+            s.buffs_mut(npc).unwrap().slots[1]
+                .as_ref()
+                .unwrap()
+                .row
+                .numhits,
+            2
+        );
+        s.cast_spell_on_land_spells(npc, client, &nuke());
+        assert!(s.buffs_mut(npc).unwrap().slots[0].is_none());
+    }
+
+    /// SE 420 / 421 grow the numhits of a buff the caster lands; SE 422 / 423 limit a focus to spells by numhits.
+    #[test]
+    fn use_foci_grow_numhits_and_limit_by_them() {
+        let (mut s, client, _) = world();
+        s.spells.insert_for_test(focus_of(600, 420, 50, 0));
+        s.spells.insert_for_test(focus_of(601, 421, 2, 0));
+        buff_at(&mut s, client, 0, 600, |_| {});
+        buff_at(&mut s, client, 1, 601, |_| {});
+        let mut spell = sp(930);
+        spell.formula.classes = [10; 16];
+        spell.formula.classes[7] = 255;
+        spell.numhits = 4;
+        spell.numhits_type = 3;
+        let mob = s.spell_mob(client).unwrap();
+        let mut buff = Buff {
+            row: CharacterBuffs {
+                spell_id: 930,
+                ..Default::default()
+            },
+            caster: client,
+        };
+        s.init_buff_runes(&mut buff, &spell, &mob, client);
+        // 4 + 4 * 50% + 2
+        assert_eq!(buff.row.numhits, 8);
+        let who = FocusWho {
+            level: Some(10),
+            class: 5,
+            race: 1,
+            level_cap_applies: false,
+            item_click: None,
+            spell_caster: None,
+            buff_caster: 0,
+            timer: None,
+        };
+        let eff = |id, base| FocusEff { id, base, limit: 0 };
+        assert!(focus_limits(&[eff(422, 4)], &spell, &who).is_some());
+        assert!(focus_limits(&[eff(422, 5)], &spell, &who).is_none());
+        assert!(focus_limits(&[eff(423, 3)], &spell, &who).is_some());
+        assert!(focus_limits(&[eff(423, 2)], &spell, &who).is_none());
+    }
+
+    /// SE 511: a focus with a timer applies once per `limit` ms.
+    #[test]
+    fn focus_timer_min_limits_how_often_a_focus_applies() {
+        let (mut s, client, _) = world();
+        let mut f = focus_of(600, IMPROVED_DAMAGE, 20, 0);
+        f.formula.effect_id[1] = 511;
+        f.formula.base_value[1] = 1;
+        f.limit_value[1] = 5000;
+        s.spells.insert_for_test(f);
+        buff_at(&mut s, client, 0, 600, |_| {});
+        let n = nuke();
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &n), 20);
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &n), 0);
+        crate::timer::set_for_test(10_000 + 6000);
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &n), 20);
+    }
+
+    /// SE 389 clears the recast of the memorized spells it allows, SE 390 locks them out for its milliseconds
+    /// (but not the spell being cast).
+    #[test]
+    fn timer_refresh_and_lockout_touch_the_memorized_spells() {
+        let (mut s, client, _) = world();
+        s.spells.insert_for_test(nuke());
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells = [u32::MAX; 12];
+        c.pp.mem_spells[0] = 10;
+        c.casting.start_recast(10, 60_000);
+        let refresh = focus_of(600, 389, 1, 0);
+        s.focus_timer_effect(client, &refresh, false);
+        assert!(!s.entity.clients[&client].casting.recast.contains_key(&10));
+        let lock = focus_of(601, 390, 12_000, 0);
+        s.focus_timer_effect(client, &lock, true);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.casting.recast[&10].remaining(), 12_000);
+    }
+
+    /// `CheckHealAggroAmount`: 2/3 of the heal that is needed, a flat 9 for a buff, the hate focus on top.
+    #[test]
+    fn heal_aggro_follows_the_heal_and_the_hate_focus() {
+        let (mut s, client, npc) = world();
+        let mut heal = sp(940);
+        heal.formula.effect_id[0] = 0;
+        heal.formula.base_value[0] = 300;
+        heal.formula.classes = [10; 16];
+        heal.formula.classes[7] = 255;
+        assert_eq!(s.check_heal_aggro_amount(client, &heal, npc, 150), 100);
+        assert_eq!(s.check_heal_aggro_amount(client, &heal, npc, 0), 1);
+        // capped at 800 against a target up to level 50
+        heal.formula.base_value[0] = 5000;
+        assert_eq!(s.check_heal_aggro_amount(client, &heal, npc, 9000), 800);
+        // a hate focus scales it
+        s.spells.insert_for_test(focus_of(600, 130, 50, 0));
+        buff_at(&mut s, client, 0, 600, |_| {});
+        assert_eq!(s.check_heal_aggro_amount(client, &heal, npc, 9000), 1200);
+        // hate_added overrides, never below 0
+        heal.hate_added = -5;
+        assert_eq!(s.check_heal_aggro_amount(client, &heal, npc, 9000), 0);
+    }
+
+    #[test]
     fn trigger_on_cast_fires_the_limit_spell() {
         let (mut s, client, _) = world();
         s.spells.insert_for_test(focus_of(600, 339, 100, 700));
@@ -2500,6 +2786,7 @@ mod tests {
             item_click: None,
             spell_caster: None,
             buff_caster: 0,
+            timer: None,
         };
         let effs = [FocusEff {
             id: 415,
@@ -2529,6 +2816,7 @@ mod tests {
         let same = FocusWho {
             spell_caster: Some((7, 1)),
             buff_caster: 7,
+            timer: None,
             ..who
         };
         let e0 = [FocusEff {

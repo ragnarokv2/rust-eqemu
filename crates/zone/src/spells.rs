@@ -32,7 +32,9 @@ const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 pub struct CastingState {
     pub(crate) active: Option<Cast>,
     recovery: Option<Timer>,
-    recast: HashMap<u16, Timer>,
+    pub(crate) recast: HashMap<u16, Timer>,
+    /// SE 511 `focusproclimit_timer`: the focus spell (an AA rank as its negative id) -> its running lockout
+    pub(crate) focus_timers: HashMap<i32, Timer>,
     /// the pulsing song a bard is singing (bard.rs)
     pub(crate) song: Option<crate::bard::Song>,
     /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
@@ -85,6 +87,20 @@ impl Cast {
 }
 
 impl CastingState {
+    /// `GetPTimers().Clear(pTimerSpellStart + spell)`: the spell can be cast again.
+    pub(crate) fn clear_recast(&mut self, spell: u16) {
+        self.recast.remove(&spell);
+    }
+
+    /// `GetPTimers().Start(pTimerSpellStart + spell, ms)`
+    pub(crate) fn start_recast(&mut self, spell: u16, ms: u32) {
+        self.recast.insert(spell, Timer::new(ms));
+    }
+
+    pub(crate) fn casting_spell_id(&self) -> Option<u16> {
+        self.active.as_ref().map(|c| c.spell.id)
+    }
+
     pub fn is_casting(&self) -> bool {
         self.active.is_some()
     }

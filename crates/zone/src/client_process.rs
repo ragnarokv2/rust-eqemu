@@ -232,6 +232,16 @@ impl Server {
             return;
         }
         let (cx, cy, cz) = (ppu.x_pos, ppu.y_pos, ppu.z_pos);
+        if !std::mem::replace(&mut c.first_update_logged, true) {
+            log!(
+                Zoning,
+                "First position update of [{}]: client x [{cx}] y [{cy}] z [{cz}], server x [{}] y [{}] z [{}]",
+                String::from_utf8_lossy(&c.name),
+                c.position[0],
+                c.position[1],
+                c.position[2]
+            );
+        }
         let new_heading = eq12_to_float(ppu.heading() as i32);
         if c.buffs.rooted && [cx, cy, cz] != c.position[..3] {
             c.position[3] = new_heading;

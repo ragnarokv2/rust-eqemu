@@ -197,6 +197,8 @@ pub struct Client {
     pub zone_summon_location: [f32; 4],
     pub zoning: bool,
     pub lock_save_position: bool,
+    /// the first OP_ClientUpdate after the zone-in was logged
+    pub first_update_logged: bool,
     pub instalog: bool,
     pub logout_saved: bool,
     pub client_data_loaded: bool,
@@ -434,6 +436,7 @@ impl Client {
             zone_summon_location: [-2.0; 4],
             zoning: false,
             lock_save_position: false,
+            first_update_logged: false,
             instalog: false,
             logout_saved: false,
             client_data_loaded: false,

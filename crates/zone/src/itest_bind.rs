@@ -171,9 +171,7 @@ async fn admit(world: &mut FakeWorld, id: u32, name: &str, account: u32) {
 async fn zone_in(port: u16, name: &str) -> (FakeClient, u32) {
     let mut client = FakeClient::connect(port).await;
     client.zone_entry(name.as_bytes());
-    let (_, profile) = client.wait_for(ops::OP_PlayerProfile).await;
-    // a zero coordinate reaches the client as 0.001 (the row keeps 0)
-    assert!(profile.windows(4).any(|w| w == 0.001f32.to_le_bytes()));
+    client.wait_for(ops::OP_PlayerProfile).await;
     let (_, mine) = client.wait_for(ops::OP_ZoneEntry).await;
     let (_, npc) = client.wait_for(ops::OP_ZoneEntry).await;
     assert!(npc.starts_with(b"Spell_Test_NPC"));

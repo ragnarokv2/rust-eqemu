@@ -2,10 +2,21 @@
 //! gmcmd.rs and the helpers of gmcmd_cmds.rs; each command keeps the upstream usage text and answers.
 //!
 //! Rules and disciplines: acceptrules, serverrules, untraindiscs, untraindisc, traindisc, resetdisc_timer.
-//! AA and experience: resetaa, resetaa_timer, grantaa, exptoggle. Looks: undye, dye.
+//! AA and experience: resetaa, resetaa_timer, grantaa, exptoggle. Looks: undye, dye, doanim,
+//! illusion_block. Pets: makepet, petname, petitems. Players: clearxtargets, kick, interrupt,
+//! refreshgroup, emote, chat. Factions: faction_association, faction. Zones and places: flagedit, nudge,
+//! zone_instance, gmzone. Corpses: corpsefix, summonburiedplayercorpse.
 //!
-//! The `Client::` functions only these commands use are ported here next to them (the discipline
-//! list, `ResetLeadershipAA`, `SetEXPEnabled`, `Undye`, `DyeArmorBySlot`).
+//! The `Client::`, `Mob::` and `EntityList::` functions only these commands use are ported here next to
+//! them (the discipline list, `ResetLeadershipAA`, `SetEXPEnabled`, `Undye`, `DyeArmorBySlot`,
+//! `SendBotCommandHelpWindow`, `InterruptSpell(message, color)`, `RefreshGroupFromDB`, `CorpseFix`).
+//!
+//! Left out, each for a part the Rust zone does not have: push (forced movement of NPCs),
+//! appearanceeffects (saved appearance effects), feature and randomfeatures (a mob's looks apart from
+//! the profile or the NPC type), interrogateinv (`Client::InterrogateInventory`), copycharacter
+//! (`Database::CopyCharacter`), augmentitem (`Object::HandleAugmentation`), corpse (the graveyard, corpse
+//! locks and `Corpse::QueryLoot`), peqzone (`Mob::IsInvisible`, mesmerize and the PEQZone flags of a
+//! character), scale (the NPC scale manager), gearup (it installs its table from a download).
 
 use eq_db_repos::tables::character_disciplines::CharacterDisciplines;
 use eq_db_repos::tables::character_material::CharacterMaterial;

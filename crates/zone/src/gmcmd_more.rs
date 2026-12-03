@@ -2400,7 +2400,7 @@ mod tests {
         let text = String::from_utf8_lossy(&popups[0]).into_owned();
         assert!(text.contains("Skills for Yourself"), "{text}");
         assert!(
-            text.contains("<td>33</td><td>Mend</td><td>77</td><td>120</td><td>77</td>"),
+            text.contains("<td>33</td><td>Offense</td><td>77</td><td>120</td><td>77</td>"),
             "{text}"
         );
         s.entity.clients.get_mut(&a).unwrap().outbox.clear();
@@ -2411,7 +2411,10 @@ mod tests {
             .any(|(op, _)| *op == OP_OnLevelMessage);
         assert!(any, "an empty buff table is still shown");
         // #find
-        assert_eq!(run(&mut s, a, "#find skill 33").await, ["Skill 33 | Mend"]);
+        assert_eq!(
+            run(&mut s, a, "#find skill 33").await,
+            ["Skill 33 | Offense"]
+        );
         assert_eq!(
             run(&mut s, a, "#find skill 99").await,
             ["Skill ID 99 was not found."]

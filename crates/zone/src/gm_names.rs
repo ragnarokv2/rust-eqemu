@@ -1,6 +1,7 @@
 //! Names of the skill and language ids as `EQ::skills::GetSkillTypeMap` and `EQ::constants::GetLanguageMap`
 //! (upstream 1d9cb5c) give them, for the GM commands.
 
+/// The ids are `EQ::skills::SkillType` (common/skills.h): 0 to 77 without a gap.
 pub const SKILL_NAMES: &[(u8, &str)] = &[
     (0, "1H Blunt"),
     (1, "1H Slashing"),
@@ -23,63 +24,63 @@ pub const SKILL_NAMES: &[(u8, &str)] = &[
     (18, "Divination"),
     (19, "Dodge"),
     (20, "Double Attack"),
-    (22, "Dragon Punch"),
-    (23, "Dual Wield"),
-    (24, "Eagle Strike"),
-    (25, "Evocation"),
-    (26, "Feign Death"),
-    (27, "Flying Kick"),
-    (28, "Forage"),
-    (29, "Hand to Hand"),
-    (30, "Hide"),
-    (31, "Kick"),
-    (32, "Meditate"),
-    (33, "Mend"),
-    (34, "Offense"),
-    (35, "Parry"),
-    (36, "Pick Lock"),
-    (37, "1H Piercing"),
-    (38, "Riposte"),
-    (39, "Round Kick"),
-    (40, "Safe Fall"),
-    (41, "Sense Heading"),
-    (42, "Singing"),
-    (43, "Sneak"),
-    (44, "Specialize Abjuration"),
-    (45, "Specialize Alteration"),
-    (46, "Specialize Conjuration"),
-    (47, "Specialize Divination"),
-    (48, "Specialize Evocation"),
-    (49, "Pick Pockets"),
-    (50, "Stringed Instruments"),
-    (51, "Swimming"),
-    (52, "Throwing"),
-    (53, "Tiger Claw"),
-    (54, "Tracking"),
-    (55, "Wind Instruments"),
-    (56, "Fishing"),
-    (57, "Make Poison"),
-    (58, "Tinkering"),
-    (59, "Research"),
-    (60, "Alchemy"),
-    (61, "Baking"),
-    (62, "Tailoring"),
-    (63, "Sense Traps"),
-    (64, "Blacksmithing"),
-    (65, "Fletching"),
-    (66, "Brewing"),
-    (67, "Alcohol Tolerance"),
-    (68, "Begging"),
-    (69, "Jewelry Making"),
-    (70, "Pottery"),
-    (71, "Percussion Instruments"),
-    (72, "Intimidation"),
-    (73, "Berserking"),
-    (74, "Taunt"),
-    (75, "Frenzy"),
-    (76, "Remove Traps"),
-    (77, "Triple Attack"),
-    (78, "2H Piercing"),
+    (21, "Dragon Punch"),
+    (22, "Dual Wield"),
+    (23, "Eagle Strike"),
+    (24, "Evocation"),
+    (25, "Feign Death"),
+    (26, "Flying Kick"),
+    (27, "Forage"),
+    (28, "Hand to Hand"),
+    (29, "Hide"),
+    (30, "Kick"),
+    (31, "Meditate"),
+    (32, "Mend"),
+    (33, "Offense"),
+    (34, "Parry"),
+    (35, "Pick Lock"),
+    (36, "1H Piercing"),
+    (37, "Riposte"),
+    (38, "Round Kick"),
+    (39, "Safe Fall"),
+    (40, "Sense Heading"),
+    (41, "Singing"),
+    (42, "Sneak"),
+    (43, "Specialize Abjuration"),
+    (44, "Specialize Alteration"),
+    (45, "Specialize Conjuration"),
+    (46, "Specialize Divination"),
+    (47, "Specialize Evocation"),
+    (48, "Pick Pockets"),
+    (49, "Stringed Instruments"),
+    (50, "Swimming"),
+    (51, "Throwing"),
+    (52, "Tiger Claw"),
+    (53, "Tracking"),
+    (54, "Wind Instruments"),
+    (55, "Fishing"),
+    (56, "Make Poison"),
+    (57, "Tinkering"),
+    (58, "Research"),
+    (59, "Alchemy"),
+    (60, "Baking"),
+    (61, "Tailoring"),
+    (62, "Sense Traps"),
+    (63, "Blacksmithing"),
+    (64, "Fletching"),
+    (65, "Brewing"),
+    (66, "Alcohol Tolerance"),
+    (67, "Begging"),
+    (68, "Jewelry Making"),
+    (69, "Pottery"),
+    (70, "Percussion Instruments"),
+    (71, "Intimidation"),
+    (72, "Berserking"),
+    (73, "Taunt"),
+    (74, "Frenzy"),
+    (75, "Remove Traps"),
+    (76, "Triple Attack"),
+    (77, "2H Piercing"),
 ];
 
 pub const LANGUAGE_NAMES: &[&str] = &[
@@ -165,3 +166,29 @@ pub const BODY_TYPE_NAMES: &[(u32, &str)] = &[
     (66, "Invisible Man"),
     (67, "Special"),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::SKILL_NAMES;
+
+    // Dragon Punch stood at 22 and every later skill one too high (Tracking at 54): `#set skill_all`,
+    // `#find skill` and the skill-up event named and set the wrong skills and never reached skill 21.
+    #[test]
+    fn the_skill_ids_are_those_of_skills_h() {
+        assert_eq!(SKILL_NAMES.len(), 78);
+        for (i, (id, _)) in SKILL_NAMES.iter().enumerate() {
+            assert_eq!(usize::from(*id), i);
+        }
+        let id = |name: &str| SKILL_NAMES.iter().find(|(_, n)| *n == name).unwrap().0;
+        assert_eq!(
+            (
+                id("Double Attack"),
+                id("Dragon Punch"),
+                id("Tracking"),
+                id("Frenzy"),
+                id("2H Piercing")
+            ),
+            (20, 21, 53, 74, 77)
+        );
+    }
+}

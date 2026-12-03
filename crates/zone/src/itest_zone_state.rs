@@ -33,11 +33,12 @@ fn spawned(s: &Server, spawn2_id: u32) -> Option<&crate::npc::Npc> {
     s.entity.npcs.values().find(|n| n.spawn2_id == spawn2_id)
 }
 
-#[tokio::test]
-async fn a_saved_zone_state_is_restored_and_a_repop_clears_it() {
-    if db_pool().await.is_none() {
-        return;
-    }
+/// The scratch copies of ZONE's spawn tables (and what a boot reads).
+async fn with_zone_tables<F, Fut>(body: F)
+where
+    F: FnOnce(Db) -> Fut,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
     let zones = format!("zone = '{}'", ZONE.1);
     let groups = format!("SELECT spawngroupID FROM spawn2 WHERE {zones}");
     let groups_f = format!("id IN ({groups})");
@@ -64,7 +65,15 @@ async fn a_saved_zone_state_is_restored_and_a_repop_clears_it() {
         ("items", "id > 1000 ORDER BY id LIMIT 1"),
         ("zone_state_spawns", ""),
     ]);
-    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+    with_scratch_at(Scratch("zz_"), &tables, body).await
+}
+
+#[tokio::test]
+async fn a_saved_zone_state_is_restored_and_a_repop_clears_it() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
         let mut c = db.conn().await.unwrap();
         let item_id: u32 = c
             .query_first(format!("SELECT id FROM {PREFIX_Z}items LIMIT 1"))
@@ -213,3 +222,17 @@ fn state_validity_and_loot_json() {
 }
 
 const PREFIX_Z: Scratch = Scratch("zz_");
+
+/// `rust-zone tests:zone-state` on a scratch copy of a zone with spawns.
+#[tokio::test]
+async fn the_zone_state_cli_passes() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    with_zone_tables(|db| async move {
+        let mut s = boot(&db).await;
+        s.zone_shutdown(true).await;
+        assert_eq!(s.cli_test_zone_state(ZONE.1).await, 0);
+    })
+    .await;
+}

@@ -896,7 +896,7 @@ zone/cli/tests/cli_zone_state.cpp MatchState	unknown		-
 zone/cli/tests/cli_zone_state.cpp PrintEntityCounts	unknown		-	
 zone/cli/tests/cli_zone_state.cpp PrintZoneNpcs	unknown		-	
 zone/cli/tests/cli_zone_state.cpp SeedLootTable	unknown		-	
-zone/cli/tests/cli_zone_state.cpp SetupStateZone	unknown		-	
+zone/cli/tests/cli_zone_state.cpp SetupStateZone	present	crates/zone/src/zone_state_cli.rs	-	
 zone/cli/tests/cli_zone_state.cpp TestBuffs	unknown		-	
 zone/cli/tests/cli_zone_state.cpp TestEntityVariables	unknown		-	
 zone/cli/tests/cli_zone_state.cpp TestHpManaEnd	unknown		-	
@@ -11438,7 +11438,7 @@ zone/zone.cpp ZoneDatabase::LoadStaticZonePoints	present	crates/zone/src/zone_bo
 zone/zone_base_data.cpp Zone::GetBaseData	present	crates/eq-formulas/src/formulas.rs	-	
 zone/zone_base_data.cpp Zone::LoadBaseData	unknown		-	
 zone/zone_base_data.cpp Zone::ReloadBaseData	unknown		-	
-zone/zone_cli.cpp ZoneCLI::CommandHandler	unknown		-	
+zone/zone_cli.cpp ZoneCLI::CommandHandler	present	crates/zone/src/lib.rs	-	
 zone/zone_cli.cpp ZoneCLI::RanConsoleCommand	unknown		-	
 zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	unknown		-	
 zone/zone_cli.cpp ZoneCLI::RanTestCommand	unknown		-	

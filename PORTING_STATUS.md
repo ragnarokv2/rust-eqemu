@@ -3181,6 +3181,5 @@ Kept C++ behavior: the rows are deleted before the validity check (a zone with o
 spawn point NPC variables are restored even when `Zone:StateSaveEntityVariables` is off (the rule only gates dynamic NPCs); buffs fill slots from 0 whatever
 slot they sat in; a restored NPC that took zero hp gets full hp. Differences: the buff JSON keeps the C++ keys but this zone's buff rows have no
 root break chance, viral timer or client flags (written as 0/false); the corpses are rebuilt directly, the C++ spawns the NPC and kills it
-(no quest events, nothing observable). Not ported: the quest manager refusal of `spawn2`/`unique_spawn` from a resumed NPC, `Lua NPC:IsResumedFromZoneSuspend`
-still answers false, and the `tests:zone-state` CLI.
+(no quest events, nothing observable). The quest `spawn2` and `unique_spawn` of a script whose NPC is still protected spawn nothing and return no NPC, and `NPC:IsResumedFromZoneSuspend` answers the real flag. `rust-zone tests:zone-state` (`zone_state_cli.rs`) boots soldungb and checks the cycle against the database (a repop leaves no state, a shutdown saves it, a boot restores the NPCs of every spawn point and the zone variable); it writes that zone's state rows, so run it on a test server only. Not ported from the C++ harness: the seeded loot table, the respawn timer roll forward and the kill-10 steps (the zone has no clock to roll; `itest_zone_state.rs` covers loot, corpses and dynamic NPCs).
 

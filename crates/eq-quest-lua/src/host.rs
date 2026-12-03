@@ -74,6 +74,8 @@ pub struct MobInfo {
     pub bodytype: u8,
     pub size: f32,
     pub engaged: bool,
+    /// NPC::IsResumedFromZoneSuspend (a zone state restore's protection time)
+    pub resumed_from_suspend: bool,
     /// entity id of the target (0 = none)
     pub target: u32,
     /// entity ids on the hate list, most hated first (NPCs only)

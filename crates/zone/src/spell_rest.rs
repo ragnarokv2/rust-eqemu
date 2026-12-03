@@ -28,6 +28,8 @@ const PACIFY_IMMUNITY: usize = 31;
 const STUN_IMMUNITY: usize = 15;
 
 pub(crate) const SE_SPIN_TARGET: i32 = 64;
+pub(crate) const SE_SHADOW_STEP: i32 = 42;
+pub(crate) const SE_LEAP: i32 = 384;
 pub(crate) const SE_PERCENTAL_HEAL: i32 = 147;
 pub(crate) const SE_COMPLETE_HEAL: i32 = 101;
 pub(crate) const SE_ADD_HATE_PCT: i32 = 455;
@@ -354,6 +356,59 @@ impl Server {
         if val != 0 {
             self.spell_hit_points(caster, target, val, spell.id, false)
                 .await;
+        }
+    }
+
+    /// SE_Leap: the caster jumps to the spell's distance from the target of the effect when it is 10 to 75
+    /// units away, in sight of the caster's own target (the effect also ends levitation). Kept: the C++ divides
+    /// by a zero distance; the leap is skipped then.
+    pub(crate) fn leap_effect(&mut self, caster: u16, target: u16, spell: &SpellData, i: usize) {
+        self.buff_fade_by_effect(target, 57, None);
+        let Some(caster_target) = self.mob_target(caster) else {
+            return;
+        };
+        let (Some(from), Some(to), Some(aim)) = (
+            self.combat_body(caster),
+            self.combat_body(target),
+            self.combat_body(caster_target),
+        ) else {
+            return;
+        };
+        let dist = ((to.pos[0] - from.pos[0]).powi(2)
+            + (to.pos[1] - from.pos[1]).powi(2)
+            + (to.pos[2] - from.pos[2]).powi(2))
+        .sqrt();
+        if dist <= 10.0 || dist >= 75.0 || !self.melee_los(from, aim) {
+            return;
+        }
+        let value = spell.formula.base_value[i] as f32;
+        let (xv, yv) = (to.pos[0] - from.pos[0], to.pos[1] - from.pos[1]);
+        let hypot = (xv * xv + yv * yv).sqrt();
+        if hypot == 0.0 {
+            return;
+        }
+        let (x, y) = (
+            to.pos[0] - xv / hypot * value,
+            to.pos[1] - yv / hypot * value,
+        );
+        let ground = self.zone.as_ref().and_then(|z| {
+            z.spawns
+                .map
+                .as_ref()
+                .map(|m| m.find_best_z(&mut eq_map::Vec3::new(x, y, to.pos[2]), None))
+        });
+        let z = ground
+            .filter(|&g| g != eq_map::BEST_Z_INVALID)
+            .unwrap_or(to.pos[2]);
+        let place = [x, y, z, to.pos[3]];
+        if self.entity.clients.contains_key(&caster) {
+            let (zone, instance) = self
+                .zone
+                .as_ref()
+                .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+            self.move_pc(caster, zone, instance, place);
+        } else {
+            self.gm_move_mob(caster, place);
         }
     }
 
@@ -782,5 +837,19 @@ mod tests {
             s.land_spell(caster, caster, &mob, sp).await;
         }
         assert_eq!(s.spell_mob(caster).unwrap().xp_rate, 150);
+    }
+
+    /// SE_Leap: an NPC caster 50 units from its target of the effect lands 5 units away from it.
+    #[tokio::test]
+    async fn leap_moves_the_caster_next_to_the_target() {
+        let (mut s, client, npc) = zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0; 4];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(client);
+        let mob = s.spell_mob(npc).unwrap();
+        let leap = spell(460, 384, 5, 0, true);
+        s.land_spell(npc, client, &mob, &leap).await;
+        let p = s.entity.npcs[&npc].position;
+        assert_eq!((p[0].round(), p[1].round()), (5.0, 0.0));
     }
 }

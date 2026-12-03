@@ -7,8 +7,7 @@
 //! the aura NPCs (`AuraState::owner`, in creation order), so a destroyed aura leaves its owner's list at
 //! once (`EntityList::RemoveAuraFromMobs`). `GetCloseMobList(distance)` is the whole zone here (the
 //! distance it is given is squared, so above `Range:MobCloseScanDistance` upstream also walks `mob_list`).
-//! Not ported: the item and spell sources of `aura_slots` / `trap_slots` (only the AA effects 352 and
-//! 353 are), `TryMoveAlong`'s line-of-sight clamp for a trap, the quest calls ("TODO" upstream) and the
+//! Not ported: `TryMoveAlong`'s line-of-sight clamp for a trap, the quest calls ("TODO" upstream) and the
 //! `Pathing` movement ("TODO" upstream).
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -134,7 +133,7 @@ impl Server {
         v.into_iter().map(|(_, id)| id).collect()
     }
 
-    /// `GetAuraSlots` / `GetTrapSlots` (1 + the AA bonuses)
+    /// `GetAuraSlots` / `GetTrapSlots` (1 + the AA, buff and worn effect bonuses)
     fn aura_slots(&self, owner: u16, trap: bool) -> usize {
         let want = if trap {
             SE_INCREASE_TRAP_COUNT
@@ -147,7 +146,24 @@ impl Server {
             .filter(|e| e.effect_id == want)
             .map(|e| e.base_value)
             .sum();
-        (1 + extra).max(0) as usize
+        // the buffs' and the worn effects' (`spellbonuses`, `itembonuses`: the best value each)
+        let spell = self.entity.mob_ref(owner).map_or(0, |m| {
+            if trap {
+                m.buffs.stats.trap_slots
+            } else {
+                m.buffs.stats.aura_slots
+            }
+        });
+        let worn = self.entity.clients.get(&owner).map_or(0, |c| {
+            c.vitals
+                .worn_fx
+                .iter()
+                .filter(|f| f.id == want)
+                .map(|f| f.value)
+                .max()
+                .unwrap_or(0)
+        });
+        (1 + extra + spell + worn).max(0) as usize
     }
 
     /// `Mob::CanSpawnAura`

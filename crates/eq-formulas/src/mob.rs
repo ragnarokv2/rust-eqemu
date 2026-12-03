@@ -200,6 +200,9 @@ input_struct! {
         "DistanceRemoval" distance_removal: bool = false,
         /// `SpellEffect::PercentXPIncrease`: the best one counts
         "XPRateMod" xp_rate_mod: i32 = 0,
+        /// `SpellEffect::AdditionalAura` / `IncreaseTrapCount`: the best one counts
+        "aura_slots" aura_slots: i32 = 0,
+        "trap_slots" trap_slots: i32 = 0,
         /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
         "SkillProc" skill_proc: [u32; 4] = [0; 4],
         "SkillProcSuccess" skill_proc_success: [u32; 4] = [0; 4],

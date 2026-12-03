@@ -1981,7 +1981,7 @@ impl Server {
     }
 
     /// `Mob::GMMove` for an NPC (position update to everyone); clients are not moved here.
-    fn gm_move_mob(&mut self, id: u16, to: [f32; 4]) {
+    pub(crate) fn gm_move_mob(&mut self, id: u16, to: [f32; 4]) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

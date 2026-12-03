@@ -737,6 +737,8 @@ impl Server {
                     | crate::spell_rest::SE_SET_BODY_TYPE
                     | crate::spell_rest::SE_PERCENTAL_HEAL
                     | crate::spell_rest::SE_COMPLETE_HEAL
+                    | crate::spell_rest::SE_LEAP
+                    | crate::spell_rest::SE_SHADOW_STEP
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -827,6 +829,13 @@ impl Server {
                 }
                 crate::spell_rest::SE_SET_BODY_TYPE => {
                     self.set_body_type(target, s.base_value[i] as u8, false);
+                }
+                crate::spell_rest::SE_LEAP => self.leap_effect(caster, target, entry, i),
+                // SE_ShadowStep: the client does it; an NPC (Song of Highsun) is sent home
+                crate::spell_rest::SE_SHADOW_STEP => {
+                    if self.entity.npcs.contains_key(&target) {
+                        self.gate(target, 0);
+                    }
                 }
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {
                     Box::pin(self.percental_heal_effect(caster, target, entry, i, amount)).await;

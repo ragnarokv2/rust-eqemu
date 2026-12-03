@@ -55,6 +55,8 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 382
             | 441
             | 337
+            | 352
+            | 353
             | 158
             | 314
             | 315
@@ -395,6 +397,8 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         382 => b.negate_effects = true,
         441 => b.distance_removal = true,
         337 => b.xp_rate_mod = b.xp_rate_mod.max(v),
+        353 => b.aura_slots = b.aura_slots.max(v),
+        352 => b.trap_slots = b.trap_slots.max(v),
         13 => b.see_invis = b.see_invis.max(v.min(MAX_INVISIBILITY_LEVEL)),
         24 => b.endurance_reduction = b.endurance_reduction.saturating_add(i64::from(v)),
         // ChangeFrenzyRad and Harmony: the smallest range wins, a target above the level limit takes none

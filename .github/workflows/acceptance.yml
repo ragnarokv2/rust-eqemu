@@ -6,9 +6,12 @@ name: Acceptance
 on:
   push:
   workflow_dispatch:
+# A push to a branch stops that branch's run and starts on the new commit. On main a run is never stopped:
+# the next push waits for it, and of several waiting pushes the newest runs (a run takes longer than the
+# time between two pushes there, so stopping it meant that none finished).
 concurrency:
   group: acceptance-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
   EQEMU_SERVER_DIR: ${{ github.workspace }}/.acceptance/server
   EQEMU_REQUIRE_SERVER: "1"

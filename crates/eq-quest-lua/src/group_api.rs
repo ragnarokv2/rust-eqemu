@@ -59,6 +59,23 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
             Ok(())
         },
     );
+    // SplitMoney(c, s, g, p[, splitter]): the C++ default splitter is null and the call returns at once, so only
+    // the five argument form does anything (a client that is in the group)
+    m.add_method(
+        "SplitMoney",
+        |_, g, (c, s, gd, p, splitter): (u32, u32, u32, u32, Option<AnyUserData>)| {
+            let sp = splitter
+                .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
+                .filter(|r| r.kind == EntKind::Client);
+            if let (true, Some(sp)) = (g.id != 0, sp) {
+                g.host.act(HostAction::GroupOp(GroupOp::SplitMoney {
+                    splitter: sp.id,
+                    coin: [c, s, gd, p],
+                }));
+            }
+            Ok(())
+        },
+    );
 }
 
 pub(crate) fn add_raid_methods<M: UserDataMethods<Raid>>(m: &mut M) {

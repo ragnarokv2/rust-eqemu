@@ -148,6 +148,10 @@ impl TimerState {
             self.0 = Some(Timer::new(ms as u32));
         }
     }
+
+    pub(crate) fn stop(&mut self) {
+        self.0 = None;
+    }
 }
 
 /// The `ExtraAttackChance` bonuses of the three sources: (summed chance, most attacks); `kind` 0 is the two

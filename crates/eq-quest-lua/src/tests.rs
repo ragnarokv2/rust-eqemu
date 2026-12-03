@@ -7298,3 +7298,55 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(host.calls().len(), 1, "{:?}", host.calls());
 }
+
+#[test]
+fn w4d_action_setters_emit_the_mob_op_and_group_split_money() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ChangeHairColor(5)
+  e.other:SetLanguageSkill(3, 40)
+  e.other:SetAAPoints(9)
+  e.other:MaxSkills()
+  e.self:RestoreMana()
+  local g = e.other:GetGroup()
+  g:SplitMoney(1, 2, 3, 4)
+  g:SplitMoney(1, 2, 3, 4, e.other)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    let set = |key: &'static str, args: [f64; 4]| HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set { key, args },
+    };
+    assert!(a.contains(&set("ChangeHairColor", [5.0, 0.0, 0.0, 0.0])));
+    assert!(a.contains(&set("SetLanguageSkill", [3.0, 40.0, 0.0, 0.0])));
+    assert!(a.contains(&set("SetAAPoints", [9.0, 0.0, 0.0, 0.0])));
+    assert!(a.contains(&set("MaxSkills", [0.0; 4])));
+    assert!(a.contains(&HostAction::MobOp {
+        id: NPC,
+        op: MobOp::Set {
+            key: "RestoreMana",
+            args: [0.0; 4]
+        }
+    }));
+    // only the form with a splitter acts (the C++ default splitter is null)
+    let splits: Vec<_> = a
+        .iter()
+        .filter(|x| matches!(x, HostAction::GroupOp(GroupOp::SplitMoney { .. })))
+        .collect();
+    assert_eq!(
+        splits,
+        vec![&HostAction::GroupOp(GroupOp::SplitMoney {
+            splitter: CLIENT,
+            coin: [1, 2, 3, 4]
+        })]
+    );
+}

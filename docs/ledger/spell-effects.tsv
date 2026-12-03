@@ -3,7 +3,7 @@ unit	state	rust	eq-bot	note
 0 CurrentHP	present	crates/zone/src/aa.rs	-	comparison
 1 ArmorClass	present	crates/zone/src/aa_bonuses.rs	-	match arm
 2 ATK	present	crates/zone/src/aa_bonuses.rs	-	match arm
-3 MovementSpeed	present	crates/zone/src/buffs.rs	-	comparison
+3 MovementSpeed	present	crates/zone/src/aa_bonuses.rs	-	match arm
 4 STR	present	crates/zone/src/aa_bonuses.rs	-	match arm
 5 DEX	present	crates/zone/src/aa_bonuses.rs	-	match arm
 6 AGI	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -57,7 +57,7 @@ unit	state	rust	eq-bot	note
 54 SenseAnimals	present	crates/zone/src/spell_corpse.rs	-	match arm
 55 Rune	present	crates/zone/src/spell_hate.rs	-	match arm
 56 TrueNorth	missing		-	zone/spell_effects.cpp
-57 Levitate	present	crates/zone/src/spell_effects.rs	-	match arm
+57 Levitate	present	crates/zone/src/blocked_spells.rs	-	SE_ constant
 58 Illusion	present	crates/zone/src/spell_effects.rs	-	match arm
 59 DamageShield	present	crates/zone/src/spell_mods.rs	-	argument
 60 TransferItem	excluded	no upstream code names it	-	
@@ -244,7 +244,7 @@ unit	state	rust	eq-bot	note
 241 ImprovedReclaimEnergy	missing		-	zone/bonuses.cpp
 242 IncreaseChanceMemwipe	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 243 CharmBreakChance	present	crates/zone/src/pet_kinds.rs	-	argument
-244 RootBreakChance	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+244 RootBreakChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 245 TrapCircumvention	missing		-	zone/bonuses.cpp
 246 SetBreathLevel	missing		-	zone/bonuses.cpp
 247 RaiseSkillCap	missing		-	zone/bonuses.cpp
@@ -271,7 +271,7 @@ unit	state	rust	eq-bot	note
 268 ReduceTradeskillFail	present	crates/zone/src/tradeskills.rs	-	argument
 269 MaxBindWound	present	crates/zone/src/mend.rs	-	argument
 270 BardSongRange	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-271 BaseMovementSpeed	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+271 BaseMovementSpeed	present	crates/zone/src/aa_bonuses.rs	-	match arm
 272 CastingLevel2	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 273 CriticalDoTChance	present	crates/zone/src/spell_crit.rs	-	argument
 274 CriticalHealChance	present	crates/zone/src/spell_crit.rs	-	argument
@@ -290,7 +290,7 @@ unit	state	rust	eq-bot	note
 287 SpellDurationIncByTic	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 288 SkillAttackProc	missing		-	zone/bonuses.cpp
 289 CastOnFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
-290 IncreaseRunSpeedCap	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+290 IncreaseRunSpeedCap	present	crates/zone/src/aa_bonuses.rs	-	match arm
 291 Purify	present	crates/zone/src/spell_dispel.rs	-	match arm
 292 StrikeThrough2	present	crates/zone/src/aa_bonuses.rs	-	match arm
 293 FrontalStunResist	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -327,7 +327,7 @@ unit	state	rust	eq-bot	note
 324 HPToMana	present	crates/zone/src/spell_bonuses.rs	-	match arm
 325 NoBreakAESneak	missing		-	zone/bonuses.cpp
 326 SpellSlotIncrease	missing		-	zone/bonuses.cpp
-327 MysticalAttune	missing		-	zone/bonuses.cpp
+327 MysticalAttune	present	crates/zone/src/aa_bonuses.rs	-	match arm
 328 DelayDeath	present	crates/zone/src/aa_bonuses.rs	-	match arm
 329 ManaAbsorbPercentDamage	present	crates/zone/src/spell_mods.rs	-	argument
 330 CriticalDamageMob	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -407,7 +407,7 @@ unit	state	rust	eq-bot	note
 404 LimitSpellSubclass	present	crates/zone/src/spell_mods.rs	-	match arm
 405 TwoHandBluntBlock	present	crates/zone/src/spell_bonuses.rs	-	match arm
 406 CastonNumHitFade	present	crates/zone/src/spell_rest.rs	-	comparison
-407 CastonFocusEffect	missing		-	zone/spell_effects.cpp
+407 CastonFocusEffect	present	crates/zone/src/spell_mods.rs	-	comparison
 408 LimitHPPercent	present	crates/zone/src/spell_bonuses.rs	-	match arm
 409 LimitManaPercent	present	crates/zone/src/spell_bonuses.rs	-	match arm
 410 LimitEndPercent	present	crates/zone/src/spell_bonuses.rs	-	match arm

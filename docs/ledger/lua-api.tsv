@@ -3941,7 +3941,7 @@ Zones:GetVariables	present	crates/eq-quest-lua		method
 Zones:GetWalkSpeed	present	crates/eq-quest-lua		method
 Zones:GetZoneDescription	missing			method
 Zones:GetZoneID	present	crates/eq-quest-lua		method
-Zones:GetZoneTotalBlockedSpells	missing			method
+Zones:GetZoneTotalBlockedSpells	present	crates/eq-quest-lua		method
 Zones:GetZoneType	present	crates/eq-quest-lua		method
 Zones:GetZoneZType	present	crates/eq-quest-lua		method
 Zones:HasGraveyard	missing			method
@@ -3958,7 +3958,7 @@ Zones:IsPausedTimer	missing			method
 Zones:IsRaining	present	crates/eq-quest-lua		method
 Zones:IsSnowing	present	crates/eq-quest-lua		method
 Zones:IsSpecialBindLocation	missing			method
-Zones:IsSpellBlocked	missing			method
+Zones:IsSpellBlocked	present	crates/eq-quest-lua		method
 Zones:IsStaticZone	present	crates/eq-quest-lua		method
 Zones:IsUCSServerAvailable	present	crates/eq-quest-lua		method
 Zones:IsWaterZone	present	crates/eq-quest-lua		method

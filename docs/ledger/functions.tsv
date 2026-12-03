@@ -114,7 +114,7 @@ zone/attack.cpp Mob::CommonBreakInvisibleFromCombat	present	crates/zone/src/spel
 zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
-zone/attack.cpp Mob::DoAttack	present	crates/zone/src/procs.rs	-	
+zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	unknown		-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	unknown		-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	unknown		-	
@@ -7435,7 +7435,7 @@ zone/mob.cpp Mob::UpdateActiveLight	unknown		-
 zone/mob.cpp Mob::WipeHateList	unknown		-	
 zone/mob.cpp Mob::ZeroInvisibleVars	unknown		-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	
-zone/mob.cpp Mob::_GetRunSpeed	unknown		-	
+zone/mob.cpp Mob::_GetRunSpeed	present	crates/zone/src/run_speed.rs	-	
 zone/mob.cpp Mob::_GetWalkSpeed	unknown		-	
 zone/mob.cpp Mob::~Mob	present	crates/zone/src/client_process.rs	-	
 zone/mob_ai.cpp Client::AI_Init	unknown		-	
@@ -10801,7 +10801,7 @@ zone/spells.cpp Client::FindEmptyMemSlot	unknown		-
 zone/spells.cpp Client::FindMemmedSpellBySlot	unknown		-	
 zone/spells.cpp Client::FindMemmedSpellBySpellID	unknown		-	
 zone/spells.cpp Client::FindSpellBookSlotBySpellID	unknown		-	
-zone/spells.cpp Client::GetCurrentBuffSlots	unknown		-	
+zone/spells.cpp Client::GetCurrentBuffSlots	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Client::GetCurrentSongSlots	unknown		-	
 zone/spells.cpp Client::GetFirstBuffSlot	unknown		-	
 zone/spells.cpp Client::GetHighestScribedSpellinSpellGroup	present	crates/zone/src/spell_triggers.rs	-	
@@ -10877,7 +10877,7 @@ zone/spells.cpp Mob::DoBardCastingFromItemClick	unknown		-
 zone/spells.cpp Mob::DoCastSpell	unknown		-	
 zone/spells.cpp Mob::DoCastingChecksOnCaster	unknown		-	
 zone/spells.cpp Mob::DoCastingChecksOnTarget	unknown		-	
-zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	unknown		-	
+zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	present	crates/zone/src/blocked_spells.rs	-	
 zone/spells.cpp Mob::DoSpellInterrupt	unknown		-	
 zone/spells.cpp Mob::DrawDebugCoordinateNode	unknown		-	
 zone/spells.cpp Mob::FindBuff	unknown		-	
@@ -11350,7 +11350,7 @@ zone/zone.cpp Zone::GetInstanceTimeRemaining	unknown		-
 zone/zone.cpp Zone::GetPausedTimers	unknown		-	
 zone/zone.cpp Zone::GetSecondsBeforeIdle	unknown		-	
 zone/zone.cpp Zone::GetSpawnKillCount	unknown		-	
-zone/zone.cpp Zone::GetSpellBlockedMessage	unknown		-	
+zone/zone.cpp Zone::GetSpellBlockedMessage	present	crates/zone/src/blocked_spells.rs	-	
 zone/zone.cpp Zone::GetTempMerchantQuantity	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::GetTimeSync	present	crates/zone/src/zone_boot.rs	-	
 zone/zone.cpp Zone::GetTimerDuration	unknown		-	
@@ -11368,7 +11368,7 @@ zone/zone.cpp Zone::IsLoaded	unknown		-
 zone/zone.cpp Zone::IsPausedTimer	unknown		-	
 zone/zone.cpp Zone::IsQuestHotReloadQueued	unknown		-	
 zone/zone.cpp Zone::IsSpecialBindLocation	present	crates/zone/src/bind_effects.rs	-	
-zone/zone.cpp Zone::IsSpellBlocked	unknown		-	
+zone/zone.cpp Zone::IsSpellBlocked	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::IsWaterZone	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::IsZone	unknown		-	
 zone/zone.cpp Zone::LoadAdventureFlavor	present	crates/zone/src/adventure.rs	-	
@@ -11386,7 +11386,7 @@ zone/zone.cpp Zone::LoadNPCEmotes	present	crates/zone/src/npc_emotes.rs	-
 zone/zone.cpp Zone::LoadNewMerchantData	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadTempMerchantData	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadVeteranRewards	present	crates/zone/src/ops_items.rs	-	
-zone/zone.cpp Zone::LoadZoneBlockedSpells	unknown		-	
+zone/zone.cpp Zone::LoadZoneBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	
 zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadZoneObjects	present	crates/zone/src/doors.rs	-	
@@ -11506,7 +11506,7 @@ zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	unknown		-
 zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	unknown		-	
 zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	unknown		-	
-zone/zonedb.cpp ZoneDatabase::GetBlockedSpellsCount	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetBlockedSpellsCount	present	crates/zone/src/blocked_spells.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	unknown		-	
@@ -11525,7 +11525,7 @@ zone/zonedb.cpp ZoneDatabase::ListAllInstances	present	crates/zone/src/gmcmd_dz.
 zone/zonedb.cpp ZoneDatabase::ListCharacterInvSnapshots	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadAltCurrencyValues	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadAuras	present	crates/zone/src/aura.rs	-	
-zone/zonedb.cpp ZoneDatabase::LoadBlockedSpells	unknown		-	
+zone/zonedb.cpp ZoneDatabase::LoadBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadBuffs	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterBandolier	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterBindPoint	unknown		-	
@@ -12971,7 +12971,7 @@ common/eqemu_logsys.cpp str_end	unknown		-
 common/eqtime.cpp EQTime::AddMinutes	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::EQTime	unknown		-	2 definitions
 common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	unknown		-	
-common/eqtime.cpp EQTime::IsDayTime	unknown		-	
+common/eqtime.cpp EQTime::IsDayTime	present	crates/zone/src/blocked_spells.rs	-	
 common/eqtime.cpp EQTime::IsInbetweenTime	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::IsNightTime	unknown		-	
 common/eqtime.cpp EQTime::IsTimeBefore	present	crates/zone/src/eqtime.rs	-	

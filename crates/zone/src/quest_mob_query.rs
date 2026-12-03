@@ -168,3 +168,182 @@ impl Server {
         self.entity.queue_clients(Some(id), false, op, &b);
     }
 }
+
+impl Server {
+    /// `EntRef` of a client or NPC by entity id
+    pub(crate) fn mob_entref(&self, id: u16) -> Option<eq_quest_lua::EntRef> {
+        if self.entity.clients.contains_key(&id) {
+            Some(eq_quest_lua::EntRef::client(u32::from(id)))
+        } else {
+            self.entity
+                .npcs
+                .contains_key(&id)
+                .then(|| eq_quest_lua::EntRef::npc(u32::from(id)))
+        }
+    }
+
+    /// EVENT_DAMAGE_GIVEN (on the attacker) and EVENT_DAMAGE_TAKEN (on the target) of `Mob::CommonDamage`,
+    /// raised for the final damage. `Some(damage)` when a script of the target answered with an override
+    /// (above 0: that damage; below 0: none). Skipped at once when no script mentions the events.
+    pub(crate) fn quest_damage_events(
+        &mut self,
+        source: u16,
+        target: u16,
+        damage: i64,
+        spell: Option<(u16, bool)>,
+        skill: usize,
+    ) -> Option<i64> {
+        let q = self.quests.as_ref()?;
+        let (given, taken) = (
+            q.event_mentioned("damage_given"),
+            q.event_mentioned("damage_taken"),
+        );
+        if !given && !taken {
+            return None;
+        }
+        use crate::quest::Event;
+        let (spell_id, tic) = spell.map_or((0xFFFF, 0), |(s, _)| (u32::from(s), 0));
+        // entity_id damage spell skill damage_shield avoidable buffslot buff_tic special
+        let data = |who: u16| format!("{who} {damage} {spell_id} {skill} 0 1 -1 {tic} 0");
+        let (src, tgt) = (self.mob_entref(source), self.mob_entref(target));
+        if given && let (Some(a), Some(t)) = (src, tgt) {
+            let d = data(target);
+            if a.kind == eq_quest_lua::EntKind::Client {
+                self.quest_event_player_ex(Event::DamageGiven, source, &d, 0, None, Some(t));
+            } else {
+                self.quest_event_npc(Event::DamageGiven, source, Some(t), &d, 0, &[]);
+            }
+        }
+        if taken && let Some(t) = tgt {
+            let d = data(source);
+            let r = if t.kind == eq_quest_lua::EntKind::Client {
+                self.quest_event_player_ex(Event::DamageTaken, target, &d, 0, None, src)
+            } else {
+                self.quest_event_npc(Event::DamageTaken, target, src, &d, 0, &[])
+            };
+            return match r {
+                0 => None,
+                r if r > 0 => Some(i64::from(r)),
+                _ => Some(0),
+            };
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod event_tests {
+    use std::sync::Arc;
+
+    use eq_formulas::combat::DamageHitInfo;
+
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    /// EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN (a script's answer replaces the damage), EVENT_TARGET_CHANGE
+    /// and EVENT_NPC_SLAY, all through a real script and the real hit path.
+    #[tokio::test]
+    async fn scripts_see_damage_target_changes_and_slays() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.current_hp = 100;
+        c.max_hp = 100;
+        let cid = s.entity.add_client(c);
+        let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        n.max_hp = 1000;
+        n.current_hp = 1000;
+        let nid = s.add_npc(n);
+        let dir = std::env::temp_dir().join(format!("zz_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_damage_taken(e)\n\
+               e.self:SetEntityVariable('taken', e.damage .. ':' .. e.entity_id .. ':' .. e.skill_id .. ':' .. e.spell_id)\n\
+               return 3\n\
+             end\n\
+             function event_target_change(e) e.self:SetEntityVariable('target', tostring(e.other.valid)) end\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_damage_given(e) e.self:SetEntityVariable('gave', e.damage .. ':' .. e.entity_id) end\n\
+             function event_npc_slay(e) e.self:SetEntityVariable('slew', tostring(e.other.valid)) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let var = |s: &crate::Server, id: u16, k: &str| {
+            s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
+        };
+        // the NPC hits the client for 10, the script of the client answers 3
+        let hit = DamageHitInfo {
+            damage_done: 10,
+            skill: 8,
+            ..Default::default()
+        };
+        s.apply_damage(nid, cid, &hit, None, false).await;
+        s.quest_flush().await;
+        assert_eq!(
+            var(&s, cid, "taken").as_deref(),
+            Some(format!("10:{nid}:8:65535")).as_deref()
+        );
+        assert_eq!(var(&s, nid, "gave"), Some(format!("10:{cid}")));
+        assert_eq!(
+            s.entity.clients[&cid].combat_hp(),
+            97,
+            "the override replaced the 10"
+        );
+        // a target change reaches the script of the client, the same target again does not
+        s.handle_melee_target(
+            cid,
+            eq_rof2::ops::OP_TargetMouse,
+            &u32::from(nid).to_le_bytes(),
+        );
+        s.quest_flush().await;
+        assert_eq!(var(&s, cid, "target").as_deref(), Some("true"));
+        s.entity
+            .clients
+            .get_mut(&cid)
+            .unwrap()
+            .pending_events
+            .clear();
+        s.quest_prox.npc_vars.remove(&(cid, "target".to_string()));
+        s.handle_melee_target(
+            cid,
+            eq_rof2::ops::OP_TargetMouse,
+            &u32::from(nid).to_le_bytes(),
+        );
+        s.quest_flush().await;
+        assert_eq!(var(&s, cid, "target"), None);
+        // an NPC that kills a player is told
+        s.entity.clients.get_mut(&cid).unwrap().current_hp = -9;
+        let big = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_damage(nid, cid, &big, None, false).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(var(&s, nid, "slew").as_deref(), Some("true"));
+    }
+}

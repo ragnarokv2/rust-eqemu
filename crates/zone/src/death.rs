@@ -237,6 +237,20 @@ impl Server {
         } else {
             hit
         };
+        // EVENT_DAMAGE_GIVEN / EVENT_DAMAGE_TAKEN: the final damage, a script may replace it
+        let scripted;
+        let hit = if hit.damage_done > 0
+            && let Some(d) =
+                self.quest_damage_events(source, target, hit.damage_done, spell, hit.skill)
+        {
+            scripted = DamageHitInfo {
+                damage_done: d,
+                ..hit.clone()
+            };
+            &scripted
+        } else {
+            hit
+        };
         let from = match self.combat_body(source) {
             Some(from) => from,
             None if spell.is_some() => to,
@@ -300,6 +314,14 @@ impl Server {
                         // EVENT_SLAY: an NPC killed a player
                         self.quest_event_npc(
                             crate::quest::Event::Slay,
+                            source,
+                            Some(crate::quest::EntRef::client(u32::from(target))),
+                            "",
+                            0,
+                            &[],
+                        );
+                        self.quest_event_npc(
+                            crate::quest::Event::NpcSlay,
                             source,
                             Some(crate::quest::EntRef::client(u32::from(target))),
                             "",
@@ -401,6 +423,18 @@ impl Server {
                 n.current_hp = 0;
             }
             return;
+        }
+        // EVENT_NPC_SLAY on the NPC that killed it (a pet's owner)
+        let slayer = self.ultimate_owner(source);
+        if self.entity.npcs.contains_key(&slayer) && slayer != target {
+            self.quest_event_npc(
+                crate::quest::Event::NpcSlay,
+                slayer,
+                Some(crate::quest::EntRef::npc(u32::from(target))),
+                "",
+                0,
+                &[],
+            );
         }
         let Some(mut n) = self.take_npc(target) else {
             return;

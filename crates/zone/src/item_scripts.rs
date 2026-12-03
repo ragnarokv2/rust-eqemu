@@ -33,7 +33,7 @@ pub(crate) fn item_script_name(inst: &ItemInstance) -> String {
     id.to_string()
 }
 
-fn item_info(inst: &ItemInstance) -> eq_quest_lua::ItemInfo {
+pub(crate) fn item_info(inst: &ItemInstance) -> eq_quest_lua::ItemInfo {
     eq_quest_lua::ItemInfo {
         id: inst.id(),
         charges: i32::from(inst.charges),

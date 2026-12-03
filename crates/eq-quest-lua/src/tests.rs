@@ -6243,3 +6243,84 @@ end"#,
         Some("v")
     );
 }
+
+#[test]
+fn damage_click_object_drop_target_and_skill_events_fill_their_tables() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_damage_taken(e)
+  e.self:Message(1, e.entity_id .. " " .. e.damage .. " " .. e.spell_id .. " " .. e.skill_id .. " " .. tostring(e.is_damage_shield)
+    .. " " .. tostring(e.is_avoidable) .. " " .. e.buff_slot .. " " .. tostring(e.is_buff_tic) .. " " .. e.special_attack
+    .. " " .. e.other:GetID())
+  return 4
+end
+function event_click_object(e) e.self:Message(2, "obj " .. e.object:GetItemID() .. " " .. e.object:GetModelName()) end
+function event_drop_item_client(e)
+  e.self:Message(3, e.slot_id .. " " .. e.item_id .. " " .. e.item_name .. " " .. e.quantity .. " " .. e.spell_id .. " " .. e.item:AC())
+  return 1
+end
+function event_destroy_item_client(e) e.self:Message(4, e.item_id .. " " .. e.item_name .. " " .. e.quantity .. " " .. e.item:GetID()) end
+function event_target_change(e) e.self:Message(5, "t " .. tostring(e.other.valid)) end
+function event_use_skill(e) e.self:Message(6, e.skill_id .. " " .. e.skill_level) end"#,
+    );
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_damage_given(e) e.self:Say("gave " .. e.damage .. " to " .. e.entity_id .. " " .. e.other:GetID()) end
+function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    let r = q.event_player_ex(
+        Event::DamageTaken,
+        CLIENT,
+        "7 30 65535 8 0 1 -1 0 0",
+        0,
+        None,
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r, 4);
+    q.event_player_ex(Event::ClickObject, CLIENT, "20", 3, None, None);
+    let it = ItemInfo {
+        id: 100,
+        name: "Rock".into(),
+        charges: 5,
+        stackable: true,
+    };
+    let r = q.event_player_ex(Event::DropItemClient, CLIENT, "13", 13, Some(&it), None);
+    assert_eq!(r, 1);
+    q.event_player_ex(Event::DestroyItemClient, CLIENT, "", 0, Some(&it), None);
+    q.event_player_ex(Event::TargetChange, CLIENT, "", 0, None, None);
+    q.event_player_ex(Event::UseSkill, CLIENT, "7 150", 0, None, None);
+    q.event_npc(
+        Event::DamageGiven,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "3 30 0 1 0 1 -1 0 0",
+        0,
+        &[],
+    );
+    q.event_npc(
+        Event::NpcSlay,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "",
+        0,
+        &[],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec![
+            format!("message {CLIENT} 1 7 30 65535 8 false true -1 false 0 {NPC}"),
+            format!("message {CLIENT} 2 obj 1234 IT63_ACTORDEF"),
+            format!("message {CLIENT} 3 13 100 Rock 5 0 40"),
+            format!("message {CLIENT} 4 100 Rock 5 100"),
+            format!("message {CLIENT} 5 t false"),
+            format!("message {CLIENT} 6 7 150"),
+            format!("say {NPC} gave 30 to 3 {CLIENT} None"),
+            format!("say {NPC} slew {CLIENT} None"),
+        ]
+    );
+}

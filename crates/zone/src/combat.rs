@@ -743,6 +743,7 @@ impl Server {
             }
             return;
         }
+        let before = self.entity.clients[&id].combat.target;
         self.entity.clients.get_mut(&id).unwrap().combat.target =
             target.filter(|_| target_body.is_some());
         if let Some(n) = npc {
@@ -755,6 +756,17 @@ impl Server {
         }
         self.target_hack_check(id);
         self.client_target_changed(id);
+        // Mob::SetTarget: EVENT_TARGET_CHANGE when the target is another one (the script gets the new one, or nobody)
+        let now = self.entity.clients[&id].combat.target;
+        if now != before
+            && self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("target_change"))
+        {
+            let other = now.and_then(|t| self.mob_entref(t));
+            self.quest_event_player_with(crate::quest::Event::TargetChange, id, "", None, other);
+        }
     }
 
     pub(crate) fn handle_auto_attack(&mut self, id: u16, body: &[u8]) {

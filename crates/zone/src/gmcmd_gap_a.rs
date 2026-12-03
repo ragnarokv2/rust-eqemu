@@ -62,6 +62,10 @@ impl Server {
             "command_kick" => self.cmd_kick(id, sep),
             "command_emote" => self.cmd_emote(id, sep),
             "command_chat" => self.cmd_chat(id, sep),
+            "command_faction_association" => self.cmd_faction_association(id, sep).await,
+            "command_faction" => self.cmd_faction(id, sep).await,
+            "command_doanim" => self.cmd_doanim(id, sep),
+            "command_illusion_block" => self.cmd_illusion_block(id, sep),
             _ => return false,
         }
         true
@@ -1001,7 +1005,468 @@ impl Server {
             self.gm_msg(id, "World server is disconnected.");
         }
     }
+
+    // ---- factions -----------------------------------------------------------------------
+
+    /// command_faction_association (gm_commands/faction_association.cpp): `Client::RewardFaction` for
+    /// the caller or its player target, a faction hit that also moves the associated factions.
+    async fn cmd_faction_association(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 2 || !sep.is_number(1) || !sep.is_number(2) {
+            self.gm_msg(id, "Usage: #factionassociation <factionid> <amount>");
+            self.gm_msg(id, "  Defaults to self, unless target is also a client.");
+            return;
+        }
+        let t = self.client_target(id);
+        self.reward_faction(t, to_int(&sep.a(1)) as i32, to_int(&sep.a(2)) as i32)
+            .await;
+    }
+
+    /// ZoneDatabase::GetFactionName(faction_id): empty for an unknown faction
+    fn faction_name(&self, faction_id: i32) -> String {
+        self.combat_data
+            .faction_names
+            .get(&faction_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// command_faction (gm_commands/faction.cpp): review or reset the faction hits of the targeted
+    /// player, or view the primary faction of the targeted NPC. The Reset saylink of a review line is
+    /// plain text, and the search text is escaped for the query (upstream pastes it in as typed).
+    async fn cmd_faction(&mut self, id: u16, sep: &Sep) {
+        const RESET_USAGE: &str = "Usage: #faction reset [Faction ID] - Reset Targeted Player's Faction to Base Faction Value";
+        if sep.argnum == 0 {
+            self.gm_msg(
+                id,
+                "Usage: #faction review [Search Criteria | All] - Review Targeted Player's Faction Hits",
+            );
+            self.gm_msg(id, RESET_USAGE);
+            self.gm_msg(
+                id,
+                "Usage: #faction view - Displays Target NPC's Primary Faction",
+            );
+            return;
+        }
+        let filter = sep.a(2).to_lowercase();
+        let sub = sep.a(1).to_lowercase();
+        let target = self.gm_target(id);
+        match sub.as_str() {
+            "review" => {
+                let Some(Tgt::Client(t)) = target else {
+                    self.gm_msg_red(id, "Player Target Required for faction review");
+                    return;
+                };
+                let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
+                let (list, values) = (self.db.t("faction_list"), self.db.t("faction_values"));
+                let mut sql = format!(
+                    "SELECT id, `name`, current_value FROM {list} INNER JOIN {values} ON {list}.id = {values}.faction_id WHERE "
+                );
+                if filter != "all" {
+                    sql += &format!("`name` like '%{}%' and ", eq_db_repos::escape(&filter));
+                }
+                sql += &format!("char_id = {cid}");
+                let rows = self.db.raw_ok(&sql).await.unwrap_or_default();
+                if rows.is_empty() {
+                    if let Some(c) = self.cl(id) {
+                        c.message(YELLOW, "No faction hits found. All are at base level.");
+                    }
+                    return;
+                }
+                let cell =
+                    |r: &[Option<Vec<u8>>], i: usize| crate::db::cell(r, i).unwrap_or_default();
+                for (i, r) in rows.iter().enumerate() {
+                    let faction_id = crate::strings::to_unsigned_int(&cell(r, 0));
+                    self.gm_msg(
+                        id,
+                        &format!(
+                            "Faction {} | Name: {} ({faction_id}) Value: {} [Reset]",
+                            i + 1,
+                            cell(r, 1),
+                            cell(r, 2)
+                        ),
+                    );
+                }
+                let found = match rows.len() {
+                    1 => "A Faction was".to_string(),
+                    n => format!("{n} Factions were"),
+                };
+                self.gm_msg(id, &format!("{found} found."));
+            }
+            "reset" => {
+                if filter.is_empty() {
+                    self.gm_msg(id, RESET_USAGE);
+                    return;
+                }
+                let Some(Tgt::Client(t)) = target else {
+                    self.gm_msg(id, "You must target a PC for this command.");
+                    return;
+                };
+                let calm = |s: &Self, who: u16| {
+                    s.entity
+                        .clients
+                        .get(&who)
+                        .is_some_and(|c| !c.combat.feigned && c.vitals.aggro_count == 0)
+                };
+                if !calm(self, id) && !calm(self, t) {
+                    self.gm_msg(
+                        id,
+                        "You cannot reset factions while you or your target is in combat or feigned.",
+                    );
+                    return;
+                }
+                let faction_id = crate::strings::to_unsigned_int(&filter);
+                let (cid, who) = self.entity.clients.get(&t).map_or((0, String::new()), |c| {
+                    (c.character_id, eq_db_repos::latin1_decode(&c.name))
+                });
+                // Client::ReloadCharacterFaction: SetCharacterFactionLevel(char, faction, 0, 0)
+                let table = self.db.t("faction_values");
+                let saved = self
+                    .db
+                    .raw_ok(&format!(
+                        "INSERT INTO `{table}` (`char_id`, `faction_id`, `current_value`, `temp`) VALUES ({cid}, {}, 0, 0) ON DUPLICATE KEY UPDATE `current_value`=0,`temp`=0",
+                        faction_id as i32
+                    ))
+                    .await
+                    .is_some();
+                let name = self.faction_name(faction_id as i32);
+                if saved {
+                    if let Some(c) = self.cl(t) {
+                        c.combat.factions.insert(faction_id as i32, 0);
+                    }
+                    self.gm_msg(
+                        id,
+                        &format!("Faction Reset | {name} ({faction_id}) was reset for {who}."),
+                    );
+                } else {
+                    self.gm_msg(
+                        id,
+                        &format!(
+                            "Faction Reset Failed | {name} ({faction_id}) was unable to be reset for {who}."
+                        ),
+                    );
+                }
+            }
+            "view" => {
+                if let Some(Tgt::Npc(n)) = target {
+                    let faction = self.primary_faction_of(n);
+                    let d = self.target_desc(id, Tgt::Npc(n), false);
+                    let name = self.faction_name(faction);
+                    self.gm_msg(
+                        id,
+                        &format!("{d} has a Primary Faction of {name} ({faction})."),
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---- animations ---------------------------------------------------------------------
+
+    /// command_doanim (gm_commands/doanim.cpp): the target (or the caller) plays an animation, named by
+    /// its number, its dialogue window name or a part of its display name. A speed that is a multiple
+    /// of 256 plays at the default speed here (upstream sends the byte 0).
+    fn cmd_doanim(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 {
+            self.gm_msg(id, "Usage: #doanim [Name|Number] [Speed]");
+            return;
+        }
+        let t = self.any_target(id);
+        let display = |a: i64| {
+            ANIMATION_NAMES
+                .iter()
+                .find(|(n, _)| i64::from(*n) == a)
+                .map(|(_, s)| *s)
+        };
+        let (animation_id, name) = if sep.is_number(1) {
+            let a = i64::from(to_int(&sep.a(1)) as i32);
+            let Some(name) = display(a) else {
+                self.gm_msg(
+                    id,
+                    &format!("Animation ID {a} does not exist or is invalid."),
+                );
+                return;
+            };
+            (a, name)
+        } else {
+            let search = sep.a(1);
+            let lower = search.to_lowercase();
+            let by_name = crate::dialogue_tables::ANIMATIONS
+                .iter()
+                .find(|(n, _)| *n == lower)
+                .map(|(_, a)| i64::from(*a));
+            match by_name {
+                Some(a) => (a, display(a).unwrap_or("")),
+                None => {
+                    let found = ANIMATION_NAMES
+                        .iter()
+                        .find(|(_, s)| s.to_lowercase().contains(&lower));
+                    let Some((a, name)) = found else {
+                        self.gm_msg(
+                            id,
+                            &format!("No Animation could be found matching '{search}'."),
+                        );
+                        return;
+                    };
+                    (i64::from(*a), *name)
+                }
+            }
+        };
+        let speed = if sep.is_number(2) {
+            to_int(&sep.a(2)) as i32
+        } else {
+            0
+        };
+        let d = self.target_desc(id, t, true);
+        self.gm_msg(
+            id,
+            &format!(
+                "{d} {} now performing the {name} ({animation_id}) animation{}.",
+                if t == Tgt::Client(id) { "are" } else { "is" },
+                if speed != 0 {
+                    format!(" at speed {speed}")
+                } else {
+                    String::new()
+                }
+            ),
+        );
+        self.do_anim_speed(t.id(), animation_id as u8, speed as u8);
+    }
+
+    // ---- illusion block -----------------------------------------------------------------
+
+    /// DialogueWindow::ColorMessage, inside a table cell and row (`GetCommandHelpHeader` and the rows of
+    /// `SplitCommandHelpText`)
+    fn help_row(color: &str, message: &str) -> String {
+        let colored = match crate::dialogue_tables::HTML_COLORS
+            .iter()
+            .find(|(n, _)| *n == color)
+        {
+            Some((_, hex)) if !message.is_empty() => format!("<c \"{hex}\">{message}</c>"),
+            _ => message.to_string(),
+        };
+        format!("<tr><td>{colored}</td></tr>")
+    }
+
+    /// Client::SplitCommandHelpText: every text as table rows, split at a space when it is longer than
+    /// `max_length`; the first text takes the secondary color when there is one.
+    fn split_help_text(msg: &[String], color: &str, max_length: u16, secondary: &str) -> String {
+        let max = i32::from(max_length);
+        let mut out = String::new();
+        for (i, text) in msg.iter().enumerate() {
+            let b = text.as_bytes();
+            // the terminating NUL of the C string counts
+            let at = |i: i32| b.get(i as usize).copied().unwrap_or(0);
+            let sub = |from: i32, len: i32| {
+                let from = (from.max(0) as usize).min(b.len());
+                let to = (from + len.max(0) as usize).min(b.len());
+                String::from_utf8_lossy(&b[from..to]).into_owned()
+            };
+            let length = b.len() as i32 + 1;
+            let mut parts = vec![];
+            let mut x = 0;
+            while x < length {
+                let mut end = length.min(x + length.min(max));
+                if length - (x + 1) > max {
+                    let mut y = end;
+                    while y >= x {
+                        if at(y) == b' ' {
+                            parts.push(sub(x, y - x));
+                            end = y + 1;
+                            break;
+                        }
+                        if y == x {
+                            parts.push(sub(x, max));
+                            break;
+                        }
+                        y -= 1;
+                    }
+                } else {
+                    parts.push(sub(x, (length - 1) - x));
+                    break;
+                }
+                x = end;
+            }
+            let color = if !secondary.is_empty() && i == 0 {
+                secondary
+            } else {
+                color
+            };
+            for p in &parts {
+                out += &Self::help_row(color, p);
+            }
+        }
+        out
+    }
+
+    /// Client::SendBotCommandHelpWindow for the parts #illusion_block fills in: the description, the
+    /// notes, the example format and two examples (the options and actionables of the bot commands are
+    /// not built).
+    fn command_help_window(&self, p: &HelpParams) -> String {
+        let max = self.rules.i("Command:MaxHelpLineLength") as u16;
+        let filler = Self::help_row(
+            "dark_grey",
+            "--------------------------------------------------------------------",
+        );
+        let mut text = String::new();
+        if !p.description.is_empty() {
+            text += &Self::help_row("indian_red", "[Description]");
+            text += &Self::split_help_text(&p.description, "light_grey", max, "");
+        }
+        if !p.notes.is_empty() {
+            text += "<br><br>";
+            text += &Self::help_row("indian_red", "[Notes]");
+            text += &Self::split_help_text(&p.notes, "dark_orange", max, "");
+        }
+        if !p.example_format.is_empty() {
+            text += &filler;
+            text += &Self::help_row("indian_red", "[Examples]");
+            text += &Self::split_help_text(&p.example_format, "goldenrod", max, "");
+        }
+        if !p.examples_one.is_empty() {
+            text += "<br><br>";
+            text += &Self::split_help_text(&p.examples_one, "goldenrod", max, "slate_blue");
+        }
+        if !p.examples_two.is_empty() {
+            text += &Self::split_help_text(&p.examples_two, "goldenrod", max, "slate_blue");
+        }
+        format!("<table>{text}</table>")
+    }
+
+    /// command_illusion_block (gm_commands/illusion_block.cpp): whether the caller blocks the illusions
+    /// of spells cast by players. Without an argument, or with "help", a help window opens (its text is
+    /// wrapped in a table twice, as upstream does).
+    fn cmd_illusion_block(&mut self, id: u16, sep: &Sep) {
+        let command = sep.a(0);
+        let arg = sep.a(1);
+        if sep.argnum == 0 || arg.eq_ignore_ascii_case("help") {
+            let p = HelpParams {
+                description: vec![
+                    "Toggles whether or not you will block the illusion effects of spells cast by players or bots."
+                        .into(),
+                ],
+                notes: vec![
+                    "- This will still allow other portions of a spell to land on you.".into(),
+                    "- Spells cast by NPCs will ignore this setting and land as normal.".into(),
+                ],
+                example_format: vec![format!("{command} [value]")],
+                examples_one: vec!["To enable illusion block:".into(), format!("{command} 1")],
+                examples_two: vec!["To disable illusion block:".into(), format!("{command} 0")],
+            };
+            let text = format!("<table>{}</table>", self.command_help_window(&p));
+            self.send_popup(id, &command, &text);
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        if sep.is_number(1) {
+            // atoi
+            let status = to_int(&arg);
+            if (0..=1).contains(&status) {
+                c.illusion_block = status != 0;
+                c.message(
+                    GREEN,
+                    &format!(
+                        "Your Illusion Block has been {}.",
+                        if status != 0 { "enabled" } else { "disabled" }
+                    ),
+                );
+            } else {
+                c.message(YELLOW, "You must enter 0 for disabled or 1 for enabled.");
+            }
+        } else if arg.eq_ignore_ascii_case("current") {
+            let state = if c.illusion_block {
+                "blocking"
+            } else {
+                "allowing"
+            };
+            c.message(GREEN, &format!("You're currently {state} illusions."));
+        } else {
+            c.message(
+                YELLOW,
+                &format!("Incorrect argument, use {command} help for a list of options."),
+            );
+        }
+    }
 }
+
+/// `BotCommandHelpParams`, the parts a GM command fills in
+struct HelpParams {
+    description: Vec<String>,
+    notes: Vec<String>,
+    example_format: Vec<String>,
+    examples_one: Vec<String>,
+    examples_two: Vec<String>,
+}
+
+/// Chat::Green
+const GREEN: u32 = 2;
+
+/// `animation_names_map` (zone/dialogue_window.h): the display names of the animations, by number. The
+/// map keeps the first of two entries with one number (4 is "2H Blunt").
+const ANIMATION_NAMES: &[(i32, &str)] = &[
+    (1, "Kick"),
+    (2, "1H Piercing"),
+    (3, "2H Slashing"),
+    (4, "2H Blunt"),
+    (5, "Throw"),
+    (6, "Off Hand"),
+    (7, "Bash"),
+    (8, "Main Hand"),
+    (9, "Bow"),
+    (10, "Swim"),
+    (11, "Round Kick"),
+    (12, "Get Hit"),
+    (13, "Get Hit"),
+    (14, "Falling"),
+    (15, "Drowning"),
+    (16, "Death"),
+    (17, "Stand By"),
+    (18, "Stand By"),
+    (19, "Lunge"),
+    (20, "Jump"),
+    (21, "Falling"),
+    (22, "Crouched Walk"),
+    (23, "Ladder Climb"),
+    (24, "Crouch"),
+    (25, "Swim"),
+    (26, "Idle"),
+    (27, "Cheer"),
+    (28, "Disgusted"),
+    (29, "Wave"),
+    (30, "Rude"),
+    (31, "Yawn"),
+    (33, "Move To Side"),
+    (35, "Ice Slide"),
+    (36, "Kneel"),
+    (37, "Swim"),
+    (38, "Sit"),
+    (42, "Cast"),
+    (43, "Cast"),
+    (44, "Cast"),
+    (45, "Flying Kick"),
+    (46, "Tiger Claw"),
+    (47, "Eagle Strike"),
+    (48, "Nod Yes"),
+    (49, "Shake No"),
+    (50, "Plead"),
+    (51, "Clap"),
+    (52, "Blush"),
+    (54, "Chuckle"),
+    (57, "Head Tilt"),
+    (58, "Dance"),
+    (59, "Disagree"),
+    (60, "Glare"),
+    (61, "Peer"),
+    (62, "Kneel"),
+    (63, "Laugh"),
+    (64, "Point"),
+    (65, "Shrug"),
+    (66, "Hand Raise"),
+    (67, "Salute"),
+    (68, "Shiver"),
+    (69, "Tap Foot"),
+    (70, "Bow To"),
+];
 
 #[cfg(test)]
 mod tests {
@@ -1701,5 +2166,210 @@ mod tests {
         let d = &out[0].1;
         assert!(d.windows(8).any(|w| w == b"ZServer\0"));
         assert!(d.windows(10).any(|w| w == b"hello all\0"));
+    }
+
+    #[tokio::test]
+    async fn faction_commands() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#factionassociation 5").await,
+            [
+                "Usage: #factionassociation <factionid> <amount>",
+                "  Defaults to self, unless target is also a client."
+            ]
+        );
+        // an unknown faction has no association row: nothing moves and nothing is said
+        assert_eq!(
+            run(&mut s, a, "#factionassociation 5 10").await,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            run(&mut s, a, "#faction").await,
+            [
+                "Usage: #faction review [Search Criteria | All] - Review Targeted Player's Faction Hits",
+                "Usage: #faction reset [Faction ID] - Reset Targeted Player's Faction to Base Faction Value",
+                "Usage: #faction view - Displays Target NPC's Primary Faction",
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#faction review all").await,
+            ["Player Target Required for faction review"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#faction reset").await,
+            [
+                "Usage: #faction reset [Faction ID] - Reset Targeted Player's Faction to Base Faction Value"
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#faction reset 5").await,
+            ["You must target a PC for this command."]
+        );
+        target(&mut s, a, b);
+        // the query fails without a database
+        assert_eq!(
+            run(&mut s, a, "#faction Review all").await,
+            ["No faction hits found. All are at base level."]
+        );
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .faction_names
+            .extend([
+                (5, "Guards of Qeynos".to_string()),
+                (0, "Nobody".to_string()),
+            ]);
+        assert_eq!(
+            run(&mut s, a, "#faction reset 5").await,
+            ["Faction Reset Failed | Guards of Qeynos (5) was unable to be reset for Other."]
+        );
+        // both in combat or feigned: refused
+        s.entity.clients.get_mut(&a).unwrap().combat.feigned = true;
+        s.entity.clients.get_mut(&b).unwrap().vitals.aggro_count = 1;
+        assert_eq!(
+            run(&mut s, a, "#faction reset 5").await,
+            ["You cannot reset factions while you or your target is in combat or feigned."]
+        );
+        // view wants an NPC target
+        assert_eq!(run(&mut s, a, "#faction view").await, Vec::<String>::new());
+        let n = npc(&mut s, "a_rat");
+        target(&mut s, a, n);
+        assert_eq!(
+            run(&mut s, a, "#faction view").await,
+            [format!("a rat ({n}) has a Primary Faction of Nobody (0).")]
+        );
+    }
+
+    #[tokio::test]
+    async fn doanim_by_number_and_name() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#doanim").await,
+            ["Usage: #doanim [Name|Number] [Speed]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#doanim 32").await,
+            ["Animation ID 32 does not exist or is invalid."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#doanim somersault").await,
+            ["No Animation could be found matching 'somersault'."]
+        );
+        // by number, on the caller: OP_Animation {spawnid, speed, action} with the default speed
+        // (the 100 ms animation timer of the mob has to be up)
+        crate::timer::set_for_test(1000);
+        assert_eq!(
+            run(&mut s, a, "#doanim 4").await,
+            ["You are now performing the 2H Blunt (4) animation."]
+        );
+        let p = |s: &Server, id: u16| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .rev()
+                .find(|(o, _)| *o == OP_Animation)
+                .map(|(_, d)| d.clone())
+                .expect("an animation packet")
+        };
+        let d = p(&s, b);
+        assert_eq!(d[..2], a.to_le_bytes());
+        assert_eq!(d[2..], [10, 4]);
+        // by dialogue name, on the target, with a speed
+        crate::timer::set_for_test(2000);
+        target(&mut s, a, b);
+        s.command_dispatch(a, b"#doanim Kneel 3", false).await;
+        let d = p(&s, a);
+        assert_eq!(d[..2], b.to_le_bytes());
+        assert_eq!(d[2..], [3, 36]);
+        assert_eq!(
+            said(&mut s, a),
+            [format!(
+                "Other ({b}) is now performing the Kneel (36) animation at speed 3."
+            )]
+        );
+        // by a part of the display name: the first match by number
+        assert_eq!(
+            run(&mut s, a, "#doanim hit").await,
+            [format!(
+                "Other ({b}) is now performing the Get Hit (12) animation."
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn illusion_block_is_toggled_and_explained() {
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#illusionblock 1").await,
+            ["Your Illusion Block has been enabled."]
+        );
+        assert!(s.entity.clients[&a].illusion_block);
+        assert_eq!(
+            run(&mut s, a, "#illusionblock current").await,
+            ["You're currently blocking illusions."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#illusionblock 0").await,
+            ["Your Illusion Block has been disabled."]
+        );
+        assert!(!s.entity.clients[&a].illusion_block);
+        assert_eq!(
+            run(&mut s, a, "#illusionblock CURRENT").await,
+            ["You're currently allowing illusions."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#illusionblock 2").await,
+            ["You must enter 0 for disabled or 1 for enabled."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#illusionblock on").await,
+            ["Incorrect argument, use #illusionblock help for a list of options."]
+        );
+        // the help window
+        for line in ["#illusionblock", "#illusionblock help"] {
+            s.command_dispatch(a, line.as_bytes(), false).await;
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            let popups: Vec<Vec<u8>> = c
+                .outbox
+                .drain(..)
+                .filter(|(o, _)| *o == OP_OnLevelMessage)
+                .map(|(_, d)| d)
+                .collect();
+            assert_eq!(popups.len(), 1, "{line}");
+            let text = String::from_utf8_lossy(&popups[0]).into_owned();
+            assert!(text.starts_with("#illusionblock\0"));
+            let row = |color: &str, t: &str| format!("<tr><td><c \"{color}\">{t}</c></td></tr>");
+            let want = [
+                "<table><table>".to_string(),
+                row("#F75D59", "[Description]"),
+                // split at the last space before the 53rd character
+                row(
+                    "#C0C0C0",
+                    "Toggles whether or not you will block the illusion",
+                ),
+                row("#C0C0C0", "effects of spells cast by players or bots."),
+                "<br><br>".to_string(),
+                row("#F75D59", "[Notes]"),
+                row(
+                    "#F88017",
+                    "- This will still allow other portions of a spell to",
+                ),
+                row("#F88017", "land on you."),
+                row(
+                    "#F88017",
+                    "- Spells cast by NPCs will ignore this setting and",
+                ),
+                row("#F88017", "land as normal."),
+                row("#808080", &"-".repeat(68)),
+                row("#F75D59", "[Examples]"),
+                row("#EDDA74", "#illusionblock [value]"),
+                "<br><br>".to_string(),
+                row("#357EC7", "To enable illusion block:"),
+                row("#EDDA74", "#illusionblock 1"),
+                row("#357EC7", "To disable illusion block:"),
+                row("#EDDA74", "#illusionblock 0"),
+                "</table></table>".to_string(),
+            ]
+            .concat();
+            assert!(text.contains(&want), "{text}");
+        }
     }
 }

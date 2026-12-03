@@ -557,6 +557,8 @@ impl Server {
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,
             "command_bugs" => self.cmd_bugs(id, sep).await,
+            "command_invsnapshot" => self.cmd_invsnapshot(id, sep).await,
+            "command_advnpcspawn" => self.cmd_advnpcspawn(id, sep).await,
             "command_interrogateinv" => self.cmd_interrogateinv(id, sep),
             "command_evolvingitems" => self.cmd_evolvingitems(id, sep),
             "command_copycharacter" => self.cmd_copycharacter(id, sep).await,
@@ -2954,6 +2956,810 @@ impl Server {
         }
     }
 }
+
+impl Server {
+    /// #advnpcspawn addentry|addspawn|clearbox|deletespawn|editbox|editrespawn|makegroup|makenpc|movespawn|setversion.
+    /// Kept C++ quirks: the sub command is matched by `find` (any text that contains the word), and the box edit
+    /// answers to `editgroup` while the usage says `editbox`. Fixed vs C++: the spawngroup name of `makegroup` is
+    /// escaped (upstream pastes it into the SQL); the new spawngroup id is read back by name (the pool has no
+    /// per-connection last insert id).
+    pub(crate) async fn cmd_advnpcspawn(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #advnpcspawn addentry [Spawngroup ID] [NPC ID] [Spawn Chance] - Adds a new Spawngroup Entry",
+            "Usage: #advnpcspawn addspawn [Spawngroup ID] - Adds a new Spawngroup Entry from an existing Spawngroup",
+            "Usage: #advnpcspawn clearbox [Spawngroup ID] - Clears the roambox of a Spawngroup",
+            "Usage: #advnpcspawn deletespawn - Deletes a Spawngroup",
+            "Usage: #advnpcspawn editbox [Spawngroup ID] [Distance] [Minimum X] [Maximum X] [Minimum Y] [Maximum Y] [Delay]  - Edit the roambox of a Spawngroup",
+            "Usage: #advnpcspawn editrespawn [Respawn Timer] [Variance] - Edit the Respawn Timer of a Spawngroup",
+            "Usage: #advnpcspawn makegroup [Spawn Group Name] [Spawn Limit] [Distance] [Minimum X] [Maximum X] [Minimum Y] [Maximum Y] [Delay] - Makes a new Spawngroup",
+            "Usage: #advnpcspawn makenpc - Makes a new NPC",
+            "Usage: #advnpcspawn movespawn - Moves a Spawngroup to your current location",
+            "Usage: #advnpcspawn setversion [Version] - Sets a Spawngroup's Version",
+        ];
+        let words = [
+            "addentry",
+            "addspawn",
+            "clearbox",
+            "deletespawn",
+            "editgroup",
+            "editrespawn",
+            "makegroup",
+            "makenpc",
+            "movespawn",
+            "setversion",
+        ];
+        let cmd = sep.a(1).to_lowercase();
+        let Some(which) = words.iter().position(|w| cmd.contains(w)) else {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        };
+        let args = sep.argnum;
+        let n1 = |i: usize| to_int(&sep.a(i)) as u32;
+        let f = |i: usize| sep.a(i).parse::<f32>().unwrap_or(0.0);
+        let (sg_t, s2_t, se_t) = (
+            self.db.t("spawngroup"),
+            self.db.t("spawn2"),
+            self.db.t("spawnentry"),
+        );
+        let Some((short, version)) = self
+            .zone
+            .as_ref()
+            .map(|z| (z.short_name.clone(), z.instance_version))
+        else {
+            return;
+        };
+        let me = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or([0.0; 4], |c| c.position);
+        match which {
+            0 => {
+                if args < 4 {
+                    self.gm_msg(
+                        id,
+                        "Usage: #advnpcspawn addentry [Spawngroup ID] [NPC ID] [Spawn Chance]",
+                    );
+                    return;
+                }
+                let (sg, npc, chance) = (n1(2), n1(3), n1(4));
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "INSERT INTO {se_t} (spawngroupID, npcID, chance) VALUES ({sg}, {npc}, {chance})"
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to add entry to Spawngroup.");
+                    return;
+                }
+                let name = self
+                    .db
+                    .raw(&format!(
+                        "SELECT name FROM {} WHERE id = {npc}",
+                        self.db.t("npc_types")
+                    ))
+                    .await
+                    .first()
+                    .map(|r| {
+                        eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(
+                            r[0].as_deref().unwrap_or_default(),
+                        ))
+                    })
+                    .unwrap_or_default();
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "{name} ({npc}) added to Spawngroup {sg}, its spawn chance is {chance}%."
+                    ),
+                );
+            }
+            1 => {
+                // ZoneDatabase::AddSpawnFromSpawnGroup at the GM's position. Fixed vs C++: upstream passes a null NPC
+                // and reads its spawngroup id (a crash); the group of argument 2 is used, 1200 s respawn
+                let group = n1(2);
+                let respawn = 1200;
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "INSERT INTO {s2_t} (zone, version, x, y, z, respawntime, heading, spawngroupID) \
+                         VALUES ('{}', {version}, {}, {}, {}, {respawn}, {}, {group})",
+                        eq_db_repos::escape(&short),
+                        me[0],
+                        me[1],
+                        me[2],
+                        me[3]
+                    ))
+                    .await
+                    .is_some();
+                if ok {
+                    self.gm_msg(
+                        id,
+                        &format!("Spawn Added | Added spawn from Spawngroup ID {group}."),
+                    );
+                }
+            }
+            2 => {
+                if args != 2 || !sep.is_number(2) {
+                    self.gm_msg(id, "Usage: #advnpcspawn clearbox [Spawngroup ID]");
+                    return;
+                }
+                let sg = n1(2);
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE {sg_t} SET dist = 0, min_x = 0, max_x = 0, min_y = 0, max_y = 0, delay = 0 WHERE id = {sg}"
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to clear Spawngroup box.");
+                    return;
+                }
+                for l in [
+                    "Delay: 0 Distance: 0.00",
+                    "Minimum X: 0.00 Maximum X: 0.00",
+                    "Minimum Y: 0.00 Maximum Y: 0.00",
+                ] {
+                    self.gm_msg(id, &format!("Spawngroup {sg} Roambox Cleared | {l}"));
+                }
+            }
+            3 => {
+                let Some(nid) = self.target_npc(id) else {
+                    return;
+                };
+                let s2 = self.entity.npcs.get(&nid).map_or(0, |n| n.spawn2_id);
+                if s2 == 0 {
+                    self.gm_msg(id, "Failed to delete spawn because NPC has no Spawn2.");
+                    return;
+                }
+                let ok = self
+                    .db
+                    .raw_ok(&format!("DELETE FROM {s2_t} WHERE id = {s2}"))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to delete spawn.");
+                    return;
+                }
+                let d = self.npc_desc(nid);
+                self.gm_msg(id, &format!("Spawn2 {s2} Deleted | Name: {d}"));
+                self.npc_depop(nid, false).await;
+            }
+            4 => {
+                if args != 8 || !(3..=8).all(|i| sep.is_number(i)) {
+                    self.gm_msg(
+                        id,
+                        "Usage: #advnpcspawn editbox [Spawngroup ID] [Distance] [Minimum X] [Maximum X] [Minimum Y] [Maximum Y] [Delay]",
+                    );
+                    return;
+                }
+                let sg = n1(2);
+                let (dist, minx, maxx, miny, maxy) = (f(3), f(4), f(5), f(6), f(7));
+                let delay = to_int(&sep.a(8));
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE {sg_t} SET dist = {dist:.2}, min_x = {minx:.2}, max_x = {maxx:.2}, max_y = {maxy:.2}, \
+                         min_y = {miny:.2}, delay = {delay} WHERE id = {sg}"
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to edit Spawngroup box.");
+                    return;
+                }
+                for l in [
+                    format!("Delay: {delay} Distance: {dist:.2}"),
+                    format!("Minimum X: {minx:.2} Maximum X: {maxx:.2}"),
+                    format!("Minimum Y: {miny:.2} Maximum Y: {maxy:.2}"),
+                ] {
+                    self.gm_msg(id, &format!("Spawngroup {sg} Roambox Edited | {l}"));
+                }
+            }
+            5 => {
+                if args < 2 || !sep.is_number(2) {
+                    self.gm_msg(
+                        id,
+                        "Usage: #advnpcspawn editrespawn [Respawn Timer] [Variance]",
+                    );
+                    return;
+                }
+                let Some(nid) = self.target_npc(id) else {
+                    return;
+                };
+                let s2 = self.entity.npcs.get(&nid).map_or(0, |n| n.spawn2_id);
+                let live = self.zone.as_ref().and_then(|z| {
+                    z.spawns
+                        .spawn2_list
+                        .iter()
+                        .find(|s| s.spawn2_id == s2)
+                        .map(|s| s.variance)
+                });
+                let (true, Some(old_variance)) = (s2 != 0, live) else {
+                    self.gm_msg(id, "Failed to edit respawn because NPC has no Spawn2.");
+                    return;
+                };
+                let timer = n1(2);
+                let variance = if sep.is_number(3) {
+                    n1(3)
+                } else {
+                    old_variance
+                };
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE {s2_t} SET respawntime = {timer}, variance = {variance} WHERE id = {s2}"
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to edit respawn.");
+                    return;
+                }
+                let d = self.npc_desc(nid);
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Spawn2 {s2} Respawn Modified | Name: {d} Respawn Timer: {timer} Variance: {variance}"
+                    ),
+                );
+                if let Some(z) = self.zone.as_mut()
+                    && let Some(s) = z.spawns.spawn2_list.iter_mut().find(|s| s.spawn2_id == s2)
+                {
+                    s.respawn_time = timer;
+                    s.variance = variance;
+                }
+            }
+            6 => {
+                if args < 2 {
+                    self.gm_msg(
+                        id,
+                        "Usage: #advncspawn makegroup [Spawn Group Name] [Spawn Limit] [Distance] [Minimum X] [Maximum X] [Minimum Y] [Maximum Y] [Delay]",
+                    );
+                    return;
+                }
+                let name = sep.a(2);
+                let opt = |i: usize| if sep.is_number(i) { f(i) } else { 0.0 };
+                let limit = if sep.is_number(3) {
+                    to_int(&sep.a(3))
+                } else {
+                    0
+                };
+                let (dist, minx, maxx, miny, maxy) = (opt(4), opt(5), opt(6), opt(7), opt(8));
+                let delay = if sep.is_number(9) {
+                    to_int(&sep.a(9))
+                } else {
+                    0
+                };
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "INSERT INTO {sg_t} (name, spawn_limit, dist, min_x, max_x, min_y, max_y, delay) \
+                         VALUES ('{}', {limit}, {dist:.2}, {minx:.2}, {maxx:.2}, {miny:.2}, {maxy:.2}, {delay})",
+                        eq_db_repos::escape(&name)
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to make Spawngroup.");
+                    return;
+                }
+                let sg = self
+                    .scalar(format!(
+                        "SELECT id FROM {sg_t} WHERE `name` = '{}' ORDER BY id DESC LIMIT 1",
+                        eq_db_repos::escape(&name)
+                    ))
+                    .await;
+                for l in [
+                    format!("Name: {name} Spawn Limit: {limit}"),
+                    format!("Delay: {delay} Distance: {dist:.2}"),
+                    format!("Minimum X: {minx:.2} Maximum X: {maxx:.2}"),
+                    format!("Minimum Y: {miny:.2} Maximum Y: {maxy:.2}"),
+                ] {
+                    self.gm_msg(id, &format!("Spawngroup {sg} Created | {l}"));
+                }
+            }
+            7 => {
+                let Some(nid) = self.target_npc(id) else {
+                    return;
+                };
+                let Some(n) = self.entity.npcs.get(&nid) else {
+                    return;
+                };
+                let name =
+                    String::from_utf8_lossy(&crate::npc::remove_numbers(&n.name)).into_owned();
+                let row = eq_db_repos::tables::npc_types::NpcTypes {
+                    name: name.clone(),
+                    level: n.level,
+                    race: n.race,
+                    class_: n.class_,
+                    hp: n.max_hp,
+                    gender: n.gender,
+                    texture: n.texture,
+                    helmtexture: n.helmtexture,
+                    size: n.size,
+                    loottable_id: n.npc_type.loottable_id,
+                    merchant_id: n.npc_type.merchanttype,
+                    face: u32::from(n.npc_type.luclinface),
+                    runspeed: n.npc_type.runspeed,
+                    prim_melee_type: 28,
+                    sec_melee_type: 28,
+                    npc_tint_id: n.npc_type.m_npc_tint_id as u16,
+                    ..Default::default()
+                };
+                let db = self.db.clone();
+                let r = async {
+                    let mut c = db.conn().await?;
+                    db.repo::<eq_db_repos::tables::npc_types::NpcTypes>()
+                        .insert_one(&mut c, row)
+                        .await
+                }
+                .await;
+                match r {
+                    Ok(e) if e.id != 0 => {
+                        self.gm_msg(id, &format!("NPC Created | ID: {} Name: {name}", e.id));
+                        self.gm_msg(id, "Created a new NPC.");
+                    }
+                    _ => {}
+                }
+            }
+            8 => {
+                let Some(nid) = self.target_npc(id) else {
+                    return;
+                };
+                let s2 = self.entity.npcs.get(&nid).map_or(0, |n| n.spawn2_id);
+                if s2 == 0 {
+                    self.gm_msg(id, "Failed to move spawn because NPC has no Spawn2.");
+                    return;
+                }
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE {s2_t} SET x = {:.2}, y = {:.2}, z = {:.2}, heading = {:.2} WHERE id = {s2}",
+                        me[0], me[1], me[2], me[3]
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to move spawn.");
+                    return;
+                }
+                let d = self.npc_desc(nid);
+                self.gm_msg(id, &format!("Spawn2 {s2} Moved | Name: {d}"));
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Spawn2 {s2} Moved | XYZ: {}, {}, {} Heading: {}",
+                        me[0], me[1], me[2], me[3]
+                    ),
+                );
+                self.gm_move_npc(nid, me);
+            }
+            _ => {
+                if args != 2 || !sep.is_number(2) {
+                    self.gm_msg(id, "Usage: #advnpcspawn setversion [Version]");
+                    return;
+                }
+                let Some(nid) = self.target_npc(id) else {
+                    return;
+                };
+                let sg = self.entity.npcs.get(&nid).map_or(0, |n| n.spawn_group_id);
+                let v = n1(2);
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE {s2_t} SET version = {v} WHERE spawngroupID = {sg}"
+                    ))
+                    .await
+                    .is_some();
+                if !ok {
+                    self.gm_msg(id, "Failed to set version.");
+                    return;
+                }
+                let d = self.npc_desc(nid);
+                self.gm_msg(
+                    id,
+                    &format!("Spawngroup {sg} Version Modified | Name: {d} Version: {v}"),
+                );
+                self.npc_depop(nid, false).await;
+            }
+        }
+    }
+}
+
+impl Server {
+    /// #invsnapshot help|gcount|gclear|capture|count|clear|list|parse|compare|restore over `inventory_snapshots`.
+    /// Kept C++ quirk: the two `compare` queries join on columns that do not exist (`slot_id` on the snapshot table,
+    /// `slotid` on the inventory), so the SQL fails, is logged, and the comparison lists nothing.
+    pub(crate) async fn cmd_invsnapshot(&mut self, id: u16, sep: &Sep) {
+        let sub = sep.a(1);
+        if sep.argnum == 0 || sub == "help" {
+            let rows: [(&str, &str, &str); 9] = [
+                ("#FFFF00", "help", "this menu"),
+                (
+                    "#00FF00",
+                    "capture",
+                    "takes snapshot of character inventory",
+                ),
+                ("#00FF00", "gcount", "returns global snapshot count"),
+                (
+                    "#00FF00",
+                    "gclear",
+                    "delete all snapshots - rule<br>delete all snapshots - now",
+                ),
+                ("#00FF00", "count", "returns character snapshot count"),
+                (
+                    "#00FF00",
+                    "clear",
+                    "delete character snapshots - rule<br>delete character snapshots - now",
+                ),
+                (
+                    "#00FF00",
+                    "list",
+                    "lists entry ids for current character<br>limits to count",
+                ),
+                ("#00FF00", "parse", "displays slots and items in snapshot"),
+                ("#00FF00", "compare", "compares inventory against snapshot"),
+            ];
+            let mut text = String::from(
+                "<table><tr><td><c \"#FFFFFF\">Usage:</td><td></td>\
+                 <td>#invsnapshot arguments<br>(<c \"#00FF00\">required <c \"#FFFF00\">optional<c \"#FFFFFF\">)</td></tr>",
+            );
+            for (color, word, what) in rows {
+                let arg = match word {
+                    "gclear" | "clear" => "<c \"#FFFF00\"><br>now",
+                    "list" => "<br><c \"#FFFF00\">count",
+                    "parse" | "compare" => "<c \"#00FF00\">tstmp",
+                    _ => "",
+                };
+                text.push_str(&format!(
+                    "<tr><td><c \"{color}\">{word}</td><td>{arg}</td><td><c \"#AAAAAA\">{what}</td></tr>"
+                ));
+            }
+            text.push_str(
+                "<tr><td><c \"#00FF00\">restore</td><td><c \"#00FF00\">tstmp</td>\
+                 <td><c \"#AAAAAA\">restores slots and items in snapshot</td></tr></table>",
+            );
+            self.send_popup(id, "Inventory Snapshot Argument Help Menu", &text);
+            return;
+        }
+        let table = self.db.t("inventory_snapshots");
+        let now = crate::unix_now();
+        let days = i64::from(self.rules.i("Character:InvSnapshotHistoryD"));
+        if sub == "gcount" {
+            let n = self.scalar(format!("SELECT COUNT(*) FROM {table}")).await;
+            self.gm_msg(
+                id,
+                &format!(
+                    "There {} {n} inventory snapshot{}.",
+                    if n == 1 { "is" } else { "are" },
+                    if n == 1 { "" } else { "s" }
+                ),
+            );
+            return;
+        }
+        if sub == "gclear" {
+            let now_flag = sep.a(2) == "now";
+            let cut = if now_flag { now } else { now - days * 86400 };
+            let _ = self
+                .db
+                .raw_ok(&format!("DELETE FROM {table} WHERE `time_index` <= {cut}"))
+                .await;
+            self.gm_msg(
+                id,
+                &if now_flag {
+                    "Inventory snapshots cleared using current time.".to_string()
+                } else {
+                    format!(
+                        "Inventory snapshots cleared using RuleI(Character, InvSnapshotHistoryD) ({days} day{}).",
+                        if days == 1 { "" } else { "s" }
+                    )
+                },
+            );
+            return;
+        }
+        let Some(Tgt::Client(t)) = self.gm_target(id) else {
+            self.gm_msg(id, "Target must be a client.");
+            return;
+        };
+        let (cid, tname) = {
+            let Some(c) = self.entity.clients.get(&t) else {
+                return;
+            };
+            (c.character_id, eq_db_repos::latin1_decode(&c.name))
+        };
+        let interval = self.rules.i("Character:InvSnapshotMinIntervalM");
+        let retry = self.rules.i("Character:InvSnapshotMinRetryM");
+        let plural = |n: i64| if n == 1 { "" } else { "s" };
+        match sub.as_str() {
+            "capture" => {
+                self.writer.flush(cid).await;
+                let db = self.db.clone();
+                let ok = match db.conn().await {
+                    Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),
+                    Err(_) => false,
+                };
+                let m = if ok { interval } else { retry };
+                if let Some(c) = self.cl(t) {
+                    c.epp.next_invsnapshot_time = (now as u32).wrapping_add(m as u32 * 60);
+                }
+                self.gm_msg(
+                    id,
+                    &if ok {
+                        format!(
+                            "Successful inventory snapshot taken of {tname} - setting next interval for {m} minute{}.",
+                            plural(i64::from(m))
+                        )
+                    } else {
+                        format!(
+                            "Failed to take inventory snapshot of {tname} - retrying in {m} minute{}.",
+                            plural(i64::from(m))
+                        )
+                    },
+                );
+            }
+            "count" => {
+                let n = self
+                    .scalar(format!(
+                        "SELECT COUNT(*) FROM (SELECT * FROM {table} a WHERE `charid` = {cid} GROUP BY `time_index`) b"
+                    ))
+                    .await;
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "{tname} (id: {cid}) has {n} inventory snapshot{}.",
+                        plural(n)
+                    ),
+                );
+            }
+            "clear" => {
+                let now_flag = sep.a(2) == "now";
+                let cut = if now_flag { now } else { now - days * 86400 };
+                let _ = self
+                    .db
+                    .raw_ok(&format!(
+                        "DELETE FROM {table} WHERE `charid` = {cid} AND `time_index` <= {cut}"
+                    ))
+                    .await;
+                self.gm_msg(
+                    id,
+                    &if now_flag {
+                        format!("{tname}'s (id: {cid}) inventory snapshots cleared using current time.")
+                    } else {
+                        format!(
+                            "{tname}'s (id: {cid}) inventory snapshots cleared using RuleI(Character, InvSnapshotHistoryD) ({days} day{}).",
+                            plural(days)
+                        )
+                    },
+                );
+            }
+            "list" => {
+                let rows = self
+                    .db
+                    .raw(&format!(
+                        "SELECT `time_index`, COUNT(*) FROM {table} WHERE `charid` = {cid} GROUP BY `time_index` ORDER BY `time_index` DESC"
+                    ))
+                    .await;
+                if rows.is_empty() {
+                    self.gm_msg(
+                        id,
+                        &format!("No inventory snapshots for {tname} (id: {cid})"),
+                    );
+                    return;
+                }
+                let mut n: i64 = if sep.is_number(2) {
+                    to_int(&sep.a(2))
+                } else {
+                    0
+                };
+                if n < 1 || n as usize > rows.len() {
+                    n = rows.len() as i64;
+                }
+                let mut text =
+                    String::from("<table><tr><td>Timestamp</td><td>Entry Count</td></tr>");
+                for r in rows.iter().take(n as usize) {
+                    text.push_str(&format!(
+                        "<tr><td>{}</td><td>{}</td></tr>",
+                        cell_str(&r[0]),
+                        cell_str(&r[1])
+                    ));
+                }
+                text.push_str("</table>");
+                self.send_popup(id, &format!("Snapshots for {tname}"), &text);
+            }
+            "parse" | "compare" | "restore" => {
+                if !sep.is_number(2) {
+                    self.gm_msg(id, "A timestamp is required to use this option.");
+                    return;
+                }
+                let ts = to_int(&sep.a(2)) as u32;
+                let valid = ts != 0
+                    && !self
+                        .db
+                        .raw(&format!(
+                            "SELECT * FROM {table} WHERE `charid` = {cid} AND `time_index` = {ts} LIMIT 1"
+                        ))
+                        .await
+                        .is_empty();
+                if !valid {
+                    self.gm_msg(
+                        id,
+                        &format!("No inventory snapshots for {tname} (id: {cid}) exist at {ts}."),
+                    );
+                    return;
+                }
+                match sub.as_str() {
+                    "parse" => self.invsnapshot_parse(id, cid, &tname, ts).await,
+                    "compare" => self.invsnapshot_compare(id, cid, &tname, ts).await,
+                    _ => {
+                        self.invsnapshot_restore(id, t, cid, &tname, ts, interval)
+                            .await
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    async fn invsnapshot_parse(&mut self, id: u16, cid: u32, tname: &str, ts: u32) {
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT `slotid`, `itemid` FROM {} WHERE `charid` = {cid} AND `time_index` = {ts} ORDER BY `slotid`",
+                self.db.t("inventory_snapshots")
+            ))
+            .await;
+        let mut text = String::from("Slot: ItemID - Description<br>");
+        for r in &rows {
+            let item = to_int(&cell_str(&r[1])) as u32;
+            self.load_items(vec![item]).await;
+            let name = self.get_item(item).map_or("[error]".to_string(), |i| {
+                eq_db_repos::latin1_decode(&crate::pod::cstr(&i.Name))
+            });
+            let line = format!("{}: {item} - {name}<br>", cell_str(&r[0]));
+            if text.len() + line.len() < 4095 {
+                text.push_str(&line);
+            } else {
+                self.gm_msg(id, "Too many snapshot entries to list...");
+                break;
+            }
+        }
+        self.send_popup(id, &format!("Snapshot Parse for {tname} @ {ts}"), &text);
+    }
+
+    async fn invsnapshot_compare(&mut self, id: u16, cid: u32, tname: &str, ts: u32) {
+        let (snap, inv) = (self.db.t("inventory_snapshots"), self.db.t("inventory"));
+        let list = |rows: Vec<Vec<Option<Vec<u8>>>>| -> Vec<(i64, u32)> {
+            rows.iter()
+                .map(|r| (to_int(&cell_str(&r[0])), to_int(&cell_str(&r[1])) as u32))
+                .collect()
+        };
+        // DivergeCharacterInventoryFromInvSnapshot and DivergeCharacterInvSnapshotFromInventory, the SQL as upstream
+        let inv_list = list(
+            self.db
+                .raw(&format!(
+                    "SELECT `slotid`, `itemid` FROM `{inv}` WHERE `character_id` = {cid} AND `slotid` NOT IN \
+                     (SELECT a.`slotid` FROM `{inv}` a JOIN `{snap}` b USING (`slotid`, `itemid`) \
+                      WHERE b.`time_index` = {ts} AND b.`charid` = {cid} AND a.`character_id` = {cid})"
+                ))
+                .await,
+        );
+        let snap_list = list(
+            self.db
+                .raw(&format!(
+                    "SELECT slotid, itemid FROM `{snap}` WHERE `time_index` = {ts} AND `charid` = {cid} AND `slotid` NOT IN \
+                     (SELECT a.`slotid` FROM `{snap}` a JOIN `{inv}` b USING (`slot_id`, `item_id`) \
+                      WHERE a.`time_index` = {ts} AND a.`charid` = {cid} AND b.`character_id` = {cid})"
+                ))
+                .await,
+        );
+        let mut text = String::from("Slot: (action) Snapshot -&gt; Inventory<br>");
+        let (mut i, mut s) = (0, 0);
+        loop {
+            let line = match (inv_list.get(i), snap_list.get(s)) {
+                (None, None) => break,
+                (Some(a), None) => {
+                    i += 1;
+                    format!("{}: (delete) [empty] -&gt; {}<br>", a.0, a.1)
+                }
+                (None, Some(b)) => {
+                    s += 1;
+                    format!("{}: (insert) {} -&gt; [empty]<br>", b.0, b.1)
+                }
+                (Some(a), Some(b)) if a.0 < b.0 => {
+                    i += 1;
+                    format!("{}: (delete) [empty] -&gt; {}<br>", a.0, a.1)
+                }
+                (Some(a), Some(b)) if a.0 > b.0 => {
+                    s += 1;
+                    format!("{}: (insert) {} -&gt; [empty]<br>", b.0, b.1)
+                }
+                (Some(a), Some(b)) => {
+                    i += 1;
+                    s += 1;
+                    format!("{}: (replace) {} -&gt; {}<br>", b.0, b.1, a.1)
+                }
+            };
+            if text.len() + line.len() < 4095 {
+                text.push_str(&line);
+            } else {
+                self.gm_msg(id, "Too many comparison entries to list...");
+                break;
+            }
+        }
+        self.send_popup(
+            id,
+            &format!("Snapshot Comparison for {tname} @ {ts}"),
+            &text,
+        );
+    }
+
+    async fn invsnapshot_restore(
+        &mut self,
+        id: u16,
+        t: u16,
+        cid: u32,
+        tname: &str,
+        ts: u32,
+        interval: i32,
+    ) {
+        self.writer.flush(cid).await;
+        let db = self.db.clone();
+        let saved = match db.conn().await {
+            Ok(mut c) => db.save_character_inv_snapshot(&mut c, cid).await.is_ok(),
+            Err(_) => false,
+        };
+        if !saved {
+            self.gm_msg_red26(
+                id,
+                &format!("Failed to take pre-restore inventory snapshot of {tname} (id: {cid})."),
+            );
+            return;
+        }
+        if let Some(c) = self.cl(t) {
+            c.epp.next_invsnapshot_time =
+                (crate::unix_now() as u32).wrapping_add(interval as u32 * 60);
+        }
+        let (snap, inv) = (self.db.t("inventory_snapshots"), self.db.t("inventory"));
+        let ok = self
+            .db
+            .raw_ok(&format!("DELETE FROM `{inv}` WHERE `character_id` = {cid}"))
+            .await
+            .is_some()
+            && self
+                .db
+                .raw_ok(&format!(
+                    "INSERT INTO `{inv}` (`character_id`, `slot_id`, `item_id`, `charges`, `color`, `augment_one`, \
+                     `augment_two`, `augment_three`, `augment_four`, `augment_five`, `augment_six`, `instnodrop`, \
+                     `custom_data`, `ornament_icon`, `ornament_idfile`, `ornament_hero_model`, `guid`) \
+                     SELECT `charid`, `slotid`, `itemid`, `charges`, `color`, `augslot1`, `augslot2`, `augslot3`, \
+                     `augslot4`, `augslot5`, `augslot6`, `instnodrop`, `custom_data`, `ornamenticon`, \
+                     `ornamentidfile`, `ornament_hero_model`, `guid` FROM `{snap}` \
+                     WHERE `charid` = {cid} AND `time_index` = {ts}"
+                ))
+                .await
+                .is_some();
+        if ok {
+            // cannot delete all valid item slots from the client, so it is kicked
+            if let Some(c) = self.cl(t) {
+                c.world_kick();
+            }
+            self.gm_msg(
+                id,
+                &format!("Successfully applied snapshot {ts} to {tname}'s (id: {cid}) inventory."),
+            );
+        } else {
+            self.gm_msg_red26(
+                id,
+                &format!("Failed to apply snapshot {ts} to {tname}'s (id: {cid}) inventory."),
+            );
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
@@ -3216,5 +4022,56 @@ mod tests {
             run(&mut s, a, "#copycharacter Nobody Newone acct").await,
             ["Character Copy [Nobody] to [Newone] via account [acct] [Failed]"]
         );
+    }
+
+    #[tokio::test]
+    async fn advnpcspawn_and_invsnapshot() {
+        let (mut s, a, b) = gm();
+        assert_eq!(run(&mut s, a, "#advnpcspawn").await.len(), 10);
+        // editbox is the usage word, the C++ matches editgroup: editbox is an unknown word
+        assert_eq!(
+            run(&mut s, a, "#advnpcspawn editbox 1 2 3 4 5 6 7")
+                .await
+                .len(),
+            10
+        );
+        assert_eq!(
+            run(&mut s, a, "#advnpcspawn editgroup 1 2").await,
+            [
+                "Usage: #advnpcspawn editbox [Spawngroup ID] [Distance] [Minimum X] [Maximum X] [Minimum Y] [Maximum Y] [Delay]"
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#advnpcspawn clearbox").await,
+            ["Usage: #advnpcspawn clearbox [Spawngroup ID]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#advnpcspawn deletespawn").await,
+            ["You must target an NPC to use this command."]
+        );
+        let n = s.add_npc(npc(1));
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(n);
+        assert_eq!(
+            run(&mut s, a, "#advnpcspawn deletespawn").await,
+            ["Failed to delete spawn because NPC has no Spawn2."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#advnpcspawn setversion x").await,
+            ["Usage: #advnpcspawn setversion [Version]"]
+        );
+        // the help menu is a popup, a gcount needs the database
+        assert!(run(&mut s, a, "#invsnapshot").await.is_empty());
+        s.entity.clients.get_mut(&a).unwrap().combat.target = None;
+        assert_eq!(
+            run(&mut s, a, "#invsnapshot count").await,
+            ["Target must be a client."]
+        );
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(b);
+        assert_eq!(
+            run(&mut s, a, "#invsnapshot parse").await,
+            ["A timestamp is required to use this option."]
+        );
+        let r = run(&mut s, a, "#invsnapshot restore 5").await;
+        assert!(r[0].contains("exist at 5."), "{r:?}");
     }
 }

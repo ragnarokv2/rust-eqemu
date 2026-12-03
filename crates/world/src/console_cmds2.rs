@@ -7,7 +7,7 @@
 //! pretty printed with three spaces as jsoncpp does, but not byte for byte); not ported: get_client_list,
 //! get_database_schema, get_guild_details (they answer with an empty `data`).
 
-use crate::console_cmds::{CZ_UPDATE_TYPES, ConsoleCmd};
+use crate::console_cmds::CZ_UPDATE_TYPES;
 use crate::text::lossy;
 use crate::world::World;
 use serde_json::{Value, json};
@@ -20,7 +20,9 @@ fn is_number(s: &str) -> bool {
 fn uc_first(s: &str) -> String {
     let l = s.to_lowercase();
     let mut c = l.chars();
-    c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
+    c.next().map_or(String::new(), |f| {
+        f.to_uppercase().collect::<String>() + c.as_str()
+    })
 }
 
 fn put(b: &mut [u8], at: usize, s: &str, max: usize) {
@@ -68,7 +70,14 @@ const RELOAD_NAMES: [&str; 34] = [
 
 impl World {
     /// The commands of this file; false when `cmd` is not one of them.
-    pub(crate) async fn console_run_more(&mut self, id: u64, cmd: &str, a: &[String], user: &str, admin: i16) -> bool {
+    pub(crate) async fn console_run_more(
+        &mut self,
+        id: u64,
+        cmd: &str,
+        a: &[String],
+        user: &str,
+        admin: i16,
+    ) -> bool {
         match cmd {
             "czcast" => self.console_czcast(id, a),
             "czmove" => self.console_czmove(id, a),
@@ -100,7 +109,7 @@ impl World {
                 }
             }
             "zonelock" if !a.is_empty() => self.console_zonelock(id, a, admin),
-            "api" => self.console_api(id, a),
+            "api" => self.console_api(id, a).await,
             _ => return false,
         }
         true
@@ -130,7 +139,11 @@ impl World {
             return usage(self);
         }
         let ty = a[0].to_lowercase();
-        let Some(update_type) = CZ_UPDATE_TYPES.iter().find(|(n, _)| *n == ty).map(|(_, t)| *t) else {
+        let Some(update_type) = CZ_UPDATE_TYPES
+            .iter()
+            .find(|(n, _)| *n == ty)
+            .map(|(_, t)| *t)
+        else {
             return usage(self);
         };
         let is_name = ty == "name";
@@ -150,7 +163,11 @@ impl World {
                 return self.cline(id, "Empty name is invalid.");
             }
         }
-        let spell: u32 = if is_number(&a[2]) { a[2].parse().unwrap_or(0) } else { 0 };
+        let spell: u32 = if is_number(&a[2]) {
+            a[2].parse().unwrap_or(0)
+        } else {
+            0
+        };
         if spell == 0 {
             return self.cline(id, "Spell ID is invalid.");
         }
@@ -162,7 +179,10 @@ impl World {
         put(&mut b, 12, &name, 64);
         self.zones_send_all(crate::ops::CZSpell, &b);
         let who = if is_name { name } else { ident.to_string() };
-        self.cline(id, &format!("Casting spell ID {spell} across zones by {ty} with an identifier of {who}."));
+        self.cline(
+            id,
+            &format!("Casting spell ID {spell} across zones by {ty} with an identifier of {who}."),
+        );
     }
 
     fn console_czmove(&mut self, id: u64, a: &[String]) {
@@ -189,7 +209,11 @@ impl World {
             return usage(self);
         }
         let ty = a[0].to_lowercase();
-        let Some(update_type) = CZ_UPDATE_TYPES.iter().find(|(n, _)| *n == ty).map(|(_, t)| *t) else {
+        let Some(update_type) = CZ_UPDATE_TYPES
+            .iter()
+            .find(|(n, _)| *n == ty)
+            .map(|(_, t)| *t)
+        else {
             return usage(self);
         };
         let is_name = ty == "name";
@@ -209,9 +233,21 @@ impl World {
                 return self.cline(id, "Empty name is invalid.");
             }
         }
-        let zone = if !is_number(&a[2]) { a[2].clone() } else { String::new() };
-        let instance: u16 = if is_number(&a[2]) { a[2].parse().unwrap_or(0) } else { 0 };
-        let zid = if zone.is_empty() { 0 } else { self.zone_id_by_name(zone.as_bytes()) };
+        let zone = if !is_number(&a[2]) {
+            a[2].clone()
+        } else {
+            String::new()
+        };
+        let instance: u16 = if is_number(&a[2]) {
+            a[2].parse().unwrap_or(0)
+        } else {
+            0
+        };
+        let zid = if zone.is_empty() {
+            0
+        } else {
+            self.zone_id_by_name(zone.as_bytes())
+        };
         if !zone.is_empty() && zid == 0 {
             return self.cline(id, &format!("No zone with the short name '{zone}' exists."));
         }
@@ -225,23 +261,42 @@ impl World {
         put(&mut b, 88, &zone, 32);
         self.zones_send_all(crate::ops::CZMove, &b);
         let (long, short) = self.zone_long_short(zid);
-        let to = if instance == 0 { format!("{long} ({short})") } else { format!("Instance ID {instance}") };
+        let to = if instance == 0 {
+            format!("{long} ({short})")
+        } else {
+            format!("Instance ID {instance}")
+        };
         let who = if is_name { name } else { ident.to_string() };
-        self.cline(id, &format!("Moving player(s) to {to} by {ty} with an identifier of {who}."));
+        self.cline(
+            id,
+            &format!("Moving player(s) to {to} by {ty} with an identifier of {who}."),
+        );
     }
 
     fn console_wwcast(&mut self, id: u64, a: &[String]) {
         if a.is_empty() {
-            for l in ["wwcast [spell_id]", "wwcast [spell_id] [min_status]", "wwcast [spell_id] [min_status] [max_status]"] {
+            for l in [
+                "wwcast [spell_id]",
+                "wwcast [spell_id] [min_status]",
+                "wwcast [spell_id] [min_status] [max_status]",
+            ] {
                 self.cline(id, l);
             }
             return;
         }
-        let spell: u32 = if is_number(&a[0]) { a[0].parse().unwrap_or(0) } else { 0 };
+        let spell: u32 = if is_number(&a[0]) {
+            a[0].parse().unwrap_or(0)
+        } else {
+            0
+        };
         if spell == 0 {
             return self.cline(id, "Spell ID 0 is invalid.");
         }
-        let st = |i: usize| -> u8 { a.get(i).filter(|s| is_number(s)).map_or(0, |s| s.parse::<u32>().unwrap_or(0) as u8) };
+        let st = |i: usize| -> u8 {
+            a.get(i)
+                .filter(|s| is_number(s))
+                .map_or(0, |s| s.parse::<u32>().unwrap_or(0) as u8)
+        };
         let (min, max) = (st(1), st(2));
         // WWSpell_Struct: type (0 cast), spell id at 4, min and max status at 8
         let mut b = vec![0u8; 12];
@@ -266,13 +321,29 @@ impl World {
             }
             return;
         }
-        let zone = if !is_number(&a[0]) { a[0].clone() } else { String::new() };
-        let instance: u16 = if is_number(&a[0]) { a[0].parse().unwrap_or(0) } else { 0 };
-        let zid = if zone.is_empty() { 0 } else { self.zone_id_by_name(zone.as_bytes()) };
+        let zone = if !is_number(&a[0]) {
+            a[0].clone()
+        } else {
+            String::new()
+        };
+        let instance: u16 = if is_number(&a[0]) {
+            a[0].parse().unwrap_or(0)
+        } else {
+            0
+        };
+        let zid = if zone.is_empty() {
+            0
+        } else {
+            self.zone_id_by_name(zone.as_bytes())
+        };
         if !zone.is_empty() && zid == 0 {
             return self.cline(id, &format!("No zone with the short name '{zone}' exists."));
         }
-        let st = |i: usize| -> u8 { a.get(i).filter(|s| is_number(s)).map_or(0, |s| s.parse::<u32>().unwrap_or(0) as u8) };
+        let st = |i: usize| -> u8 {
+            a.get(i)
+                .filter(|s| is_number(s))
+                .map_or(0, |s| s.parse::<u32>().unwrap_or(0) as u8)
+        };
         let (min, max) = (st(1), st(2));
         // WWMove_Struct: type, zone [32] at 1, instance u16 at 34, min and max status at 36
         let mut b = vec![0u8; 38];
@@ -283,15 +354,26 @@ impl World {
         b[37] = max;
         self.zones_send_all(crate::ops::WWMove, &b);
         let (long, short) = self.zone_long_short(zid);
-        let to = if instance == 0 { format!("{long} ({short})") } else { format!("Instance ID {instance}") };
-        self.cline(id, &format!("Moving player(s) to {to} for players with a status between {min} and {max}."));
+        let to = if instance == 0 {
+            format!("{long} ({short})")
+        } else {
+            format!("Instance ID {instance}")
+        };
+        self.cline(
+            id,
+            &format!("Moving player(s) to {to} for players with a status between {min} and {max}."),
+        );
     }
 
     fn console_wwmarquee(&mut self, id: u64, a: &[String]) {
         if a.len() < 2 {
             return self.cline(id, "Usage: wwmarquee <type> <message>");
         }
-        let ty: u32 = if is_number(&a[0]) { a[0].parse().unwrap_or(0) } else { 0 };
+        let ty: u32 = if is_number(&a[0]) {
+            a[0].parse().unwrap_or(0)
+        } else {
+            0
+        };
         let msg = a[1..].join(" ");
         if msg.is_empty() {
             return self.cline(id, "Message cannot be empty.");
@@ -311,13 +393,22 @@ impl World {
         match sub.as_str() {
             "list" => {
                 let mut n = 0;
-                let ids: Vec<u16> = self.locked_zones.iter().copied().filter(|z| *z != 0).collect();
+                let ids: Vec<u16> = self
+                    .locked_zones
+                    .iter()
+                    .copied()
+                    .filter(|z| *z != 0)
+                    .collect();
                 for zid in ids {
                     n += 1;
                     let (long, short) = self.zone_long_short(u32::from(zid));
                     self.cline(id, &format!("Zone {n} | Name: {long} ({short}) ID: {zid}"));
                 }
-                let m = if n > 0 { format!("{n} Zones are locked.") } else { "There are no zones locked.".into() };
+                let m = if n > 0 {
+                    format!("{n} Zones are locked.")
+                } else {
+                    "There are no zones locked.".into()
+                };
                 self.cline(id, &m);
             }
             "lock" | "unlock" if admin >= 101 => {
@@ -354,7 +445,7 @@ impl World {
     }
 
     /// ConsoleApi / EQEmuApiWorldDataService::get
-    fn console_api(&mut self, id: u64, a: &[String]) {
+    async fn console_api(&mut self, id: u64, a: &[String]) {
         let started = std::time::Instant::now();
         let method = a.first().cloned().unwrap_or_default();
         let mut root = serde_json::Map::new();
@@ -363,20 +454,28 @@ impl World {
             root.insert("data".into(), Value::Null);
             root.insert("error".into(), "No method specified".into());
         } else {
-            let data = self.api_data(&method, a);
+            let data = self.api_data(&method, a).await;
             root.insert("data".into(), data);
         }
-        root.insert("execution_time".into(), format!("{:.6}", started.elapsed().as_secs_f64()).into());
+        root.insert(
+            "execution_time".into(),
+            format!("{:.6}", started.elapsed().as_secs_f64()).into(),
+        );
         let v = Value::Object(root);
-        let mut out = Vec::new();
-        let f = serde_json::ser::PrettyFormatter::with_indent(b"   ");
-        let mut ser = serde_json::Serializer::with_formatter(&mut out, f);
-        serde::Serialize::serialize(&v, &mut ser).ok();
-        let text = String::from_utf8_lossy(&out).to_string();
+        // jsoncpp indents by three spaces
+        let text: String = serde_json::to_string_pretty(&v)
+            .unwrap_or_default()
+            .lines()
+            .map(|l| {
+                let n = l.len() - l.trim_start().len();
+                format!("{}{}", " ".repeat(n / 2 * 3), l.trim_start())
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         self.cline(id, &text.replace('\n', "\r\n"));
     }
 
-    fn api_data(&mut self, method: &str, a: &[String]) -> Value {
+    async fn api_data(&mut self, method: &str, a: &[String]) -> Value {
         match method {
             "get_zone_list" => Value::Array(
                 self.zs
@@ -423,10 +522,14 @@ impl World {
                 if c.is_empty() {
                     return json!({ "message": "Need to provide a type ID to reload. Example(s) [1|2|3]" });
                 }
-                let hit = RELOAD_NAMES.iter().enumerate().skip(1).find(|(i, n)| i.to_string() == c || n.to_lowercase() == c);
+                let hit = RELOAD_NAMES
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .find(|(i, n)| i.to_string() == c || n.to_lowercase() == c);
                 match hit {
                     Some((i, n)) => {
-                        self.queue_server_reload(i as i32);
+                        self.send_server_reload(i as i32, None).await;
                         json!({ "message": format!("Reloading [{n}] globally") })
                     }
                     None => json!({ "message": "Need to provide a type to reload." }),
@@ -436,6 +539,3 @@ impl World {
         }
     }
 }
-
-#[allow(dead_code)]
-type _Unused = ConsoleCmd;

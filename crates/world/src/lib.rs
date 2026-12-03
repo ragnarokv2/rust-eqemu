@@ -18,6 +18,7 @@ pub mod client;
 pub mod config;
 pub mod console;
 pub mod console_cmds;
+pub mod console_cmds2;
 pub mod db;
 pub mod dbchar;
 pub mod dz;

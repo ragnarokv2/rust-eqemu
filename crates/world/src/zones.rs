@@ -534,7 +534,13 @@ impl World {
     }
 
     /// SOPZoneBootup (#zonebootup)
-    fn sop_zone_bootup(&mut self, admin: &[u8], zs_id: u32, zone_name: &[u8], is_static: bool) {
+    pub(crate) fn sop_zone_bootup(
+        &mut self,
+        admin: &[u8],
+        zs_id: u32,
+        zone_name: &[u8],
+        is_static: bool,
+    ) {
         let zone_id = self.zone_id_by_name(zone_name);
         if zone_id == 0 {
             self.send_emote(

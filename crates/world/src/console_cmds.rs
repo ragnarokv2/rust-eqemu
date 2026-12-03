@@ -17,6 +17,15 @@ pub struct ConsoleConn {
     pub tx: UnboundedSender<Vec<u8>>,
 }
 
+/// the CZ update types by the name the console uses
+pub(crate) const CZ_UPDATE_TYPES: [(&str, u8); 6] = [
+    ("character", 0),
+    ("group", 1),
+    ("raid", 2),
+    ("guild", 3),
+    ("expedition", 4),
+    ("name", 5),
+];
 const WORLD_REPOP: i32 = 32;
 const CZ_UPDATE_TYPE_CLIENT_NAME: u8 = 5;
 const CHAN_GUILD: u16 = 0;
@@ -29,8 +38,15 @@ const CHAN_GMSAY: u16 = 11;
 /// (name, status required, help line) in the C++ registration (std::map) order
 const COMMANDS: &[(&str, i16, &str)] = &[
     ("acceptmessages", 50, "acceptmessages [on/off]"),
+    ("api", 200, "api"),
     ("auction", 50, "auction [message]"),
     ("broadcast", 50, "broadcast [message]"),
+    ("czcast", 50, "czcast [type] [identifier] [spell_id]"),
+    (
+        "czmove",
+        50,
+        "czmove [type] [identifier] [instance_id|zone_short_name] - instance_id and zone_short_name are interchangeable",
+    ),
     ("echo", 50, "echo [on/off]"),
     (
         "emote",
@@ -54,6 +70,11 @@ const COMMANDS: &[(&str, i16, &str)] = &[
     ("ping", 50, "ping"),
     ("quit", 50, "quit"),
     ("reloadworld", 200, "reloadworld"),
+    (
+        "reloadzonequests",
+        200,
+        "reloadzonequests [zone_short_name]",
+    ),
     ("setpass", 200, "setpass [account_name] [new_password]"),
     ("signalcharbyname", 50, "signalcharbyname charname ID"),
     ("tell", 50, "tell [name] [message]"),
@@ -63,12 +84,33 @@ const COMMANDS: &[(&str, i16, &str)] = &[
     ("who", 50, "who"),
     ("whoami", 50, "whoami"),
     ("worldshutdown", 200, "worldshutdown"),
-    ("zonestatus", 50, "zonestatus"),
+    (
+        "wwcast",
+        50,
+        "wwcast [spell_id] [min_status] [max_status] - min_status and max_status are optional",
+    ),
+    ("wwmarquee", 50, "wwmarquee <type> <message>"),
+    (
+        "wwmove",
+        50,
+        "wwmove [instance_id|zone_short_name] [min_status] [max_status] -  min_status and max_status are optional, instance_id and zone_short_name are interchangeable",
+    ),
+    (
+        "zonebootup",
+        150,
+        "zonebootup [zone_server_id] [zone_short_name]",
+    ),
+    (
+        "zonelock",
+        150,
+        "zonelock [list|lock|unlock] [zone_short_name]",
+    ),
     (
         "zoneshutdown",
         150,
         "zoneshutdown [zone_short_name or zone_server_id]",
     ),
+    ("zonestatus", 50, "zonestatus"),
 ];
 
 impl World {
@@ -125,7 +167,7 @@ impl World {
         }
     }
 
-    fn cline(&mut self, id: u64, m: &str) {
+    pub(crate) fn cline(&mut self, id: u64, m: &str) {
         if let Some(c) = self.console.get_mut(&id) {
             c.session.send_line(m);
         }
@@ -529,7 +571,9 @@ impl World {
                 }
             }
             // echo, ping, lsreconnect: ConsoleNull; the rest of the table with too few arguments does nothing
-            _ => {}
+            _ => {
+                self.console_run_more(id, cmd, a, user, admin).await;
+            }
         }
     }
 
@@ -652,5 +696,54 @@ mod tests {
         w.console_event(ConsoleEv::Lines(1, b"quit\n".to_vec()))
             .await;
         assert!(w.console.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_cross_zone_commands_check_their_arguments_and_say_what_they_sent() {
+        let mut w = world();
+        let mut rx = open(&mut w, "127.0.0.1:5000").await;
+        text(&mut rx);
+        w.console_event(ConsoleEv::Lines(
+            1,
+            b"czcast\nczcast group 0 5\nczcast name 5 5\nczcast group 3 x\nczcast group 3 77\nwwcast\nwwcast 0\nwwcast 12 1 200\nwwmarquee 5\nwwmarquee 5 hello world\nreloadzonequests\nzonelock list\nzonelock bogus\nczmove group 3 nowhere\n"
+                .to_vec(),
+        ))
+        .await;
+        let t = text(&mut rx);
+        assert!(
+            t.contains("czcast character [character_id] [spell_id]"),
+            "{t}"
+        );
+        assert!(t.contains("Identifier is invalid for 'group'."));
+        assert!(t.contains("Empty name is invalid."));
+        assert!(t.contains("Spell ID is invalid."));
+        assert!(t.contains("Casting spell ID 77 across zones by group with an identifier of 3."));
+        assert!(t.contains("wwcast [spell_id] [min_status] [max_status]"));
+        assert!(t.contains("Spell ID 0 is invalid."));
+        assert!(t.contains(
+            "Casting spell ID 12 world wide for players with a status between 1 and 200."
+        ));
+        assert!(t.contains("Usage: wwmarquee <type> <message>"));
+        assert!(t.contains("Sent world marquee type 5: hello world"));
+        assert!(t.contains("[zone_short_name] required as argument"));
+        assert!(t.contains("There are no zones locked."));
+        assert!(t.contains("#zonelock sub-commands"));
+        assert!(t.contains("No zone with the short name 'nowhere' exists."));
+    }
+
+    #[tokio::test]
+    async fn api_answers_in_json_and_an_empty_method_is_an_error() {
+        let mut w = world();
+        let mut rx = open(&mut w, "127.0.0.1:5000").await;
+        text(&mut rx);
+        w.console_event(ConsoleEv::Lines(
+            1,
+            b"api\napi lock_status\napi get_server_counts\n".to_vec(),
+        ))
+        .await;
+        let t = text(&mut rx);
+        assert!(t.contains("\"error\": \"No method specified\""), "{t}");
+        assert!(t.contains("   \"locked\": false"), "{t}");
+        assert!(t.contains("\"zone_count\": 0"));
     }
 }

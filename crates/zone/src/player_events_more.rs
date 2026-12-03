@@ -331,7 +331,7 @@ impl Server {
         self.record_player_event(id, kind::EVOLVE_ITEM, data);
     }
 
-    /// BARTER_TRANSACTION: the compensation items are multiplied by the quantity sold
+    /// BARTER_TRANSACTION of a sale in one zone: the compensation items are multiplied by the quantity sold
     #[inline(never)]
     pub fn pe_barter(&mut self, id: u16, status: &str, s: &eq_rof2::cereal::SellItem) {
         if !self.pe_enabled(kind::BARTER_TRANSACTION) {
@@ -340,35 +340,101 @@ impl Server {
         let name = |b: &[u8]| {
             eq_db_repos::latin1_decode(&b[..b.iter().position(|&c| c == 0).unwrap_or(b.len())])
         };
-        let trade: Vec<String> = s
+        let trade: Vec<(u32, u32, u32, String)> = s
             .trade_items
             .iter()
             .map(|t| {
+                (
+                    t.item_id,
+                    t.item_quantity.wrapping_mul(s.seller_quantity),
+                    t.item_icon,
+                    name(&t.item_name),
+                )
+            })
+            .collect();
+        self.pe_barter_raw(
+            id,
+            status,
+            s.item_id,
+            s.seller_quantity,
+            &name(&s.item_name),
+            &trade,
+            &name(&s.buyer_name),
+            &name(&s.seller_name),
+            u64::from(s.item_cost) * u64::from(s.seller_quantity),
+        );
+    }
+
+    /// BARTER_TRANSACTION from its parts (a sale between two zones knows less than the one-zone sale)
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn pe_barter_raw(
+        &mut self,
+        id: u16,
+        status: &str,
+        item_id: u32,
+        quantity: u32,
+        item_name: &str,
+        trade: &[(u32, u32, u32, String)],
+        buyer: &str,
+        seller: &str,
+        total: u64,
+    ) {
+        if !self.pe_enabled(kind::BARTER_TRANSACTION) {
+            return;
+        }
+        let trade: Vec<String> = trade
+            .iter()
+            .map(|(i, q, icon, n)| {
                 raw(&[
-                    ("item_id", t.item_id.to_string()),
-                    (
-                        "item_quantity",
-                        t.item_quantity.wrapping_mul(s.seller_quantity).to_string(),
-                    ),
-                    ("item_icon", t.item_icon.to_string()),
-                    ("item_name", js(&name(&t.item_name))),
+                    ("item_id", i.to_string()),
+                    ("item_quantity", q.to_string()),
+                    ("item_icon", icon.to_string()),
+                    ("item_name", js(n)),
                 ])
             })
             .collect();
         let data = raw(&[
             ("status", js(status)),
-            ("item_id", s.item_id.to_string()),
-            ("item_quantity", s.seller_quantity.to_string()),
-            ("item_name", js(&name(&s.item_name))),
+            ("item_id", item_id.to_string()),
+            ("item_quantity", quantity.to_string()),
+            ("item_name", js(item_name)),
             ("trade_items", format!("[{}]", trade.join(","))),
-            ("buyer_name", js(&name(&s.buyer_name))),
-            ("seller_name", js(&name(&s.seller_name))),
-            (
-                "total_cost",
-                (u64::from(s.item_cost) * u64::from(s.seller_quantity)).to_string(),
-            ),
+            ("buyer_name", js(buyer)),
+            ("seller_name", js(seller)),
+            ("total_cost", total.to_string()),
         ]);
         self.record_player_event(id, kind::BARTER_TRANSACTION, data);
+    }
+    /// BARTER_TRANSACTION of the seller's side of a sale between two zones (no compensation items)
+    #[inline(never)]
+    pub fn pe_barter_escrow(
+        &mut self,
+        id: u16,
+        status: &str,
+        sale: (&[u8], u32, u32),
+        buyer: &[u8],
+        total: u64,
+    ) {
+        if !self.pe_enabled(kind::BARTER_TRANSACTION) {
+            return;
+        }
+        let (seller, item_id, quantity) = sale;
+        let name = self
+            .get_item(item_id)
+            .map(|i| crate::item_data::ItemDataExt::name(&*i).to_string())
+            .unwrap_or_default();
+        self.pe_barter_raw(
+            id,
+            status,
+            item_id,
+            quantity,
+            &name,
+            &[],
+            &eq_db_repos::latin1_decode(buyer),
+            &eq_db_repos::latin1_decode(seller),
+            total,
+        );
     }
 
     /// TRADER_PURCHASE of a purchase by parcel from the search window

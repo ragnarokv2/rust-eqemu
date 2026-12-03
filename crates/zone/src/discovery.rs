@@ -101,8 +101,6 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[tokio::test]
     async fn a_known_item_or_a_disabled_rule_does_nothing() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

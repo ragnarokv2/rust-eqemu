@@ -154,6 +154,63 @@ impl UserData for Group {
         });
         m.add_method("GetID", |_, g, ()| Ok(g.id));
         m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));
+        // GetHighestLevel: the highest level in the zone (1 for none, as the C++)
+        m.add_method("GetHighestLevel", |_, g, ()| {
+            Ok(g.members
+                .iter()
+                .filter_map(|&m| g.host.mob(m))
+                .map(|i| i.level)
+                .max()
+                .unwrap_or(1)
+                .max(1))
+        });
+        // GetAverageLevel: the mean level of the members in the zone, rounded (0 for none)
+        m.add_method("GetAverageLevel", |_, g, ()| {
+            let levels: Vec<i32> = g
+                .members
+                .iter()
+                .filter_map(|&m| g.host.mob(m))
+                .map(|i| i.level)
+                .collect();
+            Ok(if levels.is_empty() {
+                0
+            } else {
+                (f64::from(levels.iter().sum::<i32>()) / levels.len() as f64 + 0.5) as u32
+            })
+        });
+        // TeleportGroup(sender, zone_id, instance_id, x, y, z, h): every client member but the sender
+        m.add_method(
+            "TeleportGroup",
+            |_,
+             g,
+             (sender, zone_id, instance_id, x, y, z, h): (
+                Option<AnyUserData>,
+                u32,
+                u32,
+                f32,
+                f32,
+                f32,
+                f32,
+            )| {
+                let sender = sender
+                    .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
+                    .unwrap_or(0);
+                for &m in g.members.iter().filter(|&&m| m != 0 && m != sender) {
+                    if g.host
+                        .mob(m)
+                        .is_some_and(|i| i.kind == Some(EntKind::Client))
+                    {
+                        g.host.act(HostAction::MovePcInstance {
+                            client: m,
+                            zone_id,
+                            instance_id,
+                            pos: [x, y, z, h],
+                        });
+                    }
+                }
+                Ok(())
+            },
+        );
         // GetLowestLevel: the lowest level of the members in the zone (255 for none, as the C++)
         m.add_method("GetLowestLevel", |_, g, ()| {
             Ok(g.members
@@ -1131,6 +1188,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::RemoveAiSpell(spell_id as u16),
+            });
+        }
+        Ok(())
+    });
+    // Mob:Heal(): the HP back to the maximum
+    m.add_method("Heal", |_, e, ()| {
+        if let Some(i) = info(e) {
+            e.host.act(HostAction::SetHp {
+                id: e.r.id,
+                hp: i.max_hp,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("CopyHateList", |_, e, to: Option<mlua::AnyUserData>| {
+        let to = to
+            .and_then(|o| o.borrow::<Ent>().ok().map(|o| o.r))
+            .filter(|o| o.kind == EntKind::Npc);
+        if let (Some(to), true) = (to, e.r.kind != EntKind::Null) {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::CopyHateList(to.id),
             });
         }
         Ok(())

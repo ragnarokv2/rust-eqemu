@@ -920,6 +920,8 @@ pub enum MobOp {
     },
     /// `NPC:RemoveAISpell(spell)`
     RemoveAiSpell(u16),
+    /// `Mob:CopyHateList(to)`: every entry goes to the NPC `to` (a client gets nothing)
+    CopyHateList(u32),
     /// `Mob:SetInvisible(state)` (0 is visible)
     SetInvisible(u8),
     /// `Mob:BuffFadeByEffect(effect[, slot_to_skip])`

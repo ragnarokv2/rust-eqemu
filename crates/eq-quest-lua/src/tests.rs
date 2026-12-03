@@ -1063,6 +1063,41 @@ fn setup(script: &str) -> (QuestEngine, Rc<Fake>, Dir) {
 }
 
 #[test]
+fn group_levels_heal_and_copy_hate_list_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  e.self:Say(g:GetHighestLevel() .. " " .. g:GetAverageLevel())
+  e.self:Heal()
+  e.self:CopyHateList(e.self)
+  e.self:CopyHateList(e.other)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+        c.level = 10;
+        m.get_mut(&8).unwrap().level = 21;
+        m.get_mut(&7).unwrap().max_hp = 500;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 21 16 None"]);
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SetHp { id: 7, hp: 500 },
+            HostAction::MobOp {
+                id: 7,
+                op: MobOp::CopyHateList(7)
+            },
+        ]
+    );
+}
+
+#[test]
 fn client_state_reads_and_guild_rank() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

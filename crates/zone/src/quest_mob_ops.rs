@@ -419,6 +419,20 @@ impl Server {
                     ai.spells.retain(|s| s.spell_id != spell_id);
                 }
             }
+            MobOp::CopyHateList(to) => {
+                let to = to as u16;
+                let entries: Vec<(u16, i64, i64)> = self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .map(|n| n.combat.hate.entries().collect())
+                    .unwrap_or_default();
+                if let Some(t) = self.entity.npcs.get_mut(&to) {
+                    for (who, hate, damage) in entries {
+                        t.combat.add_hate(who, hate, damage, false);
+                    }
+                }
+            }
             MobOp::SetInvisible(state) => {
                 if state == 0 {
                     if let Some(m) = self.entity.mob_mut(id) {
@@ -792,6 +806,38 @@ mod tests {
         assert!(!s.entity.npcs[&id].npc_aggro);
         s.quest_mob_op(id, MobOp::SetNpcAggro(true));
         assert!(s.entity.npcs[&id].npc_aggro);
+    }
+
+    /// Mob:CopyHateList: the entries go to the other NPC with their hate and damage.
+    #[test]
+    fn copy_hate_list_gives_the_entries_to_another_npc() {
+        let (mut s, a) = server_with_npc();
+        let b = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                name: "Other".into(),
+                ..Default::default()
+            }),
+            0,
+            [2.0; 4],
+            None,
+        ));
+        s.entity
+            .npcs
+            .get_mut(&a)
+            .unwrap()
+            .combat
+            .hate
+            .add(900, 50, 7);
+        s.entity
+            .npcs
+            .get_mut(&a)
+            .unwrap()
+            .combat
+            .hate
+            .add(901, 5, 0);
+        s.quest_mob_op(a, MobOp::CopyHateList(u32::from(b)));
+        let got: Vec<_> = s.entity.npcs[&b].combat.hate.entries().collect();
+        assert_eq!(got, [(900, 50, 7), (901, 5, 0)]);
     }
 
     /// Mob:SetInvisible and Client:SetGM (the flag, the GM inventory and the message).

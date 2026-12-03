@@ -266,10 +266,10 @@ impl Server {
             return;
         }
         let coin = c.parcel.coin;
-        c.pp.platinum += coin[0];
-        c.pp.gold += coin[1];
-        c.pp.silver += coin[2];
-        c.pp.copper += coin[3];
+        c.pp.platinum = c.pp.platinum.saturating_add(coin[0]);
+        c.pp.gold = c.pp.gold.saturating_add(coin[1]);
+        c.pp.silver = c.pp.silver.saturating_add(coin[2]);
+        c.pp.copper = c.pp.copper.saturating_add(coin[3]);
         c.parcel.coin = [0; 4];
         let (cid, pp) = (c.character_id, c.pp.clone());
         c.send_money_update();
@@ -381,13 +381,9 @@ impl Server {
         }
     }
 
-    /// Client::RemoveItemBySerialNumber
-    pub(crate) async fn remove_item_by_serial_number(
-        &mut self,
-        id: u16,
-        serial: i32,
-        quantity: u32,
-    ) {
+    /// The slots `RemoveItemBySerialNumber` looks in (the trade window, the cursor's bag contents
+    /// excepted, and the world slots are not among them).
+    fn serial_search_slots() -> Vec<i16> {
         let mut slots: Vec<i16> = vec![];
         for (a, b) in [
             (invslot::POSSESSIONS_BEGIN, invslot::POSSESSIONS_END),
@@ -400,6 +396,37 @@ impl Server {
         ] {
             slots.extend(a..=b);
         }
+        slots
+    }
+
+    /// How many of the item with this serial number `RemoveItemBySerialNumber` can take: what a parcel
+    /// may carry. An item the search does not reach (one in the trade window) would be sent and kept.
+    pub(crate) fn serial_quantity(&self, id: u16, serial: i32) -> u32 {
+        let Some(cl) = self.entity.clients.get(&id) else {
+            return 0;
+        };
+        Self::serial_search_slots()
+            .into_iter()
+            .filter_map(|slot| cl.items.inv.get(slot))
+            .filter(|it| it.serial_number == serial)
+            .map(|it| {
+                if it.is_stackable() {
+                    it.charges.max(0) as u32
+                } else {
+                    1
+                }
+            })
+            .sum()
+    }
+
+    /// Client::RemoveItemBySerialNumber
+    pub(crate) async fn remove_item_by_serial_number(
+        &mut self,
+        id: u16,
+        serial: i32,
+        quantity: u32,
+    ) {
+        let slots = Self::serial_search_slots();
         let mut removed = 0u32;
         for slot in slots {
             if removed == quantity {
@@ -585,9 +612,22 @@ impl Server {
                     self.do_parcel_cancel(id).await;
                     return;
                 }
+                // Fixed vs C++: the sender must hold what the parcel carries (upstream sends the
+                // quantity the packet says and removes what exists: a stack of 1 sent as 1000 makes 999)
+                let held = self.serial_quantity(id, inst.serial_number);
+                if held == 0 {
+                    log!(
+                        Error,
+                        "Handle_OP_ShopSendParcel: item in slot {} of {me} is not where a parcel can take it from.",
+                        item_slot as i32
+                    );
+                    self.send_parcel_ack(id);
+                    self.do_parcel_cancel(id).await;
+                    return;
+                }
                 let mut quantity = 1u32;
                 if inst.is_stackable() {
-                    quantity = quantity_in;
+                    quantity = parcel_stack_quantity(quantity_in, held);
                 } else if inst.item.MaxCharges > 0 {
                     quantity = inst.charges.max(0) as u32;
                 }
@@ -745,11 +785,35 @@ impl Server {
                     self.send_parcel_ack(id);
                     return;
                 }
+                // Fixed vs C++: the parcel carries the coin the sender put in the window (already out of
+                // the purse), never the amount the packet says
+                let window = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(0, |c| parcel_window_copper(c.parcel.coin));
+                if window == 0 {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat_color::YELLOW,
+                            &tells(&merchant, "You have not put any money in the window."),
+                        );
+                    }
+                    self.do_parcel_cancel(id).await;
+                    self.send_parcel_ack(id);
+                    return;
+                }
+                if u64::from(quantity_in) != window {
+                    log!(
+                        Error,
+                        "Handle_OP_ShopSendParcel: {me} sent money parcel of {quantity_in} with {window} in the window."
+                    );
+                }
                 let out = CharacterParcels {
                     from_name: me.clone(),
                     note,
                     sent_date: crate::trader::unix_now(),
-                    quantity: quantity_in,
+                    quantity: window.min(u64::from(u32::MAX)) as u32,
                     item_id: PARCEL_MONEY_ITEM_ID,
                     char_id: to.char_id,
                     slot_id: next_slot as u32,
@@ -855,7 +919,11 @@ impl Server {
             };
             inst.evolving.current_amount = u64::from(p.evolve_amount);
             if inst.is_stackable() {
-                inst.charges = if quantity > 0 { quantity as i16 } else { 1 };
+                inst.charges = if quantity > 0 {
+                    quantity.min(inst.item.StackSize.max(1) as u32) as i16
+                } else {
+                    1
+                };
             }
             let mut bag_rows: Vec<(u32, [u32; 6], u32)> = vec![];
             if item_id == PARCEL_MONEY_ITEM_ID {
@@ -1217,16 +1285,107 @@ impl Server {
         // coin types: 0 copper, 1 silver, 2 gold, 3 platinum; the window keeps platinum first
         let value = [1u64, 10, 100, 1000];
         let have = [c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum][t1];
-        let mut take = i64::from(have.min(amount)).max(0) as u64;
-        let add = (take as f64 * (value[t1] as f64 / value[t2] as f64)) as u64;
-        take = (add as f64 * (value[t2] as f64 / value[t1] as f64)) as u64;
+        let slot = [3usize, 2, 1, 0][t2];
+        let (take, add) = parcel_coin_move(
+            i64::from(have.min(amount)).max(0) as u64,
+            value[t1],
+            value[t2],
+            (i32::MAX - c.parcel.coin[slot]).max(0) as u64,
+        );
         match t1 {
             0 => c.pp.copper -= take as i32,
             1 => c.pp.silver -= take as i32,
             2 => c.pp.gold -= take as i32,
             _ => c.pp.platinum -= take as i32,
         }
-        let slot = [3usize, 2, 1, 0][t2];
         c.parcel.coin[slot] += add as i32;
+    }
+}
+
+/// What a parcel carries of a stack: at least one, at most what the sender holds.
+pub(crate) fn parcel_stack_quantity(requested: u32, held: u32) -> u32 {
+    requested.clamp(1, held.max(1))
+}
+
+/// The parcel window's coin (platinum, gold, silver, copper) in copper.
+pub(crate) fn parcel_window_copper(coin: [i32; 4]) -> u64 {
+    let v = |n: i32| u64::try_from(n).unwrap_or(0);
+    v(coin[0]) * 1000 + v(coin[1]) * 100 + v(coin[2]) * 10 + v(coin[3])
+}
+
+/// Moving `take` coins of a denomination worth `from` copper into the window's denomination worth `to`
+/// copper: (coins taken from the purse, coins added to the window). Nothing is lost or made: a
+/// remainder too small for the new denomination stays in the purse, and the window's counter takes at
+/// most `room` coins.
+pub(crate) fn parcel_coin_move(take: u64, from: u64, to: u64, room: u64) -> (u64, u64) {
+    if from >= to {
+        let k = from / to;
+        let take = take.min(room / k);
+        (take, take * k)
+    } else {
+        let k = to / from;
+        let add = (take / k).min(room);
+        (add * k, add)
+    }
+}
+
+#[cfg(test)]
+mod integrity_tests {
+    use super::*;
+
+    #[test]
+    fn a_stack_parcel_carries_no_more_than_the_sender_holds() {
+        assert_eq!(parcel_stack_quantity(1000, 1), 1);
+        assert_eq!(parcel_stack_quantity(0, 20), 1);
+        assert_eq!(parcel_stack_quantity(7, 20), 7);
+        assert_eq!(parcel_stack_quantity(u32::MAX, 20), 20);
+    }
+
+    #[test]
+    fn the_window_coin_is_what_a_money_parcel_carries() {
+        assert_eq!(parcel_window_copper([5, 0, 0, 0]), 5000);
+        assert_eq!(parcel_window_copper([1, 2, 3, 4]), 1234);
+        assert_eq!(parcel_window_copper([0; 4]), 0);
+        assert_eq!(parcel_window_copper([-5, 0, 0, 1]), 1);
+    }
+
+    #[test]
+    fn moving_coin_into_the_window_keeps_the_total() {
+        // purse platinum into a copper counter (the window may count in any denomination)
+        let (take, add) = parcel_coin_move(3_000_000, 1000, 1, i32::MAX as u64);
+        assert_eq!((take, add), (2_147_483, 2_147_483_000));
+        assert_eq!(take * 1000, add);
+        // copper into a platinum counter: 1500 copper moves 1 platinum, 500 stay
+        assert_eq!(parcel_coin_move(1500, 1, 1000, 100), (1000, 1));
+        // the window's room bounds what moves
+        assert_eq!(parcel_coin_move(10, 1000, 1000, 4), (4, 4));
+        assert_eq!(parcel_coin_move(10, 1, 1, 0), (0, 0));
+    }
+
+    #[test]
+    fn a_parcel_takes_an_item_only_from_where_the_removal_looks() {
+        use crate::client::Client;
+        use crate::item_instance::{Serials, test_item};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let id = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        let it = test_item(500, |d| {
+            d.Stackable = 1;
+            d.StackSize = 20;
+        });
+        let mut serials = Serials::default();
+        let put = |s: &mut Server, slot: i16, n: i16, serials: &mut Serials| {
+            let inst = ItemInstance::new(it.clone(), n, serials);
+            let serial = inst.serial_number;
+            s.cl(id).unwrap().items.inv.put_item(slot, inst);
+            serial
+        };
+        let in_bag_slot = put(&mut s, invslot::GENERAL_BEGIN, 5, &mut serials);
+        assert_eq!(s.serial_quantity(id, in_bag_slot), 5);
+        // in the trade window it would be sent and stay: the search finds nothing
+        let in_trade = put(&mut s, invslot::TRADE_BEGIN, 9, &mut serials);
+        assert_eq!(s.serial_quantity(id, in_trade), 0);
+        assert_eq!(s.serial_quantity(id, 123_456), 0);
     }
 }

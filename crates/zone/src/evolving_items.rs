@@ -564,8 +564,10 @@ impl Server {
         let inv = &self.entity.clients.get(&id)?.items.inv;
         let s1 = inv.has_evolving_item(u1, 1, 0x01 | 0x02 | 0x20);
         let s2 = inv.has_evolving_item(u2, 1, 0x01 | 0x02 | 0x20);
+        // Fixed vs C++: the two must be two items (the same one twice would come back as two)
         (s1 != crate::inventory_profile::INVALID_INDEX
-            && s2 != crate::inventory_profile::INVALID_INDEX)
+            && s2 != crate::inventory_profile::INVALID_INDEX
+            && s1 != s2)
             .then_some((s1, s2))
     }
 
@@ -779,6 +781,29 @@ mod tests {
             (r.new_item_id, r.new_current_amount, r.max_transfer_level),
             (100, 7, 0)
         );
+    }
+
+    #[test]
+    fn an_evolving_item_cannot_be_transferred_to_itself() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let id = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        for (slot, uid) in [(23i16, 77u64), (24, 78)] {
+            let mut i = inst(100, 7, 1, 0);
+            i.evolving.id = uid;
+            s.cl(id).unwrap().items.inv.put_item(slot, i);
+        }
+        let mut d = vec![0u8; 24];
+        let pair = |a: u64, b: u64, d: &mut Vec<u8>| {
+            d[8..16].copy_from_slice(&a.to_le_bytes());
+            d[16..24].copy_from_slice(&b.to_le_bytes());
+        };
+        pair(77, 77, &mut d);
+        assert_eq!(s.evolve_pair(id, &d), None);
+        pair(77, 78, &mut d);
+        assert_eq!(s.evolve_pair(id, &d), Some((23, 24)));
     }
 
     #[test]

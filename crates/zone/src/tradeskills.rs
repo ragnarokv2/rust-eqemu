@@ -7,9 +7,9 @@
 //! Not ported (they need systems this crate does not have yet): the quest events (EVENT_COMBINE,
 //! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, EVENT_SKILL_UP), the player event log,
 //! group messages (`has successfully fashioned`), task updates, item discovery
-//! (CheckItemDiscoverability), the skill-up titles, and the spell/AA/item bonuses
-//! (`ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`, item `skillmod`) which are all 0
-//! until the bonus system is ported. The augmentation sealer (Object::HandleAugmentation) belongs
+//! (CheckItemDiscoverability), the skill-up titles, and the item bonuses
+//! (item `skillmod`, and the item part of `ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`;
+//! the AA and buff parts are read by `bonus_consumers.rs`). The augmentation sealer (Object::HandleAugmentation) belongs
 //! to OP_AugmentItem. World containers are supplied by the objects code through
 //! [`State::objects`] (the C++ `m_tradeskill_object`).
 
@@ -81,12 +81,13 @@ const WORLD_SIZE: u8 = 10;
 const BAG_SLOT_COUNT: u8 = 200;
 
 /// A tradeskill object the client has open (the C++ `Client::m_tradeskill_object`): the object id,
-/// its combine type (`Object::m_type`) and its container instance (`m_inst`).
+/// its combine type (`Object::m_type`) and the entity id of the object, whose `item` is the container
+/// instance (`m_inst`, see `Server::world_inst`).
 #[derive(Clone, Debug)]
 pub struct WorldContainer {
     pub id: u32,
     pub c_type: u8,
-    pub inst: Option<ItemInstance>,
+    pub entity: u16,
 }
 
 type Rows = Vec<Vec<Option<Vec<u8>>>>;
@@ -817,8 +818,9 @@ impl Server {
                 .max()
                 .unwrap_or_default()
         };
-        // TradeSkillMastery (spell, item and AA bonuses) is not ported: 0
-        if !can_increase_tradeskill(&skills, tradeskill, maxskill, 0) {
+        // TradeSkillMastery: the AA's and the buffs' (the item bonus is not computed); a uint8 sum
+        let mastery = self.bonus_max(id, 263) as u8;
+        if !can_increase_tradeskill(&skills, tradeskill, maxskill, mastery) {
             return;
         }
         let min = self.rules.r("Character:TradeskillUpMinChance");
@@ -867,10 +869,10 @@ impl Server {
         }
         let over = over_trivial(raw, spec.trivial);
         let res = self.ts_real(0.0, 99.0) as f32;
-        // aa_chance: ReduceTradeskillFail (spell, item, AA) is not ported: 0. Roll(0) still draws.
+        // aa_chance: ReduceTradeskillFail of the skill (AA and buffs; the item bonus is not computed)
         let mut ok = ts == skill::REMOVE_TRAPS || gm || ch.chance > res;
         if !ok {
-            let aa_chance = 0;
+            let aa_chance = self.bonus_sum_limit(id, 268, Some(ts as i32));
             ok = self.ts_int(0, 99) < aa_chance;
         }
         if ok {
@@ -937,7 +939,26 @@ impl Server {
             )
             .await;
         }
-        // salvage: SalvageChance (spell, item, AA) is not ported: 0, so no rolls
+        // salvage: every salvage item rolls once per count (SalvageChance: the AA's and the buffs')
+        let salvage = self.bonus_sum_limit(id, 331, None);
+        if salvage != 0 && spec.tradeskill != 75 && !spec.quest {
+            for &(item_id, count) in &spec.salvage {
+                for _ in 0..count {
+                    if self.ts_int(0, 99) < salvage {
+                        self.summon_item(
+                            id,
+                            item_id,
+                            1,
+                            [0; 6],
+                            false,
+                            invslot::slotCursor as u16,
+                            (0, 0, 0),
+                        )
+                        .await;
+                    }
+                }
+            }
+        }
         false
     }
 
@@ -970,9 +991,7 @@ impl Server {
     }
 
     pub(crate) async fn clear_world_container(&mut self, id: u16, obj_id: u32) {
-        if let Some(w) = self.tradeskills.objects.get_mut(&id)
-            && let Some(i) = w.inst.as_mut()
-        {
+        if let Some(i) = self.world_inst_mut(id) {
             i.clear();
         }
         if let Some(c) = self.cl(id) {
@@ -1008,7 +1027,7 @@ impl Server {
                 return;
             };
             c_type = w.c_type;
-            inst = w.inst.clone();
+            inst = self.world_inst(id).cloned();
             worldcontainer = true;
             if let Some(i) = &inst {
                 some_id = i.id();
@@ -1250,9 +1269,7 @@ impl Server {
     /// `container->Clear()` on the inventory item (or the world object's instance).
     fn clear_container(&mut self, id: u16, slot: i16, world: bool) {
         if world {
-            if let Some(w) = self.tradeskills.objects.get_mut(&id)
-                && let Some(i) = w.inst.as_mut()
-            {
+            if let Some(i) = self.world_inst_mut(id) {
                 i.clear();
             }
         } else if let Some(c) = self.cl(id)

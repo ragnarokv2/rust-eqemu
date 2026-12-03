@@ -47,6 +47,8 @@ pub struct ZoneSpawns {
     pub loot: crate::loot::LootCache,
     /// Zone::m_global_loot
     pub global_loot: Vec<crate::loot::GlobalLootEntry>,
+    /// Zone::npc_emote_list
+    pub npc_emotes: Vec<crate::npc_emotes::NpcEmote>,
     pub map: Option<Map>,
     pub water: Option<WaterMap>,
     pub pathing: Box<dyn Pathfinder + Send + Sync>,
@@ -74,6 +76,7 @@ impl Default for ZoneSpawns {
             random: Box::new(StdRandom::default()),
             loot: Default::default(),
             global_loot: Vec::new(),
+            npc_emotes: Vec::new(),
             map: None,
             water: None,
             pathing: Box::new(PathfinderNull),
@@ -128,7 +131,7 @@ pub fn load_geometry(
 }
 
 impl Server {
-    fn tod(&self) -> TimeOfDay_Struct {
+    pub(crate) fn tod(&self) -> TimeOfDay_Struct {
         self.zone
             .as_ref()
             .and_then(|z| z.zone_time.get_current_eq_time_of_day(unix_now()))
@@ -165,6 +168,7 @@ impl Server {
             ))
             .await;
         self.load_global_loot().await;
+        self.load_npc_emotes().await;
         self.load_spawn_conditions().await;
         if !self.load_zone_spawn_groups().await {
             log!(Error, "Loading spawn groups failed");
@@ -845,8 +849,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
-        // emotes: not ported
         n.p_depop = true;
+        self.do_npc_emote(nid, crate::npc_emotes::EMOTE_ON_DESPAWN, None);
         // EVENT_DESPAWN (the NPC's script) and EVENT_DESPAWN_ZONE
         let npc_ref = eq_quest_lua::EntRef::npc(u32::from(nid));
         self.quest_event_npc(crate::quest::Event::Despawn, nid, None, "", 0, &[]);
@@ -935,7 +939,6 @@ impl Server {
         npc.name = name;
         // NPC::NPC: npc_scale_manager->ScaleNPC(this)
         self.scale_npc(&mut npc, false, false);
-        // OnSpawn emotes: not ported
         npc.spawned = true;
         // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients
         let silent = npc.aura.is_some();
@@ -981,6 +984,7 @@ impl Server {
                 ..Default::default()
             },
         );
+        self.do_npc_emote(id, crate::npc_emotes::EMOTE_ON_SPAWN, None);
         // NPC::SendPositionToClients: every client, straight away
         let b = pod::to_vec(&upd);
         for c in self.entity.clients.values_mut() {
@@ -1094,6 +1098,7 @@ impl Server {
         self.pets_tick();
         self.swarm_pets_tick();
         self.auras_tick().await;
+        self.refresh_pet_owner_bonuses();
         self.pet_regen_tick();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
@@ -1529,6 +1534,32 @@ impl Server {
         self.load_grids().await;
         if let Some(z) = self.zone.as_mut() {
             z.spawns.initgrids_timer.start(0);
+        }
+    }
+
+    /// Client::SendMobPositions: every mob in the zone (clients, the client itself too, and NPCs) gets an
+    /// OP_ClientUpdate at zone-in. The client treats its own position here differently from the spawn
+    /// struct: a spot slightly in a wall or without floor sends it to the safe point if this is missing.
+    pub fn send_mob_positions(&mut self, id: u16) {
+        let mut ups: Vec<(u16, Vec<u8>)> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.id != 0)
+            .map(|c| (c.id, pod::to_vec(&c.make_spawn_update())))
+            .chain(
+                self.entity
+                    .npcs
+                    .values()
+                    .filter(|n| n.id != 0)
+                    .map(|n| (n.id, pod::to_vec(&npc_position_update(n)))),
+            )
+            .collect();
+        ups.sort_unstable_by_key(|u| u.0);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            for (_, b) in ups {
+                c.queue(OP_ClientUpdate, b);
+            }
         }
     }
 

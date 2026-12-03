@@ -595,10 +595,10 @@ impl Server {
                     "Zone:RadiantCrystalItemID"
                 };
                 let item = self.rules.i(rule) as u32;
-                self.add_crystal_kind(id, n, item, ebon).await;
+                self.add_crystal_kind(id, n, item, ebon, false).await;
             }
             "RemoveEbonCrystals" | "RemoveRadiantCrystals" => {
-                self.remove_crystals(id, n, key == "RemoveEbonCrystals")
+                self.remove_crystals(id, n, key == "RemoveEbonCrystals", false)
                     .await;
             }
             "SetEbonCrystals" | "SetRadiantCrystals" => {

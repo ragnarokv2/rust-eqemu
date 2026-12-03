@@ -7,7 +7,7 @@
 //! close, close timers, locks with key items or a GM, guild doors, trigger doors, teleport doors
 //! through OP_RequestClientZoneChange), ground spawns with their respawn timers and pickup to the
 //! cursor, dropped items (temporary objects that decay after 5 minutes), and tradeskill containers as objects (opening and
-//! closing them; nothing is combined). Not ported: lockpicking skill-ups and the pick timer, the
+//! closing them; the items and the combine are in world_containers.rs). Not ported: lockpicking skill-ups and the pick timer, the
 //! key ring, LDoN doors and dynamic zone switches (no adventures or dynamic zones here), quest
 //! events, player event logs and object saving. Dropping the cursor item on the ground
 //! (Handle_OP_CreateObject, Client::DropItem, Object::Object(Client*, item)) is ported.
@@ -199,10 +199,12 @@ pub struct Object {
     pub decay_timer: Timer,
     /// the client using this tradeskill container
     pub user: Option<u16>,
+    /// the client that used it before (a different one finds the container emptied, `last_user`)
+    pub last_user: Option<u16>,
 }
 
 impl Object {
-    fn blank(data: Object_Struct, kind: u32) -> Object {
+    pub(crate) fn blank(data: Object_Struct, kind: u32) -> Object {
         let mut respawn_timer = Timer::new(0);
         respawn_timer.disable();
         Object {
@@ -218,6 +220,7 @@ impl Object {
             respawn_timer,
             decay_timer: Timer::new(300_000),
             user: None,
+            last_user: None,
         }
     }
 
@@ -463,6 +466,13 @@ impl Server {
             .map(|r| r.itemid as u32)
             .collect();
         self.load_items(ids).await;
+        // the contents of the world containers (LoadWorldContainer)
+        let parents: Vec<u32> = rows
+            .iter()
+            .filter(|r| r.r#type as u32 != OBJECT_TEMPORARY)
+            .map(|r| r.id as u32)
+            .collect();
+        let mut contents = self.world_container_rows(&parents).await;
         let n = rows.len();
         for e in rows {
             if e.r#type as u32 == OBJECT_STATIC_LOCKED {
@@ -526,6 +536,16 @@ impl Server {
             if o.item.is_some() {
                 o.decay_timer.start(300_000);
             } else {
+                o.decay_timer.disable();
+            }
+            if o.kind != OBJECT_TEMPORARY {
+                // a tradeskill container: no item id, or one that does not exist, is the world container
+                let mut inst = o.item.take().unwrap_or_else(|| self.new_world_container());
+                if inst.is_class_bag() {
+                    let rows = contents.remove(&o.db_id).unwrap_or_default();
+                    self.fill_world_container(&mut inst, &rows);
+                }
+                o.item = Some(inst);
                 o.decay_timer.disable();
             }
             o.respawn_timer.disable();
@@ -1464,7 +1484,7 @@ impl Server {
             }
             return;
         }
-        // a tradeskill container (nothing is combined)
+        // a tradeskill container
         let Some(o) = self.entity.objects.get_mut(&oid) else {
             return;
         };
@@ -1487,25 +1507,26 @@ impl Server {
         name[..n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
         b.extend(name);
         let first_user = o.user.is_none();
-        if first_user {
-            o.user = Some(sender);
-        }
         if let Some(c) = self.entity.clients.get_mut(&sender) {
             c.queue(OP_ClickObjectAction, b);
             if busy {
                 c.message(0, "Someone else is using that. Try again later.");
             }
         }
+        // the object already has a user: done; else the clicker starts using it and sees its items
+        if first_user {
+            self.open_world_container(sender, oid).await;
+        }
     }
 
     /// Handle_OP_ClickObjectAction (a close, or the 0 sized close of RoF)
-    pub fn handle_click_object_action(&mut self, id: u16, d: &[u8]) {
+    pub async fn handle_click_object_action(&mut self, id: u16, d: &[u8]) {
         if d.is_empty() {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.queue(OP_FinishWindow, vec![]);
                 c.queue(OP_FinishWindow2, vec![]);
             }
-            self.close_object_of(id);
+            self.close_object_of(id).await;
             return;
         }
         if d.len() != 92 {
@@ -1522,7 +1543,7 @@ impl Server {
             && self.entity.objects.contains_key(&oid)
         {
             if open == 0 {
-                self.close_object_of(id);
+                self.close_object_of(id).await;
             } else {
                 log!(Error, "Unsupported action [{open}] in OP_ClickObjectAction");
             }
@@ -1532,23 +1553,6 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.queue(OP_FinishWindow, vec![]);
             c.queue(OP_FinishWindow2, vec![]);
-        }
-    }
-
-    /// Object::Close for the container this client is using: OP_ClearObject to the user
-    pub(crate) fn close_object_of(&mut self, id: u16) {
-        let Some(o) = self
-            .entity
-            .objects
-            .values_mut()
-            .find(|o| o.user == Some(id))
-        else {
-            return;
-        };
-        o.user = None;
-        if let Some(c) = self.entity.clients.get_mut(&id) {
-            // ClearObject_Struct {Clear}
-            c.queue(OP_ClearObject, 1u32.to_le_bytes().to_vec());
         }
     }
 }
@@ -2103,7 +2107,10 @@ mod tests {
         assert_eq!(a[12..16], 17u32.to_le_bytes(), "type");
         assert_eq!(s.entity.objects[&oid].user, Some(id));
         // closing it clears the user
-        s.handle_click_object_action(id, &[]);
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(s.handle_click_object_action(id, &[]));
         assert_eq!(s.entity.objects[&oid].user, None);
         assert_eq!(sent(&mut s, id, OP_ClearObject).len(), 1);
     }

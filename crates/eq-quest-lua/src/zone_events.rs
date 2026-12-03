@@ -210,6 +210,7 @@ impl Inner {
             }
             Event::Signal => t.set("signal", data.trim().parse::<i64>().unwrap_or(0))?,
             Event::Timer => t.set("timer", data)?,
+            Event::Payload => crate::set_payload_args(t, data)?,
             _ => {}
         }
         Ok(())

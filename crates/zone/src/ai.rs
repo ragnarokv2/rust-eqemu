@@ -607,6 +607,7 @@ impl Server {
                     self.quest_event_npc(crate::quest::Event::Aggro, id, other, "1", 0, &[]);
                 }
                 self.quest_event_npc(crate::quest::Event::Combat, id, other, "1", 0, &[]);
+                self.do_npc_emote(id, crate::npc_emotes::EMOTE_ENTER_COMBAT, Some(a));
             }
         }
     }
@@ -641,6 +642,7 @@ impl Server {
         if was && n.current_hp > 0 {
             n.combat_record.stop(crate::unix_now());
             self.quest_event_npc(crate::quest::Event::Combat, id, None, "0", 0, &[]);
+            self.do_npc_emote(id, crate::npc_emotes::EMOTE_LEAVE_COMBAT, None);
         }
     }
 

@@ -438,7 +438,7 @@ impl Server {
             OP_ClickDoor => Box::pin(self.handle_click_door(id, d)).await,
             OP_GroundSpawn => Box::pin(self.handle_create_object(id)).await,
             OP_ClickObject => Box::pin(self.handle_click_object(id, d)).await,
-            OP_ClickObjectAction => self.handle_click_object_action(id, d),
+            OP_ClickObjectAction => Box::pin(self.handle_click_object_action(id, d)).await,
             OP_SetServerFilter => self.handle_set_server_filter(id, d),
             OP_TGB => self.handle_tgb(id, d),
             OP_Fishing => self.handle_fishing(id),
@@ -1451,6 +1451,8 @@ impl Server {
                 c.message(chat::RED, &m);
             }
         }
+        // SendMobPositions (after EVENT_ENTER_ZONE)
+        self.send_mob_positions(id);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.client_connect_group(id).await;
         self.phase("cc: group", t);

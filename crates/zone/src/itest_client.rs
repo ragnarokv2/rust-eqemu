@@ -382,6 +382,16 @@ async fn run_zone_in(
     a.wait_for(ops::OP_RaidUpdate).await;
     a.send(ops::OP_ClientReady, &[]);
     a.pump(200).await;
+    // SendMobPositions: the client gets its own position (row 1, 2, 3) in an OP_ClientUpdate at zone-in; without
+    // it the RoF2 client sends a spot with no floor to the safe point
+    let own = a
+        .got
+        .iter()
+        .filter(|(o, _)| *o == ops::OP_ClientUpdate)
+        .filter_map(|(_, b)| pod::read::<PlayerPositionUpdateServer_Struct>(b))
+        .find(|u| u.spawn_id == my_id)
+        .expect("OP_ClientUpdate of the client itself at zone-in");
+    assert_eq!((own.x_pos(), own.y_pos(), own.z_pos()), (8, 16, 24));
     // CompleteConnect: the who-list entry and the tell queue request go to world
     let cl: ServerClientList_Struct = pod::read(&w.expect_any(OP_CLIENT_LIST).await).unwrap();
     assert_eq!(pod::cstr(&cl.name), names[0].as_bytes());
@@ -430,8 +440,14 @@ async fn run_zone_in(
         &client_update(my_id, 10.5, -20.25, 3.0, 512),
     );
     a.pump(100).await;
-    let (_, upd) = b.wait_for(ops::OP_ClientUpdate).await;
-    let u: PlayerPositionUpdateServer_Struct = pod::read(&upd).unwrap();
+    // B's own zone-in positions of the mobs (SendMobPositions) come first
+    let u = loop {
+        let (_, upd) = b.wait_for(ops::OP_ClientUpdate).await;
+        let u: PlayerPositionUpdateServer_Struct = pod::read(&upd).unwrap();
+        if u.x_pos() == 84 {
+            break u;
+        }
+    };
     // FloatToEQ19(x) = x * 8, heading kept as the EQ12 value
     assert_eq!(
         ({ u.spawn_id }, u.x_pos(), u.y_pos(), u.z_pos(), u.heading()),

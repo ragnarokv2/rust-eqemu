@@ -201,7 +201,13 @@ impl Server {
             && hit.skill != ARCHERY
             && hit.skill != THROWING
         {
-            Box::pin(self.damage_shield(target, source, false)).await;
+            Box::pin(self.damage_shield(
+                target,
+                source,
+                false,
+                hit.hand == eq_formulas::combat::SLOT_SECONDARY,
+            ))
+            .await;
         }
         // shielding and runes take their share first (ReduceDamage, AffectMagicalDamage)
         let kind = match spell {
@@ -457,9 +463,42 @@ impl Server {
                 &[],
             );
         }
+        let speaker = self.emote_mob(target);
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
+        // NPC::Death: AfterDeath (when a corpse is made), OnDeath, then the killer's KilledNPC emote
+        if let Some(me) = speaker {
+            let emote_id = n.npc_type.emoteid;
+            let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
+            let killer = self.emote_mob(source);
+            if !merchant || self.rules.b("Merchant:AllowCorpse") {
+                self.do_npc_emote_as(
+                    &me,
+                    emote_id,
+                    crate::npc_emotes::EMOTE_AFTER_DEATH,
+                    killer.as_ref(),
+                );
+            }
+            self.do_npc_emote_as(
+                &me,
+                emote_id,
+                crate::npc_emotes::EMOTE_ON_DEATH,
+                killer.as_ref(),
+            );
+            if let Some(sl) = self.emote_mob(slayer)
+                && self.entity.npcs.contains_key(&slayer)
+                && slayer != target
+            {
+                let sl_emote = self.entity.npcs[&slayer].npc_type.emoteid;
+                self.do_npc_emote_as(
+                    &sl,
+                    sl_emote,
+                    crate::npc_emotes::EMOTE_KILLED_NPC,
+                    Some(&me),
+                );
+            }
+        }
         // a multi-quest NPC drops the items its quest kept (NoDrop ones stay with it)
         if let Some(kept) = n.multiquest_items.take() {
             self.load_items(kept.iter().map(|k| k.0).collect()).await;

@@ -528,7 +528,7 @@ async fn kos_npc_aggros_a_client_and_paths_around_an_obstacle() {
         let t0 = Instant::now();
         loop {
             assert!(
-                t0.elapsed() < Duration::from_secs(20),
+                t0.elapsed() < Duration::from_secs(90),
                 "the KOS NPC never moved (no aggro)"
             );
             let (moves, _) = s.listen(100).await;

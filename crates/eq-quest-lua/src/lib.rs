@@ -23,6 +23,7 @@ mod expedition_api;
 mod get_api;
 mod group_api;
 mod handin;
+mod hate_api;
 mod host;
 mod instance_api;
 mod item_api;
@@ -53,6 +54,14 @@ use mlua::{Function, Lua, Table, Value};
 
 /// The damage events' fields (`handle_npc_damage` / `handle_player_damage`): "entity_id damage spell_id skill_id
 /// is_damage_shield is_avoidable buff_slot is_buff_tic special_attack".
+/// handle_npc_payload / handle_player_payload / handle_zone_payload: "payload_id payload_value"
+pub(crate) fn set_payload_args(t: &Table, data: &str) -> mlua::Result<()> {
+    let data = data.trim_start();
+    let (id, value) = data.split_once(' ').unwrap_or((data, ""));
+    t.set("payload_id", id.parse::<i64>().unwrap_or(0))?;
+    t.set("payload_value", value)
+}
+
 fn set_damage_args(t: &Table, data: &str) -> mlua::Result<()> {
     let f: Vec<i64> = data
         .split_whitespace()
@@ -1472,6 +1481,19 @@ impl Inner {
             }
             Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
             Event::Timer => t.set("timer", a.data)?,
+            // handle_npc_timer_pause_resume_start: "name duration"
+            Event::TimerStart | Event::TimerPause | Event::TimerResume => {
+                let mut parts = a.data.split_whitespace();
+                t.set("timer", parts.next().unwrap_or(""))?;
+                t.set(
+                    "duration",
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .unwrap_or(0),
+                )?;
+            }
+            Event::TimerStop => t.set("timer", a.data)?,
             Event::Trade => {
                 let other = a.init.unwrap_or(EntRef {
                     id: 0,
@@ -1518,7 +1540,13 @@ impl Inner {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("joined", matches!(a.data.trim(), "1" | "true"))?;
             }
-            Event::KilledMerit | Event::Enter | Event::Exit => {
+            Event::Payload => set_payload_args(t, a.data)?,
+            // handle_npc_single_mob: the charmer (or the owner it is freed from)
+            Event::KilledMerit
+            | Event::Enter
+            | Event::Exit
+            | Event::CharmStart
+            | Event::CharmEnd => {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
             }
             Event::WaypointArrive | Event::WaypointDepart => {
@@ -1697,6 +1725,18 @@ impl Inner {
                 t.set("language", 0)?;
             }
             Event::Timer => t.set("timer", data)?,
+            Event::TimerStart | Event::TimerPause | Event::TimerResume => {
+                let mut parts = data.split_whitespace();
+                t.set("timer", parts.next().unwrap_or(""))?;
+                t.set(
+                    "duration",
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .unwrap_or(0),
+                )?;
+            }
+            Event::TimerStop => t.set("timer", data)?,
             Event::ClickDoor => {
                 let id = self.player_extra.borrow().1.map_or(0, |e| e.id);
                 t.set(
@@ -1824,6 +1864,74 @@ impl Inner {
                 t.set("env_damage", next())?;
                 t.set("env_damage_type", next())?;
                 t.set("env_final_damage", next())?;
+            }
+            // handle_player_read_item: the data is "text_file", a \u{1}, "can_cast can_scribe slot target type",
+            // a \u{1} and the book text; the item id is the extra data, the item the extra pointer
+            Event::ReadItem => {
+                let mut parts = data.splitn(3, '\u{1}');
+                t.set("text_file", parts.next().unwrap_or(""))?;
+                t.set("item_id", self.player_ed.get())?;
+                if let (Some(nums), Some(text)) = (parts.next(), parts.next()) {
+                    let f: Vec<i64> = nums
+                        .split_whitespace()
+                        .map(|s| s.parse().unwrap_or(0))
+                        .collect();
+                    let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                    t.set("book_text", text)?;
+                    t.set("can_cast", n(0) != 0)?;
+                    t.set("can_scribe", n(1) != 0)?;
+                    t.set("slot_id", n(2))?;
+                    t.set("target_id", n(3))?;
+                    t.set("type", n(4))?;
+                    let item = self.player_extra.borrow().0.clone();
+                    t.set(
+                        "item",
+                        lua.create_userdata(
+                            item.map_or_else(api::ItemInst::default, api::ItemInst::new),
+                        )?,
+                    )?;
+                }
+            }
+            Event::Payload => set_payload_args(t, data)?,
+            // handle_player_command: the first word without its '#', and the others by position (an empty one
+            // leaves a hole)
+            Event::Command => {
+                let mut words = data.split_whitespace();
+                let first = words.next().unwrap_or("");
+                t.set("command", first.chars().skip(1).collect::<String>())?;
+                let args = lua.create_table()?;
+                for (i, w) in words.enumerate() {
+                    args.set(i + 1, w)?;
+                }
+                t.set("args", args)?;
+            }
+            Event::GmCommand => t.set("message", data)?,
+            // handle_player_crystal_gain_loss: "ebon radiant is_reclaim"
+            Event::CrystalGain | Event::CrystalLoss => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("ebon_amount", n(0))?;
+                t.set("radiant_amount", n(1))?;
+                t.set("is_reclaim", n(2) != 0)?;
+            }
+            // handle_player_alt_currency_gain_loss: "currency_id amount total"
+            Event::AltCurrencyGain | Event::AltCurrencyLoss => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("currency_id", n(0))?;
+                t.set("amount", n(1))?;
+                t.set("total", n(2))?;
+            }
+            // handle_player_respawn: the option, and whether it was the resurrect one (the extra data)
+            Event::Respawn => {
+                t.set("option", data.trim().parse::<i64>().unwrap_or(0))?;
+                t.set("resurrect", self.player_ed.get() != 0)?;
             }
             Event::LdonPointsGain | Event::LdonPointsLoss => {
                 let mut parts = data.split_whitespace();
@@ -2313,25 +2421,65 @@ impl Inner {
             return;
         };
         let now = self.host.now_ms();
-        let mut st = self.st.borrow_mut();
-        if let Some(t) = st
-            .timers
-            .iter_mut()
-            .find(|t| t.owner == owner && t.name == name)
         {
-            t.interval = ms as u64;
-            t.next = now + ms as u64;
+            let mut st = self.st.borrow_mut();
+            if let Some(t) = st
+                .timers
+                .iter_mut()
+                .find(|t| t.owner == owner && t.name == name)
+            {
+                t.interval = ms as u64;
+                t.next = now + ms as u64;
+            } else {
+                st.next_serial += 1;
+                let serial = st.next_serial;
+                st.timers.push(QTimer {
+                    serial,
+                    owner: owner.clone(),
+                    name: name.to_string(),
+                    interval: ms as u64,
+                    next: now + ms as u64,
+                });
+            }
+        }
+        self.timer_event(&owner, Event::TimerStart, format!("{name} {ms}"));
+    }
+
+    /// EVENT_TIMER_START / _PAUSE / _RESUME / _STOP: the owner's own script hears of its timers
+    /// shortcut: a handler that sets a timer from its own timer event more than 8 deep is not run (the C++ has no limit)
+    fn timer_event(&self, owner: &TimerOwner, event: Event, data: String) {
+        let TimerOwner::Mob(m) = owner else { return };
+        thread_local! {
+            static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        }
+        if DEPTH.with(|d| d.get()) >= 8 {
             return;
         }
-        st.next_serial += 1;
-        let serial = st.next_serial;
-        st.timers.push(QTimer {
-            serial,
-            owner,
-            name: name.to_string(),
-            interval: ms as u64,
-            next: now + ms as u64,
-        });
+        struct Leave;
+        impl Drop for Leave {
+            fn drop(&mut self) {
+                DEPTH.with(|d| d.set(d.get() - 1));
+            }
+        }
+        DEPTH.with(|d| d.set(d.get() + 1));
+        let _leave = Leave;
+        match m.kind {
+            EntKind::Npc => {
+                self.event_npc_all(&NpcArgs {
+                    event,
+                    npc: m.id,
+                    init: None,
+                    data: &data,
+                    extra_data: 0,
+                    extra_pointers: &[],
+                    trade: None,
+                });
+            }
+            EntKind::Client => {
+                self.event_player_all(event, m.id, &data);
+            }
+            _ => {}
+        }
     }
 
     /// QuestManager::pausetimer
@@ -2340,53 +2488,61 @@ impl Inner {
             return;
         };
         let now = self.host.now_ms();
-        let mut st = self.st.borrow_mut();
-        if st.timers.is_empty() || st.paused.iter().any(|p| p.0 == owner && p.1 == name) {
-            return;
-        }
-        let mut left = 0;
-        if let Some(i) = st
-            .timers
-            .iter()
-            .position(|t| t.owner == owner && t.name == name)
-        {
-            left = st.timers.remove(i).next.saturating_sub(now);
-        }
-        st.paused.push((owner, name.to_string(), left));
+        let left = {
+            let mut st = self.st.borrow_mut();
+            if st.timers.is_empty() || st.paused.iter().any(|p| p.0 == owner && p.1 == name) {
+                return;
+            }
+            let mut left = 0;
+            if let Some(i) = st
+                .timers
+                .iter()
+                .position(|t| t.owner == owner && t.name == name)
+            {
+                left = st.timers.remove(i).next.saturating_sub(now);
+            }
+            st.paused.push((owner.clone(), name.to_string(), left));
+            left
+        };
+        self.timer_event(&owner, Event::TimerPause, format!("{name} {left}"));
     }
 
-    /// QuestManager::resumetimer (the EVENT_TIMER_RESUME event is not raised)
+    /// QuestManager::resumetimer
     pub(crate) fn resume_timer(&self, name: &str, owner: Option<TimerOwner>) {
         let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;
         };
         let now = self.host.now_ms();
-        let mut st = self.st.borrow_mut();
-        let Some(i) = st.paused.iter().position(|p| p.0 == owner && p.1 == name) else {
-            return;
+        let ms = {
+            let mut st = self.st.borrow_mut();
+            let Some(i) = st.paused.iter().position(|p| p.0 == owner && p.1 == name) else {
+                return;
+            };
+            let ms = st.paused.remove(i).2;
+            if ms == 0 {
+                return;
+            }
+            if let Some(t) = st
+                .timers
+                .iter_mut()
+                .find(|t| t.owner == owner && t.name == name)
+            {
+                t.interval = ms;
+                t.next = now + ms;
+            } else {
+                st.next_serial += 1;
+                let serial = st.next_serial;
+                st.timers.push(QTimer {
+                    serial,
+                    owner: owner.clone(),
+                    name: name.to_string(),
+                    interval: ms,
+                    next: now + ms,
+                });
+            }
+            ms
         };
-        let ms = st.paused.remove(i).2;
-        if ms == 0 {
-            return;
-        }
-        if let Some(t) = st
-            .timers
-            .iter_mut()
-            .find(|t| t.owner == owner && t.name == name)
-        {
-            t.interval = ms;
-            t.next = now + ms;
-            return;
-        }
-        st.next_serial += 1;
-        let serial = st.next_serial;
-        st.timers.push(QTimer {
-            serial,
-            owner,
-            name: name.to_string(),
-            interval: ms,
-            next: now + ms,
-        });
+        self.timer_event(&owner, Event::TimerResume, format!("{name} {ms}"));
     }
 
     pub(crate) fn is_paused_timer(&self, name: &str, owner: Option<TimerOwner>) -> bool {
@@ -2400,10 +2556,60 @@ impl Inner {
             .any(|p| p.0 == owner && p.1 == name)
     }
 
+    /// `Mob:HasTimer`, `GetRemainingTimeMS`, `GetTimerDurationMS`: the running timer of that mob and name
+    pub(crate) fn timer_of(&self, name: &str, owner: TimerOwner) -> Option<(u64, u64)> {
+        let now = self.host.now_ms();
+        self.st
+            .borrow()
+            .timers
+            .iter()
+            .find(|t| t.owner == owner && t.name == name)
+            .map(|t| (t.next.saturating_sub(now), t.interval))
+    }
+
+    /// `Mob:GetTimers` (the names of its running timers) and `GetPausedTimers`
+    pub(crate) fn timer_names(&self, owner: &TimerOwner, paused: bool) -> Vec<String> {
+        let st = self.st.borrow();
+        if paused {
+            st.paused
+                .iter()
+                .filter(|p| &p.0 == owner)
+                .map(|p| p.1.clone())
+                .collect()
+        } else {
+            st.timers
+                .iter()
+                .filter(|t| &t.owner == owner)
+                .map(|t| t.name.clone())
+                .collect()
+        }
+    }
+
+    /// `Mob:StopAllTimers`: each running timer of the mob is stopped with its EVENT_TIMER_STOP first
+    pub(crate) fn stop_all_timers(&self, owner: TimerOwner) {
+        for name in self.timer_names(&owner, false) {
+            self.timer_event(&owner, Event::TimerStop, name.clone());
+            self.st
+                .borrow_mut()
+                .timers
+                .retain(|t| !(t.owner == owner && t.name == name));
+        }
+    }
+
     pub(crate) fn stop_timer(&self, name: &str, owner: Option<TimerOwner>) {
         let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;
         };
+        // the event goes out before the timer does, and only for a timer that exists
+        let exists = self
+            .st
+            .borrow()
+            .timers
+            .iter()
+            .any(|t| t.owner == owner && t.name == name);
+        if exists {
+            self.timer_event(&owner, Event::TimerStop, name.to_string());
+        }
         self.st
             .borrow_mut()
             .timers

@@ -172,6 +172,14 @@ impl Server {
         let cid = c.character_id;
         self.save_alt_currency(cid, currency_id, new_value).await;
         self.send_alt_currency_value(id, currency_id, true);
+        // EVENT_ALT_CURRENCY_GAIN / _LOSS: "currency amount total"
+        let event = if amount > 0 {
+            crate::quest::Event::AltCurrencyGain
+        } else {
+            crate::quest::Event::AltCurrencyLoss
+        };
+        let data = format!("{currency_id} {} {new_value}", amount.unsigned_abs());
+        self.quest_event_player(event, id, &data);
         new_value
     }
 
@@ -192,6 +200,13 @@ impl Server {
         let cid = c.character_id;
         self.save_alt_currency(cid, currency_id, value).await;
         self.send_alt_currency_value(id, currency_id, true);
+        let event = if value > cur {
+            crate::quest::Event::AltCurrencyGain
+        } else {
+            crate::quest::Event::AltCurrencyLoss
+        };
+        let data = format!("{currency_id} {} {value}", value.abs_diff(cur));
+        self.quest_event_player(event, id, &data);
     }
 
     /// `Client::SendAltCurrencies` and `SendAlternateCurrencyValues`: at zone-in the list of currencies and

@@ -317,8 +317,10 @@ impl Server {
         for o in self.entity.objects.values_mut() {
             if o.user == Some(id) {
                 o.user = None;
+                o.last_user = Some(id);
             }
         }
+        self.tradeskills.objects.remove(&id);
         self.quest_pending
             .retain(|a| !a.names_client(u32::from(id)));
         #[cfg(debug_assertions)]

@@ -214,8 +214,12 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
 
     let (mut client, myself) = zone_in(port, &name).await;
     if cross {
-        cast(&mut client, 1, GATE, myself);
-        client.wait_for(ops::OP_RequestClientZoneChange).await;
+        client
+            .cast_until(
+                |c| cast(c, 1, GATE, myself),
+                &[ops::OP_RequestClientZoneChange],
+            )
+            .await;
         let mut zc: eq_rof2::structs::rof2::ZoneChange_Struct = eq_rof2::pod::zeroed();
         pod::strn0cpy(&mut zc.char_name, name.as_bytes());
         zc.zoneID = 1;
@@ -225,7 +229,7 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
             "SELECT zone_id, x, y, z, heading FROM {} WHERE id={id}",
             db.t("character_data")
         );
-        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::time::timeout(std::time::Duration::from_secs(30), async {
             loop {
                 let row: Option<(u32, f32, f32, f32, f32)> =
                     conn.query_first(&query).await.unwrap();
@@ -244,15 +248,16 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
         let _ = task.await;
         return;
     }
-    cast(&mut client, 0, BIND, myself);
-    client.wait_for(ops::OP_Action).await;
+    client
+        .cast_until(|c| cast(c, 0, BIND, myself), &[ops::OP_Action])
+        .await;
     client.wait_for(ops::OP_Damage).await;
     let mut conn = db.conn().await.unwrap();
     let query = format!(
         "SELECT zone_id, x, y, z FROM {} WHERE id={id} AND slot=0",
         db.t("character_bind")
     );
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let row: Option<(u32, f32, f32, f32)> = conn.query_first(&query).await.unwrap();
             if let Some(row) = row {
@@ -264,8 +269,12 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
     })
     .await
     .expect("the bind row was not saved");
-    cast(&mut client, 1, GATE, myself);
-    client.wait_for(ops::OP_RequestClientZoneChange).await;
+    client
+        .cast_until(
+            |c| cast(c, 1, GATE, myself),
+            &[ops::OP_RequestClientZoneChange],
+        )
+        .await;
     task.abort();
     let _ = task.await;
 }

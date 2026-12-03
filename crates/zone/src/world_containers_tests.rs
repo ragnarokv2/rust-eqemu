@@ -1,0 +1,261 @@
+//! World tradeskill containers: opening, putting items in and out, closing, two users, the combine.
+use crate::Server;
+use crate::client::{Client, ClientState};
+use crate::doors::Object;
+use crate::inventory::MoveItem;
+use crate::inventory_profile::invslot;
+use crate::item_instance::ItemInstance;
+use eq_rof2::ops::{
+    OP_ClearObject, OP_ClickObjectAction, OP_ClientReady, OP_ItemPacket, OP_TradeSkillCombine,
+};
+
+const FLOUR: u32 = 2002;
+const BREAD: u32 = 2004;
+
+fn client(s: &mut Server, character: u32) -> u16 {
+    let mut c = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+    c.character_id = character;
+    c.client_state = ClientState::Connected;
+    c.items.loaded = true;
+    s.entity.add_client(c)
+}
+
+/// A server with one client, a forge (type 15, object table id 7) and two items (flour stacks to 20).
+fn setup() -> (Server, u16, u16) {
+    crate::timer::set_for_test(10_000);
+    let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let mut src = crate::item_data::DbItems::default();
+    for (id, stack) in [(FLOUR, 20u8), (BREAD, 0)] {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.Stackable = u8::from(stack > 0);
+        d.StackSize = stack as _;
+        src.insert(d);
+    }
+    s.items.source = Box::new(src);
+    let id = client(&mut s, 9);
+    let mut o = Object::blank(eq_rof2::pod::zeroed(), 15);
+    o.db_id = 7;
+    o.display_name = "Forge".into();
+    o.item = Some(s.new_world_container());
+    let oid = s.add_object(o, false);
+    (s, id, oid)
+}
+
+fn make(s: &mut Server, item: u32, charges: i16) -> ItemInstance {
+    ItemInstance::create_base(s.get_item(item).unwrap(), charges, &mut s.items.serials)
+}
+
+fn click(id: u16, oid: u16) -> Vec<u8> {
+    let mut b = u32::from(oid).to_le_bytes().to_vec();
+    b.extend(u32::from(id).to_le_bytes());
+    b
+}
+
+/// The packets of one opcode the client was sent since the last call.
+fn out(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {
+    let c = s.entity.clients.get_mut(&id).unwrap();
+    let (hit, rest): (Vec<_>, Vec<_>) = c.outbox.drain(..).partition(|(o, _)| *o == op);
+    c.outbox = rest;
+    hit.into_iter().map(|(_, b)| b).collect()
+}
+
+async fn mv(s: &mut Server, id: u16, from: i16, to: i16) -> bool {
+    let mut m = MoveItem {
+        from_slot: from as u32,
+        to_slot: to as u32,
+        number_in_stack: 0,
+    };
+    s.swap_item(id, &mut m).await
+}
+
+fn on_cursor(s: &mut Server, id: u16, it: ItemInstance) {
+    let inv = &mut s.cl(id).unwrap().items.inv;
+    inv.pop_item(invslot::slotCursor);
+    inv.put_item(invslot::slotCursor, it);
+}
+
+#[tokio::test]
+async fn a_click_opens_the_container_and_registers_it_for_the_client() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    assert_eq!(out(&mut s, id, OP_ClickObjectAction).len(), 1);
+    assert_eq!(out(&mut s, id, OP_ClientReady).len(), 1);
+    let w = &s.tradeskills.objects[&id];
+    assert_eq!((w.id, w.c_type, w.entity), (7, 15, oid));
+    assert!(s.world_inst(id).unwrap().is_class_bag());
+    // the same client clicking again changes nothing
+    s.handle_click_object(id, &click(id, oid)).await;
+    assert_eq!(s.entity.objects[&oid].user, Some(id));
+}
+
+#[tokio::test]
+async fn items_go_in_and_out_and_close_returns_what_is_left() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    for (item, slot) in [(FLOUR, 4000), (FLOUR, 4001), (BREAD, 4002)] {
+        let it = make(&mut s, item, 1);
+        on_cursor(&mut s, id, it);
+        assert!(mv(&mut s, id, invslot::slotCursor, slot).await);
+        assert!(
+            s.cl(id)
+                .unwrap()
+                .items
+                .inv
+                .get(invslot::slotCursor)
+                .is_none()
+        );
+    }
+    let ids: Vec<u32> = (0..3)
+        .map(|i| s.world_inst(id).unwrap().get(i).unwrap().id())
+        .collect();
+    assert_eq!(ids, [FLOUR, FLOUR, BREAD]);
+    // the bread comes out into a general slot
+    assert!(mv(&mut s, id, 4002, 23).await);
+    assert_eq!(s.cl(id).unwrap().items.inv.get(23).unwrap().id(), BREAD);
+    assert!(s.world_inst(id).unwrap().get(2).is_none());
+    // closing gives the flour back and frees the object
+    s.handle_click_object_action(id, &[]).await;
+    assert_eq!(
+        out(&mut s, id, OP_ClearObject),
+        vec![1u32.to_le_bytes().to_vec()]
+    );
+    assert_eq!(s.entity.objects[&oid].user, None);
+    assert!(
+        s.entity.objects[&oid]
+            .item
+            .as_ref()
+            .unwrap()
+            .contents
+            .is_empty()
+    );
+    assert!(!s.tradeskills.objects.contains_key(&id));
+    let inv = &s.cl(id).unwrap().items.inv;
+    let flour: i16 = (22..=33)
+        .filter_map(|i| inv.get(i).filter(|x| x.id() == FLOUR))
+        .map(|x| x.charges)
+        .sum();
+    assert_eq!(flour, 2, "both flour are back in the inventory (stacked)");
+}
+
+#[tokio::test]
+async fn a_stack_on_a_stack_fills_it_and_a_different_item_swaps() {
+    let (mut s, id, _) = setup();
+    let oid = s.entity.objects.keys().copied().next().unwrap();
+    s.handle_click_object(id, &click(id, oid)).await;
+    let a = make(&mut s, FLOUR, 15);
+    on_cursor(&mut s, id, a);
+    assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+    // 10 more on 15 of 20: 5 fit, 5 stay on the cursor
+    let b = make(&mut s, FLOUR, 10);
+    on_cursor(&mut s, id, b);
+    assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+    assert_eq!(s.world_inst(id).unwrap().get(0).unwrap().charges, 20);
+    let cur = s
+        .cl(id)
+        .unwrap()
+        .items
+        .inv
+        .get(invslot::slotCursor)
+        .unwrap();
+    assert_eq!(cur.charges, 5);
+    // bread on top of the flour: they trade places
+    let c = make(&mut s, BREAD, 1);
+    on_cursor(&mut s, id, c);
+    assert!(mv(&mut s, id, invslot::slotCursor, 4000).await);
+    assert_eq!(s.world_inst(id).unwrap().get(0).unwrap().id(), BREAD);
+    let cur = s
+        .cl(id)
+        .unwrap()
+        .items
+        .inv
+        .get(invslot::slotCursor)
+        .unwrap();
+    assert_eq!(cur.id(), FLOUR);
+}
+
+#[tokio::test]
+async fn a_second_client_is_told_it_is_busy_and_a_new_user_finds_it_emptied() {
+    let (mut s, a, oid) = setup();
+    let b = client(&mut s, 10);
+    s.handle_click_object(a, &click(a, oid)).await;
+    let it = make(&mut s, FLOUR, 1);
+    s.entity
+        .objects
+        .get_mut(&oid)
+        .unwrap()
+        .item
+        .as_mut()
+        .unwrap()
+        .put(3, it);
+    s.handle_click_object(b, &click(b, oid)).await;
+    let act = out(&mut s, b, OP_ClickObjectAction).remove(0);
+    assert_eq!(act[8..12], 0u32.to_le_bytes(), "open = 0");
+    assert_eq!(act[4..8], u32::MAX.to_le_bytes(), "drop id");
+    assert!(!s.tradeskills.objects.contains_key(&b));
+    assert_eq!(s.entity.objects[&oid].user, Some(a));
+    // a closes (the flour goes back to it), b opens: nothing left to show
+    s.handle_click_object_action(a, &[]).await;
+    assert_eq!(s.entity.objects[&oid].last_user, Some(a));
+    s.handle_click_object(b, &click(b, oid)).await;
+    assert_eq!(s.entity.objects[&oid].user, Some(b));
+    assert!(out(&mut s, b, OP_ItemPacket).is_empty());
+}
+
+#[tokio::test]
+async fn contents_left_by_another_user_are_cleared_on_opening_and_shown_to_the_same_user() {
+    let (mut s, a, oid) = setup();
+    let it = make(&mut s, FLOUR, 1);
+    s.entity
+        .objects
+        .get_mut(&oid)
+        .unwrap()
+        .item
+        .as_mut()
+        .unwrap()
+        .put(0, it);
+    // the first user is not the last one: ClearByFlags(byFlagSet, byFlagSet) clears it all (kept)
+    s.handle_click_object(a, &click(a, oid)).await;
+    assert!(s.world_inst(a).unwrap().contents.is_empty());
+    // the same user opening it again sees what is left
+    let it = make(&mut s, BREAD, 1);
+    s.entity
+        .objects
+        .get_mut(&oid)
+        .unwrap()
+        .item
+        .as_mut()
+        .unwrap()
+        .put(1, it);
+    s.entity.objects.get_mut(&oid).unwrap().user = None;
+    out(&mut s, a, OP_ItemPacket);
+    s.tradeskills.objects.remove(&a);
+    s.entity.objects.get_mut(&oid).unwrap().last_user = Some(a);
+    s.handle_click_object(a, &click(a, oid)).await;
+    let p = out(&mut s, a, OP_ItemPacket);
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0][..4], 0x6Bi32.to_le_bytes(), "ItemPacketWorldContainer");
+}
+
+#[tokio::test]
+async fn a_combine_in_the_world_container_finds_the_container() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    s.handle_combine(id, invslot::SLOT_TRADESKILL_EXPERIMENT_COMBINE)
+        .await;
+    // the empty forge has no recipe; the old answer was "Server is not aware of the tradeskill container"
+    let c = s.cl(id).unwrap();
+    assert!(c.outbox.iter().any(|(op, _)| *op == OP_TradeSkillCombine));
+    assert!(!c.outbox.iter().any(|(_, b)| {
+        String::from_utf8_lossy(b).contains("not aware of the tradeskill container")
+    }));
+}
+
+#[tokio::test]
+async fn a_client_that_leaves_frees_the_container() {
+    let (mut s, id, oid) = setup();
+    s.handle_click_object(id, &click(id, oid)).await;
+    s.remove_entity(id, None);
+    assert_eq!(s.entity.objects[&oid].user, None);
+    assert!(s.tradeskills.objects.is_empty());
+}

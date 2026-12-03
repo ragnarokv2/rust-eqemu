@@ -3293,6 +3293,30 @@ end"#,
 }
 
 #[test]
+fn discord_send_and_spawn_from_spawn2_queue_their_host_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.discord_send("ooc", "All hail")
+  eq.spawn_from_spawn2(1234)
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    use HostAction as A;
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::DiscordSend {
+                webhook: "ooc".into(),
+                message: "All hail".into()
+            },
+            A::SpawnFromSpawn2 { spawn2_id: 1234 },
+        ]
+    );
+}
+
+#[test]
 fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -7022,4 +7046,222 @@ end"#,
         "{:?}",
         host.calls()
     );
+}
+
+#[test]
+fn crystal_alt_currency_respawn_and_charm_events_carry_their_arguments() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player_v0.lua",
+        r#"function event_crystal_gain(e)
+  e.self:Message(1, "g " .. e.ebon_amount .. "," .. e.radiant_amount .. "," .. tostring(e.is_reclaim))
+end
+function event_crystal_loss(e)
+  e.self:Message(2, "l " .. e.ebon_amount .. "," .. e.radiant_amount .. "," .. tostring(e.is_reclaim))
+end
+function event_alt_currency_gain(e) e.self:Message(3, "a " .. e.currency_id .. "," .. e.amount .. "," .. e.total) end
+function event_alt_currency_loss(e) e.self:Message(4, "b " .. e.currency_id .. "," .. e.amount .. "," .. e.total) end
+function event_respawn(e) e.self:Message(5, "r " .. e.option .. "," .. tostring(e.resurrect)) end
+function event_read_item(e)
+  e.self:Message(6, "book " .. e.text_file .. "|" .. e.book_text .. "|" .. e.item_id .. "," .. e.slot_id .. "," .. e.target_id .. "," .. e.type .. "," .. tostring(e.can_scribe) .. "," .. e.item:GetID())
+end"#,
+    );
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_charm_start(e) e.self:Say("start " .. e.other:GetName()) end
+function event_charm_end(e) e.self:Say("end " .. e.other:GetName()) end
+function event_payload(e) e.self:Say("pay " .. e.payload_id .. ":" .. e.payload_value) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::CrystalGain, CLIENT, "5 0 1", 0);
+    q.event_player(Event::CrystalLoss, CLIENT, "0 2 0", 0);
+    q.event_player(Event::AltCurrencyGain, CLIENT, "7 30 130", 0);
+    q.event_player(Event::AltCurrencyLoss, CLIENT, "7 10 120", 0);
+    q.event_player_ex(Event::Respawn, CLIENT, "2", 1, None, None);
+    let item = ItemInfo {
+        id: 1001,
+        ..Default::default()
+    };
+    q.event_player_ex(
+        Event::ReadItem,
+        CLIENT,
+        "raw text\u{1}0 1 23 -1 1\u{1}shown text",
+        1001,
+        Some(&item),
+        None,
+    );
+    q.event_npc(
+        Event::CharmStart,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "",
+        0,
+        &[],
+    );
+    q.event_npc(
+        Event::CharmEnd,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "",
+        0,
+        &[],
+    );
+    q.event_npc(Event::Payload, NPC, None, "42 hello there", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = h.calls();
+    for want in [
+        "message 3 1 g 5,0,true",
+        "message 3 2 l 0,2,false",
+        "message 3 3 a 7,30,130",
+        "message 3 4 b 7,10,120",
+        "message 3 5 r 2,true",
+        "message 3 6 book raw text|shown text|1001,23,-1,1,true,1001",
+    ] {
+        assert!(calls.contains(&want.to_string()), "{want}: {calls:?}");
+    }
+    assert!(
+        calls.contains(&"say 7 pay 42:hello there None".to_string()),
+        "{calls:?}"
+    );
+    assert!(
+        calls.iter().filter(|c| c.starts_with("say 7")).count() == 3,
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn send_payload_is_queued_for_an_npc_a_client_and_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SendPayload(5, "to the npc")
+  e.other:SendPayload(6)
+  eq.get_zone():SendPayload(7, "zone")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let p: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::Payload {
+                kind,
+                id,
+                payload_id,
+                value,
+            } => Some((kind, id, payload_id, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        p,
+        vec![
+            (0, NPC, 5, "to the npc".to_string()),
+            (1, CLIENT, 6, String::new()),
+            (2, 0, 7, "zone".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn hate_list_reads_by_kind_amount_and_distance() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = tostring(e.self:CheckAggro(e.other)) .. tostring(e.self:CheckAggro(e.self))
+  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self))
+  out[#out + 1] = tostring(e.self:GetHateListClientCount()) .. tostring(e.self:GetHateListNPCCount())
+  out[#out + 1] = tostring(#e.self:GetHateListClients().entries) .. tostring(#e.self:GetHateListNPCs().entries) .. tostring(#e.self:GetShuffledHateList().entries) .. tostring(#e.self:GetHateListByDistance().entries)
+  out[#out + 1] = e.self:GetHateTopClient():GetID() .. "," .. e.self:GetHateTopNPC():GetID()
+  out[#out + 1] = tostring(e.self:GetHateRandomClient():GetID()) .. "," .. tostring(e.self:GetHateRandomNPC():GetID())
+  out[#out + 1] = e.self:GetHateClosest():GetID() .. "," .. e.self:GetHateClosestNPC():GetID()
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let n = m.get_mut(&7).unwrap();
+        n.hate_list = vec![3, 8];
+        n.hate_entries = vec![(3, 10, 50), (8, 5, 20)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("truefalse;50/0;11;1122;3,8;3,8;8,8")),
+        "{:?}",
+        host.calls()
+    );
+    // the client (3) is at distance 2 in x and y from the NPC, the other NPC (8) at 1: 8 is the closest
+    assert!(
+        host.calls().iter().any(|c| c.contains(";8,8")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn timer_start_pause_resume_and_stop_events_reach_the_owner() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_spawn(e)
+  e.self:SetTimer("t1", 5)
+  e.self:PauseTimer("t1")
+  e.self:ResumeTimer("t1")
+  e.self:StopTimer("t1")
+  e.self:StopTimer("nothing")
+end
+function event_timer_start(e) e.self:Say("start " .. e.timer .. " " .. e.duration) end
+function event_timer_pause(e) e.self:Say("pause " .. e.timer .. " " .. e.duration) end
+function event_timer_resume(e) e.self:Say("resume " .. e.timer .. " " .. e.duration) end
+function event_timer_stop(e) e.self:Say("stop " .. e.timer) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls: Vec<String> = h
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("say 7"))
+        .collect();
+    assert_eq!(calls.len(), 4, "{calls:?}");
+    assert_eq!(calls[0], "say 7 start t1 5000 None");
+    assert!(calls[1].starts_with("say 7 pause t1 "), "{calls:?}");
+    assert!(calls[2].starts_with("say 7 resume t1 "), "{calls:?}");
+    // the stop of a timer that is not set raises nothing
+    assert_eq!(calls[3], "say 7 stop t1 None");
+}
+
+#[test]
+fn mob_timer_reads_and_stop_all_timers() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_spawn(e)
+  e.self:SetTimer("a", 5)
+  e.self:SetTimerMS("b", 750)
+  e.self:SetTimer("c", 9)
+  e.self:PauseTimer("c")
+  local n = e.self:GetTimers()
+  local p = e.self:GetPausedTimers()
+  e.self:Say(tostring(e.self:HasTimer("a")) .. tostring(e.self:HasTimer("zzz")) .. " " .. e.self:GetTimerDurationMS("b") .. " " .. e.self:GetRemainingTimeMS("zzz") .. " " .. #n .. " " .. #p .. " " .. p[1])
+  e.self:StopAllTimers()
+  e.self:Say(tostring(e.self:HasTimer("a")) .. #e.self:GetTimers())
+end
+function event_timer_stop(e) e.self:Say("stopped " .. e.timer) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls: Vec<String> = h
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("say 7"))
+        .collect();
+    assert_eq!(calls[0], "say 7 truefalse 750 0 2 1 c None", "{calls:?}");
+    assert_eq!(calls[1], "say 7 stopped a None");
+    assert_eq!(calls[2], "say 7 stopped b None");
+    assert_eq!(calls[3], "say 7 false0 None");
 }

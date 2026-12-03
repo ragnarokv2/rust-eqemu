@@ -20,6 +20,7 @@ pub mod bard;
 pub mod barter;
 pub mod bind_effects;
 pub mod blocked_buffs;
+pub mod bonus_consumers;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
@@ -154,6 +155,8 @@ mod itest_trade;
 mod itest_trader;
 #[cfg(test)]
 mod itest_tradeskills;
+#[cfg(test)]
+mod itest_world_containers;
 pub mod ldon;
 pub mod leadership;
 #[cfg(test)]
@@ -170,6 +173,7 @@ pub mod movement;
 pub mod names;
 pub mod net;
 pub mod npc;
+pub mod npc_emotes;
 pub mod npc_hooks;
 mod npc_scale;
 pub mod npc_spells;
@@ -186,6 +190,7 @@ pub mod player_events_more;
 pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
+pub mod quest_spawn2;
 pub mod raid_roles;
 pub mod respawn;
 pub mod special_attacks;
@@ -295,6 +300,9 @@ pub mod tradeskills;
 pub mod vitals;
 #[cfg(test)]
 mod vitals_tests;
+mod world_containers;
+#[cfg(test)]
+mod world_containers_tests;
 pub mod worldops;
 pub mod worldserver;
 pub mod xtargets;

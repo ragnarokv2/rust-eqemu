@@ -8,8 +8,8 @@
 //! * `odd_*`: lines the two scripts were not written for (no number, no name, lower case, a line
 //!   without a line break at the end, bytes above 0x7f)
 //!
-//! Further down: `parse_crashes.pl`, `import_showeq` (perl 5) and the Go program `xmltojson`, each with
-//! its own files.
+//! Further down: `parse_crashes.pl`, `import_showeq` (perl 5), the Go program `xmltojson` and the page
+//! `combat-sim` (node 22), each with its own files.
 
 use eq_devtools::oplist;
 use std::path::{Path, PathBuf};
@@ -170,6 +170,7 @@ fn a_name_that_is_no_tool_fails() {
         "import-showeq",
         "xmltojson",
         "import-13th-floor",
+        "combat-sim",
     ] {
         assert!(text.contains(tool), "{tool} is not in the list");
     }
@@ -386,4 +387,106 @@ fn xmltojson_writes_the_config_of_the_folder() {
         s.get("launcher").is_none() && s.get("files").is_none() && s.get("directories").is_none()
     );
     std::fs::remove_dir_all(&d).unwrap();
+}
+
+/// combat-sim. `tests/data/combat/expected.txt` is what `oracle.js` (same folder) printed under node
+/// 22: it runs upstream's `utils/combat-sim/app.js` as it is, with a stand-in for angular and the
+/// two values of `Math.random` given, one round at a time. 19 x 19 pairs of offense and mitigation,
+/// 12 x 12 pairs of random numbers for each, and 28 values for `parseInt`.
+#[test]
+fn combat_sim_rolls_what_the_page_rolled() {
+    use eq_devtools::combat;
+    let text = String::from_utf8(data("combat/expected.txt")).unwrap();
+    let num = |t: &str| t.parse::<f64>().unwrap_or_else(|_| panic!("{t}"));
+    let mut randoms = Vec::new();
+    let (mut rounds, mut none, mut ints) = (0, 0, 0);
+    for line in text.lines() {
+        let f: Vec<&str> = line.split(' ').collect();
+        match f[0] {
+            "randoms" => randoms = f[1..].iter().map(|t| num(t)).collect(),
+            "round" => {
+                let (offense, mitigation) = (num(f[1]), num(f[2]));
+                let want: Vec<&str> = f[3].split(',').collect();
+                assert_eq!(want.len(), randoms.len() * randoms.len());
+                for (i, want) in want.iter().enumerate() {
+                    let (r1, r2) = (randoms[i / randoms.len()], randoms[i % randoms.len()]);
+                    let got = match combat::round(offense, mitigation, r1, r2) {
+                        Some(roll) => roll.to_string(),
+                        None => "none".to_string(),
+                    };
+                    assert_eq!(
+                        &got, want,
+                        "offense {offense} mitigation {mitigation} randoms {r1} {r2}"
+                    );
+                    rounds += 1;
+                    none += usize::from(got == "none");
+                }
+            }
+            "parseint" => {
+                let (got, want) = (combat::parse_int(num(f[1])), num(f[2]));
+                assert!(
+                    got == want || (got.is_nan() && want.is_nan()),
+                    "parseInt({}): {got}, not {want}",
+                    f[1]
+                );
+                ints += 1;
+            }
+            _ => assert!(line.starts_with('#'), "{line}"),
+        }
+    }
+    assert_eq!((rounds, ints), (19 * 19 * 144, 28));
+    // the rounds of the page that fail are in the file too
+    assert!(none > 0 && none < rounds, "{none}");
+}
+
+#[test]
+fn combat_sim_counts_the_rounds_it_is_asked_for() {
+    use eq_devtools::combat;
+    // every round of 100 against 100 gives a roll
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let random = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (counts, none) = combat::run(100.0, 100.0, 5000, random);
+    assert_eq!((counts.iter().sum::<u64>(), none), (5000, 0));
+    assert!(counts.iter().all(|n| *n > 0), "{counts:?}");
+    let report = combat::report(&counts, none);
+    assert_eq!(report.lines().count(), 20);
+    assert_eq!(report.lines().next().unwrap(), format!("D1\t{}", counts[0]));
+    // -5 and -5: offense + mitigation + 10 is 0 and the page's round fails every time
+    let (counts, none) = combat::run(-5.0, -5.0, 7, || 0.5);
+    assert_eq!((counts.iter().sum::<u64>(), none), (0, 7));
+    assert!(combat::report(&counts, none).ends_with("D20\t0\n7 rounds gave no roll\n"));
+
+    // the program
+    let exe = env!("CARGO_BIN_EXE_eq-devtools");
+    let o = Command::new(exe)
+        .args(["combat-sim", "100", "100", "300"])
+        .output()
+        .unwrap();
+    assert!(o.status.success());
+    let text = String::from_utf8(o.stdout).unwrap();
+    let total: u64 = text
+        .lines()
+        .map(|l| l.split('\t').nth(1).unwrap().parse::<u64>().unwrap())
+        .sum();
+    assert_eq!((text.lines().count(), total), (20, 300));
+    for bad in [
+        &["combat-sim"][..],
+        &["combat-sim", "100", "x"],
+        &["combat-sim", "1", "1", "-3"],
+    ] {
+        assert!(
+            !Command::new(exe)
+                .args(bad)
+                .output()
+                .unwrap()
+                .status
+                .success(),
+            "{bad:?}"
+        );
+    }
 }

@@ -1,10 +1,15 @@
 //! `eq-devtools <tool> [arguments]`: see `TOOLS`.
 
-use eq_devtools::{crashes, floor, oplist, showeq, spells, xmltojson};
+use eq_devtools::{combat, crashes, floor, oplist, showeq, spells, xmltojson};
 use std::io::{Read as _, Write as _};
 
 /// (sub command, the upstream file it replaces, what it does)
 const TOOLS: &[(&str, &str, &str)] = &[
+    (
+        "combat-sim",
+        "utils/combat-sim",
+        "<offense> <mitigation> [rounds, 10000 without]: how often each roll D1..D20 comes up",
+    ),
     (
         "conf-to-oplist",
         "utils/scripts/opcode_scripts/conf_to_oplist.pl",
@@ -103,6 +108,23 @@ async fn main() {
     };
     let rest = &args[1..];
     match tool.as_str() {
+        "combat-sim" => {
+            let number = |i: usize| -> Option<f64> {
+                let n = rest.get(i)?.parse::<f64>().ok()?;
+                n.is_finite().then_some(n)
+            };
+            let (Some(offense), Some(mitigation)) = (number(0), number(1)) else {
+                die("usage: eq-devtools combat-sim <offense> <mitigation> [rounds]");
+            };
+            let rounds = match rest.get(2) {
+                None => 10_000,
+                Some(n) => n
+                    .parse::<u64>()
+                    .unwrap_or_else(|_| die("rounds must be a whole number")),
+            };
+            let (counts, none) = combat::run(offense, mitigation, rounds, rand::random::<f64>);
+            print!("{}", combat::report(&counts, none));
+        }
         "conf-to-oplist" => {
             let (list, patch) = (read("opcodelist.txt"), read("patch_OLD.conf"));
             std::fs::write("opcodelist.txt", oplist::conf_to_oplist(&list, &patch))

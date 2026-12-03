@@ -4,7 +4,7 @@ utils/EQExtractor2	missing		-	14514 lines
 utils/TaskMaster	missing		-	3691 lines
 utils/doc_scripts	excluded	S5 acts on the C++ source tree	-	355 lines
 utils/raceconstantrename	excluded	S5 acts on the C++ source tree	-	313 lines
-utils/combat-sim	missing		-	115 lines
+utils/combat-sim	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/xmltojson	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/Examples/ListIteration.pl	missing		-	89 lines
 utils/scripts/Examples/SpawnManipulation.pl	present	crates/eq-quest-lua/quest-examples/SpawnManipulation.lua	-	evidence.tsv

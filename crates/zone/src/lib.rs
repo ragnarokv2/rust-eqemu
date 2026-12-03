@@ -226,6 +226,7 @@ pub mod quest_prox;
 mod quest_spell_fields;
 mod quest_zone_fields;
 pub mod random;
+pub mod scheduler;
 pub mod shared_tasks;
 pub mod spell_client_ops;
 pub mod spell_crit;
@@ -372,6 +373,9 @@ pub struct Server {
     pub fade_casts: Vec<(u16, u16)>,
     /// hot reload: bumped when rules, spells or items were swapped
     pub content_gen: u64,
+    /// ZoneEventScheduler (scheduler.rs)
+    pub scheduler: eq_db_repos::scheduler::Scheduler,
+    pub scheduler_loaded: bool,
     /// hot reload: spells and items being read off the loop
     pub reload_jobs: Vec<hot_reload::ReloadJob>,
     /// WorldServer::oocmuted
@@ -540,6 +544,8 @@ impl Server {
             net: None,
             spells: Spells::default(),
             content_gen: 0,
+            scheduler: eq_db_repos::scheduler::Scheduler::new(),
+            scheduler_loaded: false,
             reload_jobs: vec![],
             ooc_muted: false,
             alt_currency_list: None,

@@ -150,6 +150,9 @@ pub struct World {
     pub dz_proc: HashMap<u32, crate::dz_process::DzProc>,
     pub eqtime_timer: Timer,
     pub parcel_prune_timer: Timer,
+    /// WorldEventScheduler (scheduler.rs)
+    pub scheduler: eq_db_repos::scheduler::Scheduler,
+    pub scheduler_loaded: bool,
     pub interserver_timer: Timer,
     /// PlayerEventLogs (player_events.rs)
     pub pe: rust_queryserv::events::PlayerEvents,
@@ -216,6 +219,8 @@ impl World {
             dz_proc: HashMap::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
+            scheduler: eq_db_repos::scheduler::Scheduler::new(),
+            scheduler_loaded: false,
             interserver_timer: {
                 let mut t = Timer::new(10000);
                 t.trigger();
@@ -479,6 +484,7 @@ impl World {
             eq_log::error!("[eqtime] Failed to save eqtime");
         }
         self.player_events_process().await;
+        self.scheduler_process().await;
         self.zones_process();
         self.launchers_process();
         self.lfp_process();

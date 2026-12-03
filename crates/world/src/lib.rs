@@ -35,6 +35,7 @@ pub mod player_events;
 pub mod pod;
 pub mod rule_defaults;
 pub mod rules;
+pub mod scheduler;
 pub mod shared_tasks;
 #[rustfmt::skip]
 pub mod structs;

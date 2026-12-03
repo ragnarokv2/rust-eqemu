@@ -421,6 +421,8 @@ impl Server {
                 let kind = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.defer(Deferred::Reload(kind))
             }
+            // ServerOP_UpdateSchedulerEvents
+            0x4007 => self.defer(Deferred::SchedulerReload),
             // ServerOP_HotReloadQuests
             0x4001 => self.world_hot_reload_quests(d),
             _ => self.world_handle_client_message(op, d),
@@ -536,6 +538,7 @@ pub enum Deferred {
     ShutdownAll,
     /// ServerOP_ServerReloadRequest (a `ServerReload::Type`)
     Reload(i32),
+    SchedulerReload,
     KickLsid(u32, &'static str),
     ZoneToZoneReply(Box<ZoneToZone_Struct>),
     /// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
@@ -593,6 +596,10 @@ impl Server {
                     for l in self.server_reload(kind, None).await {
                         eq_log::info!("[zone] {l}");
                     }
+                }
+                Deferred::SchedulerReload => {
+                    log!(Info, "Received signal from world to update");
+                    self.scheduler_load().await;
                 }
                 Deferred::ZoneShutdown => self.zone_shutdown(false).await,
                 Deferred::ShutdownAll => {

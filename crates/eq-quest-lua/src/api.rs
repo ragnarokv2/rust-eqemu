@@ -151,6 +151,7 @@ impl UserData for Raid {
             crate::bindings::class_lookup(lua, &["Raid"], key)
         });
         crate::group_api::add_raid_methods(m);
+        crate::group_api::add_raid_actions(m);
         m.add_method("GetID", |_, r, ()| Ok(r.id));
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",

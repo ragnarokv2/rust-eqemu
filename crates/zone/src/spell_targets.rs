@@ -102,7 +102,7 @@ fn d2(a: [f32; 4], b: [f32; 4]) -> f32 {
 }
 
 impl Server {
-    fn mob_pos(&self, id: u16) -> Option<[f32; 4]> {
+    pub(crate) fn mob_pos(&self, id: u16) -> Option<[f32; 4]> {
         self.entity
             .clients
             .get(&id)

@@ -465,6 +465,30 @@ impl Server {
             .await;
     }
 
+    /// `Lua_Raid::SplitMoney(group, ..)`: the clients of that raid group in this zone
+    pub(crate) async fn quest_raid_split_money(&mut self, rid: u32, group: u32, c: [u32; 4]) {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        if group == crate::raids::RAID_GROUPLESS {
+            return;
+        }
+        let members: Vec<u16> = r
+            .members
+            .iter()
+            .filter(|m| m.group == group)
+            .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+            .filter(|id| self.entity.clients.contains_key(id))
+            .collect();
+        let coin = Coin {
+            copper: c[0],
+            silver: c[1],
+            gold: c[2],
+            platinum: c[3],
+        };
+        self.raid_split_money(&members, coin).await;
+    }
+
     /// `Raid::SplitMoney(gid, ..)`: what does not divide moves down a denomination, then every member of the
     /// raid group gets the same
     async fn raid_split_money(&mut self, members: &[u16], mut coin: Coin) {

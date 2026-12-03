@@ -1,14 +1,18 @@
 //! The `Lua_Group` and `Lua_Raid` calls that read who leads and what role a member has, and the two that
 //! act on a group (`DisbandGroup`, `GroupMessage`). The zone answers by `QuestHost::mob_get` with the
 //! mob id 0, the key `Group:<name>` / `Raid:<name>` and the group or raid id as the first argument.
-//! Not bound (they need the group and raid engines of the zone to take the call): `Group:CastGroupSpell`,
-//! `SetLeader`, `SplitExp`, `SplitMoney`, `GetTotalGroupDamage`, and the same of `Raid` and `BalanceHP`.
+//! Not bound: `GetTotalGroupDamage`, `Raid:GetTotalRaidDamage`, `BalanceHP`, `TeleportGroup`, `TeleportRaid`.
 
 use mlua::{AnyUserData, UserDataMethods};
 
 use crate::api::{Group, Raid, kind_of, mk};
 use crate::bindings::Ent;
 use crate::host::{EntKind, GroupOp, HostAction};
+
+fn ent_of(o: Option<AnyUserData>) -> Option<crate::host::EntRef> {
+    o.and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
+        .filter(|r| r.kind != EntKind::Null)
+}
 
 pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
     m.add_method("GetLeader", |lua, g, ()| {
@@ -59,6 +63,44 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method(
+        "SplitExp",
+        |_, g, (exp, mob): (u64, Option<AnyUserData>)| {
+            if let (true, Some(m)) = (g.id != 0, ent_of(mob)) {
+                g.host.act(HostAction::GroupOp(GroupOp::SplitExp {
+                    raid: false,
+                    id: g.id,
+                    exp,
+                    mob: m.id,
+                }));
+            }
+            Ok(())
+        },
+    );
+    m.add_method("SetLeader", |_, g, mob: Option<AnyUserData>| {
+        if let (true, Some(m)) = (g.id != 0, ent_of(mob)) {
+            g.host.act(HostAction::GroupOp(GroupOp::SetLeader {
+                gid: g.id,
+                mob: m.id,
+            }));
+        }
+        Ok(())
+    });
+    m.add_method(
+        "CastGroupSpell",
+        |_, g, (caster, spell): (Option<AnyUserData>, u32)| {
+            if let (true, Some(c)) = (g.id != 0, ent_of(caster)) {
+                g.host.act(HostAction::GroupOp(GroupOp::CastGroupSpell {
+                    raid: false,
+                    id: g.id,
+                    caster: c.id,
+                    spell,
+                    group: 0,
+                }));
+            }
+            Ok(())
+        },
+    );
     // SplitMoney(c, s, g, p[, splitter]): the C++ default splitter is null and the call returns at once, so only
     // the five argument form does anything (a client that is in the group)
     m.add_method(
@@ -102,4 +144,49 @@ pub(crate) fn add_raid_methods<M: UserDataMethods<Raid>>(m: &mut M) {
                 .mob_get_str(0, "Raid:GetGroupLeaderNames", [f64::from(r.id), 0.0])
                 .is_some_and(|l| l.split('\n').any(|n| n.eq_ignore_ascii_case(&name))))
     });
+}
+
+pub(crate) fn add_raid_actions<M: UserDataMethods<Raid>>(m: &mut M) {
+    m.add_method(
+        "SplitExp",
+        |_, r, (exp, mob): (u64, Option<AnyUserData>)| {
+            if let (true, Some(m)) = (r.id != 0, ent_of(mob)) {
+                r.host.act(HostAction::GroupOp(GroupOp::SplitExp {
+                    raid: true,
+                    id: r.id,
+                    exp,
+                    mob: m.id,
+                }));
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "CastGroupSpell",
+        |_, r, (caster, spell, group): (Option<AnyUserData>, u32, u32)| {
+            if let (true, Some(c)) = (r.id != 0, ent_of(caster)) {
+                r.host.act(HostAction::GroupOp(GroupOp::CastGroupSpell {
+                    raid: true,
+                    id: r.id,
+                    caster: c.id,
+                    spell,
+                    group,
+                }));
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "SplitMoney",
+        |_, r, (group, c, s, g, p, _splitter): (u32, u32, u32, u32, u32, Option<AnyUserData>)| {
+            if r.id != 0 {
+                r.host.act(HostAction::GroupOp(GroupOp::RaidSplitMoney {
+                    rid: r.id,
+                    group,
+                    coin: [c, s, g, p],
+                }));
+            }
+            Ok(())
+        },
+    );
 }

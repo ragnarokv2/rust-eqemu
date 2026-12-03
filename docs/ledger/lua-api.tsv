@@ -1051,7 +1051,7 @@ Filter.SpellCrits	present	crates/eq-quest-lua		constant
 Filter.SpellDamage	present	crates/eq-quest-lua		constant
 Filter.Strikethrough	present	crates/eq-quest-lua		constant
 Filter.Stuns	present	crates/eq-quest-lua		constant
-Group:CastGroupSpell	missing			method
+Group:CastGroupSpell	present	crates/eq-quest-lua		method
 Group:DisbandGroup	present	crates/eq-quest-lua		method
 Group:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Group:GetAverageLevel	present	crates/eq-quest-lua		method
@@ -1067,8 +1067,8 @@ Group:GroupCount	present	crates/eq-quest-lua		method
 Group:GroupMessage	present	crates/eq-quest-lua		method, 2 overloads
 Group:IsGroupMember	present	crates/eq-quest-lua		method, 2 overloads
 Group:IsLeader	present	crates/eq-quest-lua		method, 2 overloads
-Group:SetLeader	missing			method
-Group:SplitExp	missing			method
+Group:SetLeader	present	crates/eq-quest-lua		method
+Group:SplitExp	present	crates/eq-quest-lua		method
 Group:SplitMoney	present	crates/eq-quest-lua		method, 2 overloads
 Group:TeleportGroup	present	crates/eq-quest-lua		method
 Group.null (property)	present	crates/eq-quest-lua		property
@@ -2733,7 +2733,7 @@ Packet:WriteString	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 ove
 Packet.null (property)	present	crates/eq-quest-lua		property
 Packet.valid (property)	present	crates/eq-quest-lua		property
 Raid:BalanceHP	missing			method
-Raid:CastGroupSpell	missing			method
+Raid:CastGroupSpell	present	crates/eq-quest-lua		method
 Raid:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Raid:GetClientByIndex	present	crates/eq-quest-lua		method
 Raid:GetGroup	present	crates/eq-quest-lua		method, 2 overloads
@@ -2750,8 +2750,8 @@ Raid:IsGroupLeader	present	crates/eq-quest-lua		method, 2 overloads
 Raid:IsLeader	present	crates/eq-quest-lua		method, 2 overloads
 Raid:IsRaidMember	present	crates/eq-quest-lua		method, 2 overloads
 Raid:RaidCount	present	crates/eq-quest-lua		method
-Raid:SplitExp	missing			method
-Raid:SplitMoney	missing			method, 2 overloads
+Raid:SplitExp	present	crates/eq-quest-lua		method
+Raid:SplitMoney	present	crates/eq-quest-lua		method, 2 overloads
 Raid:TeleportGroup	present	crates/eq-quest-lua		method
 Raid:TeleportRaid	present	crates/eq-quest-lua		method
 Raid.null (property)	present	crates/eq-quest-lua		property

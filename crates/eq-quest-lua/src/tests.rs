@@ -7501,6 +7501,80 @@ end"#,
 }
 
 #[test]
+fn w4e_group_and_raid_actions_emit_group_ops() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  g:SplitExp(500, e.self)
+  g:SetLeader(e.other)
+  g:CastGroupSpell(e.other, 200)
+  g:SplitExp(1, nil)
+  local r = e.other:GetRaid()
+  r:SplitExp(700, e.self)
+  r:CastGroupSpell(e.other, 201, 2)
+  r:SplitMoney(2, 1, 2, 3, 4)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+        c.raid_id = 9;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let ops: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::GroupOp(o) => Some(o),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            GroupOp::SplitExp {
+                raid: false,
+                id: 5,
+                exp: 500,
+                mob: NPC
+            },
+            GroupOp::SetLeader {
+                gid: 5,
+                mob: CLIENT
+            },
+            GroupOp::CastGroupSpell {
+                raid: false,
+                id: 5,
+                caster: CLIENT,
+                spell: 200,
+                group: 0
+            },
+            GroupOp::SplitExp {
+                raid: true,
+                id: 9,
+                exp: 700,
+                mob: NPC
+            },
+            GroupOp::CastGroupSpell {
+                raid: true,
+                id: 9,
+                caster: CLIENT,
+                spell: 201,
+                group: 2
+            },
+            GroupOp::RaidSplitMoney {
+                rid: 9,
+                group: 2,
+                coin: [1, 2, 3, 4]
+            },
+        ]
+    );
+}
+
+#[test]
 fn w4d_database_class_runs_statements_through_the_host() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

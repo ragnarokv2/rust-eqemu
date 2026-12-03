@@ -1065,6 +1065,29 @@ pub enum GroupOp {
     Message { sender: u32, msg: String },
     /// `Group:SplitMoney(copper, silver, gold, platinum, splitter)` (`coin` in that order)
     SplitMoney { splitter: u32, coin: [u32; 4] },
+    /// `Group:SplitExp(exp, mob)` / `Raid:SplitExp`: `mob` is the killed NPC
+    SplitExp {
+        raid: bool,
+        id: u32,
+        exp: u64,
+        mob: u32,
+    },
+    /// `Group:SetLeader(mob)`
+    SetLeader { gid: u32, mob: u32 },
+    /// `Group:CastGroupSpell(caster, spell)` / `Raid:CastGroupSpell(caster, spell, group)`
+    CastGroupSpell {
+        raid: bool,
+        id: u32,
+        caster: u32,
+        spell: u32,
+        group: u32,
+    },
+    /// `Raid:SplitMoney(group, c, s, g, p[, splitter])`
+    RaidSplitMoney {
+        rid: u32,
+        group: u32,
+        coin: [u32; 4],
+    },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).

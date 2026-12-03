@@ -3418,7 +3418,7 @@ zone/groups.cpp Group::AmIPuller	unknown		-
 zone/groups.cpp Group::AnyMemberHasDzLockout	unknown		-	
 zone/groups.cpp Group::BalanceHP	unknown		-	
 zone/groups.cpp Group::BalanceMana	unknown		-	
-zone/groups.cpp Group::CastGroupSpell	unknown		-	
+zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/groups.cpp Group::ChangeLeader	unknown		-	
 zone/groups.cpp Group::ClearAllNPCMarks	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::ClearGroupMentor	unknown		-	
@@ -10533,7 +10533,7 @@ zone/raids.cpp Raid::AddRaidLooter	unknown		-
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
 zone/raids.cpp Raid::BalanceHP	unknown		-	
 zone/raids.cpp Raid::BalanceMana	unknown		-	
-zone/raids.cpp Raid::CastGroupSpell	unknown		-	
+zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/raids.cpp Raid::ChangeLootType	unknown		-	
 zone/raids.cpp Raid::CheckGroupMentor	unknown		-	
 zone/raids.cpp Raid::ClearGroupMentor	unknown		-	

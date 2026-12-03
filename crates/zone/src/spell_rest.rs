@@ -70,16 +70,25 @@ impl Server {
     }
 
     /// The reflect block of `SpellOnTarget`: when `target` reflects the detrimental spell, the
-    /// (effectiveness, resistance modifier) of the reflection. The spell and the AA / item chances come in turn;
-    /// only the spell bonus is carried (the AA and item reflect bonuses are not).
+    /// (effectiveness, resistance modifier) of the reflection. The buffs, the AAs and the items are tried in
+    /// that order, one chance roll each (the AA reflect is always at full effectiveness).
     pub(crate) fn try_reflect(
         &mut self,
         caster: u16,
         target: u16,
         spell: &SpellData,
     ) -> Option<(i32, i32)> {
-        let reflect = self.entity.mob_ref(target)?.buffs.stats.reflect;
-        if !spell.reflectable || caster == target || !spell.formula.detrimental || reflect[0] == 0 {
+        let m = self.spell_mob(target)?;
+        let (sp, aa, item) = (
+            m.spellbonuses.reflect,
+            m.aabonuses.reflect,
+            m.itembonuses.reflect,
+        );
+        if !spell.reflectable
+            || caster == target
+            || !spell.formula.detrimental
+            || (sp[0] == 0 && aa[0] == 0 && item[0] == 0)
+        {
             return None;
         }
         let player_spell = spell.formula.classes.iter().any(|&c| c < 255);
@@ -91,10 +100,19 @@ impl Server {
             REFLECT_ALL_SPELLS => true,
             _ => false,
         };
-        if !can || !self.roll_percent(i64::from(reflect[0])) {
+        if !can {
             return None;
         }
-        let effectiveness = if reflect[2] != 0 { reflect[2] } else { 100 };
+        let effectiveness = |r: [i32; 3]| if r[2] != 0 { r[2] } else { 100 };
+        let (effectiveness, adjust) = if sp[0] != 0 && self.roll_percent(i64::from(sp[0])) {
+            (effectiveness(sp), sp[1])
+        } else if aa[0] != 0 && self.roll_percent(i64::from(aa[0])) {
+            (100, aa[1])
+        } else if item[0] != 0 && self.roll_percent(i64::from(item[0])) {
+            (effectiveness(item), item[1])
+        } else {
+            return None;
+        };
         let (from, to) = (self.clean_name(caster), self.clean_name(target));
         if self.rules.b("Spells:ReflectMessagesClose") {
             if let Some(body) = self.combat_body(caster) {
@@ -105,7 +123,7 @@ impl Server {
             c.message_string_args(SPELLS, SPELL_REFLECT, &[&from, &to]);
         }
         self.check_numhits_type(caster, NUMHIT_REFLECT_SPELL);
-        Some((effectiveness, reflect[1]))
+        Some((effectiveness, adjust))
     }
 
     /// `Mob::GetActReflectedSpellDamage`: the base damage (negative) of the spell scaled by the
@@ -286,6 +304,64 @@ impl Server {
         }
     }
 
+    /// The worn effects of a client's equipment (`AddItemBonuses`: `Worn.Effect` of type `ItemEffectWorn`)
+    /// resolved into the effects `client_mob` folds into the item bonuses. Checked once a second and
+    /// at every cast; the C++ does it at every `CalcBonuses`.
+    pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let worn = crate::bonuses::ItemBonuses::calc(c, &self.rules).worn_effects;
+        if worn == c.vitals.worn_key {
+            return;
+        }
+        let Some(mob) = self.spell_mob(id) else {
+            return;
+        };
+        let mut fx = Vec::new();
+        for &(spell, level) in &worn {
+            let Some(sp) = self.spells.get(spell).cloned() else {
+                continue;
+            };
+            for i in 0..sp.formula.effect_id.len() {
+                let effect = sp.formula.effect_id[i];
+                if !crate::spell_bonuses::handles(effect) {
+                    continue;
+                }
+                let Some(z) = self.zone.as_mut() else {
+                    continue;
+                };
+                let value = self.rules.f().calc_spell_effect_value(
+                    &mob,
+                    &self.rules.formula,
+                    sp.id,
+                    &sp.formula,
+                    i as i32,
+                    eq_formulas::spells::EffectArgs {
+                        caster_level: i32::from(level),
+                        instrument_mod: 0,
+                        caster: None,
+                        buff_caster: None,
+                        ticsremaining: 0,
+                    },
+                    &mut crate::combat::FormulaRandom(z.spawns.random.as_mut()),
+                );
+                fx.push(crate::spell_bonuses::Fx {
+                    id: effect,
+                    value: value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                    limit: sp.limit_value[i],
+                    base: sp.formula.base_value[i],
+                    max: sp.formula.max_value[i],
+                    spell: 0,
+                });
+            }
+        }
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.vitals.worn_key = worn;
+            c.vitals.worn_fx = fx;
+        }
+    }
+
     /// `Mob::CastOnNumHitFade(spell_id)`: every SE_CastonNumHitFade of the spent buff casts its spell on the
     /// buffed mob. The cast waits for the next spell pass (`flush_fade_casts`) like the other fade casts.
     pub(crate) fn cast_on_num_hit_fade(&mut self, id: u16, spell: u16) {
@@ -411,5 +487,98 @@ mod tests {
         s.spells.insert_for_test(sp);
         s.cast_on_num_hit_fade(npc, 304);
         assert_eq!(s.fade_casts, vec![(npc, 305)]);
+    }
+
+    /// SE_NegateSpellEffect: a buff clears the spell bonus of the effect it names (and not the others).
+    #[tokio::test]
+    async fn negate_spell_effect_clears_the_named_bonus() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let strength = spell(400, 4, 10, 100, false);
+        let dex = spell(402, 5, 7, 100, false);
+        let mut negate = spell(401, 382, 1, 100, false);
+        negate.limit_value[0] = 4;
+        for sp in [&strength, &dex] {
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(caster, caster, &mob, sp).await;
+        }
+        assert_eq!(s.entity.clients[&caster].buffs.stats.str, 10);
+        s.spells.insert_for_test(negate.clone());
+        s.land_spell(caster, caster, &mob, &negate).await;
+        let b = &s.entity.clients[&caster].buffs.stats;
+        assert_eq!((b.str, b.dex), (0, 7));
+        // an item-only negation does not touch the spell bonuses
+        let mut item_only = negate.clone();
+        item_only.id = 403;
+        item_only.formula.base_value[0] = 2;
+        s.spells.insert_for_test(item_only.clone());
+        s.fade_spell_buff(caster, 2);
+        s.land_spell(caster, caster, &mob, &item_only).await;
+        assert_eq!(s.entity.clients[&caster].buffs.stats.str, 10);
+    }
+
+    /// `Client::CalcMR` and friends: the base of an unlisted race, the buffs, the cap (500 at level 10) and a
+    /// raised cap (SE_RaiseStatCap, limit 7 is magic).
+    #[tokio::test]
+    async fn client_resists_use_the_base_the_buffs_and_the_caps() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let m = s.spell_mob(caster).unwrap();
+        assert_eq!(
+            (m.mr, m.fr, m.cr, m.dr, m.pr, m.corrup),
+            (20, 20, 25, 15, 15, 15)
+        );
+        let buff = spell(410, 50, 600, 100, false);
+        s.spells.insert_for_test(buff.clone());
+        s.land_spell(caster, caster, &m, &buff).await;
+        assert_eq!(s.spell_mob(caster).unwrap().mr, 500);
+        let mut cap = spell(411, 262, 100, 100, false);
+        cap.limit_value[0] = 7;
+        s.spells.insert_for_test(cap.clone());
+        s.land_spell(caster, caster, &m, &cap).await;
+        assert_eq!(s.spell_mob(caster).unwrap().mr, 600);
+        let all = spell(412, 111, -50, 100, false);
+        s.spells.insert_for_test(all.clone());
+        s.land_spell(caster, caster, &m, &all).await;
+        let m = s.spell_mob(caster).unwrap();
+        assert_eq!((m.mr, m.fr, m.dr), (570, 1, 1));
+    }
+
+    /// A worn effect (`ItemEffectWorn`) puts the effects of its spell into the item bonuses.
+    #[tokio::test]
+    async fn worn_effects_join_the_item_bonuses() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, caster, _npc) = zone_fixture();
+        let strength = spell(420, 4, 15, 0, false);
+        s.spells.insert_for_test(strength);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9000;
+        d.Slots = 0x7f_ffff;
+        d.Races = 0xffff_ffff;
+        d.Classes = 0xffff;
+        d.Worn.Effect = 420;
+        d.Worn.Type = 2;
+        d.Worn.Level = 10;
+        let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default());
+        s.entity.clients.get_mut(&caster).unwrap().pp.race = 1;
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .items
+            .inv
+            .put_item(13, inst);
+        assert_eq!(s.spell_mob(caster).unwrap().itembonuses.str, 0);
+        s.refresh_worn_fx(caster);
+        assert_eq!(s.spell_mob(caster).unwrap().itembonuses.str, 15);
+        // the item comes off
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .items
+            .inv
+            .pop_item(13);
+        s.refresh_worn_fx(caster);
+        assert_eq!(s.spell_mob(caster).unwrap().itembonuses.str, 0);
     }
 }

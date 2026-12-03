@@ -9,11 +9,14 @@ use eq_formulas::{
     mob::{ALL_SKILLS, HIGHEST_SKILL},
 };
 
+/// `HIGHEST_SKILL + 2`: the skill arrays of the bonuses
+const SK: usize = HIGHEST_SKILL + 2;
+
 /// `MAX_INVISIBILTY_LEVEL`
 pub(crate) const MAX_INVISIBILITY_LEVEL: i32 = 254;
 
 /// One spell effect slot with its resolved value (`CalcSpellEffectValue`).
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Fx {
     pub id: i32,
     pub value: i32,
@@ -49,6 +52,7 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 30
             | 86
             | 94
+            | 382
             | 158
             | 314
             | 315
@@ -159,6 +163,109 @@ fn resource_cap(cap: &mut [i32; 2], v: i32, limit: i32) {
     }
 }
 
+/// `Mob::NegateSpellEffectBonuses` for the spell bonuses: the bonus of effect `spa` is cleared (to 0, also the
+/// two ranges: a kept C++ quirk, -1 is "none" everywhere else). `type` is the SE_NegateSpellEffect base value
+/// (0 all, 1 spell, 3 spell and item, 5 spell and AA clear the spell bonuses).
+pub(crate) fn negates_spell_bonuses(negate_type: i32) -> bool {
+    matches!(negate_type, 0 | 1 | 3 | 5)
+}
+
+/// Clears what the carried effect `spa` put into `b`. The state the buff walk keeps apart
+/// (movement, mana regen, flags) is cleared by the caller.
+pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
+    match spa {
+        0 => b.hp_regen = 0,
+        189 => b.endurance_regen = 0,
+        30 => b.aggro_range = 0.0,
+        86 => b.assist_range = 0.0,
+        11 => b.haste = 0,
+        98 => b.hastetype2 = 0,
+        119 => b.hastetype3 = 0,
+        371 => b.inhibitmelee = 0,
+        110 => b.increase_archery = 0,
+        69 => b.flat_max_hp_change = 0,
+        97 => b.mana = 0,
+        24 => b.endurance_reduction = 0,
+        1 | 416 => b.ac = 0,
+        2 => b.atk = 0,
+        4 => b.str = 0,
+        5 => b.dex = 0,
+        6 => b.agi = 0,
+        7 => b.sta = 0,
+        8 => b.int = 0,
+        9 => b.wis = 0,
+        10 => b.cha = 0,
+        159 => b.str = 0,
+        46 => b.fr = 0,
+        47 => b.cr = 0,
+        48 => b.pr = 0,
+        49 => b.dr = 0,
+        50 => b.mr = 0,
+        370 => b.corrup = 0,
+        158 => b.reflect[0] = 0,
+        114 => b.hatemod = 0,
+        168 => b.melee_mitigation_effect = 0,
+        169 => b.critical_hit_chance = [0; SK],
+        171 => b.cripp_blow_chance = 0,
+        172 => b.avoid_melee_chance_effect = 0,
+        173 => b.riposte_chance = 0,
+        174 => b.dodge_chance = 0,
+        175 => b.parry_chance = 0,
+        176 => b.dual_wield_chance = 0,
+        177 => b.double_attack_chance = 0,
+        364 => b.triple_attack_chance = 0,
+        178 => b.melee_lifetap = 0,
+        180 => b.resist_spell_chance = 0,
+        181 => b.resist_fear_chance = 0,
+        102 => b.fearless = false,
+        182 => b.hundred_hands = 0,
+        184 => b.hit_chance_effect = [0; SK],
+        185 => b.damage_modifier = [0; SK],
+        459 => b.damage_modifier2 = [0; SK],
+        482 => b.damage_modifier3 = [0; SK],
+        186 => b.min_damage_modifier = [0; SK],
+        200 => b.proc_chance_spa = 0,
+        279 => b.flurry_chance = 0,
+        216 => b.accuracy[ALL_SKILLS] = 0,
+        214 => b.percent_max_hp_change = 0,
+        190 => b.endurance = 0,
+        197 => b.skill_dmg_taken = [0; SK],
+        188 => b.increase_block_chance = 0,
+        196 | 292 => b.strike_through = 0,
+        225 => b.give_double_attack = 0,
+        259 => b.combat_stability = 0,
+        276 => b.ambidexterity = 0,
+        304 => b.offhand_riposte_fail = 0,
+        320 => b.shield_block = 0,
+        222 => b.block_behind = 0,
+        330 => b.crit_dmg_mod = [0; SK],
+        45 => b.vampirism = 0,
+        220 => b.skill_damage_amount = [0; SK],
+        418 => b.skill_damage_amount2 = [0; SK],
+        212 => b.frenzied_devastation = 0,
+        238 => b.illusion_persistence = 0,
+        427 => b.skill_proc = [0; 4],
+        429 => b.skill_proc_success = [0; 4],
+        _ => {}
+    }
+    // AllStats and ResistAll clear all of theirs
+    match spa {
+        159 => {
+            for s in [
+                &mut b.dex, &mut b.agi, &mut b.sta, &mut b.int, &mut b.wis, &mut b.cha,
+            ] {
+                *s = 0;
+            }
+        }
+        111 => {
+            for s in [&mut b.mr, &mut b.dr, &mut b.pr, &mut b.cr, &mut b.fr] {
+                *s = 0;
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
     let (v, limit) = (fx.value, fx.limit);
     match fx.id {
@@ -205,7 +312,7 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         190 => b.endurance = b.endurance.saturating_add(i64::from(v)),
         214 => b.percent_max_hp_change = b.percent_max_hp_change.saturating_add(i64::from(v)),
         262 => {
-            // RaiseStatCap: the limit value names the stat (the resist caps are not carried)
+            // RaiseStatCap: the limit value names the stat or the resist
             let cap = match limit {
                 0 => &mut b.str_cap_mod,
                 1 => &mut b.sta_cap_mod,
@@ -214,6 +321,12 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
                 4 => &mut b.wis_cap_mod,
                 5 => &mut b.int_cap_mod,
                 6 => &mut b.cha_cap_mod,
+                7 => &mut b.mr_cap_mod,
+                8 => &mut b.cr_cap_mod,
+                9 => &mut b.fr_cap_mod,
+                10 => &mut b.pr_cap_mod,
+                11 => &mut b.dr_cap_mod,
+                12 => &mut b.corrup_cap_mod,
                 _ => return,
             };
             *cap = cap.saturating_add(v);
@@ -275,6 +388,7 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
                 .max(v.min(MAX_INVISIBILITY_LEVEL))
         }
         94 => b.negate_if_combat = true,
+        382 => b.negate_effects = true,
         13 => b.see_invis = b.see_invis.max(v.min(MAX_INVISIBILITY_LEVEL)),
         24 => b.endurance_reduction = b.endurance_reduction.saturating_add(i64::from(v)),
         // ChangeFrenzyRad and Harmony: the smallest range wins, a target above the level limit takes none

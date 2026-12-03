@@ -875,6 +875,11 @@ pub trait Formulas {
         stats::calc_cha(self, m, r)
     }
 
+    /// `Client::CalcMR`, `CalcFR`, `CalcCR`, `CalcDR`, `CalcPR`, `CalcCorrup`
+    fn calc_resist(&self, m: &Self::M, kind: stats::ResistKind) -> i32 {
+        stats::calc_resist(self, m, kind)
+    }
+
     // Extension points: what the zone computed is passed through these, and a fork changes
     // it. Identity here, so upstream is unchanged.
 

@@ -365,6 +365,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let mut m = Mob {
         is_client: true,
         base_race: pp.race as u16,
+        drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
         sitting: c.combat.sitting,
         gm: pp.gm,
@@ -395,6 +396,14 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave
     let mut item = ib.to_stat_bonuses();
+    // the worn effects of the equipment (`ApplySpellsBonuses` into the item bonuses)
+    let worn = crate::spell_bonuses::BonusMob {
+        level: i32::from(c.level),
+        ..Default::default()
+    };
+    for fx in &c.vitals.worn_fx {
+        crate::spell_bonuses::apply_spell_bonus(&mut item, &worn, fx);
+    }
     f.adjust_item_bonuses(&m, r, &mut item);
     m.itembonuses = item;
     let mut aa = std::mem::take(&mut m.aabonuses);
@@ -421,6 +430,16 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         };
     }
     let r = &rules.formula;
+    // Client::CalcResists: the racial bases, the class and level additions and every bonus
+    {
+        use eq_formulas::stats::ResistKind as K;
+        m.mr = f.calc_resist(&m, K::Magic);
+        m.fr = f.calc_resist(&m, K::Fire);
+        m.cr = f.calc_resist(&m, K::Cold);
+        m.dr = f.calc_resist(&m, K::Disease);
+        m.pr = f.calc_resist(&m, K::Poison);
+        m.corrup = f.calc_resist(&m, K::Corruption);
+    }
     m.str = rules.f().calc_str(&m, r);
     m.sta = rules.f().calc_sta(&m, r);
     m.dex = rules.f().calc_dex(&m, r);

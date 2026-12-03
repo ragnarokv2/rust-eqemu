@@ -302,6 +302,7 @@ impl Server {
             .collect();
         for id in ids {
             self.do_endurance_upkeep(id);
+            self.refresh_worn_fx(id);
         }
     }
 }

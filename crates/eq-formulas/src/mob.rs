@@ -158,6 +158,12 @@ input_struct! {
         "INTCapMod" int_cap_mod: i32 = 0,
         "WISCapMod" wis_cap_mod: i32 = 0,
         "CHACapMod" cha_cap_mod: i32 = 0,
+        "MRCapMod" mr_cap_mod: i32 = 0,
+        "FRCapMod" fr_cap_mod: i32 = 0,
+        "CRCapMod" cr_cap_mod: i32 = 0,
+        "PRCapMod" pr_cap_mod: i32 = 0,
+        "DRCapMod" dr_cap_mod: i32 = 0,
+        "CorrupCapMod" corrup_cap_mod: i32 = 0,
         "HP" hp: i64 = 0,
         "Mana" mana: i64 = 0,
         "Endurance" endurance: i64 = 0,
@@ -190,6 +196,7 @@ input_struct! {
         "invisibility_verse_animal" invisibility_verse_animal: i32 = 0,
         "SeeInvis" see_invis: i32 = 0,
         "NegateIfCombat" negate_if_combat: bool = false,
+        "NegateEffects" negate_effects: bool = false,
         /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
         "SkillProc" skill_proc: [u32; 4] = [0; 4],
         "SkillProcSuccess" skill_proc_success: [u32; 4] = [0; 4],
@@ -314,6 +321,8 @@ input_struct! {
         "exp" exp: u32 = 0,
         /// `GetBaseRace()`
         "base_race" base_race: u16 = 1,
+        /// `GetDrakkinHeritage()`
+        "drakkin_heritage" drakkin_heritage: u32 = 0,
         /// `GetKillExpMod()`
         "kill_exp_mod" kill_exp_mod: i32 = 100,
         /// `NPC::MerchantType`

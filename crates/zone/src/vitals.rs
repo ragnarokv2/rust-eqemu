@@ -23,6 +23,9 @@ use crate::timer::{Timer, current_time};
 /// The state CalcBonuses and the regen ticks keep per client.
 pub struct Vitals {
     pub item: ItemBonuses,
+    /// the worn effect spells `worn_fx` was resolved for, and the effects they put into the item bonuses
+    pub(crate) worn_key: Vec<(u16, u8)>,
+    pub(crate) worn_fx: Vec<crate::spell_bonuses::Fx>,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,
     pub last_hp_percent: i32,
@@ -45,6 +48,8 @@ impl Default for Vitals {
     fn default() -> Self {
         Vitals {
             item: ItemBonuses::default(),
+            worn_key: Vec::new(),
+            worn_fx: Vec::new(),
             last_hp: 0,
             last_hp_percent: 0,
             last_reported_mana: 0,

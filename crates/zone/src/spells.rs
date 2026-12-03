@@ -365,6 +365,7 @@ impl Server {
         }
         // Handle_OP_CastSpell: BreakInvisibleSpells
         self.break_invisible_spells(id);
+        self.refresh_worn_fx(id);
         let level = mob
             .class
             .checked_sub(1)

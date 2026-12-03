@@ -139,6 +139,41 @@ impl Server {
                 _ => {}
             }
         }
+        // SE_NegateSpellEffect: a buff clears what the carried effect it names put into the spell bonuses
+        if bonus.negate_effects
+            && let Some(m) = self.entity.mob_ref(id)
+        {
+            let negations: Vec<(i32, i32)> = m
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .filter_map(|b| self.spells.get(b.row.spell_id))
+                .flat_map(|e| {
+                    (0..e.formula.effect_id.len())
+                        .filter(|&i| e.formula.effect_id[i] == 382)
+                        .map(|i| (e.formula.base_value[i], e.limit_value[i]))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            for (kind, spa) in negations {
+                if !crate::spell_bonuses::negates_spell_bonuses(kind) {
+                    continue;
+                }
+                crate::spell_bonuses::negate_spell_bonus(&mut bonus, spa);
+                match spa {
+                    15 | 417 => mana_regen = 0,
+                    3 => {
+                        slow = 0;
+                        fast = 0;
+                    }
+                    20 => flags[5] = false,
+                    23 => flags[4] = false,
+                    40 => flags[3] = false,
+                    _ => {}
+                }
+            }
+        }
         let Some(buffs) = self.buffs_mut(id) else {
             return;
         };

@@ -59,7 +59,7 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
         190 => b.endurance += i64::from(v),
         214 => b.percent_max_hp_change += i64::from(v),
         262 => {
-            // RaiseStatCap: the limit value names the stat (the resist caps are not carried)
+            // RaiseStatCap: the limit value names the stat or the resist
             let cap = match limit {
                 0 => &mut b.str_cap_mod,
                 1 => &mut b.sta_cap_mod,
@@ -68,9 +68,29 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
                 4 => &mut b.wis_cap_mod,
                 5 => &mut b.int_cap_mod,
                 6 => &mut b.cha_cap_mod,
+                7 => &mut b.mr_cap_mod,
+                8 => &mut b.cr_cap_mod,
+                9 => &mut b.fr_cap_mod,
+                10 => &mut b.pr_cap_mod,
+                11 => &mut b.dr_cap_mod,
+                12 => &mut b.corrup_cap_mod,
                 _ => return,
             };
             *cap += v;
+        }
+        // SeeInvis: the best level; Reflect: the best chance with its resist modifier
+        13 => {
+            b.see_invis = b
+                .see_invis
+                .max(v.min(crate::spell_bonuses::MAX_INVISIBILITY_LEVEL))
+        }
+        158 => {
+            if b.reflect[0] < v {
+                b.reflect[0] = v;
+            }
+            if b.reflect[1] < limit {
+                b.reflect[1] = limit;
+            }
         }
         102 => b.fearless = true,
         43 => b.berserk_spa = true,

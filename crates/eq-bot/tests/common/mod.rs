@@ -130,9 +130,12 @@ impl Drop for Child_ {
 }
 
 pub fn free_udp() -> u16 {
-    UdpSocket::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
-        .map(|s| s.local_addr().unwrap().port())
+    // a std socket: tokio refuses a blocking one on Unix, and only the port is wanted
+    std::net::UdpSocket::bind("127.0.0.1:0")
         .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 /// the first port of `n` consecutive free UDP ports, well above what free_udp hands out next
 fn free_udp_block(n: u16) -> u16 {

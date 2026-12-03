@@ -36,9 +36,12 @@ fn is_forbidden(port: u16) -> bool {
 
 fn safe_free_udp() -> u16 {
     loop {
-        let p = UdpSocket::from_std(std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
-            .map(|s| s.local_addr().unwrap().port())
-            .unwrap();
+        // a std socket: tokio refuses a blocking one on Unix, and only the port is wanted
+        let p = std::net::UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         if !is_forbidden(p) {
             return p;
         }

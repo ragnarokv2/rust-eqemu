@@ -340,7 +340,9 @@ async fn gm_refused(b: &mut Bot) -> Result<String, BotError> {
     gm_say(b, "#summonitem 1001", refused).await?;
     gm_say(b, "#repop", refused).await?;
     gm_say(b, "#level 5", refused).await?;
-    gm_say(b, "#help help", "1 Command listed").await?;
+    // a search only one command answers on a vanilla database (`#help help` also finds #interrogateinv,
+    // a player command whose description says "help")
+    gm_say(b, "#help acceptrules", "1 Command listed").await?;
     gm_say(
         b,
         "#nosuchcommand",

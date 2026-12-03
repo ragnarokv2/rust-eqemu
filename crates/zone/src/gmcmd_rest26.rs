@@ -547,12 +547,15 @@ impl Server {
 }
 
 impl Server {
-    pub(crate) async fn run_command_rest26(&mut self, id: u16, func: &str, _sep: &Sep) -> bool {
+    pub(crate) async fn run_command_rest26(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "command_randomfeatures" => self.cmd_randomfeatures(id),
             // Object::HandleAugmentation of the open tradeskill object (the world object sealer) is not ported:
             // with no object open the C++ does nothing either
             "command_augmentitem" => {}
+            "command_devtools" => self.cmd_devtools(id, sep),
+            "command_profanity" => self.cmd_profanity(id, sep).await,
+            "command_appearanceeffects" => self.cmd_appearanceeffects(id, sep),
             _ => {
                 return false;
             }
@@ -983,7 +986,7 @@ impl Server {
                 ))
                 .await
                 .is_empty()
-            || self
+            || !self
                 .db
                 .raw(&format!(
                     "SELECT 1 FROM `{}` WHERE '{}' LIKE CONCAT('%', `name`, '%') AND `name` <> '' LIMIT 1",
@@ -991,8 +994,7 @@ impl Server {
                     new.to_lowercase()
                 ))
                 .await
-                .first()
-                .is_some()
+                .is_empty()
         {
             return false;
         }
@@ -1073,6 +1075,367 @@ impl Server {
         self.send_reload(crate::hot_reload::kind::RULES, true);
         self.gm_msg(id, "Attempting to reload Variables globally.");
         self.send_reload(30, true);
+    }
+}
+
+const EXPANSION_NAMES: [&str; 27] = [
+    "Classic",
+    "The Ruins of Kunark",
+    "The Scars of Velious",
+    "The Shadows of Luclin",
+    "The Planes of Power",
+    "The Legacy of Ykesha",
+    "Lost Dungeons of Norrath",
+    "Gates of Discord",
+    "Omens of War",
+    "Dragons of Norrath",
+    "Depths of Darkhollow",
+    "Prophecy of Ro",
+    "The Serpent's Spine",
+    "The Buried Sea",
+    "Secrets of Faydwer",
+    "Seeds of Destruction",
+    "Underfoot",
+    "House of Thule",
+    "Veil of Alaris",
+    "Rain of Fear",
+    "Call of the Forsaken",
+    "The Darkened Sea",
+    "The Broken Mirror",
+    "Empires of Kunark",
+    "Ring of Scale",
+    "The Burning Lands",
+    "Torment of Velious",
+];
+
+/// a Saylink::Silent rendered as plain text
+fn link(cmd: &str, label: &str) -> String {
+    format!("{label} ({cmd})")
+}
+
+impl Server {
+    /// #devtools [menu|window] [on|off]: the saylinks of the menu are plain text. Not ported: the
+    /// `<account>-dev-tools-disabled` data bucket (the menu flag is kept per session).
+    pub(crate) fn cmd_devtools(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 2 {
+            let toggle = crate::gmcmd::to_bool(&sep.a(2));
+            let kind = sep.a(1);
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                if kind.eq_ignore_ascii_case("menu") {
+                    c.dev_tools_enabled = toggle;
+                } else if kind.eq_ignore_ascii_case("window") {
+                    c.display_mob_info_window = toggle;
+                }
+            }
+        }
+        self.show_dev_tools_menu(id);
+    }
+
+    fn show_dev_tools_menu(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let enabled = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
+        let window = c.display_mob_info_window;
+        let toggle = |on: bool, kind: &str| {
+            if on {
+                link(&format!("#devtools {kind} disable"), "Disable")
+            } else {
+                link(&format!("#devtools {kind} enable"), "Enable")
+            }
+        };
+        let search = [
+            ("#list corpses", "Corpses"),
+            ("#list doors", "Doors"),
+            ("#finditem", "Items"),
+            ("#list npcs", "NPC"),
+            ("#list objects", "Objects"),
+            ("#list players", "Players"),
+            ("#findzone", "Zones"),
+        ]
+        .map(|(c, l)| link(c, l))
+        .join(" | ");
+        let show = [
+            ("#showzonepoints", "Zone Points"),
+            ("#showzonegloballoot", "Zone Global Loot"),
+            ("#show content_flags", "Content Flags"),
+        ]
+        .map(|(c, l)| link(c, l))
+        .join(" | ");
+        let line = "------------------------------------------------";
+        let mut out = vec![
+            line.to_string(),
+            "Developer Tools Menu".to_string(),
+            format!("Show Menu | {}", link("#dev", "#dev")),
+            format!("Toggle Menu | {}", toggle(enabled, "menu")),
+            format!("Toggle Window | {}", toggle(window, "window")),
+            format!("Search | {search}"),
+            format!("Show | {show}"),
+            format!("Reload | {}", link("#reload", "Reload Menu (#reload)")),
+            format!(
+                "Note: You can search for commands with {} [Search String]",
+                link("#help", "#help")
+            ),
+            line.to_string(),
+        ];
+        let e = self.content.current_expansion;
+        let name = if e == -1 {
+            "All Expansions"
+        } else {
+            EXPANSION_NAMES
+                .get(e as usize)
+                .copied()
+                .unwrap_or("Unknown Expansion")
+        };
+        out.push(format!("Current Expansion | {name} ({e})"));
+        if let Some(z) = self.zone.as_ref()
+            && let Some(r) =
+                self.store
+                    .zone_with_fallback(&self.rules, z.zone_id, i32::from(z.instance_version))
+        {
+            out.push(format!(
+                "Current Zone | [{}] ({}) version [{}] instance_id [{}] min/max expansion ({}/{}) content_flags [{}]",
+                r.short_name,
+                r.long_name,
+                r.version,
+                z.instance_id,
+                r.min_expansion,
+                r.max_expansion,
+                r.content_flags
+            ));
+        }
+        out.push(line.to_string());
+        for l in out {
+            self.gm_msg(id, &l);
+        }
+    }
+
+    /// #appearanceeffects [help|set|remove|view]: Mob::SendAppearanceEffect (OP_LevelAppearance), the saved
+    /// effect list of the mob (Mob::SetAppearanceEffects, ListAppearanceEffects, ClearAppearanceEffects).
+    /// Not ported: sending the saved effects to a client that zones in later (SendSavedAppearanceEffects).
+    pub(crate) fn cmd_appearanceeffects(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #appearanceeffects help - Display appearance effects help menu",
+            "Usage: #appearanceeffects remove - Remove all appearance effects saved to your target",
+            "Usage: #appearanceeffects set [Effect ID] [Slot ID] - Set an appearance effect saved to your target",
+            "Usage: #appearanceeffects view - Display all appearance effects saved to your target",
+        ];
+        let arg = sep.a(1);
+        if sep.argnum == 0 || arg.eq_ignore_ascii_case("help") {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        let t = self.gm_target(id).map_or(id, |t| t.id());
+        let desc = if t == id {
+            "yourself".to_string()
+        } else {
+            self.mob_desc(t)
+        };
+        if arg.eq_ignore_ascii_case("set") {
+            if sep.argnum != 3 || !sep.is_number(2) || !sep.is_number(3) {
+                self.gm_msg(id, usage[2]);
+                return;
+            }
+            let effect = to_int(&sep.a(2)) as u32;
+            let slot = to_int(&sep.a(3)) as u32;
+            self.send_appearance_effect(t, effect, slot);
+            self.gm_msg(
+                id,
+                &format!(
+                    "Appearance Effect ID {effect} in slot ID {slot} has been set for {desc}."
+                ),
+            );
+        } else if arg.eq_ignore_ascii_case("remove") {
+            if let (Some(cur), Some(b)) = (self.illusion_cur(t), self.entity.mob_ref(t)) {
+                let a = crate::illusion::Appearance {
+                    beard: cur.beard,
+                    beard_color: cur.beard_color,
+                    drakkin_details: cur.details,
+                    drakkin_heritage: cur.heritage,
+                    drakkin_tattoo: cur.tattoo,
+                    eye_color_one: cur.eye1,
+                    eye_color_two: cur.eye2,
+                    face: cur.face,
+                    gender_id: b.gender,
+                    hair: cur.hair,
+                    hair_color: cur.hair_color,
+                    helmet_texture: cur.helm,
+                    race_id: b.race,
+                    size: b.size,
+                    texture: cur.texture,
+                    ..Default::default()
+                };
+                self.send_illusion(t, &a);
+            }
+            if let Some(m) = self.entity.mob_mut(t) {
+                m.appearance_effects = [(0, 0); 20];
+            }
+            self.gm_msg(
+                id,
+                &format!("Appearance Effects have been removed for {desc}."),
+            );
+        } else if arg.eq_ignore_ascii_case("view") {
+            let list = self.entity.mob_ref(t).map(|m| m.appearance_effects);
+            let Some(list) = list else { return };
+            if list[0].0 == 0 {
+                let who = if t == id { "You".to_string() } else { desc };
+                let m = format!(
+                    "{who} {} no appearance effects.",
+                    if t == id { "have" } else { "has" }
+                );
+                self.gm_msg(id, &m);
+                return;
+            }
+            for (i, (eid, slot)) in list.iter().enumerate() {
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        crate::inventory::chat_color::RED,
+                        &format!("Effect {i} | ID: {eid} Slot: {slot}"),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Mob::SendAppearanceEffect(effect, 0, 0, 0, 0, nullptr, slot, 0 ...): one effect in one slot, kept in the
+    /// mob's saved list and sent to everyone
+    pub(crate) fn send_appearance_effect(&mut self, t: u16, effect: u32, slot: u32) {
+        // higher slots can crash the client
+        let slot = if slot > 9 { 1 } else { slot };
+        if effect != 0
+            && let Some(m) = self.entity.mob_mut(t)
+            && let Some(e) = m.appearance_effects.iter_mut().find(|e| e.0 == 0)
+        {
+            *e = (effect as i32, slot as i32);
+        }
+        // LevelAppearance_Struct: spawn_id, then (parm, a, b) five times
+        let mut p = [0u32; 16];
+        p[0] = u32::from(t);
+        p[1] = effect;
+        p[2] = slot;
+        let bytes: Vec<u8> = p.iter().flat_map(|v| v.to_le_bytes()).collect();
+        self.entity
+            .queue_clients(Some(t), false, eq_rof2::ops::OP_LevelAppearance, &bytes);
+    }
+}
+
+/// ServerOP_RefreshCensorship
+const OP_REFRESH_CENSORSHIP: u16 = 0x200F;
+
+impl Server {
+    /// #profanity add|clear|delete|list|reload (EQ::ProfanityManager over the `profanity_list` table; the zone
+    /// keeps no list of its own, the world refreshes the censorship). Fixed vs C++: the word is escaped in the
+    /// SQL (upstream pastes it in as typed).
+    pub(crate) async fn cmd_profanity(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #profanity add [Word] - Adds a word to the profanity list",
+            "Usage: #profanity clear - Deletes all profanity list",
+            "Usage: #profanity delete [Word] - Deletes a word from the profanity list",
+            "Usage: #profanity list - Shows the profanity list",
+            "Usage: #profanity reload - Reloads the profanity list",
+        ];
+        let sub = sep.a(1).to_ascii_lowercase();
+        if sep.argnum == 0 || !["add", "clear", "delete", "list", "reload"].contains(&sub.as_str())
+        {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        }
+        let table = self.db.t("profanity_list");
+        let word = sep.a(2);
+        let lower = word.to_lowercase();
+        let ok = match sub.as_str() {
+            "add" | "delete" if sep.argnum < 2 => {
+                self.gm_msg(id, usage[if sub == "add" { 0 } else { 2 }]);
+                return;
+            }
+            "add" => {
+                let exists = !self
+                    .db
+                    .raw(&format!(
+                        "SELECT 1 FROM `{table}` WHERE LOWER(`word`) = '{}' LIMIT 1",
+                        eq_db_repos::escape(&lower)
+                    ))
+                    .await
+                    .is_empty();
+                // AddProfanity: an entry that exists is a success; words under 3 letters are refused
+                if exists {
+                    true
+                } else if lower.len() < 3 {
+                    false
+                } else {
+                    self.db
+                        .raw_ok(&format!(
+                            "REPLACE INTO `{table}` (`word`) VALUES ('{}')",
+                            eq_db_repos::escape(&word)
+                        ))
+                        .await
+                        .is_some()
+                }
+            }
+            "delete" => self
+                .db
+                .raw_ok(&format!(
+                    "DELETE FROM `{table}` WHERE LOWER(`word`) = '{}'",
+                    eq_db_repos::escape(&lower)
+                ))
+                .await
+                .is_some(),
+            "clear" => self
+                .db
+                .raw_ok(&format!("DELETE FROM `{table}`"))
+                .await
+                .is_some(),
+            "list" => {
+                let rows = self
+                    .db
+                    .raw(&format!("SELECT `word` FROM `{table}` ORDER BY `word`"))
+                    .await;
+                let words: Vec<String> = rows
+                    .iter()
+                    .map(|r| eq_db_repos::latin1_decode(r[0].as_deref().unwrap_or_default()))
+                    .collect();
+                let (title, text) = if words.is_empty() {
+                    (
+                        "Profanity List [Empty]".to_string(),
+                        "The profanity list is empty.".to_string(),
+                    )
+                } else {
+                    (
+                        format!(
+                            "Profanity List [{} Entr{}]",
+                            words.len(),
+                            if words.len() != 1 { "ies" } else { "y" }
+                        ),
+                        words
+                            .iter()
+                            .enumerate()
+                            .map(|(i, w)| format!("{}. {w}<br>", i + 1))
+                            .collect(),
+                    )
+                };
+                self.send_popup(id, &title, &text);
+                return;
+            }
+            _ => true,
+        };
+        let msg = match (sub.as_str(), ok) {
+            ("add", true) => format!("Added '{word}' to the profanity list."),
+            ("add", false) => format!("Could not add '{word}' to the profanity list."),
+            ("clear", true) => "Cleared the profanity list.".to_string(),
+            ("clear", false) => "Could not clear the profanity list.".to_string(),
+            ("delete", true) => format!("Deleted '{word}' from the profanity list."),
+            ("delete", false) => format!("Could not delete '{word}' from the profanity list."),
+            (_, true) => "Reloaded the profanity list.".to_string(),
+            (_, false) => "Could not reload the profanity list.".to_string(),
+        };
+        self.gm_msg(id, &msg);
+        if ok {
+            self.world.send(OP_REFRESH_CENSORSHIP, &[]);
+        }
     }
 }
 #[cfg(test)]
@@ -1180,5 +1543,49 @@ mod tests {
         assert_eq!(s.entity.npcs[&n].race, 2254);
         run(&mut s, a, "#show zone_points").await;
         assert!(s.entity.npcs[&n].p_depop);
+    }
+
+    #[tokio::test]
+    async fn devtools_and_appearance_effects() {
+        let (mut s, a, _b) = gm();
+        let r = run(&mut s, a, "#devtools").await;
+        assert_eq!(r[1], "Developer Tools Menu");
+        assert!(
+            r.iter().any(|l| l.starts_with("Current Expansion | ")),
+            "{r:?}"
+        );
+        let r = run(&mut s, a, "#devtools window disable").await;
+        assert!(
+            r.iter()
+                .any(|l| l == "Toggle Window | Enable (#devtools window enable)")
+        );
+        assert!(!s.entity.clients[&a].display_mob_info_window);
+        assert_eq!(run(&mut s, a, "#appearanceeffects").await.len(), 4);
+        assert_eq!(
+            run(&mut s, a, "#appearanceeffects view").await,
+            ["You have no appearance effects."]
+        );
+        let r = run(&mut s, a, "#appearanceeffects set 5 2").await;
+        assert_eq!(
+            r,
+            ["Appearance Effect ID 5 in slot ID 2 has been set for yourself."]
+        );
+        assert_eq!(s.entity.clients[&a].appearance_effects[0], (5, 2));
+        let r = run(&mut s, a, "#appearanceeffects view").await;
+        assert_eq!(r[0], "Effect 0 | ID: 5 Slot: 2");
+        run(&mut s, a, "#appearanceeffects remove").await;
+        assert_eq!(s.entity.clients[&a].appearance_effects[0], (0, 0));
+    }
+
+    #[tokio::test]
+    async fn profanity_usage_and_short_words() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(run(&mut s, a, "#profanity").await.len(), 5);
+        assert_eq!(run(&mut s, a, "#profanity add").await.len(), 1);
+        // the test database has no profanity_list rows to write: a two letter word is refused before SQL
+        assert_eq!(
+            run(&mut s, a, "#profanity add ab").await,
+            ["Could not add 'ab' to the profanity list."]
+        );
     }
 }

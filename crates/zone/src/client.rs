@@ -179,6 +179,9 @@ pub struct Client {
     pub illusion_block: bool,
     /// Mob::extra_haste: the GM granted haste (#set haste), added by the haste calculation
     pub extra_haste: i32,
+    /// Client::dev_tools_enabled / display_mob_info_window (#devtools; both start true)
+    pub dev_tools_enabled: bool,
+    pub display_mob_info_window: bool,
     pub first_login: u32,
     pub ingame: bool,
     pub is_afk: bool,
@@ -305,6 +308,7 @@ impl Client {
     pub fn new(addr: SocketAddr, ip: u32, rules: &Rules) -> Client {
         let mut c = Client {
             mob: MobState {
+                appearance_effects: [(0, 0); 20],
                 id: 0,
                 name: b"No name".to_vec(),
                 lastname: vec![],
@@ -413,6 +417,8 @@ impl Client {
             quest_compass: None,
             illusion_block: false,
             extra_haste: 0,
+            dev_tools_enabled: true,
+            display_mob_info_window: true,
             first_login: 0,
             ingame: false,
             is_afk: false,

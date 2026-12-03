@@ -37,6 +37,8 @@ pub struct MobState {
     pub see_invis_undead: u8,
     pub deity: u32,
     pub size: f32,
+    /// appearance_effects_id / appearance_effects_slot (MAX_APPEARANCE_EFFECTS = 20)
+    pub appearance_effects: [(i32, i32); 20],
     pub runspeed: f32,
     pub walkspeed: f32,
     /// Mob::current_hp / max_hp (a client's max comes from CalcMaxHP, an NPC's from its type)

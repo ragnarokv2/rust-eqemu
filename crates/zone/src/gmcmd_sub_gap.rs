@@ -35,20 +35,6 @@ const SERVER_OP_LS_ACCOUNT_UPDATE: u16 = 0x100A;
 /// ServerOP_SetWorldTime
 const SERVER_OP_SET_WORLD_TIME: u16 = 0x200B;
 
-/// Strings::ZoneTime(hours, minutes): "08:05 AM"; PM from hour 13 on, as upstream
-fn zone_time(hours: u8, minutes: u8) -> String {
-    format!(
-        "{:02}:{:02} {}",
-        if hours.is_multiple_of(12) {
-            12
-        } else {
-            hours % 12
-        },
-        minutes,
-        if hours >= 13 { "PM" } else { "AM" }
-    )
-}
-
 /// DialogueWindow::TableCell
 fn td(text: &str) -> String {
     format!("<td>{text}</td>")
@@ -657,7 +643,7 @@ impl Server {
         };
         let text = format!(
             "Setting world time to {year}/{month}/{day} {}.",
-            zone_time(hour, minute)
+            crate::gmcmd_cmds::zone_time_string(hour, minute)
         );
         self.gm_msg(id, &text);
         if self.world.connected() {
@@ -689,7 +675,10 @@ impl Server {
                 id,
                 &format!(
                     "Current time zone is {}.",
-                    zone_time((tz / 60) as u32 as u8, (tz % 60) as u32 as u8)
+                    crate::gmcmd_cmds::zone_time_string(
+                        (tz / 60) as u32 as u8,
+                        (tz % 60) as u32 as u8
+                    )
                 ),
             );
             return;
@@ -702,7 +691,10 @@ impl Server {
         };
         self.gm_msg(
             id,
-            &format!("Setting timezone to {}.", zone_time(hours, minutes)),
+            &format!(
+                "Setting timezone to {}.",
+                crate::gmcmd_cmds::zone_time_string(hours, minutes)
+            ),
         );
         let new_timezone = i32::from(hours) * 60 + i32::from(minutes);
         let Some(z) = self.zone.as_mut() else { return };

@@ -1506,7 +1506,7 @@ impl Inner {
             | Event::EntityVariableDelete
             | Event::EntityVariableUpdate => {
                 let p: Vec<&str> = a.data.split(' ').collect();
-                set_entity_variable_args(&t, &p)?;
+                set_entity_variable_args(t, &p)?;
             }
             Event::Timer => t.set("timer", a.data)?,
             // handle_npc_timer_pause_resume_start: "name duration"
@@ -1758,7 +1758,7 @@ impl Inner {
             | Event::EntityVariableDelete
             | Event::EntityVariableUpdate => {
                 let p: Vec<&str> = data.split(' ').collect();
-                set_entity_variable_args(&t, &p)?;
+                set_entity_variable_args(t, &p)?;
             }
             Event::Timer => t.set("timer", data)?,
             Event::TimerStart | Event::TimerPause | Event::TimerResume => {

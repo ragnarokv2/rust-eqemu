@@ -7737,10 +7737,7 @@ function event_aa_loss(e) e.self:Message(3, "loss " .. e.aa_lost) end"#,
     q.event_player(Event::AaLoss, CLIENT, "5", 0);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let calls = host.calls();
-    assert!(
-        calls.iter().any(|c| c.contains("open mob7")),
-        "{calls:?}"
-    );
+    assert!(calls.iter().any(|c| c.contains("open mob7")), "{calls:?}");
     assert!(calls.iter().any(|c| c.contains("skill 8 120")), "{calls:?}");
     assert!(calls.iter().any(|c| c.contains("loss 5")), "{calls:?}");
 }

@@ -73,7 +73,7 @@ impl Server {
     }
 
     /// Strings::Money(platinum, gold, silver, copper) with thousands separators
-    fn money_text(p: u64, g: u64, s: u64, c: u64) -> String {
+    pub(crate) fn money_text(p: u64, g: u64, s: u64, c: u64) -> String {
         let parts: Vec<String> = [
             (p, " platinum"),
             (g, " gold"),

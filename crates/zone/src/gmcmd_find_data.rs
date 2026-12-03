@@ -135,7 +135,7 @@ impl Server {
     }
 
     /// Zone::GetAAName
-    fn aa_name(&self, aa_id: i32) -> String {
+    pub(crate) fn aa_name(&self, aa_id: i32) -> String {
         let Some(aa) = self.zone.as_ref().map(|z| z.aa.clone()) else {
             return String::new();
         };

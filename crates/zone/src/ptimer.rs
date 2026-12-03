@@ -154,6 +154,11 @@ impl PTimers {
             .collect()
     }
 
+    /// PTimerList::ToVector: the type of every timer in the list, in type order
+    pub fn types(&self) -> Vec<u32> {
+        self.list.keys().copied().collect()
+    }
+
     /// PTimerList::Store: every timer that has not expired is written (REPLACE), the cleared ones
     /// are deleted
     pub async fn store(&mut self, db: &Db, char_id: u32, now: u32) {

@@ -56,7 +56,7 @@ impl Server {
     }
 
     /// `Zone::GetCurrencyItemID`
-    async fn currency_item_id(&mut self, currency_id: u32) -> u32 {
+    pub(crate) async fn currency_item_id(&mut self, currency_id: u32) -> u32 {
         if currency_id == 0 {
             return 0;
         }

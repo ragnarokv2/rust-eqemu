@@ -208,6 +208,16 @@ pub fn item_link(item: Option<&ItemData>) -> String {
     link_wrap(body, item.map_or("null".to_string(), |i| i.name()))
 }
 
+/// `EQ::SayLinkEngine` with `SayLinkLootItem`: the link of an NPC loot item, with its augments (an
+/// unknown item gives the same empty "null" link as `item_link`).
+pub fn item_link_loot(item: Option<&ItemData>, augs: [u32; 6]) -> String {
+    let Some(i) = item else {
+        return item_link(None);
+    };
+    let body = link_body(i.ID, augs, 0, i.LoreGroup as u32, 0, link_width());
+    link_wrap(body, i.name())
+}
+
 /// `EQ::SayLinkEngine` with `SayLinkItemInst`: the link of an item instance, with its augments, the evolving
 /// flag and the ornament icon.
 pub fn item_link_inst(inst: &crate::item_instance::ItemInstance) -> String {

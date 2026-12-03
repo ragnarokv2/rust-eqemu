@@ -568,7 +568,7 @@ impl Server {
     }
 
     /// `Client::SetEbonCrystals` / `SetRadiantCrystals`: the count, saved and sent
-    async fn adv_set_crystals(&mut self, id: u16, ebon: bool, value: u32) {
+    pub(crate) async fn adv_set_crystals(&mut self, id: u16, ebon: bool, value: u32) {
         let Some(c) = self.cl(id) else { return };
         if ebon {
             c.pp.currentEbonCrystals = value;

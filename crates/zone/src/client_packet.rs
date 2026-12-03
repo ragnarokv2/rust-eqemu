@@ -791,6 +791,7 @@ impl Server {
             }
             c.exp_enabled = exp;
             c.illusion_block = illusion;
+            c.extra_haste = row.extra_haste;
             // kept C++ quirk: LFP/LFG only change when already set (they start false)
             if c.lfp {
                 c.lfp = lfp_val != 0;

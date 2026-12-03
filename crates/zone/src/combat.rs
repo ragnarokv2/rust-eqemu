@@ -380,6 +380,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         aabonuses: c.aa.bonuses.clone(),
         per_aa: c.epp.perAA.min(100),
         char_id: c.character_id,
+        extra_haste: c.extra_haste,
         pp: PpStats {
             str: pp.STR,
             sta: pp.STA,

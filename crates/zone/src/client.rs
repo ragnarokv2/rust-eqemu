@@ -177,6 +177,8 @@ pub struct Client {
     /// `m_has_quest_compass` / `m_quest_compass` (`Client:MarkSingleCompassLoc`): x, y, z
     pub quest_compass: Option<[f32; 3]>,
     pub illusion_block: bool,
+    /// Mob::extra_haste: the GM granted haste (#set haste), added by the haste calculation
+    pub extra_haste: i32,
     pub first_login: u32,
     pub ingame: bool,
     pub is_afk: bool,
@@ -406,6 +408,7 @@ impl Client {
             exp_enabled: true,
             quest_compass: None,
             illusion_block: false,
+            extra_haste: 0,
             first_login: 0,
             ingame: false,
             is_afk: false,

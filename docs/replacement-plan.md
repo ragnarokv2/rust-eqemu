@@ -285,9 +285,17 @@ What a green Acceptance run does not show:
 3. Build the ledger tool. Done 2026-12-03 (`crates/eq-ledger`, `docs/ledger/`, section 3): 13
    inventories, 22,735 rows, the three that were "not counted" included, and the check in CI. Open:
    the states above `present`, and the four inventories listed under "Not in the ledger yet".
-4. Close `missing` rows, largest inventories first.
+4. Close `missing` rows, largest inventories first. Started 2026-12-03: Lua `Packet`, the 546 `Opcode`
+   constants, `Client:QueuePacket` and EVENT_UNHANDLED_OPCODE (Lua API missing 1,580 to 1,007, quest
+   events 38 to 37), with a bot scenario. The current counts are in `docs/ledger/README.md`.
 5. Raise evidence: one bot scenario per ledger row with a stored C++ result (section 7, steps 2 and 3),
    and oracle vectors for the calculations without them (G3).
+   What upstream gives for the 236 zone client opcodes no bot sends is in the note of each row of
+   `docs/ledger/zone-client-opcodes.tsv`, counted in the README: 208 have a RoF2 number (the other 28
+   cannot come from a RoF2 client and need no bot scenario), and of the 208 the upstream handler of 144
+   tests the packet's size and that of 46 reads nothing. That is enough to send each well-formed; whether
+   the server's answer is right still needs the C++ result to compare with (`crates/eq-bot/tests/diff_cpp.rs`,
+   which needs built C++ servers: none in CI yet).
 6. Content sweeps (G5) and the rule ledger (G6).
 7. Record real-client sessions and commit the real-client script (section 7, steps 4 and 5); the operator
    checklist (G10); soak (G9).

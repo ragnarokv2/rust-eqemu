@@ -151,7 +151,7 @@ impl Server {
     /// zone_init). False when the spawn groups fail to load (the C++ fails Init).
     pub async fn zone_init_npcs(&mut self) -> bool {
         self.quests_start();
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
             return true;
         }

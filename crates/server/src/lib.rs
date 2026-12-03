@@ -1,0 +1,182 @@
+//! rust-server: world and every zone in one process. Not in the C++, where world, each zone and the
+//! launcher that starts the zones are processes of their own.
+//!
+//! * world is `rust-world`, unchanged, on its own thread and runtime (`rust_world::run_hosted`);
+//! * each zone is `rust-zone`'s `Server` with its own thread, event loop, database pool and UDP port
+//!   (`rust_zone::run_hosted`), linked to world by two channels in place of the TCP connection (`link`);
+//! * the host starts and restarts the zone threads (`zones`), which is what `eqlaunch` does for
+//!   processes, and passes the shutdown signal on: the zones save and stop first, then world.
+//!
+//! `rust-world` and `rust-zone` stay as they are: the same code as separate processes.
+
+pub mod link;
+pub mod zones;
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub use link::LocalLinks;
+pub use zones::{HostConfig, Supervisor, ZoneInfo, ZoneMain, ZoneStart};
+
+/// How long the zones get to save their clients and flush their writes at shutdown, and world after them.
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(60);
+
+/// What a server fork plugs in: world's hooks and the zones' (every zone thread gets a clone).
+pub struct Hooks {
+    pub world: rust_world::Hooks,
+    pub zone: rust_zone::Hooks,
+}
+
+impl Hooks {
+    /// Upstream EQEmu.
+    pub fn vanilla() -> Hooks {
+        Hooks {
+            world: rust_world::Hooks::vanilla(),
+            zone: rust_zone::Hooks::vanilla(),
+        }
+    }
+}
+
+/// A panic in any thread goes to the log (the `Crash` category: console and the crash file of the
+/// thread's program) before the default report.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        eq_log::log!(
+            General,
+            Crash,
+            "thread [{}] panicked: {info}",
+            thread.name().unwrap_or("unnamed")
+        );
+        default(info);
+    }));
+}
+
+/// `rust_zone::run_hosted` on the calling thread, as `rust-zone`'s `main` runs `rust_zone::run`.
+pub fn zone_main(dir: PathBuf, hooks: rust_zone::Hooks) -> ZoneMain {
+    Arc::new(move |start: ZoneStart| {
+        let rt = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(rt) => rt,
+            Err(e) => {
+                eq_log::error!("[host] Unable to build a zone's runtime: {e}");
+                return 1;
+            }
+        };
+        rt.block_on(rust_zone::run_hosted(
+            start.args,
+            &dir,
+            hooks.clone(),
+            start.hosted,
+        ))
+    })
+}
+
+/// Runs world and the zones until a shutdown signal (SIGINT, SIGTERM, SIGHUP) or until world ends
+/// (`#shutdown`). `dir` holds eqemu_config.json. Returns the process exit code.
+pub fn run(dir: &Path, hooks: Hooks) -> i32 {
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eq_log::error!("[host] Unable to build the host's runtime: {e}");
+            return 1;
+        }
+    };
+    rt.block_on(serve(dir.to_path_buf(), hooks))
+}
+
+async fn serve(dir: PathBuf, hooks: Hooks) -> i32 {
+    let cfg = match HostConfig::load(&dir) {
+        Ok(c) => c,
+        Err(e) => {
+            eq_log::error!("[host] Loading server configuration failed: {e}");
+            return 1;
+        }
+    };
+    log_panics();
+    // listening from here on: a signal during the boot is not the default action (an unsaved exit)
+    let mut signal = tokio::spawn(eq_servertalk::shutdown_signal());
+
+    let (ready, world_up) = tokio::sync::oneshot::channel();
+    let (world_dir, world_hooks) = (dir.clone(), hooks.world);
+    let world = std::thread::Builder::new()
+        .name("world".into())
+        .spawn(move || {
+            rust_world::run_big_stack(rust_world::run_hosted(
+                world_dir,
+                world_hooks,
+                rust_world::Hosted { ready },
+            ))
+        });
+    let world = match world {
+        Ok(t) => t,
+        Err(e) => {
+            eq_log::error!("[host] Unable to start the world thread: {e}");
+            return 1;
+        }
+    };
+    // world reads the configuration and the database and starts the log system (a failure there ends
+    // the process, as in rust-world)
+    let world_events = tokio::select! {
+        r = world_up => match r {
+            Ok(tx) => tx,
+            Err(_) => {
+                eq_log::error!("[host] World ended before it was up");
+                return 1;
+            }
+        },
+        sig = &mut signal => {
+            eq_log::info!("[host] Recieved signal: [{}] while world was starting", sig.unwrap_or(0));
+            return 0;
+        }
+    };
+    eq_log::info!(
+        "[host] World is up; keeping [{}] zones asleep, at most [{}] zone threads, [{}] static zones",
+        cfg.spare_zones,
+        cfg.max_zones,
+        cfg.static_zones.len()
+    );
+
+    let links = LocalLinks::new(world_events.clone());
+    let mut zones = Supervisor::new(cfg, zone_main(dir, hooks.zone), Some(links.zone_link()));
+    zones
+        .run(async {
+            let world_ended = async {
+                while !world.is_finished() {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+            };
+            tokio::select! {
+                sig = &mut signal => eq_log::info!("[host] Recieved signal: [{}]", sig.unwrap_or(0)),
+                _ = world_ended => eq_log::info!("[host] World ended"),
+            }
+        })
+        .await;
+
+    // the zones first: they tell world about their clients while they save and kick them
+    eq_log::info!("[host] Shutting down the zones");
+    let zones_ended = zones.stop_all(SHUTDOWN_WAIT).await;
+    eq_log::info!("[host] Shutting down world");
+    let _ = world_events.send(rust_world::Ev::Shutdown);
+    let end = std::time::Instant::now() + SHUTDOWN_WAIT;
+    while !world.is_finished() && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    if !world.is_finished() {
+        eq_log::error!("[host] World did not end in {SHUTDOWN_WAIT:?}");
+        return 1;
+    }
+    if world.join().is_err() {
+        eq_log::error!("[host] World ended in a panic");
+        return 1;
+    }
+    eq_log::info!("[host] Shutdown complete");
+    if zones_ended { 0 } else { 1 }
+}

@@ -1,0 +1,28 @@
+[package]
+name = "rust-server"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "world and every zone in one process (not in the C++): rust-world on one thread, each zone on a thread of its own, linked in memory"
+publish = false
+
+[lib]
+name = "rust_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rust-server"
+path = "src/main.rs"
+
+[dependencies]
+rust-world = { path = "../world" }
+rust-zone = { path = "../zone" }
+eq-servertalk = { path = "../eq-servertalk" }
+eq-log = { path = "../eq-log" }
+tokio = { version = "1", features = ["rt", "macros", "time", "sync", "signal"] }
+serde_json = "1"
+
+[dev-dependencies]
+rust-zone = { path = "../zone", features = ["test-support"] }
+eq-db-repos = { path = "../eq-db-repos" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }

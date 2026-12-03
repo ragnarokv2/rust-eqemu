@@ -85,7 +85,8 @@ impl Db {
         self
     }
 
-    #[cfg(test)]
+    /// No database at all: every query fails at once, as with the server down.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn none() -> Db {
         Db {
             pool: None,

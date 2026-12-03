@@ -1356,6 +1356,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-server"
+version = "0.1.0"
+dependencies = [
+ "eq-db-repos",
+ "eq-log",
+ "eq-servertalk",
+ "rust-world",
+ "rust-zone",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "rust-ucs"
 version = "0.1.0"
 dependencies = [

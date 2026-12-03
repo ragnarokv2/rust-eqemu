@@ -92,6 +92,28 @@ fn die(msg: &str) -> ! {
 
 /// world.exe's main(): `dir` holds eqemu_config.json
 pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
+    run_with(dir, hooks, None).await
+}
+
+/// What a process that hosts world next to other programs (`rust-server`: world and the zones) needs of it.
+pub struct Hosted {
+    /// receives the world loop's event sender once world has booted and listens: the host opens its
+    /// zones' in-memory links with it (`Ev::TcpOpen`, `TcpIdent`, `TcpMsg`, `TcpClosed`, with connection
+    /// ids from `LOCAL_CONN_BASE` up) and ends world with `Ev::Shutdown`
+    pub ready: tokio::sync::oneshot::Sender<tokio::sync::mpsc::UnboundedSender<Ev>>,
+}
+
+/// The connection ids below this are the servertalk listener's (it counts up from 1); a host numbers its
+/// in-memory links from here.
+pub const LOCAL_CONN_BASE: world::ConnId = 1 << 40;
+
+/// `run` inside a host: the same world, except that the host owns the shutdown signal (world installs no
+/// handler and ends on `Ev::Shutdown`).
+pub async fn run_hosted(dir: std::path::PathBuf, hooks: Hooks, hosted: Hosted) {
+    run_with(dir, hooks, Some(hosted)).await
+}
+
+async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>) {
     use crate::config::Config;
     use crate::db::Db;
     use crate::rules::Rules;
@@ -179,12 +201,20 @@ pub async fn run(dir: std::path::PathBuf, hooks: Hooks) {
         tokio::spawn(world::ls_client(i, host, port, tx.clone()));
     }
     w.start_client_listener(&bind, 9000).await;
-    let stx = tx.clone();
-    tokio::spawn(async move {
-        let sig = eq_servertalk::shutdown_signal().await;
-        eq_log::info!("[main] Recieved signal: [{sig}]");
-        let _ = stx.send(Ev::Shutdown);
-    });
+    match hosted {
+        // the host has the signal handler and stops its zones before it sends Ev::Shutdown
+        Some(h) => {
+            let _ = h.ready.send(tx.clone());
+        }
+        None => {
+            let stx = tx.clone();
+            tokio::spawn(async move {
+                let sig = eq_servertalk::shutdown_signal().await;
+                eq_log::info!("[main] Recieved signal: [{sig}]");
+                let _ = stx.send(Ev::Shutdown);
+            });
+        }
+    }
     world::run(w, rx).await;
 }
 

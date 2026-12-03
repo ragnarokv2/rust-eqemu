@@ -161,6 +161,29 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// What one thread of a process that hosts several programs (`rust-server`: world and every zone, each on
+/// its own thread) logs as: its platform, its zone, its log file and its GM say handler. The category
+/// settings and the log path stay those of the process.
+struct Scope {
+    platform: Platform,
+    platform_file_name: String,
+    origination: OriginationInfo,
+    file: Option<File>,
+    gmsay: Option<GmsayHook>,
+}
+
+thread_local! {
+    static SCOPE: std::cell::RefCell<Option<Scope>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` on this thread's scope; `None` when the thread has none (every program that is its own process).
+fn scope<R>(f: impl FnOnce(&mut Scope) -> R) -> Option<R> {
+    SCOPE
+        .try_with(|s| s.try_borrow_mut().ok().and_then(|mut s| s.as_mut().map(f)))
+        .ok()
+        .flatten()
+}
+
 /// `[%m-%d-%Y %H:%M:%S]` in local time (UTC off Windows: no time-zone lookup without a dependency).
 pub fn time_stamp() -> String {
     let (y, mo, d, h, mi, s) = local_time();
@@ -332,12 +355,38 @@ impl LogSys {
         self.settings.write().unwrap_or_else(|e| e.into_inner()).cur = cur;
     }
 
+    /// This thread logs as its own program from here on (see `Scope`): `platform` on its lines, its own
+    /// origination info, log file and GM say handler. For a process that runs several programs as threads;
+    /// a second call starts the thread's scope afresh.
+    pub fn enter_thread_scope(&self, platform: Platform) {
+        let _ = SCOPE.try_with(|s| {
+            *s.borrow_mut() = Some(Scope {
+                platform,
+                platform_file_name: platform.file_name().to_string(),
+                origination: OriginationInfo::default(),
+                file: None,
+                gmsay: None,
+            })
+        });
+    }
+
+    /// Ends `enter_thread_scope` (closes the thread's log file): the thread logs as the process again.
+    pub fn leave_thread_scope(&self) {
+        let _ = SCOPE.try_with(|s| *s.borrow_mut() = None);
+    }
+
+    /// Whether this thread has a scope of its own.
+    pub fn in_thread_scope(&self) -> bool {
+        scope(|_| ()).is_some()
+    }
+
     pub fn platform(&self) -> Platform {
-        lock(&self.state).platform
+        scope(|s| s.platform).unwrap_or_else(|| lock(&self.state).platform)
     }
 
     pub fn platform_file_name(&self) -> String {
-        lock(&self.state).platform_file_name.clone()
+        scope(|s| s.platform_file_name.clone())
+            .unwrap_or_else(|| lock(&self.state).platform_file_name.clone())
     }
 
     /// `SetLogPath`
@@ -356,11 +405,19 @@ impl LogSys {
 
     /// `origination_info`: the zone sets it so console lines say which zone they came from.
     pub fn set_origination_info(&self, info: OriginationInfo) {
-        lock(&self.state).origination = info;
+        let mut info = Some(info);
+        if scope(|s| s.origination = info.take().unwrap_or_default()).is_none()
+            && let Some(info) = info
+        {
+            lock(&self.state).origination = info;
+        }
     }
 
     pub fn set_gmsay_handler(&self, f: GmsayHook) {
-        lock(&self.state).gmsay = Some(f);
+        let mut f = Some(f);
+        if scope(|s| s.gmsay = f.take()).is_none() {
+            lock(&self.state).gmsay = f;
+        }
     }
 
     pub fn set_discord_handler(&self, f: DiscordHook) {
@@ -469,7 +526,7 @@ impl LogSys {
         if !l.any {
             return;
         }
-        let (platform, print_fl, origination, gmsay, discord, console_hook, capture) = {
+        let (mut platform, print_fl, mut origination, mut gmsay, discord, console_hook, capture) = {
             let st = lock(&self.state);
             (
                 st.platform,
@@ -481,6 +538,10 @@ impl LogSys {
                 st.capture.clone(),
             )
         };
+        // a thread with a scope of its own (a zone or world of `rust-server`) logs as itself
+        if let Some(own) = scope(|s| (s.platform, s.origination.clone(), s.gmsay.clone())) {
+            (platform, origination, gmsay) = own;
+        }
         let base = file.rsplit(['/', '\\']).next().unwrap_or(file);
         let prefix = if print_fl {
             format!("[{base}::{func}:{line}] ")
@@ -552,42 +613,56 @@ impl LogSys {
         }
     }
 
-    /// `ProcessLogWrite`: the crash log for `Crash`, then the process log.
+    /// `ProcessLogWrite`: the crash log for `Crash`, then the process log (the thread's own, when it has a scope).
     fn process_log_write(&self, c: Category, message: &str) {
         let mut st = lock(&self.state);
+        let own_name = scope(|s| s.platform_file_name.clone());
         if c == Category::Crash {
             let _ = std::fs::create_dir_all(format!("{}/crashes", log_dir(&st.log_path)));
+            let name = own_name.as_deref().unwrap_or(&st.platform_file_name);
             if let Ok(mut f) = OpenOptions::new()
                 .create(true)
                 .append(true)
-                .open(crash_log_path(&st.log_path, &st.platform_file_name))
+                .open(crash_log_path(&st.log_path, name))
             {
                 let _ = writeln!(f, "{} {message}", time_stamp());
             }
         }
-        if let Some(f) = st.file.as_mut() {
-            let _ = writeln!(f, "{} {message}", time_stamp());
+        let line = format!("{} {message}\n", time_stamp());
+        if own_name.is_some() {
+            drop(st);
+            // one write per line: several threads may append to the same file (zones that sleep share one)
+            scope(|s| {
+                if let Some(f) = s.file.as_mut() {
+                    let _ = f.write_all(line.as_bytes());
+                }
+            });
+        } else if let Some(f) = st.file.as_mut() {
+            let _ = f.write_all(line.as_bytes());
         }
     }
 
     /// `CloseFileLogs`
     pub fn close_file_logs(&self) {
-        lock(&self.state).file = None;
+        if scope(|s| s.file = None).is_none() {
+            lock(&self.state).file = None;
+        }
     }
 
     /// The path `StartFileLogs` opens, `None` when this process writes no file log.
     pub fn file_log_path(&self, log_name: &str) -> Option<String> {
+        let (platform, own_name) = (self.platform(), self.platform_file_name());
         let st = lock(&self.state);
-        let name = if st.platform == Platform::Zone && !log_name.is_empty() {
+        let name = if platform == Platform::Zone && !log_name.is_empty() {
             log_name
         } else {
-            &st.platform_file_name
+            &own_name
         };
         if name.is_empty() {
             return None;
         }
         let pid = std::process::id();
-        Some(if st.platform == Platform::Zone {
+        Some(if platform == Platform::Zone {
             format!("{}/zone/{name}_{pid}.log", st.log_path)
         } else {
             format!("{}/{name}_{pid}.log", st.log_path)
@@ -614,11 +689,11 @@ impl LogSys {
         if !lock(&self.state).file_logs_enabled {
             return;
         }
+        if self.platform() == Platform::Zone
+            && !log_name.is_empty()
+            && scope(|s| s.platform_file_name = log_name.to_string()).is_none()
         {
-            let mut st = lock(&self.state);
-            if st.platform == Platform::Zone && !log_name.is_empty() {
-                st.platform_file_name = log_name.to_string();
-            }
+            lock(&self.state).platform_file_name = log_name.to_string();
         }
         let Some(target) = self.file_log_path("") else {
             return;
@@ -639,7 +714,10 @@ impl LogSys {
             .append(true)
             .open(&target)
             .ok();
-        lock(&self.state).file = f;
+        let mut f = Some(f);
+        if scope(|s| s.file = f.take().flatten()).is_none() {
+            lock(&self.state).file = f.flatten();
+        }
     }
 }
 

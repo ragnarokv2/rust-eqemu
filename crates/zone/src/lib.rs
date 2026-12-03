@@ -73,6 +73,7 @@ pub mod guilds;
 pub mod hate_list;
 pub mod hooks;
 pub mod horse;
+pub mod host;
 pub mod hot_reload;
 mod illusion;
 pub mod innates;
@@ -412,8 +413,10 @@ pub struct Server {
     /// the zone task manager
     pub tasks: task_manager::TaskManager,
     /// tests without a database: Zone::Init skips the spawn loads (which fail Init there)
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub skip_npc_load: bool,
+    /// set when this zone is a thread of `rust-server` (see `host::Hosted`); `None` in `rust-zone`
+    pub hosted: Option<host::Hosted>,
 }
 
 impl Server {
@@ -499,8 +502,9 @@ impl Server {
             interserver_timer: timer::Timer::new(10_000),
             update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             skip_npc_load: false,
+            hosted: None,
         }
     }
 
@@ -519,6 +523,11 @@ impl Server {
 
     /// WorldServer::Connect
     pub fn connect_world(&self) {
+        // hosted with world in the same process: the host's in-memory link, no socket
+        if let Some(link) = self.hosted.as_ref().and_then(|h| h.world_link.as_ref()) {
+            link(self.events.clone());
+            return;
+        }
         tokio::spawn(servertalk::run_link(
             "world",
             self.cfg.world_ip.clone(),
@@ -878,6 +887,7 @@ async fn udp_reader(
 }
 
 /// What a server fork plugs into zone: its hooks and its rule table (PLAN §5.2, §5.6)
+#[derive(Clone)]
 pub struct Hooks {
     pub zone: std::sync::Arc<dyn hooks::ZoneHooks>,
     pub npc: std::sync::Arc<dyn npc_hooks::NpcHooks>,
@@ -902,7 +912,34 @@ impl Hooks {
 /// Startup as main.cpp: config, database, rules, zone store, then the world link and the loop.
 /// `args` are the command line arguments after the program name.
 pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) -> i32 {
-    eq_log::init(eq_log::Platform::Zone);
+    run_with(args, cfg_path, hooks, None).await
+}
+
+/// `run` for a zone that is a thread of a process hosting several (`rust-server`): the host has started
+/// the log system and owns the shutdown, so this thread only takes a log scope of its own, and the loop
+/// ends when the host says so or when the zone it booted shuts down. One zone per thread: the timers'
+/// clock and the log scope are thread-local, so call it on a thread of its own with a current-thread
+/// runtime, as `rust-zone`'s `main` does.
+pub async fn run_hosted(
+    args: Vec<String>,
+    cfg_path: &std::path::Path,
+    hooks: Hooks,
+    hosted: host::Hosted,
+) -> i32 {
+    run_with(args, cfg_path, hooks, Some(hosted)).await
+}
+
+async fn run_with(
+    args: Vec<String>,
+    cfg_path: &std::path::Path,
+    hooks: Hooks,
+    hosted: Option<host::Hosted>,
+) -> i32 {
+    if hosted.is_some() {
+        eq_log::instance().enter_thread_scope(eq_log::Platform::Zone);
+    } else {
+        eq_log::init(eq_log::Platform::Zone);
+    }
     log!(Info, "Loading server configuration");
     let mut cfg = match Config::load(cfg_path) {
         Ok(c) => c,
@@ -932,12 +969,16 @@ pub async fn run(args: Vec<String>, cfg_path: &std::path::Path, hooks: Hooks) ->
     }
     // main.cpp: SetDatabase()->SetLogPath()->LoadLogDatabaseSettings()->SetGMSayHandler()->StartFileLogs()
     // (the gmsay handler is registered by the zone's chat code through eq_log::instance().set_gmsay_handler)
-    if let Ok(mut c) = db.conn().await {
+    if hosted.is_some() {
+        // the host loaded the settings; this thread only opens its own log file
+        eq_log::instance().start_file_logs("");
+    } else if let Ok(mut c) = db.conn().await {
         let logs = eq_log::resolve_log_path(&cfg.dir, &cfg.logs_dir);
         eq_log::start(eq_log::Platform::Zone, &logs, &mut c, false).await;
     }
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);
+    s.hosted = hosted;
     s.enable_metrics_if_configured();
     s.rules = Rules::with_defaults(hooks.rules);
     s.rules.formulas = rules::FormulaHandle(hooks.formulas);
@@ -1019,10 +1060,24 @@ pub async fn serve(
         return 1;
     };
     let stats = s.loop_stats.clone();
-    // SIGINT, SIGTERM and SIGHUP end the loop and run the shutdown below (write-behind flush, zone save)
-    let shutdown = eq_servertalk::shutdown_signal();
+    // SIGINT, SIGTERM and SIGHUP end the loop and run the shutdown below (write-behind flush, zone save);
+    // a hosted zone has no signal handler of its own: its host passes the signal on
+    let shutdown = host::shutdown(s.hosted.as_ref());
     tokio::pin!(shutdown);
+    let status = s.hosted.as_ref().map(|h| h.status.clone());
+    let mut was_loaded = false;
     while s.running {
+        if let Some(st) = &status {
+            let loaded = s.is_zone_loaded();
+            st.report(&s);
+            if was_loaded && !loaded {
+                // a hosted zone does not go back to sleep: its thread ends and the host starts a fresh
+                // one when it wants another sleeping zone (content is shared, a start costs little)
+                log!(Info, "Zone shut down, ending its thread");
+                break;
+            }
+            was_loaded = loaded;
+        }
         tokio::select! {
             due = tick.tick() => {
                 drain_link_events(&mut s, &mut rx).await;
@@ -1083,7 +1138,11 @@ pub async fn serve(
                 }
             }
             sig = &mut shutdown => {
-                log!(Info, "Recieved signal: [{sig}]");
+                if s.hosted.is_some() {
+                    log!(Info, "The host is shutting down");
+                } else {
+                    log!(Info, "Recieved signal: [{sig}]");
+                }
                 s.running = false;
             }
         }
@@ -1093,6 +1152,9 @@ pub async fn serve(
     }
     s.log_unhandled_opcodes();
     s.writer.flush_all().await;
+    if let Some(st) = &status {
+        st.set_state(host::State::Stopped);
+    }
     log!(Info, "Proper zone shutdown complete.");
     0
 }

@@ -709,3 +709,124 @@ fn log_path_resolution_like_path_manager() {
     );
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// Not in the C++ (one program per process there): in a process that runs several programs as threads,
+/// each thread with a scope logs as its own program, with its own zone on the console line, its own log
+/// file and its own GM say handler; a thread without one logs as the process.
+#[test]
+fn a_thread_scope_logs_as_its_own_program() {
+    let pid = std::process::id();
+    let dir = std::env::temp_dir().join(format!("eqlog_scope_test_{pid}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    let sys = Arc::new(LogSys::new());
+    sys.load_defaults(Platform::World);
+    sys.set_log_path(dir.to_str().unwrap());
+    sys.set_settings_of(
+        Category::Spells,
+        LogSettings {
+            log_to_console: 1,
+            log_to_file: 1,
+            log_to_gmsay: 1,
+            ..Default::default()
+        },
+    );
+    sys.mark_file_logs_enabled();
+    sys.start_file_logs("");
+    let sink = captured(&sys);
+    let process_gmsay = Arc::new(Mutex::new(Vec::<String>::new()));
+    let g = process_gmsay.clone();
+    sys.set_gmsay_handler(Arc::new(move |_, _, m| {
+        g.lock().unwrap().push(m.to_string())
+    }));
+    assert!(!sys.in_thread_scope());
+
+    let zone = |name: &'static str| {
+        let sys = sys.clone();
+        std::thread::spawn(move || {
+            sys.enter_thread_scope(Platform::Zone);
+            assert!(sys.in_thread_scope());
+            assert_eq!(
+                (sys.platform(), sys.platform_file_name()),
+                (Platform::Zone, "zone".to_string())
+            );
+            sys.set_origination_info(OriginationInfo {
+                zone_short_name: name.into(),
+                zone_long_name: name.into(),
+                instance_id: 0,
+            });
+            let heard = Arc::new(Mutex::new(Vec::<String>::new()));
+            let h = heard.clone();
+            sys.set_gmsay_handler(Arc::new(move |_, _, m| {
+                h.lock().unwrap().push(m.to_string())
+            }));
+            sys.start_file_logs(&format!("{name}_version_0_inst_id_0_port_7000"));
+            out(
+                &sys,
+                Level::General,
+                Category::Spells,
+                &format!("cast in {name}"),
+            );
+            let heard = heard.lock().unwrap().clone();
+            // leaving the scope closes the thread's file and gives the thread the process's identity back
+            sys.leave_thread_scope();
+            assert_eq!(sys.platform(), Platform::World);
+            heard
+        })
+    };
+    let (a, b) = (zone("qeynos2"), zone("freportw"));
+    let (heard_a, heard_b) = (a.join().unwrap(), b.join().unwrap());
+    out(&sys, Level::General, Category::Spells, "cast in world");
+    sys.close_file_logs();
+
+    // each zone's handler heard its own line only; the process's heard world's
+    assert_eq!(heard_a, ["cast in qeynos2"]);
+    assert_eq!(heard_b, ["cast in freportw"]);
+    assert_eq!(*process_gmsay.lock().unwrap(), ["cast in world"]);
+
+    // one file per program, each with its own lines and its own platform name
+    let read = |p: std::path::PathBuf| {
+        std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p:?}: {e}"))
+    };
+    let world = read(dir.join(format!("world_{pid}.log")));
+    let qeynos = read(dir.join(format!(
+        "zone/qeynos2_version_0_inst_id_0_port_7000_{pid}.log"
+    )));
+    let freeport = read(dir.join(format!(
+        "zone/freportw_version_0_inst_id_0_port_7000_{pid}.log"
+    )));
+    assert!(
+        world.trim_end().ends_with("[World] [Spells] cast in world") && world.lines().count() == 1,
+        "{world}"
+    );
+    assert!(
+        qeynos
+            .trim_end()
+            .ends_with("[Zone] [Spells] cast in qeynos2")
+            && qeynos.lines().count() == 1,
+        "{qeynos}"
+    );
+    assert!(
+        freeport
+            .trim_end()
+            .ends_with("[Zone] [Spells] cast in freportw")
+            && freeport.lines().count() == 1,
+        "{freeport}"
+    );
+
+    // the console lines carry the thread's platform and zone
+    let console = lines(&sink);
+    let line = |needle: &str| {
+        console
+            .iter()
+            .find(|l| l.contains(needle))
+            .unwrap_or_else(|| panic!("{needle} in {console:#?}"))
+            .clone()
+    };
+    assert!(
+        line("cast in qeynos2").trim_start().starts_with("Zone")
+            && line("cast in qeynos2").contains("qeynos2")
+    );
+    assert!(line("cast in freportw").trim_start().starts_with("Zone"));
+    assert!(line("cast in world").trim_start().starts_with("World"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

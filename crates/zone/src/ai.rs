@@ -493,7 +493,7 @@ impl Server {
             let rules = &self.rules;
             let Some(z) = self.zone.as_mut() else { return };
             if let Some(n) = self.entity.npcs.get_mut(&id)
-                && n.npc_type.npc_aggro
+                && n.npc_aggro
                 && n.ai.scan_area.is_none()
             {
                 n.ai.scan_area = Some(crate::aggro::new_scan_timer(
@@ -684,7 +684,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !n.ai.target_check.check() || n.npc_type.npc_aggro {
+        if !n.ai.target_check.check() || n.npc_aggro {
             return;
         }
         let Some(n) = self.entity.npcs.get(&id) else {

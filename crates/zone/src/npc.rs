@@ -225,6 +225,8 @@ pub struct Npc {
     pub targetable: bool,
     /// `Mob::invulnerable` (a script's `SetInvul`): the NPC takes no damage
     pub invulnerable: bool,
+    /// `NPC::npc_aggro` (the type's flag; a script's `SetNPCAggro` changes it): the NPC scans for NPCs to fight
+    pub npc_aggro: bool,
     /// `NPC::merchant_open` (`MerchantOpenShop` / `MerchantCloseShop`): the merchant classes start open
     pub merchant_open: bool,
     pub no_target_hotkey: bool,
@@ -410,6 +412,7 @@ impl Npc {
             findable: t.findable,
             targetable: !t.untargetable,
             invulnerable: false,
+            npc_aggro: t.npc_aggro,
             merchant_open: matches!(t.class_, 41 | 59 | 61 | 67 | 68 | 70),
             no_target_hotkey: t.no_target_hotkey,
             destructible: false,

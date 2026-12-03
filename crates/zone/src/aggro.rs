@@ -367,7 +367,7 @@ impl Server {
             .iter_mut()
             .filter_map(|(&id, n)| {
                 // the idle branch: not engaged (and not casting, not ported)
-                if !n.npc_type.npc_aggro
+                if !n.npc_aggro
                     || !n.spawned
                     || n.p_depop
                     || n.pet.is_some()

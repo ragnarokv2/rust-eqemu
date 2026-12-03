@@ -870,6 +870,23 @@ pub enum MobOp {
     SetHeading(f32),
     /// `Mob:SetFlyMode(mode)`
     SetFlyMode(i8),
+    /// `NPC:AddAISpell(priority, spell, type, mana_cost, recast_delay, resist_adjust[, min_hp, max_hp])`
+    AddAiSpell {
+        priority: i16,
+        spell_id: u16,
+        kind: u32,
+        mana_cost: i16,
+        recast_delay: i32,
+        resist_adjust: i16,
+        min_hp: i8,
+        max_hp: i8,
+    },
+    /// `NPC:RemoveAISpell(spell)`
+    RemoveAiSpell(u16),
+    /// `NPC:SetWaypointPause()`: the pause of the current waypoint starts (`NPC::SetWaypointPause`)
+    SetWaypointPause,
+    /// `NPC:SetNPCAggro(on)`: the NPC scans for other NPCs to fight (`npc_aggro`)
+    SetNpcAggro(bool),
     /// `Mob:ProcessSpecialAbilities("id,value^...")`: the abilities are replaced
     ProcessSpecialAbilities(String),
     /// `Mob:SetTargetable(on)`

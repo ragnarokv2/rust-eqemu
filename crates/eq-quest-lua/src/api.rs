@@ -1031,6 +1031,66 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // NPC:AddAISpell / RemoveAISpell / SetWaypointPause / SetNPCAggro
+    m.add_method(
+        "AddAISpell",
+        |_,
+         e,
+         (priority, spell_id, kind, mana_cost, recast_delay, resist_adjust, min_hp, max_hp): (
+            i32,
+            i32,
+            u32,
+            i32,
+            i32,
+            i32,
+            Option<i32>,
+            Option<i32>,
+        )| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::AddAiSpell {
+                        priority: priority as i16,
+                        spell_id: spell_id as u16,
+                        kind,
+                        mana_cost: mana_cost as i16,
+                        recast_delay,
+                        resist_adjust: resist_adjust as i16,
+                        min_hp: min_hp.unwrap_or(0) as i8,
+                        max_hp: max_hp.unwrap_or(0) as i8,
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("RemoveAISpell", |_, e, spell_id: i32| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::RemoveAiSpell(spell_id as u16),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetWaypointPause", |_, e, ()| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetWaypointPause,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetNPCAggro", |_, e, on: bool| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetNpcAggro(on),
+            });
+        }
+        Ok(())
+    });
     m.add_method("SetFlyMode", |_, e, mode: i32| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp {

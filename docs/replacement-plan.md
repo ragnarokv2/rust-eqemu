@@ -236,7 +236,8 @@ What a green Acceptance run does not show:
 - The "present" counts are name matches. A handler can exist and be a stub: nine GM commands counted as
   present still answer "not ported yet" for some of their sub commands (`#ai`, `#corpse`, `#grid`,
   `#guild`, `#movement`, `#npcedit`, `#npcloot`, `#resetaa`, `#task`).
-- The differential harness needs a C++ build of 1d9cb5c and a PEQ database. Neither is available in the
-  cloud container this draft was written in, so nothing here was re-run against the C++.
-- Windows CI on `main` is failing at the time of writing (a stack overflow in the `rust-zone` tests since
-  the Lua stat bonus commits), so G9 does not hold today.
+- The differential harness needs a C++ build of 1d9cb5c and a PEQ database. The PEQ dump is now loaded
+  in the Acceptance workflow (section 7.1); a C++ build is not available there or in the cloud container
+  this draft was written in, so nothing here was re-run against the C++.
+- Windows CI on `main` failed from 99d5702 (a stack overflow in the `rust-zone` tests) until 7173d88
+  fixed it; the CI run of 6e515cb passed (2026-12-03).

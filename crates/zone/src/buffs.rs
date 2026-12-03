@@ -33,6 +33,8 @@ pub struct Buffs {
     pub(crate) feared: bool,
     pub(crate) blind: bool,
     pub(crate) speed: i32,
+    /// `Buff::RootBreakChance` per (slot, spell): the caster's SE 244 when a root landed
+    pub(crate) root_break: Vec<(usize, u16, i32)>,
     pub(crate) tick: Timer,
     /// `endupkeep_timer` (1 s) and `endur_upkeep`: a buff with an endurance upkeep is up
     pub(crate) endupkeep: Timer,
@@ -55,6 +57,7 @@ impl Default for Buffs {
             feared: false,
             blind: false,
             speed: 0,
+            root_break: Vec::new(),
             tick: Timer::new(6000),
             endupkeep: Timer::new(1000),
             endur_upkeep: false,
@@ -293,6 +296,15 @@ pub(crate) fn value(
     .value
 }
 
+/// `Client::GetCurrentBuffSlots`: SE_MysticalAttune (327, AA only) adds slots, up to the client's long buffs.
+pub(crate) fn current_buff_slots(mob: &Mob) -> usize {
+    let more = i32::from(mob.aabonuses.more.buff_slot_increase)
+        + i32::from(mob.spellbonuses.more.buff_slot_increase)
+        + i32::from(mob.itembonuses.more.buff_slot_increase);
+    let current = 15 + more + i32::from(mob.level > 70) + i32::from(mob.level > 74);
+    (current.max(0) as usize).min(LONG_SLOTS)
+}
+
 impl Server {
     pub(crate) fn buffs_mut(&mut self, id: u16) -> Option<&mut Buffs> {
         self.entity.mob_mut(id).map(|m| &mut m.buffs)
@@ -315,12 +327,7 @@ impl Server {
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else {
-            // Client::GetCurrentBuffSlots: SE_MysticalAttune (327, AA only) adds slots, up to the client's long buffs
-            let more = i32::from(mob.aabonuses.more.buff_slot_increase)
-                + i32::from(mob.spellbonuses.more.buff_slot_increase)
-                + i32::from(mob.itembonuses.more.buff_slot_increase);
-            let current = 15 + more + i32::from(mob.level > 70) + i32::from(mob.level > 74);
-            (0, (current.max(0) as usize).min(LONG_SLOTS))
+            (0, current_buff_slots(&mob))
         };
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
@@ -617,5 +624,24 @@ mod tests {
         let mut new = old.clone();
         new.formula.detrimental = false;
         assert_eq!(decide(&command, &new), Stack::Reject);
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+
+    #[test]
+    fn mystical_attune_adds_long_buff_slots() {
+        let mut m = Mob {
+            level: 60,
+            ..Default::default()
+        };
+        assert_eq!(current_buff_slots(&m), 15);
+        m.level = 75;
+        m.aabonuses.more.buff_slot_increase = 5;
+        assert_eq!(current_buff_slots(&m), 22);
+        m.aabonuses.more.buff_slot_increase = 100;
+        assert_eq!(current_buff_slots(&m), LONG_SLOTS);
     }
 }

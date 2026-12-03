@@ -2175,6 +2175,28 @@ mod tests {
         n
     }
 
+    /// SE_CastonFocusEffect (407): a focus whose limits pass queues a self cast of the named spell, but not
+    /// when it is the spell being focused, and not when a limit fails.
+    #[test]
+    fn caston_focus_effect_queues_the_named_spell() {
+        let (mut s, client, _) = world();
+        let mut f = focus_of(600, IMPROVED_DAMAGE, 20, 0);
+        f.formula.effect_id[1] = 407;
+        f.formula.base_value[1] = 777;
+        s.spells.insert_for_test(f);
+        s.spells.insert_for_test(sp(777));
+        worn(&mut s, client, 2, 9001, 600, 0);
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke()), 20);
+        // LiveLikeFocusEffects reads the focus twice (the best pick, then the roll) and C++ casts on both
+        assert!(!s.fade_casts.is_empty() && s.fade_casts.iter().all(|c| *c == (client, 777)));
+        // the focused spell is the named one: no cast
+        s.fade_casts.clear();
+        let mut same = nuke();
+        same.id = 777;
+        s.focus_effect(client, FocusKind::Damage, &same);
+        assert!(s.fade_casts.is_empty());
+    }
+
     /// Item, augment, buff and AA foci add up (GetFocusEffect: realTotal + realTotal2 + realTotal3), the item
     /// is named in the "feels alive with power" message.
     #[test]

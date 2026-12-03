@@ -1,7 +1,8 @@
-//! `Mob::_GetRunSpeed` / `_GetWalkSpeed` (mob.cpp) for a client: the speed the server believes the
+//! `Mob::_GetRunSpeed` (mob.cpp) for a client: the speed the server believes the
 //! player moves at (warp detection), with SE_BaseMovementSpeed (271), SE_IncreaseRunSpeedCap (290),
 //! the AA and item movement speed and the `Character:BaseRunSpeedCap` rule.
-//! Kept apart from C++: buff movement speed is the zone's single slow/fast value, a horse is not read.
+//! Kept apart from C++: buff movement speed is the zone's single slow/fast value, a horse is not read, and
+//! `_GetWalkSpeed` (only the movement engine reads it for a client) is not ported.
 
 use eq_formulas::mob::Mob;
 
@@ -9,7 +10,6 @@ use crate::Server;
 
 pub(crate) struct SpeedIn {
     pub base_run: i32,
-    pub base_walk: i32,
     /// the speed of the buffs (`spellbonuses.movementspeed`)
     pub buff_speed: i32,
     /// rooted, stunned or mezzed
@@ -52,33 +52,16 @@ pub(crate) fn client_run_speed(m: &Mob, s: &SpeedIn) -> i32 {
     speed.min(run_cap(m, s))
 }
 
-pub(crate) fn client_walk_speed(m: &Mob, s: &SpeedIn) -> i32 {
-    if s.immobile {
-        return 0;
-    }
-    let mm = move_mod(m, s, i32::from(m.aabonuses.more.base_movement_speed));
-    let mut speed = s.base_walk;
-    if mm != 0 {
-        speed += s.base_run * mm / 100;
-    }
-    if speed < 1 {
-        return 0;
-    }
-    speed.min(run_cap(m, s).min(225))
-}
-
 impl Server {
     pub(crate) fn client_speed_in(&self, id: u16) -> Option<(Mob, SpeedIn)> {
         let c = self.entity.clients.get(&id)?;
-        let (base_run, base_walk) = if c.runspeed == 0.7 {
-            (28, 12)
+        let base_run = if c.runspeed == 0.7 {
+            28
         } else {
-            let r = (c.runspeed * 40.0) as i32;
-            (r, r * 100 / 265)
+            (c.runspeed * 40.0) as i32
         };
         let s = SpeedIn {
             base_run,
-            base_walk,
             buff_speed: c.buffs.speed,
             immobile: c.buffs.rooted || c.buffs.mezzed || c.combat.stun.is_active(),
             gm_speed: c.gmspeed,
@@ -104,7 +87,6 @@ mod tests {
     fn input() -> SpeedIn {
         SpeedIn {
             base_run: 28,
-            base_walk: 12,
             buff_speed: 0,
             immobile: false,
             gm_speed: false,
@@ -134,17 +116,5 @@ mod tests {
         assert_eq!(client_run_speed(&m, &s), 188);
         s.immobile = true;
         assert_eq!(client_run_speed(&m, &s), 0);
-    }
-
-    #[test]
-    fn walk_speed_has_the_hard_cap() {
-        let mut m = Mob::default();
-        m.aabonuses.more.increase_run_speed_cap = 200;
-        let mut s = input();
-        s.base_walk = 300;
-        assert_eq!(client_walk_speed(&m, &s), 225);
-        s.base_walk = 12;
-        m.itembonuses.more.movementspeed = 50;
-        assert_eq!(client_walk_speed(&m, &s), 12 + 28 * 50 / 100);
     }
 }

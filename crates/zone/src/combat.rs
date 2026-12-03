@@ -1588,6 +1588,20 @@ impl Server {
         for up in ups {
             self.check_increase_skill(target, up, Some(source), -10);
         }
+        // DoAttack: an NPC of level 5+ that lands a hit on a moving client from behind may stun it
+        if hit.damage_done > 0
+            && a.is_npc
+            && d.is_client
+            && a.level >= 5
+            && a.behind
+            && self
+                .entity
+                .clients
+                .get(&target)
+                .is_some_and(|c| c.animation > 0)
+        {
+            self.npc_behind_stun(target, &d);
+        }
         // the rampage damage modifier (CommonOutgoingHitSuccess)
         if hit.damage_done > 0 && self.attack_ctx.spec_mod > 0 {
             hit.damage_done = hit.damage_done * i64::from(self.attack_ctx.spec_mod) / 100;

@@ -603,7 +603,7 @@ impl Server {
             return;
         };
         let mut fx = Vec::new();
-        for &(spell, level) in &worn {
+        for &(spell, level, additive) in &worn {
             let Some(sp) = self.spells.get(spell).cloned() else {
                 continue;
             };
@@ -638,6 +638,7 @@ impl Server {
                     max: sp.formula.max_value[i],
                     spell: 0,
                     slot: -1,
+                    additive,
                 });
             }
         }
@@ -826,6 +827,43 @@ mod tests {
         s.land_spell(caster, caster, &m, &all).await;
         let m = s.spell_mob(caster).unwrap();
         assert_eq!((m.mr, m.fr, m.dr), (570, 1, 1));
+    }
+
+    /// Spells:AdditiveBonusWornType = 2: the same effect worn on two items adds up instead of the best winning.
+    #[tokio::test]
+    async fn additive_worn_bonus_rule_stacks_worn_effects() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, caster, _npc) = zone_fixture();
+        s.spells.insert_for_test(spell(421, 158, 40, 0, false));
+        s.entity.clients.get_mut(&caster).unwrap().pp.race = 1;
+        for (id, slot) in [(9001, 13), (9002, 14)] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.Slots = 0x7f_ffff;
+            d.Races = 0xffff_ffff;
+            d.Classes = 0xffff;
+            (d.Worn.Effect, d.Worn.Type, d.Worn.Level) = (421, 2, 10);
+            let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default());
+            s.entity
+                .clients
+                .get_mut(&caster)
+                .unwrap()
+                .items
+                .inv
+                .put_item(slot, inst);
+        }
+        s.refresh_worn_fx(caster);
+        assert_eq!(s.spell_mob(caster).unwrap().itembonuses.reflect[0], 40);
+        s.rules.set("Spells:AdditiveBonusWornType", "2");
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .vitals
+            .worn_key
+            .clear();
+        s.refresh_worn_fx(caster);
+        assert_eq!(s.spell_mob(caster).unwrap().itembonuses.reflect[0], 80);
     }
 
     /// A worn effect (`ItemEffectWorn`) puts the effects of its spell into the item bonuses.

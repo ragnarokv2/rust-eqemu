@@ -24,7 +24,7 @@ use crate::timer::{Timer, current_time};
 pub struct Vitals {
     pub item: ItemBonuses,
     /// the worn effect spells `worn_fx` was resolved for, and the effects they put into the item bonuses
-    pub(crate) worn_key: Vec<(u16, u8)>,
+    pub(crate) worn_key: Vec<(u16, u8, bool)>,
     pub(crate) worn_fx: Vec<crate::spell_bonuses::Fx>,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,

@@ -142,6 +142,31 @@ impl Server {
         }
     }
 
+    /// The stun of `Mob::DoAttack` for an NPC hit on a moving client from behind (`Combat:StunChance`): the
+    /// frontal stun resist and the stun resist (SPA 293, 195) save the client with a message, else 3 seconds.
+    pub(crate) fn npc_behind_stun(&mut self, target: u16, d: &eq_formulas::mob::Mob) {
+        if !self.roll(self.rules.i("Combat:StunChance")) {
+            return;
+        }
+        let frontal = i32::from(d.spellbonuses.more.frontal_stun_resist)
+            + i32::from(d.itembonuses.more.frontal_stun_resist)
+            + i32::from(d.aabonuses.more.frontal_stun_resist);
+        let resist = d.spellbonuses.more.stun_resist
+            + d.itembonuses.more.stun_resist
+            + d.aabonuses.more.stun_resist;
+        if self.roll(frontal) {
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                c.message_string(CHAT_STUN, AVOID_STUNNING_BLOW);
+            }
+        } else if self.roll(resist) {
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                c.message_string(CHAT_STUN, SHAKE_OFF_STUN);
+            }
+        } else {
+            self.stun_mob(target, 3000);
+        }
+    }
+
     /// `Mob::Stun(duration)`: a shorter stun does not replace a longer one.
     pub(crate) fn stun_mob(&mut self, id: u16, duration: i32) {
         let longer = self
@@ -158,4 +183,62 @@ fn is_player_class(c: u8) -> bool {
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+    use crate::spell_effects::tests::zone_fixture;
+
+    #[tokio::test]
+    async fn an_npc_hit_from_behind_stuns_a_client_unless_it_resists() {
+        let (mut s, c, _) = zone_fixture();
+        s.rules.set("Combat:StunChance", "100");
+        let mut d = s.spell_mob(c).unwrap();
+        s.npc_behind_stun(c, &d);
+        assert!(
+            s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .stun
+                .is_active()
+        );
+        // the frontal stun resist saves the client (and says so)
+        s.entity.clients.get_mut(&c).unwrap().combat.stun = Default::default();
+        d.aabonuses.more.frontal_stun_resist = 100;
+        s.npc_behind_stun(c, &d);
+        assert!(
+            !s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .stun
+                .is_active()
+        );
+        // the plain stun resist as well
+        d.aabonuses.more.frontal_stun_resist = 0;
+        d.aabonuses.more.stun_resist = 100;
+        s.npc_behind_stun(c, &d);
+        assert!(
+            !s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .stun
+                .is_active()
+        );
+        // a 0 percent StunChance never stuns
+        d.aabonuses.more.stun_resist = 0;
+        s.rules.set("Combat:StunChance", "0");
+        s.npc_behind_stun(c, &d);
+        assert!(
+            !s.entity
+                .clients
+                .get_mut(&c)
+                .unwrap()
+                .combat
+                .stun
+                .is_active()
+        );
+    }
+}

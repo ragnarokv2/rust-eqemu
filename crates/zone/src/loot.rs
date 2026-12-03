@@ -534,6 +534,10 @@ pub fn add_loot_drop(n: &mut Npc, item: &Arc<ItemData>, e: &LootdropEntries) {
             n.equipment[found_slot as usize] = Some(item.clone());
             found = true;
         }
+        // SetFacestab(true) unless Combat:ClassicNPCBackstab (the rule is read when the NPC backstabs)
+        if found_slot == 13 && item.Damage > 0 {
+            n.can_facestab = true;
+        }
         if found {
             li.equip_slot = found_slot;
         }
@@ -1088,6 +1092,27 @@ mod tests {
         let mut n = npc(25);
         roll(&mut n, &c, 1, &[0.0, 0.0, 0.0, 0.0]);
         assert_eq!(ids(&n), [1001]);
+    }
+
+    #[test]
+    fn a_looted_primary_weapon_with_damage_lets_the_npc_facestab() {
+        let mut sword: ItemData = eq_rof2::pod::zeroed();
+        sword.ID = 3001;
+        sword.Slots = 1 << 13;
+        sword.Damage = 9;
+        let mut stick = sword;
+        stick.ID = 3002;
+        stick.Damage = 0;
+        let e = LootdropEntries {
+            equip_item: 1,
+            ..lde(3001, 100.0, 1)
+        };
+        let mut n = npc(10);
+        add_loot_drop(&mut n, &Arc::new(stick), &e);
+        assert!(!n.can_facestab);
+        let mut n = npc(10);
+        add_loot_drop(&mut n, &Arc::new(sword), &e);
+        assert!(n.can_facestab);
     }
 
     #[test]

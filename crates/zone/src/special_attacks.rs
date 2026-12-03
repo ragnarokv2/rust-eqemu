@@ -1264,7 +1264,8 @@ impl Server {
         let (Some(a), Some(b)) = (self.combat_body(source), self.combat_body(target)) else {
             return;
         };
-        // Triple Backstab (258), Seized Opportunity (252: a chance to stab from the front); an NPC never faces-stabs (CanFacestab is not ported)
+        // Triple Backstab (258), Seized Opportunity (252: a chance to stab from the front); an NPC with a
+        // weapon from its loot stabs from the front too (CanFacestab, unless Combat:ClassicNPCBackstab)
         let triple = self.bonus_sum(source, 258) as i32;
         let is_behind = behind(a, b);
         let frontal = if is_behind {
@@ -1273,7 +1274,13 @@ impl Server {
             let chance = self.bonus_sum(source, 252) as i32;
             chance != 0 && self.roll(chance)
         };
-        if is_behind || frontal {
+        let facestab = !self.rules.b("Combat:ClassicNPCBackstab")
+            && self
+                .entity
+                .npcs
+                .get(&source)
+                .is_some_and(|n| n.can_facestab);
+        if is_behind || frontal || facestab {
             if frontal && let Some(c) = self.entity.clients.get_mut(&source) {
                 c.message(
                     CHAT_WHITE,

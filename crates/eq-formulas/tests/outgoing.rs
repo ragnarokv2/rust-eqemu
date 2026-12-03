@@ -131,3 +131,21 @@ fn backstab_minimum_chaotic_stab_and_assassinate() {
     Vanilla.outgoing_archery_backstab(&a, &r, &npc(), &mut h, &mut Fixed(false));
     assert_eq!(h.outgoing, 0);
 }
+
+#[test]
+fn deadly_strike_tries_assassinate_first() {
+    use eq_formulas::combat::DEADLY_STRIKE_MSG;
+    let r = Rules::default();
+    let mut a = attacker(class::ROGUE, 60);
+    a.behind = true;
+    // every draw is the lowest: the crit, the deadly strike chance and the assassinate chance all pass
+    let mut h = hit(skill::THROWING, 100);
+    Vanilla.try_critical_hit(&a, &r, &npc(), &mut h, &mut Fixed(false));
+    assert_eq!((h.damage_done, h.critical_type), (356, DEADLY_STRIKE_MSG));
+    // with an AA assassinate the deadly strike does the assassinate damage (and no deadly strike message)
+    a.aabonuses.more.assassinate = [0, 32000];
+    a.aabonuses.more.assassinate_level = [55, 0];
+    let mut h = hit(skill::THROWING, 100);
+    Vanilla.try_critical_hit(&a, &r, &npc(), &mut h, &mut Fixed(false));
+    assert_eq!((h.damage_done, h.critical_type), (32000, 0));
+}

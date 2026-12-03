@@ -111,6 +111,7 @@ impl Server {
                                 max: entry.formula.max_value[i],
                                 spell: entry.id,
                                 slot: slot as i32,
+                                additive: false,
                             },
                         ),
                     }
@@ -142,6 +143,7 @@ impl Server {
                         max,
                         spell: 0,
                         slot: -1,
+                        additive: false,
                     },
                 ),
                 _ => {}
@@ -443,6 +445,16 @@ impl Server {
                 return;
             };
             buff_slot = slot as i32;
+            if entry.formula.effect_id.contains(&ROOT) {
+                let rb = [&m.aabonuses, &m.itembonuses, &m.spellbonuses]
+                    .iter()
+                    .map(|b| b.more.root_break_chance)
+                    .sum();
+                if let Some(b) = self.buffs_mut(target) {
+                    b.root_break.retain(|r| r.0 != slot);
+                    b.root_break.push((slot, entry.id, rb));
+                }
+            }
         }
 
         let from = self.combat_body(caster);
@@ -1174,7 +1186,18 @@ impl Server {
             22.. => 20,
             _ => 100,
         };
-        let chance = (self.rules.i("Spells:RootBreakFromSpells") * scale / 100).max(1);
+        // SE_RootBreakChance (244) of the caster when the root landed lowers the base chance
+        let rb = self
+            .mob_ref(target)
+            .and_then(|m| {
+                m.buffs
+                    .root_break
+                    .iter()
+                    .find(|r| r.0 == slot && r.1 == root.id)
+            })
+            .map_or(0, |r| r.2);
+        let base = self.rules.i("Spells:RootBreakFromSpells");
+        let chance = ((base - base * rb / 100) * scale / 100).max(1);
         if FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()).roll(chance) {
             self.fade_spell_buff(target, slot);
         }
@@ -1861,6 +1884,25 @@ pub(crate) mod tests {
         stun.formula.max_value[0] = 10;
         s.land_spell(caster, npc, &mob, &stun).await;
         assert!(s.entity.npcs.get_mut(&npc).unwrap().combat.stun.active());
+    }
+
+    #[tokio::test]
+    async fn a_root_keeps_the_casters_root_break_chance() {
+        // SE_Root: buffs[slot].RootBreakChance = the caster's aa + item + spell RootBreakChance (SE 244)
+        let (mut s, caster, npc) = zone_fixture();
+        let mut mob = s.spell_mob(caster).unwrap();
+        mob.aabonuses.more.root_break_chance = 30;
+        mob.itembonuses.more.root_break_chance = 10;
+        let root = spell(101, ROOT, 0, 1, true);
+        s.spells.insert_for_test(root.clone());
+        s.land_spell(caster, npc, &mob, &root).await;
+        assert_eq!(s.entity.npcs[&npc].buffs.root_break, vec![(0, 101, 40)]);
+        // a root of a caster without the bonus records 0
+        mob.aabonuses.more.root_break_chance = 0;
+        mob.itembonuses.more.root_break_chance = 0;
+        s.fade_spell_buff(npc, 0);
+        s.land_spell(caster, npc, &mob, &root).await;
+        assert_eq!(s.entity.npcs[&npc].buffs.root_break, vec![(0, 101, 0)]);
     }
 
     /// Mob::SpellEffect raises EVENT_SPELL_EFFECT_CLIENT for a global spell script

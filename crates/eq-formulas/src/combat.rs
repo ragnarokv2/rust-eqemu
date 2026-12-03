@@ -1136,8 +1136,10 @@ pub(crate) fn try_critical_hit<F: Formulas + ?Sized>(
     if mob.class == class::ROGUE && hit.skill == skill::THROWING && mob.behind {
         let chance = mob.level as i32 * 12;
         if rng.int(1, 1000) < chance {
-            if mob.assassinate_damage != 0 {
-                hit.damage_done = mob.assassinate_damage as i64;
+            // 3a: assassinate (C++ comment: "I don't think this is right")
+            let assassinate_damage = f.try_assassinate(m, r, defender, hit.skill, rng);
+            if assassinate_damage != 0 {
+                hit.damage_done = assassinate_damage;
                 return None;
             }
             hit.damage_done = hit.damage_done * 200 / 100;

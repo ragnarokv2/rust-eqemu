@@ -27,6 +27,8 @@ pub(crate) struct Fx {
     pub spell: u16,
     /// the buff slot (0 for a worn effect or an NPC spell effect row)
     pub slot: i32,
+    /// `AdditiveWornBonus`: a worn effect of `Spells:AdditiveBonusWornType` stacks instead of the best one winning
+    pub additive: bool,
 }
 
 /// What `ApplySpellsBonuses` reads from the mob itself.
@@ -344,7 +346,66 @@ pub(crate) fn add_singing_mod(b: &mut StatBonuses, limit: i32, v: i32) {
     }
 }
 
+/// The `AdditiveWornBonus` branches of `ApplySpellsBonuses`: true when the effect is done, false when the
+/// ordinary "best wins" code runs after (HundredHands and the extra attack effects add and then also compare).
+fn additive_worn(b: &mut StatBonuses, fx: &Fx) -> bool {
+    let (v, limit) = (fx.value, fx.limit);
+    let extra = |slot: &mut [i32; 2]| {
+        slot[0] = slot[0].saturating_add(v);
+        slot[1] = if limit != 0 { limit } else { 1 };
+    };
+    match fx.id {
+        158 => b.reflect[0] = b.reflect[0].saturating_add(v),
+        169 => {
+            if let Some(s) = skill_slot(limit) {
+                b.critical_hit_chance[s] = b.critical_hit_chance[s].saturating_add(v);
+            }
+        }
+        171 => b.cripp_blow_chance = b.cripp_blow_chance.saturating_add(v),
+        172 => b.avoid_melee_chance_effect = b.avoid_melee_chance_effect.saturating_add(v),
+        173 => b.riposte_chance = b.riposte_chance.saturating_add(v),
+        174 => b.dodge_chance = b.dodge_chance.saturating_add(v),
+        175 => b.parry_chance = b.parry_chance.saturating_add(v),
+        176 => b.dual_wield_chance = b.dual_wield_chance.saturating_add(v),
+        177 => b.double_attack_chance = b.double_attack_chance.saturating_add(v),
+        364 => b.triple_attack_chance = b.triple_attack_chance.saturating_add(v),
+        // kept: MeleeLifetap adds the spell's base value, not the calculated one
+        178 => b.melee_lifetap = b.melee_lifetap.saturating_add(fx.base),
+        184 => {
+            if let Some(s) = skill_slot(limit) {
+                b.hit_chance_effect[s] = b.hit_chance_effect[s].saturating_add(v);
+            }
+        }
+        200 => b.proc_chance_spa = b.proc_chance_spa.saturating_add(v),
+        188 => b.increase_block_chance = b.increase_block_chance.saturating_add(v),
+        232 => {
+            b.divine_save_chance = [b.divine_save_chance[0].saturating_add(v), 0];
+        }
+        182 => {
+            b.hundred_hands = b.hundred_hands.saturating_add(v);
+            return false;
+        }
+        266 => {
+            extra(&mut b.extra_attack_chance);
+            return false;
+        }
+        498 => {
+            extra(&mut b.extra_attack_chance_primary);
+            return false;
+        }
+        499 => {
+            extra(&mut b.extra_attack_chance_secondary);
+            return false;
+        }
+        _ => return false,
+    }
+    true
+}
+
 pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
+    if fx.additive && additive_worn(b, fx) {
+        return;
+    }
     let (v, limit) = (fx.value, fx.limit);
     match fx.id {
         0 => {
@@ -807,6 +868,38 @@ mod tests {
         };
         apply_spell_bonus(&mut b, &m, &fx(371, 20, 0));
         assert_eq!(b.inhibitmelee, 0);
+    }
+
+    #[test]
+    fn additive_worn_effects_stack_instead_of_the_best_winning() {
+        let mut b = StatBonuses::default();
+        for _ in 0..3 {
+            let mut f = fx(158, 40, 0);
+            f.additive = true;
+            apply_spell_bonus(&mut b, &mob(), &f);
+        }
+        assert_eq!(b.reflect[0], 120);
+        // not additive: the best wins
+        let mut b2 = StatBonuses::default();
+        for _ in 0..3 {
+            apply_spell_bonus(&mut b2, &mob(), &fx(158, 40, 0));
+        }
+        assert_eq!(b2.reflect[0], 40);
+        // the extra attack effects add and then also take the best-wins test
+        let mut b3 = StatBonuses::default();
+        for _ in 0..2 {
+            let mut f = fx(266, 10, 2);
+            f.additive = true;
+            apply_spell_bonus(&mut b3, &mob(), &f);
+        }
+        assert_eq!(b3.extra_attack_chance, [20, 2]);
+        // MeleeLifetap adds the base value
+        let mut b4 = StatBonuses::default();
+        let mut f = fx(178, 5, 0);
+        f.additive = true;
+        f.base = 7;
+        apply_spell_bonus(&mut b4, &mob(), &f);
+        assert_eq!(b4.melee_lifetap, 7);
     }
 
     #[test]

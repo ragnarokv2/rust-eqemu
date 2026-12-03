@@ -958,10 +958,14 @@ end
         ))
         .await
         .unwrap();
+        // The account is invulnerable (the flag `#set invulnerable on` stores): two of the songs hurt
+        // every NPC in range, the start zone of the PEQ dump has NPCs up to level 65, and when one of
+        // those was near, the bard died before its last song (the zone then drops the client on its
+        // death timer and the song is "not begun").
         // the GM flag counts only with GM status on the account (zone-in clears it otherwise): without it the
         // unskilled bard misses notes at random, and a GM never fizzles
         c.query_drop(format!(
-            "UPDATE {prefix}account SET status = 255 WHERE id = (SELECT account_id FROM {prefix}character_data WHERE name = 'Songbot')"
+            "UPDATE {prefix}account SET status = 255, invulnerable = 1 WHERE id = (SELECT account_id FROM {prefix}character_data WHERE name = 'Songbot')"
         ))
         .await
         .unwrap();

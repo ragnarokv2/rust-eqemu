@@ -3883,6 +3883,33 @@ end"#,
 }
 
 #[test]
+fn a_resumed_npc_reports_it_and_spawns_nothing() {
+    let (q, host, _d) = setup(
+        r#"function event_spawn(e)
+  local n = eq.spawn2(1001, 0, 0, 1, 2, 3, 4)
+  e.self:Say(tostring(e.self:IsResumedFromZoneSuspend()) .. tostring(n.valid))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs
+        .borrow_mut()
+        .get_mut(&NPC)
+        .unwrap()
+        .resumed_from_suspend = true;
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        !host
+            .actions()
+            .iter()
+            .any(|a| matches!(a, HostAction::Spawn { .. })),
+        "{:?}",
+        host.actions()
+    );
+    assert!(host.calls()[0].contains("truefalse"), "{:?}", host.calls());
+}
+
+#[test]
 fn stop_all_timers_does_not_hold_the_state_borrow() {
     // it panicked with "RefCell already borrowed" (the zone sweep found it in acrylia)
     let (q, host, _d) = setup(

@@ -1600,8 +1600,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
-    // IsResumedFromZoneSuspend(): zone suspend is not ported
-    m.add_method("IsResumedFromZoneSuspend", |_, _, ()| Ok(false));
+    m.add_method("IsResumedFromZoneSuspend", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.resumed_from_suspend))
+    });
     // NPC:SetOOCRegen(amount): out-of-combat regen of a script-set amount is not ported
     m.add_method("SetOOCRegen", |_, _, _amount: Value| Ok(()));
     // SetPseudoRoot(on): upstream only stores the flag (IsPseudoRooted); nothing reads it for movement
@@ -3497,6 +3498,17 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             lua.create_function(move |lua, a: Variadic<Value>| {
                 let inn = i()?;
                 let n = |k: usize| a.get(k).map_or(0.0, num);
+                // QuestManager::spawn2 / unique_spawn: a script of an NPC resumed from a zone
+                // state restore spawns nothing (and gets no NPC back)
+                let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
+                if let Some(o) = owner.filter(|o| o.kind == EntKind::Npc)
+                    && inn
+                        .host
+                        .mob_info(o.id)
+                        .is_some_and(|m| m.resumed_from_suspend)
+                {
+                    return mk(lua, &inn.host, null());
+                }
                 let npc_type = n(0) as u32;
                 let grid = n(1) as i32;
                 let slot = inn.host.spawn_slot(npc_type, unique);

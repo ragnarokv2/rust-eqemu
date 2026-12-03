@@ -325,6 +325,7 @@ pub mod zone_boot;
 pub mod zone_entry;
 pub mod zone_npcs;
 pub mod zone_state;
+pub mod zone_state_cli;
 pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
@@ -1207,6 +1208,10 @@ async fn run_with(
     s.launched_name = launched;
     if !s.startup().await {
         return 1;
+    }
+    // main.cpp: ZoneCLI::CommandHandler runs the `tests:` commands instead of the zone
+    if args.first().map(String::as_str) == Some("tests:zone-state") {
+        return s.cli_test_zone_state("soldungb").await;
     }
     s.load_player_event_settings().await;
     s.load_profanity().await;

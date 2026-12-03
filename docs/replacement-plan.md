@@ -24,13 +24,14 @@ ledger as "undecided", which blocks sign-off.
 |---|---|---|---|---|
 | S1 | Bots | `bot*.cpp` and `bot_commands/`: 36,240 lines; 121 Lua registrations, 142 rules, 6 quest events, `#find bot` | not ported | **out of scope** (decided 2026-12-03) |
 | S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | **out of scope** (decided 2026-12-03) |
-| S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | not ported, marked "not planned" | open; recommended: out of scope for the engine; in scope as "every Perl quest converted to Lua and passing" |
-| S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not planned | open; recommended: out of scope |
-| S5 | `utils/` (map tools, scripts) | 28k lines | not planned | open; recommended: out of scope |
-| S6 | Spire / web admin, telnet console, Discord | - | Spire "not checked" in `PORTING_STATUS.md` | open; recommended: in scope if you run them |
-| S7 | Database updates (`common/database/database_update*.cpp`, the update manifest) | 3 manifests | not counted yet | open; recommended: in scope: an operator upgrades through it |
-| S8 | Upstream commits after 1d9cb5c | - | not tracked | open; recommended: fix the reference at 1d9cb5c for sign-off; track later commits as a second list |
-| S9 | Platforms | Windows and Linux | CI runs both; macOS never built | open; recommended: Windows and Linux |
+| S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | no Perl engine; conversion of the quest files not counted | **Lua only** (decided 2026-12-03): no Perl engine, and every Perl quest is converted to Lua and runs |
+| S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not ported | **RoF2 only** (decided 2026-12-03) |
+| S5 | `utils/` | developer tools shipped next to the server, not part of a running server: `EQExtractor2`, `TaskMaster`, `combat-sim`, `scripts`, `sql`, `doc_scripts`, `xmltojson`, 28k lines | not ported | open; recommended: out of scope unless you run one of them |
+| S6 | Spire and Discord | Spire is a separate program; what it calls on the server is not counted. Discord: 1,374 lines | Spire: "not checked" in `PORTING_STATUS.md`. Discord: webhooks ported in UCS except the TRADE embed; the Discord log output has no sender registered | **in scope** (decided 2026-12-03) |
+| S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`) | open; in scope if Spire uses it, which the Spire inventory will show |
+| S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (300 entries) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | open; recommended: in scope, because without it the C++ world is still needed to upgrade a database |
+| S8 | Which C++ version | upstream changes every week; the port follows commit 1d9cb5c of 2026-11-17 | later commits not tracked | open; recommended: "100%" means that commit, and later upstream changes go on a second list |
+| S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | open; recommended: the systems you run the server on, each with tests |
 
 What "out of scope" means for bots and mercenaries, so that the exclusion is itself testable: the Rust
 server must behave as upstream does with `Bots:Enabled` and `Mercs:AllowMercs` both false, which are
@@ -62,6 +63,8 @@ exists; it says nothing about whether it behaves like the C++.
 | Rules | 842 (999 less 142 `Bots:` and 15 `Mercs:`) | 471 read by code | `RULE_*` in `common/ruletypes.h` against `rules.b/i/r/s("Cat:Name")` calls | 371 not read: Character 95, Spells 72, Combat 69, QueryServ 19, Zone 12, NPC 11, Cheat 11, others 82 |
 | Upstream functions, zone | 7,576 definitions; 3,699 outside bots, mercenaries, Perl, Lua glue and GM commands | not counted | 1,257 distinct `Class::Method` names are cited in Rust doc comments, which is not a mapping | not known |
 | Database tables | 250 | 249 | from `PORTING_STATUS.md` (`launcher` has no integer key) | `launcher` |
+| Calls Spire makes to the server | not counted (needs the Spire source) | not counted | known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands, automatic database updates. Ported: the telnet console with its `api` commands | not known |
+| Perl quest files | 4,106 in the reference quest set | not counted | each needs a Lua file that loads and passes G5 | not known |
 | Statements in `PORTING_STATUS.md` | - | - | lines containing "not ported": 167; "not live-tested": 25 | each must become ledger rows |
 
 A rule that is not read matters as much as a missing opcode: an operator who changes it sees no effect.
@@ -116,7 +119,7 @@ means that area needs `oracle` or `differential` evidence.
 
 ## 7. Order of work
 
-1. Decide the open rows of section 2 (S3 to S9). Start the defect log with the specific things you have hit in game.
+1. Decide the open rows of section 2 (S5, S6b, S7, S8, S9). Start the defect log with the specific things you have hit in game.
 2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

@@ -55,25 +55,25 @@ impl Default for Appearance {
 }
 
 /// What the mob wears now (the values a 255 keeps)
-struct Cur {
-    texture: u8,
-    helm: u8,
-    hair: u8,
-    hair_color: u8,
-    beard: u8,
-    beard_color: u8,
-    eye1: u8,
-    eye2: u8,
-    face: u8,
-    details: u32,
-    heritage: u32,
-    tattoo: u32,
-    base_race: u16,
-    base_gender: u8,
+pub(crate) struct Cur {
+    pub(crate) texture: u8,
+    pub(crate) helm: u8,
+    pub(crate) hair: u8,
+    pub(crate) hair_color: u8,
+    pub(crate) beard: u8,
+    pub(crate) beard_color: u8,
+    pub(crate) eye1: u8,
+    pub(crate) eye2: u8,
+    pub(crate) face: u8,
+    pub(crate) details: u32,
+    pub(crate) heritage: u32,
+    pub(crate) tattoo: u32,
+    pub(crate) base_race: u16,
+    pub(crate) base_gender: u8,
 }
 
 impl Server {
-    fn illusion_cur(&self, id: u16) -> Option<Cur> {
+    pub(crate) fn illusion_cur(&self, id: u16) -> Option<Cur> {
         if let Some(n) = self.entity.npcs.get(&id) {
             let t = &n.npc_type;
             return Some(Cur {

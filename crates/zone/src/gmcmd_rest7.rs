@@ -31,7 +31,7 @@ impl Server {
         match func {
             "command_entityvariable" => self.cmd_entityvariable(id, sep),
             "command_zonevariable" => self.cmd_zonevariable(id, sep),
-            _ => return false,
+            _ => return Box::pin(self.run_command_rest9(id, func, sep)).await,
         }
         true
     }

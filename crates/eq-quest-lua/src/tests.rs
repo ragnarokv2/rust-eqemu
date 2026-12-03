@@ -8026,3 +8026,26 @@ end"#,
         ]
     );
 }
+
+#[test]
+fn choose_random_picks_more_than_one_value() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_say(e)
+  local seen, n = {}, 0
+  for _ = 1, 200 do
+    local v = eq.ChooseRandom(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+    if not seen[v] then seen[v] = true; n = n + 1 end
+  end
+  e.self:Say("distinct " .. n .. " " .. tostring(eq.ChooseRandom("only")))
+end"#,
+    );
+    let (q, host) = engine(&d);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    let calls = host.calls();
+    let said = calls.first().expect("a say");
+    // 200 calls in the same millisecond gave one value before
+    assert!(!said.contains("distinct 1 "), "{said}");
+    assert!(said.contains(" only "), "{said}");
+}

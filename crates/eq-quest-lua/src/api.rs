@@ -3721,12 +3721,15 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         Ok(())
     });
-    def!("ChooseRandom", |_l, inn, a: Variadic<Value>| {
+    // ChooseRandom(...): one of the arguments at random (Lua's math.random, seeded at startup;
+    // the clock alone gave every call in the same millisecond the same pick)
+    def!("ChooseRandom", |l, _inn, a: Variadic<Value>| {
         if a.is_empty() {
             return Ok(Value::Nil);
         }
-        let k = (inn.host.now_ms() as usize ^ a.len().wrapping_mul(2654435761)) % a.len();
-        Ok(a[k].clone())
+        let random: mlua::Function = l.globals().get::<mlua::Table>("math")?.get("random")?;
+        let k: usize = random.call(a.len())?;
+        Ok(a[k.clamp(1, a.len()) - 1].clone())
     });
     // popup(title, text[, popup_id[, buttons[, duration]]]): QuestManager::popup, to the initiator
     // only (nothing without one)

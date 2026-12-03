@@ -652,4 +652,26 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(e.host.delete_entity_var(e.r.id, &name))
     });
+    m.add_method("GetEntityVariables", |lua, e, ()| {
+        lua.create_sequence_from(e.host.entity_var_names(e.r.id))
+    });
+    // Mob::ClearEntityVariables: EVENT_ENTITY_VARIABLE_DELETE for each, then they go
+    m.add_method("ClearEntityVariables", |lua, e, ()| {
+        if e.r.kind == EntKind::Null {
+            return Ok(false);
+        }
+        let q = lua.app_data_ref::<Weak<Inner>>().and_then(|w| w.upgrade());
+        if let Some(q) = q {
+            for name in e.host.entity_var_names(e.r.id) {
+                if let Some(old) = e.host.entity_var(e.r.id, &name) {
+                    q.entity_variable_event(
+                        e.r,
+                        crate::Event::EntityVariableDelete,
+                        &[&name, &old],
+                    );
+                }
+            }
+        }
+        Ok(e.host.clear_entity_vars(e.r.id))
+    });
 }

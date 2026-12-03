@@ -7229,7 +7229,7 @@ zone/mob.cpp Mob::CheckLosCheatExempt	unknown		-
 zone/mob.cpp Mob::CheckScanCloseMobsMovingTimer	unknown		-	
 zone/mob.cpp Mob::ClearAppearanceEffects	unknown		-	
 zone/mob.cpp Mob::ClearDataBucketCache	unknown		-	
-zone/mob.cpp Mob::ClearEntityVariables	unknown		-	
+zone/mob.cpp Mob::ClearEntityVariables	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::ClearItemFactionBonuses	unknown		-	
 zone/mob.cpp Mob::ClearSpecialAbilities	unknown		-	
 zone/mob.cpp Mob::CloneAppearance	unknown		-	
@@ -7246,7 +7246,7 @@ zone/mob.cpp Mob::DeleteEntityVariable	unknown		-
 zone/mob.cpp Mob::DispatchZoneControllerEvent	unknown		-	
 zone/mob.cpp Mob::DoAnim	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::DoGravityEffect	unknown		-	
-zone/mob.cpp Mob::DoKnockback	unknown		-	
+zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-	
 zone/mob.cpp Mob::DoLosChecks	unknown		-	
 zone/mob.cpp Mob::Emote	unknown		-	
 zone/mob.cpp Mob::EntityVariableExists	unknown		-	
@@ -10708,7 +10708,7 @@ zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroups	present	crates/zone/src/spawng
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroupsByID	present	crates/zone/src/spawngroup.rs	-	
 zone/special_attacks.cpp Client::DoClassAttacks	unknown		-	
 zone/special_attacks.cpp Client::OPCombatAbility	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::CanDoSpecialAttack	unknown		-	
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
@@ -10731,7 +10731,7 @@ zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.
 zone/special_attacks.cpp Mob::TryProjectileAttack	unknown		-	
 zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	
 zone/spell_effects.cpp Client::BreakSneakWhenCastOn	unknown		-	
 zone/spell_effects.cpp Mob::AffectedBySpellExcludingSlot	unknown		-	
@@ -10903,7 +10903,7 @@ zone/spells.cpp Mob::IsCombatProc	unknown		-
 zone/spells.cpp Mob::IsFromTriggeredSpell	unknown		-	
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::MakeBuffsPacket	present	crates/zone/src/client_packet.rs	-	
-zone/spells.cpp Mob::Mesmerize	present	crates/zone/src/spell_effects.rs	-	
+zone/spells.cpp Mob::Mesmerize	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::RemoveDefensiveProc	unknown		-	
 zone/spells.cpp Mob::RemoveProcFromWeapon	unknown		-	
 zone/spells.cpp Mob::RemoveRangedProc	unknown		-	
@@ -10918,7 +10918,7 @@ zone/spells.cpp Mob::SetHP	present	crates/zone/src/combat_record.rs	-
 zone/spells.cpp Mob::SpellFinished	present	crates/zone/src/aa.rs	-	
 zone/spells.cpp Mob::SpellOnTarget	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::SpellProcess	unknown		-	
-zone/spells.cpp Mob::Spin	unknown		-	
+zone/spells.cpp Mob::Spin	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::StopCastSpell	unknown		-	
 zone/spells.cpp Mob::StopCasting	unknown		-	
 zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	

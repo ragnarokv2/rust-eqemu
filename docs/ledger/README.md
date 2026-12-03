@@ -13,10 +13,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 116 | 28 | 0 | 138 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3678 | 899 | 0 | 4549 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3688 | 889 | 0 | 4549 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 372 | 112 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 653 | 193 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1861 | 0 | 5172 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1864 | 0 | 5169 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 11 | 21 | 11 | 10 | 0 | not counted |
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (899), by the first word of the unit: eq 394, Client 188, Mob 121, Zones 38, EntityList 29, NPC 23, Inventory 12, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Entity 6, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 4, Raid 4, Corpse 3, ExpeditionLockMessage 3, Database 2, Group 2, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (889), by the first word of the unit: eq 394, Client 188, Mob 111, Zones 38, EntityList 29, NPC 23, Inventory 12, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Entity 6, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 4, Raid 4, Corpse 3, ExpeditionLockMessage 3, Database 2, Group 2, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
@@ -143,6 +143,6 @@ Missing (10): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/combat-sim`, `uti
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 81; "not live-tested": 22. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 75; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

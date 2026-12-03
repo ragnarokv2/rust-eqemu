@@ -48,6 +48,40 @@ pub enum ActOp {
         level: u8,
         undead: bool,
     },
+    /// `Mob:Attack(other[, hand])`
+    Attack {
+        target: u32,
+        hand: i32,
+    },
+    /// `Mob:RangedAttack(other)` (false) / `ThrowingAttack(other)` (true)
+    RangedAttack {
+        target: u32,
+        throwing: bool,
+    },
+    /// `Mob:DoSpecialAttackDamage(other, skill, max_damage[, min_damage[, hate_override]])`
+    SpecialAttackDamage {
+        target: u32,
+        skill: i32,
+        max_damage: i64,
+        min_damage: i64,
+        hate_override: i64,
+    },
+    /// `Mob:AreaAttack(distance[, slot[, count[, is_from_spell[, rounds]]]])`
+    AreaAttack {
+        distance: f32,
+        slot: i32,
+        count: i32,
+        from_spell: bool,
+        rounds: i32,
+    },
+    /// `Mob:DoKnockback(caster, push_back, push_up)`: the mob is pushed away from the caster
+    Knockback {
+        caster: u32,
+        push_back: u32,
+        push_up: u32,
+    },
+    Spin,
+    Mesmerize,
 }
 
 fn client_only(e: &Ent, name: &str) -> mlua::Result<()> {
@@ -153,6 +187,116 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    m.add_method(
+        "Attack",
+        |_, e, (o, hand): (Option<AnyUserData>, Option<i32>)| {
+            let t = other(o);
+            // shortcut: true when the target is a live mob other than this one, the engine's own checks
+            // (reach, immunity) decide the swing
+            let ok = t.kind != EntKind::Null && t.id != e.r.id && e.r.kind != EntKind::Null;
+            if ok {
+                act(
+                    e,
+                    ActOp::Attack {
+                        target: t.id,
+                        hand: hand.unwrap_or(13),
+                    },
+                );
+            }
+            Ok(ok)
+        },
+    );
+    for (name, throwing) in [("RangedAttack", false), ("ThrowingAttack", true)] {
+        m.add_method(name, move |_, e, o: Option<AnyUserData>| {
+            let t = other(o);
+            if t.kind != EntKind::Null {
+                act(
+                    e,
+                    ActOp::RangedAttack {
+                        target: t.id,
+                        throwing,
+                    },
+                );
+            }
+            Ok(())
+        });
+    }
+    m.add_method(
+        "DoSpecialAttackDamage",
+        |_,
+         e,
+         (o, skill, max_damage, min_damage, hate): (
+            Option<AnyUserData>,
+            i32,
+            i64,
+            Option<i64>,
+            Option<i64>,
+        )| {
+            let t = other(o);
+            if t.kind != EntKind::Null {
+                act(
+                    e,
+                    ActOp::SpecialAttackDamage {
+                        target: t.id,
+                        skill,
+                        max_damage,
+                        min_damage: min_damage.unwrap_or(1),
+                        hate_override: hate.unwrap_or(-1),
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "AreaAttack",
+        |_,
+         e,
+         (distance, slot, count, from_spell, rounds): (
+            f32,
+            Option<i32>,
+            Option<i32>,
+            Option<bool>,
+            Option<i32>,
+        )| {
+            act(
+                e,
+                ActOp::AreaAttack {
+                    distance,
+                    slot: slot.unwrap_or(13),
+                    count: count.unwrap_or(0),
+                    from_spell: from_spell.unwrap_or(false),
+                    rounds: rounds.unwrap_or(1),
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method(
+        "DoKnockback",
+        |_, e, (o, push_back, push_up): (Option<AnyUserData>, u32, u32)| {
+            let t = other(o);
+            if t.kind != EntKind::Null {
+                act(
+                    e,
+                    ActOp::Knockback {
+                        caster: t.id,
+                        push_back,
+                        push_up,
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
+    m.add_method("Spin", |_, e, ()| {
+        act(e, ActOp::Spin);
+        Ok(())
+    });
+    m.add_method("Mesmerize", |_, e, ()| {
+        act(e, ActOp::Mesmerize);
+        Ok(())
+    });
     m.add_method("Stun", |_, e, duration: i32| {
         act(e, ActOp::Stun(duration));
         Ok(())

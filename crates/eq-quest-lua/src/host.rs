@@ -1817,6 +1817,14 @@ pub trait QuestHost {
     fn delete_zone_var(&self, _name: &str) -> bool {
         false
     }
+    /// `Mob:GetEntityVariables`: the names, sorted (a std::map upstream).
+    fn entity_var_names(&self, _id: u32) -> Vec<String> {
+        vec![]
+    }
+    /// `Mob:ClearEntityVariables`: whether there was any.
+    fn clear_entity_vars(&self, _id: u32) -> bool {
+        false
+    }
     /// `Zone::ClearVariables`: whether there was any.
     fn clear_zone_vars(&self) -> bool {
         false

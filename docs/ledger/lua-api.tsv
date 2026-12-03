@@ -1535,9 +1535,9 @@ Merc:UseDiscipline	excluded	S2 mercenaries		method
 Mob:AddNimbusEffect	present	crates/eq-quest-lua		method
 Mob:AddToHateList	present	crates/eq-quest-lua		method, 6 overloads
 Mob:ApplySpellBuff	present	crates/eq-quest-lua		method, 3 overloads
-Mob:AreaAttack	missing			method, 5 overloads
+Mob:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
 Mob:AreaSpell	missing			method, 4 overloads
-Mob:Attack	missing			method, 6 overloads
+Mob:Attack	present	crates/eq-quest-lua		method, 6 overloads
 Mob:AttackAnimation	missing			method
 Mob:BehindMob	present	crates/eq-quest-lua		method, 4 overloads
 Mob:BuffCount	present	crates/eq-quest-lua		method, 3 overloads
@@ -1585,7 +1585,7 @@ Mob:CheckHealAggroAmount	missing			method, 2 overloads
 Mob:CheckLoS	present	crates/eq-quest-lua		method
 Mob:CheckLoSToLoc	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckNumHitsRemaining	missing			method
-Mob:ClearEntityVariables	missing			method
+Mob:ClearEntityVariables	present	crates/eq-quest-lua		method
 Mob:ClearSpecialAbilities	present	crates/eq-quest-lua		method
 Mob:CloneAppearance	missing			method, 2 overloads
 Mob:CombatRange	present	crates/eq-quest-lua		method
@@ -1614,9 +1614,9 @@ Mob:Depop	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DivineAura	present	crates/eq-quest-lua		method
 Mob:DoAnim	present	crates/eq-quest-lua		method, 4 overloads
 Mob:DoArcheryAttackDmg	missing			method, 6 overloads
-Mob:DoKnockback	missing			method
+Mob:DoKnockback	present	crates/eq-quest-lua		method
 Mob:DoMeleeSkillAttackDmg	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoSpecialAttackDamage	missing			method, 4 overloads
+Mob:DoSpecialAttackDamage	present	crates/eq-quest-lua		method, 4 overloads
 Mob:DoThrowingAttackDmg	missing			method, 6 overloads
 Mob:DoubleAggro	present	crates/eq-quest-lua		method
 Mob:Emote	present	crates/eq-quest-lua		method
@@ -1684,7 +1684,7 @@ Mob:GetDrakkinDetails	present	crates/eq-quest-lua		method
 Mob:GetDrakkinHeritage	present	crates/eq-quest-lua		method
 Mob:GetDrakkinTattoo	present	crates/eq-quest-lua		method
 Mob:GetEntityVariable	present	crates/eq-quest-lua		method
-Mob:GetEntityVariables	missing			method
+Mob:GetEntityVariables	present	crates/eq-quest-lua		method
 Mob:GetExtraHaste	present	crates/eq-quest-lua		method
 Mob:GetEyeColor1	present	crates/eq-quest-lua		method
 Mob:GetEyeColor2	present	crates/eq-quest-lua		method
@@ -1869,7 +1869,7 @@ Mob:IsWarriorClass	present	crates/eq-quest-lua		method
 Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
 Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	missing			method, 2 overloads
-Mob:Mesmerize	missing			method
+Mob:Mesmerize	present	crates/eq-quest-lua		method
 Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
 Mob:MessageString	missing			method
 Mob:Message_StringID	missing			method
@@ -1882,7 +1882,7 @@ Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua		method
 Mob:ProjectileAnimation	missing			method, 6 overloads
 Mob:QuestSay	present	crates/eq-quest-lua		method, 2 overloads
 Mob:RandomizeFeatures	missing			method, 3 overloads
-Mob:RangedAttack	missing			method
+Mob:RangedAttack	present	crates/eq-quest-lua		method
 Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua		method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua		method
 Mob:RemovePet	missing			method
@@ -1948,14 +1948,14 @@ Mob:Shout	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Signal	present	crates/eq-quest-lua		method
 Mob:SpellEffect	missing			method
 Mob:SpellFinished	present	crates/eq-quest-lua		method, 6 overloads
-Mob:Spin	missing			method
+Mob:Spin	present	crates/eq-quest-lua		method
 Mob:StopAllTimers	present	crates/eq-quest-lua		method
 Mob:StopNavigation	present	crates/eq-quest-lua		method
 Mob:StopTimer	present	crates/eq-quest-lua		method
 Mob:Stun	present	crates/eq-quest-lua		method
 Mob:TarGlobal	present	crates/eq-quest-lua		method
 Mob:TempName	present	crates/eq-quest-lua		method, 2 overloads
-Mob:ThrowingAttack	missing			method
+Mob:ThrowingAttack	present	crates/eq-quest-lua		method
 Mob:TryFinishingBlow	missing			method
 Mob:TryMoveAlong	present	crates/eq-quest-lua		method, 2 overloads
 Mob:UnStun	present	crates/eq-quest-lua		method

@@ -29,7 +29,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (117 trait methods); exact on 19,000 C++ oracle cases; the zone computes through it |
 | `common/database/database_update`, `database_dump_service` | `crates/eq-db-update` | Ported: the 298 + 1 database update entries (written from upstream's manifests by `eqdb-gen --update-manifest`), the code that checks and applies them, and the `mysqldump` backup before they run; world runs it at boot and as `rust-world database:updates`, zone does not boot while updates are pending. No bot manifest |
 | `common/eqemu_logsys` | `crates/eq-log` | Ported: categories, levels per console/file/gmsay/discord, `logs/` files, reload; used by every program. The Discord log sink is a hook nothing registers; the player event webhooks are ported in UCS |
-| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone. The bound API covers every name a large server quest set (3,998 files) calls except two single-use `eq.*` functions, and about 70% of the upstream method names; see its README |
+| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone. The bound API covers every name a large server quest set (3,998 files) calls except one single-use `eq.*` function (`eq.resume`), and 80% of the upstream names (3,678 of 4,577 in scope, `docs/ledger/lua-api.tsv`); see its README |
 | developer tools (`utils/`) | `crates/eq-devtools` (`eq-devtools`) | 9 of the 21 tools in scope, one sub command each: `conf-to-oplist`, `oplist-to-conf` (`utils/scripts/opcode_scripts`), `struct-fields`, `export-spells`, `import-spells`, `parse-crashes`, `import-showeq`, `import-13th-floor` (`utils/scripts`), `xmltojson` (`utils/xmltojson`). Tested against what the original Perl, sed and Go programs wrote for the same files, and on a real database. Two more are elsewhere: the repository generator (`crates/eqdb-gen`) and the quest example `SpawnManipulation` (`crates/eq-quest-lua/quest-examples`). The other 10 are `missing` in `docs/ledger/dev-tools.tsv` |
 | (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK, scenario runner, C++ differential harness and multi-bot soak harness for testing the servers; see its README |
 | (test tooling, no upstream program) | `crates/eq-ledger` (`eq-ledger`) | The replacement ledger: one row per upstream unit (opcodes, GM commands, quest events, the Lua API, spell effect ids, rules, functions, tables, database updates, developer tools) and whether the Rust source has it. `eq-ledger write` writes `docs/ledger/`; `eq-ledger check` runs in CI and fails when the committed ledger is stale or a count of missing units got worse; see `docs/ledger/README.md` |
@@ -52,22 +52,25 @@ the search window), barter, parcels, LFG and LFP; doors, objects, ground spawns 
 cross-zone and world-wide quest packets; GM commands (the dispatcher, the `#set`, `#show` and `#find`
 families, item, money, spawn, waypoint and NPC editing commands), the GM client opcodes and petitions; the
 NPC give window and player to player trades; PvP and duels; auras and traps; the cheat manager; item discovery; player event logs, Discord webhooks, the telnet console and the server event scheduler; zone sharding; and a Lua quest engine with the Lua API the common scripts use (every
-name a large server quest set calls but two, see its README). Saves go through a write-behind queue and the zone loop runs
+name a large server quest set calls but one, see its README). Saves go through a write-behind queue and the zone loop runs
 on its own thread.
 
 ### What is not ported yet
 
 - **Zone:** the seven mercenary client opcodes, the spell and focus effect types the PORTING_STATUS spell
-  sections list as not ported (mostly bonuses nothing in the port reads), NPC emotes, blocked spells,
-  combines in world containers (forge, oven), `#door`, `#object`, `#gearup` and `#set zone` and a few sub
-  commands of other GM commands (the command table is complete; a command that is not ported says so).
+  sections list as not ported (mostly bonuses nothing in the port reads; `docs/ledger/spell-effects.tsv` lists
+  the ids the scan finds no use of), `#gearup` and the model download of
+  `#door` and `#object` (the GM command table is otherwise complete), and about a fifth of the upstream Lua names
+  (none of them called by the 3,998 quest files of a large server, apart from `eq.resume`).
 - **Bots and mercenaries:** not ported at all.
 - **Quests:** Lua only. Perl quests are not supported and are not planned.
-- **Other:** the EQW web interface, the loginserver's external (LSPX) route, other client versions (RoF2 only; the loginserver
+- **Other:** the EQW web interface, other client versions (RoF2 only; the loginserver
   still accepts Titanium and Larion logins), macOS. Linux is built and tested by CI (the `linux` job) and has a `Dockerfile`, but it is developed on Windows x64 and not yet run against a live client on Linux.
 - Live-tested with a real client on 2026-12-03: player to player trades (complete, cancel by either side), duels, charm and temporary pets,
-  a NPC healer pair, the key ring, an aura cast, bind and gate arrivals (walkable points). Not live-tested yet: mail, tradeskills, tasks and shared tasks, raids,
-  instances and expeditions, doors, player death and rez, the bazaar, barter, parcels, PvP flags, tribute, LDoN, evolving items and the player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
+  a NPC healer pair, the key ring, an aura cast, bind and gate arrivals (also a point without floor), mail, a task, a raid, an instance,
+  NPC emotes, the hunger decay, a non-GM death (the corpse stays in the zone), blocked spells, and the windows of a world forge, the tribute master,
+  the LDoN recruiter and a parcel merchant (the combine, tribute and parcel steps themselves could not be driven). Not live-tested yet: shared tasks and expeditions, doors,
+  a resurrection, the bazaar, barter, sending and retrieving a parcel, PvP flags, the LDoN adventure itself, evolving items (the Evolution tab is built by the client) and the player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs), `crates/eq-rof2` (RoF2 packet translation), `crates/eq-db-repos`

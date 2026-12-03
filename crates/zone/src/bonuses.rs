@@ -37,6 +37,8 @@ pub struct ItemBonuses {
     pub resist_cap_mod: [i32; 6],
     /// `SkillDamageAmount[skill]` of the item extra damage (ExtraDmgSkill / ExtraDmgAmt)
     pub skill_damage_amount: std::collections::BTreeMap<usize, i32>,
+    /// `skillmod[SkillModType]`: the strongest item skill modifier per skill (no consumer upstream either)
+    pub skillmod: std::collections::BTreeMap<usize, i32>,
     pub hp_regen: i32,
     pub mana_regen: i32,
     pub end_regen: i32,
@@ -95,7 +97,7 @@ struct Ctx<'a> {
     race: u16,
     class: u8,
     rules: &'a Rules,
-    /// itembonuses.ItemATKCap + spell and AA parts (none are ported)
+    /// itembonuses.ItemATKCap + the spell and AA parts
     atk_cap_extra: i32,
 }
 
@@ -196,6 +198,15 @@ fn add_item(
             item.ExtraDmgAmt,
             cx.rules.i("Character:ItemExtraDmgCap"),
         );
+    }
+    // SkillModValue / SkillModType: the largest raise or the largest cut per skill
+    if item.SkillModValue != 0 && (item.SkillModType as usize) <= eq_formulas::mob::HIGHEST_SKILL {
+        let cur = b.skillmod.entry(item.SkillModType as usize).or_insert(0);
+        if (item.SkillModValue > 0 && *cur < item.SkillModValue)
+            || (item.SkillModValue < 0 && *cur > item.SkillModValue)
+        {
+            *cur = item.SkillModValue;
+        }
     }
     // the worn effect (`ItemEffectWorn`) is a spell whose effects join the item bonuses
     // Spells:AdditiveBonusWornType: that worn type (2 = every worn effect) stacks its effects
@@ -310,7 +321,15 @@ impl ItemBonuses {
             race: c.pp.race as u16,
             class: c.class_,
             rules,
-            atk_cap_extra: 0,
+            // SE 341 from the AAs, the buffs and the worn effects
+            atk_cap_extra: c.aa.bonuses.more.item_atk_cap
+                + c.buffs.stats.more.item_atk_cap
+                + c.vitals
+                    .worn_fx
+                    .iter()
+                    .filter(|f| f.id == 341)
+                    .map(|f| f.value)
+                    .sum::<i32>(),
         };
         let mut b = ItemBonuses::default();
         for slot in 0..=BONUS_END {
@@ -478,6 +497,13 @@ impl ItemBonuses {
                 a
             },
             more: Box::new(eq_formulas::mob::StatBonusesMore {
+                skillmod: {
+                    let mut a = [0; eq_formulas::mob::HIGHEST_SKILL + 1];
+                    for (&s, &v) in &self.skillmod {
+                        a[s] = v;
+                    }
+                    a
+                },
                 stun_resist: self.stun_resist,
                 damage_shield: self.damage_shield,
                 spell_shield: self.spell_shield,

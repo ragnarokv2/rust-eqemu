@@ -324,6 +324,8 @@ input_struct! {
         "ItemATKCap" item_atk_cap: i32 = 0,
         "ItemHPRegenCap" item_hp_regen_cap: i32 = 0,
         "ItemManaRegenCap" item_mana_regen_cap: u32 = 0,
+        "ItemEnduranceRegenCap" item_endurance_regen_cap: i32 = 0,
+        "DoubleMeleeRound" double_melee_round: [i32; 2] = [0; 2],
         "LimitToSkill" limit_to_skill: [bool; SK + 1] = [false; SK + 1],
         "MagicWeapon" magic_weapon: bool = false,
         "ManaAbsorbPercentDamage" mana_absorb_percent_damage: u32 = 0,

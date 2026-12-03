@@ -219,6 +219,15 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
             b.more.archery_damage_modifier = b.more.archery_damage_modifier.wrapping_add(v as u32)
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
+        317 => b.more.item_hp_regen_cap = b.more.item_hp_regen_cap.wrapping_add(v),
+        318 => b.more.item_mana_regen_cap = b.more.item_mana_regen_cap.wrapping_add(v as u32),
+        489 => b.more.item_endurance_regen_cap = b.more.item_endurance_regen_cap.wrapping_add(v),
+        341 => b.more.item_atk_cap = b.more.item_atk_cap.wrapping_add(v),
+        471 => {
+            if b.more.double_melee_round[0] < v {
+                b.more.double_melee_round = [v, limit];
+            }
+        }
         271 => b.more.base_movement_speed = b.more.base_movement_speed.wrapping_add(v as i8),
         290 => b.more.increase_run_speed_cap = b.more.increase_run_speed_cap.wrapping_add(v as u8),
         327 => b.more.buff_slot_increase = b.more.buff_slot_increase.wrapping_add(v as u8),

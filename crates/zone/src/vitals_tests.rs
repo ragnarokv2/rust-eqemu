@@ -413,3 +413,42 @@ fn shield_in_secondary_adds_shield_ac_cpp() {
     // the shield AC is part of the sum: strictly more than without it
     assert!(f(&m) > f(&off));
 }
+
+#[test]
+fn item_regen_is_capped_and_the_aa_cap_raises_it() {
+    // Mob::ProcessItemCaps: itembonuses.HPRegen <= CalcHPRegenCap (rule 30 + SE 317 of AA, buffs, worn effects)
+    let (mut c, mut s) = client(20, 1);
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .base
+        .push(row(20, 1, 0.0, 0.0));
+    let (d, r) = (&s.combat_data, &s.rules);
+    c.vitals.item.hp_regen = 100;
+    assert_eq!(c.calc_hp_regen(d, r, true), 30);
+    c.aa.bonuses.more.item_hp_regen_cap = 20;
+    assert_eq!(c.calc_hp_regen(d, r, true), 50);
+    // the mana and endurance caps: rule 15 (+ SE 318 / 489)
+    c.vitals.item.mana_regen = 100;
+    assert_eq!(c.calc_mana_regen_cap(r), 15);
+    c.aa.bonuses.more.item_mana_regen_cap = 5;
+    assert_eq!(c.calc_mana_regen_cap(r), 20);
+    c.mob.buffs.stats.more.item_endurance_regen_cap = 3;
+    assert_eq!(c.calc_end_regen_cap(r), 18);
+}
+
+#[test]
+fn item_skill_mod_keeps_the_strongest_per_skill() {
+    // AddItemBonuses: SkillModValue per SkillModType, the largest raise and the largest cut
+    let (mut c, s) = client(60, 1);
+    for (id, slot, v) in [(1, 2i16, 5), (2, 3, 9), (3, 4, -4), (4, 6, -7)] {
+        c.items.inv.put_item(
+            slot,
+            item(|d| {
+                d.ID = id;
+                d.SkillModType = if id == 3 || id == 4 { 8 } else { 7 };
+                d.SkillModValue = v;
+            }),
+        );
+    }
+    let b = crate::bonuses::ItemBonuses::calc(&c, &s.rules).to_stat_bonuses();
+    assert_eq!((b.more.skillmod[7], b.more.skillmod[8]), (9, -7));
+}

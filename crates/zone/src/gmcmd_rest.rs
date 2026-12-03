@@ -55,7 +55,10 @@ impl Server {
         if Box::pin(self.run_command_rest14(id, func, sep)).await {
             return true;
         }
-        Box::pin(self.run_command_rest15(id, func, sep)).await
+        if Box::pin(self.run_command_rest15(id, func, sep)).await {
+            return true;
+        }
+        Box::pin(self.run_command_rest16(id, func, sep)).await
     }
 
     /// The `#set`, `#show` and `#find` sub commands of the gmcmd_rest*.rs files (a flat loop, like the commands).

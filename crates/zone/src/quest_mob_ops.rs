@@ -686,6 +686,7 @@ impl Server {
         else {
             return;
         };
+        let mut respawn = false;
         let packet = match op {
             DoorOp::SetLockPick(v) => {
                 d.row.lockpick = v as i16;
@@ -699,12 +700,56 @@ impl Server {
                 d.row.opentype = v as i16;
                 None
             }
+            DoorOp::SetPos { x, y, z } => {
+                d.row.pos_x = x.unwrap_or(d.row.pos_x);
+                d.row.pos_y = y.unwrap_or(d.row.pos_y);
+                d.row.pos_z = z.unwrap_or(d.row.pos_z);
+                respawn = true;
+                None
+            }
+            DoorOp::SetSize(v) => {
+                d.row.size = v as u16;
+                respawn = true;
+                None
+            }
+            DoorOp::SetIncline(v) => {
+                d.row.incline = v;
+                respawn = true;
+                None
+            }
+            DoorOp::SetName(v) => {
+                d.row.name = v;
+                respawn = true;
+                None
+            }
+            DoorOp::SetInvertState(v) => {
+                d.row.invert_state = v;
+                respawn = true;
+                None
+            }
+            DoorOp::SetNoKeyring(v) => {
+                d.row.nokeyring = v;
+                None
+            }
+            DoorOp::SetDisableTimer(v) => {
+                d.row.disable_timer = i8::from(v);
+                None
+            }
             DoorOp::ForceOpen { alt, .. } => Some(d.force_open(alt)),
             DoorOp::ForceClose { alt, .. } => Some(d.force_close(alt)),
         };
         if let Some(p) = packet {
             self.entity
                 .queue_clients(None, false, eq_rof2::ops::OP_MoveDoor, &p);
+        }
+        if respawn {
+            // EntityList::DespawnAllDoors, then RespawnAllDoors
+            self.entity
+                .queue_clients(None, false, eq_rof2::ops::OP_RemoveAllDoors, &[]);
+            if let Some(p) = self.make_door_spawn_packet() {
+                self.entity
+                    .queue_clients(None, false, eq_rof2::ops::OP_SpawnDoor, &p);
+            }
         }
     }
 

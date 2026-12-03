@@ -289,7 +289,7 @@ impl Object {
     }
 
     /// ClickObject_Struct {drop_id, player_id}
-    fn click_packet(drop_id: u32, player_id: u32) -> Vec<u8> {
+    pub(crate) fn click_packet(drop_id: u32, player_id: u32) -> Vec<u8> {
         let mut b = drop_id.to_le_bytes().to_vec();
         b.extend(player_id.to_le_bytes());
         b
@@ -1504,7 +1504,7 @@ impl Server {
     }
 
     /// Object::Close for the container this client is using: OP_ClearObject to the user
-    fn close_object_of(&mut self, id: u16) {
+    pub(crate) fn close_object_of(&mut self, id: u16) {
         let Some(o) = self
             .entity
             .objects

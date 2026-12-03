@@ -179,6 +179,78 @@ impl UserData for Door {
         read!("GetIncline", 0u32, |i| i.incline);
         read!("GetInvertState", 0u32, |i| i.invert_state);
         read!("GetDisableTimer", false, |i| i.disable_timer);
+        read!("GetDzSwitchID", 0i32, |i| i.dz_switch_id);
+        read!("GetNoKeyring", 0u8, |i| i.no_keyring);
+        read!("IsLDoNDoor", false, |i| i.ldon);
+        read!("GetClientVersionMask", 0u32, |i| i.client_version_mask);
+        read!("GetDoorParam", 0i32, |i| i.door_param);
+        read!("GetGuildID", 0u32, |i| i.guild_id);
+        read!("HasDestinationZone", false, |i| i.has_dest);
+        read!("IsDestinationZoneSame", false, |i| i.same_dest);
+        read!("GetDestinationZoneName", String::new(), |i| i.dest_zone);
+        read!("GetDestinationInstanceID", 0u32, |i| i.dest_instance);
+        read!("GetDestinationX", 0.0f32, |i| i.dest[0]);
+        read!("GetDestinationY", 0.0f32, |i| i.dest[1]);
+        read!("GetDestinationZ", 0.0f32, |i| i.dest[2]);
+        read!("GetDestinationHeading", 0.0f32, |i| i.dest[3]);
+        // a door is only blacklisted by the NPC pathing, which is not ported
+        read!("IsDoorBlacklisted", false, |_i| false);
+        m.add_method("SetX", |_, d, v: f32| {
+            d.act(DoorOp::SetPos {
+                x: Some(v),
+                y: None,
+                z: None,
+            });
+            Ok(())
+        });
+        m.add_method("SetY", |_, d, v: f32| {
+            d.act(DoorOp::SetPos {
+                x: None,
+                y: Some(v),
+                z: None,
+            });
+            Ok(())
+        });
+        m.add_method("SetZ", |_, d, v: f32| {
+            d.act(DoorOp::SetPos {
+                x: None,
+                y: None,
+                z: Some(v),
+            });
+            Ok(())
+        });
+        m.add_method("SetLocation", |_, d, (x, y, z): (f32, f32, f32)| {
+            d.act(DoorOp::SetPos {
+                x: Some(x),
+                y: Some(y),
+                z: Some(z),
+            });
+            Ok(())
+        });
+        m.add_method("SetSize", |_, d, v: u32| {
+            d.act(DoorOp::SetSize(v));
+            Ok(())
+        });
+        m.add_method("SetIncline", |_, d, v: i32| {
+            d.act(DoorOp::SetIncline(v));
+            Ok(())
+        });
+        m.add_method("SetDoorName", |_, d, v: String| {
+            d.act(DoorOp::SetName(v));
+            Ok(())
+        });
+        m.add_method("SetInvertState", |_, d, v: i32| {
+            d.act(DoorOp::SetInvertState(v));
+            Ok(())
+        });
+        m.add_method("SetNoKeyring", |_, d, v: u8| {
+            d.act(DoorOp::SetNoKeyring(v));
+            Ok(())
+        });
+        m.add_method("SetDisableTimer", |_, d, v: bool| {
+            d.act(DoorOp::SetDisableTimer(v));
+            Ok(())
+        });
         m.add_method("SetLockPick", |_, d, v: i64| {
             d.act(DoorOp::SetLockPick(v as u32));
             Ok(())

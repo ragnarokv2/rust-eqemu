@@ -218,6 +218,8 @@ impl QuestHost for Fake {
                     instance_id: 3,
                     members: vec!["Tester".into(), "Other".into()],
                     lockouts: vec!["Boss".into()],
+                    uuid: "u-1".into(),
+                    lockout_secs: vec![("Boss".into(), 90)],
                     seconds_remaining: 120,
                     ..Default::default()
                 }),
@@ -227,6 +229,37 @@ impl QuestHost for Fake {
             }
             _ => crate::ExpReply::default(),
         }
+    }
+    fn object_ids(&self) -> Vec<u32> {
+        vec![20, 21]
+    }
+    fn object_info(&self, id: u32) -> Option<crate::ObjectInfo> {
+        (id == 20 || id == 21).then(|| crate::ObjectInfo {
+            id,
+            db_id: id + 100,
+            kind: 5,
+            icon: 7,
+            item_id: if id == 20 { 1234 } else { 0 },
+            model: "IT63_ACTORDEF".into(),
+            pos: [1.0, 2.0, 3.0, 4.0],
+            ground_spawn: id == 21,
+        })
+    }
+    fn spawn_ids(&self) -> Vec<u32> {
+        vec![9, 10]
+    }
+    fn spawn_info(&self, id: u32) -> Option<crate::SpawnInfo> {
+        (id == 9).then(|| crate::SpawnInfo {
+            spawn2_id: 9,
+            respawn_time: 640,
+            variance: 30,
+            spawn_group_id: 77,
+            current_npc_id: 5,
+            condition_id: 2,
+            kill_count: 4,
+            enabled: true,
+            ..Default::default()
+        })
     }
     fn door_ids(&self) -> Vec<u32> {
         vec![12, 15]
@@ -6049,4 +6082,164 @@ end"#,
     let calls = host.calls();
     assert!(calls[1].starts_with("summon 3 100 "), "{calls:?}");
     assert_eq!(calls[2], "say 7 true None");
+}
+
+#[test]
+fn objects_spawns_doors_expeditions_and_lockout_checks() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  for o in eq.get_entity_list():GetObjectList().entries do
+    table.insert(out, o:GetID() .. ":" .. o:GetDBID() .. ":" .. o:GetItemID() .. ":" .. o:GetModelName() .. ":" ..
+      o:GetX() .. ":" .. tostring(o:IsGroundSpawn()))
+  end
+  local o = eq.get_entity_list():GetObjectByID(20)
+  o:SetLocation(5, 6, 7)
+  o:SetX(9)
+  o:SetHeading(3)
+  o:SetModelName("ABC")
+  o:SetItemID(55)
+  o:SetType(2)
+  o:SetIcon(8)
+  o:StartDecay()
+  o:Close()
+  o:Depop()
+  o:SetEntityVariable("k", "v")
+  local null = eq.get_entity_list():GetObjectByID(99)
+  table.insert(out, tostring(null.valid) .. null:GetItemID() .. tostring(eq.get_entity_list():GetObjectByDBID(121).valid))
+  local sp = eq.get_entity_list():GetSpawnList().entries
+  for s in sp do
+    table.insert(out, s:GetID() .. "/" .. s:RespawnTimer() .. "/" .. s:GetVariance() .. "/" .. s:SpawnGroupID()
+      .. "/" .. s:CurrentNPCID() .. "/" .. s:GetSpawnCondition() .. "/" .. s:GetKillCount() .. "/" .. tostring(s:Enabled()))
+  end
+  local s9 = eq.get_entity_list():GetSpawnByID(9)
+  s9:SetVariance(11)
+  s9:SetRespawnTimer(12)
+  s9:SetCurrentNPCID(13)
+  s9:SetNPCPointer(e.self)
+  local d = eq.get_entity_list():FindDoor(12)
+  d:SetLocation(1, 2, 3)
+  d:SetX(4)
+  d:SetSize(100)
+  d:SetIncline(5)
+  d:SetDoorName("DOORX")
+  d:SetInvertState(1)
+  d:SetNoKeyring(1)
+  d:SetDisableTimer(true)
+  table.insert(out, d:GetDzSwitchID() .. tostring(d:HasDestinationZone()) .. d:GetDestinationZoneName()
+    .. tostring(d:IsLDoNDoor()) .. d:GetGuildID() .. d:GetDestinationX())
+  local exp = eq.create_expedition("testzone", 0, 3600, "Test Exp", 1, 6)
+  exp:RemoveLockout("Boss")
+  exp:UpdateLockoutDuration("Boss", 30, true)
+  exp:AddLockoutDuration("Boss", -5)
+  exp:SetSwitchID(4)
+  exp:RemoveCompass()
+  local lk = exp:GetLockouts()
+  table.insert(out, exp:GetUUID() .. lk.Boss .. "[" .. exp:GetZoneName() .. "]")
+  local g = e.other:GetGroup()
+  table.insert(out, tostring(g:DoesAnyMemberHaveExpeditionLockout("Exp", "Boss")))
+  e.self:Say(table.concat(out, " "))
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 55,
+            group_id: 4,
+            group_members: vec![CLIENT],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said = host.calls().last().cloned().unwrap();
+    assert_eq!(
+        said,
+        concat!(
+            "say 7 20:120:1234:IT63_ACTORDEF:1:false 21:121:0:IT63_ACTORDEF:1:true false0true ",
+            "9/640/30/77/5/2/4/true 10/0/0/0/0/0/0/false 0falsefalse00 u-190[] false None"
+        )
+    );
+    use crate::{DoorOp, HostAction as A, ObjectOp, SpawnOp};
+    let acts = host.actions();
+    let pos = |x, y, z, h| A::ObjectOp {
+        id: 20,
+        op: ObjectOp::Pos { x, y, z, h },
+    };
+    assert_eq!(
+        acts.iter()
+            .filter(|a| matches!(a, A::ObjectOp { .. }))
+            .cloned()
+            .collect::<Vec<_>>(),
+        vec![
+            pos(Some(5.0), Some(6.0), Some(7.0), None),
+            pos(Some(9.0), None, None, None),
+            pos(None, None, None, Some(3.0)),
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetModel("ABC".into())
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetItemId(55)
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetType(2)
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::SetIcon(8)
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::StartDecay
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::Close
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::Depop
+            },
+        ]
+    );
+    let sp = |op| A::SpawnOp { spawn2_id: 9, op };
+    assert!(acts.contains(&sp(SpawnOp::SetVariance(11))));
+    assert!(acts.contains(&sp(SpawnOp::SetRespawnTimer(12))));
+    assert!(acts.contains(&sp(SpawnOp::SetCurrentNpcId(13))));
+    assert!(acts.contains(&sp(SpawnOp::SetNpcPointer(NPC))));
+    let door = |op| A::DoorOp { door_id: 12, op };
+    assert!(acts.contains(&door(DoorOp::SetPos {
+        x: Some(1.0),
+        y: Some(2.0),
+        z: Some(3.0)
+    })));
+    assert!(acts.contains(&door(DoorOp::SetSize(100))));
+    assert!(acts.contains(&door(DoorOp::SetName("DOORX".into()))));
+    assert!(acts.contains(&door(DoorOp::SetDisableTimer(true))));
+    use crate::DzOpKind as K;
+    let dz = |op| A::DzOp { dz_id: 9, op };
+    assert!(acts.contains(&dz(K::RemoveLockout("Boss".into()))));
+    assert!(acts.contains(&dz(K::UpdateLockoutDuration {
+        event: "Boss".into(),
+        seconds: 30,
+        members_only: true
+    })));
+    assert!(acts.contains(&dz(K::AddLockoutDuration {
+        event: "Boss".into(),
+        seconds: -5,
+        members_only: false
+    })));
+    assert!(acts.contains(&dz(K::SetSwitchId(4))));
+    assert_eq!(
+        host.evars
+            .borrow()
+            .get(&(20, "k".to_string()))
+            .map(String::as_str),
+        Some("v")
+    );
 }

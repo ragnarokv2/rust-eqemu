@@ -38,6 +38,47 @@ impl UserData for Spawn {
             crate::bindings::class_lookup(lua, &["Spawn"], key)
         });
         m.add_method("GetID", |_, s, ()| Ok(s.id));
+        // the getters read the zone's spawn point; a point that is not there answers 0
+        macro_rules! read {
+            ($name:literal, |$i:ident| $body:expr) => {
+                m.add_method($name, |_, s, ()| {
+                    Ok(s.host
+                        .spawn_info(s.id)
+                        .map_or_else(Default::default, |$i| $body))
+                });
+            };
+        }
+        read!("Enabled", |i| i.enabled);
+        read!("GetVariance", |i| i.variance);
+        read!("RespawnTimer", |i| i.respawn_time);
+        read!("SpawnGroupID", |i| i.spawn_group_id);
+        read!("CurrentNPCID", |i| i.current_npc_id);
+        read!("GetSpawnCondition", |i| i.condition_id);
+        read!("GetKillCount", |i| i.kill_count);
+        for (name, op) in [
+            ("SetVariance", SpawnOp::SetVariance as fn(u32) -> SpawnOp),
+            ("SetRespawnTimer", SpawnOp::SetRespawnTimer),
+            ("SetCurrentNPCID", SpawnOp::SetCurrentNpcId),
+        ] {
+            m.add_method(name, move |_, s, v: u32| {
+                s.host.act(HostAction::SpawnOp {
+                    spawn2_id: s.id,
+                    op: op(v),
+                });
+                Ok(())
+            });
+        }
+        // SetNPCPointer(npc): the point's NPC is that one
+        m.add_method("SetNPCPointer", |_, s, npc: Option<AnyUserData>| {
+            let id = npc
+                .and_then(|n| n.borrow::<Ent>().ok().map(|e| e.r.id))
+                .unwrap_or(0);
+            s.host.act(HostAction::SpawnOp {
+                spawn2_id: s.id,
+                op: SpawnOp::SetNpcPointer(id),
+            });
+            Ok(())
+        });
         // NPCPointerValid(): the spawn point has an NPC out
         m.add_method("NPCPointerValid", |_, s, ()| {
             Ok(s.host.entities(EntKind::Npc).into_iter().any(|r| {
@@ -72,6 +113,27 @@ impl UserData for Spawn {
     }
 }
 
+/// `Group:/Raid:DoesAnyMemberHaveExpeditionLockout(expedition, event[, max_check_count])`: some member in the zone
+/// has the lockout (the count is deprecated upstream)
+fn any_member_has_lockout(
+    host: &Rc<dyn QuestHost>,
+    members: &[u32],
+    expedition: &str,
+    event: &str,
+) -> bool {
+    members.iter().any(|&m| {
+        host.mob(m).is_some_and(|i| {
+            host.data_call(DataCall::HasDzLockout {
+                char_id: i.character_id,
+                expedition: expedition.to_string(),
+                event: event.to_string(),
+            })
+            .as_deref()
+                == Some("1")
+        })
+    })
+}
+
 /// `Lua_Raid`: the raid the zone sent with the client (id 0 = a null raid)
 pub(crate) struct Raid {
     host: Rc<dyn QuestHost>,
@@ -89,6 +151,13 @@ impl UserData for Raid {
             crate::bindings::class_lookup(lua, &["Raid"], key)
         });
         m.add_method("GetID", |_, r, ()| Ok(r.id));
+        m.add_method(
+            "DoesAnyMemberHaveExpeditionLockout",
+            |_, r, (expedition, event, _max): (String, String, Option<i32>)| {
+                let ids: Vec<u32> = r.members.iter().map(|m| m.1).filter(|&i| i != 0).collect();
+                Ok(any_member_has_lockout(&r.host, &ids, &expedition, &event))
+            },
+        );
         m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
         // GroupCount(group_id)
         m.add_method("GroupCount", |_, r, g: u32| {
@@ -231,6 +300,13 @@ impl UserData for Group {
             crate::bindings::class_lookup(lua, &["Group"], key)
         });
         m.add_method("GetID", |_, g, ()| Ok(g.id));
+        m.add_method(
+            "DoesAnyMemberHaveExpeditionLockout",
+            |_, g, (expedition, event, _max): (String, String, Option<i32>)| {
+                let ids: Vec<u32> = g.members.iter().copied().filter(|&i| i != 0).collect();
+                Ok(any_member_has_lockout(&g.host, &ids, &expedition, &event))
+            },
+        );
         m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));
         // GetHighestLevel: the highest level in the zone (1 for none, as the C++)
         m.add_method("GetHighestLevel", |_, g, ()| {
@@ -3060,6 +3136,45 @@ impl UserData for EntityList {
                     .is_some_and(|i| i.spawn_point_id == spawn_id)
             });
             mk(lua, &l.host, found.unwrap_or_else(null))
+        });
+        // GetObjectList / GetSpawnList: iterable lists; GetObjectByID (entity id), GetObjectByDBID
+        m.add_method("GetObjectList", |lua, l, ()| {
+            let t = lua.create_table()?;
+            let entries = lua.create_table()?;
+            for (i, id) in l.host.object_ids().into_iter().enumerate() {
+                entries.set(i + 1, crate::object_api::object(lua, &l.host, id)?)?;
+            }
+            iterable(lua, &entries)?;
+            t.set("entries", entries)?;
+            Ok(t)
+        });
+        m.add_method("GetSpawnList", |lua, l, ()| {
+            let t = lua.create_table()?;
+            let entries = lua.create_table()?;
+            for (i, id) in l.host.spawn_ids().into_iter().enumerate() {
+                entries.set(
+                    i + 1,
+                    lua.create_userdata(Spawn {
+                        host: l.host.clone(),
+                        id,
+                    })?,
+                )?;
+            }
+            iterable(lua, &entries)?;
+            t.set("entries", entries)?;
+            Ok(t)
+        });
+        m.add_method("GetObjectByID", |lua, l, id: u32| {
+            crate::object_api::object(lua, &l.host, id)
+        });
+        m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
+            let id = l
+                .host
+                .object_ids()
+                .into_iter()
+                .find(|&i| l.host.object_info(i).is_some_and(|o| o.db_id == db_id))
+                .unwrap_or(0);
+            crate::object_api::object(lua, &l.host, id)
         });
         m.add_method("GetSpawnByID", |lua, l, id: u32| {
             lua.create_userdata(Spawn {

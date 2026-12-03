@@ -500,6 +500,11 @@ pub enum HostAction {
         required_state: i32,
         filter: i32,
     },
+    /// The movement, damage and buff calls of `act_api.rs`
+    Act {
+        id: u32,
+        op: crate::act_api::ActOp,
+    },
     /// A call of `EntityList` that changes the zone
     ListOp(ListOp),
     /// A call of `Group` that changes the zone

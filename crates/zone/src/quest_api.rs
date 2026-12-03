@@ -949,6 +949,7 @@ impl Server {
                 }
                 op => self.quest_mob_op(id as u16, op),
             },
+            HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
             HostAction::CorpseOp { id, op } => self.quest_corpse_op(id as u16, op),
             HostAction::ObjectOp { id, op } => self.quest_object_op(id as u16, op).await,

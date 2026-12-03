@@ -1,0 +1,302 @@
+//! `HostAction::Act`: the movement, damage and buff calls of `act_api.rs` (W4f).
+
+use eq_quest_lua::ActOp;
+
+use crate::Server;
+
+/// `PERMANENT_BUFF_DURATION`
+const PERMANENT_BUFF_DURATION: i32 = 0x7FFF_FFFF;
+/// `EQ::skills::SkillEagleStrike`
+const SKILL_EAGLE_STRIKE: i32 = 23;
+
+impl Server {
+    pub(crate) async fn quest_act(&mut self, id: u16, op: ActOp) {
+        match op {
+            ActOp::MoveZone {
+                zone,
+                instance,
+                pos,
+                scope,
+            } => self.quest_move_zone(id, &zone, instance, pos, scope).await,
+            ActOp::DamageHateList {
+                damage,
+                distance,
+                filter,
+                percent,
+            } => {
+                self.quest_damage_hate_list(id, damage, distance, filter, percent)
+                    .await
+            }
+            ActOp::ScaleAggro { other, double } => {
+                let other = other as u16;
+                if let Some(n) = self.entity.npcs.get_mut(&id)
+                    && n.combat.hate.contains(other)
+                {
+                    let h = n.combat.hate.hate_of(other);
+                    // Mob::HalveAggro / DoubleAggro: HateList::SetHateAmountOnEnt only touches an entry
+                    let new = if double {
+                        if h != 0 { h * 2 } else { 1 }
+                    } else if h > 1 {
+                        h / 2
+                    } else {
+                        1
+                    };
+                    n.combat.hate.set_hate(other, new);
+                }
+            }
+            ActOp::Stun(duration) => self.stun_mob(id, duration),
+            // shortcut: the spell id is not compared with the one being cast
+            ActOp::InterruptSpell(_) => self.interrupt_active_spell(id),
+            ActOp::SendTo { pos, .. } => {
+                // shortcut: no FindBestZ (Map:FixPathingZOnSendTo); the +0.1 of the no-map branch
+                if let Some(m) = self.entity.mob_mut(id) {
+                    m.position = [pos[0], pos[1], pos[2] + 0.1, m.position[3]];
+                }
+            }
+            ActOp::ApplySpellBuff { spell, duration } => {
+                let Some(entry) = u16::try_from(spell)
+                    .ok()
+                    .and_then(|s| self.spells.get(s).cloned())
+                else {
+                    return;
+                };
+                if entry.formula.buff_duration == 0 {
+                    return;
+                }
+                if duration == 0 {
+                    self.spell_on_target(id, id, entry.id).await;
+                } else {
+                    // shortcut: a set duration adds the buff slot (apply_spell_buff), the spell's other
+                    // effects run only for the normal duration
+                    let d = if duration <= -1 {
+                        PERMANENT_BUFF_DURATION
+                    } else {
+                        duration
+                    };
+                    self.apply_spell_buff(id, entry.id, d);
+                }
+            }
+            ActOp::SetBuffDuration { spell, duration } => {
+                let d = match duration {
+                    0 => 0,
+                    d if d < -1 => PERMANENT_BUFF_DURATION,
+                    d => d,
+                };
+                let mut refresh = Vec::new();
+                if let Some(b) = self.buffs_mut(id) {
+                    for buff in b.slots.iter_mut().flatten() {
+                        if spell == -1 || i32::from(buff.row.spell_id) == spell {
+                            if d != 0 {
+                                buff.row.ticsremaining = d;
+                            } else {
+                                refresh.push(buff.row.spell_id);
+                            }
+                        }
+                    }
+                }
+                // duration 0: the buff's normal duration, by landing the spell on the mob again
+                for s in refresh {
+                    self.spell_on_target(id, id, s).await;
+                }
+                self.send_buffs_to_own_client(id);
+            }
+            ActOp::SetSeeInvisible { level, undead } => {
+                if let Some(m) = self.entity.mob_mut(id) {
+                    if undead {
+                        m.see_invis_undead = level;
+                    } else {
+                        m.see_invis = level;
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Client::MoveZone*`: the client, its group or its raid (those in this zone) go to the zone or instance
+    async fn quest_move_zone(
+        &mut self,
+        id: u16,
+        zone: &str,
+        instance: u32,
+        pos: [f32; 4],
+        scope: u8,
+    ) {
+        let mut who = vec![id];
+        let others = match scope {
+            1 => self
+                .group_id_of_client(id)
+                .map(|g| self.group_zone_clients(g)),
+            2 => self.raid_of_client(id).map(|r| self.raid_zone_clients(r)),
+            _ => None,
+        };
+        if let Some(o) = others {
+            who = o
+                .into_iter()
+                .filter(|c| self.entity.clients.contains_key(c))
+                .collect();
+        }
+        let mode = if pos.iter().any(|v| *v != 0.0) {
+            crate::client::ZoneMode::ZoneSolicited
+        } else {
+            crate::client::ZoneMode::ZoneToSafeCoords
+        };
+        for c in who {
+            let (zone_id, instance_id) = if instance != 0 {
+                let Some(cid) = self.entity.clients.get(&c).map(|c| c.character_id) else {
+                    continue;
+                };
+                let inst = instance as u16;
+                if !self.db.check_instance_by_char_id(inst, cid).await {
+                    self.db.add_client_to_instance(inst, cid).await;
+                }
+                (self.db.get_instance_zone_id(inst).await, instance)
+            } else {
+                // ZoneID(short_name)
+                let z = self
+                    .store
+                    .zones
+                    .iter()
+                    .find(|z| z.short_name.eq_ignore_ascii_case(zone))
+                    .map_or(0, |z| z.zoneidnumber as u32);
+                (z, 0)
+            };
+            if zone_id == 0 {
+                continue;
+            }
+            self.move_pc_mode(c, zone_id, instance_id, pos, mode);
+            if let Some(cl) = self.entity.clients.get_mut(&c) {
+                cl.zonesummon_ignorerestrictions = 3;
+            }
+        }
+    }
+
+    /// `HateList::DamageHateList`: every mob on the NPC's hate list (kind and distance filtered) is hit
+    async fn quest_damage_hate_list(
+        &mut self,
+        id: u16,
+        damage: i64,
+        distance: u32,
+        filter: u8,
+        percent: bool,
+    ) {
+        if damage <= 0 {
+            return;
+        }
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let me = n.position;
+        let list: Vec<u16> = n.combat.hate.ids().collect();
+        let d = f64::from(distance);
+        for t in list {
+            let Some(p) = self.entity.mob_ref(t).map(|m| m.position) else {
+                continue;
+            };
+            let is_client = self.entity.clients.contains_key(&t);
+            if (distance != 0 && f64::from((p[0] - me[0]).powi(2) + (p[1] - me[1]).powi(2)) > d * d)
+                || (filter == 1 && !is_client)
+                || (filter == 2 && is_client)
+            {
+                continue;
+            }
+            let amount = if percent {
+                self.mob_hp(t)
+                    .map_or(0, |(_, max)| (max / 100) * damage.clamp(1, 100))
+            } else {
+                damage
+            };
+            Box::pin(self.quest_damage(id, t, amount, 0xFFFF, SKILL_EAGLE_STRIKE)).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eq_quest_lua::ActOp;
+
+    use crate::spell_effects::tests::zone_fixture;
+
+    #[tokio::test]
+    async fn hate_list_damage_aggro_scaling_send_to_and_move_zone() {
+        let (mut s, c, n) = zone_fixture();
+        s.entity
+            .npcs
+            .get_mut(&n)
+            .unwrap()
+            .combat
+            .hate
+            .add(c, 100, 0);
+        let hp = s.mob_hp(c).unwrap().0;
+        // a hit on the list (clients only, then NPCs only: the latter hits nobody)
+        let dmg = |filter| ActOp::DamageHateList {
+            damage: 5,
+            distance: 0,
+            filter,
+            percent: false,
+        };
+        s.quest_act(n, dmg(2)).await;
+        assert_eq!(s.mob_hp(c).unwrap().0, hp);
+        s.quest_act(n, dmg(1)).await;
+        assert_eq!(s.mob_hp(c).unwrap().0, hp - 5);
+        // HalveAggro / DoubleAggro
+        s.quest_act(
+            n,
+            ActOp::ScaleAggro {
+                other: u32::from(c),
+                double: false,
+            },
+        )
+        .await;
+        assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(c), 50);
+        s.quest_act(
+            n,
+            ActOp::ScaleAggro {
+                other: u32::from(c),
+                double: true,
+            },
+        )
+        .await;
+        assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(c), 100);
+        // SendTo
+        s.quest_act(
+            n,
+            ActOp::SendTo {
+                pos: [7.0, 8.0, 9.0],
+                fix_z: false,
+            },
+        )
+        .await;
+        assert_eq!(s.entity.npcs[&n].position[..2], [7.0, 8.0]);
+        // MoveZone: the zone by short name, safe coordinates when no point is given
+        s.quest_act(
+            c,
+            ActOp::MoveZone {
+                zone: "qeynos2".into(),
+                instance: 0,
+                pos: [0.0; 4],
+                scope: 0,
+            },
+        )
+        .await;
+        let cl = &s.entity.clients[&c];
+        assert_eq!(cl.zonesummon_id, 2);
+        assert!(matches!(
+            cl.zone_mode,
+            crate::client::ZoneMode::ZoneToSafeCoords
+        ));
+        s.quest_act(
+            c,
+            ActOp::MoveZone {
+                zone: "qeynos2".into(),
+                instance: 0,
+                pos: [1.0, 2.0, 3.0, 0.0],
+                scope: 0,
+            },
+        )
+        .await;
+        assert!(matches!(
+            s.entity.clients[&c].zone_mode,
+            crate::client::ZoneMode::ZoneSolicited
+        ));
+    }
+}

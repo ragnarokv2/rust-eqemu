@@ -221,6 +221,7 @@ impl UserData for Ent {
         crate::handin::add_ent_methods(m);
         crate::data_api::add_ent_methods(m);
         crate::mob_api::add_ent_methods(m);
+        crate::act_api::add_ent_methods(m);
         crate::get_api::add_ent_methods(m);
         crate::hate_api::add_ent_methods(m);
         crate::buff_api::add_ent_methods(m);

@@ -28,8 +28,8 @@ use std::rc::{Rc, Weak};
 
 /// `Lua_Spawn`: a spawn point by its spawn2 id
 pub(crate) struct Spawn {
-    host: Rc<dyn QuestHost>,
-    id: u32,
+    pub(crate) host: Rc<dyn QuestHost>,
+    pub(crate) id: u32,
 }
 
 impl UserData for Spawn {

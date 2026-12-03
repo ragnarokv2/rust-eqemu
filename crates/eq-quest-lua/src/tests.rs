@@ -7285,3 +7285,16 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn npc_spawn_and_spawn_kill_count_read_the_spawn_point() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local s = e.self:GetSpawn()
+  e.self:Say(tostring(s:GetID()) .. " " .. tostring(e.self:GetSpawnKillCount()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls().len(), 1, "{:?}", host.calls());
+}

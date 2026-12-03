@@ -774,7 +774,7 @@ impl Server {
     }
 
     /// Database::IsNameUsed
-    async fn is_name_used(&self, name: &str) -> bool {
+    pub(crate) async fn is_name_used(&self, name: &str) -> bool {
         !self
             .db
             .raw(&format!(

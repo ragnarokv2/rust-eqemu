@@ -183,8 +183,14 @@ impl Server {
 
     /// `Database::CheckNameFilter(name, surname = true)`
     async fn surname_ok(&self, name: &str) -> bool {
+        self.check_name_filter(name, true).await
+    }
+
+    /// `Database::CheckNameFilter`: 4 letters at least (15 at most unless it is a surname), letters
+    /// only, no letter three times in a row, and none of the `name_filter` rows inside it.
+    pub(crate) async fn check_name_filter(&self, name: &str, surname: bool) -> bool {
         let b = name.as_bytes();
-        if b.len() < 4 || !b.iter().all(u8::is_ascii_alphabetic) {
+        if b.len() < 4 || (!surname && b.len() > 15) || !b.iter().all(u8::is_ascii_alphabetic) {
             return false;
         }
         let mut run = (0u8, 0u8);

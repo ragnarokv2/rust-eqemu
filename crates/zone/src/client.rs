@@ -85,6 +85,10 @@ pub struct Client {
     pub gmspeed: bool,
     pub revoked: bool,
     pub gm_hide_me: bool,
+    /// HideCorpseMode (/hidecorpse): 0 none, 1 all, 2 all but the group's, 5 NPC corpses
+    pub hide_corpse_mode: u8,
+    /// m_list_task_timers_rate_limit: when OP_TaskTimers was last answered
+    pub task_timers_asked: Option<std::time::Instant>,
     pub gminvul: bool,
     pub flymode: u8,
     pub guild_id: u32,
@@ -320,6 +324,8 @@ impl Client {
             gmspeed: false,
             revoked: false,
             gm_hide_me: false,
+            hide_corpse_mode: 0,
+            task_timers_asked: None,
             gminvul: false,
             flymode: 0,
             guild_id: GUILD_NONE,

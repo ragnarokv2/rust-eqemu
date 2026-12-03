@@ -196,7 +196,7 @@ fn now() -> i64 {
     crate::unix_now()
 }
 
-async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
+pub(crate) async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
     let parts: Vec<&str> = key.split(NESTED).collect();
     if parts.len() == 1 {
         return db
@@ -225,7 +225,7 @@ async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
     .is_some()
 }
 
-async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
+pub(crate) async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
     let parts: Vec<&str> = key.split(NESTED).collect();
     let Some(r) = find(db, scope, parts[0]).await else {
         return String::new();
@@ -240,7 +240,13 @@ async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
     r.value
 }
 
-async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expires: &str) {
+pub(crate) async fn bucket_set(
+    db: &Db,
+    scope: &BucketScope,
+    key: &str,
+    value: &str,
+    expires: &str,
+) {
     let parts: Vec<&str> = key.split(NESTED).collect();
     let nested = parts.len() > 1;
     let existing = find(db, scope, parts[0]).await;

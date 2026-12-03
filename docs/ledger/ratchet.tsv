@@ -5,11 +5,11 @@ world-client-opcodes	7	0	15
 server-opcodes	9	0	0
 gm-commands	1	0	152
 gm-sub-commands	1	0	133
-quest-events	53	0	139
-lua-api	1618	0	4563
-spell-effects	151	0	0
-rules	219	0	0
-functions	0	5284	0
+quest-events	38	0	139
+lua-api	1592	0	4563
+spell-effects	137	0	0
+rules	217	0	0
+functions	0	5258	0
 db-tables	1	0	0
 db-updates	299	0	0
 dev-tools	26	0	0

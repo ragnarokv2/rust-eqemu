@@ -1,6 +1,6 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-EVENT_SAY	present	crates/zone/src/quest.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	event_say
+EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs		event_trade
 EVENT_DEATH	present	crates/zone/src/quest.rs		event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/soak.rs	event_spawn
@@ -64,7 +64,7 @@ EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs		event_duel_win
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs		event_duel_lose
 EVENT_ENCOUNTER_LOAD	present	crates/eq-quest-lua/src/lib.rs		event_encounter_load
 EVENT_ENCOUNTER_UNLOAD	present	crates/eq-quest-lua/src/lib.rs		event_encounter_unload
-EVENT_COMMAND	missing			event_command: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_COMMAND	present	crates/zone/src/chat.rs		event_command
 EVENT_DROP_ITEM	present	crates/zone/src/doors.rs		event_drop_item
 EVENT_DESTROY_ITEM	missing			event_destroy_item: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_FEIGN_DEATH	missing			event_feign_death: a name in crates/eq-quest-lua, its Event variant is never passed as a value
@@ -77,7 +77,7 @@ EVENT_AUGMENT_INSERT	missing			event_augment_insert: a name in crates/eq-quest-l
 EVENT_AUGMENT_REMOVE	missing			event_augment_remove: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_ENTER_AREA	missing			event_enter_area: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_LEAVE_AREA	missing			event_leave_area: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_RESPAWN	missing			event_respawn: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
 EVENT_DEATH_COMPLETE	present	crates/zone/src/quest.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	missing			event_unhandled_opcode: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_TICK	present	crates/zone/src/quest.rs		event_tick
@@ -108,9 +108,9 @@ EVENT_AA_BUY	present	crates/zone/src/aa.rs		event_aa_buy
 EVENT_AA_GAIN	present	crates/zone/src/death.rs		event_aa_gain
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs		event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/death.rs		event_exp_gain
-EVENT_PAYLOAD	missing			event_payload: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
 EVENT_LEVEL_DOWN	present	crates/zone/src/gmcmd_cmds.rs		event_level_down
-EVENT_GM_COMMAND	missing			event_gm_command: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs		event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs		event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_despawn_zone
 EVENT_BOT_CREATE	excluded	S1 bots		event_bot_create
@@ -131,22 +131,22 @@ EVENT_UNSCRIBE_SPELL	present	crates/zone/src/spell_client_ops.rs		event_unscribe
 EVENT_LOOT_ADDED	missing			event_loot_added: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs		event_ldon_points_gain
 EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs		event_ldon_points_loss
-EVENT_ALT_CURRENCY_GAIN	missing			event_alt_currency_gain: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_ALT_CURRENCY_LOSS	missing			event_alt_currency_loss: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_CRYSTAL_GAIN	missing			event_crystal_gain: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_CRYSTAL_LOSS	missing			event_crystal_loss: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_TIMER_PAUSE	missing			event_timer_pause: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_TIMER_RESUME	missing			event_timer_resume: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_TIMER_START	missing			event_timer_start: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_TIMER_STOP	missing			event_timer_stop: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_ALT_CURRENCY_GAIN	present	crates/zone/src/alt_currency.rs		event_alt_currency_gain
+EVENT_ALT_CURRENCY_LOSS	present	crates/zone/src/alt_currency.rs		event_alt_currency_loss
+EVENT_CRYSTAL_GAIN	present	crates/zone/src/augments.rs		event_crystal_gain
+EVENT_CRYSTAL_LOSS	present	crates/zone/src/augments.rs		event_crystal_loss
+EVENT_TIMER_PAUSE	present	crates/eq-quest-lua/src/lib.rs		event_timer_pause
+EVENT_TIMER_RESUME	present	crates/eq-quest-lua/src/lib.rs		event_timer_resume
+EVENT_TIMER_START	present	crates/eq-quest-lua/src/lib.rs		event_timer_start
+EVENT_TIMER_STOP	present	crates/eq-quest-lua/src/lib.rs		event_timer_stop
 EVENT_ENTITY_VARIABLE_DELETE	missing			event_entity_variable_delete: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_ENTITY_VARIABLE_SET	missing			event_entity_variable_set: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_ENTITY_VARIABLE_UPDATE	missing			event_entity_variable_update: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_AA_LOSS	missing			event_aa_loss: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_SPELL_BLOCKED	missing			event_spell_blocked: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_READ_ITEM	missing			event_read_item: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item
 EVENT_PET_COMMAND	missing			event_pet_command: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_CHARM_START	missing			event_charm_start: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_CHARM_END	missing			event_charm_end: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs		event_charm_start
+EVENT_CHARM_END	present	crates/zone/src/pet_kinds.rs		event_charm_end
 EVENT_SPELL_EFFECT_BOT	excluded	S1 bots		
 EVENT_SPELL_EFFECT_BUFF_TIC_BOT	excluded	S1 bots		

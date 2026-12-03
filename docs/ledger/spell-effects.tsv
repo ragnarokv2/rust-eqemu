@@ -210,21 +210,21 @@ unit	state	rust	eq-bot	note
 207 FleshToBone	present	crates/zone/src/spell_effects.rs	-	match arm
 208 PurgePoison	excluded	no upstream code names it	-	
 209 DispelBeneficial	present	crates/zone/src/spell_dispel.rs	-	match arm
-210 PetShield	missing		-	zone/spell_effects.cpp
+210 PetShield	present	crates/zone/src/spell_effects.rs	-	comparison
 211 AEMelee	present	crates/zone/src/spell_effects.rs	-	match arm
 212 FrenziedDevastation	present	crates/zone/src/aa_bonuses.rs	-	match arm
 213 PetMaxHP	present	crates/zone/src/pets.rs	-	argument
 214 MaxHPChange	present	crates/zone/src/aa_bonuses.rs	-	match arm
-215 PetAvoidance	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+215 PetAvoidance	present	crates/zone/src/bonus_consumers.rs	-	argument
 216 Accuracy	present	crates/zone/src/aa_bonuses.rs	-	match arm
 217 HeadShot	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-218 PetCriticalHit	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+218 PetCriticalHit	present	crates/zone/src/bonus_consumers.rs	-	argument
 219 SlayUndead	present	crates/zone/src/aa_bonuses.rs	-	match arm
 220 SkillDamageAmount	present	crates/zone/src/aa_bonuses.rs	-	match arm
 221 Packrat	missing		-	zone/bonuses.cpp
 222 BlockBehind	present	crates/zone/src/aa_bonuses.rs	-	match arm
-223 DoubleRiposte	missing		-	zone/attack.cpp zone/bonuses.cpp zone/spell_effects.cpp
-224 GiveDoubleRiposte	missing		-	zone/attack.cpp zone/bonuses.cpp zone/spell_effects.cpp
+223 DoubleRiposte	present	crates/zone/src/combat.rs	-	argument
+224 GiveDoubleRiposte	present	crates/zone/src/bonus_consumers.rs	-	argument
 225 GiveDoubleAttack	present	crates/zone/src/aa_bonuses.rs	-	match arm
 226 TwoHandBash	missing		-	zone/bonuses.cpp
 227 ReduceSkillTimer	present	crates/zone/src/spell_melee.rs	-	comparison
@@ -251,24 +251,24 @@ unit	state	rust	eq-bot	note
 248 SecondaryForte	missing		-	zone/bonuses.cpp
 249 SecondaryDmgInc	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 250 SpellProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
-251 ConsumeProjectile	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-252 FrontalBackstabChance	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
+252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 254 Blank	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 255 ShieldDuration	missing		-	zone/bonuses.cpp
 256 ShroudofStealth	missing		-	zone/bonuses.cpp
 257 PetDiscipline	missing		-	zone/bonuses.cpp
-258 TripleBackstab	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+258 TripleBackstab	present	crates/zone/src/special_attacks.rs	-	argument
 259 CombatStability	present	crates/zone/src/aa_bonuses.rs	-	match arm
 260 AddSingingMod	present	crates/zone/src/aa_bonuses.rs	-	match arm
 261 SongModCap	present	crates/zone/src/aa_bonuses.rs	-	match arm
 262 RaiseStatCap	present	crates/zone/src/aa_bonuses.rs	-	match arm
-263 TradeSkillMastery	missing		-	zone/bonuses.cpp
+263 TradeSkillMastery	present	crates/zone/src/tradeskills.rs	-	argument
 264 HastenedAASkill	present	crates/zone/src/aa.rs	-	comparison
 265 MasteryofPast	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 266 ExtraAttackChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 267 AddPetCommand	present	crates/zone/src/pets.rs	-	match arm
-268 ReduceTradeskillFail	missing		-	zone/bonuses.cpp
+268 ReduceTradeskillFail	present	crates/zone/src/tradeskills.rs	-	argument
 269 MaxBindWound	present	crates/zone/src/mend.rs	-	argument
 270 BardSongRange	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 271 BaseMovementSpeed	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
@@ -305,7 +305,7 @@ unit	state	rust	eq-bot	note
 302 FcDamagePctCrit	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 303 FcDamageAmtCrit	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 304 OffhandRiposteFail	present	crates/zone/src/aa_bonuses.rs	-	match arm
-305 MitigateDamageShield	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
+305 MitigateDamageShield	present	crates/zone/src/bonus_consumers.rs	-	argument
 306 ArmyOfTheDead	present	crates/zone/src/spell_effects.rs	-	match arm
 307 Appraisal	excluded	no upstream code names it	-	
 308 ZoneSuspendMinion	present	crates/zone/src/pets.rs	-	argument
@@ -331,7 +331,7 @@ unit	state	rust	eq-bot	note
 328 DelayDeath	present	crates/zone/src/aa_bonuses.rs	-	match arm
 329 ManaAbsorbPercentDamage	present	crates/zone/src/spell_mods.rs	-	argument
 330 CriticalDamageMob	present	crates/zone/src/aa_bonuses.rs	-	match arm
-331 Salvage	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+331 Salvage	present	crates/zone/src/tradeskills.rs	-	argument
 332 SummonToCorpse	present	crates/zone/src/spell_corpse.rs	-	comparison
 333 CastOnRuneFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
 334 BardAEDot	present	crates/zone/src/spell_hate.rs	-	match arm
@@ -347,7 +347,7 @@ unit	state	rust	eq-bot	note
 344 ChannelChanceItems	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 345 AssassinateLevel	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 346 HeadShotLevel	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-347 DoubleRangedAttack	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument
 348 LimitManaMin	present	crates/zone/src/spell_mods.rs	-	match arm
 349 ShieldEquipDmgMod	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 350 ManaBurn	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -397,7 +397,7 @@ unit	state	rust	eq-bot	note
 394 FcHealAmtIncoming	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 395 FcHealPctCritIncoming	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 396 FcHealAmtCrit	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-397 PetMeleeMitigation	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+397 PetMeleeMitigation	present	crates/zone/src/bonus_consumers.rs	-	argument
 398 SwarmPetDuration	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 399 FcTwincast	missing		-	zone/bonuses.cpp zone/mob.cpp zone/spell_effects.cpp
 400 HealGroupFromMana	present	crates/zone/src/spell_effects.rs	-	match arm

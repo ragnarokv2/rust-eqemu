@@ -76,6 +76,23 @@ impl InstanceBackend {
         r.block_on(crate::data_bucket::run(db, c))
     }
 
+    /// A script's `Database` statement.
+    pub fn sql(&self, c: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let cfg = guard.as_ref()?;
+        let mut rt = self.rt.borrow_mut();
+        if rt.is_none() {
+            let r = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()?;
+            let db = r.block_on(async { cfg.db.detached() });
+            *rt = Some((r, db));
+        }
+        let (r, db) = rt.as_ref()?;
+        r.block_on(crate::quest_sql::run(db, c))
+    }
+
     pub fn call(&self, c: InstanceCall) -> u32 {
         let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let Some(cfg) = guard.as_ref() else {

@@ -271,6 +271,7 @@ mod quest_mob_query;
 mod quest_objects;
 pub mod quest_prox;
 mod quest_spell_fields;
+mod quest_sql;
 mod quest_zone_fields;
 pub mod random;
 pub mod scheduler;

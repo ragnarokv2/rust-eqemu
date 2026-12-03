@@ -172,6 +172,7 @@ pub mod str_id {
     pub const DZ_NOT_MEMBER: u32 = 3514;
     pub const DZ_REMOVED: u32 = 3516;
     pub const DZ_LEADER_OFFLINE: u32 = 3518;
+    pub const DZ_MINUTES_REMAIN: u32 = 3551;
     pub const DZ_TIMER: u32 = 3519;
     pub const DZ_LEADER_NAME: u32 = 3520;
     pub const DZ_LEADER_YOU: u32 = 3521;

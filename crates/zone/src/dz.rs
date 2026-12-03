@@ -4,17 +4,16 @@
 //! `Server::dzs` caches the dynamic zones (dz_db.rs loads them). A change is written to the database and
 //! announced to the other zones with the `ServerOP_Dz*` code that fits it, with a fixed header (dz id,
 //! sender zone, sender instance): they reload that dynamic zone from the database and refresh the
-//! expedition windows of their clients. World's own cache of dynamic zones (member statuses, the
-//! expiry warnings of expeditions, the leader change check) is not ported: the instance timer of the
-//! zone that hosts the dynamic zone ends it, and the leader is changed by the zone that gets the request.
+//! expedition windows of their clients. World has no cache of dynamic zones either; its expiry pass, expire
+//! warnings and leader check run against the database (world's dz_process.rs).
 //!
 //! Entity ids are never held here (members are character ids), so nothing needs scrubbing.
 
 use std::collections::HashMap;
 
 use eq_rof2::ops::{
-    OP_DzCompass, OP_DzExpeditionInfo, OP_DzExpeditionInvite, OP_DzExpeditionLockoutTimers,
-    OP_DzMemberList, OP_DzSetLeaderName,
+    OP_DzCompass, OP_DzExpeditionEndsWarning, OP_DzExpeditionInfo, OP_DzExpeditionInvite,
+    OP_DzExpeditionLockoutTimers, OP_DzMemberList, OP_DzSetLeaderName,
 };
 use eq_rof2::structs::emu::{
     DynamicZoneInfo_Struct, DynamicZoneLeaderName_Struct, DynamicZoneMemberEntry_Struct,
@@ -55,6 +54,8 @@ pub const OP_DZ_LOCKOUT: u16 = 0x0462;
 pub const OP_DZ_LOCKOUT_DURATION: u16 = 0x0463;
 pub const OP_DZ_CHARACTER_LOCKOUT: u16 = 0x0464;
 pub const OP_DZ_ADD_PLAYER: u16 = 0x0465;
+pub const OP_DZ_DURATION_UPDATE: u16 = 0x0453;
+pub const OP_DZ_EXPIRE_WARNING: u16 = 0x045b;
 
 /// a client's invitation to an expedition (Client::SetPendingDzInvite)
 #[derive(Clone, Debug, Default)]
@@ -1324,6 +1325,50 @@ impl Server {
                     self.dz_move_pc_into(id, dz_id);
                 }
             }
+            OP_DZ_EXPIRE_WARNING => {
+                // ServerDzExpireWarning_Struct { dz_id, minutes_remaining }: the members in this zone hear it
+                let Some(minutes) = d
+                    .get(4..8)
+                    .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                else {
+                    return;
+                };
+                let members: Vec<u32> = self
+                    .dzs
+                    .get(&dz_id)
+                    .map(|dz| dz.members.iter().map(|m| m.id).collect())
+                    .unwrap_or_default();
+                for m in members {
+                    if let Some(c) = self.dz_client_by_char(m).and_then(|id| self.cl(id)) {
+                        // ExpeditionExpireWarning { minutes_remaining }, then the chat line (live sends only the packet)
+                        c.queue(OP_DzExpeditionEndsWarning, minutes.to_le_bytes().to_vec());
+                        text(
+                            c,
+                            YELLOW,
+                            str_id::DZ_MINUTES_REMAIN,
+                            &[&minutes.to_string()],
+                        );
+                    }
+                }
+            }
+            OP_DZ_DURATION_UPDATE => {
+                // ServerDzSetDuration_Struct { dz_id, seconds }: the new duration from the original start time
+                let Some(seconds) = d
+                    .get(4..8)
+                    .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                else {
+                    return;
+                };
+                if let Some(dz) = self.dzs.get_mut(&dz_id) {
+                    dz.duration = seconds;
+                    let (here, instance) =
+                        (self.zone.as_ref().map(|z| z.instance_id), dz.instance_id);
+                    let left = dz.seconds_remaining(unix_now() as i64);
+                    if here == Some(instance) && instance != 0 {
+                        self.set_instance_timer(left);
+                    }
+                }
+            }
             OP_DZ_CHARACTER_LOCKOUT => {
                 // ServerDzCharacterLockout_Struct {remove u8, char_id u32, ...}
                 if d.len() < 5 {
@@ -1596,5 +1641,32 @@ mod tests {
                 .iter()
                 .all(|o| o.0 != eq_rof2::ops::OP_DzChooseZone)
         );
+    }
+
+    #[tokio::test]
+    async fn world_expire_warning_and_duration_update_reach_the_members() {
+        let (mut s, id) = switch_fixture();
+        // dz 12 has member 1 only; this client is character 2: nothing for it
+        let mut warn = 12u32.to_le_bytes().to_vec();
+        warn.extend(5u32.to_le_bytes());
+        s.world_handle_dz_message(OP_DZ_EXPIRE_WARNING, &warn).await;
+        assert!(s.cl(id).unwrap().outbox.is_empty());
+        // dz 10 has character 2 among its members: warned with the packet and the line
+        let mut warn = 10u32.to_le_bytes().to_vec();
+        warn.extend(15u32.to_le_bytes());
+        s.world_handle_dz_message(OP_DZ_EXPIRE_WARNING, &warn).await;
+        let ops: Vec<_> = s.cl(id).unwrap().outbox.iter().map(|o| o.0).collect();
+        assert_eq!(ops[0], OP_DzExpeditionEndsWarning);
+        assert_eq!(s.cl(id).unwrap().outbox[0].1, 15u32.to_le_bytes());
+        assert_eq!(ops.len(), 2);
+        // a short message is ignored
+        s.world_handle_dz_message(OP_DZ_EXPIRE_WARNING, &warn[..6])
+            .await;
+        assert_eq!(s.cl(id).unwrap().outbox.len(), 2);
+        // the new duration lands in the cache (the zone is not that dz's instance: no timer change)
+        let mut upd = 10u32.to_le_bytes().to_vec();
+        upd.extend(90u32.to_le_bytes());
+        s.world_handle_dz_message(OP_DZ_DURATION_UPDATE, &upd).await;
+        assert_eq!(s.dzs[&10].duration, 90);
     }
 }

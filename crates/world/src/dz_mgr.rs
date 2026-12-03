@@ -310,7 +310,7 @@ impl World {
     }
 
     /// (instance id, member ids) of a dynamic zone row
-    async fn dz_row(&self, dz_id: u32) -> Option<(u32, Vec<u32>)> {
+    pub(crate) async fn dz_row(&self, dz_id: u32) -> Option<(u32, Vec<u32>)> {
         let r = self
             .db
             .rows(&format!(

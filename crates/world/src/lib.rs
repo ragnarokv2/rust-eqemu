@@ -20,6 +20,7 @@ pub mod db;
 pub mod dbchar;
 pub mod dz;
 pub mod dz_mgr;
+pub mod dz_process;
 pub mod eqtime;
 pub mod guilds;
 pub mod hooks;
@@ -268,6 +269,8 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     );
     eq_log::info!("[boot] Purging expired character expedition lockouts and task timers");
     w.db.purge_timers().await;
+    eq_log::info!("[boot] Purging expired dynamic zones");
+    w.dz_purge_expired().await;
     eq_log::info!("[boot] Purging expired instances");
     w.db.purge_expired_instances(&w.rules).await;
     eq_log::info!("[boot] Loading char create info");

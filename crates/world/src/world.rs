@@ -143,6 +143,9 @@ pub struct World {
 
     // main loop timers
     pub purge_instance_timer: Timer,
+    /// `DynamicZoneManager::m_process_throttle_timer` (`DynamicZone:WorldProcessRate`)
+    pub dz_process_timer: Timer,
+    pub dz_proc: HashMap<u32, crate::dz_process::DzProc>,
     pub eqtime_timer: Timer,
     pub parcel_prune_timer: Timer,
     pub interserver_timer: Timer,
@@ -197,6 +200,8 @@ impl World {
             clients_pending_enter: vec![],
             clients_pending_unavail: vec![],
             purge_instance_timer: Timer::new(450000),
+            dz_process_timer: Timer::new(6000),
+            dz_proc: HashMap::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
             interserver_timer: {
@@ -442,6 +447,9 @@ impl World {
         {
             self.zones_send_booted(ops::ParcelPrune, &[]);
             self.db.purge_character_parcels(&self.rules).await;
+        }
+        if self.dz_process_timer.check() {
+            self.dz_process().await;
         }
         if self.purge_instance_timer.check() {
             self.db.purge_expired_instances(&self.rules).await;

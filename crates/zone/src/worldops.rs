@@ -15,6 +15,7 @@ pub const OP_ZONE_SHUTDOWN: u16 = 0x0005;
 pub const OP_ZONE_BOOTUP: u16 = 0x0006;
 pub const OP_KICK_PLAYER: u16 = 0x000D;
 pub const OP_UPTIME: u16 = 0x001D;
+pub const OP_OOC_MUTE: u16 = 0x002D;
 pub const OP_VOICE_MACRO: u16 = 0x000F;
 pub const OP_FLAG_UPDATE: u16 = 0x0018;
 pub const OP_GM_GOTO: u16 = 0x0019;

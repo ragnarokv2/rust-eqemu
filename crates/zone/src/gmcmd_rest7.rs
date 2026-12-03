@@ -55,7 +55,7 @@ impl Server {
                 }
             }
             "ShowVariable" => self.show_variable(id, sep).await,
-            _ => return false,
+            _ => return Box::pin(self.run_sub_rest8(id, func, sep)).await,
         }
         true
     }

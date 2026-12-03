@@ -111,25 +111,17 @@ impl Server {
             return;
         }
         // EVENT_ITEM_CLICK_CAST: a script that returns non-zero stops the cast
-        if let Some(inst) = self
+        let inst = self
             .entity
             .clients
             .get(&id)
             .and_then(|c| c.items.inv.get(slot))
+            .cloned();
+        if let Some(inst) = inst
+            && self.quest_item_click(id, &inst, crate::quest::Event::ItemClickCast, slot)
         {
-            let (info, script) = (
-                crate::quest::ItemInfo {
-                    id: inst.id(),
-                    charges: i32::from(inst.charges),
-                    name: inst.item.name(),
-                    stackable: inst.item.Stackable != 0,
-                },
-                inst.item.ScriptFileID,
-            );
-            if self.quest_event_item(crate::quest::Event::ItemClickCast, id, info, script, slot) {
-                self.send_spell_bar_enable(id, effect);
-                return;
-            }
+            self.send_spell_bar_enable(id, effect);
+            return;
         }
         // the click breaks invisibility, unless the spell can be cast while invisible
         if !(entry.cast_not_standing || entry.sneak) {
@@ -318,19 +310,7 @@ impl Server {
         });
         let spell_id = aug.map_or(spell_id, |a| a.item.Click.Effect);
         // EVENT_ITEM_CLICK (the item's script; its return value is not used)
-        let info = crate::quest::ItemInfo {
-            id: inst.id(),
-            charges: i32::from(inst.charges),
-            name: inst.item.name(),
-            stackable: inst.item.Stackable != 0,
-        };
-        self.quest_event_item(
-            crate::quest::Event::ItemClick,
-            id,
-            info,
-            inst.item.ScriptFileID,
-            slot,
-        );
+        self.quest_item_click(id, &inst, crate::quest::Event::ItemClick, slot);
         let item_type = inst.item.ItemType;
         if spell_id <= 0
             && !matches!(

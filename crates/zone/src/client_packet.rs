@@ -1460,6 +1460,9 @@ impl Server {
             // client_data_loaded: Save() writes from now on
             c.client_data_loaded = true;
         }
+        // CalcItemScale, DoItemEnterZone
+        self.calc_item_scale(id);
+        self.do_item_enter_zone(id);
         if self
             .zone
             .as_ref()

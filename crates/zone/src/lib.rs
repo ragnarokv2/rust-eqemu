@@ -86,6 +86,7 @@ pub mod inventory_db;
 pub mod inventory_profile;
 pub mod item_data;
 pub mod item_instance;
+mod item_scripts;
 pub mod item_use;
 #[cfg(test)]
 mod itest;

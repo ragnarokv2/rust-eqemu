@@ -82,9 +82,9 @@ impl Action {
     }
 }
 
-struct Reply {
-    ret: i32,
-    actions: Vec<Action>,
+pub(crate) struct Reply {
+    pub(crate) ret: i32,
+    pub(crate) actions: Vec<Action>,
 }
 
 /// What the engine thread sends back while an event runs: a question for the zone (read the live
@@ -141,6 +141,21 @@ enum Req {
         target: EntRef,
         spell_id: u32,
         data: String,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
+    /// QuestParserCollection::ItemHasQuestSub (item id, script name)
+    ItemHasSub(u32, String, Event, Sender<bool>),
+    /// QuestParserCollection::EventItem; the item's scale factor afterwards goes to `exp_out`
+    Item {
+        event: Event,
+        client: EntRef,
+        item: ItemInfo,
+        script: String,
+        data: String,
+        extra_data: u32,
+        exp: u32,
+        exp_out: std::sync::Arc<std::sync::atomic::AtomicU32>,
         snap: Snapshot,
         reply: Sender<Back>,
     },
@@ -815,6 +830,30 @@ fn engine_thread(
             Req::SpellHasSub(spell_id, event, reply) => {
                 let _ = reply.send(engine.spell_has_sub(spell_id, event));
             }
+            Req::ItemHasSub(id, script, event, reply) => {
+                let _ = reply.send(engine.item_has_sub(id, &script, event));
+            }
+            Req::Item {
+                event,
+                client,
+                item,
+                script,
+                data,
+                extra_data,
+                exp,
+                exp_out,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    let (ret, exp) =
+                        e.event_item(event, Some(client), &item, &script, &data, extra_data, exp);
+                    exp_out.store(exp, Ordering::Relaxed);
+                    ret
+                },
+                reply,
+            ),
             Req::NpcHasSub(npc_type_id, event, snap, reply) => {
                 host.begin(snap, true);
                 let b = engine.has_quest_sub(npc_type_id, event);
@@ -1104,7 +1143,7 @@ impl Quests {
     }
 
     /// `ItemHasQuestSub` (loads the item's script on first use).
-    fn item_has_sub(&self, item_id: u32, script_id: u32, event: Event) -> bool {
+    pub(crate) fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
@@ -1113,11 +1152,42 @@ impl Quests {
             .tx
             .lock()
             .map(|t| {
-                t.send(Req::ItemHasSub(item_id, script_id, event, tx))
+                t.send(Req::ItemHasSub(item_id, script.to_string(), event, tx))
                     .is_ok()
             })
             .unwrap_or(false);
         sent && rx.recv().unwrap_or(false)
+    }
+
+    /// `EventItem`: the reply and the item's scale factor after the handlers.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn event_item(
+        &self,
+        srv: Option<&Server>,
+        snap: Snapshot,
+        client: EntRef,
+        item: ItemInfo,
+        script: String,
+        event: Event,
+        data: String,
+        extra_data: u32,
+        exp: u32,
+    ) -> (Reply, u32) {
+        let exp_out = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(exp));
+        let o = exp_out.clone();
+        let r = self.call_on(srv, |reply| Req::Item {
+            event,
+            client,
+            item,
+            script,
+            data,
+            extra_data,
+            exp,
+            exp_out: o,
+            snap,
+            reply,
+        });
+        (r, exp_out.load(Ordering::Relaxed))
     }
 
     /// `SpellHasQuestSub` (loads the spell's script on first use).
@@ -1328,37 +1398,6 @@ impl Server {
         r.ret
     }
 
-    /// `parse->ItemHasQuestSub(inst, event)` and `parse->EventItem(event, client, inst, ...)`: the
-    /// item script's handler for a click; true when it returned non-zero.
-    pub(crate) fn quest_event_item(
-        &mut self,
-        event: Event,
-        client: u16,
-        item: ItemInfo,
-        script_id: u32,
-        slot: i16,
-    ) -> bool {
-        let Some(q) = self.quests.as_ref() else {
-            return false;
-        };
-        if !q.item_has_sub(item.id, script_id, event) {
-            return false;
-        }
-        let mut snap = self.snap_begin();
-        self.snap_add(&mut snap, u32::from(client));
-        let r = q.call_on(Some(&*self), |reply| Req::Item {
-            event,
-            client: EntRef::client(u32::from(client)),
-            item,
-            script_id,
-            slot: i32::from(slot),
-            snap,
-            reply,
-        });
-        self.quest_apply(r.actions);
-        r.ret != 0
-    }
-
     /// `parse->SpellHasQuestSub(spell_id, event)`.
     pub(crate) fn quest_spell_has_sub(&self, spell_id: u16, event: Event) -> bool {
         self.quests
@@ -1445,7 +1484,7 @@ impl Server {
 
     /// Does what a script asked for. Chat lines go out now; items need the database, so they wait
     /// for `quest_flush` (the events fire from synchronous code too, e.g. NPC spawn).
-    fn quest_apply(&mut self, actions: Vec<Action>) {
+    pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
         for a in actions {
             match a {
                 // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)

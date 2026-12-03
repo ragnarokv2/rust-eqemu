@@ -1,0 +1,328 @@
+//! Item scripts: `QuestParserCollection::ItemHasQuestSub` / `EventItem` for the zone, and the two
+//! users of `EVENT_SCALE_CALC` / `EVENT_ITEM_ENTER_ZONE` / `EVENT_EQUIP_ITEM`:
+//! `Client::CalcItemScale` (every 6 s and at zone-in) and `Client::DoItemEnterZone` (zone-in).
+//!
+//! A scaling item (a charm file id) carries a scale factor, its `exp` (10000 is full stats), that
+//! the script sets with `e.self:SetScale(x)`; a changed factor rescales the item (`scale_item`), the
+//! client gets the item again and the bonuses are calculated again.
+//!
+//! Not ported: the item events other than these three and the item timers (nothing fires them yet).
+
+use eq_quest_lua::Event;
+
+use crate::Server;
+use crate::inventory_profile::{InventoryProfile, invbag, invslot};
+use crate::item_instance::ItemInstance;
+
+/// ItemPacketCharmUpdate ("noted as incorrect" upstream)
+const CHARM_UPDATE: i32 = 0x6E;
+/// invslot::slotAmmo
+const SLOT_AMMO: i16 = 22;
+
+/// The script an item uses: `script_<ScriptFileID>`, else its charm file, else its id.
+pub(crate) fn item_script_name(inst: &ItemInstance) -> String {
+    let it = inst.unscaled_item();
+    let (script_file, id) = (it.ScriptFileID, it.ID);
+    if script_file != 0 {
+        return format!("script_{script_file}");
+    }
+    let charm = crate::pod::cstr(&it.CharmFile);
+    if !charm.is_empty() {
+        return eq_db_repos::latin1_decode(&charm);
+    }
+    id.to_string()
+}
+
+fn item_info(inst: &ItemInstance) -> eq_quest_lua::ItemInfo {
+    eq_quest_lua::ItemInfo {
+        id: inst.id(),
+        charges: i32::from(inst.charges),
+        name: crate::item_data::ItemDataExt::name(&*inst.item),
+        stackable: inst.item.Stackable != 0,
+    }
+}
+
+impl Server {
+    /// `parse->ItemHasQuestSub(inst, event)`
+    pub(crate) fn quest_item_has_sub(&self, inst: &ItemInstance, event: Event) -> bool {
+        self.quests
+            .as_ref()
+            .is_some_and(|q| q.item_has_sub(inst.id(), &item_script_name(inst), event))
+    }
+
+    /// `parse->EventItem(event, client, inst, nullptr, data, extra_data)`: the script's result and
+    /// the item's scale factor after it ran.
+    pub(crate) fn quest_event_item(
+        &mut self,
+        client: u16,
+        inst: &ItemInstance,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+    ) -> (i32, u32) {
+        let Some(q) = self.quests.as_ref() else {
+            return (0, inst.exp);
+        };
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(client));
+        let (r, exp) = q.event_item(
+            Some(&*self),
+            snap,
+            eq_quest_lua::EntRef::client(u32::from(client)),
+            item_info(inst),
+            item_script_name(inst),
+            event,
+            data.to_string(),
+            extra_data,
+            inst.exp,
+        );
+        self.quest_apply(r.actions);
+        (r.ret, exp)
+    }
+
+    /// `EVENT_ITEM_CLICK` / `EVENT_ITEM_CLICK_CAST` of a right click on the item in `slot`: true
+    /// when the script returned non-zero (a click cast stops).
+    pub(crate) fn quest_item_click(
+        &mut self,
+        id: u16,
+        inst: &ItemInstance,
+        event: Event,
+        slot: i16,
+    ) -> bool {
+        self.quest_item_has_sub(inst, event)
+            && self.quest_event_item(id, inst, event, "", slot as u32).0 != 0
+    }
+
+    /// `Client::CalcItemScale()`: every scaling item (and augment) gets `EVENT_SCALE_CALC`.
+    pub(crate) fn calc_item_scale(&mut self, id: u16) {
+        if self.item_scale_pass(id, false) {
+            self.client_calc_bonuses(id);
+        }
+    }
+
+    /// `Client::DoItemEnterZone()`.
+    pub(crate) fn do_item_enter_zone(&mut self, id: u16) {
+        if self.item_scale_pass(id, true) {
+            self.client_calc_bonuses(id);
+        }
+    }
+
+    fn client_calc_bonuses(&mut self, id: u16) {
+        let (data, rules) = (&self.combat_data, &self.rules);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.calc_bonuses(data, rules);
+        }
+    }
+
+    /// The two C++ walks over the equipment, general, general bag and tribute slots (the ammo slot
+    /// is skipped): true when an item was rescaled.
+    fn item_scale_pass(&mut self, id: u16, enter_zone: bool) -> bool {
+        if self.quests.is_none() {
+            return false;
+        }
+        let mut changed = false;
+        for (a, b) in [
+            (invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END),
+            (invslot::GENERAL_BEGIN, invslot::GENERAL_END),
+            (invbag::GENERAL_BAGS_BEGIN, invbag::GENERAL_BAGS_END),
+            (invslot::TRIBUTE_BEGIN, invslot::TRIBUTE_END),
+        ] {
+            for slot in a..=b {
+                if slot == SLOT_AMMO {
+                    continue;
+                }
+                changed |= self.item_scale_slot(id, slot, enter_zone);
+            }
+        }
+        changed
+    }
+
+    fn item_scale_slot(&mut self, id: u16, slot: i16, enter_zone: bool) -> bool {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let Some(inst) = c.items.inv.get(slot) else {
+            return false;
+        };
+        // a trader's satchel is left alone (a bazaar crash with charm items upstream)
+        if c.bazaar.trader
+            && (invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END).contains(&slot)
+            && c.items
+                .inv
+                .get(InventoryProfile::calc_slot_id(slot))
+                .is_some_and(|p| p.item.BagType == crate::item_data::item::BAG_TYPE_TRADERS_SATCHEL)
+        {
+            return false;
+        }
+        // cheap exit for the 6 s pass: nothing here scales
+        if !enter_zone && !inst.scaling && !inst.contents.values().any(|a| a.scaling) {
+            return false;
+        }
+        let main_event = if enter_zone {
+            Event::ItemEnterZone
+        } else {
+            Event::ScaleCalc
+        };
+        let inst = inst.clone();
+        let mut update_slot = false;
+        let mut changed = false;
+        // the item itself, then each augment (only a common item's contents are augments)
+        let mut targets: Vec<(Option<u8>, ItemInstance)> = vec![(None, inst.clone())];
+        if inst.is_class_common() {
+            targets.extend(inst.contents.iter().map(|(&i, a)| (Some(i), a.clone())));
+        }
+        for (aug, t) in targets {
+            let equipped_item = aug.is_none() && slot <= invslot::EQUIPMENT_END;
+            if t.scaling {
+                let mut new_exp = t.exp;
+                if self.quest_item_has_sub(&t, main_event) {
+                    new_exp = self.quest_event_item(id, &t, main_event, "", 0).1;
+                }
+                if enter_zone && equipped_item && self.quest_item_has_sub(&t, Event::EquipItem) {
+                    self.quest_event_item(id, &t, Event::EquipItem, "", slot as u32);
+                }
+                if new_exp != t.exp
+                    && let Some(m) = self
+                        .entity
+                        .clients
+                        .get_mut(&id)
+                        .and_then(|c| c.items.inv.get_mut(slot))
+                {
+                    let m = match aug {
+                        Some(i) => m.get_mut(i),
+                        None => Some(m),
+                    };
+                    if let Some(m) = m {
+                        m.exp = new_exp;
+                        m.scale_item();
+                        changed = true;
+                        update_slot = true;
+                    }
+                }
+            } else if enter_zone {
+                if equipped_item && self.quest_item_has_sub(&t, Event::EquipItem) {
+                    self.quest_event_item(id, &t, Event::EquipItem, "", slot as u32);
+                }
+                if self.quest_item_has_sub(&t, main_event) {
+                    self.quest_event_item(id, &t, main_event, "", 0);
+                }
+            }
+        }
+        if update_slot {
+            let inst = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| c.items.inv.get(slot).cloned());
+            if let Some(inst) = inst {
+                self.send_item_packet(id, slot, &inst, CHARM_UPDATE);
+            }
+        }
+        changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::item_instance::{ItemInstance, test_item};
+    use eq_rof2::ops::OP_ItemPacket;
+
+    /// A charm item scales with the factor its script sets (`CHRMTest.lua`, global/items): the stats
+    /// of the copy are the database ones times the factor, the unscaled item is kept, the client
+    /// gets the item again, the bonuses follow, and a second pass with the same factor changes
+    /// nothing. An item with no script keeps the 0 factor it starts with (every stat 0).
+    #[tokio::test]
+    async fn a_scaling_item_takes_the_factor_of_its_script() {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.race = 1;
+        c.class_ = 1;
+        c.level = 10;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let dir = std::env::temp_dir().join(format!("zz_item_scripts_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global/items")).unwrap();
+        std::fs::write(
+            dir.join("global/items/CHRMTest.lua"),
+            "function event_scale_calc(e) e.self:SetScale(e.owner:GetLevel() / 20) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let charm = |id: u32, file: &str| {
+            test_item(id, |d| {
+                d.HP = 1000;
+                d.AC = 40;
+                (d.Races, d.Classes, d.Slots) = (u32::MAX, u32::MAX, u32::MAX);
+                d.CharmFileID = 7;
+                d.CharmFile[..file.len()]
+                    .copy_from_slice(&file.as_bytes().iter().map(|&b| b as i8).collect::<Vec<_>>());
+            })
+        };
+        let (a, b) = {
+            let mut ser = crate::item_instance::Serials::default();
+            (
+                ItemInstance::create_base(charm(9001, "CHRMTest"), 1, &mut ser),
+                ItemInstance::create_base(charm(9002, "NoScript"), 1, &mut ser),
+            )
+        };
+        assert!(
+            a.scaling && (a.item.HP, a.item.CharmFileID) == (0, 0),
+            "starts at factor 0"
+        );
+        assert_eq!({ a.unscaled_item().HP }, 1000);
+        let cl = s.entity.clients.get_mut(&id).unwrap();
+        cl.items.inv.put_item(3, a);
+        cl.items.inv.put_item(4, b);
+        cl.outbox.clear();
+        s.calc_item_scale(id);
+        let cl = &s.entity.clients[&id];
+        let a = cl.items.inv.get(3).unwrap();
+        assert_eq!(a.exp, 5000, "SetScale(0.5)");
+        assert_eq!((a.item.HP, a.item.AC), (500, 20));
+        assert_eq!({ a.unscaled_item().HP }, 1000);
+        assert_eq!(
+            { cl.items.inv.get(4).unwrap().item.HP },
+            0,
+            "no script: factor 0"
+        );
+        assert_eq!(
+            cl.outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_ItemPacket)
+                .count(),
+            1,
+            "only the rescaled item is sent"
+        );
+        assert_eq!(cl.vitals.item.hp, 500, "the bonuses were calculated again");
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.calc_item_scale(id);
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .all(|(op, _)| *op != OP_ItemPacket)
+        );
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

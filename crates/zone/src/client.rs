@@ -219,6 +219,8 @@ pub struct Client {
     pub zoneinpacket_timer: Timer,
     pub position_update_timer: Timer,
     pub tic_timer: Timer,
+    /// `charm_update_timer`: scaling items are asked for their scale factor every 6 s
+    pub charm_update_timer: Timer,
     /// Mob::m_clear_wearchange_cache_timer (10 minutes) and m_last_seen_wearchange: what wear
     /// change each other mob last showed this client, per material slot
     pub clear_wearchange_cache_timer: Timer,
@@ -420,6 +422,7 @@ impl Client {
             zoneinpacket_timer: Timer::new(1000),
             position_update_timer: Timer::new(10000),
             tic_timer: Timer::new(6000),
+            charm_update_timer: Timer::new(6000),
             clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
             last_seen_wearchange: Default::default(),
             pending: vec![],

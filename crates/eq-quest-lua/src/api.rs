@@ -248,6 +248,9 @@ pub(crate) struct ItemInst {
     pub trade_slot: Option<u8>,
     /// what sits in the augment sockets (`GetAugment`), known for an inventory item
     pub augments: Vec<Option<ItemInfo>>,
+    /// `ItemInstance::m_exp`: the scale factor of a scaling item (10000 is full stats), shared with
+    /// the engine so an item event can hand the new value back
+    pub exp: std::rc::Rc<std::cell::Cell<u32>>,
 }
 
 impl ItemInst {
@@ -298,8 +301,20 @@ impl UserData for ItemInst {
             })
         });
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
-        // SetScale(factor): scaled item copies are not ported (event_scale_calc never fires)
-        m.add_method("SetScale", |_, _, _factor: f64| Ok(()));
+        m.add_method("GetExp", |_, i, ()| Ok(i.exp.get()));
+        m.add_method("SetExp", |_, i, exp: u32| {
+            i.exp.set(exp);
+            Ok(())
+        });
+        m.add_method("AddExp", |_, i, exp: u32| {
+            i.exp.set(i.exp.get().wrapping_add(exp));
+            Ok(())
+        });
+        // SetExp((int)(scale_factor * 10000 + .5))
+        m.add_method("SetScale", |_, i, factor: f64| {
+            i.exp.set((factor as f32 * 10000.0 + 0.5) as i32 as u32);
+            Ok(())
+        });
     }
 }
 

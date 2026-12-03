@@ -437,6 +437,10 @@ impl Server {
                 c.camp_timer.disable();
             }
             let Some(c) = self.cl(id) else { return false };
+            if c.charm_update_timer.check() {
+                self.calc_item_scale(id);
+            }
+            let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let health = {

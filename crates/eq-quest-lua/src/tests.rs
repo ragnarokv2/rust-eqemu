@@ -952,11 +952,15 @@ fn event_ids_match_upstream_enum() {
         (41, "event_spell_buff_tic"),
         (42, "event_spell_buff_tic"),
         (43, "event_spell_fade"),
-        (47, "event_item_click"),
-        (48, "event_item_click_cast"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
-    assert_eq!(ids, want);
+    // the first entries are the events dispatched first; the rest of upstream's table follows
+    assert_eq!(ids[..want.len()], want[..]);
+    assert_eq!(ids.len(), 144);
+    let mut uniq: Vec<i32> = ids.iter().map(|x| x.0).collect();
+    uniq.sort();
+    uniq.dedup();
+    assert_eq!(uniq.len(), 144);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
 }
@@ -970,7 +974,7 @@ fn item_scripts_run_for_a_click_by_script_file_id_or_item_id() {
     );
     d.put(
         "global/items/script_30066.lua",
-        "function event_item_click(e) e.owner:Message(9, 'script ' .. e.item:GetID()) end",
+        "function event_item_click(e) e.owner:Message(9, 'script ' .. e.self:GetID()) end",
     );
     let (q, host) = engine(&d);
     host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
@@ -978,22 +982,17 @@ fn item_scripts_run_for_a_click_by_script_file_id_or_item_id() {
         id,
         ..Default::default()
     };
-    assert!(q.item_has_sub(4001, 0, Event::ItemClickCast));
-    assert!(!q.item_has_sub(4001, 0, Event::ItemClick));
-    assert!(q.item_has_sub(1, 30066, Event::ItemClick));
-    assert!(!q.item_has_sub(2, 0, Event::ItemClick));
+    assert!(q.item_has_sub(4001, "4001", Event::ItemClickCast));
+    assert!(!q.item_has_sub(4001, "4001", Event::ItemClick));
+    assert!(q.item_has_sub(1, "script_30066", Event::ItemClick));
+    assert!(!q.item_has_sub(2, "2", Event::ItemClick));
+    let c = Some(EntRef::client(CLIENT));
     assert_eq!(
-        q.event_item(
-            Event::ItemClickCast,
-            EntRef::client(CLIENT),
-            &it(4001),
-            0,
-            23
-        ),
+        q.event_item(Event::ItemClickCast, c, &it(4001), "4001", "", 23, 0).0,
         1
     );
     assert_eq!(
-        q.event_item(Event::ItemClick, EntRef::client(CLIENT), &it(1), 30066, 5),
+        q.event_item(Event::ItemClick, c, &it(1), "script_30066", "", 5, 0).0,
         0
     );
     assert_eq!(
@@ -3682,6 +3681,81 @@ end"#,
 }
 
 // ---- spell scripts (QuestParserCollection::SpellHasQuestSub / EventSpell, handle_spell_event) -------
+
+#[test]
+fn item_scripts_discovery_scale_calc_and_fields() {
+    let d = Dir::new();
+    // the zone's items dir wins over global; the script name is the charm file or the id
+    d.put(
+        "testzone/items/CHRMTest.lua",
+        r#"function event_scale_calc(e)
+  e.self:SetScale(0.5)
+  e.owner:Message(1, "calc " .. e.self:GetID() .. " " .. e.self:GetExp())
+end
+function event_equip_item(e) e.owner:Message(2, "equip " .. e.slot_id) return 4 end"#,
+    );
+    d.put(
+        "global/items/CHRMTest.lua",
+        "function event_scale_calc(e) e.owner:Message(9, 'global') end",
+    );
+    d.put(
+        "global/items/default.lua",
+        "function event_item_enter_zone(e) e.self:AddExp(7) e.owner:Message(3, 'enter ' .. e.self:GetExp()) end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let item = ItemInfo {
+        id: 1234,
+        name: "Charm".into(),
+        ..Default::default()
+    };
+    assert_eq!(Event::ScaleCalc.id(), 35);
+    assert_eq!(Event::ItemEnterZone.id(), 36);
+    assert!(q.item_has_sub(1234, "CHRMTest", Event::ScaleCalc));
+    assert!(!q.item_has_sub(1234, "CHRMTest", Event::ItemClick));
+    // a second instance of the item id uses the status cached for the id
+    let (ret, exp) = q.event_item(
+        Event::ScaleCalc,
+        Some(EntRef::client(CLIENT)),
+        &item,
+        "CHRMTest",
+        "",
+        0,
+        100,
+    );
+    assert_eq!((ret, exp), (0, 5000));
+    assert_eq!(host.calls(), vec!["message 3 1 calc 1234 5000"]);
+    host.calls.borrow_mut().clear();
+    let (ret, _) = q.event_item(
+        Event::EquipItem,
+        Some(EntRef::client(CLIENT)),
+        &item,
+        "CHRMTest",
+        "",
+        13,
+        100,
+    );
+    assert_eq!(ret, 4);
+    assert_eq!(host.calls(), vec!["message 3 2 equip 13"]);
+    host.calls.borrow_mut().clear();
+    // another item with no script of its own name: default.lua
+    assert!(q.item_has_sub(99, "99", Event::ItemEnterZone));
+    let other = ItemInfo {
+        id: 99,
+        ..Default::default()
+    };
+    let (_, exp) = q.event_item(
+        Event::ItemEnterZone,
+        Some(EntRef::client(CLIENT)),
+        &other,
+        "99",
+        "",
+        0,
+        5,
+    );
+    assert_eq!(exp, 12);
+    assert_eq!(host.calls(), vec!["message 3 3 enter 12"]);
+}
 
 #[test]
 fn spell_scripts_discovery_fields_returns_and_encounters() {

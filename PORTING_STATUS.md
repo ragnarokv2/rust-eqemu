@@ -391,7 +391,7 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   of updates in a database of its own with its backup, a failing entry, a skipped one and one that asks
   first; entries 9325, 9327 and 9328 replayed against copies of the PEQ tables (9 tables, 335 columns and
   their indexes equal to PEQ's afterwards).
-- Developer tools (`utils/`, `crates/eq-devtools`, program `eq-devtools <tool>`): 8 of the 27 in scope.
+- Developer tools (`utils/`, `crates/eq-devtools`, program `eq-devtools <tool>`): 8 of the 21 in scope.
   `conf-to-oplist` and `oplist-to-conf` (`utils/scripts/opcode_scripts/conf_to_oplist.pl`,
   `oplist_to_conf.pl`: they read and write `opcodelist.txt`, `patch_OLD.conf` and `patch_NEW.conf` of
   the current folder), `struct-fields` (`utils/scripts/struct_fields.sh`, stdin to stdout),
@@ -415,7 +415,7 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   programs on 2026-12-03 with the same result on each.
   One more tool is a Lua script: `utils/scripts/Examples/SpawnManipulation.pl` is
   `crates/eq-quest-lua/quest-examples/SpawnManipulation.lua`, run by a test of that crate.
-  Not ported: the other 17 tools of `docs/ledger/dev-tools.tsv`.
+  Not ported: the other 11 tools of `docs/ledger/dev-tools.tsv`.
 - Differences from upstream: char select reads every character of the account and cuts to 12 after the
   hook (upstream limits the query: same list); the mail key is written with one UPDATE (upstream:
   FindOne + UpdateOne, which also logs a missing row); items for char select and starting items are read from `items` instead of shared

@@ -19,7 +19,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1861 | 0 | 5172 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
-| Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 10 | 17 | 0 | not counted |
+| Developer tools | `dev-tools.tsv` | 32 | 11 | 21 | 10 | 11 | 0 | not counted |
 
 ## States
 
@@ -137,9 +137,9 @@ Unit: a `ManifestEntry` of `common/database/database_update_manifest.h` or `data
 
 Unit: a program folder of `utils/` or a program file of `utils/scripts`. Present: only by an entry in `evidence.tsv` that names the Rust program; nothing is detected.
 
-Excluded: S5 acts on the C++ source tree: 5.
+Excluded: S5 acts on the C++ source tree: 11.
 
-Missing (17): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/doc_scripts`, `utils/raceconstantrename`, `utils/combat-sim`, `utils/scripts/Examples/ListIteration.pl`, `utils/scripts/build/should-release/main.go`, `utils/scripts/build/windows-build.ps1`, `utils/scripts/convert_maps_to_mmfs.pl`, `utils/scripts/factionmod.pl`, `utils/scripts/generate_salvage.py`, `utils/scripts/generators/log-alias-generator.pl`, `utils/scripts/import_13th_floor.pl`, `utils/scripts/linux_installer/install.sh`, `utils/scripts/ppreader.pl`, `utils/scripts/serialize_items.pl`, `utils/scripts/throwpackets.pl`.
+Missing (11): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/combat-sim`, `utils/scripts/Examples/ListIteration.pl`, `utils/scripts/convert_maps_to_mmfs.pl`, `utils/scripts/factionmod.pl`, `utils/scripts/generate_salvage.py`, `utils/scripts/import_13th_floor.pl`, `utils/scripts/linux_installer/install.sh`, `utils/scripts/serialize_items.pl`, `utils/scripts/throwpackets.pl`.
 
 ## Counts that are not part of the check
 

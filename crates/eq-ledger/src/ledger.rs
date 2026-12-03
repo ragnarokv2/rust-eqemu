@@ -1084,6 +1084,13 @@ fn dev_tools(root: &Path) -> Result<Inventory, String> {
         "utils/scripts/build/tag-version.pl",
         "utils/scripts/vcxproj_dependencies.py",
         "utils/scripts/opcode_handlers.py",
+        // decided 2026-12-03, second list: each reads, rewrites or builds files of the C++ tree
+        "utils/raceconstantrename",
+        "utils/doc_scripts",
+        "utils/scripts/generators/log-alias-generator.pl",
+        "utils/scripts/ppreader.pl",
+        "utils/scripts/build/windows-build.ps1",
+        "utils/scripts/build/should-release/main.go",
     ];
     let rows = upstream(root, "dev_tools")?
         .into_iter()

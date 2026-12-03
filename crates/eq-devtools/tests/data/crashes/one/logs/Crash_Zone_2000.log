@@ -1,0 +1,8 @@
+[04-13-2015 :: 11:00:01] [Crash] DBGHELP_DLL here
+[04-13-2015 :: 11:00:02] [Crash] zone.exe: NPC::Depop() line 10
+no bracket line
+[t]]double
+[04-13-2015 :: 11:00:03] [Crash] zone.exe: mainCRTStartup
+[x] [after] the end
+[x] dbghelp.dll again
+[x] [second] stack]tail

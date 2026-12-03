@@ -1,0 +1,7 @@
+<seqopcodes>
+    <opcode id="0f13" name="OP_Action2" updated="10/21/09">
+    <opcode id="2d74" name="OP_ZoneEntry" updated="10/21/09">
+    <opcode id="1234" name="OP_NoSuchLineInThePatch" updated="10/21/09">
+    <opcode id="9999" name="OP_ClientUpdate" updated="10/21/099">
+    <opcode id="8888" name="OP_Camp" updated=" 10/21/09">
+    <opcode id="7777" name="OP_AckPacket" updated="10/21/09"

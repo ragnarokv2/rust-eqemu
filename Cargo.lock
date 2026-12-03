@@ -405,6 +405,7 @@ version = "0.1.0"
 dependencies = [
  "eq-db-repos",
  "mysql_async",
+ "regex",
  "serde_json",
  "tokio",
 ]

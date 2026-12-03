@@ -1,6 +1,6 @@
 //! `eq-devtools <tool> [arguments]`: see `TOOLS`.
 
-use eq_devtools::{oplist, spells};
+use eq_devtools::{crashes, oplist, showeq, spells, xmltojson};
 use std::io::{Read as _, Write as _};
 
 /// (sub command, the upstream file it replaces, what it does)
@@ -29,6 +29,21 @@ const TOOLS: &[(&str, &str, &str)] = &[
         "import-spells",
         "utils/scripts/import_spells.pl",
         "[-c config] [-s path] [-t table] [-d]: a spells_us.txt into the spells table",
+    ),
+    (
+        "parse-crashes",
+        "utils/scripts/parse_crashes.pl",
+        "the crash logs of logs/ (names with crash_zone), one block per different crash with its count",
+    ),
+    (
+        "import-showeq",
+        "utils/scripts/import_showeq",
+        "<date> <patch file>: the patch file on stdout with the numbers worldopcodes.xml and zoneopcodes.xml (current folder) carry for that date",
+    ),
+    (
+        "xmltojson",
+        "utils/xmltojson",
+        "writes eqemu_config.json from the eqemu_config.xml of the current folder",
     ),
 ];
 
@@ -99,6 +114,44 @@ async fn main() {
                 .read_to_end(&mut text)
                 .unwrap_or_else(|e| die(&e.to_string()));
             let _ = std::io::stdout().write_all(&oplist::struct_fields(&text));
+        }
+        "parse-crashes" => {
+            let _ = std::io::stdout().write_all(&crashes::report(&crashes::folder(
+                std::path::Path::new("logs"),
+            )));
+        }
+        "import-showeq" => {
+            let date = rest.first().map(String::as_str).unwrap_or("");
+            let patch = rest.get(1).map(String::as_str).unwrap_or("");
+            let open =
+                |f: &str| std::fs::read(f).unwrap_or_else(|_| die(&format!("Unable to open {f}")));
+            let (world, zone, patch) = (
+                open("worldopcodes.xml"),
+                open("zoneopcodes.xml"),
+                open(patch),
+            );
+            let out = showeq::import(date, &world, &zone, &patch).unwrap_or_else(|e| die(&e));
+            let _ = std::io::stdout().write_all(&out);
+        }
+        "xmltojson" => {
+            // the Go prints its messages on stdout
+            let fail = |msg: &str| -> ! {
+                println!("{msg}");
+                std::process::exit(1);
+            };
+            let xml = std::fs::read("eqemu_config.xml")
+                .unwrap_or_else(|e| fail(&format!("Failed to open eqemu_config.xml: {e}")));
+            let c = xmltojson::convert(&xml).unwrap_or_else(|e| fail(&e));
+            if c.locked {
+                println!("Locked!");
+            }
+            let mut o = std::fs::OpenOptions::new();
+            o.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o744);
+            o.open("eqemu_config.json")
+                .and_then(|mut f| f.write_all(c.json.as_bytes()))
+                .unwrap_or_else(|e| fail(&format!("Failed to write eqemu_config.json: {e}")));
         }
         "export-spells" => export_spells(rest).await,
         "import-spells" => import_spells(rest).await,

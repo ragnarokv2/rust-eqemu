@@ -1,0 +1,8 @@
+crash_zone_e.log
+crash_zone_d.log
+.
+crash_zone_f.log
+crash_zone_c.log
+crash_zone_b.log
+..
+crash_zone_a.log

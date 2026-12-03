@@ -5,9 +5,9 @@ utils/TaskMaster	missing		-	3691 lines
 utils/doc_scripts	missing		-	355 lines
 utils/raceconstantrename	missing		-	313 lines
 utils/combat-sim	missing		-	115 lines
-utils/xmltojson	missing		-	96 lines
+utils/xmltojson	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/Examples/ListIteration.pl	missing		-	89 lines
-utils/scripts/Examples/SpawnManipulation.pl	missing		-	17 lines
+utils/scripts/Examples/SpawnManipulation.pl	present	crates/eq-quest-lua/quest-examples/SpawnManipulation.lua	-	evidence.tsv
 utils/scripts/build/linux-build.sh	excluded	S5 acts on the C++ source tree	-	81 lines
 utils/scripts/build/should-release/main.go	missing		-	95 lines
 utils/scripts/build/source-db-build.sh	excluded	S5 acts on the C++ source tree	-	92 lines
@@ -20,13 +20,13 @@ utils/scripts/generate_salvage.py	missing		-	79 lines
 utils/scripts/generators/log-alias-generator.pl	missing		-	53 lines
 utils/scripts/generators/repository-generator.pl	present	crates/eqdb-gen/src/main.rs	-	evidence.tsv
 utils/scripts/import_13th_floor.pl	missing		-	296 lines
-utils/scripts/import_showeq	missing		-	72 lines
+utils/scripts/import_showeq	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/import_spells.pl	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/linux_installer/install.sh	missing		-	268 lines
 utils/scripts/opcode_handlers.py	excluded	S5 acts on the C++ source tree	-	2157 lines
 utils/scripts/opcode_scripts/conf_to_oplist.pl	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/opcode_scripts/oplist_to_conf.pl	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
-utils/scripts/parse_crashes.pl	missing		-	39 lines
+utils/scripts/parse_crashes.pl	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/ppreader.pl	missing		-	226 lines
 utils/scripts/serialize_items.pl	missing		-	81 lines
 utils/scripts/struct_fields.sh	present	crates/eq-devtools/src/main.rs	-	evidence.tsv

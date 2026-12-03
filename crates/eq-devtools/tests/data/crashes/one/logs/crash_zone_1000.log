@@ -1,0 +1,6 @@
+[04-12-2015 :: 10:00:01] [Crash] EXCEPTION_ACCESS_VIOLATION
+[04-12-2015 :: 10:00:01] [Crash] c:\windows\system32\dbghelp.dll: MiniDumpWriteDump
+[04-12-2015 :: 10:00:01] [Crash] zone.exe: Mob::Death() line 2112
+[04-12-2015 :: 10:00:01] [Crash] zone.exe: Client::Process() line 301
+[04-12-2015 :: 10:00:01] [Crash] zone.exe: __tmainCRTStartup() line 240
+[04-12-2015 :: 10:00:01] [Crash] kernel32.dll

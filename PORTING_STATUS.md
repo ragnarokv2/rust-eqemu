@@ -391,7 +391,7 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   of updates in a database of its own with its backup, a failing entry, a skipped one and one that asks
   first; entries 9325, 9327 and 9328 replayed against copies of the PEQ tables (9 tables, 335 columns and
   their indexes equal to PEQ's afterwards).
-- Developer tools (`utils/`, `crates/eq-devtools`, program `eq-devtools <tool>`): 5 of the 27 in scope.
+- Developer tools (`utils/`, `crates/eq-devtools`, program `eq-devtools <tool>`): 8 of the 27 in scope.
   `conf-to-oplist` and `oplist-to-conf` (`utils/scripts/opcode_scripts/conf_to_oplist.pl`,
   `oplist_to_conf.pl`: they read and write `opcodelist.txt`, `patch_OLD.conf` and `patch_NEW.conf` of
   the current folder), `struct-fields` (`utils/scripts/struct_fields.sh`, stdin to stdout),
@@ -402,8 +402,20 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   `patch_OLD.conf`, a named list against `patch_RoF2.conf`, a set of malformed lines), the same bytes;
   `tests/peq.rs` on a real database (the Acceptance workflow, three platforms): `spells_new` written
   out, read back into a copy of the table in a database of its own, the copy written out again (the
-  same file) and compared row by row by the server. Not ported: the other 21 tools of
-  `docs/ledger/dev-tools.tsv`.
+  same file) and compared row by row by the server.
+  `parse-crashes` (`utils/scripts/parse_crashes.pl`, the crash logs of `logs/`), `import-showeq`
+  (`utils/scripts/import_showeq <date> <patch file>`; its `# Unmatched:` lines come in name order, the
+  Perl's in the order of a hash) and `xmltojson` (`utils/xmltojson`, Go: `eqemu_config.xml` to
+  `eqemu_config.json`; the members of an object come in the order of the XML, the Go's in the order of
+  a Go map; it reads UTF-8 and windows-1252, the Go the encodings of its `charset` package). Tests:
+  the output of the Perl for 3 `logs` folders and for one set of ShowEQ files, the same bytes; for
+  `xmltojson` 430 texts (130 written by hand, 300 damaged at random) with what the Go program built
+  from upstream's source did with each: the same exit and the same JSON value on all 430 (100 files
+  written, 330 refused). Outside the fixture, 16,000 texts damaged at random were run through both
+  programs on 2026-12-03 with the same result on each.
+  One more tool is a Lua script: `utils/scripts/Examples/SpawnManipulation.pl` is
+  `crates/eq-quest-lua/quest-examples/SpawnManipulation.lua`, run by a test of that crate.
+  Not ported: the other 17 tools of `docs/ledger/dev-tools.tsv`.
 - Differences from upstream: char select reads every character of the account and cuts to 12 after the
   hook (upstream limits the query: same list); the mail key is written with one UPDATE (upstream:
   FindOne + UpdateOne, which also logs a missing row); items for char select and starting items are read from `items` instead of shared

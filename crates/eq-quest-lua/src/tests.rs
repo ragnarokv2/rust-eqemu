@@ -3328,6 +3328,48 @@ end"#,
     );
 }
 
+/// `quest-examples/SpawnManipulation.lua`: upstream's `utils/scripts/Examples/SpawnManipulation.pl` in
+/// Lua. Each of the three words does what the Perl does for it, in the Perl's order of tests ("despawn"
+/// before "spawn"); another text does nothing.
+#[test]
+fn the_spawn_manipulation_example_runs() {
+    let (q, host, _d) = setup(include_str!("../quest-examples/SpawnManipulation.lua"));
+    use HostAction as A;
+    let say = |text: &str| {
+        host.actions.borrow_mut().clear();
+        host.calls.borrow_mut().clear();
+        q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), text, 0, &[]);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        (host.actions(), host.calls())
+    };
+    let yes = vec!["say 7 Yes sir! None".to_string()];
+    assert_eq!(
+        say("Please DESPAWN it"),
+        (
+            vec![A::Spawn2Enabled {
+                spawn2_id: 10842,
+                enabled: false
+            }],
+            yes.clone()
+        )
+    );
+    assert_eq!(
+        say("enable"),
+        (
+            vec![A::Spawn2Enabled {
+                spawn2_id: 10842,
+                enabled: true
+            }],
+            yes.clone()
+        )
+    );
+    assert_eq!(
+        say("spawn one now"),
+        (vec![A::SpawnFromSpawn2 { spawn2_id: 10842 }], yes)
+    );
+    assert_eq!(say("Hail"), (vec![], vec![]));
+}
+
 #[test]
 fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
     let (q, host, _d) = setup(

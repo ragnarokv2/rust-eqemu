@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE seqopcodes SYSTEM "seqopcodes.dtd">
+<seqopcodes>
+    <opcode id="4c3c" name="OP_SendLoginInfo" updated="10/21/09">
+        <comment>old ChatMsgCode</comment>
+        <payload dir="client" typename="uint8_t" sizechecktype="none"/>
+    </opcode>
+    <opcode id="7ceb" name="OP_ApproveWorld" updated="10/21/09">
+    <opcode id="1ABC" name="OP_GuildList" implicitlen="4" updated="10/21/09">
+    <opcode id="2222" name="OP_ExpansionInfo" updated="05/12/08">
+    <opcode id="zz11" name="OP_NotHex" updated="10/21/09">
+    <opcode name="OP_NameFirst" id="3333" updated="10/21/09">
+    <opcode id="4444" id="5555" name="OP_TwoIds" name="OP_SecondName" updated="10/21/09">
+    <opcode id="6666" name="NotAnOp" updated="10/21/09">

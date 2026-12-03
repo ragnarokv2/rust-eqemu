@@ -19,3 +19,7 @@ dev-tools	utils/scripts/opcode_scripts/oplist_to_conf.pl	present	crates/eq-devto
 dev-tools	utils/scripts/struct_fields.sh	present	crates/eq-devtools/src/main.rs	"struct-fields" =>
 dev-tools	utils/scripts/export_spells.pl	present	crates/eq-devtools/src/main.rs	"export-spells" =>
 dev-tools	utils/scripts/import_spells.pl	present	crates/eq-devtools/src/main.rs	"import-spells" =>
+dev-tools	utils/scripts/parse_crashes.pl	present	crates/eq-devtools/src/main.rs	"parse-crashes" =>
+dev-tools	utils/scripts/import_showeq	present	crates/eq-devtools/src/main.rs	"import-showeq" =>
+dev-tools	utils/xmltojson	present	crates/eq-devtools/src/main.rs	"xmltojson" =>
+dev-tools	utils/scripts/Examples/SpawnManipulation.pl	present	crates/eq-quest-lua/quest-examples/SpawnManipulation.lua	eq.spawn_from_spawn2(10842)

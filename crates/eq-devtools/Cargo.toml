@@ -14,4 +14,5 @@ path = "src/main.rs"
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 serde_json = "1"
+regex = "1"
 eq-db-repos = { path = "../eq-db-repos" }

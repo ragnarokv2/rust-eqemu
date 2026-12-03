@@ -172,6 +172,7 @@ pub mod spells;
 mod upstream_opcodes;
 #[rustfmt::skip]
 pub mod race_heights;
+pub mod aggro_meter;
 pub mod alt_currency;
 pub mod appearance_ops;
 pub mod augments;
@@ -189,6 +190,7 @@ pub mod ops_ad;
 pub mod ops_items;
 pub mod ops_misc;
 pub mod ops_skills;
+pub mod ops_w3;
 pub mod parcels;
 pub mod pet_kinds;
 pub mod pets;
@@ -780,6 +782,7 @@ impl Server {
             Box::pin(self.process_client_spells()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();
+            self.process_aggro_meters();
             Box::pin(self.process_npc_spells()).await;
             self.phase("phase: client spells", t);
             let t = self.timed().then(Instant::now);

@@ -242,6 +242,9 @@ impl Server {
         if let Some(r) = Box::pin(self.connected_group_d(id, op, d)).await {
             return r;
         }
+        if Box::pin(self.handle_ops_w3(id, op, d)).await {
+            return true;
+        }
         // the small opcodes and the guild bank (ops_ad.rs); false = no handler
         Box::pin(self.handle_ops_ad(id, op, d)).await
     }

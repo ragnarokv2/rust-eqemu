@@ -1,7 +1,7 @@
 //! Small client opcodes of upstream client_packet.cpp: the silent no-op arms, `Handle_OP_ClearSurname`,
 //! `OP_SetRunMode`, `OP_ReloadUI`, `OP_YellForHelp`, `OP_PickZone`, `OP_BookButton`, `OP_FriendsWho`.
-//! Not ported here: AggroMeterLockTarget (aggro meter), LDoNInspect (zone/ldon), RemoveTrap and UpdateAura
-//! (auras), ChangePetName, TaskTimers, TradeSkillRecipeInspect.
+//! Not ported here: UpdateAura
+//! (auras), ChangePetName, TaskTimers (see ops_w3.rs for the rest).
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
 

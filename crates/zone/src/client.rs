@@ -119,6 +119,10 @@ pub struct Client {
     pub guildrank: u8,
     /// Client::runmode (OP_SetRunMode)
     pub runmode: bool,
+    /// Client::HideCorpseMode (OP_HideCorpse)
+    pub hide_corpse_mode: u8,
+    /// `m_aggrometer` and `aggro_meter_timer` (aggro_meter.rs)
+    pub aggro_meter: crate::aggro_meter::AggroMeter,
     pub guild_tribute_opt_in: bool,
     /// `bandolier_throttle_timer`: one bandolier change per `Character:BandolierSwapDelay`
     pub bandolier_throttle: Timer,
@@ -346,6 +350,8 @@ impl Client {
             pending_dz_invite: None,
             guildrank: 0,
             runmode: false,
+            hide_corpse_mode: 0,
+            aggro_meter: Default::default(),
             guild_tribute_opt_in: false,
             bandolier_throttle: Timer::disabled(),
             poison_proc: None,

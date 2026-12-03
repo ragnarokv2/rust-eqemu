@@ -35,14 +35,14 @@ impl Server {
         match func {
             "command_givemoney" => self.cmd_givemoney(id, sep),
             "command_takeplatinum" => self.cmd_takeplatinum(id, sep),
-            "command_removeitem" => self.cmd_removeitem(id, sep).await,
-            "command_countitem" => self.cmd_countitem(id, sep).await,
-            "command_emptyinventory" => self.cmd_emptyinventory(id).await,
-            "command_save" => self.cmd_save(id).await,
+            "command_removeitem" => Box::pin(self.cmd_removeitem(id, sep)).await,
+            "command_countitem" => Box::pin(self.cmd_countitem(id, sep)).await,
+            "command_emptyinventory" => Box::pin(self.cmd_emptyinventory(id)).await,
+            "command_save" => Box::pin(self.cmd_save(id)).await,
             "command_nukebuffs" => self.cmd_nukebuffs(id, sep),
-            "command_fish" => self.go_fish(id, true, false).await,
-            "command_forage" => self.forage_item(id, true).await,
-            "command_nukeitem" => self.cmd_nukeitem(id, sep).await,
+            "command_fish" => Box::pin(self.go_fish(id, true, false)).await,
+            "command_forage" => Box::pin(self.forage_item(id, true)).await,
+            "command_nukeitem" => Box::pin(self.cmd_nukeitem(id, sep)).await,
             "command_camerashake" => self.cmd_camerashake(id, sep),
             "command_appearance" => self.cmd_appearance(id, sep),
             "command_sendzonespawns" => self.send_zone_spawns_bulk(id),
@@ -51,16 +51,16 @@ impl Server {
             }
             "command_stun" => self.cmd_stun(id, sep),
             "command_attack" => self.cmd_attack(id, sep),
-            "command_killallnpcs" => self.cmd_killallnpcs(id, sep).await,
+            "command_killallnpcs" => Box::pin(self.cmd_killallnpcs(id, sep)).await,
             "command_loc" => self.cmd_loc(id),
-            "command_scribespell" => self.cmd_scribespell(id, sep).await,
-            "command_unscribespell" => self.cmd_unscribespell(id, sep).await,
-            "command_unmemspells" => self.cmd_unmemspells(id).await,
+            "command_scribespell" => Box::pin(self.cmd_scribespell(id, sep)).await,
+            "command_unscribespell" => Box::pin(self.cmd_unscribespell(id, sep)).await,
+            "command_unmemspells" => Box::pin(self.cmd_unmemspells(id)).await,
             "command_hp" => self.cmd_hp(id),
             "command_perf" => self.cmd_perf(id),
             "command_mystats" => self.show_stats(id, false),
             "command_myskills" => self.show_skills_of(id, id),
-            "command_movechar" => self.cmd_movechar(id, sep).await,
+            "command_movechar" => Box::pin(self.cmd_movechar(id, sep)).await,
             "command_spawnfix" => Box::pin(self.cmd_spawnfix(id)).await,
             "command_wp" => Box::pin(self.cmd_wp(id, sep)).await,
             "command_wpadd" => Box::pin(self.cmd_wpadd(id, sep)).await,
@@ -689,16 +689,16 @@ impl Server {
             return true;
         }
         match func {
-            "SetGMSpeed" => self.set_gm_speed(id, sep).await,
-            "SetFlymode" => self.set_flymode(id, sep).await,
+            "SetGMSpeed" => Box::pin(self.set_gm_speed(id, sep)).await,
+            "SetFlymode" => Box::pin(self.set_flymode(id, sep)).await,
             "SetAAPoints" => self.set_aa_points(id, sep),
-            "SetSkillAll" => self.set_skill_all(id, sep).await,
-            "SetSkillAllMax" => self.set_skill_all_max(id).await,
+            "SetSkillAll" => Box::pin(self.set_skill_all(id, sep)).await,
+            "SetSkillAllMax" => Box::pin(self.set_skill_all_max(id)).await,
             "SetMana" => self.set_mana_cmd(id, sep, true),
             "SetEndurance" => self.set_mana_cmd(id, sep, false),
-            "SetLanguage" => self.set_language(id, sep).await,
-            "SetLastName" => self.set_last_name(id, sep).await,
-            "SetAnon" => self.set_anon(id, sep).await,
+            "SetLanguage" => Box::pin(self.set_language(id, sep)).await,
+            "SetLastName" => Box::pin(self.set_last_name(id, sep)).await,
+            "SetAnon" => Box::pin(self.set_anon(id, sep)).await,
             "ShowAAPoints" => self.show_aa_points(id),
             "ShowDistance" => self.show_distance(id),
             "ShowHateList" => self.show_hate_list(id),
@@ -2660,5 +2660,38 @@ mod tests {
             run(&mut s, a, "#movechar").await,
             ["Usage: #movechar [Character ID|Character Name] [Zone ID|Zone Short Name]"]
         );
+    }
+
+    /// The spell book, buff list and NPC speech commands on a 1 MiB thread, half a test thread's default (debug frames of the GM dispatch).
+    #[test]
+    fn book_buff_and_npc_commands_run_on_a_one_mib_stack() {
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(async {
+                        let (mut s, a, _) = gm();
+                        for line in [
+                            "#scribespell 1",
+                            "#unscribespell 1",
+                            "#unmemspells",
+                            "#show buffs",
+                            "#nukebuffs",
+                            "#npcsay hi",
+                            "#npcshout hi",
+                            "#npcemote hi",
+                            "#killallnpcs",
+                            "#stun 5",
+                        ] {
+                            run(&mut s, a, line).await;
+                        }
+                    });
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 }

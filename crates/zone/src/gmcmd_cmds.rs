@@ -140,10 +140,10 @@ impl Server {
             "command_help" => self.command_help(id, sep),
             "command_zone" => self.cmd_zone(id, sep),
             "command_goto" => self.cmd_goto(id, sep),
-            "command_summon" => self.cmd_summon(id, sep).await,
-            "command_kill" => self.cmd_kill(id, sep).await,
-            "command_damage" => self.cmd_damage(id, sep).await,
-            "command_depop" => self.cmd_depop(id, sep).await,
+            "command_summon" => Box::pin(self.cmd_summon(id, sep)).await,
+            "command_kill" => Box::pin(self.cmd_kill(id, sep)).await,
+            "command_damage" => Box::pin(self.cmd_damage(id, sep)).await,
+            "command_depop" => Box::pin(self.cmd_depop(id, sep)).await,
             "command_depopzone" => {
                 let timers = sep.argnum > 0 && sep.is_number(1) && to_int(&sep.a(1)) != 0;
                 self.gm_msg(
@@ -157,7 +157,7 @@ impl Server {
                         }
                     ),
                 );
-                self.zone_depop(timers).await;
+                Box::pin(self.zone_depop(timers)).await;
             }
             "command_repop" => {
                 let forced = sep.argnum > 0 && sep.a(1).eq_ignore_ascii_case("force");
@@ -168,25 +168,25 @@ impl Server {
                         if forced { "forcefully " } else { "" }
                     ),
                 );
-                self.zone_repop(forced).await;
+                Box::pin(self.zone_repop(forced)).await;
             }
-            "command_summonitem" => self.cmd_item(id, sep, false).await,
-            "command_giveitem" => self.cmd_item(id, sep, true).await,
-            "command_npctypespawn" => self.cmd_npctypespawn(id, sep).await,
-            "command_spawn" => self.cmd_spawn(id, sep).await,
-            "command_reload" => self.cmd_reload(id, sep).await,
-            "command_scribespells" => self.cmd_scribespells(id, sep).await,
-            "command_memspell" => self.cmd_memspell(id, sep).await,
-            "command_unmemspell" => self.cmd_unmemspell(id, sep).await,
-            "command_castspell" => self.cmd_castspell(id, sep).await,
-            "command_unscribespells" => self.cmd_unscribespells(id).await,
-            "command_instance" => self.cmd_instance(id, sep).await,
-            "command_dz" => self.cmd_dz(id, sep).await,
-            "command_set" => self.cmd_parent(id, sep, "set").await,
-            "command_show" => self.cmd_parent(id, sep, "show").await,
-            "command_find" => self.cmd_parent(id, sep, "find").await,
+            "command_summonitem" => Box::pin(self.cmd_item(id, sep, false)).await,
+            "command_giveitem" => Box::pin(self.cmd_item(id, sep, true)).await,
+            "command_npctypespawn" => Box::pin(self.cmd_npctypespawn(id, sep)).await,
+            "command_spawn" => Box::pin(self.cmd_spawn(id, sep)).await,
+            "command_reload" => Box::pin(self.cmd_reload(id, sep)).await,
+            "command_scribespells" => Box::pin(self.cmd_scribespells(id, sep)).await,
+            "command_memspell" => Box::pin(self.cmd_memspell(id, sep)).await,
+            "command_unmemspell" => Box::pin(self.cmd_unmemspell(id, sep)).await,
+            "command_castspell" => Box::pin(self.cmd_castspell(id, sep)).await,
+            "command_unscribespells" => Box::pin(self.cmd_unscribespells(id)).await,
+            "command_instance" => Box::pin(self.cmd_instance(id, sep)).await,
+            "command_dz" => Box::pin(self.cmd_dz(id, sep)).await,
+            "command_set" => Box::pin(self.cmd_parent(id, sep, "set")).await,
+            "command_show" => Box::pin(self.cmd_parent(id, sep, "show")).await,
+            "command_find" => Box::pin(self.cmd_parent(id, sep, "find")).await,
             _ => {
-                if self.run_command_more(id, func, sep).await {
+                if Box::pin(self.run_command_more(id, func, sep)).await {
                     return;
                 }
                 let name = sep.a(0);
@@ -214,7 +214,7 @@ impl Server {
             if aliases.iter().any(|a| !a.is_empty() && *a == arg0) {
                 let args: Vec<String> = (1..=sep.argnum).map(|i| sep.a(i)).collect();
                 let rewrite = format!("#{parent} {cmd} {}", args.join(" "));
-                self.send_gm_command(id, &rewrite, false).await;
+                Box::pin(self.send_gm_command(id, &rewrite, false)).await;
                 self.gm_msg(
                     id,
                     &format!(
@@ -225,7 +225,7 @@ impl Server {
                 return;
             }
             if *cmd == sep.a(1).to_lowercase() {
-                self.run_sub(id, func, sep).await;
+                Box::pin(self.run_sub(id, func, sep)).await;
                 return;
             }
         }
@@ -240,10 +240,10 @@ impl Server {
 
     async fn run_sub(&mut self, id: u16, func: &str, sep: &Sep) {
         match func {
-            "SetLevel" => self.set_level_cmd(id, sep).await,
+            "SetLevel" => Box::pin(self.set_level_cmd(id, sep)).await,
             "SetGM" => self.set_gm_cmd(id, sep),
-            "SetInvulnerable" => self.set_invul_cmd(id, sep).await,
-            "SetHideMe" => self.set_hide_me_cmd(id, sep).await,
+            "SetInvulnerable" => Box::pin(self.set_invul_cmd(id, sep)).await,
+            "SetHideMe" => Box::pin(self.set_hide_me_cmd(id, sep)).await,
             "SetHP" => self.set_hp_cmd(id, sep),
             "SetHPFull" => self.set_hp_full_cmd(id),
             "SetManaFull" | "SetEnduranceFull" => self.set_full_cmd(id, func == "SetManaFull"),
@@ -252,18 +252,18 @@ impl Server {
             "SetAAEXP" => self.set_aa_exp_cmd(id, sep),
             "SetTime" => self.set_time_cmd(id, sep),
             "SetWeather" => self.set_weather_cmd(id, sep),
-            "FindItem" => self.find_item(id, sep).await,
-            "FindNPCType" => self.find_npctype(id, sep).await,
+            "FindItem" => Box::pin(self.find_item(id, sep)).await,
+            "FindNPCType" => Box::pin(self.find_npctype(id, sep)).await,
             "FindZone" => self.find_zone(id, sep),
             "ShowStats" => self.show_stats(id, false),
             "ShowNPCStats" => self.show_stats(id, true),
-            "ShowWho" => self.show_who(id, sep).await,
+            "ShowWho" => Box::pin(self.show_who(id, sep)).await,
             "ShowZoneStatus" => self.gm_msg(
                 id,
                 "#show zone_status needs the world server's zone list, which is not ported.",
             ),
             _ => {
-                if self.run_sub_more(id, func, sep).await {
+                if Box::pin(self.run_sub_more(id, func, sep)).await {
                     return;
                 }
                 let name = sep.a(1);
@@ -1899,10 +1899,16 @@ impl Server {
             true
         };
         if instant {
-            self.spell_finished(id, target.id(), &entry).await;
+            Box::pin(self.spell_finished(id, target.id(), &entry)).await;
         } else {
-            self.cast_spell_from_item_slot(id, target.id(), &entry, -1, entry.formula.cast_time)
-                .await;
+            Box::pin(self.cast_spell_from_item_slot(
+                id,
+                target.id(),
+                &entry,
+                -1,
+                entry.formula.cast_time,
+            ))
+            .await;
         }
         let d = self.target_desc(id, target, false);
         self.gm_msg(

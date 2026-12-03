@@ -186,7 +186,7 @@ impl Server {
         m: &Mob,
         entry: &SpellData,
     ) {
-        self.land_spell_with(caster, target, m, entry, None).await;
+        Box::pin(self.land_spell_with(caster, target, m, entry, None)).await;
     }
 
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
@@ -494,8 +494,7 @@ impl Server {
             }
             // SE_SummonItem and SE_SummonItemIntoBag (spell_summon_item.rs)
             if matches!(effect, 32 | 109) {
-                self.summon_item_effect(caster, target, entry, i, &mut summoned)
-                    .await;
+                Box::pin(self.summon_item_effect(caster, target, entry, i, &mut summoned)).await;
                 continue;
             }
             // SE_Mez: Mob::Mesmerize ends the cast and stops the walk (the mezzed flag follows the buff)
@@ -545,7 +544,7 @@ impl Server {
             }
             // SE_ApplyEffect, SE_SpellTrigger and the spell group triggers (spell_triggers.rs)
             if matches!(effect, 340 | 374 | 469 | 470) {
-                self.spell_trigger_effect(caster, target, entry, i, &mut trigger_done)
+                Box::pin(self.spell_trigger_effect(caster, target, entry, i, &mut trigger_done))
                     .await;
                 continue;
             }
@@ -569,7 +568,7 @@ impl Server {
             }
             // SE_SummonPet, SE_SummonBSTPet and SE_Familiar make the target's pet (pets.rs)
             if matches!(effect, 33 | 71 | 106 | 108) {
-                self.summon_pet_effect(target, entry).await;
+                Box::pin(self.summon_pet_effect(target, entry)).await;
                 continue;
             }
             // SE_TemporaryPets: swarms and wards of the caster (pet_kinds.rs)
@@ -581,8 +580,16 @@ impl Server {
                         n.extend_from_slice(b"`s_pet");
                         n
                     });
-                    self.temporary_pets(caster, entry.id, Some(target), name, 0, true, false)
-                        .await;
+                    Box::pin(self.temporary_pets(
+                        caster,
+                        entry.id,
+                        Some(target),
+                        name,
+                        0,
+                        true,
+                        false,
+                    ))
+                    .await;
                 }
                 continue;
             }
@@ -594,14 +601,14 @@ impl Server {
             // SE_SuspendPet (pets.rs)
             if effect == 151 {
                 if self.entity.clients.contains_key(&target) {
-                    self.suspend_minion(target, s.base_value[i]).await;
+                    Box::pin(self.suspend_minion(target, s.base_value[i])).await;
                 }
                 continue;
             }
             // SE_SummonHorse: a client's mount
             if effect == crate::horse::SE_SUMMON_HORSE {
                 if self.entity.clients.contains_key(&target) {
-                    self.summon_horse(target, entry.id).await;
+                    Box::pin(self.summon_horse(target, entry.id)).await;
                 }
                 continue;
             }
@@ -627,7 +634,7 @@ impl Server {
                 use crate::bind_effects::*;
                 match effect {
                     SE_BIND_AFFINITY => {
-                        self.bind_affinity_effect(target, caster, entry, i).await;
+                        Box::pin(self.bind_affinity_effect(target, caster, entry, i)).await;
                         continue;
                     }
                     SE_GATE => {
@@ -650,7 +657,7 @@ impl Server {
                         continue;
                     }
                     SE_TELEPORT | SE_TELEPORT2 | SE_SUCCOR | SE_GATE_CASTERS_BINDPOINT => {
-                        self.teleport_effect(target, caster, entry, i, effect).await;
+                        Box::pin(self.teleport_effect(target, caster, entry, i, effect)).await;
                         continue;
                     }
                     SE_GATE_TO_HOME_CITY => {
@@ -740,8 +747,7 @@ impl Server {
                             hp = self.act_spell_healing(caster, entry, hp, target);
                         }
                     }
-                    self.spell_hit_points(caster, target, hp, entry.id, false)
-                        .await;
+                    Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
                 }
                 se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
                 27 | 154 | 209 | 291 => self.dispel_effect(caster, target, entry, i, amount),
@@ -775,7 +781,7 @@ impl Server {
                 _ => {}
             }
         }
-        self.finish_summoned_item(target, summoned).await;
+        Box::pin(self.finish_summoned_item(target, summoned)).await;
     }
 
     /// `100 + other->spellbonuses.hatemod` (the item and AA parts are not carried), at least 1

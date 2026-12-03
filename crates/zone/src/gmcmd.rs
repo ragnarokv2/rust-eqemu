@@ -330,7 +330,7 @@ impl Server {
     /// command_realdispatch (command_dispatch): 0 = ran, -1 = refused, -2 = not a command.
     pub async fn command_dispatch(&mut self, id: u16, message: &[u8], ignore_status: bool) -> i32 {
         if !self.gm_commands.loaded {
-            self.command_init().await;
+            Box::pin(self.command_init()).await;
         }
         let sep = Sep::new(message);
         let command: String = sep.a(0).chars().skip(1).collect();
@@ -387,7 +387,7 @@ impl Server {
                 );
             }
         }
-        self.run_command(id, func, &sep).await;
+        Box::pin(self.run_command(id, func, &sep)).await;
         0
     }
 
@@ -622,6 +622,28 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn memspell_unmemspell_and_castspell() {
+        memspell_body().await;
+    }
+
+    /// The cast path of #castspell on a 512 KB thread: the debug frames of the GM dispatch and the cast
+    /// futures must not creep back to the 2 MB of a test thread.
+    #[test]
+    fn castspell_runs_on_a_512_kb_stack() {
+        std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap()
+                    .block_on(memspell_body());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    async fn memspell_body() {
         use eq_db_repos::tables::spells_new::SpellsNew;
         let (mut s, id) = gm(255);
         s.zone = Some(crate::zone::Zone::new(

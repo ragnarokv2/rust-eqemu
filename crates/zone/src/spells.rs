@@ -260,7 +260,7 @@ impl Server {
             self.quest_event_npc(event, caster, None, &data, 0, &[]);
         }
         for t in self.spell_target_list(caster, center, entry) {
-            self.land_spell(caster, t, &mob, entry).await;
+            Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }
     }
 

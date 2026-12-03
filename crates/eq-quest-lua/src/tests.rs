@@ -952,11 +952,57 @@ fn event_ids_match_upstream_enum() {
         (41, "event_spell_buff_tic"),
         (42, "event_spell_buff_tic"),
         (43, "event_spell_fade"),
+        (47, "event_item_click"),
+        (48, "event_item_click_cast"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
     assert_eq!(ids, want);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
+}
+
+#[test]
+fn item_scripts_run_for_a_click_by_script_file_id_or_item_id() {
+    let d = Dir::new();
+    d.put(
+        "global/items/4001.lua",
+        "function event_item_click_cast(e) e.owner:Message(9, 'cast ' .. e.self:GetID() .. ' ' .. e.slot_id) return 1 end",
+    );
+    d.put(
+        "global/items/script_30066.lua",
+        "function event_item_click(e) e.owner:Message(9, 'script ' .. e.item:GetID()) end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let it = |id| ItemInfo {
+        id,
+        ..Default::default()
+    };
+    assert!(q.item_has_sub(4001, 0, Event::ItemClickCast));
+    assert!(!q.item_has_sub(4001, 0, Event::ItemClick));
+    assert!(q.item_has_sub(1, 30066, Event::ItemClick));
+    assert!(!q.item_has_sub(2, 0, Event::ItemClick));
+    assert_eq!(
+        q.event_item(
+            Event::ItemClickCast,
+            EntRef::client(CLIENT),
+            &it(4001),
+            0,
+            23
+        ),
+        1
+    );
+    assert_eq!(
+        q.event_item(Event::ItemClick, EntRef::client(CLIENT), &it(1), 30066, 5),
+        0
+    );
+    assert_eq!(
+        host.calls(),
+        vec![
+            format!("message {CLIENT} 9 cast 4001 23"),
+            format!("message {CLIENT} 9 script 1")
+        ]
+    );
 }
 
 // ---- the broader API (api.rs) ----------------------------------------------------------------------

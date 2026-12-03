@@ -96,12 +96,14 @@ pub enum Event {
     SpellEffectBuffTicClient = 41,
     SpellEffectBuffTicNpc = 42,
     SpellFade = 43,
+    ItemClick = 47,
+    ItemClickCast = 48,
     /// EVENT_TICK: an NPC's 6 second tic (NPC::Process `tic_timer`)
     Tick = 80,
 }
 
 impl Event {
-    pub const ALL: [Event; 51] = [
+    pub const ALL: [Event; 53] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -153,6 +155,8 @@ impl Event {
         Event::SpellEffectBuffTicClient,
         Event::SpellEffectBuffTicNpc,
         Event::SpellFade,
+        Event::ItemClick,
+        Event::ItemClickCast,
     ];
 
     pub fn id(self) -> i32 {
@@ -216,6 +220,8 @@ impl Event {
                 "event_spell_buff_tic"
             }
             Event::SpellFade => "event_spell_fade",
+            Event::ItemClick => "event_item_click",
+            Event::ItemClickCast => "event_item_click_cast",
         }
     }
 
@@ -298,6 +304,8 @@ pub(crate) struct State {
     encounter: HashMap<String, bool>,
     /// `_spell_quest_status`
     spell: HashMap<u32, bool>,
+    /// item scripts by script name (`script_<ScriptFileID>` or the item id)
+    item: HashMap<String, bool>,
     pub running: Vec<Running>,
     pub timers: Vec<QTimer>,
     /// QuestManager::PTimerList: (owner, name, remaining ms)
@@ -519,6 +527,28 @@ impl QuestEngine {
         self.0.ensure_spell(spell_id) && self.0.has_function(event.lua_event().lua_name(), &pkg)
     }
 
+    /// `QuestParserCollection::ItemHasQuestSub`: the item's script (loaded on first use) has the event's Lua function.
+    pub fn item_has_sub(&self, item_id: u32, script_id: u32, event: Event) -> bool {
+        let name = item_script_name(item_id, script_id);
+        self.0.ensure_item(&name)
+            && self
+                .0
+                .has_function(event.lua_name(), &format!("item_{name}"))
+    }
+
+    /// `QuestParserCollection::EventItem`: runs the item script's handler for `client`'s click on
+    /// `item` in `slot`; a non-zero return stops the click's cast.
+    pub fn event_item(
+        &self,
+        event: Event,
+        client: EntRef,
+        item: &ItemInfo,
+        script_id: u32,
+        slot: i32,
+    ) -> i32 {
+        self.0.event_item(event, client, item, script_id, slot)
+    }
+
     /// `QuestParserCollection::EventSpell`: the encounter-registered handlers, then the spell's
     /// script; the script's non-zero return wins. `target` is the mob the spell landed on (`e.target`;
     /// a client is also the running quest's owner and initiator), `data` the export string
@@ -621,6 +651,7 @@ impl Inner {
             st.global_npc = None;
             st.encounter.clear();
             st.spell.clear();
+            st.item.clear();
             st.encounters_loaded.clear();
             st.registered.clear();
             st.running.clear();
@@ -830,6 +861,80 @@ impl Inner {
             }
         }
         None
+    }
+
+    /// `GetQIByItemQuest`: like the spell scripts, under `items/` and named `script_<ScriptFileID>`
+    /// or the item id.
+    fn find_item_script(&self, name: &str) -> Option<PathBuf> {
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let g = format!("{dir}/global/items");
+            let zp = format!("{dir}/{zone}/items");
+            let c = [
+                format!("{dir}/{zone}/v{ver}/items/{name}"),
+                format!("{zp}/{name}"),
+                format!("{g}/{name}"),
+                format!("{zp}/default"),
+                format!("{g}/default"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    fn ensure_item(&self, name: &str) -> bool {
+        let cached = self.st.borrow().item.get(name).copied();
+        if let Some(loaded) = cached {
+            return loaded;
+        }
+        let file = self.find_item_script(name);
+        self.st
+            .borrow_mut()
+            .item
+            .insert(name.to_string(), file.is_some());
+        if let Some(file) = &file {
+            self.load_script(file, &format!("item_{name}"));
+        }
+        file.is_some()
+    }
+
+    /// `LuaParser::EventItem` (`handle_item_click`): `self` and `item` are the item, `owner` the client.
+    fn event_item(
+        &self,
+        event: Event,
+        client: EntRef,
+        item: &ItemInfo,
+        script_id: u32,
+        slot: i32,
+    ) -> i32 {
+        let name = item_script_name(item.id, script_id);
+        if !self.ensure_item(&name) {
+            return 0;
+        }
+        let Some(f) = self.package_function(event.lua_name(), &format!("item_{name}")) else {
+            return 0;
+        };
+        let running = Running {
+            owner: Some(client),
+            initiator: Some(client),
+            encounter: String::new(),
+        };
+        let pkg = format!("item_{name}");
+        self.run((&pkg, event), f, running, |lua, t| {
+            t.set(
+                "self",
+                lua.create_userdata(api::ItemInst::new(item.clone()))?,
+            )?;
+            t.set(
+                "item",
+                lua.create_userdata(api::ItemInst::new(item.clone()))?,
+            )?;
+            t.set("owner", self.ent(lua, client)?)?;
+            t.set("slot_id", slot)
+        })
     }
 
     /// `GetQIBySpellQuest`: `<zone>/v<ver>/spells/<id>`, `<zone>/spells/<id>`, `global/spells/<id>`,
@@ -1768,3 +1873,12 @@ impl Inner {
 
 #[cfg(test)]
 mod tests;
+
+/// The script name of an item: `script_<ScriptFileID>` when the item has one, else its id.
+fn item_script_name(item_id: u32, script_id: u32) -> String {
+    if script_id != 0 {
+        format!("script_{script_id}")
+    } else {
+        item_id.to_string()
+    }
+}

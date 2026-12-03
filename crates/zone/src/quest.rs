@@ -123,6 +123,18 @@ enum Req {
     SpellHasSub(u32, Event, Sender<bool>),
     /// the snapshot holds an NPC of the type (its script is found by the type's name)
     NpcHasSub(u32, Event, Snapshot, Sender<bool>),
+    /// QuestParserCollection::ItemHasQuestSub (item id, script file id)
+    ItemHasSub(u32, u32, Event, Sender<bool>),
+    /// QuestParserCollection::EventItem
+    Item {
+        event: Event,
+        client: EntRef,
+        item: ItemInfo,
+        script_id: u32,
+        slot: i32,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     /// QuestParserCollection::EventSpell
     Spell {
         event: Event,
@@ -821,6 +833,22 @@ fn engine_thread(
                 &|e| e.event_spell(event, Some(target), spell_id, &data),
                 reply,
             ),
+            Req::ItemHasSub(id, script, event, reply) => {
+                let _ = reply.send(engine.item_has_sub(id, script, event));
+            }
+            Req::Item {
+                event,
+                client,
+                item,
+                script_id,
+                slot,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_item(event, client, &item, script_id, slot),
+                reply,
+            ),
             Req::Check(ids, reply) => {
                 let _ = reply.send(engine.check_scripts(&ids));
             }
@@ -1075,6 +1103,23 @@ impl Quests {
         b
     }
 
+    /// `ItemHasQuestSub` (loads the item's script on first use).
+    fn item_has_sub(&self, item_id: u32, script_id: u32, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| {
+                t.send(Req::ItemHasSub(item_id, script_id, event, tx))
+                    .is_ok()
+            })
+            .unwrap_or(false);
+        sent && rx.recv().unwrap_or(false)
+    }
+
     /// `SpellHasQuestSub` (loads the spell's script on first use).
     fn spell_has_sub(&self, spell_id: u32, event: Event) -> bool {
         if self.dead.load(Ordering::Relaxed) {
@@ -1281,6 +1326,37 @@ impl Server {
         });
         self.quest_apply(r.actions);
         r.ret
+    }
+
+    /// `parse->ItemHasQuestSub(inst, event)` and `parse->EventItem(event, client, inst, ...)`: the
+    /// item script's handler for a click; true when it returned non-zero.
+    pub(crate) fn quest_event_item(
+        &mut self,
+        event: Event,
+        client: u16,
+        item: ItemInfo,
+        script_id: u32,
+        slot: i16,
+    ) -> bool {
+        let Some(q) = self.quests.as_ref() else {
+            return false;
+        };
+        if !q.item_has_sub(item.id, script_id, event) {
+            return false;
+        }
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(client));
+        let r = q.call_on(Some(&*self), |reply| Req::Item {
+            event,
+            client: EntRef::client(u32::from(client)),
+            item,
+            script_id,
+            slot: i32::from(slot),
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret != 0
     }
 
     /// `parse->SpellHasQuestSub(spell_id, event)`.

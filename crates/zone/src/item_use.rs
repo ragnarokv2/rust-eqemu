@@ -5,7 +5,7 @@
 //! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
 //! never waits for a reply. Not ported: bard item clicks that replace a song, spell scrolls and tomes read by a
 //! click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a
-//! click, the quest events (EVENT_ITEM_CLICK*, EVENT_READ_ITEM), the cheat manager and the
+//! click, the player quest events (EVENT_ITEM_CLICK*_CLIENT), EVENT_READ_ITEM, the cheat manager and the
 //! player event logs. A click casts through the same path as `#castspell`: the cast runs for the
 //! spell's cast time, no mana, and a charge is used when it lands.
 
@@ -109,6 +109,27 @@ impl Server {
             }
             self.send_spell_bar_enable(id, effect);
             return;
+        }
+        // EVENT_ITEM_CLICK_CAST: a script that returns non-zero stops the cast
+        if let Some(inst) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(slot))
+        {
+            let (info, script) = (
+                crate::quest::ItemInfo {
+                    id: inst.id(),
+                    charges: i32::from(inst.charges),
+                    name: inst.item.name(),
+                    stackable: inst.item.Stackable != 0,
+                },
+                inst.item.ScriptFileID,
+            );
+            if self.quest_event_item(crate::quest::Event::ItemClickCast, id, info, script, slot) {
+                self.send_spell_bar_enable(id, effect);
+                return;
+            }
         }
         // the click breaks invisibility, unless the spell can be cast while invisible
         if !(entry.cast_not_standing || entry.sneak) {
@@ -296,6 +317,20 @@ impl Server {
             })
         });
         let spell_id = aug.map_or(spell_id, |a| a.item.Click.Effect);
+        // EVENT_ITEM_CLICK (the item's script; its return value is not used)
+        let info = crate::quest::ItemInfo {
+            id: inst.id(),
+            charges: i32::from(inst.charges),
+            name: inst.item.name(),
+            stackable: inst.item.Stackable != 0,
+        };
+        self.quest_event_item(
+            crate::quest::Event::ItemClick,
+            id,
+            info,
+            inst.item.ScriptFileID,
+            slot,
+        );
         let item_type = inst.item.ItemType;
         if spell_id <= 0
             && !matches!(

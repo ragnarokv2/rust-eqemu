@@ -17,8 +17,8 @@ which every row is closed. Nothing in this plan is decided by impression.
 
 ## 2. Scope decisions that are open
 
-"100% of the C++ version" depends on what counts. These are yours to decide; an open row stays in the
-ledger as "undecided", which blocks sign-off.
+"100% of the C++ version" depends on what counts. These are yours to decide. All rows are decided as of 2026-12-03;
+two carry a reading that is still to be confirmed.
 
 | # | Item | Size upstream | State in Rust today | Decision |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ ledger as "undecided", which blocks sign-off.
 | S5 | Developer tools (`utils/`) | 12 folders: `EQExtractor2` (C#), `TaskMaster` (C++), `combat-sim` (JavaScript), `scripts` (44 files, Perl, SQL, shell, Python), `sql` (355 files), `patches` (8 opcode files), `mods` (3 Lua), `doc_scripts`, `raceconstantrename` (Go), `xmltojson`, `defaults`, `deprecated` | none is checked against a Rust server | **in scope** (decided 2026-12-03), read as: each tool that is not in `deprecated` keeps working unchanged next to a Rust server (same database, same files); they are not rewritten in Rust. To be confirmed |
 | S6 | Spire and Discord | Spire is a separate program; what it calls on the server is not counted. Discord: 1,374 lines | Spire: "not checked" in `PORTING_STATUS.md`. Discord: webhooks ported in UCS except the TRADE embed; the Discord log output has no sender registered | **in scope** (decided 2026-12-03) |
 | S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`); the code stays | **out of scope** (decided 2026-12-03): no gate depends on it. If the Spire inventory shows Spire needs it, that part comes back in under S6 |
-| S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (300 entries) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | open; recommended: in scope, because without it the C++ world is still needed to upgrade a database |
+| S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 300 entries; a custom manifest; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
 | S8 | Which C++ version | upstream changes every week | the port follows commit 1d9cb5c of 2026-11-17 | **1d9cb5c (2026-11-17)** (decided 2026-12-03); later upstream commits are not part of "100%" |
 | S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS: to be confirmed |
 
@@ -66,6 +66,7 @@ exists; it says nothing about whether it behaves like the C++.
 | Calls Spire makes to the server | not counted (needs the Spire source) | not counted | known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands, automatic database updates. Ported: the telnet console with its `api` commands | not known |
 | Perl quest files | 4,106 in the reference quest set | not counted | each needs a Lua file that loads and passes G5 | not known |
 | Developer tools | 11 folders of `utils/` outside `deprecated` | none checked | per tool: what it reads and writes (database tables, files, packets), run against a Rust server | not known |
+| Database update entries | 300 in `database_update_manifest.h`, plus the custom manifest | 0 | each entry: its condition and its SQL, applied by Rust world | all |
 | Statements in `PORTING_STATUS.md` | - | - | lines containing "not ported": 167; "not live-tested": 25 | each must become ledger rows |
 
 A rule that is not read matters as much as a missing opcode: an operator who changes it sees no effect.
@@ -94,7 +95,7 @@ The server is a 100% replacement when all of these hold on one commit.
 | G1 Nothing missing | every ledger row is not `missing`, and every `excluded` row names a decision from section 2 | the ledger tool, in CI |
 | G2 Same packets | every client opcode handler and every server-to-server opcode is exercised by at least one differential scenario, and the comparison is equal after masks; every mask has a written reason | `diff_cpp` scenarios plus a per-handler coverage count |
 | G3 Same numbers | every pure calculation in upstream (combat, experience, stats, spells, factions, regen) has oracle vectors, and they pass | `eq-formulas` oracle; the list of functions without vectors is empty |
-| G4 Same database | after each differential scenario the rows written are equal; the C++ server starts and plays on a database the Rust server has used, and the reverse | `diff_cpp` row comparison plus a round-trip scenario |
+| G4 Same database | after each differential scenario the rows written are equal; the C++ server starts and plays on a database the Rust server has used, and the reverse; a database at an older version, upgraded by Rust world and by C++ world, ends with the same schema and version | `diff_cpp` row comparison plus a round-trip scenario and an upgrade comparison (`SHOW CREATE TABLE` of every table) |
 | G5 All content runs | on the reference database and quest set: every zone boots; every quest script loads; every event of every script runs with zero "unknown method" errors; zero spells contain an effect id without a handler; zero NPCs use a special ability without a handler | sweeps that print a count; the boot sweep exists (490 of 490 zones) |
 | G6 Every rule works | every rule is read by code or excluded, and each read rule has a test that changes it and sees the change | rule ledger |
 | G7 Real client checklist | every step of a written checklist passes with a RoF2 client on the release build; the list is per system and per class, with expected results taken from a C++ run of the same step | the checklist file, dated results |
@@ -120,8 +121,7 @@ means that area needs `oracle` or `differential` evidence.
 
 ## 7. Order of work
 
-1. Decide the open row of section 2 (S7, automatic database updates) and confirm the two readings marked
-   "to be confirmed" (S5, S9). Start the defect log with the specific things you have hit in game.
+1. Confirm the two readings marked "to be confirmed" in section 2 (S5, S9). Start the defect log with the specific things you have hit in game.
 2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

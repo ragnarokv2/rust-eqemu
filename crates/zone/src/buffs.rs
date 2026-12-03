@@ -24,6 +24,11 @@ pub struct Buffs {
     pub(crate) stats: StatBonuses,
     pub(crate) mana_regen: i64,
     pub(crate) rooted: bool,
+    /// what the buffs make of the mob (`mezzed`, `Silence(true)`, `Amnesia(true)`, `DivineAura()`)
+    pub(crate) mezzed: bool,
+    pub(crate) silenced: bool,
+    pub(crate) amnesiac: bool,
+    pub(crate) divine_aura: bool,
     pub(crate) speed: i32,
     pub(crate) tick: Timer,
     loaded: bool,
@@ -37,6 +42,10 @@ impl Default for Buffs {
             stats: StatBonuses::default(),
             mana_regen: 0,
             rooted: false,
+            mezzed: false,
+            silenced: false,
+            amnesiac: false,
+            divine_aura: false,
             speed: 0,
             tick: Timer::new(6000),
             loaded: false,
@@ -358,6 +367,14 @@ impl Server {
         {
             self.charm_faded(id);
         }
+        // BuffFadeBySlot -> SE_Illusion / SE_IllusionCopy: the base look comes back
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.iter().any(|&e| matches!(e, 58 | 156)))
+        {
+            self.illusion_faded(id);
+        }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self
             .spells
@@ -365,6 +382,24 @@ impl Server {
             .is_some_and(|s| s.formula.effect_id.contains(&crate::horse::SE_SUMMON_HORSE))
         {
             self.set_horse_id(id, 0);
+        }
+        // notify caster (or their master) of buff that it's worn off
+        if buff.caster != id
+            && let Some(sp) = self.spells.get(buff.row.spell_id).cloned()
+            && !crate::bard::is_bard_song(&sp)
+            && self.entity.mob_ref(buff.caster).is_some()
+        {
+            let notify = self
+                .entity
+                .npcs
+                .get(&buff.caster)
+                .and_then(|n| n.pet.as_ref())
+                .map_or(buff.caster, |p| p.owner);
+            let name = self.clean_name(id);
+            if let Some(c) = self.entity.clients.get_mut(&notify) {
+                // Chat::SpellWornOff, SPELL_WORN_OFF_OF
+                c.message_string_args(284, 436, &[sp.name.as_bytes(), &name]);
+            }
         }
         // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
         self.send_buffs_to_own_client(id);

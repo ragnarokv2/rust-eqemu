@@ -309,7 +309,7 @@ impl Server {
             || c.combat_hp() < 0
             || c.casting.is_casting()
             || recovering
-            || c.combat.stun.active()
+            || (c.combat.stun.active() || c.buffs.mezzed)
             || c.casting.recast.contains_key(&spell_id)
         {
             return;
@@ -320,6 +320,20 @@ impl Server {
             .and_then(|i| entry.formula.classes.get(usize::from(i)))
             .copied();
         let f = &entry.formula;
+        // silenced: no spells (disciplines are not spells); SILENCED_STRING
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.buffs.silenced)
+            && !self.rules.f().is_discipline(entry.id, &entry.formula)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, 207);
+            }
+            self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+            return;
+        }
         if (!ability && gems.get(slot as usize) != Some(&u32::from(spell_id)))
             || (!ability && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
@@ -486,7 +500,7 @@ impl Server {
             return false;
         }
         let interrupted = casted
-            && (c.combat.stun.active()
+            && ((c.combat.stun.active() || c.buffs.mezzed)
                 || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
                     && c.class_ != crate::bard::BARD
@@ -625,7 +639,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        if c.combat.stun.active() && !entry.cast_not_standing {
+        if (c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing {
             return false;
         }
         let cast = Cast {
@@ -672,7 +686,7 @@ impl Server {
             || c.combat_hp() < 0
             || c.casting.is_casting()
             || recovering
-            || (c.combat.stun.active() && !entry.cast_not_standing)
+            || ((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
         {
             return false;
         }

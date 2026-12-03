@@ -175,6 +175,15 @@ impl Server {
         {
             return;
         }
+        // Divine Aura: nothing hurts the mob while the buff stands
+        if hit.damage_done > 0
+            && self
+                .entity
+                .mob_ref(target)
+                .is_some_and(|m| m.buffs.divine_aura)
+        {
+            return;
+        }
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
         if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
             return;

@@ -566,7 +566,10 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return false;
         };
-        let busy = n.spell_ai.is_none() || n.casting.is_casting() || n.combat.stun.active();
+        let busy = n.spell_ai.is_none()
+            || n.casting.is_casting()
+            || (n.combat.stun.active() || n.buffs.mezzed)
+            || n.buffs.silenced;
         let (my_pos, level) = (n.position, n.level);
         // IsNoCast: a pet told "spell hold" (see pets.rs `PetState::nocast`)
         let no_cast = n.pet.as_ref().is_some_and(|p| p.nocast);
@@ -978,7 +981,7 @@ impl Server {
             // a stunned NPC loses its cast
             let (done, stunned) = {
                 let n = self.entity.npcs.get_mut(&id).unwrap();
-                let stunned = n.combat.stun.active();
+                let stunned = n.combat.stun.active() || n.buffs.mezzed;
                 let casting = n.mob.casting.active.as_mut();
                 (
                     casting.as_ref().is_some()

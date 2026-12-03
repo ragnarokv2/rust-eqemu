@@ -888,7 +888,7 @@ impl Server {
         };
         // spellend_timer, fear, stun, mez, divine aura, dead
         if (c.casting.is_casting() && c.class_ != class::BARD)
-            || c.combat.stun.active()
+            || (c.combat.stun.active() || c.buffs.mezzed)
             || c.combat.dead
         {
             return;
@@ -1535,7 +1535,10 @@ impl Server {
             c.message_string(CHAT_YELLOW, RANGED_TOO_CLOSE);
             return false;
         }
-        !(c.casting.is_casting() || c.combat.sitting || c.combat.stun.active() || c.combat.dead)
+        !(c.casting.is_casting()
+            || c.combat.sitting
+            || (c.combat.stun.active() || c.buffs.mezzed)
+            || c.combat.dead)
     }
 
     /// `SetAttackTimer` for the range weapon: the shot delay.

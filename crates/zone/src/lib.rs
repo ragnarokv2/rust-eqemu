@@ -148,11 +148,19 @@ mod quest_snap_tests;
 pub mod raid_roles;
 pub mod respawn;
 pub mod special_attacks;
+pub mod spell_bonuses;
 pub mod spell_book;
+pub mod spell_cures;
 pub mod spell_data;
+pub mod spell_dispel;
 pub mod spell_effects;
+pub mod spell_hate;
+pub mod spell_illusion;
+pub mod spell_immunity;
 pub mod spell_mods;
+pub mod spell_summon_item;
 pub mod spell_targets;
+pub mod spell_triggers;
 pub mod spells;
 mod upstream_opcodes;
 #[rustfmt::skip]
@@ -322,6 +330,8 @@ pub struct Server {
     /// the EQStreamManager, opened once the zone port is known
     pub net: Option<Net>,
     pub spells: Spells,
+    /// casts a used-up rune queued for the next spell pass (spell_cures.rs)
+    pub fade_casts: Vec<(u16, u16)>,
     /// hot reload: bumped when rules, spells or items were swapped
     pub content_gen: u64,
     /// hot reload: spells and items being read off the loop
@@ -447,6 +457,7 @@ impl Server {
         }
         let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
+            fade_casts: Vec::new(),
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),

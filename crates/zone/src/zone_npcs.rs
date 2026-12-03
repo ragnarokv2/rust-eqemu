@@ -1101,7 +1101,7 @@ impl Server {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
                 };
-                if !n.p_depop && n.combat.stun.active() {
+                if !n.p_depop && (n.combat.stun.active() || n.buffs.mezzed) {
                     if n.moving {
                         movement::stop_navigation(n);
                     }

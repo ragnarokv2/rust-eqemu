@@ -275,7 +275,7 @@ impl Server {
             // IsStunned and the invalid spell; a cast already under way (a bard's song swap
             // is not ported)
             if entry.is_none()
-                || c.combat.stun.active()
+                || (c.combat.stun.active() || c.buffs.mezzed)
                 || entry.as_ref().is_some_and(|e| e.formula.detrimental) && !can_combat
                 || c.casting.is_casting()
             {

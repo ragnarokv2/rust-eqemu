@@ -71,6 +71,12 @@ pub struct SpellData {
     pub teleport_zone: String,
     /// disallow_sit (a buff that fades when riding or sitting)
     pub disallow_sit: bool,
+    /// `dispel_flag` (the `nodispell` column): 0 = a dispel can take the buff
+    pub dispel_flag: i32,
+    /// `hate_added`: when not 0 it replaces the hate the effects add up to
+    pub hate_added: i32,
+    /// `no_detrimental_spell_aggro`
+    pub no_detrimental_spell_aggro: bool,
 }
 
 impl SpellData {
@@ -188,6 +194,9 @@ impl SpellData {
             feedbackable: r.field160 != 0,
             teleport_zone: r.teleport_zone.clone(),
             disallow_sit: r.disallow_sit != 0,
+            dispel_flag: r.nodispell,
+            hate_added: r.HateAdded,
+            no_detrimental_spell_aggro: r.field198 != 0,
             formula: Spell {
                 valid: true,
                 detrimental: r.goodEffect == 0,

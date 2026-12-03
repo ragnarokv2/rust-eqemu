@@ -25,31 +25,8 @@ const ROOT: i32 = 99;
 const STUN: i32 = 21;
 const INTERRUPT_CASTING: i32 = 193;
 const HEAL_OVER_TIME: i32 = 100;
-
-fn add_bonus(bonus: &mut StatBonuses, effect: i32, amount: i64) {
-    let value = amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    let stat = match effect {
-        1 => &mut bonus.ac,
-        2 => &mut bonus.atk,
-        4 => &mut bonus.str,
-        5 => &mut bonus.dex,
-        6 => &mut bonus.agi,
-        7 => &mut bonus.sta,
-        8 => &mut bonus.int,
-        9 => &mut bonus.wis,
-        10 => &mut bonus.cha,
-        69 => {
-            bonus.flat_max_hp_change = bonus.flat_max_hp_change.saturating_add(amount);
-            return;
-        }
-        97 => {
-            bonus.mana = bonus.mana.saturating_add(amount);
-            return;
-        }
-        _ => return,
-    };
-    *stat = stat.saturating_add(value);
-}
+/// `SpecialAbility::SlowImmunity`
+const SLOW_IMMUNITY: usize = 12;
 
 impl Server {
     pub(crate) fn recalculate_buffs(&mut self, id: u16) {
@@ -60,8 +37,18 @@ impl Server {
             return;
         };
         let mut bonus = StatBonuses::default();
+        let bonus_mob = {
+            let n = self.entity.npcs.get(&id);
+            crate::spell_bonuses::BonusMob {
+                slow_mitigation: n.map_or(0, |n| n.npc_type.combat.slow_mitigation),
+                slow_immune: n.is_some_and(|n| {
+                    crate::combat_data::ability(&n.npc_type.special_abilities, SLOW_IMMUNITY).0 != 0
+                }),
+            }
+        };
         let mut mana_regen = 0i64;
         let mut rooted = false;
+        let mut flags = [false; 4];
         let mut slow = 0i32;
         let mut fast = 0i32;
         if let Some(z) = self.zone.as_mut() {
@@ -70,8 +57,20 @@ impl Server {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
+                // Mesmerize(), Silence(true), Amnesia(true), SetInvul(true) of Divine Aura
+                for &effect in &entry.formula.effect_id {
+                    match effect {
+                        31 => flags[0] = true,
+                        96 => flags[1] = true,
+                        191 => flags[2] = true,
+                        40 => flags[3] = true,
+                        _ => {}
+                    }
+                }
                 for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
-                    if !matches!(effect, 1..=10 | 15 | 69 | 97 | ROOT) {
+                    if !matches!(effect, ROOT | 3 | 15 | 417)
+                        && !crate::spell_bonuses::handles(effect)
+                    {
                         continue;
                     }
                     let amount = crate::buffs::value(
@@ -90,14 +89,24 @@ impl Server {
                             slow = slow.min(speed);
                             fast = fast.max(speed);
                         }
-                        15 => mana_regen = mana_regen.saturating_add(amount),
-                        _ => add_bonus(&mut bonus, effect, amount),
+                        15 | 417 => mana_regen = mana_regen.saturating_add(amount),
+                        _ => crate::spell_bonuses::apply_spell_bonus(
+                            &mut bonus,
+                            &bonus_mob,
+                            &crate::spell_bonuses::Fx {
+                                id: effect,
+                                value: amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX))
+                                    as i32,
+                                limit: entry.limit_value[i],
+                                base: entry.formula.base_value[i],
+                            },
+                        ),
                     }
                 }
             }
         }
         // NPC::ApplyAISpellEffects: the `npc_spells_effects` rows count as buff effects with their base value
-        for &(effect, base, _, _) in self
+        for &(effect, base, limit, _max) in self
             .entity
             .npcs
             .get(&id)
@@ -109,8 +118,17 @@ impl Server {
                     slow = slow.min(base);
                     fast = fast.max(base);
                 }
-                15 => mana_regen = mana_regen.saturating_add(i64::from(base)),
-                e @ (1..=10 | 69 | 97) => add_bonus(&mut bonus, e, i64::from(base)),
+                15 | 417 => mana_regen = mana_regen.saturating_add(i64::from(base)),
+                e if crate::spell_bonuses::handles(e) => crate::spell_bonuses::apply_spell_bonus(
+                    &mut bonus,
+                    &bonus_mob,
+                    &crate::spell_bonuses::Fx {
+                        id: e,
+                        value: base,
+                        limit,
+                        base,
+                    },
+                ),
                 _ => {}
             }
         }
@@ -120,6 +138,12 @@ impl Server {
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
+        [
+            buffs.mezzed,
+            buffs.silenced,
+            buffs.amnesiac,
+            buffs.divine_aura,
+        ] = flags;
         buffs.speed = if slow < 0 { slow } else { fast };
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
@@ -172,6 +196,10 @@ impl Server {
             return;
         }
         let s = &entry.formula;
+        // Mob::IsImmuneToSpell: mesmerize, slow, fear, snare, lifetap and sacrifice immunities
+        if caster != 0 && self.is_immune_to_spell(caster, target, entry) {
+            return;
+        }
         // SE_Charm: the target restrictions and the charm immunities
         if Self::is_charm_spell(entry) && !self.charm_allowed(caster, target, entry) {
             return;
@@ -232,7 +260,7 @@ impl Server {
             100.0
         };
         if s.detrimental && self.entity.npcs.contains_key(&target) {
-            self.spell_hate(caster, target, i64::from(entry.extra_hate.max(0)) + 1, 0);
+            self.spell_aggro(caster, target, entry);
         }
         // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
         if entry.feedbackable && caster != target {
@@ -276,6 +304,7 @@ impl Server {
                     ticsremaining: duration,
                     persistent: u8::from(entry.persist_death),
                     instrument_mod: imod as _,
+                    counters: crate::spell_cures::calculate_counters(entry),
                     caston_x: x as i32,
                     caston_y: y as i32,
                     caston_z: z as i32,
@@ -346,7 +375,59 @@ impl Server {
                 return;
             }
         }
+        let mut trigger_done = false;
+        let mut summoned: Option<crate::item_instance::ItemInstance> = None;
         for (i, &effect) in s.effect_id.iter().enumerate() {
+            // SE_Illusion and SE_IllusionCopy (spell_illusion.rs); a client who blocks illusions refuses
+            // the ones a client casts
+            if matches!(effect, 58 | 156) {
+                let blocked = self.entity.clients.contains_key(&caster)
+                    && self
+                        .entity
+                        .clients
+                        .get(&target)
+                        .is_some_and(|c| c.illusion_block);
+                if !blocked {
+                    if effect == 58 {
+                        self.apply_spell_effect_illusion(
+                            entry.id,
+                            caster,
+                            target,
+                            buff_slot,
+                            (s.base_value[i], entry.limit_value[i], s.max_value[i]),
+                        );
+                    } else {
+                        self.illusion_copy(caster, target);
+                    }
+                }
+                continue;
+            }
+            // SE_SummonItem and SE_SummonItemIntoBag (spell_summon_item.rs)
+            if matches!(effect, 32 | 109) {
+                self.summon_item_effect(caster, target, entry, i, &mut summoned)
+                    .await;
+                continue;
+            }
+            // SE_Mez: Mob::Mesmerize ends the cast and stops the walk (the mezzed flag follows the buff)
+            if effect == 31 {
+                if self
+                    .entity
+                    .mob_ref(target)
+                    .is_some_and(|m| m.casting.is_casting())
+                {
+                    self.interrupt_active_spell(target);
+                }
+                if let Some(n) = self.entity.npcs.get_mut(&target) {
+                    crate::movement::stop_navigation(n);
+                }
+                continue;
+            }
+            // SE_ApplyEffect, SE_SpellTrigger and the spell group triggers (spell_triggers.rs)
+            if matches!(effect, 340 | 374 | 469 | 470) {
+                self.spell_trigger_effect(caster, target, entry, i, &mut trigger_done)
+                    .await;
+                continue;
+            }
             // SE_FeignDeath (not Lifeburn, spell 2755): the spell's own chance
             if effect == 74 && entry.id != 2755 {
                 self.feign_death_effect(target, entry, i);
@@ -419,7 +500,10 @@ impl Server {
                 }
                 continue;
             }
-            if !matches!(effect, se::CURRENT_HP_ONCE | 358 | STUN)
+            if !matches!(
+                effect,
+                se::CURRENT_HP_ONCE | 358 | STUN | 35 | 36 | 116 | 369 | 27 | 154 | 209 | 291 | 63
+            ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
                 continue;
@@ -469,10 +553,17 @@ impl Server {
                         .await;
                 }
                 se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
+                27 | 154 | 209 | 291 => self.dispel_effect(caster, target, entry, i, amount),
+                192 => self.hate_effect(caster, target, amount),
+                63 => self.wipe_hate_effect(caster, target, entry, amount),
+                35 | 36 | 116 | 369 => {
+                    Box::pin(self.cure_counters(caster, target, effect, amount)).await;
+                }
                 STUN => self.spell_stun(target, amount, s.max_value[i], s.detrimental),
                 _ => {}
             }
         }
+        self.finish_summoned_item(target, summoned).await;
     }
 
     pub(crate) fn spell_hate(&mut self, caster: u16, target: u16, hate: i64, damage: i64) {
@@ -676,6 +767,7 @@ impl Server {
     }
 
     pub(crate) async fn process_spell_ticks(&mut self) {
+        self.flush_fade_casts().await;
         let ids: Vec<_> = self
             .entity
             .clients
@@ -730,6 +822,9 @@ impl Server {
                     );
                     self.quest_event_spell(event, id, entry.id, &data) != 0
                 };
+                if !skip && buff.row.ticsremaining == 0 {
+                    self.cast_on_fade_effects(id, &entry).await;
+                }
                 let effects: &[i32] = if skip { &[] } else { &entry.formula.effect_id };
                 for (i, &effect) in effects.iter().enumerate() {
                     // DoBuffTic SE_Charm: no caster or a failed charisma check breaks the charm
@@ -771,7 +866,7 @@ impl Server {
                             break;
                         }
                     }
-                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME) {
+                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
                         continue;
                     }
                     let amount = self.rules.f().calc_spell_effect_value(
@@ -789,6 +884,11 @@ impl Server {
                         },
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                     );
+                    // SE_Hate in a buff: the hate of every tic
+                    if effect == 192 {
+                        self.hate_effect(buff.caster, id, amount);
+                        continue;
+                    }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount)
@@ -1242,5 +1342,313 @@ end"#,
         assert!(s.entity.clients[&caster].buffs.slots[slot].is_some());
         s.quests = None;
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// ApplySpellsBonuses: a haste buff, a slow with the NPC's slow mitigation, and a regen buff land in the
+    /// mob's spell bonuses (the formulas' `haste` reads them).
+    #[tokio::test]
+    async fn buff_bonuses_reach_the_formula_mob() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut haste = spell(200, 11, 150, 100, false);
+        haste.formula.effect_id[1] = 0;
+        haste.formula.formula[1] = 100;
+        haste.formula.base_value[1] = 4; // a positive CurrentHP in a buff: regen
+        s.spells.insert_for_test(haste.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &mob, &haste).await;
+        let c = &s.entity.clients[&caster];
+        assert_eq!((c.buffs.stats.haste, c.buffs.stats.hp_regen), (50, 4));
+        assert_eq!(s.spell_mob(caster).unwrap().spellbonuses.haste, 50);
+        // the slow (value 40 = -60) on an NPC that mitigates half of it
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new({
+            let mut t = (*s.entity.npcs[&npc].npc_type).clone();
+            t.combat.slow_mitigation = 50;
+            t
+        });
+        let slow = spell(201, 11, 40, 100, true);
+        s.spells.insert_for_test(slow.clone());
+        s.land_spell(caster, npc, &mob, &slow).await;
+        assert_eq!(s.entity.npcs[&npc].buffs.stats.haste, -30);
+    }
+
+    /// SE_ApplyEffect: the chance roll, then the limit spell is cast on the target.
+    #[tokio::test]
+    async fn apply_effect_casts_the_limit_spell() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut hit = spell(210, se::CURRENT_HP, -30, 0, true);
+        hit.formula.target_type = 5;
+        s.spells.insert_for_test(hit);
+        let mut apply = spell(211, 374, 100, 0, true);
+        apply.limit_value[0] = 210;
+        s.spells.insert_for_test(apply.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &apply).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+        // 0 percent never fires
+        let mut never = spell(212, 374, 0, 0, true);
+        never.limit_value[0] = 210;
+        s.land_spell(caster, npc, &mob, &never).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// SE_SpellTrigger: chances adding up to 100 share one roll and cast one spell.
+    #[tokio::test]
+    async fn spell_trigger_casts_exactly_one_of_a_group() {
+        let (mut s, caster, npc) = zone_fixture();
+        for (id, hp) in [(220, -10), (221, -20)] {
+            let mut sp = spell(id, se::CURRENT_HP, hp, 0, true);
+            sp.formula.target_type = 5;
+            s.spells.insert_for_test(sp);
+        }
+        let mut group = spell(222, 340, 40, 0, true);
+        group.formula.effect_id[1] = 340;
+        group.formula.base_value[1] = 60;
+        group.limit_value[0] = 220;
+        group.limit_value[1] = 221;
+        s.spells.insert_for_test(group.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        for _ in 0..4 {
+            let before = s.entity.npcs[&npc].current_hp;
+            s.land_spell(caster, npc, &mob, &group).await;
+            let lost = before - s.entity.npcs[&npc].current_hp;
+            assert!(
+                lost == 10 || lost == 20,
+                "one spell of the group, got {lost}"
+            );
+        }
+    }
+
+    /// The counter effects: a poison buff lands with its counters, a weak cure takes some off, a strong
+    /// cure takes the rest and ends the buff (with SE_CastOnCurer / SE_CastOnCure spells).
+    #[tokio::test]
+    async fn cures_pay_off_counters_in_slot_order() {
+        let (mut s, caster, npc) = zone_fixture();
+        let poison = spell(230, 36, 5, 100, true);
+        s.spells.insert_for_test(poison.clone());
+        s.spells
+            .insert_for_test(spell(231, se::CURRENT_HP, -9, 0, true));
+        let mut cure = spell(232, 36, -3, 0, true);
+        cure.formula.effect_id[1] = 387; // SE_CastOnCure
+        cure.formula.base_value[1] = 231;
+        s.spells.insert_for_test(cure.clone());
+        let mut full = spell(233, 36, -9, 0, true);
+        full.formula.detrimental = false;
+        s.spells.insert_for_test(full.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &poison).await;
+        assert_eq!(
+            s.entity.npcs[&npc].buffs.slots[0]
+                .as_ref()
+                .unwrap()
+                .row
+                .counters,
+            5
+        );
+        s.land_spell(caster, npc, &mob, &cure).await;
+        assert_eq!(
+            s.entity.npcs[&npc].buffs.slots[0]
+                .as_ref()
+                .unwrap()
+                .row
+                .counters,
+            2
+        );
+        // the half cure does not end it and casts nothing
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100);
+        s.land_spell(caster, npc, &mob, &full).await;
+        assert!(s.entity.npcs[&npc].buffs.slots[0].is_none());
+    }
+
+    /// DoBuffTic: SE_CastOnFadeEffect casts its spell on the last tic.
+    #[tokio::test]
+    async fn cast_on_fade_effect_fires_on_the_last_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut tick_hit = spell(241, se::CURRENT_HP, -11, 0, true);
+        tick_hit.formula.target_type = 5;
+        s.spells.insert_for_test(tick_hit);
+        let mut buff = spell(240, 289, 241, 1, true);
+        buff.formula.effect_id[1] = 254;
+        s.spells.insert_for_test(buff.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &buff).await;
+        for t in 1..=3 {
+            crate::timer::set_for_test(6001 * t);
+            s.process_spell_ticks().await;
+        }
+        assert_eq!(s.entity.npcs[&npc].current_hp, 89);
+    }
+
+    /// SE_DispelBeneficial / SE_DispelDetrimental (chance out of 1000, one buff) and SE_Purify, and the
+    /// `nodispell` flag that protects a buff.
+    #[tokio::test]
+    async fn dispels_take_buffs_of_their_kind() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut good = spell(250, 1, 10, 100, false);
+        good.formula.good_effect = 1;
+        let mut safe = spell(251, 2, 10, 100, false);
+        safe.dispel_flag = 1;
+        safe.formula.good_effect = 1;
+        let bad = spell(252, 36, 3, 100, true);
+        for sp in [&good, &safe, &bad] {
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(caster, npc, &mob, sp).await;
+        }
+        let ids = |s: &Server| -> Vec<u16> {
+            s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .collect()
+        };
+        assert_eq!(ids(&s), vec![250, 251, 252]);
+        // the dispel flag is 0 for a buff a dispel can take (the column default is -1)
+        let mut takeable = spell(253, 4, 10, 100, false);
+        takeable.dispel_flag = 0;
+        takeable.formula.good_effect = 1;
+        s.spells.insert_for_test(takeable.clone());
+        s.land_spell(caster, npc, &mob, &takeable).await;
+        let mut dispel = spell(254, 209, 1000, 0, true);
+        dispel.formula.base_value[0] = 1000;
+        s.spells.insert_for_test(dispel.clone());
+        s.land_spell(caster, npc, &mob, &dispel).await;
+        assert_eq!(
+            ids(&s),
+            vec![250, 251, 252],
+            "the one takeable beneficial buff went"
+        );
+        let mut hurt = spell(255, 154, 1000, 0, true);
+        hurt.formula.base_value[0] = 1000;
+        s.spells.insert_for_test(hurt.clone());
+        s.land_spell(caster, npc, &mob, &hurt).await;
+        assert_eq!(ids(&s), vec![250, 251, 252], "nodispell -1 buffs stay");
+        let purify = spell(256, 291, 5, 0, false);
+        s.spells.insert_for_test(purify.clone());
+        s.land_spell(caster, npc, &mob, &purify).await;
+        assert_eq!(
+            ids(&s),
+            vec![250, 251],
+            "Purify removes the detrimental one"
+        );
+    }
+
+    /// SE_Illusion: an NPC takes the race of the spell, and gets its own back when the buff fades.
+    #[tokio::test]
+    async fn illusion_changes_the_race_until_the_buff_fades() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut ill = spell(260, 58, 128, 100, false);
+        ill.formula.effect_id[0] = 58;
+        s.spells.insert_for_test(ill.clone());
+        let before = s.entity.npcs[&npc].race;
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &ill).await;
+        assert_eq!(s.entity.npcs[&npc].race, 128);
+        s.fade_spell_buff(npc, 0);
+        assert_eq!(s.entity.npcs[&npc].race, before);
+    }
+
+    /// SE_SummonItem: the item lands on the cursor of the client, with the charges the formula gives up to
+    /// the stack size.
+    #[tokio::test]
+    async fn summon_item_puts_the_item_on_the_cursor() {
+        use crate::item_data::{DbItems, ItemData};
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut src = DbItems::default();
+        let mut food: ItemData = eq_rof2::pod::zeroed();
+        food.ID = 5000;
+        food.Stackable = 1;
+        food.StackSize = 20;
+        src.insert(food);
+        s.items.source = Box::new(src);
+        s.entity.clients.get_mut(&caster).unwrap().items.loaded = true;
+        let mut sp = spell(270, 32, 5000, 0, false);
+        sp.formula.formula[0] = 100;
+        s.spells.insert_for_test(sp.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, caster, &mob, &sp).await;
+        let c = &s.entity.clients[&caster];
+        let item = c.items.inv.cursor_item().expect("on the cursor");
+        assert_eq!((item.id(), item.charges), (5000, 20));
+    }
+
+    /// SE_Mez: the buff makes the mob mezzed (and it ends with the buff); a mesmerize-immune NPC, or one
+    /// over the spell's maximum level, refuses and hates the caster.
+    #[tokio::test]
+    async fn mez_sets_the_flag_and_immunities_refuse_it() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut mez = spell(280, 31, 0, 100, true);
+        mez.formula.max_value[0] = 20;
+        s.spells.insert_for_test(mez.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &mez).await;
+        assert!(s.entity.npcs[&npc].buffs.mezzed);
+        s.fade_spell_buff(npc, 0);
+        assert!(!s.entity.npcs[&npc].buffs.mezzed);
+        // too high a level for the spell
+        let mut low = mez.clone();
+        low.id = 281;
+        low.formula.max_value[0] = 5;
+        s.spells.insert_for_test(low.clone());
+        s.land_spell(caster, npc, &mob, &low).await;
+        assert!(s.entity.npcs[&npc].buffs.slots.iter().all(Option::is_none));
+        assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
+        // immune
+        let immune = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                special_abilities: "13,1".into(),
+                ..Default::default()
+            }),
+            0,
+            [2.0; 4],
+            None,
+        ));
+        s.land_spell(caster, immune, &mob, &mez).await;
+        assert!(
+            s.entity.npcs[&immune]
+                .buffs
+                .slots
+                .iter()
+                .all(Option::is_none)
+        );
+    }
+
+    /// Silence, Amnesia and Divine Aura follow their buffs.
+    #[tokio::test]
+    async fn silence_and_divine_aura_follow_the_buff() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        for (id, effect) in [(290u16, 96), (291, 40)] {
+            let sp = spell(id, effect, 0, 100, false);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(caster, caster, &mob, &sp).await;
+        }
+        let b = &s.entity.clients[&caster].buffs;
+        assert!(b.silenced && b.divine_aura && !b.mezzed && !b.amnesiac);
+    }
+
+    /// SE_Hate adds hate on landing, a negative value lowers it (never under 1), SE_WipeHateList at 100
+    /// percent makes the target forget.
+    #[tokio::test]
+    async fn hate_and_memory_blur_effects() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let up = spell(300, 192, 500, 0, true);
+        s.spells.insert_for_test(up.clone());
+        s.land_spell(caster, npc, &mob, &up).await;
+        let before = s.entity.npcs[&npc].combat.hate.hate_of(caster);
+        assert!(before >= 500, "{before}");
+        let down = spell(301, 192, -100000, 0, true);
+        s.spells.insert_for_test(down.clone());
+        s.land_spell(caster, npc, &mob, &down).await;
+        assert_eq!(s.entity.npcs[&npc].combat.hate.hate_of(caster), 1);
+        let blur = spell(302, 63, 100, 0, true);
+        s.spells.insert_for_test(blur.clone());
+        s.land_spell(caster, npc, &mob, &blur).await;
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(caster));
     }
 }

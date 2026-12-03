@@ -440,12 +440,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         ac: t.ac,
         accuracy_rating: t.accuracy,
         avoidance_rating: t.avoidance,
-        mr: t.resists[0],
-        fr: t.resists[1],
-        cr: t.resists[2],
-        pr: t.resists[3],
-        dr: t.resists[4],
-        corrup: t.resists[5],
+        mr: t.resists[0] + n.mob.buffs.stats.mr,
+        fr: t.resists[1] + n.mob.buffs.stats.fr,
+        cr: t.resists[2] + n.mob.buffs.stats.cr,
+        pr: t.resists[3] + n.mob.buffs.stats.pr,
+        dr: t.resists[4] + n.mob.buffs.stats.dr,
+        corrup: t.resists[5] + n.mob.buffs.stats.corrup,
         phr: t.resists[6],
         heroic_strikethrough: t.heroic_strikethrough,
         extra_haste: t.attack_speed as i32,
@@ -802,7 +802,7 @@ impl Server {
                 && !c.casting.is_casting()
                 && !c.combat.dead
                 && c.combat_hp() >= 0
-                && !c.combat.stun.active()
+                && !(c.combat.stun.active() || c.buffs.mezzed)
         }) else {
             return;
         };
@@ -941,7 +941,7 @@ impl Server {
                 b.size,
             );
         let reach = in_range(a, b, self.rules.r("Combat:HitBoxMod"), los);
-        if n.combat.stun.active() {
+        if n.combat.stun.active() || n.buffs.mezzed {
             return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);

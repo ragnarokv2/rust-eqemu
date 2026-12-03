@@ -644,7 +644,9 @@ impl Server {
                 .map_or(0, |r| i64::from(*r))
         };
         if m.pool != 0 && reduce >= rune {
-            self.fade_spell_buff(id, m.slot);
+            if !self.try_fade_effect(id, m.slot) {
+                self.fade_spell_buff(id, m.slot);
+            }
             damage - rune
         } else {
             if m.pool != 0 {
@@ -687,7 +689,9 @@ impl Server {
             }
             return 0;
         }
-        self.fade_spell_buff(id, m.slot);
+        if !self.try_fade_effect(id, m.slot) {
+            self.fade_spell_buff(id, m.slot);
+        }
         damage - rune
     }
 
@@ -702,7 +706,7 @@ impl Server {
             b.row.numhits = b.row.numhits.saturating_sub(1);
             counted && b.row.numhits == 0
         };
-        if faded {
+        if faded && !self.try_fade_effect(id, m.slot) {
             self.fade_spell_buff(id, m.slot);
         }
         if m.pool != 0 && damage > m.pool {

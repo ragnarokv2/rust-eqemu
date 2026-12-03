@@ -275,7 +275,8 @@ impl Client {
                 base = fast;
             }
         }
-        let regen = base + item_regen;
+        // spellbonuses.HPRegen
+        let regen = base + item_regen + self.mob.buffs.stats.hp_regen;
         let regen = regen * i64::from(rules.i("Character:HPRegenMultiplier")) / 100;
         rules
             .f()
@@ -411,8 +412,10 @@ impl Client {
                 aa_regen = fast;
             }
         }
-        let regen =
-            (base + aa_regen) * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100;
+        // spellbonuses.EnduranceRegen
+        let regen = (base + aa_regen + self.mob.buffs.stats.endurance_regen)
+            * i64::from(rules.i("Character:EnduranceRegenMultiplier"))
+            / 100;
         rules
             .f()
             .adjust_end_regen(&self.regen_mob(), &rules.formula, regen, in_combat)

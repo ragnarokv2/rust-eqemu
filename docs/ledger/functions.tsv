@@ -12514,7 +12514,7 @@ common/data_bucket.cpp DataBucket::DeleteZoneFromCache	unknown		-
 common/data_bucket.cpp DataBucket::ExistsInCache	unknown		-	
 common/data_bucket.cpp DataBucket::ExtractNestedValue	unknown		-	
 common/data_bucket.cpp DataBucket::GetData	present	crates/zone/src/zonedb.rs	-	2 definitions
-common/data_bucket.cpp DataBucket::GetDataExpires	unknown		-	2 definitions
+common/data_bucket.cpp DataBucket::GetDataExpires	present	crates/zone/src/data_bucket.rs	-	2 definitions
 common/data_bucket.cpp DataBucket::GetDataRemaining	unknown		-	2 definitions
 common/data_bucket.cpp DataBucket::GetScopedDbFilters	present	crates/zone/src/data_bucket.rs	-	
 common/data_bucket.cpp DataBucket::LoadZoneCache	unknown		-	

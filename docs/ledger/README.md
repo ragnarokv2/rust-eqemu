@@ -13,10 +13,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 132 | 1 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 106 | 38 | 0 | 139 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 2985 | 1592 | 0 | 4563 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 2997 | 1580 | 0 | 4563 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 347 | 137 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 629 | 217 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1775 | 0 | 5258 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1776 | 0 | 5257 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 5 | 27 | 1 | 26 | 0 | not counted |
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (1592), by the first word of the unit: Opcode 546, eq 394, Client 237, Mob 156, Zones 42, NPC 36, EntityList 29, Packet 26, ItemInst 16, Inventory 13, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Raid 7, Entity 6, Event 6, Group 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Database 4, Door 4, Corpse 3, ExpeditionLockMessage 3, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (1580), by the first word of the unit: Opcode 546, eq 394, Client 233, Mob 154, Zones 40, NPC 32, EntityList 29, Packet 26, ItemInst 16, Inventory 13, MySQLPreparedStmt 10, ExpSource 8, Spawn 8, Raid 7, Entity 6, Event 6, Group 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Database 4, Door 4, Corpse 3, ExpeditionLockMessage 3, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

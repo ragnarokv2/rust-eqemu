@@ -272,8 +272,8 @@ Client:GetAAPoints	present	crates/eq-quest-lua		method
 Client:GetAFK	present	crates/eq-quest-lua		method
 Client:GetAccountAge	missing			method
 Client:GetAccountBucket	present	crates/eq-quest-lua		method
-Client:GetAccountBucketExpires	missing			method
-Client:GetAccountBucketRemaining	missing			method
+Client:GetAccountBucketExpires	present	crates/eq-quest-lua		method
+Client:GetAccountBucketRemaining	present	crates/eq-quest-lua		method
 Client:GetAccountFlag	missing			method
 Client:GetAccountFlags	missing			method
 Client:GetAggroCount	missing			method
@@ -304,8 +304,8 @@ Client:GetBotCreationLimit	missing			method, 2 overloads
 Client:GetBotRequiredLevel	missing			method, 2 overloads
 Client:GetBotSpawnLimit	missing			method, 2 overloads
 Client:GetBucket	present	crates/eq-quest-lua		method
-Client:GetBucketExpires	missing			method
-Client:GetBucketRemaining	missing			method
+Client:GetBucketExpires	present	crates/eq-quest-lua		method
+Client:GetBucketRemaining	present	crates/eq-quest-lua		method
 Client:GetCarriedMoney	present	crates/eq-quest-lua		method
 Client:GetCarriedPlatinum	present	crates/eq-quest-lua		method
 Client:GetCharacterFactionLevel	present	crates/eq-quest-lua		method
@@ -1655,9 +1655,9 @@ Mob:GetBeard	present	crates/eq-quest-lua		method
 Mob:GetBeardColor	present	crates/eq-quest-lua		method
 Mob:GetBodyType	present	crates/eq-quest-lua		method
 Mob:GetBucket	present	crates/eq-quest-lua		method
-Mob:GetBucketExpires	missing			method
+Mob:GetBucketExpires	present	crates/eq-quest-lua		method
 Mob:GetBucketKey	missing			method
-Mob:GetBucketRemaining	missing			method
+Mob:GetBucketRemaining	present	crates/eq-quest-lua		method
 Mob:GetBuffSlotFromType	present	crates/eq-quest-lua		method
 Mob:GetBuffSpellIDs	present	crates/eq-quest-lua		method
 Mob:GetBuffStatValueBySlot	missing			method
@@ -1997,8 +1997,8 @@ NPC:GetAttackDelay	present	crates/eq-quest-lua		method
 NPC:GetAttackSpeed	present	crates/eq-quest-lua		method
 NPC:GetAvoidanceRating	present	crates/eq-quest-lua		method
 NPC:GetBucket	present	crates/eq-quest-lua		method
-NPC:GetBucketExpires	missing			method
-NPC:GetBucketRemaining	missing			method
+NPC:GetBucketExpires	present	crates/eq-quest-lua		method
+NPC:GetBucketRemaining	present	crates/eq-quest-lua		method
 NPC:GetCopper	present	crates/eq-quest-lua		method
 NPC:GetFirstSlotByItemID	present	crates/eq-quest-lua		method
 NPC:GetFollowCanRun	present	crates/eq-quest-lua		method
@@ -2038,8 +2038,8 @@ NPC:GetSecSkill	present	crates/eq-quest-lua		method
 NPC:GetSilver	present	crates/eq-quest-lua		method
 NPC:GetSlowMitigation	present	crates/eq-quest-lua		method
 NPC:GetSp2	present	crates/eq-quest-lua		method
-NPC:GetSpawn	missing			method
-NPC:GetSpawnKillCount	missing			method
+NPC:GetSpawn	present	crates/eq-quest-lua		method
+NPC:GetSpawnKillCount	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointH	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointID	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointX	present	crates/eq-quest-lua		method
@@ -3870,8 +3870,8 @@ Zones:DisableRespawnTimers	missing			method
 Zones:GetAAEXPModifier	missing			method
 Zones:GetAAEXPModifierByCharacterID	missing			method
 Zones:GetBucket	present	crates/eq-quest-lua		method
-Zones:GetBucketExpires	missing			method
-Zones:GetBucketRemaining	missing			method
+Zones:GetBucketExpires	present	crates/eq-quest-lua		method
+Zones:GetBucketRemaining	present	crates/eq-quest-lua		method
 Zones:GetContentFlags	present	crates/eq-quest-lua		method
 Zones:GetContentFlagsDisabled	present	crates/eq-quest-lua		method
 Zones:GetEXPModifier	missing			method

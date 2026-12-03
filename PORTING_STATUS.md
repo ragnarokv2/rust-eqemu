@@ -291,7 +291,7 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   progress is recomputed (`CalculateEvolveProgression`) from the current amount and the evolving-items
   cache's `required_amount` (`ItemInstance::evolve_current_amount` / `evolve_required_amount`; progress 0
   when the id is not cached or the amount is not positive).
-- Tested: 3,646 vectors (2,476 encode, 1,170 decode, 193 opcodes) recorded by a C++ oracle (upstream's real
+- Tested: 3,646 vectors (2,476 encode, 1,170 decode, 155 distinct opcodes) recorded by a C++ oracle (upstream's real
   rof2.cpp, linked against upstream's `common.lib` from a scratch build) match byte for byte; random and
   truncated input never panics. The vectors cover evolving items in every item packet type, with and without
   a cached `required_amount`, and OP_MercenaryDataUpdate with several mercenaries.
@@ -1610,7 +1610,7 @@ raised), slay (an NPC killed a player), signal (`eq.signal`, `NPC:SignalNPC`), h
 **Methods** (`Ent` userdata, snapshot reads, queued writes): GetX/Y/Z/Heading, GetCleanName, ID, GetMaxHP, GetHPRatio, GetRace/Class/Gender/BodyType/
 Size, GetTarget, GetOwner, GetHateTop/GetHateRandom (rotates with the clock, no RNG), CountHateList, WipeHateList, AddToHateList, CalculateDistance,
 IsClient/IsNPC/IsCorpse/IsPet/IsEngaged, CastToClient/NPC/Mob, GetGrid, GetSpawnPoint*, Depop, SetHP, SetLevel, GMMove/MoveTo (teleports), SignalNPC;
-CastSpell and Faction are logged, not applied; Client: HasItem, GetGM, CharacterID, AccountID, MovePC, GiveCash, QuestReward (numbers or
+CastSpell and Faction are applied through the zone (`quest_cast_spell`, `set_faction_level2`); Client: HasItem, GetGM, CharacterID, AccountID, MovePC, GiveCash, QuestReward (numbers or
 table); Ding and GotoBind do nothing. **`eq.*`**: spawn2 and unique_spawn (npc type, place and grid, walked when non-zero / positive for unique_spawn; `guard` is unused upstream too. The NPC is made after the event under an entity id reserved when the script calls (`EntityList::reserve_spawn`, which `get_free_id` skips), so the script gets that NPC back and what it tells it applies once it exists; unique_spawn hands back the NPC of the type that is there or already promised. Deviations: reads on the new NPC before the event ends see an empty mob, and an unknown npc type still hands the script an id (upstream: nil); the zone-suspend skip is not ported),
 depop, depop_all, depop_with_timer, signal (`QuestManager::signalwith`: a signal timer, the wait in ms or none,
 checked each `QuestManager::Process` pass, which then signals every NPC of the type as `EntityList::SignalMobsByNPCID`; deviation, as for

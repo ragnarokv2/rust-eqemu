@@ -17,20 +17,26 @@ which every row is closed. Nothing in this plan is decided by impression.
 
 ## 2. Scope decisions that are open
 
-"100% of the C++ version" depends on what counts. These are yours to decide; until decided, each stays in
-the ledger as "undecided", which blocks sign-off.
+"100% of the C++ version" depends on what counts. These are yours to decide; an open row stays in the
+ledger as "undecided", which blocks sign-off.
 
-| # | Item | Size upstream | State in Rust today | My recommendation |
+| # | Item | Size upstream | State in Rust today | Decision |
 |---|---|---|---|---|
-| S1 | Bots | `bot*.cpp`, `bot_commands/`, `botspellsai.cpp` (with mercenaries: 42,222 lines), 121 Lua methods, 141 rules, 6 quest events | not ported | decide by whether your server uses bots |
-| S2 | Mercenaries | `merc.cpp`, 7 client opcodes, 30 Lua methods, 15 rules | not ported | in scope: a RoF2 client has the window |
-| S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | not ported, marked "not planned" | out of scope for the engine; in scope as "every Perl quest converted to Lua and passing" |
-| S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not planned | out of scope |
-| S5 | `utils/` (map tools, scripts) | 28k lines | not planned | out of scope |
-| S6 | Spire / web admin, telnet console, Discord | - | Spire "not checked" in `PORTING_STATUS.md` | in scope if you run them |
-| S7 | Database updates (`common/database/database_update*.cpp`, the update manifest) | 3 manifests | not counted yet | in scope: an operator upgrades through it |
-| S8 | Upstream commits after 1d9cb5c | - | not tracked | fix the reference at 1d9cb5c for sign-off; track later commits as a second list |
-| S9 | Platforms | Windows and Linux | CI runs both; macOS never built | Windows and Linux |
+| S1 | Bots | `bot*.cpp` and `bot_commands/`: 36,240 lines; 121 Lua registrations, 142 rules, 6 quest events, `#find bot` | not ported | **out of scope** (decided 2026-12-03) |
+| S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | **out of scope** (decided 2026-12-03) |
+| S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | not ported, marked "not planned" | open; recommended: out of scope for the engine; in scope as "every Perl quest converted to Lua and passing" |
+| S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not planned | open; recommended: out of scope |
+| S5 | `utils/` (map tools, scripts) | 28k lines | not planned | open; recommended: out of scope |
+| S6 | Spire / web admin, telnet console, Discord | - | Spire "not checked" in `PORTING_STATUS.md` | open; recommended: in scope if you run them |
+| S7 | Database updates (`common/database/database_update*.cpp`, the update manifest) | 3 manifests | not counted yet | open; recommended: in scope: an operator upgrades through it |
+| S8 | Upstream commits after 1d9cb5c | - | not tracked | open; recommended: fix the reference at 1d9cb5c for sign-off; track later commits as a second list |
+| S9 | Platforms | Windows and Linux | CI runs both; macOS never built | open; recommended: Windows and Linux |
+
+What "out of scope" means for bots and mercenaries, so that the exclusion is itself testable: the Rust
+server must behave as upstream does with `Bots:Enabled` and `Mercs:AllowMercs` both false, which are
+the upstream defaults. A client that opens the mercenary window, or a quest that calls a bot method,
+gets what the C++ server gives with those rules off. Those rows stay in the ledger as `excluded`.
+Proposed, not decided: the server reports an error at start-up when the database sets either rule to true.
 
 ## 3. The ledger
 
@@ -43,17 +49,17 @@ exists; it says nothing about whether it behaves like the C++.
 
 | Inventory | Upstream | Present in Rust | How counted | Without a handler |
 |---|---|---|---|---|
-| Zone client opcodes | 331 | 319 | `ConnectedOpcodes`/`ConnectingOpcodes` in `zone/client_packet.cpp` against `OP_x =>` arms in `crates/zone/src` | 7 mercenary opcodes, `OP_ClientTimeStamp`, `OP_CrashDump`, `OP_DumpName`, `OP_Heartbeat`, `OP_OpenInventory` |
+| Zone client opcodes | 323 (331 less 8 mercenary) | 318 | `ConnectedOpcodes`/`ConnectingOpcodes` in `zone/client_packet.cpp` against `OP_x =>` arms in `crates/zone/src` | `OP_ClientTimeStamp`, `OP_CrashDump`, `OP_DumpName`, `OP_Heartbeat`, `OP_OpenInventory` |
 | World client opcodes | 20 | 13 | `case OP_` in `world/client.cpp` against arms in `crates/world/src` | `OP_ApproveWorld`, `OP_CrashDump`, `OP_LoginComplete`, `OP_LoginUnknown1`, `OP_LoginUnknown2`, `OP_WearChange`, `OP_WorldClientReady` |
 | Server-to-server opcodes | 170 cases in `zone/worldserver.cpp`, 184 in `world/zoneserver.cpp`, 6 in `ucs/worldserver.cpp`, 3 in `queryserv/worldserver.cpp`, 4 in `world/launcher_link.cpp` | not counted | the Rust side uses numeric constants, so a name match is not possible | not known |
 | GM commands | 164 `command_add` calls; 159 function names in `gmcmd_table.rs` | 138 | function names in the table against `"command_x" =>` arms | `advnpcspawn`, `appearanceeffects`, `augmentitem`, `bugs`, `copycharacter`, `devtools`, `door`, `editmassrespawn`, `evolvingitems`, `gearup`, `interrogateinv`, `invsnapshot`, `lootsim`, `npceditmass`, `object`, `parcels`, `profanity`, `randomfeatures`, `scale`, `spawneditmass`, `tune` |
 | `#set` sub commands | 56 | 50 | `.fn =` entries in `gm_commands/set.cpp` against arms | `SetChecksum`, `SetHaste`, `SetHeroModel`, `SetName`, `SetTemporaryName`, `SetZoneData` |
 | `#show` sub commands | 52 | 42 | same, `show.cpp` | `ShowAggro`, `ShowNPCGlobalLoot`, `ShowNPCType`, `ShowNetwork`, `ShowNetworkStats`, `ShowPEQZoneFlags`, `ShowProximity`, `ShowServerInfo`, `ShowZoneGlobalLoot`, `ShowZonePoints` |
-| `#find` sub commands | 25 | 24 | same, `find.cpp` | `FindBot` |
-| Quest events | 150 | 140 | `event_codes.h` against `"event_x"` strings in `crates/eq-quest-lua` and `crates/zone` | 6 bot events, `EVENT_SPELL_EFFECT_CLIENT`, `_NPC`, `_BUFF_TIC_CLIENT`, `_BUFF_TIC_NPC` (not found by that name; spell scripts may fire them under another) |
-| Lua API | 2,704 `.def` registrations in 30 `lua_*.cpp` files (2,007 distinct names) | not counted | the Rust bindings register many methods from lists, so a text search undercounts | not known |
+| `#find` sub commands | 24 (25 less `FindBot`) | 24 | same, `find.cpp` | none |
+| Quest events | 144 (150 less 6 bot events) | 140 | `event_codes.h` against `"event_x"` strings in `crates/eq-quest-lua` and `crates/zone` | `EVENT_SPELL_EFFECT_CLIENT`, `_NPC`, `_BUFF_TIC_CLIENT`, `_BUFF_TIC_NPC` (not found by that name; spell scripts may fire them under another) |
+| Lua API | 2,553 `.def` registrations in 28 `lua_*.cpp` files (2,704 in 30 files less `lua_bot.cpp` and `lua_merc.cpp`); bot and mercenary methods registered on other classes are not separated yet | not counted | the Rust bindings register many methods from lists, so a text search undercounts | not known |
 | Spell effect ids | 527 (`namespace SpellEffect` in `common/spdat.h`; upstream's own comments mark 462 "implemented") | not counted | `PORTING_STATUS.md` says about 280 of the 370 ids in use are not bound | not known per id |
-| Rules | 999 | 472 read by code | `RULE_*` in `common/ruletypes.h` against `rules.b/i/r/s("Cat:Name")` calls | 527 not read: Bots 141, Character 95, Spells 72, Combat 69, QueryServ 19, Mercs 15, Zone 12, NPC 11, Cheat 11, others 82 |
+| Rules | 842 (999 less 142 `Bots:` and 15 `Mercs:`) | 471 read by code | `RULE_*` in `common/ruletypes.h` against `rules.b/i/r/s("Cat:Name")` calls | 371 not read: Character 95, Spells 72, Combat 69, QueryServ 19, Zone 12, NPC 11, Cheat 11, others 82 |
 | Upstream functions, zone | 7,576 definitions; 3,699 outside bots, mercenaries, Perl, Lua glue and GM commands | not counted | 1,257 distinct `Class::Method` names are cited in Rust doc comments, which is not a mapping | not known |
 | Database tables | 250 | 249 | from `PORTING_STATUS.md` (`launcher` has no integer key) | `launcher` |
 | Statements in `PORTING_STATUS.md` | - | - | lines containing "not ported": 167; "not live-tested": 25 | each must become ledger rows |
@@ -110,12 +116,12 @@ means that area needs `oracle` or `differential` evidence.
 
 ## 7. Order of work
 
-1. Decide section 2. Start the defect log with the specific things you have hit in game.
+1. Decide the open rows of section 2 (S3 to S9). Start the defect log with the specific things you have hit in game.
 2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server
    opcodes by number), and adds the function-level inventory. CI fails when a count gets worse.
-3. Close `missing` rows, largest inventories first, bots and mercenaries according to S1 and S2.
+3. Close `missing` rows, largest inventories first.
 4. Raise evidence: grow `diff_cpp` from one scenario to one per system, driven by the per-handler
    coverage count (G2), and add oracle vectors for the calculations without them (G3).
 5. Content sweeps (G5) and the rule ledger (G6).

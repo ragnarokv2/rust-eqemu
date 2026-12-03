@@ -23,6 +23,10 @@ use crate::timer::{Timer, current_time};
 /// The state CalcBonuses and the regen ticks keep per client.
 pub struct Vitals {
     pub item: ItemBonuses,
+    /// `itembonuses.HP` of the last CalcMaxHP (the items' HP with their worn effects): what the own
+    /// OP_HPUpdate takes off both numbers, since the client adds the HP of its items itself. Not
+    /// `item.hp`, which is only as new as the last CalcBonuses and has no worn effects.
+    pub item_hp: i64,
     /// the worn effect spells `worn_fx` was resolved for, and the effects they put into the item bonuses
     pub(crate) worn_key: Vec<(u16, u8, bool)>,
     pub(crate) worn_fx: Vec<crate::spell_bonuses::Fx>,
@@ -48,6 +52,7 @@ impl Default for Vitals {
     fn default() -> Self {
         Vitals {
             item: ItemBonuses::default(),
+            item_hp: 0,
             worn_key: Vec::new(),
             worn_fx: Vec::new(),
             last_hp: 0,
@@ -223,6 +228,7 @@ impl Client {
         self.vitals.stats = [m.str, m.sta, m.dex, m.agi, m.int, m.wis, m.cha];
         let hp = rules.f().calc_max_hp(&m, r, &data.base);
         self.max_hp = hp.max;
+        self.vitals.item_hp = m.itembonuses.hp;
         if self.combat_hp() > hp.current {
             // live 13: the HP of a GM dropped to about half with nothing in the log; a recalculation that
             // loses the item or buff bonuses lands here
@@ -547,7 +553,7 @@ impl Client {
         let cur = self.combat_hp();
         let max = self.max_hp;
         if cur != self.vitals.last_hp || force {
-            let item_hp = self.vitals.item.hp;
+            let item_hp = self.vitals.item_hp;
             let p = SpawnHPUpdate_Struct {
                 cur_hp: cur.saturating_sub(item_hp) as u32,
                 max_hp: (max - item_hp) as i32,

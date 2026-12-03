@@ -158,8 +158,8 @@ impl Server {
             let h = c.send_hp_update(false);
             (
                 h,
-                c.combat_hp().saturating_sub(c.vitals.item.hp) as u32,
-                (c.max_hp - c.vitals.item.hp) as i32,
+                c.combat_hp().saturating_sub(c.vitals.item_hp) as u32,
+                (c.max_hp - c.vitals.item_hp) as i32,
             )
         };
         self.send_health_to_targeters(id, health);

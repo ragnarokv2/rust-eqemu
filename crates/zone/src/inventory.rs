@@ -1155,6 +1155,7 @@ impl Server {
         let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;
         if ok && (equipment.contains(&mi.from_slot) || equipment.contains(&mi.to_slot)) {
             self.refresh_client_attack_timers(id);
+            self.equipment_changed(id);
         }
         if !ok
             && let Some(cl) = self.cl(id)
@@ -1245,7 +1246,21 @@ impl Server {
         self.delete_item_in_inventory(id, slot, 1, true, true).await;
         if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot) {
             self.refresh_client_attack_timers(id);
+            self.equipment_changed(id);
         }
+    }
+
+    /// The `CalcBonuses()` at the end of Client::SwapItem and DeleteItemInInventory: what is worn
+    /// changed, so the bonuses, the maximums and what the client is told of its HP follow at once (not
+    /// at the next tic, and not with the item HP of what was worn before).
+    pub(crate) fn equipment_changed(&mut self, id: u16) {
+        let (data, rules) = (&self.combat_data, &self.rules);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.calc_bonuses(data, rules);
+        let health = c.send_hp_update(true);
+        self.send_health_to_targeters(id, health);
     }
 
     /// Handle_OP_ItemLinkResponse

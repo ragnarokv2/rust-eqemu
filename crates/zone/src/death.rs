@@ -372,8 +372,8 @@ impl Server {
             if current != previous {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);
-                let cur = current.saturating_sub(c.vitals.item.hp) as u32;
-                let max = (c.max_hp - c.vitals.item.hp) as i32;
+                let cur = current.saturating_sub(c.vitals.item_hp) as u32;
+                let max = (c.max_hp - c.vitals.item_hp) as i32;
                 group_hp_update = Some((cur, max));
             }
         }

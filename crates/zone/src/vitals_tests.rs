@@ -90,10 +90,38 @@ fn mana_and_endurance_regen() {
     assert_eq!(c.calc_end_regen(d, r, true), 4);
 }
 
+// Mob::SendHPUpdate takes `itembonuses.HP` as it is now off both numbers. Reported from a live server:
+// with gear put on during the session the client's HP numbers stayed full while it was being hit (the
+// maximum followed the new gear at the next tic, the number taken off did not until the next zone).
+#[test]
+fn hp_update_takes_off_the_hp_of_what_is_worn_now() {
+    let (mut c, s) = client(10, 1);
+    let (d, r) = (&s.combat_data, &s.rules);
+    c.calc_bonuses(d, r);
+    let bare = c.max_hp;
+    c.items.inv.put_item(17, item(|i| i.HP = 100));
+    // the tic: CalcMaxHP sees the new item
+    c.calc_max_values(d, r);
+    assert_eq!(c.max_hp, bare + 100);
+    c.set_hp(c.max_hp - 30);
+    c.send_hp_update(true);
+    let (_, hp) = c.outbox.iter().rfind(|(op, _)| *op == OP_HPUpdate).unwrap();
+    assert_eq!(
+        hp[..4],
+        ((bare - 30) as u32).to_le_bytes(),
+        "current HP without the item's"
+    );
+    assert_eq!(
+        hp[4..8],
+        (bare as i32).to_le_bytes(),
+        "maximum HP without the item's"
+    );
+}
+
 #[test]
 fn hp_update_packets_and_percent_gate() {
     let (mut c, _s) = client(1, 1);
-    c.vitals.item.hp = 100;
+    c.vitals.item_hp = 100;
     c.max_hp = 200;
     c.set_hp(150);
     let health = c.send_hp_update(false).expect("75 percent is news");

@@ -544,6 +544,12 @@ impl Server {
             .map(|(id, _)| *id)
             .collect();
         for (id, c) in self.entity.clients.iter_mut() {
+            // never to the mob itself (`c != sender` in QueueClientsByTarget and QueueClientsByXTarget):
+            // a client has its own HP from OP_HPUpdate, and a RoF2 client that also gets its percentage
+            // draws its gauge from the one and its numbers from the other
+            if *id == mob {
+                continue;
+            }
             if c.combat.target == Some(mob) || c.xt.has(mob) || hott.contains(id) {
                 c.queue_connected(OP_MobHealth, packet.to_vec());
             }

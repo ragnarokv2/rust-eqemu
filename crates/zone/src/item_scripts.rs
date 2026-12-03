@@ -79,7 +79,6 @@ pub(crate) fn item_info(inst: &ItemInstance) -> eq_quest_lua::ItemInfo {
                 Vec::new()
             },
         })),
-        ..Default::default()
     }
 }
 

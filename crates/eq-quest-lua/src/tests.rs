@@ -1116,6 +1116,34 @@ end"#,
 }
 
 #[test]
+fn raid_lookups_and_teleports() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  e.self:Say(table.concat({tostring(r:IsRaidMember("Tester")), tostring(r:IsRaidMember("Nobody")),
+    r:GetHighestLevel(), r:GetClientByIndex(0):GetID(), r:GetClientByIndex(5):GetID()}, " "))
+  r:TeleportRaid(e.other, 202, 3, 1, 2, 3, 4)
+  r:TeleportGroup(e.self, 202, 0, 5, 6, 7, 8, 1)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 1)];
+        c.level = 12;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].starts_with("say 7 true false"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.calls()[0].ends_with(" 3 0 None"), "{:?}", host.calls());
+}
+
+#[test]
 fn client_state_reads_and_guild_rank() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

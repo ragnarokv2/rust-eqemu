@@ -116,6 +116,84 @@ impl UserData for Raid {
                 .and_then(|i| r.members.get(i))
                 .map_or(-1, |m| if m.2 == u32::MAX { -1 } else { m.2 as i64 }))
         });
+        // IsRaidMember(name | client)
+        m.add_method("IsRaidMember", |_, r, who: Value| {
+            let name = match who {
+                Value::String(s) => s.to_str()?.to_string(),
+                Value::UserData(u) => u
+                    .borrow::<Ent>()
+                    .ok()
+                    .and_then(|e| e.host.mob(e.r.id))
+                    .map(|i| i.name.clone())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            Ok(!name.is_empty() && r.members.iter().any(|m| m.0.eq_ignore_ascii_case(&name)))
+        });
+        // GetHighestLevel: the highest level of the members in the zone (1 for none)
+        m.add_method("GetHighestLevel", |_, r, ()| {
+            Ok(r.members
+                .iter()
+                .filter_map(|m| r.host.mob(m.1))
+                .map(|i| i.level)
+                .max()
+                .unwrap_or(1)
+                .max(1))
+        });
+        // GetClientByIndex(i): the client in that slot (null when out of range or elsewhere)
+        m.add_method("GetClientByIndex", |lua, r, i: i64| {
+            let id = usize::try_from(i)
+                .ok()
+                .and_then(|i| r.members.get(i))
+                .map_or(0, |m| m.1);
+            mk(
+                lua,
+                &r.host,
+                if id == 0 {
+                    null()
+                } else {
+                    kind_of(&r.host, id)
+                },
+            )
+        });
+        // TeleportRaid(sender, zone, instance, x, y, z, h) and TeleportGroup(..., group_id)
+        for name in ["TeleportRaid", "TeleportGroup"] {
+            m.add_method(
+                name,
+                move |_,
+                      r,
+                      (sender, zone_id, instance_id, x, y, z, h, group): (
+                    Option<AnyUserData>,
+                    u32,
+                    u32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    Option<u32>,
+                )| {
+                    let sender = sender
+                        .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
+                        .unwrap_or(0);
+                    for m in r.members.iter().filter(|m| {
+                        m.1 != 0 && m.1 != sender && (name == "TeleportRaid" || group == Some(m.2))
+                    }) {
+                        if r.host
+                            .mob(m.1)
+                            .is_some_and(|i| i.kind == Some(EntKind::Client))
+                        {
+                            r.host.act(HostAction::MovePcInstance {
+                                client: m.1,
+                                zone_id,
+                                instance_id,
+                                pos: [x, y, z, h],
+                            });
+                        }
+                    }
+                    Ok(())
+                },
+            );
+        }
         m.add_method("GetGroup", |_, r, who: Value| {
             let name = match who {
                 Value::String(s) => s.to_str()?.to_string(),

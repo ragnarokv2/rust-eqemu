@@ -461,6 +461,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_gate_asks_the_client_to_zone_to_the_exact_bind_point() {
+        let (mut s, a, _) = fixture();
+        s.cl(a).unwrap().pp.binds[0].zone_id = 9;
+        (
+            s.cl(a).unwrap().pp.binds[0].x,
+            s.cl(a).unwrap().pp.binds[0].y,
+        ) = (7.5, 8.5);
+        (
+            s.cl(a).unwrap().pp.binds[0].z,
+            s.cl(a).unwrap().pp.binds[0].heading,
+        ) = (9.5, 64.0);
+        let mut gate = spell(1217, SE_GATE, 100);
+        gate.limit_value[0] = 1;
+        land(&mut s, a, a, gate).await;
+        let c = s.cl(a).unwrap();
+        // zone, instance, y, x, z, heading
+        let (_, b) = c
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_RequestClientZoneChange)
+            .unwrap();
+        assert_eq!(b[..2], 9u16.to_le_bytes());
+        assert_eq!(b[4..8], 8.5f32.to_le_bytes());
+        assert_eq!(b[8..12], 7.5f32.to_le_bytes());
+        assert_eq!(b[12..16], 9.5f32.to_le_bytes());
+        // ZonePC: the destination is the bind and the server's position moves there
+        assert_eq!(c.zone_mode, ZoneMode::GateToBindPoint);
+        assert_eq!(c.zone_summon_location, [7.5, 8.5, 9.5, 64.0]);
+        assert_eq!(c.position, [7.5, 8.5, 9.5, 64.0]);
+    }
+
+    #[tokio::test]
     async fn teleport_and_succor_move_in_the_zone_and_succor_may_fail() {
         let (mut s, a, _) = fixture();
         let mut tp = spell(1000, SE_TELEPORT, 11); // y

@@ -2,11 +2,10 @@
 //! 1d9cb5c. On `run_sub` of gmcmd_cmds.rs, which tries `run_sub_gap` for a sub command no other handler
 //! knows; each keeps the upstream usage text and answers.
 //!
-//! Under #show: aas, group_info, petition, petition_info, quest_errors, recipe, spells_list, traps,
-//! zone_data, zone_loot.
+//! Under #show: aas, group_info, petition, petition_info, quest_errors, recipe, spells_list, zone_data,
+//! zone_loot.
 //!
-//! Under #set: class_permanent, date, gender_permanent, gm_status, loginserver_info, password,
-//! race_permanent, time_zone.
+//! Under #set: class_permanent, gender_permanent, gm_status, loginserver_info, password, race_permanent.
 //!
 //! Saylinks are plain text (item links stay links), popup windows are the OP_OnLevelMessage of
 //! `send_popup`.
@@ -17,8 +16,6 @@ use crate::gmcmd_cmds::Tgt;
 
 /// ServerOP_LSAccountUpdate
 const SERVER_OP_LS_ACCOUNT_UPDATE: u16 = 0x100A;
-/// ServerOP_SetWorldTime
-const SERVER_OP_SET_WORLD_TIME: u16 = 0x200B;
 
 /// DialogueWindow::TableCell
 fn td(text: &str) -> String {
@@ -63,7 +60,6 @@ impl Server {
             "ShowGroupInfo" => self.sg_show_group_info(id),
             "ShowAAs" => self.sg_show_aas(id, sep),
             "ShowSpellsList" => self.sg_show_spells_list(id),
-            "ShowTraps" => self.sg_show_traps(id),
             "ShowZoneLoot" => self.sg_show_zone_loot(id, sep),
             "ShowPetition" => self.sg_show_petition(id, sep, false).await,
             "ShowPetitionInfo" => self.sg_show_petition(id, sep, true).await,
@@ -72,8 +68,6 @@ impl Server {
             "ShowQuestErrors" => self.sg_show_quest_errors(id),
             "SetGMStatus" => self.sg_set_gm_status(id, sep).await,
             "SetLoginserverInfo" => self.sg_set_loginserver_info(id, sep),
-            "SetDate" => self.sg_set_date(id, sep),
-            "SetTimeZone" => self.sg_set_time_zone(id, sep).await,
             "SetClassPermanent" => self.sg_set_class_permanent(id, sep).await,
             "SetRacePermanent" => self.sg_set_race_permanent(id, sep).await,
             "SetGenderPermanent" => self.sg_set_gender_permanent(id, sep).await,
@@ -198,107 +192,6 @@ impl Server {
             id,
             "Your email and local loginserver password have been set.",
         );
-    }
-
-    /// SetDate (gm_commands/set/set_date.cpp, Zone::SetDate): the world's date goes to the world
-    /// server (ServerOP_SetWorldTime), which sets it for every zone. As upstream, a given hour is
-    /// stored (and shown) one higher.
-    fn sg_set_date(&mut self, id: u16, sep: &Sep) {
-        use crate::structs::emu::{TimeOfDay_Struct, eqTimeOfDay};
-        if sep.argnum < 2 || !sep.is_number(2) || !sep.is_number(3) || !sep.is_number(4) {
-            self.gm_msg(id, "Usage: #date [Year] [Month] [Day] [Hour] [Minute]");
-            self.gm_msg(id, "Hour and Minute are optional");
-            return;
-        }
-        let now = crate::unix_now();
-        let (cur_hour, cur_minute) = self
-            .zone
-            .as_ref()
-            .and_then(|z| z.zone_time.get_current_eq_time_of_day(now))
-            .map_or((0, 0), |t| (t.hour, t.minute));
-        let n = |i: usize| to_int(&sep.a(i)) as u32;
-        let (year, month, day) = (n(2) as u16, n(3) as u8, n(4) as u8);
-        let hour = if sep.is_number(5) {
-            (n(5) + 1) as u8
-        } else {
-            cur_hour
-        };
-        let minute = if sep.is_number(6) {
-            n(6) as u8
-        } else {
-            cur_minute
-        };
-        let text = format!(
-            "Setting world time to {year}/{month}/{day} {}.",
-            crate::gmcmd_cmds::zone_time_string(hour, minute)
-        );
-        self.gm_msg(id, &text);
-        if self.world.connected() {
-            let t = eqTimeOfDay {
-                start_eqtime: TimeOfDay_Struct {
-                    hour,
-                    minute,
-                    day,
-                    month,
-                    year: u32::from(year),
-                },
-                start_realtime: now,
-            };
-            self.world
-                .send(SERVER_OP_SET_WORLD_TIME, crate::pod::bytes(&t));
-        }
-        let name = self.gm_name(Tgt::Client(id));
-        crate::log!(Info, "{name} :: {text}");
-    }
-
-    /// SetTimeZone (gm_commands/set/set_time_zone.cpp): the time zone of the zone (minutes), saved in
-    /// its `zone` row and sent to its clients as the new time of day. As upstream, the values are
-    /// not clamped (its EQ::Clamp results are dropped).
-    async fn sg_set_time_zone(&mut self, id: u16, sep: &Sep) {
-        if sep.argnum < 2 || !sep.is_number(2) {
-            self.gm_msg(id, "Usage: #set time_zone [Hour] [Minute]");
-            let tz = self.zone.as_ref().map_or(0, |z| z.zone_time.timezone);
-            self.gm_msg(
-                id,
-                &format!(
-                    "Current time zone is {}.",
-                    crate::gmcmd_cmds::zone_time_string(
-                        (tz / 60) as u32 as u8,
-                        (tz % 60) as u32 as u8
-                    )
-                ),
-            );
-            return;
-        }
-        let hours = to_int(&sep.a(2)) as u32 as u8;
-        let minutes = if sep.is_number(3) {
-            to_int(&sep.a(3)) as u32 as u8
-        } else {
-            0
-        };
-        self.gm_msg(
-            id,
-            &format!(
-                "Setting timezone to {}.",
-                crate::gmcmd_cmds::zone_time_string(hours, minutes)
-            ),
-        );
-        let new_timezone = i32::from(hours) * 60 + i32::from(minutes);
-        let Some(z) = self.zone.as_mut() else { return };
-        z.zone_time.timezone = new_timezone;
-        let (zone_id, version) = (z.zone_id, z.instance_version);
-        let tod = z.zone_time.get_current_eq_time_of_day(crate::unix_now());
-        // ZoneRepository::SetTimeZone
-        let _ = self
-            .db
-            .raw_ok(&format!(
-                "UPDATE `{}` SET `timezone` = {new_timezone} WHERE `zoneidnumber` = {zone_id} AND `version` = {version}",
-                self.db.t("zone")
-            ))
-            .await;
-        if let Some(t) = tod {
-            self.queue_clients_time_of_day(&t);
-        }
     }
 
     /// SetClassPermanent (gm_commands/set/set_class_permanent.cpp): the class of the client target
@@ -973,42 +866,6 @@ impl Server {
         );
     }
 
-    /// ShowTraps (gm_commands/show/show_traps.cpp, EntityList::GetTrapInfo): every trap of the zone.
-    fn sg_show_traps(&mut self, id: u16) {
-        let mut lines = vec![];
-        for (i, t) in self.traps.traps.iter().enumerate() {
-            let number = i + 1;
-            let is_set = t.chkarea_timer.enabled() && !t.reset_timer.enabled();
-            lines.push(format!(
-                "Trap {number} | ID: {} Active: {} Coordinates: {:.2}, {:.2}, {:.2}",
-                t.trap_id,
-                if is_set { "Yes" } else { "No" },
-                t.pos[0],
-                t.pos[1],
-                t.pos[2]
-            ));
-            lines.push(format!(
-                "Trap {number} | Times Triggered: {} Group: {}",
-                t.times_triggered, t.group
-            ));
-            if !t.message.is_empty() {
-                lines.push(format!("Trap {number} | Message: {}", t.message));
-            }
-        }
-        let count = self.traps.traps.len();
-        if count == 0 {
-            self.gm_msg(id, "No traps were found.");
-            return;
-        }
-        lines.push(format!(
-            "{count} Trap{} found.",
-            if count != 1 { "s" } else { "" }
-        ));
-        for l in lines {
-            self.gm_msg(id, &l);
-        }
-    }
-
     /// GetTargetDescription(t, TargetDescriptionType::UCSelf)
     fn sg_desc_uc_self(&self, id: u16, t: Tgt) -> String {
         if t == Tgt::Client(id) {
@@ -1301,54 +1158,6 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn traps_of_the_zone() {
-        let (mut s, id) = gm(255);
-        assert_eq!(
-            run(&mut s, id, "#show traps").await,
-            ["No traps were found."]
-        );
-        let mut reset = Timer::new(5000);
-        reset.disable();
-        s.traps.traps.push(crate::traps::Trap {
-            trap_id: 31,
-            db_id: 31,
-            pos: [1.0, 2.5, -3.0],
-            maxzdiff: 0.0,
-            radius: 10.0,
-            chance: 100,
-            effect: 4,
-            effectvalue: 10,
-            effectvalue2: 20,
-            skill: 0,
-            level: 1,
-            detected: false,
-            disarmed: false,
-            respawn_time: 60,
-            respawn_var: 0,
-            triggered_number: 0,
-            times_triggered: 2,
-            group: 1,
-            despawn_when_triggered: false,
-            charid: 0,
-            undetectable: false,
-            message: "Click!".into(),
-            respawn_timer: Timer::disabled(),
-            chkarea_timer: Timer::new(1000),
-            reset_timer: reset,
-            hidden_trigger: None,
-        });
-        assert_eq!(
-            run(&mut s, id, "#show traps").await,
-            [
-                "Trap 1 | ID: 31 Active: Yes Coordinates: 1.00, 2.50, -3.00",
-                "Trap 1 | Times Triggered: 2 Group: 1",
-                "Trap 1 | Message: Click!",
-                "1 Trap found.",
-            ]
-        );
-    }
-
-    #[tokio::test(flavor = "current_thread")]
     async fn petitions_recipe_and_quest_errors_without_rows() {
         let (mut s, id) = gm(255);
         assert_eq!(
@@ -1414,36 +1223,6 @@ mod tests {
         let sent = world_sent(&mut rx);
         assert_eq!(sent.len(), 1, "{sent:?}");
         assert_eq!(sent[0].0, 0x100A);
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn date_goes_to_the_world_and_the_time_zone_to_the_clients() {
-        let (mut s, id) = gm(255);
-        zone(&mut s);
-        let (link, mut rx) = crate::servertalk::test_link();
-        s.world = link;
-        assert_eq!(
-            run(&mut s, id, "#set date 3100 5").await,
-            [
-                "Usage: #date [Year] [Month] [Day] [Hour] [Minute]",
-                "Hour and Minute are optional"
-            ]
-        );
-        assert_eq!(
-            run(&mut s, id, "#set date 3100 5 20 13 7").await,
-            ["Setting world time to 3100/5/20 02:07 PM."]
-        );
-        let sent = world_sent(&mut rx);
-        assert_eq!(sent.len(), 1, "{sent:?}");
-        assert_eq!(sent[0].0, 0x200B);
-        // time zone
-        let usage = run(&mut s, id, "#set time_zone").await;
-        assert_eq!(usage[0], "Usage: #set time_zone [Hour] [Minute]");
-        assert_eq!(
-            run(&mut s, id, "#set time_zone 5 30").await,
-            ["Setting timezone to 05:30 AM."]
-        );
-        assert_eq!(s.zone.as_ref().unwrap().zone_time.timezone, 330);
     }
 
     #[tokio::test(flavor = "current_thread")]

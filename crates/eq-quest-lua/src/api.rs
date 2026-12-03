@@ -283,18 +283,27 @@ impl UserData for ItemInst {
             Ok(i.info.as_ref().is_some_and(|x| x.stackable))
         });
         // GetItem(): the item; GetItem(slot): ItemInstance::GetItem(uint8), the item in that socket
-        m.add_method("GetItem", |lua, i, slot: Option<u8>| {
-            let info = match slot {
-                None => i.info.clone(),
-                Some(s) => i
+        m.add_method("GetItem", |lua, i, slot: Option<u8>| match slot {
+            // the item's data (`Lua_Item`)
+            None => {
+                let host = lua
+                    .app_data_ref::<Rc<dyn QuestHost>>()
+                    .map(|h| Rc::clone(&h));
+                lua.create_userdata(crate::item_api::Item {
+                    id: i.info.as_ref().map_or(0, |x| x.id),
+                    host,
+                })
+            }
+            Some(s) => {
+                let info = i
                     .info
                     .as_ref()
-                    .and(i.augments.get(usize::from(s)).cloned().flatten()),
-            };
-            lua.create_userdata(ItemInst {
-                info,
-                ..Default::default()
-            })
+                    .and(i.augments.get(usize::from(s)).cloned().flatten());
+                lua.create_userdata(ItemInst {
+                    info,
+                    ..Default::default()
+                })
+            }
         });
         // GetAugment(index): ItemInstance::GetAugment, the item in that socket of a common item
         // (a null instance otherwise)

@@ -20,12 +20,14 @@ mod expedition_api;
 mod handin;
 mod host;
 mod instance_api;
+mod item_api;
+mod item_fields;
 mod saylink_inject;
 
 pub use host::{
     BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind,
     EntRef, ExpCall, ExpReply, FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo,
-    LdonStats, LosTarget, MobInfo, MobOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA,
+    ItemVal, LdonStats, LosTarget, MobInfo, MobOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA,
     STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
     SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
@@ -960,6 +962,8 @@ impl Inner {
         // SAFETY: loading the debug library is what upstream does; scripts are trusted server content.
         let lua = unsafe { Lua::unsafe_new() };
         *self.lua.borrow_mut() = lua.clone();
+        // userdata made without a host of their own (`ItemInst:GetItem()`) find it here
+        lua.set_app_data(self.host.clone());
         if let Err(e) = lua.load("math.randomseed(os.time())").exec() {
             self.add_error(e.to_string());
         }

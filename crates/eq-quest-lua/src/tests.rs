@@ -388,6 +388,17 @@ impl QuestHost for Fake {
             _ => None,
         }
     }
+    fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
+        use crate::ItemVal::*;
+        match name {
+            "ID" => Some(Int(i64::from(item_id))),
+            "Name" => Some(Str(format!("Item{item_id}"))),
+            "AC" => Some(Int(40)),
+            "Magic" => Some(Bool(true)),
+            "Weight" => Some(Float(1.5)),
+            _ => None,
+        }
+    }
     fn zone_var(&self, name: &str) -> Option<String> {
         self.zvars.borrow().get(name).cloned()
     }
@@ -5593,13 +5604,28 @@ end"#;
 }
 
 #[test]
+fn item_getters_read_through_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13):GetItem()
+  e.self:Say(it:ID() .. " " .. it:Name() .. " " .. it:AC() .. " " .. tostring(it:Magic()) .. " " .. it:Weight()
+    .. " [" .. it:Lore() .. "] " .. it:HP() .. " " .. tostring(it.valid))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    assert_eq!(calls[1], "say 7 100 Item100 40 true 1.5 [] 0 true None");
+}
+
+#[test]
 fn enable_title_set_item_inst_get_item_slot_and_admin() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local it = e.other:GetInventory():GetItem(13)
   e.other:EnableTitleSet(4)
   e.self:Say(it:GetItem(1):GetID() .. " " .. tostring(it:GetItem(0).valid) .. " " .. tostring(it:GetItem(9).valid)
-    .. " " .. it:GetItem():GetID() .. " " .. e.other:Admin())
+    .. " " .. it:GetItem():ID() .. " " .. e.other:Admin())
 end"#,
     );
     host.mobs

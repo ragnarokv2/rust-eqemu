@@ -209,6 +209,7 @@ pub mod ptimer;
 pub mod quest;
 mod quest_api;
 pub mod quest_instances;
+mod quest_item_fields;
 mod quest_mob_ops;
 pub mod quest_prox;
 pub mod random;

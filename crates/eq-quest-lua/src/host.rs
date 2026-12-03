@@ -194,6 +194,15 @@ pub struct ItemInfo {
     pub stackable: bool,
 }
 
+/// One field of an item's data (`Lua_Item` getters): numbers, flags and names.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ItemVal {
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Str(String),
+}
+
 /// An item in a client's inventory (`Inventory:GetItem`) and the augments in its sockets (by
 /// socket index, `None` where empty; empty for an item that is not a common item).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1235,6 +1244,10 @@ pub enum SpawnSlot {
 pub trait QuestHost {
     /// `EntityList:FindDoor(door_id)` (None = no such door).
     fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
+        None
+    }
+    /// A `Lua_Item` getter of an item (None = no such item or getter).
+    fn item_field(&self, _item_id: u32, _name: &str) -> Option<ItemVal> {
         None
     }
     /// `Mob:GetEntityVariable` (None = not set): kept by the host for the life of the mob.

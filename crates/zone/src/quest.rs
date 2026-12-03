@@ -338,6 +338,14 @@ impl QuestHost for ThreadHost {
     fn class_name_level(&self, class: u8, level: u8) -> String {
         crate::names::class_name_level(class, level).to_string()
     }
+    fn item_field(&self, item_id: u32, name: &str) -> Option<eq_quest_lua::ItemVal> {
+        let name = name.to_string();
+        self.ask(move |s| {
+            s.get_item(item_id)
+                .and_then(|d| crate::quest_item_fields::item_field(&d, &name))
+        })
+        .flatten()
+    }
     fn item_link(&self, item_id: u32) -> String {
         self.ask(move |s| {
             s.get_item(item_id)

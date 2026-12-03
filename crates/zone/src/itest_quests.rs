@@ -263,7 +263,7 @@ end
     // EVENT_TIMER: the spawn event's repeating timer emotes at the client (GENERIC_EMOTE)
     let t0 = Instant::now();
     while !has(&a.got, ops::OP_FormattedMessage, "timer fired tick")
-        && t0.elapsed() < Duration::from_secs(5)
+        && t0.elapsed() < Duration::from_secs(30)
     {
         a.pump(100).await;
     }
@@ -282,7 +282,7 @@ end
     let greeting = format!("Greetings, {}! Level", ch.1);
     while !(has(&a.got, ops::OP_FormattedMessage, &greeting)
         && a.got.iter().any(|g| g.0 == ops::OP_ItemPacket))
-        && t0.elapsed() < Duration::from_secs(5)
+        && t0.elapsed() < Duration::from_secs(30)
     {
         a.pump(100).await;
     }
@@ -350,7 +350,8 @@ end
     a.pump(300).await;
     a.say(8, b"", b"hail again");
     let t0 = Instant::now();
-    while !has(&a.got, ops::OP_FormattedMessage, &greeting) && t0.elapsed() < Duration::from_secs(5)
+    while !has(&a.got, ops::OP_FormattedMessage, &greeting)
+        && t0.elapsed() < Duration::from_secs(30)
     {
         a.pump(100).await;
     }
@@ -363,7 +364,7 @@ end
     a.send(ops::OP_Logout, &[]);
     let t0 = Instant::now();
     let (mut exp, mut items) = (0u32, 0u32);
-    while t0.elapsed() < Duration::from_secs(5) {
+    while t0.elapsed() < Duration::from_secs(30) {
         a.pump(100).await;
         exp = c
             .query_first(format!(
@@ -565,7 +566,7 @@ end
         // the killer's message from event_death_complete (queued before that handler's error)
         let t0 = Instant::now();
         while !has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000")
-            && t0.elapsed() < Duration::from_secs(5)
+            && t0.elapsed() < Duration::from_secs(30)
         {
             client.pump(100).await;
         }

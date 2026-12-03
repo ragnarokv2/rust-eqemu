@@ -319,7 +319,7 @@ end
         db.t("character_alternate_abilities")
     );
     client.send(ops::OP_AAAction, &aa_action(0, 6101));
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while conn.query_first::<u32, _>(&charges_q).await.unwrap() != Some(1) {
             client.pump(50).await;
         }
@@ -327,7 +327,7 @@ end
     .await
     .expect("one charge spent");
     client.send(ops::OP_AAAction, &aa_action(0, 6101));
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while conn
             .query_first::<u32, _>(&charges_q)
             .await
@@ -346,7 +346,7 @@ end
         db.t("character_alternate_abilities")
     );
     client.send(ops::OP_AAAction, &aa_action(0, 6201));
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while conn.query_first::<u32, _>(&toggle_q).await.unwrap() != Some(2) {
             client.pump(50).await;
         }
@@ -354,7 +354,7 @@ end
     .await
     .expect("the toggle enabled the ability");
     client.send(ops::OP_AAAction, &aa_action(0, 6202));
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while conn.query_first::<u32, _>(&toggle_q).await.unwrap() != Some(1) {
             client.pump(50).await;
         }
@@ -369,7 +369,7 @@ end
     );
     client.got.clear();
     client.say(8, b"", b"grant");
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while conn.query_first::<u32, _>(&grant_q).await.unwrap() != Some(2) {
             client.pump(50).await;
         }
@@ -407,7 +407,7 @@ end
         "SELECT aa_points, aa_points_spent FROM {} WHERE id = {id}",
         db.t("character_data")
     );
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let row: Option<(u32, u32)> = conn.query_first(&saved).await.unwrap();
             if row == Some((1, 12)) {

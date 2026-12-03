@@ -77,7 +77,12 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         .expect("the hostile NPC spawned");
 
     // the swarm: two pets of the pets-table type go for the target (seen by who hits it)
-    cast(&mut client, 1, SWARM_SPELL, target);
+    client
+        .cast_until(
+            |c| cast(c, 1, SWARM_SPELL, target),
+            &[ops::OP_BeginCast, ops::OP_Action],
+        )
+        .await;
     let mut swarm: Vec<u32> = vec![];
     for _ in 0..400 {
         if swarm.len() == 2 {
@@ -102,7 +107,12 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     }
 
     // the charm: OP_Charm (owner, pet, 1), then the 6 second buff ends and OP_Charm (.., 0) follows
-    cast(&mut client, 2, CHARM_SPELL, target);
+    client
+        .cast_until(
+            |c| cast(c, 2, CHARM_SPELL, target),
+            &[ops::OP_BeginCast, ops::OP_Action],
+        )
+        .await;
     let charm = loop {
         let (_, p) = client.wait_for(ops::OP_Charm).await;
         let w = |i: usize| u32::from_le_bytes(p[i * 4..i * 4 + 4].try_into().unwrap());

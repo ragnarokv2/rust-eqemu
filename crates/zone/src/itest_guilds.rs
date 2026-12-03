@@ -384,8 +384,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         ops::OP_GuildManageBanker,
         &manage(names[0].as_bytes(), names[1].as_bytes(), 3),
     );
-    client_a.pump(100).await;
-    assert_eq!(banker_of(cids[1]).await, Some((1, 1)), "banker and alt set");
+    let got = client_a
+        .pump_until(|| banker_of(cids[1]), Some((1, 1)))
+        .await;
+    assert_eq!(got, Some((1, 1)), "banker and alt set");
     world
         .expect_any(crate::servertalk::OP_GUILD_RANK_UPDATE)
         .await;
@@ -394,8 +396,10 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         ops::OP_GuildManageBanker,
         &manage(names[1].as_bytes(), names[1].as_bytes(), 1),
     );
-    client_b.pump(100).await;
-    assert_eq!(banker_of(cids[1]).await, Some((1, 0)));
+    let got = client_b
+        .pump_until(|| banker_of(cids[1]), Some((1, 0)))
+        .await;
+    assert_eq!(got, Some((1, 0)));
     client_b.send(
         ops::OP_GuildManageBanker,
         &manage(names[1].as_bytes(), names[1].as_bytes(), 0),
@@ -433,8 +437,8 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
         "a member takes nothing"
     );
     client_a.send(ops::OP_GuildLeader, &transfer(names[1].as_bytes()));
-    client_a.pump(100).await;
-    assert_eq!(leader_of(gid).await, Some(cids[1]));
+    let got = client_a.pump_until(|| leader_of(gid), Some(cids[1])).await;
+    assert_eq!(got, Some(cids[1]));
     assert_eq!(banker_of(cids[1]).await.map(|b| b.0), Some(1));
     {
         let mut conn = db.conn().await.unwrap();

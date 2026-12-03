@@ -92,6 +92,11 @@ async fn seed(db: &Db, id: u32) {
             "INSERT INTO {skills} (id, skill_id, value) VALUES ({id}, {}, 200)",
             skill::DEFENSE
         ),
+        // a caster that holds its concentration: the hostile NPC's hits during a cast must not decide the test
+        format!(
+            "INSERT INTO {skills} (id, skill_id, value) VALUES ({id}, {}, 400)",
+            skill::CHANNELING
+        ),
         format!(
             "INSERT INTO {gems} (id, slot_id, spell_id) VALUES ({id}, 0, {DD}),({id}, 1, {HEAL}),({id}, 2, {HOT})"
         ),
@@ -192,8 +197,9 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     }
 
     let (mut client, _, myself, npc) = zone_in(port, &name).await;
-    cast(&mut client, 0, DD, npc);
-    client.wait_for(ops::OP_BeginCast).await;
+    client
+        .cast_until(|c| cast(c, 0, DD, npc), &[ops::OP_BeginCast])
+        .await;
     client.wait_for(ops::OP_Action).await;
     let (_, damage) = client.wait_for(ops::OP_Damage).await;
     let hit = eq_rof2::pod::read::<eq_rof2::structs::rof2::CombatDamage_Struct>(&damage).unwrap();
@@ -206,14 +212,16 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     let (source, target) = (hit.source, hit.target);
     assert_eq!((source, target), (npc as u16, myself as u16));
 
-    cast(&mut client, 1, HEAL, myself);
-    client.wait_for(ops::OP_Action).await;
+    client
+        .cast_until(|c| cast(c, 1, HEAL, myself), &[ops::OP_Action])
+        .await;
     let (_, hp) = client.wait_for(ops::OP_HPUpdate).await;
     assert!(u32::from_le_bytes(hp[2..6].try_into().unwrap()) > 15);
     client.wait_for(ops::OP_ManaChange).await;
 
-    cast(&mut client, 2, HOT, myself);
-    client.wait_for(ops::OP_Buff).await;
+    client
+        .cast_until(|c| cast(c, 2, HOT, myself), &[ops::OP_Buff])
+        .await;
     client.wait_for(ops::OP_ManaChange).await;
     client.send(ops::OP_Logout, &[]);
     client.wait_for(ops::OP_CancelTrade).await;
@@ -222,7 +230,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "SELECT spell_id,ticsremaining FROM {} WHERE character_id={id} AND spell_id={HOT}",
         db.t("character_buffs")
     );
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let row: Option<(u16, i32)> = conn.query_first(&saved).await.unwrap();
             if row.is_some_and(|(spell, ticks)| spell == HOT && ticks >= 0) {

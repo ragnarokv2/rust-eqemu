@@ -20,6 +20,7 @@ use crate::structs::emu::*;
 
 const ZONE: u32 = 62;
 const SWORD: u32 = 1003;
+const SAYLINK_ITEM: u32 = 0xF_FFFF;
 
 fn rof2_spawn(b: &[u8]) -> Option<(Vec<u8>, u32)> {
     let n = b.iter().position(|&c| c == 0)?;
@@ -92,6 +93,7 @@ async fn lua_quests_spawn_timer_enter_zone_say_and_errors() {
         ("spawn_events", "zone = 'felwitheb'".into()),
         ("grid", format!("zoneid = {ZONE}")),
         ("grid_entries", format!("zoneid = {ZONE}")),
+        ("saylink", ".".into()),
     ];
     let mut all: Vec<(&str, &str)> = BOOT_TABLES.to_vec();
     all.extend(
@@ -155,6 +157,11 @@ end
 function event_say(e)
   if e.message:findi("boom") then
     error("deliberate test error")
+  elseif e.message == "the quest" then
+    e.self:Say("Quest accepted")
+  elseif e.message:findi("links") then
+    e.self:Say("Ask about [the quest] now")
+    e.other:Message(315, "Merchant Tyslin whispers, '[the whisper] and [ not one]'")
   elseif e.message:findi("hail") then
     e.self:Say("Greetings, " .. e.other:GetName() .. "! Level " .. e.other:GetLevel())
     e.other:AddEXP(150)
@@ -292,6 +299,49 @@ end
     assert!(
         a.got.iter().any(|g| g.0 == ops::OP_ItemPacket),
         "SummonItem put the sword on the cursor"
+    );
+    a.got.clear();
+
+    // ---- [brackets] in Say and Message become saylinks (Chat:AutoInjectSaylinksTo*); a click says the text
+    a.say(8, b"", b"links");
+    let t0 = Instant::now();
+    while !has(&a.got, ops::OP_SpecialMesg, "the whisper") && t0.elapsed() < Duration::from_secs(5)
+    {
+        a.pump(100).await;
+    }
+    let link = |op, text: &str| {
+        a.got.iter().filter(|(o, _)| *o == op).find_map(|(_, d)| {
+            let s = String::from_utf8_lossy(d).into_owned();
+            let at = s.find("\u{12}0FFFFF")?;
+            let body = s.get(at + 1..at + 57)?.to_string();
+            s[at + 57..]
+                .starts_with(&format!("{text}\u{12}"))
+                .then_some(body)
+        })
+    };
+    let body = link(ops::OP_FormattedMessage, "the quest").expect("Say carries a saylink");
+    link(ops::OP_SpecialMesg, "the whisper").expect("Message carries a saylink");
+    assert!(
+        has(&a.got, ops::OP_SpecialMesg, "[ not one]"),
+        "a space touching a bracket stays text"
+    );
+    assert!(!has(&a.got, ops::OP_FormattedMessage, "[the quest]"));
+    a.got.clear();
+    // the click: item 0xFFFFF with the saylink id in the first augment says the phrase to the NPC
+    let mut click = [0u8; 52];
+    click[..4].copy_from_slice(&SAYLINK_ITEM.to_le_bytes());
+    let say_id = u32::from_str_radix(&body[6..11], 16).unwrap();
+    click[4..8].copy_from_slice(&say_id.to_le_bytes());
+    a.send(ops::OP_ItemLinkClick, &click);
+    let t0 = Instant::now();
+    while !has(&a.got, ops::OP_FormattedMessage, "Quest accepted")
+        && t0.elapsed() < Duration::from_secs(5)
+    {
+        a.pump(100).await;
+    }
+    assert!(
+        has(&a.got, ops::OP_FormattedMessage, "Quest accepted"),
+        "clicking the link fired event_say with its text"
     );
     a.got.clear();
 

@@ -175,6 +175,14 @@ struct Row {
     expires: i64,
 }
 
+/// `g_cached_saylinks`: (saylink table, phrase) to row id
+fn saylink_cache() -> &'static std::sync::Mutex<std::collections::HashMap<(String, String), u32>> {
+    static C: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<(String, String), u32>>,
+    > = std::sync::OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
 async fn find(db: &Db, scope: &BucketScope, top: &str) -> Option<Row> {
     let rows = db
         .raw(&format!(
@@ -460,18 +468,32 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .and_then(|r| cell(r, 0))
                 .and_then(|v| v.parse::<u32>().ok())
             };
-            let id = match find().await {
+            // g_cached_saylinks: a phrase's row is looked up once (rows are only ever added)
+            let key = (db.t("saylink"), phrase.clone());
+            let cached = saylink_cache()
+                .lock()
+                .ok()
+                .and_then(|c| c.get(&key).copied());
+            let id = match cached {
                 Some(id) => id,
-                None => {
-                    db.raw(&format!(
-                        "INSERT INTO {} (phrase) VALUES ('{}')",
-                        db.t("saylink"),
-                        esc(&phrase)
-                    ))
-                    .await;
-                    find().await.unwrap_or(0)
-                }
+                None => match find().await {
+                    Some(id) => id,
+                    None => {
+                        db.raw(&format!(
+                            "INSERT INTO {} (phrase) VALUES ('{}')",
+                            db.t("saylink"),
+                            esc(&phrase)
+                        ))
+                        .await;
+                        find().await.unwrap_or(0)
+                    }
+                },
             };
+            if id > 0
+                && let Ok(mut c) = saylink_cache().lock()
+            {
+                c.insert(key, id);
+            }
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
         DataCall::ItemName { item_id } => db

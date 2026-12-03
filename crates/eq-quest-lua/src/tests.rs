@@ -5286,3 +5286,40 @@ fn real_script_wandering_spirit_pauses_and_zombie_guardian_attacks_the_signalled
     );
 }
 mod fuzz;
+
+#[test]
+fn brackets_in_say_message_and_message_close_become_saylinks_by_their_rules() {
+    let script = r#"function event_say(e)
+  e.self:Say("a [x] b")
+  e.self:Say("a [x] b", 0)
+  e.other:Message(15, "a [y] b")
+  eq.get_entity_list():MessageClose(e.self, false, 50, 15, "a [z] b")
+end"#;
+    let run = |rules: &[(&str, &str)]| {
+        let (q, host, _d) = setup(script);
+        for (k, v) in rules {
+            host.rules.borrow_mut().insert(k.to_string(), v.to_string());
+        }
+        q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        format!("{:?} {:?}", host.calls(), host.actions())
+    };
+    let on = run(&[
+        ("Chat:AutoInjectSaylinksToSay", "true"),
+        ("Chat:AutoInjectSaylinksToClientMessage", "true"),
+    ]);
+    // Say(msg) is Mob::Say; Say(msg, language) is a channel message: not injected
+    assert!(
+        on.contains("a [<x|false|x>] b") && on.contains("a [x] b"),
+        "{on}"
+    );
+    assert!(
+        on.contains("a [<y|false|y>] b") && on.contains("a [<z|false|z>] b"),
+        "{on}"
+    );
+    // each rule gates its own paths
+    let say_only = run(&[("Chat:AutoInjectSaylinksToSay", "true")]);
+    assert!(say_only.contains("[<x|") && !say_only.contains("[<y|") && !say_only.contains("[<z|"));
+    let msg_only = run(&[("Chat:AutoInjectSaylinksToClientMessage", "true")]);
+    assert!(!msg_only.contains("[<x|") && msg_only.contains("[<y|") && msg_only.contains("[<z|"));
+}

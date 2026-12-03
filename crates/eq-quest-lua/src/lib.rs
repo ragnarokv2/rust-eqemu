@@ -20,6 +20,7 @@ mod expedition_api;
 mod handin;
 mod host;
 mod instance_api;
+mod saylink_inject;
 
 pub use host::{
     BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind,

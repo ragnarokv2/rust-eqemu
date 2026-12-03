@@ -2612,6 +2612,11 @@ impl UserData for EntityList {
                 if let Ok(s) = sender.borrow::<Ent>()
                     && s.r.kind != EntKind::Null
                 {
+                    let msg = crate::saylink_inject::inject_if(
+                        &*l.host,
+                        "Chat:AutoInjectSaylinksToClientMessage",
+                        msg,
+                    );
                     l.host.act(HostAction::MessageClose {
                         sender: s.r.id,
                         skip_sender,

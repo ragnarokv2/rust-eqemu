@@ -9,6 +9,7 @@
 //!         unregister_player_event
 
 use crate::host::{EntKind, EntRef, QuestHost, SummonItem};
+use crate::saylink_inject::inject_if;
 use crate::{Event, Inner, RegEvent, TimerOwner};
 use mlua::{
     AnyUserData, Function, Lua, MetaMethod, Table, UserData, UserDataMethods, Value, Variadic,
@@ -134,6 +135,11 @@ impl UserData for Ent {
         });
         m.add_method("Say", |_, e, (msg, lang): (String, Option<u8>)| {
             if e.live() {
+                // Lua_Mob::Say(msg) is Mob::Say (injects); with a language it is a channel message (does not)
+                let msg = match lang {
+                    None => inject_if(&*e.host, "Chat:AutoInjectSaylinksToSay", msg),
+                    Some(_) => msg,
+                };
                 e.host.mob_say(e.r.id, &msg, lang);
             }
             Ok(())
@@ -152,6 +158,7 @@ impl UserData for Ent {
         });
         m.add_method("Message", |_, e, (ty, msg): (u32, String)| {
             if e.live() {
+                let msg = inject_if(&*e.host, "Chat:AutoInjectSaylinksToClientMessage", msg);
                 e.host.mob_message(e.r.id, ty, &msg);
             }
             Ok(())

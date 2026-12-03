@@ -5,7 +5,9 @@ use mlua::{AnyUserData, UserDataMethods};
 
 use crate::api::{info, kind_of, mk, null};
 use crate::bindings::Ent;
-use crate::host::{EntKind, EntRef, HostAction, ItemVal, MobOp, MobQuery, STATE_MELEE_DISABLED};
+use crate::host::{
+    CorpseOp, EntKind, EntRef, HostAction, ItemVal, MobOp, MobQuery, STATE_MELEE_DISABLED,
+};
 use crate::item_fields::ITEM_FIELDS;
 
 /// The entity `o` of an `AnyUserData` argument (a null object when it is none).
@@ -122,12 +124,159 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         })
     });
 
-    // ---- state changes (HostAction::MobOp) ----
     let op = |e: &Ent, op: MobOp| {
         if e.r.kind != EntKind::Null {
             e.host.act(HostAction::MobOp { id: e.r.id, op });
         }
     };
+    // ---- Lua_Corpse (a corpse reads as the defaults for anything else) ----
+    let corpse = |e: &Ent| {
+        (e.r.kind == EntKind::Corpse)
+            .then(|| e.host.corpse_info(e.r.id))
+            .flatten()
+    };
+    let cop = |e: &Ent, op: CorpseOp| {
+        if e.r.kind == EntKind::Corpse {
+            e.host.act(HostAction::CorpseOp { id: e.r.id, op });
+        }
+    };
+    m.add_method("GetCharID", move |_, e, ()| {
+        Ok(corpse(e).map_or(0, |c| c.char_id))
+    });
+    m.add_method("GetDBID", move |_, e, ()| {
+        Ok(corpse(e).map_or(0, |c| c.db_id))
+    });
+    m.add_method("GetOwnerName", move |_, e, ()| {
+        Ok(corpse(e).map_or(String::new(), |c| c.owner))
+    });
+    m.add_method("GetDecayTime", move |_, e, ()| {
+        Ok(corpse(e).map_or(0, |c| c.decay_ms))
+    });
+    m.add_method("IsRezzed", move |_, e, ()| {
+        Ok(corpse(e).is_some_and(|c| c.rezzed))
+    });
+    m.add_method("IsEmpty", move |_, e, ()| {
+        Ok(corpse(e).is_some_and(|c| c.empty))
+    });
+    m.add_method("CountItems", move |_, e, ()| {
+        Ok(corpse(e).map_or(0, |c| c.items.len() as u32))
+    });
+    // GetWornItem(equip_slot): the item worn in that slot of the NPC it came from
+    m.add_method("GetWornItem", move |_, e, slot: i16| {
+        Ok(corpse(e)
+            .and_then(|c| c.items.iter().find(|i| i.1 == slot).map(|i| i.0))
+            .unwrap_or(0))
+    });
+    m.add_method("GetItemIDBySlot", move |_, e, slot: u16| {
+        Ok(corpse(e)
+            .and_then(|c| c.items.iter().find(|i| i.2 == slot).map(|i| i.0))
+            .unwrap_or(0))
+    });
+    m.add_method("GetFirstSlotByItemID", move |_, e, item: u32| {
+        Ok(corpse(e)
+            .and_then(|c| c.items.iter().find(|i| i.0 == item).map(|i| i.2))
+            .unwrap_or(0))
+    });
+    // GetLootList: a list with `entries` (an iterable) of the item ids
+    m.add_method("GetLootList", move |lua, e, ()| {
+        let t = lua.create_table()?;
+        let entries = lua.create_table()?;
+        for (i, it) in corpse(e)
+            .map(|c| c.items)
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+        {
+            entries.set(i + 1, it.0)?;
+        }
+        crate::api::iterable(lua, &entries)?;
+        t.set("entries", entries)?;
+        Ok(t)
+    });
+    m.add_method("CanMobLoot", move |_, e, char_id: u32| {
+        Ok(corpse(e).is_some_and(|c| c.looters.is_empty() || c.looters.contains(&char_id)))
+    });
+    m.add_method("Lock", move |_, e, ()| {
+        cop(e, CorpseOp::Lock(true));
+        Ok(())
+    });
+    m.add_method("UnLock", move |_, e, ()| {
+        cop(e, CorpseOp::Lock(false));
+        Ok(())
+    });
+    m.add_method("SetDecayTimer", move |_, e, ms: u32| {
+        cop(e, CorpseOp::SetDecayTimer(ms));
+        Ok(())
+    });
+    m.add_method("ResetDecayTimer", move |_, e, ()| {
+        cop(e, CorpseOp::ResetDecayTimer);
+        Ok(())
+    });
+    m.add_method(
+        "SetCash",
+        move |_, e, (copper, silver, gold, platinum): (u32, u32, u32, u32)| {
+            cop(
+                e,
+                CorpseOp::SetCash {
+                    copper,
+                    silver,
+                    gold,
+                    platinum,
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method("RemoveCash", move |_, e, ()| {
+        cop(e, CorpseOp::RemoveCash);
+        Ok(())
+    });
+    m.add_method(
+        "RemoveItemByID",
+        move |_, e, (item_id, quantity): (u32, Option<u32>)| {
+            cop(
+                e,
+                CorpseOp::RemoveItemById {
+                    item_id,
+                    quantity: quantity.unwrap_or(0),
+                },
+            );
+            Ok(())
+        },
+    );
+    m.add_method("ResetLooter", move |_, e, ()| {
+        cop(e, CorpseOp::ResetLooter);
+        Ok(())
+    });
+    m.add_method("AddLooter", move |_, e, who: Option<AnyUserData>| {
+        if let Some(c) = who
+            .and_then(|w| w.borrow::<Ent>().ok().map(|t| t.r))
+            .filter(|t| t.kind == EntKind::Client)
+            && let Some(i) = e.host.mob(c.id)
+        {
+            cop(e, CorpseOp::AddLooter(i.character_id));
+        }
+        Ok(())
+    });
+    m.add_method(
+        "AllowMobLoot",
+        move |_, e, (who, slot): (Option<AnyUserData>, u8)| {
+            if let Some(c) = who
+                .and_then(|w| w.borrow::<Ent>().ok().map(|t| t.r))
+                .filter(|t| t.kind == EntKind::Client)
+                && let Some(i) = e.host.mob(c.id)
+            {
+                cop(
+                    e,
+                    CorpseOp::AllowLooter {
+                        slot,
+                        char_id: i.character_id,
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
     // Mob::Damage(from, damage, spell_id, skill[, avoidable[, buffslot[, buff_tic]]])
     m.add_method(
         "Damage",

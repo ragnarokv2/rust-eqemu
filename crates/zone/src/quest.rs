@@ -716,6 +716,9 @@ impl QuestHost for ThreadHost {
         let v = self.clock.load(Ordering::Relaxed);
         (((v >> 8) as u8).max(1), v as u8)
     }
+    fn corpse_info(&self, id: u32) -> Option<eq_quest_lua::CorpseInfo> {
+        self.ask(move |s| s.quest_corpse_info(id)).flatten()
+    }
     fn object_ids(&self) -> Vec<u32> {
         self.ask(|s| s.entity.objects.keys().map(|&k| u32::from(k)).collect())
             .unwrap_or_default()

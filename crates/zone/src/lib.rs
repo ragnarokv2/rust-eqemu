@@ -241,6 +241,7 @@ pub mod procs;
 pub mod ptimer;
 pub mod quest;
 mod quest_api;
+mod quest_corpses;
 pub mod quest_instances;
 mod quest_item_fields;
 mod quest_mob_ops;

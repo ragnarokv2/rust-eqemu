@@ -681,6 +681,11 @@ pub enum HostAction {
         gold: u32,
         platinum: u32,
     },
+    /// A corpse change by its entity id
+    CorpseOp {
+        id: u32,
+        op: CorpseOp,
+    },
     /// An object change by its entity id
     ObjectOp {
         id: u32,
@@ -890,6 +895,51 @@ pub struct SpawnInfo {
     pub condition_id: u32,
     pub kill_count: u32,
     pub enabled: bool,
+}
+
+/// A corpse as `Lua_Corpse` reads it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CorpseInfo {
+    pub char_id: u32,
+    pub db_id: u32,
+    pub owner: String,
+    /// `decay_timer` remaining and its full length (ms)
+    pub decay_ms: u32,
+    pub decay_total: u32,
+    pub rezzed: bool,
+    pub locked: bool,
+    /// the loot: (item id, equip slot, loot slot)
+    pub items: Vec<(u32, i16, u16)>,
+    pub empty: bool,
+    /// the characters allowed to loot (0 slots left out)
+    pub looters: Vec<u32>,
+}
+
+/// What a script changes about one corpse (`HostAction::CorpseOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CorpseOp {
+    Lock(bool),
+    SetDecayTimer(u32),
+    ResetDecayTimer,
+    SetCash {
+        copper: u32,
+        silver: u32,
+        gold: u32,
+        platinum: u32,
+    },
+    RemoveCash,
+    /// `RemoveItemByID(item_id[, quantity])`: every entry (0), or that many
+    RemoveItemById {
+        item_id: u32,
+        quantity: u32,
+    },
+    ResetLooter,
+    /// `AddLooter` (a character into the first free slot) / `AllowMobLoot(mob, slot)`
+    AddLooter(u32),
+    AllowLooter {
+        slot: u8,
+        char_id: u32,
+    },
 }
 
 /// A ground object or tradeskill container as `Lua_Object` reads it.
@@ -1618,6 +1668,10 @@ pub trait QuestHost {
         Vec::new()
     }
     fn spawn_info(&self, _spawn2_id: u32) -> Option<SpawnInfo> {
+        None
+    }
+    /// A corpse by entity id.
+    fn corpse_info(&self, _id: u32) -> Option<CorpseInfo> {
         None
     }
     /// The objects of the zone by entity id (`EntityList:GetObjectList`) and one of them.

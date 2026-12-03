@@ -230,6 +230,18 @@ impl QuestHost for Fake {
             _ => crate::ExpReply::default(),
         }
     }
+    fn corpse_info(&self, id: u32) -> Option<crate::CorpseInfo> {
+        (id == CLIENT).then(|| crate::CorpseInfo {
+            char_id: 55,
+            db_id: 66,
+            owner: "Bob".into(),
+            decay_ms: 1500,
+            decay_total: 3000,
+            items: vec![(5, -1, 1), (6, 13, 2), (5, -1, 3)],
+            looters: vec![9],
+            ..Default::default()
+        })
+    }
     fn object_ids(&self) -> Vec<u32> {
         vec![20, 21]
     }
@@ -6321,6 +6333,79 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
             format!("message {CLIENT} 6 7 150"),
             format!("say {NPC} gave 30 to 3 {CLIENT} None"),
             format!("say {NPC} slew {CLIENT} None"),
+        ]
+    );
+}
+
+#[test]
+fn corpse_getters_and_changes() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local list = {}
+  for id in c:GetLootList().entries do table.insert(list, id) end
+  e.self:Say(c:GetCharID() .. " " .. c:GetDBID() .. " " .. c:GetOwnerName() .. " " .. c:GetDecayTime() .. " " ..
+    tostring(c:IsRezzed()) .. tostring(c:IsEmpty()) .. " " .. c:CountItems() .. " " .. c:GetWornItem(13) .. " " ..
+    c:GetItemIDBySlot(2) .. " " .. c:GetFirstSlotByItemID(5) .. " " .. tostring(c:CanMobLoot(9)) .. tostring(c:CanMobLoot(8))
+    .. " " .. table.concat(list, ","))
+  c:Lock()
+  c:UnLock()
+  c:SetDecayTimer(500)
+  c:ResetDecayTimer()
+  c:SetCash(1, 2, 3, 4)
+  c:RemoveCash()
+  c:RemoveItemByID(5)
+  c:RemoveItemByID(5, 2)
+  c:ResetLooter()
+  c:AddLooter(e.self)
+  c:AllowMobLoot(e.self, 4)
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Corpse),
+            ..Default::default()
+        },
+    );
+    host.mobs.borrow_mut().get_mut(&NPC).unwrap().character_id = 9;
+    q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()[0],
+        "say 7 55 66 Bob 1500 falsefalse 3 6 6 1 truefalse 5,6,5 None"
+    );
+    use crate::{CorpseOp as C, HostAction as A};
+    let op = |op| A::CorpseOp { id: CLIENT, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            op(C::Lock(true)),
+            op(C::Lock(false)),
+            op(C::SetDecayTimer(500)),
+            op(C::ResetDecayTimer),
+            op(C::SetCash {
+                copper: 1,
+                silver: 2,
+                gold: 3,
+                platinum: 4
+            }),
+            op(C::RemoveCash),
+            op(C::RemoveItemById {
+                item_id: 5,
+                quantity: 0
+            }),
+            op(C::RemoveItemById {
+                item_id: 5,
+                quantity: 2
+            }),
+            op(C::ResetLooter),
+            op(C::AddLooter(9)),
+            op(C::AllowLooter {
+                slot: 4,
+                char_id: 9
+            }),
         ]
     );
 }

@@ -2555,6 +2555,46 @@ impl Inner {
             .any(|p| p.0 == owner && p.1 == name)
     }
 
+    /// `Mob:HasTimer`, `GetRemainingTimeMS`, `GetTimerDurationMS`: the running timer of that mob and name
+    pub(crate) fn timer_of(&self, name: &str, owner: TimerOwner) -> Option<(u64, u64)> {
+        let now = self.host.now_ms();
+        self.st
+            .borrow()
+            .timers
+            .iter()
+            .find(|t| t.owner == owner && t.name == name)
+            .map(|t| (t.next.saturating_sub(now), t.interval))
+    }
+
+    /// `Mob:GetTimers` (the names of its running timers) and `GetPausedTimers`
+    pub(crate) fn timer_names(&self, owner: &TimerOwner, paused: bool) -> Vec<String> {
+        let st = self.st.borrow();
+        if paused {
+            st.paused
+                .iter()
+                .filter(|p| &p.0 == owner)
+                .map(|p| p.1.clone())
+                .collect()
+        } else {
+            st.timers
+                .iter()
+                .filter(|t| &t.owner == owner)
+                .map(|t| t.name.clone())
+                .collect()
+        }
+    }
+
+    /// `Mob:StopAllTimers`: each running timer of the mob is stopped with its EVENT_TIMER_STOP first
+    pub(crate) fn stop_all_timers(&self, owner: TimerOwner) {
+        for name in self.timer_names(&owner, false) {
+            self.timer_event(&owner, Event::TimerStop, name.clone());
+            self.st
+                .borrow_mut()
+                .timers
+                .retain(|t| !(t.owner == owner && t.name == name));
+        }
+    }
+
     pub(crate) fn stop_timer(&self, name: &str, owner: Option<TimerOwner>) {
         let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;

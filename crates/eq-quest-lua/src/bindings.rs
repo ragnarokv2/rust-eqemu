@@ -403,6 +403,57 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
                 )?;
             }
         }
+        // Mob:HasTimer(name), GetRemainingTimeMS(name), GetTimerDurationMS(name), GetTimers(),
+        // GetPausedTimers(), StopAllTimers()
+        if let Value::Table(t) = g.get::<Value>("Mob")? {
+            let i = inner.clone();
+            t.set(
+                "HasTimer",
+                lua.create_function(move |_, (this, timer): (AnyUserData, String)| {
+                    Ok(timer_owner(Some(this)).is_some_and(|o| {
+                        i("HasTimer").is_ok_and(|q| q.timer_of(&timer, o).is_some())
+                    }))
+                })?,
+            )?;
+            for (name, remaining) in [("GetRemainingTimeMS", true), ("GetTimerDurationMS", false)] {
+                let i = inner.clone();
+                t.set(
+                    name,
+                    lua.create_function(move |_, (this, timer): (AnyUserData, String)| {
+                        let q = i(name)?;
+                        Ok(timer_owner(Some(this))
+                            .and_then(|o| q.timer_of(&timer, o))
+                            .map_or(
+                                0,
+                                |(left, interval)| if remaining { left } else { interval },
+                            ))
+                    })?,
+                )?;
+            }
+            for (name, paused) in [("GetTimers", false), ("GetPausedTimers", true)] {
+                let i = inner.clone();
+                t.set(
+                    name,
+                    lua.create_function(move |lua, this: AnyUserData| {
+                        let q = i(name)?;
+                        let names = timer_owner(Some(this))
+                            .map(|o| q.timer_names(&o, paused))
+                            .unwrap_or_default();
+                        lua.create_sequence_from(names)
+                    })?,
+                )?;
+            }
+            let i = inner.clone();
+            t.set(
+                "StopAllTimers",
+                lua.create_function(move |_, this: AnyUserData| {
+                    if let Some(o) = timer_owner(Some(this)) {
+                        i("StopAllTimers")?.stop_all_timers(o);
+                    }
+                    Ok(())
+                })?,
+            )?;
+        }
         let i = inner.clone();
         eq.set(
             "stop_timer",

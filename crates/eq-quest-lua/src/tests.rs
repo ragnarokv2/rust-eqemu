@@ -7233,3 +7233,35 @@ function event_timer_stop(e) e.self:Say("stop " .. e.timer) end"#,
     // the stop of a timer that is not set raises nothing
     assert_eq!(calls[3], "say 7 stop t1 None");
 }
+
+#[test]
+fn mob_timer_reads_and_stop_all_timers() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_spawn(e)
+  e.self:SetTimer("a", 5)
+  e.self:SetTimerMS("b", 750)
+  e.self:SetTimer("c", 9)
+  e.self:PauseTimer("c")
+  local n = e.self:GetTimers()
+  local p = e.self:GetPausedTimers()
+  e.self:Say(tostring(e.self:HasTimer("a")) .. tostring(e.self:HasTimer("zzz")) .. " " .. e.self:GetTimerDurationMS("b") .. " " .. e.self:GetRemainingTimeMS("zzz") .. " " .. #n .. " " .. #p .. " " .. p[1])
+  e.self:StopAllTimers()
+  e.self:Say(tostring(e.self:HasTimer("a")) .. #e.self:GetTimers())
+end
+function event_timer_stop(e) e.self:Say("stopped " .. e.timer) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls: Vec<String> = h
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("say 7"))
+        .collect();
+    assert_eq!(calls[0], "say 7 truefalse 750 0 2 1 c None", "{calls:?}");
+    assert_eq!(calls[1], "say 7 stopped a None");
+    assert_eq!(calls[2], "say 7 stopped b None");
+    assert_eq!(calls[3], "say 7 false0 None");
+}

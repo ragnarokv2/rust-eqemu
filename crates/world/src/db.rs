@@ -493,6 +493,20 @@ impl Db {
         }
     }
 
+    /// ZoneStateSpawnsRepository::PurgeInvalidZoneStates and PurgeOldZoneStates (world boot)
+    pub async fn purge_zone_states(&self, days: u32) {
+        let Some(mut c) = self.conn().await else {
+            return;
+        };
+        let r = self.repo::<eq_db_repos::tables::zone_state_spawns::ZoneStateSpawns>();
+        if let Err(e) = r.purge_invalid_zone_states(&mut c).await {
+            eq_log::error!("[db] PurgeInvalidZoneStates failed: {e}");
+        }
+        if let Err(e) = r.purge_old_zone_states(&mut c, days).await {
+            eq_log::error!("[db] PurgeOldZoneStates failed: {e}");
+        }
+    }
+
     /// Database::PurgeExpiredInstances (one transaction, like the C++)
     pub async fn purge_expired_instances(&self, rules: &crate::rules::Rules) {
         let ids: Vec<String> = self

@@ -1,0 +1,215 @@
+//! Zone state saving (zone_save_state.cpp) against scratch copies of a real zone's spawn tables:
+//! a damaged NPC with loot, variables and a moved position survives a zone sleep and boot, saved
+//! corpses and dynamic NPCs come back, and a repop clears the saved state.
+
+use eq_db_repos::tables::zone_state_spawns::ZoneStateSpawns;
+use mysql_async::prelude::Queryable;
+
+use crate::itest::{BOOT_TABLES, Scratch, db_pool, server, with_scratch_at};
+use crate::loot::LootItem;
+use crate::{Server, db::Db};
+
+const ZONE: (u32, &str) = (4, "qeytoqrg");
+
+async fn state_rows(db: &Db) -> Vec<ZoneStateSpawns> {
+    let mut c = db.conn().await.unwrap();
+    db.repo::<ZoneStateSpawns>()
+        .get_where(&mut c, "TRUE")
+        .await
+        .unwrap()
+}
+
+async fn boot(db: &Db) -> Server {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut s, _rx) = server(listener.local_addr().unwrap().port(), db.clone(), vec![]);
+    assert!(s.startup().await);
+    s.rules.set("Zone:StateSavingOnShutdown", "true");
+    s.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
+    assert!(s.zone_bootup(ZONE.0, 0, false).await);
+    s
+}
+
+fn spawned(s: &Server, spawn2_id: u32) -> Option<&crate::npc::Npc> {
+    s.entity.npcs.values().find(|n| n.spawn2_id == spawn2_id)
+}
+
+#[tokio::test]
+async fn a_saved_zone_state_is_restored_and_a_repop_clears_it() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let zones = format!("zone = '{}'", ZONE.1);
+    let groups = format!("SELECT spawngroupID FROM spawn2 WHERE {zones}");
+    let groups_f = format!("id IN ({groups})");
+    let entries_f = format!("spawngroupID IN ({groups})");
+    let types_f = format!("id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))");
+    let mut tables: Vec<(&str, &str)> = BOOT_TABLES
+        .iter()
+        .filter(|(t, _)| !["spawn2", "spawngroup", "spawnentry", "npc_types"].contains(t))
+        .copied()
+        .collect();
+    tables.extend([
+        ("spawn2", zones.as_str()),
+        ("spawngroup", groups_f.as_str()),
+        ("spawnentry", entries_f.as_str()),
+        ("npc_types", types_f.as_str()),
+        ("base_data", "level = 60 AND class = 1"),
+        ("npc_faction", ""),
+        ("faction_list", ""),
+        ("skill_caps", ""),
+        ("loottable", ""),
+        ("loottable_entries", ""),
+        ("lootdrop", ""),
+        ("lootdrop_entries", ""),
+        ("items", "id > 1000 ORDER BY id LIMIT 1"),
+        ("zone_state_spawns", ""),
+    ]);
+    with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        let mut c = db.conn().await.unwrap();
+        let item_id: u32 = c
+            .query_first(format!("SELECT id FROM {PREFIX_Z}items LIMIT 1"))
+            .await
+            .unwrap()
+            .expect("an item");
+        drop(c);
+
+        // ---- first life: damage one NPC, give it loot, variables, a new place; a zone variable
+        let mut s = boot(&db).await;
+        let nid = s
+            .entity
+            .npcs
+            .values()
+            .find(|n| n.spawn2_id != 0 && n.max_hp >= 10 && n.npc_type.npc_id >= 100)
+            .map(|n| n.id)
+            .expect("a spawned NPC");
+        let (spawn2_id, npc_id, max_hp) = {
+            let n = &s.entity.npcs[&nid];
+            (n.spawn2_id, n.npc_type.npc_id, n.max_hp)
+        };
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.current_hp = max_hp / 2;
+            n.mana = 0;
+            n.position[0] += 5.0;
+            n.loot_coin.copper = 123;
+            n.loot_items.clear();
+            let mut li = LootItem::new(item_id);
+            li.charges = 3;
+            n.loot_items.push(li);
+        }
+        let want_hp = max_hp / 2;
+        let want_x = s.entity.npcs[&nid].position[0];
+        s.quest_prox
+            .npc_vars
+            .insert((nid, "boss".into()), "phase2".into());
+        s.quest_prox.zone_vars.insert("zk".into(), "zv".into());
+        let count = s.entity.npcs.len();
+        s.zone_shutdown(false).await;
+        let rows = state_rows(&db).await;
+        assert!(
+            rows.iter().any(|r| r.spawn2_id == spawn2_id && r.hp == want_hp),
+            "the NPC's row is saved"
+        );
+        assert!(rows.iter().any(|r| r.is_zone == 1 && r.entity_variables.contains("zv")));
+
+        // a saved corpse and a dynamic NPC, written the way the C++ writes them
+        let mut c = db.conn().await.unwrap();
+        let loot = format!(
+            r#"{{"copper":0,"silver":0,"gold":0,"platinum":9,"entries":[{{"item_id":{item_id},"lootdrop_id":0,"charges":0}}]}}"#
+        );
+        let base = ZoneStateSpawns {
+            zone_id: ZONE.0,
+            npc_id,
+            created_at: crate::unix_now(),
+            ..Default::default()
+        };
+        let r = db.repo::<ZoneStateSpawns>();
+        r.insert_one(
+            &mut c,
+            ZoneStateSpawns {
+                is_corpse: 1,
+                decay_in_seconds: 600,
+                x: 10.0,
+                y: 20.0,
+                z: 30.0,
+                loot_data: loot,
+                ..base.clone()
+            },
+        )
+        .await
+        .unwrap();
+        r.insert_one(
+            &mut c,
+            ZoneStateSpawns {
+                x: 40.0,
+                y: 50.0,
+                z: 60.0,
+                hp: 4,
+                ..base
+            },
+        )
+        .await
+        .unwrap();
+        drop(c);
+
+        // ---- second life: the state comes back
+        assert!(s.zone_bootup(ZONE.0, 0, false).await);
+        let n = spawned(&s, spawn2_id).expect("the spawn point's NPC is back");
+        assert_eq!(n.npc_type.npc_id, npc_id);
+        assert_eq!(n.current_hp, want_hp, "damaged hp");
+        assert_eq!(n.position[0], want_x, "where it stood");
+        assert_eq!(n.mana, n.max_mana, "zero saved mana is restored to full");
+        assert!(n.resumed_from_suspend, "protected for the first 10 s");
+        assert_eq!((n.loot_coin.copper, n.loot_items.len()), (123, 1));
+        assert_eq!((n.loot_items[0].item_id, n.loot_items[0].charges), (item_id, 3));
+        let nid2 = n.id;
+        assert_eq!(s.quest_prox.npc_vars[&(nid2, "boss".to_string())], "phase2");
+        assert_eq!(s.quest_prox.zone_vars["zk"], "zv");
+        let dynamic = s
+            .entity
+            .npcs
+            .values()
+            .find(|n| n.spawn2_id == 0 && n.position[0] == 40.0)
+            .expect("the dynamic NPC");
+        assert_eq!(dynamic.current_hp, 4.min(dynamic.max_hp));
+        let corpse = s.entity.corpses.values().next().expect("the saved corpse");
+        assert_eq!(corpse.loot.coin.platinum, 9);
+        assert_eq!(corpse.loot.items.len(), 1);
+        assert!(corpse.decay.remaining() > 590_000);
+        assert!(
+            s.entity.npcs.len() >= count,
+            "every spawn point is populated again"
+        );
+
+        // ---- a repop clears the saved state
+        s.zone_repop(true).await;
+        assert!(state_rows(&db).await.is_empty(), "repop clears the state");
+        s.zone_shutdown(true).await;
+    })
+    .await;
+}
+
+/// `Zone::SaveZoneState` replaces the zone's rows, and an all-zero state is not kept (nor restored).
+#[test]
+fn state_validity_and_loot_json() {
+    use crate::zone_state::{is_zone_state_valid, loot_parse, loot_serialized};
+    assert!(!is_zone_state_valid(&[]));
+    let mut r = ZoneStateSpawns::default();
+    assert!(!is_zone_state_valid(std::slice::from_ref(&r)));
+    r.hp = 1;
+    assert!(is_zone_state_valid(&[r]));
+    let items = [LootItem::new(5)];
+    let coin = crate::loot::Coin {
+        copper: 1,
+        silver: 2,
+        gold: 3,
+        platinum: 4,
+    };
+    let j = loot_serialized(coin, &items, true);
+    let (c, e) = loot_parse(&j).unwrap();
+    assert_eq!((c, e), (coin, vec![(5, 0, 0)]));
+    assert!(loot_parse("{").is_none());
+    assert!(loot_parse(r#"{"copper":1}"#).is_none());
+}
+
+const PREFIX_Z: Scratch = Scratch("zz_");

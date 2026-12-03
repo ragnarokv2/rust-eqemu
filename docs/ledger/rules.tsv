@@ -326,9 +326,9 @@ Zone:AllowCrossZoneSpellsOnBots	missing		-	bool
 Zone:AllowCrossZoneSpellsOnMercs	missing		-	bool
 Zone:AllowCrossZoneSpellsOnPets	present	crates/zone/src/czww.rs	-	bool
 Zone:ZoneShardQuestMenuOnly	present	crates/zone/src/client_packet.rs	-	bool
-Zone:StateSaveEntityVariables	missing		-	bool
-Zone:StateSaveBuffs	missing		-	bool
-Zone:StateSaveClearDays	missing		-	int
+Zone:StateSaveEntityVariables	present	crates/zone/src/zone_state.rs	-	bool
+Zone:StateSaveBuffs	present	crates/zone/src/zone_state.rs	-	bool
+Zone:StateSaveClearDays	present	crates/world/src/lib.rs	-	int
 Zone:StateSavingOnShutdown	present	crates/world/src/db.rs	-	bool
 Zone:UpdateWhoTimer	present	crates/zone/src/lib.rs	-	int
 Map:FixPathingZOnSendTo	present	crates/zone/src/movement.rs	-	bool

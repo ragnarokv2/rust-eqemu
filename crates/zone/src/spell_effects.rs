@@ -1258,6 +1258,15 @@ impl Server {
 
     /// NPC::Process: on the 6 s `tic_timer`, EVENT_TICK for an NPC whose scripts handle it.
     pub(crate) async fn process_npc_tick_events(&mut self) {
+        // NPC::Process: the resumed-from-zone-suspend protection ends after 10 s
+        if self.rules.b("Zone:StateSavingOnShutdown") {
+            for n in self.entity.npcs.values_mut() {
+                if n.resumed_shutoff.check() {
+                    n.resumed_shutoff.disable();
+                    n.resumed_from_suspend = false;
+                }
+            }
+        }
         let due: Vec<(u16, u32)> = self
             .entity
             .npcs

@@ -889,7 +889,7 @@ zone/cli/tests/cli_test_util.cpp SetupZone	unknown		-
 zone/cli/tests/cli_zone_state.cpp ClearState	unknown		-	
 zone/cli/tests/cli_zone_state.cpp GetStateSpawnSpawn2Count	unknown		-	
 zone/cli/tests/cli_zone_state.cpp GetStateSpawns	unknown		-	
-zone/cli/tests/cli_zone_state.cpp GetVariablesDeserialized	unknown		-	
+zone/cli/tests/cli_zone_state.cpp GetVariablesDeserialized	present	crates/zone/src/zone_state.rs	-	
 zone/cli/tests/cli_zone_state.cpp MatchCorpseState	unknown		-	
 zone/cli/tests/cli_zone_state.cpp MatchFreshlySpawnedState	unknown		-	
 zone/cli/tests/cli_zone_state.cpp MatchState	unknown		-	
@@ -11449,7 +11449,7 @@ zone/zone_loot.cpp Zone::GetLootTable	present	crates/zone/src/loot.rs	-
 zone/zone_loot.cpp Zone::GetLootTableEntries	unknown		-	
 zone/zone_loot.cpp Zone::GetLootdrop	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::GetLootdropEntries	unknown		-	
-zone/zone_loot.cpp Zone::LoadLootDrops	unknown		-	
+zone/zone_loot.cpp Zone::LoadLootDrops	present	crates/zone/src/zone_state.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTable	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTables	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::ReloadLootTables	unknown		-	
@@ -11467,22 +11467,22 @@ zone/zone_npc_factions.cpp Zone::LoadNPCFactions	unknown		-
 zone/zone_npc_factions.cpp Zone::ReloadFactionAssociations	unknown		-	
 zone/zone_npc_factions.cpp Zone::ReloadNPCFactions	unknown		-	
 zone/zone_reload.cpp ZoneReload::HotReloadQuests	unknown		-	
-zone/zone_save_state.cpp GetLootSerialized	unknown		-	2 definitions
+zone/zone_save_state.cpp GetLootSerialized	present	crates/zone/src/zone_state.rs	-	2 definitions
 zone/zone_save_state.cpp GetLootdropIds	unknown		-	
-zone/zone_save_state.cpp GetVariablesDeserialized	unknown		-	
+zone/zone_save_state.cpp GetVariablesDeserialized	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp GetZoneVariablesSerialized	unknown		-	
-zone/zone_save_state.cpp IsZoneStateValid	unknown		-	
-zone/zone_save_state.cpp LoadLootStateData	unknown		-	
-zone/zone_save_state.cpp LoadNPCBuffs	unknown		-	
+zone/zone_save_state.cpp IsZoneStateValid	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp LoadLootStateData	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp LoadNPCBuffs	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp LoadNPCEntityVariables	unknown		-	
-zone/zone_save_state.cpp LoadNPCState	unknown		-	
+zone/zone_save_state.cpp LoadNPCState	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp LoadNPCStatePreSpawn	unknown		-	
 zone/zone_save_state.cpp LoadZoneVariables	unknown		-	
-zone/zone_save_state.cpp SaveNPCState	unknown		-	
-zone/zone_save_state.cpp Zone::ClearZoneState	unknown		-	
-zone/zone_save_state.cpp Zone::LoadZoneState	unknown		-	
-zone/zone_save_state.cpp Zone::LoadZoneVariablesState	unknown		-	
-zone/zone_save_state.cpp Zone::SaveZoneState	unknown		-	
+zone/zone_save_state.cpp SaveNPCState	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp Zone::ClearZoneState	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp Zone::LoadZoneState	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp Zone::LoadZoneVariablesState	present	crates/zone/src/zone_state.rs	-	
+zone/zone_save_state.cpp Zone::SaveZoneState	present	crates/zone/src/zone_state.rs	-	
 zone/zonedb.cpp ZoneDatabase::AddBuyLine	unknown		-	
 zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	unknown		-	
 zone/zonedb.cpp ZoneDatabase::BuryCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	

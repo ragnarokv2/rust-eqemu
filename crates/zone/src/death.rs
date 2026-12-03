@@ -54,7 +54,7 @@ pub(crate) fn death_packet(
     .collect()
 }
 
-fn corpse_name(n: &Npc, apostrophe: u8) -> Vec<u8> {
+pub(crate) fn corpse_name(n: &Npc, apostrophe: u8) -> Vec<u8> {
     let mut name = crate::npc::remove_numbers(&n.name);
     name.truncate(54);
     name.push(apostrophe);
@@ -440,6 +440,17 @@ impl Server {
         spell: Option<u16>,
     ) {
         if !self.entity.npcs.contains_key(&target) {
+            return;
+        }
+        // NPC::Death: an NPC resumed from a saved zone state cannot be killed until its
+        // protection (10 s) is over; it is left at 0 hp
+        if let Some(n) = self
+            .entity
+            .npcs
+            .get_mut(&target)
+            .filter(|n| n.resumed_from_suspend)
+        {
+            n.current_hp = 0;
             return;
         }
         // Mob::TrySpellOnDeath, and the killer's TrySpellOnKill (Mob::Death's last step)

@@ -3,6 +3,7 @@
 //! ForceDespawn, PopulateZoneSpawnList, the condition loads) and entity.cpp (AddNPC, the spawn
 //! queue, MobProcess for NPCs, RemoveNPC and the despawn packet) do with the global state.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -60,6 +61,8 @@ pub struct ZoneSpawns {
     /// main.cpp frame_time (seconds); tests set it
     pub frame_time: f64,
     pub fixed_frame_time: Option<f64>,
+    /// Zone::m_save_zone_state: set once the zone is up, cleared by process shutdown
+    pub save_state: bool,
 }
 
 impl Default for ZoneSpawns {
@@ -86,6 +89,7 @@ impl Default for ZoneSpawns {
             frame_prev: None,
             frame_time: 0.0,
             fixed_frame_time: None,
+            save_state: false,
         }
     }
 }
@@ -153,6 +157,10 @@ impl Server {
     /// Zone::Init from LoadGrids to PopulateZoneSpawnList (map loading happens before, in
     /// zone_init). False when the spawn groups fail to load (the C++ fails Init).
     pub async fn zone_init_npcs(&mut self) -> bool {
+        // Zone variables are loaded first so scripts (encounter_load) see them
+        if self.rules.b("Zone:StateSavingOnShutdown") {
+            self.load_zone_variables_state().await;
+        }
         self.quests_start();
         #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
@@ -175,6 +183,9 @@ impl Server {
             return false;
         }
         self.populate_zone_spawn_list().await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.save_state = true;
+        }
         true
     }
 
@@ -493,8 +504,16 @@ impl Server {
             times.iter().map(|e| (e.id, e.start, e.duration)).collect();
         let spawn_times = crate::spawn2::spawn_times(&rows, unix_now());
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());
-        // NPC::SpawnZoneController (Zone:UseZoneController) and LoadZoneState
-        // (Zone:StateSavingOnShutdown): not ported (see PORTING_STATUS.md)
+        // NPC::SpawnZoneController (Zone:UseZoneController): not ported (see PORTING_STATUS.md)
+        if self.rules.b("Zone:StateSavingOnShutdown")
+            && self.load_zone_state(&spawn_times, &disabled).await
+        {
+            log!(
+                Info,
+                "Loaded zone state for zone [{short}] instance_id [{inst}]"
+            );
+            return;
+        }
         let hooks = self.npc_hooks.clone();
         for mut s in spawns {
             let left = spawn_times.get(&(s.id as u32)).copied().unwrap_or(0);
@@ -587,8 +606,13 @@ impl Server {
         } else {
             1
         };
-        let npcid =
-            group.get_npc_type(condition_value, &self.npcs.limits, &tod, sp.random.as_mut());
+        // zone state restore: the NPC type the saved state names (m_resumed_npc_id)
+        let resumed_id = std::mem::take(&mut sp.spawn2_list[idx].resumed_npc_id);
+        let npcid = if resumed_id > 0 {
+            resumed_id
+        } else {
+            group.get_npc_type(condition_value, &self.npcs.limits, &tod, sp.random.as_mut())
+        };
         if npcid == 0 {
             log!(
                 Spawns,
@@ -671,7 +695,14 @@ impl Server {
                 starting_wp = number;
             }
         }
-        // zone state restore (m_stored_location): not ported
+        // zone state restore (m_stored_location)
+        if let Some(l) = self
+            .zone
+            .as_mut()
+            .and_then(|z| z.spawns.spawn2_list[idx].stored_location.take())
+        {
+            loc = l;
+        }
         let tmp = match self.npc_hooks.npc_type(&self.rules, &tmp) {
             Some(t) => std::sync::Arc::new(t),
             None => tmp,
@@ -683,6 +714,8 @@ impl Server {
         let level_roll = (tmp.maxlevel > tmp.level)
             .then(|| sp.random.int(tmp.level as i32, tmp.maxlevel as i32) as u8);
         let mut npc = Npc::new(tmp, id, loc, level_roll);
+        let resumed = std::mem::take(&mut sp.spawn2_list[idx].resumed);
+        npc.resumed_from_suspend = resumed;
         // NPC::AI_Start: SendTo(GetX(), GetY(), GetZ()), SaveGuardSpot(GetPosition())
         movement::send_to(
             sp.map.as_ref(),
@@ -696,15 +729,23 @@ impl Server {
             npc.guard_point[3] = 0.0001;
         }
         // AddLootTable, then the global loot tables
-        self.npc_add_loot_table(&mut npc).await;
+        // a resumed NPC's loot comes from the saved state (AddLootTable returns early for it)
+        if !resumed {
+            self.npc_add_loot_table(&mut npc).await;
+        }
         self.npc_add_spells(&mut npc).await;
         self.npc_add_extra_spells(&mut npc).await;
         npc.spawn_group_id = gid;
         npc.guard_anim = anim;
         npc.appearance = anim;
         let nid = self.add_npc(npc);
+        let mut vars = BTreeMap::new();
         if let Some(z) = self.zone.as_mut() {
             z.spawns.spawn2_list[idx].npc = Some(nid);
+            vars = std::mem::take(&mut z.spawns.spawn2_list[idx].entity_vars);
+        }
+        for (k, v) in vars {
+            self.quest_prox.npc_vars.insert((nid, k), v);
         }
         // LimitAddNPC (after AddNPC: it needs the entity id)
         self.npcs.limits.insert(nid, (gid, npcid));
@@ -1529,7 +1570,13 @@ impl Server {
             log!(Error, "Loading spawn groups failed");
         }
         self.load_spawn_conditions().await;
-        // ClearZoneState (Zone:StateSavingOnShutdown): not ported
+        if self.rules.b("Zone:StateSavingOnShutdown") {
+            let (zid, inst) = self
+                .zone
+                .as_ref()
+                .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+            self.clear_zone_state(zid, inst).await;
+        }
         self.populate_zone_spawn_list().await;
         self.load_grids().await;
         if let Some(z) = self.zone.as_mut() {

@@ -627,6 +627,11 @@ impl Server {
         let hooks = self.hooks.clone();
         hooks.shutdown(self).await;
         self.save_and_world_kick_all().await;
+        if self.zone.as_ref().is_some_and(|z| z.spawns.save_state)
+            && self.rules.b("Zone:StateSavingOnShutdown")
+        {
+            self.save_zone_state().await;
+        }
         if let Some(z) = &self.zone {
             log!(
                 Info,
@@ -688,7 +693,9 @@ impl Server {
 
     /// ServerOP_ShutdownAll / CatchSignal: Shutdown()
     pub async fn shutdown_process(&mut self) {
-        if self.zone.is_some() {
+        if let Some(z) = self.zone.as_mut() {
+            // main.cpp: zone->SetSaveZoneState(false) before the final Shutdown(true)
+            z.spawns.save_state = false;
             self.zone_shutdown(true).await;
         }
         self.log_unhandled_opcodes();

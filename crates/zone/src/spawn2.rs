@@ -37,6 +37,12 @@ pub struct Spawn2 {
     /// npcthis: the entity id of the NPC this point spawned
     pub npc: Option<u16>,
     pub current_npc_id: u32,
+    /// zone state restore (zone_state.rs): m_resumed_npc_id, m_resumed_from_zone_suspend,
+    /// m_stored_location (None = the C++ {0, 0, -1000, 0}) and m_entity_variables
+    pub resumed_npc_id: u32,
+    pub resumed: bool,
+    pub stored_location: Option<[f32; 4]>,
+    pub entity_vars: BTreeMap<String, String>,
 }
 
 impl Spawn2 {
@@ -78,6 +84,10 @@ impl Spawn2 {
             timer: Timer::new(100000),
             npc: None,
             current_npc_id: 0,
+            resumed_npc_id: 0,
+            resumed: false,
+            stored_location: None,
+            entity_vars: BTreeMap::new(),
         };
         if timeleft == 0xFFFF_FFFF {
             s.timer.disable();

@@ -295,6 +295,9 @@ pub struct Npc {
     pub ai: crate::ai::AiState,
     /// ldon_trapped ... ldon_trap_detected (ldon.rs)
     pub ldon: crate::ldon::LdonChest,
+    /// `m_resumed_from_zone_suspend` and its 10 s shut off timer (zone_state.rs)
+    pub resumed_from_suspend: bool,
+    pub resumed_shutoff: crate::timer::Timer,
 }
 
 impl Npc {
@@ -506,6 +509,8 @@ impl Npc {
             pet: None,
             ai: crate::ai::AiState::new(&t.special_abilities),
             ldon: crate::ldon::LdonChest::default(),
+            resumed_from_suspend: false,
+            resumed_shutoff: crate::timer::Timer::new(10000),
         };
         n.ai_think_timer.trigger();
         n.destructible = destructible_from_special_abilities(&t.special_abilities);

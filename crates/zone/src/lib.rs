@@ -324,6 +324,7 @@ pub mod zone;
 pub mod zone_boot;
 pub mod zone_entry;
 pub mod zone_npcs;
+pub mod zone_state;
 pub mod zone_store;
 pub mod zonedb;
 pub mod zoning;
@@ -362,6 +363,8 @@ mod itest_spells;
 mod itest_tasks;
 #[cfg(test)]
 mod itest_zone_reboot;
+#[cfg(test)]
+mod itest_zone_state;
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

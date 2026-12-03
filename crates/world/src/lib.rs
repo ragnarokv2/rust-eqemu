@@ -362,6 +362,10 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     w.load_char_create().await;
     eq_log::info!("[boot] Cleaning up instance corpses");
     w.db.cleanup_instance_corpses().await;
+    if w.rules.b("Zone:StateSavingOnShutdown") {
+        w.db.purge_zone_states(w.rules.i("Zone:StateSaveClearDays").max(0) as u32)
+            .await;
+    }
     eq_log::info!("[boot] Loading launcher list");
     w.launchers_load().await;
     Ok(())

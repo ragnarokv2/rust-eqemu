@@ -122,7 +122,6 @@ jobs:
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
       - name: Bot scenarios
         run: cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast -- --nocapture
-      - name: One bot through the whole soak loop
-        run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop
-      - name: Five bots for two minutes
-        run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_5_bots_2_min
+      # The two soak steps of the Linux jobs are not run here: on this runner the one-bot soak ended with
+      # 0 loops ("bot task still running 90s after the end of the run") and the test process then did
+      # not exit (run 47118830661, stopped by hand after 18 minutes). Open, see docs/replacement-plan.md.

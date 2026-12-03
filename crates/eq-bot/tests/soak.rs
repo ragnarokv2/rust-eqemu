@@ -648,6 +648,26 @@ fn after_create_hook(pool: mysql_async::Pool, prefix: String) -> eq_bot::soak::A
                     "INSERT INTO {prefix}skill_caps (skill_id, class_id, level, cap, class_) VALUES (60, {class}, {level}, 250, {class})"
                 ),
             ];
+            // The combat step gives a kill 20 s. A new level 1 character swings about five times in
+            // that, and with the skills it starts with it missed about half of them and hit for 1 to 4
+            // (measured on the PEQ dump): the 4 hit point skeleton survived one fight in five. The
+            // weapon skills and offense (1H blunt 0, 1H slashing 1, piercing 36, hand to hand 28,
+            // offense 33) start at 100 so that the step measures the server and not the dice.
+            let mut q = q.to_vec();
+            for skill in [0, 1, 28, 33, 36] {
+                q.push(format!(
+                    "DELETE FROM {prefix}character_skills WHERE id = {cid} AND skill_id = {skill}"
+                ));
+                q.push(format!(
+                    "INSERT INTO {prefix}character_skills (id, skill_id, value) VALUES ({cid}, {skill}, 100)"
+                ));
+                q.push(format!(
+                    "DELETE FROM {prefix}skill_caps WHERE skill_id = {skill} AND class_id = {class} AND level = {level}"
+                ));
+                q.push(format!(
+                    "INSERT INTO {prefix}skill_caps (skill_id, class_id, level, cap, class_) VALUES ({skill}, {class}, {level}, 100, {class})"
+                ));
+            }
             for sql in q {
                 if let Err(e) = c.query_drop(&sql).await {
                     eprintln!("soak after_create: {e} for {sql}");
@@ -921,6 +941,17 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         .unwrap();
 
     let stdout = child.stdout.take().unwrap();
+    // stderr is read too: a pipe nobody reads fills up (4 KB on Windows) and the login server then
+    // blocks in its next write to it
+    let stderr = child.stderr.take().unwrap();
+    {
+        let lc = log_collector.clone();
+        std::thread::spawn(move || {
+            for l in BufReader::new(stderr).lines().map_while(Result::ok) {
+                lc.push(format!("[login] {l}"));
+            }
+        });
+    }
     let _login_guard = ChildGuard(child);
 
     let (ltx, mut lrx) = tokio::sync::mpsc::unbounded_channel();

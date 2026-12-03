@@ -132,7 +132,7 @@ What stops it from being the acceptance test today:
 
 | # | Limit | Count |
 |---|---|---|
-| A1 | The scenarios run nowhere automatically. Each skips itself without a database, and CI has none (`ci.yml`: "the database and server tests skip themselves"). They run only when someone starts them by hand on a machine with a PEQ database. | 0 of 24 run in CI; 29 source files hold tests that skip this way |
+| A1 | The scenarios run nowhere automatically. Each skips itself without a database, and CI has none (`ci.yml`: "the database and server tests skip themselves"). They run only when someone starts them by hand on a machine with a PEQ database. | 0 of 24 ran in CI when this was written; 18 of 24 since section 7.1 (16 on Windows). 29 source files hold tests that skip this way, and those outside `crates/eq-bot` still skip in CI |
 | A2 | The bot knows few of the client's actions. | at most 65 of the 331 zone client opcodes are named in `crates/eq-bot` |
 | A3 | A scenario's expected result is what the author of the Rust code believed. Only one scenario is also run against the C++ server. | 1 |
 | A4 | The bot is not the game client. It was written from the same reading of the protocol as the server, so a packet both get wrong the same way passes, and it cannot see a client crash or a wrong window. `crates/eq-bot/README.md`: "It has not been used against a real client." | - |
@@ -161,16 +161,20 @@ which becomes a scenario (section 6).
 
 ### 7.1 Step 1 as of 2026-12-03
 
-The workflow `.github/workflows/acceptance.yml` ("Acceptance") runs on every push, on Linux x64: a
-MariaDB 10.11 service, the PEQ dump from `https://db.eqemu.dev/latest` (the one upstream's dev container
-loads; 221 tables, `db_version` 9328, which is the schema version of 1d9cb5c), then 17 bot test functions:
-the 15 of `tests/coverage.rs`, the 1 of `tests/full_flow.rs` and the one-bot soak loop
-(`test_soak_1_bot_1_loop`). `EQEMU_REQUIRE_SERVER` is set there, and with it a test that would skip
-panics instead. Before this the scenarios had only been run by hand on the owner's Windows machine with
-the owner's database.
+The workflow `.github/workflows/acceptance.yml` ("Acceptance") runs on every push, as three jobs: Linux
+x64, Linux arm64 and Windows x64. Each has a MariaDB 10.11 (a service container on Linux, a Windows
+service on Windows) with the PEQ dump from `https://db.eqemu.dev/latest` (the one upstream's dev container
+loads; 221 tables, `db_version` 9328, which is the schema version of 1d9cb5c). The two Linux jobs run 18
+bot test functions: the 15 of `tests/coverage.rs`, the 1 of `tests/full_flow.rs`, the one-bot soak loop
+(`test_soak_1_bot_1_loop`) and the five-bot two-minute soak (`test_soak_5_bots_2_min`). The Windows job
+runs the first 16 (the soak is open there, see the end of this section).
+`EQEMU_REQUIRE_SERVER` is set there, and with it a test that would skip panics instead. Before this the
+scenarios had only been run by hand on the owner's Windows machine with the owner's database.
 
-Not in the workflow: the other 5 soak runs (long), the 2 `diff_cpp` tests (they need a C++ build),
-Windows x64 and Linux arm64.
+Not in the workflow: the 4 other soak runs (25 and 50 bots for 10 minutes, the reload run and the
+configurable one, all started by hand), the 2 `diff_cpp` tests (they need a C++ build), and the database
+tests of the other crates (`rust-zone`, `rust-world` and the rest of the 29 files of A1), which have not
+been run on the PEQ dump.
 
 The first runs on the PEQ dump failed in 12 places. Each was traced to its cause:
 
@@ -187,7 +191,7 @@ The first runs on the PEQ dump failed in 12 places. Each was traced to its cause
 | 9 | shared task invitation, in 3 of 5 runs | the task's explore area was the whole zone, so the task completed and locked itself within 5 s (`TaskSystem:PeriodicCheckTimer`), before or after the invitation | test: the area begins 8 units from the start point |
 | 10 | no failure, but "queued save ... failed 5 times and is lost" for every character in every scenario | the harness copied none of `character_buffs`, `character_tribute`, `character_pet_info`, `timers`, `faction_values` and others the zone writes on a save | 39 empty tables added to the harness |
 | 11 | the setup of the soak | its list names three more tables that upstream and the dump do not have | soak copies them only where the database has them |
-| 12 | soak combat step on GitHub: a skeleton with 4 hit points "did not die in 20s" | the soak places its NPCs within 30 units of the zone's origin; in the dump the character starts 680 units away and walked for most of the 20 s | soak starts its characters at the origin (a kill then takes 4 to 11 s, measured over 9 kills) |
+| 12 | soak combat step: a skeleton with 4 hit points "did not die in 20s" (on GitHub, and in 1 of 6 local runs) | two causes. The soak places its NPCs within 30 units of the zone's origin and in the dump the character starts 680 units away, so it walked for most of the 20 s. And a new level 1 character swings about five times in 20 s, misses about half and hits for 1 to 4 | soak starts its characters at the origin with weapon skills of 100 (15 fights measured after: 0 failed, the longest 7.5 s) |
 
 All 12 were assumptions of the tests about the owner's database or machine. None was a defect of the
 server in what the scenarios check.
@@ -212,13 +216,21 @@ What a green Acceptance run does not show:
 - At the end of a scenario the test closes its database pool while the zone still runs, and the zone's
   last saves fail ("Pool was disconnected"): 30 such "is lost" lines in one run of the 15 coverage
   scenarios. They come after the checks of the scenario.
+- The soak's memory samples are taken on Windows only; on Linux every sample reads 0.
+- The two soak steps do not run in the Windows job. On GitHub's Windows runner the one-bot soak ended
+  with 0 loops and the finding "bot task still running 90s after the end of the run", and the test
+  process did not exit (run 47118830661, stopped by hand after 18 minutes). The 16 scenarios passed in
+  that same job. The cause is not known; the login server writing to an unread stderr pipe was checked
+  and ruled out (it writes nothing there). The soak is the one test that starts the login server as a
+  separate program.
 - Limits A2, A3 and A4 above are unchanged.
 
 ## 8. Order of work
 
 1. Scope is decided (section 2). Start the defect log with the specific things you have hit in game.
-2. Get the existing bot scenarios running in CI with a database (section 7, step 1). Done for Linux x64
-   (section 7.1); open: the same job on Windows x64 and Linux arm64, and the other 5 soak runs.
+2. Get the existing bot scenarios running in CI with a database (section 7, step 1). Done for 18 of the
+   24 test functions on Linux x64 and arm64 and for 16 on Windows x64 (section 7.1); open: the soak on
+   the Windows runner.
 3. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

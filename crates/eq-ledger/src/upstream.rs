@@ -56,8 +56,15 @@ pub fn extract(up: &Path) -> Result<Vec<File>, String> {
     Ok(vec![
         File {
             name: "zone_client_opcodes",
-            what: "ConnectedOpcodes / ConnectingOpcodes entries of zone/client_packet.cpp",
-            columns: &["opcode", "table", "handler"],
+            what: "ConnectedOpcodes / ConnectingOpcodes entries of zone/client_packet.cpp; rof2_number = the opcode's number in utils/patches/patch_RoF2.conf (empty: none or 0); rof2_decode = a D() line of common/patches/rof2_ops.h; size_check = the first test of the packet's size in the handler, or 'reads nothing' when the handler never names the packet",
+            columns: &[
+                "opcode",
+                "table",
+                "handler",
+                "rof2_number",
+                "rof2_decode",
+                "size_check",
+            ],
             rows: zone_client_opcodes(up)?,
         },
         File {
@@ -138,13 +145,70 @@ pub fn extract(up: &Path) -> Result<Vec<File>, String> {
 fn zone_client_opcodes(up: &Path) -> Result<Rows, String> {
     let src = read(&up.join("zone/client_packet.cpp"))?;
     let r = re(r"(Connected|Connecting)Opcodes\[(OP_\w+)\]\s*=\s*&Client::(\w+)");
+    let number: BTreeMap<String, u32> = re(r"(?m)^\s*(OP_\w+)\s*=\s*0x([0-9A-Fa-f]+)")
+        .captures_iter(&read(&up.join("utils/patches/patch_RoF2.conf"))?)
+        .filter_map(|c| Some((c[1].to_string(), u32::from_str_radix(&c[2], 16).ok()?)))
+        .collect();
+    let decodes: BTreeSet<String> = re(r"(?m)^\s*D\((OP_\w+)\)")
+        .captures_iter(&strip(&read(&up.join("common/patches/rof2_ops.h"))?))
+        .map(|c| c[1].to_string())
+        .collect();
+    let checks = size_checks(&src);
     let mut rows: Rows = r
         .captures_iter(&src)
-        .map(|c| vec![c[2].to_string(), c[1].to_lowercase(), c[3].to_string()])
+        .map(|c| {
+            vec![
+                c[2].to_string(),
+                c[1].to_lowercase(),
+                c[3].to_string(),
+                match number.get(&c[2]) {
+                    Some(n) if *n != 0 => format!("0x{n:04x}"),
+                    _ => String::new(),
+                },
+                if decodes.contains(&c[2]) { "yes" } else { "" }.to_string(),
+                checks.get(&c[3]).cloned().unwrap_or_default(),
+            ]
+        })
         .collect();
     rows.sort();
     rows.dedup();
     Ok(rows)
+}
+
+/// For each `void Client::Handle_x(const EQApplicationPacket *app)` of zone/client_packet.cpp: the first
+/// test of the packet's size in its body (`app->size != sizeof(X)` or `VERIFY_PACKET_LENGTH(.., X)`, as
+/// written, spaces removed), or "reads nothing" when the body never names `app`. No entry for a handler
+/// that reads the packet without such a test.
+fn size_checks(src: &str) -> BTreeMap<String, String> {
+    let text = strip(src);
+    let b = text.as_bytes();
+    let head =
+        re(r"void\s+Client::(Handle_\w+)\s*\(\s*const\s+EQApplicationPacket\s*\*\s*app\s*\)\s*\{");
+    let check = re(
+        r"app->size\s*(?:!=|<=|>=|==|<|>)\s*(?:sizeof\s*\(\s*\w+\s*\)|\d+)|VERIFY_PACKET_LENGTH\s*\([^)]*\)",
+    );
+    let names = re(r"\bapp\b");
+    let mut out = BTreeMap::new();
+    for c in head.captures_iter(&text) {
+        let start = c.get(0).map_or(0, |m| m.end());
+        let (mut depth, mut end) = (1, start);
+        while end < b.len() && depth > 0 {
+            match b[end] {
+                b'{' => depth += 1,
+                b'}' => depth -= 1,
+                _ => {}
+            }
+            end += 1;
+        }
+        let body = &text[start..end];
+        let found = match check.find(body) {
+            Some(m) => m.as_str().split_whitespace().collect::<String>(),
+            None if !names.is_match(body) => "reads nothing".to_string(),
+            None => continue,
+        };
+        out.insert(c[1].to_string(), found);
+    }
+    out
 }
 
 fn world_client_opcodes(up: &Path) -> Result<Rows, String> {

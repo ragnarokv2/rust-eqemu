@@ -164,6 +164,28 @@ fn readme(root: &Path, inv: &[Inventory], commit: &str) -> String {
             "\n### {} (`{}.tsv`)\n\n{}\n",
             i.title, i.key, i.how
         ));
+        if i.key == "zone-client-opcodes" {
+            // what upstream gives for sending the opcodes no eq-bot file names
+            let open: Vec<&ledger::Row> = i
+                .rows
+                .iter()
+                .filter(|r| r.state != EXCLUDED && r.bot.is_empty())
+                .collect();
+            let (cannot, can): (Vec<&ledger::Row>, Vec<&ledger::Row>) = open
+                .iter()
+                .partition(|r| r.note.contains(ledger::NO_ROF2_NUMBER));
+            let with = |phrase: &str| can.iter().filter(|r| r.note.contains(phrase)).count();
+            s.push_str(&format!(
+                "\nOf the {} rows in scope that no eq-bot file names, {} have a RoF2 number and {} have none. Of the {} with a number: {} are decoded by the RoF2 patch, the upstream handler of {} tests the packet's size and that of {} reads nothing from the packet.\n",
+                open.len(),
+                can.len(),
+                cannot.len(),
+                can.len(),
+                with(ledger::ROF2_DECODE),
+                with(ledger::SIZE_CHECK),
+                with(ledger::READS_NOTHING),
+            ));
+        }
         let mut why: BTreeMap<&str, usize> = BTreeMap::new();
         for r in i.rows.iter().filter(|r| r.state == EXCLUDED) {
             *why.entry(r.rust.as_str()).or_default() += 1;

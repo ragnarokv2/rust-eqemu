@@ -46,6 +46,12 @@ impl Inventory {
     }
 }
 
+/// The phrases of a zone client opcode's note (the README counts rows by them).
+pub const NO_ROF2_NUMBER: &str = "no RoF2 number";
+pub const ROF2_DECODE: &str = "decoded by the RoF2 patch";
+pub const READS_NOTHING: &str = "upstream's handler reads nothing";
+pub const SIZE_CHECK: &str = "upstream's handler tests";
+
 /// A file of `docs/ledger/upstream/`: its rows as columns.
 fn upstream(root: &Path, name: &str) -> Result<Vec<Vec<String>>, String> {
     let p = root.join(format!("docs/ledger/upstream/{name}.tsv"));
@@ -307,23 +313,40 @@ pub fn build(root: &Path, repo: &Repo) -> Result<Vec<Inventory>, String> {
 
 fn zone_client_opcodes(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory, String> {
     let arms = pattern_idents(repo, "zone");
-    let mut ops: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // the tables that have the opcode, and what its first row says about sending it
+    let mut ops: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
     for r in upstream(root, "zone_client_opcodes")? {
-        ops.entry(r[0].clone()).or_default().push(r[1].clone());
+        let e = ops.entry(r[0].clone()).or_default();
+        e.0.push(r[1].clone());
+        if e.1.is_empty() {
+            let col = |i: usize| r.get(i).map_or("", String::as_str);
+            e.1.push(match col(3) {
+                "" => NO_ROF2_NUMBER.to_string(),
+                n => format!("RoF2 {n}"),
+            });
+            if col(4) == "yes" {
+                e.1.push(ROF2_DECODE.to_string());
+            }
+            match col(5) {
+                "" => {}
+                "reads nothing" => e.1.push(READS_NOTHING.to_string()),
+                check => e.1.push(format!("{SIZE_CHECK} {check}")),
+            }
+        }
     }
     let rows = ops
         .into_iter()
-        .map(|(op, tables)| {
+        .map(|(op, (tables, sending))| {
             let mut r = row(&op, arms.get(op.as_str()).copied(), bot_or_merc(&op));
             r.bot = bot.ident(&op);
-            r.note = tables.join(" ");
+            r.note = format!("{}; {}", tables.join(" "), sending.join("; "));
             r
         })
         .collect();
     Ok(Inventory {
         key: "zone-client-opcodes",
         title: "Zone client opcodes",
-        how: "Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`.",
+        how: "Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.",
         bot: true,
         rows,
     })

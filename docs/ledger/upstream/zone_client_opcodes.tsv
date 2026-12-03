@@ -1,343 +1,343 @@
-# ConnectedOpcodes / ConnectingOpcodes entries of zone/client_packet.cpp. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
-opcode	table	handler
-OP_0x0193	connected	Handle_0x0193
-OP_AAAction	connected	Handle_OP_AAAction
-OP_AcceptNewTask	connected	Handle_OP_AcceptNewTask
-OP_AdventureInfoRequest	connected	Handle_OP_AdventureInfoRequest
-OP_AdventureLeaderboardRequest	connected	Handle_OP_AdventureLeaderboardRequest
-OP_AdventureMerchantPurchase	connected	Handle_OP_AdventureMerchantPurchase
-OP_AdventureMerchantRequest	connected	Handle_OP_AdventureMerchantRequest
-OP_AdventureMerchantSell	connected	Handle_OP_AdventureMerchantSell
-OP_AdventureRequest	connected	Handle_OP_AdventureRequest
-OP_AdventureStatsRequest	connected	Handle_OP_AdventureStatsRequest
-OP_AggroMeterLockTarget	connected	Handle_OP_AggroMeterLockTarget
-OP_AltCurrencyMerchantRequest	connected	Handle_OP_AltCurrencyMerchantRequest
-OP_AltCurrencyPurchase	connected	Handle_OP_AltCurrencyPurchase
-OP_AltCurrencyReclaim	connected	Handle_OP_AltCurrencyReclaim
-OP_AltCurrencySell	connected	Handle_OP_AltCurrencySell
-OP_AltCurrencySellSelection	connected	Handle_OP_AltCurrencySellSelection
-OP_Animation	connected	Handle_OP_Animation
-OP_ApplyPoison	connected	Handle_OP_ApplyPoison
-OP_ApproveZone	connecting	Handle_Connect_OP_ApproveZone
-OP_Assist	connected	Handle_OP_Assist
-OP_AssistGroup	connected	Handle_OP_AssistGroup
-OP_AugmentInfo	connected	Handle_OP_AugmentInfo
-OP_AugmentItem	connected	Handle_OP_AugmentItem
-OP_AutoAttack	connected	Handle_OP_AutoAttack
-OP_AutoAttack2	connected	Handle_OP_AutoAttack2
-OP_AutoFire	connected	Handle_OP_AutoFire
-OP_Bandolier	connected	Handle_OP_Bandolier
-OP_BankerChange	connected	Handle_OP_BankerChange
-OP_Barter	connected	Handle_OP_Barter
-OP_BazaarInspect	connected	Handle_OP_BazaarInspect
-OP_BazaarSearch	connected	Handle_OP_BazaarSearch
-OP_Begging	connected	Handle_OP_Begging
-OP_Bind_Wound	connected	Handle_OP_Bind_Wound
-OP_BlockedBuffs	connected	Handle_OP_BlockedBuffs
-OP_BlockedBuffs	connecting	Handle_OP_BlockedBuffs
-OP_BoardBoat	connected	Handle_OP_BoardBoat
-OP_BookButton	connected	Handle_OP_BookButton
-OP_Buff	connected	Handle_OP_Buff
-OP_BuffRemoveRequest	connected	Handle_OP_BuffRemoveRequest
-OP_Bug	connected	Handle_OP_Bug
-OP_Camp	connected	Handle_OP_Camp
-OP_CancelTask	connected	Handle_OP_CancelTask
-OP_CancelTrade	connected	Handle_OP_CancelTrade
-OP_CastSpell	connected	Handle_OP_CastSpell
-OP_ChangePetName	connected	Handle_OP_ChangePetName
-OP_ChannelMessage	connected	Handle_OP_ChannelMessage
-OP_ClearBlockedBuffs	connected	Handle_OP_ClearBlockedBuffs
-OP_ClearNPCMarks	connected	Handle_OP_ClearNPCMarks
-OP_ClearSurname	connected	Handle_OP_ClearSurname
-OP_ClickDoor	connected	Handle_OP_ClickDoor
-OP_ClickObject	connected	Handle_OP_ClickObject
-OP_ClickObjectAction	connected	Handle_OP_ClickObjectAction
-OP_ClientError	connected	Handle_OP_ClientError
-OP_ClientError	connecting	Handle_Connect_OP_ClientError
-OP_ClientReady	connecting	Handle_Connect_OP_ClientReady
-OP_ClientTimeStamp	connected	Handle_OP_ClientTimeStamp
-OP_ClientUpdate	connected	Handle_OP_ClientUpdate
-OP_ClientUpdate	connecting	Handle_Connect_OP_ClientUpdate
-OP_CombatAbility	connected	Handle_OP_CombatAbility
-OP_ConfirmDelete	connected	Handle_OP_ConfirmDelete
-OP_Consent	connected	Handle_OP_Consent
-OP_ConsentDeny	connected	Handle_OP_ConsentDeny
-OP_Consider	connected	Handle_OP_Consider
-OP_ConsiderCorpse	connected	Handle_OP_ConsiderCorpse
-OP_Consume	connected	Handle_OP_Consume
-OP_ControlBoat	connected	Handle_OP_ControlBoat
-OP_CorpseDrag	connected	Handle_OP_CorpseDrag
-OP_CorpseDrop	connected	Handle_OP_CorpseDrop
-OP_CrashDump	connected	Handle_OP_CrashDump
-OP_CrystalCreate	connected	Handle_OP_CrystalCreate
-OP_CrystalReclaim	connected	Handle_OP_CrystalReclaim
-OP_Damage	connected	Handle_OP_Damage
-OP_Death	connected	Handle_OP_Death
-OP_DelegateAbility	connected	Handle_OP_DelegateAbility
-OP_DeleteItem	connected	Handle_OP_DeleteItem
-OP_DeleteSpawn	connected	Handle_OP_DeleteSpawn
-OP_DeleteSpell	connected	Handle_OP_DeleteSpell
-OP_Disarm	connected	Handle_OP_Disarm
-OP_DisarmTraps	connected	Handle_OP_DisarmTraps
-OP_DoGroupLeadershipAbility	connected	Handle_OP_DoGroupLeadershipAbility
-OP_DuelAccept	connected	Handle_OP_DuelAccept
-OP_DuelDecline	connected	Handle_OP_DuelDecline
-OP_DumpName	connected	Handle_OP_DumpName
-OP_Dye	connected	Handle_OP_Dye
-OP_DzAddPlayer	connected	Handle_OP_DzAddPlayer
-OP_DzChooseZoneReply	connected	Handle_OP_DzChooseZoneReply
-OP_DzExpeditionInviteResponse	connected	Handle_OP_DzExpeditionInviteResponse
-OP_DzListTimers	connected	Handle_OP_DzListTimers
-OP_DzMakeLeader	connected	Handle_OP_DzMakeLeader
-OP_DzPlayerList	connected	Handle_OP_DzPlayerList
-OP_DzQuit	connected	Handle_OP_DzQuit
-OP_DzRemovePlayer	connected	Handle_OP_DzRemovePlayer
-OP_DzSwapPlayer	connected	Handle_OP_DzSwapPlayer
-OP_Emote	connected	Handle_OP_Emote
-OP_EndLootRequest	connected	Handle_OP_EndLootRequest
-OP_EnvDamage	connected	Handle_OP_EnvDamage
-OP_EvolveItem	connected	Handle_OP_EvolveItem
-OP_FaceChange	connected	Handle_OP_FaceChange
-OP_FeignDeath	connected	Handle_OP_FeignDeath
-OP_FindPersonRequest	connected	Handle_OP_FindPersonRequest
-OP_Fishing	connected	Handle_OP_Fishing
-OP_FloatListThing	connected	Handle_OP_MovementHistoryList
-OP_Forage	connected	Handle_OP_Forage
-OP_FriendsWho	connected	Handle_OP_FriendsWho
-OP_GMBecomeNPC	connected	Handle_OP_GMBecomeNPC
-OP_GMDelCorpse	connected	Handle_OP_GMDelCorpse
-OP_GMEmoteZone	connected	Handle_OP_GMEmoteZone
-OP_GMEndTraining	connected	Handle_OP_GMEndTraining
-OP_GMFind	connected	Handle_OP_GMFind
-OP_GMGoto	connected	Handle_OP_GMGoto
-OP_GMHideMe	connected	Handle_OP_GMHideMe
-OP_GMKick	connected	Handle_OP_GMKick
-OP_GMKill	connected	Handle_OP_GMKill
-OP_GMLastName	connected	Handle_OP_GMLastName
-OP_GMNameChange	connected	Handle_OP_GMNameChange
-OP_GMSearchCorpse	connected	Handle_OP_GMSearchCorpse
-OP_GMServers	connected	Handle_OP_GMServers
-OP_GMSummon	connected	Handle_OP_GMSummon
-OP_GMToggle	connected	Handle_OP_GMToggle
-OP_GMTrainSkill	connected	Handle_OP_GMTrainSkill
-OP_GMTraining	connected	Handle_OP_GMTraining
-OP_GMZoneRequest	connected	Handle_OP_GMZoneRequest
-OP_GMZoneRequest2	connected	Handle_OP_GMZoneRequest2
-OP_GetGuildMOTD	connected	Handle_OP_GetGuildMOTD
-OP_GetGuildsList	connected	Handle_OP_GetGuildsList
-OP_GetGuildsList	connecting	Handle_OP_GetGuildsList
-OP_GroundSpawn	connected	Handle_OP_CreateObject
-OP_GroupAcknowledge	connected	Handle_OP_GroupAcknowledge
-OP_GroupCancelInvite	connected	Handle_OP_GroupCancelInvite
-OP_GroupDelete	connected	Handle_OP_GroupDelete
-OP_GroupDisband	connected	Handle_OP_GroupDisband
-OP_GroupFollow	connected	Handle_OP_GroupFollow
-OP_GroupFollow2	connected	Handle_OP_GroupFollow2
-OP_GroupInvite	connected	Handle_OP_GroupInvite
-OP_GroupInvite2	connected	Handle_OP_GroupInvite2
-OP_GroupMakeLeader	connected	Handle_OP_GroupMakeLeader
-OP_GroupMentor	connected	Handle_OP_GroupMentor
-OP_GroupRoles	connected	Handle_OP_GroupRoles
-OP_GroupUpdate	connected	Handle_OP_GroupUpdate
-OP_GuildBank	connected	Handle_OP_GuildBank
-OP_GuildCreate	connected	Handle_OP_GuildCreate
-OP_GuildDelete	connected	Handle_OP_GuildDelete
-OP_GuildDemote	connected	Handle_OP_GuildDemote
-OP_GuildInvite	connected	Handle_OP_GuildInvite
-OP_GuildInviteAccept	connected	Handle_OP_GuildInviteAccept
-OP_GuildLeader	connected	Handle_OP_GuildLeader
-OP_GuildManageBanker	connected	Handle_OP_GuildManageBanker
-OP_GuildModifyBenefits	connected	Handle_OP_GuildTributeModifyBenefits
-OP_GuildOptInOut	connected	Handle_OP_GuildTributeOptInOut
-OP_GuildPeace	connected	Handle_OP_GuildPeace
-OP_GuildPromote	connected	Handle_OP_GuildPromote
-OP_GuildPublicNote	connected	Handle_OP_GuildPublicNote
-OP_GuildRemove	connected	Handle_OP_GuildRemove
-OP_GuildSaveActiveTributes	connected	Handle_OP_GuildTributeSaveActiveTributes
-OP_GuildSelectTribute	connected	Handle_OP_GuildTributeSelect
-OP_GuildStatus	connected	Handle_OP_GuildStatus
-OP_GuildTributeDonateItem	connected	Handle_OP_GuildTributeDonateItem
-OP_GuildTributeDonatePlat	connected	Handle_OP_GuildTributeDonatePlat
-OP_GuildTributeToggleReq	connected	Handle_OP_GuildTributeToggle
-OP_GuildUpdate	connected	Handle_OP_GuildUpdate
-OP_GuildWar	connected	Handle_OP_GuildWar
-OP_Heartbeat	connected	Handle_OP_Heartbeat
-OP_Hide	connected	Handle_OP_Hide
-OP_HideCorpse	connected	Handle_OP_HideCorpse
-OP_Illusion	connected	Handle_OP_Illusion
-OP_InspectAnswer	connected	Handle_OP_InspectAnswer
-OP_InspectMessageUpdate	connected	Handle_OP_InspectMessageUpdate
-OP_InspectRequest	connected	Handle_OP_InspectRequest
-OP_InstillDoubt	connected	Handle_OP_InstillDoubt
-OP_ItemLinkClick	connected	Handle_OP_ItemLinkClick
-OP_ItemLinkResponse	connected	Handle_OP_ItemLinkResponse
-OP_ItemName	connected	Handle_OP_ItemName
-OP_ItemPreview	connected	Handle_OP_ItemPreview
-OP_ItemPreviewRequest	connected	Handle_OP_ItemPreviewRequest
-OP_ItemVerifyRequest	connected	Handle_OP_ItemVerifyRequest
-OP_ItemViewUnknown	connected	Handle_OP_Ignore
-OP_Jump	connected	Handle_OP_Jump
-OP_KeyRing	connected	Handle_OP_KeyRing
-OP_KickPlayers	connected	Handle_OP_KickPlayers
-OP_LDoNButton	connected	Handle_OP_LDoNButton
-OP_LDoNDisarmTraps	connected	Handle_OP_LDoNDisarmTraps
-OP_LDoNInspect	connected	Handle_OP_LDoNInspect
-OP_LDoNOpen	connected	Handle_OP_LDoNOpen
-OP_LDoNPickLock	connected	Handle_OP_LDoNPickLock
-OP_LDoNSenseTraps	connected	Handle_OP_LDoNSenseTraps
-OP_LFGCommand	connected	Handle_OP_LFGCommand
-OP_LFGGetMatchesRequest	connected	Handle_OP_LFGGetMatchesRequest
-OP_LFGuild	connected	Handle_OP_LFGuild
-OP_LFPCommand	connected	Handle_OP_LFPCommand
-OP_LFPGetMatchesRequest	connected	Handle_OP_LFPGetMatchesRequest
-OP_LeadershipExpToggle	connected	Handle_OP_LeadershipExpToggle
-OP_LeaveAdventure	connected	Handle_OP_LeaveAdventure
-OP_LeaveBoat	connected	Handle_OP_LeaveBoat
-OP_LoadSpellSet	connected	Handle_OP_LoadSpellSet
-OP_Logout	connected	Handle_OP_Logout
-OP_LootItem	connected	Handle_OP_LootItem
-OP_LootRequest	connected	Handle_OP_LootRequest
-OP_ManaChange	connected	Handle_OP_ManaChange
-OP_MemorizeSpell	connected	Handle_OP_MemorizeSpell
-OP_Mend	connected	Handle_OP_Mend
-OP_MercenaryCommand	connected	Handle_OP_MercenaryCommand
-OP_MercenaryDataRequest	connected	Handle_OP_MercenaryDataRequest
-OP_MercenaryDataUpdateRequest	connected	Handle_OP_MercenaryDataUpdateRequest
-OP_MercenaryDismiss	connected	Handle_OP_MercenaryDismiss
-OP_MercenaryHire	connected	Handle_OP_MercenaryHire
-OP_MercenarySuspendRequest	connected	Handle_OP_MercenarySuspendRequest
-OP_MercenarySwitch	connected	Handle_OP_MercenarySwitch
-OP_MercenaryTimerRequest	connected	Handle_OP_MercenaryTimerRequest
-OP_MoveCoin	connected	Handle_OP_MoveCoin
-OP_MoveItem	connected	Handle_OP_MoveItem
-OP_MoveMultipleItems	connected	Handle_OP_MoveMultipleItems
-OP_OpenContainer	connected	Handle_OP_OpenContainer
-OP_OpenGuildTributeMaster	connected	Handle_OP_OpenGuildTributeMaster
-OP_OpenInventory	connected	Handle_OP_OpenInventory
-OP_OpenTributeMaster	connected	Handle_OP_OpenTributeMaster
-OP_PDeletePetition	connected	Handle_OP_PDeletePetition
-OP_PVPLeaderBoardDetailsRequest	connected	Handle_OP_PVPLeaderBoardDetailsRequest
-OP_PVPLeaderBoardRequest	connected	Handle_OP_PVPLeaderBoardRequest
-OP_PetCommands	connected	Handle_OP_PetCommands
-OP_Petition	connected	Handle_OP_Petition
-OP_PetitionBug	connected	Handle_OP_PetitionBug
-OP_PetitionCheckIn	connected	Handle_OP_PetitionCheckIn
-OP_PetitionCheckout	connected	Handle_OP_PetitionCheckout
-OP_PetitionDelete	connected	Handle_OP_PetitionDelete
-OP_PetitionQue	connected	Handle_OP_PetitionQue
-OP_PetitionRefresh	connected	Handle_OP_PetitionRefresh
-OP_PetitionResolve	connected	Handle_OP_PetitionResolve
-OP_PetitionUnCheckout	connected	Handle_OP_PetitionUnCheckout
-OP_PickPocket	connected	Handle_OP_PickPocket
-OP_PickZone	connected	Handle_OP_PickZone
-OP_PlayerStateAdd	connected	Handle_OP_PlayerStateAdd
-OP_PlayerStateRemove	connected	Handle_OP_PlayerStateRemove
-OP_PopupResponse	connected	Handle_OP_PopupResponse
-OP_PotionBelt	connected	Handle_OP_PotionBelt
-OP_PurchaseLeadershipAA	connected	Handle_OP_PurchaseLeadershipAA
-OP_QueryUCSServerStatus	connected	Handle_OP_QueryUCSServerStatus
-OP_RaidClearNPCMarks	connected	Handle_OP_RaidClearNPCMarks
-OP_RaidDelegateAbility	connected	Handle_OP_RaidDelegateAbility
-OP_RaidInvite	connected	Handle_OP_RaidCommand
-OP_RandomReq	connected	Handle_OP_RandomReq
-OP_ReadBook	connected	Handle_OP_ReadBook
-OP_RecipeAutoCombine	connected	Handle_OP_RecipeAutoCombine
-OP_RecipeDetails	connected	Handle_OP_RecipeDetails
-OP_RecipesFavorite	connected	Handle_OP_RecipesFavorite
-OP_RecipesSearch	connected	Handle_OP_RecipesSearch
-OP_ReloadUI	connected	Handle_OP_ReloadUI
-OP_RemoveBlockedBuffs	connected	Handle_OP_RemoveBlockedBuffs
-OP_RemoveTrap	connected	Handle_OP_RemoveTrap
-OP_Report	connected	Handle_OP_Report
-OP_ReqClientSpawn	connecting	Handle_Connect_OP_ReqClientSpawn
-OP_ReqNewZone	connecting	Handle_Connect_OP_ReqNewZone
-OP_RequestDuel	connected	Handle_OP_RequestDuel
-OP_RequestGuildTributes	connecting	Handle_Connect_OP_SendGuildTributes
-OP_RequestTitles	connected	Handle_OP_RequestTitles
-OP_ResetAA	connected	Handle_OP_ResetAA
-OP_RespawnWindow	connected	Handle_OP_RespawnWindow
-OP_Rewind	connected	Handle_OP_Rewind
-OP_RezzAnswer	connected	Handle_OP_RezzAnswer
-OP_Sacrifice	connected	Handle_OP_Sacrifice
-OP_SafeFallSuccess	connected	Handle_OP_SafeFallSuccess
-OP_SafePoint	connected	Handle_OP_SafePoint
-OP_Save	connected	Handle_OP_Save
-OP_SaveOnZoneReq	connected	Handle_OP_SaveOnZoneReq
-OP_SelectTribute	connected	Handle_OP_SelectTribute
-OP_SendAAStats	connecting	Handle_Connect_OP_SendAAStats
-OP_SendAATable	connecting	Handle_Connect_OP_SendAATable
-OP_SendExpZonein	connecting	Handle_Connect_OP_SendExpZonein
-OP_SendTributes	connecting	Handle_Connect_OP_SendTributes
-OP_SenseHeading	connected	Handle_OP_SenseHeading
-OP_SenseTraps	connected	Handle_OP_SenseTraps
-OP_SetGuildMOTD	connected	Handle_OP_SetGuildMOTD
-OP_SetRunMode	connected	Handle_OP_SetRunMode
-OP_SetServerFilter	connected	Handle_OP_SetServerFilter
-OP_SetServerFilter	connecting	Handle_Connect_OP_SetServerFilter
-OP_SetStartCity	connected	Handle_OP_SetStartCity
-OP_SetTitle	connected	Handle_OP_SetTitle
-OP_SharedTaskAcceptNew	connected	Handle_OP_SharedTaskAccept
-OP_SharedTaskAddPlayer	connected	Handle_OP_SharedTaskAddPlayer
-OP_SharedTaskInviteResponse	connected	Handle_OP_SharedTaskInviteResponse
-OP_SharedTaskMakeLeader	connected	Handle_OP_SharedTaskMakeLeader
-OP_SharedTaskPlayerList	connected	Handle_OP_SharedTaskPlayerList
-OP_SharedTaskQuit	connected	Handle_OP_SharedTaskQuit
-OP_SharedTaskRemovePlayer	connected	Handle_OP_SharedTaskRemovePlayer
-OP_Shielding	connected	Handle_OP_Shielding
-OP_ShopEnd	connected	Handle_OP_ShopEnd
-OP_ShopPlayerBuy	connected	Handle_OP_ShopPlayerBuy
-OP_ShopPlayerSell	connected	Handle_OP_ShopPlayerSell
-OP_ShopRequest	connected	Handle_OP_ShopRequest
-OP_ShopRetrieveParcel	connected	Handle_OP_ShopRetrieveParcel
-OP_ShopSendParcel	connected	Handle_OP_ShopSendParcel
-OP_Sneak	connected	Handle_OP_Sneak
-OP_SpawnAppearance	connected	Handle_OP_SpawnAppearance
-OP_SpawnAppearance	connecting	Handle_Connect_OP_SpawnAppearance
-OP_Split	connected	Handle_OP_Split
-OP_Surname	connected	Handle_OP_Surname
-OP_SwapSpell	connected	Handle_OP_SwapSpell
-OP_TGB	connected	Handle_OP_TGB
-OP_TGB	connecting	Handle_Connect_OP_TGB
-OP_TargetCommand	connected	Handle_OP_TargetCommand
-OP_TargetMouse	connected	Handle_OP_TargetMouse
-OP_TaskHistoryRequest	connected	Handle_OP_TaskHistoryRequest
-OP_TaskTimers	connected	Handle_OP_TaskTimers
-OP_Taunt	connected	Handle_OP_Taunt
-OP_TestBuff	connected	Handle_OP_TestBuff
-OP_Track	connected	Handle_OP_Track
-OP_TrackTarget	connected	Handle_OP_TrackTarget
-OP_TrackUnknown	connected	Handle_OP_TrackUnknown
-OP_TradeAcceptClick	connected	Handle_OP_TradeAcceptClick
-OP_TradeBusy	connected	Handle_OP_TradeBusy
-OP_TradeRequest	connected	Handle_OP_TradeRequest
-OP_TradeRequestAck	connected	Handle_OP_TradeRequestAck
-OP_TradeSkillCombine	connected	Handle_OP_TradeSkillCombine
-OP_TradeSkillRecipeInspect	connected	Handle_OP_TradeSkillRecipeInspect
-OP_Trader	connected	Handle_OP_Trader
-OP_TraderBuy	connected	Handle_OP_TraderBuy
-OP_TraderShop	connected	Handle_OP_TraderShop
-OP_Translocate	connected	Handle_OP_Translocate
-OP_TributeItem	connected	Handle_OP_TributeItem
-OP_TributeMoney	connected	Handle_OP_TributeMoney
-OP_TributeNPC	connected	Handle_OP_TributeNPC
-OP_TributeToggle	connected	Handle_OP_TributeToggle
-OP_TributeUpdate	connected	Handle_OP_TributeUpdate
-OP_UnderWorld	connected	Handle_OP_UnderWorld
-OP_UpdateAA	connecting	Handle_Connect_OP_UpdateAA
-OP_UpdateAura	connected	Handle_OP_UpdateAura
-OP_VetClaimRequest	connected	Handle_OP_VetClaimRequest
-OP_VoiceMacroIn	connected	Handle_OP_VoiceMacroIn
-OP_WearChange	connected	Handle_OP_WearChange
-OP_WearChange	connecting	Handle_Connect_OP_WearChange
-OP_WhoAllRequest	connected	Handle_OP_WhoAllRequest
-OP_WorldObjectsSent	connecting	Handle_Connect_OP_WorldObjectsSent
-OP_WorldUnknown001	connected	Handle_OP_Ignore
-OP_XTargetAutoAddHaters	connected	Handle_OP_XTargetAutoAddHaters
-OP_XTargetAutoAddHaters	connecting	Handle_OP_XTargetAutoAddHaters
-OP_XTargetOpen	connected	Handle_OP_XTargetOpen
-OP_XTargetRequest	connected	Handle_OP_XTargetRequest
-OP_XTargetRequest	connecting	Handle_OP_XTargetRequest
-OP_YellForHelp	connected	Handle_OP_YellForHelp
-OP_ZoneChange	connected	Handle_OP_ZoneChange
-OP_ZoneComplete	connecting	Handle_Connect_OP_ZoneComplete
-OP_ZoneEntry	connecting	Handle_Connect_OP_ZoneEntry
+# ConnectedOpcodes / ConnectingOpcodes entries of zone/client_packet.cpp; rof2_number = the opcode's number in utils/patches/patch_RoF2.conf (empty: none or 0); rof2_decode = a D() line of common/patches/rof2_ops.h; size_check = the first test of the packet's size in the handler, or 'reads nothing' when the handler never names the packet. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+opcode	table	handler	rof2_number	rof2_decode	size_check
+OP_0x0193	connected	Handle_0x0193			reads nothing
+OP_AAAction	connected	Handle_OP_AAAction	0x424e		app->size!=sizeof(AA_Action)
+OP_AcceptNewTask	connected	Handle_OP_AcceptNewTask	0x0a23		app->size!=sizeof(AcceptNewTask_Struct)
+OP_AdventureInfoRequest	connected	Handle_OP_AdventureInfoRequest	0x3cb0		app->size<sizeof(EntityId_Struct)
+OP_AdventureLeaderboardRequest	connected	Handle_OP_AdventureLeaderboardRequest	0x7093		app->size<sizeof(AdventureLeaderboardRequest_Struct)
+OP_AdventureMerchantPurchase	connected	Handle_OP_AdventureMerchantPurchase	0x5b72		app->size!=sizeof(Adventure_Purchase_Struct)
+OP_AdventureMerchantRequest	connected	Handle_OP_AdventureMerchantRequest	0x6922		app->size!=sizeof(AdventureMerchant_Struct)
+OP_AdventureMerchantSell	connected	Handle_OP_AdventureMerchantSell	0x2f9b	yes	app->size!=sizeof(Adventure_Sell_Struct)
+OP_AdventureRequest	connected	Handle_OP_AdventureRequest	0x2c6c		app->size<sizeof(AdventureRequest_Struct)
+OP_AdventureStatsRequest	connected	Handle_OP_AdventureStatsRequest	0x5a62		reads nothing
+OP_AggroMeterLockTarget	connected	Handle_OP_AggroMeterLockTarget	0x1643		app->size<sizeof(uint32)
+OP_AltCurrencyMerchantRequest	connected	Handle_OP_AltCurrencyMerchantRequest	0x5409		VERIFY_PACKET_LENGTH(OP_AltCurrencyMerchantRequest,app,uint32)
+OP_AltCurrencyPurchase	connected	Handle_OP_AltCurrencyPurchase	0x3788		VERIFY_PACKET_LENGTH(OP_AltCurrencyPurchase,app,AltCurrencyPurchaseItem_Struct)
+OP_AltCurrencyReclaim	connected	Handle_OP_AltCurrencyReclaim	0x0339		VERIFY_PACKET_LENGTH(OP_AltCurrencyReclaim,app,AltCurrencyReclaim_Struct)
+OP_AltCurrencySell	connected	Handle_OP_AltCurrencySell	0x40b6	yes	VERIFY_PACKET_LENGTH(OP_AltCurrencySell,app,AltCurrencySellItem_Struct)
+OP_AltCurrencySellSelection	connected	Handle_OP_AltCurrencySellSelection	0x532a	yes	VERIFY_PACKET_LENGTH(OP_AltCurrencySellSelection,app,AltCurrencySelectItem_Struct)
+OP_Animation	connected	Handle_OP_Animation	0x7177	yes	app->size!=sizeof(Animation_Struct)
+OP_ApplyPoison	connected	Handle_OP_ApplyPoison	0x31e6	yes	app->size!=sizeof(ApplyPoison_Struct)
+OP_ApproveZone	connecting	Handle_Connect_OP_ApproveZone			app->size!=sizeof(ApproveZone_Struct)
+OP_Assist	connected	Handle_OP_Assist	0x4478		app->size!=sizeof(EntityId_Struct)
+OP_AssistGroup	connected	Handle_OP_AssistGroup	0x27f8		app->size!=sizeof(EntityId_Struct)
+OP_AugmentInfo	connected	Handle_OP_AugmentInfo	0x0afb	yes	app->size!=sizeof(AugmentInfo_Struct)
+OP_AugmentItem	connected	Handle_OP_AugmentItem	0x661b	yes	app->size!=sizeof(AugmentItem_Struct)
+OP_AutoAttack	connected	Handle_OP_AutoAttack	0x109d		app->size!=4
+OP_AutoAttack2	connected	Handle_OP_AutoAttack2	0x3526		reads nothing
+OP_AutoFire	connected	Handle_OP_AutoFire	0x241e		app->size!=sizeof(bool)
+OP_Bandolier	connected	Handle_OP_Bandolier	0x7677		app->size!=sizeof(BandolierCreate_Struct)
+OP_BankerChange	connected	Handle_OP_BankerChange	0x791e		app->size!=sizeof(BankerChange_Struct)
+OP_Barter	connected	Handle_OP_Barter	0x243a	yes	app->size<4
+OP_BazaarInspect	connected	Handle_OP_BazaarInspect			app->size!=sizeof(BazaarInspect_Struct)
+OP_BazaarSearch	connected	Handle_OP_BazaarSearch	0x39d6	yes	
+OP_Begging	connected	Handle_OP_Begging	0x6703		reads nothing
+OP_Bind_Wound	connected	Handle_OP_Bind_Wound	0x0386		app->size!=sizeof(BindWound_Struct)
+OP_BlockedBuffs	connected	Handle_OP_BlockedBuffs	0x3033	yes	app->size!=sizeof(BlockedBuffs_Struct)
+OP_BlockedBuffs	connecting	Handle_OP_BlockedBuffs	0x3033	yes	app->size!=sizeof(BlockedBuffs_Struct)
+OP_BoardBoat	connected	Handle_OP_BoardBoat	0x4211		app->size<=5
+OP_BookButton	connected	Handle_OP_BookButton	0x6146	yes	app->size!=sizeof(BookButton_Struct)
+OP_Buff	connected	Handle_OP_Buff	0x659c	yes	app->size!=sizeof(SpellBuffPacket_Struct)
+OP_BuffRemoveRequest	connected	Handle_OP_BuffRemoveRequest	0x64f2	yes	VERIFY_PACKET_LENGTH(OP_BuffRemoveRequest,app,BuffRemoveRequest_Struct)
+OP_Bug	connected	Handle_OP_Bug	0x73f4		app->size!=sizeof(BugReport_Struct)
+OP_Camp	connected	Handle_OP_Camp	0x28ec		reads nothing
+OP_CancelTask	connected	Handle_OP_CancelTask	0x39f0		app->size!=sizeof(CancelTask_Struct)
+OP_CancelTrade	connected	Handle_OP_CancelTrade	0x354c		app->size!=sizeof(CancelTrade_Struct)
+OP_CastSpell	connected	Handle_OP_CastSpell	0x1287	yes	app->size!=sizeof(CastSpell_Struct)
+OP_ChangePetName	connected	Handle_OP_ChangePetName	0x5dab		app->size!=sizeof(ChangePetName_Struct)
+OP_ChannelMessage	connected	Handle_OP_ChannelMessage	0x2b2d	yes	app->size<sizeof(ChannelMessage_Struct)
+OP_ClearBlockedBuffs	connected	Handle_OP_ClearBlockedBuffs	0x34cb		app->size!=1
+OP_ClearNPCMarks	connected	Handle_OP_ClearNPCMarks	0x2003		app->size!=0
+OP_ClearSurname	connected	Handle_OP_ClearSurname	0x3fb0		reads nothing
+OP_ClickDoor	connected	Handle_OP_ClickDoor	0x3a8f		app->size!=sizeof(ClickDoor_Struct)
+OP_ClickObject	connected	Handle_OP_ClickObject	0x4aa1		app->size!=sizeof(ClickObject_Struct)
+OP_ClickObjectAction	connected	Handle_OP_ClickObjectAction	0x0c1e		app->size==0
+OP_ClientError	connected	Handle_OP_ClientError			
+OP_ClientError	connecting	Handle_Connect_OP_ClientError			app->size!=sizeof(ClientError_Struct)
+OP_ClientReady	connecting	Handle_Connect_OP_ClientReady	0x345d		reads nothing
+OP_ClientTimeStamp	connected	Handle_OP_ClientTimeStamp			reads nothing
+OP_ClientUpdate	connected	Handle_OP_ClientUpdate	0x7dfc		app->size!=sizeof(PlayerPositionUpdateClient_Struct)
+OP_ClientUpdate	connecting	Handle_Connect_OP_ClientUpdate	0x7dfc		
+OP_CombatAbility	connected	Handle_OP_CombatAbility	0x3eba		app->size!=sizeof(CombatAbility_Struct)
+OP_ConfirmDelete	connected	Handle_OP_ConfirmDelete	0x43a3		reads nothing
+OP_Consent	connected	Handle_OP_Consent	0x1fd1		app->size<64
+OP_ConsentDeny	connected	Handle_OP_ConsentDeny	0x7a45		app->size<64
+OP_Consider	connected	Handle_OP_Consider	0x742b	yes	app->size!=sizeof(Consider_Struct)
+OP_ConsiderCorpse	connected	Handle_OP_ConsiderCorpse	0x5204	yes	app->size!=sizeof(Consider_Struct)
+OP_Consume	connected	Handle_OP_Consume	0x4b70	yes	app->size!=sizeof(Consume_Struct)
+OP_ControlBoat	connected	Handle_OP_ControlBoat	0x0ae7		app->size!=sizeof(ControlBoat_Struct)
+OP_CorpseDrag	connected	Handle_OP_CorpseDrag	0x0904		VERIFY_PACKET_LENGTH(OP_CorpseDrag,app,CorpseDrag_Struct)
+OP_CorpseDrop	connected	Handle_OP_CorpseDrop	0x7037		app->size==1
+OP_CrashDump	connected	Handle_OP_CrashDump			reads nothing
+OP_CrystalCreate	connected	Handle_OP_CrystalCreate	0x7aee		VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
+OP_CrystalReclaim	connected	Handle_OP_CrystalReclaim	0x2439		reads nothing
+OP_Damage	connected	Handle_OP_Damage	0x6f15	yes	app->size!=sizeof(CombatDamage_Struct)
+OP_Death	connected	Handle_OP_Death	0x6517		app->size!=sizeof(Death_Struct)
+OP_DelegateAbility	connected	Handle_OP_DelegateAbility	0x76b8		app->size!=sizeof(DelegateAbility_Struct)
+OP_DeleteItem	connected	Handle_OP_DeleteItem	0x18ad	yes	app->size!=sizeof(DeleteItem_Struct)
+OP_DeleteSpawn	connected	Handle_OP_DeleteSpawn	0x7280		reads nothing
+OP_DeleteSpell	connected	Handle_OP_DeleteSpell	0x3358		app->size!=sizeof(DeleteSpell_Struct)
+OP_Disarm	connected	Handle_OP_Disarm	0x5ec8		app->size!=sizeof(Disarm_Struct)
+OP_DisarmTraps	connected	Handle_OP_DisarmTraps	0x78bf		reads nothing
+OP_DoGroupLeadershipAbility	connected	Handle_OP_DoGroupLeadershipAbility	0x6eae		app->size!=sizeof(DoGroupLeadershipAbility_Struct)
+OP_DuelAccept	connected	Handle_OP_DuelAccept	0x68d3		app->size!=sizeof(Duel_Struct)
+OP_DuelDecline	connected	Handle_OP_DuelDecline	0x6a46		app->size!=sizeof(DuelResponse_Struct)
+OP_DumpName	connected	Handle_OP_DumpName			reads nothing
+OP_Dye	connected	Handle_OP_Dye	0x23b9		
+OP_DzAddPlayer	connected	Handle_OP_DzAddPlayer	0x4701	yes	
+OP_DzChooseZoneReply	connected	Handle_OP_DzChooseZoneReply	0x4de1	yes	
+OP_DzExpeditionInviteResponse	connected	Handle_OP_DzExpeditionInviteResponse	0x1950	yes	
+OP_DzListTimers	connected	Handle_OP_DzListTimers	0x7b68		reads nothing
+OP_DzMakeLeader	connected	Handle_OP_DzMakeLeader	0x543d	yes	
+OP_DzPlayerList	connected	Handle_OP_DzPlayerList	0x14c6		reads nothing
+OP_DzQuit	connected	Handle_OP_DzQuit	0xb2e3		reads nothing
+OP_DzRemovePlayer	connected	Handle_OP_DzRemovePlayer	0x1abc	yes	
+OP_DzSwapPlayer	connected	Handle_OP_DzSwapPlayer	0x405b	yes	
+OP_Emote	connected	Handle_OP_Emote	0x373b	yes	app->size!=sizeof(Emote_Struct)
+OP_EndLootRequest	connected	Handle_OP_EndLootRequest	0x30f7		app->size!=sizeof(uint32)
+OP_EnvDamage	connected	Handle_OP_EnvDamage	0x51fd	yes	app->size!=sizeof(EnvDamage2_Struct)
+OP_EvolveItem	connected	Handle_OP_EvolveItem	0x7cfb		app->size!=sizeof(EvolveItemToggle)
+OP_FaceChange	connected	Handle_OP_FaceChange	0x5578	yes	app->size!=sizeof(FaceChange_Struct)
+OP_FeignDeath	connected	Handle_OP_FeignDeath	0x52fa		reads nothing
+OP_FindPersonRequest	connected	Handle_OP_FindPersonRequest	0x5cea	yes	app->size!=sizeof(FindPersonRequest_Struct)
+OP_Fishing	connected	Handle_OP_Fishing	0x1e2a		reads nothing
+OP_FloatListThing	connected	Handle_OP_MovementHistoryList	0x46c6		
+OP_Forage	connected	Handle_OP_Forage	0x5306		reads nothing
+OP_FriendsWho	connected	Handle_OP_FriendsWho	0x3956		
+OP_GMBecomeNPC	connected	Handle_OP_GMBecomeNPC	0x3ae1		app->size!=sizeof(BecomeNPC_Struct)
+OP_GMDelCorpse	connected	Handle_OP_GMDelCorpse	0x607e		app->size!=sizeof(GMDelCorpse_Struct)
+OP_GMEmoteZone	connected	Handle_OP_GMEmoteZone	0x1cfd		app->size!=sizeof(GMEmoteZone_Struct)
+OP_GMEndTraining	connected	Handle_OP_GMEndTraining	0x4d6b		app->size!=sizeof(GMTrainEnd_Struct)
+OP_GMFind	connected	Handle_OP_GMFind	0x4a8f		app->size!=sizeof(GMFind_Struct)
+OP_GMGoto	connected	Handle_OP_GMGoto	0x7d8e		app->size!=sizeof(GMSummon_Struct)
+OP_GMHideMe	connected	Handle_OP_GMHideMe	0x2fab		app->size!=sizeof(SpawnAppearance_Struct)
+OP_GMKick	connected	Handle_OP_GMKick	0x26a7		app->size!=sizeof(GMKick_Struct)
+OP_GMKill	connected	Handle_OP_GMKill	0x51d3		app->size!=sizeof(GMKill_Struct)
+OP_GMLastName	connected	Handle_OP_GMLastName	0x46ce	yes	app->size!=sizeof(GMLastName_Struct)
+OP_GMNameChange	connected	Handle_OP_GMNameChange	0x035f		app->size==sizeof(AltChangeName_Struct)
+OP_GMSearchCorpse	connected	Handle_OP_GMSearchCorpse	0x357c		app->size<sizeof(GMSearchCorpse_Struct)
+OP_GMServers	connected	Handle_OP_GMServers	0x08c1		reads nothing
+OP_GMSummon	connected	Handle_OP_GMSummon	0x486f		app->size!=sizeof(GMSummon_Struct)
+OP_GMToggle	connected	Handle_OP_GMToggle	0x2097		app->size!=sizeof(GMToggle_Struct)
+OP_GMTrainSkill	connected	Handle_OP_GMTrainSkill	0x2a85		app->size!=sizeof(GMSkillChange_Struct)
+OP_GMTraining	connected	Handle_OP_GMTraining	0x1966		app->size!=sizeof(GMTrainee_Struct)
+OP_GMZoneRequest	connected	Handle_OP_GMZoneRequest	0x62ac		app->size!=sizeof(GMZoneRequest_Struct)
+OP_GMZoneRequest2	connected	Handle_OP_GMZoneRequest2	0x7e1a		app->size<sizeof(uint32)
+OP_GetGuildMOTD	connected	Handle_OP_GetGuildMOTD	0x36e0		reads nothing
+OP_GetGuildsList	connected	Handle_OP_GetGuildsList			reads nothing
+OP_GetGuildsList	connecting	Handle_OP_GetGuildsList			reads nothing
+OP_GroundSpawn	connected	Handle_OP_CreateObject	0x6fca		
+OP_GroupAcknowledge	connected	Handle_OP_GroupAcknowledge	0x7323		reads nothing
+OP_GroupCancelInvite	connected	Handle_OP_GroupCancelInvite		yes	app->size!=sizeof(GroupCancel_Struct)
+OP_GroupDelete	connected	Handle_OP_GroupDelete	0x0f6c		reads nothing
+OP_GroupDisband	connected	Handle_OP_GroupDisband	0x4c10	yes	app->size!=sizeof(GroupGeneric_Struct)
+OP_GroupFollow	connected	Handle_OP_GroupFollow	0x1649	yes	
+OP_GroupFollow2	connected	Handle_OP_GroupFollow2	0x2060	yes	app->size!=sizeof(GroupGeneric_Struct)
+OP_GroupInvite	connected	Handle_OP_GroupInvite	0x6110	yes	
+OP_GroupInvite2	connected	Handle_OP_GroupInvite2	0x32c2	yes	app->size!=sizeof(GroupInvite_Struct)
+OP_GroupMakeLeader	connected	Handle_OP_GroupMakeLeader	0x4229		VERIFY_PACKET_LENGTH(OP_GroupMakeLeader,app,GroupMakeLeader_Struct)
+OP_GroupMentor	connected	Handle_OP_GroupMentor	0x3342		app->size!=sizeof(GroupMentor_Struct)
+OP_GroupRoles	connected	Handle_OP_GroupRoles	0x70e2		app->size!=sizeof(GroupRole_Struct)
+OP_GroupUpdate	connected	Handle_OP_GroupUpdate	0x3abb		app->size!=sizeof(GroupUpdate_Struct)
+OP_GuildBank	connected	Handle_OP_GuildBank	0x5134	yes	app->size<sizeof(uint32)
+OP_GuildCreate	connected	Handle_OP_GuildCreate	0x76d9		
+OP_GuildDelete	connected	Handle_OP_GuildDelete	0x3708		reads nothing
+OP_GuildDemote	connected	Handle_OP_GuildDemote	0x2d4e	yes	app->size!=sizeof(GuildDemoteStruct)
+OP_GuildInvite	connected	Handle_OP_GuildInvite	0x7099		app->size!=sizeof(GuildCommand_Struct)
+OP_GuildInviteAccept	connected	Handle_OP_GuildInviteAccept	0x7053		app->size!=sizeof(GuildInviteAccept_Struct)
+OP_GuildLeader	connected	Handle_OP_GuildLeader	0x7e09		app->size!=sizeof(GuildMakeLeader_Struct)
+OP_GuildManageBanker	connected	Handle_OP_GuildManageBanker	0x3f35		app->size!=sizeof(GuildManageBanker_Struct)
+OP_GuildModifyBenefits	connected	Handle_OP_GuildTributeModifyBenefits	0x34cd		app->size!=sizeof(GuildTributeModifyBenefits_Struct)
+OP_GuildOptInOut	connected	Handle_OP_GuildTributeOptInOut	0x0727		app->size!=sizeof(GuildTributeOptInOutReq_Struct)
+OP_GuildPeace	connected	Handle_OP_GuildPeace	0x67e3		
+OP_GuildPromote	connected	Handle_OP_GuildPromote	0x6a98		app->size!=sizeof(GuildPromoteStruct)
+OP_GuildPublicNote	connected	Handle_OP_GuildPublicNote	0x5053		app->size!=sizeof(GuildUpdate_PublicNote)
+OP_GuildRemove	connected	Handle_OP_GuildRemove	0x1444	yes	app->size!=sizeof(GuildCommand_Struct)
+OP_GuildSaveActiveTributes	connected	Handle_OP_GuildTributeSaveActiveTributes	0x5f3f		app->size!=sizeof(GuildTributeSaveActive_Struct)
+OP_GuildSelectTribute	connected	Handle_OP_GuildTributeSelect	0x649f		app->size!=sizeof(GuildTributeSelectReq_Struct)
+OP_GuildStatus	connected	Handle_OP_GuildStatus	0x7326	yes	app->size!=sizeof(GuildStatus_Struct)
+OP_GuildTributeDonateItem	connected	Handle_OP_GuildTributeDonateItem	0x5bcb	yes	app->size!=sizeof(GuildTributeDonateItemRequest_Struct)
+OP_GuildTributeDonatePlat	connected	Handle_OP_GuildTributeDonatePlat	0x43d2		app->size!=sizeof(GuildTributeDonatePlatRequest_Struct)
+OP_GuildTributeToggleReq	connected	Handle_OP_GuildTributeToggle	0x7745		app->size!=sizeof(GuildTributeToggleReq_Struct)
+OP_GuildUpdate	connected	Handle_OP_GuildUpdate	0x2958		app->size!=sizeof(GuildUpdateURLAndChannel_Struct)
+OP_GuildWar	connected	Handle_OP_GuildWar	0x1ffb		
+OP_Heartbeat	connected	Handle_OP_Heartbeat			reads nothing
+OP_Hide	connected	Handle_OP_Hide	0x67fe		app->size==4
+OP_HideCorpse	connected	Handle_OP_HideCorpse	0x49e1		app->size!=sizeof(HideCorpse_Struct)
+OP_Illusion	connected	Handle_OP_Illusion	0x312a		app->size!=sizeof(Illusion_Struct)
+OP_InspectAnswer	connected	Handle_OP_InspectAnswer	0x71ac		app->size!=sizeof(InspectResponse_Struct)
+OP_InspectMessageUpdate	connected	Handle_OP_InspectMessageUpdate	0x4d25		app->size!=sizeof(InspectMessage_Struct)
+OP_InspectRequest	connected	Handle_OP_InspectRequest	0x57bc	yes	app->size!=sizeof(Inspect_Struct)
+OP_InstillDoubt	connected	Handle_OP_InstillDoubt	0x640e		reads nothing
+OP_ItemLinkClick	connected	Handle_OP_ItemLinkClick	0x4cef	yes	app->size!=sizeof(ItemViewRequest_Struct)
+OP_ItemLinkResponse	connected	Handle_OP_ItemLinkResponse	0x70c0		app->size!=sizeof(LDONItemViewRequest_Struct)
+OP_ItemName	connected	Handle_OP_ItemName			app->size!=sizeof(ItemNamePacket_Struct)
+OP_ItemPreview	connected	Handle_OP_ItemPreview	0x6b5c		VERIFY_PACKET_LENGTH(OP_ItemPreview,app,ItemPreview_Struct)
+OP_ItemPreviewRequest	connected	Handle_OP_ItemPreviewRequest	0x7f80		VERIFY_PACKET_LENGTH(OP_ItemPreviewRequest,app,ItemPreview_Struct)
+OP_ItemVerifyRequest	connected	Handle_OP_ItemVerifyRequest	0x189c	yes	app->size!=sizeof(ItemVerifyRequest_Struct)
+OP_ItemViewUnknown	connected	Handle_OP_Ignore	0x465b		reads nothing
+OP_Jump	connected	Handle_OP_Jump	0x31f4		reads nothing
+OP_KeyRing	connected	Handle_OP_KeyRing	0x1219		reads nothing
+OP_KickPlayers	connected	Handle_OP_KickPlayers	0x6770		
+OP_LDoNButton	connected	Handle_OP_LDoNButton	0x5327		app->size<sizeof(bool)
+OP_LDoNDisarmTraps	connected	Handle_OP_LDoNDisarmTraps			reads nothing
+OP_LDoNInspect	connected	Handle_OP_LDoNInspect	0x0438		reads nothing
+OP_LDoNOpen	connected	Handle_OP_LDoNOpen	0x3d5c		reads nothing
+OP_LDoNPickLock	connected	Handle_OP_LDoNPickLock	0x9be3		reads nothing
+OP_LDoNSenseTraps	connected	Handle_OP_LDoNSenseTraps			reads nothing
+OP_LFGCommand	connected	Handle_OP_LFGCommand	0x6060		app->size!=sizeof(LFG_Struct)
+OP_LFGGetMatchesRequest	connected	Handle_OP_LFGGetMatchesRequest	0x0340		app->size!=sizeof(LFGGetMatchesRequest_Struct)
+OP_LFGuild	connected	Handle_OP_LFGuild	0x3165		app->size<4
+OP_LFPCommand	connected	Handle_OP_LFPCommand	0x49a9		app->size!=sizeof(LFP_Struct)
+OP_LFPGetMatchesRequest	connected	Handle_OP_LFPGetMatchesRequest	0x4d7d		app->size!=sizeof(LFPGetMatchesRequest_Struct)
+OP_LeadershipExpToggle	connected	Handle_OP_LeadershipExpToggle	0x74bd		app->size!=1
+OP_LeaveAdventure	connected	Handle_OP_LeaveAdventure	0x5d18		reads nothing
+OP_LeaveBoat	connected	Handle_OP_LeaveBoat	0x7617		reads nothing
+OP_LoadSpellSet	connected	Handle_OP_LoadSpellSet	0x261d	yes	app->size!=sizeof(LoadSpellSet_Struct)
+OP_Logout	connected	Handle_OP_Logout	0x4ac6		reads nothing
+OP_LootItem	connected	Handle_OP_LootItem	0x4dc9	yes	app->size!=sizeof(LootingItem_Struct)
+OP_LootRequest	connected	Handle_OP_LootRequest	0x0adf		app->size!=sizeof(uint32)
+OP_ManaChange	connected	Handle_OP_ManaChange	0x5467		app->size==0
+OP_MemorizeSpell	connected	Handle_OP_MemorizeSpell	0x217c		
+OP_Mend	connected	Handle_OP_Mend	0x0ecf		reads nothing
+OP_MercenaryCommand	connected	Handle_OP_MercenaryCommand	0x27f2		app->size!=sizeof(MercenaryCommand_Struct)
+OP_MercenaryDataRequest	connected	Handle_OP_MercenaryDataRequest	0x11c1		app->size!=sizeof(MercenaryMerchantShopRequest_Struct)
+OP_MercenaryDataUpdateRequest	connected	Handle_OP_MercenaryDataUpdateRequest	0x7b89		app->size!=0
+OP_MercenaryDismiss	connected	Handle_OP_MercenaryDismiss	0x6e83		app->size>1
+OP_MercenaryHire	connected	Handle_OP_MercenaryHire	0x7169		app->size!=sizeof(MercenaryMerchantRequest_Struct)
+OP_MercenarySuspendRequest	connected	Handle_OP_MercenarySuspendRequest	0x4407		app->size!=sizeof(SuspendMercenary_Struct)
+OP_MercenarySwitch	connected	Handle_OP_MercenarySwitch	0x1b37		app->size!=sizeof(SwitchMercenary_Struct)
+OP_MercenaryTimerRequest	connected	Handle_OP_MercenaryTimerRequest	0x31e4		app->size>1
+OP_MoveCoin	connected	Handle_OP_MoveCoin	0x0bcf		app->size!=sizeof(MoveCoin_Struct)
+OP_MoveItem	connected	Handle_OP_MoveItem	0x32ee	yes	app->size!=sizeof(MoveItem_Struct)
+OP_MoveMultipleItems	connected	Handle_OP_MoveMultipleItems	0x5623		app->size<sizeof(MultiMoveItem_Struct)
+OP_OpenContainer	connected	Handle_OP_OpenContainer			reads nothing
+OP_OpenGuildTributeMaster	connected	Handle_OP_OpenGuildTributeMaster	0x49ea		app->size!=sizeof(StartTribute_Struct)
+OP_OpenInventory	connected	Handle_OP_OpenInventory			reads nothing
+OP_OpenTributeMaster	connected	Handle_OP_OpenTributeMaster	0x7666		app->size!=sizeof(StartTribute_Struct)
+OP_PDeletePetition	connected	Handle_OP_PDeletePetition			app->size<2
+OP_PVPLeaderBoardDetailsRequest	connected	Handle_OP_PVPLeaderBoardDetailsRequest	0x3707		app->size!=sizeof(PVPLeaderBoardDetailsRequest_Struct)
+OP_PVPLeaderBoardRequest	connected	Handle_OP_PVPLeaderBoardRequest	0x04aa		app->size!=sizeof(PVPLeaderBoardRequest_Struct)
+OP_PetCommands	connected	Handle_OP_PetCommands	0x0159	yes	app->size!=sizeof(PetCommand_Struct)
+OP_Petition	connected	Handle_OP_Petition	0x3de3		app->size<=1
+OP_PetitionBug	connected	Handle_OP_PetitionBug			reads nothing
+OP_PetitionCheckIn	connected	Handle_OP_PetitionCheckIn			app->size!=sizeof(Petition_Struct)
+OP_PetitionCheckout	connected	Handle_OP_PetitionCheckout			app->size!=sizeof(uint32)
+OP_PetitionDelete	connected	Handle_OP_PetitionDelete			app->size!=sizeof(PetitionUpdate_Struct)
+OP_PetitionQue	connected	Handle_OP_PetitionQue			reads nothing
+OP_PetitionRefresh	connected	Handle_OP_PetitionRefresh			reads nothing
+OP_PetitionResolve	connected	Handle_OP_PetitionResolve			
+OP_PetitionUnCheckout	connected	Handle_OP_PetitionUnCheckout			app->size!=sizeof(uint32)
+OP_PickPocket	connected	Handle_OP_PickPocket	0x39e8		app->size!=sizeof(PickPocket_Struct)
+OP_PickZone	connected	Handle_OP_PickZone	0xaaba		app->size!=sizeof(PickZone_Struct)
+OP_PlayerStateAdd	connected	Handle_OP_PlayerStateAdd	0x559a		app->size!=sizeof(PlayerState_Struct)
+OP_PlayerStateRemove	connected	Handle_OP_PlayerStateRemove	0x2d25		app->size!=sizeof(PlayerState_Struct)
+OP_PopupResponse	connected	Handle_OP_PopupResponse	0x08a6		app->size!=sizeof(PopupResponse_Struct)
+OP_PotionBelt	connected	Handle_OP_PotionBelt	0x1a3e		app->size!=sizeof(MovePotionToBelt_Struct)
+OP_PurchaseLeadershipAA	connected	Handle_OP_PurchaseLeadershipAA	0x6c55		app->size!=sizeof(uint32)
+OP_QueryUCSServerStatus	connected	Handle_OP_QueryUCSServerStatus	0x398f		reads nothing
+OP_RaidClearNPCMarks	connected	Handle_OP_RaidClearNPCMarks	0x20d3		app->size!=0
+OP_RaidDelegateAbility	connected	Handle_OP_RaidDelegateAbility	0x2b33		app->size!=sizeof(DelegateAbility_Struct)
+OP_RaidInvite	connected	Handle_OP_RaidCommand	0x55ac	yes	app->size<sizeof(RaidGeneral_Struct)
+OP_RandomReq	connected	Handle_OP_RandomReq	0x7b10		app->size!=sizeof(RandomReq_Struct)
+OP_ReadBook	connected	Handle_OP_ReadBook	0x72df	yes	app->size!=sizeof(BookRequest_Struct)
+OP_RecipeAutoCombine	connected	Handle_OP_RecipeAutoCombine	0x40d7	yes	app->size!=sizeof(RecipeAutoCombine_Struct)
+OP_RecipeDetails	connected	Handle_OP_RecipeDetails	0x6e02		app->size<sizeof(uint32)
+OP_RecipesFavorite	connected	Handle_OP_RecipesFavorite	0x71b1		app->size!=sizeof(TradeskillFavorites_Struct)
+OP_RecipesSearch	connected	Handle_OP_RecipesSearch	0x6290		app->size!=sizeof(RecipesSearch_Struct)
+OP_ReloadUI	connected	Handle_OP_ReloadUI			reads nothing
+OP_RemoveBlockedBuffs	connected	Handle_OP_RemoveBlockedBuffs	0x0de7	yes	app->size!=sizeof(BlockedBuffs_Struct)
+OP_RemoveTrap	connected	Handle_OP_RemoveTrap	0x71da		app->size!=4
+OP_Report	connected	Handle_OP_Report	0x6f14		
+OP_ReqClientSpawn	connecting	Handle_Connect_OP_ReqClientSpawn	0x35fa		reads nothing
+OP_ReqNewZone	connecting	Handle_Connect_OP_ReqNewZone	0x7887		reads nothing
+OP_RequestDuel	connected	Handle_OP_RequestDuel	0x3af1		app->size!=sizeof(Duel_Struct)
+OP_RequestGuildTributes	connecting	Handle_Connect_OP_SendGuildTributes	0x4d5e		reads nothing
+OP_RequestTitles	connected	Handle_OP_RequestTitles	0x6344		reads nothing
+OP_ResetAA	connected	Handle_OP_ResetAA	0x1669		reads nothing
+OP_RespawnWindow	connected	Handle_OP_RespawnWindow	0x0ecb		app->size!=4
+OP_Rewind	connected	Handle_OP_Rewind	0x1745		reads nothing
+OP_RezzAnswer	connected	Handle_OP_RezzAnswer	0x701c	yes	VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
+OP_Sacrifice	connected	Handle_OP_Sacrifice	0x1821		app->size!=sizeof(Sacrifice_Struct)
+OP_SafeFallSuccess	connected	Handle_OP_SafeFallSuccess	0x2219		reads nothing
+OP_SafePoint	connected	Handle_OP_SafePoint			reads nothing
+OP_Save	connected	Handle_OP_Save	0x4a39	yes	reads nothing
+OP_SaveOnZoneReq	connected	Handle_OP_SaveOnZoneReq	0x600d		
+OP_SelectTribute	connected	Handle_OP_SelectTribute	0x79fc		app->size!=sizeof(SelectTributeReq_Struct)
+OP_SendAAStats	connecting	Handle_Connect_OP_SendAAStats	0x43c8		reads nothing
+OP_SendAATable	connecting	Handle_Connect_OP_SendAATable	0x66b5		reads nothing
+OP_SendExpZonein	connecting	Handle_Connect_OP_SendExpZonein	0x5f8e		reads nothing
+OP_SendTributes	connecting	Handle_Connect_OP_SendTributes	0x729b		reads nothing
+OP_SenseHeading	connected	Handle_OP_SenseHeading	0x260a		reads nothing
+OP_SenseTraps	connected	Handle_OP_SenseTraps	0x02af		reads nothing
+OP_SetGuildMOTD	connected	Handle_OP_SetGuildMOTD	0x0b0b		app->size!=sizeof(GuildMOTD_Struct)
+OP_SetRunMode	connected	Handle_OP_SetRunMode	0x009f		app->size<sizeof(SetRunMode_Struct)
+OP_SetServerFilter	connected	Handle_OP_SetServerFilter	0x444d	yes	app->size!=sizeof(SetServerFilter_Struct)
+OP_SetServerFilter	connecting	Handle_Connect_OP_SetServerFilter	0x444d	yes	app->size!=sizeof(SetServerFilter_Struct)
+OP_SetStartCity	connected	Handle_OP_SetStartCity	0x6326		app->size<1
+OP_SetTitle	connected	Handle_OP_SetTitle	0x6527		app->size!=sizeof(SetTitle_Struct)
+OP_SharedTaskAcceptNew	connected	Handle_OP_SharedTaskAccept	0x6646		
+OP_SharedTaskAddPlayer	connected	Handle_OP_SharedTaskAddPlayer	0x36e8		app->size!=sizeof(SharedTaskAddPlayer_Struct)
+OP_SharedTaskInviteResponse	connected	Handle_OP_SharedTaskInviteResponse	0x7582		app->size!=sizeof(SharedTaskInviteResponse_Struct)
+OP_SharedTaskMakeLeader	connected	Handle_OP_SharedTaskMakeLeader	0x37f2		app->size!=sizeof(SharedTaskMakeLeader_Struct)
+OP_SharedTaskPlayerList	connected	Handle_OP_SharedTaskPlayerList	0x5727		reads nothing
+OP_SharedTaskQuit	connected	Handle_OP_SharedTaskQuit	0x322e		reads nothing
+OP_SharedTaskRemovePlayer	connected	Handle_OP_SharedTaskRemovePlayer	0x4865		app->size!=sizeof(SharedTaskRemovePlayer_Struct)
+OP_Shielding	connected	Handle_OP_Shielding	0x52e5		app->size!=sizeof(Shielding_Struct)
+OP_ShopEnd	connected	Handle_OP_ShopEnd	0x30a8		reads nothing
+OP_ShopPlayerBuy	connected	Handle_OP_ShopPlayerBuy	0x0ddd	yes	app->size!=sizeof(Merchant_Sell_Struct)
+OP_ShopPlayerSell	connected	Handle_OP_ShopPlayerSell	0x791b	yes	app->size!=sizeof(Merchant_Purchase_Struct)
+OP_ShopRequest	connected	Handle_OP_ShopRequest	0x4fed		app->size!=sizeof(MerchantClick_Struct)
+OP_ShopRetrieveParcel	connected	Handle_OP_ShopRetrieveParcel	0x7013		app->size!=sizeof(ParcelRetrieve_Struct)
+OP_ShopSendParcel	connected	Handle_OP_ShopSendParcel	0x3a5d	yes	app->size!=sizeof(Parcel_Struct)
+OP_Sneak	connected	Handle_OP_Sneak	0x5d55		reads nothing
+OP_SpawnAppearance	connected	Handle_OP_SpawnAppearance	0x0971		app->size!=sizeof(SpawnAppearance_Struct)
+OP_SpawnAppearance	connecting	Handle_Connect_OP_SpawnAppearance	0x0971		reads nothing
+OP_Split	connected	Handle_OP_Split	0x3a54		app->size!=sizeof(Split_Struct)
+OP_Surname	connected	Handle_OP_Surname	0x0423		app->size!=sizeof(Surname_Struct)
+OP_SwapSpell	connected	Handle_OP_SwapSpell	0x0efa		app->size!=sizeof(SwapSpell_Struct)
+OP_TGB	connected	Handle_OP_TGB	0x0876		
+OP_TGB	connecting	Handle_Connect_OP_TGB	0x0876		app->size!=sizeof(uint32)
+OP_TargetCommand	connected	Handle_OP_TargetCommand	0x58e2		app->size!=sizeof(ClientTarget_Struct)
+OP_TargetMouse	connected	Handle_OP_TargetMouse	0x075d		app->size!=sizeof(ClientTarget_Struct)
+OP_TaskHistoryRequest	connected	Handle_OP_TaskHistoryRequest	0x5f1c		app->size!=sizeof(TaskHistoryRequest_Struct)
+OP_TaskTimers	connected	Handle_OP_TaskTimers	0x2b0f		reads nothing
+OP_Taunt	connected	Handle_OP_Taunt	0x2703		app->size!=sizeof(ClientTarget_Struct)
+OP_TestBuff	connected	Handle_OP_TestBuff	0x7cb8		reads nothing
+OP_Track	connected	Handle_OP_Track	0x17e5		reads nothing
+OP_TrackTarget	connected	Handle_OP_TrackTarget	0x695e		app->size!=sizeof(TrackTarget_Struct)
+OP_TrackUnknown	connected	Handle_OP_TrackUnknown	0x4577		reads nothing
+OP_TradeAcceptClick	connected	Handle_OP_TradeAcceptClick	0x69e2		
+OP_TradeBusy	connected	Handle_OP_TradeBusy	0x5505		app->size!=sizeof(TradeBusy_Struct)
+OP_TradeRequest	connected	Handle_OP_TradeRequest	0x77b5		app->size!=sizeof(TradeRequest_Struct)
+OP_TradeRequestAck	connected	Handle_OP_TradeRequestAck	0x14bf		app->size!=sizeof(TradeRequest_Struct)
+OP_TradeSkillCombine	connected	Handle_OP_TradeSkillCombine	0x579a	yes	app->size!=sizeof(NewCombine_Struct)
+OP_TradeSkillRecipeInspect	connected	Handle_OP_TradeSkillRecipeInspect	0x4f7e		app->size!=sizeof(TradeSkillRecipeInspect_Struct)
+OP_Trader	connected	Handle_OP_Trader	0x4ef5	yes	
+OP_TraderBuy	connected	Handle_OP_TraderBuy		yes	
+OP_TraderShop	connected	Handle_OP_TraderShop	0x31df	yes	
+OP_Translocate	connected	Handle_OP_Translocate	0x6580		app->size!=sizeof(Translocate_Struct)
+OP_TributeItem	connected	Handle_OP_TributeItem	0x4f3e	yes	app->size!=sizeof(TributeItem_Struct)
+OP_TributeMoney	connected	Handle_OP_TributeMoney	0x58fb		app->size!=sizeof(TributeMoney_Struct)
+OP_TributeNPC	connected	Handle_OP_TributeNPC			
+OP_TributeToggle	connected	Handle_OP_TributeToggle	0x241d		app->size!=sizeof(uint32)
+OP_TributeUpdate	connected	Handle_OP_TributeUpdate	0x5961		app->size!=sizeof(TributeInfo_Struct)
+OP_UnderWorld	connected	Handle_OP_UnderWorld	0x2eb3		app->size!=sizeof(UnderWorld)
+OP_UpdateAA	connecting	Handle_Connect_OP_UpdateAA	0x66f0		reads nothing
+OP_UpdateAura	connected	Handle_OP_UpdateAura	0x1456		app->size!=sizeof(AuraDestory_Struct)
+OP_VetClaimRequest	connected	Handle_OP_VetClaimRequest	0x1126	yes	app->size<sizeof(VeteranClaim)
+OP_VoiceMacroIn	connected	Handle_OP_VoiceMacroIn	0x17fd		app->size!=sizeof(VoiceMacroIn_Struct)
+OP_WearChange	connected	Handle_OP_WearChange	0x7994		app->size!=sizeof(WearChange_Struct)
+OP_WearChange	connecting	Handle_Connect_OP_WearChange	0x7994		reads nothing
+OP_WhoAllRequest	connected	Handle_OP_WhoAllRequest	0x674b	yes	app->size!=sizeof(Who_All_Struct)
+OP_WorldObjectsSent	connecting	Handle_Connect_OP_WorldObjectsSent	0x5ae2		reads nothing
+OP_WorldUnknown001	connected	Handle_OP_Ignore	0x2301		reads nothing
+OP_XTargetAutoAddHaters	connected	Handle_OP_XTargetAutoAddHaters	0x672f		app->size!=1
+OP_XTargetAutoAddHaters	connecting	Handle_OP_XTargetAutoAddHaters	0x672f		app->size!=1
+OP_XTargetOpen	connected	Handle_OP_XTargetOpen	0x61df		app->size!=4
+OP_XTargetRequest	connected	Handle_OP_XTargetRequest	0x3763		app->size<12
+OP_XTargetRequest	connecting	Handle_OP_XTargetRequest	0x3763		app->size<12
+OP_YellForHelp	connected	Handle_OP_YellForHelp	0x4e56		reads nothing
+OP_ZoneChange	connected	Handle_OP_ZoneChange	0x2d18	yes	
+OP_ZoneComplete	connecting	Handle_Connect_OP_ZoneComplete			reads nothing
+OP_ZoneEntry	connecting	Handle_Connect_OP_ZoneEntry	0x5089	yes	app->size!=sizeof(ClientZoneEntry_Struct)

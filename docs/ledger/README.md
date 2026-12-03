@@ -51,7 +51,9 @@ the text is the reason. An entry applies only to a row the scan left `missing` o
 
 ### Zone client opcodes (`zone-client-opcodes.tsv`)
 
-Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`.
+Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.
+
+Of the 236 rows in scope that no eq-bot file names, 208 have a RoF2 number and 28 have none. Of the 208 with a number: 41 are decoded by the RoF2 patch, the upstream handler of 144 tests the packet's size and that of 46 reads nothing from the packet.
 
 Excluded: S2 mercenaries: 8.
 

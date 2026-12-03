@@ -47,7 +47,11 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 181
             | 114
             | 168
+            | 45
+            | 178
             | 182
+            | 200
+            | 279
             | 184
             | 185
             | 186
@@ -266,6 +270,10 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
                 hit_slot(&mut b.accuracy[ALL_SKILLS], v);
             }
         }
+        45 => b.vampirism = b.vampirism.saturating_add(v),
+        178 => worst_else_best(&mut b.melee_lifetap, v),
+        200 => worst_then_best(&mut b.proc_chance_spa, v),
+        279 => b.flurry_chance = b.flurry_chance.saturating_add(v),
         182 => {
             // Hundred Hands: the strongest increase or decrease of the weapon delay
             if (v > 0 && v > b.hundred_hands) || (v < 0 && v < b.hundred_hands) {

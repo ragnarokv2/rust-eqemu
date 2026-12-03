@@ -160,6 +160,7 @@ pub mod spell_cures;
 pub mod spell_data;
 pub mod spell_dispel;
 pub mod spell_effects;
+pub mod spell_fear;
 pub mod spell_hate;
 pub mod spell_illusion;
 pub mod spell_immunity;

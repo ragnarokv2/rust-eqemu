@@ -48,7 +48,7 @@ impl Server {
         };
         let mut mana_regen = 0i64;
         let mut rooted = false;
-        let mut flags = [false; 4];
+        let mut flags = [false; 6];
         let mut slow = 0i32;
         let mut fast = 0i32;
         if let Some(z) = self.zone.as_mut() {
@@ -64,6 +64,8 @@ impl Server {
                         96 => flags[1] = true,
                         191 => flags[2] = true,
                         40 => flags[3] = true,
+                        23 => flags[4] = true,
+                        20 => flags[5] = true,
                         _ => {}
                     }
                 }
@@ -143,6 +145,8 @@ impl Server {
             buffs.silenced,
             buffs.amnesiac,
             buffs.divine_aura,
+            buffs.feared,
+            buffs.blind,
         ] = flags;
         buffs.speed = if slow < 0 { slow } else { fast };
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
@@ -474,6 +478,11 @@ impl Server {
                     Box::pin(self.do_special_attack_damage(caster, target, skill, base, min, -1))
                         .await;
                 }
+                continue;
+            }
+            // SE_Fear and SE_Blind (spell_fear.rs)
+            if matches!(effect, 20 | 23) {
+                self.fear_effect(caster, target, entry, effect, buff_slot);
                 continue;
             }
             // SE_ApplyEffect, SE_SpellTrigger and the spell group triggers (spell_triggers.rs)
@@ -1931,5 +1940,54 @@ end"#,
         );
         s.quests = None;
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// SE_Fear on an NPC makes it run from fear point to fear point until the buff fades; blind does the
+    /// same; a client's buff is capped at `MaxFearDurationForPlayerCharacter` tics.
+    #[tokio::test]
+    async fn fear_and_blind_send_an_npc_running_until_they_fade() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let fear = spell(340, 23, 0, 100, true);
+        s.spells.insert_for_test(fear.clone());
+        s.land_spell(caster, npc, &mob, &fear).await;
+        assert!(s.entity.npcs[&npc].buffs.feared);
+        assert!(s.entity.npcs[&npc].ai.currently_fleeing);
+        s.fade_spell_buff(npc, 0);
+        assert!(!s.entity.npcs[&npc].ai.currently_fleeing);
+        // a client's fear buff is cut to the rule
+        let on_client = spell(341, 23, 0, 100, true);
+        s.spells.insert_for_test(on_client.clone());
+        let buff = Buff {
+            row: CharacterBuffs {
+                spell_id: 341,
+                caster_level: 10,
+                ticsremaining: 100,
+                ..Default::default()
+            },
+            caster: npc,
+        };
+        let slot = s.add_spell_buff(caster, &on_client, buff).unwrap();
+        s.fear_effect(npc, caster, &on_client, 23, slot as i32);
+        let left = s.entity.clients[&caster].buffs.slots[slot]
+            .as_ref()
+            .map(|b| b.row.ticsremaining);
+        assert_eq!(left, Some(4));
+    }
+
+    /// SE_MeleeLifetap: a hit heals the attacker by the percent of its damage.
+    #[tokio::test]
+    async fn melee_lifetap_heals_the_attacker() {
+        let (mut s, caster, npc) = zone_fixture();
+        let _ = caster;
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.current_hp = 50;
+            n.buffs.stats.melee_lifetap = 50;
+        }
+        s.melee_life_tap(npc, 10).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 55);
+        s.melee_life_tap(npc, 0).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 55);
     }
 }

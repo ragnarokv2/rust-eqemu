@@ -604,7 +604,11 @@ impl Server {
         hand: i32,
         weapon: Option<&Arc<ItemData>>,
     ) {
-        let bonus = 0.0f32;
+        // ProcChanceSPA (SE 200) of the buffs
+        let bonus = self
+            .entity
+            .mob_ref(id)
+            .map_or(0, |m| m.buffs.stats.proc_chance_spa) as f32;
         let mut chance = self.proc_chances(id, bonus, hand);
         if hand == SLOT_SECONDARY {
             chance /= 2.0;

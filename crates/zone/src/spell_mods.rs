@@ -96,6 +96,16 @@ pub enum FocusKind {
     PetPower,
     /// `focusSwarmPetDuration` (SE_SwarmPetDuration, milliseconds)
     SwarmPetDuration,
+    /// the caster's `focusFc*` damage and healing foci: SE 286 / 462 / 508 / 303 flat damage, SE 302 / 507
+    /// percent damage (and healing for 507), SE 392 / 396 flat healing
+    FcDamageAmt,
+    FcDamageAmt2,
+    FcAmplifyAmt,
+    FcDamageAmtCrit,
+    FcDamagePctCrit,
+    FcAmplifyMod,
+    FcHealAmt,
+    FcHealAmtCrit,
 }
 
 impl FocusKind {
@@ -109,6 +119,14 @@ impl FocusKind {
             FocusKind::ManaCost => &[REDUCE_MANA_COST],
             FocusKind::PetPower => &[167],
             FocusKind::SwarmPetDuration => &[398],
+            FocusKind::FcDamageAmt => &[286],
+            FocusKind::FcDamageAmt2 => &[462],
+            FocusKind::FcAmplifyAmt => &[508],
+            FocusKind::FcDamageAmtCrit => &[303],
+            FocusKind::FcDamagePctCrit => &[302],
+            FocusKind::FcAmplifyMod => &[507],
+            FocusKind::FcHealAmt => &[392],
+            FocusKind::FcHealAmtCrit => &[396],
         }
     }
 
@@ -132,7 +150,7 @@ impl FocusKind {
             FocusKind::Heal if used => 1232,
             FocusKind::Heal => 1233,
             // BEGINS_TO_GLOW, the default of the switch
-            FocusKind::PetPower | FocusKind::SwarmPetDuration => 422,
+            _ => 422,
         }
     }
 }

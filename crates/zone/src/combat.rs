@@ -895,6 +895,20 @@ impl Server {
                     )
                 {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                    // Flurry (SE 279): up to two more swings, each rolled on the chance
+                    let flurry = m.spellbonuses.flurry_chance
+                        + m.itembonuses.flurry_chance
+                        + m.aabonuses.flurry_chance;
+                    if flurry != 0 && self.roll_percent(i64::from(flurry)) {
+                        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                        if self.roll_percent(i64::from(flurry)) {
+                            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                        }
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            // Chat::NPCFlurry, YOU_FLURRY
+                            c.message_string(305, 128);
+                        }
+                    }
                 }
             }
         }
@@ -909,6 +923,24 @@ impl Server {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             }
         }
+    }
+
+    /// `Mob::MeleeLifeTap`: SE 178 and 45 heal the attacker by a percent of the damage it did (a negative
+    /// value hurts it).
+    pub(crate) async fn melee_life_tap(&mut self, id: u16, damage: i64) {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        let tap = m
+            .buffs
+            .stats
+            .melee_lifetap
+            .saturating_add(m.buffs.stats.vampirism);
+        if tap == 0 || damage <= 0 {
+            return;
+        }
+        let amount = (damage as f32 * (tap as f32 / 100.0)) as i64;
+        Box::pin(self.spell_hit_points(id, id, amount, 0, false)).await;
     }
 
     fn client_double_attack(&mut self, m: &Mob) -> bool {
@@ -1063,7 +1095,9 @@ impl Server {
         }
         let first_hit = pending.first().is_some_and(|p| p.2.0.damage_done > 0);
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
+            let damage = hit.damage_done;
             Box::pin(self.deliver_hit(source, target, hit, hate)).await;
+            self.melee_life_tap(source, damage).await;
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit

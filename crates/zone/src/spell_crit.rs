@@ -154,6 +154,17 @@ impl Server {
         }
     }
 
+    /// The caster's flat and percent damage foci: (SE 302 + 507 percent, SE 303 flat on a critical, SE 286 +
+    /// 462 + 508 flat).
+    fn fc_damage_foci(&mut self, caster: u16, spell: &SpellData) -> (i64, i64, i64) {
+        let mut f = |k| i64::from(self.focus_effect(caster, k, spell));
+        (
+            f(FocusKind::FcDamagePctCrit) + f(FocusKind::FcAmplifyMod),
+            f(FocusKind::FcDamageAmtCrit),
+            f(FocusKind::FcDamageAmt) + f(FocusKind::FcDamageAmt2) + f(FocusKind::FcAmplifyAmt),
+        )
+    }
+
     /// `Mob::GetActSpellDamage`: the damage (negative) of a direct spell, improved and maybe critical.
     pub(crate) fn act_spell_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
         if spell.formula.target_type == 6 {
@@ -173,6 +184,7 @@ impl Server {
             is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
         let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
+        let (fc_pct, fc_crit, fc_amt) = self.fc_damage_foci(caster, spell);
         let extra = if client_class.is_some() && self.item_amt_applies(caster, spell) {
             let spell_dmg = self.entity.clients.get(&caster).map_or(0, |c| {
                 i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
@@ -213,24 +225,31 @@ impl Server {
             if critical {
                 let mut v = base * ratio / 100;
                 v += base * focus / 100;
+                v += (base * fc_pct / 100) * ratio / 100;
+                v -= fc_crit * ratio / 100;
+                v -= fc_amt;
                 v -= extra * ratio / 100;
                 self.crit_message(caster, false, v);
                 return v;
             }
         }
-        base + base * focus / 100 - extra
+        base + base * focus / 100 + base * fc_pct / 100 - fc_crit - fc_amt - extra
     }
 
     /// `Mob::GetActDoTDamage`: one tick of a DoT (negative), improved and maybe critical.
     pub(crate) fn act_dot_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
         let base = value;
         let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
+        let (fc_pct, fc_crit, fc_amt) = self.fc_damage_foci(caster, spell);
         let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE);
         if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
             let ratio = 200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE);
-            return base * ratio / 100 + (base * focus / 100) * ratio / 100;
+            return base * ratio / 100
+                + (base * focus / 100) * ratio / 100
+                + (base * fc_pct / 100) * ratio / 100
+                - (fc_crit * ratio / 100 + fc_amt);
         }
-        base + base * focus / 100
+        base + base * focus / 100 + base * fc_pct / 100 - (fc_crit + fc_amt)
     }
 
     /// `Mob::GetActSpellHealing`: the heal (positive) of a direct heal or one tick of a HoT.
@@ -268,16 +287,22 @@ impl Server {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;
         }
         value += base * i64::from(self.focus_effect(caster, FocusKind::Heal, spell)) / 100;
+        value += base * i64::from(self.focus_effect(caster, FocusKind::FcAmplifyMod, spell)) / 100;
         let heal_amt = self.entity.clients.get(&caster).map_or(0, |c| {
             i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).heal_amt)
         });
         if instant {
+            // SE 396 is added before the critical
+            value += i64::from(self.focus_effect(caster, FocusKind::FcHealAmtCrit, spell));
             if heal_amt > 0 && self.item_amt_applies(caster, spell) {
                 value += self.extra_spell_amt(spell, heal_amt, base);
             }
             // the target's SE_HealRate, after the focus and before the critical
             value += value * self.bonus_sum(target, HEAL_RATE) / 100;
             value *= modifier;
+            // SE 392 and 508 are added after it
+            value += i64::from(self.focus_effect(caster, FocusKind::FcHealAmt, spell));
+            value += i64::from(self.focus_effect(caster, FocusKind::FcAmplifyAmt, spell));
         } else {
             if self.rules.b("Spells:HOTsScaleWithHealAmt")
                 && heal_amt > 0
@@ -374,6 +399,24 @@ mod tests {
             },
             caster: 0,
         });
+    }
+
+    /// The caster's Fc foci: flat damage (286), percent (302) and flat healing (392).
+    #[test]
+    fn fc_foci_add_to_damage_and_healing() {
+        let (mut s, client, _npc) = world(5);
+        let nuke = spell(10, true, 0);
+        bonus_buff(&mut s, client, 286, 25, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100), -125);
+        bonus_buff(&mut s, client, 302, 10, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100), -135);
+        let heal = spell(30, false, 0);
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 100);
+        bonus_buff(&mut s, client, 392, 30, 0);
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 130);
+        // a DoT tick takes the flat and percent damage foci too
+        let dot = spell(20, true, 10);
+        assert_eq!(s.act_dot_damage(client, &dot, -10), -10 - 1 - 25);
     }
 
     /// A critical blast: the ratio is the base plus SE_SpellCritDmgIncrease and the limit value of

@@ -29,6 +29,9 @@ pub struct Buffs {
     pub(crate) silenced: bool,
     pub(crate) amnesiac: bool,
     pub(crate) divine_aura: bool,
+    /// SE_Fear and SE_Blind buffs (`IsFeared`; a blind mob runs about like a feared one)
+    pub(crate) feared: bool,
+    pub(crate) blind: bool,
     pub(crate) speed: i32,
     pub(crate) tick: Timer,
     loaded: bool,
@@ -46,6 +49,8 @@ impl Default for Buffs {
             silenced: false,
             amnesiac: false,
             divine_aura: false,
+            feared: false,
+            blind: false,
             speed: 0,
             tick: Timer::new(6000),
             loaded: false,
@@ -382,6 +387,14 @@ impl Server {
             .is_some_and(|s| s.formula.effect_id.contains(&57))
         {
             self.levitate_faded(id);
+        }
+        // BuffFadeBySlot -> SE_Fear / SE_Blind: the NPC stops running about unless the other keeps it up
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.iter().any(|&e| matches!(e, 20 | 23)))
+        {
+            self.fear_faded(id);
         }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self

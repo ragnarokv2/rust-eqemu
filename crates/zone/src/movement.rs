@@ -770,7 +770,7 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
         } => {
             let now = current_time_s(ctx);
             // a running NPC that is fleeing (IsFeared) moves at GetFearSpeed
-            let feared = *mode == Mode::Running && n.ai.is_feared();
+            let feared = *mode == Mode::Running && (n.ai.is_feared() || n.buffs.feared);
             let current_speed = if feared {
                 crate::ai::fear_speed(
                     crate::ai::base_fear_speed(n.runspeed, n.base_runspeed),

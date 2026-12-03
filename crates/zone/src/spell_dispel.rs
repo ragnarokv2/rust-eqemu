@@ -19,7 +19,7 @@ const SICKNESS: [u16; 5] = [756, 757, 5249, 13087, 37624];
 
 impl Server {
     /// `Mob::TryDispel`: the effect value is a level modifier on the caster's level.
-    fn try_dispel(&mut self, caster_level: u8, buff_level: u8, modifier: i32) -> bool {
+    pub(crate) fn try_dispel(&mut self, caster_level: u8, buff_level: u8, modifier: i32) -> bool {
         let level = i32::from(caster_level) + modifier - 1;
         let mut chance = 32;
         let diff = level - i32::from(buff_level);

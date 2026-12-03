@@ -9,7 +9,7 @@ impl Server {
     pub(crate) async fn run_sub_gap(&mut self, _id: u16, func: &str, _sep: &Sep) -> bool {
         #[allow(clippy::match_single_binding)]
         match func {
-            _ => return false,
+            _ => false,
         }
     }
 }

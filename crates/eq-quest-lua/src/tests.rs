@@ -5445,3 +5445,34 @@ end"#;
     let msg_only = run(&[("Chat:AutoInjectSaylinksToClientMessage", "true")]);
     assert!(!msg_only.contains("[<x|") && msg_only.contains("[<y|") && msg_only.contains("[<z|"));
 }
+
+#[test]
+fn enable_title_set_item_inst_get_item_slot_and_admin() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13)
+  e.other:EnableTitleSet(4)
+  e.self:Say(it:GetItem(1):GetID() .. " " .. tostring(it:GetItem(0).valid) .. " " .. tostring(it:GetItem(9).valid)
+    .. " " .. it:GetItem():GetID() .. " " .. e.other:Admin())
+end"#,
+    );
+    host.mobs
+        .borrow_mut()
+        .get_mut(&CLIENT)
+        .unwrap()
+        .character_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.data_log
+            .borrow()
+            .contains(&"TitleEnable { char_id: 555, title_set: 4 }".to_string())
+    );
+    // socket 1 holds item 300, socket 0 is empty (a null instance), the item itself is 100
+    assert!(
+        host.calls()
+            .contains(&"say 7 300 false false 100 0 None".to_string()),
+        "{:?}",
+        host.calls()
+    );
+}

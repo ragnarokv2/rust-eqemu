@@ -2757,3 +2757,11 @@ SE_GateCastersBindpoint (309), SE_GateToHomeCity (322); `zoning.cpp` `Client::Se
 - Tests: unit tests (bind in a city, outside, refused, GM, BindAnywhere, special boxes, gate to bind 0 and 1, teleport, succor
   fail, caster bind, home city) and `itest_bind` (a client casts Bind Affinity: the `character_bind` row changes; casts a gate:
   OP_RequestClientZoneChange).
+
+## Lua gaps seen on a server running an older build
+
+Checked against the quest-script error list of that server: `FindGroundZ`, `GetDefaultRaceSize`, `GetGMStatus`, `Admin`, `CountItem`,
+`eq.item_link`, `eq.get_owner`, `eq.get_initiator`, `eq.get_class_name` were already bound on main (added 2026-12-01/02, after that
+build). Added now: `Client:EnableTitleSet(title_set)` (`Client::EnableTitle`, what upstream's Lua calls it; the logs asked for
+`EnableTitles`, which upstream does not have) and `ItemInstance:GetItem(slot)` (the item in that socket; `GetItem()` without an
+argument is the item as before; `GetItem(slot)` was the failing call). Test: `enable_title_set_item_inst_get_item_slot_and_admin`.

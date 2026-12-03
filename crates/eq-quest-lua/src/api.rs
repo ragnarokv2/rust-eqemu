@@ -282,9 +282,17 @@ impl UserData for ItemInst {
         m.add_method("IsStackable", |_, i, ()| {
             Ok(i.info.as_ref().is_some_and(|x| x.stackable))
         });
-        m.add_method("GetItem", |lua, i, ()| {
+        // GetItem(): the item; GetItem(slot): ItemInstance::GetItem(uint8), the item in that socket
+        m.add_method("GetItem", |lua, i, slot: Option<u8>| {
+            let info = match slot {
+                None => i.info.clone(),
+                Some(s) => i
+                    .info
+                    .as_ref()
+                    .and(i.augments.get(usize::from(s)).cloned().flatten()),
+            };
             lua.create_userdata(ItemInst {
-                info: i.info.clone(),
+                info,
                 ..Default::default()
             })
         });
@@ -732,6 +740,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("GetGMStatus", |_, e, ()| {
         client_only(e, "GetGMStatus")?;
         Ok(info(e).map_or(0, |i| i.admin))
+    });
+    // EnableTitleSet(title_set): Client::EnableTitle, as eq.enable_title for this client
+    m.add_method("EnableTitleSet", |_, e, set: i32| {
+        client_only(e, "EnableTitleSet")?;
+        if let Some(i) = info(e) {
+            e.host.data_call(DataCall::TitleEnable {
+                char_id: i.character_id,
+                title_set: set,
+            });
+        }
+        Ok(())
     });
     m.add_method("Admin", |_, e, ()| {
         client_only(e, "Admin")?;

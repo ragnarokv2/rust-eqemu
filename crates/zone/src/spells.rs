@@ -35,6 +35,8 @@ pub struct CastingState {
     recast: HashMap<u16, Timer>,
     /// the pulsing song a bard is singing (bard.rs)
     pub(crate) song: Option<crate::bard::Song>,
+    /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
+    pub(crate) item_cast_slot: Option<i16>,
 }
 
 /// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
@@ -547,7 +549,15 @@ impl Server {
     }
 
     async fn finish_client_spell(&mut self, id: u16, cast: Cast) {
+        if cast.item_slot >= 0
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            c.casting.item_cast_slot = Some(cast.item_slot);
+        }
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.item_cast_slot = None;
+        }
         if cast.aa_rank != 0 {
             if ok {
                 self.aa_cast_finished(id, cast.aa_rank, cast.recast).await;

@@ -169,7 +169,10 @@ impl Server {
     /// The focus terms of `GetActSpellDamage` / `GetActDoTDamage` besides the plain damage focus. `from_tic`: a
     /// DoT tick (the numhits of the focusing buffs stay).
     fn fc_damage(&mut self, caster: u16, target: u16, spell: &SpellData, tic: bool) -> FcDamage {
-        let f = |s: &mut Self, who, k| i64::from(s.focus_effect_ex(who, k, spell, tic));
+        let f = |s: &mut Self, who, k| {
+            // the target's foci are told who cast the spell
+            i64::from(s.focus_effect_from(who, k, spell, tic, k.targeted().then_some(caster)))
+        };
         // `GetVulnerability`'s innate part (quest / npc_spells_effects) is not ported
         let vuln = (f(self, target, FocusKind::Vulnerability)
             + f(self, target, FocusKind::DamagePctIncomingPc))
@@ -336,11 +339,22 @@ impl Server {
         value += base * i64::from(self.focus_effect(caster, FocusKind::FcAmplifyMod, spell)) / 100;
         if instant {
             // SPA 393 / 395 (the target's) are added before the critical
-            value += base * i64::from(self.focus_effect(target, FocusKind::HealPctIncoming, spell))
-                / 100;
-            value += base
-                * i64::from(self.focus_effect(target, FocusKind::HealPctCritIncoming, spell))
-                / 100;
+            value +=
+                base * i64::from(self.focus_effect_from(
+                    target,
+                    FocusKind::HealPctIncoming,
+                    spell,
+                    false,
+                    Some(caster),
+                )) / 100;
+            value +=
+                base * i64::from(self.focus_effect_from(
+                    target,
+                    FocusKind::HealPctCritIncoming,
+                    spell,
+                    false,
+                    Some(caster),
+                )) / 100;
             value += i64::from(self.focus_effect(caster, FocusKind::FcHealAmtCrit, spell));
         }
         let heal_amt = self.entity.clients.get(&caster).map_or(0, |c| {
@@ -357,7 +371,13 @@ impl Server {
             // SPA 392 and 394 (the target's) are added after the critical
             value += i64::from(self.focus_effect(caster, FocusKind::FcHealAmt, spell));
             value += i64::from(self.focus_effect(caster, FocusKind::FcAmplifyAmt, spell));
-            value += i64::from(self.focus_effect(target, FocusKind::HealAmtIncoming, spell));
+            value += i64::from(self.focus_effect_from(
+                target,
+                FocusKind::HealAmtIncoming,
+                spell,
+                false,
+                Some(caster),
+            ));
         } else {
             if self.rules.b("Spells:HOTsScaleWithHealAmt")
                 && heal_amt > 0

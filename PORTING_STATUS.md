@@ -1869,8 +1869,13 @@ subclass, `spell_class` / `spell_subclass` of `SpellData`). The spell versions r
 call (`NumHit::MatchingSpells`, not for DoT ticks). The damage and heal formulas (`GetActSpellDamage`, `GetActDoTDamage`, `GetActSpellHealing`) take the
 new terms in C++ order, with and without a critical. NPC casters and targets now get the buff foci (`Spells:NPC_UseFocusFromSpells`; item foci for
 NPCs `Spells:NPC_UseFocusFromItems` stay unported).
-Not ported (still): focus effects of item clicks (SE 415 `FFItemClass`, and the C++ rule that haste / cast time / recast foci need it on an item
-click), the innate vulnerability of `Vulnerability_Mod`, `Ff_Same_Caster` / `Ff_CasterClass` limits, 389 / 390 timer refresh and lockout, 420-423 use
+Item clicks (`CastingState::item_cast_slot`, set while a click's cast finishes): SE 415 `FFItemClass` includes / excludes clicks by ItemType and
+SubType (the slot mask `max_value` is not read), and the haste / cast time / recast foci need it on a click, as in C++. Limits 479 / 480 (value min /
+max), 485 / 486 (caster class, same caster; the target-side foci are told who cast the spell, a buff keeps its caster), 490 / 491 (recast), 492 / 493
+(endurance), 495 (duration max). Passive AA bonuses (`aa_bonuses.rs`): about 80 `ApplyAABonuses` cases (stats, resists, HP / mana / endurance, regens,
+avoidance, riposte / dodge / parry, flurry, strike through, skill indexed hit / crit / damage modifiers, slay undead, finishing blow, SE resist chances ...)
+fill the client's `aabonuses` for the fields the formulas read; the others stay on-demand reads of the ranks.
+Not ported (still): the innate vulnerability of `Vulnerability_Mod`, `Ff_Same_Caster` / `Ff_CasterClass` limits, 389 / 390 timer refresh and lockout, 420-423 use
 limits, 339 trigger on cast, 481 cast on land, the numhits packet update, SE 118 amplification outside songs.
 
 ### Zone spells, slice 3: spell effects (`crates/zone`: spell_mods.rs, procs.rs, spell_crit.rs) - upstream 1d9cb5c, unit-tested

@@ -31,8 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
-      # the dump is the one upstream's own build script loads (utils/scripts/build/source-db-build.sh);
-      # kept for a week so that a run does not depend on the download
+      # the dump upstream's own dev container loads (.devcontainer/Makefile, inject-mariadb); kept for a
+      # week so that a run does not depend on the download
       - id: week
         run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
@@ -44,13 +44,16 @@ jobs:
         if: steps.dump.outputs.cache-hit != 'true'
         run: |
           mkdir -p .acceptance
-          curl -fsSL --retry 3 http://db.projecteq.net/api/v1/dump/latest -o .acceptance/peq-dump.zip
+          curl -fsSL --retry 3 https://db.eqemu.dev/latest -o .acceptance/peq-dump.zip
+          ls -la .acceptance/peq-dump.zip
       - name: Load the database
         run: |
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
           ls -la .acceptance/db/peq-dump
-          ls .acceptance/db/peq-dump/create_tables_*.sql |
-            xargs -P 4 -I {} sh -c 'mysql -h127.0.0.1 -uroot peq < {}'
+          cd .acceptance/db/peq-dump
+          ls create_tables_*.sql | grep -v queryserv |
+            xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          cd "$GITHUB_WORKSPACE"
           mysql -h127.0.0.1 -uroot peq -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = 'peq'; SELECT * FROM db_version; SELECT COUNT(*) AS zones FROM zone; SELECT COUNT(*) AS items FROM items; SELECT COUNT(*) AS npcs FROM npc_types"
       - name: Server folder
         run: |

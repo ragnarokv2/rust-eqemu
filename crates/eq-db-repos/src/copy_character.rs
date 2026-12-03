@@ -202,7 +202,10 @@ async fn copy_tables(
                     mysql_async::Value::Bytes(b) => Some(crate::latin1_decode(&b)),
                     other => Some(other.as_sql(true).trim_matches('\'').to_string()),
                 };
-                if col == "id" && ZERO_ID_TABLES.contains(table) {
+                // fixed vs C++: `mail.msgid` is an auto increment too, a copy of a character with mail failed on its key
+                if (col == "id" && ZERO_ID_TABLES.contains(table))
+                    || (col == "msgid" && *table == "mail")
+                {
                     text = Some("0".into());
                 }
                 if col == *id_col {

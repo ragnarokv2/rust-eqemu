@@ -832,7 +832,7 @@ npc_scale_global_base (100%)**, LevelScale's HP/damage/stat scaling (the level r
 emotes (`npc_emotes`), special abilities other than the combat ones (see the combat slices), pets owned by
 NPCs (client pets: see "zone pets"), mercs, bots, the zone controller NPC (`Zone:UseZoneController`),
 zone state save/restore (`Zone:StateSavingOnShutdown`: no zone_state_spawns read or written), follow,
-findable lists, the client idle/AFK state (`IsIdle` is never true here), the remote branch of
+the client idle/AFK state (`IsIdle` is never true here), the remote branch of
 `GetCondition`, the UpdatePath fly-to-target branch (no targets), the `NPC::NPC` removal of an existing
 mob with the same name, MovementStats/`DumpStats`.
 
@@ -906,6 +906,15 @@ Least certain with a real client: hp-0 NPCs showing 0% HP (ScaleNPC not ported);
 client accepts NPC spawns with no equipment items for player-race NPCs (texture fields only);
 the OP_ClientUpdate rate and animation values while walking (pinned to the C++, not watched in a
 client); RoF2 OP_ZoneSpawns for many NPCs (one OP_ZoneEntry per spawn via eq-rof2).
+
+Findable NPCs (2026-12-02, bug: merchants, parcel merchants and bankers showed plain red names instead of gold / purple on the
+RoF2 client). Root cause: the RoF2 client colours the names of findable NPCs (class and findable flag from npc_types) from the
+find list, not from the spawn packet, and the zone never sent `OP_SendFindableNPCs`; the Spawn_Struct and the RoF2 spawn encoder
+were already byte-identical to upstream (diff_cpp: spawns identical, `OP_SendFindableNPCs` C++ 93 vs Rust 0). Now ported
+(`zone_npcs.rs` `findable_packet`, `update_findable_npc_state`, `send_findable_npc_list`): `EntityList::SendFindableNPCList` to a
+client at zone-in, `UpdateFindableNPCState` add on `AddNPC`, remove on NPC death and on `Zone::Depop`. diff_cpp now asserts the
+packet is sent and the counts agree (within the spawn-group RNG picks). Every special kind (guild banker, adventure merchant,
+tribute master, guildmasters, LDoN merchants) goes through the same `findable` flag.
 
 ### Zone combat, first slice (`crates/zone`)
 
@@ -1406,7 +1415,7 @@ A headless RoF2 bot SDK (`Bot::connect(cfg).login(..).enter_world(..)`, events, 
   per opcode and DB rows diffed with masks, spawns compared by spawn point, plus inventory (move an item) and combat (kill an NPC) steps.
   After the triage: login, world, profile and inventory packets identical; spawns 168 identical / 4 RNG picks; max HP/mana/endurance,
   doors and ground spawns match since the vitals and doors ports; the remaining diffs are features not ported yet (equipment
-  materials in spawns, hunger and thirst, findable NPCs, zone-in extras), listed in DIFF.md.
+  materials in spawns, hunger and thirst, zone-in extras), listed in DIFF.md.
   Triage fixed three rust-zone profile bugs (InnateSkills, tributes, expansions: `innates.rs`).
   Known flake: about one run in eight the C++ oracle fails its fight step on its own (the bot stops moving, cause open); that run checks the Rust side alone and warns (DIFF.md).
 - Not live-tested against a real client.

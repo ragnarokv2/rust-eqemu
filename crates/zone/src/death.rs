@@ -395,6 +395,8 @@ impl Server {
             }
         }
 
+        // Mob::Death: UpdateFindableNPCState(this, true)
+        self.update_findable_npc_state(&n, true);
         let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
         // HateList::DoFactionHits: every client on the hate list, when a client got the kill (a
         // merchant too); the merit rule moves the hits to the credited client instead

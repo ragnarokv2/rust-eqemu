@@ -1467,6 +1467,8 @@ impl Server {
         {
             self.send_guild_bank(id).await;
         }
+        // RoF2 is newer than SoD: EntityList::SendFindableNPCList
+        self.send_findable_npc_list(id);
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
             let t = self.loop_stats.is_some().then(std::time::Instant::now);

@@ -834,6 +834,29 @@ mod tests {
         assert_eq!(Npc::new(Arc::new(t), 0, [0.0; 4], None).runspeed, 1.25);
     }
 
+    /// The find-list entry (OP_SendFindableNPCs) the client colours merchant, banker and guildmaster
+    /// names from; without it they stay plain red.
+    #[test]
+    fn findable_packet_layout() {
+        let mut t = npc_type();
+        t.race = 1;
+        t.class_ = 41;
+        t.findable = true;
+        t.name = "Merchant_Bob00".into();
+        t.lastname = "Wares".into();
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.id = 77;
+        let p = crate::zone_npcs::findable_packet(&n, false);
+        assert_eq!(p.len(), 112);
+        assert_eq!(p[0..4], 0u32.to_le_bytes());
+        assert_eq!(p[4..8], 77u32.to_le_bytes());
+        assert_eq!(&p[8..19], b"Merchant Bo");
+        assert_eq!(&p[72..77], b"Wares");
+        assert_eq!(p[104..108], 1u32.to_le_bytes());
+        assert_eq!(p[108..112], [41, 0x16, 0x06, 0x24]);
+        assert_eq!(crate::zone_npcs::findable_packet(&n, true)[0], 1);
+    }
+
     #[test]
     fn spawn_struct_npc_fields() {
         let mut t = npc_type();

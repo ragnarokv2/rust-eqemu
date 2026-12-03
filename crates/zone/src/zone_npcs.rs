@@ -915,6 +915,8 @@ impl Server {
             if self.npcs.ts_first_spawn.is_none() {
                 self.npcs.ts_first_spawn = Some(current_time());
             }
+            // EntityList::AddNPC: UpdateFindableNPCState(npc, false)
+            self.update_findable_npc_state(&npc, false);
         }
         if let Some(z) = self.zone.as_ref()
             && z.spawns.map.is_some()
@@ -941,6 +943,34 @@ impl Server {
             c.queue(OP_ClientUpdate, b.clone());
         }
         id
+    }
+
+    /// EntityList::UpdateFindableNPCState: a findable NPC added to (or removed from) every client's find list.
+    pub(crate) fn update_findable_npc_state(&mut self, n: &Npc, remove: bool) {
+        if n.findable {
+            self.send_findable(findable_packet(n, remove));
+        }
+    }
+
+    fn send_findable(&mut self, p: Vec<u8>) {
+        self.entity
+            .queue_clients(None, false, OP_SendFindableNPCs, &p);
+    }
+
+    /// EntityList::SendFindableNPCList: the whole list to one client that just zoned in.
+    pub(crate) fn send_findable_npc_list(&mut self, id: u16) {
+        let list: Vec<Vec<u8>> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| n.findable)
+            .map(|n| findable_packet(n, false))
+            .collect();
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            for p in list {
+                c.queue(OP_SendFindableNPCs, p);
+            }
+        }
     }
 
     /// EntityList::CheckSpawnQueue: the queued NPC spawns go out once the oldest is 50 ms old.
@@ -1361,6 +1391,10 @@ impl Server {
         for id in ids {
             // EntityList::Depop: player pets and horses are kept (none here)
             self.npcs.limits.remove(&id);
+            if let Some(n) = self.entity.npcs.get(&id) {
+                let p = findable_packet(n, true);
+                self.send_findable(p);
+            }
             self.npc_depop(id, start_spawn_timer).await;
         }
         if let Some(z) = self.zone.as_mut() {
@@ -1642,3 +1676,21 @@ pub fn npc_position_update(n: &Npc) -> crate::structs::emu::PlayerPositionUpdate
 
 /// Keep `Arc` in scope for the hook type.
 pub type NpcHooksRef = Arc<dyn crate::npc_hooks::NpcHooks>;
+
+/// `FindableNPC_Struct` (112 bytes): action (1 = remove), entity id, clean name, last name, race, class, 0x16 0x06 0x24.
+pub(crate) fn findable_packet(n: &Npc, remove: bool) -> Vec<u8> {
+    let mut b = vec![0u8; 112];
+    b[0..4].copy_from_slice(&u32::from(remove).to_le_bytes());
+    b[4..8].copy_from_slice(&u32::from(n.id).to_le_bytes());
+    let clean = eq_db_repos::latin1_encode(&crate::quest::clean_mob_name(
+        &eq_db_repos::latin1_decode(&n.name),
+    ));
+    let nm = clean.len().min(63);
+    b[8..8 + nm].copy_from_slice(&clean[..nm]);
+    let ln = n.lastname.len().min(31);
+    b[72..72 + ln].copy_from_slice(&n.lastname[..ln]);
+    b[104..108].copy_from_slice(&u32::from(n.race).to_le_bytes());
+    b[108] = n.class_;
+    b[109..112].copy_from_slice(&[0x16, 0x06, 0x24]);
+    b
+}

@@ -317,8 +317,8 @@ unit	state	rust	eq-bot	note
 314 Invisibility2	present	crates/zone/src/spell_bonuses.rs	-	match arm
 315 InvisVsUndead2	present	crates/zone/src/spell_bonuses.rs	-	match arm
 316 ImprovedInvisAnimals	present	crates/zone/src/spell_bonuses.rs	-	match arm
-317 ItemHPRegenCapIncrease	missing		-	zone/bonuses.cpp
-318 ItemManaRegenCapIncrease	missing		-	zone/bonuses.cpp
+317 ItemHPRegenCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
+318 ItemManaRegenCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 319 CriticalHealOverTime	present	crates/zone/src/spell_crit.rs	-	argument
 320 ShieldBlock	present	crates/zone/src/aa_bonuses.rs	-	match arm
 321 ReduceHate	present	crates/zone/src/spell_hate.rs	-	match arm
@@ -341,7 +341,7 @@ unit	state	rust	eq-bot	note
 338 SummonAndResAllCorpses	present	crates/zone/src/spell_effects.rs	-	match arm
 339 TriggerOnCast	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 340 SpellTrigger	present	crates/zone/src/spell_effects.rs	-	match arm
-341 ItemAttackCapIncrease	missing		-	zone/bonuses.cpp
+341 ItemAttackCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 342 ImmuneFleeing	present	crates/zone/src/spell_bonuses.rs	-	match arm
 343 InterruptCasting	present	crates/zone/src/spell_effects.rs	-	comparison
 344 ChannelChanceItems	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
@@ -471,7 +471,7 @@ unit	state	rust	eq-bot	note
 468 DS_Mitigation_Percentage	present	crates/zone/src/spell_mods.rs	-	argument
 469 Chance_Best_in_Spell_Grp	present	crates/zone/src/spell_effects.rs	-	match arm
 470 Trigger_Best_in_Spell_Grp	present	crates/zone/src/spell_effects.rs	-	match arm
-471 Double_Melee_Round	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+471 Double_Melee_Round	present	crates/zone/src/aa_bonuses.rs	-	match arm
 472 Buy_AA_Rank	present	crates/zone/src/aa.rs	-	SE_ constant
 473 Double_Backstab_Front	present	crates/zone/src/special_attacks.rs	-	argument
 474 Pet_Crit_Melee_Damage_Pct_Owner	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -489,7 +489,7 @@ unit	state	rust	eq-bot	note
 486 Ff_Same_Caster	present	crates/zone/src/spell_mods.rs	-	match arm
 487 Extend_Tradeskill_Cap	excluded	no upstream code names it	-	
 488 Defender_Melee_Force_Pct_PC	excluded	no upstream code names it	-	
-489 Worn_Endurance_Regen_Cap	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+489 Worn_Endurance_Regen_Cap	present	crates/zone/src/aa_bonuses.rs	-	match arm
 490 Ff_ReuseTimeMin	present	crates/zone/src/spell_mods.rs	-	match arm
 491 Ff_ReuseTimeMax	present	crates/zone/src/spell_mods.rs	-	match arm
 492 Ff_Endurance_Min	present	crates/zone/src/spell_mods.rs	-	match arm

@@ -1627,7 +1627,7 @@ Mob:FindBuffBySlot	present	crates/eq-quest-lua		method
 Mob:FindGroundZ	present	crates/eq-quest-lua		method, 2 overloads
 Mob:FindType	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GMMove	present	crates/eq-quest-lua		method, 3 overloads
-Mob:Gate	missing			method
+Mob:Gate	present	crates/eq-quest-lua		method
 Mob:GetAA	missing			method
 Mob:GetAABonuses	present	crates/eq-quest-lua		method
 Mob:GetAAByAAID	missing			method

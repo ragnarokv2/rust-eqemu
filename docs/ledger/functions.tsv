@@ -1348,7 +1348,7 @@ zone/client_mods.cpp Client::CalcCurrentWeight	present	crates/eq-formulas/src/mo
 zone/client_mods.cpp Client::CalcDEX	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcDR	unknown		-	
 zone/client_mods.cpp Client::CalcEnduranceRegen	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcEnduranceRegenCap	unknown		-	
+zone/client_mods.cpp Client::CalcEnduranceRegenCap	present	crates/zone/src/vitals.rs	-	
 zone/client_mods.cpp Client::CalcFR	unknown		-	
 zone/client_mods.cpp Client::CalcHPRegen	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcHPRegenCap	unknown		-	

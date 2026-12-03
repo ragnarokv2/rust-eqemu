@@ -1009,3 +1009,31 @@ async fn the_corpse_save_waits_for_the_owners_queued_saves() {
         "the queued character save finished before the corpse was written"
     );
 }
+
+/// Live 2026-12-03: a dead player's corpse took the old entity id, the loop that still held that
+/// id destroyed "the client" and took the corpse with it. Removing a client (or an NPC) never
+/// removes a corpse that has the id.
+#[tokio::test]
+async fn removing_the_owner_or_a_stale_id_keeps_the_corpse() {
+    let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+    let owner = add_client(&mut s, "Owner", 1, [0.0; 4]);
+    let old = owner;
+    let new = s.entity.rekey_client(old).unwrap();
+    let mut corpse = owner_corpse(&mut s, "Owner", 1, [0.0; 4]);
+    let c = s.entity.corpses.remove(&corpse).unwrap();
+    s.entity.release_id(corpse);
+    corpse = s.add_player_corpse(c, Some(old));
+    assert_eq!(corpse, old);
+    // the stale id of a process_clients snapshot, an NPC removal of the same id
+    s.client_destroy(old).await;
+    s.remove_npc(old);
+    assert!(s.entity.corpses.contains_key(&old), "the corpse stays");
+    assert!(s.entity.clients.contains_key(&new));
+    // the owner leaves (zone, camp, disconnect)
+    s.client_destroy(new).await;
+    assert!(s.entity.clients.is_empty());
+    assert!(s.entity.corpses.contains_key(&old), "the corpse stays");
+    // and the zone's client loop skips an id that is gone
+    s.process_clients().await;
+    assert!(s.entity.corpses.contains_key(&old));
+}

@@ -929,6 +929,11 @@ impl Server {
                 }
                 return;
             }
+            // Mob::Gate(): the bind (a client) or the spawn point (an NPC)
+            "Gate" => {
+                self.gate(id, 0);
+                return;
+            }
             // Mob::UnStun: a running stun timer stops (a client is told with OP_Stun 0)
             "UnStun" => {
                 if let Some(m) = self.mob_mut(id)
@@ -1449,6 +1454,11 @@ mod tests {
             ),
             (9, 4, 3)
         );
+        // Gate: an NPC goes back to its spawn point
+        let sp = s.entity.npcs[&nid].spawn_point;
+        s.entity.npcs.get_mut(&nid).unwrap().position = [sp[0] + 50.0, sp[1], sp[2], sp[3]];
+        s.quest_mob_set(nid, "Gate", [0.0; 4]);
+        assert_eq!(s.entity.npcs[&nid].position[0], sp[0]);
         // mana and HP restores
         s.entity.npcs.get_mut(&nid).unwrap().mob.max_mana = 100;
         s.quest_mob_set(nid, "SetMana", [500.0, 0.0, 0.0, 0.0]);

@@ -351,6 +351,16 @@ impl QuestHost for Fake {
         self.rec(format!("faction {client} {args:?}"));
         3
     }
+    fn sql_call(&self, c: crate::SqlCall) -> Option<crate::SqlReply> {
+        use crate::SqlVal::*;
+        self.data_log.borrow_mut().push(format!("{c:?}"));
+        Some(crate::SqlReply {
+            columns: vec!["id".into(), "name".into()],
+            rows: vec![vec![Num(1.0), Str(b"a".to_vec())], vec![Num(2.0), Null]],
+            affected: 3,
+            insert_id: 9,
+        })
+    }
     fn data_call(&self, c: crate::DataCall) -> Option<String> {
         self.data_log.borrow_mut().push(format!("{c:?}"));
         match c {
@@ -7487,5 +7497,44 @@ end"#,
             splitter: CLIENT,
             coin: [1, 2, 3, 4]
         })]
+    );
+}
+
+#[test]
+fn w4d_database_class_runs_statements_through_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local db = Database()
+  local st = db:prepare("SELECT id, name FROM t WHERE id > ?")
+  st:execute({1, "x", true, {}})
+  local a = st:fetch()
+  local h = st:fetch_hash()
+  local none = st:fetch()
+  e.self:Say(a[1] .. a[2] .. "|" .. h.id .. tostring(h.name) .. "|" .. tostring(none) .. "|"
+    .. st:num_rows() .. st:num_fields() .. st:rows_affected() .. st:insert_id())
+  st:close()
+  db:close()
+  e.self:Say(tostring(db:prepare("SELECT 1")) .. tostring(Database.Content))
+  local c = Database(Database.Content)
+  c:prepare("DELETE FROM t"):execute()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let said: Vec<String> = host
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("say"))
+        .collect();
+    assert!(
+        said.iter().any(|c| c.contains("1a|2nil|nil|2239")),
+        "{said:?}"
+    );
+    assert!(said.iter().any(|c| c.contains("nil1")), "{said:?}");
+    let log = host.data_log.borrow().join("\n");
+    assert!(log.contains("Default") && log.contains("Content"), "{log}");
+    assert!(
+        log.contains("Num(1.0), Str([120]), Bool(true), Null"),
+        "{log}"
     );
 }

@@ -57,7 +57,7 @@ Character:ItemHealAmtCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemSpellDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemClairvoyanceCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemDSMitigationCap	present	crates/zone/src/bonuses.rs	-	int
-Character:ItemEnduranceRegenCap	missing		-	int
+Character:ItemEnduranceRegenCap	present	crates/zone/src/vitals.rs	-	int
 Character:ItemExtraDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:HasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:Hastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int

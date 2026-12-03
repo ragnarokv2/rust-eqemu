@@ -125,6 +125,11 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 301
             | 349
             | 271
+            | 317
+            | 318
+            | 489
+            | 341
+            | 471
             | 244
             | 290
             | 253
@@ -295,6 +300,10 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         301 => b.more.archery_damage_modifier = 0,
         349 => b.more.shield_equip_dmg_mod = 0,
         271 => b.more.base_movement_speed = 0,
+        317 => b.more.item_hp_regen_cap = 0,
+        318 => b.more.item_mana_regen_cap = 0,
+        489 => b.more.item_endurance_regen_cap = 0,
+        341 => b.more.item_atk_cap = 0,
         244 => b.more.root_break_chance = 0,
         290 => b.more.increase_run_speed_cap = 0,
         253 => b.more.frontal_backstab_min_dmg = false,
@@ -383,6 +392,11 @@ fn additive_worn(b: &mut StatBonuses, fx: &Fx) -> bool {
         }
         182 => {
             b.hundred_hands = b.hundred_hands.saturating_add(v);
+            return false;
+        }
+        471 => {
+            b.more.double_melee_round[0] = b.more.double_melee_round[0].saturating_add(v);
+            b.more.double_melee_round[1] = b.more.double_melee_round[1].saturating_add(limit);
             return false;
         }
         266 => {
@@ -739,6 +753,15 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
             b.more.archery_damage_modifier = b.more.archery_damage_modifier.wrapping_add(v as u32)
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
+        317 => b.more.item_hp_regen_cap = b.more.item_hp_regen_cap.wrapping_add(v),
+        318 => b.more.item_mana_regen_cap = b.more.item_mana_regen_cap.wrapping_add(v as u32),
+        489 => b.more.item_endurance_regen_cap = b.more.item_endurance_regen_cap.wrapping_add(v),
+        341 => b.more.item_atk_cap = b.more.item_atk_cap.wrapping_add(v),
+        471 => {
+            if b.more.double_melee_round[0] < v {
+                b.more.double_melee_round = [v, limit];
+            }
+        }
         271 => b.more.base_movement_speed = b.more.base_movement_speed.wrapping_add(v as i8),
         290 => b.more.increase_run_speed_cap = b.more.increase_run_speed_cap.wrapping_add(v as u8),
         // SE_MovementSpeed as an item or AA bonus (the buff walk keeps its own slow/fast pair)
@@ -818,6 +841,12 @@ mod tests {
         apply_spell_bonus(&mut b, &mob(), &fx(271, 10, 0));
         apply_spell_bonus(&mut b, &mob(), &fx(290, 5, 0));
         apply_spell_bonus(&mut b, &mob(), &fx(290, 7, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(317, 4, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(471, 30, 12));
+        assert_eq!(
+            (b.more.item_hp_regen_cap, b.more.double_melee_round),
+            (4, [30, 12])
+        );
         apply_spell_bonus(&mut b, &mob(), &fx(253, 1, 0));
         assert_eq!(b.more.head_shot, [5, 1000]);
         assert_eq!(b.more.hs_level, [55, 20]);
@@ -893,6 +922,14 @@ mod tests {
             apply_spell_bonus(&mut b3, &mob(), &f);
         }
         assert_eq!(b3.extra_attack_chance, [20, 2]);
+        // Double_Melee_Round adds chance and damage mod, then also the best-wins test
+        let mut b5 = StatBonuses::default();
+        for _ in 0..2 {
+            let mut f = fx(471, 10, 20);
+            f.additive = true;
+            apply_spell_bonus(&mut b5, &mob(), &f);
+        }
+        assert_eq!(b5.more.double_melee_round, [20, 40]);
         // MeleeLifetap adds the base value
         let mut b4 = StatBonuses::default();
         let mut f = fx(178, 5, 0);

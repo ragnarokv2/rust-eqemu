@@ -1659,6 +1659,54 @@ pub enum SpawnSlot {
     Reserved(u32),
 }
 
+/// Which connection a script's `Database` uses.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SqlConn {
+    Default,
+    Content,
+    Custom {
+        host: String,
+        user: String,
+        pass: String,
+        name: String,
+        port: u32,
+    },
+}
+
+/// One bound parameter of a statement (a Lua value).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SqlParam {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(Vec<u8>),
+}
+
+/// One cell of a result row (numbers for the small numeric columns, text for the rest, as the C++).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SqlVal {
+    Null,
+    Num(f64),
+    Str(Vec<u8>),
+}
+
+/// `Database:prepare(query)` + `execute(args)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SqlCall {
+    pub conn: SqlConn,
+    pub query: String,
+    pub params: Vec<SqlParam>,
+}
+
+/// What an executed statement gave back.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SqlReply {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<SqlVal>>,
+    pub affected: u64,
+    pub insert_id: u64,
+}
+
 pub trait QuestHost {
     /// `EntityList:FindDoor(door_id)` (None = no such door).
     /// The ids of the doors of the zone, in id order (`EntityList:GetDoorsList`).
@@ -1719,6 +1767,10 @@ pub trait QuestHost {
     }
 
     fn data_call(&self, _call: DataCall) -> Option<String> {
+        None
+    }
+    /// `Database` of a script: run one statement (None: no database or the statement failed).
+    fn sql_call(&self, _call: SqlCall) -> Option<SqlReply> {
         None
     }
     /// The expedition functions that read or create (see ExpCall).

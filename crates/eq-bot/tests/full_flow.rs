@@ -29,6 +29,8 @@ const FULL: &[&str] = &[
     "doors",
     "object",
     "ground_spawns",
+    "object_contents",
+    "blocked_spells",
     "start_zones",
     "starting_items",
     "char_create_combinations",

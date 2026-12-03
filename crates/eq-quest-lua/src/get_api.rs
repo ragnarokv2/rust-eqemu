@@ -234,6 +234,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("RestoreEndurance", Mob),
     ("SetMana", Mob),
     ("UnStun", Mob),
+    ("Gate", Mob),
     ("ResetAA", Client),
     ("RefundAA", Client),
     ("SetAAPoints", Client),

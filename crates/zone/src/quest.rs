@@ -787,6 +787,9 @@ impl QuestHost for ThreadHost {
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
         self.instances.data(call)
     }
+    fn sql_call(&self, call: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
+        self.instances.sql(call)
+    }
     // the entity variables and the zone variables are the zone's own stores (`quest_prox`), the ones
     // the cross zone messages and the GM commands use too
     fn entity_var(&self, id: u32, name: &str) -> Option<String> {

@@ -658,6 +658,11 @@ impl Server {
     /// Client::~Client (and EntityList::RemoveMob / Mob::~Mob): who-list removal, the final save,
     /// the OP_DeleteSpawn to everyone else, the auth entry and the stream.
     pub async fn client_destroy(&mut self, id: u16) {
+        // a stale id (the client was rekeyed by its death, the corpse owns the old id) names no
+        // client: removing it would take the corpse out of the zone
+        if !self.entity.clients.contains_key(&id) {
+            return;
+        }
         let hooks = self.hooks.clone();
         hooks.client_dropped(self, id).await;
         if let Some(c) = self.cl(id)
@@ -756,6 +761,10 @@ impl Server {
     pub async fn process_clients(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
         for id in ids {
+            // gone or rekeyed since the snapshot (a death moves the client to a new id)
+            if !self.entity.clients.contains_key(&id) {
+                continue;
+            }
             let t = self.timed().then(std::time::Instant::now);
             let alive = Box::pin(self.client_process(id)).await;
             self.phase("pc: client_process", t);

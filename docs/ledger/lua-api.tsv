@@ -661,8 +661,8 @@ Corpse.null (property)	present	crates/eq-quest-lua		property
 Corpse.valid (property)	present	crates/eq-quest-lua		property
 CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 CorpseLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs		evidence.tsv
-Database.Content	missing			constant
-Database.Default	missing			constant
+Database.Content	present	crates/eq-quest-lua		constant
+Database.Default	present	crates/eq-quest-lua		constant
 Database:close	missing			method
 Database:prepare	missing			method
 Door:CreateDatabaseEntry	missing			method
@@ -1627,7 +1627,7 @@ Mob:FindBuffBySlot	present	crates/eq-quest-lua		method
 Mob:FindGroundZ	present	crates/eq-quest-lua		method, 2 overloads
 Mob:FindType	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GMMove	present	crates/eq-quest-lua		method, 3 overloads
-Mob:Gate	missing			method
+Mob:Gate	present	crates/eq-quest-lua		method
 Mob:GetAA	missing			method
 Mob:GetAABonuses	present	crates/eq-quest-lua		method
 Mob:GetAAByAAID	missing			method

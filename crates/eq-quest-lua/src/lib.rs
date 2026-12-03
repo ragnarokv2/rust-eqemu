@@ -17,6 +17,7 @@ mod buff_api;
 mod constants;
 pub mod cz_api;
 mod data_api;
+mod database_api;
 mod entity_list_api;
 mod eq_misc;
 mod expedition_api;
@@ -48,6 +49,7 @@ pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,
     STATE_LINKDEAD, STATE_MELEE_DISABLED,
 };
+pub use host::{SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use packet_api::unhandled_opcode_data;
 pub use zone_events::ZoneArgs;
 

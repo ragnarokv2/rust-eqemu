@@ -224,6 +224,18 @@ impl Client {
         let hp = rules.f().calc_max_hp(&m, r, &data.base);
         self.max_hp = hp.max;
         if self.combat_hp() > hp.current {
+            // live 13: the HP of a GM dropped to about half with nothing in the log; a recalculation that
+            // loses the item or buff bonuses lands here
+            crate::log!(
+                Info,
+                "CalcMaxHP lowered the HP of character {}: {} -> {} (max {}, item hp {}, perc cap {:?})",
+                self.character_id,
+                self.combat_hp(),
+                hp.current,
+                hp.max,
+                m.itembonuses.hp,
+                m.spellbonuses.hp_perc_cap
+            );
             self.current_hp = hp.current;
         }
         let mut m = m;
@@ -250,7 +262,9 @@ impl Client {
     pub fn calc_hp_regen(&self, data: &CombatData, rules: &Rules, in_combat: bool) -> i64 {
         let v = &self.vitals;
         let level = self.level;
-        let item_regen = i64::from(v.item.hp_regen) + v.item.heroic_hp_regen;
+        // ProcessItemCaps: the item regen is capped
+        let item_regen =
+            i64::from(v.item.hp_regen).min(self.calc_hp_regen_cap(rules)) + v.item.heroic_hp_regen;
         let mut base: i64 = 0;
         let bd = rules.f().base_data_for(&data.base, level, self.class_);
         if bd.level == level {
@@ -330,7 +344,32 @@ impl Client {
         if level > 65 {
             cap += level - 65;
         }
+        cap += self.regen_cap_bonus(317, |m| i64::from(m.item_hp_regen_cap));
         cap * i64::from(rules.i("Character:HPRegenMultiplier")) / 100
+    }
+
+    /// The AA, buff and worn-effect parts of an item regen cap (SE 317, 318, 489).
+    fn regen_cap_bonus(
+        &self,
+        effect: i32,
+        f: impl Fn(&eq_formulas::mob::StatBonusesMore) -> i64,
+    ) -> i64 {
+        f(&self.aa.bonuses.more)
+            + f(&self.mob.buffs.stats.more)
+            + self
+                .vitals
+                .worn_fx
+                .iter()
+                .filter(|x| x.id == effect)
+                .map(|x| i64::from(x.value))
+                .sum::<i64>()
+    }
+
+    /// `Client::CalcEnduranceRegenCap`
+    pub fn calc_end_regen_cap(&self, rules: &Rules) -> i64 {
+        let cap = i64::from(rules.i("Character:ItemEnduranceRegenCap"))
+            + self.regen_cap_bonus(489, |m| i64::from(m.item_endurance_regen_cap));
+        cap * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100
     }
 
     pub fn calc_mana_regen(&self, rules: &Rules, in_combat: bool) -> i64 {
@@ -364,7 +403,8 @@ impl Client {
                 regen += 1;
             }
         }
-        regen += i64::from(self.vitals.item.mana_regen) + self.vitals.item.heroic_mana_regen;
+        regen += i64::from(self.vitals.item.mana_regen).min(self.calc_mana_regen_cap(rules))
+            + self.vitals.item.heroic_mana_regen;
         if level <= 70 && regen > 65 {
             regen = 65;
         }
@@ -385,7 +425,8 @@ impl Client {
     }
 
     pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
-        i64::from(rules.i("Character:ItemManaRegenCap"))
+        (i64::from(rules.i("Character:ItemManaRegenCap"))
+            + self.regen_cap_bonus(318, |m| i64::from(m.item_mana_regen_cap)))
             * i64::from(rules.i("Character:ManaRegenMultiplier"))
             / 100
     }
@@ -431,7 +472,8 @@ impl Client {
         if encumbered {
             base += lvl / -15;
         }
-        base += i64::from(self.vitals.item.end_regen) + self.vitals.item.heroic_end_regen;
+        base += i64::from(self.vitals.item.end_regen).min(self.calc_end_regen_cap(rules))
+            + self.vitals.item.heroic_end_regen;
         base = (base as f64 * 1.0 + 0.5) as i64;
         let mut aa_regen: i64 = 0;
         if !in_combat && self.vitals.ooc_regen && self.is_sitting() {

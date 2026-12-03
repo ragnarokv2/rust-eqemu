@@ -1480,6 +1480,19 @@ impl Inner {
             }
             Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
             Event::Timer => t.set("timer", a.data)?,
+            // handle_npc_timer_pause_resume_start: "name duration"
+            Event::TimerStart | Event::TimerPause | Event::TimerResume => {
+                let mut parts = a.data.split_whitespace();
+                t.set("timer", parts.next().unwrap_or(""))?;
+                t.set(
+                    "duration",
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .unwrap_or(0),
+                )?;
+            }
+            Event::TimerStop => t.set("timer", a.data)?,
             Event::Trade => {
                 let other = a.init.unwrap_or(EntRef {
                     id: 0,
@@ -1711,6 +1724,18 @@ impl Inner {
                 t.set("language", 0)?;
             }
             Event::Timer => t.set("timer", data)?,
+            Event::TimerStart | Event::TimerPause | Event::TimerResume => {
+                let mut parts = data.split_whitespace();
+                t.set("timer", parts.next().unwrap_or(""))?;
+                t.set(
+                    "duration",
+                    parts
+                        .next()
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .unwrap_or(0),
+                )?;
+            }
+            Event::TimerStop => t.set("timer", data)?,
             Event::ClickDoor => {
                 let id = self.player_extra.borrow().1.map_or(0, |e| e.id);
                 t.set(
@@ -2395,25 +2420,65 @@ impl Inner {
             return;
         };
         let now = self.host.now_ms();
-        let mut st = self.st.borrow_mut();
-        if let Some(t) = st
-            .timers
-            .iter_mut()
-            .find(|t| t.owner == owner && t.name == name)
         {
-            t.interval = ms as u64;
-            t.next = now + ms as u64;
+            let mut st = self.st.borrow_mut();
+            if let Some(t) = st
+                .timers
+                .iter_mut()
+                .find(|t| t.owner == owner && t.name == name)
+            {
+                t.interval = ms as u64;
+                t.next = now + ms as u64;
+            } else {
+                st.next_serial += 1;
+                let serial = st.next_serial;
+                st.timers.push(QTimer {
+                    serial,
+                    owner: owner.clone(),
+                    name: name.to_string(),
+                    interval: ms as u64,
+                    next: now + ms as u64,
+                });
+            }
+        }
+        self.timer_event(&owner, Event::TimerStart, format!("{name} {ms}"));
+    }
+
+    /// EVENT_TIMER_START / _PAUSE / _RESUME / _STOP: the owner's own script hears of its timers
+    /// shortcut: a handler that sets a timer from its own timer event more than 8 deep is not run (the C++ has no limit)
+    fn timer_event(&self, owner: &TimerOwner, event: Event, data: String) {
+        let TimerOwner::Mob(m) = owner else { return };
+        thread_local! {
+            static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+        }
+        if DEPTH.with(|d| d.get()) >= 8 {
             return;
         }
-        st.next_serial += 1;
-        let serial = st.next_serial;
-        st.timers.push(QTimer {
-            serial,
-            owner,
-            name: name.to_string(),
-            interval: ms as u64,
-            next: now + ms as u64,
-        });
+        struct Leave;
+        impl Drop for Leave {
+            fn drop(&mut self) {
+                DEPTH.with(|d| d.set(d.get() - 1));
+            }
+        }
+        DEPTH.with(|d| d.set(d.get() + 1));
+        let _leave = Leave;
+        match m.kind {
+            EntKind::Npc => {
+                self.event_npc_all(&NpcArgs {
+                    event,
+                    npc: m.id,
+                    init: None,
+                    data: &data,
+                    extra_data: 0,
+                    extra_pointers: &[],
+                    trade: None,
+                });
+            }
+            EntKind::Client => {
+                self.event_player_all(event, m.id, &data);
+            }
+            _ => {}
+        }
     }
 
     /// QuestManager::pausetimer
@@ -2422,53 +2487,61 @@ impl Inner {
             return;
         };
         let now = self.host.now_ms();
-        let mut st = self.st.borrow_mut();
-        if st.timers.is_empty() || st.paused.iter().any(|p| p.0 == owner && p.1 == name) {
-            return;
-        }
-        let mut left = 0;
-        if let Some(i) = st
-            .timers
-            .iter()
-            .position(|t| t.owner == owner && t.name == name)
-        {
-            left = st.timers.remove(i).next.saturating_sub(now);
-        }
-        st.paused.push((owner, name.to_string(), left));
+        let left = {
+            let mut st = self.st.borrow_mut();
+            if st.timers.is_empty() || st.paused.iter().any(|p| p.0 == owner && p.1 == name) {
+                return;
+            }
+            let mut left = 0;
+            if let Some(i) = st
+                .timers
+                .iter()
+                .position(|t| t.owner == owner && t.name == name)
+            {
+                left = st.timers.remove(i).next.saturating_sub(now);
+            }
+            st.paused.push((owner.clone(), name.to_string(), left));
+            left
+        };
+        self.timer_event(&owner, Event::TimerPause, format!("{name} {left}"));
     }
 
-    /// QuestManager::resumetimer (the EVENT_TIMER_RESUME event is not raised)
+    /// QuestManager::resumetimer
     pub(crate) fn resume_timer(&self, name: &str, owner: Option<TimerOwner>) {
         let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;
         };
         let now = self.host.now_ms();
-        let mut st = self.st.borrow_mut();
-        let Some(i) = st.paused.iter().position(|p| p.0 == owner && p.1 == name) else {
-            return;
+        let ms = {
+            let mut st = self.st.borrow_mut();
+            let Some(i) = st.paused.iter().position(|p| p.0 == owner && p.1 == name) else {
+                return;
+            };
+            let ms = st.paused.remove(i).2;
+            if ms == 0 {
+                return;
+            }
+            if let Some(t) = st
+                .timers
+                .iter_mut()
+                .find(|t| t.owner == owner && t.name == name)
+            {
+                t.interval = ms;
+                t.next = now + ms;
+            } else {
+                st.next_serial += 1;
+                let serial = st.next_serial;
+                st.timers.push(QTimer {
+                    serial,
+                    owner: owner.clone(),
+                    name: name.to_string(),
+                    interval: ms,
+                    next: now + ms,
+                });
+            }
+            ms
         };
-        let ms = st.paused.remove(i).2;
-        if ms == 0 {
-            return;
-        }
-        if let Some(t) = st
-            .timers
-            .iter_mut()
-            .find(|t| t.owner == owner && t.name == name)
-        {
-            t.interval = ms;
-            t.next = now + ms;
-            return;
-        }
-        st.next_serial += 1;
-        let serial = st.next_serial;
-        st.timers.push(QTimer {
-            serial,
-            owner,
-            name: name.to_string(),
-            interval: ms,
-            next: now + ms,
-        });
+        self.timer_event(&owner, Event::TimerResume, format!("{name} {ms}"));
     }
 
     pub(crate) fn is_paused_timer(&self, name: &str, owner: Option<TimerOwner>) -> bool {
@@ -2486,6 +2559,16 @@ impl Inner {
         let Some(owner) = owner.or_else(|| self.current_timer_owner()) else {
             return;
         };
+        // the event goes out before the timer does, and only for a timer that exists
+        let exists = self
+            .st
+            .borrow()
+            .timers
+            .iter()
+            .any(|t| t.owner == owner && t.name == name);
+        if exists {
+            self.timer_event(&owner, Event::TimerStop, name.to_string());
+        }
         self.st
             .borrow_mut()
             .timers

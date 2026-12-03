@@ -7200,3 +7200,36 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn timer_start_pause_resume_and_stop_events_reach_the_owner() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_spawn(e)
+  e.self:SetTimer("t1", 5)
+  e.self:PauseTimer("t1")
+  e.self:ResumeTimer("t1")
+  e.self:StopTimer("t1")
+  e.self:StopTimer("nothing")
+end
+function event_timer_start(e) e.self:Say("start " .. e.timer .. " " .. e.duration) end
+function event_timer_pause(e) e.self:Say("pause " .. e.timer .. " " .. e.duration) end
+function event_timer_resume(e) e.self:Say("resume " .. e.timer .. " " .. e.duration) end
+function event_timer_stop(e) e.self:Say("stop " .. e.timer) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls: Vec<String> = h
+        .calls()
+        .into_iter()
+        .filter(|c| c.starts_with("say 7"))
+        .collect();
+    assert_eq!(calls.len(), 4, "{calls:?}");
+    assert_eq!(calls[0], "say 7 start t1 5000 None");
+    assert!(calls[1].starts_with("say 7 pause t1 "), "{calls:?}");
+    assert!(calls[2].starts_with("say 7 resume t1 "), "{calls:?}");
+    // the stop of a timer that is not set raises nothing
+    assert_eq!(calls[3], "say 7 stop t1 None");
+}

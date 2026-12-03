@@ -221,6 +221,7 @@ impl Server {
         }
         for (a, b) in [(id, to), (to, id)] {
             if let Some(c) = self.cl(a) {
+                c.trade_cancel_echo = None;
                 c.trade = TradeState {
                     with: Some(b),
                     phase: TradePhase::Trading,
@@ -742,10 +743,14 @@ impl Server {
             .is_some_and(|p| p.trade.with == Some(id));
         if both {
             self.trade_return_both(id, partner).await;
+            // the cancel goes on to the partner as it came, with the partner's own id as `fromid`
+            let action = self.trade_cancel_action;
             let mut b = put_u32(u32::from(partner)).to_vec();
-            b.extend(put_u32(0));
+            b.extend(put_u32(action));
             if let Some(p) = self.cl(partner) {
                 p.queue(OP_CancelTrade, b);
+                // its client answers with a cancel of its own, which the canceller is owed
+                p.trade_cancel_echo = Some((id, action));
             }
         } else {
             // the partner no longer trades with us: only our side is left

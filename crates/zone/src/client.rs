@@ -260,6 +260,10 @@ pub struct Client {
     pub merchant_session_entity_id: u32,
     /// the NPC trade window (trade.rs)
     pub trade: crate::trade::TradeState,
+    /// the player whose cancel ended this client's trade, and the action it sent: when this client's own
+    /// OP_CancelTrade answers it, the answer is forwarded back (Handle_OP_CancelTrade of the C++ forwards it
+    /// because this side's trade is still open then)
+    pub trade_cancel_echo: Option<(u16, u32)>,
     /// Client::TrackingID and TrackingTimer (player_skills.rs)
     pub tracking: crate::player_skills::TrackingState,
     /// barter mode (barter.rs)
@@ -471,6 +475,7 @@ impl Client {
             bulk_npc_pos_update_timer: Timer::new(60 * 1000),
             merchant_session_entity_id: 0,
             trade: Default::default(),
+            trade_cancel_echo: None,
             tracking: Default::default(),
             buyer: Default::default(),
             dragged_corpses: Vec::new(),

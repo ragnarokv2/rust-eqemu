@@ -302,7 +302,36 @@ impl Server {
             );
             return;
         }
+        let had_trade = with.is_some();
+        let action = if d.len() == 8 {
+            u32::from_le_bytes([d[4], d[5], d[6], d[7]])
+        } else {
+            0
+        };
+        self.trade_cancel_action = action;
         self.trade_cancel_for(id, true).await;
+        self.trade_cancel_action = 0;
+        // The answer to a cancel of the partner's: in the C++ this side's trade is still open when it arrives,
+        // so the cancel is forwarded to the canceller, who is told once more (and its windows are closed below
+        // for this side too).
+        if !had_trade {
+            let owed = self
+                .cl(id)
+                .and_then(|c| c.trade_cancel_echo.take())
+                .filter(|(x, _)| {
+                    self.entity
+                        .clients
+                        .get(x)
+                        .is_some_and(|o| o.trade.with.is_none())
+                });
+            if let Some((x, _)) = owed {
+                let mut b = u32::from(x).to_le_bytes().to_vec();
+                b.extend(action.to_le_bytes());
+                if let Some(o) = self.cl(x) {
+                    o.queue(OP_CancelTrade, b);
+                }
+            }
+        }
         if self.rules.b("Parcel:EnableParcelMerchants") {
             self.do_parcel_cancel(id).await;
             if let Some(c) = self.cl(id) {

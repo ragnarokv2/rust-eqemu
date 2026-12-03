@@ -499,6 +499,8 @@ pub struct Server {
     pub group_log: groups::GroupLog,
     /// bumped by every raid, shared task and dynamic zone change this zone hears of or makes
     pub connect_seq: std::sync::atomic::AtomicU64,
+    /// the `action` of the OP_CancelTrade being handled: the partner is sent the same one
+    pub trade_cancel_action: u32,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -548,6 +550,7 @@ impl Server {
             zone_in_connect: HashMap::new(),
             group_log: Default::default(),
             connect_seq: Default::default(),
+            trade_cancel_action: 0,
             db,
             rules: Rules::default(),
             vars: HashMap::new(),

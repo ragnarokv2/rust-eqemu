@@ -540,6 +540,10 @@ pub enum HostAction {
         activity_id: u32,
         count: i32,
     },
+    /// `Client:GrantPetNameChange()`: the `PetNameChangesAllowed` bucket and the rename window
+    GrantPetNameChange {
+        client: u32,
+    },
     /// `Client:SetPVP(on)` (with the message)
     SetPvp {
         client: u32,

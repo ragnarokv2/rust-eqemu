@@ -310,7 +310,8 @@ impl Server {
         if self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
-        // auras, proximities, raids, mercs: not in this port
+        self.remove_all_auras(id).await;
+        // proximities, raids, mercs: not in this port
         self.trade_cancel_for(id, false).await;
         self.writer
             .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })

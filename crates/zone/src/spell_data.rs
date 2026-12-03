@@ -72,6 +72,8 @@ pub struct SpellData {
     pub feedbackable: bool,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
+    /// spells_new.new_icon (an aura's window icon)
+    pub new_icon: i32,
     /// disallow_sit (a buff that fades when riding or sitting)
     pub disallow_sit: bool,
     /// `dispel_flag` (the `nodispell` column): 0 = a dispel can take the buff
@@ -200,6 +202,7 @@ impl SpellData {
             ],
             feedbackable: r.field160 != 0,
             teleport_zone: r.teleport_zone.clone(),
+            new_icon: r.new_icon,
             disallow_sit: r.disallow_sit != 0,
             dispel_flag: r.nodispell,
             hate_added: r.HateAdded,

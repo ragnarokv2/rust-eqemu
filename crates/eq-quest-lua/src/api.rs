@@ -819,6 +819,12 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::SetPvp { client: e.r.id, on });
         Ok(())
     });
+    m.add_method("GrantPetNameChange", |_, e, ()| {
+        client_only(e, "GrantPetNameChange")?;
+        e.host
+            .act(HostAction::GrantPetNameChange { client: e.r.id });
+        Ok(())
+    });
     m.add_method(
         "AddLevelBasedExp",
         |_, e, (pct, max, ign): (Option<u8>, Option<u8>, Option<bool>)| {

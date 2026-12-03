@@ -14,9 +14,6 @@ const HIDE_CORPSE_NPC: u32 = 5;
 const DAMAGE_TYPE_FALLING: u8 = 0xFC;
 /// `HIGHEST_SKILL` (Skill2HPiercing)
 const HIGHEST_SKILL: u32 = 77;
-/// string_ids.h NOT_YOUR_TRAP
-const SPELL_FAILURE: u32 = 289;
-const NOT_YOUR_TRAP: u32 = 3671;
 const VOICE_MACRO_GROUP: u32 = 2;
 const VOICE_MACRO_RAID: u32 = 3;
 
@@ -73,18 +70,8 @@ impl Server {
             OP_Death => self.handle_death_op(id, d),
             OP_AggroMeterLockTarget => self.handle_aggro_meter_lock_target(id, d),
             OP_HideCorpse => self.handle_hide_corpse(id, d),
-            OP_RemoveTrap => {
-                if d.len() != 4 {
-                    log!(
-                        Debug,
-                        "Size mismatch in OP_RemoveTrap expected 4 got [{}]",
-                        d.len()
-                    );
-                } else if let Some(c) = self.cl(id) {
-                    // no auras (and so no traps of the player's) are ported: no id is "a trap of yours"
-                    c.message_string(SPELL_FAILURE, NOT_YOUR_TRAP);
-                }
-            }
+            OP_RemoveTrap => self.handle_remove_trap(id, d),
+            OP_UpdateAura => self.handle_update_aura(id, d),
             OP_TaskHistoryRequest => self.handle_task_history_request(id, d),
             OP_TaskTimers => self.handle_task_timers(id).await,
             OP_TradeSkillRecipeInspect => self.handle_recipe_inspect(id, d).await,

@@ -935,7 +935,9 @@ impl Server {
         npc.name = name;
         // OnSpawn emotes: not ported
         npc.spawned = true;
-        if !self.entity.clients.is_empty() {
+        // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients
+        let silent = npc.aura.is_some();
+        if !silent && !self.entity.clients.is_empty() {
             // AddToSpawnQueue
             let ns = npc.fill_spawn_struct(None, self.rules.b("Character:AllowCrossClassTrainers"));
             self.npcs.spawn_queue.push(ns);
@@ -962,6 +964,9 @@ impl Server {
             self.recalculate_buffs(id);
         }
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
+        if silent {
+            return id;
+        }
         self.roll_ldon_trap(id);
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         // EVENT_SPAWN_ZONE (the zone script hears of every spawn)
@@ -1086,6 +1091,7 @@ impl Server {
     pub async fn npc_process_all(&mut self) {
         self.pets_tick();
         self.swarm_pets_tick();
+        self.auras_tick().await;
         self.pet_regen_tick();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
@@ -1095,6 +1101,9 @@ impl Server {
         self.ai_events();
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {
+            if self.entity.npcs.get(&id).is_some_and(|n| n.aura.is_some()) {
+                continue;
+            }
             self.npc_engaged_upkeep(id);
             self.npc_feign_memory_tick(id);
             self.npc_melee_tick(id).await;
@@ -1139,6 +1148,10 @@ impl Server {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
                 };
+                // an Aura has its own Process (aura.rs)
+                if n.aura.is_some() {
+                    continue;
+                }
                 if !n.p_depop && (n.combat.stun.active() || n.buffs.mezzed) {
                     if n.moving {
                         movement::stop_navigation(n);

@@ -371,6 +371,7 @@ impl Server {
                     || !n.spawned
                     || n.p_depop
                     || n.pet.is_some()
+                    || n.aura.is_some()
                     || !n.combat.hate.is_empty()
                 {
                     return None;
@@ -384,7 +385,9 @@ impl Server {
                 .entity
                 .npcs
                 .iter()
-                .filter(|&(&other, o)| other != id && o.spawned && !o.p_depop && o.current_hp > 0)
+                .filter(|&(&other, o)| {
+                    other != id && o.spawned && !o.p_depop && o.current_hp > 0 && o.aura.is_none()
+                })
                 .map(|(&other, _)| other)
                 .collect();
             let mut hits = vec![];

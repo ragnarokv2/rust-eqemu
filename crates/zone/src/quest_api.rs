@@ -888,6 +888,9 @@ impl Server {
                         .await;
                 }
             }
+            HostAction::GrantPetNameChange { client } => {
+                self.grant_pet_name_change(client as u16).await;
+            }
             HostAction::SetPvp { client, on } => {
                 // Client::SetPVP(on, message = true): the flag, the message, the appearance, a save
                 let id = client as u16;

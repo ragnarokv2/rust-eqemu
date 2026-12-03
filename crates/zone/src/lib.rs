@@ -189,11 +189,15 @@ pub mod aggro_meter;
 pub mod alt_currency;
 pub mod appearance_ops;
 pub mod augments;
+pub mod aura;
+#[cfg(test)]
+mod aura_tests;
 pub mod bandolier;
 pub mod bazaar;
 mod data_bucket;
 pub mod disarm;
 pub mod feign;
+pub mod find_person;
 pub mod guild_bank;
 pub mod guild_ops;
 pub mod guild_tribute;
@@ -206,6 +210,7 @@ pub mod ops_skills;
 pub mod ops_w3;
 pub mod parcels;
 pub mod pet_kinds;
+pub mod pet_rename;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;
@@ -264,6 +269,8 @@ pub mod zoning;
 
 #[cfg(test)]
 mod itest_aa;
+#[cfg(test)]
+mod itest_auras;
 #[cfg(test)]
 mod itest_bind;
 #[cfg(test)]

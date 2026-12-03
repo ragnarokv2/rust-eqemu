@@ -203,6 +203,8 @@ pub struct Npc {
     pub guard_point: [f32; 4],
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// the aura state of an `Aura` mob (aura.rs)
+    pub aura: Option<Box<crate::aura::AuraState>>,
     /// m_GuardPointSaved (SaveGuardSpotCharm)
     pub guard_point_charm: [f32; 4],
     pub base_runspeed: i32,
@@ -420,6 +422,7 @@ impl Npc {
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
             swarm: None,
+            aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
             base_runspeed,
             base_walkspeed,

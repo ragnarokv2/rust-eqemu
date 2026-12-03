@@ -70,6 +70,8 @@ const EMPTY: &[&str] = &[
     "guild_tributes",
     "tribute_levels",
     "character_pet_name",
+    "character_auras",
+    "auras",
     "account_ip",
     "account_alt_currency",
     "group_id",

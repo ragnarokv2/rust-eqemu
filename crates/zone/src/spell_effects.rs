@@ -628,6 +628,11 @@ impl Server {
                 }
                 continue;
             }
+            // SE_PersistentEffect: the caster's aura or trap (aura.rs)
+            if effect == crate::aura::SE_PERSISTENT_EFFECT {
+                self.make_aura(target, entry.id).await;
+                continue;
+            }
             // SE_Charm (pet_kinds.rs)
             if effect == crate::pet_kinds::SE_CHARM {
                 self.charm_effect(target, caster, entry, buff_slot, resist);

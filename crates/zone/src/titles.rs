@@ -182,7 +182,7 @@ impl Server {
     }
 
     /// `Database::CheckNameFilter(name, surname = true)`
-    async fn surname_ok(&self, name: &str) -> bool {
+    pub(crate) async fn surname_ok(&self, name: &str) -> bool {
         let b = name.as_bytes();
         if b.len() < 4 || !b.iter().all(u8::is_ascii_alphabetic) {
             return false;

@@ -1225,7 +1225,8 @@ impl Server {
                 let ns = s.fill_spawn_struct(false);
                 (s.position, ns, s.race == 142 || s.race == 143, ns)
             } else if let Some(npc) = self.entity.npcs.get(&sid) {
-                if npc.id == 0 || !npc.spawned {
+                // an Aura spawns for the clients it is meant for (aura.rs process_spawns)
+                if npc.id == 0 || !npc.spawned || npc.aura.is_some() {
                     continue;
                 }
                 (
@@ -1539,6 +1540,7 @@ impl Server {
         }
         // MakeBuffsPacket(false): the whole buff list
         self.send_buffs_packet(id);
+        self.load_auras(id).await;
         // LoadCharacterDisciplines
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.load_character_disciplines(id).await;

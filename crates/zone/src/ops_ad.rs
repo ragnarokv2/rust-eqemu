@@ -1,7 +1,6 @@
 //! Small client opcodes of upstream client_packet.cpp: the silent no-op arms, `Handle_OP_ClearSurname`,
 //! `OP_SetRunMode`, `OP_ReloadUI`, `OP_YellForHelp`, `OP_PickZone`, `OP_BookButton`, `OP_FriendsWho`.
-//! Not ported here: UpdateAura
-//! (auras), ChangePetName, TaskTimers (see ops_w3.rs for the rest).
+//! `OP_ChangePetName` is in pet_rename.rs, the aura opcodes in aura.rs.
 use eq_rof2::EmuOp;
 use eq_rof2::ops::*;
 
@@ -16,6 +15,8 @@ impl Server {
             | OP_ItemViewUnknown | OP_WorldUnknown001 | OP_0x0193 | OP_GuildPeace | OP_GuildWar => {
             }
             OP_ClearSurname => self.change_last_name(id, ""),
+            OP_FindPersonRequest => self.handle_find_person_request(id, d),
+            OP_ChangePetName => self.handle_change_pet_name(id, d).await,
             OP_SetRunMode => {
                 // size < sizeof(SetRunMode_Struct) (4)
                 if d.len() < 4 {

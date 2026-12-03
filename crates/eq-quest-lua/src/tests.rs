@@ -230,6 +230,9 @@ impl QuestHost for Fake {
             _ => crate::ExpReply::default(),
         }
     }
+    fn inventory_calc(&self, kind: u8, a: i32, b: i32) -> i32 {
+        a + b + i32::from(kind)
+    }
     fn corpse_info(&self, id: u32) -> Option<crate::CorpseInfo> {
         (id == CLIENT).then(|| crate::CorpseInfo {
             char_id: 55,
@@ -6357,8 +6360,9 @@ fn corpse_getters_and_changes() {
   c:RemoveItemByID(5)
   c:RemoveItemByID(5, 2)
   c:ResetLooter()
-  c:AddLooter(e.self)
-  c:AllowMobLoot(e.self, 4)
+  local pc = eq.get_entity_list():GetClientByID(4)
+  c:AddLooter(pc)
+  c:AllowMobLoot(pc, 4)
 end"#,
     );
     host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
@@ -6369,7 +6373,14 @@ end"#,
             ..Default::default()
         },
     );
-    host.mobs.borrow_mut().get_mut(&NPC).unwrap().character_id = 9;
+    host.mobs.borrow_mut().insert(
+        4,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 9,
+            ..Default::default()
+        },
+    );
     q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(
@@ -6407,5 +6418,40 @@ end"#,
                 char_id: 9
             }),
         ]
+    );
+}
+
+#[test]
+fn inventory_slot_arithmetic_and_worn_item_reads() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  local aug = inv:GetAugmentIDsBySlotID(2)
+  e.self:Say(inv:CalcSlotId(23) .. " " .. inv:CalcSlotId(23, 3) .. " " .. inv:CalcBagIdx(4000) .. " " ..
+    inv:CalcSlotFromMaterial(1) .. " " .. inv:CalcMaterialFromSlot(17) .. " " ..
+    inv:CountItemEquippedByID(900) .. tostring(inv:HasItemEquippedByID(900)) .. tostring(inv:HasItemEquippedByID(5)) .. " " ..
+    inv:CountAugmentEquippedByID(77) .. tostring(inv:HasAugmentEquippedByID(77)) .. tostring(inv:HasAugmentEquippedByID(0)) ..
+    " " .. #aug .. aug[1] .. aug[2])
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            slot_items: vec![
+                (2, 900, [77, 0, 0, 0, 0, 0]),
+                (5, 900, [77, 77, 0, 0, 0, 0]),
+                // not worn: a bag slot
+                (23, 900, [77, 0, 0, 0, 0, 0]),
+            ],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the Fake host answers the slot arithmetic with a + b + kind
+    assert_eq!(
+        host.calls()[0],
+        "say 7 23 27 4002 4 21 2truefalse 3truefalse 6770 None"
     );
 }

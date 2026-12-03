@@ -1670,6 +1670,11 @@ pub trait QuestHost {
     fn spawn_info(&self, _spawn2_id: u32) -> Option<SpawnInfo> {
         None
     }
+    /// `InventoryProfile::CalcSlotId(a)` (0), `CalcSlotId(a, b)` (1), `CalcBagIdx(a)` (2), `CalcSlotFromMaterial(a)`
+    /// (3), `CalcMaterialFromSlot(a)` (4): the slot arithmetic of the inventory.
+    fn inventory_calc(&self, _kind: u8, _a: i32, _b: i32) -> i32 {
+        0
+    }
     /// A corpse by entity id.
     fn corpse_info(&self, _id: u32) -> Option<CorpseInfo> {
         None

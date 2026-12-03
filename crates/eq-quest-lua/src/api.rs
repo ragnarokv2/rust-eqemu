@@ -414,6 +414,70 @@ impl UserData for Inventory {
         });
         // GetItem(slot[, bag_index]): InventoryProfile::GetItem (the int arguments cast to int16 /
         // uint8 as in the C++ call); a null instance when the slot is empty
+        // the slot arithmetic (static functions of the C++ class) and the reads of the worn items
+        m.add_method("CalcSlotId", |_, i, (slot, bag): (i32, Option<i32>)| {
+            Ok(match bag {
+                Some(b) => i.host.inventory_calc(1, slot, b),
+                None => i.host.inventory_calc(0, slot, 0),
+            })
+        });
+        for (name, kind) in [
+            ("CalcBagIdx", 2u8),
+            ("CalcSlotFromMaterial", 3),
+            ("CalcMaterialFromSlot", 4),
+        ] {
+            m.add_method(name, move |_, i, a: i32| {
+                Ok(i.host.inventory_calc(kind, a, 0))
+            });
+        }
+        // the equipment slots are 0 ..= 22 (EQUIPMENT_BEGIN .. EQUIPMENT_END); a stack in the ammo slot counts 1
+        macro_rules! worn {
+            ($name:literal, |$items:ident, $id:ident| $body:expr) => {
+                m.add_method($name, |_, i, $id: u32| {
+                    let $items: Vec<(i16, u32, [u32; 6])> = i
+                        .host
+                        .mob(i.client)
+                        .map(|m| {
+                            m.slot_items
+                                .iter()
+                                .filter(|s| (0..=22).contains(&s.0))
+                                .copied()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Ok($body)
+                });
+            };
+        }
+        worn!(
+            "CountItemEquippedByID",
+            |items, id| items.iter().filter(|s| s.1 == id).count() as u32
+        );
+        worn!("HasItemEquippedByID", |items, id| items
+            .iter()
+            .any(|s| s.1 == id));
+        worn!("CountAugmentEquippedByID", |items, id| {
+            items
+                .iter()
+                .flat_map(|s| s.2)
+                .filter(|&a| a == id && id != 0)
+                .count() as u32
+        });
+        worn!("HasAugmentEquippedByID", |items, id| {
+            id != 0 && items.iter().any(|s| s.2.contains(&id))
+        });
+        // GetAugmentIDsBySlotID(slot): the six socket contents of the item there (0 for an empty one)
+        m.add_method("GetAugmentIDsBySlotID", |lua, i, slot: i16| {
+            let t = lua.create_table()?;
+            if let Some(m) = i.host.mob(i.client)
+                && let Some(s) = m.slot_items.iter().find(|s| s.0 == slot)
+            {
+                for (n, a) in s.2.iter().enumerate() {
+                    t.set(n + 1, *a)?;
+                }
+            }
+            Ok(t)
+        });
         m.add_method("GetItem", |lua, i, (slot, bag): (i64, Option<i64>)| {
             let got = (i.client != 0)
                 .then(|| {

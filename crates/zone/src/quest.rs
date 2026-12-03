@@ -716,6 +716,17 @@ impl QuestHost for ThreadHost {
         let v = self.clock.load(Ordering::Relaxed);
         (((v >> 8) as u8).max(1), v as u8)
     }
+    fn inventory_calc(&self, kind: u8, a: i32, b: i32) -> i32 {
+        use crate::inventory_profile::InventoryProfile as P;
+        match kind {
+            0 => i32::from(P::calc_slot_id(a as i16)),
+            1 => i32::from(P::calc_slot_id2(a as i16, b as u8)),
+            2 => i32::from(P::calc_bag_idx(a as i16)),
+            3 => i32::from(P::calc_slot_from_material(a as u8)),
+            4 => i32::from(P::calc_material_from_slot(a as i16)),
+            _ => 0,
+        }
+    }
     fn corpse_info(&self, id: u32) -> Option<eq_quest_lua::CorpseInfo> {
         self.ask(move |s| s.quest_corpse_info(id)).flatten()
     }

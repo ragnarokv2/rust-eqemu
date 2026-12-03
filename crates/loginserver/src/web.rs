@@ -2,7 +2,6 @@
 
 use crate::auth::{self, Opts};
 use crate::db::{ApiToken, Db};
-use crate::proto::{Connection, Status};
 use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -11,7 +10,7 @@ use axum::routing::{get, post};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
 pub struct Api {
@@ -207,7 +206,17 @@ async fn validate_external(State(api): S, h: HeaderMap, b: String) -> Response {
     if user.is_empty() || pass.is_empty() {
         return unset(StatusCode::OK);
     }
-    // CheckExternalLoginserverUserCredentials (LSPX, login.eqemulator.net) is not ported: always "invalid"
+    // LSPX: only with the environment variable set (`api.opts.lspx` is its address); else no account
+    let id = match &api.opts.lspx {
+        Some(addr) => crate::lspx::check_external(addr, &user, pass.as_bytes()).await,
+        None => 0,
+    };
+    if id > 0 {
+        return send(
+            StatusCode::OK,
+            json!({"message": "Credentials valid!", "data": {"account_id": id}}),
+        );
+    }
     send(
         StatusCode::BAD_REQUEST,
         json!({"error": "Credentials invalid!"}),
@@ -239,51 +248,16 @@ async fn healthcheck(State(api): S) -> Response {
 
 /// AccountManagement::HealthCheckUserLogin: log in as "healthcheckuser" over UDP and return the error string id.
 pub async fn health_check_user_login(port: u16) -> u32 {
-    let Ok(sock) = tokio::net::UdpSocket::bind("127.0.0.1:0").await else {
-        return 0;
-    };
-    if sock.connect(("127.0.0.1", port)).await.is_err() {
-        return 0;
-    }
-    let start = Instant::now();
-    let mut c = Connection::new_client(rand::random(), start);
-    let mut sent_ready = false;
-    let mut buf = [0u8; 2048];
-    while start.elapsed() < Duration::from_millis(2000) {
-        for d in c.outgoing.drain(..) {
-            let _ = sock.send(&d).await;
-        }
-        if let Ok(Ok(n)) =
-            tokio::time::timeout(Duration::from_millis(16), sock.recv(&mut buf)).await
-        {
-            c.process_packet(&buf[..n], Instant::now());
-        }
-        let now = Instant::now();
-        if c.status == Status::Connected && !sent_ready {
-            sent_ready = true;
-            c.queue_packet(&[1, 0, 2, 0, 0, 0], now); // OP_SessionReady, sequence 2
-        }
-        while let Some(p) = c.incoming.pop_front() {
-            match p.get(..2) {
-                Some([0x17, 0]) => {
-                    // OP_ChatMessage: send OP_Login
-                    let plain = b"healthcheckuser\0healthcheckpassword\0";
-                    let mut l = vec![2, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-                    l.extend(crate::crypto::des_encrypt(plain));
-                    c.queue_packet(&l, now);
-                }
-                Some([0x18, 0]) if p.len() >= 12 => {
-                    let enc = &p[12..12 + (p.len() - 12) / 8 * 8];
-                    return crate::crypto::des_decrypt(enc)
-                        .and_then(|d| d.get(1..3).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32))
-                        .unwrap_or(0);
-                }
-                _ => {}
-            }
-        }
-        c.tick(now);
-    }
-    0
+    let target = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    crate::lspx::login_probe(
+        target,
+        "healthcheckuser",
+        b"healthcheckpassword",
+        Duration::from_millis(2000),
+    )
+    .await
+    .and_then(|d| d.get(1..3).map(|b| u16::from_le_bytes([b[0], b[1]]) as u32))
+    .unwrap_or(0)
 }
 
 pub fn router(api: Arc<Api>) -> Router {
@@ -345,6 +319,7 @@ mod tests {
             unregistered_allowed: true,
             dev_test_bottom: false,
             special_bottom: false,
+            lspx: None,
         };
         Arc::new(Api {
             db,

@@ -11,6 +11,8 @@ pub struct Opts {
     pub unregistered_allowed: bool,
     pub dev_test_bottom: bool,
     pub special_bottom: bool,
+    /// `eqemu_loginserver_address` when the environment variable LSPX is set (lspx.rs)
+    pub lspx: Option<String>,
 }
 
 fn now() -> i64 {
@@ -59,19 +61,62 @@ pub async fn password_login(
     let account = match found {
         Some(a) => {
             if !verify_and_update_login_hash(db, o, user, pass, &a).await {
-                return LoginOutcome::Failed;
+                // LSPX: a password changed at the external loginserver is learned from it
+                match (&o.lspx, loginserver) {
+                    (Some(addr), "eqemu") => {
+                        log!("[lspx] LSPX | Attempting login account via [{loginserver}]");
+                        let id = crate::lspx::check_external(addr, user, pass).await;
+                        log!("[lspx] LSPX | External login account id [{id}]");
+                        if id == 0 {
+                            return LoginOutcome::Failed;
+                        }
+                        match update_account_password(db, a, pass).await {
+                            Some(u) => {
+                                log!("[lspx] Updating eqemu account [{id}] password hash");
+                                u
+                            }
+                            None => {
+                                elog!("[lspx] Failed to update eqemu account [{id}] password hash");
+                                return LoginOutcome::Failed;
+                            }
+                        }
+                    }
+                    _ => return LoginOutcome::Failed,
+                }
+            } else {
+                a
             }
-            a
         }
         None => {
-            // AttemptLoginAccountCreation (the LSPX branch is not ported)
-            if !(o.auto_create && loginserver == "local") {
-                return LoginOutcome::Failed;
-            }
-            log!("[login] CanAutoCreateAccounts enabled, attempting to create account [{user}]");
-            match create_account_from_context(db, user, pass, loginserver, "", 0).await {
-                Some(a) => a,
-                None => return LoginOutcome::NoReply,
+            // AttemptLoginAccountCreation
+            if let (Some(addr), "eqemu") = (&o.lspx, loginserver) {
+                log!("[lspx] LSPX | Attempting login account creation via [{loginserver}]");
+                let id = crate::lspx::check_external(addr, user, pass).await;
+                if id > 0 {
+                    log!("[lspx] LSPX | Found and creating eqemu account [{id}]");
+                    if let Some(a) =
+                        create_account_from_context(db, user, pass, loginserver, "", id).await
+                    {
+                        a
+                    } else {
+                        log!("[lspx] LSPX | External authentication failed for user [{user}]");
+                        return LoginOutcome::Failed;
+                    }
+                } else {
+                    log!("[lspx] LSPX | External authentication failed for user [{user}]");
+                    return LoginOutcome::Failed;
+                }
+            } else {
+                if !(o.auto_create && loginserver == "local") {
+                    return LoginOutcome::Failed;
+                }
+                log!(
+                    "[login] CanAutoCreateAccounts enabled, attempting to create account [{user}]"
+                );
+                match create_account_from_context(db, user, pass, loginserver, "", 0).await {
+                    Some(a) => a,
+                    None => return LoginOutcome::NoReply,
+                }
             }
         }
     };
@@ -378,6 +423,7 @@ mod tests {
             unregistered_allowed: true,
             dev_test_bottom: false,
             special_bottom: false,
+            lspx: None,
         }
     }
 
@@ -386,6 +432,49 @@ mod tests {
             .await
             .unwrap()
             .expect("row")
+    }
+
+    /// LSPX: an unknown `eqemu` account is created with the external id, and a changed password
+    /// is learned from the external loginserver; without LSPX neither happens.
+    #[tokio::test]
+    async fn lspx_creates_and_updates_eqemu_accounts() {
+        with_scratch(|db| async move {
+            let ext = crate::lspx::tests::fake_external(101, 777)
+                .await
+                .to_string();
+            let o = Opts {
+                lspx: Some(ext),
+                ..opts()
+            };
+            let ip = "1.2.3.4";
+            match password_login(&db, &o, "alice", b"pw", "eqemu", ip).await {
+                LoginOutcome::Success(a) => assert_eq!(a.id, 777),
+                other => panic!("{other:?}"),
+            }
+            // the same password now checks out locally; a changed one is vouched for by the external
+            assert!(matches!(
+                password_login(&db, &o, "alice", b"pw", "eqemu", ip).await,
+                LoginOutcome::Success(_)
+            ));
+            assert!(matches!(
+                password_login(&db, &o, "alice", b"newpw", "eqemu", ip).await,
+                LoginOutcome::Success(_)
+            ));
+            assert!(matches!(
+                password_login(&db, &opts(), "alice", b"newpw", "eqemu", ip).await,
+                LoginOutcome::Success(_)
+            ));
+            assert_eq!(
+                password_login(&db, &opts(), "alice", b"other", "eqemu", ip).await,
+                LoginOutcome::Failed
+            );
+            // another loginserver name never asks the external
+            assert_eq!(
+                password_login(&db, &o, "bob", b"pw", "other", ip).await,
+                LoginOutcome::Failed
+            );
+        })
+        .await
     }
 
     /// Two logins race to auto-create one name: the loser's insert fails. It must not come back

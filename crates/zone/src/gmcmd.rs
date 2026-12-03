@@ -701,6 +701,32 @@ mod tests {
         s.command_dispatch(id, b"#castspell 10 0", false).await;
         assert_eq!(said(&mut s, id), ["Cast Test Bolt (10) on yourself."]);
         assert!(s.entity.clients[&id].casting.is_casting());
+        // a corpse target is the target (a rez), not the caster
+        let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut spawn.spawn.name, b"Bob's_corpse7");
+        let corpse = s.add_player_corpse(
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn,
+                decay: crate::timer::Timer::new(600_000),
+                loot: crate::corpse::CorpseLoot::empty(10, 0),
+                player: Some(crate::player_corpse::PlayerCorpseData::new(
+                    7,
+                    1,
+                    b"Bob".to_vec(),
+                    1000,
+                )),
+            },
+            None,
+        );
+        s.entity.clients.get_mut(&id).unwrap().combat.target = Some(corpse);
+        s.command_dispatch(id, b"#castspell 10", false).await;
+        assert_eq!(
+            said(&mut s, id),
+            [format!(
+                "Cast Test Bolt (10) on Bobscorpse ({corpse}) instantly."
+            )]
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

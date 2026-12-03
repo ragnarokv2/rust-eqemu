@@ -639,7 +639,7 @@ impl Server {
     }
 
     /// Client::GarbleMessage: letters change with `variance` percent chance (text links are kept).
-    fn garble_message(&mut self, message: &mut [u8], variance: u8) {
+    pub(crate) fn garble_message(&mut self, message: &mut [u8], variance: u8) {
         const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         const DELIMITER: u8 = 0x12;
         if message.first() == Some(&b'#') {

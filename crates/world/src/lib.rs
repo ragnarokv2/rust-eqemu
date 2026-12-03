@@ -14,11 +14,14 @@ pub mod adventure;
 pub mod charcreate;
 pub mod charsel;
 pub mod cle;
+pub mod cli;
+pub mod cli_dump;
 pub mod client;
 pub mod config;
 pub mod console;
 pub mod console_cmds;
 pub mod console_cmds2;
+pub mod content_route;
 pub mod db;
 pub mod dbchar;
 pub mod dz;
@@ -120,22 +123,12 @@ fn database_update(
 
 /// `world database:updates [--skip-backup]` (`WorldserverCLI::DatabaseUpdates`): "Runs database updates
 /// manually", whatever `server.auto_database_updates` says. The process's exit code.
-pub async fn database_updates(dir: std::path::PathBuf, skip_backup: bool) -> i32 {
+pub async fn database_updates(
+    dir: &std::path::Path,
+    cfg: &config::Config,
+    skip_backup: bool,
+) -> i32 {
     eq_log::init(eq_log::Platform::World);
-    let path = dir.join("eqemu_config.json");
-    let cfg = match std::fs::read_to_string(&path)
-        .map_err(|e| e.to_string())
-        .and_then(|t| config::Config::parse(&t))
-    {
-        Ok(c) => c,
-        Err(e) => {
-            eq_log::error!(
-                "[main] Loading server configuration failed ({}): {e}",
-                path.display()
-            );
-            return 1;
-        }
-    };
     let pool = mysql_async::Pool::new(eq_db_repos::conn::opts(
         &cfg.db_host,
         cfg.db_port,
@@ -147,7 +140,7 @@ pub async fn database_updates(dir: std::path::PathBuf, skip_backup: bool) -> i32
         eq_log::error!("[main] Cannot continue without a database connection");
         return 1;
     }
-    let update = database_update(&dir, &cfg, pool.clone()).set_skip_backup(skip_backup);
+    let update = database_update(dir, cfg, pool.clone()).set_skip_backup(skip_backup);
     let code = match update.check_db_updates().await {
         Ok(()) => 0,
         Err(_) => 1,

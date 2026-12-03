@@ -1,10 +1,12 @@
 //! The small WorldServer::HandleMessage cases that act on one client or one spawn point:
 //! ServerOP_ZonePlayer, GMGoto, KillPlayer, Revoke, FlagUpdate, CameraShake, VoiceMacro,
-//! SpawnStatusChange, UpdateSpawn.
+//! SpawnStatusChange, UpdateSpawn, SpawnPlayerCorpse.
 //!
-//! Not ported: QGlobalUpdate/Delete (quest globals are read from the table on every call, no cache
-//! to update), and (the feature behind them is not ported) SpawnPlayerCorpse,
-//! RefreshCensorship (profanity list), RaidNote.
+//! SpawnPlayerCorpse loads the corpse row and puts the corpse in the zone; RefreshCensorship
+//! reloads the profanity list (profanity.rs).
+//! Not acted on, by design: QGlobalUpdate/Delete (the upstream cache of quest globals is told of a
+//! change another zone made; quest globals are read from the table on every call here, so there is
+//! no cache to update). ServerOP_RaidNote is handled in raids.rs.
 
 use eq_rof2::ops::{OP_CameraEffect, OP_GMKill, OP_VoiceMacroOut};
 
@@ -24,6 +26,7 @@ pub const OP_REVOKE: u16 = 0x002E;
 pub const OP_SPAWN_STATUS_CHANGE: u16 = 0x0040;
 pub const OP_UPDATE_SPAWN: u16 = 0x003F;
 pub const OP_CAMERA_SHAKE: u16 = 0x4000;
+pub const OP_SPAWN_PLAYER_CORPSE: u16 = 0x0038;
 
 fn u32_at(d: &[u8], o: usize) -> Option<u32> {
     Some(u32::from_le_bytes(d.get(o..o + 4)?.try_into().ok()?))
@@ -370,6 +373,51 @@ fn apply_status(c: &mut crate::client::Client, status: i16) {
     c.admin = status;
     if status < crate::chat::STATUS_QUEST_TROUPE {
         c.pp.gm = 0;
+    }
+}
+
+impl Server {
+    /// ServerOP_SpawnPlayerCorpse (SpawnPlayerCorpse_Struct { player_corpse_id u32, zone_id u32 }):
+    /// `LoadCharacterCorpse(id)` then `Corpse::Spawn`, the corpse in the zone and its spawn packet
+    /// to the clients.
+    pub async fn world_spawn_player_corpse(&mut self, d: &[u8]) {
+        use eq_db_repos::tables::character_corpses::CharacterCorpses;
+        let Some(corpse_id) = u32_at(d, 0) else {
+            return;
+        };
+        let short = self.zone.as_ref().map(|z| z.short_name.clone());
+        let db = self.db.clone();
+        let row = match db.conn().await {
+            Ok(mut c) => db
+                .repo::<CharacterCorpses>()
+                .get_where(&mut c, &format!("`id` = {corpse_id} LIMIT 1"))
+                .await
+                .ok()
+                .and_then(|v| v.into_iter().next()),
+            Err(_) => None,
+        };
+        let corpse = match row {
+            Some(r) => self.corpse_from_row(&r).await,
+            None => None,
+        };
+        let Some(corpse) = corpse else {
+            crate::log!(
+                Error,
+                "Unable to load player corpse id [{corpse_id}] for zone [{}]",
+                short.unwrap_or_default()
+            );
+            return;
+        };
+        let id = self.add_player_corpse(corpse, None);
+        if let Some(c) = self.entity.corpses.get(&id) {
+            let spawn = c.spawn;
+            self.entity.queue_clients(
+                None,
+                false,
+                eq_rof2::ops::OP_NewSpawn,
+                crate::pod::bytes(&spawn),
+            );
+        }
     }
 }
 

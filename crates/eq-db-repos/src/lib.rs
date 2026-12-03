@@ -12,6 +12,7 @@
 //! so any byte string, cp1252 included, round-trips unchanged. Blob columns are `Vec<u8>`.
 
 pub mod conn;
+pub mod copy_character;
 pub mod cparse;
 pub mod ext;
 pub mod repo;

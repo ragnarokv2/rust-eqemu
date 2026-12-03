@@ -335,10 +335,10 @@ zone ServerOP_RaidGroupSay	present	crates/zone/src/raids.rs	-	0x0106 zone/worlds
 zone ServerOP_RaidLeader	present	crates/zone/src/raids.rs	-	0x0105 zone/worldserver.cpp
 zone ServerOP_RaidLockFlag	present	crates/zone/src/raids.rs	-	0x0103 zone/worldserver.cpp
 zone ServerOP_RaidMOTD	present	crates/zone/src/raids.rs	-	0x0113 zone/worldserver.cpp
-zone ServerOP_RaidNote	missing		-	0x0114 zone/worldserver.cpp
+zone ServerOP_RaidNote	present	crates/zone/src/raids.rs	-	0x0114 zone/worldserver.cpp
 zone ServerOP_RaidRemove	present	crates/zone/src/raids.rs	-	0x0101 zone/worldserver.cpp
 zone ServerOP_RaidSay	present	crates/zone/src/raids.rs	-	0x0107 zone/worldserver.cpp
-zone ServerOP_RefreshCensorship	missing		-	0x200f zone/worldserver.cpp
+zone ServerOP_RefreshCensorship	present	crates/zone/src/worldserver.rs	-	0x200f zone/worldserver.cpp
 zone ServerOP_RefreshGuild	present	crates/zone/src/guilds.rs	-	0x000e zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_RequestGuildActiveTributes	present	crates/zone/src/guild_tribute.rs	-	0x0075 zone/worldserver.cpp
 zone ServerOP_RequestGuildFavorAndTimer	present	crates/zone/src/guild_tribute.rs	-	0x0076 zone/worldserver.cpp
@@ -359,7 +359,7 @@ zone ServerOP_SharedTaskUpdate	present	crates/zone/src/shared_tasks.rs	-	0x0305 
 zone ServerOP_ShutdownAll	present	crates/zone/src/chat.rs	-	0x0004 zone/worldserver.cpp
 zone ServerOP_SpawnCondition	present	crates/zone/src/worldserver.rs	-	0x0034 zone/worldserver.cpp
 zone ServerOP_SpawnEvent	present	crates/zone/src/worldserver.rs	-	0x0035 zone/worldserver.cpp
-zone ServerOP_SpawnPlayerCorpse	missing		-	0x0038 zone/worldserver.cpp
+zone ServerOP_SpawnPlayerCorpse	present	crates/zone/src/worldserver.rs	-	0x0038 zone/worldserver.cpp
 zone ServerOP_SpawnStatusChange	present	crates/zone/src/worldops.rs	-	0x0040 zone/worldserver.cpp
 zone ServerOP_SyncWorldTime	present	crates/zone/src/worldserver.rs	-	0x200e zone/worldserver.cpp
 zone ServerOP_TraderMessaging	present	crates/zone/src/worldserver.rs	-	0x0120 zone/worldserver.cpp

@@ -55,6 +55,7 @@ pub const OP_ZONE_INC_CLIENT: u16 = 0x0027;
 pub const OP_CLIENT_LIST_KA: u16 = 0x0028;
 pub const OP_CHANGE_WID: u16 = 0x0029;
 pub const OP_OOC_MUTE: u16 = 0x002D;
+pub const OP_REFRESH_CENSORSHIP: u16 = 0x200F;
 pub const OP_GROUP_ID_REQ: u16 = 0x0030;
 pub const OP_GROUP_ID_REPLY: u16 = 0x0031;
 pub const OP_GROUP_LEAVE: u16 = 0x0032;

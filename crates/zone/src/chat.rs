@@ -222,7 +222,17 @@ impl Server {
             return;
         }
         self.pe_speech(id, chan, &message, targetname);
-        // drunk garbling, profanity filter: not ported
+        // drunk garbling (not for a GM, nor OOC when it is server wide), then the profanity filter
+        let drunk = self.cl(id).map_or((0, 0), |c| (c.pp.intoxication, c.pp.gm));
+        if drunk.0 > 0 && drunk.1 == 0 && !(self.rules.b("Chat:ServerWideOOC") && chan == CHAN_OOC)
+        {
+            self.garble_message(&mut message, (drunk.0 / 3) as u8);
+            language = LANG_COMMON;
+            lang_skill = LANG_MAX;
+        }
+        if chan != CHAN_SAY {
+            crate::profanity::redact(&self.profanity, &mut message);
+        }
         if matches!(chan, CHAN_OOC | CHAN_GMSAY | CHAN_BROADCAST | CHAN_PETITION) {
             language = LANG_COMMON;
             lang_skill = LANG_MAX;
@@ -1520,6 +1530,33 @@ mod tests {
         }
         assert_eq!(at, d.len(), "the packet is exactly the players it counts");
         (count, names)
+    }
+
+    /// the text of the last OP_ChannelMessage a client was sent
+    fn last_channel_text(s: &Server, id: u16) -> String {
+        let (_, d) = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .rev()
+            .find(|(op, _)| *op == OP_ChannelMessage)
+            .expect("a channel message");
+        let hdr = core::mem::offset_of!(ChannelMessage_Struct, message);
+        String::from_utf8(pod::cstr_u8(&d[hdr..])).unwrap()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_profanity_list_redacts_every_channel_but_say() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let a = who_client(&mut s, "Aaa", 1, 10, 1, 0);
+        let b = who_client(&mut s, "Bbb", 1, 10, 1, 0);
+        s.profanity = vec![b"darn".to_vec()];
+        s.channel_message_received(a, CHAN_SHOUT, LANG_COMMON, LANG_MAX, b"Darn it", b"", false)
+            .await;
+        assert_eq!(last_channel_text(&s, b), "**** it");
+        s.entity.clients.get_mut(&b).unwrap().outbox.clear();
+        s.channel_message_received(a, CHAN_SAY, LANG_COMMON, LANG_MAX, b"Darn it", b"", false)
+            .await;
+        assert_eq!(last_channel_text(&s, b), "Darn it");
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -4,7 +4,7 @@
 //!
 //! The raid lives in `Server::raids` and is written through to `raid_members`/`raid_details`; the
 //! other zones learn about a change from a ServerOP_Raid* message and reload the raid from the
-//! database, the way `Raid::LearnMembers` does. Not ported: raid notes, bots, the raid-wide money split
+//! database, the way `Raid::LearnMembers` does. Not ported: bots, the raid-wide money split
 //! (the raid leadership AAs are in leadership.rs).
 
 use std::collections::HashMap;
@@ -54,6 +54,7 @@ pub const CMD_LOOT_TYPE2: u32 = 32;
 pub const CMD_ADD_LOOTER2: u32 = 33;
 pub const CMD_REMOVE_LOOTER2: u32 = 34;
 pub const CMD_SET_MOTD: u32 = 35;
+pub const CMD_SET_NOTE: u32 = 36;
 
 // RaidLootType
 pub const LOOT_LEADER_ONLY: u32 = 1;
@@ -77,6 +78,7 @@ pub const OP_RAID_CHANGE_GROUP: u16 = 0x010C;
 pub const OP_RAID_GROUP_ADD: u16 = 0x010D;
 pub const OP_RAID_GROUP_REMOVE: u16 = 0x010E;
 pub const OP_RAID_MOTD: u16 = 0x0113;
+pub const OP_RAID_NOTE: u16 = 0x0114;
 
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
@@ -113,6 +115,7 @@ unsafe impl Pod for RaidAddMember_Struct {}
 unsafe impl Pod for RaidLeadershipUpdate_Struct {}
 unsafe impl Pod for RaidCreate_Struct {}
 unsafe impl Pod for RaidMOTD_Struct {}
+unsafe impl Pod for RaidNote_Struct {}
 unsafe impl Pod for ServerRaidGeneralAction_Struct {}
 unsafe impl Pod for ServerRaidMessage_Struct {}
 unsafe impl Pod for ServerRaidGroupAction_Struct {}
@@ -141,6 +144,8 @@ pub struct Raid {
     pub loot_type: u32,
     pub locked: bool,
     pub motd: String,
+    /// `raid_members.note` of the members that have one (name, note)
+    pub notes: Vec<(String, String)>,
     /// `raid_details.marked_npc_N_*` (raid_roles.rs)
     pub marked: [crate::raid_roles::MarkedNpc; 3],
     /// the group leaders' group leadership ranks per raid group and the raid leader's raid ranks
@@ -159,6 +164,7 @@ impl Raid {
             loot_type: LOOT_ENTIRE_RAID,
             locked: false,
             motd: String::new(),
+            notes: vec![],
             marked: Default::default(),
             group_aa: Default::default(),
             raid_aa: [0; 16],
@@ -390,6 +396,24 @@ impl Server {
         for p in pkts {
             self.raid_queue_to(to, OP_RaidUpdate, p);
         }
+        self.send_raid_notes(rid);
+    }
+
+    /// Raid::SendRaidNotes: each member's note to the whole raid (action raidSetNote: the member in
+    /// `leader_name`, the raid leader in `player_name`)
+    fn send_raid_notes(&mut self, rid: u32) {
+        let Some(r) = self.raids.raids.get(&rid) else {
+            return;
+        };
+        let (leader, notes) = (r.leader.clone(), r.notes.clone());
+        for (who, note) in notes {
+            let mut n: RaidNote_Struct = pod::zeroed();
+            n.general.action = CMD_SET_NOTE;
+            strcpy(&mut n.general.leader_name, who.as_bytes());
+            strcpy(&mut n.general.player_name, leader.as_bytes());
+            strcpy(&mut n.note, note.as_bytes());
+            self.raid_queue(rid, OP_RaidUpdate, &to_vec(&n));
+        }
     }
 
     fn send_raid_motd_to(&mut self, rid: u32, to: u16) {
@@ -567,6 +591,9 @@ impl Server {
         for r in rows {
             if r.israidleader != 0 {
                 raid.leader = r.name.clone();
+            }
+            if !r.note.is_empty() {
+                raid.notes.push((r.name.clone(), r.note.clone()));
             }
             raid.members.push(RaidMember {
                 name: r.name,
@@ -1020,6 +1047,24 @@ impl Server {
                     w[4..4 + n].copy_from_slice(&m[..n]);
                 }
                 self.world.send(OP_RAID_MOTD, &w);
+            }
+            CMD_SET_NOTE => {
+                // Raid::SaveRaidNote (an empty name or note is ignored), SendRaidNotesToWorld
+                let Some(rid) = my_raid else { return };
+                let at = core::mem::size_of::<RaidGeneral_Struct>();
+                let note = d.get(at..).map(pod::cstr_u8).unwrap_or_default();
+                let note = String::from_utf8_lossy(&note[..note.len().min(63)]).to_string();
+                if !leader_name.is_empty() && !note.is_empty() {
+                    self.db
+                        .raw(&format!(
+                            "UPDATE `{}` SET `note` = '{}' WHERE raidid = '{rid}' AND name = '{}'",
+                            self.db.t("raid_members"),
+                            escape(&note),
+                            escape(&leader_name)
+                        ))
+                        .await;
+                }
+                self.world.send(OP_RAID_NOTE, &rid.to_le_bytes());
             }
             _ => {
                 if let Some(c) = self.cl(id) {
@@ -1497,6 +1542,20 @@ impl Server {
                 }
                 return;
             }
+            OP_RAID_NOTE => {
+                // ServerRaidNote_Struct { rid }: a note changed, learn the members and tell the raid
+                let Some(rid) = d
+                    .get(..4)
+                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                    .filter(|&r| r > 0)
+                else {
+                    return;
+                };
+                if self.raid_reload(rid).await {
+                    self.send_raid_notes(rid);
+                }
+                return;
+            }
             OP_RAID_MOTD => {
                 // ServerRaidMOTD_Struct: rid + the text (the database has it too)
                 let Some(rid) = d
@@ -1745,6 +1804,40 @@ mod tests {
         let p = drain(&mut s, ids[0]);
         assert!(p.iter().any(|(o, d)| *o == OP_RaidUpdate
             && u32::from_le_bytes(d[0..4].try_into().unwrap()) == RAID_LOCK));
+    }
+
+    #[test]
+    fn raid_notes_go_to_the_whole_raid_with_the_member_and_the_leader() {
+        let (mut s, ids) = fixture(2);
+        let mut r = Raid::new(7, "Raider0");
+        for (i, n) in ["Raider0", "Raider1"].iter().enumerate() {
+            r.members.push(RaidMember {
+                name: n.to_string(),
+                character_id: 100 + i as u32,
+                ..Default::default()
+            });
+        }
+        r.notes.push(("Raider1".into(), "tank adds".into()));
+        s.raids.raids.insert(7, r);
+        s.send_raid_notes(7);
+        for &id in &ids {
+            let p = drain(&mut s, id);
+            assert_eq!(p.len(), 1);
+            let (op, d) = &p[0];
+            assert_eq!(*op, OP_RaidUpdate);
+            assert_eq!(
+                u32::from_le_bytes(d[0..4].try_into().unwrap()),
+                CMD_SET_NOTE
+            );
+            let n: RaidNote_Struct = pod::read(d).unwrap();
+            assert_eq!(pod::cstr(&n.general.leader_name), b"Raider1");
+            assert_eq!(pod::cstr(&n.general.player_name), b"Raider0");
+            assert_eq!(pod::cstr(&n.note), b"tank adds");
+        }
+        // a raid nobody has notes for stays quiet
+        s.raids.raids.get_mut(&7).unwrap().notes.clear();
+        s.send_raid_notes(7);
+        assert!(drain(&mut s, ids[0]).is_empty());
     }
 
     #[test]

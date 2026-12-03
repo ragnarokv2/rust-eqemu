@@ -460,7 +460,7 @@ impl Server {
         else {
             return false;
         };
-        let (p1, p2) = (c1.pp.pvp != 0, c2.pp.pvp != 0);
+        let (p1, p2) = (c1.get_pvp(), c2.get_pvp());
         if if beneficial { p1 == p2 } else { p1 && p2 } {
             return true;
         }

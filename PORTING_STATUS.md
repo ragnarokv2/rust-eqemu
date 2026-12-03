@@ -2697,7 +2697,11 @@ Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.
   special attack) or casts a detrimental spell on a player draws every `NPC::IsGuard` guard (guard races and
   textures, the Gem Choppers, Heretics and King Ak'Anon factions) within 70 units that can see the victim or the
   attacker, when the victim's faction standing with the guard is no worse than the attacker's.
-- Not ported: PVP regions (`temp_pvp`), a duel ending by distance (upstream has none), the PvP stats window and points
+- PVP regions: when the zone has a water map, `OP_ClientUpdate` ends with `CheckRegionTypeChanges`: entering a PVP
+  region (`World:EnablePVPRegions`, off on `World:PVPSettings` servers) sets `temp_pvp`, leaving clears it;
+  `attack_allowed`, the beneficial check and Lua `GetPVP` count it (zone-in appearance and the saved flag do not,
+  as `GetPVP(false)`). The water-only NPC aggro clear of the same function is not ported.
+- Not ported: a duel ending by distance (upstream has none), the PvP stats window and points
   (`OP_PVPStats`, `AddPVPPoints`; upstream writes no kill/death counters either), the PVP leaderboard, untargetable-body,
   horse and special-ability immunity checks of `IsAttackAllowed`, `World:PVPSettings`. A pet's half damage is applied
   to every melee-path hit, not only `NPC::Attack`. The guard assist of a spell runs once per cast on the main target.

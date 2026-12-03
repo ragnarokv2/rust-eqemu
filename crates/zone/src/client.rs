@@ -132,6 +132,9 @@ pub struct Client {
     pub dueling: bool,
     /// the PVP flag was set by a level up (World:PVPMinLevel): the appearance still has to go out
     pub pvp_announce: bool,
+    /// `temp_pvp` (standing in a PVP region) and `last_region_type` (a `RegionType` value)
+    pub temp_pvp: bool,
+    pub last_region: i32,
     /// `alternate_currency`: currency id -> amount (alt_currency.rs)
     pub alt_currency: std::collections::HashMap<u32, u32>,
     pub alt_currency_loaded: bool,
@@ -348,6 +351,8 @@ impl Client {
             duel_target: 0,
             dueling: false,
             pvp_announce: false,
+            temp_pvp: false,
+            last_region: 0,
             alt_currency: Default::default(),
             alt_currency_loaded: false,
             bazaar: Default::default(),

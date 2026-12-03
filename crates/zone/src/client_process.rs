@@ -279,6 +279,7 @@ impl Server {
                     .queue_close_clients(id, true, range, OP_ClientUpdate, &b);
             }
         }
+        self.check_region_type_changes(id);
     }
 
     /// Handle_OP_Camp

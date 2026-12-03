@@ -158,7 +158,7 @@ impl Server {
             gm: c.pp.gm != 0,
             admin: i32::from(c.admin),
             feigned: c.combat.feigned,
-            pvp: c.pp.pvp != 0,
+            pvp: c.get_pvp(),
             char_factions: c.combat.factions.iter().map(|(k, v)| (*k, *v)).collect(),
             class_mask: c.class_mask,
             guild_id: c.guild_id,

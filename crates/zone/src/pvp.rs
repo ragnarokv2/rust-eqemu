@@ -28,7 +28,47 @@ fn npc_is_guard(race: u16, texture: u8, faction: i32) -> bool {
     }
 }
 
+impl crate::client::Client {
+    /// `Client::GetPVP(inc_temp = true)`: the flag, or standing in a PVP region.
+    pub fn get_pvp(&self) -> bool {
+        self.pp.pvp != 0 || self.temp_pvp
+    }
+}
+
 impl Server {
+    /// `Client::CheckRegionTypeChanges` (the PVP part): entering a PVP region of the water map makes the
+    /// player temporarily PVP, leaving it ends that. Water aggro clearing is not ported.
+    pub(crate) fn check_region_type_changes(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let Some(water) = self.zone.as_ref().and_then(|z| z.spawns.water.as_ref()) else {
+            return;
+        };
+        let p = c.position;
+        let new = water
+            .return_region_type(&eq_map::Vec3::new(p[0], p[1], p[2]))
+            .0;
+        if c.last_region == new {
+            return;
+        }
+        // PVP servers keep everybody flagged, so only the region is remembered
+        let pvp_server = self.rules.i("World:PVPSettings") > 0;
+        let regions = self.rules.b("World:EnablePVPRegions");
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.last_region = new;
+        if pvp_server {
+            return;
+        }
+        if new == eq_map::water::RegionType::PVP.0 && regions {
+            c.temp_pvp = true;
+        } else if c.temp_pvp {
+            c.temp_pvp = false;
+        }
+    }
+
     /// The `PVPEnableGuardFactionAssist` blocks of `Mob::Attack`, `NPC::Attack` and `SpellFinished`:
     /// a player (or a player's pet) hurts another player and the guards within 70 units that see
     /// either of them join in against the attacker when the victim stands better with them.
@@ -501,5 +541,47 @@ mod tests {
         // a monster attacking a player draws nobody
         s.pvp_guard_assist(902, b);
         assert!(!s.entity.npcs[&900].combat.hate.contains(902));
+    }
+
+    /// A water map leaf of type PVP (4) makes the player temporarily PVP, and walking out of it ends that.
+    #[test]
+    fn a_pvp_region_flags_the_player_while_inside() {
+        let leaf = |region: i32| {
+            let mut b = b"EQEMUWATER".to_vec();
+            b.extend(1u32.to_le_bytes()); // version 1: a BSP tree
+            b.extend(1u32.to_le_bytes()); // one node, a leaf
+            b.extend(1i32.to_le_bytes()); // node number
+            for f in [0f32, 0.0, 1.0, 0.0] {
+                b.extend(f.to_le_bytes()); // normal, split distance
+            }
+            b.extend(0i32.to_le_bytes()); // region
+            b.extend(region.to_le_bytes()); // special: the region type
+            b.extend(0i32.to_le_bytes()); // left
+            b.extend(0i32.to_le_bytes()); // right
+            eq_map::water::WaterMap::from_bytes(&b).unwrap()
+        };
+        let (mut s, [a, b, _]) = world();
+        let z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        s.zone = Some(z);
+        s.zone.as_mut().unwrap().spawns.water = Some(leaf(4));
+        s.check_region_type_changes(a);
+        assert!(s.entity.clients[&a].get_pvp() && s.entity.clients[&a].pp.pvp == 0);
+        // two players in the region may fight; one outside may not hit a flagged one
+        s.check_region_type_changes(b);
+        assert!(s.attack_allowed(a, b));
+        // the region rule off: nobody is flagged by it
+        s.rules.set("World:EnablePVPRegions", "false");
+        s.entity.clients.get_mut(&a).unwrap().temp_pvp = false;
+        s.entity.clients.get_mut(&a).unwrap().last_region = 0;
+        s.check_region_type_changes(a);
+        assert!(!s.entity.clients[&a].get_pvp());
+        // leaving the region (the leaf says normal) ends it
+        s.rules.set("World:EnablePVPRegions", "true");
+        s.entity.clients.get_mut(&a).unwrap().last_region = 0;
+        s.check_region_type_changes(a);
+        assert!(s.entity.clients[&a].temp_pvp);
+        s.zone.as_mut().unwrap().spawns.water = Some(leaf(0));
+        s.check_region_type_changes(a);
+        assert!(!s.entity.clients[&a].temp_pvp);
     }
 }

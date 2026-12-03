@@ -1,7 +1,7 @@
 # Quest events. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	event_say
-EVENT_TRADE	present	crates/zone/src/quest.rs		event_trade
+EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/quest.rs		event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/soak.rs	event_spawn
 EVENT_ATTACK	missing			event_attack: a name in crates/eq-quest-lua, its Event variant is never passed as a value

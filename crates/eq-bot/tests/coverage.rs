@@ -2168,6 +2168,83 @@ fn forge_tables() -> Vec<String> {
     v
 }
 
+/// An NPC 3 from the start point; its script (`Handin_Cov.lua`, written by the stack) names the item it is given.
+fn handin_npc() -> Vec<String> {
+    [
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425",
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, merchant_id) VALUES \
+         (1900050, 'Handin_Cov', 20, 1, 1, 100, 0, 1, 0)",
+        "INSERT INTO {p}spawngroup (id, name) VALUES (1900050, 'cov1900050')",
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900050, 1900050, 100)",
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1900050, 1900050, '{short}', 0, x + 3, y, z, 0, 10, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+/// A hand-in the way a RoF2 client does it: the item on the cursor, OP_TradeRequest to the NPC, which is
+/// acked to the asker from the NPC (a client opens its give window with the mob the ack comes from), the
+/// item into the first trade slot, OP_TradeAcceptClick. The NPC's script sees the item and the trade ends
+/// with OP_FinishTrade. A second request with the window open keeps it open.
+#[test]
+fn group5_npc_handin() {
+    run_with(handin_npc(), |st| async move {
+        let name = "Handinbot";
+        let mut bot = st.new_character("handinbot", name).await;
+        give(&st, name, 23, 1425, 1).await;
+        st.enter(&mut bot, name).await;
+        bot.wait_until(
+            |m| {
+                m.spawns
+                    .values()
+                    .any(|s| s.info.is_npc && s.info.name.contains("Handin"))
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the NPC is up");
+        let npc = u32::from(npc_id(&bot, "Handin").unwrap());
+        let me = u32::from(bot.with_model(|m| m.me.id));
+        bot.move_item_slot(23, 33, 0);
+        for round in 0..2 {
+            let acks = bot.op_count(ops::OP_TradeRequestAck);
+            bot.trade_request(npc);
+            assert!(
+                bot.wait_op(ops::OP_TradeRequestAck, acks, Duration::from_secs(5))
+                    .await,
+                "the NPC acks request {round}"
+            );
+            assert_eq!(
+                bot.with_model(|m| m.trade_acks.last().copied()),
+                Some((me, npc)),
+                "the ack goes to the asker and names the NPC as the sender"
+            );
+            if round == 0 {
+                bot.move_item_slot(33, 3000, 0);
+            }
+        }
+        assert_eq!(
+            bot.op_count(ops::OP_CancelTrade),
+            0,
+            "the second request cancels nothing"
+        );
+        let done = bot.op_count(ops::OP_FinishTrade);
+        bot.trade_accept(npc);
+        assert!(
+            bot.wait_op(ops::OP_FinishTrade, done, Duration::from_secs(5))
+                .await,
+            "the trade ends"
+        );
+        bot.wait_until(
+            |m| m.texts.iter().any(|t| t.contains("handin 1425")),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the NPC's script saw the item");
+    });
+}
+
 /// The packet path of a combine in a world container (a forge of the zone): click the object, put the two
 /// ingredients into its slots through the cursor (OP_MoveItem to 4000+), OP_TradeSkillCombine on it; the
 /// result (the bar, or the slag when the skill roll fails) is on the cursor and the container is empty.

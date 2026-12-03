@@ -5,8 +5,8 @@ world-client-opcodes	0	0	5
 server-opcodes	6	0	0
 gm-commands	1	0	152
 gm-sub-commands	0	0	133
-quest-events	23	0	138
-lua-api	877	0	4549
+quest-events	23	0	137
+lua-api	877	0	4541
 spell-effects	102	0	0
 rules	190	0	0
 functions	0	5156	0

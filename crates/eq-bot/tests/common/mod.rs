@@ -503,6 +503,12 @@ pub async fn boot(
     // answers what the bots say and send
     let qdir = std::env::temp_dir().join(format!("eq-bot-quests-{}", std::process::id()));
     std::fs::create_dir_all(qdir.join("quests").join(&short)).unwrap();
+    // the NPC of the hand-in scenario says what it was given
+    std::fs::write(
+        qdir.join("quests").join(&short).join("Handin_Cov.lua"),
+        "function event_trade(e)\n  e.other:Message(15, \"handin \" .. e.trade.item1:GetID())\nend\n",
+    )
+    .unwrap();
     std::fs::write(
         qdir.join("quests").join(&short).join("player.lua"),
         format!(

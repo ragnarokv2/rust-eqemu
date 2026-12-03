@@ -73,25 +73,35 @@ impl Server {
             self.trade_request_client(id, to, d).await;
             return;
         }
-        let Some(n) = self.entity.npcs.get(&to) else {
-            return;
-        };
-        // an untargetable (body type 11) mob is ignored; a fighting NPC does not trade
-        if n.bodytype == 11 || n.is_engaged() {
+        // an untargetable (body type 11) mob is ignored
+        if self.entity.npcs.get(&to).is_none_or(|n| n.bodytype == 11) {
             return;
         }
-        // Trade::Start resets the coin; a trade still open gives its coin and items back first
-        if self.cl(id).is_some_and(|c| c.trade.with.is_some()) {
-            self.trade_cancel_for(id, true).await;
+        self.common_break_invisible(id);
+        // a fighting NPC does not trade
+        if self.entity.npcs.get(&to).is_none_or(|n| n.is_engaged()) {
+            return;
+        }
+        // A request to the NPC the window is already open with (the client sends one for each item
+        // dropped on the NPC) keeps what is in the window: Trade::Start leaves the items in the trade
+        // slots. A trade open with someone else gives its coin and items back first.
+        let open_with = self.cl(id).and_then(|c| c.trade.with);
+        if open_with != Some(to) {
+            if open_with.is_some() {
+                self.trade_cancel_for(id, true).await;
+            }
+            let Some(c) = self.cl(id) else { return };
+            c.trade = TradeState {
+                with: Some(to),
+                phase: TradePhase::Trading,
+                ..Default::default()
+            };
         }
         let Some(c) = self.cl(id) else { return };
-        c.trade = TradeState {
-            with: Some(to),
-            phase: TradePhase::Trading,
-            ..Default::default()
-        };
-        let mut b = u32::from(to).to_le_bytes().to_vec();
-        b.extend(from.to_le_bytes());
+        // TradeRequest_Struct {to_mob_id, from_mob_id}: the ack goes back the other way round, to the
+        // asker from the NPC. (Sent as the request was, a RoF2 client does not open its give window.)
+        let mut b = from.to_le_bytes().to_vec();
+        b.extend(u32::from(to).to_le_bytes());
         c.queue(OP_TradeRequestAck, b);
     }
 
@@ -351,6 +361,7 @@ impl Server {
             self.trade_cancel_clients(id, npc).await;
             return;
         }
+        let action = self.trade_cancel_action;
         let Some(c) = self.cl(id) else { return };
         let coin = c.trade.coin;
         c.trade = TradeState::default();
@@ -359,8 +370,9 @@ impl Server {
         c.pp.gold = c.pp.gold.saturating_add(coin[2] as i32);
         c.pp.platinum = c.pp.platinum.saturating_add(coin[3] as i32);
         if notify {
+            // the client's own packet with the NPC as the sender (0 where the server cancels)
             let mut b = u32::from(npc).to_le_bytes().to_vec();
-            b.extend(0u32.to_le_bytes());
+            b.extend(action.to_le_bytes());
             c.queue(OP_CancelTrade, b);
         }
         let (cid, pp) = (c.character_id, c.pp.clone());
@@ -522,7 +534,9 @@ end"#,
             s.entity.clients[&cid]
                 .outbox
                 .iter()
-                .any(|(op, d)| *op == OP_TradeRequestAck && d[..4] == u32::from(nid).to_le_bytes())
+                .any(|(op, d)| *op == OP_TradeRequestAck
+                    && d[..4] == u32::from(cid).to_le_bytes()
+                    && d[4..8] == u32::from(nid).to_le_bytes())
         );
         // the client puts an item in trade slot 3000 and 3 platinum in the window
         s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
@@ -686,6 +700,36 @@ end"#,
         s.rules.set("Items:AlwaysReturnHandins", "false");
         hand(&mut s, cid, nid, &[(3001, 777)]).await;
         assert!(s.entity.clients[&cid].items.inv.cursor_item().is_none());
+    }
+
+    // A RoF2 client asks again for each item dropped on the NPC: the window stays as it is
+    // (Trade::Start keeps the items of the trade slots), and each request is acked to the asker from
+    // the NPC. Reported from a live server: items could not be given to NPCs.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_second_request_to_the_same_npc_keeps_the_items_in_the_window() {
+        let (mut s, cid, nid) = setup("function event_trade(e) end");
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+        s.handle_trade_request(cid, &req).await;
+        let c = &s.entity.clients[&cid];
+        let acks: Vec<&Vec<u8>> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_TradeRequestAck)
+            .map(|(_, d)| d)
+            .collect();
+        let mut want = u32::from(cid).to_le_bytes().to_vec();
+        want.extend(u32::from(nid).to_le_bytes());
+        assert_eq!(acks, vec![&want, &want]);
+        assert!(
+            !c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_CancelTrade)
+        );
+        assert_eq!(c.trade.with, Some(nid));
+        assert!(c.items.inv.get(3000).is_some());
     }
 
     #[tokio::test(flavor = "current_thread")]

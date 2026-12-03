@@ -1184,6 +1184,14 @@ impl Server {
         if n.combat.stun.active() || n.buffs.mezzed {
             return;
         }
+        // Mob::AI_Process: a mob that runs from its fear point returns before the attack code; only a
+        // rooted one, or a blind one with its enemy in reach, fights where it stands
+        if self.rules.b("Combat:EnableFearPathing")
+            && n.ai.currently_fleeing
+            && !(n.buffs.rooted || (n.mob.buffs.stats.more.is_blind && reach))
+        {
+            return;
+        }
         let m = npc_mob(n, &self.combat_data, &self.rules);
         if !reach {
             // out of melee reach: a summoner pulls its target in, else a ranged attacker shoots
@@ -2192,6 +2200,59 @@ mod tests {
     // Upstream Client::Process (client_process.cpp:398-440): attack_timer.Check() resets the timer
     // before the range/facing checks, so a failed check loses that round (only the primary hand
     // prints the "too far" message) and the next swing comes on the next ready tick.
+    // Mob::AI_Process returns before the attack code while a mob runs from its fear point (reported
+    // from a live server: a fleeing monster kept hitting with its back turned). Rooted, it fights.
+    #[tokio::test]
+    async fn a_fleeing_npc_does_not_swing() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.0, 6.0, 3.0, 0.0];
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [3.0, 6.0, 3.0, 0.0], None));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.target = Some(id);
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = true;
+        // the first tick of a fight starts the attack timer and swings: neither happens on the run
+        s.npc_melee_tick(npc).await;
+        assert!(!s.entity.npcs[&npc].combat.timers.primary.enabled());
+        // rooted, the mob fights where it stands
+        s.entity.npcs.get_mut(&npc).unwrap().buffs.rooted = true;
+        s.npc_melee_tick(npc).await;
+        assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+        // and with fear pathing off the flag stops nothing
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.buffs.rooted = false;
+        n.combat.timers.primary.disable();
+        s.rules.set("Combat:EnableFearPathing", "false");
+        s.npc_melee_tick(npc).await;
+        assert!(s.entity.npcs[&npc].combat.timers.primary.enabled());
+    }
+
     #[tokio::test]
     async fn client_attack_timer_is_consumed_by_failed_range_check() {
         use crate::client::{ClientState, ConnState};

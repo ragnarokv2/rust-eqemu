@@ -1061,6 +1061,16 @@ impl Server {
                     .combat_body(id)
                     .zip(self.combat_body(t))
                     .is_some_and(|(a, b)| self.melee_range(a, b, false));
+                // Mob::AI_Process returns before the cast checks while the mob runs from its fear point
+                // (the same test as in `npc_melee_tick`)
+                if self.rules.b("Combat:EnableFearPathing")
+                    && self.entity.npcs.get(&id).is_some_and(|n| {
+                        n.ai.currently_fleeing
+                            && !(n.buffs.rooted || (n.mob.buffs.stats.more.is_blind && close))
+                    })
+                {
+                    continue;
+                }
                 if close {
                     // AI_EngagedCastCheck
                     let v = &idle_vars;

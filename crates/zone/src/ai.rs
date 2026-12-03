@@ -408,7 +408,12 @@ pub(crate) fn engaged_step(
     let mut engaged = target.is_some();
     // Begin: the fear code
     if ctx.rules.b("Combat:EnableFearPathing") && n.ai.currently_fleeing {
-        if rooted {
+        // IsBlind() && CombatRange(closest on the hate list): the target stands for the closest one
+        let blind_in_reach = n.mob.buffs.stats.more.is_blind
+            && target.is_some_and(|(to, los)| {
+                crate::combat::in_range(Body::from(&*n), to, ctx.rules.r("Combat:HitBoxMod"), los)
+            });
+        if rooted || blind_in_reach {
             if n.moving {
                 if let Some((to, _)) = target {
                     let from = Body::from(&*n);

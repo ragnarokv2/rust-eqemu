@@ -89,6 +89,9 @@ pub struct Model {
     pub dead: BTreeMap<u16, u32>,
     /// the first byte of each OP_MoneyOnCorpse (the loot response: 1 = normal, 6 = loot all)
     pub loot_responses: Vec<u8>,
+    /// (to_mob_id, from_mob_id) of each OP_TradeRequestAck: a client opens its trade window with the mob
+    /// in `from_mob_id`
+    pub trade_acks: Vec<(u32, u32)>,
 }
 
 /// What happened, for `Bot::events`.
@@ -198,6 +201,10 @@ impl Model {
         self.packets_seen += 1;
         *self.op_counts.entry(op.0).or_default() += 1;
         let mut ev = vec![];
+        if op == ops::OP_TradeRequestAck && d.len() >= 8 {
+            let id = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
+            self.trade_acks.push((id(0), id(4)));
+        }
         match op {
             ops::OP_PlayerProfile => {
                 if let Some(p) = wire::player_profile(d, &self.me.name) {

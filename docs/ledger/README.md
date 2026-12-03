@@ -12,8 +12,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
-| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 138 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3700 | 877 | 0 | 4549 |
+| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3700 | 877 | 0 | 4541 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 382 | 102 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 656 | 190 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1877 | 0 | 5156 | not counted |

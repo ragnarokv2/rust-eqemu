@@ -1136,6 +1136,12 @@ pub async fn serve(
                     st.udp_queue.push(udp_rx.len() as u32);
                     st.client_backlog_max.push(s.net.as_ref().map_or(0, |n| n.backlog_max()) as u32);
                     st.clients.push(s.numclients);
+                    let in_use = 1500u32.saturating_sub(s.entity.free_ids.len() as u32);
+                    let (npcs, corpses) = (s.entity.npcs.len() as u32, s.entity.corpses.len() as u32);
+                    st.ids_in_use.push(in_use);
+                    st.npcs.push(npcs);
+                    st.corpses.push(corpses);
+                    st.last_counts = [in_use, npcs, corpses];
                 }
                 s.process().await;
                 if let Some(m) = &s.metrics {

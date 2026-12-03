@@ -64,6 +64,12 @@ pub struct LoopStats {
     /// the same handlers' thread CPU time: wall - cpu is time spent waiting (database, locks, the
     /// operating system running something else)
     pub handlers_cpu: std::collections::BTreeMap<u16, Series>,
+    /// entity ids taken, NPCs and corpses per tick, and their last values (a leak shows as a last
+    /// value that stays high after every client left)
+    pub ids_in_use: Series,
+    pub npcs: Series,
+    pub corpses: Series,
+    pub last_counts: [u32; 3],
 }
 
 /// One row of the report: name, unit, (samples, p50, p95, max).
@@ -89,6 +95,39 @@ impl LoopStats {
                 self.client_backlog_max.summary(),
             ),
             ("clients", "n", self.clients.summary()),
+            ("entity ids in use", "n", self.ids_in_use.summary()),
+            ("npcs", "n", self.npcs.summary()),
+            ("corpses", "n", self.corpses.summary()),
+            (
+                "ids in use at the last tick",
+                "n",
+                (
+                    1,
+                    self.last_counts[0],
+                    self.last_counts[0],
+                    self.last_counts[0],
+                ),
+            ),
+            (
+                "npcs at the last tick",
+                "n",
+                (
+                    1,
+                    self.last_counts[1],
+                    self.last_counts[1],
+                    self.last_counts[1],
+                ),
+            ),
+            (
+                "corpses at the last tick",
+                "n",
+                (
+                    1,
+                    self.last_counts[2],
+                    self.last_counts[2],
+                    self.last_counts[2],
+                ),
+            ),
             ("one datagram (on_udp)", "us", self.udp_wall_us.summary()),
             ("link message wall", "us", self.link_wall_us.summary()),
             ("link message cpu", "us", self.link_cpu_us.summary()),

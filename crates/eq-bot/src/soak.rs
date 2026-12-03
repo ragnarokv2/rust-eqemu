@@ -165,6 +165,9 @@ pub struct MemSample {
     pub secs: u64,
     pub working_set_mb: f64,
     pub private_mb: f64,
+    /// open handles of the process
+    #[serde(default)]
+    pub handles: u32,
 }
 
 impl SoakReport {
@@ -266,8 +269,8 @@ impl SoakReport {
             let peak = self.memory.iter().map(|m| m.private_mb).fold(0.0, f64::max);
             md.push_str("## Memory (zone and world run in the test process)\n\n");
             md.push_str(&format!(
-                "- Private bytes: {:.0} MB at start, {:.0} MB at end (peak {:.0} MB, growth {:+.0} MB over {}s)\n- Working set: {:.0} MB at start, {:.0} MB at end\n\n| t (s) | working set (MB) | private (MB) |\n|---|---|---|\n",
-                a.private_mb, z.private_mb, peak, z.private_mb - a.private_mb, z.secs - a.secs, a.working_set_mb, z.working_set_mb
+                "- Private bytes: {:.0} MB at start, {:.0} MB at end (peak {:.0} MB, growth {:+.0} MB over {}s)\n- Working set: {:.0} MB at start, {:.0} MB at end; handles {} at start, {} at end\n\n| t (s) | working set (MB) | private (MB) | handles |\n|---|---|---|---|\n",
+                a.private_mb, z.private_mb, peak, z.private_mb - a.private_mb, z.secs - a.secs, a.working_set_mb, z.working_set_mb, a.handles, z.handles
             ));
             let step = (self.memory.len() / 20).max(1);
             for m in self.memory.iter().step_by(step) {
@@ -1253,17 +1256,17 @@ impl BotWorker {
         Ok(())
     }
 
-    /// Accept the soak task directly, wait for its description, cancel it so the next loop can
+    /// Say 'soaktask' (the soak's global player script assigns the task), wait for its description, cancel it so the next loop can
     /// accept it again.
     async fn step_task(&self, bot: &Bot) -> Result<(), String> {
         let mut ev = bot.events();
-        bot.accept_task(SOAK_TASK_ID);
+        bot.say("soaktask");
         ev.wait_for(
             |e| matches!(e, Event::Other(o) if *o == ops::OP_TaskDescription.0),
             Duration::from_secs(3),
         )
         .await
-        .map_err(|e| format!("no task description after accept: {e}"))?;
+        .map_err(|e| format!("no task description after the script assigned the task: {e}"))?;
         self.out("tasks_accepted");
         let mut cancel = 0u32.to_le_bytes().to_vec();
         cancel.extend(0u32.to_le_bytes());

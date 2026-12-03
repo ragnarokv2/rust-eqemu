@@ -123,6 +123,10 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 301
             | 349
             | 253
+            | 312
+            | 342
+            | 231
+            | 293
             | 292
             | 320
             | 330
@@ -285,6 +289,11 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         301 => b.more.archery_damage_modifier = 0,
         349 => b.more.shield_equip_dmg_mod = 0,
         253 => b.more.frontal_backstab_min_dmg = false,
+        312 => b.more.sanctuary = false,
+        342 => b.more.immune_to_flee = false,
+        195 => b.more.stun_resist = 0,
+        231 => b.more.stun_bash_chance = 0,
+        293 => b.more.frontal_stun_resist = 0,
         427 => b.skill_proc = [0; 4],
         429 => b.skill_proc_success = [0; 4],
         _ => {}
@@ -662,6 +671,15 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         }
         349 => b.more.shield_equip_dmg_mod = b.more.shield_equip_dmg_mod.wrapping_add(v),
         253 => b.more.frontal_backstab_min_dmg = true,
+        312 => b.more.sanctuary = true,
+        342 => b.more.immune_to_flee = true,
+        195 => {
+            if b.more.stun_resist < v {
+                b.more.stun_resist = v;
+            }
+        }
+        231 => b.more.stun_bash_chance = b.more.stun_bash_chance.wrapping_add(v as i8),
+        293 => b.more.frontal_stun_resist = b.more.frontal_stun_resist.wrapping_add(v as u8),
         278 => {
             // base1 = chance, base2 = damage
             if b.finishing_blow[1] < limit {
@@ -688,7 +706,7 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         408 => resource_cap(&mut b.hp_perc_cap, v, limit),
         409 => resource_cap(&mut b.mana_perc_cap, v, limit),
         410 => resource_cap(&mut b.end_perc_cap, v, limit),
-        // StunResist (195) and the skill-damage family have no field here yet
+        // the skill-damage family has no field here yet
         _ => {}
     }
 }

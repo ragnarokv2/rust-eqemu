@@ -134,6 +134,10 @@ impl TimerState {
         self.0.is_some()
     }
 
+    pub(crate) fn remaining(&self) -> u32 {
+        self.0.as_ref().map_or(0, Timer::remaining)
+    }
+
     /// `active` without the side effect of dropping a lapsed timer (a read of a snapshot)
     pub(crate) fn is_active(&self) -> bool {
         self.0.as_ref().is_some_and(|t| t.remaining() > 0)
@@ -1924,6 +1928,14 @@ impl Server {
                     .clients
                     .get(&id)
                     .filter(|c| c.connected() && !c.zoning && !c.combat.dead)?;
+                // HateList::GetMobWithMostHateOnList: sanctuary (1), then divine aura, mezzed or feared (0),
+                // lose to any ordinary entry
+                if c.buffs.stats.more.sanctuary {
+                    return Some(1);
+                }
+                if c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared {
+                    return Some(0);
+                }
                 if !r.b("Aggro:SmartAggroList") {
                     return Some(hate);
                 }

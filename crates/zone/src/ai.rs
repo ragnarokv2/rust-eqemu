@@ -728,7 +728,7 @@ impl Server {
         if n.ai.flee_mode && n.ai.currently_fleeing {
             return;
         }
-        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 {
+        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 || n.mob.buffs.stats.more.immune_to_flee {
             return;
         }
         let hp_ratio = i32::from(n.hp_ratio());
@@ -809,7 +809,12 @@ impl Server {
         if !n.ai.flee_mode {
             return;
         }
-        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0 {
+        // ImmuneFleeing (SPA 342) stops a flee that began before it, unless the mob is feared or blind
+        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0
+            || (n.mob.buffs.stats.more.immune_to_flee
+                && !n.mob.buffs.feared
+                && !n.mob.buffs.stats.more.is_blind)
+        {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.ai.currently_fleeing = false;
             }

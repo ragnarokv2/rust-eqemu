@@ -18,6 +18,7 @@ pub mod aggro;
 pub mod ai;
 pub mod bard;
 pub mod barter;
+pub mod bash_stun;
 pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonus_consumers;

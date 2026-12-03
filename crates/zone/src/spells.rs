@@ -448,6 +448,23 @@ impl Server {
         {
             self.buff_fade_by_effect(id, 94, None);
         }
+        // CastSpell: Sanctuary (SPA 312) ends with a cast on anyone but oneself, or a detrimental cast
+        // (kept: the C++ precedence `(sanctuary && other target) || detrimental` fades it for any detrimental cast)
+        let target_self = f.target_type == 6
+            || self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.combat.target == Some(id));
+        if f.detrimental
+            || (self
+                .entity
+                .mob_ref(id)
+                .is_some_and(|m| m.buffs.stats.more.sanctuary)
+                && !target_self)
+        {
+            self.buff_fade_by_effect(id, 312, None);
+        }
         // the caster must pass the spell's requirement (before the mana, as DoCastingChecksOnCaster)
         if self.caster_requirement_fails(id, &entry) {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);

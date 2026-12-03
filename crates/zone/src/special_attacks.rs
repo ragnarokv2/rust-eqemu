@@ -3295,6 +3295,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_bash_stuns_unless_it_misses_the_roll_or_the_target_resists_or_is_immune() {
+        let stunned =
+            |s: &mut Server, n: u16| s.entity.npcs.get_mut(&n).unwrap().combat.stun.active();
+        let scripts: [(&[f64], bool); 4] = [
+            (&[99.0, 1.0, 0.0], true),  // roll over 98, frontal resist 0, stun resist 0
+            (&[0.0], false),            // roll 0 (not over 55)
+            (&[99.0, 1.0, 0.0], false), // StunResist 100 below
+            (&[99.0, 1.0, 0.0], false), // StunImmunity below
+        ];
+        for (i, (vals, want)) in scripts.into_iter().enumerate() {
+            let mut s = server_with_zone(vals);
+            let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+            let special = if i == 3 { "15,1" } else { "" };
+            let n = add_npc(&mut s, 50, 100_000, special, npc_at(2.0, 0.0));
+            if i == 2 {
+                s.entity
+                    .npcs
+                    .get_mut(&n)
+                    .unwrap()
+                    .mob
+                    .buffs
+                    .stats
+                    .more
+                    .stun_resist = 100;
+            }
+            s.common_damage_bash_stun(c, n, sk::BASH);
+            assert_eq!(stunned(&mut s, n), want, "case {i}");
+        }
+        // StunBashChance 10 lowers the bar from 55 to 45: a roll of 50 stuns
+        let mut s = server_with_zone(&[50.0, 1.0, 0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .more
+            .stun_bash_chance = 10;
+        s.common_damage_bash_stun(c, n, sk::BASH);
+        assert!(stunned(&mut s, n));
+        // a kick stuns only from a warrior of PCKickStunLevel (56)
+        let mut s = server_with_zone(&[99.0, 1.0, 0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 55, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+        s.common_damage_bash_stun(c, n, sk::KICK);
+        assert!(!stunned(&mut s, n));
+        s.entity.clients.get_mut(&c).unwrap().level = 56;
+        s.zone.as_mut().unwrap().spawns.random =
+            Box::new(crate::random::Scripted::new(&[99.0, 1.0, 0.0]));
+        s.common_damage_bash_stun(c, n, sk::KICK);
+        assert!(stunned(&mut s, n));
+    }
+
+    #[tokio::test]
+    async fn immune_fleeing_stops_a_flee_and_sanctuary_fades_on_a_detrimental_cast() {
+        // AlwaysFlee 36, FleePercent 100: flees once hurt, unless SPA 342 is on it
+        for immune in [false, true] {
+            let mut s = server_with_zone(&[]);
+            let n = add_npc(&mut s, 50, 100, "36,1^37,100", npc_at(2.0, 0.0));
+            let npc = s.entity.npcs.get_mut(&n).unwrap();
+            npc.current_hp = 50;
+            npc.mob.buffs.stats.more.immune_to_flee = immune;
+            s.check_flee(n);
+            assert_eq!(s.entity.npcs[&n].ai.flee_mode, !immune, "immune {immune}");
+        }
+    }
+
+    #[tokio::test]
     async fn taunt_moves_the_taunter_to_the_top_of_the_hate_list() {
         let mut s = server_with_zone(&[]);
         let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);

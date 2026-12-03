@@ -755,6 +755,11 @@ impl Server {
     }
 
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
+        self.interrupt_active_spell_msg(id, INTERRUPTED);
+    }
+
+    /// Mob::InterruptSpell(message, color): the interrupt text of the caller's own client
+    pub(crate) fn interrupt_active_spell_msg(&mut self, id: u16, message: u32) {
         // Mob::InterruptSpell of an NPC: AI_Event_SpellCastFinished(false) and the message to those near
         if let Some(n) = self.entity.npcs.get(&id)
             && n.mob.casting.is_casting()
@@ -781,7 +786,7 @@ impl Server {
             .get_mut(&id)
             .and_then(|c| c.casting.active.take())
         {
-            self.send_cast_interrupt(id, cast.spell.id, cast.slot, INTERRUPTED);
+            self.send_cast_interrupt(id, cast.spell.id, cast.slot, message);
             if cast.aa_rank != 0 {
                 self.aa_cast_failed(id, cast.aa_rank);
             }

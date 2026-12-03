@@ -63,6 +63,7 @@ mod gmcmd_find_data;
 mod gmcmd_more;
 mod gmcmd_npcedit;
 mod gmcmd_npcspawn;
+mod gmcmd_rest;
 mod gmcmd_set2;
 mod gmcmd_show2;
 mod gmcmd_table;

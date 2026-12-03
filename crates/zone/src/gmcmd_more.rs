@@ -67,7 +67,7 @@ impl Server {
             "command_grid" => Box::pin(self.cmd_grid(id, sep)).await,
             "command_npcspawn" => Box::pin(self.cmd_npcspawn(id, sep)).await,
             "command_npcedit" => Box::pin(self.cmd_npcedit(id, sep)).await,
-            _ => return false,
+            _ => return self.run_command_rest(id, func, sep).await,
         }
         true
     }

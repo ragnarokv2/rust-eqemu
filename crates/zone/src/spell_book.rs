@@ -147,6 +147,7 @@ impl Server {
 
     /// Handle_OP_MemorizeSpell (Client::OPMemorizeSpell)
     pub(crate) async fn handle_memorize_spell(&mut self, id: u16, d: &[u8]) {
+        self.cheat_check_mem_timer(id);
         if d.len() != 16 {
             return;
         }

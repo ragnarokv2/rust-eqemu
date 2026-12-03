@@ -244,6 +244,7 @@ impl Server {
             c.rewind = [cx, cy, cz];
         }
         let (prev_delta, prev_position) = (c.delta, c.position);
+        self.cheat_movement_check(id, [cx, cy, cz]);
         self.quest_proximity_update(id, [cx, cy, cz]);
         let Some(c) = self.cl(id) else { return };
         // SetMoving clears m_Delta
@@ -358,6 +359,7 @@ impl Server {
             .get(&id)
             .is_some_and(|c| self.net.as_ref().is_some_and(|n| n.established(&c.addr)));
         let Some(c) = self.cl(id) else { return false };
+        c.cheat.client_process(crate::timer::current_time());
         if c.connected() || c.is_ld() {
             if c.combat
                 .death_timer

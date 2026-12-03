@@ -825,6 +825,8 @@ impl Server {
         }
         if a.parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
+            c.cheat
+                .process_spawn_appearance(14, 110, crate::timer::current_time());
         }
         c.combat.sitting = a.parameter == 110;
         if a.parameter == 100 {

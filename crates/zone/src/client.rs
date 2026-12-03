@@ -142,6 +142,8 @@ pub struct Client {
     pub pe_pending: Vec<(i32, String)>,
     /// `#zoneshard <zone> -1`: the next move into the zone is the public copy (zone_shard.rs)
     pub shard_skip: bool,
+    /// `Client::cheat_manager` (cheat_manager.rs)
+    pub cheat: crate::cheat_manager::CheatManager,
     /// `temp_pvp` (standing in a PVP region) and `last_region_type` (a `RegionType` value)
     pub temp_pvp: bool,
     pub last_region: i32,
@@ -377,6 +379,7 @@ impl Client {
             pvp_announce: false,
             pe_pending: vec![],
             shard_skip: false,
+            cheat: Default::default(),
             temp_pvp: false,
             last_region: 0,
             alt_currency: Default::default(),

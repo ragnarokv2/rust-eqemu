@@ -23,6 +23,7 @@ pub mod blocked_buffs;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
+pub mod cheat_manager;
 pub mod client;
 pub mod client_packet;
 pub mod client_process;

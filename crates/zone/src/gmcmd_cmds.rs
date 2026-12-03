@@ -288,6 +288,7 @@ impl Server {
     ) {
         // ProcessMovePC: a trader that is moved stops trading
         self.trader_end_trader_now(id);
+        self.cheat_set_exempt(id, crate::cheat_manager::Exempt::Port, true);
         let (cur_zone, cur_inst, version, safe) = match self.zone.as_ref() {
             Some(z) => (z.zone_id, z.instance_id, z.instance_version, z.safe_points),
             None => return,

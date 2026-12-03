@@ -228,6 +228,13 @@ impl Server {
 
     /// Handle_OP_ItemVerifyRequest
     pub async fn handle_item_verify_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() == 8 {
+            let slot = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+            let target = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+            if let Some(c) = self.cl(id) {
+                c.cheat.process_item_verify_request(slot, target);
+            }
+        }
         if d.len() != 8 {
             log!(
                 Error,

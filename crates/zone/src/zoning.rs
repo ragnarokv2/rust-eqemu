@@ -234,6 +234,7 @@ impl Server {
                                 "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_zone_id}]",
                                 self.name_of(id)
                             );
+                            self.cheat_bad_zone_request(id, target_zone_id, [zc.x, zc.y, zc.z]);
                             self.send_zone_cancel(id, &zc);
                             return;
                         }
@@ -269,6 +270,7 @@ impl Server {
                         "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_zone_id}]",
                         self.name_of(id)
                     );
+                    self.cheat_bad_zone_request(id, target_zone_id, [zc.x, zc.y, zc.z]);
                     self.send_zone_cancel(id, &zc);
                     return;
                 }
@@ -387,6 +389,7 @@ impl Server {
                 target_instance_version as u32,
             );
         }
+        self.cheat_set_exempt(id, crate::cheat_manager::Exempt::Port, true);
         let Some(c) = self.cl(id) else { return };
         let mut ignore_restrictions = c.zonesummon_ignorerestrictions;
         c.zonesummon_ignorerestrictions = 0;
@@ -436,6 +439,7 @@ impl Server {
                         "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_name}]. Not near a zone point",
                         self.name_of(id)
                     );
+                    self.cheat_bad_zone_request(id, target_zone_id, [zc.x, zc.y, zc.z]);
                     self.send_zone_cancel(id, &zc);
                     return;
                 }

@@ -859,6 +859,12 @@ impl Server {
                 crate::spell_rest::SE_SHADOW_STEP => {
                     if self.entity.npcs.contains_key(&target) {
                         self.gate(target, 0);
+                    } else {
+                        self.cheat_set_exempt(
+                            target,
+                            crate::cheat_manager::Exempt::ShadowStep,
+                            true,
+                        );
                     }
                 }
                 crate::spell_rest::SE_PERCENTAL_HEAL | crate::spell_rest::SE_COMPLETE_HEAL => {

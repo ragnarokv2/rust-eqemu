@@ -70,7 +70,7 @@ on its own thread.
   a NPC healer pair, the key ring, an aura cast, bind and gate arrivals (also a point without floor), mail, a task, a raid, an instance,
   NPC emotes, the hunger decay, a non-GM death (the corpse stays in the zone), blocked spells, and the windows of a world forge, the tribute master,
   the LDoN recruiter and a parcel merchant (the combine, tribute and parcel steps themselves could not be driven). Not live-tested yet: shared tasks and expeditions, doors,
-  a resurrection, the bazaar, barter, sending and retrieving a parcel, PvP flags, the LDoN adventure itself, evolving items (the Evolution tab paints empty) and the player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
+  a resurrection, the bazaar, barter, sending and retrieving a parcel, PvP flags, the LDoN adventure itself, evolving items (the Evolution tab is built by the client) and the player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
 
 Shared libraries: `crates/eq-stream` (the EQ reliable-UDP client protocol), `crates/eq-servertalk`
 (the TCP link between the server programs), `crates/eq-rof2` (RoF2 packet translation), `crates/eq-db-repos`

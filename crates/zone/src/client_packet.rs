@@ -1021,7 +1021,13 @@ impl Server {
             c.pp.cur_hp = c.max_hp as u32;
         }
         // OP_PlayerProfile
-        let ppb = pod::to_vec(&*c.pp);
+        // shortcut: the RoF2 client lands on the zone's safe point when a coordinate of the profile is
+        // exactly 0 (a bind at x 0 gated there; unconfirmed upstream behaviour), so the copy sent has
+        // 0.001 for a zero x, y or z; the server keeps the exact value. Drop it if the client is proven fine.
+        let mut sent = c.pp.clone();
+        let nudge = |v: f32| if v == 0.0 { 0.001 } else { v };
+        (sent.x, sent.y, sent.z) = (nudge(sent.x), nudge(sent.y), nudge(sent.z));
+        let ppb = pod::to_vec(&*sent);
         let (saved_hp, saved_mana, saved_end) = (
             i64::from(c.pp.cur_hp),
             i64::from(c.pp.mana),

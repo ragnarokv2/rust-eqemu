@@ -159,10 +159,66 @@ The plan:
 After this, in-game time is spent only on step 4 recordings and on findings the automation missed, each of
 which becomes a scenario (section 6).
 
+### 7.1 Step 1 as of 2026-12-03
+
+The workflow `.github/workflows/acceptance.yml` ("Acceptance") runs on every push, on Linux x64: a
+MariaDB 10.11 service, the PEQ dump from `https://db.eqemu.dev/latest` (the one upstream's dev container
+loads; 221 tables, `db_version` 9328, which is the schema version of 1d9cb5c), then 17 bot test functions:
+the 15 of `tests/coverage.rs`, the 1 of `tests/full_flow.rs` and the one-bot soak loop
+(`test_soak_1_bot_1_loop`). `EQEMU_REQUIRE_SERVER` is set there, and with it a test that would skip
+panics instead. Before this the scenarios had only been run by hand on the owner's Windows machine with
+the owner's database.
+
+Not in the workflow: the other 5 soak runs (long), the 2 `diff_cpp` tests (they need a C++ build),
+Windows x64 and Linux arm64.
+
+The first runs on the PEQ dump failed in 12 places. Each was traced to its cause:
+
+| # | What failed | Cause | Where it was fixed |
+|---|---|---|---|
+| 1 | the download of the dump | `db.projecteq.net` (the address in upstream's `source-db-build.sh`) no longer resolves | workflow: `db.eqemu.dev` |
+| 2 | the setup of all 15 coverage scenarios, of `full_flow`, of the soak and of `world/tests/client_flow.rs` | their table lists name `account_alt_currency`, which upstream 1d9cb5c and the dump do not have | tests |
+| 3 | every scenario on Linux | the test's free-port helper bound a blocking socket inside the async runtime, which panics on Unix only | tests |
+| 4 | `#help help` count | the number of commands listed depends on `command_settings` | test expects the fixed part of the line |
+| 5 | bazaar trader, merchant sale, barter and parcel scenarios | item 1425 is NO DROP in the dump; the server refuses it in all four places, as upstream does | tests make their scratch copy of the item tradeable |
+| 6 | `#time 12 30` | upstream's `Strings::ZoneTime` prints "12:30 AM"; the test expected "PM" | test |
+| 7 | bard songs 5 and 6 "not begun" | the level 70 bard kept the hit points of level 1 and died to the NPCs its song angered | test sets its hit points |
+| 8 | second zone change of the zone reuse scenario | the dump sets `Zone:KillProcessOnDynamicShutdown` to true (upstream's default); the zone reads it at boot, over what the harness had set | tests set the rule in the scratch table |
+| 9 | shared task invitation, in 3 of 5 runs | the task's explore area was the whole zone, so the task completed and locked itself within 5 s (`TaskSystem:PeriodicCheckTimer`), before or after the invitation | test: the area begins 8 units from the start point |
+| 10 | no failure, but "queued save ... failed 5 times and is lost" for every character in every scenario | the harness copied none of `character_buffs`, `character_tribute`, `character_pet_info`, `timers`, `faction_values` and others the zone writes on a save | 39 empty tables added to the harness |
+| 11 | the setup of the soak | its list names three more tables that upstream and the dump do not have | soak copies them only where the database has them |
+| 12 | soak combat step on GitHub: a skeleton with 4 hit points "did not die in 20s" | the soak places its NPCs within 30 units of the zone's origin; in the dump the character starts 680 units away and walked for most of the 20 s | soak starts its characters at the origin (a kill then takes 4 to 11 s, measured over 9 kills) |
+
+All 12 were assumptions of the tests about the owner's database or machine. None was a defect of the
+server in what the scenarios check.
+
+Found on the way, in the server, not fixed:
+
+- `crates/world/src/dbchar.rs`: the table list of a hard character delete has `character_aa_disabled`,
+  `character_dynamic_aa_timers` and `character_pet_command_states`. Upstream's
+  `DatabaseSchema::GetCharacterTables` (54 tables) has none of the three and the dump has no such tables:
+  on a database made from the dump each hard delete logs three failed queries (the delete itself goes
+  through). The soak test lists them too and passes on the owner's database, so the owner's database has
+  at least these 4 tables that the reference does not. Which C++ revision they come from is open.
+- `crates/world/src/dbchar.rs`: `account_alt_currency` and `set_account_alt_currency` have no caller and
+  name a table upstream does not have.
+
+What a green Acceptance run does not show:
+
+- The harness gives the servers 18 tables copied whole, the start zone's spawns and the items the
+  scenarios name. The other tables are empty copies (109 in the coverage harness): the scenarios run
+  without faction data, without the PEQ AA tables (one scenario inserts 3 AAs of its own), without traps
+  and global loot.
+- At the end of a scenario the test closes its database pool while the zone still runs, and the zone's
+  last saves fail ("Pool was disconnected"): 30 such "is lost" lines in one run of the 15 coverage
+  scenarios. They come after the checks of the scenario.
+- Limits A2, A3 and A4 above are unchanged.
+
 ## 8. Order of work
 
 1. Scope is decided (section 2). Start the defect log with the specific things you have hit in game.
-2. Get the existing bot scenarios running in CI with a database (section 7, step 1).
+2. Get the existing bot scenarios running in CI with a database (section 7, step 1). Done for Linux x64
+   (section 7.1); open: the same job on Windows x64 and Linux arm64, and the other 5 soak runs.
 3. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

@@ -413,6 +413,16 @@ async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
         ))
         .await;
 
+    // The merchant, the skeletons and the rest of what this seed places stand within 30 units of the
+    // zone's origin, so new characters start there. In the PEQ dump a human cleric starts 680 units
+    // away (start_zones: -677, -75): the bot spent most of the 20 s of the combat step walking, and on
+    // a slower machine the skeleton was not dead in time.
+    c.query_drop(format!(
+        "UPDATE {prefix}start_zones SET x = 0, y = 0, z = 3 WHERE zone_id = 2"
+    ))
+    .await
+    .unwrap();
+
     // 7. NPC types
     let z_npc = format!("{prefix}npc_types");
     let _ = c

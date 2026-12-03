@@ -428,6 +428,20 @@ pub struct Server {
 
 impl Server {
     pub fn new(cfg: Config, db: Db, events: Events) -> Server {
+        // The test binaries log to the real stdout/stderr (libtest does not capture those writes) from many threads
+        // while libtest prints its own lines. When a parent merges both streams into one pipe opened for overlapped
+        // I/O, two threads writing at once make std on Windows abort the process with "I/O error: operation failed to
+        // complete synchronously" (0xc0000409). eq-log serializes its own writes; libtest's cannot be, so the console
+        // lines are dropped here. Set EQ_TEST_LOG to see them.
+        #[cfg(test)]
+        {
+            static QUIET: std::sync::Once = std::sync::Once::new();
+            QUIET.call_once(|| {
+                if std::env::var_os("EQ_TEST_LOG").is_none() {
+                    eq_log::instance().discard_console(true);
+                }
+            });
+        }
         let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
             cfg,

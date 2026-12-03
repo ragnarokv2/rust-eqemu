@@ -337,3 +337,75 @@ impl Server {
         self.zone_entry_pending.remove(&id);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::client::ConnState;
+    use crate::itest::{dead_db, server};
+
+    /// A client in the zone-in state whose reads are "running": the token is pending and the finished reads are
+    /// already in the mailbox, as the task leaves them.
+    async fn waiting_client() -> (Server, u16, Vec<u8>) {
+        let (mut s, _rx) = server(0, dead_db(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        s.cl(id).unwrap().conn_state = ConnState::ReceivedZoneEntry;
+        let job = ZoneEntryJob {
+            db: s.db.clone(),
+            rules: s.rules.clone(),
+            spells: s.spells.clone(),
+            cid: 7,
+            accid: 1,
+            name: "Late".into(),
+        };
+        let reads = read_zone_entry(job).await;
+        s.zone_entry_pending.insert(id, 5);
+        s.zone_entry_mailbox.lock().unwrap().insert((id, 5), reads);
+        let mut event = id.to_le_bytes().to_vec();
+        event.extend(5u64.to_le_bytes());
+        (s, id, event)
+    }
+
+    /// The codex review's question: the client disconnects while its zone-in reads run. The late completion must find
+    /// the client gone: no entity, no leftover result, no pending token.
+    #[tokio::test]
+    async fn reads_that_finish_after_the_client_left_are_dropped() {
+        let (mut s, id, event) = waiting_client().await;
+        s.client_destroy(id).await;
+        assert!(
+            s.zone_entry_pending.is_empty(),
+            "the token goes with the client"
+        );
+        s.zone_entry_ready(&event).await;
+        assert!(s.cl(id).is_none(), "no client came back");
+        assert!(s.entity.npcs.is_empty() && s.entity.corpses.is_empty());
+        assert!(
+            s.zone_entry_mailbox.lock().unwrap().is_empty(),
+            "the finished reads are taken out of the mailbox, not leaked"
+        );
+        assert!(!s.zone_entry_pending.contains_key(&id));
+    }
+
+    /// The id was reused by another client that has its own reads: the old ones are dropped, the new ones stay.
+    #[tokio::test]
+    async fn reads_of_a_reused_id_do_not_finish_the_new_client() {
+        let (mut s, id, event) = waiting_client().await;
+        // the new owner of the id has asked for its own reads (token 6)
+        s.zone_entry_pending.insert(id, 6);
+        s.zone_entry_ready(&event).await;
+        assert_eq!(
+            s.zone_entry_pending.get(&id),
+            Some(&6),
+            "the new token waits on"
+        );
+        assert_eq!(
+            s.cl(id).map(|c| c.conn_state),
+            Some(ConnState::ReceivedZoneEntry),
+            "the new client was not finished with another character's reads"
+        );
+        assert!(s.zone_entry_mailbox.lock().unwrap().is_empty());
+    }
+}

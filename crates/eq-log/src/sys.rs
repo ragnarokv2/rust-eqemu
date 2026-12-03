@@ -150,12 +150,17 @@ struct State {
     console: Option<ConsoleHook>,
     /// Test capture: every console line goes here instead of stdout/stderr.
     capture: Option<Arc<Mutex<Vec<String>>>>,
+    /// Test hook: console lines are dropped (see `CONSOLE_WRITE`: libtest does not capture these direct writes).
+    discard_console: bool,
 }
 
 pub struct LogSys {
     pub(crate) settings: RwLock<Settings>,
     state: Mutex<State>,
 }
+
+/// Held around every console write (stdout and stderr alike).
+static CONSOLE_WRITE: Mutex<()> = Mutex::new(());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -294,6 +299,7 @@ impl LogSys {
                 discord: None,
                 console: None,
                 capture: None,
+                discard_console: false,
             }),
         };
         sys.load_defaults(Platform::None);
@@ -433,6 +439,11 @@ impl LogSys {
         lock(&self.state).capture = sink;
     }
 
+    /// Test hook: drop the console lines (the file, GM and hook outputs go on); a capture sink still gets them.
+    pub fn discard_console(&self, on: bool) {
+        lock(&self.state).discard_console = on;
+    }
+
     pub fn settings_of(&self, c: Category) -> LogSettings {
         self.settings.read().unwrap_or_else(|e| e.into_inner()).cur[c as usize]
     }
@@ -526,7 +537,16 @@ impl LogSys {
         if !l.any {
             return;
         }
-        let (mut platform, print_fl, mut origination, mut gmsay, discord, console_hook, capture) = {
+        let (
+            mut platform,
+            print_fl,
+            mut origination,
+            mut gmsay,
+            discord,
+            console_hook,
+            capture,
+            discard,
+        ) = {
             let st = lock(&self.state);
             (
                 st.platform,
@@ -536,6 +556,7 @@ impl LogSys {
                 st.discord.clone(),
                 st.console.clone(),
                 st.capture.clone(),
+                st.discard_console,
             )
         };
         // a thread with a scope of its own (a zone or world of `rust-server`) logs as itself
@@ -565,7 +586,7 @@ impl LogSys {
                     &origination,
                 );
                 lock(&sink).push(p.s.trim_end_matches('\n').to_string());
-            } else {
+            } else if !discard {
                 let mut p = Painter::new(use_color(is_err));
                 format_console(
                     &mut p,
@@ -578,7 +599,11 @@ impl LogSys {
                     print_fl,
                     &origination,
                 );
-                // one write per line so concurrent threads do not interleave
+                // One write per line so concurrent threads do not interleave, and one lock for both streams: when
+                // stdout and stderr are the same pipe opened for overlapped I/O (a parent that merges them), two threads
+                // writing at once make std on Windows abort ("I/O error: operation failed to complete synchronously",
+                // 0xc0000409): a pending write waits on the handle, and the other thread's completion wakes it too early.
+                let _w = lock(&CONSOLE_WRITE);
                 if is_err {
                     let _ = std::io::stderr().lock().write_all(p.s.as_bytes());
                 } else {

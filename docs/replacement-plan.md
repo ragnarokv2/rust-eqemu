@@ -18,7 +18,7 @@ which every row is closed. Nothing in this plan is decided by impression.
 ## 2. Scope decisions that are open
 
 "100% of the C++ version" depends on what counts. These are yours to decide. All rows are decided as of 2026-12-03;
-one (S5) carries a reading that is still to be confirmed.
+one part of S5 (`utils/deprecated`) is still to be confirmed.
 
 | # | Item | Size upstream | State in Rust today | Decision |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@ one (S5) carries a reading that is still to be confirmed.
 | S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | **out of scope** (decided 2026-12-03) |
 | S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | no Perl engine; conversion of the quest files not counted | **Lua only** (decided 2026-12-03): no Perl engine, and every Perl quest is converted to Lua and runs |
 | S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not ported | **RoF2 only** (decided 2026-12-03) |
-| S5 | Developer tools (`utils/`) | 12 folders: `EQExtractor2` (C#), `TaskMaster` (C++), `combat-sim` (JavaScript), `scripts` (44 files, Perl, SQL, shell, Python), `sql` (355 files), `patches` (8 opcode files), `mods` (3 Lua), `doc_scripts`, `raceconstantrename` (Go), `xmltojson`, `defaults`, `deprecated` | none is checked against a Rust server | **in scope** (decided 2026-12-03), read as: each tool that is not in `deprecated` keeps working unchanged next to a Rust server (same database, same files); they are not rewritten in Rust. To be confirmed |
+| S5 | Developer tools (`utils/`) | program code outside `deprecated`: 24,694 lines (`EQExtractor2` 14,491 C#, `scripts` 5,643 in 24 Perl, Python and shell files, `TaskMaster` 3,682 C++, `doc_scripts` 355 Go, `raceconstantrename` 313 Go, `combat-sim` 115 JavaScript, `xmltojson` 95 Go). Data, not programs: `sql` (355 files), `patches` (8 opcode files), `defaults`, `mods` (3 Lua files). `deprecated`: 23,451 lines | none ported | **rewritten in Rust** (decided 2026-12-03). The data folders stay as files the Rust programs read. `deprecated`: to be confirmed, recommended out |
 | S6 | Spire and Discord | Spire is a separate program; what it calls on the server is not counted. Discord: 1,374 lines | Spire: "not checked" in `PORTING_STATUS.md`. Discord: webhooks ported in UCS except the TRADE embed; the Discord log output has no sender registered | **in scope** (decided 2026-12-03) |
 | S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`); the code stays | **out of scope** (decided 2026-12-03): no gate depends on it. If the Spire inventory shows Spire needs it, that part comes back in under S6 |
 | S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 300 entries; a custom manifest; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
@@ -65,7 +65,7 @@ exists; it says nothing about whether it behaves like the C++.
 | Database tables | 250 | 249 | from `PORTING_STATUS.md` (`launcher` has no integer key) | `launcher` |
 | Calls Spire makes to the server | not counted (needs the Spire source) | not counted | known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands, automatic database updates. Ported: the telnet console with its `api` commands | not known |
 | Perl quest files | 4,106 in the reference quest set | not counted | each needs a Lua file that loads and passes G5 | not known |
-| Developer tools | 11 folders of `utils/` outside `deprecated` | none checked | per tool: what it reads and writes (database tables, files, packets), run against a Rust server | not known |
+| Developer tools | 7 program folders, 24,694 lines, outside `deprecated` | 0 counted (`crates/eqdb-gen` is the counterpart of `repository-generator.pl`; not compared) | one row per program; each is rewritten, or recorded as having no meaning without the C++ source tree (the C++ build scripts, `vcxproj_dependencies.py`, `opcode_handlers.py`, `tag-version.pl`), which needs your decision per row | all |
 | Database update entries | 300 in `database_update_manifest.h`, plus the custom manifest | 0 | each entry: its condition and its SQL, applied by Rust world | all |
 | Statements in `PORTING_STATUS.md` | - | - | lines containing "not ported": 167; "not live-tested": 25 | each must become ledger rows |
 
@@ -121,7 +121,7 @@ means that area needs `oracle` or `differential` evidence.
 
 ## 7. Order of work
 
-1. Confirm the reading marked "to be confirmed" in section 2 (S5, developer tools). Start the defect log with the specific things you have hit in game.
+1. Confirm `utils/deprecated` (section 2, S5). Start the defect log with the specific things you have hit in game.
 2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

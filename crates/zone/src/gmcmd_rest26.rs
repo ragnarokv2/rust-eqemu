@@ -555,6 +555,9 @@ impl Server {
             "command_augmentitem" => {}
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
+            "command_editmassrespawn" => self.cmd_editmassrespawn(id, sep).await,
+            "command_spawneditmass" => self.cmd_spawneditmass(id, sep).await,
+            "command_npceditmass" => self.cmd_npceditmass(id, sep).await,
             "command_appearanceeffects" => self.cmd_appearanceeffects(id, sep),
             _ => {
                 return false;
@@ -1438,6 +1441,343 @@ impl Server {
         }
     }
 }
+
+fn cell_str(c: &Option<Vec<u8>>) -> String {
+    eq_db_repos::latin1_decode(c.as_deref().unwrap_or_default())
+}
+
+impl Server {
+    fn gm_msg_red26(&mut self, id: u16, m: &str) {
+        if let Some(c) = self.cl(id) {
+            c.message(crate::inventory::chat_color::RED, m);
+        }
+    }
+
+    fn zone_short_and_version(&self) -> Option<(String, u16)> {
+        self.zone
+            .as_ref()
+            .map(|z| (z.short_name.clone(), z.instance_version))
+    }
+
+    /// #editmassrespawn [=]npc_type_name new_respawn_seconds (apply)
+    pub(crate) async fn cmd_editmassrespawn(&mut self, id: u16, sep: &Sep) {
+        if sep.a(1).eq_ignore_ascii_case("usage") {
+            self.gm_msg(
+                id,
+                "#editmassrespawn [exact_match: =]npc_type_name new_respawn_seconds (apply)",
+            );
+            return;
+        }
+        let Some((short, version)) = self.zone_short_and_version() else {
+            return;
+        };
+        let mut search = sep.a(1);
+        let seconds = if sep.is_number(2) {
+            to_int(&sep.a(2))
+        } else {
+            0
+        };
+        let apply = sep.a(3).eq_ignore_ascii_case("apply");
+        let mut wrap = "%";
+        if search.starts_with('=') {
+            search.remove(0);
+            wrap = "";
+        }
+        let like = format!(
+            "npc_types.name LIKE '{wrap}{}{wrap}'",
+            eq_db_repos::escape(&search)
+        );
+        let from = format!(
+            "FROM `{s2}` spawn2 INNER JOIN `{se}` spawnentry ON spawn2.spawngroupID = spawnentry.spawngroupID \
+             INNER JOIN `{nt}` npc_types ON spawnentry.npcID = npc_types.id \
+             WHERE spawn2.zone LIKE '{}' AND spawn2.version = '{version}' AND {like}",
+            eq_db_repos::escape(&short),
+            s2 = self.db.t("spawn2"),
+            se = self.db.t("spawnentry"),
+            nt = self.db.t("npc_types"),
+        );
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT npc_types.id, spawn2.spawngroupID, spawn2.id, npc_types.name, spawn2.respawntime {from} \
+                 ORDER BY npc_types.id, spawn2.spawngroupID, spawn2.id"
+            ))
+            .await;
+        if rows.is_empty() {
+            self.gm_msg_yellow(id, "Found (0) NPC's that match this search...");
+            return;
+        }
+        let status = if apply { "(Applying)" } else { "(Searching)" };
+        for r in &rows {
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "NPC (npcid:{}) (sgid:{}) (s2id:{}) [{}] Respawn: Current [{}] New [{seconds}] {status}",
+                    cell_str(&r[0]),
+                    cell_str(&r[1]),
+                    cell_str(&r[2]),
+                    cell_str(&r[3]),
+                    cell_str(&r[4])
+                ),
+            );
+        }
+        self.gm_msg_yellow(
+            id,
+            &format!("Found ({}) NPC's that match this search...", rows.len()),
+        );
+        if seconds <= 0 {
+            return;
+        }
+        if apply {
+            let ok = self
+                .db
+                .raw_ok(&format!(
+                    "UPDATE `{s2}` SET respawntime = '{seconds}' WHERE id IN (SELECT id FROM (SELECT spawn2.id {from}) t)",
+                    s2 = self.db.t("spawn2"),
+                ))
+                .await
+                .is_some();
+            if ok {
+                self.gm_msg_yellow(
+                    id,
+                    &format!("Changes applied to ({}) NPC 'Spawn2' entries", rows.len()),
+                );
+                Box::pin(self.zone_repop(false)).await;
+            } else {
+                self.gm_msg_yellow(id, "Found (0) NPC's that match this search...");
+            }
+        } else {
+            let link = format!(
+                "#editmassrespawn {}{search} {seconds} apply",
+                if wrap.is_empty() { "=" } else { "" }
+            );
+            self.gm_msg_yellow(
+                id,
+                &format!("To apply these changes, click <Apply ({link})> or type [{link}]"),
+            );
+        }
+    }
+
+    /// #spawneditmass [Search Criteria] respawn_time [Value] [apply]
+    pub(crate) async fn cmd_spawneditmass(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 3 {
+            self.gm_msg_yellow(
+                id,
+                "Usage: #spawneditmass [Search Criteria] [Edit Option] [Edit Value] [Apply]",
+            );
+            return;
+        }
+        let (search, option, value) = (sep.a(1), sep.a(2), sep.a(3));
+        let apply = sep.a(4).eq_ignore_ascii_case("apply");
+        if option != "respawn_time" {
+            self.gm_msg_yellow(
+                id,
+                "The only edit option currently implemented is \"respawn_time\", more will be added in the future.",
+            );
+            return;
+        }
+        let Some((short, version)) = self.zone_short_and_version() else {
+            return;
+        };
+        // kept C++ quirk: GROUP BY npc_types.id keeps one spawn2 row per NPC type
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT npc_types.id, npc_types.name, spawn2.respawntime, spawn2.id FROM `{nt}` npc_types \
+                 JOIN `{se}` spawnentry ON spawnentry.npcID = npc_types.id \
+                 JOIN `{s2}` spawn2 ON spawn2.spawngroupID = spawnentry.spawngroupID \
+                 WHERE spawn2.zone = '{}' AND spawn2.version = {version} GROUP BY npc_types.id",
+                eq_db_repos::escape(&short),
+                nt = self.db.t("npc_types"),
+                se = self.db.t("spawnentry"),
+                s2 = self.db.t("spawn2"),
+            ))
+            .await;
+        self.gm_msg_yellow(
+            id,
+            &format!(
+                "Spawn Edit Mass ({})",
+                if apply { "Applying" } else { "Searching" }
+            ),
+        );
+        let mut ids = vec![];
+        for r in &rows {
+            let (npc_id, name, respawn, s2) = (
+                cell_str(&r[0]),
+                cell_str(&r[1]),
+                cell_str(&r[2]),
+                cell_str(&r[3]),
+            );
+            if !name.contains(&search) {
+                continue;
+            }
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "Spawn2 ID: {s2} NPC ID: {npc_id} Name: {name} Respawn Time: {} ({})",
+                    crate::strings::seconds_to_time(i64::from(to_int(&respawn))),
+                    crate::gmcmd::commify(i64::from(to_int(&respawn)))
+                ),
+            );
+            ids.push(s2);
+        }
+        if ids.is_empty() {
+            self.gm_msg_yellow(
+                id,
+                &format!("No NPC Spawn2 entries were found matching '{search}' in this zone."),
+            );
+            return;
+        }
+        let plural = if ids.len() != 1 { "ies" } else { "y" };
+        self.gm_msg_yellow(
+            id,
+            &format!(
+                "Found {} NPC Spawn2 entr{plural} matching '{search}' in this zone",
+                ids.len()
+            ),
+        );
+        if !apply {
+            let link = format!("#spawneditmass {search} {option} {value} apply");
+            self.gm_msg_yellow(
+                id,
+                &format!("To apply these changes, click apply ({link}) or type \"{link}\"."),
+            );
+            return;
+        }
+        let _ = self
+            .db
+            .raw_ok(&format!(
+                "UPDATE `{}` SET respawntime = {} WHERE id IN ({})",
+                self.db.t("spawn2"),
+                to_int(&value),
+                ids.iter()
+                    .map(|i| to_int(i).to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+            .await;
+        self.gm_msg_yellow(
+            id,
+            &format!(
+                "Updated {} NPC spawn{} in this zone.",
+                ids.len(),
+                if ids.len() != 1 { "s" } else { "" }
+            ),
+        );
+    }
+
+    /// #npceditmass search_column [=]search_value change_column change_value (apply)
+    pub(crate) async fn cmd_npceditmass(&mut self, id: u16, sep: &Sep) {
+        if sep.a(1).eq_ignore_ascii_case("usage") {
+            self.gm_msg(
+                id,
+                "#npceditmass search_column [exact_match: =]search_value change_column change_value (apply)",
+            );
+            return;
+        }
+        let (search_col, mut search_val, change_col, change_val) =
+            (sep.a(1), sep.a(2), sep.a(3), sep.a(4));
+        let columns: Vec<String> = self
+            .db
+            .raw(&format!(
+                "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name = '{}' \
+                 AND table_schema = DATABASE() AND COLUMN_NAME != 'id'",
+                self.db.t("npc_types")
+            ))
+            .await
+            .iter()
+            .map(|r| cell_str(&r[0]))
+            .collect();
+        for (what, col) in [("search", &search_col), ("change", &change_col)] {
+            if !columns.contains(col) {
+                self.gm_msg_red26(
+                    id,
+                    &format!("You must specify a valid {what} column. [{col}] is not valid"),
+                );
+                self.gm_msg_yellow(id, &format!("Possible columns [{}]", columns.join(", ")));
+                return;
+            }
+        }
+        let Some((short, version)) = self.zone_short_and_version() else {
+            return;
+        };
+        let apply = sep.a(5).eq_ignore_ascii_case("apply");
+        let status = if apply { "(Applying)" } else { "(Searching)" };
+        let exact = search_val.starts_with('=');
+        if exact {
+            search_val.remove(0);
+        }
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT id, name, `{search_col}`, `{change_col}` FROM `{nt}` WHERE id IN (\
+                 SELECT spawnentry.npcID FROM `{se}` spawnentry JOIN `{s2}` spawn2 \
+                 ON spawn2.spawngroupID = spawnentry.spawngroupID \
+                 WHERE spawn2.zone = '{}' AND spawn2.version = {version})",
+                eq_db_repos::escape(&short),
+                nt = self.db.t("npc_types"),
+                se = self.db.t("spawnentry"),
+                s2 = self.db.t("spawn2"),
+            ))
+            .await;
+        let mut ids = vec![];
+        for r in &rows {
+            let (npc_id, name) = (cell_str(&r[0]), cell_str(&r[1]));
+            let found = cell_str(&r[2]).to_lowercase();
+            let current = cell_str(&r[3]);
+            let hit = if exact {
+                found == search_val
+            } else {
+                found.contains(&search_val)
+            };
+            if !hit {
+                continue;
+            }
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "NPC ({npc_id}) [{name}] ({search_col}) [{found}] Current ({change_col}) [{current}] New [{change_val}] {status}"
+                ),
+            );
+            ids.push(npc_id);
+        }
+        let n = ids.len();
+        let plural = if n != 1 { "s" } else { "" };
+        let link = format!(
+            "#npceditmass {search_col} {}{search_val} {change_col} {change_val} apply",
+            if exact { "=" } else { "" }
+        );
+        if apply {
+            if ids.is_empty() {
+                self.gm_msg_red26(id, "Error: Ran into an unknown error compiling NPC IDs");
+                return;
+            }
+            let _ = self
+                .db
+                .raw_ok(&format!(
+                    "UPDATE `{}` SET `{change_col}` = '{}' WHERE id IN ({})",
+                    self.db.t("npc_types"),
+                    eq_db_repos::escape(&change_val),
+                    ids.iter()
+                        .map(|i| to_int(i).to_string())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ))
+                .await;
+            self.gm_msg_yellow(id, &format!("Changes applied to {n} NPC{plural}."));
+            Box::pin(self.zone_repop(false)).await;
+        } else if n > 0 {
+            self.gm_msg_yellow(id, &format!("{n} NPC{plural} match your search."));
+            self.gm_msg_yellow(
+                id,
+                &format!("Would you like to apply ({link}) these changes?"),
+            );
+            self.gm_msg_yellow(id, &format!("You can also use '{link}'."));
+        } else {
+            self.gm_msg_yellow(id, "No NPCs match your search.");
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
@@ -1586,6 +1926,40 @@ mod tests {
         assert_eq!(
             run(&mut s, a, "#profanity add ab").await,
             ["Could not add 'ab' to the profanity list."]
+        );
+    }
+
+    #[tokio::test]
+    async fn mass_edit_commands_without_matches() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#editmassrespawn usage").await,
+            ["#editmassrespawn [exact_match: =]npc_type_name new_respawn_seconds (apply)"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#editmassrespawn bat 600").await,
+            ["Found (0) NPC's that match this search..."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#spawneditmass bat").await,
+            ["Usage: #spawneditmass [Search Criteria] [Edit Option] [Edit Value] [Apply]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#spawneditmass bat name x").await,
+            [
+                "The only edit option currently implemented is \"respawn_time\", more will be added in the future."
+            ]
+        );
+        let r = run(&mut s, a, "#spawneditmass bat respawn_time 60").await;
+        assert_eq!(r[0], "Spawn Edit Mass (Searching)");
+        assert_eq!(
+            r[1],
+            "No NPC Spawn2 entries were found matching 'bat' in this zone."
+        );
+        let r = run(&mut s, a, "#npceditmass nosuch x level 5").await;
+        assert!(
+            r[0].starts_with("You must specify a valid search column. [nosuch] is not valid"),
+            "{r:?}"
         );
     }
 }

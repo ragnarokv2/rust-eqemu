@@ -1401,7 +1401,7 @@ impl Server {
     }
 
     /// The caller's client target, else the caller (the `GetTarget()->IsClient()` of the C++).
-    fn client_target(&self, id: u16) -> u16 {
+    pub(crate) fn client_target(&self, id: u16) -> u16 {
         match self.gm_target(id) {
             Some(Tgt::Client(t)) => t,
             _ => id,

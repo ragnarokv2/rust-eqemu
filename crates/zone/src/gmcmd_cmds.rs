@@ -189,6 +189,12 @@ impl Server {
                 if Box::pin(self.run_command_more(id, func, sep)).await {
                     return;
                 }
+                // the commands of gmcmd_gap_a.rs and gmcmd_gap_b.rs, tried one after the other like the rest
+                if Box::pin(self.run_command_gap_a(id, func, sep)).await
+                    || Box::pin(self.run_command_gap_b(id, func, sep)).await
+                {
+                    return;
+                }
                 let name = sep.a(0);
                 self.gm_msg(id, &format!("The command {name} is not ported yet."));
             }
@@ -264,6 +270,9 @@ impl Server {
             ),
             _ => {
                 if Box::pin(self.run_sub_more(id, func, sep)).await {
+                    return;
+                }
+                if Box::pin(self.run_sub_gap(id, func, sep)).await {
                     return;
                 }
                 let name = sep.a(1);
@@ -1801,7 +1810,11 @@ pub(crate) fn zone_time_string(hour: u8, minute: u8) -> String {
     // Strings::ZoneTime: two digits, 12 for a multiple of 12, PM from hour 13 (noon reads AM)
     format!(
         "{:02}:{minute:02} {}",
-        if hour.is_multiple_of(12) { 12 } else { hour % 12 },
+        if hour.is_multiple_of(12) {
+            12
+        } else {
+            hour % 12
+        },
         if hour >= 13 { "PM" } else { "AM" }
     )
 }

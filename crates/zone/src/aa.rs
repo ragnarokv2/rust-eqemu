@@ -1375,7 +1375,7 @@ impl Client {
 
 impl Server {
     /// The zone's AA data, the AA rules and the client's required AA experience
-    fn aa_parts(&mut self, id: u16) -> Option<(Arc<AaData>, AaRules, u32)> {
+    pub(crate) fn aa_parts(&mut self, id: u16) -> Option<(Arc<AaData>, AaRules, u32)> {
         let data = self.zone.as_ref()?.aa.clone();
         let rules = AaRules::from_rules(&self.rules);
         let c = self.entity.clients.get(&id)?;

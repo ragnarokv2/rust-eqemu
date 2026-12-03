@@ -1082,7 +1082,7 @@ impl Server {
     }
 
     /// Mob::GMMove for a corpse: the new place, in the spawn and to every client
-    fn gm_move_corpse(&mut self, id: u16, to: [f32; 3]) {
+    pub(crate) fn gm_move_corpse(&mut self, id: u16, to: [f32; 3]) {
         let Some(c) = self.entity.corpses.get_mut(&id) else {
             return;
         };

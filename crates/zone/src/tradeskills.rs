@@ -24,6 +24,7 @@ use crate::inventory_profile::{INV_WHERE_PERSONAL, INVALID_INDEX, InventoryProfi
 use crate::item_data::ItemData;
 use crate::item_instance::ItemInstance;
 use crate::pod;
+use crate::quest::Event;
 use crate::random::{StdRandom, ZoneRandom};
 use crate::rules::Rules;
 use crate::{Server, log};
@@ -1110,7 +1111,11 @@ impl Server {
             return;
         }
 
-        // EVENT_COMBINE: quests are not ported
+        // EVENT_COMBINE: a script that returns 1 stops the combine
+        if self.quest_event_player(Event::Combine, id, &container_slot.to_string()) == 1 {
+            self.ts_reply(id);
+            return;
+        }
         let spec = match self
             .get_trade_recipe_for(id, &container, c_type, some_id)
             .await
@@ -1164,7 +1169,26 @@ impl Server {
             self.ts_reply(id);
             return;
         }
-        // EVENT_COMBINE_VALIDATE: quests are not ported
+        // EVENT_COMBINE_VALIDATE ("check_zone <zone id>"): any non-zero return refuses the combine
+        let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+        if self.quest_event_player_ex(
+            Event::CombineValidate,
+            id,
+            &format!("check_zone {zone_id}"),
+            spec.recipe_id,
+            None,
+            None,
+        ) != 0
+        {
+            if let Some(c) = self.cl(id) {
+                c.message(
+                    EMOTE,
+                    "You cannot make this combine because the location requirement has not been met.",
+                );
+            }
+            self.ts_reply(id);
+            return;
+        }
         self.ts_reply(id);
 
         // clean out the container
@@ -1201,7 +1225,17 @@ impl Server {
                     .await;
             }
         }
-        // player events and EVENT_COMBINE_SUCCESS / FAILURE: not ported
+        self.combine_result_event(id, &spec, success);
+    }
+
+    /// EVENT_COMBINE_SUCCESS / EVENT_COMBINE_FAILURE (the recipe name, the recipe id).
+    fn combine_result_event(&mut self, id: u16, spec: &Recipe, success: bool) {
+        let event = if success {
+            Event::CombineSuccess
+        } else {
+            Event::CombineFailure
+        };
+        self.quest_event_player_ex(event, id, &spec.name, spec.recipe_id, None, None);
     }
 
     /// `container->Clear()` on the inventory item (or the world object's instance).
@@ -1406,7 +1440,8 @@ impl Server {
             self.update_recipe_madecount(spec.recipe_id, cid, spec.madecount + 1)
                 .await;
         }
-        // replace_container is not handled in auto-combine (a TODO in the C++); events not ported
+        // replace_container is not handled in auto-combine (a TODO in the C++)
+        self.combine_result_event(id, &spec, success);
     }
 
     /// Client::SendTradeskillSearchResults: one OP_RecipeReply per recipe the query returns.

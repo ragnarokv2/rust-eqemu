@@ -1205,6 +1205,17 @@ impl Server {
                 .as_ref()
                 .map_or((0, 0), |z| (z.zone_id, z.instance_id));
             let in_zone = zone == p.zone_id && instance == p.instance_id;
+            // EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE: a non-zero return keeps the client where it is
+            let event = crate::quest::Event::SpellEffectTranslocateComplete;
+            let spell = p.spell_id;
+            if self.quest_spell_has_sub(spell, event)
+                && self.quest_event_spell(event, id, spell, "") != 0
+            {
+                if let Some(c) = self.cl(id) {
+                    c.tracking.translocate = None;
+                }
+                return;
+            }
             let is_translocate = self
                 .spells
                 .get(p.spell_id)

@@ -988,12 +988,12 @@ fn item_scripts_run_for_a_click_by_script_file_id_or_item_id() {
     assert!(!q.item_has_sub(2, "2", Event::ItemClick));
     let c = Some(EntRef::client(CLIENT));
     assert_eq!(
-        q.event_item(Event::ItemClickCast, c, &it(4001), "4001", "", 23, 0)
+        q.event_item(Event::ItemClickCast, c, &it(4001), "4001", "", 23, 0, None)
             .0,
         1
     );
     assert_eq!(
-        q.event_item(Event::ItemClick, c, &it(1), "script_30066", "", 5, 0)
+        q.event_item(Event::ItemClick, c, &it(1), "script_30066", "", 5, 0, None)
             .0,
         0
     );
@@ -3724,6 +3724,7 @@ function event_equip_item(e) e.owner:Message(2, "equip " .. e.slot_id) return 4 
         "",
         0,
         100,
+        None,
     );
     assert_eq!((ret, exp), (0, 5000));
     assert_eq!(host.calls(), vec!["message 3 1 calc 1234 5000"]);
@@ -3736,6 +3737,7 @@ function event_equip_item(e) e.owner:Message(2, "equip " .. e.slot_id) return 4 
         "",
         13,
         100,
+        None,
     );
     assert_eq!(ret, 4);
     assert_eq!(host.calls(), vec!["message 3 2 equip 13"]);
@@ -3754,9 +3756,60 @@ function event_equip_item(e) e.owner:Message(2, "equip " .. e.slot_id) return 4 
         "",
         0,
         5,
+        None,
     );
     assert_eq!(exp, 12);
     assert_eq!(host.calls(), vec!["message 3 3 enter 12"]);
+}
+
+#[test]
+fn player_events_with_item_and_recipe_fields() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_combine_success(e) e.self:Message(1, "ok " .. e.recipe_id .. " " .. e.recipe_name) end
+function event_combine_validate(e)
+  e.self:Message(2, e.recipe_id .. " " .. e.validate_type .. " " .. e.zone_id .. " " .. e.tradeskill_id)
+  return 1
+end
+function event_player_pickup(e) e.self:Message(3, "pick " .. e.item:GetID() .. " " .. e.item:GetName()) end
+function event_fish_success(e) e.self:Message(4, "fish " .. e.item:GetID()) end
+function event_zone(e) e.self:Message(5, e.from_zone_id .. " " .. e.zone_id .. " " .. e.instance_version) end
+function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_player_ex(Event::CombineSuccess, CLIENT, "Frying Pan", 77, None, None);
+    let r = q.event_player_ex(
+        Event::CombineValidate,
+        CLIENT,
+        "check_zone 202",
+        77,
+        None,
+        None,
+    );
+    assert_eq!(r, 1);
+    let it = ItemInfo {
+        id: 55,
+        name: "Rock".into(),
+        ..Default::default()
+    };
+    q.event_player_ex(Event::PlayerPickup, CLIENT, "55", 9, Some(&it), None);
+    q.event_player_ex(Event::FishSuccess, CLIENT, "", 55, Some(&it), None);
+    q.event_player_ex(Event::Zone, CLIENT, "1 0 0 2 0 0", 0, None, None);
+    q.event_player_ex(Event::LevelUp, CLIENT, "2", 0, None, None);
+    assert_eq!(
+        host.calls(),
+        vec![
+            format!("message {CLIENT} 1 ok 77 Frying Pan"),
+            format!("message {CLIENT} 2 77 check_zone 202 -1"),
+            format!("message {CLIENT} 3 pick 55 Rock"),
+            format!("message {CLIENT} 4 fish 55"),
+            format!("message {CLIENT} 5 1 2 0"),
+            format!("message {CLIENT} 6 up 2"),
+        ]
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
 #[test]

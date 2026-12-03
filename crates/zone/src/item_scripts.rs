@@ -60,11 +60,28 @@ impl Server {
         data: &str,
         extra_data: u32,
     ) -> (i32, u32) {
+        self.quest_event_item_with(client, inst, event, data, extra_data, None)
+    }
+
+    /// [`quest_event_item`](Self::quest_event_item) with the mob the event is about (the corpse
+    /// of `EVENT_LOOT`).
+    pub(crate) fn quest_event_item_with(
+        &mut self,
+        client: u16,
+        inst: &ItemInstance,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+        mob: Option<eq_quest_lua::EntRef>,
+    ) -> (i32, u32) {
         let Some(q) = self.quests.as_ref() else {
             return (0, inst.exp);
         };
         let mut snap = self.snap_begin();
         self.snap_add(&mut snap, u32::from(client));
+        if let Some(m) = mob {
+            self.snap_add(&mut snap, m.id);
+        }
         let (r, exp) = q.event_item(
             Some(&*self),
             snap,
@@ -75,6 +92,7 @@ impl Server {
             data.to_string(),
             extra_data,
             inst.exp,
+            mob,
         );
         self.quest_apply(r.actions);
         (r.ret, exp)

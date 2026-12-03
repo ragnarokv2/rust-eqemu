@@ -110,6 +110,7 @@ enum Req {
         event: Event,
         client: u32,
         data: String,
+        extra_data: u32,
         item: Option<ItemInfo>,
         other: Option<EntRef>,
         snap: Snapshot,
@@ -143,6 +144,7 @@ enum Req {
         data: String,
         extra_data: u32,
         exp: u32,
+        mob: Option<EntRef>,
         exp_out: std::sync::Arc<std::sync::atomic::AtomicU32>,
         snap: Snapshot,
         reply: Sender<Back>,
@@ -798,13 +800,14 @@ fn engine_thread(
                 event,
                 client,
                 data,
+                extra_data,
                 item,
                 other,
                 snap,
                 reply,
             } => run(
                 snap,
-                &|e| e.event_player_with(event, client, &data, item.as_ref(), other),
+                &|e| e.event_player_ex(event, client, &data, extra_data, item.as_ref(), other),
                 reply,
             ),
             Req::Timers { snap, reply } => run(
@@ -829,14 +832,23 @@ fn engine_thread(
                 data,
                 extra_data,
                 exp,
+                mob,
                 exp_out,
                 snap,
                 reply,
             } => run(
                 snap,
                 &|e| {
-                    let (ret, exp) =
-                        e.event_item(event, Some(client), &item, &script, &data, extra_data, exp);
+                    let (ret, exp) = e.event_item(
+                        event,
+                        Some(client),
+                        &item,
+                        &script,
+                        &data,
+                        extra_data,
+                        exp,
+                        mob,
+                    );
                     exp_out.store(exp, Ordering::Relaxed);
                     ret
                 },
@@ -1144,6 +1156,7 @@ impl Quests {
         data: String,
         extra_data: u32,
         exp: u32,
+        mob: Option<EntRef>,
     ) -> (Reply, u32) {
         let exp_out = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(exp));
         let o = exp_out.clone();
@@ -1155,6 +1168,7 @@ impl Quests {
             data,
             extra_data,
             exp,
+            mob,
             exp_out: o,
             snap,
             reply,
@@ -1348,6 +1362,19 @@ impl Server {
         item: Option<ItemInfo>,
         other: Option<EntRef>,
     ) -> i32 {
+        self.quest_event_player_ex(event, client, data, 0, item, other)
+    }
+
+    /// EventPlayer with the event's `extra_data` (the recipe id of a combine) and extra pointers.
+    pub fn quest_event_player_ex(
+        &mut self,
+        event: Event,
+        client: u16,
+        data: &str,
+        extra_data: u32,
+        item: Option<ItemInfo>,
+        other: Option<EntRef>,
+    ) -> i32 {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
@@ -1361,6 +1388,7 @@ impl Server {
             event,
             client: client as u32,
             data,
+            extra_data,
             item,
             other,
             snap,
@@ -1694,6 +1722,53 @@ impl Server {
         let data = format!("{k} {} 0 {}", hit.damage_done, hit.skill);
         let init = self.killer_ref(killer);
         self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
+    }
+
+    /// EVENT_KILLED_MERIT of NPC::Death (`Client::GetRaidOrGroupOrSelf(true)` of the client that
+    /// got the experience): the NPC's script is told about each member, data "killed". `n` is the
+    /// NPC, already out of the NPC list.
+    pub fn quest_npc_killed_merit(&mut self, n: &Npc, winner: u16) {
+        if self.quests.is_none() {
+            return;
+        }
+        for m in self.raid_group_or_self_clients(winner) {
+            self.quest_event_npc_with(
+                Event::KilledMerit,
+                n.id,
+                Some(n),
+                Some(EntRef::client(u32::from(m))),
+                "killed",
+                0,
+                &[],
+            );
+        }
+    }
+
+    /// `Client::GetRaidOrGroupOrSelf(true)`: the raid's clients in this zone, else the group's,
+    /// else the client.
+    pub(crate) fn raid_group_or_self_clients(&self, id: u16) -> Vec<u16> {
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| String::from_utf8_lossy(&c.name).to_string())
+        else {
+            return vec![];
+        };
+        let ids = |names: Vec<String>| -> Vec<u16> {
+            names
+                .iter()
+                .filter_map(|n| self.entity.by_name(n.as_bytes()))
+                .filter(|i| self.entity.clients.contains_key(i))
+                .collect()
+        };
+        if let Some(r) = self.raids.by_member(&name) {
+            return ids(r.members.iter().map(|m| m.name.clone()).collect());
+        }
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            return ids(g.members.iter().map(|m| m.name.clone()).collect());
+        }
+        vec![id]
     }
 
     /// EVENT_DEATH_COMPLETE of NPC::Death: `n` is the NPC, already out of the NPC list;
@@ -2052,6 +2127,7 @@ function event_trade(e) error('boom') end",
             event: Event::EnterZone,
             client: 20,
             data: String::new(),
+            extra_data: 0,
             item: None,
             other: None,
             snap: [client(20)].into_iter().collect(),

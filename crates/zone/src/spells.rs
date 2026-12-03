@@ -210,6 +210,25 @@ impl Server {
         if entry.formula.detrimental && caster != target {
             self.pvp_guard_assist(caster, target);
         }
+        // EVENT_CAST (EventMob on the caster): "spell, caster, caster level, target"
+        let data = format!("{} {} {} {}", entry.id, caster, mob.level, target);
+        let event = crate::quest::Event::Cast;
+        if self.entity.clients.contains_key(&caster) {
+            let t = self
+                .entity
+                .clients
+                .contains_key(&target)
+                .then(|| eq_quest_lua::EntRef::client(u32::from(target)))
+                .or_else(|| {
+                    self.entity
+                        .npcs
+                        .contains_key(&target)
+                        .then(|| eq_quest_lua::EntRef::npc(u32::from(target)))
+                });
+            self.quest_event_player_ex(event, caster, &data, 0, None, t);
+        } else if self.entity.npcs.contains_key(&caster) {
+            self.quest_event_npc(event, caster, None, &data, 0, &[]);
+        }
         for t in self.spell_target_list(caster, center, entry) {
             self.land_spell(caster, t, &mob, entry).await;
         }

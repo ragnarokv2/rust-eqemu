@@ -1321,6 +1321,7 @@ impl Server {
             };
             o.user = None;
             let mut duplicate_lore = false;
+            let mut picked = None;
             if let Some(mut inst) = item {
                 let conflict = self.entity.clients.get(&sender).is_some_and(|c| {
                     crate::inventory::check_lore_conflict(&c.items.inv, &inst.item)
@@ -1338,6 +1339,34 @@ impl Server {
                 }
                 // the client is told about the item either way
                 self.send_item_packet(sender, invslot::slotCursor, &inst, packet_type::TRADE);
+                picked = Some(crate::quest::ItemInfo {
+                    id: inst.id(),
+                    charges: i32::from(inst.charges),
+                    name: crate::item_data::ItemDataExt::name(&*inst.item),
+                    stackable: inst.item.Stackable != 0,
+                });
+            }
+            // EVENT_PLAYER_PICKUP (the item id, the object): a non-zero return sends the click
+            // with no drop id and leaves the object alone
+            if let Some(info) = picked {
+                let item_id = info.id;
+                if self.quest_event_player_ex(
+                    crate::quest::Event::PlayerPickup,
+                    sender,
+                    &item_id.to_string(),
+                    u32::from(oid),
+                    Some(info),
+                    None,
+                ) != 0
+                {
+                    let mut c = click.to_vec();
+                    c[..4].copy_from_slice(&0u32.to_le_bytes());
+                    self.entity.queue_clients(None, false, OP_ClickObject, &c);
+                    if let Some(o) = self.entity.objects.get_mut(&oid) {
+                        o.user = None;
+                    }
+                    return;
+                }
             }
             // the click goes to every client (it removes the entity there)
             self.entity

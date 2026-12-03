@@ -351,7 +351,18 @@ impl Server {
             self.send_zone_cancel(id, &zc);
             return;
         };
-        // EVENT_ZONE (quests) and the ZONING player event: not ported
+        // EVENT_ZONE: "from zone, instance, version, to zone, instance, version"; a script that
+        // returns non-zero cancels the zoning (the ZONING player event log is not ported)
+        if let Some(z) = self.zone.as_ref() {
+            let data = format!(
+                "{} {} {} {target_zone_id} {target_instance_id} {target_instance_version}",
+                z.zone_id, z.instance_id, z.instance_version
+            );
+            if self.quest_event_player(crate::quest::Event::Zone, id, &data) != 0 {
+                self.send_zone_cancel(id, &zc);
+                return;
+            }
+        }
         let Some(c) = self.cl(id) else { return };
         let mut ignore_restrictions = c.zonesummon_ignorerestrictions;
         c.zonesummon_ignorerestrictions = 0;

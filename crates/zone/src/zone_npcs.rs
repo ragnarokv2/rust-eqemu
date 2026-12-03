@@ -1266,6 +1266,23 @@ impl Server {
                 &[],
             );
         }
+        // EVENT_WAYPOINT_DEPART (the waypoint number the NPC left)
+        let departures: Vec<(u16, i32)> = self
+            .entity
+            .npcs
+            .iter_mut()
+            .filter_map(|(id, n)| n.wp.departed.take().map(|w| (*id, w)))
+            .collect();
+        for (id, wp) in departures {
+            self.quest_event_npc(
+                crate::quest::Event::WaypointDepart,
+                id,
+                None,
+                &wp.to_string(),
+                0,
+                &[],
+            );
+        }
         for (id, o) in outcomes {
             match o {
                 Some(Outcome::Depop(start)) => {

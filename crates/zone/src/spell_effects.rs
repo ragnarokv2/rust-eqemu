@@ -346,6 +346,34 @@ impl Server {
             }
         }
 
+        // EVENT_CAST_ON (EventMob on the target: a client's player script or an NPC's script)
+        {
+            let data = format!("{} {} {} {}", entry.id, caster, m.level, target);
+            if self.entity.clients.contains_key(&target) {
+                self.quest_event_player_ex(
+                    crate::quest::Event::CastOn,
+                    target,
+                    &data,
+                    0,
+                    None,
+                    Some(eq_quest_lua::EntRef::client(u32::from(target))),
+                );
+            } else if self.entity.npcs.contains_key(&target) {
+                let init = self.entity.clients.contains_key(&caster).then_some(caster);
+                let init = init.map_or_else(
+                    || eq_quest_lua::EntRef::npc(u32::from(caster)),
+                    |c| eq_quest_lua::EntRef::client(u32::from(c)),
+                );
+                self.quest_event_npc(
+                    crate::quest::Event::CastOn,
+                    target,
+                    Some(init),
+                    &data,
+                    0,
+                    &[],
+                );
+            }
+        }
         // Mob::SpellEffect: EVENT_SPELL_EFFECT_CLIENT / _NPC; a non-zero return from the script
         // recalculates the bonuses and skips the spell's own effects
         let event = if self.entity.clients.contains_key(&target) {
@@ -1840,5 +1868,68 @@ end"#,
         }
         // kept: a positive value beats any lower current one, a negative any higher one
         assert_eq!(b.hundred_hands, 50);
+    }
+
+    /// EVENT_CAST_ON (spells.cpp SpellOnTarget): the player script of a client that a spell lands on
+    /// and the script of an NPC it lands on both hear it, with the spell, the caster and its level.
+    #[tokio::test]
+    async fn cast_on_reaches_a_player_script_and_an_npc_script() {
+        let (mut s, caster, npc) = zone_fixture();
+        let heal = spell(4000, se::CURRENT_HP, 5, 0, false);
+        s.spells.insert_for_test(heal.clone());
+        let dir = std::env::temp_dir().join(format!("zz_cast_on_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("qeynos2")).unwrap();
+        std::fs::write(
+            dir.join("qeynos2/player.lua"),
+            "function event_cast_on(e) e.self:Message(15, 'player ' .. e.caster_id .. ' ' .. e.caster_level .. ' ' .. e.target_id) end
+             function event_cast(e) e.self:Message(15, 'cast ' .. e.caster_level .. ' ' .. e.target_id) end",
+        )
+        .unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new(NpcType {
+            npc_id: 77,
+            name: "Cast_Target".into(),
+            class_: 1,
+            level: 10,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        });
+        std::fs::write(
+            dir.join("qeynos2/Cast_Target.lua"),
+            "function event_cast_on(e) eq.get_entity_list():GetClientByID(e.caster_id):Message(15, 'npc ' .. e.caster_id .. ' ' .. e.target_id) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let mob = s.spell_mob(caster).unwrap();
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, caster, &mob, &heal).await;
+        s.land_spell(caster, npc, &mob, &heal).await;
+        let entry = s.spells.get(4000).cloned().unwrap();
+        s.spell_finished(caster, npc, &entry).await;
+        s.quest_flush().await;
+        let has = |s: &Server, text: &str| {
+            s.entity.clients[&caster]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        assert!(has(&s, &format!("player {caster} 10 {caster}")));
+        assert!(has(&s, &format!("npc {caster} {npc}")));
+        assert!(
+            has(&s, &format!("cast 10 {npc}")),
+            "EVENT_CAST of the caster"
+        );
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

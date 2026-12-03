@@ -463,12 +463,16 @@ impl Server {
                     .await;
                 self.entity
                     .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+                self.quest_npc_killed_merit(&n, winner);
                 self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
                 self.quest_flush().await;
                 return;
             }
         }
         self.release_entity_id(target, 1);
+        if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
+            self.quest_npc_killed_merit(&n, winner);
+        }
         self.quest_npc_death_complete(&n, Some(source), hit, None);
         self.quest_flush().await;
     }

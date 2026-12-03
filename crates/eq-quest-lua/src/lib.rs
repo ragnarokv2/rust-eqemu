@@ -600,6 +600,8 @@ pub(crate) struct Inner {
     pub st: RefCell<State>,
     /// the item / entity a player event carries (loot: item and corpse, click door: the door id)
     pub player_extra: RefCell<(Option<ItemInfo>, Option<EntRef>)>,
+    /// the `extra_data` of the player event being run (the recipe id of a combine)
+    pub player_ed: std::cell::Cell<u32>,
 }
 
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
@@ -639,6 +641,7 @@ impl QuestEngine {
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),
+            player_ed: std::cell::Cell::new(0),
         });
         let e = QuestEngine(inner);
         e.0.reload(false);
@@ -762,9 +765,24 @@ impl QuestEngine {
         item: Option<&ItemInfo>,
         other: Option<EntRef>,
     ) -> i32 {
+        self.event_player_ex(event, client, data, 0, item, other)
+    }
+
+    /// [`event_player_with`](Self::event_player_with) with the event's `extra_data` too.
+    pub fn event_player_ex(
+        &self,
+        event: Event,
+        client: u32,
+        data: &str,
+        extra_data: u32,
+        item: Option<&ItemInfo>,
+        other: Option<EntRef>,
+    ) -> i32 {
         self.0.player_extra.replace((item.cloned(), other));
+        self.0.player_ed.set(extra_data);
         let r = self.0.event_player_all(event, client, data);
         self.0.player_extra.replace((None, None));
+        self.0.player_ed.set(0);
         r
     }
 
@@ -840,9 +858,10 @@ impl QuestEngine {
         data: &str,
         extra_data: u32,
         exp: u32,
+        mob: Option<EntRef>,
     ) -> (i32, u32) {
         self.0
-            .event_item(event, client, item, script, data, extra_data, exp)
+            .event_item(event, client, item, script, data, extra_data, exp, mob)
     }
 
     /// `QuestManager::Process` for the timer list: fires every due timer (reads `QuestHost::now_ms`).
@@ -1460,7 +1479,7 @@ impl Inner {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("popup_id", a.data.trim().parse::<i64>().unwrap_or(0))?;
             }
-            Event::CastOn => {
+            Event::CastOn | Event::Cast | Event::CastBegin => {
                 // "spell_id caster_id caster_level target_id"
                 let f: Vec<u32> = a
                     .data
@@ -1703,6 +1722,76 @@ impl Inner {
                     t.set("other", self.ent(lua, o)?)?;
                 }
             }
+            // handle_player_level_up / _level_down / _exp_gain: the number in the data
+            Event::LevelUp => t.set("levels_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::LevelDown => t.set("levels_lost", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::ExpGain => t.set("exp_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            // handle_player_zone: "from zone, instance, version, to zone, instance, version"
+            Event::Zone => {
+                let f: Vec<i32> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                for (i, k) in [
+                    "from_zone_id",
+                    "from_instance_id",
+                    "from_instance_version",
+                    "zone_id",
+                    "instance_id",
+                    "instance_version",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    t.set(k, n(i))?;
+                }
+            }
+            // handle_player_cast: "spell_id caster_id caster_level target_id" and the target mob
+            Event::Cast | Event::CastBegin | Event::CastOn => {
+                let f: Vec<u32> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                let spell = bindings::Spell {
+                    id: n(0),
+                    valid: self.host.is_valid_spell(n(0)),
+                };
+                t.set("spell", lua.create_userdata(spell)?)?;
+                t.set("caster_id", n(1))?;
+                t.set("caster_level", n(2))?;
+                t.set("target_id", n(3))?;
+                if let Some(o) = self.player_extra.borrow().1 {
+                    t.set("target", self.ent(lua, o)?)?;
+                }
+            }
+            // handle_player_pick_up / handle_player_fish_forage_success: the item
+            Event::PlayerPickup | Event::FishSuccess | Event::ForageSuccess => {
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+            }
+            // handle_player_quest_combine: the container slot the client combined in
+            Event::Combine => t.set("container_slot", data.trim().parse::<i32>().unwrap_or(0))?,
+            // handle_player_combine: the recipe
+            Event::CombineSuccess | Event::CombineFailure => {
+                t.set("recipe_id", self.player_ed.get())?;
+                t.set("recipe_name", data)?;
+            }
+            // handle_player_combine_validate: "check_zone <zone>" / "check_tradeskill <skill>"
+            Event::CombineValidate => {
+                let mut parts = data.split_whitespace();
+                let kind = parts.next().unwrap_or("");
+                let n: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                t.set("recipe_id", self.player_ed.get())?;
+                t.set("validate_type", kind)?;
+                t.set("zone_id", if kind == "check_zone" { n } else { -1 })?;
+                t.set(
+                    "tradeskill_id",
+                    if kind == "check_tradeskill" { n } else { -1 },
+                )?;
+            }
             _ => {}
         }
         Ok(())
@@ -1872,13 +1961,16 @@ impl Inner {
         data: &str,
         extra_data: u32,
         exp: u32,
+        mob: Option<EntRef>,
     ) -> (i32, u32) {
         let cell = Rc::new(std::cell::Cell::new(exp));
         let loaded = self.ensure_item(item.id, script);
         let mut ret = 0;
         for key in [format!("item_{}", item.id), "item_-1".to_string()] {
             for r in self.registered_for(&key, event) {
-                let i = self.run_item(&key, event, r.func, client, item, &cell, data, extra_data);
+                let i = self.run_item(
+                    &key, event, r.func, client, item, &cell, data, extra_data, mob,
+                );
                 if i != 0 {
                     ret = i;
                 }
@@ -1886,7 +1978,7 @@ impl Inner {
         }
         let pkg = format!("item_{}", item.id);
         if loaded && let Some(f) = self.package_function(event.lua_name(), &pkg) {
-            let i = self.run_item(&pkg, event, f, client, item, &cell, data, extra_data);
+            let i = self.run_item(&pkg, event, f, client, item, &cell, data, extra_data, mob);
             if i != 0 {
                 ret = i;
             }
@@ -1906,6 +1998,7 @@ impl Inner {
         exp: &Rc<std::cell::Cell<u32>>,
         data: &str,
         extra_data: u32,
+        mob: Option<EntRef>,
     ) -> i32 {
         let running = Running {
             owner: client,
@@ -1922,6 +2015,8 @@ impl Inner {
                     t.set("slot_id", extra_data)?
                 }
                 Event::Timer | Event::TimerStop => t.set("timer", data)?,
+                // handle_item_loot: the corpse
+                Event::Loot => t.set("corpse", self.ent(lua, mob.unwrap_or(null_ref()))?)?,
                 _ => {}
             }
             Ok(())

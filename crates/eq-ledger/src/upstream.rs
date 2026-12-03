@@ -69,8 +69,8 @@ pub fn extract(up: &Path) -> Result<Vec<File>, String> {
         },
         File {
             name: "world_client_opcodes",
-            what: "case OP_x labels of world/client.cpp",
-            columns: &["opcode"],
+            what: "case OP_x labels of world/client.cpp; rof2_number = the opcode's number in utils/patches/patch_RoF2.conf (empty: none or 0)",
+            columns: &["opcode", "rof2_number"],
             rows: world_client_opcodes(up)?,
         },
         File {
@@ -145,10 +145,7 @@ pub fn extract(up: &Path) -> Result<Vec<File>, String> {
 fn zone_client_opcodes(up: &Path) -> Result<Rows, String> {
     let src = read(&up.join("zone/client_packet.cpp"))?;
     let r = re(r"(Connected|Connecting)Opcodes\[(OP_\w+)\]\s*=\s*&Client::(\w+)");
-    let number: BTreeMap<String, u32> = re(r"(?m)^\s*(OP_\w+)\s*=\s*0x([0-9A-Fa-f]+)")
-        .captures_iter(&read(&up.join("utils/patches/patch_RoF2.conf"))?)
-        .filter_map(|c| Some((c[1].to_string(), u32::from_str_radix(&c[2], 16).ok()?)))
-        .collect();
+    let number = rof2_numbers(up)?;
     let decodes: BTreeSet<String> = re(r"(?m)^\s*D\((OP_\w+)\)")
         .captures_iter(&strip(&read(&up.join("common/patches/rof2_ops.h"))?))
         .map(|c| c[1].to_string())
@@ -215,7 +212,25 @@ fn world_client_opcodes(up: &Path) -> Result<Rows, String> {
     let src = strip(&read(&up.join("world/client.cpp"))?);
     let r = re(r"\bcase\s+(OP_\w+)\s*:");
     let set: BTreeSet<String> = r.captures_iter(&src).map(|c| c[1].to_string()).collect();
-    Ok(set.into_iter().map(|o| vec![o]).collect())
+    let number = rof2_numbers(up)?;
+    Ok(set
+        .into_iter()
+        .map(|o| {
+            let n = match number.get(&o) {
+                Some(n) if *n != 0 => format!("0x{n:04x}"),
+                _ => String::new(),
+            };
+            vec![o, n]
+        })
+        .collect())
+}
+
+/// `OP_x=0x....` lines of utils/patches/patch_RoF2.conf (a commented-out line is not one).
+fn rof2_numbers(up: &Path) -> Result<BTreeMap<String, u32>, String> {
+    Ok(re(r"(?m)^\s*(OP_\w+)\s*=\s*0x([0-9A-Fa-f]+)")
+        .captures_iter(&read(&up.join("utils/patches/patch_RoF2.conf"))?)
+        .filter_map(|c| Some((c[1].to_string(), u32::from_str_radix(&c[2], 16).ok()?)))
+        .collect())
 }
 
 pub const PROGRAMS: &[&str] = &[

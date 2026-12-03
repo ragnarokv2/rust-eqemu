@@ -186,6 +186,23 @@ fn readme(root: &Path, inv: &[Inventory], commit: &str) -> String {
                 with(ledger::READS_NOTHING),
             ));
         }
+        if i.key == "world-client-opcodes" {
+            let open: Vec<&ledger::Row> = i
+                .rows
+                .iter()
+                .filter(|r| r.state != EXCLUDED && r.bot.is_empty())
+                .collect();
+            let cannot = open
+                .iter()
+                .filter(|r| r.note.contains(ledger::NO_ROF2_NUMBER))
+                .count();
+            s.push_str(&format!(
+                "\nOf the {} rows in scope that no eq-bot file names, {} have a RoF2 number and {} have none.\n",
+                open.len(),
+                open.len() - cannot,
+                cannot,
+            ));
+        }
         let mut why: BTreeMap<&str, usize> = BTreeMap::new();
         for r in i.rows.iter().filter(|r| r.state == EXCLUDED) {
             *why.entry(r.rust.as_str()).or_default() += 1;

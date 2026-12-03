@@ -359,13 +359,17 @@ fn world_client_opcodes(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory
         .map(|r| {
             let mut x = row(&r[0], arms.get(r[0].as_str()).copied(), bot_or_merc(&r[0]));
             x.bot = bot.ident(&r[0]);
+            x.note = match r.get(1).map_or("", String::as_str) {
+                "" => NO_ROF2_NUMBER.to_string(),
+                n => format!("RoF2 {n}"),
+            };
             x
         })
         .collect();
     Ok(Inventory {
         key: "world-client-opcodes",
         title: "World client opcodes",
-        how: "Unit: a `case OP_x` label of `world/client.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/world/src`. Bot: an eq-bot file names `OP_x`.",
+        how: "Unit: a `case OP_x` label of `world/client.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/world/src`. Bot: an eq-bot file names `OP_x`. The note is the opcode's number in `utils/patches/patch_RoF2.conf`; without one a RoF2 client cannot send it.",
         bot: true,
         rows,
     })

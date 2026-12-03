@@ -339,6 +339,41 @@ impl Bot {
         Ok(chars)
     }
 
+    /// Send any client packet to world at character select (emu opcode, RoF2 body).
+    pub fn world_send(&self, op: EmuOp, body: &[u8]) -> Result<()> {
+        send(
+            self.world.as_ref().ok_or("not logged in to world")?,
+            op,
+            body,
+        );
+        Ok(())
+    }
+
+    /// Wait for a packet from world at character select; other packets are dropped.
+    pub async fn world_expect(&mut self, op: EmuOp, t: Duration) -> Result<Vec<u8>> {
+        let w = self.world.as_mut().ok_or("not logged in to world")?;
+        expect(w, op, t, |_, _| {}).await
+    }
+
+    /// True when world ends the session within `t` (what it still sends before that is dropped).
+    pub async fn world_closed(&mut self, t: Duration) -> bool {
+        let Some(w) = self.world.as_mut() else {
+            return true;
+        };
+        let end = tokio::time::Instant::now() + t;
+        loop {
+            let left = end.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, w.recv()).await {
+                Err(_) => return false,
+                Ok(None) => {
+                    self.world = None;
+                    return true;
+                }
+                Ok(Some(_)) => {}
+            }
+        }
+    }
+
     /// Enter the world as `name`, follow world to the zone server and zone in (through
     /// OP_ClientReady and the zone's first OP_ClientUpdate about us).
     pub async fn enter_world(&mut self, name: &str) -> Result<()> {

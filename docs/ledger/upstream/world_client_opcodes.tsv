@@ -1,22 +1,22 @@
-# case OP_x labels of world/client.cpp. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
-opcode
-OP_ApproveName
-OP_ApproveWorld
-OP_CharacterCreate
-OP_CharacterCreateRequest
-OP_CrashDump
-OP_DeleteCharacter
-OP_EnterWorld
-OP_LoginComplete
-OP_LoginUnknown1
-OP_LoginUnknown2
-OP_RandomNameGenerator
-OP_SendLoginInfo
-OP_WearChange
-OP_WorldClientReady
-OP_WorldComplete
-OP_WorldLogout
-OP_World_Client_CRC1
-OP_World_Client_CRC2
-OP_World_Client_CRC3
-OP_ZoneChange
+# case OP_x labels of world/client.cpp; rof2_number = the opcode's number in utils/patches/patch_RoF2.conf (empty: none or 0). Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+opcode	rof2_number
+OP_ApproveName	0x56a2
+OP_ApproveWorld	0x7499
+OP_CharacterCreate	0x6bbf
+OP_CharacterCreateRequest	0x6773
+OP_CrashDump	
+OP_DeleteCharacter	0x1808
+OP_EnterWorld	0x578f
+OP_LoginComplete	
+OP_LoginUnknown1	
+OP_LoginUnknown2	
+OP_RandomNameGenerator	0x5954
+OP_SendLoginInfo	0x7a09
+OP_WearChange	0x7994
+OP_WorldClientReady	0x23c1
+OP_WorldComplete	0x4493
+OP_WorldLogout	
+OP_World_Client_CRC1	0x0f13
+OP_World_Client_CRC2	0x4b8d
+OP_World_Client_CRC3	0x298d
+OP_ZoneChange	0x2d18

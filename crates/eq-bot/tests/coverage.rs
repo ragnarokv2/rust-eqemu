@@ -2012,3 +2012,127 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
         assert_eq!(plat, Some(49), "the buyer paid the same");
     });
 }
+
+/// The char-select packets of a RoF2 client that no other scenario sends: the three world.exe eats, the
+/// three checksums, a random name, the creation data, a character deleted, and the end of the session.
+/// (World has four more arms that a RoF2 client cannot reach: patch_RoF2.conf gives the logout, the
+/// crash dump, the login-complete and the two login-unknown opcodes no number.)
+#[test]
+fn group5_world_char_select_packets() {
+    run(|st| async move {
+        let t = Duration::from_secs(5);
+        let mut bot = st.new_character("worldbot", "Worldbot").await;
+
+        // eaten: no answer, the session stays (the random name below is answered on it)
+        for op in [
+            ops::OP_WearChange,
+            ops::OP_ApproveWorld,
+            ops::OP_WorldClientReady,
+        ] {
+            bot.world_send(op, &[0u8; 8]).unwrap();
+        }
+        // Checksum_Struct: checksum u64, data[2048]; World:EnableChecksumVerification is off
+        for op in [
+            ops::OP_World_Client_CRC1,
+            ops::OP_World_Client_CRC2,
+            ops::OP_World_Client_CRC3,
+        ] {
+            bot.world_send(op, &[7u8; 2056]).unwrap();
+        }
+
+        // OP_RandomNameGenerator (RoF2: name[64], race, gender): the packet comes back with a name of 5
+        // to 10 letters, the first a capital, and the race and gender as sent
+        let mut ng = vec![0u8; 72];
+        ng[..4].copy_from_slice(b"Xxxx");
+        ng[64..68].copy_from_slice(&1u32.to_le_bytes());
+        ng[68..72].copy_from_slice(&1u32.to_le_bytes());
+        bot.world_send(ops::OP_RandomNameGenerator, &ng).unwrap();
+        let r = bot
+            .world_expect(ops::OP_RandomNameGenerator, t)
+            .await
+            .expect("a random name");
+        assert_eq!(r.len(), 72);
+        let end = r[..64].iter().position(|&c| c == 0).unwrap();
+        let name = std::str::from_utf8(&r[..end]).unwrap();
+        assert!((5..=10).contains(&name.len()), "{name}");
+        assert!(name.as_bytes()[0].is_ascii_uppercase(), "{name}");
+        assert!(name[1..].bytes().all(|c| c.is_ascii_lowercase()), "{name}");
+        assert!(r[end..64].iter().all(|&c| c == 0));
+        assert_eq!(r[64..], ng[64..]);
+
+        // OP_CharacterCreateRequest: a zero byte, then every row of char_create_point_allocations (60
+        // bytes each) and of char_create_combinations (24 bytes each) behind their counts
+        let mut c = st.conn().await;
+        let p = &st.prefix;
+        let allocations: usize = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}char_create_point_allocations"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let combos: usize = c
+            .query_first(format!("SELECT COUNT(*) FROM {p}char_create_combinations"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(allocations > 0 && combos > 0);
+        bot.world_send(ops::OP_CharacterCreateRequest, &[]).unwrap();
+        let r = bot
+            .world_expect(ops::OP_CharacterCreateRequest, t)
+            .await
+            .expect("the creation data");
+        assert_eq!(r[0], 0);
+        assert_eq!(
+            u32::from_le_bytes(r[1..5].try_into().unwrap()) as usize,
+            allocations
+        );
+        let at = 5 + allocations * 60;
+        assert_eq!(
+            u32::from_le_bytes(r[at..at + 4].try_into().unwrap()) as usize,
+            combos
+        );
+        assert_eq!(r.len(), at + 4 + combos * 24);
+
+        // OP_DeleteCharacter: the name of a character of another account changes nothing and gets no
+        // answer; our own is deleted and the list comes back without it
+        let other = st.new_character("worldbot2", "Otherbot").await;
+        let mut del = b"Otherbot".to_vec();
+        del.push(0);
+        bot.world_send(ops::OP_DeleteCharacter, &del).unwrap();
+        let mut del = b"Worldbot".to_vec();
+        del.push(0);
+        bot.world_send(ops::OP_DeleteCharacter, &del).unwrap();
+        let r = bot
+            .world_expect(ops::OP_SendCharInfo, t)
+            .await
+            .expect("the character list after the delete");
+        assert_eq!(
+            u32::from_le_bytes(r[..4].try_into().unwrap()),
+            0,
+            "no character left"
+        );
+        // Character:SoftDeletes (on by default): the row stays, renamed and dated
+        let rows: Vec<(String, bool)> = c
+            .query(format!(
+                "SELECT name, deleted_at IS NOT NULL FROM {p}character_data ORDER BY name"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows[0], ("Otherbot".to_string(), false));
+        assert!(
+            rows[1].0.starts_with("Worldbot-deleted-") && rows[1].1,
+            "{rows:?}"
+        );
+        drop(c);
+
+        // OP_WorldComplete: world ends the session
+        bot.world_send(ops::OP_WorldComplete, &[]).unwrap();
+        assert!(
+            bot.world_closed(t).await,
+            "OP_WorldComplete closes the session"
+        );
+        drop(other);
+    });
+}

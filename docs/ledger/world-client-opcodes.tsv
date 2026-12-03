@@ -1,22 +1,22 @@
 # World client opcodes. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-OP_ApproveName	present	crates/world/src/client.rs	src/bot.rs	
-OP_ApproveWorld	present	crates/world/src/client.rs		
-OP_CharacterCreate	present	crates/world/src/client.rs	src/bot.rs	
-OP_CharacterCreateRequest	present	crates/world/src/client.rs		
-OP_CrashDump	present	crates/world/src/client.rs		
-OP_DeleteCharacter	present	crates/world/src/client.rs		
-OP_EnterWorld	present	crates/world/src/client.rs	src/bot.rs	
-OP_LoginComplete	present	crates/world/src/client.rs		
-OP_LoginUnknown1	present	crates/world/src/client.rs		
-OP_LoginUnknown2	present	crates/world/src/client.rs		
-OP_RandomNameGenerator	present	crates/world/src/client.rs		
-OP_SendLoginInfo	present	crates/world/src/client.rs	src/bot.rs	
-OP_WearChange	present	crates/world/src/client.rs		
-OP_WorldClientReady	present	crates/world/src/client.rs		
-OP_WorldComplete	present	crates/world/src/client.rs		
-OP_WorldLogout	present	crates/world/src/client.rs		
-OP_World_Client_CRC1	present	crates/world/src/client.rs		
-OP_World_Client_CRC2	present	crates/world/src/client.rs		
-OP_World_Client_CRC3	present	crates/world/src/client.rs		
-OP_ZoneChange	present	crates/world/src/client.rs	src/bot.rs	
+OP_ApproveName	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x56a2
+OP_ApproveWorld	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x7499
+OP_CharacterCreate	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x6bbf
+OP_CharacterCreateRequest	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x6773
+OP_CrashDump	present	crates/world/src/client.rs		no RoF2 number
+OP_DeleteCharacter	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x1808
+OP_EnterWorld	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x578f
+OP_LoginComplete	present	crates/world/src/client.rs		no RoF2 number
+OP_LoginUnknown1	present	crates/world/src/client.rs		no RoF2 number
+OP_LoginUnknown2	present	crates/world/src/client.rs		no RoF2 number
+OP_RandomNameGenerator	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x5954
+OP_SendLoginInfo	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x7a09
+OP_WearChange	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x7994
+OP_WorldClientReady	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x23c1
+OP_WorldComplete	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x4493
+OP_WorldLogout	present	crates/world/src/client.rs		no RoF2 number
+OP_World_Client_CRC1	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x0f13
+OP_World_Client_CRC2	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x4b8d
+OP_World_Client_CRC3	present	crates/world/src/client.rs	tests/coverage.rs	RoF2 0x298d
+OP_ZoneChange	present	crates/world/src/client.rs	src/bot.rs	RoF2 0x2d18

@@ -12,6 +12,7 @@ use eq_db_repos::tables::character_material::CharacterMaterial;
 use eq_rof2::ops::*;
 
 use crate::Server;
+use crate::client::ZoneMode;
 use crate::gmcmd::{Sep, to_bool, to_int};
 use crate::gmcmd_cmds::Tgt;
 use crate::inventory::Save;
@@ -66,6 +67,12 @@ impl Server {
             "command_faction" => self.cmd_faction(id, sep).await,
             "command_doanim" => self.cmd_doanim(id, sep),
             "command_illusion_block" => self.cmd_illusion_block(id, sep),
+            "command_flagedit" => self.cmd_flagedit(id, sep).await,
+            "command_nudge" => self.cmd_nudge(id, sep),
+            "command_corpsefix" => self.cmd_corpsefix(id),
+            "command_summonburiedplayercorpse" => self.cmd_summonburiedplayercorpse(id).await,
+            "command_zone_instance" => self.cmd_zone_instance(id, sep).await,
+            "command_gmzone" => self.cmd_gmzone(id, sep).await,
             _ => return false,
         }
         true
@@ -1387,6 +1394,494 @@ impl Server {
             );
         }
     }
+
+    // ---- zone flags ---------------------------------------------------------------------
+
+    /// The zone a #flagedit argument names (an id or a short name), with its long name. None for
+    /// zone 0 and for a zone whose short name is unknown (or holds "unknown", as upstream tests it).
+    fn flagedit_zone(&self, sep: &Sep) -> Option<(u32, String)> {
+        let zone_id = if sep.is_number(2) {
+            crate::strings::to_unsigned_int(&sep.a(2))
+        } else {
+            self.store.zone_id(&sep.a(2))
+        };
+        let short = self
+            .store
+            .zone_name(zone_id)
+            .unwrap_or("UNKNOWN")
+            .to_lowercase();
+        if zone_id == 0 || short.contains("unknown") {
+            return None;
+        }
+        let long = self.store.zone_long_name(zone_id).unwrap_or_default();
+        Some((zone_id, long.to_string()))
+    }
+
+    /// command_flagedit (gm_commands/flagedit.cpp): the flag a zone asks for (lock, unlock, list) and
+    /// the zone flags of the caller or its player target (give, take). An unknown zone is answered with
+    /// nothing, as upstream. The #flags saylink of the usage text is plain text.
+    async fn cmd_flagedit(&mut self, id: u16, sep: &Sep) {
+        const LOCK_USAGE: &str = "Usage: #flagedit lock [Zone ID|Zone Short Name] [Flag Name] - Set the specified flag name on the zone, locking the zone";
+        let sub = sep.a(1).to_ascii_lowercase();
+        if sep.argnum == 0 || !["give", "list", "lock", "take", "unlock"].contains(&sub.as_str()) {
+            for line in [
+                LOCK_USAGE,
+                "Usage: #flagedit unlock [Zone ID|Zone Short Name] - Removes the flag requirement from the specified zone",
+                "Usage: #flagedit list - List all zones which require a flag, and their flag's name",
+                "Usage: #flagedit give [Zone ID|Zone Short Name] - Give your target the zone flag for the specified zone.",
+                "Usage: #flagedit take [Zone ID|Zone Short Name] - Take the zone flag for the specified zone away from your target",
+                "Note: Use #flags to view the flags a player has.",
+            ] {
+                self.gm_msg(id, line);
+            }
+            return;
+        }
+        if sub == "list" {
+            let sql = format!(
+                "SELECT long_name, zoneidnumber, version, flag_needed FROM {} WHERE flag_needed != '' ORDER BY long_name ASC",
+                self.db.t("zone")
+            );
+            let Some(rows) = self.db.raw_ok(&sql).await else {
+                return;
+            };
+            let mut text = String::from("<table><tr><td>Zone</td><td>Flag Required</td></tr>");
+            for r in &rows {
+                let cell = |i: usize| crate::db::cell(r, i).unwrap_or_default();
+                let version = cell(2);
+                text += &format!(
+                    "<tr><td>{} ({}){}</td><td>{}</td></tr>",
+                    cell(0),
+                    cell(1),
+                    if to_int(&version) != 0 {
+                        format!("[Version {version}]")
+                    } else {
+                        String::new()
+                    },
+                    cell(3)
+                );
+            }
+            text += "</table>";
+            self.send_popup(id, "Zone Flags", &text);
+            return;
+        }
+        let Some((zone_id, long)) = self.flagedit_zone(sep) else {
+            return;
+        };
+        let version = self.zone.as_ref().map_or(0, |z| z.instance_version);
+        match sub.as_str() {
+            "give" | "take" => {
+                let give = sub == "give";
+                let t = self.client_target(id);
+                // Client::SetZoneFlag / ClearZoneFlag
+                self.quest_do(crate::quest::HostAction::ZoneFlag {
+                    client: u32::from(t),
+                    zone: zone_id,
+                    set: give,
+                })
+                .await;
+                let d = self.target_desc(id, Tgt::Client(t), true);
+                let has = if t == id { "have" } else { "has" };
+                self.gm_msg(
+                    id,
+                    &if give {
+                        format!("{d} now {has} the flag for {long} ({zone_id}).")
+                    } else {
+                        format!("{d} no longer {has} the flag for {long} ({zone_id}).")
+                    },
+                );
+            }
+            "lock" | "unlock" => {
+                let lock = sub == "lock";
+                if lock && sep.argnum < 3 {
+                    self.gm_msg(id, LOCK_USAGE);
+                    return;
+                }
+                // the answer shows the escaped name, as upstream
+                let flag = if lock {
+                    eq_db_repos::escape(&sep.plus(3))
+                } else {
+                    String::new()
+                };
+                let sql = format!(
+                    "UPDATE {} SET flag_needed = '{flag}' WHERE zoneidnumber = {zone_id} AND version = {version}",
+                    self.db.t("zone")
+                );
+                if self.db.raw_ok(&sql).await.is_none() {
+                    self.gm_msg(
+                        id,
+                        &format!("Error updating zone flag for {long} ({zone_id})."),
+                    );
+                    return;
+                }
+                self.gm_msg(
+                    id,
+                    &if lock {
+                        format!("{long} ({zone_id}) now requires a flag, named {flag}.")
+                    } else {
+                        format!("{long} ({zone_id}) no longer requires a flag.")
+                    },
+                );
+            }
+            _ => {}
+        }
+    }
+
+    // ---- positions ----------------------------------------------------------------------
+
+    /// command_nudge (gm_commands/nudge.cpp): moves the target by `x=`, `y=`, `z=` and `h=` offsets
+    /// (`Mob::GMMove`). Only a client or an NPC counts as a target here; the saylink of the usage note
+    /// is plain text.
+    fn cmd_nudge(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 {
+            self.gm_msg(id, "Usage: #nudge [x=float] [y=float] [z=float] [h=float]");
+            self.gm_msg(
+                id,
+                "Note: Partial or mixed arguments allowed, example #nudge x=5.0.",
+            );
+            return;
+        }
+        let Some(t) = self.gm_target(id) else {
+            self.gm_msg(id, "You must have a target to use this command.");
+            return;
+        };
+        let (moving, at) = match t {
+            Tgt::Client(i) => self
+                .entity
+                .clients
+                .get(&i)
+                .map_or((false, [0.0; 4]), |c| (c.moving, c.position)),
+            Tgt::Npc(i) => self
+                .entity
+                .npcs
+                .get(&i)
+                .map_or((false, [0.0; 4]), |n| (n.moving, n.position)),
+        };
+        if moving {
+            self.gm_msg(id, "This command requires a stationary target.");
+            return;
+        }
+        let mut off = [0.0f32; 4];
+        for index in 1..=4 {
+            // Seperator(arg, '='): the name and its value
+            let arg = sep.a(index);
+            let mut parts = arg.split('=').filter(|p| !p.is_empty());
+            let (Some(name), Some(value)) = (parts.next(), parts.next()) else {
+                continue;
+            };
+            let slot = match name.as_bytes()[0] {
+                b'x' => 0,
+                b'y' => 1,
+                b'z' => 2,
+                b'h' => 3,
+                _ => continue,
+            };
+            off[slot] = crate::gmcmd::to_float(value);
+        }
+        let to = [
+            at[0] + off[0],
+            at[1] + off[1],
+            at[2] + off[2],
+            at[3] + off[3],
+        ];
+        match t {
+            Tgt::Npc(i) => self.gm_move_npc(i, to),
+            Tgt::Client(i) => {
+                // Mob::GMMove: the place, and a position update without movement to every client
+                use crate::client::{float_to_eq12, float_to_eq19};
+                if let Some(c) = self.cl(i) {
+                    c.position = to;
+                }
+                let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct =
+                    crate::pod::zeroed();
+                u.spawn_id = i;
+                u.set_x_pos(float_to_eq19(to[0]));
+                u.set_y_pos(float_to_eq19(to[1]));
+                u.set_z_pos(float_to_eq19(to[2]));
+                u.set_heading(float_to_eq12(to[3]));
+                self.entity
+                    .queue_clients(None, false, OP_ClientUpdate, crate::pod::bytes(&u));
+            }
+        }
+        let d = self.target_desc(id, t, false);
+        self.gm_msg(
+            id,
+            &format!(
+                "Nudging {d} to {:.2}, {:.2}, {:.2}, {:.2} with offsets of {:.2}, {:.2}, {:.2}, {:.2}.",
+                to[0], to[1], to[2], to[3], off[0], off[1], off[2], off[3]
+            ),
+        );
+    }
+
+    // ---- corpses ------------------------------------------------------------------------
+
+    /// Mob::GetFixedZ(destination, 5) of a corpse: the ground under `dest` plus the corpse's Z offset
+    /// (`dest`'s own Z without a map, or when the corpse lies in water).
+    fn corpse_fixed_z(&self, corpse: u16, dest: [f32; 4]) -> f32 {
+        let (Some(c), Some(z)) = (self.entity.corpses.get(&corpse), self.zone.as_ref()) else {
+            return dest[2];
+        };
+        let Some(map) = z.spawns.map.as_ref() else {
+            return dest[2];
+        };
+        let at = eq_map::Vec3::new(c.position[0], c.position[1], c.position[2]);
+        if z.spawns.water.as_ref().is_some_and(|w| w.in_liquid(&at)) {
+            return dest[2];
+        }
+        // Mob::GetZOffset
+        let s = &c.spawn.spawn;
+        let (size, race, gender) = (s.size, s.race, s.gender);
+        let size = if size > 0.0 {
+            size
+        } else {
+            crate::npc::race_gender_default_height(race as i32, i32::from(gender))
+        };
+        let offset =
+            (0.2 * f64::from(size) * f64::from(crate::npc::z_offset_factor(race as u16))) as f32;
+        let mut d = eq_map::Vec3::new(dest[0], dest[1], dest[2] + (-offset / 2.0) + 5.0);
+        let mut new_z = map.find_best_z(&mut d, None);
+        if new_z != eq_map::BEST_Z_INVALID {
+            new_z += offset;
+            if new_z < -2000.0 {
+                new_z = c.position[2];
+            }
+        }
+        new_z
+    }
+
+    /// command_corpsefix (gm_commands/corpsefix.cpp), EntityList::CorpseFix: every NPC corpse within
+    /// 100 units is put on the ground found under the caller (upstream looks the Z up at the caller's
+    /// place, not the corpse's) and turned to the caller's heading.
+    fn cmd_corpsefix(&mut self, id: u16) {
+        let Some(me) = self.entity.clients.get(&id).map(|c| c.position) else {
+            return;
+        };
+        let mut near: Vec<u16> = self
+            .entity
+            .corpses
+            .iter()
+            .filter(|(_, c)| {
+                let (dx, dy) = (c.position[0] - me[0], c.position[1] - me[1]);
+                !c.is_player() && (dx * dx + dy * dy).sqrt() < 100.0
+            })
+            .map(|(i, _)| *i)
+            .collect();
+        near.sort_unstable();
+        for &corpse in &near {
+            let z = self.corpse_fixed_z(corpse, me);
+            let Some(c) = self.entity.corpses.get_mut(&corpse) else {
+                continue;
+            };
+            let name = crate::chat::clean_mob_name(&crate::pod::cstr(&c.spawn.spawn.name));
+            let (x, y) = (c.position[0], c.position[1]);
+            c.position[3] = me[3];
+            self.gm_msg(
+                id,
+                &format!("Attempting to fix {}.", eq_db_repos::latin1_decode(&name)),
+            );
+            self.gm_move_corpse(corpse, [x, y, z]);
+        }
+        if near.is_empty() {
+            self.gm_msg(id, "There were no nearby NPC corpses to fix.");
+            return;
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "Fixed {} nearby NPC corpse{}.",
+                near.len(),
+                if near.len() != 1 { "s" } else { "" }
+            ),
+        );
+    }
+
+    /// command_summonburiedplayercorpse (gm_commands/summonburiedplayercorpse.cpp): the oldest buried
+    /// corpse of the caller (or of a GM's player target) comes to the character.
+    async fn cmd_summonburiedplayercorpse(&mut self, id: u16) {
+        let t = self.gm_client_target(id);
+        let Some((char_id, pos)) = self
+            .entity
+            .clients
+            .get(&t)
+            .map(|c| (c.character_id, c.position))
+        else {
+            return;
+        };
+        if !self.quest_summon_buried_corpse(char_id, pos).await {
+            let d = self.target_desc(id, Tgt::Client(t), true);
+            self.gm_msg(
+                id,
+                &format!(
+                    "{d} {} not have any buried corpses.",
+                    if t == id { "do" } else { "does" }
+                ),
+            );
+        }
+    }
+
+    // ---- instances ----------------------------------------------------------------------
+
+    /// command_zone_instance (gm_commands/zone_instance.cpp): the caller joins the instance and zones
+    /// to it, to the given place or the safe point.
+    async fn cmd_zone_instance(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 || !sep.is_number(1) {
+            self.gm_msg(id, "Usage: #zoneinstance [Instance ID] [X] [Y] [Z]");
+            return;
+        }
+        let instance_id = crate::strings::to_unsigned_int(&sep.a(1));
+        if instance_id == 0 {
+            self.gm_msg(id, "You must enter a valid Instance ID.");
+            return;
+        }
+        // the database functions take a uint16
+        let instance = instance_id as u16;
+        if !self.db.check_instance_exists(instance).await {
+            self.gm_msg(id, &format!("Instance ID {instance_id} does not exist."));
+            return;
+        }
+        let zone_id = self.db.get_instance_zone_id(instance).await;
+        if zone_id == 0 {
+            self.gm_msg(
+                id,
+                &format!("Instance ID {instance_id} not found or zone is set to null."),
+            );
+            return;
+        }
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        if !self.db.check_instance_by_char_id(instance, char_id).await {
+            self.db.add_client_to_instance(instance, char_id).await;
+        }
+        if !self
+            .db
+            .verify_instance_alive(instance, char_id, &self.rules)
+            .await
+        {
+            self.gm_msg(id, &format!("Instance ID {instance_id} expired."));
+            return;
+        }
+        let coordinate = |i: usize| {
+            if sep.is_number(i) {
+                crate::gmcmd::to_float(&sep.a(i))
+            } else {
+                0.0
+            }
+        };
+        let to = [coordinate(2), coordinate(3), coordinate(4), 0.0];
+        let mode = if sep.is_number(2) {
+            ZoneMode::ZoneSolicited
+        } else {
+            ZoneMode::ZoneToSafeCoords
+        };
+        self.zone_pc(id, zone_id, instance_id, to, 0, mode);
+    }
+
+    /// command_gmzone (gm_commands/gmzone.cpp): zones the caller to a private instance of a zone,
+    /// made on first use and remembered in a data bucket. Upstream means the instance identifier to
+    /// default to "gmzone" but tests a pointer that is never null, so a missing identifier is the
+    /// empty text; that is kept. An unknown zone gets both of its answers, as upstream.
+    async fn cmd_gmzone(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum == 0 {
+            self.gm_msg(
+                id,
+                "Usage: #gmzone [Zone ID|Zone Short Name] [Version] [Instance Identifier]",
+            );
+            return;
+        }
+        let short = if sep.is_number(1) {
+            self.store
+                .zone_name(crate::strings::to_unsigned_int(&sep.a(1)))
+                .unwrap_or("UNKNOWN")
+                .to_lowercase()
+        } else {
+            sep.a(1).to_lowercase()
+        };
+        if short.contains("unknown") {
+            self.gm_msg(id, &format!("Zone {short} could not be found."));
+        }
+        let zone_id = self.store.zone_id(&short);
+        if zone_id == 0 {
+            self.gm_msg(id, &format!("Zone ID {zone_id} could not be found."));
+            return;
+        }
+        let long = self
+            .store
+            .zone_long_name(zone_id)
+            .unwrap_or_default()
+            .to_string();
+        let version = if sep.is_number(2) {
+            crate::strings::to_unsigned_int(&sep.a(2))
+        } else {
+            0
+        };
+        let key = format!("{short}-{}-{version}-instance", sep.a(3));
+        let scope = eq_quest_lua::BucketScope::default();
+        let existing = crate::data_bucket::bucket_get(&self.db, &scope, &key).await;
+        let mut instance_id = 0u16;
+        if !existing.is_empty() {
+            instance_id = to_int(&existing) as u16;
+            self.gm_msg(
+                id,
+                &format!(
+                    "You already have an Instance ID of {instance_id} for Version {version} of {long} ({short})."
+                ),
+            );
+        }
+        if instance_id == 0 {
+            let Some(unused) = self.db.get_unused_instance_id(&self.rules).await else {
+                self.gm_msg(id, "Failed to find an unused Instance ID.");
+                return;
+            };
+            instance_id = unused;
+            if !self
+                .db
+                .create_instance(instance_id, zone_id, version, 100_000_000)
+                .await
+            {
+                self.gm_msg(id, "Failed to create an Instance.");
+                return;
+            }
+            self.gm_msg(
+                id,
+                &format!(
+                    "New GM Instance ID {instance_id} for Version {version} of {long} ({short}) was created."
+                ),
+            );
+            crate::data_bucket::bucket_set(&self.db, &scope, &key, &instance_id.to_string(), "")
+                .await;
+        }
+        if instance_id == 0 {
+            return;
+        }
+        let safe = self
+            .store
+            .zone_with_fallback(&self.rules, zone_id, version as i32)
+            .map(|z| [z.safe_x, z.safe_y, z.safe_z, z.safe_heading]);
+        let Some(safe) = safe else {
+            self.gm_msg(
+                id,
+                &format!(
+                    "Failed to find the safe coordinates for Version {version} of {long} ({short})."
+                ),
+            );
+            return;
+        };
+        self.gm_msg(
+            id,
+            &format!(
+                "Zoning to GM Instance ID {instance_id} for Version {version} of {long} ({short})."
+            ),
+        );
+        // Client::AssignToInstance
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        self.db.add_client_to_instance(instance_id, char_id).await;
+        self.zone_pc(
+            id,
+            zone_id,
+            u32::from(instance_id),
+            safe,
+            1,
+            ZoneMode::ZoneSolicited,
+        );
+    }
 }
 
 /// `BotCommandHelpParams`, the parts a GM command fills in
@@ -2292,6 +2787,212 @@ mod tests {
                 "Other ({b}) is now performing the Get Hit (12) animation."
             )]
         );
+    }
+
+    #[tokio::test]
+    async fn flagedit_gives_takes_and_locks() {
+        let (mut s, a, b) = gm();
+        let usage = run(&mut s, a, "#flagedit").await;
+        assert_eq!(usage.len(), 6);
+        assert_eq!(
+            usage[0],
+            "Usage: #flagedit lock [Zone ID|Zone Short Name] [Flag Name] - Set the specified flag name on the zone, locking the zone"
+        );
+        assert_eq!(usage[5], "Note: Use #flags to view the flags a player has.");
+        assert_eq!(run(&mut s, a, "#flagedit grant 2").await, usage);
+        // an unknown zone: nothing happens and nothing is said
+        assert_eq!(
+            run(&mut s, a, "#flagedit give nowhere").await,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            run(&mut s, a, "#flagedit give 999").await,
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            run(&mut s, a, "#flagedit give qeynos2").await,
+            ["You now have the flag for North Qeynos (2)."]
+        );
+        assert!(s.entity.clients[&a].zone_flags.contains(&2));
+        target(&mut s, a, b);
+        assert_eq!(
+            run(&mut s, a, "#flagedit GIVE 2").await,
+            [format!(
+                "Other ({b}) now has the flag for North Qeynos (2)."
+            )]
+        );
+        assert!(s.entity.clients[&b].zone_flags.contains(&2));
+        assert_eq!(
+            run(&mut s, a, "#flagedit take 2").await,
+            [format!(
+                "Other ({b}) no longer has the flag for North Qeynos (2)."
+            )]
+        );
+        assert!(!s.entity.clients[&b].zone_flags.contains(&2));
+        assert!(s.entity.clients[&a].zone_flags.contains(&2));
+        // the zone row cannot be written without a database
+        assert_eq!(run(&mut s, a, "#flagedit lock 2").await, [usage[0].clone()]);
+        assert_eq!(
+            run(&mut s, a, "#flagedit lock 2 Key of Qeynos").await,
+            ["Error updating zone flag for North Qeynos (2)."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#flagedit unlock qeynos2").await,
+            ["Error updating zone flag for North Qeynos (2)."]
+        );
+        // the list query fails: no window
+        s.command_dispatch(a, b"#flagedit list", false).await;
+        assert_eq!(count(&s, a, OP_OnLevelMessage), 0);
+    }
+
+    #[tokio::test]
+    async fn nudge_moves_a_stationary_target() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#nudge").await,
+            [
+                "Usage: #nudge [x=float] [y=float] [z=float] [h=float]",
+                "Note: Partial or mixed arguments allowed, example #nudge x=5.0."
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#nudge x=5").await,
+            ["You must have a target to use this command."]
+        );
+        let n = npc(&mut s, "a_rat");
+        target(&mut s, a, n);
+        s.entity.npcs.get_mut(&n).unwrap().moving = true;
+        assert_eq!(
+            run(&mut s, a, "#nudge x=5").await,
+            ["This command requires a stationary target."]
+        );
+        s.entity.npcs.get_mut(&n).unwrap().moving = false;
+        // the NPC stands at 1, 0, 0; an argument without a value and an unknown name are skipped
+        assert_eq!(
+            run(&mut s, a, "#nudge x=5 h=64.5 z= q=3").await,
+            [format!(
+                "Nudging a rat ({n}) to 6.00, 0.00, 0.00, 64.50 with offsets of 5.00, 0.00, 0.00, 64.50."
+            )]
+        );
+        assert_eq!(s.entity.npcs[&n].position, [6.0, 0.0, 0.0, 64.5]);
+        assert_eq!(s.entity.npcs[&n].guard_point, [6.0, 0.0, 0.0, 64.5]);
+        // a player: the place changes and everyone gets the position update
+        target(&mut s, a, b);
+        s.entity.clients.get_mut(&b).unwrap().position = [10.0, 20.0, 30.0, 0.0];
+        let before = count(&s, b, OP_ClientUpdate);
+        assert_eq!(
+            run(&mut s, a, "#nudge y=-2.5 z=1").await,
+            [format!(
+                "Nudging Other ({b}) to 10.00, 17.50, 31.00, 0.00 with offsets of 0.00, -2.50, 1.00, 0.00."
+            )]
+        );
+        assert_eq!(s.entity.clients[&b].position, [10.0, 17.5, 31.0, 0.0]);
+        assert_eq!(count(&s, b, OP_ClientUpdate), before + 1);
+    }
+
+    #[tokio::test]
+    async fn corpsefix_grounds_the_npc_corpses_nearby() {
+        use crate::death::Corpse;
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#corpsefix").await,
+            ["There were no nearby NPC corpses to fix."]
+        );
+        s.entity.clients.get_mut(&a).unwrap().position = [0.0, 0.0, 3.0, 128.0];
+        let mut corpse = |id: u16, name: &[u8], at: [f32; 4], player: bool| {
+            let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+            crate::pod::strcpy(&mut spawn.spawn.name, name);
+            s.entity.corpses.insert(
+                id,
+                Corpse {
+                    position: at,
+                    spawn,
+                    decay: crate::timer::Timer::new(1000),
+                    loot: crate::corpse::CorpseLoot::empty(1, 1000),
+                    player: player
+                        .then(|| crate::player_corpse::PlayerCorpseData::for_test(7, b"Other")),
+                },
+            );
+        };
+        corpse(900, b"a_rat`s_corpse900", [60.0, 60.0, 50.0, 0.0], false);
+        corpse(901, b"a_bat`s_corpse901", [90.0, 90.0, 50.0, 0.0], false);
+        corpse(902, b"Other's corpse902", [5.0, 5.0, 50.0, 0.0], true);
+        // 60, 60 is 84.9 away and 90, 90 is 127.3 away; the player's corpse is left alone. Without
+        // a map the fixed Z is the caller's own.
+        assert_eq!(
+            run(&mut s, a, "#corpsefix").await,
+            [
+                "Attempting to fix a rat`s corpse.",
+                "Fixed 1 nearby NPC corpse."
+            ]
+        );
+        assert_eq!(s.entity.corpses[&900].position, [60.0, 60.0, 3.0, 128.0]);
+        assert_eq!(s.entity.corpses[&901].position, [90.0, 90.0, 50.0, 0.0]);
+        assert_eq!(s.entity.corpses[&902].position, [5.0, 5.0, 50.0, 0.0]);
+    }
+
+    #[tokio::test]
+    async fn summonburiedplayercorpse_without_a_buried_corpse() {
+        let (mut s, a, b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#summonburiedplayercorpse").await,
+            ["You do not have any buried corpses."]
+        );
+        // a player target only counts for a GM
+        target(&mut s, a, b);
+        assert_eq!(
+            run(&mut s, a, "#summonburiedplayercorpse").await,
+            ["You do not have any buried corpses."]
+        );
+        s.entity.clients.get_mut(&a).unwrap().pp.gm = 1;
+        assert_eq!(
+            run(&mut s, a, "#summonburiedplayercorpse").await,
+            [format!("Other ({b}) does not have any buried corpses.")]
+        );
+        assert!(s.entity.corpses.is_empty());
+    }
+
+    #[tokio::test]
+    async fn zoneinstance_and_gmzone_check_their_arguments() {
+        let (mut s, a, _) = gm();
+        assert_eq!(
+            run(&mut s, a, "#zoneinstance").await,
+            ["Usage: #zoneinstance [Instance ID] [X] [Y] [Z]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#zoneinstance qeynos2").await,
+            ["Usage: #zoneinstance [Instance ID] [X] [Y] [Z]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#zoneinstance 0").await,
+            ["You must enter a valid Instance ID."]
+        );
+        // no instance row can be read
+        assert_eq!(
+            run(&mut s, a, "#zoneinstance 5 1 2 3").await,
+            ["Instance ID 5 does not exist."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#gmzone").await,
+            ["Usage: #gmzone [Zone ID|Zone Short Name] [Version] [Instance Identifier]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#gmzone nowhere").await,
+            ["Zone ID 0 could not be found."]
+        );
+        // an unknown zone id gets both answers
+        assert_eq!(
+            run(&mut s, a, "#gmzone 999").await,
+            [
+                "Zone unknown could not be found.",
+                "Zone ID 0 could not be found."
+            ]
+        );
+        // a known zone: the bucket is empty and no instance id can be reserved without a database
+        s.command_dispatch(a, b"#gmzone QEYNOS2 1 test", false)
+            .await;
+        assert_eq!(count(&s, a, OP_RequestClientZoneChange), 0);
+        assert_eq!(said(&mut s, a), ["Failed to find an unused Instance ID."]);
     }
 
     #[tokio::test]

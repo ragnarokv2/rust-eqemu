@@ -81,7 +81,7 @@ unit	state	rust	eq-bot	note
 #set title	present	crates/zone/src/gmcmd_rest3.rs		SetTitle
 #set title_suffix	present	crates/zone/src/gmcmd_rest3.rs		SetTitleSuffix
 #set weather	present	crates/zone/src/gmcmd_cmds.rs		SetWeather
-#set zone	missing			SetZoneData
+#set zone	present	crates/zone/src/gmcmd_rest31.rs		SetZoneData
 #show aa_points	present	crates/zone/src/gmcmd_more.rs		ShowAAPoints
 #show aas	present	crates/zone/src/gmcmd_sub_gap.rs		ShowAAs
 #show aggro	present	crates/zone/src/gmcmd_rest26.rs		ShowAggro

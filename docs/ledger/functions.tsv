@@ -20,7 +20,7 @@ zone/aa.cpp Client::ResetAA	present	crates/zone/src/aa.rs	-
 zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimers	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::ResetLeadershipAA	unknown		-	
+zone/aa.cpp Client::ResetLeadershipAA	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/aa.cpp Client::ResetOnDeathAlternateAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::SendAlternateAdvancementPoints	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::SendAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
@@ -111,8 +111,8 @@ zone/attack.cpp Mob::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.r
 zone/attack.cpp Mob::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckHitChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CommonBreakInvisibleFromCombat	present	crates/zone/src/spell_invis.rs	-	
-zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/combat.rs	-	
-zone/attack.cpp Mob::CommonOutgoingHitSuccess	unknown		-	
+zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-	
+zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
 zone/attack.cpp Mob::DoAttack	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	unknown		-	
@@ -1064,7 +1064,7 @@ zone/client.cpp Client::GetSkillTrainLevel	unknown		-
 zone/client.cpp Client::GetStartZone	unknown		-	
 zone/client.cpp Client::GetTotalATK	unknown		-	
 zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_zone.rs	-	
-zone/client.cpp Client::GotoPlayer	unknown		-	
+zone/client.cpp Client::GotoPlayer	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/client.cpp Client::GotoPlayerGroup	unknown		-	
 zone/client.cpp Client::GotoPlayerRaid	unknown		-	
 zone/client.cpp Client::GrantNameChange	unknown		-	
@@ -1205,7 +1205,7 @@ zone/client.cpp Client::SendPath	present	crates/zone/src/find_person.rs	-
 zone/client.cpp Client::SendPayload	unknown		-	
 zone/client.cpp Client::SendPickPocketResponse	present	crates/zone/src/player_skills.rs	-	
 zone/client.cpp Client::SendPopupToClient	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::SendReloadCommandMessages	unknown		-	
+zone/client.cpp Client::SendReloadCommandMessages	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/client.cpp Client::SendRespawnBinds	present	crates/zone/src/respawn.rs	-	
 zone/client.cpp Client::SendRewards	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::SendRules	present	crates/zone/src/gmcmd_rest20.rs	-	
@@ -1279,7 +1279,7 @@ zone/client.cpp Client::Sit	unknown		-
 zone/client.cpp Client::SlotConvert	unknown		-	
 zone/client.cpp Client::SlotConvert2	unknown		-	
 zone/client.cpp Client::SplitCommandHelpText	unknown		-	
-zone/client.cpp Client::Stand	unknown		-	
+zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
 zone/client.cpp Client::SummonAndRezzAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
 zone/client.cpp Client::SummonBaggedItems	unknown		-	
@@ -1290,7 +1290,7 @@ zone/client.cpp Client::Tell_StringID	unknown		-
 zone/client.cpp Client::TryItemTimer	unknown		-	
 zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
-zone/client.cpp Client::UncompleteTask	unknown		-	
+zone/client.cpp Client::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/client.cpp Client::Undye	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
@@ -1820,7 +1820,7 @@ zone/corpse.cpp Corpse::MoveItemToCorpse	present	crates/zone/src/player_corpse.r
 zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	unknown		-	
 zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	unknown		-	
 zone/corpse.cpp Corpse::Process	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::QueryLoot	unknown		-	
+zone/corpse.cpp Corpse::QueryLoot	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/corpse.cpp Corpse::RemoveCash	unknown		-	
 zone/corpse.cpp Corpse::RemoveConsentName	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::RemoveItem	present	crates/zone/src/corpse.rs	-	2 definitions
@@ -2847,7 +2847,7 @@ zone/entity.cpp EntityList::DeleteQGlobal	unknown		-
 zone/entity.cpp EntityList::Depop	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::DepopAll	unknown		-	
 zone/entity.cpp EntityList::DespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	-	
-zone/entity.cpp EntityList::DespawnGridNodes	unknown		-	
+zone/entity.cpp EntityList::DespawnGridNodes	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/entity.cpp EntityList::DestroyTempPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/entity.cpp EntityList::DoorProcess	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::DoubleAggro	unknown		-	
@@ -2952,7 +2952,7 @@ zone/entity.cpp EntityList::MessageGroup	unknown		-
 zone/entity.cpp EntityList::MessageStatus	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::MessageString	unknown		-	
 zone/entity.cpp EntityList::MobProcess	present	crates/zone/src/client_process.rs	-	
-zone/entity.cpp EntityList::MovePlayerCorpsesToGraveyard	present	crates/zone/src/instance_zone.rs	-	
+zone/entity.cpp EntityList::MovePlayerCorpsesToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/entity.cpp EntityList::ObjectProcess	unknown		-	
 zone/entity.cpp EntityList::OpenDoorsNear	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::Process	unknown		-	
@@ -3599,7 +3599,7 @@ zone/hate_list.cpp HateList::GetEscapingMobOnHateList	unknown		-
 zone/hate_list.cpp HateList::GetFilteredHateList	unknown		-	
 zone/hate_list.cpp HateList::GetHateListCount	unknown		-	
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
-zone/hate_list.cpp HateList::GetMobWithMostHateOnList	unknown		-	2 definitions
+zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/zone/src/combat.rs	-	2 definitions
 zone/hate_list.cpp HateList::GetRandomMobOnHateList	unknown		-	
 zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	unknown		-	
 zone/hate_list.cpp HateList::HateList	unknown		-	
@@ -7617,7 +7617,7 @@ zone/npc.cpp NPC::SetSwarmTarget	unknown		-
 zone/npc.cpp NPC::SetTarget	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SignalNPC	unknown		-	
-zone/npc.cpp NPC::SpawnGridNodeNPC	unknown		-	
+zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_npcs.rs	-	
@@ -10725,9 +10725,9 @@ zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
 zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::TryAssassinate	unknown		-	
+zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::TryHeadShot	unknown		-	
+zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryProjectileAttack	unknown		-	
 zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
@@ -10921,7 +10921,7 @@ zone/spells.cpp Mob::SpellProcess	unknown		-
 zone/spells.cpp Mob::Spin	unknown		-	
 zone/spells.cpp Mob::StopCastSpell	unknown		-	
 zone/spells.cpp Mob::StopCasting	unknown		-	
-zone/spells.cpp Mob::Stun	unknown		-	
+zone/spells.cpp Mob::Stun	present	crates/zone/src/bash_stun.rs	-	
 zone/spells.cpp Mob::UnStun	unknown		-	
 zone/spells.cpp Mob::UseBardSpellLogic	unknown		-	
 zone/spells.cpp Mob::ZeroBardPulseVars	unknown		-	
@@ -11036,7 +11036,7 @@ zone/task_manager.cpp TaskManager::TaskSetSelector	unknown		-
 zone/task_manager.cpp TaskManager::ValidateLevel	unknown		-	
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	unknown		-	
 zone/tasks.cpp Client::LoadClientTaskState	unknown		-	
-zone/tasks.cpp Client::PurgeTaskTimers	unknown		-	
+zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
 zone/tasks.cpp Client::SendTaskActivityComplete	unknown		-	
 zone/tasks.cpp Client::SendTaskComplete	unknown		-	
@@ -11290,7 +11290,7 @@ zone/worldserver.cpp WorldServer::HandleMessage	present	crates/zone/src/chat.rs	
 zone/worldserver.cpp WorldServer::NextGroupID	unknown		-	
 zone/worldserver.cpp WorldServer::OnConnected	present	crates/tools/src/bin/eqlaunch.rs	-	
 zone/worldserver.cpp WorldServer::Process	unknown		-	
-zone/worldserver.cpp WorldServer::ProcessReload	present	crates/zone/src/hot_reload.rs	-	
+zone/worldserver.cpp WorldServer::ProcessReload	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/worldserver.cpp WorldServer::QueueReload	unknown		-	
 zone/worldserver.cpp WorldServer::RequestTellQueue	unknown		-	
 zone/worldserver.cpp WorldServer::RezzPlayer	present	crates/zone/src/player_corpse.rs	-	
@@ -11387,14 +11387,14 @@ zone/zone.cpp Zone::LoadNewMerchantData	present	crates/zone/src/merchant.rs	-
 zone/zone.cpp Zone::LoadTempMerchantData	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadVeteranRewards	present	crates/zone/src/ops_items.rs	-	
 zone/zone.cpp Zone::LoadZoneBlockedSpells	unknown		-	
-zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/zone_npcs.rs	-	
+zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadZoneObjects	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::PauseTimer	unknown		-	
 zone/zone.cpp Zone::Process	present	crates/zone/src/instance_zone.rs	-	
 zone/zone.cpp Zone::ReloadContentFlags	unknown		-	
-zone/zone.cpp Zone::ReloadMaps	unknown		-	
-zone/zone.cpp Zone::ReloadStaticData	unknown		-	
+zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
+zone/zone.cpp Zone::ReloadStaticData	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::RemoveAuth	unknown		-	2 definitions
 zone/zone.cpp Zone::Repop	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::RequestUCSServerStatus	present	crates/zone/src/zone_boot.rs	-	
@@ -11405,7 +11405,7 @@ zone/zone.cpp Zone::SaveTempItem	present	crates/zone/src/merchant.rs	-
 zone/zone.cpp Zone::SaveZoneCFG	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/zone.cpp Zone::SendDiscordMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
 zone/zone.cpp Zone::SendPayload	unknown		-	
-zone/zone.cpp Zone::SendReloadMessage	unknown		-	
+zone/zone.cpp Zone::SendReloadMessage	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::SetAAEXPModifier	unknown		-	
 zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	unknown		-	
 zone/zone.cpp Zone::SetBucket	unknown		-	
@@ -14607,7 +14607,7 @@ common/strings.cpp Strings::LTrim	unknown		-
 common/strings.cpp Strings::MillisecondsToTime	present	crates/zone/src/worldserver.rs	-	
 common/strings.cpp Strings::Money	present	crates/ucs/src/discord.rs	-	
 common/strings.cpp Strings::MoneyShort	unknown		-	
-common/strings.cpp Strings::NumberToWords	unknown		-	
+common/strings.cpp Strings::NumberToWords	present	crates/zone/src/gmcmd_rest33.rs	-	
 common/strings.cpp Strings::RTrim	unknown		-	
 common/strings.cpp Strings::Random	unknown		-	
 common/strings.cpp Strings::RemoveNumbers	present	crates/zone/src/doors.rs	-	
@@ -14615,7 +14615,7 @@ common/strings.cpp Strings::Repeat	unknown		-
 common/strings.cpp Strings::Replace	unknown		-	
 common/strings.cpp Strings::SearchDelim	present	crates/zone/src/scheduler.rs	-	
 common/strings.cpp Strings::SecondsToTime	present	crates/world/src/zones.rs	-	
-common/strings.cpp Strings::Slugify	unknown		-	
+common/strings.cpp Strings::Slugify	present	crates/zone/src/gmcmd_rest32.rs	-	
 common/strings.cpp Strings::Split	present	crates/ucs/src/text.rs	-	2 definitions
 common/strings.cpp Strings::Strings::GetBetween	present	crates/zone/src/dialogue_window.rs	-	
 common/strings.cpp Strings::TimeToSeconds	present	crates/zone/src/data_bucket.rs	-	

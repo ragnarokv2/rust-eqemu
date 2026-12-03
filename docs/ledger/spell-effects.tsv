@@ -195,7 +195,7 @@ unit	state	rust	eq-bot	note
 192 Hate	present	crates/zone/src/spell_effects.rs	-	match arm
 193 SkillAttack	present	crates/zone/src/spell_effects.rs	-	comparison
 194 FadingMemories	present	crates/zone/src/spell_effects.rs	-	match arm
-195 StunResist	present	crates/zone/src/spell_bonuses.rs	-	match arm
+195 StunResist	present	crates/zone/src/aa_bonuses.rs	-	match arm
 196 StrikeThrough	present	crates/zone/src/aa_bonuses.rs	-	match arm
 197 SkillDamageTaken	present	crates/zone/src/spell_bonuses.rs	-	match arm
 198 CurrentEnduranceOnce	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -217,7 +217,7 @@ unit	state	rust	eq-bot	note
 214 MaxHPChange	present	crates/zone/src/aa_bonuses.rs	-	match arm
 215 PetAvoidance	present	crates/zone/src/bonus_consumers.rs	-	argument
 216 Accuracy	present	crates/zone/src/aa_bonuses.rs	-	match arm
-217 HeadShot	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+217 HeadShot	present	crates/zone/src/aa_bonuses.rs	-	match arm
 218 PetCriticalHit	present	crates/zone/src/bonus_consumers.rs	-	argument
 219 SlayUndead	present	crates/zone/src/aa_bonuses.rs	-	match arm
 220 SkillDamageAmount	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -231,7 +231,7 @@ unit	state	rust	eq-bot	note
 228 ReduceFallDamage	missing		-	zone/bonuses.cpp
 229 PersistantCasting	missing		-	zone/bonuses.cpp
 230 ExtendedShielding	missing		-	zone/bonuses.cpp
-231 StunBashChance	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+231 StunBashChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 232 DivineSave	present	crates/zone/src/aa_bonuses.rs	-	match arm
 233 Metabolism	present	crates/zone/src/aa_bonuses.rs	-	match arm
 234 ReduceApplyPoisonTime	missing		-	zone/bonuses.cpp
@@ -253,7 +253,7 @@ unit	state	rust	eq-bot	note
 250 SpellProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
-253 FrontalBackstabMinDmg	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
 254 Blank	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 255 ShieldDuration	missing		-	zone/bonuses.cpp
 256 ShroudofStealth	missing		-	zone/bonuses.cpp
@@ -293,7 +293,7 @@ unit	state	rust	eq-bot	note
 290 IncreaseRunSpeedCap	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 291 Purify	present	crates/zone/src/spell_dispel.rs	-	match arm
 292 StrikeThrough2	present	crates/zone/src/aa_bonuses.rs	-	match arm
-293 FrontalStunResist	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+293 FrontalStunResist	present	crates/zone/src/aa_bonuses.rs	-	match arm
 294 CriticalSpellChance	present	crates/zone/src/spell_crit.rs	-	argument
 295 ReduceTimerSpecial	excluded	no upstream code names it	-	
 296 FcSpellVulnerability	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
@@ -301,7 +301,7 @@ unit	state	rust	eq-bot	note
 298 ChangeHeight	present	crates/zone/src/spell_effects.rs	-	match arm
 299 WakeTheDead	present	crates/zone/src/spell_effects.rs	-	match arm
 300 Doppelganger	present	crates/zone/src/spell_effects.rs	-	match arm
-301 ArcheryDamageModifier	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+301 ArcheryDamageModifier	present	crates/zone/src/aa_bonuses.rs	-	match arm
 302 FcDamagePctCrit	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 303 FcDamageAmtCrit	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 304 OffhandRiposteFail	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -312,7 +312,7 @@ unit	state	rust	eq-bot	note
 309 GateCastersBindpoint	present	crates/zone/src/bind_effects.rs	-	comparison
 310 ReduceReuseTimer	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 311 LimitCombatSkills	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-312 Sanctuary	missing		-	zone/bonuses.cpp zone/spell_effects.cpp zone/spells.cpp
+312 Sanctuary	present	crates/zone/src/spell_bonuses.rs	-	match arm
 313 ForageAdditionalItems	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 314 Invisibility2	present	crates/zone/src/spell_bonuses.rs	-	match arm
 315 InvisVsUndead2	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -342,14 +342,14 @@ unit	state	rust	eq-bot	note
 339 TriggerOnCast	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 340 SpellTrigger	present	crates/zone/src/spell_effects.rs	-	match arm
 341 ItemAttackCapIncrease	missing		-	zone/bonuses.cpp
-342 ImmuneFleeing	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+342 ImmuneFleeing	present	crates/zone/src/spell_bonuses.rs	-	match arm
 343 InterruptCasting	present	crates/zone/src/spell_effects.rs	-	comparison
 344 ChannelChanceItems	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-345 AssassinateLevel	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-346 HeadShotLevel	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+345 AssassinateLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
+346 HeadShotLevel	present	crates/zone/src/aa_bonuses.rs	-	match arm
 347 DoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	argument
 348 LimitManaMin	present	crates/zone/src/spell_mods.rs	-	match arm
-349 ShieldEquipDmgMod	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+349 ShieldEquipDmgMod	present	crates/zone/src/aa_bonuses.rs	-	match arm
 350 ManaBurn	present	crates/zone/src/spell_effects.rs	-	match arm
 351 PersistentEffect	present	crates/zone/src/spell_effects.rs	-	comparison
 352 IncreaseTrapCount	present	crates/zone/src/aura.rs	-	SE_ constant
@@ -439,7 +439,7 @@ unit	state	rust	eq-bot	note
 436 BeneficialCountDownHold	excluded	no upstream code names it	-	
 437 TeleporttoAnchor	excluded	no upstream code names it	-	
 438 TranslocatetoAnchor	excluded	no upstream code names it	-	
-439 Assassinate	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+439 Assassinate	present	crates/zone/src/aa_bonuses.rs	-	match arm
 440 FinishingBlowLvl	present	crates/zone/src/aa_bonuses.rs	-	match arm
 441 DistanceRemoval	present	crates/zone/src/spell_bonuses.rs	-	match arm
 442 TriggerOnReqTarget	present	crates/zone/src/spell_restriction.rs	-	match arm
@@ -473,7 +473,7 @@ unit	state	rust	eq-bot	note
 470 Trigger_Best_in_Spell_Grp	present	crates/zone/src/spell_effects.rs	-	match arm
 471 Double_Melee_Round	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 472 Buy_AA_Rank	present	crates/zone/src/aa.rs	-	SE_ constant
-473 Double_Backstab_Front	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+473 Double_Backstab_Front	present	crates/zone/src/special_attacks.rs	-	argument
 474 Pet_Crit_Melee_Damage_Pct_Owner	present	crates/zone/src/aa_bonuses.rs	-	match arm
 475 Trigger_Spell_Non_Item	missing		-	common/spdat.cpp zone/spell_effects.cpp
 476 Weapon_Stance	missing		-	common/spdat.cpp zone/aa.cpp zone/bonuses.cpp zone/spell_effects.cpp

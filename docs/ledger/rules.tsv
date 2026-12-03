@@ -336,7 +336,7 @@ Map:FixZWhenPathing	present	crates/zone/src/movement.rs	-	bool
 Map:MobZVisualDebug	missing		-	bool
 Map:MobPathingVisualDebug	missing		-	bool
 Map:FixPathingZMaxDeltaSendTo	present	crates/zone/src/movement.rs	-	real
-Map:FindBestZHeightAdjust	present	crates/zone/src/zone_boot.rs	-	int
+Map:FindBestZHeightAdjust	present	crates/zone/src/gmcmd_rest32.rs	-	int
 Map:CheckForDoorLoSCheat	missing		-	bool
 Map:EnableLoSCheatExemptions	missing		-	bool
 Map:RangeCheckForDoorLoSCheat	missing		-	real
@@ -477,8 +477,8 @@ Spells:AlwaysStackSpells	missing		-	string
 Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
 Combat:PetBaseCritChance	present	crates/zone/src/bonus_consumers.rs	-	int
 Combat:NPCBashKickLevel	present	crates/zone/src/special_attacks.rs	-	int
-Combat:NPCKickStunLevel	missing		-	int
-Combat:PCKickStunLevel	missing		-	int
+Combat:NPCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
+Combat:PCKickStunLevel	present	crates/zone/src/bash_stun.rs	-	int
 Combat:MeleeCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ArcheryCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ThrowingCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
@@ -500,8 +500,8 @@ Combat:ProcPerMinDexContrib	present	crates/zone/src/procs.rs	-	real
 Combat:BaseProcChance	present	crates/zone/src/procs.rs	-	real
 Combat:ProcDexDivideBy	present	crates/zone/src/procs.rs	-	real
 Combat:MinRangedAttackDist	present	crates/zone/src/special_attacks.rs	-	int
-Combat:ArcheryBonusRequiresStationary	missing		-	bool
-Combat:ArcheryBonusLevelRequirement	missing		-	int
+Combat:ArcheryBonusRequiresStationary	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:ArcheryBonusLevelRequirement	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ArcheryNPCMultiplier	present	crates/zone/src/special_attacks.rs	-	real
 Combat:AssistNoTargetSelf	present	crates/zone/src/player_skills.rs	-	bool
 Combat:MaxRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
@@ -545,20 +545,20 @@ Combat:Classic2HBAnimation	present	crates/zone/src/combat.rs	-	bool
 Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:UseLiveRiposteMechanics	present	crates/eq-formulas/src/rules.rs	-	bool
-Combat:FrontalStunImmunityClasses	missing		-	int
-Combat:NPCsUseFrontalStunImmunityClasses	missing		-	bool
-Combat:FrontalStunImmunityRaces	missing		-	int
-Combat:NPCsUseFrontalStunImmunityRaces	missing		-	bool
-Combat:AssassinateOnlyHumanoids	missing		-	bool
-Combat:AssassinateLevelRequirement	missing		-	int
-Combat:HeadshotOnlyHumanoids	missing		-	bool
+Combat:FrontalStunImmunityClasses	present	crates/zone/src/bash_stun.rs	-	int
+Combat:NPCsUseFrontalStunImmunityClasses	present	crates/zone/src/bash_stun.rs	-	bool
+Combat:FrontalStunImmunityRaces	present	crates/zone/src/bash_stun.rs	-	int
+Combat:NPCsUseFrontalStunImmunityRaces	present	crates/zone/src/bash_stun.rs	-	bool
+Combat:AssassinateOnlyHumanoids	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:AssassinateLevelRequirement	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:HeadshotOnlyHumanoids	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:EnableWarriorShielding	present	crates/zone/src/player_skills.rs	-	bool
 Combat:BackstabIgnoresElemental	missing		-	bool
 Combat:BackstabIgnoresBane	missing		-	bool
 Combat:DoubleBackstabLevelRequirement	present	crates/zone/src/special_attacks.rs	-	int
 Combat:SummonMeleeRange	present	crates/zone/src/spell_last.rs	-	bool
 Combat:ArcheryHitPenalty	present	crates/eq-formulas/src/rules.rs	-	real
-Combat:ArcheryBaseDamageBonus	missing		-	real
+Combat:ArcheryBaseDamageBonus	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:WaterMatchRequiredForAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	bool
 Combat:ExtraAllowedKickClassesBitmask	present	crates/zone/src/special_attacks.rs	-	int
 Combat:MaxProcs	missing		-	int
@@ -570,7 +570,7 @@ Combat:ClassicTripleAttackChanceBerserker	present	crates/eq-formulas/src/rules.r
 Combat:ClassicTripleAttackChanceRanger	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:StunChance	missing		-	int
 Combat:StunDuration	present	crates/eq-formulas/src/rules.rs	-	int
-Combat:ClientStunMessage	missing		-	bool
+Combat:ClientStunMessage	present	crates/zone/src/bash_stun.rs	-	bool
 Combat:BashTwoHanderUseShoulderAC	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:BashACBonusDivisor	present	crates/zone/src/special_attacks.rs	-	real
 Combat:UseMobStaticOffenseSkill	present	crates/eq-formulas/src/rules.rs	-	bool

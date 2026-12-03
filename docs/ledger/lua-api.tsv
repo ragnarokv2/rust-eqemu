@@ -246,7 +246,7 @@ Client:DisableAreaManaRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaRegens	present	crates/eq-quest-lua		method
 Client:Disconnect	present	crates/eq-quest-lua		method
 Client:DropItem	missing			method
-Client:Duck	missing			method
+Client:Duck	present	crates/eq-quest-lua		method
 Client:DyeArmorBySlot	missing			method, 2 overloads
 Client:EnableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaHPRegen	present	crates/eq-quest-lua		method
@@ -263,7 +263,7 @@ Client:FindMemmedSpellBySpellID	missing			method
 Client:FindSpellBookSlotBySpellID	present	crates/eq-quest-lua		method
 Client:Fling	missing			method, 6 overloads
 Client:ForageItem	missing			method, 2 overloads
-Client:Freeze	missing			method
+Client:Freeze	present	crates/eq-quest-lua		method
 Client:GetAAEXPModifier	missing			method, 3 overloads
 Client:GetAAEXPPercentage	missing			method
 Client:GetAAExp	present	crates/eq-quest-lua		method
@@ -522,7 +522,7 @@ Client:SetAFK	missing			method
 Client:SetAccountBucket	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetAccountFlag	missing			method
 Client:SetAlternateCurrencyValue	present	crates/eq-quest-lua		method
-Client:SetAnon	missing			method
+Client:SetAnon	present	crates/eq-quest-lua		method
 Client:SetAutoLoginCharacterName	missing			method, 2 overloads
 Client:SetBaseClass	missing			method
 Client:SetBaseGender	present	crates/eq-quest-lua		method
@@ -549,7 +549,7 @@ Client:SetFeigned	missing			method
 Client:SetGM	present	crates/eq-quest-lua		method
 Client:SetGMStatus	missing			method
 Client:SetHideMe	missing			method
-Client:SetHorseId	missing			method
+Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
 Client:SetIPExemption	missing			method
 Client:SetInvulnerableEnvironmentDamage	missing			method
@@ -575,8 +575,8 @@ Client:SetTitleSuffix	missing			method
 Client:SetZoneFlag	present	crates/eq-quest-lua		method
 Client:ShowZoneShardMenu	missing			method
 Client:Signal	present	crates/eq-quest-lua		method
-Client:Sit	missing			method
-Client:Stand	missing			method
+Client:Sit	present	crates/eq-quest-lua		method
+Client:Stand	present	crates/eq-quest-lua		method
 Client:SummonBaggedItems	missing			method
 Client:SummonItem	present	crates/eq-quest-lua		method, 9 overloads
 Client:SummonItemIntoInventory	missing			method
@@ -593,7 +593,7 @@ Client:TeleportToPlayerByName	missing			method
 Client:Thirsty	present	crates/eq-quest-lua		method
 Client:TrainDisc	missing			method
 Client:TrainDiscBySpellID	missing			method
-Client:UnFreeze	missing			method
+Client:UnFreeze	present	crates/eq-quest-lua		method
 Client:UncompleteTask	missing			method
 Client:Undye	missing			method
 Client:UnmemSpell	missing			method, 2 overloads

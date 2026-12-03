@@ -1703,6 +1703,10 @@ pub trait QuestHost {
     fn mob_get(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<f64> {
         None
     }
+    /// `mob_get` for a getter that answers text.
+    fn mob_get_str(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<String> {
+        None
+    }
     /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).
     fn mob_query(&self, _id: u32, _q: MobQuery) -> i64 {
         0

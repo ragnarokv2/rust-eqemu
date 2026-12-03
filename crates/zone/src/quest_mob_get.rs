@@ -8,6 +8,23 @@ use eq_map::{BEST_Z_INVALID, Vec3};
 
 use crate::Server;
 
+/// A script number: the flags are 0 / 1
+trait Num {
+    fn num(self) -> f64;
+}
+macro_rules! num {
+    ($($t:ty),*) => {$(impl Num for $t { fn num(self) -> f64 { self as f64 } })*};
+}
+num!(u8, u16, u32, i16, i32, i64, usize, f32, f64);
+impl Num for bool {
+    fn num(self) -> f64 {
+        f64::from(u8::from(self))
+    }
+}
+fn b<T: Num>(v: T) -> f64 {
+    v.num()
+}
+
 /// `FastMath::lut_sin` / `lut_cos`: the heading (512 per circle) as a float, computed in double
 fn lut(i: i32, cos: bool) -> f32 {
     let a = f64::from(i & 0x1ff) * std::f64::consts::PI * 2.0 / 512.0;
@@ -68,7 +85,96 @@ impl Server {
         let npc = self.entity.npcs.get(&id);
         let t = npc.map(|n| &*n.npc_type);
         let c = self.entity.clients.get(&id);
+        let ms = self.entity.mob_ref(id);
+        // the formula view of the mob, for the combat stats
+        let fm = || self.fighter(id);
+        let f = self.rules.f();
+        let r = &self.rules.formula;
+        let class = ms
+            .map(|m| m.class_)
+            .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
+            "GetAC" => b(fm()?.ac),
+            "GetATK" => b(fm()?.atk),
+            "GetDisplayAC" => {
+                let m = fm()?;
+                (1000 * (i64::from(f.ac_sum(&m, r, true)) + i64::from(f.compute_defense(&m, r)))
+                    / 847) as f64
+            }
+            "GetHaste" => b(f.haste(&fm()?, r, None)),
+            "GetExtraHaste" => b(fm()?.extra_haste),
+            "GetMana" => ms?.mana as f64,
+            "GetManaRatio" => {
+                let m = ms?;
+                if m.max_mana == 0 {
+                    100.0
+                } else {
+                    100.0 * m.mana as f64 / m.max_mana as f64
+                }
+            }
+            "GetBaseSize" => npc.map_or(f64::from(ms?.size), |n| f64::from(n.npc_type.size)),
+            "GetAggroRange" => f64::from(npc?.aggro_range()),
+            "GetAssistRange" => f64::from(npc?.assist_range()),
+            "GetOrigBodyType" => b(ms?.orig_bodytype),
+            "GetInvisibleLevel" => b(ms?.invisible),
+            "GetInvisibleUndeadLevel" => b(ms?.invisible_undead),
+            "SeeInvisible" => b(ms?.see_invis),
+            "SeeInvisibleUndead" => b(ms?.see_invis_undead),
+            "SeeHide" => b(t?.see_hide != 0),
+            "SeeImprovedHide" => b(t?.see_improved_hide != 0),
+            "GetSpecialAbility" => {
+                let a = usize::try_from(args[0] as i64).ok()?;
+                b(*fm()?.special.get(a)?)
+            }
+            "GetSpecialAbilityParam" => {
+                let (a, p) = (
+                    usize::try_from(args[0] as i64).ok()?,
+                    usize::try_from(args[1] as i64).ok()?,
+                );
+                b(*fm()?.special_param.get(a)?.get(p)?)
+            }
+            // GetSpecialAbilityParam(SpecialAbility::Flurry, 0)
+            "GetFlurryChance" => b(fm()?.special_param[5][0]),
+            "GetHeroicStrikethrough" => b(fm()?.heroic_strikethrough),
+            "GetResist" => b(f.get_resist(&fm()?, args[0] as i64 as u8)),
+            "GetPhR" => b(fm()?.phr),
+            "GetCorruption" => b(fm()?.corrup),
+            "GetLevelCon" => b(f.level_con(r, ms?.level, args[0] as i64 as u8)),
+            "IsAIControlled" => b(fm()?.ai_controlled),
+            "IsRoamer" => b(npc?.wp.roamer),
+            "IsMoving" => b(ms?.moving),
+            "IsTargetable" => b(npc.is_none_or(|n| n.targetable)),
+            "IsBoat" => b(npc?.is_boat),
+            "IsDestructibleObject" => b(npc?.destructible),
+            "IsFindable" => b(npc?.findable),
+            "IsTrackable" => b(t?.trackable),
+            // PetType::Charmed / Familiar
+            "IsCharmed" => b(npc?.pet.as_ref()?.pet_type == 3),
+            "IsFamiliar" => b(npc?.pet.as_ref()?.pet_type == 0),
+            "IsPetOwnerClient" => b(fm()?.pet_owner_client),
+            "IsWarriorClass" => b(matches!(class?, 1 | 3 | 4 | 5 | 7 | 8 | 9 | 15 | 16)),
+            "IsPureMeleeClass" => b(matches!(class?, 1 | 7 | 9 | 16)),
+            "IsIntelligenceCasterClass" => b(matches!(class?, 5 | 8 | 11..=14)),
+            "IsWisdomCasterClass" => b(matches!(class?, 2 | 3 | 4 | 6 | 10 | 15)),
+            "HasShieldEquipped" => b(fm()?.shield),
+            "HasTwoHanderEquipped" => b(fm()?.two_hander),
+            "HasTwoHandBluntEquipped" => b(fm()?.two_hand_blunt),
+            "CanThisClassDoubleAttack" => b(f.can_this_class_double_attack(&fm()?)),
+            "CanThisClassParry" => b(f.can_this_class_parry(&fm()?)),
+            "CanThisClassDodge" => b(f.can_this_class_dodge(&fm()?)),
+            "CanThisClassRiposte" => b(f.can_this_class_riposte(&fm()?)),
+            "CanThisClassBlock" => b(f.can_this_class_block(&fm()?)),
+            "IsAttackAllowed" => b(self.attack_allowed(id, args[0] as i64 as u16)),
+            "HasOwner" => b(self.owner_of(id).is_some()),
+            "HasPet" => b(self.pet_of(id).is_some()),
+            "GetPetType" => b(npc.and_then(|n| n.pet.as_ref()).map_or(255, |p| p.pet_type)),
+            "GetPet" => b(self.pet_of(id).unwrap_or(0)),
+            "GetUltimateOwner" => b(self.ultimate_owner(id)),
+            "GetMobTypeIdentifier" => match (c, t) {
+                (Some(c), _) => b(c.character_id),
+                (_, Some(t)) => b(t.npc_id),
+                _ => 0.0,
+            },
             "GetAnon" => f64::from(c?.pp.anon),
             "GetAFK" => f64::from(c?.is_afk),
             "GetBaseFace" | "GetFace" => f64::from(c?.pp.face),
@@ -138,6 +244,90 @@ impl Server {
             "IsLDoNTrapDetected" => f64::from(npc?.ldon.detected),
             _ => return None,
         })
+    }
+
+    /// the entity that owns a pet or a swarm pet (`GetOwnerID` when that mob is in the zone)
+    fn owner_of(&self, id: u16) -> Option<u16> {
+        let n = self.entity.npcs.get(&id)?;
+        let o = n
+            .pet
+            .as_ref()
+            .map(|p| p.owner)
+            .or_else(|| n.swarm.as_ref().map(|s| s.owner))
+            .filter(|&o| o != 0)?;
+        self.entity.mob_ref(o).map(|_| o)
+    }
+
+    /// `QuestHost::mob_get_str`
+    pub(crate) fn quest_mob_get_str(&self, id: u16, key: &str) -> Option<String> {
+        let m = self.entity.mob_ref(id)?;
+        let class = if m.class_ >= 20 {
+            m.class_ - 19
+        } else {
+            m.class_
+        };
+        let raw = m.class_;
+        Some(match key {
+            "GetArchetypeName" => match class {
+                3..=5 | 8 | 15 => "Hybrid",
+                2 | 6 | 10..=14 => "Caster",
+                1 | 7 | 9 | 16 => "Melee",
+                _ => "Hybrid",
+            }
+            .into(),
+            // GetClassPlural: the GM classes and the rest are "Classes"
+            "GetClassPlural" => match raw {
+                1 => "Warriors",
+                2 => "Clerics",
+                3 => "Paladins",
+                4 => "Rangers",
+                5 => "Shadow Knights",
+                6 => "Druids",
+                7 => "Monks",
+                8 => "Bards",
+                9 => "Rogues",
+                10 => "Shamans",
+                11 => "Necromancers",
+                12 => "Wizards",
+                13 => "Magicians",
+                14 => "Enchanters",
+                15 => "Beastlords",
+                16 => "Berserkers",
+                _ => "Classes",
+            }
+            .into(),
+            "GetRacePlural" => match self.base_race_of(id) {
+                1 => "Humans",
+                2 => "Barbarians",
+                3 => "Erudites",
+                4 => "Wood Elves",
+                5 => "High Elves",
+                6 => "Dark Elves",
+                7 => "Half Elves",
+                8 => "Dwarves",
+                9 => "Trolls",
+                10 => "Ogres",
+                11 => "Halflings",
+                12 => "Gnomes",
+                128 => "Iksar",
+                130 => "Vah Shir",
+                330 => "Frogloks",
+                522 => "Drakkin",
+                _ => "Races",
+            }
+            .into(),
+            _ => return None,
+        })
+    }
+
+    /// `Mob::GetBaseRace`: a client's saved race, an NPC's type race
+    fn base_race_of(&self, id: u16) -> u16 {
+        self.entity
+            .clients
+            .get(&id)
+            .map(|c| c.pp.race as u16)
+            .or_else(|| self.entity.npcs.get(&id).map(|n| n.npc_type.race))
+            .unwrap_or(0)
     }
 
     /// `MobOp::Set`
@@ -330,5 +520,60 @@ mod tests {
         assert_eq!(get("GetTotalSecondsPlayed"), Some(99.0));
         // an NPC has none of it
         assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
+    }
+
+    #[test]
+    fn mob_state_getters_use_the_zone_mob() {
+        let (mut s, id) = server_with_npc([1.0, 2.0, 3.0, 64.0]);
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.mob.class_ = 1;
+            n.mob.mana = 30;
+            n.mob.max_mana = 60;
+            n.mob.invisible = 2;
+            n.wp.roamer = true;
+            n.is_boat = true;
+        }
+        let g = |s: &Server, k: &str, a: f64, b: f64| s.quest_mob_get(id, k, [a, b]);
+        assert_eq!(g(&s, "GetMana", 0.0, 0.0), Some(30.0));
+        assert_eq!(g(&s, "GetManaRatio", 0.0, 0.0), Some(50.0));
+        assert_eq!(g(&s, "GetInvisibleLevel", 0.0, 0.0), Some(2.0));
+        assert_eq!(g(&s, "IsRoamer", 0.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "IsBoat", 0.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "IsWarriorClass", 0.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "IsWisdomCasterClass", 0.0, 0.0), Some(0.0));
+        assert_eq!(g(&s, "IsPureMeleeClass", 0.0, 0.0), Some(1.0));
+        // a special ability set on the NPC, and one out of range
+        s.quest_mob_op(
+            id,
+            eq_quest_lua::MobOp::SetSpecialAbility {
+                ability: 5,
+                level: 1,
+            },
+        );
+        assert_eq!(g(&s, "GetSpecialAbility", 5.0, 0.0), Some(1.0));
+        assert_eq!(g(&s, "GetSpecialAbility", 9999.0, 0.0), None);
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetArchetypeName").as_deref(),
+            Some("Melee")
+        );
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetClassPlural").as_deref(),
+            Some("Warriors")
+        );
+        // GM classes are "Classes" and an unknown race is "Races"
+        s.entity.npcs.get_mut(&id).unwrap().mob.class_ = 20;
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetClassPlural").as_deref(),
+            Some("Classes")
+        );
+        assert_eq!(
+            s.quest_mob_get_str(id, "GetRacePlural").as_deref(),
+            Some("Races")
+        );
+        // no pet, no owner
+        assert_eq!(g(&s, "HasPet", 0.0, 0.0), Some(0.0));
+        assert_eq!(g(&s, "HasOwner", 0.0, 0.0), Some(0.0));
+        assert_eq!(g(&s, "GetPetType", 0.0, 0.0), Some(255.0));
     }
 }

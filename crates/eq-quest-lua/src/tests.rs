@@ -6681,3 +6681,88 @@ fn table_getters_and_setters_are_bound_for_npcs_and_error_on_other_kinds() {
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
     assert_eq!(q.errors().len(), 1, "{:?}", q.errors());
 }
+
+#[test]
+fn mob_state_getters_answer_for_npcs_and_clients() {
+    let names = [
+        "GetAC",
+        "GetATK",
+        "GetDisplayAC",
+        "GetHaste",
+        "GetExtraHaste",
+        "GetMana",
+        "GetManaRatio",
+        "GetBaseSize",
+        "GetOrigBodyType",
+        "GetInvisibleLevel",
+        "GetInvisibleUndeadLevel",
+        "SeeInvisible",
+        "SeeInvisibleUndead",
+        "SeeHide",
+        "SeeImprovedHide",
+        "GetSpecialAbility",
+        "GetSpecialAbilityParam",
+        "GetFlurryChance",
+        "GetHeroicStrikethrough",
+        "GetResist",
+        "GetPhR",
+        "GetCorruption",
+        "GetLevelCon",
+        "IsAIControlled",
+        "IsRoamer",
+        "IsMoving",
+        "IsTargetable",
+        "IsBoat",
+        "IsDestructibleObject",
+        "IsFindable",
+        "IsTrackable",
+        "IsCharmed",
+        "IsFamiliar",
+        "IsPetOwnerClient",
+        "IsWarriorClass",
+        "IsPureMeleeClass",
+        "IsIntelligenceCasterClass",
+        "IsWisdomCasterClass",
+        "HasShieldEquipped",
+        "HasTwoHanderEquipped",
+        "HasTwoHandBluntEquipped",
+        "CanThisClassDoubleAttack",
+        "CanThisClassParry",
+        "CanThisClassDodge",
+        "CanThisClassRiposte",
+        "CanThisClassBlock",
+        "IsAttackAllowed",
+        "HasOwner",
+        "HasPet",
+        "GetPetType",
+        "GetMobTypeIdentifier",
+        "GetAggroRange",
+        "GetAssistRange",
+    ];
+    let mut script = String::from(
+        "function event_say(e)
+  local out = {}
+",
+    );
+    for n in names {
+        script += &format!(
+            "  for _, m in ipairs({{e.self, e.other}}) do out[#out + 1] = tostring(m:{n}(1, 2)) end
+"
+        );
+    }
+    script += "  local p = e.self:GetPet()
+  local o = e.self:GetUltimateOwner()
+  e.self:Say(e.self:GetArchetypeName() .. e.self:GetClassPlural() .. e.self:GetRacePlural() .. tostring(p.null) .. tostring(o.null) .. #out)
+end";
+    let (q, host, _d) = setup(&script);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the fake host answers none of them: numbers are 0, flags false, text empty, mobs null
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("truetrue") && c.contains("106")),
+        "{:?}",
+        host.calls()
+    );
+}

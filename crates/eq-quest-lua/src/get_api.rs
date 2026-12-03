@@ -22,6 +22,8 @@ enum Ty {
     Bool,
     /// an entity id: the script gets the mob (a null one for 0)
     Ent,
+    /// text (`QuestHost::mob_get_str`)
+    Str,
 }
 use Ty::*;
 use Who::*;
@@ -63,6 +65,65 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsLDoNLocked", Npc, Bool),
     ("GetLDoNLockedSkill", Npc, Int),
     ("IsLDoNTrapDetected", Npc, Bool),
+    // ---- Mob state ----
+    ("GetAC", Mob, Int),
+    ("GetATK", Mob, Int),
+    ("GetDisplayAC", Mob, Int),
+    ("GetHaste", Mob, Int),
+    ("GetExtraHaste", Mob, Int),
+    ("GetMana", Mob, Int),
+    ("GetManaRatio", Mob, Float),
+    ("GetBaseSize", Mob, Float),
+    ("GetAggroRange", Mob, Float),
+    ("GetAssistRange", Mob, Float),
+    ("GetOrigBodyType", Mob, Int),
+    ("GetInvisibleLevel", Mob, Int),
+    ("GetInvisibleUndeadLevel", Mob, Int),
+    ("SeeInvisible", Mob, Int),
+    ("SeeInvisibleUndead", Mob, Int),
+    ("SeeHide", Mob, Bool),
+    ("SeeImprovedHide", Mob, Bool),
+    ("GetSpecialAbility", Mob, Int),
+    ("GetSpecialAbilityParam", Mob, Int),
+    ("GetFlurryChance", Mob, Int),
+    ("GetHeroicStrikethrough", Mob, Int),
+    ("GetResist", Mob, Int),
+    ("GetPhR", Mob, Int),
+    ("GetCorruption", Mob, Int),
+    ("GetLevelCon", Mob, Int),
+    ("IsAIControlled", Mob, Bool),
+    ("IsRoamer", Mob, Bool),
+    ("IsMoving", Mob, Bool),
+    ("IsTargetable", Mob, Bool),
+    ("IsBoat", Mob, Bool),
+    ("IsDestructibleObject", Mob, Bool),
+    ("IsFindable", Mob, Bool),
+    ("IsTrackable", Mob, Bool),
+    ("IsCharmed", Mob, Bool),
+    ("IsFamiliar", Mob, Bool),
+    ("IsPetOwnerClient", Mob, Bool),
+    ("IsWarriorClass", Mob, Bool),
+    ("IsPureMeleeClass", Mob, Bool),
+    ("IsIntelligenceCasterClass", Mob, Bool),
+    ("IsWisdomCasterClass", Mob, Bool),
+    ("HasShieldEquipped", Mob, Bool),
+    ("HasTwoHanderEquipped", Mob, Bool),
+    ("HasTwoHandBluntEquipped", Mob, Bool),
+    ("CanThisClassDoubleAttack", Mob, Bool),
+    ("CanThisClassParry", Mob, Bool),
+    ("CanThisClassDodge", Mob, Bool),
+    ("CanThisClassRiposte", Mob, Bool),
+    ("CanThisClassBlock", Mob, Bool),
+    ("IsAttackAllowed", Mob, Bool),
+    ("HasOwner", Mob, Bool),
+    ("HasPet", Mob, Bool),
+    ("GetPetType", Mob, Int),
+    ("GetPet", Mob, Ent),
+    ("GetUltimateOwner", Mob, Ent),
+    ("GetMobTypeIdentifier", Mob, Int),
+    ("GetArchetypeName", Mob, Str),
+    ("GetClassPlural", Mob, Str),
+    ("GetRacePlural", Mob, Str),
     // ---- Client state the profile keeps ----
     ("GetAnon", Client, Int),
     ("GetAFK", Client, Int),
@@ -147,6 +208,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     for &(name, who, ty) in GETTERS {
         m.add_method(name, move |lua, e, args: Variadic<Value>| {
             let a = nums(&args);
+            if matches!(ty, Str) {
+                let v = if allowed(e, who, name)? {
+                    e.host.mob_get_str(e.r.id, name, [a[0], a[1]])
+                } else {
+                    None
+                };
+                return Ok(Value::String(lua.create_string(v.unwrap_or_default())?));
+            }
             let v = if allowed(e, who, name)? {
                 e.host.mob_get(e.r.id, name, [a[0], a[1]]).unwrap_or(0.0)
             } else {
@@ -161,6 +230,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     &e.host,
                     crate::api::kind_of(&e.host, v as u32),
                 )?),
+                Str => Value::Nil,
             })
         });
     }

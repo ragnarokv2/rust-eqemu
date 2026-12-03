@@ -103,7 +103,7 @@ Character:EnableHungerPenalties	present	crates/zone/src/vitals.rs	-	bool
 Character:EnableFoodRequirement	present	crates/eq-quest-lua/src/api.rs	-	bool
 Character:BaseInstrumentSoftCap	present	crates/zone/src/bard.rs	-	int
 Character:UseSpellFileSongCap	present	crates/zone/src/bard.rs	-	bool
-Character:BaseRunSpeedCap	missing		-	int
+Character:BaseRunSpeedCap	present	crates/zone/src/run_speed.rs	-	int
 Character:EnvironmentDamageMulipliter	present	crates/zone/src/env_emote.rs	-	real
 Character:UnmemSpellsOnDeath	missing		-	bool
 Character:TradeskillUpAlchemy	present	crates/zone/src/tradeskills.rs	-	real
@@ -384,7 +384,7 @@ Spells:CharmDisablesSpecialAbilities	missing		-	bool
 Spells:RootBreakFromSpells	present	crates/zone/src/spell_effects.rs	-	int
 Spells:DeathSaveCharismaMod	present	crates/zone/src/spell_rest.rs	-	int
 Spells:DivineInterventionHeal	present	crates/zone/src/spell_rest.rs	-	int
-Spells:AdditiveBonusWornType	missing		-	int
+Spells:AdditiveBonusWornType	present	crates/zone/src/bonuses.rs	-	int
 Spells:UseCHAScribeHack	present	crates/zone/src/gmcmd_cmds.rs	-	bool
 Spells:BuffLevelRestrictions	missing		-	bool
 Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
@@ -536,7 +536,7 @@ Combat:ClassicMasterWu	missing		-	bool
 Combat:HitBoxMod	present	crates/zone/src/aggro.rs	-	real
 Combat:LevelToStopDamageCaps	present	crates/zone/src/combat.rs	-	int
 Combat:LevelToStopACTwinkControl	present	crates/eq-formulas/src/rules.rs	-	int
-Combat:ClassicNPCBackstab	missing		-	bool
+Combat:ClassicNPCBackstab	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:UseNPCDamageClassLevelMods	present	crates/zone/src/npc_scale.rs	-	bool
 Combat:UseExtendedPoisonProcs	missing		-	bool
 Combat:EnableSneakPull	missing		-	bool
@@ -568,7 +568,7 @@ Combat:ClassicTripleAttackChanceWarrior	present	crates/eq-formulas/src/rules.rs	
 Combat:ClassicTripleAttackChanceMonk	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ClassicTripleAttackChanceBerserker	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ClassicTripleAttackChanceRanger	present	crates/eq-formulas/src/rules.rs	-	int
-Combat:StunChance	missing		-	int
+Combat:StunChance	present	crates/zone/src/bash_stun.rs	-	int
 Combat:StunDuration	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ClientStunMessage	present	crates/zone/src/bash_stun.rs	-	bool
 Combat:BashTwoHanderUseShoulderAC	present	crates/zone/src/special_attacks.rs	-	bool

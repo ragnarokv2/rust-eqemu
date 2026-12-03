@@ -34,7 +34,7 @@ EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs		event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs		event_environmental_damage
 EVENT_PROXIMITY_SAY	present	crates/zone/src/quest_prox.rs		event_proximity_say
 EVENT_CAST	present	crates/zone/src/spells.rs		event_cast
-EVENT_CAST_BEGIN	missing			event_cast_begin: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs		event_cast_begin
 EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs		event_scale_calc
 EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs		event_item_enter_zone
 EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs		event_target_change
@@ -67,7 +67,7 @@ EVENT_ENCOUNTER_UNLOAD	present	crates/eq-quest-lua/src/lib.rs		event_encounter_u
 EVENT_COMMAND	present	crates/zone/src/chat.rs		event_command
 EVENT_DROP_ITEM	present	crates/zone/src/doors.rs		event_drop_item
 EVENT_DESTROY_ITEM	missing			event_destroy_item: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_FEIGN_DEATH	missing			event_feign_death: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs		event_feign_death
 EVENT_WEAPON_PROC	missing			event_weapon_proc: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_EQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_equip_item
 EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_unequip_item
@@ -83,14 +83,14 @@ EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod
 EVENT_TICK	present	crates/zone/src/quest.rs		event_tick
 EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_spawn_zone
 EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs		event_death_zone
-EVENT_USE_SKILL	missing			event_use_skill: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs		event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs		event_combine_validate
 EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command
 EVENT_WARP	present	crates/zone/src/cheat_manager.rs		event_warp
 EVENT_TEST_BUFF	present	crates/zone/src/spell_client_ops.rs		event_test_buff
 EVENT_COMBINE	present	crates/zone/src/tradeskills.rs		event_combine
 EVENT_CONSIDER	present	crates/zone/src/faction.rs		event_consider
-EVENT_CONSIDER_CORPSE	missing			event_consider_corpse: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_CONSIDER_CORPSE	present	crates/zone/src/misc_ops.rs		event_consider_corpse
 EVENT_LOOT_ZONE	present	crates/zone/src/corpse.rs		event_loot_zone
 EVENT_EQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs		event_equip_item_client
 EVENT_UNEQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs		event_unequip_item_client
@@ -142,7 +142,7 @@ EVENT_TIMER_STOP	present	crates/eq-quest-lua/src/lib.rs		event_timer_stop
 EVENT_ENTITY_VARIABLE_DELETE	missing			event_entity_variable_delete: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_ENTITY_VARIABLE_SET	missing			event_entity_variable_set: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_ENTITY_VARIABLE_UPDATE	missing			event_entity_variable_update: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_AA_LOSS	missing			event_aa_loss: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs		event_aa_loss
 EVENT_SPELL_BLOCKED	missing			event_spell_blocked: a name in crates/eq-quest-lua, its Event variant is never passed as a value
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item
 EVENT_PET_COMMAND	missing			event_pet_command: a name in crates/eq-quest-lua, its Event variant is never passed as a value

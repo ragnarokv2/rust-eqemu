@@ -210,6 +210,38 @@ impl Server {
     }
 }
 
+impl Server {
+    /// EVENT_CAST_BEGIN of `Mob::CastSpell` ("spell, caster, caster level, target"; the target mob as the
+    /// extra): a script of a client that answers non-zero cancels the cast and the spell bar is enabled again.
+    /// Shortcut: raised for a client's gem and item casts, not for an NPC's (no script can cancel those) or a
+    /// quest's `CastSpell`; a discipline's timer is not reset on a cancel.
+    pub(crate) fn cast_begin_cancels(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: u16,
+        level: u8,
+    ) -> bool {
+        if !self.entity.clients.contains_key(&caster)
+            || !self
+                .quests
+                .as_ref()
+                .is_some_and(|q| q.event_mentioned("cast_begin"))
+        {
+            return false;
+        }
+        let data = format!("{spell} {caster} {level} {target}");
+        let t = self.mob_entref(target);
+        if self.quest_event_player_ex(crate::quest::Event::CastBegin, caster, &data, 0, None, t)
+            == 0
+        {
+            return false;
+        }
+        self.send_spell_bar_enable(caster, i32::from(spell));
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eq_quest_lua::ActOp;
@@ -298,5 +330,91 @@ mod tests {
             s.entity.clients[&c].zone_mode,
             crate::client::ZoneMode::ZoneSolicited
         ));
+    }
+
+    /// the events W4f raises: AA loss, feign death (a script keeps the aggro), use skill, cast begin (a
+    /// script cancels the cast)
+    #[tokio::test]
+    async fn aa_loss_feign_death_use_skill_and_cast_begin_reach_the_scripts() {
+        use std::sync::Arc;
+
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        let cid = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let dir = std::env::temp_dir().join(format!("zz_w4f_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_aa_loss(e) e.self:SetEntityVariable('aaloss', tostring(e.aa_lost)) end
+             function event_feign_death(e) e.self:SetEntityVariable('feign', 'p') return 0 end
+             function event_use_skill(e) e.self:SetEntityVariable('skill', e.skill_id .. ':' .. e.skill_level) end
+             function event_cast_begin(e) e.self:SetEntityVariable('begin', tostring(e.spell.valid) .. e.target_id) return 1 end
+",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_npc.lua"),
+            "function event_feign_death(e) e.self:SetEntityVariable('feign', 'n') return 1 end
+",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let var = |s: &crate::Server, id: u16, k: &str| {
+            s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
+        };
+        s.quest_mob_set_async(cid, "SetAAPoints", [5.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(cid, "SetAAPoints", [2.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_flush().await;
+        assert_eq!(var(&s, cid, "aaloss").as_deref(), Some("3"));
+        // the NPC script answers 1: the aggro stays
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .hate
+            .add(cid, 10, 0);
+        s.clear_feign_aggro(cid);
+        s.quest_flush().await;
+        assert_eq!(var(&s, cid, "feign").as_deref(), Some("p"));
+        assert_eq!(var(&s, nid, "feign").as_deref(), Some("n"));
+        assert!(s.entity.npcs[&nid].combat.hate.contains(cid));
+        s.check_increase_skill(cid, 1, None, 0);
+        s.quest_flush().await;
+        assert!(var(&s, cid, "skill").is_some_and(|v| v.starts_with("1:")));
+        assert!(s.cast_begin_cancels(cid, nid, 5, 10));
+        s.quest_flush().await;
+        assert_eq!(
+            var(&s, cid, "begin").as_deref(),
+            Some(format!("false{nid}").as_str())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

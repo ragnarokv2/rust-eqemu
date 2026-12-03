@@ -299,6 +299,10 @@ impl Server {
         if c.casting.is_casting() {
             return;
         }
+        let level = self.entity.clients.get(&caster).map_or(0, |c| c.level);
+        if self.cast_begin_cancels(caster, target, entry.id, level) {
+            return;
+        }
         // DoCastingChecksOnCaster for the item slot
         if self.caster_requirement_fails(caster, entry) {
             return;
@@ -464,6 +468,9 @@ impl Server {
                 && !target_self)
         {
             self.buff_fade_by_effect(id, 312, None);
+        }
+        if self.cast_begin_cancels(id, requested, spell_id, mob.level) {
+            return;
         }
         // the caster must pass the spell's requirement (before the mana, as DoCastingChecksOnCaster)
         if self.caster_requirement_fails(id, &entry) {

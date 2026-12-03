@@ -814,14 +814,19 @@ impl Server {
                     self.reset_aa(id).await;
                 }
             }
-            // Client::SetAAPoints: EVENT_AA_GAIN for an increase (shortcut: no EVENT_AA_LOSS yet), then the stats
+            // Client::SetAAPoints: EVENT_AA_GAIN / EVENT_AA_LOSS, then the stats
             "SetAAPoints" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     let old = c.pp.aapoints;
                     c.pp.aapoints = n;
-                    if n > old {
-                        c.pending_events
-                            .push((crate::quest::Event::AaGain, (n - old).to_string()));
+                    // Client::SetAAPoints: EVENT_AA_GAIN or EVENT_AA_LOSS with the change
+                    if n != old {
+                        let (event, change) = if n > old {
+                            (crate::quest::Event::AaGain, n - old)
+                        } else {
+                            (crate::quest::Event::AaLoss, old - n)
+                        };
+                        c.pending_events.push((event, change.to_string()));
                     }
                     self.send_aa_stats(id);
                     self.flush_client_events(id);

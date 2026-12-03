@@ -516,8 +516,8 @@ impl Server {
         }
     }
 
-    /// `Client::CheckIncreaseSkill` (EVENT_SKILL_UP is raised; EVENT_USE_SKILL and the player
-    /// event log are not). The new value is sent and saved at the next
+    /// `Client::CheckIncreaseSkill` (EVENT_SKILL_UP and EVENT_USE_SKILL are raised; the player
+    /// event log is not). The new value is sent and saved at the next
     /// `flush_skill_saves`.
     pub(crate) fn check_increase_skill(
         &mut self,
@@ -537,6 +537,19 @@ impl Server {
             self.combat_data
                 .client_cap(c.class_, c.class_mask, c.level, s),
         );
+        let level = c.level;
+        // EVENT_USE_SKILL: "skill, value", before any check of the target
+        if self
+            .quests
+            .as_ref()
+            .is_some_and(|q| q.event_mentioned("use_skill"))
+        {
+            self.quest_event_player(
+                crate::quest::Event::UseSkill,
+                id,
+                &format!("{s} {skillval}"),
+            );
+        }
         if let Some(t) = against {
             // no skill-ups on clients, corpses, aggro-immune or gray targets
             let Some(n) = self.entity.npcs.get(&t) else {
@@ -548,7 +561,7 @@ impl Server {
                 || self
                     .rules
                     .f()
-                    .level_con(&self.rules.formula, c.level, n.level)
+                    .level_con(&self.rules.formula, level, n.level)
                     == eq_formulas::exp::con::GRAY
             {
                 return false;

@@ -555,6 +555,7 @@ impl Server {
             "command_augmentitem" => {}
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
+            "command_lootsim" => self.cmd_lootsim(id, sep).await,
             "command_editmassrespawn" => self.cmd_editmassrespawn(id, sep).await,
             "command_spawneditmass" => self.cmd_spawneditmass(id, sep).await,
             "command_npceditmass" => self.cmd_npceditmass(id, sep).await,
@@ -1778,6 +1779,139 @@ impl Server {
         }
     }
 }
+
+impl Server {
+    /// #lootsim [npc_type_id] [loottable_id] [iterations] [loot_log_enabled]: rolls the loot table (and the zone's
+    /// global tables) `iterations` times (at most 1000) on a NPC of the type, then lists what dropped per lootdrop
+    /// entry. The rolled count of an item is the number of loot entries it got (`NPC::GetRolledItemCount`).
+    /// Not ported: the loot log switch (the argument is read and ignored).
+    pub(crate) async fn cmd_lootsim(&mut self, id: u16, sep: &Sep) {
+        if sep.argnum < 3 || !sep.is_number(1) || !sep.is_number(2) || !sep.is_number(3) {
+            self.gm_msg(
+                id,
+                "Usage: #lootsim [npc_type_id] [loottable_id] [iterations] [loot_log_enabled=0]",
+            );
+            return;
+        }
+        let npc_id = to_int(&sep.a(1)) as u32;
+        let table_id = to_int(&sep.a(2)) as u32;
+        let iterations = (to_int(&sep.a(3)) as u32).min(1000);
+        let disable_last = self.rules.b("NPC:DisableLastNames");
+        let Some(z) = self.zone.as_mut() else { return };
+        let mut table = std::mem::take(&mut z.spawns.npctable);
+        let t = self
+            .db
+            .load_npc_types_data(&mut table, npc_id, None, disable_last)
+            .await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.npctable = table;
+        }
+        let Some(t) = t else {
+            self.gm_msg(id, &format!("Failed to spawn NPC ID {npc_id}."));
+            return;
+        };
+        let started = std::time::Instant::now();
+        let pos = self.gm_position(Tgt::Client(id));
+        let mut npc = Npc::new(Arc::clone(&t), 0, pos, None);
+        let mob = crate::loot::GlobalLootMob {
+            level: npc.level,
+            raid: t.raid_target,
+            rare: t.rare_spawn,
+            race: npc.race,
+            class: npc.class_,
+            body_type: t.bodytype,
+            hotzone: self.zone.as_ref().is_some_and(|z| z.is_hotzone),
+        };
+        let globals = self
+            .zone
+            .as_ref()
+            .map(|z| crate::loot::global_loot_tables(&z.spawns.global_loot, &mob))
+            .unwrap_or_default();
+        for _ in 0..iterations {
+            self.roll_loot_table(&mut npc, table_id, false).await;
+            for g in &globals {
+                self.roll_loot_table(&mut npc, *g, true).await;
+            }
+        }
+        let mut counts: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        for i in &npc.loot_items {
+            *counts.entry(i.item_id).or_default() += 1;
+        }
+        let name = eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&npc.name));
+        let rolled: usize = counts.values().sum();
+        let line = "------------------------------------------------";
+        self.add_npc(npc);
+        self.gm_msg(id, line);
+        self.gm_msg(
+            id,
+            &format!(
+                "# [Loot Simulator] NPC [{name}] ({npc_id}) Loot Table ID [{table_id}] Dropped Items [{rolled}] iterations [{iterations}]"
+            ),
+        );
+        self.gm_msg(id, line);
+        let mut tables = vec![(table_id, false)];
+        tables.extend(globals.iter().map(|g| (*g, true)));
+        for (n, (tid, global)) in tables.into_iter().enumerate() {
+            if global {
+                if n == 1 {
+                    self.gm_msg(id, line);
+                    self.gm_msg(id, "# [Loot Simulator] Global Loot");
+                }
+                self.gm_msg(id, line);
+                self.gm_msg(id, &format!("# Global Loot Table ID [{tid}]"));
+                self.gm_msg(id, line);
+            }
+            let Some(z) = self.zone.as_ref() else { return };
+            let cache = &z.spawns.loot;
+            if cache.table(tid).is_none() {
+                if global {
+                    self.gm_red(id, &format!("Global Loot table not found [{tid}]"));
+                    continue;
+                }
+                self.gm_red(id, "Loot table not found");
+                return;
+            }
+            let mut out: Vec<String> = vec![];
+            for e in cache.table_entries(tid) {
+                out.push(format!(
+                    "# Lootdrop ID [{}] drop_limit [{}] min_drop [{}] mult [{}] probability [{}]",
+                    e.lootdrop_id, e.droplimit, e.mindrop, e.multiplier, e.probability
+                ));
+                if cache.drop(e.lootdrop_id).is_none() {
+                    continue;
+                }
+                for f in cache.drop_entries(e.lootdrop_id) {
+                    let count = counts.get(&(f.item_id as u32)).copied().unwrap_or(0);
+                    let link =
+                        crate::inventory::item_link(self.get_item(f.item_id as u32).as_deref());
+                    out.push(format!(
+                        "-- lootdrop_id [{}] item_id [{}] chance [{}] rolled_count [{count}] ({:.2}%) name [{link}]",
+                        f.lootdrop_id,
+                        f.item_id,
+                        f.chance,
+                        count as f32 / iterations as f32 * 100.0
+                    ));
+                }
+            }
+            for l in out {
+                self.gm_msg(id, &l);
+            }
+        }
+        self.gm_msg(id, line);
+        self.gm_msg(
+            id,
+            &format!(
+                "# Global Loot Benchmark End [{iterations}] iterations took [{}](s)",
+                started.elapsed().as_secs_f64()
+            ),
+        );
+        self.gm_msg(id, line);
+    }
+
+    fn gm_red(&mut self, id: u16, m: &str) {
+        self.gm_msg_red26(id, m);
+    }
+}
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
@@ -1960,6 +2094,19 @@ mod tests {
         assert!(
             r[0].starts_with("You must specify a valid search column. [nosuch] is not valid"),
             "{r:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn lootsim_usage_and_unknown_npc() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(
+            run(&mut s, a, "#lootsim 1 2").await,
+            ["Usage: #lootsim [npc_type_id] [loottable_id] [iterations] [loot_log_enabled=0]"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#lootsim 99999999 2 5").await,
+            ["Failed to spawn NPC ID 99999999."]
         );
     }
 }

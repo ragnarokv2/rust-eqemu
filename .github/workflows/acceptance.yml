@@ -1,17 +1,30 @@
 name: Acceptance
 # The bot scenarios of crates/eq-bot (a headless RoF2 client playing against the Rust login, world and
-# zone) on a real database: MariaDB with the PEQ dump. A scenario that skips fails here
-# (EQEMU_REQUIRE_SERVER), so a green run means every scenario ran. The CI workflow has no database and
-# its copies of these tests skip themselves.
+# zone) on a real database: MariaDB 10.11 with the PEQ dump, on Linux x64, Linux arm64 and Windows x64.
+# A scenario that skips fails here (EQEMU_REQUIRE_SERVER), so a green run means every scenario ran. The
+# CI workflow has no database and its copies of these tests skip themselves.
 on:
   push:
   workflow_dispatch:
 concurrency:
   group: acceptance-${{ github.ref }}
   cancel-in-progress: true
+env:
+  EQEMU_SERVER_DIR: ${{ github.workspace }}/.acceptance/server
+  EQEMU_REQUIRE_SERVER: "1"
+  MYSQL_PWD: eqemu
 jobs:
-  bots:
-    runs-on: ubuntu-latest
+  linux:
+    name: bots (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     services:
       mariadb:
@@ -24,10 +37,6 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=30
-    env:
-      EQEMU_SERVER_DIR: ${{ github.workspace }}/.acceptance/server
-      EQEMU_REQUIRE_SERVER: "1"
-      MYSQL_PWD: eqemu
     steps:
       - uses: actions/checkout@v5
       - uses: Swatinem/rust-cache@v2
@@ -48,21 +57,72 @@ jobs:
           ls -la .acceptance/peq-dump.zip
       - name: Load the database
         run: |
+          command -v mysql || { sudo apt-get update && sudo apt-get install -y mariadb-client; }
           unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
-          ls -la .acceptance/db/peq-dump
           cd .acceptance/db/peq-dump
           ls create_tables_*.sql | grep -v queryserv |
             xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
-          cd "$GITHUB_WORKSPACE"
           mysql -h127.0.0.1 -uroot peq -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = 'peq'; SELECT * FROM db_version; SELECT COUNT(*) AS zones FROM zone; SELECT COUNT(*) AS items FROM items; SELECT COUNT(*) AS npcs FROM npc_types"
       - name: Server folder
         run: |
-          mkdir -p "$EQEMU_SERVER_DIR"
-          cat > "$EQEMU_SERVER_DIR/eqemu_config.json" <<'JSON'
-          {"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}
-          JSON
+          mkdir -p .acceptance/server
+          echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
       - name: Bot scenarios
         # --no-fail-fast: a failure in one of the two files does not hide the result of the other
         run: cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast -- --nocapture
       - name: One bot through the whole soak loop
         run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop
+      - name: Five bots for two minutes
+        run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_5_bots_2_min
+
+  windows:
+    name: bots (windows-x64)
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      MARIADB: mariadb-10.11.11-winx64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      - id: week
+        run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: dump
+        with:
+          path: .acceptance/peq-dump.zip
+          key: ${{ steps.week.outputs.key }}
+      - name: Download the PEQ database dump
+        if: steps.dump.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .acceptance
+          curl -fsSL --retry 3 https://db.eqemu.dev/latest -o .acceptance/peq-dump.zip
+          ls -la .acceptance/peq-dump.zip
+      # the runner has no Linux containers: MariaDB 10.11 from the project's archive, as a Windows service
+      - name: MariaDB
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mariadb.zip" "https://archive.mariadb.org/mariadb-10.11.11/winx64-packages/$MARIADB.zip"
+          7z x -y -o"C:/mariadb" "$RUNNER_TEMP/mariadb.zip" > /dev/null
+          "C:/mariadb/$MARIADB/bin/mysql_install_db.exe" --datadir="C:/mariadb/data" --service=MariaDB --port=3306 --password=eqemu
+          net start MariaDB
+          echo "C:\\mariadb\\$MARIADB\\bin" >> "$GITHUB_PATH"
+          "C:/mariadb/$MARIADB/bin/mysql.exe" -h127.0.0.1 -uroot -e "SELECT VERSION(); CREATE DATABASE peq"
+      - name: Load the database
+        run: |
+          7z x -y -o".acceptance/db" .acceptance/peq-dump.zip > /dev/null
+          cd .acceptance/db/peq-dump
+          ls create_tables_*.sql | grep -v queryserv |
+            xargs -P 4 -I {} mysql -h127.0.0.1 -uroot peq -e "source {}"
+          mysql -h127.0.0.1 -uroot peq -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = 'peq'; SELECT * FROM db_version; SELECT COUNT(*) AS zones FROM zone; SELECT COUNT(*) AS items FROM items; SELECT COUNT(*) AS npcs FROM npc_types"
+      - name: Server folder
+        run: |
+          mkdir -p .acceptance/server
+          echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
+      - name: Bot scenarios
+        run: cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast -- --nocapture
+      - name: One bot through the whole soak loop
+        run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop
+      - name: Five bots for two minutes
+        run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_5_bots_2_min

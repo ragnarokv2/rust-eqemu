@@ -1,6 +1,6 @@
 //! #push, #movement and #set animation (zone/gm_commands/push.cpp, movement.cpp, set/set_animation.cpp,
-//! upstream 1d9cb5c). `#movement stats` and `#movement clear` need MobMovementManager's statistics, which
-//! are not ported: they answer "not ported yet".
+//! upstream 1d9cb5c). `#movement stats` and `#movement clear` read the counters `deliver_updates` keeps (what
+//! SendCommandToClients counts per client the update reaches by range, before the already-seen check).
 
 use crate::Server;
 use crate::gmcmd::{Sep, to_float, to_int};
@@ -66,11 +66,28 @@ impl Server {
             self.gm_msg(id, USAGE);
             return;
         }
-        if sub == "clear" || sub == "stats" {
-            self.gm_msg(
-                id,
-                &format!("The sub command #movement {sub} is not ported yet."),
-            );
+        if sub == "clear" {
+            self.movement_stats = crate::movement::MovementStats {
+                last_reset_s: f64::from(crate::timer::current_time()) / 1000.0,
+                ..Default::default()
+            };
+            return;
+        }
+        if sub == "stats" {
+            let st = self.movement_stats;
+            let total_time = f64::from(crate::timer::current_time()) / 1000.0 - st.last_reset_s;
+            let per = |v: u64| format!("{v} ({:.2} / sec)", v as f64 / total_time);
+            for l in [
+                "Dumping Movement Stats:".to_string(),
+                format!("Total Sent: {}", per(st.total)),
+                format!("Total Heading: {}", per(st.heading)),
+                format!("Total Movement: {}", per(st.movement)),
+                format!("Total Position: {}", per(st.position)),
+            ] {
+                if let Some(c) = self.cl(id) {
+                    c.message(335, &l);
+                }
+            }
             return;
         }
         let Some(t) = self.gm_target(id) else {
@@ -185,6 +202,19 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
+
+    #[tokio::test]
+    async fn movement_stats_count_the_updates_clients_get() {
+        let (mut s, a, _b) = gm();
+        let r = run(&mut s, a, "#movement stats").await;
+        assert_eq!(r[0], "Dumping Movement Stats:");
+        assert!(r[1].starts_with("Total Sent: 0 ("), "{r:?}");
+        s.movement_stats.total = 5;
+        s.movement_stats.position = 5;
+        assert!(run(&mut s, a, "#movement stats").await[1].starts_with("Total Sent: 5 ("));
+        assert!(run(&mut s, a, "#movement clear").await.is_empty());
+        assert_eq!(s.movement_stats.total, 0);
+    }
 
     #[tokio::test]
     async fn animation_and_usage() {

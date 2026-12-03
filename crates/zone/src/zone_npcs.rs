@@ -1372,16 +1372,23 @@ impl Server {
             let b = pod::to_vec(&u.packet);
             for c in self.entity.clients.values_mut() {
                 // c->IsIdle(): the idle/AFK state is not ported (never idle)
-                if movement::update_wanted(
-                    &u,
-                    &c.position,
-                    c.last_seen_mob_position.get(&u.mob_id),
-                    short,
-                    long,
-                ) {
-                    c.queue(OP_ClientUpdate, b.clone());
-                    c.last_seen_mob_position.insert(u.mob_id, u.position);
+                if !movement::range_matches(&u, &c.position, short, long) {
+                    continue;
                 }
+                let st = &mut self.movement_stats;
+                st.total += 1;
+                if u.anim != 0 {
+                    st.movement += 1;
+                } else if u.packet.delta_heading() != 0 {
+                    st.heading += 1;
+                } else {
+                    st.position += 1;
+                }
+                if c.last_seen_mob_position.get(&u.mob_id) == Some(&u.position) && u.anim == 0 {
+                    continue;
+                }
+                c.queue(OP_ClientUpdate, b.clone());
+                c.last_seen_mob_position.insert(u.mob_id, u.position);
             }
         }
     }

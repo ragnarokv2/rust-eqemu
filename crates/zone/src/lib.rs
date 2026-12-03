@@ -516,6 +516,7 @@ pub struct Server {
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     pub npc_scale: npc_scale::NpcScale,
+    pub movement_stats: movement::MovementStats,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
     /// client list keepalive that stops world from timing the zone's players out
     pub interserver_timer: timer::Timer,
@@ -635,6 +636,7 @@ impl Server {
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
             npc_scale: Default::default(),
+            movement_stats: Default::default(),
             interserver_timer: timer::Timer::new(10_000),
             update_who_timer: timer::Timer::new(120_000),
             tasks: task_manager::TaskManager::new(),

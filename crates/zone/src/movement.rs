@@ -257,6 +257,38 @@ fn send(ctx: &mut Ctx, n: &Npc, dh: f64, anim: i32, range: u8) {
     });
 }
 
+/// MobMovementManager::Stats (`#movement stats` / `#movement clear`)
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MovementStats {
+    pub last_reset_s: f64,
+    pub total: u64,
+    pub heading: u64,
+    pub movement: u64,
+    pub position: u64,
+}
+
+/// The range test of SendCommandToClients for one client (every client for RANGE_ANY).
+pub fn range_matches(u: &Update, client_pos: &[f32; 4], short_range: f32, long_range: f32) -> bool {
+    if u.range == RANGE_ANY {
+        return true;
+    }
+    // Mob::CalculateDistance (3D) from the client to the mob
+    let (dx, dy, dz) = (
+        client_pos[0] - u.position[0],
+        client_pos[1] - u.position[1],
+        client_pos[2] - u.position[2],
+    );
+    let distance = (dx * dx + dy * dy + dz * dz).sqrt();
+    let mut m = u.range & RANGE_CLOSE != 0 && distance < short_range;
+    if !m && u.range & RANGE_MEDIUM != 0 {
+        m = distance >= short_range && distance < long_range;
+    }
+    if !m && u.range & RANGE_LONG != 0 {
+        m = distance >= long_range;
+    }
+    m
+}
+
 /// The client side of SendCommandToClients: does this client get the update? `last_seen` is
 /// the client's m_last_seen_mob_position entry for the mob. Returns true and the caller
 /// queues the packet and records the position.
@@ -267,26 +299,8 @@ pub fn update_wanted(
     short_range: f32,
     long_range: f32,
 ) -> bool {
-    if u.range != RANGE_ANY {
-        // Mob::CalculateDistance (3D) from the client to the mob
-        let (dx, dy, dz) = (
-            client_pos[0] - u.position[0],
-            client_pos[1] - u.position[1],
-            client_pos[2] - u.position[2],
-        );
-        let distance = (dx * dx + dy * dy + dz * dz).sqrt();
-        let mut m = u.range & RANGE_CLOSE != 0 && distance < short_range;
-        if !m && u.range & RANGE_MEDIUM != 0 {
-            m = distance >= short_range && distance < long_range;
-        }
-        if !m && u.range & RANGE_LONG != 0 {
-            m = distance >= long_range;
-        }
-        if !m {
-            return false;
-        }
-    }
-    !(last_seen == Some(&u.position) && u.anim == 0)
+    range_matches(u, client_pos, short_range, long_range)
+        && !(last_seen == Some(&u.position) && u.anim == 0)
 }
 
 fn current_time_s(ctx: &Ctx) -> f64 {

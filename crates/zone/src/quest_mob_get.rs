@@ -628,6 +628,39 @@ impl Server {
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
         // the clients' keys
         match key {
+            // Client::Stand / Sit / Duck: SetAppearance(eaStanding / eaSitting / eaCrouching)
+            "Stand" | "Sit" | "Duck" => {
+                if self.entity.clients.contains_key(&id) {
+                    let ea = match key {
+                        "Stand" => 0,
+                        "Sit" => 1,
+                        _ => 2,
+                    };
+                    self.quest_set_appearance(id, ea);
+                }
+                return;
+            }
+            // Freeze / UnFreeze: the animation 102 / 100 to everyone
+            "Freeze" | "UnFreeze" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.send_appearance(id, 14, if key == "Freeze" { 102 } else { 100 }, true);
+                }
+                return;
+            }
+            "SetAnon" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.anon = a[0] as i64 as u8;
+                    // AppearanceType::Anonymous
+                    self.send_appearance(id, 21, a[0] as i64 as u8 as u32, true);
+                }
+                return;
+            }
+            "SetHorseId" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.horse_id = a[0] as i64 as u16;
+                }
+                return;
+            }
             "AddPVPPoints" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     let p = a[0] as i64 as u32;
@@ -1057,6 +1090,32 @@ mod tests {
             s.quest_mob_get_str(0, "Group:GetLeaderName", [9.0, 0.0])
                 .as_deref(),
             Some("tester")
+        );
+    }
+
+    #[test]
+    fn client_posture_anon_and_horse_calls() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        s.quest_mob_set(id, "Sit", [0.0; 4]);
+        assert!(s.entity.clients[&id].combat.sitting);
+        s.quest_mob_set(id, "Stand", [0.0; 4]);
+        assert!(!s.entity.clients[&id].combat.sitting);
+        s.quest_mob_set(id, "SetAnon", [2.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.clients[&id].pp.anon, 2);
+        s.quest_mob_set(id, "SetHorseId", [77.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.entity.clients[&id].horse_id, 77);
+        // Freeze goes out as the animation to the clients
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.quest_mob_set(id, "Freeze", [0.0; 4]);
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_SpawnAppearance)
         );
     }
 }

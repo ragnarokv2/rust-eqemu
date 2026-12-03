@@ -210,6 +210,13 @@ const SETTERS: &[(&str, Who)] = &[
     ("AddPlatinum", Client),
     ("AddPVPPoints", Client),
     ("SetHunger", Client),
+    ("Stand", Client),
+    ("Sit", Client),
+    ("Duck", Client),
+    ("Freeze", Client),
+    ("UnFreeze", Client),
+    ("SetAnon", Client),
+    ("SetHorseId", Client),
     ("SetThirst", Client),
 ];
 

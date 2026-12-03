@@ -32,7 +32,7 @@ impl Server {
         )
     }
 
-    fn max_mana_of(&self, id: u16) -> i64 {
+    pub(crate) fn max_mana_of(&self, id: u16) -> i64 {
         let Some(mob) = self.spell_mob(id).filter(|m| m.is_client) else {
             return 0;
         };

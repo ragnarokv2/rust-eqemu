@@ -37,6 +37,8 @@ pub struct SpellData {
     pub cast_not_standing: bool,
     /// `can_mgb`: a group spell a Mass Group Buff makes hit everyone in range
     pub can_mgb: bool,
+    /// `cast_restriction`: the SpellRestriction the target must pass (spell_restriction.rs)
+    pub cast_restriction: i32,
     /// `sneaking` (the C++ `sneak`): needs hiding first
     pub sneak: bool,
     /// `no_block`: a blocked-buff list cannot hold it
@@ -173,6 +175,7 @@ impl SpellData {
             uninterruptible: r.uninterruptable != 0,
             cast_not_standing: r.cast_not_standing != 0,
             can_mgb: r.can_mgb != 0,
+            cast_restriction: r.CastRestriction,
             sneak: r.sneaking != 0,
             no_block: r.no_block != 0,
             affect_index: r.SpellAffectIndex,

@@ -870,6 +870,12 @@ impl Server {
             );
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
+                    // a restriction in the limit value: nothing happens (and no message) when the target fails it
+                    if entry.limit_value[i] != 0
+                        && !self.pass_cast_restriction(target, entry.limit_value[i])
+                    {
+                        continue;
+                    }
                     // Lay on Hands with the Improved Lay on Hands AA heals the whole of the target
                     let amount = if entry.id == crate::spells::SPELL_LAY_ON_HANDS
                         && self.entity.clients.get(&caster).is_some_and(|c| {
@@ -1401,6 +1407,12 @@ impl Server {
                         continue;
                     }
                     if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
+                        continue;
+                    }
+                    if effect == se::CURRENT_HP
+                        && entry.limit_value[i] != 0
+                        && !self.pass_cast_restriction(id, entry.limit_value[i])
+                    {
                         continue;
                     }
                     let amount = self.rules.f().calc_spell_effect_value(

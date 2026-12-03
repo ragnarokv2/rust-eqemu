@@ -447,6 +447,17 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
+        // the target must pass the spell's restriction (upstream words the reason; this says only that it failed)
+        if entry.cast_restriction != 0
+            && !self.pass_cast_restriction(target, entry.cast_restriction)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(13, "Your target does not meet the spell requirements.");
+            }
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
+        let c = &self.entity.clients[&id];
         let origin = c.position;
         let Some(zone) = self.zone.as_mut() else {
             return;
@@ -741,6 +752,9 @@ impl Server {
         }
         if recast_ms != 0 {
             c.casting.recast.insert(entry.id, Timer::new(recast_ms));
+        }
+        if cost > 0 {
+            Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
         for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;

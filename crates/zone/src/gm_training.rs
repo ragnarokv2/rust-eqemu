@@ -60,14 +60,19 @@ impl Server {
         max_skill: u16,
     ) -> u16 {
         let mut result = max_skill;
-        if !(SKILL_SPECIALIZE_ABJURE..=SKILL_SPECIALIZE_EVOCATION).contains(&skill) {
-            return result;
-        }
+        // aabonuses.SecondaryForte (SE 248) allows a second primary specialization
+        let max_specializations: usize = if self.aa_effects(id, 248).iter().any(|e| e.0 > 0) {
+            2
+        } else {
+            1
+        };
+        let raise = self.bonus_max_limit(id, 247, skill as i32);
         let Some(c) = self.entity.clients.get(&id) else {
             return result;
         };
-        // one primary specialization (a second one needs the AA bonus, not ported)
-        let max_specializations = 1;
+        if !(SKILL_SPECIALIZE_ABJURE..=SKILL_SPECIALIZE_EVOCATION).contains(&skill) {
+            return result.wrapping_add(raise as u16);
+        }
         let (mut primary, mut secondary_forte) = (0usize, 0usize);
         let (mut primary_value, mut secondary_value) = (0u32, 0u32);
         let mut has_primary = false;
@@ -100,8 +105,15 @@ impl Server {
         }
         if has_primary {
             if primaries <= max_specializations {
-                // MaxSpecializations == 1
-                if skill != primary {
+                if max_specializations == 1 {
+                    if skill != primary {
+                        result = 50;
+                    }
+                } else if skill != primary && (skill == secondary_forte || secondary_forte == 0) {
+                    if primary_value > 100 || secondary_forte == 0 {
+                        result = 100;
+                    }
+                } else if skill != primary {
                     result = 50;
                 }
             } else {
@@ -122,8 +134,7 @@ impl Server {
                 );
             }
         }
-        let _ = secondary_forte;
-        result
+        result.wrapping_add(raise as u16)
     }
 
     /// Client::IncreaseLanguageSkill (by one): the value, the OP_SkillUpdate (skill 100 + language)

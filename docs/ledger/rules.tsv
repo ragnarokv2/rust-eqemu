@@ -468,7 +468,7 @@ Spells:UseClassicHarmTouchDamage	missing		-	bool
 Spells:UseClassicSpellFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:ManaTapsOnAnyClass	missing		-	bool
 Spells:HealAmountMessageFilterThreshold	present	crates/zone/src/filtered_msgs.rs	-	int
-Spells:SnareOverridesSpeedBonuses	missing		-	bool
+Spells:SnareOverridesSpeedBonuses	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:TargetedAOEMaxTargets	missing		-	int
 Spells:PointBlankAOEMaxTargets	missing		-	int
 Spells:DefaultAOEMaxTargets	missing		-	int

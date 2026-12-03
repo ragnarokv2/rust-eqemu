@@ -155,6 +155,27 @@ impl Server {
         }
     }
 
+    /// `RaiseSkillCap[skill]`-style arrays: the best entry of that limit value among the AAs plus the best
+    /// among the buffs (a limit value above `HIGHEST_SKILL` is ignored, a negative value never wins).
+    pub(crate) fn bonus_max_limit(&mut self, id: u16, effect: i32, limit: i32) -> i32 {
+        let best = |v: Vec<(i32, i32)>| {
+            v.into_iter()
+                .filter(|e| e.1 == limit)
+                .map(|e| e.0)
+                .max()
+                .unwrap_or(0)
+                .max(0)
+        };
+        let aa = best(self.aa_effects(id, effect));
+        let sp = best(
+            self.buff_effects(id, effect)
+                .into_iter()
+                .map(|e| (e.0, e.1))
+                .collect(),
+        );
+        aa.wrapping_add(sp)
+    }
+
     /// `aabonuses.X + spellbonuses.X` of a "highest value wins" effect: the AA's best and the buffs' best.
     pub(crate) fn bonus_max(&mut self, id: u16, effect: i32) -> i32 {
         let aa = self.aa_effects(id, effect).iter().map(|e| e.0).max();
@@ -164,12 +185,12 @@ impl Server {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::buffs::Buff;
     use crate::spell_effects::tests::{spell, zone_fixture};
     use eq_db_repos::tables::character_buffs::CharacterBuffs;
 
-    fn put(s: &mut crate::Server, id: u16, slot: usize, spell: u16) {
+    pub(crate) fn put(s: &mut crate::Server, id: u16, slot: usize, spell: u16) {
         let row = CharacterBuffs {
             spell_id: spell,
             caster_level: 30,
@@ -293,5 +314,32 @@ mod tests {
             (m.pet_ac_bonus, m.pet_avoidance_bonus, m.pet_crit_chance),
             (20, 7, 15)
         );
+    }
+
+    /// RaiseSkillCap (247) reads the entry of the asked skill, the best of the buffs; SecondaryForte is
+    /// an AA bonus only; ReduceFallDamage and TrapCircumvention add up.
+    #[tokio::test]
+    async fn skill_cap_fall_damage_and_trap_bonuses_are_read() {
+        let (mut s, c, _) = zone_fixture();
+        let mut a = spell(920, 247, 5, 100, false);
+        a.limit_value[0] = 10;
+        let mut b = spell(921, 247, 8, 100, false);
+        b.limit_value[0] = 10;
+        let mut o = spell(922, 247, 50, 100, false);
+        o.limit_value[0] = 11;
+        for (i, sp) in [a, b, o].into_iter().enumerate() {
+            let id = sp.id;
+            s.spells.insert_for_test(sp);
+            put(&mut s, c, i, id);
+        }
+        // skill 10 is no specialization: the cap is only raised by the best buff
+        assert_eq!(s.max_skill_after_specialization(c, 10, 200).await, 208);
+        assert_eq!(s.max_skill_after_specialization(c, 12, 200).await, 200);
+        s.spells.insert_for_test(spell(923, 228, 40, 100, false));
+        s.spells.insert_for_test(spell(924, 245, 20, 100, false));
+        put(&mut s, c, 3, 923);
+        assert_eq!(s.bonus_sum_limit(c, 228, None), 40);
+        put(&mut s, c, 3, 924);
+        assert_eq!(s.bonus_sum_limit(c, 245, None), 20);
     }
 }

@@ -664,8 +664,10 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.message_string(CHAT_SKILLS, FAIL_DISARM_DETECTED_TRAP);
             }
-            // fail_rate 25 less the TrapCircumvention bonus (not ported)
-            if self.roll_int(0, 99) < 25 {
+            // fail_rate 25 less the TrapCircumvention bonus (SE 245)
+            let circumvention = self.bonus_sum_limit(id, 245, None);
+            let fail_rate = 25i32.wrapping_sub(25i32.wrapping_mul(circumvention) / 100);
+            if self.roll_int(0, 99) < fail_rate {
                 Box::pin(self.trap_trigger(i, id)).await;
             }
         }

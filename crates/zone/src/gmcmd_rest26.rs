@@ -556,6 +556,8 @@ impl Server {
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,
+            "command_bugs" => self.cmd_bugs(id, sep).await,
+            "command_parcels" => self.cmd_parcels(id, sep).await,
             "command_editmassrespawn" => self.cmd_editmassrespawn(id, sep).await,
             "command_spawneditmass" => self.cmd_spawneditmass(id, sep).await,
             "command_npceditmass" => self.cmd_npceditmass(id, sep).await,
@@ -1912,6 +1914,449 @@ impl Server {
         self.gm_msg_red26(id, m);
     }
 }
+
+impl Server {
+    /// #bugs close|delete|review|search|view over `bug_reports`. The saylinks are plain text.
+    pub(crate) async fn cmd_bugs(&mut self, id: u16, sep: &Sep) {
+        let usage = [
+            "Usage: #bugs close [Bug ID] - Close a Bug Report by ID",
+            "Usage: #bugs delete [Bug ID] - Delete a Bug Report by ID",
+            "Usage: #bugs review [Bug ID] [Review] - Review a Bug Report by ID",
+            "Usage: #bugs search [Search Criteria] - Search for Bug Reports",
+            "Usage: #bugs view [Bug ID] - View a Bug Report by ID",
+        ];
+        let sub = sep.a(1).to_ascii_lowercase();
+        let Some(si) = ["close", "delete", "review", "search", "view"]
+            .iter()
+            .position(|s| *s == sub)
+        else {
+            for u in usage {
+                self.gm_msg(id, u);
+            }
+            return;
+        };
+        let table = self.db.t("bug_reports");
+        if si == 3 {
+            if sep.argnum < 2 {
+                self.gm_msg(id, usage[3]);
+                return;
+            }
+            let crit = sep.plus(2);
+            let e = eq_db_repos::escape(&crit);
+            let rows = self
+                .db
+                .raw(&format!(
+                    "SELECT id, character_name, bug_report FROM `{table}` WHERE bug_status = 0 AND \
+                     (character_name LIKE '%{e}%' OR bug_report LIKE '%{e}%')"
+                ))
+                .await;
+            if rows.is_empty() {
+                self.gm_msg(id, &format!("No Bug Reports were found matching '{crit}'."));
+                return;
+            }
+            for r in &rows {
+                let bid = cell_str(&r[0]);
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "Bug ID {bid} | Character: {} Report: {} | View (#bugs view {bid}) | Close (#bugs close {bid})",
+                        cell_str(&r[1]),
+                        cell_str(&r[2])
+                    ),
+                );
+            }
+            return;
+        }
+        if !sep.is_number(2) || (si == 2 && sep.argnum < 3) {
+            self.gm_msg(id, usage[si]);
+            return;
+        }
+        let bug_id = to_int(&sep.a(2)) as u32;
+        let missing = format!("Bug ID {bug_id} does not exist or is invalid.");
+        let exists = !self
+            .db
+            .raw(&format!("SELECT id FROM `{table}` WHERE id = {bug_id}"))
+            .await
+            .is_empty();
+        if !exists {
+            self.gm_msg(id, &missing);
+            return;
+        }
+        match si {
+            0 => {
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE `{table}` SET bug_status = 1 WHERE id = {bug_id}"
+                    ))
+                    .await
+                    .is_some();
+                self.gm_msg(
+                    id,
+                    &if ok {
+                        format!("Successfully closed Bug ID {bug_id}.")
+                    } else {
+                        format!("Failed to close Bug ID {bug_id}.")
+                    },
+                );
+            }
+            1 => {
+                let _ = self
+                    .db
+                    .raw_ok(&format!("DELETE FROM `{table}` WHERE id = {bug_id}"))
+                    .await;
+                self.gm_msg(id, &format!("Bug ID {bug_id} successfully deleted."));
+            }
+            2 => {
+                let who = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map(|c| eq_db_repos::latin1_decode(&crate::chat::clean_mob_name(&c.name)))
+                    .unwrap_or_default();
+                let ok = self
+                    .db
+                    .raw_ok(&format!(
+                        "UPDATE `{table}` SET last_review = UNIX_TIMESTAMP(), last_reviewer = '{}', \
+                         reviewer_notes = '{}' WHERE id = {bug_id}",
+                        eq_db_repos::escape(&who),
+                        eq_db_repos::escape(&sep.plus(3))
+                    ))
+                    .await
+                    .is_some();
+                self.gm_msg(
+                    id,
+                    &if ok {
+                        format!("Successfully added a review on Bug ID {bug_id}.")
+                    } else {
+                        format!("Failed to add a review on Bug ID {bug_id}.")
+                    },
+                );
+            }
+            _ => self.bug_view(id, bug_id).await,
+        }
+    }
+
+    async fn bug_view(&mut self, id: u16, bug_id: u32) {
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT character_name, character_id, category_name, category_id, zone, pos_x, pos_y, pos_z, \
+                 heading, target_name, target_id, _target_info, _can_duplicate, _crash_bug, _character_flags, \
+                 _unknown_value, bug_report, report_datetime, client_version_name, client_version_id, ui_path, \
+                 system_info, last_reviewer, last_review, reviewer_notes FROM `{}` WHERE id = {bug_id}",
+                self.db.t("bug_reports")
+            ))
+            .await;
+        let Some(r) = rows.first() else { return };
+        let v: Vec<String> = r.iter().map(cell_str).collect();
+        let yn = |s: &str| if to_int(s) != 0 { "Yes" } else { "No" };
+        let zone_id = self.store.zone_id(&v[4]);
+        let long = self.store.zone_long_name(zone_id).unwrap_or("").to_string();
+        let f = |s: &str| format!("{:.2}", s.parse::<f32>().unwrap_or(0.0));
+        let mut out = vec![
+            format!(
+                "Bug ID {bug_id} | Character: {} ({}) Category: {} ({})",
+                v[0], v[1], v[2], v[3]
+            ),
+            format!("Bug ID {bug_id} | Zone: {long} ({zone_id})"),
+            format!(
+                "Bug ID {bug_id} | Position: {}, {}, {}, {}",
+                f(&v[5]),
+                f(&v[6]),
+                f(&v[7]),
+                v[8]
+            ),
+        ];
+        if to_int(&v[11]) != 0 {
+            out.push(format!("Bug ID {bug_id} | Target: {} ({})", v[9], v[10]));
+        }
+        out.push(format!(
+            "Bug ID {bug_id} | Can Duplicate: {} Crash Bug: {}",
+            yn(&v[12]),
+            yn(&v[13])
+        ));
+        out.push(format!(
+            "Bug ID {bug_id} | Character Flags: {} Unknown Value: {}",
+            yn(&v[14]),
+            yn(&v[15])
+        ));
+        out.push(format!(
+            "Bug ID {bug_id} | Report: {} Reported: {}",
+            v[16], v[17]
+        ));
+        out.push(format!(
+            "Bug ID {bug_id} | Client: {} ({}) UI Path: {}",
+            v[18], v[19], v[20]
+        ));
+        out.push(format!("Bug ID {bug_id} | System Info: {}", v[21]));
+        if v[22] != "None" {
+            out.push(format!(
+                "Bug ID {bug_id} | Last Reviewer: {} Last Reviewed: {} Reviewer Notes: {}",
+                v[22], v[23], v[24]
+            ));
+        }
+        out.push(format!(
+            "Would you like to close (#bugs close {bug_id}) this bug?"
+        ));
+        for l in out {
+            self.gm_msg(id, &l);
+        }
+    }
+}
+
+const CANT_FIND_PLAYER: u32 = 1276;
+const PARCEL_DELIVERY_STRING: u32 = 6466;
+
+impl Server {
+    /// #parcels listdb|listmemory|add (the `details` sub command is listed in the usage and does nothing upstream).
+    /// Not ported: nothing; Fixed vs C++: the "quantity too large" answer printed `{}` placeholders upstream.
+    pub(crate) async fn cmd_parcels(&mut self, id: u16, sep: &Sep) {
+        let usage = |s: &mut Self| {
+            for l in [
+                "#parcels listdb [Character Name]",
+                "#parcels listmemory [Character Name] (Must be in the same zone)",
+                "#parcels add [Character Name] [item id] [quantity] [note].  To send money use item id of 99990. Quantity is valid for stackable items, charges on an item, or amount of copper.",
+                "#parcels details [Character Name]",
+            ] {
+                s.gm_msg(id, l);
+            }
+        };
+        let sub = sep.a(1).to_ascii_lowercase();
+        if !["listdb", "listmemory", "details", "add"].contains(&sub.as_str()) {
+            usage(self);
+            return;
+        }
+        let name = sep.a(2);
+        match sub.as_str() {
+            "listdb" => {
+                if sep.argnum < 2 {
+                    self.gm_msg(id, "Usage: #parcels listdb [Character Name]");
+                }
+                if name.is_empty() {
+                    self.gm_msg(id, "You must provide a player name.");
+                    return;
+                }
+                let Some(to) = self.parcel_target(&name).await else {
+                    if let Some(c) = self.cl(id) {
+                        c.message_string_args(
+                            crate::inventory::chat_color::YELLOW,
+                            CANT_FIND_PLAYER,
+                            &[name.as_bytes()],
+                        );
+                    }
+                    return;
+                };
+                let rows = self
+                    .db
+                    .raw(&format!(
+                        "SELECT slot_id, item_id, quantity FROM `{}` WHERE char_id = '{}' ORDER BY slot_id ASC",
+                        self.db.t("character_parcels"),
+                        to.2
+                    ))
+                    .await;
+                if rows.is_empty() {
+                    self.gm_msg(id, &format!("No parcels could be found for {name}"));
+                    return;
+                }
+                self.gm_msg_yellow(id, &format!("Found {} parcels for {name}.", rows.len()));
+                for r in &rows {
+                    self.gm_msg_yellow(
+                        id,
+                        &format!(
+                            "Slot [{:02}] has item id [{:10}] with quantity [{}].",
+                            to_int(&cell_str(&r[0])),
+                            to_int(&cell_str(&r[1])),
+                            cell_str(&r[2])
+                        ),
+                    );
+                }
+            }
+            "listmemory" => {
+                if sep.argnum < 2 {
+                    self.gm_msg(
+                        id,
+                        "Usage: #parcels listmemory [Character Name] (Must be in the same zone)",
+                    );
+                }
+                let Some(t) = self.entity.by_name(name.as_bytes()) else {
+                    self.gm_msg(
+                        id,
+                        &format!(
+                            "Player {name} could not be found in this zone.  Ensure you are in the same zone as the player."
+                        ),
+                    );
+                    return;
+                };
+                let list: Vec<(u32, u32, u32)> = self
+                    .entity
+                    .clients
+                    .get(&t)
+                    .map(|c| {
+                        c.parcel
+                            .parcels
+                            .values()
+                            .map(|p| (p.slot_id, p.item_id, p.quantity))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if list.is_empty() {
+                    self.gm_msg(id, &format!("No parcels could be found for {name}"));
+                    return;
+                }
+                self.gm_msg_yellow(id, &format!("Found {} parcels for {name}.", list.len()));
+                for (slot, item, qty) in list {
+                    self.gm_msg_yellow(
+                        id,
+                        &format!("Slot [{slot:02}] has item id [{item:10}] with quantity [{qty}]."),
+                    );
+                }
+            }
+            "add" => self.parcels_add(id, sep, &name, usage).await,
+            _ => {}
+        }
+    }
+
+    /// (name, parcel count, char id) of a character
+    async fn parcel_target(&self, name: &str) -> Option<(String, u32, u32)> {
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT c.name, COUNT(p.id), c.id FROM `{}` c LEFT JOIN `{}` p ON p.char_id = c.id \
+                 WHERE c.name = '{}' LIMIT 1",
+                self.db.t("character_data"),
+                self.db.t("character_parcels"),
+                eq_db_repos::escape(name)
+            ))
+            .await;
+        let r = rows.first()?;
+        let n = cell_str(&r[0]);
+        (!n.is_empty()).then(|| {
+            (
+                n,
+                to_int(&cell_str(&r[1])) as u32,
+                to_int(&cell_str(&r[2])) as u32,
+            )
+        })
+    }
+
+    async fn parcels_add(&mut self, id: u16, sep: &Sep, to_name: &str, usage: impl Fn(&mut Self)) {
+        if sep.argnum < 4 || !sep.is_number(3) || !sep.is_number(4) {
+            usage(self);
+            return;
+        }
+        let item_id = to_int(&sep.a(3)) as u32;
+        let mut quantity = to_int(&sep.a(4)) as u32;
+        let note = sep.plus(5);
+        let Some(to) = self.parcel_target(to_name).await else {
+            if let Some(c) = self.cl(id) {
+                c.message_string_args(
+                    crate::inventory::chat_color::YELLOW,
+                    CANT_FIND_PLAYER,
+                    &[to_name.as_bytes()],
+                );
+            }
+            return;
+        };
+        let slot = self.find_next_free_parcel_slot(to.2).await;
+        if slot < 0 {
+            self.gm_msg_yellow(
+                id,
+                &format!(
+                    "Unfortunately, {} cannot accept any more parcels at this time. Please try again later.",
+                    to.0
+                ),
+            );
+            return;
+        }
+        self.load_items(vec![item_id]).await;
+        let Some(item) = self.get_item(item_id) else {
+            self.gm_msg_yellow(id, &format!("Could not find an item with id {item_id}"));
+            return;
+        };
+        let money = item_id == 99990;
+        let shown = if money {
+            "Money".to_string()
+        } else {
+            eq_db_repos::latin1_decode(&crate::pod::cstr(&item.Name))
+        };
+        if money {
+            if quantity > i32::MAX as u32 {
+                self.gm_msg_yellow(
+                    id,
+                    &format!(
+                        "Your quantity of {quantity} copper pieces was too large.  Set to max quantity of {}.",
+                        i32::MAX
+                    ),
+                );
+                quantity = i32::MAX as u32;
+            }
+            if quantity == 0 {
+                quantity = 1;
+            }
+        } else if item.Stackable != 0 {
+            quantity = quantity.min(item.StackSize as u32);
+        } else if item.MaxCharges > 0 {
+            quantity = quantity.min(item.MaxCharges as u32);
+        }
+        let from = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| eq_db_repos::latin1_decode(&c.name))
+            .unwrap_or_default();
+        let sent = crate::trader::unix_now();
+        let out = eq_db_repos::tables::character_parcels::CharacterParcels {
+            from_name: from.clone(),
+            note,
+            sent_date: sent,
+            quantity,
+            item_id,
+            char_id: to.2,
+            slot_id: slot as u32,
+            id: 0,
+            ..Default::default()
+        };
+        let db = self.db.clone();
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<eq_db_repos::tables::character_parcels::CharacterParcels>()
+                .insert_one(&mut c, out.clone())
+                .await
+        }
+        .await;
+        if r.as_ref().map_or(0, |r| r.id) == 0 {
+            crate::log!(
+                Error,
+                "Failed to add parcel to database.  From {} to {} item {} quantity {}",
+                out.from_name,
+                to.0,
+                out.item_id,
+                out.quantity
+            );
+            self.gm_msg_yellow(
+                id,
+                "Unable to save parcel to the database. Please contact an administrator.",
+            );
+            return;
+        }
+        let clean = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| crate::chat::clean_mob_name(&c.name))
+            .unwrap_or_default();
+        if let Some(c) = self.cl(id) {
+            c.message_string_args(
+                crate::inventory::chat_color::YELLOW,
+                PARCEL_DELIVERY_STRING,
+                &[&clean, shown.as_bytes(), to.0.as_bytes()],
+            );
+        }
+        self.pe_parcel(id, Some(&to.0), &from, sent, &[(item_id, [0; 6], quantity)]);
+        self.send_parcel_delivery_to_world(slot as u32, &to.0);
+    }
+}
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
@@ -2107,6 +2552,42 @@ mod tests {
         assert_eq!(
             run(&mut s, a, "#lootsim 99999999 2 5").await,
             ["Failed to spawn NPC ID 99999999."]
+        );
+    }
+
+    #[tokio::test]
+    async fn bugs_and_parcels_usage() {
+        let (mut s, a, _b) = gm();
+        assert_eq!(run(&mut s, a, "#bugs").await.len(), 5);
+        assert_eq!(
+            run(&mut s, a, "#bugs close x").await,
+            ["Usage: #bugs close [Bug ID] - Close a Bug Report by ID"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#bugs view 7").await,
+            ["Bug ID 7 does not exist or is invalid."]
+        );
+        assert_eq!(
+            run(&mut s, a, "#bugs search").await,
+            ["Usage: #bugs search [Search Criteria] - Search for Bug Reports"]
+        );
+        assert_eq!(
+            run(&mut s, a, "#bugs search crash").await,
+            ["No Bug Reports were found matching 'crash'."]
+        );
+        assert_eq!(run(&mut s, a, "#parcels").await.len(), 4);
+        assert_eq!(run(&mut s, a, "#parcels add Bob 1").await.len(), 4);
+        let r = run(&mut s, a, "#parcels listmemory Nobody").await;
+        assert!(
+            r[0].starts_with("Player Nobody could not be found in this zone."),
+            "{r:?}"
+        );
+        assert_eq!(
+            run(&mut s, a, "#parcels listdb").await,
+            [
+                "Usage: #parcels listdb [Character Name]",
+                "You must provide a player name."
+            ]
         );
     }
 }

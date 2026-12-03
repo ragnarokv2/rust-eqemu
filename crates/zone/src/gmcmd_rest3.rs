@@ -276,13 +276,20 @@ impl Server {
         if !found.is_empty() {
             return;
         }
-        let mut e = Titles::default();
-        e.char_id = cid as i32;
-        if suffix {
-            e.suffix = text.to_string();
-        } else {
-            e.prefix = text.to_string();
-        }
+        let e = Titles {
+            char_id: cid as i32,
+            prefix: if suffix {
+                String::new()
+            } else {
+                text.to_string()
+            },
+            suffix: if suffix {
+                text.to_string()
+            } else {
+                String::new()
+            },
+            ..Titles::default()
+        };
         crate::db::ok(repo.insert_one(&mut conn, e).await, "CreateNewPlayerTitle");
     }
 }

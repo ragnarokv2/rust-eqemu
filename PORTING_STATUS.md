@@ -41,7 +41,7 @@ bindings grew to about 99% of the calls of a large server quest set (weighted by
 | Discord webhooks + player event formatter | 1,374 lines | Not ported (queryserv, ucs). |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
 | Spire / web admin integration | - | Not checked. |
-| Linux / macOS | - | Linux: the workspace builds and CI runs fmt, clippy and the tests on `ubuntu-latest` next to Windows; `rust-server` (below) was developed and run on Linux x64. On that machine one zone test, `oracle_tests::movement_manager_matches_the_cpp`, fails by the last digits of one float (the oracle values were recorded on Windows); it fails the same without `rust-server`'s changes. No Linux run with a real client or a real PEQ database yet. macOS: not built or tested. |
+| Linux / macOS | - | Linux: the workspace builds and CI runs fmt, clippy and the tests on `ubuntu-latest` next to Windows; `rust-server` (below) was developed and run on Linux x64. The tests pass on the CI runner; on the container `rust-server` was developed in, one zone test, `oracle_tests::movement_manager_matches_the_cpp`, fails by the last digits of one float (the oracle values were recorded on Windows), with and without `rust-server`'s changes, so float results can differ between Linux machines. No Linux run with a real client or a real PEQ database yet. macOS: not built or tested. |
 
 ## Ported: limits and differences
 

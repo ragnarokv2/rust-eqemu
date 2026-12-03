@@ -17,6 +17,7 @@ pub mod cz_api;
 mod data_api;
 mod eq_misc;
 mod expedition_api;
+mod get_api;
 mod handin;
 mod host;
 mod instance_api;
@@ -763,7 +764,7 @@ impl QuestEngine {
         let type_id = inn.host.npc_type_id(npc);
         let mut ret = 0;
         if self.has_quest_sub(type_id, Event::Trade) {
-            handin::begin(&inn.lua.borrow(), npc, trade);
+            handin::begin(&inn.lua.borrow(), &inn.host, npc, trade);
             ret = inn.event_npc_all(&NpcArgs {
                 event: Event::Trade,
                 npc,

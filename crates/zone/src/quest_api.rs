@@ -907,6 +907,25 @@ impl Server {
                     Box::pin(self.quest_damage_area(id as u16, damage, distance, filter, percent))
                         .await;
                 }
+                eq_quest_lua::MobOp::MeleeSkillAttack {
+                    target,
+                    weapon_damage,
+                    skill,
+                    chance_mod,
+                    focus,
+                    can_riposte,
+                } => {
+                    Box::pin(self.do_melee_skill_attack_dmg(
+                        id as u16,
+                        target as u16,
+                        i64::from(weapon_damage),
+                        usize::try_from(skill).unwrap_or(0),
+                        chance_mod,
+                        i64::from(focus),
+                        can_riposte,
+                    ))
+                    .await;
+                }
                 eq_quest_lua::MobOp::ClientSave => {
                     self.client_save(id as u16, 1).await;
                 }
@@ -1347,6 +1366,11 @@ impl Server {
                     },
                 )
                 .await;
+            }
+            HostAction::MultiQuestItems { npc, items } => {
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
+                    n.multiquest_items = (!items.is_empty()).then(|| items.into());
+                }
             }
             HostAction::AddToHateList { npc, target, hate } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {

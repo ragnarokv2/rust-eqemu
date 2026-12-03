@@ -220,6 +220,7 @@ impl UserData for Ent {
         crate::handin::add_ent_methods(m);
         crate::data_api::add_ent_methods(m);
         crate::mob_api::add_ent_methods(m);
+        crate::get_api::add_ent_methods(m);
         m.add_method("AssignTask", |_, e, args: Variadic<Value>| {
             e.client_only("AssignTask")?;
             let task_id = match args.first() {

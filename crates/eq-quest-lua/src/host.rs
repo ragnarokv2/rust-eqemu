@@ -445,6 +445,12 @@ pub enum HostAction {
         gold: u32,
         platinum: u32,
     },
+    /// A multi-quest NPC keeps these (item id, charges) from its hand-ins: the items its requirements
+    /// matched, which it drops with its loot when it dies (the list replaces the earlier one)
+    MultiQuestItems {
+        npc: u32,
+        items: Vec<(u32, i32)>,
+    },
     /// `NPC::ReturnHandinItems`: give back what the hand-in did not use. `items` are trade slots
     /// (0-3) of the trade being handled, each with the charges to set when the item is stackable
     /// (`None` = leave them); they go on the cursor (`PushItemOnCursor(*item, true)`), the coin
@@ -1268,6 +1274,27 @@ pub enum MobOp {
     SetTexture(u8),
     /// `Mob:FaceTarget([mob])`: turn toward the mob (none: the mob's target)
     FaceTarget(Option<u32>),
+    /// A table-driven setter (`get_api.rs`): the Lua name and the numeric arguments of the call
+    Set {
+        key: &'static str,
+        args: [f64; 4],
+    },
+    /// `NPC:SetNPCFactionID(id)`
+    SetNpcFaction(i32),
+    /// `Mob:TryMoveAlong(distance, angle[, send])`
+    TryMoveAlong {
+        distance: f32,
+        angle: f32,
+    },
+    /// `Mob:DoMeleeSkillAttackDmg(other, weapon_damage, skill[, chance_mod[, focus[, can_riposte]]])`
+    MeleeSkillAttack {
+        target: u32,
+        weapon_damage: i32,
+        skill: i32,
+        chance_mod: i32,
+        focus: i32,
+        can_riposte: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).
@@ -1670,6 +1697,10 @@ pub trait QuestHost {
     }
     /// `GetSpellName(spell_id)`; None for a spell that does not exist
     fn spell_name(&self, _spell_id: u32) -> Option<String> {
+        None
+    }
+    /// A live read of one mob by name: the zone matches the key (`None`: not known for this mob).
+    fn mob_get(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<f64> {
         None
     }
     /// The answer to a `MobQuery` about the mob `id` (0 when it cannot be answered).

@@ -653,17 +653,33 @@ pub(crate) fn resolve_with(
     a: &mut Mob,
     d: &Mob,
     r: &eq_formulas::Rules,
+    hit: DamageHitInfo,
+    riposte: bool,
+    rng: &mut impl EqRandom,
+    ups: &mut Vec<usize>,
+) -> (DamageHitInfo, Option<i32>) {
+    resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0)
+}
+
+/// `resolve_with` with the `chance_mod` of `GetTotalToHit(skill, chance_mod)` (`DoMeleeSkillAttackDmg`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_chance(
+    f: &eq_formulas::DynFormulas,
+    a: &mut Mob,
+    d: &Mob,
+    r: &eq_formulas::Rules,
     mut hit: DamageHitInfo,
     riposte: bool,
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
+    chance_mod: i32,
 ) -> (DamageHitInfo, Option<i32>) {
     if hit.base_damage < 0 {
         hit.damage_done = DMG_INVULNERABLE;
         return (hit, None);
     }
     hit.offense = f.offense(a, r, hit.skill);
-    hit.tohit = f.total_to_hit(a, r, hit.skill, 0);
+    hit.tohit = f.total_to_hit(a, r, hit.skill, chance_mod);
     hit.damage_done = 1;
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))

@@ -9,8 +9,13 @@
 //! left goes back to the player (`Items:AlwaysReturnHandins`) unless the script already did that
 //! through `ReturnHandinItems`, and the bucket is reset.
 //!
-//! Not ported: multi-quest NPCs (`MultiQuestEnable` is not bound, so `m_multiquest_enabled` is
-//! always false), guildmasters training discipline tomes, the NPC_HANDIN player event log, and
+//! Multi-quest NPCs (`npc_types.multiquest_enabled`, `NPC:MultiQuestEnable`) keep their bucket from one
+//! trade to the next; the items a requirement matched stay with the NPC (`HostAction::MultiQuestItems`
+//! tells the zone, which drops them with the NPC's loot when it dies). Items of an earlier trade that no
+//! requirement matched are not kept (the zone destroys what a trade kept: only with
+//! `Items:AlwaysReturnHandins` off do they differ from C++, which returns them with the next trade).
+//!
+//! Not ported: guildmasters training discipline tomes, the NPC_HANDIN player event log, and
 //! the `database.GetItem` check on required item ids (see `apply`).
 
 use std::collections::{BTreeMap, HashMap};
@@ -143,12 +148,17 @@ impl Handins {
         handin: &BTreeMap<String, u32>,
         required: &BTreeMap<String, u32>,
         items: &[(ItemInfo, Option<u8>)],
+        multi: bool,
     ) -> bool {
         let mut next_uid = self.next_uid;
         let st = self.npcs.entry(npc).or_default();
         let mut h = Handin::default();
         let mut r = Handin::default();
 
+        // a multi-quest NPC re-uses the bucket of its earlier trades
+        if !st.started && multi {
+            h = st.hand_in.clone();
+        }
         // a started hand-in keeps using the bucket set up by the first call
         if st.started {
             h = st.hand_in.clone();
@@ -183,6 +193,18 @@ impl Handins {
 
         let money_met = h.money == r.money;
 
+        // multi-quest: the held items a requirement matches (item and count) are the NPC's to keep
+        if multi {
+            for h_item in &mut st.hand_in.items {
+                if r.items
+                    .iter()
+                    .any(|r_item| h_item.item_id == r_item.item_id && h_item.count == r_item.count)
+                {
+                    h_item.is_multiquest_item = true;
+                }
+            }
+        }
+
         // entries used up by the requirement (by instance)
         let mut items_to_remove: Vec<u64> = vec![];
         let h_items_empty = h.items.is_empty();
@@ -202,7 +224,10 @@ impl Handins {
                     let h_item = &mut handin_items[i];
                     if h_item.item_id == r_item.item_id {
                         let used = remaining.min(h_item.count);
-                        h_item.count -= used;
+                        // a multi-quest item is not used up
+                        if !multi {
+                            h_item.count -= used;
+                        }
                         remaining -= used;
                         if h_item.count == 0
                             && let Some(inst) = &h_item.item
@@ -253,12 +278,17 @@ impl Handins {
                 m.copper = m.copper.wrapping_sub(h.money.copper);
             }
         }
+        // ResetMultiQuest: a met requirement empties the bucket
+        if requirement_met && multi {
+            st.hand_in = Handin::default();
+        }
         requirement_met
     }
 
     /// `NPC::ReturnHandinItems(c)`: what is left in the bucket goes back, except items or coin a
     /// quest call already gave the player during this trade; the NPC says so when anything went back.
     fn return_items(&mut self, host: &Rc<dyn QuestHost>, npc: u32, client: u32) {
+        let multi = is_multi(host, npc);
         let ext = self.external.get(&client).cloned().unwrap_or_default();
         let st = self.npcs.entry(npc).or_default();
 
@@ -294,6 +324,11 @@ impl Handins {
         if st.hand_in.money.any() && !money_returned_externally {
             money = st.hand_in.money;
             returned_handin = true;
+            // a multi-quest NPC does not keep the coin it gave back
+            if multi {
+                st.hand_in.money = Money::default();
+                st.hand_in.original_money = Money::default();
+            }
         }
 
         st.processed_return = returned_handin;
@@ -320,6 +355,12 @@ impl Handins {
     }
 }
 
+/// `NPC::IsMultiQuestEnabled` (the zone keeps the flag: the type's column or `MultiQuestEnable`)
+fn is_multi(host: &Rc<dyn QuestHost>, npc: u32) -> bool {
+    host.mob_get(npc, "IsMultiQuestEnabled", [0.0; 2])
+        .is_some_and(|v| v != 0.0)
+}
+
 /// What FinishTrade puts in the first CheckHandin: the coin (the item counts of the map are
 /// ignored by CheckHandin) and the instances in the trade slots.
 /// The items of a CheckHandin call with the trade slot each came from.
@@ -342,15 +383,19 @@ fn trade_args(trade: &TradeData) -> (BTreeMap<String, u32>, SlotItems) {
 
 /// FinishTrade before EVENT_TRADE: `handin_npc->CheckHandin(this, handin, {}, items)` starts the
 /// bucket the script's hand-in checks use.
-pub(crate) fn begin(lua: &Lua, npc: u32, trade: &TradeData) {
+pub(crate) fn begin(lua: &Lua, host: &Rc<dyn QuestHost>, npc: u32, trade: &TradeData) {
     let (handin, items) = trade_args(trade);
-    with(lua, |h| h.check(npc, &handin, &BTreeMap::new(), &items));
+    let multi = is_multi(host, npc);
+    with(lua, |h| {
+        h.check(npc, &handin, &BTreeMap::new(), &items, multi)
+    });
 }
 
 /// FinishTrade after EVENT_TRADE: when the script did not give anything back itself, start the
 /// bucket if no script did (an NPC without EVENT_TRADE) and, with `Items:AlwaysReturnHandins`,
 /// return what is left; then `ResetHandin`.
 pub(crate) fn end(lua: &Lua, host: &Rc<dyn QuestHost>, npc: u32, client: u32, trade: &TradeData) {
+    let multi = is_multi(host, npc);
     let always_return = host
         .rule("Items:AlwaysReturnHandins")
         .is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "false" | "0"));
@@ -362,14 +407,31 @@ pub(crate) fn end(lua: &Lua, host: &Rc<dyn QuestHost>, npc: u32, client: u32, tr
         if !processed {
             if !started {
                 let (handin, items) = trade_args(trade);
-                h.check(npc, &handin, &BTreeMap::new(), &items);
+                h.check(npc, &handin, &BTreeMap::new(), &items, multi);
             }
             if always_return {
                 h.return_items(host, npc, client);
             }
         }
-        // NPC::ResetHandin (not a multi-quest NPC: the bucket goes)
-        h.npcs.remove(&npc);
+        // NPC::ResetHandin: a multi-quest NPC keeps its bucket, whose items are no longer in the trade
+        if multi {
+            if let Some(st) = h.npcs.get_mut(&npc) {
+                st.started = false;
+                st.processed_return = false;
+                let mut kept = vec![];
+                for i in &mut st.hand_in.items {
+                    if let Some(inst) = &mut i.item {
+                        if i.is_multiquest_item {
+                            kept.push((i.item_id.parse().unwrap_or(0), inst.charges));
+                        }
+                        inst.slot = None;
+                    }
+                }
+                host.act(HostAction::MultiQuestItems { npc, items: kept });
+            }
+        } else {
+            h.npcs.remove(&npc);
+        }
     });
 }
 
@@ -466,8 +528,9 @@ pub(crate) fn eq_handin(
         return Ok(false);
     };
     let required = handin_map(host, &t, "Handin")?;
+    let multi = is_multi(host, owner.id);
     Ok(with(lua, |h| {
-        h.check(owner.id, &BTreeMap::new(), &required, &[])
+        h.check(owner.id, &BTreeMap::new(), &required, &[], multi)
     }))
 }
 
@@ -507,7 +570,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     list.push((info.clone(), inst.trade_slot));
                 }
             }
-            Ok(with(lua, |h| h.check(e.r.id, &handin, &required, &list)))
+            let multi = is_multi(&e.host, e.r.id);
+            Ok(with(lua, |h| {
+                h.check(e.r.id, &handin, &required, &list, multi)
+            }))
         },
     );
     m.add_method("ReturnHandinItems", |lua, e, c: AnyUserData| {
@@ -548,7 +614,7 @@ mod tests {
 
     fn started(h: &mut Handins, items: &[(ItemInfo, Option<u8>)], money: &[(&str, u32)]) {
         // FinishTrade's first call: the coin and the trade slots, nothing required
-        h.check(1, &map(money), &BTreeMap::new(), items);
+        h.check(1, &map(money), &BTreeMap::new(), items, false);
         assert!(h.npcs[&1].started);
     }
 
@@ -571,12 +637,12 @@ mod tests {
             &[item(100, 1, false, 0), item(200, 1, false, 1)],
             &[],
         );
-        assert!(h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[]));
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[], false));
         let st = &h.npcs[&1];
         assert_eq!(st.hand_in.items.len(), 1);
         assert_eq!(st.hand_in.items[0].item_id, "200");
         // a second requirement for the same item fails and changes nothing
-        assert!(!h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[]));
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[], false));
         assert_eq!(h.npcs[&1].hand_in.items.len(), 1);
     }
 
@@ -588,13 +654,13 @@ mod tests {
             &[item(100, 1, false, 0), item(100, 1, false, 2)],
             &[],
         );
-        assert!(h.check(1, &BTreeMap::new(), &map(&[("100", 2)]), &[]));
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("100", 2)]), &[], false));
         assert!(h.npcs[&1].hand_in.items.is_empty());
 
         // a stack of 5 pays for 3 and keeps 2 in the bucket
         let mut h = Handins::default();
         started(&mut h, &[item(300, 5, true, 0)], &[]);
-        assert!(h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[]));
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[], false));
         assert_eq!(h.npcs[&1].hand_in.items[0].count, 2);
     }
 
@@ -603,7 +669,7 @@ mod tests {
         // the coin in the bucket must equal the coin required: extra coin fails the hand-in
         let mut h = Handins::default();
         started(&mut h, &[item(100, 1, false, 0)], &[("platinum", 5)]);
-        assert!(!h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[]));
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("100", 1)]), &[], false));
         // (that failed check left item 100 used, see the next test: start a fresh bucket)
         let mut h = Handins::default();
         started(&mut h, &[item(100, 1, false, 0)], &[("platinum", 5)]);
@@ -611,7 +677,8 @@ mod tests {
             1,
             &BTreeMap::new(),
             &map(&[("100", 1), ("platinum", 5)]),
-            &[]
+            &[],
+            false
         ));
         let st = &h.npcs[&1];
         assert!(st.hand_in.items.is_empty());
@@ -620,7 +687,7 @@ mod tests {
         // money only
         let mut h = Handins::default();
         started(&mut h, &[], &[("gold", 3)]);
-        assert!(h.check(1, &BTreeMap::new(), &map(&[("gold", 3)]), &[]));
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("gold", 3)]), &[], false));
     }
 
     #[test]
@@ -629,7 +696,42 @@ mod tests {
         // items fail; a hand-in that fails on the coin keeps the decremented counts (kept C++ bug)
         let mut h = Handins::default();
         started(&mut h, &[item(300, 5, true, 0)], &[("platinum", 1)]);
-        assert!(!h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[]));
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("300", 3)]), &[], false));
         assert_eq!(h.npcs[&1].hand_in.items[0].count, 2);
+    }
+
+    #[test]
+    fn a_multi_quest_bucket_keeps_matched_items_and_empties_when_met() {
+        // two trades: the first hands 3 of an item for a requirement of 5 (not met, nothing used)
+        let mut h = Handins::default();
+        h.check(
+            1,
+            &map(&[]),
+            &BTreeMap::new(),
+            &[item(300, 3, true, 0)],
+            true,
+        );
+        assert!(!h.check(1, &BTreeMap::new(), &map(&[("300", 5)]), &[], true));
+        // the count is not consumed
+        assert_eq!(h.npcs[&1].hand_in.items[0].count, 3);
+        // the trade ends: the bucket stays, the slot is no longer valid
+        h.npcs.get_mut(&1).unwrap().started = false;
+        h.npcs.get_mut(&1).unwrap().hand_in.items[0]
+            .item
+            .as_mut()
+            .unwrap()
+            .slot = None;
+        // a second trade adds 2 more of the same item: the old entry is kept next to the new one
+        h.check(
+            1,
+            &map(&[]),
+            &BTreeMap::new(),
+            &[item(300, 2, true, 1)],
+            true,
+        );
+        assert_eq!(h.npcs[&1].hand_in.items.len(), 2);
+        // the requirement of 5 is met by 3 + 2 and the bucket is emptied (ResetMultiQuest)
+        assert!(h.check(1, &BTreeMap::new(), &map(&[("300", 5)]), &[], true));
+        assert!(h.npcs[&1].hand_in.items.is_empty());
     }
 }

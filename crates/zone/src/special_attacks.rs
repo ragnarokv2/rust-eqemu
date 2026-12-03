@@ -819,7 +819,81 @@ impl Server {
             hand,
             ..Default::default()
         };
-        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to)).await;
+        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+    }
+
+    /// `Mob::DoMeleeSkillAttackDmg(other, weapon_damage, skill, chance_mod, focus, can_riposte)`.
+    /// shortcut: the furious bash hate bonus (`GetSpellFuriousBash`) and `TryCastOnSkillUse` are not applied.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn do_melee_skill_attack_dmg(
+        &mut self,
+        source: u16,
+        target: u16,
+        weapon_damage: i64,
+        skill: usize,
+        chance_mod: i32,
+        focus: i64,
+        can_riposte: bool,
+    ) {
+        // CanDoSpecialAttack
+        if !self.attack_allowed(source, target) {
+            return;
+        }
+        let Some(d) = self.fighter(target) else {
+            return;
+        };
+        let invul = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.invulnerable)
+            || self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if invul || d.special[spec::MELEE_IMMUNITY] != 0 {
+            return;
+        }
+        // SkillBegging (the dummy skill of the spells) is the offense skill
+        let skill = if skill == 67 { skill::OFFENSE } else { skill };
+        let mut weapon_damage = weapon_damage;
+        let mut hate = if weapon_damage > 1 { weapon_damage } else { 0 };
+        let mut hit = DamageHitInfo {
+            base_damage: -1,
+            skill,
+            hand: SLOT_RANGE,
+            ..Default::default()
+        };
+        if weapon_damage > 0 {
+            if focus != 0 {
+                weapon_damage += weapon_damage * focus / 100;
+            }
+            if skill == sk::BASH
+                && let Some(c) = self.entity.clients.get(&source)
+                && let Some(i) = item_view(c, invslot::slotSecondary)
+                && i.item_type == ITEM_SHIELD
+            {
+                hate += i64::from(i.ac);
+            }
+            hit.base_damage = weapon_damage;
+            hit.min_damage = self
+                .entity
+                .npcs
+                .get(&source)
+                .map_or(0, |n| crate::combat::npc_damage_values(n).1);
+            if can_riposte {
+                hit.hand = SLOT_PRIMARY;
+            }
+        } else {
+            hate = 0;
+        }
+        let (Some(mut a), Some(from), Some(to)) = (
+            self.fighter(source),
+            self.combat_body(source),
+            self.combat_body(target),
+        ) else {
+            return;
+        };
+        a.behind = behind(from, to);
+        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, chance_mod))
+            .await;
     }
 
     /// `DoAttack` and the damage that follows it (`AddToHateList`, `Damage`) for a prepared hit.
@@ -834,9 +908,10 @@ impl Server {
         hate: i64,
         from: Body,
         to: Body,
+        chance_mod: i32,
     ) {
         let Some(z) = self.zone.as_mut() else { return };
-        let (hit, stun) = resolve(
+        let (hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),
             &mut a,
             &d,
@@ -844,6 +919,8 @@ impl Server {
             hit,
             false,
             &mut FormulaRandom(z.spawns.random.as_mut()),
+            &mut Vec::new(),
+            chance_mod,
         );
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
@@ -1672,7 +1749,7 @@ impl Server {
             )
         };
         // a feigning client adds no hate; feign death is not ported, so no one is feigned
-        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to)).await;
+        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
     }
 
     /// `Client::ThrowingAttack`
@@ -1734,7 +1811,7 @@ impl Server {
                 hand: SLOT_RANGE,
                 ..Default::default()
             };
-            Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to)).await;
+            Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0)).await;
         }
         if self.rules.b("Combat:ThrowingConsumesAmmo") {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
@@ -2765,6 +2842,31 @@ mod tests {
         [0.0, y, 3.0, heading]
     }
     const RANGED: u32 = SLOT_RANGE as u32;
+
+    // ---- Mob::DoMeleeSkillAttackDmg ---------------------------------------------------------
+
+    #[tokio::test]
+    async fn a_melee_skill_attack_from_a_script_hits_with_the_given_skill_and_raises_hate() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        // a chance modifier that makes the to-hit certain: the swing lands on some random-free path
+        // or misses, but the target is on the hate list either way and no damage packet is skipped
+        s.do_melee_skill_attack_dmg(c, n, 100, sk::KICK, 1000, 0, false)
+            .await;
+        assert!(s.entity.npcs[&n].combat.hate.contains(c));
+        // the C++ returns before anything when the target is immune to melee
+        let n2 = add_npc(&mut s, 50, 100_000, "19,1", npc_at(2.0, 128.0));
+        s.do_melee_skill_attack_dmg(c, n2, 100, sk::KICK, 1000, 0, false)
+            .await;
+        assert!(!s.entity.npcs[&n2].combat.hate.contains(c));
+        // an invulnerable one too
+        let n3 = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        s.entity.npcs.get_mut(&n3).unwrap().invulnerable = true;
+        s.do_melee_skill_attack_dmg(c, n3, 100, sk::KICK, 1000, 0, false)
+            .await;
+        assert!(!s.entity.npcs[&n3].combat.hate.contains(c));
+    }
 
     // ---- class abilities ------------------------------------------------------------------
 

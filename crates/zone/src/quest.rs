@@ -438,6 +438,10 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        self.ask(move |s| s.quest_mob_get(id as u16, key, args))
+            .flatten()
+    }
     fn mob_query(&self, id: u32, q: eq_quest_lua::MobQuery) -> i64 {
         self.ask(move |s| s.quest_mob_query(id as u16, q))
             .unwrap_or(0)

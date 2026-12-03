@@ -355,6 +355,13 @@ impl Server {
                     m.position[3] = h;
                 }
             }
+            MobOp::SetNpcFaction(f) => self.quest_set_npc_faction(id, f),
+            MobOp::TryMoveAlong { distance, angle } => {
+                self.quest_try_move_along(id, distance, angle)
+            }
+            MobOp::Set { key, args } => self.quest_mob_set(id, key, args),
+            // applied by the async dispatch in quest_api.rs
+            MobOp::MeleeSkillAttack { .. } => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)

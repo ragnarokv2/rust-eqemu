@@ -98,6 +98,60 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 ) != 0)
         },
     );
+    // Mob::TryMoveAlong(distance, angle[, send])
+    m.add_method(
+        "TryMoveAlong",
+        |_, e, (distance, angle, _send): (f32, f32, Option<bool>)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::TryMoveAlong { distance, angle },
+                });
+            }
+            Ok(())
+        },
+    );
+    // Mob::DoMeleeSkillAttackDmg(other, weapon_damage, skill[, chance_mod = 0[, focus = 0[, can_riposte = false]]])
+    #[allow(clippy::type_complexity)]
+    m.add_method(
+        "DoMeleeSkillAttackDmg",
+        |_,
+         e,
+         (o, weapon_damage, skill, chance_mod, focus, can_riposte): (
+            Option<AnyUserData>,
+            i32,
+            i32,
+            Option<i32>,
+            Option<i32>,
+            Option<bool>,
+        )| {
+            let t = target(o);
+            if e.r.kind != EntKind::Null && t.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::MeleeSkillAttack {
+                        target: t.id,
+                        weapon_damage,
+                        skill,
+                        chance_mod: chance_mod.unwrap_or(0),
+                        focus: focus.unwrap_or(0),
+                        can_riposte: can_riposte.unwrap_or(false),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // NPC::SetNPCFactionID(id)
+    m.add_method("SetNPCFactionID", |_, e, id: i32| {
+        if e.r.kind == EntKind::Npc {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetNpcFaction(id),
+            });
+        }
+        Ok(())
+    });
     // Mob::GetHateDamageTop(other): the one on the hate list with the most damage
     m.add_method("GetHateDamageTop", |lua, e, _o: Option<AnyUserData>| {
         let id = if e.r.kind == EntKind::Null {

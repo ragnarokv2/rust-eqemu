@@ -466,6 +466,16 @@ impl QuestHost for Fake {
     fn spell_is_beneficial(&self, spell_id: u32) -> bool {
         spell_id == 100
     }
+    fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        (id == NPC).then_some(())?;
+        match key {
+            "GetNPCFactionID" => Some(55.0),
+            "IsMultiQuestEnabled" => Some(0.0),
+            // echoes the first argument back so a test can see what the script passed
+            "GetAC" => Some(args[0] + 0.5),
+            _ => None,
+        }
+    }
     fn mob_query(&self, id: u32, q: crate::MobQuery) -> i64 {
         use crate::MobQuery as Q;
         match q {
@@ -6518,4 +6528,154 @@ end"#,
         ]
     );
     assert_eq!(host.calls()[0], "say 7 2100200 None");
+}
+
+#[test]
+fn deferred_mob_calls_are_queued_and_npc_flags_read() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:SetNPCFactionID(12)
+  e.self:TryMoveAlong(5.5, 128)
+  e.self:TryMoveAlong(1, 0, true)
+  e.self:DoMeleeSkillAttackDmg(e.other, 100, 1)
+  e.self:DoMeleeSkillAttackDmg(e.other, 100, 8, 20, 30, true)
+  e.self:MultiQuestEnable()
+  e.self:Say(tostring(e.self:GetNPCFactionID()) .. " " .. tostring(e.self:IsMultiQuestEnabled()))
+  e.other:GetNPCFactionID()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    // GetNPCFactionID on a client is the nil-method error, after everything else ran
+    assert_eq!(q.errors().len(), 1, "{:?}", q.errors());
+    let ops: Vec<MobOp> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp { op, .. } => Some(op),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ops,
+        vec![
+            MobOp::SetNpcFaction(12),
+            MobOp::TryMoveAlong {
+                distance: 5.5,
+                angle: 128.0
+            },
+            MobOp::TryMoveAlong {
+                distance: 1.0,
+                angle: 0.0
+            },
+            MobOp::MeleeSkillAttack {
+                target: CLIENT,
+                weapon_damage: 100,
+                skill: 1,
+                chance_mod: 0,
+                focus: 0,
+                can_riposte: false
+            },
+            MobOp::MeleeSkillAttack {
+                target: CLIENT,
+                weapon_damage: 100,
+                skill: 8,
+                chance_mod: 20,
+                focus: 30,
+                can_riposte: true
+            },
+            MobOp::Set {
+                key: "MultiQuestEnable",
+                args: [0.0; 4]
+            },
+        ]
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("55 false")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn table_getters_and_setters_are_bound_for_npcs_and_error_on_other_kinds() {
+    let getters = [
+        "GetAccuracyRating",
+        "GetAvoidanceRating",
+        "GetRawAC",
+        "GetAttackDelay",
+        "GetAttackSpeed",
+        "GetSlowMitigation",
+        "GetFollowDistance",
+        "GetFollowCanRun",
+        "GetKeepsSoldItems",
+        "GetNPCAggro",
+        "GetNPCSpellsID",
+        "GetNPCSpellsEffectsID",
+        "GetNPCTintIndex",
+        "GetPrimSkill",
+        "GetSecSkill",
+        "IsAnimal",
+        "IsGuarding",
+        "IsRaidTarget",
+        "IsRareSpawn",
+        "IsUnderwaterOnly",
+        "GetMaxWp",
+        "GetWaypointMax",
+        "GetMaxDamage",
+        "GetNPCHate",
+        "IsLDoNTrapped",
+        "GetLDoNTrapType",
+        "GetLDoNTrapSpellID",
+        "IsLDoNLocked",
+        "GetLDoNLockedSkill",
+        "IsLDoNTrapDetected",
+    ];
+    let setters = [
+        "SetFollowDistance",
+        "SetFollowCanRun",
+        "SetKeepsSoldItems",
+        "SetPrimSkill",
+        "SetSecSkill",
+        "SetNPCTintIndex",
+        "SetSaveWaypoint",
+        "SetCopper",
+        "SetSilver",
+        "SetGold",
+        "SetPlatinum",
+        "SetLDoNTrapped",
+        "SetLDoNTrapType",
+        "SetLDoNTrapSpellID",
+        "SetLDoNLocked",
+        "SetLDoNLockedSkill",
+        "SetLDoNTrapDetected",
+    ];
+    let mut script = String::from("function event_say(e)\n");
+    for g in getters {
+        script += &format!("  e.self:{g}(3)\n");
+    }
+    for s in setters {
+        script += &format!("  e.self:{s}(5)\n");
+    }
+    script += "  e.self:AddCash(1, 2, 3, 4)\n  local m = e.self:GetSwarmOwner()\n  e.self:Say(tostring(m.null))\nend";
+    let (q, host, _d) = setup(&script);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<(&str, [f64; 4])> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                op: MobOp::Set { key, args },
+                ..
+            } => Some((key, args)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sets.len(), setters.len() + 1);
+    assert_eq!(sets[0], ("SetFollowDistance", [5.0, 0.0, 0.0, 0.0]));
+    assert_eq!(*sets.last().unwrap(), ("AddCash", [1.0, 2.0, 3.0, 4.0]));
+    // the same calls on a client are the nil-method error
+    let (q, _host, _d) = setup("function event_say(e) e.other:GetRawAC() end");
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert_eq!(q.errors().len(), 1);
 }

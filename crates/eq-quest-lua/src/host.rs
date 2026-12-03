@@ -1332,6 +1332,10 @@ pub trait QuestHost {
     fn instance_call(&self, _call: InstanceCall) -> u32 {
         0
     }
+    /// `Mob::GetItemBonuses` (0), `GetSpellBonuses` (1), `GetAABonuses` (2) of a mob; None: no such mob.
+    fn stat_bonuses(&self, _id: u32, _kind: u8) -> Option<Rc<eq_formulas::StatBonuses>> {
+        None
+    }
     /// `zone->GetShortName()`.
     fn zone_short_name(&self) -> String;
     /// `zone->GetInstanceVersion()`.

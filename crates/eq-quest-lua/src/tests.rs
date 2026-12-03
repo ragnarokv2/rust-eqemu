@@ -400,6 +400,19 @@ impl QuestHost for Fake {
             _ => None,
         }
     }
+    fn stat_bonuses(&self, id: u32, kind: u8) -> Option<std::rc::Rc<eq_formulas::StatBonuses>> {
+        // kind 0 = item bonuses, 1 = spell bonuses, 2 = AA bonuses; only the player has any
+        (id == CLIENT).then(|| {
+            let mut b = eq_formulas::StatBonuses::default();
+            b.ac = 10 + i32::from(kind);
+            b.critical_hit_chance[3] = 7;
+            b.skill_damage_amount[eq_formulas::mob::ALL_SKILLS] = 99;
+            b.fearless = kind == 1;
+            b.aggro_range = 12.5;
+            b.extra_attack_chance = [4, 5];
+            std::rc::Rc::new(b)
+        })
+    }
     fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
         use crate::ItemVal::*;
         match name {
@@ -5824,5 +5837,25 @@ end"#,
             .contains(&"say 7 300 false false 100 0 None".to_string()),
         "{:?}",
         host.calls()
+    );
+}
+
+#[test]
+fn stat_bonuses_object_answers_every_getter() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local i, s, a = e.other:GetItemBonuses(), e.other:GetSpellBonuses(), e.other:GetAABonuses()
+  local n = e.self:GetSpellBonuses()
+  e.self:Say(i:AC() .. " " .. s:AC() .. " " .. a:AC() .. " " .. i:CriticalHitChance(3) .. " " .. i:CriticalHitChance(4)
+    .. " " .. i:SkillDamageAmount(-1) .. " " .. i:SkillDamageAmount(5) .. " " .. i:SkillDamageAmount(99)
+    .. " " .. tostring(i:Fearless()) .. " " .. tostring(s:Fearless()) .. " " .. i:AggroRange() .. " " .. i:ExtraAttackChance()
+    .. " " .. n:AC() .. " " .. tostring(n.null) .. " " .. tostring(i.null) .. " " .. i:CriticalHitChance(-1))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()[0],
+        "say 7 10 11 12 7 0 99 0 0 false true 12.5 4 0 true false 0 None"
     );
 }

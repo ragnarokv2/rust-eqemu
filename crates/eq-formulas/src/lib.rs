@@ -11,6 +11,7 @@ pub mod mob;
 pub mod rng;
 pub mod rules;
 pub mod spells;
+pub mod stat_bonuses_lua;
 pub mod stats;
 
 pub use formulas::{DynFormulas, Formulas, Vanilla, vanilla_formulas};

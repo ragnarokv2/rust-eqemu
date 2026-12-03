@@ -23,6 +23,7 @@ mod instance_api;
 mod item_api;
 mod item_fields;
 mod saylink_inject;
+mod stat_bonuses_api;
 mod zone_events;
 
 pub use host::{

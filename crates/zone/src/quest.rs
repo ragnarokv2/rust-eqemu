@@ -462,6 +462,24 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.lua_mod_faction_level(client as u16, faction))
             .unwrap_or(0)
     }
+    fn stat_bonuses(&self, id: u32, kind: u8) -> Option<Rc<eq_formulas::StatBonuses>> {
+        // the bonuses the formulas see (`client_mob` / `npc_mob`: item, AA and buff bonuses)
+        self.ask(move |s| {
+            let id = u16::try_from(id).ok()?;
+            let m = if let Some(c) = s.entity.clients.get(&id) {
+                crate::combat::client_mob(c, &s.combat_data, &s.rules)
+            } else {
+                crate::combat::npc_mob(s.entity.npcs.get(&id)?, &s.combat_data, &s.rules)
+            };
+            Some(match kind {
+                0 => m.itembonuses,
+                1 => m.spellbonuses,
+                _ => m.aabonuses,
+            })
+        })
+        .flatten()
+        .map(Rc::new)
+    }
     fn client_stat(&self, client: u32, stat: usize) -> i32 {
         self.ask(move |s| s.lua_client_stat(client as u16, stat))
             .unwrap_or(0)

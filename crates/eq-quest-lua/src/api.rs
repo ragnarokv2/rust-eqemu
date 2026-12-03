@@ -1058,6 +1058,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }))
         });
     }
+    // Mob::GetItemBonuses / GetSpellBonuses / GetAABonuses
+    for (name, kind) in [
+        ("GetItemBonuses", 0u8),
+        ("GetSpellBonuses", 1),
+        ("GetAABonuses", 2),
+    ] {
+        m.add_method(name, move |lua, e, ()| {
+            let b = (e.r.kind != EntKind::Null)
+                .then(|| e.host.stat_bonuses(e.r.id, kind))
+                .flatten();
+            lua.create_userdata(crate::stat_bonuses_api::LuaStatBonuses(b))
+        });
+    }
     // Mob::IsRooted / IsStunned / IsFeared / IsMezzed / IsSilenced / IsAmnesiad / DivineAura / IsEnraged
     for (name, bit) in [
         ("IsRooted", crate::host::STATE_ROOTED),

@@ -13,7 +13,9 @@
 //! event, and `OP_MoveCoin` between different coin types (only the same type from the inventory
 //! to the trade window, and back out on cancel).
 
-use eq_rof2::ops::{OP_CancelTrade, OP_FinishTrade, OP_TradeRequestAck};
+use eq_rof2::ops::{
+    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_TradeRequestAck,
+};
 
 use crate::Server;
 use crate::inventory::Save;
@@ -69,7 +71,7 @@ impl Server {
         let to = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as u16;
         let from = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
         if self.entity.clients.contains_key(&to) {
-            self.trade_request_client(id, to, d);
+            self.trade_request_client(id, to, d).await;
             return;
         }
         let Some(n) = self.entity.npcs.get(&to) else {
@@ -306,6 +308,14 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.parcel.engaged = false;
             }
+        }
+        // end_trade1 / end_trade2: whoever sends OP_CancelTrade (the canceller, and the partner whose
+        // client answers the forwarded cancel with its own) is told to close its window. Without them
+        // the RoF2 client keeps a trade open on its side: it then answers every later request with
+        // OP_TradeBusy, and its own drops are ignored.
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_FinishWindow, vec![]);
+            c.queue(OP_FinishWindow2, vec![]);
         }
     }
 

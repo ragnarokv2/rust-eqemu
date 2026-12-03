@@ -91,6 +91,7 @@ mod tests {
             user: "nobody".into(),
             pass: String::new(),
             name: "none".into(),
+            ..Default::default()
         }
     }
 

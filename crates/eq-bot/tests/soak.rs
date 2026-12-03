@@ -687,7 +687,29 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         std::env::var("EQEMU_SERVER_DIR").expect("EQEMU_SERVER_DIR must be set to run soak tests");
     let opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
         .expect("valid eqemu_config.json");
-    let pool = mysql_async::Pool::new(opts);
+    // the pool as a zone process makes it (server.database.pool_* of the config); SOAK_POOL_LEGACY=1 is
+    // mysql_async's own default (10..100, an idle connection above the minimum is closed at once), and
+    // SOAK_POOL_MIN / SOAK_POOL_MAX / SOAK_POOL_IDLE override the config
+    let mut db_cfg = rust_zone::config::Config::load(std::path::Path::new(&dir))
+        .map(|c| c.db)
+        .unwrap_or_default();
+    let env_num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
+    if let Some(v) = env_num("SOAK_POOL_MIN") {
+        db_cfg.pool_min = v as usize;
+    }
+    if let Some(v) = env_num("SOAK_POOL_MAX") {
+        db_cfg.pool_max = v as usize;
+    }
+    if let Some(v) = env_num("SOAK_POOL_IDLE") {
+        db_cfg.pool_idle_secs = v;
+    }
+    let pool_opts = if std::env::var("SOAK_POOL_LEGACY").is_ok() {
+        mysql_async::PoolOpts::default()
+    } else {
+        rust_zone::db::Db::pool_opts(&db_cfg)
+    };
+    eprintln!("soak pool: {pool_opts:?}");
+    let pool = mysql_async::Pool::new(opts.pool_opts(pool_opts));
     let prefix = format!("zz_rustzone_soak{}_", std::process::id());
 
     seed_soak_db(&pool, &prefix).await;

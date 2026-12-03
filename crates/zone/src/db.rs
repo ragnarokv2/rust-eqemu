@@ -57,16 +57,42 @@ pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
 }
 
 impl Db {
+    /// The pool of a process: how many connections it keeps (`min`), the most it opens (`max`) and how long it
+    /// keeps an idle one above the minimum. mysql_async's own default closes a connection above the minimum the
+    /// moment it comes back, so every burst of parallel reads (a zone-in has about 11) opened fresh connections
+    /// and dropped them again: in the soak (50 bots) each of 5363 "database connection took N ms to get" was a
+    /// connect and an authentication. The defaults here keep them for two minutes.
+    pub fn pool_opts(c: &DbCfg) -> mysql_async::PoolOpts {
+        const MIN: usize = 10;
+        const MAX: usize = 100;
+        const IDLE_SECS: u64 = 120;
+        let min = if c.pool_min == 0 { MIN } else { c.pool_min };
+        let max = if c.pool_max == 0 { MAX } else { c.pool_max }
+            .max(min)
+            .max(1);
+        let idle = if c.pool_idle_secs == 0 {
+            IDLE_SECS
+        } else {
+            c.pool_idle_secs
+        };
+        mysql_async::PoolOpts::default()
+            .with_constraints(mysql_async::PoolConstraints::new(min, max).unwrap_or_default())
+            .with_inactive_connection_ttl(std::time::Duration::from_secs(idle))
+            .with_ttl_check_interval(std::time::Duration::from_secs((idle / 4).clamp(5, 30)))
+    }
+
     /// The connection options of the configured database.
     pub fn connect_opts(c: &DbCfg) -> mysql_async::Opts {
         eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name)
             .wait_timeout(None)
+            .pool_opts(Self::pool_opts(c))
             .into()
     }
 
     pub fn connect(c: &DbCfg) -> Db {
-        let opts =
-            eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name).wait_timeout(None);
+        let opts = eq_db_repos::conn::opts(&c.host, c.port, &c.user, &c.pass, &c.name)
+            .wait_timeout(None)
+            .pool_opts(Self::pool_opts(c));
         Db {
             pool: Some(Pool::new(opts.clone())),
             prefix: String::new(),
@@ -246,4 +272,41 @@ pub fn cell(row: &[Option<Vec<u8>>], i: usize) -> Option<String> {
     row.get(i)
         .and_then(|c| c.as_deref())
         .map(eq_db_repos::latin1_decode)
+}
+
+#[cfg(test)]
+mod pool_tests {
+    use super::*;
+
+    #[test]
+    fn the_pool_keeps_idle_connections_and_takes_its_size_from_the_config() {
+        // unset: the upstream-sized pool, but an idle connection is kept (the library's default closes it at once)
+        let p = Db::pool_opts(&DbCfg::default());
+        assert_eq!((p.constraints().min(), p.constraints().max()), (10, 100));
+        assert_eq!(
+            p.inactive_connection_ttl(),
+            std::time::Duration::from_secs(120)
+        );
+        // set in server.database
+        let c: serde_json::Value = serde_json::json!({
+            "pool_min": 24, "pool_max": "48", "pool_idle_seconds": 300
+        });
+        let cfg = crate::config::Config::from_json(
+            &serde_json::json!({ "server": { "database": c } }),
+            std::path::Path::new("."),
+        );
+        let p = Db::pool_opts(&cfg.db);
+        assert_eq!((p.constraints().min(), p.constraints().max()), (24, 48));
+        assert_eq!(
+            p.inactive_connection_ttl(),
+            std::time::Duration::from_secs(300)
+        );
+        // a maximum under the minimum is raised to it
+        let p = Db::pool_opts(&DbCfg {
+            pool_min: 30,
+            pool_max: 5,
+            ..Default::default()
+        });
+        assert_eq!((p.constraints().min(), p.constraints().max()), (30, 30));
+    }
 }

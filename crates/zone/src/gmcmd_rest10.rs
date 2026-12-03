@@ -5,6 +5,14 @@ use crate::gmcmd::{Sep, to_int};
 use crate::gmcmd_cmds::Tgt;
 
 impl Server {
+    pub(crate) async fn run_command_rest10(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        match func {
+            "command_worldwide" => self.cmd_worldwide(id, sep),
+            _ => return false,
+        }
+        true
+    }
+
     pub(crate) async fn run_sub_rest10(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "SetBindPoint" => self.set_bind_point_cmd(id).await,
@@ -115,6 +123,131 @@ impl Server {
             ),
         );
     }
+
+    /// #worldwide: a cross world message (min and max status 0: everybody) through the world server
+    fn cmd_worldwide(&mut self, id: u16, sep: &Sep) {
+        use crate::czww::{Msg, What, Who};
+        const USAGE: [&str; 5] = [
+            "Usage: #worldwide cast [Spell ID] [Disable Message] - Cast a spell worldwide, use 1 for Disable Message to not send a global message",
+            "Usage: #worldwide message [Message] - Send a message worldwide",
+            "Usage: #worldwide move [Zone ID|Zone Short Name] - Move all players worldwide to specified zone",
+            "Usage: #worldwide moveinstance [Instance ID] - Move all players worldwide to specified instance",
+            "Usage: #worldwide remove [Spell ID] - Remove a spell worldwide",
+        ];
+        let sub = sep.a(1).to_lowercase();
+        if sep.argnum == 0
+            || !["cast", "remove", "message", "move", "moveinstance"].contains(&sub.as_str())
+        {
+            for m in USAGE {
+                self.gm_msg(id, m);
+            }
+            return;
+        }
+        let everybody = Who::Status { min: 0, max: 0 };
+        let spell_name = |s: &Self, sp: u32| {
+            s.spells
+                .get(sp as u16)
+                .map(|x| x.name.clone())
+                .unwrap_or_default()
+        };
+        match sub.as_str() {
+            "cast" | "remove" => {
+                let cast = sub == "cast";
+                if !sep.is_number(2) {
+                    self.gm_msg(id, USAGE[if cast { 0 } else { 4 }]);
+                    return;
+                }
+                let spell_id = to_int(&sep.a(2)) as u32;
+                let disable = cast && sep.is_number(3) && to_int(&sep.a(3)) != 0;
+                if !self.spells.is_valid(spell_id) {
+                    self.gm_msg(id, &format!("Spell ID {spell_id} could not be found."));
+                    return;
+                }
+                let name = spell_name(self, spell_id);
+                self.gm_msg(
+                    id,
+                    &format!(
+                        "World Wide {} Spell | Spell: {name} ({spell_id})",
+                        if cast { "Cast" } else { "Remove" }
+                    ),
+                );
+                self.send_cz_ww(&Msg {
+                    who: everybody.clone(),
+                    what: What::Spell { cast, spell_id },
+                });
+                if cast && !disable {
+                    self.send_cz_ww(&Msg {
+                        who: everybody,
+                        what: What::Message {
+                            typ: 15,
+                            text: format!("[SYSTEM] A GM has cast [{name}] world-wide!"),
+                        },
+                    });
+                }
+            }
+            "message" => {
+                let text = sep.plus(2);
+                if text.is_empty() {
+                    self.gm_msg(id, USAGE[1]);
+                    return;
+                }
+                self.send_cz_ww(&Msg {
+                    who: everybody,
+                    what: What::Message { typ: 0, text },
+                });
+            }
+            "move" => {
+                let zone_id = if sep.is_number(2) {
+                    to_int(&sep.a(2)) as u16 as u32
+                } else {
+                    self.store.zone_id(&sep.a(2)) as u16 as u32
+                };
+                let Some(short) = self
+                    .store
+                    .zone_name(zone_id)
+                    .map(str::to_string)
+                    .filter(|_| zone_id != 0)
+                else {
+                    self.gm_msg(id, &format!("Zone ID {zone_id} could not be found."));
+                    return;
+                };
+                let long = self
+                    .store
+                    .zone_long_name(zone_id)
+                    .unwrap_or_default()
+                    .to_string();
+                self.gm_msg(
+                    id,
+                    &format!("World Wide Zone | Zone: {long} ({short}) ID: {zone_id}"),
+                );
+                self.send_cz_ww(&Msg {
+                    who: everybody,
+                    what: What::MoveZone {
+                        zone: short,
+                        pos: [0.0; 4],
+                    },
+                });
+            }
+            _ => {
+                if !sep.is_number(2) {
+                    self.gm_msg(id, USAGE[3]);
+                    return;
+                }
+                let instance_id = to_int(&sep.a(2)) as u16;
+                self.gm_msg(
+                    id,
+                    &format!("World Wide Zone Instance | Instance ID: {instance_id}"),
+                );
+                self.send_cz_ww(&Msg {
+                    who: everybody,
+                    what: What::MoveInstance {
+                        instance_id,
+                        pos: [0.0; 4],
+                    },
+                });
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +258,11 @@ mod tests {
     async fn start_zone_and_bind_point() {
         let (mut s, a, _) = gm();
         assert_eq!(run(&mut s, a, "#set start_zone").await.len(), 2);
+        assert_eq!(run(&mut s, a, "#worldwide").await.len(), 5);
+        assert_eq!(
+            run(&mut s, a, "#worldwide cast 999999").await,
+            ["Spell ID 999999 could not be found."]
+        );
         let r = run(&mut s, a, "#set start_zone reset").await;
         assert_eq!(r.len(), 2, "{r:?}");
         assert_eq!(r[1], "Start Zone Reset for Yourself |");

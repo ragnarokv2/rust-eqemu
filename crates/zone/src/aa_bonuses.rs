@@ -92,6 +92,13 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
                 b.reflect[1] = limit;
             }
         }
+        // DivineSave: the best chance with its trigger spell
+        232 => {
+            if b.divine_save_chance[0] < v {
+                b.divine_save_chance = [v, limit];
+            }
+        }
+        328 => b.delay_death = b.delay_death.wrapping_add(v),
         102 => b.fearless = true,
         43 => b.berserk_spa = true,
         180 => add(&mut b.resist_spell_chance),

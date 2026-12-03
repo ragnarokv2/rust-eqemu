@@ -54,7 +54,12 @@ impl Server {
         let mut fast = 0i32;
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
-            for buff in buffs.slots.iter().flatten() {
+            for (slot, buff) in buffs
+                .slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, b)| b.as_ref().map(|b| (i, b)))
+            {
                 let Some(entry) = self.spells.get(buff.row.spell_id) else {
                     continue;
                 };
@@ -104,6 +109,7 @@ impl Server {
                                 base: entry.formula.base_value[i],
                                 max: entry.formula.max_value[i],
                                 spell: entry.id,
+                                slot: slot as i32,
                             },
                         ),
                     }
@@ -134,6 +140,7 @@ impl Server {
                         base,
                         max,
                         spell: 0,
+                        slot: -1,
                     },
                 ),
                 _ => {}

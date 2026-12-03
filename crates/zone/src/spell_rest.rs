@@ -12,6 +12,14 @@ use crate::spell_data::SpellData;
 const SHOUT: u32 = 262;
 const SPELL_FAILURE: u32 = 289;
 const SPELLS: u32 = 264;
+/// `Chat::Emote`, `Chat::MeleeCrit`
+const CHAT_EMOTE: u32 = 263;
+const CHAT_MELEE_CRIT: u32 = 301;
+/// `DEATH_PACT`, `DIVINE_INTERVENTION`
+const DEATH_PACT: u32 = 1028;
+const DIVINE_INTERVENTION: u32 = 1029;
+/// `SPELL_TOUCH_OF_THE_DIVINE`
+const SPELL_TOUCH_OF_THE_DIVINE: u16 = 4789;
 /// "Your target is immune to the stun portion of this effect."
 const IMMUNE_STUN: u32 = 241;
 /// "Your target looks unaffected."
@@ -412,6 +420,109 @@ impl Server {
         }
     }
 
+    /// The hit points of a client or an NPC set directly (`Mob::SetHP`), and the update sent.
+    fn set_hp_and_send(&mut self, id: u16, hp: i64) {
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.current_hp = hp;
+        } else if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.set_combat_hp(hp);
+            c.send_hp_update(true);
+        }
+    }
+
+    /// `Mob::TryDivineSave`: the chance of the AA, item and spell bonuses together avoids a death. The mob
+    /// is left with 1 hit point, the divine save buffs fade, the saves' trigger spells and Touch of the Divine
+    /// land on it.
+    pub(crate) async fn try_divine_save(&mut self, id: u16) -> bool {
+        let Some(m) = self.spell_mob(id) else {
+            return false;
+        };
+        let chance = m.aabonuses.divine_save_chance[0]
+            + m.itembonuses.divine_save_chance[0]
+            + m.spellbonuses.divine_save_chance[0];
+        if chance == 0 || !self.roll_percent(i64::from(chance)) {
+            return false;
+        }
+        self.set_hp_and_send(id, 1);
+        let triggers = [
+            m.aabonuses.divine_save_chance[1],
+            m.itembonuses.divine_save_chance[1],
+            m.spellbonuses.divine_save_chance[1],
+        ];
+        // the effect fades first, so a trigger spell could apply it again
+        self.buff_fade_by_effect(id, 232, None);
+        for spell in triggers {
+            if spell != 0 && self.valid_spell(spell) {
+                Box::pin(self.spell_on_target(id, id, spell as u16)).await;
+            }
+        }
+        Box::pin(self.spell_on_target(id, id, SPELL_TOUCH_OF_THE_DIVINE)).await;
+        true
+    }
+
+    /// `Mob::TryDeathSave`: when a hit leaves the mob under 16% of its hit points a Death Pact (300 hit points)
+    /// or Divine Intervention (8000, `Spells:DivineInterventionHeal`) buff may fire on a charisma based chance
+    /// (at most 95%) and heal it; it is used up either way. Not ported: Unfailing Divinity's second chance
+    /// (`ExtraDIChance` of the buff is read, nothing sets it).
+    pub(crate) fn try_death_save(&mut self, id: u16) -> bool {
+        let Some(m) = self.spell_mob(id) else {
+            return false;
+        };
+        let [save_type, slot, min_level, bonus_heal] = m.spellbonuses.death_save;
+        if save_type == 0 || slot < 0 {
+            return false;
+        }
+        let slot = slot as usize;
+        let ud = self
+            .entity
+            .mob_ref(id)
+            .and_then(|e| e.buffs.slots.get(slot)?.as_ref())
+            .map_or(0, |b| i64::from(b.row.ExtraDIChance));
+        let chance =
+            ((i64::from(m.cha) * i64::from(self.rules.i("Spells:DeathSaveCharismaMod")) + 1) / 10)
+                .min(95);
+        let (hp, max_hp) = self.mob_hp(id).unwrap_or((0, 0));
+        let full = save_type == 2;
+        let heal_of = |s: &Self| {
+            let mut heal = if full {
+                i64::from(s.rules.i("Spells:DivineInterventionHeal"))
+            } else {
+                300
+            };
+            if bonus_heal != 0 && i32::from(m.level) >= min_level {
+                heal += i64::from(bonus_heal);
+            }
+            heal
+        };
+        let mut healed = None;
+        if self.roll_percent(chance) {
+            healed = Some(heal_of(self));
+        } else if ud != 0 && self.roll_percent(chance) {
+            healed = Some(heal_of(self) * ud / 100);
+        }
+        if let Some(heal) = healed {
+            let heal = heal.min(max_hp - hp);
+            self.set_hp_and_send(id, hp + heal);
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    CHAT_EMOTE,
+                    &format!("The gods have healed you for {heal} points of damage."),
+                );
+            }
+            if let Some(body) = self.combat_body(id) {
+                let name = self.clean_name(id);
+                let string = if full {
+                    DIVINE_INTERVENTION
+                } else {
+                    DEATH_PACT
+                };
+                self.message_close_string(body, 200.0, CHAT_MELEE_CRIT, string, &[&name]);
+            }
+        }
+        self.fade_spell_buff(id, slot);
+        healed.is_some()
+    }
+
     /// `Mob::SetMana(GetMana() + delta)` of a client or an NPC.
     fn mana_effect(&mut self, id: u16, delta: i64) {
         if self.entity.clients.contains_key(&id) {
@@ -516,6 +627,7 @@ impl Server {
                     base: sp.formula.base_value[i],
                     max: sp.formula.max_value[i],
                     spell: 0,
+                    slot: -1,
                 });
             }
         }
@@ -851,5 +963,55 @@ mod tests {
         s.land_spell(npc, client, &mob, &leap).await;
         let p = s.entity.npcs[&npc].position;
         assert_eq!((p[0].round(), p[1].round()), (5.0, 0.0));
+    }
+
+    /// SE_DivineSave turns a killing blow into 1 hit point and fades; SE_DelayDeath keeps a client above the
+    /// death line; SE_DeathSave is used up when a hit takes the client under 16% of its hit points.
+    #[tokio::test]
+    async fn divine_save_delay_death_and_death_save() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        // a client with 20 of 100 hit points
+        {
+            let c = s.entity.clients.get_mut(&caster).unwrap();
+            c.max_hp = 100;
+            c.set_combat_hp(20);
+        }
+        // delay death: -30 is not dead (the line is -11 - 100)
+        let delay = spell(470, 328, 100, 100, false);
+        s.spells.insert_for_test(delay.clone());
+        s.land_spell(caster, caster, &mob, &delay).await;
+        s.apply_spell_damage(npc, caster, 50, 0, false).await;
+        assert!(!s.entity.clients[&caster].combat.dead);
+        assert_eq!(s.entity.clients[&caster].combat_hp(), -30);
+        s.fade_spell_buff(caster, 0);
+        // divine save: a killing blow leaves 1 hit point and the buff goes
+        let divine = spell(471, 232, 100, 100, false);
+        s.spells.insert_for_test(divine.clone());
+        s.land_spell(caster, caster, &mob, &divine).await;
+        s.entity.clients.get_mut(&caster).unwrap().set_combat_hp(20);
+        s.apply_spell_damage(npc, caster, 500, 0, false).await;
+        assert!(!s.entity.clients[&caster].combat.dead);
+        assert_eq!(s.entity.clients[&caster].combat_hp(), 1);
+        assert!(
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .all(Option::is_none)
+        );
+        // death save: 20% to 5%: the buff is spent (healed or not)
+        let pact = spell(472, 150, 1, 100, false);
+        s.spells.insert_for_test(pact.clone());
+        s.land_spell(caster, caster, &mob, &pact).await;
+        s.entity.clients.get_mut(&caster).unwrap().set_combat_hp(20);
+        s.apply_spell_damage(npc, caster, 15, 0, false).await;
+        assert!(
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .all(Option::is_none)
+        );
     }
 }

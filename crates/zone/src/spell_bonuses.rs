@@ -25,6 +25,8 @@ pub(crate) struct Fx {
     pub max: i32,
     /// the spell (or NPC spell effect row, 0) the slot belongs to
     pub spell: u16,
+    /// the buff slot (0 for a worn effect or an NPC spell effect row)
+    pub slot: i32,
 }
 
 /// What `ApplySpellsBonuses` reads from the mob itself.
@@ -56,6 +58,9 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 441
             | 337
             | 352
+            | 232
+            | 150
+            | 328
             | 353
             | 158
             | 314
@@ -224,6 +229,7 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         102 => b.fearless = false,
         441 => b.distance_removal = false,
         337 => b.xp_rate_mod = 0,
+        328 => b.delay_death = 0,
         182 => b.hundred_hands = 0,
         184 => b.hit_chance_effect = [0; SK],
         185 => b.damage_modifier = [0; SK],
@@ -398,6 +404,17 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         441 => b.distance_removal = true,
         337 => b.xp_rate_mod = b.xp_rate_mod.max(v),
         353 => b.aura_slots = b.aura_slots.max(v),
+        232 => {
+            if b.divine_save_chance[0] < v {
+                b.divine_save_chance = [v, limit];
+            }
+        }
+        150 => {
+            if b.death_save[0] < v {
+                b.death_save = [v, fx.slot, limit, fx.max];
+            }
+        }
+        328 => b.delay_death = b.delay_death.saturating_add(v),
         352 => b.trap_slots = b.trap_slots.max(v),
         13 => b.see_invis = b.see_invis.max(v.min(MAX_INVISIBILITY_LEVEL)),
         24 => b.endurance_reduction = b.endurance_reduction.saturating_add(i64::from(v)),

@@ -202,6 +202,11 @@ input_struct! {
         "XPRateMod" xp_rate_mod: i32 = 0,
         /// `SpellEffect::AdditionalAura` / `IncreaseTrapCount`: the best one counts
         "aura_slots" aura_slots: i32 = 0,
+        /// `[DIVINE_SAVE_CHANCE, DIVINE_SAVE_SPELL_TRIGGER_ID]`
+        "DivineSaveChance" divine_save_chance: [i32; 2] = [0; 2],
+        /// `[DEATH_SAVE_TYPE, DEATH_SAVE_BUFFSLOT, DEATH_SAVE_MIN_LEVEL_FOR_HEAL, DEATH_SAVE_HEAL_AMT]`
+        "DeathSave" death_save: [i32; 4] = [0; 4],
+        "DelayDeath" delay_death: i32 = 0,
         "trap_slots" trap_slots: i32 = 0,
         /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
         "SkillProc" skill_proc: [u32; 4] = [0; 4],

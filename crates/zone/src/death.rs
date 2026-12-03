@@ -276,24 +276,47 @@ impl Server {
                 c.casting.hit();
             }
             let previous = c.combat_hp();
-            let current = previous.saturating_sub(hit.damage_done.max(0));
+            let mut current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
-            if current <= -11 && hit.damage_done > 0 {
-                let target =
-                    Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
-                if self.entity.npcs.contains_key(&source) {
-                    // EVENT_SLAY: an NPC killed a player
-                    self.quest_event_npc(
-                        crate::quest::Event::Slay,
-                        source,
-                        Some(crate::quest::EntRef::client(u32::from(target))),
-                        "",
-                        0,
-                        &[],
-                    );
+            // Client::GetDelayDeath: 11 and the Delay Death bonuses of the buffs and AAs
+            let delay =
+                11 + i64::from(c.buffs.stats.delay_death) + i64::from(c.aa.bonuses.delay_death);
+            let max_hp = c.max_hp;
+            if current <= -delay && hit.damage_done > 0 {
+                // Mob::TryDivineSave
+                if Box::pin(self.try_divine_save(target)).await {
+                    current = 1;
+                } else {
+                    let target =
+                        Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
+                    if self.entity.npcs.contains_key(&source) {
+                        // EVENT_SLAY: an NPC killed a player
+                        self.quest_event_npc(
+                            crate::quest::Event::Slay,
+                            source,
+                            Some(crate::quest::EntRef::client(u32::from(target))),
+                            "",
+                            0,
+                            &[],
+                        );
+                    }
+                    return;
                 }
-                return;
+            } else if max_hp > 0
+                && (current as f64) * 100.0 / (max_hp as f64) < 16.0
+                && (previous as f64) * 100.0 / (max_hp as f64) >= 16.0
+            {
+                // Mob::TryDeathSave: the hit took it under 16% of its hit points
+                self.try_death_save(target);
+                current = self
+                    .entity
+                    .clients
+                    .get(&target)
+                    .map_or(current, |c| c.combat_hp());
             }
+            let Some(c) = self.entity.clients.get_mut(&target) else {
+                return;
+            };
             if current != previous {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);

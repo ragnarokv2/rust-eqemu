@@ -73,7 +73,6 @@ const EMPTY: &[&str] = &[
     "character_auras",
     "auras",
     "account_ip",
-    "account_alt_currency",
     "group_id",
     "group_leaders",
     "raid_members",

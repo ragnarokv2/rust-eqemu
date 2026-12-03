@@ -62,7 +62,6 @@ const EMPTY: &[&str] = &[
     "npc_types",
     "character_pet_name",
     "account_ip",
-    "account_alt_currency",
     "group_id",
     "group_leaders",
     "instance_list",

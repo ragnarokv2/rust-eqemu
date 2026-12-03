@@ -65,7 +65,7 @@ impl Server {
             if is_zone {
                 self.message_status(0, 0, typ, &eq_db_repos::latin1_encode(m));
             } else {
-                let to = (!is_world).then(|| to.as_bytes());
+                let to = (!is_world).then_some(to.as_bytes());
                 self.send_emote_message(to, 0, typ, m);
             }
         }

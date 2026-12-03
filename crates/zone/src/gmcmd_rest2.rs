@@ -562,8 +562,7 @@ impl Server {
             return;
         }
         let (mut zone_id, mut instance_id) = (0u32, 0u16);
-        let message;
-        if is_instance {
+        let message = if is_instance {
             instance_id = if sep.is_number(2) {
                 to_int(&sep.a(2)) as u16
             } else {
@@ -573,7 +572,7 @@ impl Server {
                 self.gm_msg(id, &format!("Instance ID '{instance_id}' does not exist."));
                 return;
             }
-            message = format!("Instance ID {instance_id}");
+            format!("Instance ID {instance_id}")
         } else {
             zone_id = if sep.is_number(2) {
                 to_int(&sep.a(2)) as u32
@@ -589,8 +588,8 @@ impl Server {
                 .zone_long_name(zone_id)
                 .unwrap_or_default()
                 .to_string();
-            message = format!("{long} (ID {zone_id})");
-        }
+            format!("{long} (ID {zone_id})")
+        };
         self.gm_msg(id, &format!("Attempting to shut down {message}."));
         self.send_zone_state_change(
             id,

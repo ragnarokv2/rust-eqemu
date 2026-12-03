@@ -136,9 +136,9 @@ fn any_member_has_lockout(
 
 /// `Lua_Raid`: the raid the zone sent with the client (id 0 = a null raid)
 pub(crate) struct Raid {
-    host: Rc<dyn QuestHost>,
-    id: u32,
-    members: Vec<(String, u32, u32)>,
+    pub(crate) host: Rc<dyn QuestHost>,
+    pub(crate) id: u32,
+    pub(crate) members: Vec<(String, u32, u32)>,
 }
 
 impl UserData for Raid {
@@ -284,9 +284,9 @@ impl UserData for Raid {
 
 /// `Lua_Group`: the members the zone sent with the client
 pub(crate) struct Group {
-    host: Rc<dyn QuestHost>,
-    id: u32,
-    members: Vec<u32>,
+    pub(crate) host: Rc<dyn QuestHost>,
+    pub(crate) id: u32,
+    pub(crate) members: Vec<u32>,
 }
 
 impl UserData for Group {
@@ -3071,12 +3071,12 @@ pub(crate) fn clean_name(name: &str) -> String {
 }
 
 /// `Lua_EntityList`
-struct EntityList {
-    host: Rc<dyn QuestHost>,
+pub(crate) struct EntityList {
+    pub(crate) host: Rc<dyn QuestHost>,
 }
 
 impl EntityList {
-    fn list(&self, lua: &Lua, refs: Vec<EntRef>) -> mlua::Result<mlua::Table> {
+    pub(crate) fn list(&self, lua: &Lua, refs: Vec<EntRef>) -> mlua::Result<mlua::Table> {
         let t = lua.create_table()?;
         let entries = lua.create_table()?;
         for (i, r) in refs.into_iter().enumerate() {
@@ -3093,6 +3093,7 @@ impl UserData for EntityList {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["EntityList"], key)
         });
+        crate::entity_list_api::add_methods(m);
         let by_type = |h: &Rc<dyn QuestHost>, id: u32| {
             h.entities(EntKind::Npc)
                 .into_iter()

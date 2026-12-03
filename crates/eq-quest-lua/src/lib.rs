@@ -15,6 +15,7 @@ mod bindings;
 mod constants;
 pub mod cz_api;
 mod data_api;
+mod entity_list_api;
 mod eq_misc;
 mod expedition_api;
 mod get_api;
@@ -32,8 +33,8 @@ mod zone_events;
 pub use host::{
     BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
     DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, HostAction,
-    IllusionArgs, InstanceCall, ItemInfo, ItemVal, LdonStats, LosTarget, MobInfo, MobOp, MobQuery,
-    ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED,
+    IllusionArgs, InstanceCall, ItemInfo, ItemVal, LdonStats, ListOp, LosTarget, MobInfo, MobOp,
+    MobQuery, ObjectInfo, ObjectOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED,
     STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED, SlotItem, SpawnInfo,
     SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
@@ -929,6 +930,7 @@ impl QuestEngine {
 
     /// Drop every quest timer of a mob (done when the mob is removed from the zone).
     pub fn stop_mob_timers(&self, entity_id: u32) {
+        handin::forget(&self.0.lua.borrow(), entity_id);
         self.0
             .st
             .borrow_mut()

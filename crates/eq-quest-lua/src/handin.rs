@@ -435,6 +435,14 @@ pub(crate) fn end(lua: &Lua, host: &Rc<dyn QuestHost>, npc: u32, client: u32, tr
     });
 }
 
+/// The mob left the zone: its hand-in bucket goes (a multi-quest NPC keeps it until then).
+pub(crate) fn forget(lua: &Lua, npc: u32) {
+    with(lua, |h| {
+        h.npcs.remove(&npc);
+        h.external.remove(&npc);
+    });
+}
+
 /// `m_external_handin_items_returned.emplace_back(id)` (Client::SummonItem).
 pub(crate) fn note_summoned(lua: &Lua, client: u32, item_id: u32) {
     with(lua, |h| {

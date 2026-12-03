@@ -6766,3 +6766,63 @@ end";
         host.calls()
     );
 }
+
+#[test]
+fn entity_list_lookups_signals_and_zone_changes() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  local out = {}
+  out[#out + 1] = el:RemoveNumbers("Gu4ard12")
+  out[#out + 1] = tostring(#el:GetShuffledClientList().entries)
+  -- the NPC type of NPC 7 is 100: GetNPCsByIDs answers the others (upstream's calls are swapped)
+  out[#out + 1] = tostring(#el:GetNPCsByIDs({100}).entries) .. tostring(#el:GetNPCsByExcludedIDs({100}).entries)
+  out[#out + 1] = tostring(el:GetRandomNPC().null) .. tostring(el:GetRandomMob().null)
+  out[#out + 1] = tostring(el:GetClientByAccID(99999).null)
+  out[#out + 1] = tostring(el:CanAddHateForMob(e.other)) .. tostring(el:Fighting(e.other))
+  el:SignalAllClients(5)
+  el:SignalMobsByNPCID(100, 6)
+  el:DoubleAggro(e.other)
+  el:HalveAggro(e.other)
+  el:RemoveFromHateLists(e.other)
+  el:RemoveFromTargets(e.other)
+  el:ReplaceWithTarget(e.other, e.self)
+  out[#out + 1] = tostring(el:DeleteNPCCorpses()) .. tostring(el:DeletePlayerCorpses())
+  out[#out + 1] = tostring(e.self:IsMob()) .. tostring(e.self:IsAura()) .. tostring(e.self:IsTrap())
+  out[#out + 1] = tostring(e.self:CastToCorpse().null) .. tostring(e.self:CastToDoor().null)
+  e.self:Say(table.concat(out, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert!(a.contains(&HostAction::SignalClient {
+        client: CLIENT,
+        signal: 5
+    }));
+    assert!(a.contains(&HostAction::SignalNpc {
+        npc: NPC,
+        signal: 6
+    }));
+    for op in [
+        ListOp::DoubleAggro(CLIENT),
+        ListOp::HalveAggro(CLIENT),
+        ListOp::RemoveFromHateLists(CLIENT),
+        ListOp::RemoveFromTargets(CLIENT),
+        ListOp::ReplaceWithTarget {
+            old: CLIENT,
+            new: NPC,
+        },
+        ListOp::DeleteNpcCorpses,
+        ListOp::DeletePlayerCorpses,
+    ] {
+        assert!(a.contains(&HostAction::ListOp(op.clone())), "{op:?}");
+    }
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("Guard,") && c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}

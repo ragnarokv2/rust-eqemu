@@ -65,6 +65,14 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("IsLDoNLocked", Npc, Bool),
     ("GetLDoNLockedSkill", Npc, Int),
     ("IsLDoNTrapDetected", Npc, Bool),
+    // ---- Entity ----
+    ("IsMob", Mob, Bool),
+    ("IsAura", Mob, Bool),
+    ("IsBeacon", Mob, Bool),
+    ("IsDoor", Mob, Bool),
+    ("IsEncounter", Mob, Bool),
+    ("IsObject", Mob, Bool),
+    ("IsTrap", Mob, Bool),
     // ---- Mob state ----
     ("GetAC", Mob, Int),
     ("GetATK", Mob, Int),

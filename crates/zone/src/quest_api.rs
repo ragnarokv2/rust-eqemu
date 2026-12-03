@@ -1367,6 +1367,7 @@ impl Server {
                 )
                 .await;
             }
+            HostAction::ListOp(op) => self.quest_list_op(op).await,
             HostAction::MultiQuestItems { npc, items } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.multiquest_items = (!items.is_empty()).then(|| items.into());

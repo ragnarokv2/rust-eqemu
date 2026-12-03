@@ -98,6 +98,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 ) != 0)
         },
     );
+    // Entity::CastToCorpse / CastToDoor / CastToObject: a corpse is itself, anything else is the null object
+    m.add_method("CastToCorpse", |lua, e, ()| {
+        mk(
+            lua,
+            &e.host,
+            if e.r.kind == EntKind::Corpse {
+                e.r
+            } else {
+                null()
+            },
+        )
+    });
+    m.add_method("CastToDoor", |lua, e, ()| {
+        crate::data_api::door_object(lua, &e.host, 0)
+    });
+    m.add_method("CastToObject", |lua, e, ()| {
+        crate::object_api::object(lua, &e.host, 0)
+    });
     // Mob::TryMoveAlong(distance, angle[, send])
     m.add_method(
         "TryMoveAlong",

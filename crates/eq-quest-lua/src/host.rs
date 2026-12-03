@@ -445,6 +445,8 @@ pub enum HostAction {
         gold: u32,
         platinum: u32,
     },
+    /// A call of `EntityList` that changes the zone
+    ListOp(ListOp),
     /// A multi-quest NPC keeps these (item id, charges) from its hand-ins: the items its requirements
     /// matched, which it drops with its loot when it dies (the list replaces the earlier one)
     MultiQuestItems {
@@ -995,6 +997,27 @@ pub enum ObjectOp {
     Depop,
     /// `Repop`: the clients get it again
     Repop,
+}
+
+/// What an `EntityList` call changes (`HostAction::ListOp`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ListOp {
+    /// `DoubleAggro(who)`: every NPC that hates `who` sets that hate's damage to twice the hate (upstream quirk)
+    DoubleAggro(u32),
+    /// `HalveAggro(who)`
+    HalveAggro(u32),
+    /// `RemoveFromHateLists(who)`: every NPC drops `who` from its hate list
+    RemoveFromHateLists(u32),
+    /// `RemoveFromTargets(who)`
+    RemoveFromTargets(u32),
+    /// `ReplaceWithTarget(old, new)`: an AI mob that hated `old` hates `new` (1) instead
+    ReplaceWithTarget {
+        old: u32,
+        new: u32,
+    },
+    /// `DeleteNPCCorpses()` / `DeletePlayerCorpses()`
+    DeleteNpcCorpses,
+    DeletePlayerCorpses,
 }
 
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).

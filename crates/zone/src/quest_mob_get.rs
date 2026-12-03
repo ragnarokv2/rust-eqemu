@@ -94,6 +94,9 @@ impl Server {
             .map(|m| m.class_)
             .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
+            "IsMob" => b(ms.is_some()),
+            "IsAura" => b(npc?.aura.is_some()),
+            // beacons, doors, encounters, objects and traps are not mobs here
             "GetAC" => b(fm()?.ac),
             "GetATK" => b(fm()?.atk),
             "GetDisplayAC" => {
@@ -244,6 +247,63 @@ impl Server {
             "IsLDoNTrapDetected" => f64::from(npc?.ldon.detected),
             _ => return None,
         })
+    }
+
+    /// `HostAction::ListOp`: the `EntityList` calls that change the zone
+    pub(crate) async fn quest_list_op(&mut self, op: eq_quest_lua::ListOp) {
+        use eq_quest_lua::ListOp;
+        match op {
+            // SetHateAmountOnEnt(who, hate, hate * 2): the second number is the damage (upstream quirk)
+            ListOp::DoubleAggro(who) => {
+                for n in self.entity.npcs.values_mut() {
+                    if n.combat.hate.contains(who as u16) {
+                        let h = n.combat.hate.hate_of(who as u16);
+                        n.combat.hate.set_amounts(who as u16, h, h * 2);
+                    }
+                }
+            }
+            ListOp::HalveAggro(who) => {
+                for n in self.entity.npcs.values_mut() {
+                    if n.combat.hate.contains(who as u16) {
+                        let h = n.combat.hate.hate_of(who as u16);
+                        n.combat.hate.set_amounts(who as u16, h / 2, 0);
+                    }
+                }
+            }
+            ListOp::RemoveFromHateLists(who) | ListOp::RemoveFromTargets(who) => {
+                self.remove_from_hate_lists(who as u16);
+            }
+            ListOp::ReplaceWithTarget { old, new } => {
+                for n in self.entity.npcs.values_mut() {
+                    if n.combat.hate.contains(old as u16) {
+                        n.combat.hate.remove(old as u16);
+                        n.combat.hate.add(new as u16, 1, 0);
+                    }
+                }
+            }
+            ListOp::DeleteNpcCorpses => {
+                for c in self
+                    .entity
+                    .corpses
+                    .values_mut()
+                    .filter(|c| c.player.is_none())
+                {
+                    c.loot.depop = true;
+                }
+            }
+            ListOp::DeletePlayerCorpses => {
+                let ids: Vec<u16> = self
+                    .entity
+                    .corpses
+                    .iter()
+                    .filter(|(_, c)| c.player.is_some())
+                    .map(|(&i, _)| i)
+                    .collect();
+                for id in ids {
+                    self.delete_player_corpse(id).await;
+                }
+            }
+        }
     }
 
     /// the entity that owns a pet or a swarm pet (`GetOwnerID` when that mob is in the zone)
@@ -575,5 +635,44 @@ mod tests {
         assert_eq!(g(&s, "HasPet", 0.0, 0.0), Some(0.0));
         assert_eq!(g(&s, "HasOwner", 0.0, 0.0), Some(0.0));
         assert_eq!(g(&s, "GetPetType", 0.0, 0.0), Some(255.0));
+    }
+
+    #[tokio::test]
+    async fn entity_list_aggro_calls_change_every_npcs_hate_list() {
+        use eq_quest_lua::ListOp;
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let id2 = s.add_npc(Npc::new(
+            s.entity.npcs[&id].npc_type.clone(),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        s.entity
+            .npcs
+            .get_mut(&id)
+            .unwrap()
+            .combat
+            .hate
+            .add(77, 40, 0);
+        s.entity
+            .npcs
+            .get_mut(&id2)
+            .unwrap()
+            .combat
+            .hate
+            .add(78, 5, 0);
+        // the damage of the entry becomes twice the hate (upstream's quirk), another mob is untouched
+        s.quest_list_op(ListOp::DoubleAggro(77)).await;
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(77), 40);
+        s.quest_list_op(ListOp::HalveAggro(77)).await;
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(77), 20);
+        assert!(!s.entity.npcs[&id2].combat.hate.contains(77));
+        s.quest_list_op(ListOp::ReplaceWithTarget { old: 77, new: 90 })
+            .await;
+        assert!(!s.entity.npcs[&id].combat.hate.contains(77));
+        assert_eq!(s.entity.npcs[&id].combat.hate.hate_of(90), 1);
+        s.quest_list_op(ListOp::RemoveFromHateLists(90)).await;
+        assert!(!s.entity.npcs[&id].combat.hate.contains(90));
+        assert!(s.entity.npcs[&id2].combat.hate.contains(78));
     }
 }

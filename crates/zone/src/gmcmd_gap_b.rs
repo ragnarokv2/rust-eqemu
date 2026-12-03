@@ -4,7 +4,7 @@
 //! Ported here: aggrozone, fleeinfo, zsave, delpetition, shutdown, disarmtrap, sensetrap, picklock,
 //! disablerecipe, enablerecipe, ipban, ban, delacct, suspend, suspendmulti, revoke, zonebootup,
 //! zoneshutdown, worldwide, merchantshop, raidloot, npccast, roambox, dbspawn2, modifynpcstat, npcloot,
-//! dzkickplayers, mysql.
+//! dzkickplayers, mysql, list.
 
 use eq_db_repos::escape;
 use eq_db_repos::repo::query_affected;
@@ -63,6 +63,7 @@ impl Server {
             "command_npcloot" => self.cmd_npcloot(id, sep).await,
             "command_dzkickplayers" => self.cmd_dzkickplayers(id).await,
             "command_mysql" => self.cmd_mysql(id, sep).await,
+            "command_list" => self.cmd_list(id, sep),
             _ => return false,
         }
         true
@@ -913,8 +914,7 @@ impl Server {
             return;
         }
         let (mut zone_id, mut instance_id) = (0u32, 0u16);
-        let message;
-        if is_instance {
+        let message = if is_instance {
             instance_id = if sep.is_number(2) {
                 to_u32(&sep.a(2)) as u16
             } else {
@@ -924,18 +924,18 @@ impl Server {
                 self.gm_msg(id, &format!("Instance ID '{instance_id}' does not exist."));
                 return;
             }
-            message = format!("Instance ID {instance_id}");
+            format!("Instance ID {instance_id}")
         } else {
             zone_id = self.gap_b_zone_id(sep, 2);
             if zone_id == 0 {
                 self.gm_msg(id, &format!("Zone '{}' does not exist.", sep.a(1)));
                 return;
             }
-            message = format!(
+            format!(
                 "{} (ID {zone_id})",
                 self.store.zone_long_name(zone_id).unwrap_or_default()
-            );
-        }
+            )
+        };
         self.gm_msg(id, &format!("Attempting to shut down {message}."));
         let admin = self.gap_b_caller_name(id);
         self.world.send(
@@ -1820,6 +1820,122 @@ impl Server {
                 self.gm_msg(id, &line);
             }
         }
+    }
+}
+
+impl Server {
+    /// command_list (gm_commands/list.cpp): the corpses, doors, NPCs, objects or players of the zone,
+    /// all or those whose name holds the search text, ordered by entity id. The Goto and Kill saylinks
+    /// are plain text, like the other saylinks of this port. There are no bots here: "#list bots"
+    /// finds none.
+    fn cmd_list(&mut self, id: u16, sep: &Sep) {
+        // (the sub command, search_type, unique_type)
+        const KINDS: [(&str, &str, &str); 6] = [
+            ("bots", "bot", "Bot ID"),
+            ("corpses", "corpse", "Corpse ID"),
+            ("doors", "door", "Door ID"),
+            ("npcs", "NPC", "NPC ID"),
+            ("objects", "object", "Object ID"),
+            ("players", "player", "Character ID"),
+        ];
+        let sub = sep.a(1).to_lowercase();
+        let Some(&(kind, search_type, unique_type)) =
+            KINDS.iter().find(|k| sep.argnum > 0 && k.0 == sub)
+        else {
+            self.gm_msg(
+                id,
+                "Usage: #list [bots|corpses|doors|npcs|objects|players] [search]",
+            );
+            self.gm_msg(id, "Example: #list npcs (Blank for all)");
+            return;
+        };
+        let can_kill = self.gm_can(id, "kill");
+        let search = sep.a(2).to_lowercase();
+        // (entity id, unique id, name) of every entity of the kind
+        let text = |b: &[u8]| eq_db_repos::latin1_decode(b);
+        let all: Vec<(u16, u32, String)> = match kind {
+            "corpses" => self
+                .entity
+                .corpses
+                .iter()
+                .map(|(eid, c)| {
+                    (
+                        *eid,
+                        c.player.as_ref().map_or(0, |p| p.db_id),
+                        text(&crate::pod::cstr(&c.spawn.spawn.name)),
+                    )
+                })
+                .collect(),
+            "doors" => self
+                .entity
+                .doors
+                .iter()
+                .map(|(eid, d)| (*eid, u32::from(d.door_id), d.row.name.clone()))
+                .collect(),
+            "npcs" => self
+                .entity
+                .npcs
+                .values()
+                .map(|n| (n.id, n.npc_type.npc_id, text(&n.name)))
+                .collect(),
+            "objects" => self
+                .entity
+                .objects
+                .iter()
+                .map(|(eid, o)| (*eid, o.db_id, text(&crate::pod::cstr(&o.data.object_name))))
+                .collect(),
+            "players" => self
+                .entity
+                .clients
+                .iter()
+                .map(|(eid, c)| (*eid, c.character_id, text(&c.name)))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let total = all.len();
+        let mut found: Vec<(u16, u32, String)> = all
+            .into_iter()
+            .filter(|e| search.is_empty() || e.2.to_lowercase().contains(&search))
+            .collect();
+        let matching = if search.is_empty() {
+            String::new()
+        } else {
+            format!(" matching '{search}'")
+        };
+        if found.is_empty() {
+            self.gm_msg(id, &format!("Could not find any {search_type}{matching}."));
+            return;
+        }
+        found.sort_by(|a, b| {
+            if a.0 != 0 && b.0 != 0 {
+                a.0.cmp(&b.0)
+            } else {
+                a.1.cmp(&b.1)
+            }
+        });
+        let kill = can_kill && matches!(kind, "bots" | "npcs" | "players");
+        for (entity_id, unique_id, name) in &found {
+            let mut line = "| Goto".to_string();
+            if *entity_id != 0 {
+                line += &format!(" | ID {entity_id}");
+            }
+            if *unique_id != 0 {
+                line += &format!(" | {unique_type} {unique_id}");
+            }
+            line += &format!(" | {name} |");
+            if kill {
+                line += " Kill |";
+            }
+            self.gm_msg(id, &line);
+        }
+        self.gm_msg(
+            id,
+            &format!(
+                "Found {} {search_type}{}{matching}, {total} total.",
+                found.len(),
+                if found.len() != 1 { "s" } else { "" }
+            ),
+        );
     }
 }
 
@@ -2729,5 +2845,81 @@ mod tests {
         assert_eq!(mysql_line("name", Some(b"Apple")), "name | Apple ");
         assert_eq!(mysql_line("lore", Some(b"")), "lore | Empty String ");
         assert_eq!(mysql_line("idfile", None), "idfile | NULL ");
+    }
+
+    #[tokio::test]
+    async fn list_shows_the_entities_of_the_zone() {
+        let (mut s, a, b) = gm();
+        let usage = [
+            "Usage: #list [bots|corpses|doors|npcs|objects|players] [search]",
+            "Example: #list npcs (Blank for all)",
+        ];
+        assert_eq!(run(&mut s, a, "#list").await, usage);
+        assert_eq!(run(&mut s, a, "#list pets").await, usage);
+        for (line, what) in [
+            ("#list bots", "bot"),
+            ("#list corpses", "corpse"),
+            ("#list doors", "door"),
+            ("#list npcs", "NPC"),
+            ("#list objects", "object"),
+        ] {
+            assert_eq!(
+                run(&mut s, a, line).await,
+                [format!("Could not find any {what}.")]
+            );
+        }
+        assert_eq!(
+            run(&mut s, a, "#list npcs Rat").await,
+            ["Could not find any NPC matching 'rat'."]
+        );
+        let rat = npc(&mut s, "a_rat", [0.0; 4]);
+        let bat = npc(&mut s, "a_bat", [0.0; 4]);
+        let name =
+            |s: &Server, n: u16| String::from_utf8_lossy(&s.entity.npcs[&n].name).into_owned();
+        let kill = if s.gm_can(a, "kill") { " Kill |" } else { "" };
+        assert_eq!(
+            run(&mut s, a, "#list npcs").await,
+            [
+                format!("| Goto | ID {rat} | {} |{kill}", name(&s, rat)),
+                format!("| Goto | ID {bat} | {} |{kill}", name(&s, bat)),
+                "Found 2 NPCs, 2 total.".to_string()
+            ]
+        );
+        assert_eq!(
+            run(&mut s, a, "#list NPCS Bat").await,
+            [
+                format!("| Goto | ID {bat} | {} |{kill}", name(&s, bat)),
+                "Found 1 NPC matching 'bat', 2 total.".to_string()
+            ]
+        );
+        // players carry their character id
+        s.cl(b).unwrap().character_id = 42;
+        assert_eq!(
+            run(&mut s, a, "#list players oth").await,
+            [
+                format!("| Goto | ID {b} | Character ID 42 | Other |{kill}"),
+                "Found 1 player matching 'oth', 2 total.".to_string()
+            ]
+        );
+        // a corpse has no Kill link; a NPC's corpse has no corpse id
+        let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+        crate::pod::strcpy(&mut spawn.spawn.name, b"a_rat's_corpse900");
+        s.entity.corpses.insert(
+            900,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn,
+                decay: crate::timer::Timer::new(600_000),
+                loot: crate::corpse::CorpseLoot::empty(20, 0),
+                player: None,
+            },
+        );
+        assert_eq!(
+            run(&mut s, a, "#list corpses").await,
+            [
+                "| Goto | ID 900 | a_rat's_corpse900 |",
+                "Found 1 corpse, 1 total."
+            ]
+        );
     }
 }

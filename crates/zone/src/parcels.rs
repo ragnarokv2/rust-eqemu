@@ -84,6 +84,11 @@ fn s(b: &[i8]) -> String {
     String::from_utf8_lossy(&crate::pod::cstr(b)).into_owned()
 }
 
+/// The error of a statement that has no connection to run on (the pool gave none).
+fn no_connection() -> mysql_async::Error {
+    mysql_async::DriverError::PoolDisconnected.into()
+}
+
 fn u32le(d: &[u8], i: usize) -> u32 {
     u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]])
 }
@@ -365,12 +370,23 @@ impl Server {
 
     /// Client::FindNextFreeParcelSlot
     pub(crate) async fn find_next_free_parcel_slot(&self, char_id: u32) -> i32 {
+        let db = self.db.clone();
+        let mut conn = db.conn().await;
+        self.find_next_free_parcel_slot_on(&mut conn, char_id).await
+    }
+
+    /// `find_next_free_parcel_slot` on a connection the caller already holds.
+    async fn find_next_free_parcel_slot_on(
+        &self,
+        conn: &mut crate::db::R<mysql_async::Conn>,
+        char_id: u32,
+    ) -> i32 {
         let max = self.parcel_max().max(0) as u32;
         let db = self.db.clone();
         let r = async {
-            let mut c = db.conn().await?;
+            let c = conn.as_mut().map_err(|_| no_connection())?;
             db.repo::<CharacterParcels>()
-                .get_next_free_parcel_slot(&mut c, char_id, max)
+                .get_next_free_parcel_slot(c, char_id, max)
                 .await
         }
         .await;
@@ -481,11 +497,14 @@ impl Server {
         let send_to = s(&p.send_to);
         let note = s(&p.note);
 
+        // one connection for the statements of the send (the name and count, the free slot, the rows): each
+        // `conn()` of its own waited for the pool and these run on the zone thread
         let db = self.db.clone();
+        let mut conn = db.conn().await;
         let r = async {
-            let mut c = db.conn().await?;
+            let c = conn.as_mut().map_err(|_| no_connection())?;
             db.repo::<CharacterParcels>()
-                .get_parcel_count_and_character_name(&mut c, &db.t("character_data"), &send_to)
+                .get_parcel_count_and_character_name(c, &db.t("character_data"), &send_to)
                 .await
         }
         .await;
@@ -568,7 +587,9 @@ impl Server {
 
         let mut next_slot = INVALID_INDEX as i32;
         if !to.character_name.is_empty() {
-            next_slot = self.find_next_free_parcel_slot(to.char_id).await;
+            next_slot = self
+                .find_next_free_parcel_slot_on(&mut conn, to.char_id)
+                .await;
             if started.elapsed() > std::time::Duration::from_millis(250) {
                 log!(
                     Warning,
@@ -680,10 +701,13 @@ impl Server {
                     inst.contents.iter().map(|(k, v)| (*k, v)).collect();
                 let bag = inst.is_none_empty_container();
                 let r = async {
-                    let mut c = db.conn().await?;
+                    let c = conn.as_mut().map_err(|_| no_connection())?;
+                    // the row and its container rows together: a parcel never sits in a mailbox without the
+                    // contents of its bag
+                    let mut tx = c.start_transaction(mysql_async::TxOpts::default()).await?;
                     let row = db
                         .repo::<CharacterParcels>()
-                        .insert_one(&mut c, out.clone())
+                        .insert_one(&mut tx, out.clone())
                         .await?;
                     if bag && row.id != 0 {
                         let entries: Vec<CharacterParcelsContainers> = contents
@@ -707,9 +731,10 @@ impl Server {
                             })
                             .collect();
                         db.repo::<CharacterParcelsContainers>()
-                            .insert_many(&mut c, &entries)
+                            .insert_many(&mut tx, &entries)
                             .await?;
                     }
+                    tx.commit().await?;
                     Ok::<_, mysql_async::Error>(row)
                 }
                 .await;
@@ -842,11 +867,10 @@ impl Server {
                     id: 0,
                     ..Default::default()
                 };
-                let db = self.db.clone();
                 let r = async {
-                    let mut c = db.conn().await?;
+                    let c = conn.as_mut().map_err(|_| no_connection())?;
                     db.repo::<CharacterParcels>()
-                        .insert_one(&mut c, out.clone())
+                        .insert_one(c, out.clone())
                         .await
                 }
                 .await;

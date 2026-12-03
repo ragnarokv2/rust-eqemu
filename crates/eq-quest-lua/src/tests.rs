@@ -7162,3 +7162,41 @@ end"#,
         ]
     );
 }
+
+#[test]
+fn hate_list_reads_by_kind_amount_and_distance() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = tostring(e.self:CheckAggro(e.other)) .. tostring(e.self:CheckAggro(e.self))
+  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self))
+  out[#out + 1] = tostring(e.self:GetHateListClientCount()) .. tostring(e.self:GetHateListNPCCount())
+  out[#out + 1] = tostring(#e.self:GetHateListClients().entries) .. tostring(#e.self:GetHateListNPCs().entries) .. tostring(#e.self:GetShuffledHateList().entries) .. tostring(#e.self:GetHateListByDistance().entries)
+  out[#out + 1] = e.self:GetHateTopClient():GetID() .. "," .. e.self:GetHateTopNPC():GetID()
+  out[#out + 1] = tostring(e.self:GetHateRandomClient():GetID()) .. "," .. tostring(e.self:GetHateRandomNPC():GetID())
+  out[#out + 1] = e.self:GetHateClosest():GetID() .. "," .. e.self:GetHateClosestNPC():GetID()
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let n = m.get_mut(&7).unwrap();
+        n.hate_list = vec![3, 8];
+        n.hate_entries = vec![(3, 10, 50), (8, 5, 20)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("truefalse;50/0;11;1122;3,8;3,8;8,8")),
+        "{:?}",
+        host.calls()
+    );
+    // the client (3) is at distance 2 in x and y from the NPC, the other NPC (8) at 1: 8 is the closest
+    assert!(
+        host.calls().iter().any(|c| c.contains(";8,8")),
+        "{:?}",
+        host.calls()
+    );
+}

@@ -22,6 +22,7 @@ mod expedition_api;
 mod get_api;
 mod group_api;
 mod handin;
+mod hate_api;
 mod host;
 mod instance_api;
 mod item_api;

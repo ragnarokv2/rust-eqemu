@@ -243,7 +243,7 @@ impl Server {
             "command_suspend" => self.cmd_suspend(id, sep).await,
             "command_zoneshutdown" => self.cmd_zoneshutdown(id, sep).await,
             "command_zonebootup" => self.cmd_zonebootup(id, sep),
-            _ => return false,
+            _ => return self.run_command_rest4(id, func, sep).await,
         }
         true
     }

@@ -201,7 +201,13 @@ impl Server {
             && hit.skill != ARCHERY
             && hit.skill != THROWING
         {
-            Box::pin(self.damage_shield(target, source, false)).await;
+            Box::pin(self.damage_shield(
+                target,
+                source,
+                false,
+                hit.hand == eq_formulas::combat::SLOT_SECONDARY,
+            ))
+            .await;
         }
         // shielding and runes take their share first (ReduceDamage, AffectMagicalDamage)
         let kind = match spell {

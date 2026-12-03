@@ -1633,7 +1633,13 @@ impl Server {
     /// shield (spell buffs, with AA and worn item shields added to a spell's, less the attacker's
     /// mitigation) hurts the attacker, a positive one heals them, and the attacker's reverse damage shield
     /// hurts them too. `spell_ds` is the SE_SpellDamageShield feedback of a detrimental spell.
-    pub(crate) async fn damage_shield(&mut self, defender: u16, attacker: u16, spell_ds: bool) {
+    pub(crate) async fn damage_shield(
+        &mut self,
+        defender: u16,
+        attacker: u16,
+        spell_ds: bool,
+        off_hand: bool,
+    ) {
         if defender == attacker
             || self.combat_body(defender).is_none()
             || self.combat_body(attacker).is_none()
@@ -1672,6 +1678,11 @@ impl Server {
                 ds -= amount;
                 if ds >= 0 {
                     return;
+                }
+                // IsOffHandAtk: DSMitigationOffHand (Shielding Resistance) cuts a secondary hand hit's shield
+                if off_hand {
+                    let mitigation = i64::from(self.ds_mitigation_off_hand(attacker));
+                    ds -= ds * mitigation / 100;
                 }
                 let mut percent = item(self, attacker).map_or(0, |b| i64::from(b.ds_mitigation));
                 percent -= self.aa_effect_sum(attacker, DS_MITIGATION_PERCENT)
@@ -2035,6 +2046,33 @@ mod tests {
         // 7 - 3 = 4, and the percent buff (-50 means 50 percent less): 4 - 4 * 50 / 100... the sign of the
         // percent is the C++'s: ds_mitigation = item - spell percent = 0 - (-50) = 50; DS -= DS * 50 / 100
         assert_eq!(s.entity.npcs[&npc].current_hp, 1000 - 2);
+        // Shielding Resistance (SE 305): the attacker's off-hand hit takes 50 percent off a -10 shield; a
+        // primary hit takes none
+        for (hand, left) in [(14, 1000 - 5), (13, 1000 - 10)] {
+            let (mut s, client, npc) = world();
+            s.spells
+                .insert_for_test(ds_spell(907, DAMAGE_SHIELD, -10, 0));
+            put_buff(&mut s, client, 907, |_| {});
+            s.spells.insert_for_test(ds_spell(908, 305, 50, 0));
+            let b = s.buffs_mut(npc).unwrap();
+            b.slots.resize_with(4, || None);
+            b.slots[0] = Some(Buff {
+                row: CharacterBuffs {
+                    spell_id: 908,
+                    caster_level: 30,
+                    ticsremaining: 50,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+            let h = DamageHitInfo {
+                damage_done: 10,
+                hand,
+                ..Default::default()
+            };
+            s.apply_melee_damage(npc, client, &h).await;
+            assert_eq!(s.entity.npcs[&npc].current_hp, left, "hand {hand}");
+        }
     }
 
     #[test]

@@ -131,7 +131,7 @@ pub fn load_geometry(
 }
 
 impl Server {
-    fn tod(&self) -> TimeOfDay_Struct {
+    pub(crate) fn tod(&self) -> TimeOfDay_Struct {
         self.zone
             .as_ref()
             .and_then(|z| z.zone_time.get_current_eq_time_of_day(unix_now()))
@@ -1098,6 +1098,7 @@ impl Server {
         self.pets_tick();
         self.swarm_pets_tick();
         self.auras_tick().await;
+        self.refresh_pet_owner_bonuses();
         self.pet_regen_tick();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();

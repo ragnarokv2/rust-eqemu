@@ -24,6 +24,7 @@ use crate::spell_data::SpellData;
 const ROOT: i32 = 99;
 const STUN: i32 = 21;
 const INTERRUPT_CASTING: i32 = 343;
+const PET_SHIELD: i32 = 210;
 const HEAL_OVER_TIME: i32 = 100;
 /// `SpecialAbility::SlowImmunity`
 const SLOW_IMMUNITY: usize = 12;
@@ -389,7 +390,7 @@ impl Server {
         }
         // SpellOnTarget: a feedbackable spell is answered by the target's spell damage shield
         if entry.feedbackable && caster != target {
-            Box::pin(self.damage_shield(target, caster, true)).await;
+            Box::pin(self.damage_shield(target, caster, true, false)).await;
         }
         // BreakFeignDeathWhenCastOn: a hostile spell stands a feigned player up, resisted or not
         if s.detrimental && caster != target {
@@ -733,6 +734,30 @@ impl Server {
             // SE_AddHatePct: the caster's hate on an NPC target
             if effect == crate::spell_rest::SE_ADD_HATE_PCT {
                 self.add_hate_pct(caster, target, s.base_value[i]);
+                continue;
+            }
+            // SE_PetShield: the pet shields its owner (ShieldAbility(owner, 25, base * 12 s, limit or 50, ...)).
+            // C++ quirk kept: the shielder's mitigation is limit_value when max_value is set, else 50.
+            if effect == PET_SHIELD {
+                let owner = self
+                    .entity
+                    .npcs
+                    .get(&target)
+                    .and_then(|n| n.pet.as_ref())
+                    .map(|p| p.owner);
+                if let Some(owner) = owner {
+                    let limit = entry.limit_value[i];
+                    self.shield_ability(
+                        target,
+                        u32::from(owner),
+                        25,
+                        s.base_value[i].wrapping_mul(12_000),
+                        if limit != 0 { limit } else { 50 },
+                        if s.max_value[i] != 0 { limit } else { 50 },
+                        true,
+                        false,
+                    );
+                }
                 continue;
             }
             // SE_InterruptCasting: a direct spell may break the target's cast
@@ -1942,6 +1967,32 @@ end"#,
         s.spells.insert_for_test(slow.clone());
         s.land_spell(caster, npc, &mob, &slow).await;
         assert_eq!(s.entity.npcs[&npc].buffs.stats.haste, -30);
+    }
+
+    /// SE_PetShield: the pet shields its owner for base * 12 s with the spell's mitigations.
+    #[tokio::test]
+    async fn pet_shield_makes_the_pet_shield_its_owner() {
+        let (mut s, owner, npc) = zone_fixture();
+        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(crate::pets::PetState::new(
+            owner,
+            b"Owner".to_vec(),
+            0,
+            0,
+            0,
+        ));
+        s.entity.npcs.get_mut(&npc).unwrap().position = [1.0; 4];
+        s.entity.clients.get_mut(&owner).unwrap().position = [2.0; 4];
+        let mut sp = spell(260, PET_SHIELD, 2, 0, false);
+        sp.limit_value[0] = 40;
+        s.spells.insert_for_test(sp.clone());
+        let mob = s.spell_mob(owner).unwrap();
+        s.land_spell(owner, npc, &mob, &sp).await;
+        let pet = &s.entity.npcs[&npc].combat.shield;
+        assert_eq!(pet.shield_target_id, owner);
+        // max_value 0: the shielder's mitigation is 50
+        assert_eq!(pet.shielder_mitigation, 50);
+        let o = &s.entity.clients[&owner].combat.shield;
+        assert_eq!((o.shielder_id, o.shield_target_mitigation), (npc, 40));
     }
 
     /// SE_ApplyEffect: the chance roll, then the limit spell is cast on the target.

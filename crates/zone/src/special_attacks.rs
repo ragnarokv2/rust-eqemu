@@ -103,6 +103,7 @@ const FAILED_TAUNT: u32 = 5811;
 const AE_RAMPAGE: u32 = 11015;
 const RANGED_TOO_CLOSE: u32 = 12698;
 const BACKSTAB_WEAPON: u32 = 12874;
+const CHAT_WHITE: u32 = 0;
 const CHAT_RED: u32 = 13;
 const CHAT_YELLOW: u32 = 15;
 const CHAT_SKILLS: u32 = 270;
@@ -143,6 +144,8 @@ pub(crate) struct ItemView {
     pub usable: bool,
     pub range: u8,
     pub backstab: i64,
+    /// `ExpendableArrow`
+    pub expendable_arrow: u16,
     pub bane_body: u32,
     pub bane_amt: i64,
     pub bane_race: u32,
@@ -177,6 +180,7 @@ fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
         usable: i.is_equipable_by(race, u16::from(class)),
         range: i.item.Range,
         backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
+        expendable_arrow: i.item.ExpendableArrow,
         bane_body: i.item.BaneDmgBody,
         bane_amt: i64::from(i.item.BaneDmgAmt),
         bane_race: i.item.BaneDmgRace,
@@ -991,11 +995,11 @@ impl Server {
         // throwing and archery are not subject to the combat ability timer
         if m_atk == SLOT_RANGE as u32 {
             if m_skill == sk::THROWING {
-                Box::pin(self.throwing_attack(id, target)).await;
+                Box::pin(self.throwing_volley(id, target)).await;
                 return;
             }
             if m_skill == sk::ARCHERY {
-                Box::pin(self.ranged_attack(id, target)).await;
+                Box::pin(self.ranged_volley(id, target)).await;
                 return;
             }
         }
@@ -1231,9 +1235,24 @@ impl Server {
         let (Some(a), Some(b)) = (self.combat_body(source), self.combat_body(target)) else {
             return;
         };
-        // Triple Backstab, Seized Opportunity and Chaotic Backstab (AA/item/spell bonuses) are not
-        // tracked; an NPC never faces-stabs (CanFacestab is not ported)
-        if behind(a, b) {
+        // Triple Backstab (258) and Seized Opportunity (252, a chance to stab from the front); Chaotic
+        // Backstab (253, a minimum damage stab from any angle) is not ported; an NPC never faces-stabs
+        // (CanFacestab is not ported)
+        let triple = self.bonus_sum(source, 258) as i32;
+        let is_behind = behind(a, b);
+        let frontal = if is_behind {
+            false
+        } else {
+            let chance = self.bonus_sum(source, 252) as i32;
+            chance != 0 && self.roll(chance)
+        };
+        if is_behind || frontal {
+            if frontal && let Some(c) = self.entity.clients.get_mut(&source) {
+                c.message(
+                    CHAT_WHITE,
+                    "Your fierce attack is executed with such grace, your target did not see it coming!",
+                );
+            }
             Box::pin(self.rogue_backstab(source, target)).await;
             if i32::from(self.fighter(source).map_or(0, |m| m.level))
                 >= self.rules.i("Combat:DoubleBackstabLevelRequirement")
@@ -1246,8 +1265,13 @@ impl Server {
                         &self.rules.formula,
                         &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
                     );
-                if double && self.fighter_hp(target) > 0 {
-                    Box::pin(self.rogue_backstab(source, target)).await;
+                if double {
+                    if self.fighter_hp(target) > 0 {
+                        Box::pin(self.rogue_backstab(source, target)).await;
+                    }
+                    if triple != 0 && self.fighter_hp(target) > 0 && self.roll(triple) {
+                        Box::pin(self.rogue_backstab(source, target)).await;
+                    }
                 }
             }
             if self.entity.clients.contains_key(&source) {
@@ -1635,17 +1659,41 @@ impl Server {
         }
     }
 
+    /// `Client::CheckDoubleRangedAttack`: the Double Ranged Attack effect (347) of the AAs and buffs.
+    fn check_double_ranged_attack(&mut self, id: u16) -> bool {
+        let chance = self.bonus_sum(id, 347) as i32;
+        chance != 0 && self.roll(chance)
+    }
+
+    /// `RangedAttack(target) && CheckDoubleRangedAttack()` then `RangedAttack(target, true)`.
+    pub(crate) async fn ranged_volley(&mut self, id: u16, target: u16) {
+        if Box::pin(self.ranged_attack(id, target, false)).await
+            && self.check_double_ranged_attack(id)
+        {
+            Box::pin(self.ranged_attack(id, target, true)).await;
+        }
+    }
+
+    /// `ThrowingAttack(target)` then, with `CheckDoubleRangedAttack()`, `ThrowingAttack(target, true)`.
+    pub(crate) async fn throwing_volley(&mut self, id: u16, target: u16) {
+        Box::pin(self.throwing_attack(id, target, false)).await;
+        if self.check_double_ranged_attack(id) {
+            Box::pin(self.throwing_attack(id, target, true)).await;
+        }
+    }
+
     /// `Client::RangedAttack` (archery). The projectile and item animation, procs and the double
     /// ranged attack bonus are not ported (damage lands at once, as with
     /// `Combat:ProjectileDmgOnImpact` off).
-    pub(crate) async fn ranged_attack(&mut self, id: u16, target: u16) -> bool {
+    pub(crate) async fn ranged_attack(&mut self, id: u16, target: u16, second: bool) -> bool {
         if id == target {
             return false;
         }
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        if c.combat.ranged.active() {
+        // the second shot of a Double Ranged Attack (CanDoubleAttack) skips the timer check
+        if !second && c.combat.ranged.active() {
             return false;
         }
         let Some(bow) = item_view(c, invslot::slotRange) else {
@@ -1681,8 +1729,13 @@ impl Server {
         }
         self.start_ranged_timer(id, bow.delay);
         Box::pin(self.do_archery_attack_damage(id, target, &bow, &used)).await;
-        // Endless Quiver (ConsumeProjectile) is not tracked: 0
-        if self.rules.b("Combat:ArcheryConsumesAmmo") {
+        // Endless Quiver (ConsumeProjectile, 100 = never uses an arrow); a bow of expendable arrows always does
+        let avoid = self.bonus_sum(id, 251) as i32;
+        if self.rules.b("Combat:ArcheryConsumesAmmo")
+            && (bow.expendable_arrow != 0
+                || avoid == 0
+                || (avoid < 100 && self.roll_int(0, 99) > avoid))
+        {
             Box::pin(self.delete_item_in_inventory(id, ammo_slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::ARCHERY, Some(target), -15);
@@ -1753,11 +1806,11 @@ impl Server {
     }
 
     /// `Client::ThrowingAttack`
-    pub(crate) async fn throwing_attack(&mut self, id: u16, target: u16) {
+    pub(crate) async fn throwing_attack(&mut self, id: u16, target: u16, second: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if c.combat.ranged.active() {
+        if !second && c.combat.ranged.active() {
             return;
         }
         let Some(item) = item_view(c, invslot::slotRange) else {
@@ -3103,6 +3156,34 @@ mod tests {
                 .r#type,
             36
         );
+        // Seized Opportunity (SE 252, 100 percent) turns the frontal swing into a backstab
+        {
+            use crate::buffs::Buff;
+            use eq_db_repos::tables::character_buffs::CharacterBuffs;
+            let sp = crate::spell_effects::tests::spell(252, 252, 100, 100, false);
+            s.spells.insert_for_test(sp);
+            let row = CharacterBuffs {
+                spell_id: 252,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            };
+            let b = s.buffs_mut(c).unwrap();
+            b.slots.resize_with(4, || None);
+            b.slots[0] = Some(Buff { row, caster: 0 });
+        }
+        clear(&mut s, c);
+        crate::timer::set_for_test(40_000);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
+            .await;
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the frontal backstab")
+                .r#type,
+            8
+        );
         // without a piercer: the message and nothing else
         s.entity
             .clients
@@ -3112,7 +3193,7 @@ mod tests {
             .inv
             .delete_item(invslot::slotPrimary, 0);
         clear(&mut s, c);
-        crate::timer::set_for_test(40_000);
+        crate::timer::set_for_test(60_000);
         s.op_combat_ability(c, u32::from(n), 100, sk::BACKSTAB)
             .await;
         assert!(damage_packets(&mut s, c).is_empty());
@@ -3200,6 +3281,46 @@ mod tests {
         s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
             .await;
         assert!(!damage_packets(&mut s, c).is_empty());
+        assert_eq!(
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges,
+            18
+        );
+    }
+
+    /// Double Ranged Attack (SE 347, 100 percent): one command looses two arrows, the second one past the
+    /// ranged timer.
+    #[tokio::test]
+    async fn double_ranged_attack_looses_a_second_arrow() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let mut s = server_with_zone(&[]);
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.spells.insert_for_test(crate::spell_effects::tests::spell(
+            347, 347, 100, 100, false,
+        ));
+        let row = CharacterBuffs {
+            spell_id: 347,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff { row, caster: 0 });
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        let arrows = damage_packets(&mut s, c)
+            .iter()
+            .filter(|h| h.source == c && h.r#type == 7)
+            .count();
+        assert_eq!(arrows, 2);
         assert_eq!(
             s.entity.clients[&c]
                 .items

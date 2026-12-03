@@ -163,9 +163,9 @@ impl Server {
             return;
         };
         if bow {
-            Box::pin(self.ranged_attack(id, t)).await;
+            Box::pin(self.ranged_volley(id, t)).await;
         } else {
-            Box::pin(self.throwing_attack(id, t)).await;
+            Box::pin(self.throwing_volley(id, t)).await;
         }
     }
 

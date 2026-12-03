@@ -3293,6 +3293,30 @@ end"#,
 }
 
 #[test]
+fn discord_send_and_spawn_from_spawn2_queue_their_host_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.discord_send("ooc", "All hail")
+  eq.spawn_from_spawn2(1234)
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    use HostAction as A;
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::DiscordSend {
+                webhook: "ooc".into(),
+                message: "All hail".into()
+            },
+            A::SpawnFromSpawn2 { spawn2_id: 1234 },
+        ]
+    );
+}
+
+#[test]
 fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

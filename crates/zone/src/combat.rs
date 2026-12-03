@@ -522,6 +522,16 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         enraged: n.combat.enraged,
         is_pet: n.pet.is_some(),
         pet_owner_client: n.pet.is_some(),
+        pet_ac_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.ac),
+        pet_avoidance_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.avoidance),
+        pet_crit_chance: n.pet.as_ref().map_or(0, |p| p.owner_bonus.crit_chance),
+        owner_crit_dmg_mod: n.pet.as_ref().map_or([0; 79], |p| {
+            let mut a = [0; 79];
+            for (d, s) in a.iter_mut().zip(&p.owner_bonus.crit_dmg_mod) {
+                *d = *s;
+            }
+            a
+        }),
         kill_exp_mod: t.kill_exp_mod,
         primary_faction: db.primary_faction(t.faction),
         ..mob_base(&n.mob)
@@ -709,12 +719,8 @@ pub(crate) fn resolve_chance(
     if min_mod != 0 && hit.damage_done < min_mod {
         hit.damage_done = min_mod;
     }
-    // TryPetCriticalHit (a client's pet) is not ported: such a pet never crits
-    let stun = if a.is_pet {
-        None
-    } else {
-        f.try_critical_hit(a, r, d, &mut hit, rng)
-    };
+    // a client's pet goes through TryPetCriticalHit inside try_critical_hit
+    let stun = f.try_critical_hit(a, r, d, &mut hit, rng);
     hit.damage_done += hit.min_damage;
     (hit, stun)
 }
@@ -1244,6 +1250,19 @@ impl Server {
                     .zip(self.combat_body(target))
                     .is_some_and(|(a, d)| is_facing(d, a));
             pending.push((source, target, swing));
+            // DoRiposte: a Double Riposte (223) or Give Double Riposte (224) roll adds a second counter
+            if depth != 0 {
+                let mut chances = [self.bonus_sum(source, 223) as i32, 0];
+                chances[1] = self.give_double_riposte_chance(source);
+                for chance in chances {
+                    if chance != 0
+                        && self.roll(chance)
+                        && let Some(swing) = self.single_swing(source, target, SLOT_PRIMARY, true)
+                    {
+                        pending.push((source, target, swing));
+                    }
+                }
+            }
             if !counter {
                 break;
             }
@@ -2185,6 +2204,70 @@ mod tests {
         crate::timer::set_for_test(1000 + 2 * delay + 2);
         s.client_melee_tick(id).await;
         assert!(damage(&mut s) > 0);
+    }
+
+    /// DoubleRiposte (SE 223, 100 percent) on the riposting NPC: a second counter after the first.
+    #[tokio::test]
+    async fn a_double_riposte_adds_a_second_counter() {
+        use crate::buffs::Buff;
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.spawns.random = Box::new(Scripted::default());
+        s.zone = Some(z);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.combat.sitting = true;
+        c.pp.gm = 1;
+        c.current_hp = 500;
+        let id = s.entity.add_client(c);
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((1, 1, skill::RIPOSTE as u8), 10);
+        let mut t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 100,
+            current_hp: 100,
+            ..Default::default()
+        };
+        t.combat.min_damage = 1;
+        t.combat.max_damage = 2;
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        s.spells.insert_for_test(crate::spell_effects::tests::spell(
+            223, 223, 100, 100, false,
+        ));
+        let row = CharacterBuffs {
+            spell_id: 223,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(npc).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(Buff { row, caster: 0 });
+        s.melee_swing(id, npc, SLOT_PRIMARY).await;
+        let counters = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_Damage)
+            .filter_map(|(_, p)| pod::read::<CombatDamage_Struct>(p).ok())
+            .filter(|p| p.source == npc && p.target == id)
+            .count();
+        assert_eq!(counters, 2);
     }
 
     #[tokio::test]

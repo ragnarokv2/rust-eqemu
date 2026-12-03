@@ -517,6 +517,12 @@ impl Server {
                     self.quest_mob_op(nid, eq_quest_lua::MobOp::AssignWaypoints(grid));
                 }
             }
+            HostAction::DiscordSend { webhook, message } => {
+                self.send_discord_message(&webhook, &message);
+            }
+            HostAction::SpawnFromSpawn2 { spawn2_id } => {
+                Box::pin(self.quest_spawn_from_spawn2(spawn2_id)).await;
+            }
             HostAction::UpdateSpawnTimer { spawn2_id, ms } => {
                 self.quest_update_spawn_timer(spawn2_id, ms).await;
             }

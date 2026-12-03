@@ -7,9 +7,9 @@
 //! Not ported (they need systems this crate does not have yet): the quest events (EVENT_COMBINE,
 //! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, EVENT_SKILL_UP), the player event log,
 //! group messages (`has successfully fashioned`), task updates, item discovery
-//! (CheckItemDiscoverability), the skill-up titles, and the spell/AA/item bonuses
-//! (`ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`, item `skillmod`) which are all 0
-//! until the bonus system is ported. The augmentation sealer (Object::HandleAugmentation) belongs
+//! (CheckItemDiscoverability), the skill-up titles, and the item bonuses
+//! (item `skillmod`, and the item part of `ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`;
+//! the AA and buff parts are read by `bonus_consumers.rs`). The augmentation sealer (Object::HandleAugmentation) belongs
 //! to OP_AugmentItem. World containers are supplied by the objects code through
 //! [`State::objects`] (the C++ `m_tradeskill_object`).
 
@@ -817,8 +817,9 @@ impl Server {
                 .max()
                 .unwrap_or_default()
         };
-        // TradeSkillMastery (spell, item and AA bonuses) is not ported: 0
-        if !can_increase_tradeskill(&skills, tradeskill, maxskill, 0) {
+        // TradeSkillMastery: the AA's and the buffs' (the item bonus is not computed); a uint8 sum
+        let mastery = self.bonus_max(id, 263) as u8;
+        if !can_increase_tradeskill(&skills, tradeskill, maxskill, mastery) {
             return;
         }
         let min = self.rules.r("Character:TradeskillUpMinChance");
@@ -867,10 +868,10 @@ impl Server {
         }
         let over = over_trivial(raw, spec.trivial);
         let res = self.ts_real(0.0, 99.0) as f32;
-        // aa_chance: ReduceTradeskillFail (spell, item, AA) is not ported: 0. Roll(0) still draws.
+        // aa_chance: ReduceTradeskillFail of the skill (AA and buffs; the item bonus is not computed)
         let mut ok = ts == skill::REMOVE_TRAPS || gm || ch.chance > res;
         if !ok {
-            let aa_chance = 0;
+            let aa_chance = self.bonus_sum_limit(id, 268, Some(ts as i32));
             ok = self.ts_int(0, 99) < aa_chance;
         }
         if ok {
@@ -937,7 +938,26 @@ impl Server {
             )
             .await;
         }
-        // salvage: SalvageChance (spell, item, AA) is not ported: 0, so no rolls
+        // salvage: every salvage item rolls once per count (SalvageChance: the AA's and the buffs')
+        let salvage = self.bonus_sum_limit(id, 331, None);
+        if salvage != 0 && spec.tradeskill != 75 && !spec.quest {
+            for &(item_id, count) in &spec.salvage {
+                for _ in 0..count {
+                    if self.ts_int(0, 99) < salvage {
+                        self.summon_item(
+                            id,
+                            item_id,
+                            1,
+                            [0; 6],
+                            false,
+                            invslot::slotCursor as u16,
+                            (0, 0, 0),
+                        )
+                        .await;
+                    }
+                }
+            }
+        }
         false
     }
 

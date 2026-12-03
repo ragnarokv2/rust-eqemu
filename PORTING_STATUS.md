@@ -1023,6 +1023,24 @@ and fades.
 Kept C++ quirks: the tokens are replaced one after another, so `$mclassp`, `$classp` and `$racep` come out as "Warriorp", "Warriorp", "Humanp" (the shorter token goes first); the killed-PC emote never fires (`Client::Death` passes the dead client's own emote id, 0).
 Not ported: `DoQuestPause` on a hail (the NPC does not pause or face the player), the emote of a dying pet.
 
+### AA and spell bonus consumers (WP-2; `crates/zone`: `bonus_consumers.rs`, `quest_spawn2.rs`, and the files named below) - unit-tested, not live-tested
+
+The bonuses are read straight from the AA ranks of a client and the buffs of a mob (`aa_effects`, `buff_effects`, `bonus_sum_limit`, `bonus_max`: `aabonuses + spellbonuses`; the item bonuses are not computed in this port, as before). Consumers added where upstream reads them:
+
+| Effect | Where | Notes |
+|---|---|---|
+| ReduceTradeskillFail 268, Salvage 331, TradeSkillMastery 263 | `tradeskills.rs` (`aa_chance`, the failure salvage rolls, `CanIncreaseTradeskill`) | per tradeskill by the effect's limit value; salvage rolls once per salvage count of the recipe, not for `tradeskill 75` or quest recipes |
+| PetCriticalHit 218, PetMeleeMitigation 397, PetAvoidance 215 | `eq-formulas` `try_critical_hit` (`TryPetCriticalHit`), `pets.rs` `PetOwnerBonus`, `combat.rs` `npc_mob` | a client's pet crits only with the owner's chance (`Combat:PetBaseCritChance` + 218); the pet reads its owner's bonuses every 3 s and at spawn (the C++ reads them at every swing). Before this a pet never crit |
+| PetShield 210 | `spell_effects.rs` | the pet shields its owner; kept C++ quirk: the shielder's mitigation is `limit_value` when `max_value` is set, else 50 |
+| MitigateDamageShield 305 | `spell_mods.rs` `damage_shield` | an off-hand hit (`hit.hand` secondary) takes the attacker's `DSMitigationOffHand` off a damage shield; an AA value is made positive, a buff's negative base takes the spell's max value when that is positive |
+| DoubleRiposte 223, GiveDoubleRiposte 224 | `combat.rs` `melee_swing` | the riposting mob rolls for a second counter; the "return special attack" form (224 with a limit value above 0) is not ported; the second counter is queued with the first (the C++ stops when the attacker died between them) |
+| TripleBackstab 258, FrontalBackstabChance 252 (Seized Opportunity) | `special_attacks.rs` `try_backstab` | the triple stab only after a successful double attack roll, as in the C++; Chaotic Backstab (253) is not ported (it needs the backstab minimum damage of `CommonOutgoingHitSuccess`, which the port does not have) |
+| DoubleRangedAttack 347 | `special_attacks.rs` `ranged_volley`, `throwing_volley` | the second shot skips the ranged timer and uses an arrow |
+
+`eq.discord_send(webhook, message)` (every webhook of that name through `ServerOP_DiscordWebhookMessage`, a newline appended, none found is logged) and `eq.spawn_from_spawn2(id)` (spawns the NPC of that spawn point now, whatever its timer or enabled flag; not ported: the random waypoint of a `wp_spawns` group) are bound.
+
+Still without a consumer (see `gap_WP2_20261203.md` of the work notes): the HeadShot/Assassinate/ArcheryDamageModifier/ShieldEquipDmgMod/DoubleSpecialAttack family needs the archery and backstab part of `CommonOutgoingHitSuccess` (halving of archery and throwing damage, the backstab minimum damage by level), which the resolver does not have; the stun resists and `StunBashChance` need the bash and kick stun of `Mob::CommonDamage`, which is not ported; Sanctuary needs the hate list top pick rules (divine aura, mezzed, feared); ImmuneFleeing needs fear pathing; the item caps, Packrat, ConsumeProjectile, ForageAdditionalItems, BaseMovementSpeed, run speed cap, ShieldDuration, MysticalAttune and the rare effects (Confuse, TransferItem, MagicWeapon, IllusionOther, MasteryofPast, SetBreathLevel) are not started.
+
 ### NPC loot and corpses (`crates/zone`: `loot.rs`, `corpse.rs`) - ported 2026-11-30
 Ported from upstream EQEmu 1d9cb5c:
 - `zone/loot.cpp` - `NPC::AddLootTable` (coin from mincash/maxcash/avgcoin, `Zone:GlobalLootMultiplier`,

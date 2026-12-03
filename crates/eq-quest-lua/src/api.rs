@@ -4093,6 +4093,17 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         Ok(())
     });
+    def!("discord_send", |_l, inn, a: (String, String)| {
+        inn.host.act(HostAction::DiscordSend {
+            webhook: a.0,
+            message: a.1,
+        });
+        Ok(())
+    });
+    def!("spawn_from_spawn2", |_l, inn, a: u32| {
+        inn.host.act(HostAction::SpawnFromSpawn2 { spawn2_id: a });
+        Ok(())
+    });
     def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
         inn.host.act(HostAction::SpawnCondition {
             zone: a.0,

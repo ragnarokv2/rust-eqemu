@@ -186,6 +186,22 @@ pub struct PetState {
     pub hott_target: Option<u16>,
     /// `NPC::tic_timer`: the 6 s hit point regeneration of a pet
     pub regen: crate::timer::Timer,
+    /// what the owner's AAs and buffs give the pet (`GetPetACBonusFromOwner` and friends)
+    pub owner_bonus: PetOwnerBonus,
+}
+
+/// The owner's bonuses a pet fights with: `PetMeleeMitigation`, `PetAvoidance` and `PetCriticalHit` (plus
+/// `Combat:PetBaseCritChance`) and the owner's `GetCritDmgMod` per skill. Refreshed every 3 s by
+/// `refresh_pet_owner_bonuses` (the C++ reads the owner's bonuses at every swing).
+#[derive(Clone, Debug, Default)]
+pub struct PetOwnerBonus {
+    pub ac: i32,
+    pub avoidance: i32,
+    pub crit_chance: i32,
+    /// `GetCritDmgMod(skill, owner)` by skill index; empty = all 0
+    pub crit_dmg_mod: Vec<i32>,
+    /// the `current_time` of the last refresh
+    pub at: Option<u32>,
 }
 
 impl PetState {
@@ -210,6 +226,7 @@ impl PetState {
             target_lock: 0,
             hott_target: None,
             regen: crate::timer::Timer::new(6000),
+            owner_bonus: PetOwnerBonus::default(),
         }
     }
 

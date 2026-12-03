@@ -753,6 +753,15 @@ pub enum HostAction {
         strict: bool,
         reset_base: bool,
     },
+    /// `eq.discord_send(webhook_name, message)`: `Zone::SendDiscordMessage`
+    DiscordSend {
+        webhook: String,
+        message: String,
+    },
+    /// `eq.spawn_from_spawn2(spawn2_id)`: the NPC of that spawn point of the zone, now
+    SpawnFromSpawn2 {
+        spawn2_id: u32,
+    },
     /// `eq.spawn_condition(zone, instance, condition, value)`
     SpawnCondition {
         zone: String,

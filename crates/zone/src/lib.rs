@@ -20,6 +20,7 @@ pub mod bard;
 pub mod barter;
 pub mod bind_effects;
 pub mod blocked_buffs;
+pub mod bonus_consumers;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
@@ -187,6 +188,7 @@ pub mod player_events_more;
 pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
+pub mod quest_spawn2;
 pub mod raid_roles;
 pub mod respawn;
 pub mod special_attacks;

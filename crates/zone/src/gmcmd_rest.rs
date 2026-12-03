@@ -30,7 +30,7 @@ impl Server {
             "command_clearxtargets" => self.cmd_clearxtargets(id, sep),
             "command_illusion_block" => self.cmd_illusion_block(id, sep),
             "command_petname" => self.cmd_petname(id, sep),
-            _ => return self.run_command_rest2(id, func, sep).await,
+            _ => return Box::pin(self.run_command_rest2(id, func, sep)).await,
         }
         true
     }

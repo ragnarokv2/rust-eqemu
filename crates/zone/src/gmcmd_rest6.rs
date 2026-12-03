@@ -19,7 +19,7 @@ impl Server {
             "command_feature" => self.cmd_feature(id, sep),
             "command_modifynpcstat" => self.cmd_modifynpcstat(id, sep),
             "command_npcloot" => self.cmd_npcloot(id, sep),
-            _ => return false,
+            _ => return Box::pin(self.run_command_rest7(id, func, sep)).await,
         }
         true
     }

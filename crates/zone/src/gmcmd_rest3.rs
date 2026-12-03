@@ -21,7 +21,7 @@ impl Server {
             "ShowContentFlags" => self.show_content_flags(id),
             "ShowVersion" => self.show_version(id),
             "ShowUptime" => self.show_uptime(id, sep),
-            _ => return false,
+            _ => return Box::pin(self.run_sub_rest7(id, func, sep)).await,
         }
         true
     }

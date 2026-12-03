@@ -19,7 +19,7 @@ impl Server {
             "command_picklock" => self.cmd_ldon_chest(id, "picklock").await,
             "command_disarmtrap" => self.cmd_ldon_chest(id, "disarmtrap").await,
             "command_sensetrap" => self.cmd_ldon_chest(id, "sensetrap").await,
-            _ => return self.run_command_rest3(id, func, sep).await,
+            _ => return Box::pin(self.run_command_rest3(id, func, sep)).await,
         }
         true
     }
@@ -243,7 +243,7 @@ impl Server {
             "command_suspend" => self.cmd_suspend(id, sep).await,
             "command_zoneshutdown" => self.cmd_zoneshutdown(id, sep).await,
             "command_zonebootup" => self.cmd_zonebootup(id, sep),
-            _ => return self.run_command_rest4(id, func, sep).await,
+            _ => return Box::pin(self.run_command_rest4(id, func, sep)).await,
         }
         true
     }

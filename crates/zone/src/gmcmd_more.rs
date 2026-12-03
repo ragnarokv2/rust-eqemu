@@ -67,7 +67,7 @@ impl Server {
             "command_grid" => Box::pin(self.cmd_grid(id, sep)).await,
             "command_npcspawn" => Box::pin(self.cmd_npcspawn(id, sep)).await,
             "command_npcedit" => Box::pin(self.cmd_npcedit(id, sep)).await,
-            _ => return self.run_command_rest(id, func, sep).await,
+            _ => return Box::pin(self.run_command_rest(id, func, sep)).await,
         }
         true
     }
@@ -709,7 +709,7 @@ impl Server {
             "FindLanguage" => self.find_by_name(id, sep, Find::Language),
             "FindBodyType" => self.find_by_name(id, sep, Find::BodyType),
             "FindSpell" => self.find_by_name(id, sep, Find::Spell),
-            _ => return self.run_sub_rest(id, func, sep).await,
+            _ => return Box::pin(self.run_sub_rest(id, func, sep)).await,
         }
         true
     }

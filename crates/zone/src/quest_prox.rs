@@ -35,6 +35,8 @@ pub struct QuestProx {
     timers: HashMap<u16, Timer>,
     /// NPC::SetEntityVariable
     pub npc_vars: HashMap<(u16, String), String>,
+    /// Zone::SetVariable (a std::map upstream: names sorted)
+    pub zone_vars: std::collections::BTreeMap<String, String>,
 }
 
 impl Prox {

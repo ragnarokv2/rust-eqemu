@@ -75,6 +75,9 @@ pub struct Model {
     pub inventory: Option<(u32, Option<(u8, u16)>)>,
     /// the item serial numbers in OP_CharInventory (16 digit strings), in packet order
     pub item_serials: Vec<u64>,
+    /// what the bot carries in its possession slots (22 to 33, the cursor is 33): slot -> item id. Filled from
+    /// OP_CharInventory and the OP_ItemPacket of items that arrive, and kept by the bot's own moves.
+    pub inv: BTreeMap<i16, u32>,
     pub packets_seen: u64,
     /// every incoming packet by emu opcode, so a test can check that the server answered
     pub op_counts: BTreeMap<u16, u64>,
@@ -427,7 +430,25 @@ impl Model {
                     ev.push(Event::ObjectGone(id));
                 }
             }
+            ops::OP_ItemPacket => {
+                // an item that arrives in the inventory (ItemPacketTrade: a purchase, a trade, a parcel, a loot
+                // put on the cursor); the other kinds (merchant lists, the partner's window, corpses, parcels
+                // listed) are not what the bot carries
+                if wire::u32_at(d, 0) == Some(103) {
+                    for r in wire::item_refs(&d[4..]) {
+                        if r.slot_type == 0 && r.sub == 0xffff && (22..=33).contains(&r.slot) {
+                            self.inv.insert(r.slot as i16, r.item_id);
+                        }
+                    }
+                }
+            }
             ops::OP_CharInventory => {
+                self.inv.clear();
+                for r in wire::item_refs(d.get(4..).unwrap_or(&[])) {
+                    if r.slot_type == 0 && r.sub == 0xffff && (22..=33).contains(&r.slot) {
+                        self.inv.insert(r.slot as i16, r.item_id);
+                    }
+                }
                 self.item_serials = wire::item_serials(d);
                 if let Some(i) = wire::inventory_summary(d) {
                     ev.push(Event::Inventory { count: i.0 });

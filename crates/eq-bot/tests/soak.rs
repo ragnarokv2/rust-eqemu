@@ -293,11 +293,29 @@ fn login_binary() -> PathBuf {
         .expect("rust-login executable path")
 }
 
+const NOT_IN_PEQ: &[&str] = &[
+    "account_alt_currency",
+    "character_aa_disabled",
+    "character_dynamic_aa_timers",
+    "character_pet_command_states",
+];
+
 async fn seed_soak_db(pool: &mysql_async::Pool, prefix: &str) {
     let mut c = pool.get_conn().await.unwrap();
 
     // 1. Drop and create scratch tables
     for t in FULL_TABLES.iter().chain(EMPTY_TABLES) {
+        // world names these four (its dead account currency functions and its character delete list),
+        // but upstream 1d9cb5c and the PEQ dump do not have them: copied only where the database does
+        if NOT_IN_PEQ.contains(t) {
+            let there: Option<String> = c
+                .query_first(format!("SHOW TABLES LIKE '{t}'"))
+                .await
+                .unwrap();
+            if there.is_none() {
+                continue;
+            }
+        }
         let z = format!("{prefix}{t}");
         c.query_drop(format!("DROP TABLE IF EXISTS {z}"))
             .await
@@ -1248,7 +1266,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
 fn test_soak_1_bot_1_loop() {
     rust_world::run_big_stack(async {
         if std::env::var("EQEMU_SERVER_DIR").is_err() {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         }
         // Long enough for a second loop, so camp -> relog -> target runs and relogs at least once.
@@ -1304,7 +1322,7 @@ fn test_soak_1_bot_1_loop() {
 fn test_soak_5_bots_2_min() {
     rust_world::run_big_stack(async {
         if std::env::var("EQEMU_SERVER_DIR").is_err() {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         }
         let report = run_soak_stack(5, Duration::from_secs(120)).await;
@@ -1320,7 +1338,7 @@ fn test_soak_5_bots_2_min() {
 fn test_soak_25_bots_10_min() {
     rust_world::run_big_stack(async {
         if std::env::var("EQEMU_SERVER_DIR").is_err() {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         }
         let report = run_soak_stack(25, Duration::from_secs(600)).await;
@@ -1334,7 +1352,7 @@ fn test_soak_25_bots_10_min() {
 fn test_soak_25_bots_reload() {
     rust_world::run_big_stack(async {
         if std::env::var("EQEMU_SERVER_DIR").is_err() {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         }
         // SAFETY: set before any other thread reads it
@@ -1361,7 +1379,7 @@ fn test_soak_25_bots_reload() {
 fn test_soak_50_bots_10_min() {
     rust_world::run_big_stack(async {
         if std::env::var("EQEMU_SERVER_DIR").is_err() {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         }
         let report = run_soak_stack(50, Duration::from_secs(600)).await;
@@ -1375,7 +1393,7 @@ fn test_soak_50_bots_10_min() {
 fn test_soak_custom() {
     rust_world::run_big_stack(async {
         if std::env::var("EQEMU_SERVER_DIR").is_err() {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping soak test");
+            eq_bot::skip("EQEMU_SERVER_DIR not set");
             return;
         }
         let bots: usize = std::env::var("SOAK_BOTS")

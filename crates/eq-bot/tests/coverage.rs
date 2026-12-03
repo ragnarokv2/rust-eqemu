@@ -617,7 +617,7 @@ fn aa_hotkey_tables() -> Vec<String> {
         "timers",
     ]
     .iter()
-    .map(|t| format!("CREATE TABLE {{p}}{t} LIKE {t}"))
+    .map(|t| format!("CREATE TABLE IF NOT EXISTS {{p}}{t} LIKE {t}"))
     .collect();
     v.push(
         "INSERT INTO {p}aa_ability (id,name,category,classes,races,deities,drakkin_heritage,status,type,charges,grant_only,first_rank_id,enabled) VALUES \

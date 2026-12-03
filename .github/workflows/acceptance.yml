@@ -62,6 +62,7 @@ jobs:
           {"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}
           JSON
       - name: Bot scenarios
-        run: cargo test -p eq-bot --test full_flow --test coverage -- --nocapture
+        # --no-fail-fast: a failure in one of the two files does not hide the result of the other
+        run: cargo test -p eq-bot --test full_flow --test coverage --no-fail-fast -- --nocapture
       - name: One bot through the whole soak loop
         run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop

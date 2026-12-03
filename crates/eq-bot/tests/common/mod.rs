@@ -120,6 +120,42 @@ const EMPTY: &[&str] = &[
     "buyer",
     "buyer_buy_lines",
     "buyer_trade_items",
+    // what the zone and world also read or save for a character: without these every character
+    // save of a scenario failed ("queued save ... failed 5 times and is lost")
+    "character_buffs",
+    "character_alternate_abilities",
+    "character_tribute",
+    "character_pet_info",
+    "character_pet_buffs",
+    "character_pet_inventory",
+    "character_auras",
+    "timers",
+    "faction_values",
+    "adventure_members",
+    "raid_details",
+    "guild_ranks",
+    "guild_permissions",
+    "server_scheduled_events",
+    "tributes",
+    "traps",
+    "npc_faction",
+    "npc_faction_entries",
+    "faction_list",
+    "faction_list_mod",
+    "faction_base_data",
+    "faction_association",
+    "global_loot",
+    "alternate_currency",
+    "aa_ability",
+    "ldon_trap_templates",
+    "ldon_trap_entries",
+    "items_evolving_details",
+    "adventure_template_entry_flavor",
+    "aa_ranks",
+    "aa_rank_effects",
+    "aa_rank_prereqs",
+    "trader_audit",
+    "dynamic_zone_templates",
 ];
 
 pub struct Child_(Child);
@@ -224,9 +260,13 @@ pub async fn boot(
     .await
     .unwrap();
     // the raid kill below is checked on the upstream raid experience rules (the real server may tune them)
+    // and the zone processes of the harness are not restarted by a launcher: an emptied zone goes back
+    // to sleep instead of ending its process (the zone reads this from the table when it boots, which
+    // replaces what `boot` sets on the server; upstream's default and the PEQ dump both say true)
     for (rule, v) in [
         ("Character:FinalRaidExpMultiplier", "1.0"),
         ("Character:RaidExpMultiplier", "0.2"),
+        ("Zone:KillProcessOnDynamicShutdown", "false"),
     ] {
         c.query_drop(format!(
             "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{v}')"

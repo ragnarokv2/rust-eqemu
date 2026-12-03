@@ -115,6 +115,48 @@ const EMPTY: &[&str] = &[
     "login_world_servers",
     "login_server_admins",
     "login_api_tokens",
+    // what the zone and world also read or save for a character: without these every character
+    // save of a scenario failed ("queued save ... failed 5 times and is lost")
+    "character_buffs",
+    "character_alternate_abilities",
+    "character_tribute",
+    "character_pet_info",
+    "character_pet_buffs",
+    "character_pet_inventory",
+    "timers",
+    "faction_values",
+    "adventure_members",
+    "raid_details",
+    "guild_ranks",
+    "guild_permissions",
+    "server_scheduled_events",
+    "tributes",
+    "traps",
+    "npc_faction",
+    "npc_faction_entries",
+    "faction_list",
+    "faction_list_mod",
+    "faction_base_data",
+    "faction_association",
+    "global_loot",
+    "alternate_currency",
+    "aa_ability",
+    "ldon_trap_templates",
+    "ldon_trap_entries",
+    "items_evolving_details",
+    "adventure_template_entry_flavor",
+    "character_parcels",
+    "character_parcels_containers",
+    "petitions",
+    "guild_bank",
+    "buyer",
+    "buyer_buy_lines",
+    "buyer_trade_items",
+    "aa_ranks",
+    "aa_rank_effects",
+    "aa_rank_prereqs",
+    "trader_audit",
+    "dynamic_zone_templates",
 ];
 
 struct Child_(Child);
@@ -260,9 +302,13 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     .await
     .unwrap();
     // the raid kill below is checked on the upstream raid experience rules (the real server may tune them)
+    // and the zone processes of this test are not restarted by a launcher: an emptied zone goes back
+    // to sleep instead of ending its process (the zone reads this from the table when it boots, which
+    // replaces what is set on the server below; upstream's default and the PEQ dump both say true)
     for (rule, v) in [
         ("Character:FinalRaidExpMultiplier", "1.0"),
         ("Character:RaidExpMultiplier", "0.2"),
+        ("Zone:KillProcessOnDynamicShutdown", "false"),
     ] {
         c.query_drop(format!(
             "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{v}')"
@@ -327,6 +373,37 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     // the zone's content: this zone's spawn tables
     let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
     let zid = { combo.Zone };
+    // the explore area of the shared task begins 8 units east of where a new character of this
+    // combination stands (its start_zones row, or the zone's safe point as in world's GetStartZone).
+    // The zone checks explore areas on the client's task timer (TaskSystem:PeriodicCheckTimer, 5 s),
+    // not on movement: over the whole zone the task was complete, and so locked against invitations,
+    // within 5 s of the assignment, before or after the invitation of the scenario
+    let start: Option<(f32, f32, f32)> = c
+        .query_first(format!(
+            "SELECT x, y, z FROM {prefix}start_zones WHERE zone_id = {zid} AND player_class = {} AND player_deity = {} AND player_race = {} LIMIT 1",
+            { combo.Class },
+            { combo.Deity },
+            { combo.Race }
+        ))
+        .await
+        .unwrap();
+    let start_x = match start {
+        Some((x, y, z)) if x != 0.0 || y != 0.0 || z != 0.0 => x,
+        _ => c
+            .query_first::<f32, _>(format!(
+                "SELECT safe_x FROM {prefix}zone WHERE zoneidnumber = {zid} AND version = 0"
+            ))
+            .await
+            .unwrap()
+            .unwrap_or(0.0),
+    };
+    c.query_drop(format!(
+        "UPDATE {prefix}task_activities SET min_x = {} WHERE taskid = 9001",
+        start_x + 8.0
+    ))
+    .await
+    .unwrap();
+    w.shared_tasks_load().await;
     let content: Vec<(&str, String)> = vec![
         ("spawn2", format!("zone = '{short}'")),
         ("spawngroup", format!("id IN ({groups})")),
@@ -1476,6 +1553,23 @@ end
         };
         let members = format!("SELECT COUNT(*) FROM {prefix}shared_task_members");
 
+        // both stand outside the explore area of the task (it begins 8 units east of the start point)
+        let area_min_x: f32 = {
+            let mut c = pool.get_conn().await.unwrap();
+            c.query_first(format!(
+                "SELECT min_x FROM {prefix}task_activities WHERE taskid = 9001"
+            ))
+            .await
+            .unwrap()
+            .unwrap()
+        };
+        for b in &bots {
+            let x = b.with_model(|m| m.me.x);
+            assert!(
+                x < area_min_x,
+                "a shared task bot at x {x} is outside the explore area (from x {area_min_x})"
+            );
+        }
         // the script assigns the task to the first bot: world creates it with that one member
         let since = bots[0].op_count(ops::OP_SharedTaskMemberList);
         bots[0].say("sharedtask");
@@ -1494,11 +1588,14 @@ end
         let mut add = vec![0u8; 72];
         add[8..8 + names[1].len()].copy_from_slice(names[1].as_bytes());
         bots[0].send_raw(ops::OP_SharedTaskAddPlayer, add);
+        let got = bots[1]
+            .wait_op(ops::OP_SharedTaskInvite, invited, Duration::from_secs(10))
+            .await;
         assert!(
-            bots[1]
-                .wait_op(ops::OP_SharedTaskInvite, invited, Duration::from_secs(10))
-                .await,
-            "the second bot is invited"
+            got,
+            "the second bot is invited (the leader was told string ids {:?}, texts {:?})",
+            bots[0].with_model(|m| m.messages.clone()),
+            bots[0].with_model(|m| m.texts.clone())
         );
         // it accepts (unknown00, invite_id, accepted + 3 bytes padding)
         let joined = bots[1].op_count(ops::OP_SharedTaskMemberList);

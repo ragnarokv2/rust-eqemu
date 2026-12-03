@@ -1694,15 +1694,25 @@ impl Server {
 
     /// Handle_OP_ResetAA (Client::ResetAA and RefundAA)
     pub async fn handle_reset_aa(&mut self, id: u16) {
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_none_or(|c| c.admin < STATUS_GUIDE)
+        {
+            return;
+        }
+        self.reset_aa(id).await;
+    }
+
+    /// Client::ResetAA and RefundAA (`#resetaa aa` runs it on its target without the status check of the opcode)
+    pub(crate) async fn reset_aa(&mut self, id: u16) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if c.admin < STATUS_GUIDE {
-            return;
-        }
         c.message(chat_color::WHITE, "Resetting AA points.");
         let env = Env {
             data: &data,

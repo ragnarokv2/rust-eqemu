@@ -10,6 +10,38 @@ const SHOUT: u32 = 3;
 const PVP_ON: u32 = 552;
 
 impl Server {
+    pub(crate) async fn run_command_rest19(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        match func {
+            "command_resetaa" => self.cmd_resetaa(id, sep).await,
+            _ => return false,
+        }
+        true
+    }
+
+    /// #resetaa aa (Client::ResetAA, which refunds the points); `leadership` is not ported
+    async fn cmd_resetaa(&mut self, id: u16, sep: &Sep) {
+        let t = match self.gm_target(id) {
+            Some(Tgt::Client(t)) => t,
+            _ => id,
+        };
+        let sub = sep.a(1).to_lowercase();
+        if sep.argnum == 0 || (sub != "aa" && sub != "leadership") {
+            self.gm_msg(id, "Usage: #resetaa aa - Resets and refunds a player's AAs");
+            self.gm_msg(
+                id,
+                "Usage: #resetaa leadership - Resets a player's Leadership AAs",
+            );
+            return;
+        }
+        if sub == "leadership" {
+            self.gm_msg(id, "The sub command #resetaa leadership is not ported yet.");
+            return;
+        }
+        self.reset_aa(t).await;
+        let d = self.target_desc(id, Tgt::Client(t), false);
+        self.gm_msg(id, &format!("Successfully reset all AAs for {d}."));
+    }
+
     pub(crate) async fn run_sub_rest19(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "SetPVP" => self.set_pvp_cmd(id, sep).await,
@@ -60,6 +92,7 @@ mod tests {
     #[tokio::test]
     async fn pvp_toggles_the_flag() {
         let (mut s, a, b) = gm();
+        assert_eq!(run(&mut s, a, "#resetaa").await.len(), 2);
         assert_eq!(
             run(&mut s, a, "#set pvp").await,
             ["Usage: #set pvp [on|off]"]

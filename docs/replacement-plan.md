@@ -97,12 +97,12 @@ The server is a 100% replacement when all of these hold on one commit.
 | G4 Same database | after each differential scenario the rows written are equal; the C++ server starts and plays on a database the Rust server has used, and the reverse; a database at an older version, upgraded by Rust world and by C++ world, ends with the same schema and version | `diff_cpp` row comparison plus a round-trip scenario and an upgrade comparison (`SHOW CREATE TABLE` of every table) |
 | G5 All content runs | on the reference database and quest set: every zone boots; every quest script loads; every event of every script runs with zero "unknown method" errors; zero spells contain an effect id without a handler; zero NPCs use a special ability without a handler | sweeps that print a count; the boot sweep exists (490 of 490 zones) |
 | G6 Every rule works | every rule is read by code or excluded, and each read rule has a test that changes it and sees the change | rule ledger |
-| G7 Real client checklist | every step of a written checklist passes with a RoF2 client on the release build; the list is per system and per class, with expected results taken from a C++ run of the same step | the checklist file, dated results |
+| G7 Acceptance scenarios | zero in-scope ledger rows without a bot scenario; every scenario passes and equals its stored C++ result; every recorded real-client session replays equal; the short real-client run passes (section 7) | the scenario coverage count, CI |
 | G8 Open defects | the defect log (section 6) has zero open rows | the log |
 | G9 Stays up | a soak of fixed length and bot count ends with no crash, no stuck zone and flat memory, on Windows x64, Linux x64 and Linux arm64; CI runs the tests on all three and is green | `crates/eq-bot/tests/soak.rs`, CI |
 | G10 Operator tasks | every operator action of the C++ server has a passing step: config files, logs, launcher, shared memory, database updates, backups, the tools you run from section 2 | an operator checklist |
 
-The lengths and counts for G9, and the checklist contents for G7 and G10, are not written yet.
+The lengths and counts for G9, and the checklist contents for G10, are not written yet.
 
 ## 6. Defect log for what you see in game
 
@@ -118,21 +118,64 @@ with the C++ source cited), then a fix. A row closes when the test passes and yo
 Rows also show which inventories the ledger is missing: a defect in an area the ledger calls `tested`
 means that area needs `oracle` or `differential` evidence.
 
-## 7. Order of work
+## 7. Automated acceptance testing
+
+The limiting factor today is the owner's time for testing in game. The gates are therefore built so that a
+person is needed only where a program cannot stand in for the game client.
+
+What exists (`crates/eq-bot`): a headless RoF2 client that logs in, creates a character, zones in and
+acts. 24 test functions use it: 15 scenarios in `tests/coverage.rs` (items and merchants, guild, bazaar,
+clicky items, AAs, tribute, feign death, zoning, LDoN, loot, parcels, petitions, GM opcodes, guild bank,
+barter), 1 in `tests/full_flow.rs`, 6 soak runs, 2 in `tests/diff_cpp.rs`.
+
+What stops it from being the acceptance test today:
+
+| # | Limit | Count |
+|---|---|---|
+| A1 | The scenarios run nowhere automatically. Each skips itself without a database, and CI has none (`ci.yml`: "the database and server tests skip themselves"). They run only when someone starts them by hand on a machine with a PEQ database. | 0 of 24 run in CI; 29 source files hold tests that skip this way |
+| A2 | The bot knows few of the client's actions. | at most 65 of the 331 zone client opcodes are named in `crates/eq-bot` |
+| A3 | A scenario's expected result is what the author of the Rust code believed. Only one scenario is also run against the C++ server. | 1 |
+| A4 | The bot is not the game client. It was written from the same reading of the protocol as the server, so a packet both get wrong the same way passes, and it cannot see a client crash or a wrong window. `crates/eq-bot/README.md`: "It has not been used against a real client." | - |
+
+The plan:
+
+1. **Run what exists, on every commit** (closes A1): a CI job with a MariaDB service and the PEQ database, on
+   Windows x64, Linux x64 and Linux arm64. A test that skips counts as a failure there.
+2. **One scenario per feature, from the ledger** (closes A2): every in-scope client opcode, GM command,
+   quest event and rule gets a scenario row. A scenario is a script of client actions and checks on what
+   the server sends back and writes to the database. The number that must reach zero is "ledger rows no
+   scenario exercises", counted by recording which handlers ran.
+3. **The C++ server supplies the expected results** (closes A3): each scenario runs against the C++
+   servers once and its packets and rows are stored; the Rust run is compared with the stored result. This
+   is `diff_cpp` extended from one scenario to all of them.
+4. **Recorded sessions from the real client** (narrows A4): a real RoF2 client session against the C++
+   server is captured once (the packets the client sent, in order). The bot replays those exact bytes
+   against the Rust server and compares the answers with the captured ones. One evening of play by the
+   owner becomes a test that runs forever, and the inputs are the client's own, not the bot author's.
+5. **A short real-client run** (what is left of A4): a scripted run of the real client for the things only
+   it can show: it does not crash, each window opens and shows the right rows. `PORTING_STATUS.md` records
+   two such runs (15 of 15 checks on 2026-11-29); the script is not in the repository and needs to be.
+
+After this, in-game time is spent only on step 4 recordings and on findings the automation missed, each of
+which becomes a scenario (section 6).
+
+## 8. Order of work
 
 1. Scope is decided (section 2). Start the defect log with the specific things you have hit in game.
-2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
+2. Get the existing bot scenarios running in CI with a database (section 7, step 1).
+2b. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server
    opcodes by number), and adds the function-level inventory. CI fails when a count gets worse.
 3. Close `missing` rows, largest inventories first.
-4. Raise evidence: grow `diff_cpp` from one scenario to one per system, driven by the per-handler
-   coverage count (G2), and add oracle vectors for the calculations without them (G3).
+4. Raise evidence: one bot scenario per ledger row with a stored C++ result (section 7, steps 2 and 3),
+   and oracle vectors for the calculations without them (G3).
 5. Content sweeps (G5) and the rule ledger (G6).
-6. Write and run the real-client and operator checklists (G7, G10); soak (G9).
+6. Record real-client sessions and commit the real-client script (section 7, steps 4 and 5); the operator
+   checklist (G10); soak (G9).
 7. Sign-off: all gates pass on one commit, recorded with that commit's hash.
 
-## 8. Limits of this draft
+## 9. Limits of this draft
 
 - The "present" counts are name matches. A handler can exist and be a stub: nine GM commands counted as
   present still answer "not ported yet" for some of their sub commands (`#ai`, `#corpse`, `#grid`,

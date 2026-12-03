@@ -92,6 +92,7 @@ mod gmcmd_rest24;
 mod gmcmd_rest25;
 mod gmcmd_rest26;
 mod gmcmd_rest27;
+mod gmcmd_rest28;
 mod gmcmd_rest3;
 mod gmcmd_rest4;
 mod gmcmd_rest5;

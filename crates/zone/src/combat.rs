@@ -1930,7 +1930,7 @@ pub(crate) fn mob_health(id: u16, current: i64, max: i64) -> Vec<u8> {
     ]
 }
 
-fn weapon_damage_bonus(level: u8, weapon: Option<&ItemInstance>) -> i64 {
+pub(crate) fn weapon_damage_bonus(level: u8, weapon: Option<&ItemInstance>) -> i64 {
     let level = i32::from(level);
     let mut bonus = 1 + (level - 28) / 3;
     let Some(w) = weapon else {

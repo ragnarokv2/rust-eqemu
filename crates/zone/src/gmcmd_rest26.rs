@@ -556,6 +556,7 @@ impl Server {
             "command_randomfeatures" => self.cmd_randomfeatures(id),
             "command_augmentitem" => self.cmd_augmentitem(id).await,
             "command_scale" => self.cmd_scale(id, sep).await,
+            "command_tune" => self.cmd_tune(id, sep),
             "command_devtools" => self.cmd_devtools(id, sep),
             "command_profanity" => self.cmd_profanity(id, sep).await,
             "command_lootsim" => self.cmd_lootsim(id, sep).await,

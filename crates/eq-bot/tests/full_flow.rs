@@ -444,7 +444,9 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     ))
     .await
     .unwrap();
-    // the last spell row of the scratch table becomes a wizard nuke: 1 damage, 0.5 s, range 300
+    // the last spell row of the scratch table becomes a wizard nuke: 1 damage, 0.5 s, range 300. The
+    // row's other effects and its limit go: the limit of SE_CurrentHP is a target restriction
+    // (PassCastRestriction), and the last row of the PEQ dump carries 160 there
     let sid: u32 = c
         .query_first(format!("SELECT MAX(id) FROM {prefix}spells_new"))
         .await
@@ -452,6 +454,9 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         .expect("a spell row");
     c.query_drop(format!(
         "UPDATE {prefix}spells_new SET classes12 = 1, effectid1 = 0, effect_base_value1 = -1, formula1 = 100, \
+         effect_limit_value1 = 0, effectid2 = 254, effectid3 = 254, effectid4 = 254, effectid5 = 254, \
+         effectid6 = 254, effectid7 = 254, effectid8 = 254, effectid9 = 254, effectid10 = 254, \
+         effectid11 = 254, effectid12 = 254, \
          targettype = 5, mana = 5, cast_time = 500, recovery_time = 0, recast_time = 0, goodEffect = 0, \
          buffduration = 0, buffdurationformula = 0, resisttype = 0, uninterruptable = 1, `range` = 300, \
          skill = 24, basediff = 0, components1 = -1, components2 = -1, components3 = -1, components4 = -1 \

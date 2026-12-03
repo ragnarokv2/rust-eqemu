@@ -709,7 +709,7 @@ impl Server {
             "FindLanguage" => self.find_by_name(id, sep, Find::Language),
             "FindBodyType" => self.find_by_name(id, sep, Find::BodyType),
             "FindSpell" => self.find_by_name(id, sep, Find::Spell),
-            _ => return false,
+            _ => return self.run_sub_rest(id, func, sep).await,
         }
         true
     }
@@ -753,7 +753,7 @@ impl Server {
     }
 
     /// DialogueWindow::Table / TableRow / TableCell
-    fn table(rows: &[Vec<String>]) -> String {
+    pub(crate) fn table(rows: &[Vec<String>]) -> String {
         if rows.is_empty() {
             return String::new();
         }

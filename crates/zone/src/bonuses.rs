@@ -312,6 +312,26 @@ fn add_item(
     }
 }
 
+/// SE 341 (`ItemATKCap`) from the AAs, the buffs and the worn effects: what the item ATK cap rule
+/// is raised by
+fn atk_cap_extra(c: &Client) -> i32 {
+    c.aa.bonuses.more.item_atk_cap
+        + c.buffs.stats.more.item_atk_cap
+        + c.vitals
+            .worn_fx
+            .iter()
+            .filter(|f| f.id == 341)
+            .map(|f| f.value)
+            .sum::<i32>()
+}
+
+impl Client {
+    /// Client::CalcItemATKCap: `Character:ItemATKCap` and the SE 341 bonuses
+    pub fn item_atk_cap(&self, rules: &Rules) -> i32 {
+        rules.i("Character:ItemATKCap") + atk_cap_extra(self)
+    }
+}
+
 impl ItemBonuses {
     /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses (tribute items are not
     /// ported: tribute is not).
@@ -321,15 +341,7 @@ impl ItemBonuses {
             race: c.pp.race as u16,
             class: c.class_,
             rules,
-            // SE 341 from the AAs, the buffs and the worn effects
-            atk_cap_extra: c.aa.bonuses.more.item_atk_cap
-                + c.buffs.stats.more.item_atk_cap
-                + c.vitals
-                    .worn_fx
-                    .iter()
-                    .filter(|f| f.id == 341)
-                    .map(|f| f.value)
-                    .sum::<i32>(),
+            atk_cap_extra: atk_cap_extra(c),
         };
         let mut b = ItemBonuses::default();
         for slot in 0..=BONUS_END {

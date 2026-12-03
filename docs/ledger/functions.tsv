@@ -1354,7 +1354,7 @@ zone/client_mods.cpp Client::CalcHPRegen	present	crates/eq-formulas/src/formulas
 zone/client_mods.cpp Client::CalcHPRegenCap	unknown		-	
 zone/client_mods.cpp Client::CalcHaste	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcINT	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcItemATKCap	unknown		-	
+zone/client_mods.cpp Client::CalcItemATKCap	present	crates/zone/src/bonuses.rs	-	
 zone/client_mods.cpp Client::CalcMR	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcManaRegen	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcManaRegenCap	unknown		-	

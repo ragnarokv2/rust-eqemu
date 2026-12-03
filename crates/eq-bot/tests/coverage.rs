@@ -2154,7 +2154,7 @@ fn forge_tables() -> Vec<String> {
     })
     .collect();
     v.push(
-        "INSERT INTO {p}object (id, zoneid, version, xpos, ypos, zpos, heading, itemid, charges, objectname, type, icon, size)          SELECT 1900201, {zid}, 0, safe_x + 3, safe_y, safe_z, 0, 0, 0, 'IT66_ACTORDEF', 17, 0, 100 FROM {p}zone WHERE zoneidnumber = {zid} AND version = 0 LIMIT 1"
+        "INSERT INTO {p}object (id, zoneid, version, xpos, ypos, zpos, heading, itemid, charges, objectname, type, icon, size)          SELECT 1900201, {zid}, 0, x + 3, y, z, 0, 0, 0, 'IT66_ACTORDEF', 17, 0, 100 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
             .to_string(),
     );
     v.push(
@@ -2186,18 +2186,28 @@ fn group5_world_container_combine() {
         give(&st, name, 23, 1900201, 1).await;
         give(&st, name, 24, 1900202, 1).await;
         st.enter(&mut bot, name).await;
+        // the scenario's forge is 3 in x from the start point, wherever the start zone is (a zone can have
+        // forges of its own, and the scenario's comes last: it has the highest id)
+        let (sx, sy): (f32, f32) = c
+            .query_first(format!(
+                "SELECT x + 3, y FROM {p}start_zones WHERE zone_id = {} LIMIT 1",
+                st.zid
+            ))
+            .await
+            .unwrap()
+            .expect("the start point");
+        let ours = move |o: &eq_bot::wire::ObjectInfo| o.kind == 17 && o.x == sx && o.y == sy;
         bot.wait_until(
-            |m| m.objects.values().any(|o| o.kind == 17),
+            move |m| m.objects.values().any(ours),
             Duration::from_secs(10),
         )
         .await
-        .expect("the forge is in the zone");
-        // the scenario's forge is at the zone's safe point + 3 (the first of the zone's own forges is far away)
+        .expect("the scenario's forge is in the zone");
         let (forge, fx, fy, fz) = bot
             .with_model(|m| {
                 m.objects
                     .values()
-                    .find(|o| o.kind == 17 && o.x == 3.0 && o.y == 10.0)
+                    .find(|o| ours(o))
                     .map(|o| (o.drop_id, o.x, o.y, o.z))
             })
             .expect("the scenario's forge");

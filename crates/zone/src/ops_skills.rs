@@ -31,8 +31,7 @@ const ITEM_LARGE_THROWING: u8 = 7;
 const ITEM_SMALL_THROWING: u8 = 19;
 /// the home city entry of the bind points
 const START_BIND: usize = 4;
-const RACE_BOAT: u16 = 72;
-const RACE_ROWBOAT: u16 = 73;
+use crate::live_opcodes::{RACE_BOAT, RACE_ROWBOAT};
 
 /// `strtol(text, nullptr, 10)`: blanks, a sign, then digits; anything else is 0. The packet has no
 /// terminator guarantee, so the text stops at the first NUL or the end.

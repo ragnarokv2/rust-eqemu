@@ -31,7 +31,7 @@ impl Server {
         match func {
             "command_entityvariable" => self.cmd_entityvariable(id, sep),
             "command_zonevariable" => self.cmd_zonevariable(id, sep),
-            _ => return Box::pin(self.run_command_rest9(id, func, sep)).await,
+            _ => return false,
         }
         true
     }
@@ -55,7 +55,7 @@ impl Server {
                 }
             }
             "ShowVariable" => self.show_variable(id, sep).await,
-            _ => return Box::pin(self.run_sub_rest8(id, func, sep)).await,
+            _ => return false,
         }
         true
     }
@@ -367,5 +367,32 @@ mod tests {
             run(&mut s, a, "#zonevariable clear").await,
             ["There are no zone variables to clear."]
         );
+    }
+
+    /// The last handlers of the dispatch are reached with a small stack: the dispatchers are a flat loop,
+    /// not a chain of nested ones (a chain overflowed a debug test thread).
+    #[test]
+    fn the_last_dispatcher_runs_on_a_one_megabyte_stack() {
+        let t = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(|| {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                rt.block_on(async {
+                    let (mut s, a, _) = gm();
+                    for line in [
+                        "#worldwide",
+                        "#zonevariable view",
+                        "#set start_zone",
+                        "#show spells",
+                    ] {
+                        assert!(!run(&mut s, a, line).await.is_empty(), "{line}");
+                    }
+                });
+            })
+            .unwrap();
+        t.join().unwrap();
     }
 }

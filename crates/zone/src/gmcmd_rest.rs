@@ -12,7 +12,52 @@ use crate::inventory_profile::InventoryProfile;
 use crate::item_data::ItemDataExt;
 
 impl Server {
+    /// The GM commands of the gmcmd_rest*.rs files: each handler answers whether the command was its own.
+    /// A flat loop, not a chain: nested dispatchers piled their poll frames on the stack and a debug
+    /// test thread overflowed.
     pub(crate) async fn run_command_rest(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        if Box::pin(self.run_command_rest1(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest2(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest3(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest4(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest5(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest6(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest7(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_command_rest9(id, func, sep)).await {
+            return true;
+        }
+        Box::pin(self.run_command_rest10(id, func, sep)).await
+    }
+
+    /// The `#set`, `#show` and `#find` sub commands of the gmcmd_rest*.rs files (a flat loop, like the commands).
+    pub(crate) async fn run_sub_rest(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+        if Box::pin(self.run_sub_rest3(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_sub_rest7(id, func, sep)).await {
+            return true;
+        }
+        if Box::pin(self.run_sub_rest8(id, func, sep)).await {
+            return true;
+        }
+        Box::pin(self.run_sub_rest10(id, func, sep)).await
+    }
+
+    async fn run_command_rest1(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "command_emote" => self.cmd_emote(id, sep),
             "command_interrupt" => self.cmd_interrupt(id, sep),
@@ -30,7 +75,7 @@ impl Server {
             "command_clearxtargets" => self.cmd_clearxtargets(id, sep),
             "command_illusion_block" => self.cmd_illusion_block(id, sep),
             "command_petname" => self.cmd_petname(id, sep),
-            _ => return Box::pin(self.run_command_rest2(id, func, sep)).await,
+            _ => return false,
         }
         true
     }

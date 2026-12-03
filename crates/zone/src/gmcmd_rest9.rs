@@ -14,7 +14,7 @@ impl Server {
             "command_fixmob" => self.cmd_fixmob(id, sep),
             "command_summonburiedplayercorpse" => self.cmd_summonburied(id).await,
             "command_delpetition" => self.cmd_delpetition(id, sep).await,
-            _ => return Box::pin(self.run_command_rest10(id, func, sep)).await,
+            _ => return false,
         }
         true
     }

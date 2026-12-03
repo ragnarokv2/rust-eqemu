@@ -11,7 +11,7 @@ fn cell(s: &str) -> String {
 }
 
 impl Server {
-    pub(crate) async fn run_sub_rest(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
+    pub(crate) async fn run_sub_rest3(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
             "SetTitle" => self.set_title_cmd(id, sep, false).await,
             "SetTitleSuffix" => self.set_title_cmd(id, sep, true).await,
@@ -21,7 +21,7 @@ impl Server {
             "ShowContentFlags" => self.show_content_flags(id),
             "ShowVersion" => self.show_version(id),
             "ShowUptime" => self.show_uptime(id, sep),
-            _ => return Box::pin(self.run_sub_rest7(id, func, sep)).await,
+            _ => return false,
         }
         true
     }

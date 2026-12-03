@@ -14,7 +14,7 @@ impl Server {
             "ShowSpells" => self.show_spells(id, sep),
             "ShowKeyring" => self.show_keyring(id).await,
             "SetOOCMute" => self.set_ooc_mute(id, sep),
-            _ => return Box::pin(self.run_sub_rest10(id, func, sep)).await,
+            _ => return false,
         }
         true
     }

@@ -14,7 +14,7 @@ impl Server {
             "command_enablerecipe" => self.cmd_recipe_enabled(id, sep, true).await,
             "command_disablerecipe" => self.cmd_recipe_enabled(id, sep, false).await,
             "command_acceptrules" => self.cmd_acceptrules(id).await,
-            _ => return Box::pin(self.run_command_rest6(id, func, sep)).await,
+            _ => return false,
         }
         true
     }

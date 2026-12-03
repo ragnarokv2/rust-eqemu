@@ -31,7 +31,7 @@ impl Server {
             "command_merchantshop" => self.cmd_merchantshop(id, sep),
             "command_makepet" => self.cmd_makepet(id, sep).await,
             "command_ai" => self.cmd_ai(id, sep),
-            _ => return Box::pin(self.run_command_rest5(id, func, sep)).await,
+            _ => return false,
         }
         true
     }

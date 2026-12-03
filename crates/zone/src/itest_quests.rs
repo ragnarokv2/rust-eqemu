@@ -164,6 +164,7 @@ function event_say(e)
     e.other:Message(315, "Merchant Tyslin whispers, '[the whisper] and [ not one]'")
   elseif e.message:findi("hail") then
     e.self:Say("Greetings, " .. e.other:GetName() .. "! Level " .. e.other:GetLevel())
+    e.self:Say("Take this [" .. eq.item_link({SWORD}) .. "]")
     e.other:AddEXP(150)
     e.other:SummonItem({SWORD})
   end
@@ -289,6 +290,12 @@ end
     assert!(
         has(&a.got, ops::OP_FormattedMessage, &greeting),
         "the NPC answered via e.self:Say"
+    );
+    // the sword is in no inventory of the zone yet (SummonItem runs after the event): the link
+    // is read from the items table, not empty
+    assert!(
+        has(&a.got, ops::OP_FormattedMessage, "Test Sword"),
+        "eq.item_link of an item the zone had not read"
     );
     assert!(
         a.got

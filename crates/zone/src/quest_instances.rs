@@ -93,6 +93,33 @@ impl InstanceBackend {
         r.block_on(crate::quest_sql::run(db, c))
     }
 
+    /// `SharedDatabase::GetItem` for an item the zone has not read yet: the C++ maps every item,
+    /// the zone reads them as they are needed (`DbItems`), and a script asks for one in the
+    /// middle of an event (`eq.item_link`, an item field) where the zone cannot read it.
+    pub fn item(&self, item_id: u32) -> Option<crate::item_data::ItemData> {
+        if item_id == 0 {
+            return None;
+        }
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let cfg = guard.as_ref()?;
+        let mut rt = self.rt.borrow_mut();
+        if rt.is_none() {
+            let r = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()?;
+            let db = r.block_on(async { cfg.db.detached() });
+            *rt = Some((r, db));
+        }
+        let (r, db) = rt.as_ref()?;
+        let rows = r
+            .block_on(crate::item_data::item_rows(db, vec![item_id]))
+            .ok()?;
+        let lr = crate::item_data::LoadRules::from(&cfg.rules);
+        rows.first()
+            .map(|row| crate::item_data::fill_item(row, &lr))
+    }
+
     pub fn call(&self, c: InstanceCall) -> u32 {
         let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let Some(cfg) = guard.as_ref() else {

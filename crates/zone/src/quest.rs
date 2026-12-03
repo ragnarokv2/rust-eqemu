@@ -295,6 +295,16 @@ impl ThreadHost {
         self.complete.set(true);
     }
 
+    /// `SharedDatabase::GetItem` from the script thread: the zone's item, else its row read now
+    /// (the zone reads items as they are needed, the C++ has them all; a quest's item link of an
+    /// item nobody in the zone had came out empty)
+    fn item(&self, item_id: u32) -> Option<Arc<crate::item_data::ItemData>> {
+        if let Some(i) = self.ask(move |s| s.get_item(item_id)).flatten() {
+            return Some(i);
+        }
+        self.instances.item(item_id).map(Arc::new)
+    }
+
     /// Reads the live zone from the script thread: the zone thread runs `f` while it waits for the
     /// event (None outside an event, or when the caller has no server to ask, as in unit tests).
     fn ask<T: Send + 'static>(&self, f: impl FnOnce(&Server) -> T + Send + 'static) -> Option<T> {
@@ -395,20 +405,13 @@ impl QuestHost for ThreadHost {
         .flatten()
     }
     fn item_field(&self, item_id: u32, name: &str) -> Option<eq_quest_lua::ItemVal> {
-        let name = name.to_string();
-        self.ask(move |s| {
-            s.get_item(item_id)
-                .and_then(|d| crate::quest_item_fields::item_field(&d, &name))
-        })
-        .flatten()
+        let d = self.item(item_id)?;
+        crate::quest_item_fields::item_field(&d, name)
     }
     fn item_link(&self, item_id: u32) -> String {
-        self.ask(move |s| {
-            s.get_item(item_id)
-                .map(|i| crate::inventory::item_link(Some(&i)))
-        })
-        .flatten()
-        .unwrap_or_default()
+        self.item(item_id)
+            .map(|i| crate::inventory::item_link(Some(&i)))
+            .unwrap_or_default()
     }
     fn find_ground_z(&self, id: u32, x: f32, y: f32, z_offset: f32) -> f32 {
         self.ask(move |s| s.quest_find_ground_z(id as u16, x, y, z_offset))

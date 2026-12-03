@@ -61,6 +61,10 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 232
             | 150
             | 328
+            | 446
+            | 447
+            | 448
+            | 449
             | 353
             | 158
             | 314
@@ -415,6 +419,10 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
             }
         }
         328 => b.delay_death = b.delay_death.saturating_add(v),
+        446 => b.a_stacker = [1, v],
+        447 => b.b_stacker = [1, v],
+        448 => b.c_stacker = [1, v],
+        449 => b.d_stacker = [1, v],
         352 => b.trap_slots = b.trap_slots.max(v),
         13 => b.see_invis = b.see_invis.max(v.min(MAX_INVISIBILITY_LEVEL)),
         24 => b.endurance_reduction = b.endurance_reduction.saturating_add(i64::from(v)),

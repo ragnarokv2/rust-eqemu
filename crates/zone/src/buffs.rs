@@ -184,6 +184,9 @@ pub(crate) fn compare(
     let mut result = Stack::Coexist;
     for i in 0..a.effect_id.len() {
         if a.effect_id != b.effect_id {
+            if stacker_blocks(mob, old, existing, b.effect_id[i]) {
+                return Stack::Reject;
+            }
             for (s, o, buff, command, verdict) in [
                 (
                     b,
@@ -242,6 +245,31 @@ pub(crate) fn compare(
         result = Stack::Replace;
     }
     result
+}
+
+/// The buff stacking prevention effects (446 - 449): if B prevents A, C prevents B and D prevents C; the
+/// same kind with a value (kept: the C++ compares the effect id, not the value, so only a stacker value of
+/// 446 and up blocks its own kind). A line in its last tic or with a cast on fade effect does not block
+/// the next one up, so a fade trigger can apply it.
+fn stacker_blocks(mob: &Mob, old: &SpellData, existing: &Buff, new_effect: i32) -> bool {
+    let sb = &mob.spellbonuses;
+    let cast_on_fade = old
+        .formula
+        .effect_id
+        .iter()
+        .any(|&e| matches!(e, 289 | 377 | 373));
+    let in_spell = |effect: i32| old.formula.effect_id.contains(&effect);
+    let tail = |next: i32| !cast_on_fade && existing.row.ticsremaining != 1 && in_spell(next);
+    (sb.a_stacker[0] != 0 && new_effect == 446 && new_effect <= sb.a_stacker[1])
+        || (sb.b_stacker[0] != 0
+            && ((new_effect == 447 && new_effect <= sb.b_stacker[1])
+                || (new_effect == 446 && tail(447))))
+        || (sb.c_stacker[0] != 0
+            && ((new_effect == 448 && new_effect <= sb.c_stacker[1])
+                || (new_effect == 447 && tail(448))))
+        || (sb.d_stacker[0] != 0
+            && ((new_effect == 449 && new_effect <= sb.d_stacker[1])
+                || (new_effect == 448 && tail(449))))
 }
 
 pub(crate) fn value(

@@ -1014,4 +1014,39 @@ mod tests {
                 .all(Option::is_none)
         );
     }
+
+    /// The buff stacking blockers: a buff of a B stacker keeps an A stacker line out until its last tic.
+    #[tokio::test]
+    async fn stacker_buffs_block_the_line_below() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let b = spell(480, 447, 5, 100, false);
+        let a = spell(481, 446, 3, 100, false);
+        let other = spell(482, 4, 3, 100, false);
+        for sp in [&b, &a, &other] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        s.land_spell(caster, npc, &mob, &b).await;
+        s.land_spell(caster, npc, &mob, &a).await;
+        let ids = |s: &crate::Server| -> Vec<u16> {
+            s.entity.npcs[&npc]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .collect()
+        };
+        assert_eq!(ids(&s), vec![480]);
+        s.land_spell(caster, npc, &mob, &other).await;
+        assert_eq!(ids(&s), vec![480, 482]);
+        // the last tic lets the line below in
+        s.buffs_mut(npc).unwrap().slots[0]
+            .as_mut()
+            .unwrap()
+            .row
+            .ticsremaining = 1;
+        s.land_spell(caster, npc, &mob, &a).await;
+        assert!(ids(&s).contains(&481));
+    }
 }

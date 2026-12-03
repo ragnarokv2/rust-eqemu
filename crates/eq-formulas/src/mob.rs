@@ -207,6 +207,11 @@ input_struct! {
         /// `[DEATH_SAVE_TYPE, DEATH_SAVE_BUFFSLOT, DEATH_SAVE_MIN_LEVEL_FOR_HEAL, DEATH_SAVE_HEAL_AMT]`
         "DeathSave" death_save: [i32; 4] = [0; 4],
         "DelayDeath" delay_death: i32 = 0,
+        /// `[BUFFSTACKER_EXISTS, BUFFSTACKER_VALUE]` of SE_AStacker .. SE_DStacker (446 - 449)
+        "AStacker" a_stacker: [i32; 2] = [0; 2],
+        "BStacker" b_stacker: [i32; 2] = [0; 2],
+        "CStacker" c_stacker: [i32; 2] = [0; 2],
+        "DStacker" d_stacker: [i32; 2] = [0; 2],
         "trap_slots" trap_slots: i32 = 0,
         /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
         "SkillProc" skill_proc: [u32; 4] = [0; 4],

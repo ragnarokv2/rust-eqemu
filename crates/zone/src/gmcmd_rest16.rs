@@ -49,14 +49,11 @@ impl Server {
             } else {
                 1
             };
-            let mut max = start + 49;
+            // the 50 categories from `start`, stopping at the last one
+            let max = (start + 49).min(MAX_CATEGORY_ID - 1);
             self.gm_msg(id, "------------------------------------------------");
-            for index in start..=max {
-                if index >= MAX_CATEGORY_ID {
-                    max = MAX_CATEGORY_ID - 1;
-                    break;
-                }
-                if CATEGORY_NAMES[index].contains("Deprecated") {
+            for (index, cname) in CATEGORY_NAMES.iter().enumerate().take(max + 1).skip(start) {
+                if cname.contains("Deprecated") {
                     continue;
                 }
                 let Some(cat) = Category::from_index(index) else {
@@ -73,7 +70,7 @@ impl Server {
                         levels(s.log_to_console),
                         levels(s.log_to_file),
                         levels(s.log_to_discord),
-                        CATEGORY_NAMES[index]
+                        cname
                     ),
                 );
             }

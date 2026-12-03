@@ -248,6 +248,25 @@ async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
     r.value
 }
 
+/// `DataBucket::GetDataExpires` (the unix time as text, "" for no bucket) and `GetDataRemaining` (the seconds
+/// left, "0" for no bucket; a bucket that never expires reads as `0 - now`, as upstream does)
+async fn bucket_expiry(db: &Db, scope: &BucketScope, key: &str, remaining: bool) -> String {
+    let parts: Vec<&str> = key.split(NESTED).collect();
+    let found = match find(db, scope, parts[0]).await {
+        Some(r) if r.expires > 0 && r.expires < now() => {
+            bucket_delete(db, scope, parts[0]).await;
+            None
+        }
+        r => r,
+    };
+    match (found, remaining) {
+        (Some(r), false) => r.expires.to_string(),
+        (Some(r), true) => (i64::from(r.expires) - i64::from(now())).to_string(),
+        (None, false) => String::new(),
+        (None, true) => "0".to_string(),
+    }
+}
+
 async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expires: &str) {
     let parts: Vec<&str> = key.split(NESTED).collect();
     let nested = parts.len() > 1;
@@ -305,6 +324,12 @@ async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expire
 pub async fn run(db: &Db, call: DataCall) -> Option<String> {
     match call {
         DataCall::BucketGet { scope, key } => Some(bucket_get(db, &scope, &key).await),
+        DataCall::BucketExpires { scope, key } => {
+            Some(bucket_expiry(db, &scope, &key, false).await)
+        }
+        DataCall::BucketRemaining { scope, key } => {
+            Some(bucket_expiry(db, &scope, &key, true).await)
+        }
         DataCall::BucketSet {
             scope,
             key,

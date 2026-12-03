@@ -772,10 +772,10 @@ fn group3_zoning_after_the_client_list_entry_would_have_gone_stale() {
     );
     run_with(tweaks, |st| async move {
         if matches!(st.zid, 3 | 4) {
-            eprintln!(
-                "start zone {} collides with the test zones, skipping",
+            eq_bot::skip(&format!(
+                "start zone {} collides with the test zones",
                 st.zid
-            );
+            ));
             return;
         }
         let name = "Stalebot";
@@ -804,10 +804,10 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
     tweaks.push("UPDATE {p}zone SET shutdowndelay = 2000".into());
     run_with(tweaks, |st| async move {
         if matches!(st.zid, 3 | 4) {
-            eprintln!(
-                "start zone {} collides with the test zones, skipping",
+            eq_bot::skip(&format!(
+                "start zone {} collides with the test zones",
                 st.zid
-            );
+            ));
             return;
         }
         let name = "Hopbot";
@@ -1578,7 +1578,7 @@ fn group4_guild_bank_deposit_withdraw_and_permissions() {
     tweaks.push("REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Guild:PlayerCreationAllowed', 'true')".into());
     run_with(tweaks, |st| async move {
         if st.zid == 345 {
-            eprintln!("the start zone is the guild hall, skipping");
+            eq_bot::skip("the start zone is the guild hall");
             return;
         }
         let (lead, mem) = ("Bankerlead", "Bankermem");

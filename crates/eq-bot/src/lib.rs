@@ -23,3 +23,13 @@ pub use soak::{
     AfterCreate, MemSample, MultiBotRunner, ServerLogCollector, SoakConfig, SoakReport, StepKind,
     StepLatency, TimingRow, ZoneTiming,
 };
+
+/// A test that cannot run (no server folder, no database, content that does not fit) calls this and
+/// returns. With `EQEMU_REQUIRE_SERVER` set, as in the acceptance job of CI, it fails instead: a scenario
+/// that did not run is not a scenario that passed.
+pub fn skip(why: &str) {
+    if std::env::var_os("EQEMU_REQUIRE_SERVER").is_some() {
+        panic!("{why}: this test may not skip while EQEMU_REQUIRE_SERVER is set");
+    }
+    eprintln!("{why}, skipping");
+}

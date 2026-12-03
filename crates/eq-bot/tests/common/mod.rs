@@ -650,18 +650,18 @@ where
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     rust_world::run_big_stack(async move {
         let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
-            eprintln!("EQEMU_SERVER_DIR not set, skipping the eq-bot coverage scenarios");
+            eq_bot::skip("EQEMU_SERVER_DIR not set (the eq-bot coverage scenarios)");
             return;
         };
         let Ok(opts) =
             eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
         else {
-            eprintln!("no eqemu_config.json, skipping");
+            eq_bot::skip("no eqemu_config.json");
             return;
         };
         let pool = mysql_async::Pool::new(opts);
         let Ok(mut c) = pool.get_conn().await else {
-            eprintln!("database not reachable, skipping");
+            eq_bot::skip("database not reachable");
             return;
         };
         let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());

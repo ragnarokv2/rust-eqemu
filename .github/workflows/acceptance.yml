@@ -1,0 +1,64 @@
+name: Acceptance
+# The bot scenarios of crates/eq-bot (a headless RoF2 client playing against the Rust login, world and
+# zone) on a real database: MariaDB with the PEQ dump. A scenario that skips fails here
+# (EQEMU_REQUIRE_SERVER), so a green run means every scenario ran. The CI workflow has no database and
+# its copies of these tests skip themselves.
+on:
+  push:
+  workflow_dispatch:
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: eqemu
+          MARIADB_DATABASE: peq
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      EQEMU_SERVER_DIR: ${{ github.workspace }}/.acceptance/server
+      EQEMU_REQUIRE_SERVER: "1"
+      MYSQL_PWD: eqemu
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+      # the dump is the one upstream's own build script loads (utils/scripts/build/source-db-build.sh);
+      # kept for a week so that a run does not depend on the download
+      - id: week
+        run: echo "key=peq-dump-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: dump
+        with:
+          path: .acceptance/peq-dump.zip
+          key: ${{ steps.week.outputs.key }}
+      - name: Download the PEQ database dump
+        if: steps.dump.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .acceptance
+          curl -fsSL --retry 3 http://db.projecteq.net/api/v1/dump/latest -o .acceptance/peq-dump.zip
+      - name: Load the database
+        run: |
+          unzip -q -o .acceptance/peq-dump.zip -d .acceptance/db
+          ls -la .acceptance/db/peq-dump
+          ls .acceptance/db/peq-dump/create_tables_*.sql |
+            xargs -P 4 -I {} sh -c 'mysql -h127.0.0.1 -uroot peq < {}'
+          mysql -h127.0.0.1 -uroot peq -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema = 'peq'; SELECT * FROM db_version; SELECT COUNT(*) AS zones FROM zone; SELECT COUNT(*) AS items FROM items; SELECT COUNT(*) AS npcs FROM npc_types"
+      - name: Server folder
+        run: |
+          mkdir -p "$EQEMU_SERVER_DIR"
+          cat > "$EQEMU_SERVER_DIR/eqemu_config.json" <<'JSON'
+          {"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}
+          JSON
+      - name: Bot scenarios
+        run: cargo test -p eq-bot --test full_flow --test coverage -- --nocapture
+      - name: One bot through the whole soak loop
+        run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_1_bot_1_loop

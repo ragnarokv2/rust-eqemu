@@ -1917,25 +1917,42 @@ impl Server {
             self.gm_msg(id, "Invalid Spell ID.");
             return;
         };
+        // a corpse is a target too (a rez aimed at it); `gm_target` only knows clients and NPCs
+        let corpse = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.combat.target)
+            .and_then(|t| self.entity.corpses.get(&t).map(|c| (t, c)))
+            .map(|(t, c)| {
+                let name =
+                    String::from_utf8_lossy(&crate::pod::cstr(&c.spawn.spawn.name)).into_owned();
+                let clean = crate::chat::clean_mob_name(name.as_bytes());
+                (t, format!("{} ({t})", String::from_utf8_lossy(&clean)))
+            });
         let target = self.gm_target(id).unwrap_or(Tgt::Client(id));
+        let target_id = corpse.as_ref().map_or(target.id(), |c| c.0);
         let instant = if sep.is_number(2) {
             to_int(&sep.a(2)) != 0
         } else {
             true
         };
         if instant {
-            Box::pin(self.spell_finished(id, target.id(), &entry)).await;
+            Box::pin(self.spell_finished(id, target_id, &entry)).await;
         } else {
             Box::pin(self.cast_spell_from_item_slot(
                 id,
-                target.id(),
+                target_id,
                 &entry,
                 -1,
                 entry.formula.cast_time,
             ))
             .await;
         }
-        let d = self.target_desc(id, target, false);
+        let d = match corpse {
+            Some(c) => c.1,
+            None => self.target_desc(id, target, false),
+        };
         self.gm_msg(
             id,
             &format!(

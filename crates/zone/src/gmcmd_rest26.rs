@@ -1616,8 +1616,8 @@ impl Server {
                 id,
                 &format!(
                     "Spawn2 ID: {s2} NPC ID: {npc_id} Name: {name} Respawn Time: {} ({})",
-                    crate::strings::seconds_to_time(i64::from(to_int(&respawn))),
-                    crate::gmcmd::commify(i64::from(to_int(&respawn)))
+                    crate::strings::seconds_to_time(to_int(&respawn)),
+                    crate::gmcmd::commify(to_int(&respawn))
                 ),
             );
             ids.push(s2);

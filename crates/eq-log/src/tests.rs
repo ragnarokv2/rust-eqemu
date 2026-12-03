@@ -188,6 +188,25 @@ fn platform_names_and_file_names() {
 }
 
 #[test]
+fn discarding_the_console_keeps_the_capture_sink_and_drops_the_rest() {
+    let sys = LogSys::new();
+    sys.load_defaults(Platform::World);
+    sys.discard_console(true);
+    // nothing is printed (the lines would go to the real stdout), and a hook still hears the line
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let h = heard.clone();
+    sys.set_console_handler(Arc::new(move |_, m: &str| {
+        h.lock().unwrap().push(m.to_string())
+    }));
+    out(&sys, Level::General, Category::Info, "quiet");
+    assert_eq!(*heard.lock().unwrap(), ["quiet"]);
+    // a capture sink wins over the discard: tests that read the console lines keep working
+    let sink = captured(&sys);
+    out(&sys, Level::General, Category::Info, "kept");
+    assert_eq!(lines(&sink), [" World |    Info    | main kept "]);
+}
+
+#[test]
 fn console_line_format() {
     let sys = LogSys::new();
     sys.load_defaults(Platform::World);

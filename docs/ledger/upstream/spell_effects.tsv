@@ -1,0 +1,529 @@
+# namespace SpellEffect of common/spdat.h; uses = files of zone/, world/ and common/ that name the id, with the number of times. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+id	name	uses
+0	CurrentHP	common/spdat.cpp:27 zone/aggro.cpp:2 zone/bonuses.cpp:3 zone/bot.cpp:1 zone/botspellsai.cpp:7 zone/merc.cpp:6 zone/spell_effects.cpp:4 zone/spells.cpp:5
+1	ArmorClass	common/spdat.cpp:3 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1 zone/spells.cpp:1
+2	ATK	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:2 zone/spell_effects.cpp:1
+3	MovementSpeed	common/spdat.cpp:2 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:4 zone/mob.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:3
+4	STR	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:2 zone/spell_effects.cpp:1
+5	DEX	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+6	AGI	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+7	STA	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+8	INT	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+9	WIS	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+10	CHA	common/spdat.cpp:4 zone/aggro.cpp:1 zone/bonuses.cpp:4 zone/client.cpp:2 zone/spell_effects.cpp:1
+11	AttackSpeed	common/spdat.cpp:3 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/bot.cpp:3 zone/spell_effects.cpp:1 zone/spells.cpp:2
+12	Invisibility	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:2 zone/client_packet.cpp:1 zone/spell_effects.cpp:3 zone/spells.cpp:1
+13	SeeInvis	common/spdat.cpp:2 zone/bonuses.cpp:2 zone/bot.cpp:2 zone/spell_effects.cpp:1
+14	WaterBreathing	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/bot.cpp:1 zone/spell_effects.cpp:1
+15	CurrentMana	common/spdat.cpp:6 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:2 zone/spell_effects.cpp:1
+16	NPCFrenzy	
+17	NPCAwareness	
+18	Lull	common/spdat.cpp:2 zone/effects.cpp:1 zone/spell_effects.cpp:1
+19	AddFaction	common/spdat.cpp:2 zone/spell_effects.cpp:1
+20	Blind	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:3
+21	Stun	common/spdat.cpp:2 zone/aggro.cpp:1 zone/botspellsai.cpp:1 zone/merc.cpp:1 zone/spell_effects.cpp:1
+22	Charm	common/spdat.cpp:1 zone/aggro.cpp:1 zone/attack.cpp:1 zone/bot.cpp:2 zone/botspellsai.cpp:1 zone/client.cpp:1 zone/client_packet.cpp:1 zone/mob.cpp:2 zone/mob_ai.cpp:2 zone/pets.cpp:1 zone/spell_effects.cpp:7 zone/spells.cpp:3 zone/zonedb.cpp:1
+23	Fear	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/bot.cpp:3 zone/spell_effects.cpp:6 zone/spells.cpp:2
+24	Stamina	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+25	BindAffinity	zone/bot.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:2
+26	Gate	common/spdat.cpp:1 zone/spell_effects.cpp:1
+27	CancelMagic	common/spdat.cpp:4 zone/aggro.cpp:1 zone/spell_effects.cpp:1
+28	InvisVsUndead	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:2 zone/spell_effects.cpp:3 zone/spells.cpp:1
+29	InvisVsAnimals	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:2 zone/spell_effects.cpp:3 zone/spells.cpp:1
+30	ChangeFrenzyRad	common/spdat.cpp:2 zone/bonuses.cpp:2 zone/spell_effects.cpp:2
+31	Mez	common/spdat.cpp:2 zone/aggro.cpp:1 zone/attack.cpp:1 zone/bot.cpp:1 zone/botspellsai.cpp:1 zone/effects.cpp:1 zone/spell_effects.cpp:3 zone/spells.cpp:1
+32	SummonItem	common/spdat.cpp:2 zone/merc.cpp:1 zone/spell_effects.cpp:2
+33	SummonPet	common/spdat.cpp:2 zone/bot_commands/bot_pet.cpp:1 zone/botspellsai.cpp:2 zone/spell_effects.cpp:2 zone/spells.cpp:2
+34	Confuse	
+35	DiseaseCounter	common/spdat.cpp:5 zone/bot.cpp:1 zone/botspellsai.cpp:4 zone/merc.cpp:4 zone/spell_effects.cpp:1
+36	PoisonCounter	common/spdat.cpp:5 zone/bot.cpp:1 zone/botspellsai.cpp:4 zone/merc.cpp:4 zone/spell_effects.cpp:1
+37	DetectHostile	
+38	DetectMagic	
+39	TwinCastBlocker	common/spdat.cpp:1 zone/spell_effects.cpp:3
+40	DivineAura	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/spell_effects.cpp:2
+41	Destroy	common/spdat.cpp:1 zone/aggro.cpp:1 zone/spell_effects.cpp:1
+42	ShadowStep	common/spdat.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:1
+43	Berserk	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+44	Lycanthropy	zone/spell_effects.cpp:1
+45	Vampirism	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+46	ResistFire	common/spdat.cpp:5 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/botspellsai.cpp:1 zone/spell_effects.cpp:1
+47	ResistCold	common/spdat.cpp:5 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/botspellsai.cpp:1 zone/spell_effects.cpp:1
+48	ResistPoison	common/spdat.cpp:5 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/botspellsai.cpp:1 zone/spell_effects.cpp:1
+49	ResistDisease	common/spdat.cpp:5 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/botspellsai.cpp:1 zone/spell_effects.cpp:1
+50	ResistMagic	common/spdat.cpp:5 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/botspellsai.cpp:1 zone/spell_effects.cpp:1
+51	DetectTraps	
+52	SenseDead	zone/spell_effects.cpp:1
+53	SenseSummoned	zone/spell_effects.cpp:2
+54	SenseAnimals	zone/spell_effects.cpp:2
+55	Rune	common/spdat.cpp:2 zone/aggro.cpp:1 zone/attack.cpp:3 zone/bonuses.cpp:2 zone/bot.cpp:3 zone/pets.cpp:1 zone/spell_effects.cpp:2
+56	TrueNorth	zone/spell_effects.cpp:1
+57	Levitate	common/spdat.cpp:2 zone/bot.cpp:5 zone/client.cpp:1 zone/client_packet.cpp:2 zone/fearpath.cpp:1 zone/mob.cpp:1 zone/spell_effects.cpp:4 zone/spells.cpp:1
+58	Illusion	common/spdat.cpp:2 zone/bonuses.cpp:2 zone/bot.cpp:3 zone/client_packet.cpp:1 zone/pets.cpp:1 zone/spell_effects.cpp:4 zone/spells.cpp:1 zone/zonedb.cpp:1
+59	DamageShield	common/spdat.cpp:3 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:2 zone/spell_effects.cpp:1
+60	TransferItem	
+61	Identify	zone/bot.cpp:1 zone/spell_effects.cpp:1
+62	ItemID	
+63	WipeHateList	common/spdat.cpp:3 zone/spell_effects.cpp:2
+64	SpinTarget	common/spdat.cpp:1 zone/aggro.cpp:1 zone/spell_effects.cpp:1
+65	InfraVision	common/spdat.cpp:1 zone/spell_effects.cpp:1
+66	UltraVision	common/spdat.cpp:1 zone/spell_effects.cpp:1
+67	EyeOfZomm	zone/spell_effects.cpp:2
+68	ReclaimPet	zone/spell_effects.cpp:1
+69	TotalHP	common/spdat.cpp:2 zone/bonuses.cpp:3 zone/spell_effects.cpp:2 zone/spells.cpp:1
+70	CorpseBomb	
+71	NecPet	common/spdat.cpp:2 zone/spell_effects.cpp:1 zone/spells.cpp:2
+72	PreserveCorpse	
+73	BindSight	common/spdat.cpp:1 zone/client_packet.cpp:1 zone/spell_effects.cpp:3 zone/spells.cpp:4
+74	FeignDeath	common/spdat.cpp:1 zone/spell_effects.cpp:1
+75	VoiceGraft	common/spdat.cpp:1 zone/client.cpp:4 zone/spell_effects.cpp:1
+76	Sentinel	zone/spell_effects.cpp:1
+77	LocateCorpse	zone/spell_effects.cpp:2
+78	AbsorbMagicAtt	common/spdat.cpp:2 zone/attack.cpp:1 zone/bonuses.cpp:2 zone/bot.cpp:3 zone/spell_effects.cpp:2
+79	CurrentHPOnce	common/spdat.cpp:21 zone/aggro.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:1
+80	EnchantLight	
+81	Revive	common/spdat.cpp:1 zone/bot.cpp:1 zone/botspellsai.cpp:1 zone/spell_effects.cpp:1
+82	SummonPC	common/spdat.cpp:2 zone/spell_effects.cpp:1
+83	Teleport	common/spdat.cpp:1 zone/bot.cpp:3 zone/spell_effects.cpp:2
+84	TossUp	common/spdat.cpp:1 zone/spell_effects.cpp:1
+85	WeaponProc	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/pets.cpp:1 zone/spell_effects.cpp:2
+86	Harmony	common/spdat.cpp:3 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:2
+87	MagnifyVision	zone/spell_effects.cpp:1
+88	Succor	common/spdat.cpp:1 zone/bot.cpp:2 zone/spell_effects.cpp:2
+89	ModelSize	common/spdat.cpp:1 zone/bot.cpp:5 zone/spell_effects.cpp:2
+90	Cloak	
+91	SummonCorpse	zone/bot.cpp:3 zone/spell_effects.cpp:2 zone/spells.cpp:1
+92	InstantHate	common/spdat.cpp:5 zone/aggro.cpp:1 zone/merc.cpp:1 zone/spell_effects.cpp:1
+93	StopRain	zone/spell_effects.cpp:1
+94	NegateIfCombat	zone/attack.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:1
+95	Sacrifice	common/spdat.cpp:1 zone/spell_effects.cpp:1
+96	Silence	zone/aggro.cpp:1 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/spell_effects.cpp:2
+97	ManaPool	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:2 zone/spell_effects.cpp:1
+98	AttackSpeed2	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1 zone/spells.cpp:1
+99	Root	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:4 zone/bot.cpp:2 zone/merc.cpp:1 zone/spell_effects.cpp:3 zone/spells.cpp:1
+100	HealOverTime	common/spdat.cpp:4 zone/aggro.cpp:1 zone/botspellsai.cpp:2 zone/merc.cpp:3 zone/spell_effects.cpp:2
+101	CompleteHeal	common/spdat.cpp:5 zone/bonuses.cpp:1 zone/botspellsai.cpp:1 zone/merc.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:2
+102	Fearless	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+103	CallPet	zone/spell_effects.cpp:1
+104	Translocate	common/spdat.cpp:1 zone/bot.cpp:2 zone/spell_effects.cpp:1
+105	AntiGate	zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+106	SummonBSTPet	common/spdat.cpp:1 zone/spell_effects.cpp:1
+107	AlterNPCLevel	zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+108	Familiar	common/spdat.cpp:2 zone/bot.cpp:1 zone/botspellsai.cpp:1 zone/spell_effects.cpp:2
+109	SummonItemIntoBag	zone/spell_effects.cpp:1
+110	IncreaseArchery	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+111	ResistAll	common/spdat.cpp:5 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/botspellsai.cpp:5 zone/spell_effects.cpp:1
+112	CastingLevel	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/bot.cpp:2 zone/spell_effects.cpp:1
+113	SummonHorse	zone/client_packet.cpp:3 zone/spell_effects.cpp:2
+114	ChangeAggro	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+115	Hunger	zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+116	CurseCounter	common/spdat.cpp:4 zone/bot.cpp:1 zone/botspellsai.cpp:4 zone/merc.cpp:4 zone/spell_effects.cpp:1
+117	MagicWeapon	zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+118	Amplification	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+119	AttackSpeed3	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+120	HealRate	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+121	ReverseDS	zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/bot.cpp:2 zone/spell_effects.cpp:1
+122	ReduceSkill	zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+123	Screech	zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:1
+124	ImprovedDamage	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+125	ImprovedHeal	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+126	SpellResistReduction	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+127	IncreaseSpellHaste	common/spdat.cpp:2 zone/bonuses.cpp:2 zone/bot.cpp:2 zone/merc.cpp:2 zone/spell_effects.cpp:3
+128	IncreaseSpellDuration	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+129	IncreaseRange	common/spdat.cpp:2 zone/bonuses.cpp:2 zone/spell_effects.cpp:3
+130	SpellHateMod	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+131	ReduceReagentCost	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+132	ReduceManaCost	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/effects.cpp:1 zone/spell_effects.cpp:3
+133	FcStunTimeMod	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+134	LimitMaxLevel	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+135	LimitResist	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+136	LimitTarget	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+137	LimitEffect	common/spdat.cpp:3 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+138	LimitSpellType	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+139	LimitSpell	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+140	LimitMinDur	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+141	LimitInstant	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+142	LimitMinLevel	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+143	LimitCastTimeMin	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+144	LimitCastTimeMax	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+145	Teleport2	zone/spell_effects.cpp:2
+146	ElectricityResist	
+147	PercentalHeal	common/spdat.cpp:1 zone/aggro.cpp:1 zone/spell_effects.cpp:1
+148	StackingCommand_Block	common/spdat.cpp:3 zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:1
+149	StackingCommand_Overwrite	common/spdat.cpp:3 zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:1
+150	DeathSave	common/spdat.cpp:4 zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+151	SuspendPet	zone/spell_effects.cpp:1
+152	TemporaryPets	common/spdat.cpp:3 zone/aa.cpp:1 zone/bot.cpp:1 zone/spell_effects.cpp:1
+153	BalanceHP	zone/spell_effects.cpp:1
+154	DispelDetrimental	zone/aggro.cpp:1 zone/merc.cpp:2 zone/spell_effects.cpp:1
+155	SpellCritDmgIncrease	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+156	IllusionCopy	zone/bot.cpp:1 zone/spell_effects.cpp:2
+157	SpellDamageShield	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+158	Reflect	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+159	AllStats	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+160	MakeDrunk	common/spdat.cpp:1 zone/spell_effects.cpp:1
+161	MitigateSpellDamage	common/spdat.cpp:3 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+162	MitigateMeleeDamage	common/spdat.cpp:3 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+163	NegateAttacks	zone/bonuses.cpp:2 zone/pets.cpp:1 zone/spell_effects.cpp:1
+164	AppraiseLDonChest	common/spdat.cpp:1 zone/spell_effects.cpp:1
+165	DisarmLDoNTrap	common/spdat.cpp:1 zone/spell_effects.cpp:1
+166	UnlockLDoNChest	common/spdat.cpp:1 zone/spell_effects.cpp:1
+167	PetPowerIncrease	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:2
+168	MeleeMitigation	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+169	CriticalHitChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+170	SpellCritChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+171	CrippBlowChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+172	AvoidMeleeChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1 zone/tune.cpp:2
+173	RiposteChance	common/ruletypes.h:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+174	DodgeChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+175	ParryChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+176	DualWieldChance	zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+177	DoubleAttackChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+178	MeleeLifetap	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+179	AllInstrumentMod	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+180	ResistSpellChance	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+181	ResistFearChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+182	HundredHands	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+183	MeleeSkillCheck	zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+184	HitChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+185	DamageModifier	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+186	MinDamageModifier	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+187	BalanceMana	zone/spell_effects.cpp:1
+188	IncreaseBlockChance	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+189	CurrentEndurance	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:2
+190	EndurancePool	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+191	Amnesia	zone/aggro.cpp:1 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/spell_effects.cpp:2
+192	Hate	common/spdat.cpp:4 zone/spell_effects.cpp:2
+193	SkillAttack	zone/spell_effects.cpp:1
+194	FadingMemories	zone/spell_effects.cpp:1
+195	StunResist	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+196	StrikeThrough	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+197	SkillDamageTaken	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+198	CurrentEnduranceOnce	zone/spell_effects.cpp:1
+199	Taunt	zone/merc.cpp:2 zone/spell_effects.cpp:1
+200	ProcChance	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+201	RangedProc	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/pets.cpp:1 zone/spell_effects.cpp:3
+202	IllusionOther	zone/spell_effects.cpp:1
+203	MassGroupBuff	zone/spell_effects.cpp:1
+204	GroupFearImmunity	zone/spell_effects.cpp:1
+205	Rampage	zone/spell_effects.cpp:1
+206	AETaunt	zone/spell_effects.cpp:1
+207	FleshToBone	zone/spell_effects.cpp:1
+208	PurgePoison	
+209	DispelBeneficial	common/spdat.cpp:2 zone/aggro.cpp:1 zone/spell_effects.cpp:1
+210	PetShield	zone/spell_effects.cpp:1
+211	AEMelee	zone/spell_effects.cpp:1
+212	FrenziedDevastation	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+213	PetMaxHP	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+214	MaxHPChange	zone/bonuses.cpp:3 zone/spell_effects.cpp:1 zone/spells.cpp:1
+215	PetAvoidance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+216	Accuracy	zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+217	HeadShot	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+218	PetCriticalHit	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+219	SlayUndead	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+220	SkillDamageAmount	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+221	Packrat	zone/bonuses.cpp:1
+222	BlockBehind	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+223	DoubleRiposte	zone/attack.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+224	GiveDoubleRiposte	zone/attack.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+225	GiveDoubleAttack	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+226	TwoHandBash	zone/bonuses.cpp:1
+227	ReduceSkillTimer	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+228	ReduceFallDamage	zone/bonuses.cpp:2
+229	PersistantCasting	zone/bonuses.cpp:3
+230	ExtendedShielding	zone/bonuses.cpp:2
+231	StunBashChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+232	DivineSave	zone/bonuses.cpp:2 zone/spell_effects.cpp:2
+233	Metabolism	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+234	ReduceApplyPoisonTime	zone/bonuses.cpp:1
+235	ChannelChanceSpells	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+236	FreePet	
+237	GivePetGroupTarget	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+238	IllusionPersistence	zone/bonuses.cpp:3
+239	FeignedCastOnChance	zone/bonuses.cpp:2
+240	StringUnbreakable	
+241	ImprovedReclaimEnergy	zone/bonuses.cpp:3
+242	IncreaseChanceMemwipe	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+243	CharmBreakChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+244	RootBreakChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+245	TrapCircumvention	zone/bonuses.cpp:2
+246	SetBreathLevel	zone/bonuses.cpp:1
+247	RaiseSkillCap	zone/bonuses.cpp:2
+248	SecondaryForte	zone/bonuses.cpp:1
+249	SecondaryDmgInc	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+250	SpellProcChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+251	ConsumeProjectile	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+252	FrontalBackstabChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+253	FrontalBackstabMinDmg	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+254	Blank	common/spdat.cpp:4 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+255	ShieldDuration	zone/bonuses.cpp:2
+256	ShroudofStealth	zone/bonuses.cpp:2
+257	PetDiscipline	zone/bonuses.cpp:1
+258	TripleBackstab	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+259	CombatStability	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+260	AddSingingMod	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+261	SongModCap	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+262	RaiseStatCap	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+263	TradeSkillMastery	zone/bonuses.cpp:2
+264	HastenedAASkill	zone/aa.cpp:1 zone/bonuses.cpp:1
+265	MasteryofPast	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+266	ExtraAttackChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+267	AddPetCommand	zone/bonuses.cpp:1
+268	ReduceTradeskillFail	zone/bonuses.cpp:2
+269	MaxBindWound	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+270	BardSongRange	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+271	BaseMovementSpeed	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+272	CastingLevel2	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+273	CriticalDoTChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+274	CriticalHealChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+275	CriticalMend	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+276	Ambidexterity	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+277	UnfailingDivinity	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+278	FinishingBlow	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+279	Flurry	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+280	PetFlurry	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+281	FeignedMinion	zone/bonuses.cpp:1
+282	ImprovedBindWound	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+283	DoubleSpecialAttack	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+284	LoHSetHeal	
+285	NimbleEvasion	zone/bonuses.cpp:1
+286	FcDamageAmt	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+287	SpellDurationIncByTic	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+288	SkillAttackProc	zone/bonuses.cpp:2
+289	CastOnFadeEffect	common/spdat.cpp:1 zone/spell_effects.cpp:2
+290	IncreaseRunSpeedCap	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+291	Purify	zone/spell_effects.cpp:1
+292	StrikeThrough2	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+293	FrontalStunResist	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+294	CriticalSpellChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+295	ReduceTimerSpecial	
+296	FcSpellVulnerability	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:3
+297	FcDamageAmtIncoming	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+298	ChangeHeight	common/spdat.cpp:1 zone/bot.cpp:5 zone/spell_effects.cpp:1
+299	WakeTheDead	zone/spell_effects.cpp:1
+300	Doppelganger	zone/spell_effects.cpp:1
+301	ArcheryDamageModifier	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+302	FcDamagePctCrit	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+303	FcDamageAmtCrit	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+304	OffhandRiposteFail	zone/bonuses.cpp:3
+305	MitigateDamageShield	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+306	ArmyOfTheDead	zone/spell_effects.cpp:1
+307	Appraisal	
+308	ZoneSuspendMinion	zone/bonuses.cpp:2
+309	GateCastersBindpoint	zone/spell_effects.cpp:2
+310	ReduceReuseTimer	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+311	LimitCombatSkills	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+312	Sanctuary	zone/bonuses.cpp:2 zone/spell_effects.cpp:1 zone/spells.cpp:1
+313	ForageAdditionalItems	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+314	Invisibility2	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:2 zone/client_packet.cpp:1 zone/spell_effects.cpp:3
+315	InvisVsUndead2	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:2 zone/spell_effects.cpp:3
+316	ImprovedInvisAnimals	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:1 zone/spell_effects.cpp:3
+317	ItemHPRegenCapIncrease	zone/bonuses.cpp:3
+318	ItemManaRegenCapIncrease	zone/bonuses.cpp:2
+319	CriticalHealOverTime	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+320	ShieldBlock	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+321	ReduceHate	common/spdat.cpp:2 zone/aggro.cpp:1 zone/spell_effects.cpp:1
+322	GateToHomeCity	zone/bot.cpp:1 zone/spell_effects.cpp:1
+323	DefensiveProc	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/pets.cpp:1 zone/spell_effects.cpp:2
+324	HPToMana	zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+325	NoBreakAESneak	zone/bonuses.cpp:2
+326	SpellSlotIncrease	zone/bonuses.cpp:1
+327	MysticalAttune	zone/bonuses.cpp:1
+328	DelayDeath	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+329	ManaAbsorbPercentDamage	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+330	CriticalDamageMob	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+331	Salvage	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+332	SummonToCorpse	zone/spell_effects.cpp:1 zone/worldserver.cpp:1
+333	CastOnRuneFadeEffect	zone/mob.cpp:1 zone/spell_effects.cpp:1
+334	BardAEDot	common/spdat.cpp:1 zone/aggro.cpp:1 zone/spell_effects.cpp:2
+335	BlockNextSpellFocus	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3 zone/spells.cpp:1
+336	IllusionaryTarget	
+337	PercentXPIncrease	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+338	SummonAndResAllCorpses	zone/spell_effects.cpp:1
+339	TriggerOnCast	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:6
+340	SpellTrigger	common/spdat.cpp:2 zone/mob.cpp:3 zone/spell_effects.cpp:1
+341	ItemAttackCapIncrease	zone/bonuses.cpp:3
+342	ImmuneFleeing	zone/bonuses.cpp:2 zone/spell_effects.cpp:2
+343	InterruptCasting	zone/spell_effects.cpp:2
+344	ChannelChanceItems	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+345	AssassinateLevel	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+346	HeadShotLevel	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+347	DoubleRangedAttack	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+348	LimitManaMin	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+349	ShieldEquipDmgMod	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+350	ManaBurn	zone/spell_effects.cpp:2 zone/spells.cpp:3
+351	PersistentEffect	common/spdat.cpp:1 zone/spell_effects.cpp:1
+352	IncreaseTrapCount	zone/bonuses.cpp:2
+353	AdditionalAura	zone/bonuses.cpp:2
+354	DeactivateAllTraps	
+355	LearnTrap	
+356	ChangeTriggerType	
+357	FcMute	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+358	CurrentManaOnce	zone/spell_effects.cpp:1
+359	PassiveSenseTrap	
+360	ProcOnKillShot	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+361	SpellOnDeath	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+362	PotionBeltSlots	zone/bonuses.cpp:1
+363	BandolierSlots	zone/bonuses.cpp:1
+364	TripleAttackChance	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+365	ProcOnSpellKillShot	zone/mob.cpp:2 zone/spell_effects.cpp:1
+366	GroupShielding	
+367	SetBodyType	zone/spell_effects.cpp:2
+368	FactionMod	
+369	CorruptionCounter	common/spdat.cpp:4 zone/bot.cpp:1 zone/botspellsai.cpp:4 zone/merc.cpp:4 zone/spell_effects.cpp:1
+370	ResistCorruption	common/spdat.cpp:5 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+371	AttackSpeed4	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+372	ForageSkill	zone/bonuses.cpp:1
+373	CastOnFadeEffectAlways	common/spdat.cpp:1 zone/mob.cpp:1 zone/spell_effects.cpp:2
+374	ApplyEffect	common/spdat.cpp:2 zone/spell_effects.cpp:1
+375	DotCritDmgIncrease	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+376	Fling	
+377	CastOnFadeEffectNPC	common/spdat.cpp:1 zone/spell_effects.cpp:2
+378	SpellEffectResistChance	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+379	ShadowStepDirectional	zone/spell_effects.cpp:1
+380	Knockdown	zone/spell_effects.cpp:1
+381	KnockTowardCaster	
+382	NegateSpellEffect	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:4
+383	SympatheticProc	zone/bonuses.cpp:1 zone/spell_effects.cpp:5
+384	Leap	zone/spell_effects.cpp:1
+385	LimitSpellGroup	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+386	CastOnCurer	zone/mob.cpp:1 zone/spell_effects.cpp:1
+387	CastOnCure	zone/mob.cpp:1 zone/spell_effects.cpp:1
+388	SummonCorpseZone	zone/spell_effects.cpp:2
+389	FcTimerRefresh	zone/bonuses.cpp:1 zone/spell_effects.cpp:2
+390	FcTimerLockout	zone/bonuses.cpp:1 zone/spell_effects.cpp:2
+391	LimitManaMax	common/spdat.cpp:2 zone/spell_effects.cpp:3
+392	FcHealAmt	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+393	FcHealPctIncoming	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+394	FcHealAmtIncoming	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+395	FcHealPctCritIncoming	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+396	FcHealAmtCrit	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+397	PetMeleeMitigation	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+398	SwarmPetDuration	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+399	FcTwincast	zone/bonuses.cpp:1 zone/mob.cpp:1 zone/spell_effects.cpp:3
+400	HealGroupFromMana	zone/spell_effects.cpp:1
+401	ManaDrainWithDmg	zone/spell_effects.cpp:1
+402	EndDrainWithDmg	zone/spell_effects.cpp:1
+403	LimitSpellClass	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+404	LimitSpellSubclass	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:2
+405	TwoHandBluntBlock	zone/bonuses.cpp:1
+406	CastonNumHitFade	zone/mob.cpp:1 zone/spell_effects.cpp:1
+407	CastonFocusEffect	zone/spell_effects.cpp:2
+408	LimitHPPercent	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+409	LimitManaPercent	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+410	LimitEndPercent	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+411	LimitClass	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+412	LimitRace	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+413	FcBaseEffects	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+414	LimitCastingSkill	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+415	FFItemClass	common/spdat.cpp:2 zone/spell_effects.cpp:3
+416	ACv2	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1 zone/spells.cpp:1
+417	ManaRegen_v2	common/spdat.cpp:1 zone/aggro.cpp:1 zone/bonuses.cpp:2 zone/bot.cpp:2 zone/spell_effects.cpp:1
+418	SkillDamageAmount2	common/spdat.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+419	AddMeleeProc	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/bot.cpp:1 zone/client_packet.cpp:1 zone/pets.cpp:1 zone/spell_effects.cpp:3
+420	FcLimitUse	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+421	FcIncreaseNumHits	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+422	LimitUseMin	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:2
+423	LimitUseType	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+424	GravityEffect	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/mob.cpp:2 zone/spell_effects.cpp:1
+425	Display	common/spdat.cpp:1
+426	IncreaseExtTargetWindow	zone/bonuses.cpp:1
+427	SkillProcAttempt	zone/attack.cpp:3 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+428	LimitToSkill	zone/attack.cpp:3 zone/bonuses.cpp:2 zone/spell_effects.cpp:3
+429	SkillProcSuccess	zone/attack.cpp:3 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+430	PostEffect	
+431	PostEffectData	
+432	ExpandMaxActiveTrophyBen	
+433	CriticalDotDecay	zone/bonuses.cpp:1 zone/effects.cpp:1
+434	CriticalHealDecay	zone/bonuses.cpp:1 zone/effects.cpp:1 zone/spell_effects.cpp:1
+435	CriticalRegenDecay	zone/bonuses.cpp:1 zone/effects.cpp:1 zone/spell_effects.cpp:1
+436	BeneficialCountDownHold	
+437	TeleporttoAnchor	
+438	TranslocatetoAnchor	
+439	Assassinate	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+440	FinishingBlowLvl	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+441	DistanceRemoval	zone/bonuses.cpp:2 zone/spell_effects.cpp:2
+442	TriggerOnReqTarget	zone/bonuses.cpp:1 zone/mob.cpp:1 zone/spell_effects.cpp:1
+443	TriggerOnReqCaster	zone/bonuses.cpp:1 zone/mob.cpp:1 zone/spell_effects.cpp:1
+444	ImprovedTaunt	zone/bonuses.cpp:2 zone/spells.cpp:1
+445	AddMercSlot	
+446	AStacker	zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:2
+447	BStacker	zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:3
+448	CStacker	zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:3
+449	DStacker	zone/bonuses.cpp:1 zone/spell_effects.cpp:1 zone/spells.cpp:2
+450	MitigateDotDamage	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+451	MeleeThresholdGuard	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+452	SpellThresholdGuard	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+453	TriggerMeleeThreshold	zone/attack.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+454	TriggerSpellThreshold	zone/attack.cpp:1 zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+455	AddHatePct	zone/spell_effects.cpp:1
+456	AddHateOverTimePct	zone/spell_effects.cpp:1
+457	ResourceTap	zone/spell_effects.cpp:1
+458	FactionModPct	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+459	DamageModifier2	common/spdat.cpp:1 zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+460	Ff_Override_NotFocusable	common/spdat.cpp:1 zone/spell_effects.cpp:2
+461	ImprovedDamage2	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+462	FcDamageAmt2	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+463	Shield_Target	zone/bonuses.cpp:2 zone/spell_effects.cpp:1 zone/spells.cpp:1
+464	PC_Pet_Rampage	zone/bonuses.cpp:3
+465	PC_Pet_AE_Rampage	zone/bonuses.cpp:3
+466	PC_Pet_Flurry_Chance	zone/bonuses.cpp:2
+467	DS_Mitigation_Amount	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+468	DS_Mitigation_Percentage	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+469	Chance_Best_in_Spell_Grp	zone/mob.cpp:3 zone/spell_effects.cpp:1
+470	Trigger_Best_in_Spell_Grp	zone/spell_effects.cpp:1
+471	Double_Melee_Round	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+472	Buy_AA_Rank	zone/aa.cpp:3 zone/spell_effects.cpp:1
+473	Double_Backstab_Front	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+474	Pet_Crit_Melee_Damage_Pct_Owner	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+475	Trigger_Spell_Non_Item	common/spdat.cpp:1 zone/spell_effects.cpp:1
+476	Weapon_Stance	common/spdat.cpp:1 zone/aa.cpp:2 zone/bonuses.cpp:2 zone/spell_effects.cpp:2
+477	Hatelist_To_Top_Index	zone/spell_effects.cpp:1
+478	Hatelist_To_Tail_Index	zone/spell_effects.cpp:1
+479	Ff_Value_Min	common/spdat.cpp:2 zone/spell_effects.cpp:3
+480	Ff_Value_Max	common/spdat.cpp:2 zone/spell_effects.cpp:3
+481	Fc_Cast_Spell_On_Land	zone/bonuses.cpp:1 zone/spell_effects.cpp:4
+482	Skill_Base_Damage_Mod	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+483	Fc_Spell_Damage_Pct_IncomingPC	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+484	Fc_Spell_Damage_Amt_IncomingPC	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+485	Ff_CasterClass	common/spdat.cpp:2 zone/spell_effects.cpp:2
+486	Ff_Same_Caster	common/spdat.cpp:2 zone/spell_effects.cpp:2
+487	Extend_Tradeskill_Cap	
+488	Defender_Melee_Force_Pct_PC	
+489	Worn_Endurance_Regen_Cap	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+490	Ff_ReuseTimeMin	common/spdat.cpp:2 zone/spell_effects.cpp:3
+491	Ff_ReuseTimeMax	common/spdat.cpp:2 zone/spell_effects.cpp:3
+492	Ff_Endurance_Min	common/spdat.cpp:2 zone/spell_effects.cpp:3
+493	Ff_Endurance_Max	common/spdat.cpp:2 zone/spell_effects.cpp:3
+494	Pet_Add_Atk	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+495	Ff_DurationMax	common/spdat.cpp:2 zone/spell_effects.cpp:3
+496	Critical_Melee_Damage_Mod_Max	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+497	Ff_FocusCastProcNoBypass	
+498	AddExtraAttackPct_1h_Primary	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+499	AddExtraAttackPct_1h_Secondary	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+500	Fc_CastTimeMod2	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+501	Fc_CastTimeAmt	common/spdat.cpp:1 zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+502	Fearstun	zone/aggro.cpp:1 zone/spell_effects.cpp:1
+503	Melee_Damage_Position_Mod	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+504	Melee_Damage_Position_Amt	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+505	Damage_Taken_Position_Mod	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+506	Damage_Taken_Position_Amt	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+507	Fc_Amplify_Mod	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+508	Fc_Amplify_Amt	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+509	Health_Transfer	zone/mob.cpp:2 zone/spell_effects.cpp:1
+510	Fc_ResistIncoming	zone/bonuses.cpp:1 zone/spell_effects.cpp:3
+511	Ff_FocusTimerMin	common/spdat.cpp:2 zone/spell_effects.cpp:3
+512	Proc_Timer_Modifier	common/spdat.cpp:2 zone/bonuses.cpp:1 zone/spell_effects.cpp:1
+513	Mana_Max_Percent	
+514	Endurance_Max_Percent	
+515	AC_Avoidance_Max_Percent	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+516	AC_Mitigation_Max_Percent	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+517	Attack_Offense_Max_Percent	
+518	Attack_Accuracy_Max_Percent	zone/bonuses.cpp:3 zone/spell_effects.cpp:1
+519	Luck_Amount	
+520	Luck_Percent	
+521	Endurance_Absorb_Pct_Damage	zone/bonuses.cpp:2 zone/spell_effects.cpp:1
+522	Instant_Mana_Pct	zone/spell_effects.cpp:1
+523	Instant_Endurance_Pct	zone/spell_effects.cpp:1
+524	Duration_HP_Pct	zone/spell_effects.cpp:2
+525	Duration_Mana_Pct	zone/spell_effects.cpp:2
+526	Duration_Endurance_Pct	zone/spell_effects.cpp:2

@@ -1,0 +1,252 @@
+# Database tables. Written by `eq-ledger write`; do not edit. See README.md.
+unit	state	rust	eq-bot	note
+aa_ability	present	crates/eq-db-repos/src/tables/aa_ability.rs	-	
+aa_rank_effects	present	crates/eq-db-repos/src/tables/aa_rank_effects.rs	-	
+aa_rank_prereqs	present	crates/eq-db-repos/src/tables/aa_rank_prereqs.rs	-	
+aa_ranks	present	crates/eq-db-repos/src/tables/aa_ranks.rs	-	
+account_flags	present	crates/eq-db-repos/src/tables/account_flags.rs	-	
+account_ip	present	crates/eq-db-repos/src/tables/account_ip.rs	-	
+account	present	crates/eq-db-repos/src/tables/account.rs	-	
+account_rewards	present	crates/eq-db-repos/src/tables/account_rewards.rs	-	
+adventure_details	present	crates/eq-db-repos/src/tables/adventure_details.rs	-	
+adventure_members	present	crates/eq-db-repos/src/tables/adventure_members.rs	-	
+adventure_stats	present	crates/eq-db-repos/src/tables/adventure_stats.rs	-	
+adventure_template_entry_flavor	present	crates/eq-db-repos/src/tables/adventure_template_entry_flavor.rs	-	
+adventure_template_entry	present	crates/eq-db-repos/src/tables/adventure_template_entry.rs	-	
+adventure_template	present	crates/eq-db-repos/src/tables/adventure_template.rs	-	
+alternate_currency	present	crates/eq-db-repos/src/tables/alternate_currency.rs	-	
+auras	present	crates/eq-db-repos/src/tables/auras.rs	-	
+base_data	present	crates/eq-db-repos/src/tables/base_data.rs	-	
+blocked_spells	present	crates/eq-db-repos/src/tables/blocked_spells.rs	-	
+books	present	crates/eq-db-repos/src/tables/books.rs	-	
+bot_blocked_buffs	excluded	S1 bots	-	
+bot_buffs	excluded	S1 bots	-	
+bot_create_combinations	excluded	S1 bots	-	
+bot_data	excluded	S1 bots	-	
+bot_group_members	excluded	S1 bots	-	
+bot_groups	excluded	S1 bots	-	
+bot_guild_members	excluded	S1 bots	-	
+bot_heal_rotation_members	excluded	S1 bots	-	
+bot_heal_rotation_targets	excluded	S1 bots	-	
+bot_heal_rotations	excluded	S1 bots	-	
+bot_inspect_messages	excluded	S1 bots	-	
+bot_inventories	excluded	S1 bots	-	
+bot_owner_options	excluded	S1 bots	-	
+bot_pet_buffs	excluded	S1 bots	-	
+bot_pet_inventories	excluded	S1 bots	-	
+bot_pets	excluded	S1 bots	-	
+bot_settings	excluded	S1 bots	-	
+bot_spell_casting_chances	excluded	S1 bots	-	
+bot_spell_settings	excluded	S1 bots	-	
+bot_spells_entries	excluded	S1 bots	-	
+bot_stances	excluded	S1 bots	-	
+bot_starting_items	excluded	S1 bots	-	
+bot_timers	excluded	S1 bots	-	
+bug_reports	present	crates/eq-db-repos/src/tables/bug_reports.rs	-	
+bugs	present	crates/eq-db-repos/src/tables/bugs.rs	-	
+buyer_buy_lines	present	crates/eq-db-repos/src/tables/buyer_buy_lines.rs	-	
+buyer	present	crates/eq-db-repos/src/tables/buyer.rs	-	
+buyer_trade_items	present	crates/eq-db-repos/src/tables/buyer_trade_items.rs	-	
+char_create_combinations	present	crates/eq-db-repos/src/tables/char_create_combinations.rs	-	
+char_create_point_allocations	present	crates/eq-db-repos/src/tables/char_create_point_allocations.rs	-	
+char_recipe_list	present	crates/eq-db-repos/src/tables/char_recipe_list.rs	-	
+character_activities	present	crates/eq-db-repos/src/tables/character_activities.rs	-	
+character_alt_currency	present	crates/eq-db-repos/src/tables/character_alt_currency.rs	-	
+character_alternate_abilities	present	crates/eq-db-repos/src/tables/character_alternate_abilities.rs	-	
+character_auras	present	crates/eq-db-repos/src/tables/character_auras.rs	-	
+character_bandolier	present	crates/eq-db-repos/src/tables/character_bandolier.rs	-	
+character_bind	present	crates/eq-db-repos/src/tables/character_bind.rs	-	
+character_buffs	present	crates/eq-db-repos/src/tables/character_buffs.rs	-	
+character_corpse_items	present	crates/eq-db-repos/src/tables/character_corpse_items.rs	-	
+character_corpses	present	crates/eq-db-repos/src/tables/character_corpses.rs	-	
+character_currency	present	crates/eq-db-repos/src/tables/character_currency.rs	-	
+character_data	present	crates/eq-db-repos/src/tables/character_data.rs	-	
+character_disciplines	present	crates/eq-db-repos/src/tables/character_disciplines.rs	-	
+character_evolving_items	present	crates/eq-db-repos/src/tables/character_evolving_items.rs	-	
+character_exp_modifiers	present	crates/eq-db-repos/src/tables/character_exp_modifiers.rs	-	
+character_expedition_lockouts	present	crates/eq-db-repos/src/tables/character_expedition_lockouts.rs	-	
+character_inspect_messages	present	crates/eq-db-repos/src/tables/character_inspect_messages.rs	-	
+character_instance_safereturns	present	crates/eq-db-repos/src/tables/character_instance_safereturns.rs	-	
+character_item_recast	present	crates/eq-db-repos/src/tables/character_item_recast.rs	-	
+character_languages	present	crates/eq-db-repos/src/tables/character_languages.rs	-	
+character_leadership_abilities	present	crates/eq-db-repos/src/tables/character_leadership_abilities.rs	-	
+character_material	present	crates/eq-db-repos/src/tables/character_material.rs	-	
+character_memmed_spells	present	crates/eq-db-repos/src/tables/character_memmed_spells.rs	-	
+character_parcels_containers	present	crates/eq-db-repos/src/tables/character_parcels_containers.rs	-	
+character_parcels	present	crates/eq-db-repos/src/tables/character_parcels.rs	-	
+character_peqzone_flags	present	crates/eq-db-repos/src/tables/character_peqzone_flags.rs	-	
+character_pet_buffs	present	crates/eq-db-repos/src/tables/character_pet_buffs.rs	-	
+character_pet_info	present	crates/eq-db-repos/src/tables/character_pet_info.rs	-	
+character_pet_inventory	present	crates/eq-db-repos/src/tables/character_pet_inventory.rs	-	
+character_pet_name	present	crates/eq-db-repos/src/tables/character_pet_name.rs	-	
+character_potionbelt	present	crates/eq-db-repos/src/tables/character_potionbelt.rs	-	
+character_skills	present	crates/eq-db-repos/src/tables/character_skills.rs	-	
+character_spells	present	crates/eq-db-repos/src/tables/character_spells.rs	-	
+character_stats_record	present	crates/eq-db-repos/src/tables/character_stats_record.rs	-	
+character_task_timers	present	crates/eq-db-repos/src/tables/character_task_timers.rs	-	
+character_tasks	present	crates/eq-db-repos/src/tables/character_tasks.rs	-	
+character_tribute	present	crates/eq-db-repos/src/tables/character_tribute.rs	-	
+chatchannel_reserved_names	present	crates/eq-db-repos/src/tables/chatchannel_reserved_names.rs	-	
+chatchannels	present	crates/eq-db-repos/src/tables/chatchannels.rs	-	
+command_subsettings	present	crates/eq-db-repos/src/tables/command_subsettings.rs	-	
+completed_shared_task_activity_state	present	crates/eq-db-repos/src/tables/completed_shared_task_activity_state.rs	-	
+completed_shared_task_members	present	crates/eq-db-repos/src/tables/completed_shared_task_members.rs	-	
+completed_shared_tasks	present	crates/eq-db-repos/src/tables/completed_shared_tasks.rs	-	
+completed_tasks	present	crates/eq-db-repos/src/tables/completed_tasks.rs	-	
+content_flags	present	crates/eq-db-repos/src/tables/content_flags.rs	-	
+damageshieldtypes	present	crates/eq-db-repos/src/tables/damageshieldtypes.rs	-	
+data_buckets	present	crates/eq-db-repos/src/tables/data_buckets.rs	-	
+db_str	present	crates/eq-db-repos/src/tables/db_str.rs	-	
+discord_webhooks	present	crates/eq-db-repos/src/tables/discord_webhooks.rs	-	
+discovered_items	present	crates/eq-db-repos/src/tables/discovered_items.rs	-	
+doors	present	crates/eq-db-repos/src/tables/doors.rs	-	
+dynamic_zone_lockouts	present	crates/eq-db-repos/src/tables/dynamic_zone_lockouts.rs	-	
+dynamic_zone_members	present	crates/eq-db-repos/src/tables/dynamic_zone_members.rs	-	
+dynamic_zone_templates	present	crates/eq-db-repos/src/tables/dynamic_zone_templates.rs	-	
+dynamic_zones	present	crates/eq-db-repos/src/tables/dynamic_zones.rs	-	
+faction_association	present	crates/eq-db-repos/src/tables/faction_association.rs	-	
+faction_base_data	present	crates/eq-db-repos/src/tables/faction_base_data.rs	-	
+faction_list_mod	present	crates/eq-db-repos/src/tables/faction_list_mod.rs	-	
+faction_list	present	crates/eq-db-repos/src/tables/faction_list.rs	-	
+faction_values	present	crates/eq-db-repos/src/tables/faction_values.rs	-	
+fishing	present	crates/eq-db-repos/src/tables/fishing.rs	-	
+forage	present	crates/eq-db-repos/src/tables/forage.rs	-	
+friends	present	crates/eq-db-repos/src/tables/friends.rs	-	
+global_loot	present	crates/eq-db-repos/src/tables/global_loot.rs	-	
+gm_ips	present	crates/eq-db-repos/src/tables/gm_ips.rs	-	
+graveyard	present	crates/eq-db-repos/src/tables/graveyard.rs	-	
+grid_entries	present	crates/eq-db-repos/src/tables/grid_entries.rs	-	
+grid	present	crates/eq-db-repos/src/tables/grid.rs	-	
+ground_spawns	present	crates/eq-db-repos/src/tables/ground_spawns.rs	-	
+group_id	present	crates/eq-db-repos/src/tables/group_id.rs	-	
+group_leaders	present	crates/eq-db-repos/src/tables/group_leaders.rs	-	
+guild_bank	present	crates/eq-db-repos/src/tables/guild_bank.rs	-	
+guild_members	present	crates/eq-db-repos/src/tables/guild_members.rs	-	
+guild_permissions	present	crates/eq-db-repos/src/tables/guild_permissions.rs	-	
+guild_ranks	present	crates/eq-db-repos/src/tables/guild_ranks.rs	-	
+guild_relations	present	crates/eq-db-repos/src/tables/guild_relations.rs	-	
+guild_tributes	present	crates/eq-db-repos/src/tables/guild_tributes.rs	-	
+guilds	present	crates/eq-db-repos/src/tables/guilds.rs	-	
+horses	present	crates/eq-db-repos/src/tables/horses.rs	-	
+instance_list_player	present	crates/eq-db-repos/src/tables/instance_list_player.rs	-	
+instance_list	present	crates/eq-db-repos/src/tables/instance_list.rs	-	
+inventory	present	crates/eq-db-repos/src/tables/inventory.rs	-	
+inventory_snapshots	present	crates/eq-db-repos/src/tables/inventory_snapshots.rs	-	
+ip_exemptions	present	crates/eq-db-repos/src/tables/ip_exemptions.rs	-	
+items_evolving_details	present	crates/eq-db-repos/src/tables/items_evolving_details.rs	-	
+items	present	crates/eq-db-repos/src/tables/items.rs	-	
+keyring	present	crates/eq-db-repos/src/tables/keyring.rs	-	
+launcher	missing		-	
+ldon_trap_entries	present	crates/eq-db-repos/src/tables/ldon_trap_entries.rs	-	
+ldon_trap_templates	present	crates/eq-db-repos/src/tables/ldon_trap_templates.rs	-	
+level_exp_mods	present	crates/eq-db-repos/src/tables/level_exp_mods.rs	-	
+lfguild	present	crates/eq-db-repos/src/tables/lfguild.rs	-	
+login_accounts	present	crates/eq-db-repos/src/tables/login_accounts.rs	-	
+login_api_tokens	present	crates/eq-db-repos/src/tables/login_api_tokens.rs	-	
+login_server_admins	present	crates/eq-db-repos/src/tables/login_server_admins.rs	-	
+login_server_list_types	present	crates/eq-db-repos/src/tables/login_server_list_types.rs	-	
+login_world_servers	present	crates/eq-db-repos/src/tables/login_world_servers.rs	-	
+logsys_categories	present	crates/eq-db-repos/src/tables/logsys_categories.rs	-	
+lootdrop_entries	present	crates/eq-db-repos/src/tables/lootdrop_entries.rs	-	
+lootdrop	present	crates/eq-db-repos/src/tables/lootdrop.rs	-	
+loottable_entries	present	crates/eq-db-repos/src/tables/loottable_entries.rs	-	
+loottable	present	crates/eq-db-repos/src/tables/loottable.rs	-	
+mail	present	crates/eq-db-repos/src/tables/mail.rs	-	
+merc_armorinfo	excluded	S2 mercenaries	-	
+merc_buffs	excluded	S2 mercenaries	-	
+merc_inventory	excluded	S2 mercenaries	-	
+merc_merchant_entries	excluded	S2 mercenaries	-	
+merc_merchant_template_entries	excluded	S2 mercenaries	-	
+merc_merchant_templates	excluded	S2 mercenaries	-	
+merc_name_types	excluded	S2 mercenaries	-	
+merc_npc_types	excluded	S2 mercenaries	-	
+merc_spell_list_entries	excluded	S2 mercenaries	-	
+merc_spell_lists	excluded	S2 mercenaries	-	
+merc_stance_entries	excluded	S2 mercenaries	-	
+merc_stats	excluded	S2 mercenaries	-	
+merc_subtypes	excluded	S2 mercenaries	-	
+merc_templates	excluded	S2 mercenaries	-	
+merc_types	excluded	S2 mercenaries	-	
+merc_weaponinfo	excluded	S2 mercenaries	-	
+merchantlist	present	crates/eq-db-repos/src/tables/merchantlist.rs	-	
+merchantlist_temp	present	crates/eq-db-repos/src/tables/merchantlist_temp.rs	-	
+mercs	excluded	S2 mercenaries	-	
+name_filter	present	crates/eq-db-repos/src/tables/name_filter.rs	-	
+npc_emotes	present	crates/eq-db-repos/src/tables/npc_emotes.rs	-	
+npc_faction_entries	present	crates/eq-db-repos/src/tables/npc_faction_entries.rs	-	
+npc_faction	present	crates/eq-db-repos/src/tables/npc_faction.rs	-	
+npc_scale_global_base	present	crates/eq-db-repos/src/tables/npc_scale_global_base.rs	-	
+npc_spells_effects_entries	present	crates/eq-db-repos/src/tables/npc_spells_effects_entries.rs	-	
+npc_spells_effects	present	crates/eq-db-repos/src/tables/npc_spells_effects.rs	-	
+npc_spells_entries	present	crates/eq-db-repos/src/tables/npc_spells_entries.rs	-	
+npc_spells	present	crates/eq-db-repos/src/tables/npc_spells.rs	-	
+npc_types	present	crates/eq-db-repos/src/tables/npc_types.rs	-	
+npc_types_tint	present	crates/eq-db-repos/src/tables/npc_types_tint.rs	-	
+object_contents	present	crates/eq-db-repos/src/tables/object_contents.rs	-	
+object	present	crates/eq-db-repos/src/tables/object.rs	-	
+perl_event_export_settings	present	crates/eq-db-repos/src/tables/perl_event_export_settings.rs	-	
+petitions	present	crates/eq-db-repos/src/tables/petitions.rs	-	
+pets_beastlord_data	present	crates/eq-db-repos/src/tables/pets_beastlord_data.rs	-	
+pets_equipmentset_entries	present	crates/eq-db-repos/src/tables/pets_equipmentset_entries.rs	-	
+pets_equipmentset	present	crates/eq-db-repos/src/tables/pets_equipmentset.rs	-	
+pets	present	crates/eq-db-repos/src/tables/pets.rs	-	
+player_event_aa_purchase	present	crates/eq-db-repos/src/tables/player_event_aa_purchase.rs	-	
+player_event_killed_named_npc	present	crates/eq-db-repos/src/tables/player_event_killed_named_npc.rs	-	
+player_event_killed_npc	present	crates/eq-db-repos/src/tables/player_event_killed_npc.rs	-	
+player_event_killed_raid_npc	present	crates/eq-db-repos/src/tables/player_event_killed_raid_npc.rs	-	
+player_event_log_settings	present	crates/eq-db-repos/src/tables/player_event_log_settings.rs	-	
+player_event_logs	present	crates/eq-db-repos/src/tables/player_event_logs.rs	-	
+player_event_loot_items	present	crates/eq-db-repos/src/tables/player_event_loot_items.rs	-	
+player_event_merchant_purchase	present	crates/eq-db-repos/src/tables/player_event_merchant_purchase.rs	-	
+player_event_merchant_sell	present	crates/eq-db-repos/src/tables/player_event_merchant_sell.rs	-	
+player_event_npc_handin_entries	present	crates/eq-db-repos/src/tables/player_event_npc_handin_entries.rs	-	
+player_event_npc_handin	present	crates/eq-db-repos/src/tables/player_event_npc_handin.rs	-	
+player_event_speech	present	crates/eq-db-repos/src/tables/player_event_speech.rs	-	
+player_event_trade_entries	present	crates/eq-db-repos/src/tables/player_event_trade_entries.rs	-	
+player_event_trade	present	crates/eq-db-repos/src/tables/player_event_trade.rs	-	
+player_titlesets	present	crates/eq-db-repos/src/tables/player_titlesets.rs	-	
+quest_globals	present	crates/eq-db-repos/src/tables/quest_globals.rs	-	
+raid_details	present	crates/eq-db-repos/src/tables/raid_details.rs	-	
+raid_members	present	crates/eq-db-repos/src/tables/raid_members.rs	-	
+reports	present	crates/eq-db-repos/src/tables/reports.rs	-	
+respawn_times	present	crates/eq-db-repos/src/tables/respawn_times.rs	-	
+rule_sets	present	crates/eq-db-repos/src/tables/rule_sets.rs	-	
+rule_values	present	crates/eq-db-repos/src/tables/rule_values.rs	-	
+saylink	present	crates/eq-db-repos/src/tables/saylink.rs	-	
+server_scheduled_events	present	crates/eq-db-repos/src/tables/server_scheduled_events.rs	-	
+shared_task_activity_state	present	crates/eq-db-repos/src/tables/shared_task_activity_state.rs	-	
+shared_task_dynamic_zones	present	crates/eq-db-repos/src/tables/shared_task_dynamic_zones.rs	-	
+shared_task_members	present	crates/eq-db-repos/src/tables/shared_task_members.rs	-	
+shared_tasks	present	crates/eq-db-repos/src/tables/shared_tasks.rs	-	
+sharedbank	present	crates/eq-db-repos/src/tables/sharedbank.rs	-	
+skill_caps	present	crates/eq-db-repos/src/tables/skill_caps.rs	-	
+spawn2_disabled	present	crates/eq-db-repos/src/tables/spawn2_disabled.rs	-	
+spawn2	present	crates/eq-db-repos/src/tables/spawn2.rs	-	
+spawn_condition_values	present	crates/eq-db-repos/src/tables/spawn_condition_values.rs	-	
+spawn_conditions	present	crates/eq-db-repos/src/tables/spawn_conditions.rs	-	
+spawn_events	present	crates/eq-db-repos/src/tables/spawn_events.rs	-	
+spawnentry	present	crates/eq-db-repos/src/tables/spawnentry.rs	-	
+spawngroup	present	crates/eq-db-repos/src/tables/spawngroup.rs	-	
+spell_buckets	present	crates/eq-db-repos/src/tables/spell_buckets.rs	-	
+spell_globals	present	crates/eq-db-repos/src/tables/spell_globals.rs	-	
+spells_new	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
+start_zones	present	crates/eq-db-repos/src/tables/start_zones.rs	-	
+starting_items	present	crates/eq-db-repos/src/tables/starting_items.rs	-	
+task_activities	present	crates/eq-db-repos/src/tables/task_activities.rs	-	
+tasks	present	crates/eq-db-repos/src/tables/tasks.rs	-	
+tasksets	present	crates/eq-db-repos/src/tables/tasksets.rs	-	
+timers	present	crates/eq-db-repos/src/tables/timers.rs	-	
+titles	present	crates/eq-db-repos/src/tables/titles.rs	-	
+tool_game_objects	present	crates/eq-db-repos/src/tables/tool_game_objects.rs	-	
+trader	present	crates/eq-db-repos/src/tables/trader.rs	-	
+tradeskill_recipe_entries	present	crates/eq-db-repos/src/tables/tradeskill_recipe_entries.rs	-	
+tradeskill_recipe	present	crates/eq-db-repos/src/tables/tradeskill_recipe.rs	-	
+traps	present	crates/eq-db-repos/src/tables/traps.rs	-	
+tribute_levels	present	crates/eq-db-repos/src/tables/tribute_levels.rs	-	
+tributes	present	crates/eq-db-repos/src/tables/tributes.rs	-	
+variables	present	crates/eq-db-repos/src/tables/variables.rs	-	
+veteran_reward_templates	present	crates/eq-db-repos/src/tables/veteran_reward_templates.rs	-	
+zone_flags	present	crates/eq-db-repos/src/tables/zone_flags.rs	-	
+zone_points	present	crates/eq-db-repos/src/tables/zone_points.rs	-	
+zone	present	crates/eq-db-repos/src/tables/zone.rs	-	
+zone_state_spawns	present	crates/eq-db-repos/src/tables/zone_state_spawns.rs	-	

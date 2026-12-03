@@ -1,0 +1,34 @@
+# Developer tools. Written by `eq-ledger write`; do not edit. See README.md.
+unit	state	rust	eq-bot	note
+utils/EQExtractor2	missing		-	14514 lines
+utils/TaskMaster	missing		-	3691 lines
+utils/doc_scripts	missing		-	355 lines
+utils/raceconstantrename	missing		-	313 lines
+utils/combat-sim	missing		-	115 lines
+utils/xmltojson	missing		-	96 lines
+utils/scripts/Examples/ListIteration.pl	missing		-	89 lines
+utils/scripts/Examples/SpawnManipulation.pl	missing		-	17 lines
+utils/scripts/build/linux-build.sh	excluded	S5 acts on the C++ source tree	-	81 lines
+utils/scripts/build/should-release/main.go	missing		-	95 lines
+utils/scripts/build/source-db-build.sh	excluded	S5 acts on the C++ source tree	-	92 lines
+utils/scripts/build/tag-version.pl	excluded	S5 acts on the C++ source tree	-	61 lines
+utils/scripts/build/windows-build.ps1	missing		-	42 lines
+utils/scripts/convert_maps_to_mmfs.pl	missing		-	34 lines
+utils/scripts/export_spells.pl	missing		-	87 lines
+utils/scripts/factionmod.pl	missing		-	112 lines
+utils/scripts/generate_salvage.py	missing		-	79 lines
+utils/scripts/generators/log-alias-generator.pl	missing		-	53 lines
+utils/scripts/generators/repository-generator.pl	present	crates/eqdb-gen/src/main.rs	-	evidence.tsv
+utils/scripts/import_13th_floor.pl	missing		-	296 lines
+utils/scripts/import_showeq	missing		-	72 lines
+utils/scripts/import_spells.pl	missing		-	126 lines
+utils/scripts/linux_installer/install.sh	missing		-	268 lines
+utils/scripts/opcode_handlers.py	excluded	S5 acts on the C++ source tree	-	2157 lines
+utils/scripts/opcode_scripts/conf_to_oplist.pl	missing		-	66 lines
+utils/scripts/opcode_scripts/oplist_to_conf.pl	missing		-	89 lines
+utils/scripts/parse_crashes.pl	missing		-	39 lines
+utils/scripts/ppreader.pl	missing		-	226 lines
+utils/scripts/serialize_items.pl	missing		-	81 lines
+utils/scripts/struct_fields.sh	missing		-	3 lines
+utils/scripts/throwpackets.pl	missing		-	53 lines
+utils/scripts/vcxproj_dependencies.py	excluded	S5 acts on the C++ source tree	-	793 lines

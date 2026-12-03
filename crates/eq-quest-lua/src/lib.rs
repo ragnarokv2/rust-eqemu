@@ -11,6 +11,7 @@
 //! `bindings.rs`. Lua errors are logged and kept (max 30, `#questerrors`), never propagated.
 
 mod api;
+pub mod api_list;
 mod bindings;
 mod buff_api;
 mod constants;

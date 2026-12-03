@@ -1,0 +1,387 @@
+# ServerOP_x a program handles: case labels and OnMessage registrations, with the number of common/servertalk.h and common/shared_tasks.h. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+program	opcode	number	files
+eqlaunch	ServerOP_EmoteMessage	0x0009	eqlaunch/worldserver.cpp
+eqlaunch	ServerOP_GroupIDReply	0x0031	eqlaunch/worldserver.cpp
+eqlaunch	ServerOP_KeepAlive	0x0001	eqlaunch/worldserver.cpp
+eqlaunch	ServerOP_LauncherZoneRequest	0x3001	eqlaunch/worldserver.cpp
+loginserver	ServerOP_LSAccountUpdate	0x100a	loginserver/world_server.cpp
+loginserver	ServerOP_LSStatus	0x1001	loginserver/world_server.cpp
+loginserver	ServerOP_NewLSInfo	0x1008	loginserver/world_server.cpp
+loginserver	ServerOP_UsertoWorldResp	0xab03	loginserver/world_server.cpp
+loginserver	ServerOP_UsertoWorldRespLeg	0xab01	loginserver/world_server.cpp
+queryserv	ServerOP_PlayerEvent	0x5100	queryserv/zoneserver.cpp
+queryserv	ServerOP_QSSendQuery	0x5000	queryserv/worldserver.cpp
+queryserv	ServerOP_QueryServGeneric	0x4002	queryserv/worldserver.cpp
+queryserv	ServerOP_ServerReloadRequest	0x4100	queryserv/worldserver.cpp
+ucs	ServerOP_DiscordWebhookMessage	0x4008	ucs/worldserver.cpp
+ucs	ServerOP_KeepAlive	0x0001	ucs/worldserver.cpp
+ucs	ServerOP_PlayerEvent	0x5100	ucs/worldserver.cpp
+ucs	ServerOP_ServerReloadRequest	0x4100	ucs/worldserver.cpp
+ucs	ServerOP_UCSMailMessage	0x4003	ucs/worldserver.cpp
+ucs	ServerOP_UCSMessage	0x4004	ucs/worldserver.cpp
+world	ServerOP_AcceptWorldEntrance	0x0024	world/zoneserver.cpp
+world	ServerOP_AdventureAssaCountUpdate	0x0160	world/zoneserver.cpp
+world	ServerOP_AdventureClickDoor	0x0158	world/zoneserver.cpp
+world	ServerOP_AdventureCountUpdate	0x015e	world/zoneserver.cpp
+world	ServerOP_AdventureDataRequest	0x0157	world/zoneserver.cpp
+world	ServerOP_AdventureLeaderboard	0x0162	world/zoneserver.cpp
+world	ServerOP_AdventureLeave	0x015b	world/zoneserver.cpp
+world	ServerOP_AdventureRequest	0x0150	world/zoneserver.cpp
+world	ServerOP_AdventureRequestCreate	0x0153	world/zoneserver.cpp
+world	ServerOP_AdventureZoneData	0x015f	world/zoneserver.cpp
+world	ServerOP_BazaarPurchase	0x0121	world/zoneserver.cpp
+world	ServerOP_BuyerMessaging	0x0122	world/zoneserver.cpp
+world	ServerOP_CZClientMessageString	0x4509	world/zoneserver.cpp
+world	ServerOP_CZDialogueWindow	0x4500	world/zoneserver.cpp
+world	ServerOP_CZLDoNUpdate	0x4501	world/zoneserver.cpp
+world	ServerOP_CZMarquee	0x4502	world/zoneserver.cpp
+world	ServerOP_CZMessage	0x4503	world/zoneserver.cpp
+world	ServerOP_CZMove	0x4504	world/zoneserver.cpp
+world	ServerOP_CZSetEntityVariable	0x4505	world/zoneserver.cpp
+world	ServerOP_CZSignal	0x4506	world/zoneserver.cpp
+world	ServerOP_CZSpell	0x4507	world/zoneserver.cpp
+world	ServerOP_CZTaskUpdate	0x4508	world/zoneserver.cpp
+world	ServerOP_CameraShake	0x4000	world/zoneserver.cpp
+world	ServerOP_ChangeSharedMem	0x0065	world/zoneserver.cpp
+world	ServerOP_ChannelMessage	0x0002	world/zoneserver.cpp
+world	ServerOP_ClientList	0x000a	world/zoneserver.cpp
+world	ServerOP_ClientListKA	0x0028	world/zoneserver.cpp
+world	ServerOP_ClientVersionSummary	0x0215	world/zoneserver.cpp
+world	ServerOP_Consent	0x0039	world/zoneserver.cpp
+world	ServerOP_Consent_Response	0x003a	world/zoneserver.cpp
+world	ServerOP_DeleteGuild	0x0011	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_DepopAllPlayersCorpses	0x0060	world/zoneserver.cpp
+world	ServerOP_DepopPlayerCorpse	0x0063	world/zoneserver.cpp
+world	ServerOP_DetailsChange	0x0108	world/zoneserver.cpp
+world	ServerOP_DisbandGroup	0x003d	world/zoneserver.cpp
+world	ServerOP_DiscordWebhookMessage	0x4008	world/zoneserver.cpp
+world	ServerOP_DzAddPlayer	0x0465	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzAddRemoveMember	0x0450	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzCharacterLockout	0x0464	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzCreated	0x045c	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzGetBulkMemberStatuses	0x0469	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzGetMemberStatuses	0x0458	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzLock	0x0460	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzLockout	0x0462	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzLockoutDuration	0x0463	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzMakeLeader	0x0468	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzMovePC	0x045f	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzRemoveAllMembers	0x0451	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzReplayOnJoin	0x0461	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzRequestInvite	0x0467	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSaveInvite	0x0466	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSetCompass	0x0454	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSetSafeReturn	0x0455	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSetSecondsRemaining	0x0452	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSetSwitchID	0x045e	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSetZoneIn	0x0456	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzSwapMembers	0x0457	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_DzUpdateMemberStatus	0x0459	world/dynamic_zone_manager.cpp world/zoneserver.cpp
+world	ServerOP_EmoteMessage	0x0009	world/zoneserver.cpp
+world	ServerOP_FlagUpdate	0x0018	world/zoneserver.cpp
+world	ServerOP_ForceGroupUpdate	0x003b	world/zoneserver.cpp
+world	ServerOP_FriendsWho	0x0211	world/zoneserver.cpp
+world	ServerOP_GMGoto	0x0019	world/zoneserver.cpp
+world	ServerOP_GetWorldTime	0x200c	world/zoneserver.cpp
+world	ServerOP_GroupCancelInvite	0x0112	world/zoneserver.cpp
+world	ServerOP_GroupFollow	0x0110	world/zoneserver.cpp
+world	ServerOP_GroupFollowAck	0x0111	world/zoneserver.cpp
+world	ServerOP_GroupIDReq	0x0030	world/zoneserver.cpp
+world	ServerOP_GroupInvite	0x010f	world/zoneserver.cpp
+world	ServerOP_GroupJoin	0x003e	world/zoneserver.cpp
+world	ServerOP_GroupLeave	0x0032	world/zoneserver.cpp
+world	ServerOP_GuildChannel	0x007c	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildCharRefresh	0x0013	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildMemberAdd	0x007b	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildMemberLevelUpdate	0x0078	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildMemberPublicNote	0x0079	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildMemberRemove	0x007a	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildMemberUpdate	0x0014	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildMembersList	0x007f	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildPermissionUpdate	0x0069	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildRankNameChange	0x0071	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildRankUpdate	0x0012	world/zoneserver.cpp
+world	ServerOP_GuildSendGuildList	0x007e	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_GuildTributeActivate	0x0072	world/zoneserver.cpp
+world	ServerOP_GuildTributeOptInToggle	0x0073	world/zoneserver.cpp
+world	ServerOP_GuildTributeUpdate	0x0070	world/zoneserver.cpp
+world	ServerOP_GuildTributeUpdateDonations	0x0077	world/zoneserver.cpp
+world	ServerOP_GuildURL	0x007d	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_IPLookup	0x002a	world/zoneserver.cpp
+world	ServerOP_InstanceUpdateTime	0x014f	world/zoneserver.cpp
+world	ServerOP_IsOwnerOnline	0x0042	world/zoneserver.cpp
+world	ServerOP_ItemStatus	0x002c	world/zoneserver.cpp
+world	ServerOP_KeepAlive	0x0001	world/launcher_link.cpp world/ucs.cpp world/zoneserver.cpp
+world	ServerOP_KickPlayer	0x000d	world/zoneserver.cpp
+world	ServerOP_KillPlayer	0x001f	world/zoneserver.cpp
+world	ServerOP_LFGMatches	0x0212	world/zoneserver.cpp
+world	ServerOP_LFGuildUpdate	0x0017	world/queryserv.cpp
+world	ServerOP_LFPMatches	0x0214	world/zoneserver.cpp
+world	ServerOP_LFPUpdate	0x0213	world/zoneserver.cpp
+world	ServerOP_LSAccountUpdate	0x100a	world/login_server.cpp world/zoneserver.cpp
+world	ServerOP_LSClientAuth	0x100b	world/login_server.cpp
+world	ServerOP_LSClientAuthLeg	0x1002	world/login_server.cpp
+world	ServerOP_LSFatalError	0x1003	world/login_server.cpp
+world	ServerOP_LSRemoteAddr	0x1009	world/login_server.cpp
+world	ServerOP_LSZoneBoot	0x3003	world/zoneserver.cpp
+world	ServerOP_LauncherConnectInfo	0x3000	world/launcher_link.cpp
+world	ServerOP_LauncherZoneStatus	0x3002	world/launcher_link.cpp
+world	ServerOP_Lock	0x001b	world/zoneserver.cpp
+world	ServerOP_LockZone	0x002b	world/zoneserver.cpp
+world	ServerOP_Motd	0x001c	world/zoneserver.cpp
+world	ServerOP_MultiLineMsg	0x001a	world/zoneserver.cpp
+world	ServerOP_OOCMute	0x002d	world/zoneserver.cpp
+world	ServerOP_OOZGroupMessage	0x003c	world/zoneserver.cpp
+world	ServerOP_ParcelDelivery	0x0090	world/zoneserver.cpp
+world	ServerOP_Petition	0x001e	world/zoneserver.cpp
+world	ServerOP_PlayerEvent	0x5100	world/zoneserver.cpp
+world	ServerOP_QGlobalDelete	0x0062	world/zoneserver.cpp
+world	ServerOP_QGlobalUpdate	0x0061	world/zoneserver.cpp
+world	ServerOP_QueryServGeneric	0x4002	world/queryserv.cpp world/zoneserver.cpp
+world	ServerOP_RaidAdd	0x0100	world/zoneserver.cpp
+world	ServerOP_RaidChangeGroup	0x010c	world/zoneserver.cpp
+world	ServerOP_RaidDisband	0x0102	world/zoneserver.cpp
+world	ServerOP_RaidGroupAdd	0x010d	world/zoneserver.cpp
+world	ServerOP_RaidGroupDisband	0x010b	world/zoneserver.cpp
+world	ServerOP_RaidGroupLeader	0x0104	world/zoneserver.cpp
+world	ServerOP_RaidGroupRemove	0x010e	world/zoneserver.cpp
+world	ServerOP_RaidGroupSay	0x0106	world/zoneserver.cpp
+world	ServerOP_RaidLeader	0x0105	world/zoneserver.cpp
+world	ServerOP_RaidLockFlag	0x0103	world/zoneserver.cpp
+world	ServerOP_RaidMOTD	0x0113	world/zoneserver.cpp
+world	ServerOP_RaidNote	0x0114	world/zoneserver.cpp
+world	ServerOP_RaidRemove	0x0101	world/zoneserver.cpp
+world	ServerOP_RaidSay	0x0107	world/zoneserver.cpp
+world	ServerOP_RefreshCensorship	0x200f	world/zoneserver.cpp
+world	ServerOP_RefreshGuild	0x000e	world/wguild_mgr.cpp world/zoneserver.cpp
+world	ServerOP_RequestGuildActiveTributes	0x0075	world/zoneserver.cpp
+world	ServerOP_RequestGuildFavorAndTimer	0x0076	world/zoneserver.cpp
+world	ServerOP_RequestOnlineGuildMembers	0x0015	world/zoneserver.cpp
+world	ServerOP_RequestTellQueue	0x0064	world/zoneserver.cpp
+world	ServerOP_Revoke	0x002e	world/zoneserver.cpp
+world	ServerOP_RezzPlayer	0x0021	world/zoneserver.cpp
+world	ServerOP_RezzPlayerAccept	0x0033	world/zoneserver.cpp
+world	ServerOP_RezzPlayerReject	0x0037	world/zoneserver.cpp
+world	ServerOP_ServerReloadRequest	0x4100	world/zoneserver.cpp
+world	ServerOP_SetConnectInfo	0x0008	world/zoneserver.cpp
+world	ServerOP_SetLaunchName	0x0036	world/zoneserver.cpp
+world	ServerOP_SetWorldTime	0x200b	world/zoneserver.cpp
+world	ServerOP_SetZone	0x0003	world/zoneserver.cpp
+world	ServerOP_SharedTaskAddPlayer	0x0301	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskCreateDynamicZone	0x0311	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskEnd	0x0317	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskEndByDz	0x0318	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskInviteAcceptedPlayer	0x0310	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskKickPlayers	0x0315	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskLock	0x0316	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskMakeLeader	0x0302	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskPlayerList	0x0313	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskPurgeAllCommand	0x0312	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskQuit	0x0304	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskRemovePlayer	0x0303	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskRequest	0x0300	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskRequestMemberlist	0x0307	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_SharedTaskUpdate	0x0305	world/shared_task_world_messaging.cpp world/zoneserver.cpp
+world	ServerOP_ShutdownAll	0x0004	world/zoneserver.cpp
+world	ServerOP_SpawnCondition	0x0034	world/zoneserver.cpp
+world	ServerOP_SpawnEvent	0x0035	world/zoneserver.cpp
+world	ServerOP_SpawnPlayerCorpse	0x0038	world/zoneserver.cpp
+world	ServerOP_SpawnStatusChange	0x0040	world/zoneserver.cpp
+world	ServerOP_SystemwideMessage	0x1005	world/login_server.cpp
+world	ServerOP_TraderMessaging	0x0120	world/zoneserver.cpp
+world	ServerOP_UCSMailMessage	0x4003	world/zoneserver.cpp
+world	ServerOP_UCSServerStatusRequest	0x4006	world/zoneserver.cpp
+world	ServerOP_UpdateGroup	0x010a	world/zoneserver.cpp
+world	ServerOP_UpdateSpawn	0x003f	world/zoneserver.cpp
+world	ServerOP_Uptime	0x001d	world/zoneserver.cpp
+world	ServerOP_UsertoWorldReq	0xab02	world/login_server.cpp
+world	ServerOP_UsertoWorldReqLeg	0xab00	world/login_server.cpp
+world	ServerOP_VoiceMacro	0x000f	world/zoneserver.cpp
+world	ServerOP_WWDialogueWindow	0x4750	world/zoneserver.cpp
+world	ServerOP_WWLDoNUpdate	0x4751	world/zoneserver.cpp
+world	ServerOP_WWMarquee	0x4752	world/zoneserver.cpp
+world	ServerOP_WWMessage	0x4753	world/zoneserver.cpp
+world	ServerOP_WWMove	0x4754	world/zoneserver.cpp
+world	ServerOP_WWSetEntityVariable	0x4755	world/zoneserver.cpp
+world	ServerOP_WWSignal	0x4756	world/zoneserver.cpp
+world	ServerOP_WWSpell	0x4757	world/zoneserver.cpp
+world	ServerOP_WWTaskUpdate	0x4758	world/zoneserver.cpp
+world	ServerOP_WebInterfaceCall	0x002f	world/web_interface.cpp
+world	ServerOP_Who	0x000b	world/zoneserver.cpp
+world	ServerOP_ZAAuth	0x0025	world/launcher_link.cpp world/ucs.cpp world/zoneserver.cpp
+world	ServerOP_ZoneBootup	0x0006	world/zoneserver.cpp
+world	ServerOP_ZonePlayer	0x000c	world/zoneserver.cpp
+world	ServerOP_ZoneShutdown	0x0005	world/zoneserver.cpp
+world	ServerOP_ZoneStatus	0x0007	world/zoneserver.cpp
+world	ServerOP_ZoneToZoneRequest	0x0023	world/zoneserver.cpp
+zone	ServerOP_AcceptWorldEntrance	0x0024	zone/worldserver.cpp
+zone	ServerOP_AdventureClickDoorError	0x015a	zone/worldserver.cpp
+zone	ServerOP_AdventureClickDoorReply	0x0159	zone/worldserver.cpp
+zone	ServerOP_AdventureCountUpdate	0x015e	zone/worldserver.cpp
+zone	ServerOP_AdventureCreateDeny	0x0156	zone/worldserver.cpp
+zone	ServerOP_AdventureData	0x0154	zone/worldserver.cpp
+zone	ServerOP_AdventureDataClear	0x0155	zone/worldserver.cpp
+zone	ServerOP_AdventureFinish	0x0161	zone/worldserver.cpp
+zone	ServerOP_AdventureLeaderboard	0x0162	zone/worldserver.cpp
+zone	ServerOP_AdventureLeaveDeny	0x015d	zone/worldserver.cpp
+zone	ServerOP_AdventureLeaveReply	0x015c	zone/worldserver.cpp
+zone	ServerOP_AdventureRequestAccept	0x0151	zone/worldserver.cpp
+zone	ServerOP_AdventureRequestDeny	0x0152	zone/worldserver.cpp
+zone	ServerOP_AdventureZoneData	0x015f	zone/worldserver.cpp
+zone	ServerOP_BazaarPurchase	0x0121	zone/worldserver.cpp
+zone	ServerOP_BuyerMessaging	0x0122	zone/worldserver.cpp
+zone	ServerOP_CZClientMessageString	0x4509	zone/worldserver.cpp
+zone	ServerOP_CZDialogueWindow	0x4500	zone/worldserver.cpp
+zone	ServerOP_CZLDoNUpdate	0x4501	zone/worldserver.cpp
+zone	ServerOP_CZMarquee	0x4502	zone/worldserver.cpp
+zone	ServerOP_CZMessage	0x4503	zone/worldserver.cpp
+zone	ServerOP_CZMove	0x4504	zone/worldserver.cpp
+zone	ServerOP_CZSetEntityVariable	0x4505	zone/worldserver.cpp
+zone	ServerOP_CZSignal	0x4506	zone/worldserver.cpp
+zone	ServerOP_CZSpell	0x4507	zone/worldserver.cpp
+zone	ServerOP_CZTaskUpdate	0x4508	zone/worldserver.cpp
+zone	ServerOP_CameraShake	0x4000	zone/worldserver.cpp
+zone	ServerOP_ChangeSharedMem	0x0065	zone/worldserver.cpp
+zone	ServerOP_ChangeWID	0x0029	zone/worldserver.cpp
+zone	ServerOP_ChannelMessage	0x0002	zone/worldserver.cpp
+zone	ServerOP_Consent	0x0039	zone/worldserver.cpp
+zone	ServerOP_Consent_Response	0x003a	zone/worldserver.cpp
+zone	ServerOP_DeleteGuild	0x0011	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_DepopAllPlayersCorpses	0x0060	zone/worldserver.cpp
+zone	ServerOP_DepopPlayerCorpse	0x0063	zone/worldserver.cpp
+zone	ServerOP_DetailsChange	0x0108	zone/worldserver.cpp
+zone	ServerOP_DisbandGroup	0x003d	zone/worldserver.cpp
+zone	ServerOP_DropClient	0x0041	zone/worldserver.cpp
+zone	ServerOP_DzAddPlayer	0x0465	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzAddRemoveMember	0x0450	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzCharacterLockout	0x0464	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzCreated	0x045c	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzDeleted	0x045d	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzDurationUpdate	0x0453	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzExpireWarning	0x045b	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzGetBulkMemberStatuses	0x0469	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzGetMemberStatuses	0x0458	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzLeaderChanged	0x045a	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzLock	0x0460	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzLockout	0x0462	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzLockoutDuration	0x0463	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzMakeLeader	0x0468	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzMovePC	0x045f	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzRemoveAllMembers	0x0451	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzReplayOnJoin	0x0461	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzSetCompass	0x0454	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzSetSafeReturn	0x0455	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzSetSwitchID	0x045e	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzSetZoneIn	0x0456	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzSwapMembers	0x0457	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_DzUpdateMemberStatus	0x0459	zone/dynamic_zone.cpp zone/worldserver.cpp
+zone	ServerOP_EmoteMessage	0x0009	zone/worldserver.cpp
+zone	ServerOP_FlagUpdate	0x0018	zone/worldserver.cpp
+zone	ServerOP_ForceGroupUpdate	0x003b	zone/worldserver.cpp
+zone	ServerOP_GMGoto	0x0019	zone/worldserver.cpp
+zone	ServerOP_GroupCancelInvite	0x0112	zone/worldserver.cpp
+zone	ServerOP_GroupFollow	0x0110	zone/worldserver.cpp
+zone	ServerOP_GroupFollowAck	0x0111	zone/worldserver.cpp
+zone	ServerOP_GroupIDReply	0x0031	zone/worldserver.cpp
+zone	ServerOP_GroupInvite	0x010f	zone/worldserver.cpp
+zone	ServerOP_GroupJoin	0x003e	zone/worldserver.cpp
+zone	ServerOP_GroupLeave	0x0032	zone/worldserver.cpp
+zone	ServerOP_GuildChannel	0x007c	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildCharRefresh	0x0013	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildMemberAdd	0x007b	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildMemberLevelUpdate	0x0078	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildMemberPublicNote	0x0079	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildMemberRemove	0x007a	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildMemberUpdate	0x0014	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildMembersList	0x007f	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildPermissionUpdate	0x0069	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildRankNameChange	0x0071	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildRankUpdate	0x0012	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildSendGuildList	0x007e	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_GuildTributeActivate	0x0072	zone/worldserver.cpp
+zone	ServerOP_GuildTributeFavAndTimer	0x0074	zone/worldserver.cpp
+zone	ServerOP_GuildTributeOptInToggle	0x0073	zone/worldserver.cpp
+zone	ServerOP_GuildTributeUpdate	0x0070	zone/worldserver.cpp
+zone	ServerOP_GuildTributeUpdateDonations	0x0077	zone/worldserver.cpp
+zone	ServerOP_GuildURL	0x007d	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_HotReloadQuests	0x4001	zone/worldserver.cpp
+zone	ServerOP_InstanceUpdateTime	0x014f	zone/worldserver.cpp
+zone	ServerOP_IsOwnerOnline	0x0042	zone/worldserver.cpp
+zone	ServerOP_KeepAlive	0x0001	zone/worldserver.cpp
+zone	ServerOP_KickPlayer	0x000d	zone/worldserver.cpp
+zone	ServerOP_KillPlayer	0x001f	zone/worldserver.cpp
+zone	ServerOP_LFGMatches	0x0212	zone/worldserver.cpp
+zone	ServerOP_LFGuildUpdate	0x0017	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_LFPMatches	0x0214	zone/worldserver.cpp
+zone	ServerOP_Motd	0x001c	zone/worldserver.cpp
+zone	ServerOP_MultiLineMsg	0x001a	zone/worldserver.cpp
+zone	ServerOP_OOCMute	0x002d	zone/worldserver.cpp
+zone	ServerOP_OOZGroupMessage	0x003c	zone/worldserver.cpp
+zone	ServerOP_OnlineGuildMembersResponse	0x0016	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_ParcelDelivery	0x0090	zone/worldserver.cpp
+zone	ServerOP_ParcelPrune	0x0091	zone/worldserver.cpp
+zone	ServerOP_Petition	0x001e	zone/worldserver.cpp
+zone	ServerOP_QGlobalDelete	0x0062	zone/worldserver.cpp
+zone	ServerOP_QGlobalUpdate	0x0061	zone/worldserver.cpp
+zone	ServerOP_QueryServGeneric	0x4002	zone/worldserver.cpp
+zone	ServerOP_RaidAdd	0x0100	zone/worldserver.cpp
+zone	ServerOP_RaidChangeGroup	0x010c	zone/worldserver.cpp
+zone	ServerOP_RaidDisband	0x0102	zone/worldserver.cpp
+zone	ServerOP_RaidGroupAdd	0x010d	zone/worldserver.cpp
+zone	ServerOP_RaidGroupDisband	0x010b	zone/worldserver.cpp
+zone	ServerOP_RaidGroupLeader	0x0104	zone/worldserver.cpp
+zone	ServerOP_RaidGroupRemove	0x010e	zone/worldserver.cpp
+zone	ServerOP_RaidGroupSay	0x0106	zone/worldserver.cpp
+zone	ServerOP_RaidLeader	0x0105	zone/worldserver.cpp
+zone	ServerOP_RaidLockFlag	0x0103	zone/worldserver.cpp
+zone	ServerOP_RaidMOTD	0x0113	zone/worldserver.cpp
+zone	ServerOP_RaidNote	0x0114	zone/worldserver.cpp
+zone	ServerOP_RaidRemove	0x0101	zone/worldserver.cpp
+zone	ServerOP_RaidSay	0x0107	zone/worldserver.cpp
+zone	ServerOP_RefreshCensorship	0x200f	zone/worldserver.cpp
+zone	ServerOP_RefreshGuild	0x000e	zone/guild_mgr.cpp zone/worldserver.cpp
+zone	ServerOP_RequestGuildActiveTributes	0x0075	zone/worldserver.cpp
+zone	ServerOP_RequestGuildFavorAndTimer	0x0076	zone/worldserver.cpp
+zone	ServerOP_Revoke	0x002e	zone/worldserver.cpp
+zone	ServerOP_RezzPlayer	0x0021	zone/worldserver.cpp
+zone	ServerOP_RezzPlayerReject	0x0037	zone/worldserver.cpp
+zone	ServerOP_SendPlayerEventSettings	0x5101	zone/queryserv.cpp
+zone	ServerOP_ServerReloadRequest	0x4100	zone/worldserver.cpp
+zone	ServerOP_SetConnectInfo	0x0008	zone/worldserver.cpp
+zone	ServerOP_SharedTaskAcceptNewTask	0x0308	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskFailed	0x0319	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskInvitePlayer	0x0309	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskMemberChange	0x0314	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskMemberlist	0x0306	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskPurgeAllCommand	0x0312	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskQuit	0x0304	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_SharedTaskUpdate	0x0305	zone/shared_task_zone_messaging.cpp zone/worldserver.cpp
+zone	ServerOP_ShutdownAll	0x0004	zone/worldserver.cpp
+zone	ServerOP_SpawnCondition	0x0034	zone/worldserver.cpp
+zone	ServerOP_SpawnEvent	0x0035	zone/worldserver.cpp
+zone	ServerOP_SpawnPlayerCorpse	0x0038	zone/worldserver.cpp
+zone	ServerOP_SpawnStatusChange	0x0040	zone/worldserver.cpp
+zone	ServerOP_SyncWorldTime	0x200e	zone/worldserver.cpp
+zone	ServerOP_TraderMessaging	0x0120	zone/worldserver.cpp
+zone	ServerOP_UCSServerStatusReply	0x4005	zone/worldserver.cpp
+zone	ServerOP_UpdateGroup	0x010a	zone/worldserver.cpp
+zone	ServerOP_UpdateSchedulerEvents	0x4007	zone/worldserver.cpp
+zone	ServerOP_UpdateSpawn	0x003f	zone/worldserver.cpp
+zone	ServerOP_Uptime	0x001d	zone/worldserver.cpp
+zone	ServerOP_VoiceMacro	0x000f	zone/worldserver.cpp
+zone	ServerOP_WWDialogueWindow	0x4750	zone/worldserver.cpp
+zone	ServerOP_WWLDoNUpdate	0x4751	zone/worldserver.cpp
+zone	ServerOP_WWMarquee	0x4752	zone/worldserver.cpp
+zone	ServerOP_WWMessage	0x4753	zone/worldserver.cpp
+zone	ServerOP_WWMove	0x4754	zone/worldserver.cpp
+zone	ServerOP_WWSetEntityVariable	0x4755	zone/worldserver.cpp
+zone	ServerOP_WWSignal	0x4756	zone/worldserver.cpp
+zone	ServerOP_WWSpell	0x4757	zone/worldserver.cpp
+zone	ServerOP_WWTaskUpdate	0x4758	zone/worldserver.cpp
+zone	ServerOP_WhoAllReply	0x2010	zone/worldserver.cpp
+zone	ServerOP_ZoneBootup	0x0006	zone/worldserver.cpp
+zone	ServerOP_ZoneIncClient	0x0027	zone/worldserver.cpp
+zone	ServerOP_ZonePlayer	0x000c	zone/worldserver.cpp
+zone	ServerOP_ZoneReboot	0x0022	zone/worldserver.cpp
+zone	ServerOP_ZoneShutdown	0x0005	zone/worldserver.cpp
+zone	ServerOP_ZoneToZoneRequest	0x0023	zone/worldserver.cpp

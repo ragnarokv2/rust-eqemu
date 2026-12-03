@@ -22,3 +22,5 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # no EQEmu server here: the database and server tests skip themselves
       - run: cargo test --workspace
+      # docs/ledger is what the source gives, and no count of missing units got worse (docs/ledger/README.md)
+      - run: cargo run -p eq-ledger -- check

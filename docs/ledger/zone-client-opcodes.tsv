@@ -1,0 +1,333 @@
+# Zone client opcodes. Written by `eq-ledger write`; do not edit. See README.md.
+unit	state	rust	eq-bot	note
+OP_0x0193	present	crates/zone/src/ops_ad.rs		connected
+OP_AAAction	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_AcceptNewTask	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_AdventureInfoRequest	present	crates/zone/src/client_packet.rs		connected
+OP_AdventureLeaderboardRequest	present	crates/zone/src/client_packet.rs		connected
+OP_AdventureMerchantPurchase	present	crates/zone/src/client_packet.rs		connected
+OP_AdventureMerchantRequest	present	crates/zone/src/client_packet.rs		connected
+OP_AdventureMerchantSell	present	crates/zone/src/client_packet.rs		connected
+OP_AdventureRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_AdventureStatsRequest	present	crates/zone/src/client_packet.rs		connected
+OP_AggroMeterLockTarget	present	crates/zone/src/ops_w3.rs		connected
+OP_AltCurrencyMerchantRequest	present	crates/zone/src/client_packet.rs		connected
+OP_AltCurrencyPurchase	present	crates/zone/src/client_packet.rs		connected
+OP_AltCurrencyReclaim	present	crates/zone/src/client_packet.rs		connected
+OP_AltCurrencySell	present	crates/zone/src/client_packet.rs		connected
+OP_AltCurrencySellSelection	present	crates/zone/src/client_packet.rs		connected
+OP_Animation	present	crates/zone/src/ops_w3.rs		connected
+OP_ApplyPoison	present	crates/zone/src/client_packet.rs		connected
+OP_ApproveZone	present	crates/zone/src/client_packet.rs		connecting
+OP_Assist	present	crates/zone/src/client_packet.rs		connected
+OP_AssistGroup	present	crates/zone/src/client_packet.rs		connected
+OP_AugmentInfo	present	crates/zone/src/client_packet.rs		connected
+OP_AugmentItem	present	crates/zone/src/client_packet.rs		connected
+OP_AutoAttack	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_AutoAttack2	present	crates/zone/src/client_packet.rs		connected
+OP_AutoFire	present	crates/zone/src/client_packet.rs		connected
+OP_Bandolier	present	crates/zone/src/client_packet.rs		connected
+OP_BankerChange	present	crates/zone/src/ops_ad.rs		connected
+OP_Barter	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_BazaarInspect	present	crates/zone/src/client_packet.rs		connected
+OP_BazaarSearch	present	crates/zone/src/client_packet.rs		connected
+OP_Begging	present	crates/zone/src/client_packet.rs		connected
+OP_Bind_Wound	present	crates/zone/src/client_packet.rs		connected
+OP_BlockedBuffs	present	crates/zone/src/client_packet.rs		connected connecting
+OP_BoardBoat	present	crates/zone/src/client_packet.rs		connected
+OP_BookButton	present	crates/zone/src/ops_ad.rs		connected
+OP_Buff	present	crates/zone/src/client_packet.rs	src/soak.rs	connected
+OP_BuffRemoveRequest	present	crates/zone/src/client_packet.rs		connected
+OP_Bug	present	crates/zone/src/client_packet.rs		connected
+OP_Camp	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected
+OP_CancelTrade	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/full_flow.rs	connected
+OP_CastSpell	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_ChangePetName	present	crates/zone/src/ops_ad.rs		connected
+OP_ChannelMessage	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_ClearBlockedBuffs	present	crates/zone/src/client_packet.rs		connected
+OP_ClearNPCMarks	present	crates/zone/src/client_packet.rs		connected
+OP_ClearSurname	present	crates/zone/src/ops_ad.rs		connected
+OP_ClickDoor	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_ClickObject	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_ClickObjectAction	present	crates/zone/src/client_packet.rs		connected
+OP_ClientError	present	crates/zone/src/client_packet.rs		connected connecting
+OP_ClientReady	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting
+OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs		connected
+OP_ClientUpdate	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected connecting
+OP_CombatAbility	present	crates/zone/src/client_packet.rs		connected
+OP_ConfirmDelete	present	crates/zone/src/client_packet.rs		connected
+OP_Consent	present	crates/zone/src/client_packet.rs		connected
+OP_ConsentDeny	present	crates/zone/src/client_packet.rs		connected
+OP_Consider	present	crates/zone/src/client_packet.rs		connected
+OP_ConsiderCorpse	present	crates/zone/src/client_packet.rs		connected
+OP_Consume	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_ControlBoat	present	crates/zone/src/client_packet.rs		connected
+OP_CorpseDrag	present	crates/zone/src/client_packet.rs		connected
+OP_CorpseDrop	present	crates/zone/src/client_packet.rs		connected
+OP_CrashDump	present	crates/zone/src/ops_ad.rs		connected
+OP_CrystalCreate	present	crates/zone/src/client_packet.rs		connected
+OP_CrystalReclaim	present	crates/zone/src/client_packet.rs		connected
+OP_Damage	present	crates/zone/src/ops_w3.rs	src/soak.rs tests/full_flow.rs	connected
+OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs	connected
+OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected
+OP_DeleteItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_DeleteSpell	present	crates/zone/src/client_packet.rs		connected
+OP_Disarm	present	crates/zone/src/client_packet.rs		connected
+OP_DisarmTraps	present	crates/zone/src/client_packet.rs		connected
+OP_DoGroupLeadershipAbility	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_DuelAccept	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected
+OP_DuelDecline	present	crates/zone/src/client_packet.rs		connected
+OP_DumpName	present	crates/zone/src/ops_ad.rs		connected
+OP_Dye	present	crates/zone/src/client_packet.rs		connected
+OP_DzAddPlayer	present	crates/zone/src/client_packet.rs		connected
+OP_DzChooseZoneReply	present	crates/zone/src/client_packet.rs		connected
+OP_DzExpeditionInviteResponse	present	crates/zone/src/client_packet.rs		connected
+OP_DzListTimers	present	crates/zone/src/client_packet.rs		connected
+OP_DzMakeLeader	present	crates/zone/src/client_packet.rs		connected
+OP_DzPlayerList	present	crates/zone/src/client_packet.rs		connected
+OP_DzQuit	present	crates/zone/src/client_packet.rs		connected
+OP_DzRemovePlayer	present	crates/zone/src/client_packet.rs		connected
+OP_DzSwapPlayer	present	crates/zone/src/client_packet.rs		connected
+OP_Emote	present	crates/zone/src/client_packet.rs		connected
+OP_EndLootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_EnvDamage	present	crates/zone/src/client_packet.rs		connected
+OP_EvolveItem	present	crates/zone/src/client_packet.rs		connected
+OP_FaceChange	present	crates/zone/src/client_packet.rs		connected
+OP_FeignDeath	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_FindPersonRequest	present	crates/zone/src/ops_ad.rs	src/bot.rs	connected
+OP_Fishing	present	crates/zone/src/client_packet.rs		connected
+OP_FloatListThing	present	crates/zone/src/client_packet.rs		connected
+OP_Forage	present	crates/zone/src/client_packet.rs		connected
+OP_FriendsWho	present	crates/zone/src/ops_ad.rs		connected
+OP_GMBecomeNPC	present	crates/zone/src/client_packet.rs		connected
+OP_GMDelCorpse	present	crates/zone/src/client_packet.rs		connected
+OP_GMEmoteZone	present	crates/zone/src/client_packet.rs		connected
+OP_GMEndTraining	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GMFind	present	crates/zone/src/client_packet.rs		connected
+OP_GMGoto	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GMHideMe	present	crates/zone/src/client_packet.rs		connected
+OP_GMKick	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GMKill	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GMLastName	present	crates/zone/src/client_packet.rs		connected
+OP_GMNameChange	present	crates/zone/src/client_packet.rs		connected
+OP_GMSearchCorpse	present	crates/zone/src/client_packet.rs		connected
+OP_GMServers	present	crates/zone/src/client_packet.rs		connected
+OP_GMSummon	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GMToggle	present	crates/zone/src/client_packet.rs		connected
+OP_GMTrainSkill	present	crates/zone/src/client_packet.rs		connected
+OP_GMTraining	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GMZoneRequest	present	crates/zone/src/client_packet.rs		connected
+OP_GMZoneRequest2	present	crates/zone/src/client_packet.rs		connected
+OP_GetGuildMOTD	present	crates/zone/src/client_packet.rs		connected
+OP_GetGuildsList	present	crates/zone/src/client_packet.rs		connected connecting
+OP_GroundSpawn	present	crates/zone/src/client_packet.rs	src/model.rs	connected
+OP_GroupAcknowledge	present	crates/zone/src/client_packet.rs	src/model.rs	connected
+OP_GroupCancelInvite	present	crates/zone/src/client_packet.rs		connected
+OP_GroupDelete	present	crates/zone/src/client_packet.rs		connected
+OP_GroupDisband	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_GroupFollow	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs	connected
+OP_GroupFollow2	present	crates/zone/src/client_packet.rs		connected
+OP_GroupInvite	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs	connected
+OP_GroupInvite2	present	crates/zone/src/client_packet.rs		connected
+OP_GroupMakeLeader	present	crates/zone/src/client_packet.rs		connected
+OP_GroupMentor	present	crates/zone/src/client_packet.rs		connected
+OP_GroupRoles	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_GroupUpdate	present	crates/zone/src/client_packet.rs	src/soak.rs	connected
+OP_GuildBank	present	crates/zone/src/ops_ad.rs	tests/coverage.rs	connected
+OP_GuildCreate	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GuildDelete	present	crates/zone/src/client_packet.rs		connected
+OP_GuildDemote	present	crates/zone/src/client_packet.rs		connected
+OP_GuildInvite	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GuildInviteAccept	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GuildLeader	present	crates/zone/src/ops_ad.rs		connected
+OP_GuildManageBanker	present	crates/zone/src/ops_ad.rs		connected
+OP_GuildModifyBenefits	present	crates/zone/src/client_packet.rs		connected
+OP_GuildOptInOut	present	crates/zone/src/client_packet.rs		connected
+OP_GuildPeace	present	crates/zone/src/ops_ad.rs		connected
+OP_GuildPromote	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_GuildPublicNote	present	crates/zone/src/client_packet.rs		connected
+OP_GuildRemove	present	crates/zone/src/client_packet.rs		connected
+OP_GuildSaveActiveTributes	present	crates/zone/src/client_packet.rs		connected
+OP_GuildSelectTribute	present	crates/zone/src/client_packet.rs		connected
+OP_GuildStatus	present	crates/zone/src/ops_ad.rs		connected
+OP_GuildTributeDonateItem	present	crates/zone/src/client_packet.rs		connected
+OP_GuildTributeDonatePlat	present	crates/zone/src/client_packet.rs		connected
+OP_GuildTributeToggleReq	present	crates/zone/src/client_packet.rs		connected
+OP_GuildUpdate	present	crates/zone/src/client_packet.rs		connected
+OP_GuildWar	present	crates/zone/src/ops_ad.rs		connected
+OP_Heartbeat	present	crates/zone/src/ops_ad.rs		connected
+OP_Hide	present	crates/zone/src/client_packet.rs		connected
+OP_HideCorpse	present	crates/zone/src/ops_w3.rs		connected
+OP_Illusion	present	crates/zone/src/client_packet.rs		connected
+OP_InspectAnswer	present	crates/zone/src/client_packet.rs		connected
+OP_InspectMessageUpdate	present	crates/zone/src/client_packet.rs		connected
+OP_InspectRequest	present	crates/zone/src/client_packet.rs		connected
+OP_InstillDoubt	present	crates/zone/src/client_packet.rs		connected
+OP_ItemLinkClick	present	crates/zone/src/client_packet.rs		connected
+OP_ItemLinkResponse	present	crates/zone/src/client_packet.rs		connected
+OP_ItemName	present	crates/zone/src/client_packet.rs		connected
+OP_ItemPreview	present	crates/zone/src/client_packet.rs		connected
+OP_ItemPreviewRequest	present	crates/zone/src/client_packet.rs		connected
+OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_ItemViewUnknown	present	crates/zone/src/ops_ad.rs		connected
+OP_Jump	present	crates/zone/src/client_packet.rs		connected
+OP_KeyRing	present	crates/zone/src/client_packet.rs		connected
+OP_KickPlayers	present	crates/zone/src/client_packet.rs		connected
+OP_LDoNButton	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_LDoNDisarmTraps	present	crates/zone/src/client_packet.rs		connected
+OP_LDoNInspect	present	crates/zone/src/client_packet.rs		connected
+OP_LDoNOpen	present	crates/zone/src/client_packet.rs		connected
+OP_LDoNPickLock	present	crates/zone/src/client_packet.rs		connected
+OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs		connected
+OP_LFGCommand	present	crates/zone/src/client_packet.rs		connected
+OP_LFGGetMatchesRequest	present	crates/zone/src/client_packet.rs		connected
+OP_LFGuild	present	crates/zone/src/client_packet.rs		connected
+OP_LFPCommand	present	crates/zone/src/client_packet.rs		connected
+OP_LFPGetMatchesRequest	present	crates/zone/src/client_packet.rs		connected
+OP_LeadershipExpToggle	present	crates/zone/src/client_packet.rs		connected
+OP_LeaveAdventure	present	crates/zone/src/client_packet.rs		connected
+OP_LeaveBoat	present	crates/zone/src/client_packet.rs		connected
+OP_LoadSpellSet	present	crates/zone/src/client_packet.rs		connected
+OP_Logout	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs	connected
+OP_LootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_ManaChange	present	crates/zone/src/client_packet.rs		connected
+OP_MemorizeSpell	present	crates/zone/src/client_packet.rs		connected
+OP_Mend	present	crates/zone/src/client_packet.rs		connected
+OP_MercenaryCommand	excluded	S2 mercenaries		connected
+OP_MercenaryDataRequest	excluded	S2 mercenaries		connected
+OP_MercenaryDataUpdateRequest	excluded	S2 mercenaries		connected
+OP_MercenaryDismiss	excluded	S2 mercenaries		connected
+OP_MercenaryHire	excluded	S2 mercenaries		connected
+OP_MercenarySuspendRequest	excluded	S2 mercenaries		connected
+OP_MercenarySwitch	excluded	S2 mercenaries		connected
+OP_MercenaryTimerRequest	excluded	S2 mercenaries		connected
+OP_MoveCoin	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_MoveItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_MoveMultipleItems	present	crates/zone/src/client_packet.rs		connected
+OP_OpenContainer	present	crates/zone/src/client_packet.rs		connected
+OP_OpenGuildTributeMaster	present	crates/zone/src/client_packet.rs		connected
+OP_OpenInventory	present	crates/zone/src/ops_ad.rs		connected
+OP_OpenTributeMaster	present	crates/zone/src/client_packet.rs		connected
+OP_PDeletePetition	present	crates/zone/src/client_packet.rs		connected
+OP_PVPLeaderBoardDetailsRequest	present	crates/zone/src/client_packet.rs		connected
+OP_PVPLeaderBoardRequest	present	crates/zone/src/client_packet.rs		connected
+OP_PetCommands	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_Petition	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_PetitionBug	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionCheckIn	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionCheckout	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionDelete	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionQue	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionRefresh	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionResolve	present	crates/zone/src/client_packet.rs		connected
+OP_PetitionUnCheckout	present	crates/zone/src/client_packet.rs		connected
+OP_PickPocket	present	crates/zone/src/client_packet.rs		connected
+OP_PickZone	present	crates/zone/src/ops_ad.rs		connected
+OP_PlayerStateAdd	present	crates/zone/src/client_packet.rs		connected
+OP_PlayerStateRemove	present	crates/zone/src/client_packet.rs		connected
+OP_PopupResponse	present	crates/zone/src/client_packet.rs		connected
+OP_PotionBelt	present	crates/zone/src/client_packet.rs		connected
+OP_PurchaseLeadershipAA	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_QueryUCSServerStatus	present	crates/zone/src/client_packet.rs		connected
+OP_RaidClearNPCMarks	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_RaidDelegateAbility	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_RaidInvite	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_RandomReq	present	crates/zone/src/client_packet.rs		connected
+OP_ReadBook	present	crates/zone/src/client_packet.rs		connected
+OP_RecipeAutoCombine	present	crates/zone/src/client_packet.rs		connected
+OP_RecipeDetails	present	crates/zone/src/client_packet.rs		connected
+OP_RecipesFavorite	present	crates/zone/src/client_packet.rs		connected
+OP_RecipesSearch	present	crates/zone/src/client_packet.rs		connected
+OP_ReloadUI	present	crates/zone/src/ops_ad.rs		connected
+OP_RemoveBlockedBuffs	present	crates/zone/src/client_packet.rs		connected
+OP_RemoveTrap	present	crates/zone/src/ops_w3.rs		connected
+OP_Report	present	crates/zone/src/client_packet.rs		connected
+OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting
+OP_ReqNewZone	present	crates/zone/src/client_packet.rs		connecting
+OP_RequestDuel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected
+OP_RequestGuildTributes	present	crates/zone/src/client_packet.rs		connecting
+OP_RequestTitles	present	crates/zone/src/client_packet.rs		connected
+OP_ResetAA	present	crates/zone/src/client_packet.rs		connected
+OP_RespawnWindow	present	crates/zone/src/client_packet.rs		connected
+OP_Rewind	present	crates/zone/src/client_packet.rs		connected
+OP_RezzAnswer	present	crates/zone/src/client_packet.rs		connected
+OP_Sacrifice	present	crates/zone/src/client_packet.rs		connected
+OP_SafeFallSuccess	present	crates/zone/src/client_packet.rs		connected
+OP_SafePoint	present	crates/zone/src/client_packet.rs		connected
+OP_Save	present	crates/zone/src/client_packet.rs		connected
+OP_SaveOnZoneReq	present	crates/zone/src/client_packet.rs		connected
+OP_SelectTribute	present	crates/zone/src/client_packet.rs		connected
+OP_SendAAStats	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting
+OP_SendAATable	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting
+OP_SendExpZonein	present	crates/zone/src/client_packet.rs		connecting
+OP_SendTributes	present	crates/zone/src/client_packet.rs		connecting
+OP_SenseHeading	present	crates/zone/src/client_packet.rs		connected
+OP_SenseTraps	present	crates/zone/src/client_packet.rs		connected
+OP_SetGuildMOTD	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_SetRunMode	present	crates/zone/src/ops_ad.rs		connected
+OP_SetServerFilter	present	crates/zone/src/client_packet.rs		connected connecting
+OP_SetStartCity	present	crates/zone/src/client_packet.rs		connected
+OP_SetTitle	present	crates/zone/src/client_packet.rs		connected
+OP_SharedTaskAcceptNew	present	crates/zone/src/client_packet.rs		connected
+OP_SharedTaskAddPlayer	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected
+OP_SharedTaskInviteResponse	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected
+OP_SharedTaskMakeLeader	present	crates/zone/src/client_packet.rs		connected
+OP_SharedTaskPlayerList	present	crates/zone/src/client_packet.rs		connected
+OP_SharedTaskQuit	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected
+OP_SharedTaskRemovePlayer	present	crates/zone/src/client_packet.rs		connected
+OP_Shielding	present	crates/zone/src/client_packet.rs		connected
+OP_ShopEnd	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_ShopPlayerBuy	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected
+OP_ShopPlayerSell	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected
+OP_ShopRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected
+OP_ShopRetrieveParcel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected
+OP_ShopSendParcel	present	crates/zone/src/client_packet.rs	src/soak.rs tests/coverage.rs	connected
+OP_Sneak	present	crates/zone/src/client_packet.rs		connected
+OP_SpawnAppearance	present	crates/zone/src/client_packet.rs	src/model.rs	connected connecting
+OP_Split	present	crates/zone/src/client_packet.rs		connected
+OP_Surname	present	crates/zone/src/client_packet.rs		connected
+OP_SwapSpell	present	crates/zone/src/client_packet.rs		connected
+OP_TGB	present	crates/zone/src/client_packet.rs		connected connecting
+OP_TargetCommand	present	crates/zone/src/client_packet.rs	src/model.rs	connected
+OP_TargetMouse	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected
+OP_TaskHistoryRequest	present	crates/zone/src/ops_w3.rs		connected
+OP_TaskTimers	present	crates/zone/src/ops_w3.rs		connected
+OP_Taunt	present	crates/zone/src/client_packet.rs		connected
+OP_TestBuff	present	crates/zone/src/client_packet.rs		connected
+OP_Track	present	crates/zone/src/client_packet.rs		connected
+OP_TrackTarget	present	crates/zone/src/client_packet.rs		connected
+OP_TrackUnknown	present	crates/zone/src/client_packet.rs		connected
+OP_TradeAcceptClick	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/full_flow.rs	connected
+OP_TradeBusy	present	crates/zone/src/client_packet.rs		connected
+OP_TradeRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/full_flow.rs	connected
+OP_TradeRequestAck	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/full_flow.rs	connected
+OP_TradeSkillCombine	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_TradeSkillRecipeInspect	present	crates/zone/src/ops_w3.rs		connected
+OP_Trader	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_TraderBuy	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_TraderShop	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_Translocate	present	crates/zone/src/client_packet.rs		connected
+OP_TributeItem	present	crates/zone/src/client_packet.rs		connected
+OP_TributeMoney	present	crates/zone/src/client_packet.rs		connected
+OP_TributeNPC	present	crates/zone/src/client_packet.rs		connected
+OP_TributeToggle	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected
+OP_TributeUpdate	present	crates/zone/src/client_packet.rs		connected
+OP_UnderWorld	present	crates/zone/src/client_packet.rs		connected
+OP_UpdateAA	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting
+OP_UpdateAura	present	crates/zone/src/ops_w3.rs		connected
+OP_VetClaimRequest	present	crates/zone/src/client_packet.rs		connected
+OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs		connected
+OP_WearChange	present	crates/zone/src/client_packet.rs		connected connecting
+OP_WhoAllRequest	present	crates/zone/src/client_packet.rs		connected
+OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	src/bot.rs	connecting
+OP_WorldUnknown001	present	crates/zone/src/ops_ad.rs		connected
+OP_XTargetAutoAddHaters	present	crates/zone/src/client_packet.rs		connected connecting
+OP_XTargetOpen	present	crates/zone/src/client_packet.rs		connected
+OP_XTargetRequest	present	crates/zone/src/client_packet.rs	src/bot.rs	connected connecting
+OP_YellForHelp	present	crates/zone/src/ops_ad.rs		connected
+OP_ZoneChange	present	crates/zone/src/client_packet.rs	src/bot.rs	connected
+OP_ZoneComplete	present	crates/zone/src/client_packet.rs		connecting
+OP_ZoneEntry	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connecting

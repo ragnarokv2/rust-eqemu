@@ -1,0 +1,1005 @@
+# Rules. Written by `eq-ledger write`; do not edit. See README.md.
+unit	state	rust	eq-bot	note
+Character:MaxLevel	present	crates/zone/src/death.rs	-	int
+Character:PerCharacterQglobalMaxLevel	missing		-	bool
+Character:PerCharacterBucketMaxLevel	missing		-	bool
+Character:MaxExpLevel	present	crates/zone/src/death.rs	-	int
+Character:DeathExpLossLevel	present	crates/zone/src/player_corpse.rs	-	int
+Character:DeathExpLossMaxLevel	present	crates/zone/src/player_corpse.rs	-	int
+Character:DeathItemLossLevel	present	crates/zone/src/death.rs	-	int
+Character:DeathExpLossMultiplier	present	crates/zone/src/player_corpse.rs	-	int
+Character:DeathKeepLevel	present	crates/zone/src/player_corpse.rs	-	bool
+Character:UseDeathExpLossMult	present	crates/zone/src/player_corpse.rs	-	bool
+Character:UseOldRaceRezEffects	present	crates/zone/src/player_corpse.rs	-	bool
+Character:CorpseDecayTime	present	crates/world/src/db.rs	-	int
+Character:EmptyCorpseDecayTime	missing		-	int
+Character:CorpseResTime	present	crates/zone/src/player_corpse.rs	-	int
+Character:DuelCorpseResTime	present	crates/zone/src/player_corpse.rs	-	int
+Character:CorpseOwnerOnlineCheckTime	present	crates/zone/src/player_corpse.rs	-	int
+Character:LeaveCorpses	present	crates/zone/src/death.rs	-	bool
+Character:LeaveNakedCorpses	present	crates/zone/src/death.rs	-	bool
+Character:MaxDraggedCorpses	present	crates/zone/src/player_corpse.rs	-	int
+Character:DragCorpseDistance	present	crates/zone/src/player_corpse.rs	-	real
+Character:FinalExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:ExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:AAExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:GroupExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:RaidExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:FinalRaidExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:UseXPConScaling	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:ShowExpValues	missing		-	int
+Character:GreenModifier	present	crates/eq-formulas/src/rules.rs	-	int
+Character:LightBlueModifier	present	crates/eq-formulas/src/rules.rs	-	int
+Character:BlueModifier	present	crates/eq-formulas/src/rules.rs	-	int
+Character:WhiteModifier	present	crates/eq-formulas/src/rules.rs	-	int
+Character:YellowModifier	present	crates/eq-formulas/src/rules.rs	-	int
+Character:RedModifier	present	crates/eq-formulas/src/rules.rs	-	int
+Character:AutosaveIntervalS	present	crates/zone/src/client.rs	-	int
+Character:HPRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
+Character:ManaRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
+Character:EnduranceRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
+Character:OldMinMana	present	crates/zone/src/vitals.rs	-	bool
+Character:HealOnLevel	present	crates/zone/src/vitals.rs	-	bool
+Character:FeignKillsPet	present	crates/zone/src/feign.rs	-	bool
+Character:ItemManaRegenCap	present	crates/zone/src/vitals.rs	-	int
+Character:ItemHealthRegenCap	present	crates/zone/src/vitals.rs	-	int
+Character:ItemDamageShieldCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemAccuracyCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemAvoidanceCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemCombatEffectsCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemShieldingCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemSpellShieldingCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemDoTShieldingCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemStunResistCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemStrikethroughCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemATKCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemHealAmtCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemSpellDmgCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemClairvoyanceCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemDSMitigationCap	present	crates/zone/src/bonuses.rs	-	int
+Character:ItemEnduranceRegenCap	missing		-	int
+Character:ItemExtraDmgCap	missing		-	int
+Character:HasteCap	present	crates/eq-formulas/src/rules.rs	-	int
+Character:Hastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
+Character:HeroicStatsUseDataBucketsToScale	missing		-	bool
+Character:HeroicIntelligenceIncreaseSpellDmgMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicWisdomIncreaseHealAmtMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicStrengthMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicStaminaMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicAgilityMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicDexterityMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicWisdomMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:HeroicIntelligenceMultiplier	present	crates/zone/src/bonuses.rs	-	real
+Character:SkillUpModifier	present	crates/zone/src/special_attacks.rs	-	int
+Character:SharedBankPlat	present	crates/zone/src/zone_entry.rs	-	bool
+Character:BindAnywhere	present	crates/zone/src/bind_effects.rs	-	bool
+Character:RestRegenEnabled	present	crates/zone/src/vitals.rs	-	bool
+Character:RestRegenTimeToActivate	present	crates/zone/src/client_packet.rs	-	int
+Character:RestRegenRaidTimeToActivate	present	crates/zone/src/client_packet.rs	-	int
+Character:KillsPerGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	int
+Character:KillsPerRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	int
+Character:MaxFearDurationForPlayerCharacter	present	crates/zone/src/spell_fear.rs	-	int
+Character:MaxCharmDurationForPlayerCharacter	present	crates/zone/src/pet_kinds.rs	-	int
+Character:BaseHPRegenBonusRaces	missing		-	int
+Character:SoDClientUseSoDHPManaEnd	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:UseRaceClassExpBonuses	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:UseOldRaceExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:UseOldClassExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:RespawnFromHover	present	crates/zone/src/death.rs	-	bool
+Character:RespawnFromHoverTimer	present	crates/zone/src/death.rs	-	int
+Character:UseNewStatsWindow	missing		-	bool
+Character:ItemCastsUseFocus	present	crates/zone/src/spell_mods.rs	-	bool
+Character:MinStatusForNoDropExemptions	present	crates/world/src/client.rs	-	int
+Character:SkillCapMaxLevel	missing		-	int
+Character:StatCap	present	crates/eq-formulas/src/rules.rs	-	int
+Character:CheckCursorEmptyWhenLooting	present	crates/zone/src/corpse.rs	-	bool
+Character:MaintainIntoxicationAcrossZones	present	crates/zone/src/client_packet.rs	-	bool
+Character:EnableDiscoveredItems	present	crates/zone/src/discovery.rs	-	bool
+Character:EnableXTargetting	missing		-	bool
+Character:EnableAggroMeter	present	crates/zone/src/aggro_meter.rs	-	bool
+Character:KeepLevelOverMax	present	crates/zone/src/death.rs	-	bool
+Character:FoodLossPerUpdate	present	crates/zone/src/food.rs	-	int
+Character:EnableHungerPenalties	present	crates/zone/src/vitals.rs	-	bool
+Character:EnableFoodRequirement	present	crates/eq-quest-lua/src/api.rs	-	bool
+Character:BaseInstrumentSoftCap	present	crates/zone/src/bard.rs	-	int
+Character:UseSpellFileSongCap	present	crates/zone/src/bard.rs	-	bool
+Character:BaseRunSpeedCap	missing		-	int
+Character:EnvironmentDamageMulipliter	present	crates/zone/src/env_emote.rs	-	real
+Character:UnmemSpellsOnDeath	missing		-	bool
+Character:TradeskillUpAlchemy	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpBaking	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpBlacksmithing	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpBrewing	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpFletching	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpJewelcrafting	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpMakePoison	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpPottery	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpResearch	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpTinkering	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpTailoring	present	crates/zone/src/tradeskills.rs	-	real
+Character:TradeskillUpMinChance	present	crates/zone/src/tradeskills.rs	-	real
+Character:MarqueeHPUpdates	missing		-	bool
+Character:IksarCommonTongue	present	crates/world/src/charcreate.rs	-	int
+Character:OgreCommonTongue	present	crates/world/src/charcreate.rs	-	int
+Character:TrollCommonTongue	present	crates/world/src/charcreate.rs	-	int
+Character:ActiveInvSnapshots	present	crates/zone/src/inventory.rs	-	bool
+Character:InvSnapshotMinIntervalM	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Character:InvSnapshotMinRetryM	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Character:InvSnapshotHistoryD	present	crates/world/src/db.rs	-	int
+Character:RestrictSpellScribing	present	crates/zone/src/spell_book.rs	-	bool
+Character:UseStackablePickPocketing	present	crates/zone/src/player_skills.rs	-	bool
+Character:AllowMQTarget	present	crates/zone/src/cheat_manager.rs	-	bool
+Character:UseOldBindWound	present	crates/zone/src/mend.rs	-	bool
+Character:GrantHoTTOnCreate	present	crates/world/src/charcreate.rs	-	bool
+Character:UseOldConSystem	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:OPClientUpdateVisualDebug	missing		-	bool
+Character:AllowCrossClassTrainers	present	crates/zone/src/aura.rs	-	bool
+Character:PetsUseReagents	missing		-	bool
+Character:DismountWater	missing		-	bool
+Character:NoSkillsOnHorse	present	crates/zone/src/fishing.rs	-	bool
+Character:UseNoJunkFishing	present	crates/zone/src/fishing.rs	-	bool
+Character:SoftDeletes	present	crates/world/src/dbchar.rs	-	bool
+Character:DefaultGuild	present	crates/world/src/dbchar.rs	-	int
+Character:DefaultGuildRank	present	crates/world/src/dbchar.rs	-	int
+Character:ProcessFearedProximity	missing		-	bool
+Character:EnableCharacterEXPMods	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:PVPEnableGuardFactionAssist	present	crates/zone/src/pvp.rs	-	bool
+Character:SkillUpFromItems	missing		-	bool
+Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
+Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
+Character:OldResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
+Character:ResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
+Character:EnableBardMelody	missing		-	bool
+Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
+Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
+Character:SkillUpMaximumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int
+Character:SkillUpMinimumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int
+Character:WarriorTrackingDistanceMultiplier	missing		-	int
+Character:ClericTrackingDistanceMultiplier	missing		-	int
+Character:PaladinTrackingDistanceMultiplier	missing		-	int
+Character:RangerTrackingDistanceMultiplier	missing		-	int
+Character:ShadowKnightTrackingDistanceMultiplier	missing		-	int
+Character:DruidTrackingDistanceMultiplier	missing		-	int
+Character:MonkTrackingDistanceMultiplier	missing		-	int
+Character:BardTrackingDistanceMultiplier	missing		-	int
+Character:RogueTrackingDistanceMultiplier	missing		-	int
+Character:ShamanTrackingDistanceMultiplier	missing		-	int
+Character:NecromancerTrackingDistanceMultiplier	missing		-	int
+Character:WizardTrackingDistanceMultiplier	missing		-	int
+Character:MagicianTrackingDistanceMultiplier	missing		-	int
+Character:EnchanterTrackingDistanceMultiplier	missing		-	int
+Character:BeastlordTrackingDistanceMultiplier	missing		-	int
+Character:BerserkerTrackingDistanceMultiplier	missing		-	int
+Character:OnInviteReceiveAlreadyinGroupMessage	missing		-	bool
+Character:PetZoneWithOwner	present	crates/zone/src/pets.rs	-	bool
+Character:FullManaOnDeath	present	crates/zone/src/client_process.rs	-	bool
+Character:FullEndurOnDeath	present	crates/zone/src/client_process.rs	-	bool
+Character:ExperiencePercentCapPerKill	present	crates/eq-formulas/src/rules.rs	-	int
+Character:EnableGroupEXPModifier	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:EnableGroupMemberEXPModifier	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:GroupMemberEXPModifier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:FullGroupEXPModifier	present	crates/eq-formulas/src/rules.rs	-	real
+Character:IgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:EnableRaidEXPModifier	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:EnableRaidMemberEXPModifier	present	crates/eq-formulas/src/rules.rs	-	bool
+Character:LeaveCursorMoneyOnCorpse	present	crates/zone/src/player_corpse.rs	-	bool
+Character:ItemExtraSkillDamageCalcAsPercent	missing		-	bool
+Character:UseForageCommonFood	present	crates/zone/src/fishing.rs	-	bool
+Character:ClearXTargetDelay	present	crates/zone/src/gmcmd_rest.rs	-	int
+Character:PreventMountsFromZoning	missing		-	bool
+Character:GroupInvitesRequireTarget	missing		-	bool
+Character:PlayerTradingLoreFeedback	present	crates/zone/src/trade_pc.rs	-	bool
+Character:MendAlwaysSucceedValue	present	crates/zone/src/mend.rs	-	int
+Character:SneakAlwaysSucceedOver100	present	crates/zone/src/special_attacks.rs	-	bool
+Character:BandolierSwapDelay	present	crates/zone/src/bandolier.rs	-	int
+Character:EnableHackedFastCampForGM	present	crates/zone/src/client_process.rs	-	bool
+Character:AlwaysAllowNameChange	present	crates/zone/src/gm_opcodes.rs	-	bool
+Character:EnableAutoAFK	missing		-	bool
+Character:AutoIdleFilterPackets	missing		-	bool
+Character:SecondsBeforeIdleCombatZone	missing		-	int
+Character:SecondsBeforeIdleNonCombatZone	missing		-	int
+Character:SecondsBeforeAFKCombatZone	missing		-	int
+Character:SecondsBeforeAFKNonCombatZone	missing		-	int
+Mercs:SuspendIntervalMS	excluded	S2 mercenaries	-	int
+Mercs:UpkeepIntervalMS	excluded	S2 mercenaries	-	int
+Mercs:SuspendIntervalS	excluded	S2 mercenaries	-	int
+Mercs:AllowMercs	excluded	S2 mercenaries	-	bool
+Mercs:ChargeMercPurchaseCost	excluded	S2 mercenaries	-	bool
+Mercs:ChargeMercUpkeepCost	excluded	S2 mercenaries	-	bool
+Mercs:AggroRadius	excluded	S2 mercenaries	-	int
+Mercs:AggroRadiusPuller	excluded	S2 mercenaries	-	int
+Mercs:ResurrectRadius	excluded	S2 mercenaries	-	int
+Mercs:ScaleRate	excluded	S2 mercenaries	-	int
+Mercs:AllowMercSuspendInCombat	excluded	S2 mercenaries	-	bool
+Mercs:MercsIgnoreLevelBasedHasteCaps	excluded	S2 mercenaries	-	bool
+Mercs:MercsHasteCap	excluded	S2 mercenaries	-	int
+Mercs:MercsHastev3Cap	excluded	S2 mercenaries	-	int
+Mercs:MaxMercSlots	excluded	S2 mercenaries	-	int
+Guild:PlayerCreationAllowed	present	crates/zone/src/client_packet.rs	-	bool
+Guild:PlayerCreationLimit	present	crates/zone/src/client_packet.rs	-	int
+Guild:PlayerCreationRequiredStatus	present	crates/zone/src/client_packet.rs	-	int
+Guild:PlayerCreationRequiredLevel	present	crates/zone/src/client_packet.rs	-	int
+Guild:PlayerCreationRequiredTime	present	crates/zone/src/client_packet.rs	-	int
+Guild:TributeTime	present	crates/world/src/guilds.rs	-	int
+Guild:TributeTimeRefreshInterval	present	crates/world/src/guilds.rs	-	int
+Guild:TributePlatConversionRate	present	crates/zone/src/guild_tribute.rs	-	int
+Guild:UseCharacterMaxLevelForGuildTributes	present	crates/zone/src/guild_tribute.rs	-	bool
+Guild:EnableLFGuild	missing		-	bool
+Skills:MaxTrainTradeskills	present	crates/zone/src/gm_training.rs	-	int
+Skills:MaxTrainResearch	present	crates/zone/src/gm_training.rs	-	int
+Skills:UseLimitTradeskillSearchSkillDiff	present	crates/zone/src/tradeskills.rs	-	bool
+Skills:TrivialTradeskillCombinesNoFail	present	crates/zone/src/tradeskills.rs	-	bool
+Skills:MaxTradeskillSearchSkillDiff	present	crates/zone/src/tradeskills.rs	-	int
+Skills:MaxTrainSpecializations	present	crates/zone/src/gm_training.rs	-	int
+Skills:SwimmingStartValue	present	crates/world/src/charcreate.rs	-	int
+Skills:TrainSenseHeading	present	crates/zone/src/player_skills.rs	-	bool
+Skills:SenseHeadingStartValue	present	crates/world/src/charcreate.rs	-	int
+Skills:SelfLanguageLearning	missing		-	bool
+Skills:RequireTomeHandin	missing		-	bool
+Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
+Skills:UseAltSinisterStrikeFormula	missing		-	bool
+Skills:TrackingAutoRefreshSkillUps	missing		-	bool
+Skills:MaximumTauntDistance	present	crates/zone/src/special_attacks.rs	-	int
+Pets:AttackCommandRange	present	crates/zone/src/pets.rs	-	real
+Pets:UnTargetableSwarmPet	missing		-	bool
+Pets:PetPowerLevelCap	present	crates/zone/src/pets.rs	-	real
+Pets:LivelikeBreakCharmOnInvis	missing		-	bool
+Pets:ClientPetsUseOwnerNameInLastName	present	crates/zone/src/pet_kinds.rs	-	bool
+Pets:CanTakeNoDrop	present	crates/zone/src/pets.rs	-	bool
+Pets:PetTauntRange	missing		-	int
+Pets:AlwaysAllowPetRename	present	crates/zone/src/client_packet.rs	-	bool
+Pets:PetsRequireLoS	present	crates/zone/src/pets.rs	-	bool
+GM:MinStatusToSummonItem	missing		-	int
+GM:MinStatusToZoneAnywhere	present	crates/zone/src/zoning.rs	-	int
+GM:MinStatusToLevelTarget	present	crates/zone/src/gmcmd_cmds.rs	-	int
+GM:MinStatusToBypassLockedServer	present	crates/world/src/login.rs	-	int
+GM:MinStatusToBypassCheckSumVerification	present	crates/world/src/client.rs	-	int
+World:ZoneAutobootTimeoutMS	present	crates/world/src/client.rs	-	int
+World:UseBannedIPsTable	present	crates/world/src/client.rs	-	bool
+World:EnableTutorialButton	present	crates/world/src/charcreate.rs	-	bool
+World:EnableReturnHomeButton	present	crates/world/src/charsel.rs	-	bool
+World:MaxLevelForTutorial	present	crates/world/src/charsel.rs	-	int
+World:TutorialZoneID	present	crates/world/src/charcreate.rs	-	int
+World:MinOfflineTimeToReturnHome	present	crates/world/src/charsel.rs	-	int
+World:MaxClientsPerIP	present	crates/world/src/client.rs	-	int
+World:ExemptMaxClientsStatus	present	crates/world/src/client.rs	-	int
+World:AddMaxClientsPerIP	present	crates/world/src/client.rs	-	int
+World:AddMaxClientsStatus	present	crates/world/src/client.rs	-	int
+World:MaxClientsSetByStatus	present	crates/world/src/client.rs	-	bool
+World:EnableIPExemptions	present	crates/world/src/client.rs	-	bool
+World:ClearTempMerchantlist	present	crates/world/src/lib.rs	-	bool
+World:GMAccountIPList	present	crates/world/src/client.rs	-	bool
+World:MinGMAntiHackStatus	present	crates/world/src/client.rs	-	int
+World:SoFStartZoneID	present	crates/world/src/charcreate.rs	-	int
+World:TitaniumStartZoneID	missing		-	int
+World:ExpansionSettings	present	crates/world/src/charcreate.rs	-	int
+World:CharacterSelectExpansionSettings	present	crates/world/src/client.rs	-	int
+World:UseClientBasedExpansionSettings	present	crates/world/src/client.rs	-	bool
+World:PVPSettings	present	crates/world/src/client.rs	-	int
+World:PVPMinLevel	present	crates/zone/src/vitals.rs	-	int
+World:IsGMPetitionWindowEnabled	present	crates/world/src/client.rs	-	bool
+World:FVNoDropFlag	present	crates/world/src/client.rs	-	int
+World:IPLimitDisconnectAll	present	crates/world/src/client.rs	-	bool
+World:TellQueueSize	present	crates/world/src/zones.rs	-	int
+World:StartZoneSameAsBindOnCreation	present	crates/world/src/charcreate.rs	-	bool
+World:EnforceCharacterLimitAtLogin	present	crates/world/src/login.rs	-	bool
+World:EnableDevTools	present	crates/zone/src/gmcmd_rest26.rs	-	bool
+World:EnableChecksumVerification	present	crates/world/src/client.rs	-	bool
+World:MaximumQuestErrors	present	crates/zone/src/gmcmd_sub_gap.rs	-	int
+World:BootHour	present	crates/world/src/lib.rs	-	int
+World:UseItemLinksForKeyRing	present	crates/zone/src/items_small.rs	-	bool
+World:UseOldShadowKnightClassExport	missing		-	bool
+World:IPExemptionZones	present	crates/world/src/client.rs	-	string
+World:MOTD	present	crates/world/src/client.rs	-	string
+World:Rules	present	crates/zone/src/client_packet.rs	-	string
+World:EnableAutoLogin	present	crates/world/src/client.rs	-	bool
+World:EnablePVPRegions	present	crates/zone/src/pvp.rs	-	bool
+World:SupportedClients	present	crates/world/src/client.rs	-	string
+World:CustomFilesKey	present	crates/world/src/client.rs	-	string
+World:CustomFilesUrl	present	crates/world/src/client.rs	-	string
+World:CustomFilesAdminLevel	present	crates/world/src/client.rs	-	int
+World:RealTimeCalculateGuilds	present	crates/world/src/cle.rs	-	bool
+Zone:ClientLinkdeadMS	present	crates/zone/src/client.rs	-	int
+Zone:GraveyardTimeMS	missing		-	int
+Zone:EnableShadowrest	present	crates/world/src/db.rs	-	bool
+Zone:AutoShutdownDelay	present	crates/zone/src/instance_zone.rs	-	int
+Zone:PEQZoneReuseTime	present	crates/zone/src/gmcmd_rest5.rs	-	int
+Zone:PEQZoneDebuff1	present	crates/zone/src/gmcmd_rest5.rs	-	int
+Zone:PEQZoneDebuff2	present	crates/zone/src/gmcmd_rest5.rs	-	int
+Zone:UsePEQZoneDebuffs	present	crates/zone/src/gmcmd_rest5.rs	-	bool
+Zone:PEQZoneHPRatio	present	crates/zone/src/gmcmd_rest5.rs	-	int
+Zone:HotZoneBonus	present	crates/eq-formulas/src/rules.rs	-	real
+Zone:EbonCrystalItemID	present	crates/zone/src/augments.rs	-	int
+Zone:RadiantCrystalItemID	present	crates/zone/src/augments.rs	-	int
+Zone:LevelBasedEXPMods	present	crates/eq-formulas/src/rules.rs	-	bool
+Zone:WeatherTimer	present	crates/zone/src/zone.rs	-	int
+Zone:EnableLoggedOffReplenishments	present	crates/zone/src/client_packet.rs	-	bool
+Zone:MinOfflineTimeToReplenishments	present	crates/zone/src/client_packet.rs	-	int
+Zone:UseZoneController	missing		-	bool
+Zone:EnableZoneControllerGlobals	missing		-	bool
+Zone:GlobalLootMultiplier	present	crates/zone/src/loot.rs	-	int
+Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/zone_boot.rs	-	bool
+Zone:SpawnEventMin	present	crates/zone/src/zone_npcs.rs	-	int
+Zone:ForageChance	present	crates/zone/src/fishing.rs	-	int
+Zone:FishingChance	present	crates/zone/src/fishing.rs	-	int
+Zone:AllowCrossZoneSpellsOnBots	missing		-	bool
+Zone:AllowCrossZoneSpellsOnMercs	missing		-	bool
+Zone:AllowCrossZoneSpellsOnPets	present	crates/zone/src/czww.rs	-	bool
+Zone:ZoneShardQuestMenuOnly	present	crates/zone/src/client_packet.rs	-	bool
+Zone:StateSaveEntityVariables	missing		-	bool
+Zone:StateSaveBuffs	missing		-	bool
+Zone:StateSaveClearDays	missing		-	int
+Zone:StateSavingOnShutdown	present	crates/world/src/db.rs	-	bool
+Zone:UpdateWhoTimer	present	crates/zone/src/lib.rs	-	int
+Map:FixPathingZOnSendTo	present	crates/zone/src/movement.rs	-	bool
+Map:FixZWhenPathing	present	crates/zone/src/movement.rs	-	bool
+Map:MobZVisualDebug	missing		-	bool
+Map:MobPathingVisualDebug	missing		-	bool
+Map:FixPathingZMaxDeltaSendTo	present	crates/zone/src/movement.rs	-	real
+Map:FindBestZHeightAdjust	present	crates/zone/src/zone_boot.rs	-	int
+Map:CheckForDoorLoSCheat	missing		-	bool
+Map:EnableLoSCheatExemptions	missing		-	bool
+Map:RangeCheckForDoorLoSCheat	missing		-	real
+Map:ZonesToCheckDoorCheat	missing		-	string
+Pathing:Find	present	crates/zone/src/find_person.rs	-	bool
+Pathing:Fear	present	crates/zone/src/ai.rs	-	bool
+Pathing:NavmeshStepSize	present	crates/zone/src/ai.rs	-	real
+Pathing:ShortMovementUpdateRange	present	crates/zone/src/zone_npcs.rs	-	real
+Pathing:MaxNavmeshNodes	missing		-	int
+Watermap:CheckForWaterOnSendTo	present	crates/zone/src/movement.rs	-	bool
+Watermap:CheckForWaterWhenFishing	present	crates/zone/src/fishing.rs	-	bool
+Watermap:FishingRodLength	present	crates/zone/src/fishing.rs	-	real
+Watermap:FishingLineLength	present	crates/zone/src/fishing.rs	-	real
+Watermap:FishingLineStepSize	present	crates/zone/src/fishing.rs	-	real
+Spells:AllowExtraDmgSkill	missing		-	bool
+Spells:BaseCritChance	present	crates/zone/src/spell_crit.rs	-	int
+Spells:BaseCritRatio	present	crates/zone/src/spell_crit.rs	-	int
+Spells:WizCritLevel	present	crates/zone/src/spell_crit.rs	-	int
+Spells:WizCritChance	present	crates/zone/src/spell_crit.rs	-	int
+Spells:WizCritRatio	present	crates/zone/src/spell_crit.rs	-	int
+Spells:TranslocateTimeLimit	present	crates/zone/src/player_skills.rs	-	int
+Spells:SacrificeMinLevel	present	crates/zone/src/player_skills.rs	-	int
+Spells:SacrificeMaxLevel	present	crates/zone/src/player_skills.rs	-	int
+Spells:SacrificeItemID	present	crates/zone/src/player_skills.rs	-	int
+Spells:EnableSpellGlobals	missing		-	bool
+Spells:EnableSpellBuckets	missing		-	bool
+Spells:MaxBuffSlotsNPC	present	crates/zone/src/buffs.rs	-	int
+Spells:MaxSongSlotsNPC	missing		-	int
+Spells:MaxDiscSlotsNPC	missing		-	int
+Spells:MaxTotalSlotsNPC	missing		-	int
+Spells:MaxTotalSlotsPET	present	crates/zone/src/pets.rs	-	int
+Spells:EnableBlockedBuffs	present	crates/zone/src/blocked_buffs.rs	-	bool
+Spells:ReflectType	present	crates/zone/src/spell_rest.rs	-	int
+Spells:ReflectMessagesClose	present	crates/zone/src/spell_rest.rs	-	bool
+Spells:LiveLikeFocusEffects	present	crates/zone/src/spell_mods.rs	-	bool
+Spells:BaseImmunityLevel	present	crates/zone/src/spell_effects.rs	-	int
+Spells:NPCIgnoreBaseImmunity	present	crates/zone/src/spell_immunity.rs	-	bool
+Spells:AvgSpellProcsPerMinute	missing		-	real
+Spells:ResistFalloff	present	crates/eq-formulas/src/rules.rs	-	int
+Spells:CharismaEffectiveness	present	crates/eq-formulas/src/rules.rs	-	int
+Spells:CharismaEffectivenessCap	present	crates/eq-formulas/src/rules.rs	-	int
+Spells:CharismaCharmDuration	present	crates/zone/src/pet_kinds.rs	-	bool
+Spells:CharmBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
+Spells:CharmDisablesSpecialAbilities	missing		-	bool
+Spells:RootBreakFromSpells	present	crates/zone/src/spell_effects.rs	-	int
+Spells:DeathSaveCharismaMod	present	crates/zone/src/spell_rest.rs	-	int
+Spells:DivineInterventionHeal	present	crates/zone/src/spell_rest.rs	-	int
+Spells:AdditiveBonusWornType	missing		-	int
+Spells:UseCHAScribeHack	present	crates/zone/src/gmcmd_cmds.rs	-	bool
+Spells:BuffLevelRestrictions	missing		-	bool
+Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
+Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
+Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
+Spells:FRProjectileItem_Titanium	missing		-	int
+Spells:FRProjectileItem_SOF	missing		-	int
+Spells:FRProjectileItem_NPC	missing		-	int
+Spells:UseLiveSpellProjectileGFX	missing		-	bool
+Spells:FocusCombatProcs	missing		-	bool
+Spells:PreNerfBardAEDoT	missing		-	bool
+Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_EngagedNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_EngagedNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_EngagedBeneficialSelfChance	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_EngagedBeneficialOtherChance	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_EngagedDetrimentalChance	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_PursueNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_PursueNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_PursueDetrimentalChance	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_IdleNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_IdleNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_IdleBeneficialChance	present	crates/zone/src/npc_spells.rs	-	int
+Spells:AI_HealHPPct	present	crates/zone/src/npc_spells.rs	-	int
+Spells:SHDProcIDOffByOne	present	crates/zone/src/procs.rs	-	bool
+Spells:Jun182014HundredHandsRevamp	present	crates/zone/src/combat.rs	-	bool
+Spells:SwarmPetTargetLock	present	crates/zone/src/pet_kinds.rs	-	bool
+Spells:NPC_UseFocusFromSpells	present	crates/zone/src/spell_mods.rs	-	bool
+Spells:NPC_UseFocusFromItems	missing		-	bool
+Spells:UseAdditiveFocusFromWornSlot	missing		-	bool
+Spells:UseAdditiveFocusFromWornSlotWithLimits	missing		-	bool
+Spells:AlwaysSendTargetsBuffs	missing		-	bool
+Spells:FlatItemExtraSpellAmt	present	crates/eq-formulas/src/rules.rs	-	bool
+Spells:IgnoreSpellDmgLvlRestriction	present	crates/zone/src/spell_crit.rs	-	bool
+Spells:ItemExtraSpellAmtCalcAsPercent	present	crates/eq-formulas/src/rules.rs	-	bool
+Spells:BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	real
+Spells:BreakSneakWhenCastOn	missing		-	real
+Spells:EnableResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	bool
+Spells:SpellResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	int
+Spells:AllowItemTGB	missing		-	bool
+Spells:NPCInnateProcOverride	missing		-	bool
+Spells:OldRainTargets	missing		-	bool
+Spells:CallOfTheHeroAggroClearDist	present	crates/zone/src/spell_last.rs	-	real
+Spells:NPCSpellPush	present	crates/zone/src/spell_effects.rs	-	bool
+Spells:July242002PetResists	present	crates/eq-formulas/src/rules.rs	-	bool
+Spells:CazicTouchTargetsPetOwner	missing		-	bool
+Spells:PreventFactionWarOnCharmBreak	missing		-	bool
+Spells:AllowDoubleInvis	missing		-	bool
+Spells:AllowSpellMemorizeFromItem	missing		-	bool
+Spells:InvisRequiresGroup	missing		-	bool
+Spells:ClericInnateHealFocus	present	crates/zone/src/spell_crit.rs	-	int
+Spells:DOTsScaleWithSpellDmg	missing		-	bool
+Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
+Spells:CompoundLifetapHeals	missing		-	bool
+Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
+Spells:FixBeaconHeading	missing		-	bool
+Spells:UseSpellImpliedTargeting	missing		-	bool
+Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
+Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
+Spells:UseItemCastMessage	missing		-	bool
+Spells:TargetsTargetRequiresCombatRange	missing		-	bool
+Spells:NPCBuffLevelRestrictions	missing		-	bool
+Spells:ResurrectionEffectBlock	missing		-	int
+Spells:WaterMatchRequiredForLoS	missing		-	bool
+Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
+Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
+Spells:DefensiveProcPenaltyLevelGap	present	crates/zone/src/procs.rs	-	int
+Spells:DefensiveProcPenaltyLevelGapModifier	present	crates/zone/src/procs.rs	-	real
+Spells:DOTBonusDamageSplitOverDuration	missing		-	bool
+Spells:HOTBonusHealingSplitOverDuration	missing		-	bool
+Spells:UseLegacyFizzleCode	present	crates/zone/src/spells.rs	-	bool
+Spells:LegacyManaburn	missing		-	bool
+Spells:LegacyManaburnCap	missing		-	int
+Spells:EvacClearAggroInSameZone	present	crates/zone/src/bind_effects.rs	-	bool
+Spells:CharmAggroOverLevel	present	crates/zone/src/pet_kinds.rs	-	bool
+Spells:RequireMnemonicRetention	present	crates/zone/src/spells.rs	-	bool
+Spells:EvacClearCharmPet	present	crates/zone/src/bind_effects.rs	-	bool
+Spells:ManaTapsRequireNPCMana	missing		-	bool
+Spells:HarmTouchCritRatio	present	crates/zone/src/spell_crit.rs	-	int
+Spells:UseClassicHarmTouchDamage	missing		-	bool
+Spells:UseClassicSpellFocus	present	crates/zone/src/spell_mods.rs	-	bool
+Spells:ManaTapsOnAnyClass	missing		-	bool
+Spells:HealAmountMessageFilterThreshold	missing		-	int
+Spells:SnareOverridesSpeedBonuses	missing		-	bool
+Spells:TargetedAOEMaxTargets	missing		-	int
+Spells:PointBlankAOEMaxTargets	missing		-	int
+Spells:DefaultAOEMaxTargets	missing		-	int
+Spells:AllowFocusOnSkillDamageSpells	missing		-	bool
+Spells:AlwaysStackSpells	missing		-	string
+Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
+Combat:PetBaseCritChance	missing		-	int
+Combat:NPCBashKickLevel	present	crates/zone/src/special_attacks.rs	-	int
+Combat:NPCKickStunLevel	missing		-	int
+Combat:PCKickStunLevel	missing		-	int
+Combat:MeleeCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ArcheryCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ThrowingCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:NPCCanCrit	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:UseIntervalAC	missing		-	bool
+Combat:PetAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
+Combat:NPCAttackMagicLevel	missing		-	int
+Combat:LevelDifferenceRollCheck	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:LevelDifferenceRollBonus	present	crates/eq-formulas/src/rules.rs	-	real
+Combat:EnableFearPathing	present	crates/zone/src/ai.rs	-	bool
+Combat:FleeGray	present	crates/zone/src/ai.rs	-	bool
+Combat:FleeGrayHPRatio	present	crates/zone/src/ai.rs	-	int
+Combat:FleeGrayMaxLevel	present	crates/zone/src/ai.rs	-	int
+Combat:FleeHPRatio	present	crates/zone/src/ai.rs	-	int
+Combat:FleeIfNotAlone	present	crates/zone/src/ai.rs	-	bool
+Combat:AdjustProcPerMinute	present	crates/zone/src/procs.rs	-	bool
+Combat:AvgProcsPerMinute	present	crates/zone/src/procs.rs	-	real
+Combat:ProcPerMinDexContrib	present	crates/zone/src/procs.rs	-	real
+Combat:BaseProcChance	present	crates/zone/src/procs.rs	-	real
+Combat:ProcDexDivideBy	present	crates/zone/src/procs.rs	-	real
+Combat:MinRangedAttackDist	present	crates/zone/src/special_attacks.rs	-	int
+Combat:ArcheryBonusRequiresStationary	missing		-	bool
+Combat:ArcheryBonusLevelRequirement	missing		-	int
+Combat:ArcheryNPCMultiplier	present	crates/zone/src/special_attacks.rs	-	real
+Combat:AssistNoTargetSelf	present	crates/zone/src/player_skills.rs	-	bool
+Combat:MaxRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
+Combat:DefaultRampageTargets	present	crates/zone/src/special_attacks.rs	-	int
+Combat:RampageHitsTarget	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:MaxFlurryHits	present	crates/zone/src/special_attacks.rs	-	int
+Combat:MinHastedDelay	present	crates/zone/src/combat.rs	-	int
+Combat:AvgDefProcsPerMinute	present	crates/zone/src/procs.rs	-	real
+Combat:DefProcPerMinAgiContrib	present	crates/zone/src/procs.rs	-	real
+Combat:NPCFlurryChance	present	crates/zone/src/special_attacks.rs	-	int
+Combat:TauntOverLevel	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:TauntOverAggro	present	crates/zone/src/special_attacks.rs	-	int
+Combat:TauntChanceBonus	present	crates/zone/src/special_attacks.rs	-	int
+Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
+Combat:EXPFromDmgShield	missing		-	bool
+Combat:QuiverHasteCap	missing		-	int
+Combat:BerserkerFrenzyStart	missing		-	int
+Combat:BerserkerFrenzyEnd	missing		-	int
+Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
+Combat:ProjectileDmgOnImpact	missing		-	bool
+Combat:MeleePush	present	crates/zone/src/combat.rs	-	bool
+Combat:MeleePushChance	present	crates/zone/src/combat.rs	-	int
+Combat:MeleePushForceClientPercent	present	crates/zone/src/combat.rs	-	real
+Combat:MeleePushForcePetPercent	present	crates/zone/src/combat.rs	-	real
+Combat:NPCtoNPCPush	present	crates/zone/src/combat.rs	-	bool
+Combat:UseLiveCombatRounds	present	crates/zone/src/combat.rs	-	bool
+Combat:NPCAssistCap	present	crates/zone/src/aggro.rs	-	int
+Combat:NPCAssistCapTimer	present	crates/zone/src/ai.rs	-	int
+Combat:UseRevampHandToHand	present	crates/zone/src/combat.rs	-	bool
+Combat:ClassicMasterWu	missing		-	bool
+Combat:HitBoxMod	present	crates/zone/src/aggro.rs	-	real
+Combat:LevelToStopDamageCaps	present	crates/zone/src/combat.rs	-	int
+Combat:LevelToStopACTwinkControl	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ClassicNPCBackstab	missing		-	bool
+Combat:UseNPCDamageClassLevelMods	present	crates/zone/src/npc_scale.rs	-	bool
+Combat:UseExtendedPoisonProcs	missing		-	bool
+Combat:EnableSneakPull	missing		-	bool
+Combat:SneakPullAssistRange	missing		-	int
+Combat:Classic2HBAnimation	present	crates/zone/src/combat.rs	-	bool
+Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:UseLiveRiposteMechanics	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:FrontalStunImmunityClasses	missing		-	int
+Combat:NPCsUseFrontalStunImmunityClasses	missing		-	bool
+Combat:FrontalStunImmunityRaces	missing		-	int
+Combat:NPCsUseFrontalStunImmunityRaces	missing		-	bool
+Combat:AssassinateOnlyHumanoids	missing		-	bool
+Combat:AssassinateLevelRequirement	missing		-	int
+Combat:HeadshotOnlyHumanoids	missing		-	bool
+Combat:EnableWarriorShielding	present	crates/zone/src/player_skills.rs	-	bool
+Combat:BackstabIgnoresElemental	missing		-	bool
+Combat:BackstabIgnoresBane	missing		-	bool
+Combat:DoubleBackstabLevelRequirement	present	crates/zone/src/special_attacks.rs	-	int
+Combat:SummonMeleeRange	present	crates/zone/src/spell_last.rs	-	bool
+Combat:ArcheryHitPenalty	present	crates/eq-formulas/src/rules.rs	-	real
+Combat:ArcheryBaseDamageBonus	missing		-	real
+Combat:WaterMatchRequiredForAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	bool
+Combat:ExtraAllowedKickClassesBitmask	present	crates/zone/src/special_attacks.rs	-	int
+Combat:MaxProcs	missing		-	int
+Combat:FinishingBlowOnlyWhenFleeing	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:ClassicTripleAttack	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:ClassicTripleAttackChanceWarrior	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ClassicTripleAttackChanceMonk	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ClassicTripleAttackChanceBerserker	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ClassicTripleAttackChanceRanger	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:StunChance	missing		-	int
+Combat:StunDuration	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:ClientStunMessage	missing		-	bool
+Combat:BashTwoHanderUseShoulderAC	present	crates/zone/src/special_attacks.rs	-	bool
+Combat:BashACBonusDivisor	present	crates/zone/src/special_attacks.rs	-	real
+Combat:UseMobStaticOffenseSkill	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:UseEnhancedMobStaticWeaponSkill	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:PCAttackPowerScaling	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:PCAccuracyAvoidanceMod2Scale	present	crates/eq-formulas/src/rules.rs	-	int
+Combat:AllowRaidTargetBlind	missing		-	bool
+Combat:RogueBackstabHasteCorrection	missing		-	bool
+Combat:LegacyComputeDefense	present	crates/eq-formulas/src/rules.rs	-	bool
+Combat:SlayDamageMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Combat:SlayRateMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
+Combat:MaximumLevelStunsCripplingBlow	missing		-	int
+Combat:ArcheryBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:BackstabBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:BashBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:DragonPunchBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:EagleStrikeBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:FlyingKickBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:FrenzyBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:KickBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:RoundKickBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:ThrowingBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+Combat:TigerClawBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
+NPC:MinorNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
+NPC:MajorNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
+NPC:CorpseUnlockTimer	present	crates/zone/src/corpse.rs	-	int
+NPC:EmptyNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
+NPC:UseItemBonusesForNonPets	missing		-	bool
+NPC:UseBaneDamage	missing		-	bool
+NPC:SayPauseTimeInSec	missing		-	int
+NPC:OOCRegen	missing		-	int
+NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
+NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api.rs	-	bool
+NPC:LastFightingDelayMovingMin	present	crates/zone/src/ai.rs	-	int
+NPC:LastFightingDelayMovingMax	present	crates/zone/src/ai.rs	-	int
+NPC:SmartLastFightingDelayMoving	missing		-	bool
+NPC:StartEnrageValue	present	crates/zone/src/special_attacks.rs	-	int
+NPC:LiveLikeEnrage	present	crates/zone/src/special_attacks.rs	-	bool
+NPC:EnableMeritBasedFaction	present	crates/zone/src/death.rs	-	bool
+NPC:NPCToNPCAggroTimerMin	present	crates/zone/src/aggro.rs	-	int
+NPC:NPCToNPCAggroTimerMax	present	crates/zone/src/aggro.rs	-	int
+NPC:UseClassAsLastName	present	crates/zone/src/npc.rs	-	bool
+NPC:NewLevelScaling	missing		-	bool
+NPC:NPCBackstabMod	present	crates/zone/src/special_attacks.rs	-	real
+NPC:NPCGatePercent	present	crates/zone/src/npc_spells.rs	-	int
+NPC:NPCGateNearBind	present	crates/zone/src/npc_spells.rs	-	bool
+NPC:NPCGateDistanceBind	present	crates/zone/src/npc_spells.rs	-	int
+NPC:NPCHealOnGate	present	crates/zone/src/bind_effects.rs	-	bool
+NPC:UseMeditateBasedManaRegen	present	crates/zone/src/npc_spells.rs	-	bool
+NPC:NPCHealOnGateAmount	present	crates/zone/src/bind_effects.rs	-	real
+NPC:AnimalsOpenDoors	present	crates/zone/src/doors.rs	-	bool
+NPC:MaxRaceID	present	crates/zone/src/gmcmd_rest9.rs	-	int
+NPC:DisableLastNames	present	crates/zone/src/aura.rs	-	bool
+NPC:NPCIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
+NPC:NPCHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
+NPC:NPCHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
+NPC:ExcludedFaceTargetRaces	missing		-	string
+Aggro:SmartAggroList	present	crates/zone/src/combat.rs	-	bool
+Aggro:SittingAggroMod	present	crates/zone/src/combat.rs	-	int
+Aggro:MeleeRangeAggroMod	present	crates/zone/src/combat.rs	-	int
+Aggro:CurrentTargetAggroMod	present	crates/zone/src/combat.rs	-	int
+Aggro:CriticallyWoundedAggroMod	present	crates/zone/src/combat.rs	-	int
+Aggro:SpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
+Aggro:PetSpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
+Aggro:TunnelVisionAggroMod	missing		-	real
+Aggro:MaxScalingProcAggro	present	crates/zone/src/spell_hate.rs	-	int
+Aggro:IntAggroThreshold	present	crates/zone/src/aggro.rs	-	int
+Aggro:AllowTickPulling	missing		-	bool
+Aggro:MinAggroLevel	present	crates/zone/src/aggro.rs	-	int
+Aggro:UseLevelAggro	present	crates/zone/src/aggro.rs	-	bool
+Aggro:ClientAggroCheckMovingInterval	present	crates/zone/src/combat.rs	-	int
+Aggro:ClientAggroCheckIdleInterval	present	crates/zone/src/combat.rs	-	int
+Aggro:PetAttackRange	present	crates/zone/src/pets.rs	-	real
+Aggro:NPCAggroMaxDistanceEnabled	missing		-	bool
+Aggro:AggroPlayerPets	present	crates/zone/src/aggro.rs	-	bool
+Aggro:UndeadAlwaysAggro	present	crates/zone/src/aggro.rs	-	bool
+Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
+Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
+Aggro:InitialPetAggroBonus	missing		-	int
+Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
+Aggro:AggroBotPets	missing		-	bool
+TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
+TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
+TaskSystem:RecordCompletedTasks	missing		-	bool
+TaskSystem:RecordCompletedOptionalActivities	missing		-	bool
+TaskSystem:KeepOneRecordPerCompletedTask	missing		-	bool
+TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool
+TaskSystem:RequestCooldownTimerSeconds	missing		-	int
+TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	missing		-	bool
+TaskSystem:SharedTasksWorldProcessRate	present	crates/world/src/shared_tasks.rs	-	int
+TaskSystem:SharedTasksTerminateTimerMS	present	crates/world/src/shared_tasks.rs	-	int
+TaskSystem:UpdateOneElementPerTask	missing		-	bool
+TaskSystem:MaxUpdateMessages	missing		-	int
+Range:Say	present	crates/zone/src/adventure.rs	-	int
+Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
+Range:BeginCast	present	crates/zone/src/npc_spells.rs	-	int
+Range:Anims	present	crates/zone/src/combat.rs	-	int
+Range:SpellParticles	missing		-	int
+Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
+Range:SpellMessages	present	crates/zone/src/bind_effects.rs	-	int
+Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
+Range:StunMessages	missing		-	int
+Range:ClientPositionUpdates	present	crates/zone/src/client_process.rs	-	int
+Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
+Range:MobCloseScanDistance	present	crates/zone/src/inventory.rs	-	int
+Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int
+Bots:Enabled	excluded	S1 bots	-	bool
+Bots:BotExpansionSettings	excluded	S1 bots	-	int
+Bots:AllowCamelCaseNames	excluded	S1 bots	-	bool
+Bots:AllowBotEquipAnyRaceGear	excluded	S1 bots	-	bool
+Bots:CommandSpellRank	excluded	S1 bots	-	int
+Bots:CreationLimit	excluded	S1 bots	-	int
+Bots:FinishBuffing	excluded	S1 bots	-	bool
+Bots:GroupBuffing	excluded	S1 bots	-	bool
+Bots:RaidBuffing	excluded	S1 bots	-	bool
+Bots:HealRotationMaxMembers	excluded	S1 bots	-	int
+Bots:HealRotationMaxTargets	excluded	S1 bots	-	int
+Bots:ManaRegen	excluded	S1 bots	-	real
+Bots:PreferNoManaCommandSpells	excluded	S1 bots	-	bool
+Bots:QuestableSpawnLimit	excluded	S1 bots	-	bool
+Bots:SpawnLimit	excluded	S1 bots	-	int
+Bots:BotLevelsWithOwner	excluded	S1 bots	-	bool
+Bots:BotCharacterLevel	excluded	S1 bots	-	int
+Bots:CasterStopMeleeLevel	excluded	S1 bots	-	int
+Bots:AllowOwnerOptionAutoDefend	excluded	S1 bots	-	bool
+Bots:LeashDistance	excluded	S1 bots	-	real
+Bots:AllowApplyPoisonCommand	excluded	S1 bots	-	bool
+Bots:AllowApplyPotionCommand	excluded	S1 bots	-	bool
+Bots:RestrictApplyPotionToRogue	excluded	S1 bots	-	bool
+Bots:OldRaceRezEffects	excluded	S1 bots	-	bool
+Bots:ResurrectionSickness	excluded	S1 bots	-	bool
+Bots:OldResurrectionSicknessSpell	excluded	S1 bots	-	int
+Bots:ResurrectionSicknessSpell	excluded	S1 bots	-	int
+Bots:AllowPickpocketCommand	excluded	S1 bots	-	bool
+Bots:BotHealOnLevel	excluded	S1 bots	-	bool
+Bots:AutosaveIntervalSeconds	excluded	S1 bots	-	int
+Bots:CazicTouchBotsOwner	excluded	S1 bots	-	bool
+Bots:BotsClickItemsMinLvl	excluded	S1 bots	-	int
+Bots:BotsCanClickItems	excluded	S1 bots	-	bool
+Bots:CanClickMageEpicV1	excluded	S1 bots	-	bool
+Bots:BotsIgnoreLevelBasedHasteCaps	excluded	S1 bots	-	bool
+Bots:BotsHasteCap	excluded	S1 bots	-	int
+Bots:BotsHastev3Cap	excluded	S1 bots	-	int
+Bots:CrossRaidBuffingAndHealing	excluded	S1 bots	-	bool
+Bots:CanCastIllusionsOnPets	excluded	S1 bots	-	bool
+Bots:CanCastPetOnlyOnOthersPets	excluded	S1 bots	-	bool
+Bots:RequirePetAffinity	excluded	S1 bots	-	bool
+Bots:SpellResistLimit	excluded	S1 bots	-	int
+Bots:StunCastChanceIfCasting	excluded	S1 bots	-	int
+Bots:StunCastChanceNormal	excluded	S1 bots	-	int
+Bots:StunCastChancePaladins	excluded	S1 bots	-	int
+Bots:PercentChanceToCastAEs	excluded	S1 bots	-	int
+Bots:PercentChanceToCastNuke	excluded	S1 bots	-	int
+Bots:PercentChanceToCastGroupHeal	excluded	S1 bots	-	int
+Bots:PercentChanceToCastHeal	excluded	S1 bots	-	int
+Bots:PercentChanceToCastRoot	excluded	S1 bots	-	int
+Bots:PercentChanceToCastBuff	excluded	S1 bots	-	int
+Bots:PercentChanceToCastEscape	excluded	S1 bots	-	int
+Bots:PercentChanceToCastLifetap	excluded	S1 bots	-	int
+Bots:PercentChanceToCastSnare	excluded	S1 bots	-	int
+Bots:PercentChanceToCastDOT	excluded	S1 bots	-	int
+Bots:PercentChanceToCastDispel	excluded	S1 bots	-	int
+Bots:PercentChanceToCastInCombatBuff	excluded	S1 bots	-	int
+Bots:PercentChanceToCastHateLine	excluded	S1 bots	-	int
+Bots:PercentChanceToCastMez	excluded	S1 bots	-	int
+Bots:PercentChanceToCastAEMez	excluded	S1 bots	-	int
+Bots:PercentChanceToCastSlow	excluded	S1 bots	-	int
+Bots:PercentChanceToCastDebuff	excluded	S1 bots	-	int
+Bots:PercentChanceToCastCure	excluded	S1 bots	-	int
+Bots:PercentChanceToCastGroupCure	excluded	S1 bots	-	int
+Bots:PercentChanceToCastHateRedux	excluded	S1 bots	-	int
+Bots:PercentChanceToCastFear	excluded	S1 bots	-	int
+Bots:PercentChanceToCastOtherType	excluded	S1 bots	-	int
+Bots:MinDelayBetweenInCombatCastAttempts	excluded	S1 bots	-	int
+Bots:MaxDelayBetweenInCombatCastAttempts	excluded	S1 bots	-	int
+Bots:MinDelayBetweenOutCombatCastAttempts	excluded	S1 bots	-	int
+Bots:MaxDelayBetweenOutCombatCastAttempts	excluded	S1 bots	-	int
+Bots:MezSuccessDelay	excluded	S1 bots	-	int
+Bots:AEMezSuccessDelay	excluded	S1 bots	-	int
+Bots:MezFailDelay	excluded	S1 bots	-	int
+Bots:MezAEFailDelay	excluded	S1 bots	-	int
+Bots:MinGroupHealTargets	excluded	S1 bots	-	int
+Bots:MinGroupCureTargets	excluded	S1 bots	-	int
+Bots:MinTargetsForAESpell	excluded	S1 bots	-	int
+Bots:MinTargetsForGroupSpell	excluded	S1 bots	-	int
+Bots:AllowBuffingHealingFamiliars	excluded	S1 bots	-	bool
+Bots:RunSpellTypeChecksOnBoot	excluded	S1 bots	-	bool
+Bots:UseParentSpellTypeForChecks	excluded	S1 bots	-	bool
+Bots:AllowForcedCastsBySpellID	excluded	S1 bots	-	bool
+Bots:AllowCastAAs	excluded	S1 bots	-	bool
+Bots:AllowMagicianEpicPet	excluded	S1 bots	-	bool
+Bots:AllowMagicianEpicPetLevel	excluded	S1 bots	-	int
+Bots:RequiredMagicianEpicPetItemID	excluded	S1 bots	-	int
+Bots:EpicPetSpellName	excluded	S1 bots	-	string
+Bots:ReclaimEnergySpellID	excluded	S1 bots	-	int
+Bots:UseSpellPulling	excluded	S1 bots	-	bool
+Bots:PullSpellID	excluded	S1 bots	-	int
+Bots:AllowRangedPulling	excluded	S1 bots	-	bool
+Bots:AllowAISpellPulling	excluded	S1 bots	-	bool
+Bots:AllowBotEquipAnyClassGear	excluded	S1 bots	-	bool
+Bots:BotArcheryConsumesAmmo	excluded	S1 bots	-	bool
+Bots:BotThrowingConsumesAmmo	excluded	S1 bots	-	bool
+Bots:StackSizeMin	excluded	S1 bots	-	int
+Bots:HasOrMayGetAggroThreshold	excluded	S1 bots	-	int
+Bots:DisableSpecialAbilitiesAtMaxMelee	excluded	S1 bots	-	bool
+Bots:MinJitterTimer	excluded	S1 bots	-	int
+Bots:MaxJitterTimer	excluded	S1 bots	-	int
+Bots:PreventBotCampOnFD	excluded	S1 bots	-	bool
+Bots:PreventBotSpawnOnFD	excluded	S1 bots	-	bool
+Bots:PreventBotSpawnOnEngaged	excluded	S1 bots	-	bool
+Bots:PreventBotCampOnEngaged	excluded	S1 bots	-	bool
+Bots:CopySettingsOwnBotsOnly	excluded	S1 bots	-	bool
+Bots:AllowCopySettingsAnon	excluded	S1 bots	-	bool
+Bots:AllowCharmedPetBuffs	excluded	S1 bots	-	bool
+Bots:AllowCharmedPetHeals	excluded	S1 bots	-	bool
+Bots:AllowCharmedPetCures	excluded	S1 bots	-	bool
+Bots:ShowResistMessagesToOwner	excluded	S1 bots	-	bool
+Bots:BotBuffLevelRestrictions	excluded	S1 bots	-	bool
+Bots:BotsUseLiveBlockedMessage	excluded	S1 bots	-	bool
+Bots:BotSoftDeletes	excluded	S1 bots	-	bool
+Bots:MinStatusToBypassSpawnLimit	excluded	S1 bots	-	int
+Bots:MinStatusBypassSpawnLimit	excluded	S1 bots	-	int
+Bots:MinStatusToBypassCreateLimit	excluded	S1 bots	-	int
+Bots:MinStatusBypassCreateLimit	excluded	S1 bots	-	int
+Bots:MinStatusToBypassBotLevelRequirement	excluded	S1 bots	-	int
+Bots:EnableBotTGB	excluded	S1 bots	-	bool
+Bots:DoResponseAnimations	excluded	S1 bots	-	bool
+Bots:DefaultFollowDistance	excluded	S1 bots	-	int
+Bots:MaxFollowDistance	excluded	S1 bots	-	int
+Bots:MaxDistanceRanged	excluded	S1 bots	-	int
+Bots:AllowAIMez	excluded	S1 bots	-	bool
+Bots:AllowCommandedCharm	excluded	S1 bots	-	bool
+Bots:AllowCommandedMez	excluded	S1 bots	-	bool
+Bots:AllowCommandedResurrect	excluded	S1 bots	-	bool
+Bots:AllowCommandedSummonCorpse	excluded	S1 bots	-	bool
+Bots:AllowCommandedLull	excluded	S1 bots	-	bool
+Bots:CampTimer	excluded	S1 bots	-	int
+Bots:SendClassRaceOnHelp	excluded	S1 bots	-	bool
+Bots:AllowCrossGroupRaidAssist	excluded	S1 bots	-	bool
+Bots:AllowBotBlockedBuffs	excluded	S1 bots	-	bool
+Bots:ZonesWithSpawnLimits	excluded	S1 bots	-	string
+Bots:ZoneSpawnLimits	excluded	S1 bots	-	string
+Bots:ZonesWithForcedSpawnLimits	excluded	S1 bots	-	string
+Bots:ZoneForcedSpawnLimits	excluded	S1 bots	-	string
+Bots:AICastSpellTypeDelay	excluded	S1 bots	-	int
+Bots:AICastSpellTypeHeldDelay	excluded	S1 bots	-	int
+Bots:BotsRequireLoS	excluded	S1 bots	-	bool
+Bots:BlindMoveChance	excluded	S1 bots	-	int
+Chat:ServerWideOOC	present	crates/world/src/console_cmds.rs	-	bool
+Chat:ServerWideAuction	present	crates/world/src/console_cmds.rs	-	bool
+Chat:EnableVoiceMacros	present	crates/world/src/client.rs	-	bool
+Chat:EnableMailKeyIPVerification	present	crates/ucs/src/rules.rs	-	bool
+Chat:EnableAntiSpam	present	crates/ucs/src/rules.rs	-	bool
+Chat:SuppressCommandErrors	present	crates/zone/src/chat.rs	-	bool
+Chat:ChannelsIgnoreNameFilter	present	crates/ucs/src/rules.rs	-	bool
+Chat:MaxPermanentPlayerChannels	present	crates/ucs/src/rules.rs	-	int
+Chat:MinStatusToBypassAntiSpam	present	crates/ucs/src/rules.rs	-	int
+Chat:MinimumMessagesPerInterval	present	crates/ucs/src/rules.rs	-	int
+Chat:MaximumMessagesPerInterval	present	crates/ucs/src/rules.rs	-	int
+Chat:MaxMessagesBeforeKick	present	crates/ucs/src/rules.rs	-	int
+Chat:IntervalDurationMS	present	crates/ucs/src/rules.rs	-	int
+Chat:KarmaUpdateIntervalMS	missing		-	int
+Chat:KarmaGlobalChatLimit	present	crates/ucs/src/rules.rs	-	int
+Chat:GlobalChatLevelLimit	present	crates/ucs/src/rules.rs	-	int
+Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/bindings.rs	-	bool
+Chat:AutoInjectSaylinksToClientMessage	present	crates/eq-quest-lua/src/api.rs	-	bool
+Chat:QuestDialogueUsesDialogueWindow	missing		-	bool
+Chat:DialogueWindowAnimatesNPCsIfNoneSet	present	crates/zone/src/dialogue_window.rs	-	bool
+Chat:AlwaysCaptureCommandText	present	crates/zone/src/chat.rs	-	bool
+Merchant:UsePriceMod	present	crates/zone/src/merchant.rs	-	bool
+Merchant:UseClassicPriceMod	present	crates/zone/src/merchant.rs	-	bool
+Merchant:SellCostMod	present	crates/zone/src/merchant.rs	-	real
+Merchant:BuyCostMod	present	crates/zone/src/merchant.rs	-	real
+Merchant:PriceBonusPct	present	crates/zone/src/merchant.rs	-	int
+Merchant:PricePenaltyPct	present	crates/zone/src/merchant.rs	-	int
+Merchant:ChaBonusMod	present	crates/zone/src/merchant.rs	-	real
+Merchant:ChaPenaltyMod	present	crates/zone/src/merchant.rs	-	real
+Merchant:EnableAltCurrencySell	present	crates/zone/src/alt_currency.rs	-	bool
+Merchant:AllowCorpse	present	crates/zone/src/death.rs	-	bool
+Bazaar:AuditTrail	present	crates/zone/src/trader.rs	-	bool
+Bazaar:MaxSearchResults	missing		-	int
+Bazaar:EnableWarpToTrader	present	crates/zone/src/find_person.rs	-	bool
+Bazaar:MaxBarterSearchResults	present	crates/zone/src/barter.rs	-	int
+Bazaar:ParcelDeliveryCostMod	present	crates/zone/src/bazaar.rs	-	real
+Bazaar:VoucherDeliveryCost	present	crates/zone/src/bazaar.rs	-	int
+Bazaar:EnableParcelDelivery	present	crates/zone/src/trader.rs	-	bool
+Bazaar:MaxBuyerInventorySearchResults	present	crates/zone/src/barter.rs	-	int
+Bazaar:UseAlternateBazaarSearch	missing		-	bool
+Mail:EnableMailSystem	present	crates/world/src/client.rs	-	bool
+Mail:ExpireTrash	present	crates/ucs/src/rules.rs	-	int
+Mail:ExpireRead	present	crates/ucs/src/rules.rs	-	int
+Mail:ExpireUnread	present	crates/ucs/src/rules.rs	-	int
+Channels:RequiredStatusAdmin	present	crates/ucs/src/rules.rs	-	int
+Channels:RequiredStatusListAll	present	crates/ucs/src/rules.rs	-	int
+Channels:DeleteTimer	present	crates/ucs/src/rules.rs	-	int
+EventLog:RecordSellToMerchant	missing		-	bool
+EventLog:RecordBuyFromMerchant	missing		-	bool
+Adventure:MinNumberForGroup	present	crates/zone/src/adventure.rs	-	int
+Adventure:MaxNumberForGroup	present	crates/zone/src/adventure.rs	-	int
+Adventure:MaxLevelRange	present	crates/world/src/adventure.rs	-	int
+Adventure:NumberKillsForBossSpawn	present	crates/world/src/adventure.rs	-	int
+Adventure:DistanceForRescueAccept	present	crates/zone/src/adventure.rs	-	real
+Adventure:DistanceForRescueComplete	present	crates/zone/src/adventure.rs	-	real
+Adventure:ItemIDToEnablePorts	present	crates/zone/src/adventure.rs	-	int
+Adventure:LDoNTrapDistanceUse	present	crates/zone/src/gmcmd_rest2.rs	-	int
+Adventure:LDoNBaseTrapDifficulty	present	crates/zone/src/ldon.rs	-	real
+Adventure:LDoNCriticalFailTrapThreshold	present	crates/zone/src/ldon.rs	-	real
+Adventure:LDoNLootCountModifier	present	crates/zone/src/adventure.rs	-	int
+AA:ExpPerPoint	present	crates/eq-formulas/src/rules.rs	-	int
+AA:NormalizedAAEnabled	present	crates/zone/src/death.rs	-	bool
+AA:NormalizedAANumberOfWhiteConPerAA	present	crates/eq-formulas/src/rules.rs	-	int
+AA:ModernAAScalingEnabled	present	crates/zone/src/death.rs	-	bool
+AA:ModernAAScalingStartPercent	present	crates/eq-formulas/src/rules.rs	-	real
+AA:ModernAAScalingAAMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+AA:ModernAAScalingAALimit	present	crates/eq-formulas/src/rules.rs	-	int
+AA:SoundForAAEarned	missing		-	bool
+AA:UnusedAAPointCap	present	crates/zone/src/death.rs	-	int
+AA:MaxAAEXPPerKill	present	crates/zone/src/death.rs	-	int
+Console:SessionTimeOut	missing		-	int
+Network:ResendDelayBaseMS	present	crates/ucs/src/rules.rs	-	int
+Network:ResendDelayFactor	present	crates/ucs/src/rules.rs	-	real
+Network:ResendDelayMinMS	present	crates/ucs/src/rules.rs	-	int
+Network:ResendDelayMaxMS	present	crates/ucs/src/rules.rs	-	int
+Network:ClientDataRate	present	crates/world/src/client.rs	-	real
+Network:CompressZoneStream	present	crates/zone/src/lib.rs	-	bool
+QueryServ:PlayerLogChat	missing		-	bool
+QueryServ:PlayerLogTrades	missing		-	bool
+QueryServ:PlayerDropItems	missing		-	bool
+QueryServ:PlayerLogHandins	missing		-	bool
+QueryServ:PlayerLogNPCKills	missing		-	bool
+QueryServ:PlayerLogDeletes	missing		-	bool
+QueryServ:PlayerLogMoves	missing		-	bool
+QueryServ:PlayerLogMerchantTransactions	missing		-	bool
+QueryServ:PlayerLogZone	missing		-	bool
+QueryServ:PlayerLogDeaths	missing		-	bool
+QueryServ:PlayerLogConnectDisconnect	missing		-	bool
+QueryServ:PlayerLogLevels	missing		-	bool
+QueryServ:PlayerLogAARate	missing		-	bool
+QueryServ:PlayerLogQGlobalUpdate	missing		-	bool
+QueryServ:PlayerLogTaskUpdates	missing		-	bool
+QueryServ:PlayerLogAAPurchases	missing		-	bool
+QueryServ:PlayerLogTradeSkillEvents	missing		-	bool
+QueryServ:PlayerLogIssuedCommandes	missing		-	bool
+QueryServ:PlayerLogAlternateCurrencyTransactions	missing		-	bool
+Inventory:EnforceAugmentRestriction	present	crates/zone/src/gmcmd_rest26.rs	-	bool
+Inventory:EnforceAugmentUsability	present	crates/zone/src/inventory.rs	-	bool
+Inventory:EnforceAugmentWear	present	crates/zone/src/inventory.rs	-	bool
+Inventory:DeleteTransformationMold	present	crates/zone/src/tradeskills.rs	-	bool
+Inventory:AllowAnyWeaponTransformation	present	crates/zone/src/tradeskills.rs	-	bool
+Inventory:TransformSummonedBags	present	crates/zone/src/inventory.rs	-	bool
+Inventory:AllowMultipleOfSameAugment	present	crates/zone/src/augments.rs	-	bool
+Inventory:AlternateAugmentationSealer	present	crates/zone/src/gmcmd_rest26.rs	-	int
+Inventory:LazyLoadBank	present	crates/zone/src/inventory.rs	-	bool
+Client:UseLiveFactionMessage	present	crates/zone/src/faction.rs	-	bool
+Client:UseLiveBlockedMessage	missing		-	bool
+Bugs:ReportingSystemActive	present	crates/zone/src/ops_misc.rs	-	bool
+Faction:AllyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:WarmlyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:KindlyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:AmiablyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:IndifferentlyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:ApprehensivelyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:DubiouslyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Faction:ThreateninglyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
+Analytics:CrashReporting	missing		-	bool
+Logging:PrintFileFunctionAndLine	present	crates/world/src/lib.rs	-	bool
+Logging:WorldGMSayLogging	missing		-	bool
+Logging:PlayerEventsQSProcess	present	crates/world/src/player_events.rs	-	bool
+Logging:PlayerEventsIgnoreGMCommands	present	crates/zone/src/player_events.rs	-	string
+Logging:BatchPlayerEventProcessIntervalSeconds	present	crates/world/src/lib.rs	-	int
+Logging:BatchPlayerEventProcessChunkSize	present	crates/world/src/player_events.rs	-	int
+HotReload:QuestsRepopWithReload	missing		-	bool
+HotReload:QuestsRepopWhenPlayersNotInCombat	missing		-	bool
+HotReload:QuestsResetTimersWithReload	missing		-	bool
+HotReload:QuestsAutoReloadGlobalScripts	present	crates/zone/src/misc_ops.rs	-	bool
+Expansion:CurrentExpansion	present	crates/eq-quest-lua/src/eq_misc.rs	-	int
+Expansion:UseCurrentExpansionAAOnly	present	crates/zone/src/aa.rs	-	bool
+Expansion:AutoGrantAAExpansion	present	crates/zone/src/aa.rs	-	int
+Instances:ReservedInstances	present	crates/world/src/adventure.rs	-	int
+Instances:RecycleInstanceIds	present	crates/world/src/adventure.rs	-	bool
+Instances:GuildHallExpirationDays	present	crates/zone/src/guild_hall.rs	-	int
+Instances:ExpireOffsetTimeSeconds	present	crates/world/src/db.rs	-	int
+Expedition:MinStatusToBypassPlayerCountRequirements	present	crates/zone/src/dz.rs	-	int
+Expedition:AlwaysNotifyNewLeaderOnChange	missing		-	bool
+Expedition:LockoutDurationMultiplier	present	crates/zone/src/dz.rs	-	real
+Expedition:ChooseLeaderCooldownTime	present	crates/world/src/dz_process.rs	-	int
+DynamicZone:ClientRemovalDelayMS	missing		-	int
+DynamicZone:EmptyShutdownEnabled	present	crates/world/src/dz_process.rs	-	bool
+DynamicZone:EmptyShutdownDelaySeconds	present	crates/world/src/dz_process.rs	-	int
+DynamicZone:EnableInDynamicZoneStatus	missing		-	bool
+DynamicZone:WorldProcessRate	missing		-	int
+Cheat:MQWarpDetectionDistanceFactor	present	crates/zone/src/cheat_manager.rs	-	real
+Cheat:MQWarpExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
+Cheat:MQZoneExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
+Cheat:MQGateExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
+Cheat:MQGhostExemptStatus	missing		-	int
+Cheat:MQFastMemExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
+Cheat:EnableMQWarpDetector	present	crates/zone/src/cheat_manager.rs	-	bool
+Cheat:EnableMQZoneDetector	present	crates/zone/src/cheat_manager.rs	-	bool
+Cheat:EnableMQGateDetector	present	crates/zone/src/cheat_manager.rs	-	bool
+Cheat:EnableMQGhostDetector	missing		-	bool
+Cheat:EnableMQFastMemDetector	present	crates/zone/src/cheat_manager.rs	-	bool
+Cheat:MarkMQWarpLT	present	crates/zone/src/cheat_manager.rs	-	bool
+Command:DyeCommandRequiresDyes	present	crates/zone/src/gmcmd_rest.rs	-	bool
+Command:HideMeCommandDisablesTells	present	crates/zone/src/gm_opcodes.rs	-	bool
+Command:MaxHelpLineLength	missing		-	int
+Doors:RequireKeyOnCursor	present	crates/zone/src/doors.rs	-	bool
+Items:DisableAttuneable	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableBardFocusEffects	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableLore	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableNoDrop	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableNoPet	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableNoRent	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableNoTransfer	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisablePotionBelt	present	crates/tools/src/shared_memory.rs	-	bool
+Items:DisableSpellFocusEffects	present	crates/tools/src/shared_memory.rs	-	bool
+Items:SummonItemAllowInvisibleAugments	present	crates/zone/src/inventory.rs	-	bool
+Items:AugmentItemAllowInvisibleAugments	present	crates/zone/src/augments.rs	-	bool
+Items:AlwaysReturnHandins	present	crates/eq-quest-lua/src/handin.rs	-	bool
+Items:NPCUseRecommendedLevels	missing		-	bool
+Parcel:EnableParcelMerchants	present	crates/world/src/world.rs	-	bool
+Parcel:EnableDirectToInventoryDelivery	present	crates/zone/src/trader.rs	-	bool
+Parcel:DeleteOnDuplicate	present	crates/zone/src/parcels.rs	-	bool
+Parcel:EnablePruning	present	crates/world/src/world.rs	-	bool
+Parcel:ParcelDeliveryDelay	present	crates/zone/src/parcels.rs	-	int
+Parcel:ParcelMaxItems	present	crates/zone/src/parcels.rs	-	int
+Parcel:ParcelPruneDelay	present	crates/world/src/db.rs	-	int
+EvolvingItems:PercentOfSoloExperience	present	crates/zone/src/evolving_items.rs	-	real
+EvolvingItems:PercentOfGroupExperience	present	crates/zone/src/evolving_items.rs	-	real
+EvolvingItems:PercentOfRaidExperience	present	crates/zone/src/evolving_items.rs	-	real
+EvolvingItems:DelayUponEquipping	present	crates/zone/src/zone_boot.rs	-	int
+EvolvingItems:DestroyAugmentsOnEvolve	present	crates/zone/src/evolving_items.rs	-	bool

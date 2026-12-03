@@ -28,7 +28,7 @@ which every row is closed. Nothing in this plan is decided by impression.
 | S5 | Developer tools (`utils/`) | program code outside `deprecated`: 24,694 lines (`EQExtractor2` 14,491 C#, `scripts` 5,643 in 24 Perl, Python and shell files, `TaskMaster` 3,682 C++, `doc_scripts` 355 Go, `raceconstantrename` 313 Go, `combat-sim` 115 JavaScript, `xmltojson` 95 Go). Data, not programs: `sql` (355 files), `patches` (8 opcode files), `defaults`, `mods` (3 Lua files). `deprecated`: 23,451 lines | none ported | **rewritten in Rust** (decided 2026-12-03). The data folders stay as files the Rust programs read. Out of scope (decided 2026-12-03): `deprecated`, and the five scripts that act on the C++ source tree (`build/linux-build.sh`, `build/source-db-build.sh`, `build/tag-version.pl`, `vcxproj_dependencies.py`, `opcode_handlers.py`, 3,184 lines), which leaves 21,510 lines to rewrite |
 | S6 | Spire and Discord | Spire is a separate program; what it calls on the server is not counted. Discord: 1,374 lines | Spire: "not checked" in `PORTING_STATUS.md`. Discord: webhooks ported in UCS except the TRADE embed; the Discord log output has no sender registered | **in scope** (decided 2026-12-03) |
 | S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`); the code stays | **out of scope** (decided 2026-12-03): no gate depends on it. If the Spire inventory shows Spire needs it, that part comes back in under S6 |
-| S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 300 entries; a custom manifest; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
+| S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (`database_update_manifest.h`, 298 entries; a custom manifest with 1; a bot manifest, excluded with S1) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | **in scope** (decided 2026-12-03): Rust world upgrades an older database itself |
 | S8 | Which C++ version | upstream changes every week | the port follows commit 1d9cb5c of 2026-11-17 | **1d9cb5c (2026-11-17)** (decided 2026-12-03); later upstream commits are not part of "100%" |
 | S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS is out of scope |
 
@@ -40,33 +40,81 @@ Proposed, not decided: the server reports an error at start-up when the database
 
 ## 3. The ledger
 
-One row per upstream unit, in a generated file, never edited by hand. Each row is in exactly one state:
-`missing`, `present`, `tested`, `oracle`, `differential`, `live`, or `excluded` (with the decision from
-section 2). Section 4 defines the states.
+One row per upstream unit, in generated files, never edited by hand: `docs/ledger/`, written by
+`cargo run -p eq-ledger -- write` (the tool is `crates/eq-ledger`). `docs/ledger/README.md` holds the
+current counts and, for each inventory, the exact test that decides a row's state; the table below is
+a copy of those counts as of 2026-12-03 (the commit that added the tool) and is not kept current.
 
-The inventories and where they stand today. "Present" here means only that a handler with that name
-exists; it says nothing about whether it behaves like the C++.
+The tool assigns four states: `missing`, `present`, `excluded` (with the decision from section 2 or
+the reason in the row) and, for functions only, `unknown`. `present` is a test of names and numbers: a
+handler, a registration or a read with that name or number exists. It says nothing about whether it
+behaves like the C++. The states above `present` (`tested`, `oracle`, `differential`, `live`; section
+4) are not assigned by the tool yet.
 
-| Inventory | Upstream | Present in Rust | How counted | Without a handler |
-|---|---|---|---|---|
-| Zone client opcodes | 323 (331 less 8 mercenary) | 318 | `ConnectedOpcodes`/`ConnectingOpcodes` in `zone/client_packet.cpp` against `OP_x =>` arms in `crates/zone/src` | `OP_ClientTimeStamp`, `OP_CrashDump`, `OP_DumpName`, `OP_Heartbeat`, `OP_OpenInventory` |
-| World client opcodes | 20 | 13 | `case OP_` in `world/client.cpp` against arms in `crates/world/src` | `OP_ApproveWorld`, `OP_CrashDump`, `OP_LoginComplete`, `OP_LoginUnknown1`, `OP_LoginUnknown2`, `OP_WearChange`, `OP_WorldClientReady` |
-| Server-to-server opcodes | 170 cases in `zone/worldserver.cpp`, 184 in `world/zoneserver.cpp`, 6 in `ucs/worldserver.cpp`, 3 in `queryserv/worldserver.cpp`, 4 in `world/launcher_link.cpp` | not counted | the Rust side uses numeric constants, so a name match is not possible | not known |
-| GM commands | 164 `command_add` calls; 159 function names in `gmcmd_table.rs` | 138 | function names in the table against `"command_x" =>` arms | `advnpcspawn`, `appearanceeffects`, `augmentitem`, `bugs`, `copycharacter`, `devtools`, `door`, `editmassrespawn`, `evolvingitems`, `gearup`, `interrogateinv`, `invsnapshot`, `lootsim`, `npceditmass`, `object`, `parcels`, `profanity`, `randomfeatures`, `scale`, `spawneditmass`, `tune` |
-| `#set` sub commands | 56 | 50 | `.fn =` entries in `gm_commands/set.cpp` against arms | `SetChecksum`, `SetHaste`, `SetHeroModel`, `SetName`, `SetTemporaryName`, `SetZoneData` |
-| `#show` sub commands | 52 | 42 | same, `show.cpp` | `ShowAggro`, `ShowNPCGlobalLoot`, `ShowNPCType`, `ShowNetwork`, `ShowNetworkStats`, `ShowPEQZoneFlags`, `ShowProximity`, `ShowServerInfo`, `ShowZoneGlobalLoot`, `ShowZonePoints` |
-| `#find` sub commands | 24 (25 less `FindBot`) | 24 | same, `find.cpp` | none |
-| Quest events | 144 (150 less 6 bot events) | 140 | `event_codes.h` against `"event_x"` strings in `crates/eq-quest-lua` and `crates/zone` | `EVENT_SPELL_EFFECT_CLIENT`, `_NPC`, `_BUFF_TIC_CLIENT`, `_BUFF_TIC_NPC` (not found by that name; spell scripts may fire them under another) |
-| Lua API | 2,553 `.def` registrations in 28 `lua_*.cpp` files (2,704 in 30 files less `lua_bot.cpp` and `lua_merc.cpp`); bot and mercenary methods registered on other classes are not separated yet | not counted | the Rust bindings register many methods from lists, so a text search undercounts | not known |
-| Spell effect ids | 527 (`namespace SpellEffect` in `common/spdat.h`; upstream's own comments mark 462 "implemented") | not counted | `PORTING_STATUS.md` says about 280 of the 370 ids in use are not bound | not known per id |
-| Rules | 842 (999 less 142 `Bots:` and 15 `Mercs:`) | 471 read by code | `RULE_*` in `common/ruletypes.h` against `rules.b/i/r/s("Cat:Name")` calls | 371 not read: Character 95, Spells 72, Combat 69, QueryServ 19, Zone 12, NPC 11, Cheat 11, others 82 |
-| Upstream functions, zone | 7,576 definitions; 3,699 outside bots, mercenaries, Perl, Lua glue and GM commands | not counted | 1,257 distinct `Class::Method` names are cited in Rust doc comments, which is not a mapping | not known |
-| Database tables | 250 | 249 | from `PORTING_STATUS.md` (`launcher` has no integer key) | `launcher` |
-| Calls Spire makes to the server | not counted (needs the Spire source) | not counted | known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands, automatic database updates. Ported: the telnet console with its `api` commands | not known |
-| Perl quest files | 4,106 in the reference quest set | not counted | each needs a Lua file that loads and passes G5 | not known |
-| Developer tools | 7 program folders, 21,510 lines after the exclusions of S5 | 0 counted (`crates/eqdb-gen` is the counterpart of `repository-generator.pl`; not compared) | one row per program | all |
-| Database update entries | 300 in `database_update_manifest.h`, plus the custom manifest | 0 | each entry: its condition and its SQL, applied by Rust world | all |
-| Statements in `PORTING_STATUS.md` | - | - | lines containing "not ported": 167; "not live-tested": 25 | each must become ledger rows |
+| Inventory | Upstream units | Excluded | In scope | Present | Missing | In scope, not named by an eq-bot file |
+|---|---:|---:|---:|---:|---:|---:|
+| Zone client opcodes | 331 | 8 | 323 | 323 | 0 | 236 |
+| World client opcodes | 20 | 0 | 20 | 13 | 7 | 15 |
+| Server-to-server opcodes a program handles | 385 | 0 | 385 | 376 | 9 | not counted |
+| GM commands | 164 | 1 | 163 | 162 | 1 | 152 |
+| `#set`, `#show`, `#find` sub commands | 134 | 1 | 133 | 132 | 1 | 133 |
+| Quest events | 150 | 6 | 144 | 91 | 53 | 139 |
+| Lua API (methods, properties, functions, constants) | 4,680 | 103 | 4,577 | 2,959 | 1,618 | 4,563 |
+| Spell effect ids | 527 | 43 | 484 | 333 | 151 | not counted |
+| Rules | 1,003 | 157 | 846 | 627 | 219 | not counted |
+| Upstream functions | 14,760 | 7,727 | 7,033 | 1,749 cited | 5,284 unknown | not counted |
+| Database tables | 250 | 40 | 210 | 209 | 1 | not counted |
+| Database update entries | 299 | 0 | 299 | 0 | 299 | not counted |
+| Developer tools | 32 | 5 | 27 | 1 | 26 | not counted |
+
+What the generated counts changed against the hand counts this section had before:
+
+- Quest events: 140 of 144 was a count of names the Lua engine knows. The tool also asks that an
+  event is fired (its `Event` variant is passed as a value somewhere in `crates/zone` or
+  `crates/eq-quest-lua`). 91 are; 53 have a name and are never fired, among them
+  `EVENT_MERCHANT_BUY`, `EVENT_FEIGN_DEATH`, `EVENT_USE_SKILL`, `EVENT_ENTER_AREA`, `EVENT_ITEM_TICK`.
+- Lua API: counted for the first time, from the binding code itself (`eq_quest_lua::api_list` hands
+  each binding's registration code a recorder, and reads the global tables of a fresh Lua state).
+  1,618 names are missing: 546 `Opcode` constants, 396 `eq.` functions, 238 `Client` methods,
+  177 `Mob` methods, 261 others.
+- Spell effect ids: counted for the first time, per id. 43 ids have no upstream code and are
+  excluded. Of the 484 others, the scan finds 333 in `crates/zone`; 151 are not found. The scan knows
+  six forms (listed in the ledger README); an id handled in another form reads as missing until
+  `docs/ledger/evidence.tsv` names the place.
+- Server-to-server opcodes: counted for the first time, by number. Of 385 program-and-opcode pairs
+  that upstream handles, 9 have no arm in the Rust program: `ServerOP_WebInterfaceCall` in world, and
+  in zone `ServerOP_ChangeSharedMem`, `ServerOP_LFGuildUpdate`, `ServerOP_Petition`,
+  `ServerOP_QGlobalDelete`, `ServerOP_QGlobalUpdate`, `ServerOP_RaidNote`,
+  `ServerOP_RefreshCensorship`, `ServerOP_SpawnPlayerCorpse`. What a program sends is not counted.
+- Rules: upstream has 1,003 (not 999); 157 are `Bots:` or `Mercs:`. 627 of the other 846 are named
+  in Rust code. The hand count of 471 looked only at `rules.b/i/r/s("..")` calls; the tool counts the
+  name as a string anywhere outside tests and the generated default list, which adds the lists of
+  `crates/eq-formulas/src/rules.rs` and `crates/ucs/src/rules.rs`. 219 rules are loaded and never read.
+- Upstream functions: 14,760 function names with a body in the `.cpp` files of the server programs
+  and `common/`. 7,727 are excluded (bots, mercenaries, Perl, other client versions, the telnet
+  console, third-party code, and the Lua and GM command files that have their own inventory). Of
+  the 7,033 others, 1,749 are cited by name in a Rust file and 5,284 are not. A citation is not a
+  port and a missing citation is not a gap: the 5,284 are the list to go through, each ending as
+  cited, mapped by hand in `evidence.tsv`, or excluded there with a reason.
+- Zone client opcodes: 323 of 323 (the 5 without a handler on the day of the hand count have one
+  now). GM commands: 162 of 163, `#gearup` is missing. Sub commands: `set.cpp` has 57 entries, not
+  56; 132 of 133 are present, `#set zone` is missing.
+- Database update entries: 299 (298 in the main manifest, where 2 of the 300 `ManifestEntry` blocks
+  are commented out, and 1 in the custom manifest). None is in Rust.
+- Database tables: 40 of the 250 are bot or mercenary tables. `launcher` is the 1 missing.
+
+Not in the ledger yet:
+
+| Inventory | Why |
+|---|---|
+| Calls Spire makes to the server | needs the Spire source. Known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands |
+| Perl quest files | 4,106 in the reference quest set, which is not in this repository; each needs a Lua file that loads and passes G5 |
+| Server-to-server opcodes a program sends | only the handling side is counted |
+| Statements in `PORTING_STATUS.md` | the ledger README prints the number of lines with "not ported" and "not live-tested" (69 and 20 on 2026-12-03); they are not rows |
+
+CI runs `cargo run -p eq-ledger -- check` on every push. It fails when the committed ledger is not
+what the source gives, and when a count of `missing`, `unknown` or "not named by an eq-bot file" is
+higher than `docs/ledger/ratchet.tsv` allows. `write` lowers those numbers and never raises them.
 
 A rule that is not read matters as much as a missing opcode: an operator who changes it sees no effect.
 
@@ -91,7 +139,7 @@ The server is a 100% replacement when all of these hold on one commit.
 
 | Gate | Passes when | Measured by |
 |---|---|---|
-| G1 Nothing missing | every ledger row is not `missing`, and every `excluded` row names a decision from section 2 | the ledger tool, in CI |
+| G1 Nothing missing | no ledger row is `missing` or `unknown`, and every `excluded` row names a decision from section 2 or carries its reason | the ledger tool, in CI (`docs/ledger/README.md`) |
 | G2 Same packets | every client opcode handler and every server-to-server opcode is exercised by at least one differential scenario, and the comparison is equal after masks; every mask has a written reason | `diff_cpp` scenarios plus a per-handler coverage count |
 | G3 Same numbers | every pure calculation in upstream (combat, experience, stats, spells, factions, regen) has oracle vectors, and they pass | `eq-formulas` oracle; the list of functions without vectors is empty |
 | G4 Same database | after each differential scenario the rows written are equal; the C++ server starts and plays on a database the Rust server has used, and the reverse; a database at an older version, upgraded by Rust world and by C++ world, ends with the same schema and version | `diff_cpp` row comparison plus a round-trip scenario and an upgrade comparison (`SHOW CREATE TABLE` of every table) |
@@ -234,10 +282,9 @@ What a green Acceptance run does not show:
 2. Get the existing bot scenarios running in CI with a database (section 7, step 1). Done for 18 of the
    24 test functions on Linux x64 and arm64 and for 16 on Windows x64 (section 7.1); open: the soak on
    the Windows runner.
-3. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
-   It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
-   by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server
-   opcodes by number), and adds the function-level inventory. CI fails when a count gets worse.
+3. Build the ledger tool. Done 2026-12-03 (`crates/eq-ledger`, `docs/ledger/`, section 3): 13
+   inventories, 22,735 rows, the three that were "not counted" included, and the check in CI. Open:
+   the states above `present`, and the four inventories listed under "Not in the ledger yet".
 4. Close `missing` rows, largest inventories first.
 5. Raise evidence: one bot scenario per ledger row with a stored C++ result (section 7, steps 2 and 3),
    and oracle vectors for the calculations without them (G3).
@@ -248,6 +295,11 @@ What a green Acceptance run does not show:
 
 ## 9. Limits of this draft
 
+- The ledger's `present` for a spell effect id depends on six source forms the scan knows; 151 ids
+  read as missing, and each is either not handled or handled in a form the scan does not know. Five
+  were checked by hand (14, 68, 148, 149, 202): none has code in `crates/zone`.
+- The ledger's function inventory finds names, not ports: 5,284 in-scope functions are not cited in
+  any Rust file, and that number says how many are left to look at, not how many are missing.
 - The "present" counts are name matches. A handler can exist and be a stub: nine GM commands counted as
   present still answer "not ported yet" for some of their sub commands (`#ai`, `#corpse`, `#grid`,
   `#guild`, `#movement`, `#npcedit`, `#npcloot`, `#resetaa`, `#task`).

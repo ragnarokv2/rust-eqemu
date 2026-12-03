@@ -1,0 +1,22 @@
+# case OP_x labels of world/client.cpp. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+opcode
+OP_ApproveName
+OP_ApproveWorld
+OP_CharacterCreate
+OP_CharacterCreateRequest
+OP_CrashDump
+OP_DeleteCharacter
+OP_EnterWorld
+OP_LoginComplete
+OP_LoginUnknown1
+OP_LoginUnknown2
+OP_RandomNameGenerator
+OP_SendLoginInfo
+OP_WearChange
+OP_WorldClientReady
+OP_WorldComplete
+OP_WorldLogout
+OP_World_Client_CRC1
+OP_World_Client_CRC2
+OP_World_Client_CRC3
+OP_ZoneChange

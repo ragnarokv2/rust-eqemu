@@ -1,0 +1,11 @@
+[package]
+name = "eq-ledger"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "The replacement ledger: one row per upstream EQEmu unit and whether the Rust source has it"
+publish = false
+
+[dependencies]
+regex = "1"
+eq-quest-lua = { path = "../eq-quest-lua" }

@@ -1,0 +1,16 @@
+# Hand entries for rows the scan cannot decide. Columns: inventory, unit, present or excluded, a path, a text. For present the path must exist and contain the text; for excluded the path is empty and the text is the reason. `eq-ledger write` refuses an entry whose path or text is gone, or that names no row.
+inventory	unit	state	path	text
+lua-api	HateList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetHateList"
+lua-api	HateEntry.ent (property)	present	crates/eq-quest-lua/src/api.rs	h.set("ent"
+lua-api	HateEntry.damage (property)	present	crates/eq-quest-lua/src/api.rs	h.set("damage"
+lua-api	HateEntry.hate (property)	present	crates/eq-quest-lua/src/api.rs	h.set("hate"
+lua-api	HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api.rs	h.set("frenzy"
+lua-api	ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Client))
+lua-api	NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Npc))
+lua-api	CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Corpse))
+lua-api	DoorList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetDoorsList"
+lua-api	ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList"
+lua-api	SpawnList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnList"
+lua-api	CorpseLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"
+dev-tools	utils/scripts/generators/repository-generator.pl	present	crates/eqdb-gen/src/main.rs	base_
+lua-api	MobList.entries (property)	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList"

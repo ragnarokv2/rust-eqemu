@@ -394,6 +394,14 @@ name = "eq-formulas"
 version = "0.1.0"
 
 [[package]]
+name = "eq-ledger"
+version = "0.1.0"
+dependencies = [
+ "eq-quest-lua",
+ "regex",
+]
+
+[[package]]
 name = "eq-log"
 version = "0.1.0"
 dependencies = [

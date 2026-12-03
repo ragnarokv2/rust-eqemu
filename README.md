@@ -30,6 +30,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | `common/eqemu_logsys` | `crates/eq-log` | Ported: categories, levels per console/file/gmsay/discord, `logs/` files, reload; used by every program. The Discord log sink is a hook nothing registers; the player event webhooks are ported in UCS |
 | Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone. The bound API covers every name a large server quest set (3,998 files) calls except two single-use `eq.*` functions, and about 70% of the upstream method names; see its README |
 | (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK, scenario runner, C++ differential harness and multi-bot soak harness for testing the servers; see its README |
+| (test tooling, no upstream program) | `crates/eq-ledger` (`eq-ledger`) | The replacement ledger: one row per upstream unit (opcodes, GM commands, quest events, the Lua API, spell effect ids, rules, functions, tables, database updates, developer tools) and whether the Rust source has it. `eq-ledger write` writes `docs/ledger/`; `eq-ledger check` runs in CI and fails when the committed ledger is stale or a count of missing units got worse; see `docs/ledger/README.md` |
 
 ### What the zone does
 

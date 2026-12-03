@@ -1,0 +1,34 @@
+# program files under utils/ (not deprecated, not the data folders), with their line count. Upstream EQEmu 1d9cb5c7cc56febe2134bb25bc0a29d09072556d. Written by `eq-ledger extract`; do not edit.
+program	file	lines
+utils/EQExtractor2	42 files	14514
+utils/TaskMaster	13 files	3691
+utils/doc_scripts	1 files	355
+utils/raceconstantrename	1 files	313
+utils/combat-sim	1 files	115
+utils/xmltojson	2 files	96
+utils/scripts/Examples/ListIteration.pl	ListIteration.pl	89
+utils/scripts/Examples/SpawnManipulation.pl	SpawnManipulation.pl	17
+utils/scripts/build/linux-build.sh	linux-build.sh	81
+utils/scripts/build/should-release/main.go	main.go	95
+utils/scripts/build/source-db-build.sh	source-db-build.sh	92
+utils/scripts/build/tag-version.pl	tag-version.pl	61
+utils/scripts/build/windows-build.ps1	windows-build.ps1	42
+utils/scripts/convert_maps_to_mmfs.pl	convert_maps_to_mmfs.pl	34
+utils/scripts/export_spells.pl	export_spells.pl	87
+utils/scripts/factionmod.pl	factionmod.pl	112
+utils/scripts/generate_salvage.py	generate_salvage.py	79
+utils/scripts/generators/log-alias-generator.pl	log-alias-generator.pl	53
+utils/scripts/generators/repository-generator.pl	repository-generator.pl	651
+utils/scripts/import_13th_floor.pl	import_13th_floor.pl	296
+utils/scripts/import_showeq	import_showeq	72
+utils/scripts/import_spells.pl	import_spells.pl	126
+utils/scripts/linux_installer/install.sh	install.sh	268
+utils/scripts/opcode_handlers.py	opcode_handlers.py	2157
+utils/scripts/opcode_scripts/conf_to_oplist.pl	conf_to_oplist.pl	66
+utils/scripts/opcode_scripts/oplist_to_conf.pl	oplist_to_conf.pl	89
+utils/scripts/parse_crashes.pl	parse_crashes.pl	39
+utils/scripts/ppreader.pl	ppreader.pl	226
+utils/scripts/serialize_items.pl	serialize_items.pl	81
+utils/scripts/struct_fields.sh	struct_fields.sh	3
+utils/scripts/throwpackets.pl	throwpackets.pl	53
+utils/scripts/vcxproj_dependencies.py	vcxproj_dependencies.py	793

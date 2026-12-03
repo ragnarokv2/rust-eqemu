@@ -75,6 +75,7 @@ pub enum Action {
 #[derive(Clone, Debug, PartialEq)]
 pub enum VarWrite {
     Entity(u16, String, Option<String>),
+    EntityClear(u16),
     Zone(String, Option<String>),
     ZoneClear,
 }
@@ -83,6 +84,7 @@ pub enum VarWrite {
 #[derive(Default)]
 struct VarOverlay {
     entity: HashMap<(u16, String), Option<String>>,
+    entity_cleared: std::collections::HashSet<u16>,
     zone: HashMap<String, Option<String>>,
     zone_cleared: bool,
 }
@@ -798,6 +800,9 @@ impl QuestHost for ThreadHost {
         if let Some(w) = self.overlay.borrow().entity.get(&key) {
             return w.clone();
         }
+        if self.overlay.borrow().entity_cleared.contains(&key.0) {
+            return None;
+        }
         self.ask(move |s| s.quest_prox.npc_vars.get(&key).cloned())
             .flatten()
     }
@@ -827,6 +832,49 @@ impl QuestHost for ThreadHost {
             )));
         }
         existed
+    }
+    fn entity_var_names(&self, id: u32) -> Vec<String> {
+        let Ok(id) = u16::try_from(id) else {
+            return vec![];
+        };
+        let o = self.overlay.borrow();
+        let mut names: std::collections::BTreeSet<String> = if o.entity_cleared.contains(&id) {
+            Default::default()
+        } else {
+            self.ask(move |s| {
+                s.quest_prox
+                    .npc_vars
+                    .keys()
+                    .filter(|(m, _)| *m == id)
+                    .map(|(_, n)| n.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+        };
+        for ((m, k), v) in &o.entity {
+            if *m == id {
+                if v.is_some() {
+                    names.insert(k.clone());
+                } else {
+                    names.remove(k);
+                }
+            }
+        }
+        names.into_iter().collect()
+    }
+    fn clear_entity_vars(&self, id: u32) -> bool {
+        let Ok(id16) = u16::try_from(id) else {
+            return false;
+        };
+        let had = !self.entity_var_names(id).is_empty();
+        let mut o = self.overlay.borrow_mut();
+        o.entity.retain(|(m, _), _| *m != id16);
+        o.entity_cleared.insert(id16);
+        drop(o);
+        self.actions
+            .borrow_mut()
+            .push(Action::Var(VarWrite::EntityClear(id16)));
+        had
     }
     fn zone_var(&self, name: &str) -> Option<String> {
         {
@@ -1911,6 +1959,9 @@ impl Server {
                     }
                     VarWrite::Entity(id, name, None) => {
                         self.quest_prox.npc_vars.remove(&(id, name));
+                    }
+                    VarWrite::EntityClear(id) => {
+                        self.quest_prox.npc_vars.retain(|(m, _), _| *m != id);
                     }
                     VarWrite::Zone(name, Some(v)) => {
                         self.quest_prox.zone_vars.insert(name, v);

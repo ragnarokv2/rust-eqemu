@@ -295,6 +295,67 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// `GetEntityVariables` and `ClearEntityVariables` of a script, with a script's own writes seen at once
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_list_and_clear_calls_of_the_entity_variables() {
+        use crate::client::{Client, ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let dir = std::env::temp_dir().join(format!("zz_w4g_evars_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_say(e)
+               e.self:SetEntityVariable('b', 'x')
+               e.self:SetEntityVariable('a', '1')
+               e.self:DeleteEntityVariable('b')
+               local names = e.self:GetEntityVariables()
+               local cleared = e.self:ClearEntityVariables()
+               e.self:SetEntityVariable('res', #names .. names[1] .. tostring(cleared) .. #e.self:GetEntityVariables())
+             end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_prox
+            .npc_vars
+            .insert((id, "old".to_string()), "z".to_string());
+        s.quest_event_player(crate::quest::Event::Say, id, "hi");
+        s.quest_flush().await;
+        let mut left: Vec<_> = s
+            .quest_prox
+            .npc_vars
+            .iter()
+            .filter(|((m, _), _)| *m == id)
+            .map(|((_, k), v)| (k.clone(), v.clone()))
+            .collect();
+        left.sort();
+        // 'a' and the one the server wrote ('old') were listed, sorted; the clear took both (none left when read), res is written after it
+        assert_eq!(left, vec![("res".to_string(), "2atrue0".to_string())]);
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// The zone script (`<zone>/zone.lua`, `global/global_zone.lua`): `e.self` is the zone and the events
     /// of a popup answer, an NPC despawn and a death reach it with their fields.
     #[tokio::test(flavor = "current_thread")]

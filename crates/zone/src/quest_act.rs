@@ -100,6 +100,67 @@ impl Server {
                 }
                 self.send_buffs_to_own_client(id);
             }
+            ActOp::Attack { target, hand } => {
+                self.melee_swing(id, target as u16, hand).await;
+            }
+            ActOp::RangedAttack { target, throwing } => {
+                let target = target as u16;
+                // Client::RangedAttack / ThrowingAttack, NPC::RangedAttack (the base Mob does nothing)
+                if self.entity.clients.contains_key(&id) {
+                    if throwing {
+                        self.throwing_attack(id, target, false).await;
+                    } else {
+                        self.ranged_attack(id, target, false).await;
+                    }
+                } else if !throwing && self.entity.npcs.contains_key(&id) {
+                    self.npc_ranged_attack(id, target).await;
+                }
+            }
+            ActOp::SpecialAttackDamage {
+                target,
+                skill,
+                max_damage,
+                min_damage,
+                hate_override,
+            } => {
+                if let Ok(s) = usize::try_from(skill) {
+                    self.do_special_attack_damage(
+                        id,
+                        target as u16,
+                        s,
+                        max_damage,
+                        min_damage,
+                        hate_override,
+                    )
+                    .await;
+                }
+            }
+            ActOp::AreaAttack {
+                distance,
+                slot,
+                count,
+                from_spell,
+                rounds,
+            } => {
+                self.ae_attack(id, distance, slot, count, from_spell, rounds)
+                    .await
+            }
+            ActOp::Knockback {
+                caster,
+                push_back,
+                push_up,
+            } => self.quest_knockback(id, caster as u16, push_back, push_up),
+            ActOp::Spin => self.quest_spin(id),
+            ActOp::Mesmerize => {
+                // Mob::Mesmerize: mezzed (until the buffs are summed again), the cast breaks, the path stops
+                if let Some(b) = self.buffs_mut(id) {
+                    b.mezzed = true;
+                }
+                self.interrupt_active_spell(id);
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    crate::movement::stop_navigation(n);
+                }
+            }
             ActOp::SetSeeInvisible { level, undead } => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     if undead {
@@ -109,6 +170,63 @@ impl Server {
                     }
                 }
             }
+        }
+    }
+
+    /// `Mob::DoKnockback`: only a client is moved (an OP_ClientUpdate with the push as the delta, to every client);
+    /// the C++ degrees are `heading / 256 * 360` (a 512 heading circle read as 256), kept
+    fn quest_knockback(&mut self, id: u16, caster: u16, push_back: u32, push_up: u32) {
+        use crate::client::{float_to_eq10, float_to_eq12, float_to_eq13, float_to_eq19};
+        let Some(pos) = self.entity.clients.get(&id).map(|c| c.position) else {
+            return;
+        };
+        let Some(from) = self
+            .entity
+            .mob_mut(caster)
+            .map(|m| [m.position[0], m.position[1]])
+        else {
+            return;
+        };
+        let mut look = eq_map::position::calculate_heading_angle_between_positions(
+            from[0], from[1], pos[0], pos[1],
+        ) / 256.0
+            * 360.0;
+        if look > 360.0 {
+            look -= 360.0;
+        }
+        let rad = f64::from(look).to_radians();
+        let mut u: crate::structs::emu::PlayerPositionUpdateServer_Struct = crate::pod::zeroed();
+        u.spawn_id = id;
+        u.set_x_pos(float_to_eq19(pos[0]));
+        u.set_y_pos(float_to_eq19(pos[1]));
+        u.set_z_pos(float_to_eq19(pos[2]));
+        u.set_delta_x(float_to_eq13((f64::from(push_back) * rad.sin()) as f32));
+        u.set_delta_y(float_to_eq13((f64::from(push_back) * rad.cos()) as f32));
+        u.set_delta_z(float_to_eq13(push_up as f32));
+        u.set_heading(float_to_eq12(pos[3]));
+        u.set_animation(0);
+        u.set_delta_heading(float_to_eq10(0.0));
+        let bytes = crate::pod::to_vec(&u);
+        self.entity
+            .queue_clients(None, false, eq_rof2::ops::OP_ClientUpdate, &bytes);
+    }
+
+    /// `Mob::Spin`: a client gets the fixed OP_Action; an NPC turns 5 (a corpse or a client that is not AI
+    /// controlled is only resent where it stands)
+    fn quest_spin(&mut self, id: u16) {
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            let mut b = vec![0u8; core::mem::size_of::<eq_rof2::structs::emu::Action_Struct>()];
+            let head = [
+                0x0B, 0x0A, 0x0B, 0x0A, 0xE7, 0x00, 0x4D, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xD4,
+                0x43,
+            ];
+            let n = head.len().min(b.len());
+            b[..n].copy_from_slice(&head[..n]);
+            c.queue_connected(eq_rof2::ops::OP_Action, b);
+        } else if let Some(n) = self.entity.npcs.get_mut(&id) {
+            let h = n.position[3] + 5.0;
+            let p = n.position;
+            crate::movement::teleport(n, p[0], p[1], p[2], h);
         }
     }
 
@@ -414,6 +532,85 @@ mod tests {
         assert_eq!(
             var(&s, cid, "begin").as_deref(),
             Some(format!("false{nid}").as_str())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// `Spin`, `DoKnockback`, `Mesmerize`, `Attack` and `AreaAttack` of a script reach the engines
+    #[tokio::test]
+    async fn spin_knockback_mesmerize_and_the_attack_calls_of_a_script() {
+        use std::sync::Arc;
+
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        let cid = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(
+            Arc::new(NpcType::default()),
+            0,
+            [3.0, 4.0, 0.0, 0.0],
+            None,
+        ));
+        let dir = std::env::temp_dir().join(format!("zz_w4g_combat_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_say(e)
+               local n = eq.get_entity_list():GetNPCByID(tonumber(e.message))
+               e.self:Spin()
+               e.self:DoKnockback(n, 10, 2)
+               n:Mesmerize()
+               n:Spin()
+               e.self:SetEntityVariable('attack', tostring(e.self:Attack(n)) .. tostring(e.self:Attack(e.self)))
+               e.self:AreaAttack(50)
+               e.self:DoSpecialAttackDamage(n, 8, 10)
+               e.self:RangedAttack(n)
+               e.self:ThrowingAttack(n)
+             end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_event_player(crate::quest::Event::Say, cid, &nid.to_string());
+        s.quest_flush().await;
+        let sent = |s: &crate::Server, op| {
+            s.entity.clients[&cid]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == op)
+                .count()
+        };
+        assert_eq!(sent(&s, eq_rof2::ops::OP_Action), 1, "Spin");
+        assert_eq!(sent(&s, eq_rof2::ops::OP_ClientUpdate), 1, "DoKnockback");
+        assert!(s.entity.npcs[&nid].buffs.mezzed, "Mesmerize");
+        assert_eq!(
+            s.quest_prox
+                .npc_vars
+                .get(&(cid, "attack".to_string()))
+                .map(String::as_str),
+            Some("truefalse")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

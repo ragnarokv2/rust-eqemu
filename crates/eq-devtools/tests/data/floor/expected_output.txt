@@ -1,0 +1,18 @@
+Database items_floor created
+Processing (items.txt) :: (Items: 26/502)                 Processing (items.txt) :: (Items: 52/502)                 Processing (items.txt) :: (Items: 78/502)                 Processing (items.txt) :: (Items: 104/502)                 Processing (items.txt) :: (Items: 130/502)                 Processing (items.txt) :: (Items: 156/502)                 Processing (items.txt) :: (Items: 182/502)                 Processing (items.txt) :: (Items: 208/502)                 Processing (items.txt) :: (Items: 234/502)                 Processing (items.txt) :: (Items: 260/502)                 Processing (items.txt) :: (Items: 286/502)                 Processing (items.txt) :: (Items: 312/502)                 Processing (items.txt) :: (Items: 338/502)                 Processing (items.txt) :: (Items: 364/502)                 Processing (items.txt) :: (Items: 390/502)                 Processing (items.txt) :: (Items: 416/502)                 Processing (items.txt) :: (Items: 442/502)                 Processing (items.txt) :: (Items: 468/502)                 Processing (items.txt) :: (Items: 494/502)                 Processing (items.txt) :: (Items: 502/502)                 
+502 items imported... Took N second(s)... 
+Flipping slots 21 and 22... :: Rows affected (201)
+Updating idfile entries... :: Rows affected(502)
+Setting up new items table...
+Updating new items table...
+Comparing table structure...
+Matching fields...
+Writing query and discrepencies to file...
+Added or updated 902 entries.
+Updating stackable field...
+Updating legacy research tomes...
+Cleaning up temp items table...
+
+
+Import complete! Review items_new table before replacing into items table.
+

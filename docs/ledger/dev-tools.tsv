@@ -19,7 +19,7 @@ utils/scripts/factionmod.pl	missing		-	112 lines
 utils/scripts/generate_salvage.py	missing		-	79 lines
 utils/scripts/generators/log-alias-generator.pl	excluded	S5 acts on the C++ source tree	-	53 lines
 utils/scripts/generators/repository-generator.pl	present	crates/eqdb-gen/src/main.rs	-	evidence.tsv
-utils/scripts/import_13th_floor.pl	missing		-	296 lines
+utils/scripts/import_13th_floor.pl	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/import_showeq	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/import_spells.pl	present	crates/eq-devtools/src/main.rs	-	evidence.tsv
 utils/scripts/linux_installer/install.sh	missing		-	268 lines

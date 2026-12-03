@@ -107,7 +107,7 @@ What the generated counts changed against the hand counts this section had befor
   `struct_fields.sh`, `export_spells.pl`, `import_spells.pl`, `parse_crashes.pl`, `import_showeq` and
   `xmltojson` as sub commands, and `Examples/SpawnManipulation.pl` is a Lua script
   (`crates/eq-quest-lua/quest-examples`). With the six tools excluded in the second decision, 21 are in
-  scope and 11 are missing.
+  scope; `import_13th_floor.pl` is a sub command too, and 10 are missing.
 - Database tables: 40 of the 250 are bot or mercenary tables. `launcher` is the 1 missing.
 
 Not in the ledger yet:

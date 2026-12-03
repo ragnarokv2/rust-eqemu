@@ -169,6 +169,7 @@ fn a_name_that_is_no_tool_fails() {
         "parse-crashes",
         "import-showeq",
         "xmltojson",
+        "import-13th-floor",
     ] {
         assert!(text.contains(tool), "{tool} is not in the list");
     }

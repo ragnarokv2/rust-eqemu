@@ -75,7 +75,7 @@ jobs:
       - name: Database updates
         run: cargo test -p eq-db-update --test peq -- --nocapture
       # crates/eq-devtools: the spells table written to a spells_us.txt and read back into a copy of the
-      # table in a database of its own
+      # table in a database of its own; a 13th-floor items file imported into a copy of the items table
       - name: Developer tools
         run: cargo test -p eq-devtools --test peq -- --nocapture
       - name: Bot scenarios
@@ -136,7 +136,7 @@ jobs:
       - name: Database updates
         run: cargo test -p eq-db-update --test peq -- --nocapture
       # crates/eq-devtools: the spells table written to a spells_us.txt and read back into a copy of the
-      # table in a database of its own
+      # table in a database of its own; a 13th-floor items file imported into a copy of the items table
       - name: Developer tools
         run: cargo test -p eq-devtools --test peq -- --nocapture
       - name: Bot scenarios

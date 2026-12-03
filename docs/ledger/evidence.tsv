@@ -23,3 +23,4 @@ dev-tools	utils/scripts/parse_crashes.pl	present	crates/eq-devtools/src/main.rs	
 dev-tools	utils/scripts/import_showeq	present	crates/eq-devtools/src/main.rs	"import-showeq" =>
 dev-tools	utils/xmltojson	present	crates/eq-devtools/src/main.rs	"xmltojson" =>
 dev-tools	utils/scripts/Examples/SpawnManipulation.pl	present	crates/eq-quest-lua/quest-examples/SpawnManipulation.lua	eq.spawn_from_spawn2(10842)
+dev-tools	utils/scripts/import_13th_floor.pl	present	crates/eq-devtools/src/main.rs	"import-13th-floor" =>

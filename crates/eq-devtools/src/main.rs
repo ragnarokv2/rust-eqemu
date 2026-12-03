@@ -1,6 +1,6 @@
 //! `eq-devtools <tool> [arguments]`: see `TOOLS`.
 
-use eq_devtools::{crashes, oplist, showeq, spells, xmltojson};
+use eq_devtools::{crashes, floor, oplist, showeq, spells, xmltojson};
 use std::io::{Read as _, Write as _};
 
 /// (sub command, the upstream file it replaces, what it does)
@@ -29,6 +29,11 @@ const TOOLS: &[(&str, &str, &str)] = &[
         "import-spells",
         "utils/scripts/import_spells.pl",
         "[-c config] [-s path] [-t table] [-d]: a spells_us.txt into the spells table",
+    ),
+    (
+        "import-13th-floor",
+        "utils/scripts/import_13th_floor.pl",
+        "the items of items.txt (current folder) into items_new, a copy of the items table of eqemu_config.json; writes missing_item_fields.txt",
     ),
     (
         "parse-crashes",
@@ -114,6 +119,21 @@ async fn main() {
                 .read_to_end(&mut text)
                 .unwrap_or_else(|e| die(&e.to_string()));
             let _ = std::io::stdout().write_all(&oplist::struct_fields(&text));
+        }
+        "import-13th-floor" => {
+            let config = std::fs::read_to_string("eqemu_config.json")
+                .unwrap_or_else(|_| die("cannot open file eqemu_config.json"));
+            let d = spells::database(&config).unwrap_or_else(|e| die(&e));
+            let mut conn = spells::connect(&d)
+                .await
+                .unwrap_or_else(|_| die("Cannot connect to MySql."));
+            let text = std::fs::read("items.txt")
+                .unwrap_or_else(|_| die("Unable to open itemfile: items.txt"));
+            // the report is on disk before the merge runs in the Perl; here after it, with the same text
+            let report = floor::import(&mut conn, "items.txt", &text, &mut std::io::stdout()).await;
+            std::fs::write("missing_item_fields.txt", report)
+                .unwrap_or_else(|_| die("Unable to open file: missing_item_fields.txt"));
+            let _ = conn.disconnect().await;
         }
         "parse-crashes" => {
             let _ = std::io::stdout().write_all(&crashes::report(&crashes::folder(

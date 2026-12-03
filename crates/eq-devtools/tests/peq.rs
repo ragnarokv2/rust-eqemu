@@ -166,3 +166,154 @@ async fn the_spells_table_goes_out_and_comes_back_the_same() {
         .unwrap();
     result
 }
+
+fn fixture(name: &str) -> Vec<u8> {
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data/floor")
+        .join(name);
+    std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+/// The columns of `items` the file of the fixture sets, by its own name or by the name the script maps,
+/// and the two the script sets by rule.
+const FLOOR_COLUMNS: &str = "id, Name, lore, idfile, slots, ac, hp, mana, price, weight, stacksize, classes, races, \
+    itemtype, booktype, comment, casttime_, endur, `range`, attuneable, evolvinglevel, herosforgemodel, scrolltype, \
+    scriptfileid, powersourcecapacity, augslot1unk2, augslot2unk2, augslot3unk2, augslot4unk2, augslot5unk2, \
+    augslot6unk2, recskill, book, procunk1, stackable, bagtype";
+
+/// import-13th-floor against what the Perl did. `tests/data/floor`: a 13th-floor file of 502 items
+/// (`items.txt`), the statements that make the `items` table it meets (`floor_setup.sql`: the table of
+/// the database of the config, with 410 rows of its own), and from a run of `import_13th_floor.pl`
+/// (perl 5.38, DBD::mysql 4.052) in a database set up that way: what it printed, its
+/// `missing_item_fields.txt`, and the columns of `items_new` the file sets, for all 512 rows.
+///
+/// The file has 502 items because that is the one size below 1,003 at which the Perl imports every
+/// line; see `src/floor.rs`.
+#[tokio::test]
+async fn the_13th_floor_import_does_what_the_perl_did() {
+    let Some(dir) = server_dir() else { return };
+    let conf = format!("{dir}/eqemu_config.json");
+    let d = spells::database(&std::fs::read_to_string(&conf).unwrap()).unwrap();
+    let mut admin = spells::connect(&d).await.unwrap();
+    let scratch = format!("zz_eqdevtools{}f", std::process::id());
+    admin
+        .query_drop(format!("DROP DATABASE IF EXISTS {scratch}"))
+        .await
+        .unwrap();
+    admin
+        .query_drop(format!("CREATE DATABASE {scratch}"))
+        .await
+        .unwrap();
+    let work = std::env::temp_dir().join(format!("eq-devtools-{}-floor", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+
+    let result = async {
+        let mut conn = spells::connect(&spells::Database { db: scratch.clone(), ..d.clone() }).await.unwrap();
+        let setup = String::from_utf8(fixture("floor_setup.sql")).unwrap().replace("{src}", &d.db);
+        for statement in setup.split(";\n").filter(|s| !s.trim().is_empty()) {
+            conn.query_drop(statement).await.unwrap();
+        }
+        let before: (String, Option<u64>) = conn.query_first("CHECKSUM TABLE items").await.unwrap().unwrap();
+
+        // the program, in a folder with the config and the file
+        let config = serde_json::json!({"server": {"database": {
+            "host": d.host, "port": d.port.to_string(), "username": d.user, "password": d.pass, "db": scratch
+        }}});
+        std::fs::write(work.join("eqemu_config.json"), config.to_string()).unwrap();
+        std::fs::write(work.join("items.txt"), fixture("items.txt")).unwrap();
+        let o = Command::new(env!("CARGO_BIN_EXE_eq-devtools"))
+            .arg("import-13th-floor")
+            .current_dir(&work)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        assert!(o.stderr.is_empty(), "{}", String::from_utf8_lossy(&o.stderr));
+
+        // what it printed, but for the seconds it took
+        let printed = String::from_utf8(o.stdout).unwrap();
+        let (head, tail) = printed.split_once("Took ").unwrap();
+        let (seconds, tail) = tail.split_once(" second").unwrap();
+        assert!(seconds.parse::<u64>().is_ok(), "{seconds}");
+        assert_eq!(
+            format!("{head}Took N second{tail}"),
+            String::from_utf8(fixture("expected_output.txt")).unwrap()
+        );
+
+        // missing_item_fields.txt: the statement as the Perl wrote it, then the columns only `items`
+        // has (those follow the table of this database) and the fields only the file has
+        let report = String::from_utf8(std::fs::read(work.join("missing_item_fields.txt")).unwrap()).unwrap();
+        let want = String::from_utf8(fixture("expected_missing_item_fields.txt")).unwrap();
+        let cut = "EQEMU items table extra fields:\n";
+        let (statement, lists) = report.split_once(cut).unwrap();
+        assert_eq!(statement, want.split_once(cut).unwrap().0);
+        let (only_items, only_floor) = lists.split_once("\n\n13thFloor items table extra fields:\n").unwrap();
+        assert_eq!(only_floor, "booklang\nsomeextra\n");
+        let set: Vec<String> = FLOOR_COLUMNS.split(", ").map(|c| c.trim().trim_matches('`').to_lowercase()).collect();
+        let all = spells::columns(&mut conn, &scratch, "items").await.unwrap();
+        let untouched: Vec<&String> =
+            all.iter().filter(|c| !set.contains(&c.to_lowercase()) || *c == "stackable" || *c == "bagtype").collect();
+        assert_eq!(
+            only_items.lines().collect::<Vec<_>>(),
+            untouched.iter().map(|c| c.as_str()).collect::<Vec<_>>()
+        );
+
+        // items_new: the columns the file sets, row by row as the Perl left them
+        let rows: Vec<String> = conn
+            .query(format!("SELECT CONCAT_WS('|', {FLOOR_COLUMNS}) FROM items_new ORDER BY id"))
+            .await
+            .unwrap();
+        let want = String::from_utf8(fixture("expected_rows.txt")).unwrap();
+        let want: Vec<&str> = want.lines().collect();
+        assert_eq!(rows.len(), 512);
+        for (got, want) in rows.iter().zip(&want) {
+            assert_eq!(got, want);
+        }
+        assert_eq!(rows.len(), want.len());
+        // every other column of a row `items` has is as it is in `items`
+        let rest = untouched
+            .iter()
+            .filter(|c| **c != "stackable" && **c != "bagtype")
+            .map(|c| format!("n.`{c}` <=> i.`{c}`"))
+            .collect::<Vec<_>>()
+            .join(" AND ");
+        let differ: u64 = conn
+            .query_first(format!("SELECT COUNT(*) FROM items_new n JOIN items i USING (id) WHERE NOT ({rest})"))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(differ, 0);
+        // `items` is as it was and the work table is gone
+        let after: (String, Option<u64>) = conn.query_first("CHECKSUM TABLE items").await.unwrap().unwrap();
+        assert_eq!(after, before);
+        let tables: Vec<String> = conn.query("SHOW TABLES").await.unwrap();
+        assert_eq!(tables, ["items", "items_new"]);
+
+        // the difference from the Perl: a file below 502 items is imported too (the Perl sends none of
+        // its lines: for the first 501 of this file it prints "Added or updated 0E0 entries.")
+        let text = fixture("items.txt");
+        let lines = eq_devtools::oplist::lines(&text);
+        let small: Vec<u8> = lines[..4].concat();
+        let mut out = Vec::new();
+        eq_devtools::floor::import(&mut conn, "items.txt", &small, &mut out).await;
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.contains("\n3 items imported... Took "), "{out}");
+        assert!(out.contains("Updating idfile entries... :: Rows affected(3)\n"), "{out}");
+        // 3 rows `items` has, each changed: the server counts 2 for each
+        assert!(out.contains("Added or updated 6 entries.\n"), "{out}");
+        let n: u64 = conn
+            .query_first("SELECT COUNT(*) FROM items_new WHERE comment LIKE 'from the file %'")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(n, 3);
+        println!("502 items imported into a copy of the items table ({} columns) and compared", all.len());
+    }
+    .await;
+    admin
+        .query_drop(format!("DROP DATABASE IF EXISTS {scratch}"))
+        .await
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&work);
+    result
+}

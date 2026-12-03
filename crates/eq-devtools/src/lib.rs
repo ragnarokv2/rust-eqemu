@@ -2,6 +2,7 @@
 //! `eq-devtools`, with one sub command per upstream tool; `eq-devtools` without arguments lists them.
 
 pub mod crashes;
+pub mod floor;
 pub mod oplist;
 pub mod showeq;
 pub mod spells;

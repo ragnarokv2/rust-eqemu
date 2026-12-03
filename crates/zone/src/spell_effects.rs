@@ -680,7 +680,7 @@ impl Server {
                                 (f64::from(s.base_value[i]) * f64::from(resist) / 100.0) as i64;
                             hp = self.act_reflected_spell_damage(caster, entry, base, reflect);
                         } else if hp < 0 {
-                            hp = self.act_spell_damage(caster, entry, hp);
+                            hp = self.act_spell_damage_on(caster, entry, hp, Some(target));
                         } else if hp > 0 {
                             hp = self.act_spell_healing(caster, entry, hp, target);
                         }
@@ -1064,7 +1064,7 @@ impl Server {
                     }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {
-                        self.act_dot_damage(buff.caster, &entry, amount)
+                        self.act_dot_damage(buff.caster, &entry, amount, id)
                     } else if amount > 0 {
                         self.act_spell_healing_from(buff.caster, &entry, amount, id, true)
                     } else {

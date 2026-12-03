@@ -116,7 +116,7 @@ impl Server {
                     if cap != 0 && -val > cap {
                         val = -cap;
                     }
-                    val = self.act_spell_damage(caster, entry, val);
+                    val = self.act_spell_damage_on(caster, entry, val, Some(target));
                 } else {
                     if cap != 0 && val > cap {
                         val = cap;

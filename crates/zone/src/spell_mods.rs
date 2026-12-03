@@ -95,7 +95,33 @@ struct Mitigation {
 /// The kinds of focus a cast asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FocusKind {
+    /// `focusImprovedDamage` (124)
     Damage,
+    /// `focusImprovedDamage2` (461): added to the first
+    Damage2,
+    /// `focusFcDamagePctCrit` (302): a percent that a critical multiplies
+    DamagePctCrit,
+    /// `focusFcAmplifyMod` (507) and `focusFcAmplifyAmt` (508): damage and healing alike
+    AmplifyMod,
+    AmplifyAmt,
+    /// `focusFcDamageAmt` (286), `focusFcDamageAmt2` (462), `focusFcDamageAmtCrit` (303): flat damage
+    DamageAmt,
+    DamageAmt2,
+    DamageAmtCrit,
+    /// `focusFcHealAmt` (392) after the critical, `focusFcHealAmtCrit` (396) before it
+    HealAmt,
+    HealAmtCrit,
+    /// The focuses of the mob a spell lands on. `focusSpellVulnerability` (296) and
+    /// `focusFcSpellDamagePctIncomingPC` (483): percent more damage taken
+    Vulnerability,
+    DamagePctIncomingPc,
+    /// `focusFcDamageAmtIncoming` (297), `focusFcSpellDamageAmtIncomingPC` (484): flat damage taken
+    DamageAmtIncoming,
+    DamageAmtIncomingPc,
+    /// `focusFcHealPctIncoming` (393), `focusFcHealPctCritIncoming` (395), `focusFcHealAmtIncoming` (394)
+    HealPctIncoming,
+    HealPctCritIncoming,
+    HealAmtIncoming,
     Heal,
     Haste,
     Duration,
@@ -114,7 +140,23 @@ pub enum FocusKind {
 impl FocusKind {
     fn effects(self) -> &'static [i32] {
         match self {
-            FocusKind::Damage => &[IMPROVED_DAMAGE, IMPROVED_DAMAGE2],
+            FocusKind::Damage => &[IMPROVED_DAMAGE],
+            FocusKind::Damage2 => &[IMPROVED_DAMAGE2],
+            FocusKind::DamagePctCrit => &[302],
+            FocusKind::AmplifyMod => &[507],
+            FocusKind::AmplifyAmt => &[508],
+            FocusKind::DamageAmt => &[286],
+            FocusKind::DamageAmt2 => &[462],
+            FocusKind::DamageAmtCrit => &[303],
+            FocusKind::HealAmt => &[392],
+            FocusKind::HealAmtCrit => &[396],
+            FocusKind::Vulnerability => &[296],
+            FocusKind::DamagePctIncomingPc => &[483],
+            FocusKind::DamageAmtIncoming => &[297],
+            FocusKind::DamageAmtIncomingPc => &[484],
+            FocusKind::HealPctIncoming => &[393],
+            FocusKind::HealPctCritIncoming => &[395],
+            FocusKind::HealAmtIncoming => &[394],
             FocusKind::Heal => &[IMPROVED_HEAL],
             FocusKind::Haste => &[INCREASE_SPELL_HASTE],
             FocusKind::Duration => &[INCREASE_SPELL_DURATION],
@@ -131,7 +173,16 @@ impl FocusKind {
     fn random_effectiveness(self) -> bool {
         matches!(
             self,
-            FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost | FocusKind::Hate
+            FocusKind::Damage
+                | FocusKind::Damage2
+                | FocusKind::DamagePctCrit
+                | FocusKind::Heal
+                | FocusKind::ManaCost
+                | FocusKind::Hate
+                | FocusKind::Vulnerability
+                | FocusKind::DamagePctIncomingPc
+                | FocusKind::HealPctIncoming
+                | FocusKind::HealPctCritIncoming
         )
     }
 
@@ -141,15 +192,15 @@ impl FocusKind {
             FocusKind::Haste => 12444,
             FocusKind::ManaCost => 1230,
             FocusKind::Duration => 1236,
-            FocusKind::Damage if used => 1235,
-            FocusKind::Damage => 1234,
+            FocusKind::Damage | FocusKind::Damage2 if used => 1235,
+            FocusKind::Damage | FocusKind::Damage2 => 1234,
             FocusKind::Range => 1231,
             FocusKind::Heal if used => 1232,
             FocusKind::Heal => 1233,
             // GLOWS_BLUE ("GLOWS_RED for increasing hate")
             FocusKind::Hate => 9074,
-            // BEGINS_TO_GLOW
-            FocusKind::Twincast | FocusKind::TriggerOnCast | FocusKind::SympatheticProc => 422,
+            // BEGINS_TO_GLOW: "this is really just clicky message"
+            _ => 422,
         }
     }
 }
@@ -419,7 +470,11 @@ impl Server {
                         value = e.base;
                     }
                 }
-                FocusKind::Damage | FocusKind::Heal | FocusKind::ManaCost | FocusKind::Hate
+                FocusKind::Damage
+                | FocusKind::Damage2
+                | FocusKind::Heal
+                | FocusKind::ManaCost
+                | FocusKind::Hate
                     if !aa =>
                 {
                     // Spells:UseClassicSpellFocus (default off) rolls 1..base instead
@@ -435,7 +490,34 @@ impl Server {
                         })
                     };
                 }
-                FocusKind::ManaCost | FocusKind::Twincast => value = e.base,
+                // the percents of the mob a spell lands on roll between base and limit
+                FocusKind::Vulnerability
+                | FocusKind::DamagePctIncomingPc
+                | FocusKind::HealPctIncoming
+                | FocusKind::HealPctCritIncoming
+                    if !aa =>
+                {
+                    value = random_effectiveness_value(e.base, e.limit, best_focus, |a, b| {
+                        self.focus_rng(a, b)
+                    });
+                }
+                // the last one of the focus wins
+                FocusKind::ManaCost
+                | FocusKind::Twincast
+                | FocusKind::DamagePctCrit
+                | FocusKind::AmplifyAmt
+                | FocusKind::DamageAmt
+                | FocusKind::DamageAmt2
+                | FocusKind::DamageAmtCrit
+                | FocusKind::HealAmt
+                | FocusKind::HealAmtCrit
+                | FocusKind::Vulnerability
+                | FocusKind::DamagePctIncomingPc
+                | FocusKind::DamageAmtIncoming
+                | FocusKind::DamageAmtIncomingPc
+                | FocusKind::HealPctIncoming
+                | FocusKind::HealPctCritIncoming
+                | FocusKind::HealAmtIncoming => value = e.base,
                 FocusKind::TriggerOnCast => {
                     if self.roll(e.base) {
                         value = e.limit;
@@ -578,9 +660,8 @@ impl Server {
         if (crate::bard::is_bard_song(spell) && kind != FocusKind::Duration)
             || !self
                 .entity
-                .clients
-                .get(&caster)
-                .is_some_and(|c| c.buffs.slots.iter().flatten().any(|b| b.row.numhits > 0))
+                .mob_ref(caster)
+                .is_some_and(|m| m.buffs.slots.iter().flatten().any(|b| b.row.numhits > 0))
         {
             return;
         }
@@ -610,15 +691,37 @@ impl Server {
         spell: &SpellData,
         count: bool,
     ) -> i32 {
+        match self.focus_sources_of(caster, spell) {
+            Some(src) => self.focus_from(caster, &src, kind, spell, count),
+            None => 0,
+        }
+    }
+
+    /// `focus_sources` for a mob that can have a focus at all: a client, or an NPC with buffs
+    /// (NPC::GetFocusEffect; its items give none: `Spells:NPC_UseFocusFromItems` is not ported).
+    pub(crate) fn focus_sources_of(&self, who: u16, spell: &SpellData) -> Option<FocusSources> {
+        if let Some(n) = self.entity.npcs.get(&who)
+            && (!n.buffs.slots.iter().any(Option::is_some)
+                || !self.rules.b("Spells:NPC_UseFocusFromSpells"))
+        {
+            return None;
+        }
+        self.focus_sources(who, spell)
+    }
+
+    /// Mob::GetFocusEffect over sources that were gathered before (several kinds are asked for one
+    /// spell): `count` = the buff that gives the focus counts a hit.
+    pub(crate) fn focus_from(
+        &mut self,
+        caster: u16,
+        src: &FocusSources,
+        kind: FocusKind,
+        spell: &SpellData,
+        count: bool,
+    ) -> i32 {
         if crate::bard::is_bard_song(spell) && kind != FocusKind::Duration {
             return 0;
         }
-        if !self.entity.clients.contains_key(&caster) {
-            return 0;
-        }
-        let Some(src) = self.focus_sources(caster, spell) else {
-            return 0;
-        };
         let who = src.who;
         // LiveLikeFocusEffects: the best focus is picked without rolling, then rolled once
         let rand_effectiveness =
@@ -659,7 +762,18 @@ impl Server {
             .map(|(i, n, _)| (*i, Some(n.clone())))
             .collect();
         let (total_items, used_item) = pick(self, &items);
-        let buffs: Vec<Focus> = src.buffs.iter().map(|&(_, i)| (i, None)).collect();
+        // a buff that an earlier focus of the same sources used up is gone
+        let held = |s: &Server, slot: usize, id: u16| {
+            s.entity.mob_ref(caster).is_some_and(
+                |m| matches!(m.buffs.slots.get(slot), Some(Some(b)) if b.row.spell_id == id),
+            )
+        };
+        let buffs: Vec<Focus> = src
+            .buffs
+            .iter()
+            .filter(|&&(slot, i)| held(self, slot, i))
+            .map(|&(_, i)| (i, None))
+            .collect();
         let (total_buffs, used_buff) = pick(self, &buffs);
         // CheckNumHitsRemaining(NumHit::MatchingSpells, buff_tracker): the buff that gave the focus
         // counts a hit, but not on a buff tick
@@ -2199,7 +2313,7 @@ mod tests {
         buff_at(&mut s, client, 1, 981, |r| r.numhits = 2);
         let n = nuke();
         // a tick does not count
-        assert_eq!(s.act_dot_damage(client, &n, -100), -120);
+        assert_eq!(s.act_dot_damage(client, &n, -100, client), -120);
         assert_eq!(hits_left(&s, client, 0), Some(2));
         // the caster's Mob is built without counting
         let m = s.spell_mob_for(client, &n).unwrap();

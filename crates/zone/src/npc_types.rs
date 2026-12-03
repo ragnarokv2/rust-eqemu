@@ -17,6 +17,10 @@ pub struct NpcType {
     pub npc_id: u32,
     /// npc_types.npc_spells_id: the spell list (npc_spells.rs)
     pub npc_spells_id: u32,
+    /// npc_types.spellscale and healscale: the percent of a spell's damage and of a heal this NPC
+    /// does (0: unscaled)
+    pub spell_scale: f32,
+    pub heal_scale: f32,
     pub name: String,
     pub lastname: String,
     pub current_hp: i64,
@@ -106,6 +110,8 @@ impl NpcType {
         let mut t = NpcType {
             npc_id: n.id as u32,
             npc_spells_id: n.npc_spells_id,
+            spell_scale: n.spellscale,
+            heal_scale: n.healscale,
             name: strn0(&n.name, 50),
             level: n.level,
             race: n.race,

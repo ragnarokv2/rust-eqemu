@@ -11,14 +11,34 @@
 //! heal focus, the item spell damage / heal amount (`GetExtraSpellAmt`) and the target's heal rate (SE_HealRate,
 //! 120) are part of the amount.
 //!
-//! Not ported: `Spells:AllowExtraDmgSkill` skill damage amounts, vulnerability and the focus effects that add
-//! flat amounts or percentages after the critical (`focusFc*`), `override_crit_chance`, the decay effects
-//! (433-435), Frenzied Devastation, harm touch, NPC `spell_scale` / `spell_focus_dmg`, the filters of the crit
-//! messages.
+//! The other focus effects in the amounts: FcDamagePctCrit (302), Fc_Amplify_Mod / Amt (507, 508), the flat
+//! damage of FcDamageAmt (286, 462) and FcDamageAmtCrit (303), the flat healing of FcHealAmt (392) and
+//! FcHealAmtCrit (396), and the focuses of the mob the spell lands on: its vulnerability (296, 483), the flat
+//! damage it takes more of (297, 484) and the healing it takes more of (393, 394, 395). An NPC's `spellscale`
+//! and `healscale` scale what it casts.
+//!
+//! Not ported: `Spells:AllowExtraDmgSkill` skill damage amounts, the innate vulnerability of an NPC (quest
+//! calls and `npc_spells_effects`), `override_crit_chance`, the decay effects (433-435), an NPC's
+//! `SpellFocusDMG` / `SpellFocusHeal` (set by quests), `Spells:DOTsScaleWithSpellDmg`, the filters of the
+//! crit messages.
 
 use crate::Server;
 use crate::spell_data::SpellData;
 use crate::spell_mods::FocusKind;
+
+/// The focus effects in a spell's damage: percents and flat amounts (both positive for more damage).
+struct DamageFocus {
+    /// ImprovedDamage and ImprovedDamage2: percents a critical does not multiply
+    improved: [i64; 2],
+    /// FcDamagePctCrit, Fc_Amplify_Mod and the target's vulnerability: percents a critical multiplies
+    scaled: [i64; 3],
+    /// the target's flat amounts (297, 484)
+    incoming: i64,
+    /// FcDamageAmtCrit: a flat amount a critical multiplies
+    amt_crit: i64,
+    /// FcDamageAmt, FcDamageAmt2, Fc_Amplify_Amt
+    amt: i64,
+}
 
 /// SE_FrenziedDevastation: more spell critical chance
 const FRENZIED_DEVASTATION: i32 = 212;
@@ -154,12 +174,111 @@ impl Server {
         }
     }
 
-    /// `Mob::GetActSpellDamage`: the damage (negative) of a direct spell, improved and maybe critical.
+    /// One focus of `who` for `spell`; on a buff tick the buff behind it counts no hit.
+    fn focus_of(&mut self, who: u16, kind: FocusKind, spell: &SpellData, tick: bool) -> i64 {
+        i64::from(if tick {
+            self.focus_effect_uncounted(who, kind, spell)
+        } else {
+            self.focus_effect(who, kind, spell)
+        })
+    }
+
+    /// The focuses `kinds` of `who` for `spell`, in order, from its focus sources gathered once.
+    fn foci<const N: usize>(
+        &mut self,
+        who: u16,
+        kinds: [FocusKind; N],
+        spell: &SpellData,
+        tick: bool,
+    ) -> [i64; N] {
+        let Some(src) = self.focus_sources_of(who, spell) else {
+            return [0; N];
+        };
+        kinds.map(|kind| i64::from(self.focus_from(who, &src, kind, spell, !tick)))
+    }
+
+    /// The focus effects in a spell's damage, in the order `GetActSpellDamage` asks for them. The
+    /// target's: `Mob::GetVulnerability` (FcSpellVulnerability 296 and
+    /// Fc_Spell_Damage_Pct_IncomingPC 483, which do not take off more than 99 percent) and
+    /// `GetFcDamageAmtIncoming` (297, 484).
+    fn damage_focus(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        target: Option<u16>,
+        tick: bool,
+    ) -> DamageFocus {
+        use FocusKind as K;
+        let [damage, damage2, pct_crit, amplify] = self.foci(
+            caster,
+            [K::Damage, K::Damage2, K::DamagePctCrit, K::AmplifyMod],
+            spell,
+            tick,
+        );
+        let [vulnerability, pct_pc, amt_in, amt_in_pc] = match target {
+            Some(target) => self.foci(
+                target,
+                [
+                    K::Vulnerability,
+                    K::DamagePctIncomingPc,
+                    K::DamageAmtIncoming,
+                    K::DamageAmtIncomingPc,
+                ],
+                spell,
+                tick,
+            ),
+            None => [0; 4],
+        };
+        let [amt_crit, amt, amt2, amplify_amt] = self.foci(
+            caster,
+            [K::DamageAmtCrit, K::DamageAmt, K::DamageAmt2, K::AmplifyAmt],
+            spell,
+            tick,
+        );
+        DamageFocus {
+            improved: [damage, damage2],
+            scaled: [pct_crit, amplify, (vulnerability + pct_pc).max(-99)],
+            incoming: amt_in + amt_in_pc,
+            amt_crit,
+            amt: amt + amt2 + amplify_amt,
+        }
+    }
+
+    /// An NPC's `spellscale` (or `healscale`): the percent of the amount it does.
+    fn npc_scaled(&self, caster: u16, value: i64, heal: bool) -> i64 {
+        let scale = self.entity.npcs.get(&caster).map_or(0.0, |n| {
+            if heal {
+                n.npc_type.heal_scale
+            } else {
+                n.npc_type.spell_scale
+            }
+        });
+        if scale != 0.0 {
+            (value as f32 * scale / 100.0) as i64
+        } else {
+            value
+        }
+    }
+
+    /// `Mob::GetActSpellDamage` without a target: no focus of the mob it lands on.
+    #[cfg(test)]
     pub(crate) fn act_spell_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
+        self.act_spell_damage_on(caster, spell, value, None)
+    }
+
+    /// `Mob::GetActSpellDamage`: the damage (negative) of a direct spell, improved and maybe critical.
+    pub(crate) fn act_spell_damage_on(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        target: Option<u16>,
+    ) -> i64 {
         if spell.formula.target_type == 6 {
             // ST_Self
             return value;
         }
+        let value = self.npc_scaled(caster, value, false);
         let client_class = self
             .entity
             .clients
@@ -172,7 +291,6 @@ impl Server {
         let wizard = client_class.is_some_and(|(is_wizard, level)| {
             is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
-        let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
         let extra = if client_class.is_some() && self.item_amt_applies(caster, spell) {
             let spell_dmg = self.entity.clients.get(&caster).map_or(0, |c| {
                 i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
@@ -211,14 +329,28 @@ impl Server {
                 ratio += i64::from(self.rules.i("Spells:HarmTouchCritRatio"));
             }
             if critical {
+                let f = self.damage_focus(caster, spell, target, false);
                 let mut v = base * ratio / 100;
-                v += base * focus / 100;
+                for pct in f.improved {
+                    v += base * pct / 100;
+                }
+                for pct in f.scaled {
+                    v += (base * pct / 100) * ratio / 100;
+                }
+                v -= f.incoming;
+                v -= f.amt_crit * ratio / 100;
+                v -= f.amt;
                 v -= extra * ratio / 100;
                 self.crit_message(caster, false, v);
                 return v;
             }
         }
-        base + base * focus / 100 - extra
+        let f = self.damage_focus(caster, spell, target, false);
+        let mut v = base;
+        for pct in f.improved.into_iter().chain(f.scaled) {
+            v += base * pct / 100;
+        }
+        v - f.incoming - f.amt_crit - f.amt - extra
     }
 
     /// `Mob::GetActReflectedSpellDamage`: the damage (negative) of a reflected spell, from the spell's
@@ -244,17 +376,54 @@ impl Server {
         value
     }
 
-    /// `Mob::GetActDoTDamage`: one tick of a DoT (negative), improved and maybe critical.
-    pub(crate) fn act_dot_damage(&mut self, caster: u16, spell: &SpellData, value: i64) -> i64 {
-        let base = value;
-        // a tick: the focus buff counts no hit
-        let focus = i64::from(self.focus_effect_uncounted(caster, FocusKind::Damage, spell));
+    /// `CalcBuffDuration(this, target, spell)`, for the amounts that are split over a spell's ticks.
+    fn split_duration(&self, caster: u16, target: u16, spell: &SpellData) -> i64 {
+        let Some(t) = self.spell_mob(target) else {
+            return 0;
+        };
+        let c = self.spell_mob(caster);
+        let c = c.as_ref().unwrap_or(&t);
+        i64::from(self.rules.f().calc_buff_duration(
+            &self.rules.formula,
+            spell.id,
+            &spell.formula,
+            c,
+            &t,
+            0,
+        ))
+    }
+
+    /// `Mob::GetActDoTDamage`: one tick of a DoT (negative) on `target`, improved and maybe critical.
+    /// The flat amounts are split over the spell's ticks (`Spells:DOTBonusDamageSplitOverDuration`).
+    pub(crate) fn act_dot_damage(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        target: u16,
+    ) -> i64 {
+        let base = self.npc_scaled(caster, value, false);
         let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE);
-        if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
-            let ratio = 200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE);
-            return base * ratio / 100 + (base * focus / 100) * ratio / 100;
+        let ratio = if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
+            Some(200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE))
+        } else {
+            None
+        };
+        // a tick: the buffs behind the focuses count no hit
+        let f = self.damage_focus(caster, spell, Some(target), true);
+        let scale = |v: i64| ratio.map_or(v, |r| v * r / 100);
+        let mut v = scale(base);
+        for pct in f.improved.into_iter().chain(f.scaled) {
+            v += scale(base * pct / 100);
         }
-        base + base * focus / 100
+        let mut extra = f.incoming + scale(f.amt_crit) + f.amt;
+        if extra != 0 && self.rules.b("Spells:DOTBonusDamageSplitOverDuration") {
+            let duration = self.split_duration(caster, target, spell);
+            if duration > 0 {
+                extra /= duration;
+            }
+        }
+        v - extra
     }
 
     /// `Mob::GetActSpellHealing`: the heal (positive) of a direct heal.
@@ -278,6 +447,7 @@ impl Server {
         target: u16,
         tick: bool,
     ) -> i64 {
+        let value = self.npc_scaled(caster, value, true);
         let base = value;
         let instant = spell.formula.buff_duration < 1;
         let chance = if instant {
@@ -304,16 +474,18 @@ impl Server {
         if class == Some(CLASS_CLERIC) {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;
         }
-        let focus = if tick {
-            self.focus_effect_uncounted(caster, FocusKind::Heal, spell)
-        } else {
-            self.focus_effect(caster, FocusKind::Heal, spell)
-        };
-        value += base * i64::from(focus) / 100;
+        value += base * self.focus_of(caster, FocusKind::Heal, spell, tick) / 100;
+        value += base * self.focus_of(caster, FocusKind::AmplifyMod, spell, tick) / 100;
         let heal_amt = self.entity.clients.get(&caster).map_or(0, |c| {
             i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).heal_amt)
         });
         if instant {
+            // what the one healed takes more of (393, 395), then the caster's flat amount (396),
+            // all before the critical
+            value += base * self.focus_of(target, FocusKind::HealPctIncoming, spell, false) / 100;
+            value +=
+                base * self.focus_of(target, FocusKind::HealPctCritIncoming, spell, false) / 100;
+            value += self.focus_of(caster, FocusKind::HealAmtCrit, spell, false);
             if heal_amt > 0 && self.item_amt_applies(caster, spell) {
                 value += self.extra_spell_amt(spell, heal_amt, base);
             }
@@ -322,12 +494,23 @@ impl Server {
                 self.bonus_sum(target, HEAL_RATE) + self.worn_effect_sum(target, HEAL_RATE);
             value += value * heal_rate / 100;
             value *= modifier;
+            // the flat amounts after the critical (392, 508, and 394 of the one healed)
+            value += self.focus_of(caster, FocusKind::HealAmt, spell, false);
+            value += self.focus_of(caster, FocusKind::AmplifyAmt, spell, false);
+            value += self.focus_of(target, FocusKind::HealAmtIncoming, spell, false);
         } else {
             if self.rules.b("Spells:HOTsScaleWithHealAmt")
                 && heal_amt > 0
                 && self.item_amt_applies(caster, spell)
             {
-                value += self.extra_spell_amt(spell, heal_amt, base);
+                let mut extra = self.extra_spell_amt(spell, heal_amt, base);
+                if self.rules.b("Spells:HOTBonusHealingSplitOverDuration") {
+                    let duration = self.split_duration(caster, target, spell);
+                    if duration > 0 {
+                        extra /= duration;
+                    }
+                }
+                value += extra;
             }
             value *= modifier;
         }
@@ -471,14 +654,14 @@ mod tests {
     fn dot_ticks_crit_for_double() {
         let (mut s, client, _npc) = world(5);
         let dot = spell(20, true, 10);
-        assert_eq!(s.act_dot_damage(client, &dot, -10), -10);
+        assert_eq!(s.act_dot_damage(client, &dot, -10, client), -10);
         bonus_buff(&mut s, client, CRITICAL_DOT_CHANCE, 100, 0);
-        assert_eq!(s.act_dot_damage(client, &dot, -10), -20);
+        assert_eq!(s.act_dot_damage(client, &dot, -10, client), -20);
         bonus_buff(&mut s, client, DOT_CRIT_DMG_INCREASE, 50, 0);
-        assert_eq!(s.act_dot_damage(client, &dot, -10), -25);
+        assert_eq!(s.act_dot_damage(client, &dot, -10, client), -25);
         // a beneficial spell never crits as a DoT
         let hot = spell(21, false, 10);
-        assert_eq!(s.act_dot_damage(client, &hot, -10), -10);
+        assert_eq!(s.act_dot_damage(client, &hot, -10, client), -10);
     }
 
     /// Heals: the Cleric innate focus, a critical (instant: SE_CriticalHealChance, over time:
@@ -541,5 +724,93 @@ mod tests {
         s.entity.npcs.get_mut(&npc).unwrap().class_ = CLASS_CLERIC;
         let heal = spell(30, false, 0);
         assert_eq!(s.act_spell_healing(npc, &heal, 100, npc), 105);
+    }
+
+    /// The focus effects of `GetActSpellDamage` beyond the improved damage: the percents a critical
+    /// multiplies (302, 507 and the target's vulnerability 296), the flat amounts (286, 462, 508,
+    /// 303 with the critical's ratio) and the flat amount the target takes more of (297).
+    #[test]
+    fn the_flat_and_scaled_damage_focuses_follow_get_act_spell_damage() {
+        let (mut s, client, npc) = world(5);
+        s.rules.set("Spells:BaseCritChance", "0");
+        for (effect, base) in [
+            (124, 10),
+            (461, 5),
+            (302, 20),
+            (507, 10),
+            (286, 7),
+            (462, 3),
+            (303, 11),
+            (508, 2),
+        ] {
+            bonus_buff(&mut s, client, effect, base, 0);
+        }
+        bonus_buff(&mut s, npc, 296, 25, 0);
+        bonus_buff(&mut s, npc, 297, 13, 0);
+        let nuke = spell(10, true, 0);
+        // without a target: the caster's own focuses only
+        assert_eq!(s.act_spell_damage(client, &nuke, -1000), -1473);
+        // -1000, 10 + 5 + 20 + 10 + 25 percent more, then 13 + 11 + 7 + 3 + 2
+        assert_eq!(
+            s.act_spell_damage_on(client, &nuke, -1000, Some(npc)),
+            -1736
+        );
+        // a critical at 200 percent: 302, 507, 296 and 303 are doubled with it
+        s.rules.set("Spells:BaseCritChance", "100");
+        s.rules.set("Spells:BaseCritRatio", "200");
+        assert_eq!(
+            s.act_spell_damage_on(client, &nuke, -1000, Some(npc)),
+            -3297
+        );
+        // a tick of a DoT: the same percents, the flat amounts split over its ten ticks
+        s.rules.set("Spells:BaseCritChance", "0");
+        let mut dot = spell(12, true, 10);
+        dot.formula.buff_duration_formula = 3;
+        assert_eq!(s.act_dot_damage(client, &dot, -100, npc), -173);
+        s.rules
+            .set("Spells:DOTBonusDamageSplitOverDuration", "false");
+        assert_eq!(s.act_dot_damage(client, &dot, -100, npc), -206);
+    }
+
+    /// The focus effects of `GetActSpellHealing` beyond the improved heal: 507 with it, what the
+    /// one healed takes more of (393) and the caster's 396 before the critical, 392, 508 and the
+    /// target's 394 after it.
+    #[test]
+    fn the_flat_and_incoming_heal_focuses_follow_get_act_spell_healing() {
+        let (mut s, client, npc) = world(5);
+        for (effect, base) in [(507, 10), (508, 2), (392, 15), (396, 5)] {
+            bonus_buff(&mut s, client, effect, base, 0);
+        }
+        bonus_buff(&mut s, npc, 393, 20, 0);
+        bonus_buff(&mut s, npc, 394, 9, 0);
+        let heal = spell(11, false, 0);
+        // 100, +10 and +20 percent, +5; then +15 +2 +9
+        assert_eq!(s.act_spell_healing(client, &heal, 100, npc), 161);
+        // the critical doubles what came before it
+        bonus_buff(&mut s, client, CRITICAL_HEAL_CHANCE, 100, 0);
+        assert_eq!(s.act_spell_healing(client, &heal, 100, npc), 296);
+        // one who has no such buffs is healed by the caster's part only
+        assert_eq!(s.act_spell_healing(client, &heal, 100, client), 247);
+    }
+
+    /// An NPC's `spellscale` and `healscale` scale what it casts, and its buffs give it focus.
+    #[test]
+    fn an_npc_scales_its_spells_and_reads_focus_from_its_buffs() {
+        let (mut s, client, npc) = world(5);
+        s.rules.set("Spells:BaseCritChance", "0");
+        let nuke = spell(10, true, 0);
+        let heal = spell(11, false, 0);
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let t = Arc::make_mut(&mut n.npc_type);
+            t.spell_scale = 150.0;
+            t.heal_scale = 50.0;
+        }
+        assert_eq!(s.act_spell_damage_on(npc, &nuke, -100, Some(client)), -150);
+        assert_eq!(s.act_spell_healing(npc, &heal, 100, npc), 50);
+        bonus_buff(&mut s, npc, 124, 20, 0);
+        assert_eq!(s.act_spell_damage_on(npc, &nuke, -100, Some(client)), -180);
+        s.rules.set("Spells:NPC_UseFocusFromSpells", "false");
+        assert_eq!(s.act_spell_damage_on(npc, &nuke, -100, Some(client)), -150);
     }
 }

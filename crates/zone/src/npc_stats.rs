@@ -1,6 +1,6 @@
 //! NPC::ModifyNPCStat (zone/npc.cpp): the stat an `e.self:ModifyNPCStat(stat, value)` quest call changes.
 //! The NPC keeps its own copy of the type's stats from then on (`Arc::make_mut`). Not applied: the stats
-//! this port has no field for (sta, wis, cha, see_invis*, see_hide, regen, healscale/spellscale, charm_*
+//! this port has no field for (sta, wis, cha, see_invis*, see_hide, regen, charm_*
 //! and default_*, npc_spells_id/npc_spells_effects_id, slow_mitigation, max_mana).
 
 use std::sync::Arc;
@@ -16,6 +16,8 @@ impl Npc {
         let f = to_float(value);
         match stat.as_str() {
             "level" => self.mob.level = i.clamp(0, 255) as u8,
+            "spellscale" => Arc::make_mut(&mut self.npc_type).spell_scale = f,
+            "healscale" => Arc::make_mut(&mut self.npc_type).heal_scale = f,
             "runspeed" => {
                 let t = Arc::make_mut(&mut self.npc_type);
                 t.runspeed = f;

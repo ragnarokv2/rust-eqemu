@@ -2168,7 +2168,18 @@ Before this Divine Aura, Silence, Amnesia, Blind, Levitate, Shadow Step, Call of
   - 8 IncomingDamage, 9 ReflectSpell, 10 and 11 the procs: as before; all of them now go through one function, so a proc buff's fade casts its fade spells too.
 - Fix: a missed swing no longer counts as an incoming hit success.
 - Deviation: the buff behind a cast time, range, mana cost or duration focus is picked again at the point of use, as the largest value without a roll (upstream counts the buff it picked while it worked out the value; with `Spells:LiveLikeFocusEffects` off that can be another buff of the same kind).
-- Not ported: an NPC's focus from buffs (`NPC::GetFocusEffect`) and with it the hits of an NPC's focus buffs (twincast and trigger on cast excepted), the count shown to a bot's owner.
+- Not ported: the count shown to a bot's owner. (An NPC's focus from its buffs came with the next section.)
+
+### The focus effects in spell damage and healing (`crates/zone/src/spell_crit.rs`, focus kinds in spell_mods.rs; `npc_types.rs`, `npc_stats.rs`) - upstream 57a09d4, unit-tested, not live-tested
+
+- `GetActSpellDamage`, `GetActDoTDamage` and `GetActSpellHealing` read the focus kinds they read upstream, from worn items, buffs and AA ranks:
+  - the caster's: ImprovedDamage 124 and ImprovedDamage2 461 (two kinds now, added up; they were one kind that took the better of the two), FcDamagePctCrit 302 and Fc_Amplify_Mod 507 (percents a critical multiplies), FcDamageAmt 286, FcDamageAmt2 462, Fc_Amplify_Amt 508 (flat), FcDamageAmtCrit 303 (flat, multiplied by a critical); for heals ImprovedHeal 125 and 507, FcHealAmtCrit 396 before the critical, FcHealAmt 392 and 508 after it.
+  - those of the mob the spell lands on (`target->GetFocusEffect(type, spell, caster)`): its vulnerability, FcSpellVulnerability 296 and Fc_Spell_Damage_Pct_IncomingPC 483 (`GetVulnerability`, not under -99 percent), the flat FcDamageAmtIncoming 297 and Fc_Spell_Damage_Amt_IncomingPC 484, and for a direct heal FcHealPctIncoming 393, FcHealPctCritIncoming 395 and FcHealAmtIncoming 394. So a debuff that makes an NPC take more spell damage works.
+  - A DoT tick takes the same percents, and its flat amounts are split over the spell's ticks (`Spells:DOTBonusDamageSplitOverDuration`, on by default); a HoT's item heal amount likewise (`Spells:HOTBonusHealingSplitOverDuration`). On a tick no focus buff counts a hit.
+- `NPC::GetFocusEffect`: an NPC reads focus from its buffs (`Spells:NPC_UseFocusFromSpells`), as caster and as target.
+- An NPC's `npc_types.spellscale` and `healscale` scale the damage and the healing of what it casts; `ModifyNPCStat` sets them.
+- The focus sources of a mob are gathered once for the kinds of one hit (`focus_sources_of`, `focus_from`).
+- Not ported: the innate vulnerability of an NPC (`Vulnerability_Mod`: quest calls and `npc_spells_effects`), an NPC's `SpellFocusDMG` / `SpellFocusHeal` (set by quests), an NPC's focus from its items (`Spells:NPC_UseFocusFromItems`, off by default), `Spells:AllowExtraDmgSkill`, `Spells:DOTsScaleWithSpellDmg`, `override_crit_chance`, the decay effects (433-435), the limits Ff_Same_Caster and Ff_CasterClass that read the caster of an incoming spell (and the other limits listed in the focus section above), and the focus kinds of casting itself (cast time amounts, duration by tick, recast time, reagents, resist rate, base effects, limit use ...).
 
 ### Bug hunt: GM commands, a fight to the death, review of world messages and scripts
 Each fix has a test that fails without it, except where noted.

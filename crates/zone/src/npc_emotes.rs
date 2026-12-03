@@ -187,10 +187,9 @@ impl Server {
     pub(crate) fn emote_mob(&self, id: u16) -> Option<EmoteMob> {
         let (m, base_race) = if let Some(c) = self.entity.clients.get(&id) {
             (&c.mob, c.pp.race as u16)
-        } else if let Some(n) = self.entity.npcs.get(&id) {
-            (&n.mob, n.npc_type.race)
         } else {
-            return None;
+            let n = self.entity.npcs.get(&id)?;
+            (&n.mob, n.npc_type.race)
         };
         Some(EmoteMob {
             id,

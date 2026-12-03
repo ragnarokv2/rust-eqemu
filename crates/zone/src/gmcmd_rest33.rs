@@ -61,7 +61,7 @@ pub(crate) fn number_to_words(n: u64) -> String {
         }
     };
     let mut res = digit(n % 100, "");
-    if n > 100 && n % 100 != 0 {
+    if n > 100 && !n.is_multiple_of(100) {
         res = format!("and {res}");
     }
     res = digit((n / 100) % 10, "Hundred ") + &res;
@@ -271,15 +271,9 @@ impl Server {
                         continue;
                     }
                     Some(w) => {
-                        let entity = self
-                            .entity
-                            .objects
-                            .values()
-                            .find(|o| o.db_id == w.id)
-                            .map_or(0, |o| o.entity_id);
                         lines.push(format!(
-                            "[World Object] Database ID: {} Entity ID: {entity}",
-                            w.id
+                            "[World Object] Database ID: {} Entity ID: {}",
+                            w.id, w.entity
                         ));
                     }
                 }
@@ -292,9 +286,7 @@ impl Server {
                     continue;
                 }
                 let inst = if is_world {
-                    world
-                        .as_ref()
-                        .and_then(|w| w.inst.as_ref())
+                    self.world_inst(t)
                         .and_then(|i| i.contents.get(&(main as u8)))
                 } else {
                     c.items.inv.get(main)

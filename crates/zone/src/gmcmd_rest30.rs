@@ -396,8 +396,8 @@ impl Server {
             format!("Guild Channel:    {}.", g.channel),
             format!("Guild URL:        {}.", g.url),
         ];
-        for i in 1..=crate::guilds::GUILD_MAX_RANK as usize {
-            lines.push(format!("Guild Rank:       {i} - {}.", g.rank_names[i]));
+        for (i, n) in g.rank_names.iter().enumerate().skip(1) {
+            lines.push(format!("Guild Rank:       {i} - {n}."));
         }
         let t = &g.tribute;
         let tribute = [

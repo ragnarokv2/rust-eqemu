@@ -54,6 +54,12 @@ pub struct Config {
     pub speed: f32,
     /// record every packet (the differential harness)
     pub capture: Option<crate::net::Capture>,
+    /// how long the bot waits between world's OP_ZoneServerInfo and its connection to that zone
+    /// (default 150 ms). World sends the zone its record of the client and the client the zone's address
+    /// at the same moment; a zone that gets OP_ZoneEntry before the record drops the packet without an
+    /// answer (upstream too: "failed zone auth check"). A real client needs seconds to get there; a bot
+    /// on the same machine got there in 8 ms and lost that race (Acceptance run 47185153625, arm64).
+    pub zone_connect_delay: Duration,
 }
 
 impl Config {
@@ -67,6 +73,7 @@ impl Config {
             timeout: Duration::from_secs(10),
             speed: 28.0,
             capture: None,
+            zone_connect_delay: Duration::from_millis(150),
         }
     }
 
@@ -387,6 +394,7 @@ impl Bot {
         let addr = zone_addr(&self.cfg, &ip, port)?;
         self.publish(Event::ZoneServer { ip, port });
         self.model.lock().unwrap().me.name = name.to_string();
+        tokio::time::sleep(self.cfg.zone_connect_delay).await;
         let zone = self.cfg.link(addr, "zone").await?;
         let (cmd, rx) = unbounded_channel();
         let mut sub = self.events();
@@ -933,6 +941,7 @@ impl ZoneTask {
         let (ip, port) = wire::zone_server_info(&d).ok_or("bad OP_ZoneServerInfo")?;
         let addr = zone_addr(&self.cfg, &ip, port)?;
         self.publish(Event::ZoneServer { ip, port });
+        tokio::time::sleep(self.cfg.zone_connect_delay).await;
         self.zone = self.cfg.link(addr, "zone").await?;
         self.world = Some(w);
         self.model.lock().unwrap().reset_zone();

@@ -1421,6 +1421,20 @@ impl Server {
                 }
             }
             HostAction::SetAppearance { id, value } => self.quest_set_appearance(id as u16, value),
+            HostAction::RewardFaction {
+                client,
+                faction,
+                amount,
+            } => {
+                self.reward_faction(client as u16, faction, amount).await;
+            }
+            HostAction::NpcFactionHits {
+                client,
+                npc_faction,
+            } => {
+                self.set_faction_level(client as u16, npc_faction, false)
+                    .await;
+            }
             HostAction::Faction {
                 client,
                 faction,

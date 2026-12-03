@@ -499,7 +499,41 @@ impl Server {
             MobOp::HealDamage { amount, caster: _ } => {
                 // Mob::HealDamage: what fits under the maximum (the heal messages are not sent)
                 if let Some((cur, max)) = self.mob_hp(id) {
-                    self.heal_exact(id, i64::try_from(amount).unwrap_or(i64::MAX).min((max - cur).max(0)));
+                    self.heal_exact(
+                        id,
+                        i64::try_from(amount)
+                            .unwrap_or(i64::MAX)
+                            .min((max - cur).max(0)),
+                    );
+                }
+            }
+            MobOp::MarkCompass { pos, count } => {
+                // Client::MarkSingleCompassLoc: remembered, then the whole compass goes out again
+                let Some(char_id) = self.entity.clients.get_mut(&id).map(|c| {
+                    c.quest_compass = (count != 0).then_some(pos);
+                    c.character_id
+                }) else {
+                    return;
+                };
+                let quest = self.entity.clients[&id].quest_compass;
+                let p = self.dz_compass_packet(char_id, quest);
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.queue(eq_rof2::ops::OP_DzCompass, p);
+                }
+            }
+            MobOp::AreaRegen { which, value } => {
+                // Client::Enable/DisableArea*Regen: the appearance types 35 (HP), 36 (mana), 37 (endurance)
+                // carry the value per mille (the client does the regenerating)
+                let v = value.map_or(1000, |v| v as u32);
+                for (i, typ) in [35u16, 36, 37].into_iter().enumerate() {
+                    if which == 3 || usize::from(which) == i {
+                        let mut sa: crate::structs::emu::SpawnAppearance_Struct =
+                            crate::pod::zeroed();
+                        (sa.spawn_id, sa.r#type, sa.parameter) = (id, typ, v);
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            c.queue(eq_rof2::ops::OP_SpawnAppearance, crate::pod::to_vec(&sa));
+                        }
+                    }
                 }
             }
             MobOp::SetDisableMelee(on) => {
@@ -522,7 +556,10 @@ impl Server {
                 self.send_nimbus(id, effect as u32, add);
             }
             MobOp::RemoveAllNimbus => {
-                let all = self.entity.mob_mut(id).map(|m| std::mem::take(&mut m.combat.nimbus));
+                let all = self
+                    .entity
+                    .mob_mut(id)
+                    .map(|m| std::mem::take(&mut m.combat.nimbus));
                 for e in all.into_iter().flatten() {
                     self.send_nimbus(id, e, false);
                 }
@@ -882,17 +919,45 @@ mod tests {
             let n = s.entity.npcs.get_mut(&id).unwrap();
             (n.max_hp, n.current_hp) = (100, 40);
         }
-        s.quest_mob_op(id, MobOp::HealDamage { amount: 30, caster: 0 });
+        s.quest_mob_op(
+            id,
+            MobOp::HealDamage {
+                amount: 30,
+                caster: 0,
+            },
+        );
         assert_eq!(s.entity.npcs[&id].current_hp, 70);
-        s.quest_mob_op(id, MobOp::HealDamage { amount: 1000, caster: 0 });
+        s.quest_mob_op(
+            id,
+            MobOp::HealDamage {
+                amount: 1000,
+                caster: 0,
+            },
+        );
         assert_eq!(s.entity.npcs[&id].current_hp, 100);
         s.quest_mob_op(id, MobOp::SetDisableMelee(true));
         assert!(s.entity.npcs[&id].combat.melee_disabled);
         for e in [5, 6, 7, 8] {
-            s.quest_mob_op(id, MobOp::Nimbus { effect: e, add: true });
+            s.quest_mob_op(
+                id,
+                MobOp::Nimbus {
+                    effect: e,
+                    add: true,
+                },
+            );
         }
-        assert_eq!(s.entity.npcs[&id].combat.nimbus, [5, 6, 7], "a fourth effect has no slot");
-        s.quest_mob_op(id, MobOp::Nimbus { effect: 6, add: false });
+        assert_eq!(
+            s.entity.npcs[&id].combat.nimbus,
+            [5, 6, 7],
+            "a fourth effect has no slot"
+        );
+        s.quest_mob_op(
+            id,
+            MobOp::Nimbus {
+                effect: 6,
+                add: false,
+            },
+        );
         assert_eq!(s.entity.npcs[&id].combat.nimbus, [5, 0, 7]);
         s.quest_mob_op(id, MobOp::RemoveAllNimbus);
         assert_eq!(s.entity.npcs[&id].combat.nimbus, [0; 3]);
@@ -918,7 +983,11 @@ mod tests {
         s.quest_damage_area(a, 20, 10, 2, false).await;
         assert_eq!((hp(&s, near), hp(&s, far)), (970, 1000), "within 10 only");
         s.quest_damage_area(a, 5, 0, 2, true).await;
-        assert_eq!((hp(&s, near), hp(&s, far)), (920, 950), "5% of 1000 (the sender is skipped)");
+        assert_eq!(
+            (hp(&s, near), hp(&s, far)),
+            (920, 950),
+            "5% of 1000 (the sender is skipped)"
+        );
         s.quest_damage_area(a, 7, 0, 1, false).await;
         assert_eq!((hp(&s, near), hp(&s, far)), (920, 950), "no clients here");
     }
@@ -941,6 +1010,78 @@ mod tests {
         assert_eq!(s.entity.clients[&cid].pp.gm, 1);
         s.quest_mob_op(cid, MobOp::SetGm(false));
         assert_eq!(s.entity.clients[&cid].pp.gm, 0);
+    }
+
+    /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens
+    /// send their appearance types with the value per mille (1000 when disabled).
+    #[test]
+    fn a_script_marks_the_compass_and_sets_the_area_regens() {
+        use crate::client::{Client, ClientState, ConnState};
+        use eq_rof2::ops::{OP_DzCompass, OP_SpawnAppearance};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(
+            cid,
+            MobOp::MarkCompass {
+                pos: [1.0, 2.0, 3.0],
+                count: 1,
+            },
+        );
+        assert_eq!(s.entity.clients[&cid].quest_compass, Some([1.0, 2.0, 3.0]));
+        let (_, p) = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .rfind(|(op, _)| *op == OP_DzCompass)
+            .unwrap()
+            .clone();
+        // count 1: 12 bytes of dynamic zone ids, then y, x, z
+        assert_eq!(&p[4..8], 1u32.to_le_bytes());
+        assert_eq!(&p[20..24], 2.0f32.to_le_bytes());
+        s.quest_mob_op(
+            cid,
+            MobOp::MarkCompass {
+                pos: [0.0; 3],
+                count: 0,
+            },
+        );
+        assert_eq!(s.entity.clients[&cid].quest_compass, None);
+        let (_, p) = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .rfind(|(op, _)| *op == OP_DzCompass)
+            .unwrap()
+            .clone();
+        assert_eq!(&p[4..8], 0u32.to_le_bytes());
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_mob_op(
+            cid,
+            MobOp::AreaRegen {
+                which: 3,
+                value: Some(2500),
+            },
+        );
+        s.quest_mob_op(
+            cid,
+            MobOp::AreaRegen {
+                which: 1,
+                value: None,
+            },
+        );
+        let sent: Vec<(u16, u32)> = s.entity.clients[&cid]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_SpawnAppearance)
+            .map(|(_, d)| {
+                (
+                    u16::from_le_bytes([d[2], d[3]]),
+                    u32::from_le_bytes([d[4], d[5], d[6], d[7]]),
+                )
+            })
+            .collect();
+        assert_eq!(sent, [(35, 2500), (36, 2500), (37, 2500), (36, 1000)]);
     }
 
     #[test]

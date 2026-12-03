@@ -132,15 +132,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method(
         "Damage",
         move |_, e, (from, damage, spell_id, skill): (Option<AnyUserData>, i64, i32, i32)| {
-            op(e, MobOp::Damage { from: target(from).id, damage, spell_id, skill });
+            op(
+                e,
+                MobOp::Damage {
+                    from: target(from).id,
+                    damage,
+                    spell_id,
+                    skill,
+                },
+            );
             Ok(())
         },
     );
     // Mob::HealDamage(amount[, caster])
-    m.add_method("HealDamage", move |_, e, (amount, caster): (u64, Option<AnyUserData>)| {
-        op(e, MobOp::HealDamage { amount, caster: target(caster).id });
-        Ok(())
-    });
+    m.add_method(
+        "HealDamage",
+        move |_, e, (amount, caster): (u64, Option<AnyUserData>)| {
+            op(
+                e,
+                MobOp::HealDamage {
+                    amount,
+                    caster: target(caster).id,
+                },
+            );
+            Ok(())
+        },
+    );
     // Mob::DamageArea*(damage[, distance]): every mob (0), the clients (1) or the NPCs (2) around
     for (name, filter, percent) in [
         ("DamageArea", 0u8, false),
@@ -151,10 +168,135 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         ("DamageAreaNPCsPercentage", 2, true),
     ] {
         m.add_method(name, move |_, e, (damage, distance): (i64, Option<u32>)| {
-            op(e, MobOp::DamageArea { damage, distance: distance.unwrap_or(0), filter, percent });
+            op(
+                e,
+                MobOp::DamageArea {
+                    damage,
+                    distance: distance.unwrap_or(0),
+                    filter,
+                    percent,
+                },
+            );
             Ok(())
         });
     }
+    // Client faction hits and the compass
+    m.add_method(
+        "SetFactionLevel2",
+        |_,
+         e,
+         (_char, faction, _class, _race, _deity, value, temp): (
+            u32,
+            i32,
+            i32,
+            i32,
+            i32,
+            i32,
+            i32,
+        )| {
+            if e.r.kind == EntKind::Client {
+                e.host.act(HostAction::Faction {
+                    client: e.r.id,
+                    faction,
+                    value,
+                    temp: temp.clamp(0, 255) as u8,
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "SetFactionLevel",
+        |_, e, (_char, npc_faction, _class, _race, _deity): (u32, i32, i32, i32, i32)| {
+            if e.r.kind == EntKind::Client {
+                e.host.act(HostAction::NpcFactionHits {
+                    client: e.r.id,
+                    npc_faction,
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("RewardFaction", |_, e, (faction, amount): (i32, i32)| {
+        if e.r.kind == EntKind::Client {
+            e.host.act(HostAction::RewardFaction {
+                client: e.r.id,
+                faction,
+                amount,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("ClearCompassMark", move |_, e, ()| {
+        if e.r.kind == EntKind::Client {
+            op(
+                e,
+                MobOp::MarkCompass {
+                    pos: [0.0; 3],
+                    count: 0,
+                },
+            );
+        }
+        Ok(())
+    });
+    m.add_method(
+        "MarkSingleCompassLoc",
+        move |_, e, (x, y, z, count): (f32, f32, f32, Option<u8>)| {
+            if e.r.kind == EntKind::Client {
+                op(
+                    e,
+                    MobOp::MarkCompass {
+                        pos: [x, y, z],
+                        count: count.unwrap_or(1),
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
+    // Client::Enable/DisableArea{HP,Mana,End}Regen and the three together
+    for (name, which, enable) in [
+        ("EnableAreaHPRegen", 0u8, true),
+        ("EnableAreaManaRegen", 1, true),
+        ("EnableAreaEndRegen", 2, true),
+        ("EnableAreaRegens", 3, true),
+        ("DisableAreaHPRegen", 0, false),
+        ("DisableAreaManaRegen", 1, false),
+        ("DisableAreaEndRegen", 2, false),
+        ("DisableAreaRegens", 3, false),
+    ] {
+        m.add_method(name, move |_, e, value: Option<i32>| {
+            if e.r.kind == EntKind::Client {
+                op(
+                    e,
+                    MobOp::AreaRegen {
+                        which,
+                        value: enable.then(|| value.unwrap_or(0)),
+                    },
+                );
+            }
+            Ok(())
+        });
+    }
+    // Client::PushItemOnCursor(inst) (shortcut: the SummonItem path puts it there)
+    m.add_method("PushItemOnCursor", |_, e, inst: AnyUserData| {
+        let item = inst.borrow::<crate::api::ItemInst>().ok().and_then(|i| {
+            i.info.as_ref().map(|x| crate::host::SummonItem {
+                item_id: x.id,
+                charges: x.charges as i16,
+                augments: std::array::from_fn(|n| {
+                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
+                }),
+            })
+        });
+        match item {
+            Some(it) if e.r.kind == EntKind::Client => {
+                e.host.client_summon_item(e.r.id, &it);
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    });
     m.add_method("SetDisableMelee", move |_, e, on: bool| {
         op(e, MobOp::SetDisableMelee(on));
         Ok(())
@@ -174,7 +316,11 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         op(e, MobOp::RemoveAllNimbus);
         Ok(())
     });
-    for (name, i) in [("GetNimbusEffect1", 0), ("GetNimbusEffect2", 1), ("GetNimbusEffect3", 2)] {
+    for (name, i) in [
+        ("GetNimbusEffect1", 0),
+        ("GetNimbusEffect2", 1),
+        ("GetNimbusEffect3", 2),
+    ] {
         m.add_method(name, move |_, e, ()| Ok(info(e).map_or(0, |m| m.nimbus[i])));
     }
 }

@@ -5942,17 +5942,109 @@ end"#,
     assert_eq!(
         host.actions(),
         vec![
-            op(MobOp::Damage { from: CLIENT, damage: 50, spell_id: 0, skill: 1 }),
-            op(MobOp::HealDamage { amount: 9, caster: 0 }),
-            op(MobOp::HealDamage { amount: 7, caster: CLIENT }),
-            op(MobOp::DamageArea { damage: 5, distance: 0, filter: 0, percent: false }),
-            op(MobOp::DamageArea { damage: 6, distance: 30, filter: 1, percent: false }),
-            op(MobOp::DamageArea { damage: 10, distance: 20, filter: 2, percent: true }),
+            op(MobOp::Damage {
+                from: CLIENT,
+                damage: 50,
+                spell_id: 0,
+                skill: 1
+            }),
+            op(MobOp::HealDamage {
+                amount: 9,
+                caster: 0
+            }),
+            op(MobOp::HealDamage {
+                amount: 7,
+                caster: CLIENT
+            }),
+            op(MobOp::DamageArea {
+                damage: 5,
+                distance: 0,
+                filter: 0,
+                percent: false
+            }),
+            op(MobOp::DamageArea {
+                damage: 6,
+                distance: 30,
+                filter: 1,
+                percent: false
+            }),
+            op(MobOp::DamageArea {
+                damage: 10,
+                distance: 20,
+                filter: 2,
+                percent: true
+            }),
             op(MobOp::SetDisableMelee(true)),
-            op(MobOp::Nimbus { effect: 11, add: true }),
-            op(MobOp::Nimbus { effect: 11, add: false }),
+            op(MobOp::Nimbus {
+                effect: 11,
+                add: true
+            }),
+            op(MobOp::Nimbus {
+                effect: 11,
+                add: false
+            }),
             op(MobOp::RemoveAllNimbus),
         ]
     );
     assert_eq!(host.calls()[0], "say 7 true2 None");
+}
+
+#[test]
+fn client_faction_compass_regen_and_cursor_send_their_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetFactionLevel2(5, 101, 1, 1, 1, -30, 1)
+  c:SetFactionLevel(5, 77, 1, 1, 1)
+  c:RewardFaction(102, 15)
+  c:MarkSingleCompassLoc(1, 2, 3)
+  c:ClearCompassMark()
+  c:EnableAreaRegens(1500)
+  c:DisableAreaManaRegen()
+  e.self:Say(tostring(c:PushItemOnCursor(c:GetInventory():GetItem(13))))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use HostAction as A;
+    let op = |op| A::MobOp { id: CLIENT, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::Faction {
+                client: CLIENT,
+                faction: 101,
+                value: -30,
+                temp: 1
+            },
+            A::NpcFactionHits {
+                client: CLIENT,
+                npc_faction: 77
+            },
+            A::RewardFaction {
+                client: CLIENT,
+                faction: 102,
+                amount: 15
+            },
+            op(MobOp::MarkCompass {
+                pos: [1.0, 2.0, 3.0],
+                count: 1
+            }),
+            op(MobOp::MarkCompass {
+                pos: [0.0; 3],
+                count: 0
+            }),
+            op(MobOp::AreaRegen {
+                which: 3,
+                value: Some(1500)
+            }),
+            op(MobOp::AreaRegen {
+                which: 1,
+                value: None
+            }),
+        ]
+    );
+    let calls = host.calls();
+    assert!(calls[1].starts_with("summon 3 100 "), "{calls:?}");
+    assert_eq!(calls[2], "say 7 true None");
 }

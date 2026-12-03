@@ -204,7 +204,7 @@ impl Server {
     }
 
     /// OP_DzCompass: the compass of every dynamic zone the client belongs to whose compass is in this zone
-    pub fn dz_compass_packet(&self, char_id: u32) -> Vec<u8> {
+    pub fn dz_compass_packet(&self, char_id: u32, quest: Option<[f32; 3]>) -> Vec<u8> {
         let cur = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let mut entries = vec![];
         for d in self.dzs.values().filter(|d| d.has_member(char_id)) {
@@ -220,6 +220,14 @@ impl Server {
                 entries.push(e);
             }
         }
+        // the compass set by `MarkSingleCompassLoc`: no dynamic zone ids
+        if let Some([x, y, z]) = quest {
+            let mut e = vec![0u8; 12];
+            for v in [y, x, z] {
+                e.extend(v.to_le_bytes());
+            }
+            entries.push(e);
+        }
         let mut b = 0u32.to_le_bytes().to_vec();
         b.extend((entries.len() as u32).to_le_bytes());
         for e in entries {
@@ -234,7 +242,8 @@ impl Server {
             return;
         };
         let dz = self.dz_of_character(char_id).cloned();
-        let compass = self.dz_compass_packet(char_id);
+        let quest = self.entity.clients.get(&id).and_then(|c| c.quest_compass);
+        let compass = self.dz_compass_packet(char_id, quest);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };

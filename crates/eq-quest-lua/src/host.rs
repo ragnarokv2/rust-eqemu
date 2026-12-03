@@ -736,6 +736,17 @@ pub enum HostAction {
         ty: u32,
         msg: String,
     },
+    /// `Client:RewardFaction(faction_id, amount)`
+    RewardFaction {
+        client: u32,
+        faction: i32,
+        amount: i32,
+    },
+    /// `Client:SetFactionLevel(char_id, npc_faction_id, class, race, deity)`: the NPC faction list's hits
+    NpcFactionHits {
+        client: u32,
+        npc_faction: i32,
+    },
     /// `Client:Faction(faction_id, value, temp)` (the server's Lua `Client:Faction` is
     /// `SetFactionLevel2` for the client itself): a faction hit
     Faction {
@@ -896,7 +907,10 @@ pub enum MobOp {
         skill: i32,
     },
     /// `Mob:HealDamage(amount[, caster])`
-    HealDamage { amount: u64, caster: u32 },
+    HealDamage {
+        amount: u64,
+        caster: u32,
+    },
     /// `Mob:DamageArea*`: `EntityList::DamageArea` around the mob; filter 0 = every mob, 1 = clients, 2 = NPCs
     DamageArea {
         damage: i64,
@@ -904,13 +918,30 @@ pub enum MobOp {
         filter: u8,
         percent: bool,
     },
+    /// `Client:MarkSingleCompassLoc(x, y, z[, count])` (`ClearCompassMark` is 0, 0, 0 and count 0)
+    MarkCompass {
+        pos: [f32; 3],
+        count: u8,
+    },
+    /// `Client:EnableAreaHPRegen` .. / `DisableAreaRegens`: which (0 HP, 1 mana, 2 endurance, 3 all) and the
+    /// value per mille (None: back to 1000)
+    AreaRegen {
+        which: u8,
+        value: Option<i32>,
+    },
     /// `Mob:SetDisableMelee(on)`
     SetDisableMelee(bool),
     /// `Mob:AddNimbusEffect(effect)` / `RemoveNimbusEffect(effect)` (`add` false) / `RemoveAllNimbusEffects` (effect 0)
-    Nimbus { effect: i32, add: bool },
+    Nimbus {
+        effect: i32,
+        add: bool,
+    },
     RemoveAllNimbus,
     /// `Mob:SetSpecialAbility(ability, level)`
-    SetSpecialAbility { ability: i32, level: i32 },
+    SetSpecialAbility {
+        ability: i32,
+        level: i32,
+    },
     /// `Mob:SetSpecialAbilityParam(ability, param, value)`
     SetSpecialAbilityParam {
         ability: i32,
@@ -918,11 +949,17 @@ pub enum MobOp {
         value: i32,
     },
     /// `Mob:ModSkillDmgTaken(skill, percent)` (-1 = every skill)
-    ModSkillDmgTaken { skill: i32, value: i32 },
+    ModSkillDmgTaken {
+        skill: i32,
+        value: i32,
+    },
     /// `Mob:TempName([name])`: None puts the original name back
     TempName(Option<String>),
     /// `NPC:SaveGuardSpot([clear | x, y, z, heading])`
-    SaveGuardSpot { pos: Option<[f32; 4]>, clear: bool },
+    SaveGuardSpot {
+        pos: Option<[f32; 4]>,
+        clear: bool,
+    },
     /// `eq.start(grid)`: `NPC::AssignWaypoints`
     AssignWaypoints(i32),
     /// `eq.stop()`: `NPC::StopWandering`
@@ -934,11 +971,20 @@ pub enum MobOp {
     /// `Client:Save([commit])`
     ClientSave,
     /// `Client:NukeItem(item_id[, where])`
-    NukeItem { item_id: u32, wh: u8 },
+    NukeItem {
+        item_id: u32,
+        wh: u8,
+    },
     /// `Client:AddAlternateCurrencyValue` (add) / `RemoveAlternateCurrencyValue` (a negative amount)
-    AltCurrencyAdd { currency: u32, amount: i64 },
+    AltCurrencyAdd {
+        currency: u32,
+        amount: i64,
+    },
     /// `Client:SetAlternateCurrencyValue`
-    AltCurrencySet { currency: u32, value: u32 },
+    AltCurrencySet {
+        currency: u32,
+        value: u32,
+    },
     /// `Client:SetBaseRace(race)`: the character's saved race only
     SetBaseRace(u16),
     /// `Client:SetDeity(deity)`
@@ -946,7 +992,11 @@ pub enum MobOp {
     /// `Mob:SetTarget(mob)` (0 clears it)
     SetTarget(u32),
     /// `Mob:SetHate(other, hate, damage)`: a 0 leaves that value alone
-    SetHate { target: u32, hate: i64, damage: i64 },
+    SetHate {
+        target: u32,
+        hate: i64,
+        damage: i64,
+    },
     /// `Mob:SetHeading(h)`
     SetHeading(f32),
     /// `Mob:SetFlyMode(mode)`
@@ -969,7 +1019,10 @@ pub enum MobOp {
     /// `Mob:SetInvisible(state)` (0 is visible)
     SetInvisible(u8),
     /// `Mob:BuffFadeByEffect(effect[, slot_to_skip])`
-    BuffFadeByEffect { effect: i32, skip: Option<usize> },
+    BuffFadeByEffect {
+        effect: i32,
+        skip: Option<usize>,
+    },
     /// `Client:SetGM(on)`
     SetGm(bool),
     /// `NPC:SetWaypointPause()`: the pause of the current waypoint starts (`NPC::SetWaypointPause`)
@@ -1001,7 +1054,10 @@ pub enum MobOp {
     /// `Client:PlayMP3(file)`
     PlayMp3(String),
     /// `Client:SendColoredText(color, message)`
-    ColoredText { color: u32, msg: String },
+    ColoredText {
+        color: u32,
+        msg: String,
+    },
     /// `Client:AddExpeditionLockout(expedition, event, seconds[, uuid])`
     AddDzLockout {
         expedition: String,
@@ -1016,7 +1072,11 @@ pub enum MobOp {
     /// `NPC:ResumeWandering()`
     ResumeWandering,
     /// `Mob:NavigateTo(x, y, z)`
-    NavigateTo { x: f32, y: f32, z: f32 },
+    NavigateTo {
+        x: f32,
+        y: f32,
+        z: f32,
+    },
     /// `Mob:BuffFadeAll()`
     BuffFadeAll,
     /// `Mob:BuffFadeBySpellID(spell_id)`
@@ -1036,13 +1096,22 @@ pub enum MobOp {
         min_delay: u32,
     },
     /// `eq.follow(entity_id[, distance])`: `Mob::SetFollowID` and `SetFollowDistance(distance^2)`
-    Follow { target: u32, distance: i32 },
+    Follow {
+        target: u32,
+        distance: i32,
+    },
     /// `eq.stop_follow()`: `Mob::SetFollowID(0)`
     StopFollow,
     /// `Mob:SetBodyType(type[, overwrite_orig])`
-    SetBodyType { bodytype: u8, overwrite_orig: bool },
+    SetBodyType {
+        bodytype: u8,
+        overwrite_orig: bool,
+    },
     /// `Mob:ChangeSize(size[, unrestricted])`
-    ChangeSize { size: f32, unrestricted: bool },
+    ChangeSize {
+        size: f32,
+        unrestricted: bool,
+    },
     /// `Mob:SetRace(race_id)`: `SendIllusionPacket` with only the race
     SetRace(u16),
     /// `Mob:SetTexture(texture)`: `SendIllusionPacket` with the race it has and the texture

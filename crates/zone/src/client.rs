@@ -174,6 +174,8 @@ pub struct Client {
     pub lfg_match_filter: u8,
     pub lfg_comments: Vec<u8>,
     pub exp_enabled: bool,
+    /// `m_has_quest_compass` / `m_quest_compass` (`Client:MarkSingleCompassLoc`): x, y, z
+    pub quest_compass: Option<[f32; 3]>,
     pub illusion_block: bool,
     pub first_login: u32,
     pub ingame: bool,
@@ -402,6 +404,7 @@ impl Client {
             lfg_match_filter: 0,
             lfg_comments: vec![],
             exp_enabled: true,
+            quest_compass: None,
             illusion_block: false,
             first_login: 0,
             ingame: false,

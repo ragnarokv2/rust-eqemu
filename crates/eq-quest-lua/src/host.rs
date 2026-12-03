@@ -1248,6 +1248,25 @@ pub trait QuestHost {
         false
     }
 
+    /// `Zone::GetVariable` (None = not set): the zone's variable store, shared with the GM commands.
+    fn zone_var(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// `Zone::SetVariable` (an empty name is ignored by the caller).
+    fn set_zone_var(&self, _name: &str, _value: &str) {}
+    /// `Zone::DeleteVariable`: whether it existed.
+    fn delete_zone_var(&self, _name: &str) -> bool {
+        false
+    }
+    /// `Zone::ClearVariables`: whether there was any.
+    fn clear_zone_vars(&self) -> bool {
+        false
+    }
+    /// `Zone::GetVariables`: the names, in the store's order.
+    fn zone_var_names(&self) -> Vec<String> {
+        vec![]
+    }
+
     fn data_call(&self, _call: DataCall) -> Option<String> {
         None
     }

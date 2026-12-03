@@ -588,8 +588,6 @@ pub(crate) struct State {
     next_serial: u64,
     pub encounters_loaded: HashSet<String>,
     pub registered: HashMap<String, Vec<RegEvent>>,
-    /// `Zone::SetVariable` values (the life of the zone)
-    pub zone_vars: HashMap<String, String>,
 }
 
 pub(crate) struct Inner {

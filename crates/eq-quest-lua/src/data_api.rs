@@ -14,17 +14,10 @@ use std::rc::{Rc, Weak};
 
 /// `Lua_Zone`
 pub(crate) struct Zone {
-    me: Weak<Inner>,
     host: Rc<dyn QuestHost>,
 }
 
 impl Zone {
-    fn inn(&self) -> mlua::Result<Rc<Inner>> {
-        self.me
-            .upgrade()
-            .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))
-    }
-
     fn scope(&self) -> BucketScope {
         let (zone_id, instance_id, _) = self.host.zone_ids();
         BucketScope {
@@ -72,25 +65,23 @@ impl UserData for Zone {
             crate::bindings::class_lookup(lua, &["Zone"], key)
         });
         m.add_method("GetVariable", |_, z, name: String| {
-            Ok(z.inn()?
-                .st
-                .borrow()
-                .zone_vars
-                .get(&name)
-                .cloned()
-                .unwrap_or_default())
+            Ok(z.host.zone_var(&name).unwrap_or_default())
         });
         m.add_method("SetVariable", |_, z, (name, value): (String, Value)| {
             if !name.is_empty() {
-                z.inn()?.st.borrow_mut().zone_vars.insert(name, text(value));
+                z.host.set_zone_var(&name, &text(value));
             }
             Ok(())
         });
         m.add_method("DeleteVariable", |_, z, name: String| {
-            Ok(z.inn()?.st.borrow_mut().zone_vars.remove(&name).is_some())
+            Ok(!name.is_empty() && z.host.delete_zone_var(&name))
         });
         m.add_method("VariableExists", |_, z, name: String| {
-            Ok(z.inn()?.st.borrow().zone_vars.contains_key(&name))
+            Ok(!name.is_empty() && z.host.zone_var(&name).is_some())
+        });
+        m.add_method("ClearVariables", |_, z, ()| Ok(z.host.clear_zone_vars()));
+        m.add_method("GetVariables", |lua, z, ()| {
+            lua.create_sequence_from(z.host.zone_var_names())
         });
         m.add_method("GetZoneID", |_, z, ()| Ok(z.host.zone_ids().0));
         m.add_method("GetInstanceID", |_, z, ()| Ok(z.host.zone_ids().1));
@@ -231,10 +222,7 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
         "get_zone",
         lua.create_function(move |lua, ()| {
             let host = host(&m)?;
-            lua.create_userdata(Zone {
-                me: m.clone(),
-                host,
-            })
+            lua.create_userdata(Zone { host })
         })?,
     )?;
     let m = me.clone();

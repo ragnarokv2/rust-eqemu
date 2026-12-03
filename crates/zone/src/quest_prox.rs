@@ -209,6 +209,92 @@ mod tests {
     use crate::npc_types::NpcType;
     use crate::quest::HostAction;
 
+    /// One entity-variable store and one zone-variable store: what the cross zone messages and the GM
+    /// commands wrote (`quest_prox.npc_vars` / `zone_vars`) is what a script reads, and what a script
+    /// writes is what they read; a removed entity loses its variables.
+    #[tokio::test(flavor = "current_thread")]
+    async fn scripts_share_the_entity_and_zone_variable_stores_with_the_server() {
+        use crate::client::{Client, ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let dir = std::env::temp_dir().join(format!("zz_vars_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_say(e)\n\
+               e.self:Message(15, 'got ' .. e.self:GetEntityVariable('flag') .. ' ' .. e.self:GetEntityVariable('none') .. '|')\n\
+               e.self:SetEntityVariable('lua', 'set')\n\
+               e.self:Message(15, 'again ' .. e.self:GetEntityVariable('lua') .. tostring(e.self:EntityVariableExists('lua')))\n\
+               local z = eq.get_zone()\n\
+               e.self:Message(15, 'zone ' .. z:GetVariable('fromgm') .. ' ' .. #z:GetVariables())\n\
+               z:SetVariable('fromlua', '7')\n\
+               z:DeleteVariable('fromgm')\n\
+               e.self:Message(15, 'zone2 ' .. tostring(z:VariableExists('fromgm')) .. ' ' .. z:GetVariable('fromlua'))\n\
+             end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        // written by a cross zone message / the GM command
+        s.quest_prox
+            .npc_vars
+            .insert((id, "flag".to_string()), "on".to_string());
+        s.quest_prox
+            .zone_vars
+            .insert("fromgm".to_string(), "1".to_string());
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.quest_event_player(crate::quest::Event::Say, id, "hi");
+        s.quest_flush().await;
+        let has = |s: &crate::Server, text: &str| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        assert!(
+            has(&s, "got on |"),
+            "a store write of the server reaches the script"
+        );
+        assert!(
+            has(&s, "again settrue"),
+            "a script reads its own write at once"
+        );
+        assert!(has(&s, "zone 1 1"));
+        assert!(has(&s, "zone2 false 7"));
+        // what the script wrote is in the server's stores
+        assert_eq!(s.quest_prox.npc_vars[&(id, "lua".to_string())], "set");
+        assert_eq!(
+            s.quest_prox.zone_vars.get("fromlua").map(String::as_str),
+            Some("7")
+        );
+        assert!(!s.quest_prox.zone_vars.contains_key("fromgm"));
+        // the entity leaves: its variables go
+        s.quest_prox_removed(id);
+        assert!(s.quest_prox.npc_vars.is_empty());
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn script_actions_set_and_clear_the_box_and_the_npc_flags() {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

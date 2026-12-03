@@ -45,6 +45,7 @@ struct Fake {
     exp_log: RefCell<Vec<String>>,
     data_log: RefCell<Vec<String>>,
     evars: RefCell<std::collections::HashMap<(u32, String), String>>,
+    zvars: RefCell<std::collections::BTreeMap<String, String>>,
     rules: RefCell<std::collections::HashMap<String, String>>,
     /// quest_globals rows: (name, value, npcid, charid, zoneid)
     qglobals: RefCell<Vec<QgRow>>,
@@ -386,6 +387,25 @@ impl QuestHost for Fake {
             }
             _ => None,
         }
+    }
+    fn zone_var(&self, name: &str) -> Option<String> {
+        self.zvars.borrow().get(name).cloned()
+    }
+    fn set_zone_var(&self, name: &str, value: &str) {
+        self.zvars
+            .borrow_mut()
+            .insert(name.to_string(), value.to_string());
+    }
+    fn delete_zone_var(&self, name: &str) -> bool {
+        self.zvars.borrow_mut().remove(name).is_some()
+    }
+    fn clear_zone_vars(&self) -> bool {
+        let had = !self.zvars.borrow().is_empty();
+        self.zvars.borrow_mut().clear();
+        had
+    }
+    fn zone_var_names(&self) -> Vec<String> {
+        self.zvars.borrow().keys().cloned().collect()
     }
     fn entity_var(&self, id: u32, name: &str) -> Option<String> {
         self.evars.borrow().get(&(id, name.to_string())).cloned()

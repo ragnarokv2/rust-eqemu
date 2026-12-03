@@ -67,6 +67,24 @@ pub enum Action {
         enforce_level_requirement: bool,
     },
     SpeakWith(u32, u32),
+    /// a write to the zone's entity or zone variables
+    Var(VarWrite),
+}
+
+/// A script's write to `quest_prox.npc_vars` / `zone_vars` (None deletes).
+#[derive(Clone, Debug, PartialEq)]
+pub enum VarWrite {
+    Entity(u16, String, Option<String>),
+    Zone(String, Option<String>),
+    ZoneClear,
+}
+
+/// What the running script wrote so far: reads in the same event see it before the zone applies it.
+#[derive(Default)]
+struct VarOverlay {
+    entity: HashMap<(u16, String), Option<String>>,
+    zone: HashMap<String, Option<String>>,
+    zone_cleared: bool,
 }
 
 impl Action {
@@ -197,10 +215,10 @@ struct ThreadHost {
     complete: Cell<bool>,
     actions: RefCell<Vec<Action>>,
     rules: RefCell<HashMap<String, String>>,
+    overlay: RefCell<VarOverlay>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
-    entity_vars: RefCell<HashMap<(u32, String), String>>,
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     clock: Arc<std::sync::atomic::AtomicU32>,
     /// where the running event's questions to the zone go (None outside an event)
@@ -252,6 +270,7 @@ impl ThreadHost {
     }
 
     fn end(&self) {
+        *self.overlay.borrow_mut() = VarOverlay::default();
         self.cur.borrow_mut().clear();
         self.complete.set(true);
     }
@@ -628,22 +647,106 @@ impl QuestHost for ThreadHost {
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
         self.instances.data(call)
     }
+    // the entity variables and the zone variables are the zone's own stores (`quest_prox`), the ones
+    // the cross zone messages and the GM commands use too
     fn entity_var(&self, id: u32, name: &str) -> Option<String> {
-        self.entity_vars
-            .borrow()
-            .get(&(id, name.to_string()))
-            .cloned()
+        let id = u16::try_from(id).ok()?;
+        let key = (id, name.to_string());
+        if let Some(w) = self.overlay.borrow().entity.get(&key) {
+            return w.clone();
+        }
+        self.ask(move |s| s.quest_prox.npc_vars.get(&key).cloned())
+            .flatten()
     }
     fn set_entity_var(&self, id: u32, name: &str, value: &str) {
-        self.entity_vars
+        let Ok(id) = u16::try_from(id) else { return };
+        self.overlay
             .borrow_mut()
-            .insert((id, name.to_string()), value.to_string());
+            .entity
+            .insert((id, name.to_string()), Some(value.to_string()));
+        self.actions.borrow_mut().push(Action::Var(VarWrite::Entity(
+            id,
+            name.to_string(),
+            Some(value.to_string()),
+        )));
     }
     fn delete_entity_var(&self, id: u32, name: &str) -> bool {
-        self.entity_vars
+        let existed = self.entity_var(id, name).is_some();
+        if let Ok(id) = u16::try_from(id) {
+            self.overlay
+                .borrow_mut()
+                .entity
+                .insert((id, name.to_string()), None);
+            self.actions.borrow_mut().push(Action::Var(VarWrite::Entity(
+                id,
+                name.to_string(),
+                None,
+            )));
+        }
+        existed
+    }
+    fn zone_var(&self, name: &str) -> Option<String> {
+        {
+            let o = self.overlay.borrow();
+            if let Some(w) = o.zone.get(name) {
+                return w.clone();
+            }
+            if o.zone_cleared {
+                return None;
+            }
+        }
+        let name = name.to_string();
+        self.ask(move |s| s.quest_prox.zone_vars.get(&name).cloned())
+            .flatten()
+    }
+    fn set_zone_var(&self, name: &str, value: &str) {
+        self.overlay
             .borrow_mut()
-            .remove(&(id, name.to_string()))
-            .is_some()
+            .zone
+            .insert(name.to_string(), Some(value.to_string()));
+        self.actions.borrow_mut().push(Action::Var(VarWrite::Zone(
+            name.to_string(),
+            Some(value.to_string()),
+        )));
+    }
+    fn delete_zone_var(&self, name: &str) -> bool {
+        let existed = self.zone_var(name).is_some();
+        self.overlay
+            .borrow_mut()
+            .zone
+            .insert(name.to_string(), None);
+        self.actions
+            .borrow_mut()
+            .push(Action::Var(VarWrite::Zone(name.to_string(), None)));
+        existed
+    }
+    fn clear_zone_vars(&self) -> bool {
+        let had = !self.zone_var_names().is_empty();
+        let mut o = self.overlay.borrow_mut();
+        o.zone.clear();
+        o.zone_cleared = true;
+        drop(o);
+        self.actions
+            .borrow_mut()
+            .push(Action::Var(VarWrite::ZoneClear));
+        had
+    }
+    fn zone_var_names(&self) -> Vec<String> {
+        let o = self.overlay.borrow();
+        let mut names: std::collections::BTreeSet<String> = if o.zone_cleared {
+            Default::default()
+        } else {
+            self.ask(|s| s.quest_prox.zone_vars.keys().cloned().collect())
+                .unwrap_or_default()
+        };
+        for (k, v) in &o.zone {
+            if v.is_some() {
+                names.insert(k.clone());
+            } else {
+                names.remove(k);
+            }
+        }
+        names.into_iter().collect()
     }
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
@@ -876,7 +979,6 @@ fn engine_thread(
                 let _ = reply.send(engine.check_scripts(&ids));
             }
             Req::StopTimers(id) => {
-                host.entity_vars.borrow_mut().retain(|(e, _), _| *e != id);
                 engine.stop_mob_timers(id);
                 note_timers(&engine);
             }
@@ -1012,9 +1114,9 @@ impl Quests {
                     complete: Cell::new(true),
                     actions: RefCell::new(vec![]),
                     rules: RefCell::new(rules),
+                    overlay: RefCell::new(VarOverlay::default()),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
-                    entity_vars: RefCell::new(HashMap::new()),
                     doors: thread_doors,
                     clock: thread_clock,
                     back: RefCell::new(None),
@@ -1488,6 +1590,21 @@ impl Server {
         for a in actions {
             match a {
                 // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)
+                Action::Var(w) => match w {
+                    VarWrite::Entity(id, name, Some(v)) => {
+                        self.quest_prox.npc_vars.insert((id, name), v);
+                    }
+                    VarWrite::Entity(id, name, None) => {
+                        self.quest_prox.npc_vars.remove(&(id, name));
+                    }
+                    VarWrite::Zone(name, Some(v)) => {
+                        self.quest_prox.zone_vars.insert(name, v);
+                    }
+                    VarWrite::Zone(name, None) => {
+                        self.quest_prox.zone_vars.remove(&name);
+                    }
+                    VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
+                },
                 Action::Say(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1032, &msg),
                 Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
                 Action::Shout(id, msg) => {

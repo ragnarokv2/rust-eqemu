@@ -102,6 +102,13 @@ impl Rules {
         }
     }
 
+    /// ResetRules: every rule back to its default, the active rule set stays
+    pub fn reset(&mut self) {
+        let fresh = Rules::with_defaults(self.defaults);
+        self.values = fresh.values;
+        self.formula = fresh.formula;
+    }
+
     /// The rules the formulas read.
     pub fn formula_rules(&self) -> &eq_formulas::Rules {
         &self.formula
@@ -155,90 +162,6 @@ impl Rules {
             .collect()
     }
 
-    /// GetRule: the value as text, None for an unknown rule.
-    pub fn text(&self, name: &str) -> Option<String> {
-        Some(match self.values.get(name)? {
-            Val::Int(i) => i.to_string(),
-            Val::Real(r) => r.to_string(),
-            Val::Bool(b) => if *b { "true" } else { "false" }.to_string(),
-            Val::Str(s) => s.clone(),
-        })
-    }
-
-    /// The value as `_SaveRule` writes it to rule_values (a real with 13 decimals).
-    pub fn saved_text(&self, name: &str) -> Option<String> {
-        match self.values.get(name)? {
-            Val::Real(r) => Some(format!("{r:.13}")),
-            _ => self.text(name),
-        }
-    }
-
-    /// ListCategories: the categories in ruletypes.h order.
-    pub fn categories(&self) -> Vec<&'static str> {
-        let mut l: Vec<&'static str> = vec![];
-        for &(n, _, _) in self.defaults {
-            let c = n.split(':').next().unwrap_or(n);
-            if l.last() != Some(&c) && !l.contains(&c) {
-                l.push(c);
-            }
-        }
-        l
-    }
-
-    /// ListRules: the rules of a category ("" for all) in the order of `s_RuleInfo` (ints, reals,
-    /// bools, strings). None when no category's name is part of `category`.
-    pub fn list(&self, category: &str) -> Option<Vec<&'static str>> {
-        let cat = if category.is_empty() {
-            None
-        } else {
-            Some(
-                self.categories()
-                    .into_iter()
-                    .find(|c| category.contains(c))?,
-            )
-        };
-        let mut l = vec![];
-        for kind in [Kind::Int, Kind::Real, Kind::Bool, Kind::Str] {
-            for &(n, k, _) in self.defaults {
-                if k == kind && cat.is_none_or(|c| n.split(':').next() == Some(c)) {
-                    l.push(n);
-                }
-            }
-        }
-        Some(l)
-    }
-
-    /// SetRule with `reload`: the expansion rules do not change while the server runs.
-    pub fn set_running(&mut self, name: &str, value: &str) -> bool {
-        if name.eq_ignore_ascii_case("World:UseClientBasedExpansionSettings")
-            || name.eq_ignore_ascii_case("World:ExpansionSettings")
-        {
-            return false;
-        }
-        self.set(name, value)
-    }
-
-    /// ResetRules(reload = true): every rule back to its default but the expansion rules; the active
-    /// rule set and the formulas stay.
-    pub fn reset_running(&mut self) {
-        const KEEP: [&str; 2] = [
-            "World:UseClientBasedExpansionSettings",
-            "World:ExpansionSettings",
-        ];
-        for &(n, k, d) in self.defaults {
-            if KEEP.contains(&n) {
-                continue;
-            }
-            let d = if k == Kind::Real {
-                d.trim_end_matches('f')
-            } else {
-                d
-            };
-            self.values.insert(n, parse(k, d));
-            self.formula.set(n, d);
-        }
-    }
-
     pub fn r(&self, name: &str) -> f32 {
         match self.get(name) {
             Val::Real(v) => *v,
@@ -280,38 +203,5 @@ mod tests {
         assert_eq!(r.r("Network:ResendDelayFactor"), 1.5);
         assert!(!r.set("Nope:Nothing", "1"));
         assert!(!r.set("Zone:AutoShutdownDelay", ""));
-    }
-
-    #[test]
-    fn the_lists_and_the_reset_of_the_rules_command() {
-        let mut r = Rules::default();
-        let cats = r.categories();
-        assert_eq!(cats.len(), 46);
-        assert_eq!(cats[0], "Character");
-        // the rules of a category: ints first, then reals, bools and strings
-        let l = r.list("Character").unwrap();
-        assert_eq!(l[0], "Character:MaxLevel");
-        assert!(l.iter().all(|n| n.starts_with("Character:")));
-        let first_real = l.iter().position(|n| *n == "Character:DragCorpseDistance");
-        let a_bool = l.iter().position(|n| *n == "Character:DeathKeepLevel");
-        assert!(first_real < a_bool);
-        assert_eq!(r.list("").unwrap().len(), DEFAULTS.len());
-        assert!(r.list("NoSuchCategory").is_none());
-        // GetRule and the text _SaveRule stores
-        assert_eq!(r.text("Character:MaxLevel").as_deref(), Some("65"));
-        assert_eq!(r.text("Character:ExpMultiplier").as_deref(), Some("0.5"));
-        assert_eq!(
-            r.saved_text("Character:ExpMultiplier").as_deref(),
-            Some("0.5000000000000")
-        );
-        assert_eq!(r.text("Character:LeaveCorpses").as_deref(), Some("true"));
-        assert_eq!(r.text("Nope:Nothing"), None);
-        // a running server keeps its expansion rules
-        assert!(!r.set_running("World:ExpansionSettings", "1"));
-        assert!(r.set("World:ExpansionSettings", "7"));
-        assert!(r.set_running("Character:MaxLevel", "70"));
-        r.reset_running();
-        assert_eq!(r.i("Character:MaxLevel"), 65);
-        assert_eq!(r.i("World:ExpansionSettings"), 7);
     }
 }

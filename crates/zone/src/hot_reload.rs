@@ -6,6 +6,8 @@ use crate::{Server, log};
 
 /// `ServerReload::Type` (common/server_reload_types.h): the values this zone acts on.
 pub mod kind {
+    /// `ServerReload::Type::Logs`
+    pub const LOGS: i32 = 13;
     pub const QUESTS: i32 = 22;
     pub const QUESTS_TIMER_RESET: i32 = 23;
     pub const RULES: i32 = 24;
@@ -97,6 +99,17 @@ impl Server {
                 out
             }
             kind::NPC_TYPES => self.reload_npc_types().await,
+            kind::LOGS => {
+                // LogSys::LoadLogDatabaseSettings
+                let ok = match self.db.conn().await {
+                    Ok(mut c) => eq_log::instance().reload(&mut c).await.is_ok(),
+                    Err(_) => false,
+                };
+                vec![format!(
+                    "Log settings reloaded{}",
+                    if ok { "" } else { " with errors, see the log" }
+                )]
+            }
             kind::RULES => {
                 let ok = self.load_rules("default", true).await;
                 if ok {

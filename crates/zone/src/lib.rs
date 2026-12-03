@@ -10,23 +10,27 @@
 //! (`writer.rs`).
 
 pub mod aa;
+pub mod aa_bonuses;
 #[cfg(test)]
 mod aa_tests;
 pub mod adventure;
 pub mod aggro;
-pub mod aggro_meter;
 pub mod ai;
 pub mod bard;
 pub mod barter;
+pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonuses;
 pub mod buffs;
 pub mod chat;
+pub mod cheat_manager;
 pub mod client;
+pub mod client_fear;
 pub mod client_packet;
 pub mod client_process;
 pub mod combat;
 pub mod combat_data;
+pub mod combat_record;
 pub mod config;
 pub mod content;
 pub mod corpse;
@@ -36,6 +40,7 @@ pub mod death;
 mod default_gender;
 pub mod dialogue_tables;
 pub mod dialogue_window;
+pub mod discovery;
 pub mod doors;
 pub mod dz;
 pub mod dz_db;
@@ -45,6 +50,7 @@ pub mod eqtime;
 pub mod evolving_items;
 pub mod faction;
 pub mod fishing;
+pub mod forced_movement;
 #[cfg(test)]
 mod fuzz;
 #[cfg(test)]
@@ -61,15 +67,31 @@ mod gmcmd_dz;
 mod gmcmd_edit;
 mod gmcmd_find;
 mod gmcmd_find_data;
-mod gmcmd_gap_a;
-mod gmcmd_gap_b;
-mod gmcmd_gap_c;
 mod gmcmd_more;
 mod gmcmd_npcedit;
 mod gmcmd_npcspawn;
+mod gmcmd_rest;
+mod gmcmd_rest10;
+mod gmcmd_rest11;
+mod gmcmd_rest12;
+mod gmcmd_rest13;
+mod gmcmd_rest14;
+mod gmcmd_rest15;
+mod gmcmd_rest16;
+mod gmcmd_rest17;
+mod gmcmd_rest18;
+mod gmcmd_rest19;
+mod gmcmd_rest2;
+mod gmcmd_rest20;
+mod gmcmd_rest3;
+mod gmcmd_rest4;
+mod gmcmd_rest5;
+mod gmcmd_rest6;
+mod gmcmd_rest7;
+mod gmcmd_rest8;
+mod gmcmd_rest9;
 mod gmcmd_set2;
 mod gmcmd_show2;
-mod gmcmd_sub_gap;
 mod gmcmd_table;
 pub mod group_roles;
 pub mod groups;
@@ -89,6 +111,7 @@ pub mod inventory_db;
 pub mod inventory_profile;
 pub mod item_data;
 pub mod item_instance;
+mod item_scripts;
 pub mod item_use;
 #[cfg(test)]
 mod itest;
@@ -144,42 +167,64 @@ pub mod ops_b;
 mod oracle_tests;
 pub mod petitions;
 pub mod player_corpse;
+pub mod player_events;
+pub mod player_events_more;
 pub mod pvp;
 #[cfg(test)]
 mod quest_snap_tests;
 pub mod raid_roles;
 pub mod respawn;
 pub mod special_attacks;
+pub mod spell_bonuses;
 pub mod spell_book;
+pub mod spell_cures;
 pub mod spell_data;
+pub mod spell_dispel;
 pub mod spell_effects;
+pub mod spell_fear;
+pub mod spell_hate;
+pub mod spell_illusion;
+pub mod spell_immunity;
+pub mod spell_invis;
+pub mod spell_kill;
+pub mod spell_misc;
 pub mod spell_mods;
+pub mod spell_rest;
+pub mod spell_summon_item;
+pub mod spell_tail;
 pub mod spell_targets;
+pub mod spell_triggers;
 pub mod spells;
 mod upstream_opcodes;
+pub mod zone_shard;
 #[rustfmt::skip]
 pub mod race_heights;
+pub mod aggro_meter;
 pub mod alt_currency;
 pub mod appearance_ops;
 pub mod augments;
+pub mod aura;
+#[cfg(test)]
+mod aura_tests;
 pub mod bandolier;
 pub mod bazaar;
 mod data_bucket;
 pub mod disarm;
 pub mod feign;
+pub mod find_person;
 pub mod guild_bank;
 pub mod guild_ops;
 pub mod guild_tribute;
 pub mod items_small;
 pub mod mend;
 pub mod ops_ad;
-pub mod ops_gap_d;
-pub mod ops_gap_e;
 pub mod ops_items;
 pub mod ops_misc;
 pub mod ops_skills;
+pub mod ops_w3;
 pub mod parcels;
 pub mod pet_kinds;
+pub mod pet_rename;
 pub mod pets;
 pub mod player_skills;
 pub mod pod;
@@ -188,12 +233,17 @@ pub mod ptimer;
 pub mod quest;
 mod quest_api;
 pub mod quest_instances;
+mod quest_item_fields;
 mod quest_mob_ops;
 pub mod quest_prox;
+mod quest_spell_fields;
+mod quest_zone_fields;
 pub mod random;
+pub mod scheduler;
 pub mod shared_tasks;
 pub mod spell_client_ops;
 pub mod spell_crit;
+pub mod task_timers;
 pub mod titles;
 pub mod trade;
 pub mod trade_pc;
@@ -235,6 +285,10 @@ pub mod zoning;
 
 #[cfg(test)]
 mod itest_aa;
+#[cfg(test)]
+mod itest_auras;
+#[cfg(test)]
+mod itest_bind;
 #[cfg(test)]
 mod itest_combat;
 #[cfg(test)]
@@ -312,6 +366,8 @@ pub struct Server {
     pub launched_name: String,
     pub qs: Link,
     pub qs_started: bool,
+    /// PlayerEventLogs (player_events.rs)
+    pub pe: rust_queryserv::events::PlayerEvents,
     pub zone: Option<Zone>,
     pub numclients: u32,
     /// client opcodes with no handler: name -> times received (logged once, summed at shutdown)
@@ -326,8 +382,13 @@ pub struct Server {
     /// the EQStreamManager, opened once the zone port is known
     pub net: Option<Net>,
     pub spells: Spells,
+    /// casts a used-up rune queued for the next spell pass (spell_cures.rs)
+    pub fade_casts: Vec<(u16, u16)>,
     /// hot reload: bumped when rules, spells or items were swapped
     pub content_gen: u64,
+    /// ZoneEventScheduler (scheduler.rs)
+    pub scheduler: eq_db_repos::scheduler::Scheduler,
+    pub scheduler_loaded: bool,
     /// hot reload: spells and items being read off the loop
     pub reload_jobs: Vec<hot_reload::ReloadJob>,
     /// WorldServer::oocmuted
@@ -396,6 +457,10 @@ pub struct Server {
     /// FinishTrade's popped trade slot items, by client, kept until the hand-in's
     /// `HostAction::ReturnHandin` gives back what the NPC did not use (the rest is gone)
     pub handin_items: HashMap<u16, Vec<(u8, item_instance::ItemInstance)>>,
+    /// the coin a hand-in gave back to each client (the NPC_HANDIN player event)
+    pub handin_coin_back: HashMap<u16, [u32; 4]>,
+    /// the item ids already in `discovered_items` (discovery.rs)
+    pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
     /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
@@ -418,6 +483,12 @@ pub struct Server {
     pub zone_in_no_rent: HashMap<u16, bool>,
     /// clients whose task state was built at zone entry (CompleteConnect does not load it again)
     pub zone_in_tasks: std::collections::HashSet<u16>,
+    /// the `complete_connect` reads of the clients that are zoning in (zone_entry.rs)
+    pub zone_in_connect: HashMap<u16, zone_entry::ConnectReads>,
+    /// what the groups of this zone did (a prefetched group read is stale when a change touched it)
+    pub group_log: groups::GroupLog,
+    /// bumped by every raid, shared task and dynamic zone change this zone hears of or makes
+    pub connect_seq: std::sync::atomic::AtomicU64,
     /// tradeskill containers and the test roll hook (tradeskills.rs)
     pub tradeskills: tradeskills::State,
     /// main.cpp InterserverTimer (10 s) and UpdateWhoTimer (Zone:UpdateWhoTimer seconds): the
@@ -451,6 +522,7 @@ impl Server {
         }
         let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
+            fade_casts: Vec::new(),
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
@@ -463,6 +535,9 @@ impl Server {
             zone_entry_mailbox: Default::default(),
             zone_in_no_rent: HashMap::new(),
             zone_in_tasks: Default::default(),
+            zone_in_connect: HashMap::new(),
+            group_log: Default::default(),
+            connect_seq: Default::default(),
             db,
             rules: Rules::default(),
             vars: HashMap::new(),
@@ -473,6 +548,7 @@ impl Server {
             launched_name: String::new(),
             qs: Link::default(),
             qs_started: false,
+            pe: rust_queryserv::events::PlayerEvents::new(),
             zone: None,
             numclients: 0,
             unhandled_opcodes: Default::default(),
@@ -485,6 +561,8 @@ impl Server {
             net: None,
             spells: Spells::default(),
             content_gen: 0,
+            scheduler: eq_db_repos::scheduler::Scheduler::new(),
+            scheduler_loaded: false,
             reload_jobs: vec![],
             ooc_muted: false,
             alt_currency_list: None,
@@ -525,6 +603,8 @@ impl Server {
             quests: None,
             quest_pending: vec![],
             handin_items: HashMap::new(),
+            handin_coin_back: HashMap::new(),
+            discovered_items: Default::default(),
             signal_timers: Vec::new(),
             quest_prox: Default::default(),
             tradeskills: tradeskills::State::default(),
@@ -594,15 +674,7 @@ impl Server {
     /// QueryServ::HandleMessage
     pub fn qs_handle_message(&mut self, op: u16, d: &[u8]) {
         match op {
-            servertalk::OP_SEND_PLAYER_EVENT_SETTINGS => {
-                // shortcut: the cereal PlayerEventLogSettings list is not decoded (player event
-                // logging is not ported yet); the C++ loads it into PlayerEventLogs.
-                log!(
-                    Info,
-                    "PlayerEventLogSettings from queryserv ({} bytes) not ported; ignored",
-                    d.len()
-                );
-            }
+            servertalk::OP_SEND_PLAYER_EVENT_SETTINGS => self.pe_settings_from_qs(d),
             _ => log!(Info, "Unknown ServerOP Received [{op}]"),
         }
     }
@@ -858,6 +930,10 @@ impl Server {
                     return;
                 }
             };
+        match size_udp_buffer(&sock) {
+            Ok(n) => log!(Info, "UDP receive buffer: [{n}] bytes"),
+            Err(e) => log!(Warning, "Unable to size the UDP receive buffer: {e}"),
+        }
         let r = &self.rules;
         let opts = eq_stream::Opts {
             resend_delay_ms: r.i("Network:ResendDelayBaseMS") as f64,
@@ -896,6 +972,19 @@ impl Server {
 /// does not fit there, as it would for the C++ while its loop is busy. The EQ stream resends what
 /// the peer did not acknowledge, so a drop costs a retransmit, never a lost packet.
 const UDP_QUEUE: usize = 16384;
+
+/// The socket's own receive buffer. The queue above only fills while the loop runs; while the loop waits (a
+/// database read, a long handler) the datagrams pile up in the socket, and the operating system's default (64 KB
+/// on Windows: some 50 datagrams) overflows in the first moments of a stall: the soak (50 bots, stalls of up to
+/// 6.7 s) lost datagrams there long before the queue was full. 4 MB holds a few seconds of 50 bots.
+const UDP_RCVBUF: usize = 4 << 20;
+
+/// Asks for `UDP_RCVBUF` bytes of receive buffer; the size the system really gave is returned (it may cap it).
+fn size_udp_buffer(sock: &tokio::net::UdpSocket) -> std::io::Result<usize> {
+    let s = socket2::SockRef::from(sock);
+    s.set_recv_buffer_size(UDP_RCVBUF)?;
+    s.recv_buffer_size()
+}
 
 /// The receive task: queues each datagram, waiting for room when the queue is full.
 async fn udp_reader(
@@ -1039,6 +1128,7 @@ async fn run_with(
     if !s.startup().await {
         return 1;
     }
+    s.load_player_event_settings().await;
     serve(s, rx, zone_name, instance_id).await
 }
 
@@ -1144,6 +1234,12 @@ pub async fn serve(
                     st.udp_queue.push(udp_rx.len() as u32);
                     st.client_backlog_max.push(s.net.as_ref().map_or(0, |n| n.backlog_max()) as u32);
                     st.clients.push(s.numclients);
+                    let in_use = 1500u32.saturating_sub(s.entity.free_ids.len() as u32);
+                    let (npcs, corpses) = (s.entity.npcs.len() as u32, s.entity.corpses.len() as u32);
+                    st.ids_in_use.push(in_use);
+                    st.npcs.push(npcs);
+                    st.corpses.push(corpses);
+                    st.last_counts = [in_use, npcs, corpses];
                 }
                 s.process().await;
                 if let Some(m) = &s.metrics {
@@ -1259,6 +1355,14 @@ mod tests {
         assert!(s.zone.as_mut().unwrap().get_auth(b"Admitted").is_none());
         drain_link_events(&mut s, &mut rx).await;
         assert!(s.zone.as_mut().unwrap().get_auth(b"Admitted").is_some());
+    }
+
+    #[tokio::test]
+    async fn the_udp_socket_gets_a_receive_buffer_that_holds_a_stall() {
+        let sock = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        // the system may cap what it gives, but not below a megabyte on any platform this runs on
+        let got = size_udp_buffer(&sock).unwrap();
+        assert!(got >= 1 << 20, "receive buffer of {got} bytes");
     }
 
     #[tokio::test]

@@ -234,6 +234,7 @@ impl Server {
                                 "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_zone_id}]",
                                 self.name_of(id)
                             );
+                            self.cheat_bad_zone_request(id, target_zone_id, [zc.x, zc.y, zc.z]);
                             self.send_zone_cancel(id, &zc);
                             return;
                         }
@@ -269,9 +270,19 @@ impl Server {
                         "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_zone_id}]",
                         self.name_of(id)
                     );
+                    self.cheat_bad_zone_request(id, target_zone_id, [zc.x, zc.y, zc.z]);
                     self.send_zone_cancel(id, &zc);
                     return;
                 }
+            }
+        }
+        // zone sharding (ProcessMovePC): a client moved into a sharded zone gets a shard
+        if mode != ZoneMode::ZoneUnsolicited && target_instance_id == 0 {
+            let skip = self
+                .cl(id)
+                .is_some_and(|c| std::mem::take(&mut c.shard_skip));
+            if !skip {
+                target_instance_id = self.pick_shard(id, target_zone_id, 0).await;
             }
         }
         if target_instance_id != 0 {
@@ -351,7 +362,34 @@ impl Server {
             self.send_zone_cancel(id, &zc);
             return;
         };
-        // EVENT_ZONE (quests) and the ZONING player event: not ported
+        // EVENT_ZONE: "from zone, instance, version, to zone, instance, version"; a script that
+        // returns non-zero cancels the zoning
+        if let Some(z) = self.zone.as_ref() {
+            let data = format!(
+                "{} {} {} {target_zone_id} {target_instance_id} {target_instance_version}",
+                z.zone_id, z.instance_id, z.instance_version
+            );
+            if self.quest_event_player(crate::quest::Event::Zone, id, &data) != 0 {
+                self.send_zone_cancel(id, &zc);
+                return;
+            }
+        }
+        {
+            let to_long = self
+                .store
+                .zone_long_name(target_zone_id)
+                .unwrap_or("")
+                .to_string();
+            self.pe_zoning(
+                id,
+                &to_long,
+                &target_name,
+                target_zone_id,
+                target_instance_id,
+                target_instance_version as u32,
+            );
+        }
+        self.cheat_set_exempt(id, crate::cheat_manager::Exempt::Port, true);
         let Some(c) = self.cl(id) else { return };
         let mut ignore_restrictions = c.zonesummon_ignorerestrictions;
         c.zonesummon_ignorerestrictions = 0;
@@ -401,6 +439,7 @@ impl Server {
                         "Zoning [{}]: Invalid unsolicited zone request to zone id [{target_name}]. Not near a zone point",
                         self.name_of(id)
                     );
+                    self.cheat_bad_zone_request(id, target_zone_id, [zc.x, zc.y, zc.z]);
                     self.send_zone_cancel(id, &zc);
                     return;
                 }

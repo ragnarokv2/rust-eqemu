@@ -103,7 +103,7 @@ impl Default for TrackingState {
 }
 
 impl Server {
-    fn has_skill(&self, id: u16, s: usize) -> bool {
+    pub(crate) fn has_skill(&self, id: u16, s: usize) -> bool {
         self.entity
             .clients
             .get(&id)
@@ -124,6 +124,7 @@ impl Server {
             return;
         };
         let (gm, my_pos) = (me.get_gm(), me.position);
+        let mut exempt = false;
         if let Some(assistee) = self.entity.mob_ref(eid as u16) {
             let apos = assistee.position;
             out = match assistee.combat.target {
@@ -131,10 +132,14 @@ impl Server {
                     if self.entity.mob_ref(t).is_some()
                         && (gm || dist(my_pos, apos) <= TARGETING_RANGE) =>
                 {
+                    exempt = true;
                     u32::from(t)
                 }
                 _ => 0,
             };
+        }
+        if exempt {
+            self.cheat_set_exempt(id, crate::cheat_manager::Exempt::Assist, true);
         }
         if let Some(c) = self.cl(id) {
             c.queue(OP_Assist, out.to_le_bytes().to_vec());
@@ -156,6 +161,7 @@ impl Server {
         };
         if gm || dist(my_pos, m.position) <= TARGETING_RANGE {
             let new_target = u32::from(m.id);
+            self.cheat_set_exempt(id, crate::cheat_manager::Exempt::Assist, true);
             if let Some(c) = self.cl(id) {
                 c.queue(OP_Assist, new_target.to_le_bytes().to_vec());
             }
@@ -525,6 +531,7 @@ impl Server {
         let Some(c) = self.cl(id) else { return };
         if !c.ptimers.expired(PTIMER_BEGGING_PICKPOCKET, false, now) {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
+            self.pe_possible_hack(id, "OP_PickPocket was sent again too quickly.");
             return;
         }
         if d.len() < 4 {
@@ -558,6 +565,7 @@ impl Server {
             c.message(CHAT_WHITE, "Stealing from clients not yet supported.");
         } else if dist(my_pos, vpos) > 20.0 {
             c.message(CHAT_RED, "Attempt to pickpocket out of range detected.");
+            self.pe_possible_hack(id, "OP_PickPocket was sent from outside combat range");
         } else if matches!(vbody, 1 | 2 | 4 | 23) {
             // Humanoid, Monster, Giant, Lycanthrope
             Box::pin(self.npc_pick_pocket(victim, id)).await;
@@ -1205,6 +1213,17 @@ impl Server {
                 .as_ref()
                 .map_or((0, 0), |z| (z.zone_id, z.instance_id));
             let in_zone = zone == p.zone_id && instance == p.instance_id;
+            // EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE: a non-zero return keeps the client where it is
+            let event = crate::quest::Event::SpellEffectTranslocateComplete;
+            let spell = p.spell_id;
+            if self.quest_spell_has_sub(spell, event)
+                && self.quest_event_spell(event, id, spell, "") != 0
+            {
+                if let Some(c) = self.cl(id) {
+                    c.tracking.translocate = None;
+                }
+                return;
+            }
             let is_translocate = self
                 .spells
                 .get(p.spell_id)

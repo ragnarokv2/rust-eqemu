@@ -209,6 +209,10 @@ impl Server {
 
     /// Handle_OP_ClientUpdate (no boats, no client-controlled mobs, no maps/water in this port).
     pub fn handle_client_update(&mut self, id: u16, d: &[u8]) {
+        // IsAIControlled: a feared client does not move itself
+        if self.client_ai_controlled(id) {
+            return;
+        }
         let sz = size_of::<PlayerPositionUpdateClient_Struct>();
         if d.len() != sz && d.len() != sz + 1 {
             log!(
@@ -244,6 +248,7 @@ impl Server {
             c.rewind = [cx, cy, cz];
         }
         let (prev_delta, prev_position) = (c.delta, c.position);
+        self.cheat_movement_check(id, [cx, cy, cz]);
         self.quest_proximity_update(id, [cx, cy, cz]);
         let Some(c) = self.cl(id) else { return };
         // SetMoving clears m_Delta
@@ -279,6 +284,7 @@ impl Server {
                     .queue_close_clients(id, true, range, OP_ClientUpdate, &b);
             }
         }
+        self.check_region_type_changes(id);
     }
 
     /// Handle_OP_Camp
@@ -309,7 +315,8 @@ impl Server {
         if self.hooks.leave_group_on_disconnect() {
             self.client_leave_group(id).await;
         }
-        // auras, proximities, raids, mercs: not in this port
+        self.remove_all_auras(id).await;
+        // proximities, raids, mercs: not in this port
         self.trade_cancel_for(id, false).await;
         self.writer
             .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
@@ -331,6 +338,9 @@ impl Server {
                 crate::unix_now() as u32,
             );
         }
+        self.pe_empty(id, crate::player_events::kind::WENT_OFFLINE);
+        // EVENT_DISCONNECT
+        self.quest_event_player(crate::quest::Event::Disconnect, id, "");
         // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
         // here held the loop 12 s in 3 minutes)
         if let Some(c) = self.cl(id) {
@@ -353,6 +363,7 @@ impl Server {
             .get(&id)
             .is_some_and(|c| self.net.as_ref().is_some_and(|n| n.established(&c.addr)));
         let Some(c) = self.cl(id) else { return false };
+        c.cheat.client_process(crate::timer::current_time());
         if c.connected() || c.is_ld() {
             if c.combat
                 .death_timer
@@ -436,6 +447,10 @@ impl Server {
                 c.camp_timer.disable();
             }
             let Some(c) = self.cl(id) else { return false };
+            if c.charm_update_timer.check() {
+                self.calc_item_scale(id);
+            }
+            let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let health = {
@@ -478,6 +493,7 @@ impl Server {
             ClientState::Disconnected => {
                 Box::pin(self.on_disconnect(id, true)).await;
                 log!(Info, "Client disconnected (cs=d): {}", self.name_of(id));
+                self.pe_possible_hack(id, "/MQInstantCamp: Possible instant camp disconnect");
                 return false;
             }
             ClientState::Error => {

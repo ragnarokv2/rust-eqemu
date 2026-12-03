@@ -45,6 +45,7 @@ struct Fake {
     exp_log: RefCell<Vec<String>>,
     data_log: RefCell<Vec<String>>,
     evars: RefCell<std::collections::HashMap<(u32, String), String>>,
+    zvars: RefCell<std::collections::BTreeMap<String, String>>,
     rules: RefCell<std::collections::HashMap<String, String>>,
     /// quest_globals rows: (name, value, npcid, charid, zoneid)
     qglobals: RefCell<Vec<QgRow>>,
@@ -227,6 +228,9 @@ impl QuestHost for Fake {
             _ => crate::ExpReply::default(),
         }
     }
+    fn door_ids(&self) -> Vec<u32> {
+        vec![12, 15]
+    }
     fn door_info(&self, door_id: u32) -> Option<crate::DoorInfo> {
         (door_id == 15 || door_id == 12).then(|| crate::DoorInfo {
             door_id,
@@ -386,6 +390,45 @@ impl QuestHost for Fake {
             }
             _ => None,
         }
+    }
+    fn spell_field(&self, id: u32, name: &str, index: usize) -> Option<crate::ItemVal> {
+        use crate::ItemVal::*;
+        match name {
+            "CastTime" => Some(Int(3000)),
+            "Base" => Some(Int(-(index as i64) * 10 - i64::from(id))),
+            "Name" => Some(Str("Smite".into())),
+            _ => None,
+        }
+    }
+    fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
+        use crate::ItemVal::*;
+        match name {
+            "ID" => Some(Int(i64::from(item_id))),
+            "Name" => Some(Str(format!("Item{item_id}"))),
+            "AC" => Some(Int(40)),
+            "Magic" => Some(Bool(true)),
+            "Weight" => Some(Float(1.5)),
+            _ => None,
+        }
+    }
+    fn zone_var(&self, name: &str) -> Option<String> {
+        self.zvars.borrow().get(name).cloned()
+    }
+    fn set_zone_var(&self, name: &str, value: &str) {
+        self.zvars
+            .borrow_mut()
+            .insert(name.to_string(), value.to_string());
+    }
+    fn delete_zone_var(&self, name: &str) -> bool {
+        self.zvars.borrow_mut().remove(name).is_some()
+    }
+    fn clear_zone_vars(&self) -> bool {
+        let had = !self.zvars.borrow().is_empty();
+        self.zvars.borrow_mut().clear();
+        had
+    }
+    fn zone_var_names(&self) -> Vec<String> {
+        self.zvars.borrow().keys().cloned().collect()
     }
     fn entity_var(&self, id: u32, name: &str) -> Option<String> {
         self.evars.borrow().get(&(id, name.to_string())).cloned()
@@ -954,9 +997,56 @@ fn event_ids_match_upstream_enum() {
         (43, "event_spell_fade"),
     ];
     let ids: Vec<(i32, &str)> = Event::ALL.iter().map(|e| (e.id(), e.lua_name())).collect();
-    assert_eq!(ids, want);
+    // the first entries are the events dispatched first; the rest of upstream's table follows
+    assert_eq!(ids[..want.len()], want[..]);
+    assert_eq!(ids.len(), 144);
+    let mut uniq: Vec<i32> = ids.iter().map(|x| x.0).collect();
+    uniq.sort();
+    uniq.dedup();
+    assert_eq!(uniq.len(), 144);
     assert_eq!(Event::from_id(11), Some(Event::Timer));
     assert_eq!(Event::from_id(200), None);
+}
+
+#[test]
+fn item_scripts_run_for_a_click_by_script_file_id_or_item_id() {
+    let d = Dir::new();
+    d.put(
+        "global/items/4001.lua",
+        "function event_item_click_cast(e) e.owner:Message(9, 'cast ' .. e.self:GetID() .. ' ' .. e.slot_id) return 1 end",
+    );
+    d.put(
+        "global/items/script_30066.lua",
+        "function event_item_click(e) e.owner:Message(9, 'script ' .. e.self:GetID()) end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let it = |id| ItemInfo {
+        id,
+        ..Default::default()
+    };
+    assert!(q.item_has_sub(4001, "4001", Event::ItemClickCast));
+    assert!(!q.item_has_sub(4001, "4001", Event::ItemClick));
+    assert!(q.item_has_sub(1, "script_30066", Event::ItemClick));
+    assert!(!q.item_has_sub(2, "2", Event::ItemClick));
+    let c = Some(EntRef::client(CLIENT));
+    assert_eq!(
+        q.event_item(Event::ItemClickCast, c, &it(4001), "4001", "", 23, 0, None)
+            .0,
+        1
+    );
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &it(1), "script_30066", "", 5, 0, None)
+            .0,
+        0
+    );
+    assert_eq!(
+        host.calls(),
+        vec![
+            format!("message {CLIENT} 9 cast 4001 23"),
+            format!("message {CLIENT} 9 script 1")
+        ]
+    );
 }
 
 // ---- the broader API (api.rs) ----------------------------------------------------------------------
@@ -970,6 +1060,148 @@ fn setup(script: &str) -> (QuestEngine, Rc<Fake>, Dir) {
     host.add_mob(3, EntKind::Client, "Tester", [12.0, 22.0, 32.0, 64.0]);
     host.mobs.borrow_mut().get_mut(&3).unwrap().items = vec![1001, 1002];
     (q, host, d)
+}
+
+#[test]
+fn group_levels_heal_and_copy_hate_list_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local g = e.other:GetGroup()
+  e.self:Say(g:GetHighestLevel() .. " " .. g:GetAverageLevel())
+  e.self:Heal()
+  e.self:CopyHateList(e.self)
+  e.self:CopyHateList(e.other)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.group_id = 5;
+        c.group_members = vec![3, 8];
+        c.level = 10;
+        m.get_mut(&8).unwrap().level = 21;
+        m.get_mut(&7).unwrap().max_hp = 500;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 21 16 None"]);
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SetHp { id: 7, hp: 500 },
+            HostAction::MobOp {
+                id: 7,
+                op: MobOp::CopyHateList(7)
+            },
+        ]
+    );
+}
+
+#[test]
+fn buff_fade_by_effect_takes_the_effect_and_an_optional_slot_to_skip() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:BuffFadeByEffect(22)
+  e.other:BuffFadeByEffect(22, 3)
+  e.other:BuffFadeByEffect(22, -1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let op = |skip| HostAction::MobOp {
+        id: 3,
+        op: MobOp::BuffFadeByEffect { effect: 22, skip },
+    };
+    assert_eq!(host.actions(), vec![op(None), op(Some(3)), op(None)]);
+}
+
+#[test]
+fn raid_lookups_and_teleports() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  e.self:Say(table.concat({tostring(r:IsRaidMember("Tester")), tostring(r:IsRaidMember("Nobody")),
+    r:GetHighestLevel(), r:GetClientByIndex(0):GetID(), r:GetClientByIndex(5):GetID()}, " "))
+  r:TeleportRaid(e.other, 202, 3, 1, 2, 3, 4)
+  r:TeleportGroup(e.self, 202, 0, 5, 6, 7, 8, 1)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 1)];
+        c.level = 12;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].starts_with("say 7 true false"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.calls()[0].ends_with(" 3 0 None"), "{:?}", host.calls());
+}
+
+#[test]
+fn client_state_reads_and_guild_rank() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(table.concat({tostring(c:IsDead()), tostring(c:IsLD()), tostring(c:IsInAGuild()),
+    tostring(c:IsDueling()), tostring(c:IsEXPEnabled()), tostring(c:IsAutoAttackEnabled()),
+    tostring(c:IsStanding()), tostring(c:IsCrouching()), c:GuildRank()}, " "))
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.state = crate::STATE_DEAD | crate::STATE_IN_GUILD | crate::STATE_EXP_ENABLED;
+        c.guild_rank = 2;
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert_eq!(
+        host.calls(),
+        vec!["say 7 true false true false true false true false 2 None"]
+    );
+}
+
+#[test]
+fn mob_state_reads_come_from_the_snapshot_bits() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local m = e.self
+  e.other:Message(1, table.concat({tostring(m:IsRooted()), tostring(m:IsStunned()),
+    tostring(m:IsFeared()), tostring(m:IsMezzed()), tostring(m:IsSilenced()),
+    tostring(m:IsAmnesiad()), tostring(m:DivineAura()), tostring(m:IsEnraged())}, " "))
+  e.other:Message(2, table.concat({e.other:GetWeight(), tostring(e.other:Hungry()), tostring(e.other:Thirsty())}, " "))
+end"#,
+    );
+    host.rules
+        .borrow_mut()
+        .insert("Character:EnableFoodRequirement".into(), "true".into());
+    {
+        let mut mobs = host.mobs.borrow_mut();
+        let c = mobs.get_mut(&3).unwrap();
+        (c.weight, c.hunger, c.thirst) = (123, 3000, 3001);
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    host.mobs.borrow_mut().get_mut(&7).unwrap().state =
+        crate::STATE_ROOTED | crate::STATE_MEZZED | crate::STATE_ENRAGED;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    let calls = host.calls();
+    assert!(
+        calls[0].ends_with("false false false false false false false false"),
+        "{calls:?}"
+    );
+    assert!(
+        calls[1].ends_with("123 true false"),
+        "weight, hungry at 3000, thirst above it: {calls:?}"
+    );
+    assert!(
+        calls[2].ends_with("true false false true false false false true"),
+        "{calls:?}"
+    );
 }
 
 #[test]
@@ -1535,6 +1767,9 @@ function event_say(e)
         eq.assign_task(101)
     elseif e.message == "client_assign" then
         e.other:AssignTask(103, 7, false)
+    elseif e.message == "client_selector" then
+        e.other:TaskSelector({201, "x", 202})
+        e.other:TaskSelector("not a table")
     end
 end
 "#,
@@ -1557,6 +1792,18 @@ end
         &[],
     );
     assert_eq!(h.calls(), vec!["assign_task 3 7 103 false"]);
+    h.calls.borrow_mut().clear();
+
+    // Client:TaskSelector: the client is its own mob; only the numbers of a table count
+    q.event_npc(
+        Event::Say,
+        7,
+        Some(EntRef::client(3)),
+        "client_selector",
+        0,
+        &[],
+    );
+    assert_eq!(h.calls(), vec!["task_selector 3 3 [201, 202] false"]);
 }
 
 #[test]
@@ -2104,6 +2351,9 @@ fn doors_are_found_read_and_changed() {
   local none = el:FindDoor(99)
   none:SetLockPick(1)
   e.self:Say(none:GetDoorID() .. "," .. none:GetLockPick())
+  local ids = {}
+  for door in el:GetDoorsList().entries do ids[#ids + 1] = door:GetDoorID() end
+  e.self:Say(table.concat(ids, ","))
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -2111,6 +2361,7 @@ end"#,
     let c = host.calls();
     assert!(c[0].contains("15,58,100,1,4"), "{c:?}");
     assert!(c[1].contains("0,0"), "{c:?}");
+    assert!(c[2].contains("12,15"), "{c:?}");
     use crate::DoorOp as D;
     let door = |op| HostAction::DoorOp { door_id: 15, op };
     assert_eq!(
@@ -2218,6 +2469,36 @@ end"#,
             HostAction::SetPvp {
                 client: 3,
                 on: true
+            }
+        ]
+    );
+}
+
+#[test]
+fn grant_pet_name_change_is_a_host_action() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:GrantPetNameChange()
+  e.other:SendPath(e.self)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::GrantPetNameChange { client: 3 },
+            HostAction::SendPath {
+                client: 3,
+                target: Some(NPC)
             }
         ]
     );
@@ -3636,6 +3917,163 @@ end"#,
 }
 
 // ---- spell scripts (QuestParserCollection::SpellHasQuestSub / EventSpell, handle_spell_event) -------
+
+#[test]
+fn item_scripts_discovery_scale_calc_and_fields() {
+    let d = Dir::new();
+    // the zone's items dir wins over global; the script name is the charm file or the id
+    d.put(
+        "testzone/items/CHRMTest.lua",
+        r#"function event_scale_calc(e)
+  e.self:SetScale(0.5)
+  e.owner:Message(1, "calc " .. e.self:GetID() .. " " .. e.self:GetExp())
+end
+function event_equip_item(e) e.owner:Message(2, "equip " .. e.slot_id) return 4 end"#,
+    );
+    d.put(
+        "global/items/CHRMTest.lua",
+        "function event_scale_calc(e) e.owner:Message(9, 'global') end",
+    );
+    d.put(
+        "global/items/default.lua",
+        "function event_item_enter_zone(e) e.self:AddExp(7) e.owner:Message(3, 'enter ' .. e.self:GetExp()) end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let item = ItemInfo {
+        id: 1234,
+        name: "Charm".into(),
+        ..Default::default()
+    };
+    assert_eq!(Event::ScaleCalc.id(), 35);
+    assert_eq!(Event::ItemEnterZone.id(), 36);
+    assert!(q.item_has_sub(1234, "CHRMTest", Event::ScaleCalc));
+    assert!(!q.item_has_sub(1234, "CHRMTest", Event::ItemClick));
+    // a second instance of the item id uses the status cached for the id
+    let (ret, exp) = q.event_item(
+        Event::ScaleCalc,
+        Some(EntRef::client(CLIENT)),
+        &item,
+        "CHRMTest",
+        "",
+        0,
+        100,
+        None,
+    );
+    assert_eq!((ret, exp), (0, 5000));
+    assert_eq!(host.calls(), vec!["message 3 1 calc 1234 5000"]);
+    host.calls.borrow_mut().clear();
+    let (ret, _) = q.event_item(
+        Event::EquipItem,
+        Some(EntRef::client(CLIENT)),
+        &item,
+        "CHRMTest",
+        "",
+        13,
+        100,
+        None,
+    );
+    assert_eq!(ret, 4);
+    assert_eq!(host.calls(), vec!["message 3 2 equip 13"]);
+    host.calls.borrow_mut().clear();
+    // another item with no script of its own name: default.lua
+    assert!(q.item_has_sub(99, "99", Event::ItemEnterZone));
+    let other = ItemInfo {
+        id: 99,
+        ..Default::default()
+    };
+    let (_, exp) = q.event_item(
+        Event::ItemEnterZone,
+        Some(EntRef::client(CLIENT)),
+        &other,
+        "99",
+        "",
+        0,
+        5,
+        None,
+    );
+    assert_eq!(exp, 12);
+    assert_eq!(host.calls(), vec!["message 3 3 enter 12"]);
+}
+
+#[test]
+fn player_events_with_item_and_recipe_fields() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_combine_success(e) e.self:Message(1, "ok " .. e.recipe_id .. " " .. e.recipe_name) end
+function event_combine_validate(e)
+  e.self:Message(2, e.recipe_id .. " " .. e.validate_type .. " " .. e.zone_id .. " " .. e.tradeskill_id)
+  return 1
+end
+function event_player_pickup(e) e.self:Message(3, "pick " .. e.item:GetID() .. " " .. e.item:GetName()) end
+function event_fish_success(e) e.self:Message(4, "fish " .. e.item:GetID()) end
+function event_zone(e) e.self:Message(5, e.from_zone_id .. " " .. e.zone_id .. " " .. e.instance_version) end
+function event_level_up(e) e.self:Message(6, "up " .. e.levels_gained) end
+function event_memorize_spell(e) e.self:Message(11, e.slot_id .. " " .. e.spell_id .. " " .. e.spell:ID()) end
+function event_level_down(e) e.self:Message(12, "down " .. e.levels_lost) end
+function event_exp_gain(e) e.self:Message(13, "exp " .. e.exp_gained) end
+function event_connect(e) e.self:Message(7, e.last_login .. " " .. e.seconds_since_last_login .. " " .. tostring(e.is_first_login)) end
+function event_skill_up(e) e.self:Message(8, e.skill_id .. " " .. e.skill_value .. " " .. e.skill_max .. " " .. e.is_tradeskill) end
+function event_language_skill_up(e) e.self:Message(9, e.skill_id .. " " .. e.skill_value .. " " .. e.skill_max) end
+function event_consider(e) e.self:Message(10, e.entity_id .. " " .. tostring(e.other:IsNPC())) return 1 end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_player_ex(Event::CombineSuccess, CLIENT, "Frying Pan", 77, None, None);
+    let r = q.event_player_ex(
+        Event::CombineValidate,
+        CLIENT,
+        "check_zone 202",
+        77,
+        None,
+        None,
+    );
+    assert_eq!(r, 1);
+    let it = ItemInfo {
+        id: 55,
+        name: "Rock".into(),
+        ..Default::default()
+    };
+    q.event_player_ex(Event::PlayerPickup, CLIENT, "55", 9, Some(&it), None);
+    q.event_player_ex(Event::FishSuccess, CLIENT, "", 55, Some(&it), None);
+    q.event_player_ex(Event::Zone, CLIENT, "1 0 0 2 0 0", 0, None, None);
+    q.event_player_ex(Event::LevelUp, CLIENT, "2", 0, None, None);
+    q.event_player_ex(Event::Connect, CLIENT, "1000 50 1", 0, None, None);
+    q.event_player_ex(Event::MemorizeSpell, CLIENT, "3 2000", 0, None, None);
+    q.event_player_ex(Event::LevelDown, CLIENT, "1", 0, None, None);
+    q.event_player_ex(Event::ExpGain, CLIENT, "500", 0, None, None);
+    q.event_player_ex(Event::SkillUp, CLIENT, "7 12 200 0", 0, None, None);
+    q.event_player_ex(Event::LanguageSkillUp, CLIENT, "3 5 100", 0, None, None);
+    let r = q.event_player_ex(
+        Event::Consider,
+        CLIENT,
+        "7",
+        0,
+        None,
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r, 1);
+    assert_eq!(
+        host.calls(),
+        vec![
+            format!("message {CLIENT} 1 ok 77 Frying Pan"),
+            format!("message {CLIENT} 2 77 check_zone 202 -1"),
+            format!("message {CLIENT} 3 pick 55 Rock"),
+            format!("message {CLIENT} 4 fish 55"),
+            format!("message {CLIENT} 5 1 2 0"),
+            format!("message {CLIENT} 6 up 2"),
+            format!("message {CLIENT} 7 1000 50 true"),
+            format!("message {CLIENT} 11 3 2000 2000"),
+            format!("message {CLIENT} 12 down 1"),
+            format!("message {CLIENT} 13 exp 500"),
+            format!("message {CLIENT} 8 7 12 200 0"),
+            format!("message {CLIENT} 9 3 5 100"),
+            format!("message {CLIENT} 10 7 true"),
+        ]
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
 
 #[test]
 fn spell_scripts_discovery_fields_returns_and_encounters() {
@@ -5286,3 +5724,105 @@ fn real_script_wandering_spirit_pauses_and_zombie_guardian_attacks_the_signalled
     );
 }
 mod fuzz;
+
+#[test]
+fn brackets_in_say_message_and_message_close_become_saylinks_by_their_rules() {
+    let script = r#"function event_say(e)
+  e.self:Say("a [x] b")
+  e.self:Say("a [x] b", 0)
+  e.other:Message(15, "a [y] b")
+  eq.get_entity_list():MessageClose(e.self, false, 50, 15, "a [z] b")
+end"#;
+    let run = |rules: &[(&str, &str)]| {
+        let (q, host, _d) = setup(script);
+        for (k, v) in rules {
+            host.rules.borrow_mut().insert(k.to_string(), v.to_string());
+        }
+        q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+        assert!(q.errors().is_empty(), "{:?}", q.errors());
+        format!("{:?} {:?}", host.calls(), host.actions())
+    };
+    let on = run(&[
+        ("Chat:AutoInjectSaylinksToSay", "true"),
+        ("Chat:AutoInjectSaylinksToClientMessage", "true"),
+    ]);
+    // Say(msg) is Mob::Say; Say(msg, language) is a channel message: not injected
+    assert!(
+        on.contains("a [<x|false|x>] b") && on.contains("a [x] b"),
+        "{on}"
+    );
+    assert!(
+        on.contains("a [<y|false|y>] b") && on.contains("a [<z|false|z>] b"),
+        "{on}"
+    );
+    // each rule gates its own paths
+    let say_only = run(&[("Chat:AutoInjectSaylinksToSay", "true")]);
+    assert!(say_only.contains("[<x|") && !say_only.contains("[<y|") && !say_only.contains("[<z|"));
+    let msg_only = run(&[("Chat:AutoInjectSaylinksToClientMessage", "true")]);
+    assert!(!msg_only.contains("[<x|") && msg_only.contains("[<y|") && msg_only.contains("[<z|"));
+}
+
+#[test]
+fn spell_getters_read_through_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_cast_on(e)
+  e.self:Say(e.spell:Name() .. " " .. e.spell:CastTime() .. " " .. e.spell:Base(2) .. " " .. e.spell:Base() .. " " .. e.spell:Mana())
+end"#,
+    );
+    q.event_npc(
+        Event::CastOn,
+        NPC,
+        Some(EntRef::client(CLIENT)),
+        "2000 1 10 3",
+        0,
+        &[],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 Smite 3000 -2020 -2000 0 None"]);
+}
+
+#[test]
+fn item_getters_read_through_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13):GetItem()
+  e.self:Say(it:ID() .. " " .. it:Name() .. " " .. it:AC() .. " " .. tostring(it:Magic()) .. " " .. it:Weight()
+    .. " [" .. it:Lore() .. "] " .. it:HP() .. " " .. tostring(it.valid))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    assert_eq!(calls[1], "say 7 100 Item100 40 true 1.5 [] 0 true None");
+}
+
+#[test]
+fn enable_title_set_item_inst_get_item_slot_and_admin() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13)
+  e.other:EnableTitleSet(4)
+  e.self:Say(it:GetItem(1):GetID() .. " " .. tostring(it:GetItem(0).valid) .. " " .. tostring(it:GetItem(9).valid)
+    .. " " .. it:GetItem():ID() .. " " .. e.other:Admin())
+end"#,
+    );
+    host.mobs
+        .borrow_mut()
+        .get_mut(&CLIENT)
+        .unwrap()
+        .character_id = 555;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.data_log
+            .borrow()
+            .contains(&"TitleEnable { char_id: 555, title_set: 4 }".to_string())
+    );
+    // socket 1 holds item 300, socket 0 is empty (a null instance), the item itself is 100
+    assert!(
+        host.calls()
+            .contains(&"say 7 300 false false 100 0 None".to_string()),
+        "{:?}",
+        host.calls()
+    );
+}

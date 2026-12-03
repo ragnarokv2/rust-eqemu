@@ -131,16 +131,27 @@ impl Server {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        let t = |n: &str| self.db.t(n);
-        let rows = self
-            .db
-            .raw(&format!(
-                "SELECT st.id, st.task_id, UNIX_TIMESTAMP(st.accepted_time) FROM {} m JOIN {} st ON st.id = m.shared_task_id \
-                 WHERE m.character_id = {cid} LIMIT 1",
-                t("shared_task_members"),
-                t("shared_tasks")
-            ))
-            .await;
+        // read at zone entry on a task (zone_entry.rs) when nothing about shared tasks changed since
+        let pre = self.fresh_connect(id).and_then(|c| {
+            c.shared_task
+                .as_ref()
+                .map(|s| (s.task.clone(), s.activities.clone()))
+        });
+        let (rows, pre_acts) = match pre {
+            Some((task, acts)) => (task, Some(acts)),
+            None => {
+                let t = |n: &str| self.db.t(n);
+                let rows = self
+                    .db
+                    .raw(&format!(
+                        "SELECT st.id, st.task_id, UNIX_TIMESTAMP(st.accepted_time) FROM {} m JOIN {} st ON st.id = m.shared_task_id                          WHERE m.character_id = {cid} LIMIT 1",
+                        t("shared_task_members"),
+                        t("shared_tasks")
+                    ))
+                    .await;
+                (rows, None)
+            }
+        };
         let Some(r) = rows.first() else {
             return;
         };
@@ -154,13 +165,17 @@ impl Server {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
-        let acts = self
-            .db
-            .raw(&format!(
-                "SELECT activity_id, done_count, UNIX_TIMESTAMP(completed_time) FROM {} WHERE shared_task_id = {shared_id}",
-                t("shared_task_activity_state")
-            ))
-            .await;
+        let acts = match pre_acts {
+            Some(a) => a,
+            None => {
+                self.db
+                    .raw(&format!(
+                        "SELECT activity_id, done_count, UNIX_TIMESTAMP(completed_time) FROM {} WHERE shared_task_id = {shared_id}",
+                        self.db.t("shared_task_activity_state")
+                    ))
+                    .await
+            }
+        };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };

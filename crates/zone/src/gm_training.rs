@@ -141,6 +141,12 @@ impl Server {
         b.extend(u32::from(v).to_le_bytes());
         c.queue(OP_SkillUpdate, b);
         let cid = c.character_id;
+        // EVENT_LANGUAGE_SKILL_UP: "language, new value, maximum"
+        self.quest_event_player(
+            crate::quest::Event::LanguageSkillUp,
+            id,
+            &format!("{language} {v} 100"),
+        );
         // SaveCharacterLanguage
         let sql = format!(
             "REPLACE INTO `{}` (id, lang_id, value) VALUES ({cid}, {language}, {v})",

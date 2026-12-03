@@ -119,6 +119,11 @@ impl TimerState {
         self.0.is_some()
     }
 
+    /// `active` without the side effect of dropping a lapsed timer (a read of a snapshot)
+    pub(crate) fn is_active(&self) -> bool {
+        self.0.as_ref().is_some_and(|t| t.remaining() > 0)
+    }
+
     pub(crate) fn start(&mut self, ms: i32) {
         if ms > 0 {
             self.0 = Some(Timer::new(ms as u32));
@@ -348,6 +353,9 @@ pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
         race: m.race,
         gender: m.gender,
         spellbonuses: m.buffs.stats.clone(),
+        invisible: m.invisible != 0,
+        invisible_undead: m.invisible_undead != 0,
+        see_invis_undead: m.see_invis_undead != 0,
         ..Mob::default()
     }
 }
@@ -357,6 +365,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let mut m = Mob {
         is_client: true,
         base_race: pp.race as u16,
+        drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
         sitting: c.combat.sitting,
         gm: pp.gm,
@@ -387,6 +396,14 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave
     let mut item = ib.to_stat_bonuses();
+    // the worn effects of the equipment (`ApplySpellsBonuses` into the item bonuses)
+    let worn = crate::spell_bonuses::BonusMob {
+        level: i32::from(c.level),
+        ..Default::default()
+    };
+    for fx in &c.vitals.worn_fx {
+        crate::spell_bonuses::apply_spell_bonus(&mut item, &worn, fx);
+    }
     f.adjust_item_bonuses(&m, r, &mut item);
     m.itembonuses = item;
     let mut aa = std::mem::take(&mut m.aabonuses);
@@ -413,6 +430,18 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         };
     }
     let r = &rules.formula;
+    // Client::CalcBonuses: XPRate = 100 + spellbonuses.XPRateMod
+    m.xp_rate = 100 + m.spellbonuses.xp_rate_mod;
+    // Client::CalcResists: the racial bases, the class and level additions and every bonus
+    {
+        use eq_formulas::stats::ResistKind as K;
+        m.mr = f.calc_resist(&m, K::Magic);
+        m.fr = f.calc_resist(&m, K::Fire);
+        m.cr = f.calc_resist(&m, K::Cold);
+        m.dr = f.calc_resist(&m, K::Disease);
+        m.pr = f.calc_resist(&m, K::Poison);
+        m.corrup = f.calc_resist(&m, K::Corruption);
+    }
     m.str = rules.f().calc_str(&m, r);
     m.sta = rules.f().calc_sta(&m, r);
     m.dex = rules.f().calc_dex(&m, r);
@@ -440,12 +469,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         ac: t.ac,
         accuracy_rating: t.accuracy,
         avoidance_rating: t.avoidance,
-        mr: t.resists[0],
-        fr: t.resists[1],
-        cr: t.resists[2],
-        pr: t.resists[3],
-        dr: t.resists[4],
-        corrup: t.resists[5],
+        mr: t.resists[0] + n.mob.buffs.stats.mr,
+        fr: t.resists[1] + n.mob.buffs.stats.fr,
+        cr: t.resists[2] + n.mob.buffs.stats.cr,
+        pr: t.resists[3] + n.mob.buffs.stats.pr,
+        dr: t.resists[4] + n.mob.buffs.stats.dr,
+        corrup: t.resists[5] + n.mob.buffs.stats.corrup,
         phr: t.resists[6],
         heroic_strikethrough: t.heroic_strikethrough,
         extra_haste: t.attack_speed as i32,
@@ -553,6 +582,19 @@ fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     }
 }
 
+/// The Hundred Hands part of `SetAttackTimer`: the hasted delay `ms` of a weapon of `units` grows by
+/// the effect's tenth of a percent of itself (`Spells:Jun182014HundredHandsRevamp`) or of the raw delay.
+pub(crate) fn hundred_hands_delay(units: i32, ms: u32, hh: i32, revamp: bool) -> u32 {
+    if hh == 0 {
+        return ms;
+    }
+    if revamp {
+        (ms as f32 + (hh as f32 / 1000.0) * ms as f32) as i32 as u32
+    } else {
+        (ms as f32 + (hh as f32 / 100.0) * units as f32) as i32 as u32
+    }
+}
+
 pub(crate) fn delay_ms(units: i32, haste: i32, min: i32) -> u32 {
     ((units as f32 / (haste.max(1) as f32 * 0.01)) as i32)
         .max(min)
@@ -604,6 +646,14 @@ pub(crate) fn resolve_with(
         return (hit, None);
     }
     f.apply_damage_table(a, r, &mut hit, rng);
+    // CommonOutgoingHitSuccess: SPA 186 minimum, SPA 220 / 418 flat damage, SPA 185 / 459 / 482
+    let skill = hit.skill;
+    let min_mod = hit.base_damage * i64::from(f.melee_min_damage_mod_se(a, skill)) / 100;
+    hit.min_damage += i64::from(f.skill_dmg_amt(a, skill));
+    f.apply_melee_damage_mods(a, d, skill, &mut hit.damage_done);
+    if min_mod != 0 && hit.damage_done < min_mod {
+        hit.damage_done = min_mod;
+    }
     // TryPetCriticalHit (a client's pet) is not ported: such a pet never crits
     let stun = if a.is_pet {
         None
@@ -662,6 +712,8 @@ impl Server {
             return;
         };
         let target = u16::try_from(u32::from_le_bytes(data)).ok();
+        // OP_TargetCommand: a mob that is invisible to the client cannot be targeted by command
+        let invisible = target.is_some_and(|t| self.is_invisible_to(t, id));
         let c = &self.entity.clients[&id];
         let npc = target
             .and_then(|t| self.entity.npcs.get(&t))
@@ -671,8 +723,9 @@ impl Server {
             .filter(|c| c.spawned && !c.gm_hide_me);
         let target_body = npc.map(Body::from).or_else(|| client.map(Body::from));
         if op == OP_TargetCommand {
-            let allowed = target_body
-                .is_some_and(|b| c.pp.gm != 0 || dist_squared(c.into(), b) <= 200.0 * 200.0);
+            let allowed = target_body.is_some_and(|b| {
+                c.pp.gm != 0 || (!invisible && dist_squared(c.into(), b) <= 200.0 * 200.0)
+            });
             let c = self.entity.clients.get_mut(&id).unwrap();
             if allowed {
                 c.queue(op, body.to_vec());
@@ -694,15 +747,20 @@ impl Server {
                 .unwrap()
                 .queue(OP_MobHealth, packet);
         }
+        self.target_hack_check(id);
         self.client_target_changed(id);
     }
 
     pub(crate) fn handle_auto_attack(&mut self, id: u16, body: &[u8]) {
         let [on, _, _, _] = body else { return };
+        let controlled = self.client_ai_controlled(id);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
         match on {
+            // IsAIControlled: the flag changes, the attack timers do not
+            0 if controlled => c.combat.auto_attack = false,
+            1 if controlled && !c.combat.dead => c.combat.auto_attack = true,
             0 => {
                 c.combat.auto_attack = false;
                 c.combat.timers.primary.disable();
@@ -730,14 +788,14 @@ impl Server {
         let haste = self.rules.f().client_calc_haste(&m, &self.rules.formula);
         let min = self.rules.i("Combat:MinHastedDelay").max(1) as u32;
         let fist_delay = fist(c, &self.rules).1;
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        let revamp = self.rules.b("Spells:Jun182014HundredHandsRevamp");
         let speed = |hand| {
-            delay_ms(
-                100 * weapon(c, hand)
+            let units = 100
+                * weapon(c, hand)
                     .filter(|w| w.is_weapon())
-                    .map_or(fist_delay, |w| i32::from(w.item.Delay)),
-                haste,
-                1,
-            )
+                    .map_or(fist_delay, |w| i32::from(w.item.Delay));
+            hundred_hands_delay(units, delay_ms(units, haste, 1), hh, revamp)
         };
         let primary = speed(SLOT_PRIMARY);
         let secondary = speed(SLOT_SECONDARY);
@@ -755,10 +813,33 @@ impl Server {
     }
 
     pub(crate) fn handle_melee_appearance(&mut self, id: u16, body: &[u8]) {
+        if self.client_ai_controlled(id) {
+            return;
+        }
         use crate::structs::emu::SpawnAppearance_Struct;
         let Some(a) = crate::pod::read::<SpawnAppearance_Struct>(body) else {
             return;
         };
+        // AppearanceType::Sneak (15) with a parameter and no Sneak skill, and ::Size (29), are possible hacks
+        if body.len() == size_of::<SpawnAppearance_Struct>() && a.spawn_id == id {
+            if a.r#type == 29 {
+                self.pe_possible_hack(
+                    id,
+                    &format!(
+                        "Player sent OP_SpawnAppearance with AppearanceType::Size [{}]",
+                        { a.parameter }
+                    ),
+                );
+            } else if a.r#type == 15 && a.parameter != 0 && !self.has_skill(id, 8) {
+                self.pe_possible_hack(
+                    id,
+                    &format!(
+                        "Player sent OP_SpawnAppearance with AppearanceType::Sneak [{}]",
+                        { a.parameter }
+                    ),
+                );
+            }
+        }
         if body.len() != size_of::<SpawnAppearance_Struct>()
             || a.spawn_id != id
             || a.r#type != crate::npc::APPEARANCE_ANIMATION
@@ -772,6 +853,8 @@ impl Server {
         }
         if a.parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
+            c.cheat
+                .process_spawn_appearance(14, 110, crate::timer::current_time());
         }
         c.combat.sitting = a.parameter == 110;
         if a.parameter == 100 {
@@ -802,7 +885,7 @@ impl Server {
                 && !c.casting.is_casting()
                 && !c.combat.dead
                 && c.combat_hp() >= 0
-                && !c.combat.stun.active()
+                && !(c.combat.stun.active() || c.buffs.mezzed)
         }) else {
             return;
         };
@@ -811,17 +894,25 @@ impl Server {
         if !main && !off {
             return;
         }
-        let Some(n) = self
+        // an NPC, or another player (PvP: the flag or a duel, `attack_allowed`)
+        let npc_ok = self
             .entity
             .npcs
             .get(&target)
-            .filter(|n| !n.p_depop && n.targetable && self.attack_allowed(id, target))
-        else {
+            .is_some_and(|n| !n.p_depop && n.targetable);
+        let client_ok = self
+            .entity
+            .clients
+            .get(&target)
+            .is_some_and(|t| t.in_zone() && !t.combat.dead && !t.zoning);
+        if !(npc_ok || client_ok) || !self.attack_allowed(id, target) {
+            return;
+        }
+        let Some(b) = self.combat_body(target) else {
             return;
         };
         let c = &self.entity.clients[&id];
         let a = c.into();
-        let b = n.into();
         let los = self.melee_los(a, b);
         if !self.melee_range(a, b, los) {
             if main && let Some(c) = self.entity.clients.get_mut(&id) {
@@ -839,7 +930,7 @@ impl Server {
             }
             Box::pin(self.client_hand_procs(id, target, hand)).await;
         }
-        if !self.entity.npcs.contains_key(&target) {
+        if self.combat_body(target).is_none() {
             return;
         }
         let c = &self.entity.clients[&id];
@@ -866,6 +957,20 @@ impl Server {
                     )
                 {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                    // Flurry (SE 279): up to two more swings, each rolled on the chance
+                    let flurry = m.spellbonuses.flurry_chance
+                        + m.itembonuses.flurry_chance
+                        + m.aabonuses.flurry_chance;
+                    if flurry != 0 && self.roll_percent(i64::from(flurry)) {
+                        Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                        if self.roll_percent(i64::from(flurry)) {
+                            Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                        }
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            // Chat::NPCFlurry, YOU_FLURRY
+                            c.message_string(305, 128);
+                        }
+                    }
                 }
             }
         }
@@ -880,6 +985,24 @@ impl Server {
                 Box::pin(self.melee_swing(id, target, SLOT_SECONDARY)).await;
             }
         }
+    }
+
+    /// `Mob::MeleeLifeTap`: SE 178 and 45 heal the attacker by a percent of the damage it did (a negative
+    /// value hurts it).
+    pub(crate) async fn melee_life_tap(&mut self, id: u16, damage: i64) {
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        let tap = m
+            .buffs
+            .stats
+            .melee_lifetap
+            .saturating_add(m.buffs.stats.vampirism);
+        if tap == 0 || damage <= 0 {
+            return;
+        }
+        let amount = (damage as f32 * (tap as f32 / 100.0)) as i64;
+        Box::pin(self.spell_hit_points(id, id, amount, 0, false)).await;
     }
 
     fn client_double_attack(&mut self, m: &Mob) -> bool {
@@ -941,7 +1064,7 @@ impl Server {
                 b.size,
             );
         let reach = in_range(a, b, self.rules.r("Combat:HitBoxMod"), los);
-        if n.combat.stun.active() {
+        if n.combat.stun.active() || n.buffs.mezzed {
             return;
         }
         let m = npc_mob(n, &self.combat_data, &self.rules);
@@ -959,11 +1082,15 @@ impl Server {
             return;
         }
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let delay = delay_ms(
-            n.npc_type.combat.attack_delay as i32,
-            haste,
-            self.rules.i("Combat:MinHastedDelay"),
-        );
+        let units = n.npc_type.combat.attack_delay as i32;
+        let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
+        let delay = hundred_hands_delay(
+            units,
+            delay_ms(units, haste, 1),
+            hh,
+            self.rules.b("Spells:Jun182014HundredHandsRevamp"),
+        )
+        .max(self.rules.i("Combat:MinHastedDelay").max(1) as u32);
         if !n.combat.timers.primary.enabled() {
             n.combat.timers.primary.start(delay);
             n.combat.timers.primary.trigger();
@@ -1030,7 +1157,11 @@ impl Server {
         }
         let first_hit = pending.first().is_some_and(|p| p.2.0.damage_done > 0);
         for (source, target, (hit, hate)) in pending.into_iter().rev() {
+            let damage = hit.damage_done;
             Box::pin(self.deliver_hit(source, target, hit, hate)).await;
+            self.melee_life_tap(source, damage).await;
+            // Client::Attack / NPC::Attack: CommonBreakInvisibleFromCombat
+            self.common_break_invisible_from_combat(source);
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit
@@ -1052,6 +1183,7 @@ impl Server {
     ) {
         {
             let mut first_hate = false;
+            let hate_mod = self.hate_mod(source);
             if (self
                 .entity
                 .clients
@@ -1063,10 +1195,11 @@ impl Server {
             {
                 first_hate = n.combat.hate.is_empty();
                 n.ai.quest_sent |= first_hate;
-                let initial = if n.combat.hate.contains(source) {
-                    0
+                // on the list the attacker's hate modifier (SE 114) scales the hate (AddToHateList)
+                let (hate, initial) = if n.combat.hate.contains(source) {
+                    (hate * hate_mod / 100, 0)
                 } else {
-                    i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+                    (hate, i64::from(self.rules.i("Aggro:InitialAggroBonus")))
                 };
                 let rampage = n.rampage_ability();
                 let dmg = hit.damage_done.min(n.current_hp);
@@ -1086,6 +1219,7 @@ impl Server {
                     self.quest_event_npc(ev, target, other, "1", 0, &[]);
                 }
             }
+            self.pvp_guard_assist(source, target);
             if self.combat_body(target).is_some()
                 && self
                     .entity
@@ -1126,116 +1260,125 @@ impl Server {
                 .get(&id)
                 .filter(|n| !n.p_depop && n.current_hp > 0)
         };
-        let (mut a, d, from, to, mut base, min, hate, s, magical) = if let (Some(c), Some(n)) =
-            (client(source), npc(target))
-        {
-            if c.combat_hp() < 0 {
-                return None;
-            }
-            let w = weapon(c, hand);
-            if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
-                return None;
-            }
-            let raw = w.map_or_else(
-                || fist(c, &self.rules).0,
-                |w| {
-                    let damage = i64::from(w.item.Damage)
-                        + (0..6)
-                            .filter_map(|i| w.augment(i))
-                            .map(|a| i64::from(a.item.Damage))
-                            .sum::<i64>();
-                    if w.item.ReqLevel > c.level
-                        || !w.is_equipable_by(c.pp.race as u16, u16::from(c.class_))
-                    {
-                        return -1;
-                    }
-                    if c.level < w.item.RecLevel {
-                        return i64::from(self.rules.f().calc_recommended_level_bonus(
-                            c.level,
-                            w.item.RecLevel,
-                            damage as i32,
-                        ))
-                        .max(1);
-                    }
-                    damage
-                },
-            );
-            let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
-            let magical = w.is_some_and(|w| w.item.Magic != 0)
-                || (w.is_none()
-                    && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
-                        || (c.level >= 30 && matches!(c.class_, class::MONK | class::BEASTLORD))));
-            let m = client_mob(c, &self.combat_data, &self.rules);
-            let bonus = if hand == SLOT_PRIMARY
-                && c.level >= 28
-                && self.rules.f().is_warrior_class(&m, &self.rules.formula)
-            {
-                weapon_damage_bonus(c.level, w)
-            } else {
-                0
-            };
-            (
-                m,
-                npc_mob(n, &self.combat_data, &self.rules),
-                c.into(),
-                n.into(),
-                damage_cap(c.level, c.class_, raw, &self.rules),
-                bonus,
-                w.map_or(raw.max(0), |w| {
-                    i64::from(w.item.Damage) + i64::from(w.item.ElemDmgAmt)
-                }) + bonus,
-                s,
-                magical,
-            )
-        } else if let Some(n) = npc(source)
-            && let Some((d, to, gminvul)) = client(target)
-                .map(|c| {
-                    (
-                        client_mob(c, &self.combat_data, &self.rules),
-                        Body::from(c),
-                        c.gminvul,
-                    )
-                })
-                // an NPC against another NPC: a pet and what fights it
+        // the defender of a player's swing: an NPC, or another player (PvP)
+        let defender = |id| {
+            npc(id)
+                .map(|n| (npc_mob(n, &self.combat_data, &self.rules), Body::from(n)))
                 .or_else(|| {
-                    npc(target).filter(|t| t.id != n.id).map(|t| {
+                    client(id)
+                        .map(|c| (client_mob(c, &self.combat_data, &self.rules), Body::from(c)))
+                })
+        };
+        let (mut a, d, from, to, mut base, min, hate, s, magical) =
+            if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
+                if c.combat_hp() < 0 {
+                    return None;
+                }
+                let w = weapon(c, hand);
+                if w.is_some_and(|w| !w.is_weapon() || matches!(w.item.ItemType, 5 | 7 | 19)) {
+                    return None;
+                }
+                let raw = w.map_or_else(
+                    || fist(c, &self.rules).0,
+                    |w| {
+                        let damage = i64::from(w.item.Damage)
+                            + (0..6)
+                                .filter_map(|i| w.augment(i))
+                                .map(|a| i64::from(a.item.Damage))
+                                .sum::<i64>();
+                        if w.item.ReqLevel > c.level
+                            || !w.is_equipable_by(c.pp.race as u16, u16::from(c.class_))
+                        {
+                            return -1;
+                        }
+                        if c.level < w.item.RecLevel {
+                            return i64::from(self.rules.f().calc_recommended_level_bonus(
+                                c.level,
+                                w.item.RecLevel,
+                                damage as i32,
+                            ))
+                            .max(1);
+                        }
+                        damage
+                    },
+                );
+                let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
+                let magical = w.is_some_and(|w| w.item.Magic != 0)
+                    || (w.is_none()
+                        && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
+                            || (c.level >= 30
+                                && matches!(c.class_, class::MONK | class::BEASTLORD))));
+                let m = client_mob(c, &self.combat_data, &self.rules);
+                let bonus = if hand == SLOT_PRIMARY
+                    && c.level >= 28
+                    && self.rules.f().is_warrior_class(&m, &self.rules.formula)
+                {
+                    weapon_damage_bonus(c.level, w)
+                } else {
+                    0
+                };
+                (
+                    m,
+                    d,
+                    c.into(),
+                    to,
+                    damage_cap(c.level, c.class_, raw, &self.rules),
+                    bonus,
+                    w.map_or(raw.max(0), |w| {
+                        i64::from(w.item.Damage) + i64::from(w.item.ElemDmgAmt)
+                    }) + bonus,
+                    s,
+                    magical,
+                )
+            } else if let Some(n) = npc(source)
+                && let Some((d, to, gminvul)) = client(target)
+                    .map(|c| {
                         (
-                            npc_mob(t, &self.combat_data, &self.rules),
-                            Body::from(t),
-                            false,
+                            client_mob(c, &self.combat_data, &self.rules),
+                            Body::from(c),
+                            c.gminvul,
                         )
                     })
-                })
-        {
-            let t = &n.npc_type.combat;
-            let low = t.min_damage.min(t.max_damage);
-            let high = t.min_damage.max(t.max_damage);
-            let base = (f64::from(high - low) / 1.9).round() as i64;
-            let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
-            let (texture, skill) = if hand == SLOT_SECONDARY {
-                (n.d_melee_texture2, t.secondary_skill)
+                    // an NPC against another NPC: a pet and what fights it
+                    .or_else(|| {
+                        npc(target).filter(|t| t.id != n.id).map(|t| {
+                            (
+                                npc_mob(t, &self.combat_data, &self.rules),
+                                Body::from(t),
+                                false,
+                            )
+                        })
+                    })
+            {
+                let t = &n.npc_type.combat;
+                let low = t.min_damage.min(t.max_damage);
+                let high = t.min_damage.max(t.max_damage);
+                let base = (f64::from(high - low) / 1.9).round() as i64;
+                let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
+                let (texture, skill) = if hand == SLOT_SECONDARY {
+                    (n.d_melee_texture2, t.secondary_skill)
+                } else {
+                    (n.d_melee_texture1, t.skill)
+                };
+                let s = if texture == 0 || skill > HIGHEST_SKILL {
+                    skill::HAND_TO_HAND
+                } else {
+                    skill
+                };
+                (
+                    npc_mob(n, &self.combat_data, &self.rules),
+                    d,
+                    n.into(),
+                    to,
+                    if gminvul { -1 } else { base },
+                    min,
+                    base + min,
+                    s,
+                    true,
+                )
             } else {
-                (n.d_melee_texture1, t.skill)
+                return None;
             };
-            let s = if texture == 0 || skill > HIGHEST_SKILL {
-                skill::HAND_TO_HAND
-            } else {
-                skill
-            };
-            (
-                npc_mob(n, &self.combat_data, &self.rules),
-                d,
-                n.into(),
-                to,
-                if gminvul { -1 } else { base },
-                min,
-                base + min,
-                s,
-                true,
-            )
-        } else {
-            return None;
-        };
         if a.special[DISABLE_MELEE] != 0
             || d.special[35] != 0
             || (a.is_client && d.special[47] != 0)
@@ -1320,6 +1463,8 @@ impl Server {
                 .map(|n| &n.combat)
                 .or_else(|| self.entity.clients.get(&target).map(|c| &c.combat))
                 .map_or(0, |c| c.skill_dmg_taken_for(hit.skill));
+            // the effects' part (SE 197: item and spell bonuses), the sum at least -100
+            let m = (m + self.rules.f().skill_dmg_taken_se(&d, hit.skill)).max(-100);
             hit.damage_done += hit.damage_done * i64::from(m) / 100;
         }
         if let Some(ms) = stun {
@@ -1363,6 +1508,61 @@ impl Server {
         }
     }
 
+    /// The `a->force` of `Mob::CommonDamage` (`Combat:MeleePush`): the hit's push by skill, and for an NPC the
+    /// push itself (`ForcedMovement` 3, once per 500 ms). A client moves itself by the force in the packet.
+    pub(crate) fn melee_push(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: &DamageHitInfo,
+        heading: f32,
+    ) -> f32 {
+        let target_client = self.entity.clients.contains_key(&target);
+        let rooted = self.entity.mob_ref(target).is_some_and(|m| m.buffs.rooted);
+        if !self.rules.b("Combat:MeleePush")
+            || hit.damage_done <= 0
+            || rooted
+            || !(target_client
+                || self.roll_percent(i64::from(self.rules.i("Combat:MeleePushChance"))))
+        {
+            return 0.0;
+        }
+        let mut force = match hit.skill {
+            0 | 1 | 28 | 51 => 0.1,
+            2 | 3 | 23 | 30 | 52 | 77 => 0.2,
+            7 => 0.15,
+            8 | 10 => 0.3,
+            21 | 38 => 0.25,
+            26 => 0.4,
+            36 | 74 => 0.05,
+            71 => 2.5,
+            _ => 0.0,
+        };
+        let pct = |s: &Self, rule: &str| s.rules.r(rule);
+        if target_client && pct(self, "Combat:MeleePushForceClientPercent") != 0.0 {
+            force += force * pct(self, "Combat:MeleePushForceClientPercent");
+        }
+        let Some(n) = self.entity.npcs.get_mut(&target) else {
+            return force;
+        };
+        let pet_percent = self.rules.r("Combat:MeleePushForcePetPercent");
+        if pet_percent != 0.0 && n.pet.is_some() {
+            force += force * pet_percent;
+        }
+        if !self.rules.b("Combat:NPCtoNPCPush") && self.entity.npcs.contains_key(&source) {
+            return 0.0;
+        }
+        force *= 0.10;
+        let n = self.entity.npcs.get_mut(&target).unwrap();
+        if n.forced_movement == 0 && force != 0.0 && n.melee_push_timer.check() {
+            let h = heading * std::f32::consts::TAU / 512.0;
+            n.forced_delta[0] += force * h.sin();
+            n.forced_delta[1] += force * h.cos();
+            n.forced_movement = 3;
+        }
+        force
+    }
+
     pub(crate) fn send_melee_damage(
         &mut self,
         source: u16,
@@ -1385,7 +1585,7 @@ impl Server {
             r#type: damage_type(hit.skill),
             spellid: u16::MAX,
             damage: hit.damage_done as u32,
-            force: 0.0,
+            force: self.melee_push(source, target, hit, from.pos[3]),
             hit_heading: from.pos[3],
             hit_pitch: 0.0,
             special: u32::from(self.attack_ctx.packet_special()),
@@ -1481,10 +1681,10 @@ impl Server {
             .entity
             .npcs
             .values_mut()
-            .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0)
+            .filter(|n| n.spawned && !n.p_depop && n.current_hp > 0 && n.aura.is_none())
         {
             let a: Body = (&*n).into();
-            let radius = n.npc_type.aggroradius as f32;
+            let radius = n.aggro_range();
             // a pet never aggros on a client by itself
             let scan_clients: &[u16] = if n.pet.is_some() {
                 &[]
@@ -1514,7 +1714,13 @@ impl Server {
                 });
                 let w = crate::aggro::WillAggro {
                     victim_client: true,
-                    victim_blocked: !c.connected(),
+                    victim_blocked: !c.connected()
+                        || crate::spell_invis::is_invisible(
+                            &c.mob,
+                            c.combat.hidden,
+                            &n.mob,
+                            n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0,
+                        ),
                     npc_owned: n.pet.is_some(),
                     victim_pet_exempt: false,
                     victim_npc_immune: false,
@@ -1768,6 +1974,55 @@ mod tests {
         let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
+    }
+
+    /// SE 185 / 186 / 220 in the melee resolver: a damage modifier scales the hit, a minimum raises it, a
+    /// flat skill damage adds to it.
+    #[test]
+    fn hundred_hands_stretches_the_delay_by_its_tenth_percent_or_percent() {
+        assert_eq!(hundred_hands_delay(3000, 3000, 0, false), 3000);
+        // -50: half the raw delay is taken off the hasted one
+        assert_eq!(hundred_hands_delay(3000, 3000, -50, false), 1500);
+        assert_eq!(hundred_hands_delay(3000, 3000, -500, true), 1500);
+        assert_eq!(hundred_hands_delay(3000, 2000, 100, false), 5000);
+    }
+
+    #[test]
+    fn spell_damage_effects_change_the_melee_hit() {
+        let r = eq_formulas::Rules::default();
+        let d = Mob {
+            is_client: true,
+            level: 1,
+            sitting: true,
+            ..Default::default()
+        };
+        let run = |mut a: Mob| {
+            let mut script = Scripted::default();
+            let mut rng = FormulaRandom(&mut script);
+            let hit = DamageHitInfo {
+                base_damage: 100,
+                skill: skill::HAND_TO_HAND,
+                ..Default::default()
+            };
+            resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng)
+                .0
+                .damage_done
+        };
+        let base = Mob {
+            is_npc: true,
+            level: 1,
+            ..Default::default()
+        };
+        let plain = run(base.clone());
+        let mut boosted = base.clone();
+        boosted.spellbonuses.damage_modifier[eq_formulas::mob::ALL_SKILLS] = 100;
+        assert!(run(boosted) > plain);
+        let mut flat = base.clone();
+        flat.spellbonuses.skill_damage_amount[skill::HAND_TO_HAND] = 40;
+        assert_eq!(run(flat), plain + 40);
+        let mut floor = base;
+        floor.spellbonuses.min_damage_modifier[eq_formulas::mob::ALL_SKILLS] = 300;
+        assert!(run(floor) >= 300);
     }
 
     // Upstream Client::Process (client_process.cpp:398-440): attack_timer.Check() resets the timer

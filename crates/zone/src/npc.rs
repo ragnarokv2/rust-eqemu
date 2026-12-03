@@ -203,6 +203,8 @@ pub struct Npc {
     pub guard_point: [f32; 4],
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// the aura state of an `Aura` mob (aura.rs)
+    pub aura: Option<Box<crate::aura::AuraState>>,
     /// m_GuardPointSaved (SaveGuardSpotCharm)
     pub guard_point_charm: [f32; 4],
     pub base_runspeed: i32,
@@ -225,6 +227,8 @@ pub struct Npc {
     pub targetable: bool,
     /// `Mob::invulnerable` (a script's `SetInvul`): the NPC takes no damage
     pub invulnerable: bool,
+    /// `NPC::npc_aggro` (the type's flag; a script's `SetNPCAggro` changes it): the NPC scans for NPCs to fight
+    pub npc_aggro: bool,
     /// `NPC::merchant_open` (`MerchantOpenShop` / `MerchantCloseShop`): the merchant classes start open
     pub merchant_open: bool,
     pub no_target_hotkey: bool,
@@ -248,6 +252,11 @@ pub struct Npc {
     pub spawned: bool,
     pub spawned_in_water: bool,
     pub moved: bool,
+    /// `ForcedMovement` (passes left to find a spot) and the pending push `m_Delta` of a spell or a melee hit
+    pub forced_movement: u8,
+    pub forced_delta: [f32; 3],
+    /// `position_update_melee_push_timer` (500 ms)
+    pub melee_push_timer: crate::timer::Timer,
     pub turning: bool,
     pub is_running: bool,
     /// NPC::Process `tic_timer` (6 s) for EVENT_TICK
@@ -285,6 +294,26 @@ pub struct Npc {
 }
 
 impl Npc {
+    /// `Mob::GetAggroRange`: a Change Frenzy Radius buff replaces the NPC type's range
+    pub fn aggro_range(&self) -> f32 {
+        let r = self.buffs.stats.aggro_range;
+        if r == -1.0 {
+            self.npc_type.aggroradius as f32
+        } else {
+            r
+        }
+    }
+
+    /// `Mob::GetAssistRange`: a Harmony buff replaces the NPC type's range
+    pub fn assist_range(&self) -> f32 {
+        let r = self.buffs.stats.assist_range;
+        if r == -1.0 {
+            self.npc_type.assistradius as f32
+        } else {
+            r
+        }
+    }
+
     /// Mob::SetSpecialAbility keeps the type's `special_abilities` in step with the AI state
     /// (the combat code reads the column)
     pub fn sync_special_abilities(&mut self) {
@@ -372,11 +401,20 @@ impl Npc {
                 class_: t.class_,
                 level,
                 bodytype: t.bodytype,
+                orig_bodytype: t.bodytype,
+                nobuff_invisible: 0,
+                invisible: 0,
+                invisible_undead: 0,
+                invisible_animals: 0,
+                see_invis: 0,
+                innate_see_invis: 0,
+                see_invis_undead: 0,
                 deity: t.deity,
                 size,
                 runspeed,
                 walkspeed,
                 current_hp: t.max_hp,
+                combat_record: Default::default(),
                 max_hp: t.max_hp,
                 mana: 0,
                 max_mana: 0,
@@ -390,6 +428,7 @@ impl Npc {
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
             swarm: None,
+            aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
             base_runspeed,
             base_walkspeed,
@@ -410,6 +449,7 @@ impl Npc {
             findable: t.findable,
             targetable: !t.untargetable,
             invulnerable: false,
+            npc_aggro: t.npc_aggro,
             merchant_open: matches!(t.class_, 41 | 59 | 61 | 67 | 68 | 70),
             no_target_hotkey: t.no_target_hotkey,
             destructible: false,
@@ -428,6 +468,9 @@ impl Npc {
             spawned: false,
             spawned_in_water: false,
             moved: false,
+            forced_movement: 0,
+            forced_delta: [0.0; 3],
+            melee_push_timer: Timer::new(500),
             turning: false,
             is_running: false,
             quest_tic: crate::timer::Timer::new(6000),
@@ -594,7 +637,7 @@ impl Npc {
         s.npc_tint_id = self.npc_type.m_npc_tint_id;
         s.light = self.light;
         s.showhelm = (self.helmtexture != 0xFF) as u8;
-        s.invis = 0;
+        s.invis = u8::from(self.invisible != 0);
         s.NPC = 1;
         s.IsMercenary = 0;
         s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };
@@ -832,6 +875,29 @@ mod tests {
         let mut t = npc_type();
         t.runspeed = 25.0;
         assert_eq!(Npc::new(Arc::new(t), 0, [0.0; 4], None).runspeed, 1.25);
+    }
+
+    /// The find-list entry (OP_SendFindableNPCs) the client colours merchant, banker and guildmaster
+    /// names from; without it they stay plain red.
+    #[test]
+    fn findable_packet_layout() {
+        let mut t = npc_type();
+        t.race = 1;
+        t.class_ = 41;
+        t.findable = true;
+        t.name = "Merchant_Bob00".into();
+        t.lastname = "Wares".into();
+        let mut n = Npc::new(Arc::new(t), 0, [0.0; 4], None);
+        n.id = 77;
+        let p = crate::zone_npcs::findable_packet(&n, false);
+        assert_eq!(p.len(), 112);
+        assert_eq!(p[0..4], 0u32.to_le_bytes());
+        assert_eq!(p[4..8], 77u32.to_le_bytes());
+        assert_eq!(&p[8..19], b"Merchant Bo");
+        assert_eq!(&p[72..77], b"Wares");
+        assert_eq!(p[104..108], 1u32.to_le_bytes());
+        assert_eq!(p[108..112], [41, 0x16, 0x06, 0x24]);
+        assert_eq!(crate::zone_npcs::findable_packet(&n, true)[0], 1);
     }
 
     #[test]

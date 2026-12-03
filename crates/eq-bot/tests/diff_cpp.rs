@@ -1400,6 +1400,19 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
             assert!(d.unexplained.is_empty(), "{k}: {:?}", d.unexplained);
         }
     }
+    // the find list (merchants, bankers, guildmasters...): the client colours those names from it, so a
+    // zone that sends none shows them as plain red. Which NPC a spawn group picks is random (the spawn
+    // report's `rng_pick`), so the counts may differ by that many, but never be empty.
+    let find = |t: &[diff::Entry]| {
+        t.iter()
+            .filter(|e| e.link == "zone" && !e.sent && e.op == "OP_SendFindableNPCs")
+            .count()
+    };
+    let (fa, fb) = (find(&full_a), find(&full_b));
+    assert!(
+        fa > 0 && fb > 0 && fa.abs_diff(fb) <= 5,
+        "OP_SendFindableNPCs: C++ {fa}, Rust {fb}"
+    );
     // NPCs open doors as they walk, near whoever is within 200 units: how many MoveDoors a bot sees
     // depends on where it went, so only "the click was answered" is compared
     for (side, t) in [("C++", &full_a), ("Rust", &full_b)] {

@@ -374,11 +374,6 @@ impl World {
 
     /// ServerOP_IPLookup -> SendCLEList
     pub fn send_cle_list(&self, admin: i16, to: &[u8], zs: u32, name: Option<&[u8]>) {
-        let nl = "^";
-        let n = name.map_or(0, |s| s.len());
-        let mut out = String::new();
-        let (mut x, mut y) = (0, 0);
-        let mut addnewline = false;
         let send = |m: &str| {
             self.zone_send(
                 zs,
@@ -392,6 +387,16 @@ impl World {
                 ),
             )
         };
+        self.cle_list_to(admin, name, &send);
+    }
+
+    /// SendCLEList into `send` (zone emotes, or the telnet console: lines are split at `^`)
+    pub fn cle_list_to(&self, admin: i16, name: Option<&[u8]>, send: &dyn Fn(&str)) {
+        let nl = "^";
+        let n = name.map_or(0, |s| s.len());
+        let mut out = String::new();
+        let (mut x, mut y) = (0, 0);
+        let mut addnewline = false;
         for c in &self.cles {
             let hit = admin >= c.admin
                 && (n == 0

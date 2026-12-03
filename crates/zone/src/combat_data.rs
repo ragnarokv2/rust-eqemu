@@ -250,6 +250,8 @@ pub struct NpcCombatData {
     pub avoidance: i32,
     pub resists: [i32; 7],
     pub heroic_strikethrough: i32,
+    /// npc_types.slow_mitigation (percent of a slow that does not apply)
+    pub slow_mitigation: i32,
     pub faction: i32,
     /// npc_types.faction_amount
     pub faction_amount: i32,
@@ -289,6 +291,7 @@ impl From<&NpcTypes> for NpcCombatData {
                 i32::from(n.PhR),
             ],
             heroic_strikethrough: n.heroic_strikethrough,
+            slow_mitigation: i32::from(n.slow_mitigation),
             faction: n.npc_faction_id,
             faction_amount: n.faction_amount,
             always_aggro: n.always_aggro != 0,

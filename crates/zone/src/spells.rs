@@ -32,9 +32,13 @@ const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 pub struct CastingState {
     pub(crate) active: Option<Cast>,
     recovery: Option<Timer>,
-    recast: HashMap<u16, Timer>,
+    pub(crate) recast: HashMap<u16, Timer>,
+    /// SE 511 `focusproclimit_timer`: the focus spell (an AA rank as its negative id) -> its running lockout
+    pub(crate) focus_timers: HashMap<i32, Timer>,
     /// the pulsing song a bard is singing (bard.rs)
     pub(crate) song: Option<crate::bard::Song>,
+    /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
+    pub(crate) item_cast_slot: Option<i16>,
 }
 
 /// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
@@ -83,6 +87,20 @@ impl Cast {
 }
 
 impl CastingState {
+    /// `GetPTimers().Clear(pTimerSpellStart + spell)`: the spell can be cast again.
+    pub(crate) fn clear_recast(&mut self, spell: u16) {
+        self.recast.remove(&spell);
+    }
+
+    /// `GetPTimers().Start(pTimerSpellStart + spell, ms)`
+    pub(crate) fn start_recast(&mut self, spell: u16, ms: u32) {
+        self.recast.insert(spell, Timer::new(ms));
+    }
+
+    pub(crate) fn casting_spell_id(&self) -> Option<u16> {
+        self.active.as_ref().map(|c| c.spell.id)
+    }
+
     pub fn is_casting(&self) -> bool {
         self.active.is_some()
     }
@@ -183,6 +201,36 @@ fn interrupt_chance(from: [f32; 4], to: [f32; 4], skill: u32, attacks: u8) -> Op
 }
 
 impl Server {
+    /// `TryTwincast` and `TryTriggerOnCastFocusEffect` after a cast landed (out of line: the cast future is big).
+    async fn after_cast_foci(
+        &mut self,
+        id: u16,
+        entry: &SpellData,
+        mob: &Mob,
+        targets: &[u16],
+        target: Option<u16>,
+    ) {
+        // TryTwincast: the focus is the chance of casting it once more for free
+        let twin = self.focus_effect(id, crate::spell_mods::FocusKind::Twincast, entry);
+        if twin > 0 && self.roll_percent(i64::from(twin)) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(264, &format!("You twincast {}!", entry.name));
+            }
+            for &target in targets {
+                self.land_spell(id, target, mob, entry).await;
+            }
+        }
+        // TryTriggerOnCastFocusEffect: the focus spells fire at the caster's target
+        if let Some(t) = target {
+            for proc in self.trigger_on_cast_spells(id, entry) {
+                if let Some(ps) = self.spells.get(proc).cloned()
+                    && let Some(pm) = self.spell_mob_for(id, &ps)
+                {
+                    self.land_spell(id, t, &pm, &ps).await;
+                }
+            }
+        }
+    }
     pub(crate) fn spell_mob(&self, id: u16) -> Option<Mob> {
         if let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) {
             return Some(crate::combat::client_mob(c, &self.combat_data, &self.rules));
@@ -207,8 +255,30 @@ impl Server {
         let Some(center) = self.spell_aim(caster, target, entry) else {
             return;
         };
+        if entry.formula.detrimental && caster != target {
+            self.pvp_guard_assist(caster, target);
+        }
+        // EVENT_CAST (EventMob on the caster): "spell, caster, caster level, target"
+        let data = format!("{} {} {} {}", entry.id, caster, mob.level, target);
+        let event = crate::quest::Event::Cast;
+        if self.entity.clients.contains_key(&caster) {
+            let t = self
+                .entity
+                .clients
+                .contains_key(&target)
+                .then(|| eq_quest_lua::EntRef::client(u32::from(target)))
+                .or_else(|| {
+                    self.entity
+                        .npcs
+                        .contains_key(&target)
+                        .then(|| eq_quest_lua::EntRef::npc(u32::from(target)))
+                });
+            self.quest_event_player_ex(event, caster, &data, 0, None, t);
+        } else if self.entity.npcs.contains_key(&caster) {
+            self.quest_event_npc(event, caster, None, &data, 0, &[]);
+        }
         for t in self.spell_target_list(caster, center, entry) {
-            self.land_spell(caster, t, &mob, entry).await;
+            Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }
     }
 
@@ -263,6 +333,12 @@ impl Server {
     }
 
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
+        if self.client_ai_controlled(id) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, crate::client_fear::NOT_IN_CONTROL);
+            }
+            return;
+        }
         let Ok(request) = pod::read::<CastSpell_Struct>(packet) else {
             return;
         };
@@ -306,17 +382,42 @@ impl Server {
             || c.combat_hp() < 0
             || c.casting.is_casting()
             || recovering
-            || c.combat.stun.active()
+            || (c.combat.stun.active() || c.buffs.mezzed)
             || c.casting.recast.contains_key(&spell_id)
         {
             return;
         }
+        // Handle_OP_CastSpell: BreakInvisibleSpells
+        self.break_invisible_spells(id);
+        self.refresh_worn_fx(id);
         let level = mob
             .class
             .checked_sub(1)
             .and_then(|i| entry.formula.classes.get(usize::from(i)))
             .copied();
         let f = &entry.formula;
+        // silenced: no spells (disciplines are not spells); SILENCED_STRING. The mute focus (SE 357,
+        // `focusFcMute`) is a chance to be silenced for this one cast.
+        let muted = self.entity.clients.contains_key(&id)
+            && !self.rules.f().is_discipline(entry.id, &entry.formula)
+            && {
+                let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, &entry);
+                chance != 0 && self.roll_percent(i64::from(chance))
+            };
+        if (muted
+            || self
+                .entity
+                .clients
+                .get(&id)
+                .is_some_and(|c| c.buffs.silenced))
+            && !self.rules.f().is_discipline(entry.id, &entry.formula)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, 207);
+            }
+            self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+            return;
+        }
         if (!ability && gems.get(slot as usize) != Some(&u32::from(spell_id)))
             || (!ability && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
@@ -332,6 +433,14 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         };
+        // CastSpell: a negate-if-combat buff ends with a cast
+        if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| m.buffs.stats.negate_if_combat)
+        {
+            self.buff_fade_by_effect(id, 94, None);
+        }
         let mana = f.mana.max(0) as u32;
         let c = &self.entity.clients[&id];
         if i64::from(mana) > c.mana {
@@ -462,7 +571,15 @@ impl Server {
     }
 
     async fn finish_client_spell(&mut self, id: u16, cast: Cast) {
+        if cast.item_slot >= 0
+            && let Some(c) = self.entity.clients.get_mut(&id)
+        {
+            c.casting.item_cast_slot = Some(cast.item_slot);
+        }
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.item_cast_slot = None;
+        }
         if cast.aa_rank != 0 {
             if ok {
                 self.aa_cast_finished(id, cast.aa_rank, cast.recast).await;
@@ -483,15 +600,20 @@ impl Server {
             return false;
         }
         let interrupted = casted
-            && (c.combat.stun.active()
+            && ((c.combat.stun.active() || c.buffs.mezzed)
                 || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
                     && c.class_ != crate::bard::BARD
-                    && interrupt_chance(cast.origin, c.position, c.pp.skills[18], cast.attacks)
-                        .is_some_and(|chance| {
-                            self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
-                                > f64::from(chance)
-                        })));
+                    && interrupt_chance(
+                        cast.origin,
+                        c.position,
+                        c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                        cast.attacks,
+                    )
+                    .is_some_and(|chance| {
+                        self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
+                            > f64::from(chance)
+                    })));
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
@@ -552,10 +674,27 @@ impl Server {
                 reagents.push((slot, count as i16));
             }
         }
+        // the reagent focus (SE 131): a chance to keep the reagents
+        let keep = i32::from(!reagents.is_empty())
+            * self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
+        if keep > 0 && self.roll_percent(i64::from(keep)) {
+            reagents.clear();
+        }
         for (slot, count) in reagents {
             self.delete_item_in_inventory(id, slot, count, true, true)
                 .await;
         }
+        // SE_ReduceReuseTimer: a long recast of a spell (not an item click, whose focus needs SE 415) is shorter
+        let recast_ms = if entry.formula.recast_time > 1000
+            && cast.item_slot < 0
+            && !self.rules.f().is_discipline(entry.id, &entry.formula)
+        {
+            let reduction =
+                i64::from(self.focus_effect(id, crate::spell_mods::FocusKind::ReduceRecast, entry));
+            (i64::from(entry.formula.recast_time) - reduction * 1000).max(0) as u32
+        } else {
+            entry.formula.recast_time
+        };
         let c = self.entity.clients.get_mut(&id).unwrap();
         let cost = self
             .rules
@@ -573,14 +712,13 @@ impl Server {
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
         }
-        if entry.formula.recast_time != 0 {
-            c.casting
-                .recast
-                .insert(entry.id, Timer::new(entry.formula.recast_time));
+        if recast_ms != 0 {
+            c.casting.recast.insert(entry.id, Timer::new(recast_ms));
         }
-        for target in targets {
+        for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;
         }
+        Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
         if cast.item_slot >= 0 {
@@ -622,7 +760,7 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        if c.combat.stun.active() && !entry.cast_not_standing {
+        if (c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing {
             return false;
         }
         let cast = Cast {
@@ -669,7 +807,7 @@ impl Server {
             || c.combat_hp() < 0
             || c.casting.is_casting()
             || recovering
-            || (c.combat.stun.active() && !entry.cast_not_standing)
+            || ((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
         {
             return false;
         }
@@ -752,6 +890,11 @@ impl Server {
     }
 
     pub(crate) fn interrupt_active_spell(&mut self, id: u16) {
+        self.interrupt_active_spell_msg(id, INTERRUPTED);
+    }
+
+    /// Mob::InterruptSpell(message, color): the interrupt text of the caller's own client
+    pub(crate) fn interrupt_active_spell_msg(&mut self, id: u16, message: u32) {
         // Mob::InterruptSpell of an NPC: AI_Event_SpellCastFinished(false) and the message to those near
         if let Some(n) = self.entity.npcs.get(&id)
             && n.mob.casting.is_casting()
@@ -778,7 +921,7 @@ impl Server {
             .get_mut(&id)
             .and_then(|c| c.casting.active.take())
         {
-            self.send_cast_interrupt(id, cast.spell.id, cast.slot, INTERRUPTED);
+            self.send_cast_interrupt(id, cast.spell.id, cast.slot, message);
             if cast.aa_rank != 0 {
                 self.aa_cast_failed(id, cast.aa_rank);
             }
@@ -801,6 +944,14 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The roll that decides whether a hit or a step breaks a cast reads Channeling (13), as spells.cpp does;
+    /// it read slot 18, which is Divination.
+    #[test]
+    fn the_interrupt_roll_reads_the_channeling_skill() {
+        assert_eq!(eq_formulas::mob::skill::CHANNELING, 13);
+        assert_eq!(eq_formulas::mob::skill::DEFENSE, 15);
+    }
 
     #[test]
     fn moving_and_taking_hits_reduce_concentration() {
@@ -975,8 +1126,8 @@ mod knight_tests {
         ht.formula.classes[7] = 255;
         let mut other = spell(101, -100, 5, true);
         other.formula.classes[7] = 255;
-        assert_eq!(s.act_spell_damage(client, &ht, -100), -300);
-        assert_eq!(s.act_spell_damage(client, &other, -100), -100);
+        assert_eq!(s.act_spell_damage(client, &ht, -100, client), -300);
+        assert_eq!(s.act_spell_damage(client, &other, -100, client), -100);
     }
 
     /// An NPC Shadow Knight touches its target, an NPC Paladin lays hands on itself below 20 percent, each then

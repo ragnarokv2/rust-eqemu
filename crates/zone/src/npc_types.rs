@@ -52,6 +52,11 @@ pub struct NpcType {
     pub d_melee_texture2: u32,
     pub aggroradius: i32,
     pub assistradius: i32,
+    /// `see_invis`, `see_invis_undead` (levels and chances), `see_hide`, `see_improved_hide`
+    pub see_invis: i16,
+    pub see_invis_undead: i16,
+    pub see_hide: i8,
+    pub see_improved_hide: i8,
     pub spawn_limit: u8,
     pub findable: bool,
     pub trackable: bool,
@@ -75,6 +80,8 @@ pub struct NpcType {
     pub merchanttype: u32,
     /// `alt_currency_id`: what an alternate currency merchant takes
     pub alt_currency_type: u32,
+    /// npc_types.emoteid: the npc_emotes group (#show emotes)
+    pub emoteid: u32,
     /// npc_types.trap_template: the ldon_trap_entries id a chest rolls its trap from
     pub trap_template: u32,
     /// npc_types.adventure_template_id: the adventure theme this NPC hands out
@@ -116,6 +123,7 @@ impl NpcType {
             size: n.size,
             merchanttype: n.merchant_id,
             alt_currency_type: n.alt_currency_id,
+            emoteid: n.emoteid,
             trap_template: n.trap_template,
             adventure_template: n.adventure_template_id,
             loottable_id: n.loottable_id,
@@ -133,6 +141,10 @@ impl NpcType {
             combat: n.into(),
             ..NpcType::default()
         };
+        t.see_invis = n.see_invis;
+        t.see_invis_undead = n.see_invis_undead;
+        t.see_hide = n.see_hide;
+        t.see_improved_hide = n.see_improved_hide;
         t.aggroradius = n.aggroradius as i32;
         if t.aggroradius <= 0 {
             t.aggroradius = 70;

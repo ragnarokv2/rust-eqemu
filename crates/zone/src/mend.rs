@@ -124,7 +124,7 @@ impl Server {
             let health = c.send_hp_update(false);
             self.send_health_to_targeters(id, health);
         } else if let Some(n) = self.entity.npcs.get_mut(&id) {
-            n.current_hp = hp;
+            n.set_hp_recorded(hp);
             let max = n.max_hp;
             let p = crate::combat::mob_health(id, hp, max);
             self.queue_mob_health(id, &p);

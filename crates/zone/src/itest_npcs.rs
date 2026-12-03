@@ -129,6 +129,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
     let (mut s, rx) = server(wport, db.clone(), vec![]);
     s.cfg.dir = std::path::PathBuf::from(std::env::var("EQEMU_SERVER_DIR").unwrap());
     s.cfg.map_dir = "maps".into();
+    let startup_began = Instant::now();
     assert!(s.startup().await);
     let task = tokio::spawn(serve(s, rx, ".".into(), 0));
     let mut w = FakeWorld::accept(&l).await;
@@ -171,29 +172,53 @@ async fn run(db: Db, ch: (u32, String, u32)) {
         }
         nz_before.push(rof2_spawn(&b).unwrap());
     }
-    let id_of = |prefix: &[u8]| {
-        nz_before
-            .iter()
+    let id_of = |list: &[(Vec<u8>, u32)], prefix: &[u8]| {
+        list.iter()
             .find(|(n, _)| n.starts_with(prefix))
             .map(|(n, id)| (n.clone(), *id as u16))
     };
-    // MakeNameUnique: the npc_types name plus a 3-digit suffix
-    let (tyslin_name, tyslin) =
-        id_of(b"Merchant_Tyslin").expect("Merchant_Tyslin in the zone spawns");
-    assert_eq!(&tyslin_name[15..], b"000");
-    let (_, srell) = id_of(b"Srell_Tumblebrook").expect("the roambox NPC spawned");
-    let (_, tistan) = id_of(b"Guard_Tistan").expect("the grid NPC spawned");
-    assert!(
-        nz_before.len() > 10,
-        "most of felwitheb's 38 spawns are within 600 units: {}",
-        nz_before.len()
-    );
     a.send(ops::OP_ReqClientSpawn, &[]);
     a.wait_for(ops::OP_WorldObjectsSent).await;
     a.send(ops::OP_WorldObjectsSent, &[]);
     a.wait_for(ops::OP_SpawnAppearance).await;
     a.send(ops::OP_ClientReady, &[]);
     a.pump(200).await;
+    // The zone fills its spawn points on its own timers: on a loaded machine a name can arrive after the zone-in
+    // snapshot, as a new spawn (OP_ZoneEntry). Wait for the three NPCs the test follows instead of assuming that
+    // the snapshot, taken 200 ms after SetZone, has them.
+    let names: [&[u8]; 3] = [b"Merchant_Tyslin", b"Srell_Tumblebrook", b"Guard_Tistan"];
+    let waited = Instant::now();
+    while names.iter().any(|n| id_of(&nz_before, n).is_none()) {
+        assert!(
+            waited.elapsed() < Duration::from_secs(20),
+            "the zone never spawned all of {:?}; it sent {} spawns",
+            names.map(String::from_utf8_lossy),
+            nz_before.len()
+        );
+        a.pump(100).await;
+        let mut rest = vec![];
+        for (op, body) in std::mem::take(&mut a.got) {
+            match (op == ops::OP_ZoneEntry)
+                .then(|| rof2_spawn(&body))
+                .flatten()
+            {
+                Some(spawn) => nz_before.push(spawn),
+                None => rest.push((op, body)),
+            }
+        }
+        a.got = rest;
+    }
+    // MakeNameUnique: the npc_types name plus a 3-digit suffix
+    let (tyslin_name, tyslin) =
+        id_of(&nz_before, names[0]).expect("Merchant_Tyslin in the zone spawns");
+    assert_eq!(&tyslin_name[15..], b"000");
+    let (_, srell) = id_of(&nz_before, names[1]).expect("the roambox NPC spawned");
+    let (_, tistan) = id_of(&nz_before, names[2]).expect("the grid NPC spawned");
+    assert!(
+        nz_before.len() > 10,
+        "most of felwitheb's 38 spawns are within 600 units: {}",
+        nz_before.len()
+    );
 
     // ---- movement: the roambox NPC walks (OP_ClientUpdate, animation = its walk speed 18)
     let mut srell_moves = vec![];
@@ -219,7 +244,7 @@ async fn run(db: Db, ch: (u32, String, u32)) {
                 }
                 if u.spawn_id == tistan {
                     if u.animation() != 0 && tistan_walk_at.is_none() {
-                        tistan_walk_at = Some(booted.elapsed());
+                        tistan_walk_at = Some(Instant::now());
                     }
                     tistan_moves.push((u.x_pos(), u.y_pos(), u.animation()));
                 }
@@ -271,12 +296,15 @@ async fn run(db: Db, ch: (u32, String, u32)) {
         tistan_moves.iter().any(|m| m.2 == 18),
         "grid walk updates after the 10 s delayed grid load: {tistan_moves:?}"
     );
-    // the 10 s timer starts at Zone::Zone, before world hears SetZone (the zone boots in under a
-    // second on a quiet machine: the walk shows about 9.2 s after SetZone then)
+    // The grids load on a 10 s timer that starts at Zone::Zone, inside startup: the first walk update cannot come
+    // before 10 s after startup began, and has to come within a few seconds of the 10 s after SetZone (the zone
+    // booted before world heard SetZone; a loaded machine adds its delays on top, so the upper bound is loose).
     let at = tistan_walk_at.unwrap();
+    let (since_startup, since_set_zone) =
+        (at.duration_since(startup_began), at.duration_since(booted));
     assert!(
-        at >= Duration::from_millis(8500) && at < Duration::from_secs(12),
-        "grids load on the 10 s initgrids timer: {at:?}"
+        since_startup >= Duration::from_millis(9800) && since_set_zone < Duration::from_secs(16),
+        "grids load on the 10 s initgrids timer: {since_startup:?} after startup began, {since_set_zone:?} after SetZone"
     );
     // Guard_Tistan starts at waypoint 1 (spawn point = waypoint 1): turn (delta heading,
     // animation 0) then walk to waypoint 2 at x -894

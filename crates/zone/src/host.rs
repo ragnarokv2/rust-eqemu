@@ -477,7 +477,7 @@ mod tests {
             mysql_async::prelude::Queryable::query_drop(
                 &mut c,
                 format!(
-                    "INSERT INTO {} (varname, value) VALUES ('shared', '1')",
+                    "INSERT INTO {} (varname, value, information) VALUES ('shared', '1', '')",
                     db.t("variables")
                 ),
             )

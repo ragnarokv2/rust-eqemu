@@ -21,7 +21,7 @@ use crate::inventory::{chat_color, packet_type};
 use crate::inventory_profile::invslot;
 use crate::item_instance::ItemInstance;
 
-use crate::inventory::SAYLINK_ITEM_ID;
+use crate::inventory::saylink_item_id;
 /// `POPUPID_DIAWIND_ONE`, `POPUPID_DIAWIND_TWO`, the engine popups
 const POPUPID_DIAWIND_ONE: u32 = 99999;
 const POPUPID_DIAWIND_TWO: u32 = 100000;
@@ -220,7 +220,7 @@ impl Server {
         )
         .await;
         let Some(item) = self.get_item(item_id) else {
-            if item_id != SAYLINK_ITEM_ID {
+            if item_id != saylink_item_id() {
                 if let Some(c) = self.cl(id) {
                     c.message(
                         chat_color::RED,
@@ -335,6 +335,15 @@ impl Server {
         }
         let data = popup.to_string();
         self.quest_event_player(crate::quest::Event::PopupResponse, id, &data);
+        self.quest_event_zone(
+            crate::quest::Event::PopupResponse,
+            &data,
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                ..Default::default()
+            },
+        );
         let target = self.entity.clients.get(&id).and_then(|c| c.combat.target);
         if let Some(t) = target.filter(|t| self.entity.npcs.contains_key(t)) {
             self.quest_event_npc(
@@ -530,9 +539,9 @@ mod tests {
         );
         let before = s.cl(a).unwrap().outbox.len();
         s.handle_item_link_click(a, &click(4_999_999, [0; 6])).await;
-        s.handle_item_link_click(a, &click(SAYLINK_ITEM_ID, [0, 0, 0, 0, 0, 0]))
+        s.handle_item_link_click(a, &click(saylink_item_id(), [0, 0, 0, 0, 0, 0]))
             .await;
-        s.handle_item_link_click(a, &click(SAYLINK_ITEM_ID, [5, 0, 0, 0, 0, 0]))
+        s.handle_item_link_click(a, &click(saylink_item_id(), [5, 0, 0, 0, 0, 0]))
             .await;
         s.handle_item_link_click(a, &[0u8; 40]).await;
         let msgs = s.cl(a).unwrap().outbox.len() - before;

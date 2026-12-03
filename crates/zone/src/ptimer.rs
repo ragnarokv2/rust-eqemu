@@ -111,11 +111,6 @@ impl PTimers {
         }
     }
 
-    /// PTimerList::Enabled: false for an unknown timer
-    pub fn enabled(&self, ty: u32) -> bool {
-        self.list.get(&ty).is_some_and(|t| t.enabled)
-    }
-
     /// PTimerList::Clear(type)
     pub fn clear(&mut self, ty: u32) {
         if self.list.remove(&ty).is_some() {
@@ -157,11 +152,6 @@ impl PTimers {
             .range(from..=to)
             .map(|(&ty, t)| (ty, t.start))
             .collect()
-    }
-
-    /// PTimerList::ToVector: the type of every timer in the list, in type order
-    pub fn types(&self) -> Vec<u32> {
-        self.list.keys().copied().collect()
     }
 
     /// PTimerList::Store: every timer that has not expired is written (REPLACE), the cleared ones

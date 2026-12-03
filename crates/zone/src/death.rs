@@ -175,6 +175,15 @@ impl Server {
         {
             return;
         }
+        // Divine Aura: nothing hurts the mob while the buff stands
+        if hit.damage_done > 0
+            && self
+                .entity
+                .mob_ref(target)
+                .is_some_and(|m| m.buffs.divine_aura)
+        {
+            return;
+        }
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
         if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
             return;
@@ -249,7 +258,8 @@ impl Server {
         let mut npc_health: Option<Vec<u8>> = None;
         if let Some(n) = self.entity.npcs.get_mut(&target) {
             let previous = mob_health(target, n.current_hp, n.max_hp);
-            n.current_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
+            let new_hp = n.current_hp.saturating_sub(hit.damage_done.max(0));
+            n.set_hp_recorded(new_hp);
             if n.current_hp <= 0 {
                 Box::pin(self.npc_death(target, source, hit, death_spell)).await;
                 return;
@@ -267,24 +277,53 @@ impl Server {
                 c.casting.hit();
             }
             let previous = c.combat_hp();
-            let current = previous.saturating_sub(hit.damage_done.max(0));
+            let mut current = previous.saturating_sub(hit.damage_done.max(0));
             c.set_combat_hp(current);
-            if current <= -11 && hit.damage_done > 0 {
-                let target =
-                    Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
-                if self.entity.npcs.contains_key(&source) {
-                    // EVENT_SLAY: an NPC killed a player
-                    self.quest_event_npc(
-                        crate::quest::Event::Slay,
-                        source,
-                        Some(crate::quest::EntRef::client(u32::from(target))),
-                        "",
-                        0,
-                        &[],
-                    );
+            // Client::GetDelayDeath: 11 and the Delay Death bonuses of the buffs and AAs
+            let delay =
+                11 + i64::from(c.buffs.stats.delay_death) + i64::from(c.aa.bonuses.delay_death);
+            let max_hp = c.max_hp;
+            if current <= -delay && hit.damage_done > 0 {
+                // Mob::TryDivineSave
+                if Box::pin(self.try_divine_save(target)).await {
+                    current = 1;
+                } else {
+                    // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
+                    Box::pin(self.try_spell_on_death(target)).await;
+                    if self.entity.npcs.contains_key(&source) {
+                        let level = self.entity.clients[&target].level;
+                        Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
+                    }
+                    let target =
+                        Box::pin(self.client_melee_death(target, source, hit, death_spell)).await;
+                    if self.entity.npcs.contains_key(&source) {
+                        // EVENT_SLAY: an NPC killed a player
+                        self.quest_event_npc(
+                            crate::quest::Event::Slay,
+                            source,
+                            Some(crate::quest::EntRef::client(u32::from(target))),
+                            "",
+                            0,
+                            &[],
+                        );
+                    }
+                    return;
                 }
-                return;
+            } else if max_hp > 0
+                && (current as f64) * 100.0 / (max_hp as f64) < 16.0
+                && (previous as f64) * 100.0 / (max_hp as f64) >= 16.0
+            {
+                // Mob::TryDeathSave: the hit took it under 16% of its hit points
+                self.try_death_save(target);
+                current = self
+                    .entity
+                    .clients
+                    .get(&target)
+                    .map_or(current, |c| c.combat_hp());
             }
+            let Some(c) = self.entity.clients.get_mut(&target) else {
+                return;
+            };
             if current != previous {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);
@@ -341,6 +380,11 @@ impl Server {
         if !self.entity.npcs.contains_key(&target) {
             return;
         }
+        // Mob::TrySpellOnDeath, and the killer's TrySpellOnKill (Mob::Death's last step)
+        Box::pin(self.try_spell_on_death(target)).await;
+        if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
+            Box::pin(self.try_spell_on_kill(source, level, spell)).await;
+        }
         // a pet dies without a corpse, quest events or XP (pets.rs)
         if self
             .entity
@@ -361,6 +405,7 @@ impl Server {
         let Some(mut n) = self.take_npc(target) else {
             return;
         };
+        n.combat_record.stop(crate::unix_now());
         // an opened LDoN chest plays its animation
         if n.class_ == crate::ldon::CLASS_LDON_TREASURE {
             let a = eq_rof2::structs::emu::Animation_Struct {
@@ -395,6 +440,8 @@ impl Server {
             }
         }
 
+        // Mob::Death: UpdateFindableNPCState(this, true)
+        self.update_findable_npc_state(&n, true);
         let merchant = matches!(n.class_, 41 | 61) || n.npc_type.merchanttype != 0;
         // HateList::DoFactionHits: every client on the hate list, when a client got the kill (a
         // merchant too); the merit rule moves the hits to the credited client instead
@@ -409,6 +456,19 @@ impl Server {
         if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
             if n.npc_type.merchanttype == 0 && n.class_ != 62 {
                 Box::pin(self.award_kill_exp(winner, &n)).await;
+                // the solo XP path's own TrySpellOnKill
+                let wname = self
+                    .entity
+                    .clients
+                    .get(&winner)
+                    .map(|c| String::from_utf8_lossy(&c.name).to_string())
+                    .unwrap_or_default();
+                if self.ultimate_owner(source) == winner
+                    && self.groups.get_group_by_client_name(&wname).is_none()
+                    && self.raids.by_member(&wname).is_none()
+                {
+                    Box::pin(self.try_spell_on_kill(source, n.level, spell)).await;
+                }
             }
             Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);
@@ -452,12 +512,18 @@ impl Server {
                     .await;
                 self.entity
                     .queue_clients(None, false, OP_MobRename, &rename_packet(&n));
+                self.pe_killed_npc(&n, winner);
+                self.quest_npc_killed_merit(&n, winner);
                 self.quest_npc_death_complete(&n, Some(source), hit, Some(target));
                 self.quest_flush().await;
                 return;
             }
         }
         self.release_entity_id(target, 1);
+        if let Some(winner) = credited.filter(|&id| self.entity.clients.contains_key(&id)) {
+            self.pe_killed_npc(&n, winner);
+            self.quest_npc_killed_merit(&n, winner);
+        }
         self.quest_npc_death_complete(&n, Some(source), hit, None);
         self.quest_flush().await;
     }
@@ -519,9 +585,18 @@ impl Server {
             hotzone: zone.is_hotzone,
             ..ExpZone::default()
         };
-        let old_level = c.level;
+        let (old_level, old_exp) = (c.level, c.pp.exp);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct) {
             let new_level = c.level;
+            let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
+            if gained != old_exp {
+                // EVENT_EXP_GAIN
+                self.quest_event_player(
+                    crate::quest::Event::ExpGain,
+                    id,
+                    &gained.wrapping_sub(old_exp).to_string(),
+                );
+            }
             if new_level != old_level {
                 self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
             }
@@ -732,6 +807,7 @@ impl Server {
             self.clear_combat_target(id);
         }
         self.client_save(id, 0).await;
+        self.pe_death(id, source, hit.damage_done, hit.skill, spell);
         id
     }
 }
@@ -859,6 +935,10 @@ pub(crate) fn apply_exp(
         }
         c.pending_events
             .push((crate::quest::Event::AaGain, gained.to_string()));
+        c.player_event(
+            crate::player_events::kind::AA_GAIN,
+            || crate::pe_body!("aa_gained" => gained),
+        );
     }
     finish_set_exp(c, data, rules, &m, xp);
     // AddEXP: the gain message branch ends with ProcessEvolvingItem(exp_gained, npc)

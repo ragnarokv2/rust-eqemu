@@ -21,6 +21,9 @@ pub struct SpellData {
     pub name: String,
     /// spellgroup / rank (scribing keeps only the top rank of a group)
     pub spell_group: i32,
+    /// `spell_class` / `spell_subclass` (columns 221 / 222): the categories SE 403 / 404 limit a focus to
+    pub spell_class: i32,
+    pub spell_subclass: i32,
     pub rank: i32,
     pub formula: Spell,
     pub range: f32,
@@ -43,6 +46,9 @@ pub struct SpellData {
     pub suspendable: bool,
     pub persist_death: bool,
     pub extra_hate: i32,
+    /// `pushback` / `pushup`: the knock back and up of the spell (`push_back`, `push_up`)
+    pub push_back: f32,
+    pub push_up: f32,
     /// aemaxtargets: the most targets an area spell hits (0 = no limit)
     pub ae_max_targets: i32,
     pub min_range: f32,
@@ -69,8 +75,18 @@ pub struct SpellData {
     pub feedbackable: bool,
     /// `teleport_zone`: the pets-table type of a pet spell
     pub teleport_zone: String,
+    /// spells_new.new_icon (an aura's window icon)
+    pub new_icon: i32,
     /// disallow_sit (a buff that fades when riding or sitting)
     pub disallow_sit: bool,
+    /// `dispel_flag` (the `nodispell` column): 0 = a dispel can take the buff
+    pub dispel_flag: i32,
+    /// `hate_added`: when not 0 it replaces the hate the effects add up to
+    pub hate_added: i32,
+    /// `reflectable`: SE_Reflect can send the spell back
+    pub reflectable: bool,
+    /// `no_detrimental_spell_aggro`
+    pub no_detrimental_spell_aggro: bool,
 }
 
 impl SpellData {
@@ -133,6 +149,8 @@ impl SpellData {
             id,
             name: r.name.clone(),
             spell_group: r.spellgroup,
+            spell_class: r.field221,
+            spell_subclass: r.field222,
             rank: r.rank_,
             range: r.range_ as f32,
             aoe_range: r.aoerange as f32,
@@ -160,6 +178,8 @@ impl SpellData {
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
             extra_hate: r.bonushate,
+            push_back: r.pushback as f32,
+            push_up: r.pushup as f32,
             ae_max_targets: r.aemaxtargets,
             min_range: r.min_range as f32,
             npc_no_los: r.npc_no_los != 0,
@@ -187,7 +207,12 @@ impl SpellData {
             ],
             feedbackable: r.field160 != 0,
             teleport_zone: r.teleport_zone.clone(),
+            new_icon: r.new_icon,
             disallow_sit: r.disallow_sit != 0,
+            dispel_flag: r.nodispell,
+            hate_added: r.HateAdded,
+            reflectable: r.reflectable != 0,
+            no_detrimental_spell_aggro: r.field198 != 0,
             formula: Spell {
                 valid: true,
                 detrimental: r.goodEffect == 0,

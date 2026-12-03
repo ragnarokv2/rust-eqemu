@@ -16,6 +16,7 @@ pub const ALL: &[&str] = &[
     "say",
     "move",
     "target",
+    "find",
     "camp",
 ];
 
@@ -187,6 +188,29 @@ async fn run_one(name: &str, c: &mut Ctx) -> Result<String, BotError> {
             b.target_id(id);
             b.wait_until(|m| m.target == Some(id), t).await?;
             Ok(format!("targeted spawn {id}"))
+        }
+        "find" => {
+            let b = bot(c)?;
+            let me = b.with_model(|m| m.me.id);
+            let id = b
+                .with_model(|m| {
+                    m.spawns
+                        .values()
+                        .find(|s| s.info.id as u16 != me)
+                        .map(|s| s.info.id)
+                })
+                .ok_or("nothing to find")? as u16;
+            let mut ev = b.events();
+            b.find_person(id);
+            let e = ev.wait_for(|e| matches!(e, Event::FindPath(_)), t).await?;
+            let Event::FindPath(p) = e else {
+                return Err("no path reply".into());
+            };
+            // the destination, the route and the destination again
+            if p.len() < 3 || p.first() != p.last() {
+                return Err(format!("no path to spawn {id}: {} point(s)", p.len()).into());
+            }
+            Ok(format!("path to spawn {id}: {} point(s)", p.len() - 2))
         }
         "gm_commands" => gm_commands(bot(c)?).await,
         "gm_refused" => gm_refused(bot(c)?).await,

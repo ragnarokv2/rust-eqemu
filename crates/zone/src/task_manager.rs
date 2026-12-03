@@ -1054,7 +1054,7 @@ impl Server {
         }
         let now = accept_time.unwrap_or(crate::unix_now() as u32);
 
-        let Some(task_snapshot) = ({
+        {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
@@ -1083,6 +1083,15 @@ impl Server {
             if !task.repeatable && c.tasks.is_task_completed(task_id) {
                 return;
             }
+        }
+        // the solo task replay and request timers (task_timers.rs)
+        if self.task_timer_lockout(client_id, &task).await {
+            return;
+        }
+        let Some(task_snapshot) = ({
+            let Some(c) = self.entity.clients.get_mut(&client_id) else {
+                return;
+            };
             let task_info = c.tasks.accept_task_slot(&task, now);
             let Some(task_info) = task_info else {
                 return;
@@ -1095,6 +1104,7 @@ impl Server {
             return;
         };
 
+        self.add_request_timer(client_id, &task, now).await;
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
             self.tasks
                 .send_single_active_task_to_client(c, &task_snapshot, false);
@@ -1108,6 +1118,8 @@ impl Server {
         if task.type_ != TaskType::Shared {
             self.queue_task_state(client_id).await;
         }
+
+        self.pe_task_accept(client_id, mob_id, task_id, &task.title);
 
         // Fire events
         let tid_str = task_id.to_string();
@@ -1283,6 +1295,24 @@ impl Server {
         // Fire TaskUpdate event
         let upd_str = format!("{count} {activity_id} {task_id}");
         self.quest_event_player(crate::quest::Event::TaskUpdate, client_id, &upd_str);
+        // PlayerEvent::TASK_UPDATE (the activity is not done yet) / TASK_COMPLETE (the task is)
+        let pe_kind = if is_task_complete {
+            Some(crate::player_events::kind::TASK_COMPLETE)
+        } else if !is_act_complete {
+            Some(crate::player_events::kind::TASK_UPDATE)
+        } else {
+            None
+        };
+        if let Some(k) = pe_kind {
+            self.pe_task_progress(
+                client_id,
+                k,
+                task_id,
+                &task.title,
+                activity_id as u32,
+                done as u32,
+            );
+        }
 
         if is_stage_complete {
             let stage_str = format!("{task_id} {activity_id}");
@@ -1306,6 +1336,8 @@ impl Server {
         };
         let cid = self.cl(client_id).map_or(0, |c| c.character_id);
         let now = crate::unix_now() as u32;
+        // a solo task's replay timer starts at its completion, before the event and the rewards
+        self.add_replay_timer(client_id, &task).await;
 
         // Fire TaskComplete event
         let complete_str = format!("0 0 {task_id}");
@@ -1353,6 +1385,7 @@ impl Server {
                             .next()
                             .and_then(|c| c.trim().parse::<i16>().ok())
                             .unwrap_or(-1);
+                        self.check_item_discoverability(client_id, item_id).await;
                         self.summon_item(
                             client_id,
                             item_id,

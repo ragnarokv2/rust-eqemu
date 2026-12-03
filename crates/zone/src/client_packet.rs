@@ -242,6 +242,9 @@ impl Server {
         if let Some(r) = Box::pin(self.connected_group_d(id, op, d)).await {
             return r;
         }
+        if Box::pin(self.handle_ops_w3(id, op, d)).await {
+            return true;
+        }
         // the small opcodes and the guild bank (ops_ad.rs); false = no handler
         Box::pin(self.handle_ops_ad(id, op, d)).await
     }
@@ -312,17 +315,6 @@ impl Server {
             OP_GroupMakeLeader => Box::pin(self.handle_group_make_leader(id, d)).await,
             OP_ItemName => self.handle_item_name(id, d),
             OP_ConsiderCorpse => self.handle_consider_corpse(id, d),
-            OP_HideCorpse => self.handle_hide_corpse(id, d),
-            OP_ChangePetName => self.handle_change_pet_name(id, d).await,
-            OP_TradeSkillRecipeInspect => self.handle_tradeskill_recipe_inspect(id, d).await,
-            OP_TaskTimers => self.handle_task_timers(id).await,
-            OP_AggroMeterLockTarget => self.handle_aggro_meter_lock_target(id, d),
-            OP_Animation => self.handle_animation(id, d),
-            OP_Damage => self.handle_damage(id, d),
-            OP_Death => Box::pin(self.handle_death(id, d)).await,
-            OP_VoiceMacroIn => self.handle_voice_macro_in(id, d),
-            OP_TaskHistoryRequest => self.handle_task_history_request(id, d),
-            OP_FindPersonRequest => self.handle_find_person_request(id, d),
             OP_LeadershipExpToggle => self.handle_leadership_exp_toggle(id, d).await,
             OP_PurchaseLeadershipAA => self.handle_purchase_leadership_aa(id, d).await,
             OP_GroupMentor => self.handle_group_mentor(id, d).await,
@@ -747,6 +739,7 @@ impl Server {
             no_rent_expired,
             guild,
             tasks: task_raw,
+            connect,
         } = r;
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
@@ -834,6 +827,10 @@ impl Server {
             self.guilds.insert_guild(g, guild);
         }
         // LoadClientTaskState (Handle_Connect_OP_ZoneEntry): before the zone-in events can assign tasks
+        // what complete_connect reads (zone flags, disciplines, group, guild tribute), read on the same task
+        if let Some(c) = connect {
+            self.zone_in_connect.insert(id, c);
+        }
         if let Some(Ok(raw)) = task_raw {
             let mut cts = crate::tasks::ClientTaskState::new();
             let remove = self.tasks.build_client_state(raw, &mut cts);
@@ -1228,7 +1225,8 @@ impl Server {
                 let ns = s.fill_spawn_struct(false);
                 (s.position, ns, s.race == 142 || s.race == 143, ns)
             } else if let Some(npc) = self.entity.npcs.get(&sid) {
-                if npc.id == 0 || !npc.spawned {
+                // an Aura spawns for the clients it is meant for (aura.rs process_spawns)
+                if npc.id == 0 || !npc.spawned || npc.aura.is_some() {
                     continue;
                 }
                 (
@@ -1350,14 +1348,20 @@ impl Server {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        let rows = async {
-            let mut conn = self.db.conn().await?;
-            self.db
-                .repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
-                .get_where(&mut conn, &format!("`id` = {cid}"))
+        let rows = match self.zone_in_connect.get_mut(&id) {
+            Some(c) => std::mem::replace(&mut c.disciplines, Ok(vec![])),
+            None => {
+                async {
+                    let mut conn = self.db.conn().await.map_err(|e| e.to_string())?;
+                    self.db
+                        .repo::<eq_db_repos::tables::character_disciplines::CharacterDisciplines>()
+                        .get_where(&mut conn, &format!("`id` = {cid}"))
+                        .await
+                        .map_err(|e| e.to_string())
+                }
                 .await
-        }
-        .await;
+            }
+        };
         let Ok(rows) = rows else { return };
         let valid: Vec<(usize, u32)> = rows
             .iter()
@@ -1381,7 +1385,10 @@ impl Server {
         // account kill counters: not ported (only written back when they change)
         self.client_update_who(id, 0);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
-        let flags = self.db.zone_flags(cid).await;
+        let flags = match self.zone_in_connect.get_mut(&id) {
+            Some(c) => std::mem::take(&mut c.zone_flags),
+            None => self.db.zone_flags(cid).await,
+        };
         self.phase("cc: zone flags", t);
         let tellsoff_msg;
         {
@@ -1399,6 +1406,16 @@ impl Server {
         self.phase("cc: entering messages", t);
         // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
+        // EVENT_ENTER_ZONE of the zone script
+        self.quest_event_zone(
+            crate::quest::Event::EnterZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                ..Default::default()
+            },
+        );
         self.quest_flush().await;
         if tellsoff_msg && let Some(c) = self.cl(id) {
             let mut state = vec![];
@@ -1449,6 +1466,17 @@ impl Server {
         }
         let ingame = self.cl(id).is_some_and(|c| c.ingame);
         if ingame {
+            // EVENT_CONNECT: "last login, seconds since it, first login"
+            if let Some(c) = self.entity.clients.get(&id) {
+                let (last, first) = (c.pp.lastlogin, c.first_login == 0);
+                let data = format!(
+                    "{last} {} {}",
+                    crate::unix_now().saturating_sub(i64::from(last)),
+                    u8::from(first)
+                );
+                self.pe_empty(id, crate::player_events::kind::WENT_ONLINE);
+                self.quest_event_player(crate::quest::Event::Connect, id, &data);
+            }
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
             // UpdateLoginTimes, and the trader rows of a first login: queued with the character's saves
             self.writer
@@ -1466,11 +1494,18 @@ impl Server {
                 })
                 .await;
             self.phase("cc: login times", t);
+            // InvokeChangePetName(false): a character with a pet rename to spend is reminded
+            if !self.rules.b("Pets:AlwaysAllowPetRename") {
+                self.invoke_change_pet_name(id, false).await;
+            }
         }
         if let Some(c) = self.cl(id) {
             // client_data_loaded: Save() writes from now on
             c.client_data_loaded = true;
         }
+        // CalcItemScale, DoItemEnterZone
+        self.calc_item_scale(id);
+        self.do_item_enter_zone(id);
         if self
             .zone
             .as_ref()
@@ -1478,6 +1513,8 @@ impl Server {
         {
             self.send_guild_bank(id).await;
         }
+        // RoF2 is newer than SoD: EntityList::SendFindableNPCList
+        self.send_findable_npc_list(id);
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
             let t = self.loop_stats.is_some().then(std::time::Instant::now);
@@ -1508,10 +1545,13 @@ impl Server {
         }
         // MakeBuffsPacket(false): the whole buff list
         self.send_buffs_packet(id);
+        self.load_auras(id).await;
         // LoadCharacterDisciplines
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.load_character_disciplines(id).await;
         self.phase("cc: disciplines", t);
+        // the last reader of the prefetched reads
+        self.zone_in_connect.remove(&id);
         // alternate currency, guilds, dynamic zones, adventures, bazaar: not ported
         // worldserver.RequestTellQueue(GetName())
         let mut rq = [0i8; 64];
@@ -1520,6 +1560,10 @@ impl Server {
         }
         self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
         self.auto_grant_aa_points(id);
+        // a sharded zone offers its shards (the menu stays quiet in any other zone)
+        if !self.rules.b("Zone:ZoneShardQuestMenuOnly") {
+            self.show_zone_shard_menu(id).await;
+        }
         // set initial position for mob tracking
         self.init_last_seen(id);
         if !self.can_enter_zone(id, "", -1) {
@@ -1639,11 +1683,17 @@ impl Server {
                 }
             } else {
                 // the list is read for the whole guild: on a task, the client gets it when it is built
-                let (db, writer, events) =
-                    (self.db.clone(), self.writer.clone(), self.events.clone());
+                let (db, events) = (self.db.clone(), self.events.clone());
                 tokio::spawn(async move {
-                    // the online flag queued above is in the table first
-                    writer.flush_at(char_id, "guild members").await;
+                    // This character's own online flag goes into the table here, not by waiting for the write
+                    // queued above: that one sits behind the saves of the other characters of its shard (the soak
+                    // waited 0.3 s on average, more than a second at worst, for it). It writes the same value later.
+                    let _ = db
+                        .raw(&format!(
+                            "UPDATE {} SET `online` = 1 WHERE `char_id` = {char_id}",
+                            db.t("guild_members")
+                        ))
+                        .await;
                     if let Some(buf) =
                         crate::guilds::GuildManager::make_guild_members(&db, guild_id, &name_str)
                             .await

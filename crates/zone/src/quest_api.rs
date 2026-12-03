@@ -16,6 +16,27 @@ use crate::npc::Npc;
 use crate::quest::{EntInfo, EntKind, Event, HostAction, Snapshot};
 use crate::{log, pod};
 
+/// `MobInfo::state` of a mob: the bits scripts read with `Mob:IsRooted()` and friends.
+fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged: bool) -> u32 {
+    use eq_quest_lua::{
+        STATE_AMNESIAC, STATE_DIVINE_AURA, STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED,
+        STATE_SILENCED, STATE_STUNNED,
+    };
+    [
+        (b.rooted, STATE_ROOTED),
+        (stunned, STATE_STUNNED),
+        (feared, STATE_FEARED),
+        (b.mezzed, STATE_MEZZED),
+        (b.silenced, STATE_SILENCED),
+        (b.amnesiac, STATE_AMNESIAC),
+        (b.divine_aura, STATE_DIVINE_AURA),
+        (enraged, STATE_ENRAGED),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .fold(0, |acc, (_, bit)| acc | bit)
+}
+
 impl Server {
     /// `Client::GetSTR` .. `GetCHA`: base plus item bonuses (shortcut: the spell bonuses are not added)
     pub(crate) fn lua_client_stat(&self, client: u16, stat: usize) -> i32 {
@@ -91,6 +112,12 @@ impl Server {
             spawn_group_id: n.spawn_group_id,
             invul: n.invulnerable,
             casting: n.casting.is_casting(),
+            state: mob_state_bits(
+                &n.buffs,
+                n.combat.stun.is_active(),
+                n.ai.is_feared(),
+                n.combat.enraged,
+            ),
             appearance: n.appearance,
             npc_stats: {
                 let c = &n.npc_type.combat;
@@ -158,7 +185,7 @@ impl Server {
             gm: c.pp.gm != 0,
             admin: i32::from(c.admin),
             feigned: c.combat.feigned,
-            pvp: c.pp.pvp != 0,
+            pvp: c.get_pvp(),
             char_factions: c.combat.factions.iter().map(|(k, v)| (*k, *v)).collect(),
             class_mask: c.class_mask,
             guild_id: c.guild_id,
@@ -245,6 +272,22 @@ impl Server {
             languages: { c.pp.languages }.to_vec(),
             zone_flags: c.zone_flags.iter().copied().collect(),
             casting: c.casting.is_casting(),
+            state: mob_state_bits(&c.buffs, c.combat.stun.is_active(), false, c.combat.enraged)
+                | [
+                    (c.combat.dead, eq_quest_lua::STATE_DEAD),
+                    (c.is_ld(), eq_quest_lua::STATE_LINKDEAD),
+                    (c.is_in_a_guild(), eq_quest_lua::STATE_IN_GUILD),
+                    (c.dueling, eq_quest_lua::STATE_DUELING),
+                    (c.exp_enabled, eq_quest_lua::STATE_EXP_ENABLED),
+                    (c.combat.auto_attack, eq_quest_lua::STATE_AUTO_ATTACK),
+                ]
+                .into_iter()
+                .filter(|(on, _)| *on)
+                .fold(0, |acc, (_, bit)| acc | bit),
+            guild_rank: c.guildrank,
+            weight: c.vitals.weight,
+            hunger: c.pp.hunger_level,
+            thirst: c.pp.thirst_level,
             appearance: u8::from(c.combat.sitting),
             buffs: c
                 .buffs
@@ -384,6 +427,11 @@ impl Server {
 
     /// Does what a script asked for beyond chat and items.
     pub(crate) async fn quest_do(&mut self, a: HostAction) {
+        // boxed: the future of every action stays out of the caller's stack frame
+        Box::pin(self.quest_do_inner(a)).await
+    }
+
+    async fn quest_do_inner(&mut self, a: HostAction) {
         match a {
             HostAction::SignalNpcType {
                 npc_type,
@@ -851,6 +899,12 @@ impl Server {
                     self.save_temp_item(merchant_id, npc_type_id, item_id, quantity, false)
                         .await;
                 }
+            }
+            HostAction::SendPath { client, target } => {
+                self.send_path(client as u16, target.and_then(|t| u16::try_from(t).ok()));
+            }
+            HostAction::GrantPetNameChange { client } => {
+                self.grant_pet_name_change(client as u16).await;
             }
             HostAction::SetPvp { client, on } => {
                 // Client::SetPVP(on, message = true): the flag, the message, the appearance, a save

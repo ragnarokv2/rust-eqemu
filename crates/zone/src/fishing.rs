@@ -16,6 +16,7 @@ use crate::inventory::{check_lore_conflict, packet_type};
 use crate::inventory_profile::{INV_WHERE_PERSONAL, INV_WHERE_WORN, invslot};
 use crate::item_data::{ItemData, ItemDataExt};
 use crate::item_instance::ItemInstance;
+use crate::quest::Event;
 use crate::tasks::TaskActivityType;
 use crate::{Server, log};
 
@@ -250,6 +251,8 @@ impl Server {
         {
             c.combat.fishing_reuse.start(FISHING_REUSE_MS);
             c.fishing_timer.start(8000);
+            // EVENT_FISH_START
+            self.quest_event_player(Event::FishStart, id, "");
         }
     }
 
@@ -302,6 +305,26 @@ impl Server {
         self.push_item_on_cursor(id, inst.clone(), false).await;
         self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
         self.update_tasks_for_item(id, task, item_id).await;
+        // EVENT_FISH_SUCCESS / EVENT_FORAGE_SUCCESS with the item on the cursor
+        let info = crate::quest::ItemInfo {
+            id: inst.id(),
+            charges: i32::from(inst.charges),
+            name: inst.item.name(),
+            stackable: inst.item.Stackable != 0,
+        };
+        let event = if task == TaskActivityType::Fish {
+            Event::FishSuccess
+        } else {
+            Event::ForageSuccess
+        };
+        let pe = if task == TaskActivityType::Fish {
+            crate::player_events::kind::FISH_SUCCESS
+        } else {
+            crate::player_events::kind::FORAGE_SUCCESS
+        };
+        self.pe_found_item(id, pe, &inst);
+        self.check_item_discoverability(id, item_id).await;
+        self.quest_event_player_ex(event, id, "", item_id, Some(info), None);
     }
 
     /// Client::GoFish
@@ -400,6 +423,8 @@ impl Server {
             } else {
                 self.skills_message(id, FISHING_FAILED);
             }
+            self.pe_empty(id, crate::player_events::kind::FISH_FAILURE);
+            self.quest_event_player(Event::FishFailure, id, "");
         }
         // the pole may break (a SubType 0 pole, one time in 50)
         let breaks = self
@@ -471,6 +496,8 @@ impl Server {
             // ChanceSecondForage (the forage mastery AA and bonuses) is not computed: 0
         } else {
             self.skills_message(id, FORAGE_FAILED);
+            self.pe_empty(id, crate::player_events::kind::FORAGE_FAILURE);
+            self.quest_event_player(Event::ForageFailure, id, "");
         }
         self.check_increase_skill(id, SKILL_FORAGE, None, 5);
         self.flush_skill_saves().await;
@@ -601,6 +628,53 @@ mod tests {
             .pop_item(invslot::slotPrimary);
         s.go_fish(id, true, true).await;
         assert_eq!(s.entity.clients[&id].items.inv.cursor.len(), 1);
+    }
+
+    /// EVENT_FISH_SUCCESS / EVENT_FORAGE_FAILURE of `global/global_player.lua`: the caught item reaches
+    /// the script; a forage at skill 0 finds nothing.
+    #[tokio::test]
+    async fn fishing_and_foraging_raise_the_player_events() {
+        let (mut s, id) = fixture();
+        s.rules.set("Character:UseNoJunkFishing", "true");
+        let dir = std::env::temp_dir().join(format!("zz_fish_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_fish_success(e) e.self:Message(15, 'caught ' .. e.item:GetID()) end
+             function event_forage_failure(e) e.self:Message(15, 'foraged nothing') end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        put(
+            &mut s,
+            id,
+            invslot::slotPrimary,
+            data(5, ITEM_TYPE_FISHING_POLE, |d| d.SubType = 1),
+        );
+        put(&mut s, id, 24, data(6, ITEM_TYPE_FISHING_BAIT, |_| {}));
+        s.go_fish(id, true, true).await;
+        s.forage_item(id, false).await;
+        s.quest_flush().await;
+        let has = |s: &Server, text: &str| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        assert!(has(&s, "caught 13019"));
+        assert!(has(&s, "foraged nothing"));
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

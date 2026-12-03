@@ -20,13 +20,22 @@ mod expedition_api;
 mod handin;
 mod host;
 mod instance_api;
+mod item_api;
+mod item_fields;
+mod saylink_inject;
+mod zone_events;
 
 pub use host::{
     BucketScope, ClientSpells, DataCall, DoorInfo, DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind,
     EntRef, ExpCall, ExpReply, FactionArgs, HostAction, IllusionArgs, InstanceCall, ItemInfo,
-    LdonStats, LosTarget, MobInfo, MobOp, QuestHost, SlotItem, SpawnOp, SpawnSlot, SummonItem,
-    TradeData,
+    ItemVal, LdonStats, LosTarget, MobInfo, MobOp, QuestHost, STATE_AMNESIAC, STATE_DIVINE_AURA,
+    STATE_ENRAGED, STATE_FEARED, STATE_MEZZED, STATE_ROOTED, STATE_SILENCED, STATE_STUNNED,
+    SlotItem, SpawnOp, SpawnSlot, SummonItem, TradeData,
 };
+pub use host::{
+    STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD, STATE_LINKDEAD,
+};
+pub use zone_events::ZoneArgs;
 
 pub use mlua;
 use mlua::{Function, Lua, Table, Value};
@@ -97,10 +106,104 @@ pub enum Event {
     SpellFade = 43,
     /// EVENT_TICK: an NPC's 6 second tic (NPC::Process `tic_timer`)
     Tick = 80,
+    /// the events of upstream's table that a script can register for or define
+    AggroSay = 28,
+    PlayerPickup = 29,
+    Cast = 33,
+    CastBegin = 34,
+    ScaleCalc = 35,
+    ItemEnterZone = 36,
+    TargetChange = 37,
+    HateList = 38,
+    SpellEffectTranslocateComplete = 44,
+    CombineSuccess = 45,
+    CombineFailure = 46,
+    ItemClick = 47,
+    ItemClickCast = 48,
+    GroupChange = 49,
+    ForageSuccess = 50,
+    ForageFailure = 51,
+    FishStart = 52,
+    FishSuccess = 53,
+    FishFailure = 54,
+    ClickObject = 55,
+    DiscoverItem = 56,
+    Disconnect = 57,
+    Connect = 58,
+    ItemTick = 59,
+    Command = 64,
+    DropItem = 65,
+    DestroyItem = 66,
+    FeignDeath = 67,
+    WeaponProc = 68,
+    EquipItem = 69,
+    UnequipItem = 70,
+    AugmentItem = 71,
+    UnaugmentItem = 72,
+    AugmentInsert = 73,
+    AugmentRemove = 74,
+    EnterArea = 75,
+    LeaveArea = 76,
+    Respawn = 77,
+    UnhandledOpcode = 79,
+    SpawnZone = 81,
+    DeathZone = 82,
+    UseSkill = 83,
+    CombineValidate = 84,
+    Warp = 86,
+    Combine = 88,
+    Consider = 89,
+    ConsiderCorpse = 90,
+    LootZone = 91,
+    EquipItemClient = 92,
+    UnequipItemClient = 93,
+    SkillUp = 94,
+    LanguageSkillUp = 95,
+    AltCurrencyMerchantBuy = 96,
+    AltCurrencyMerchantSell = 97,
+    MerchantOpen = 98,
+    MerchantBuy = 99,
+    MerchantSell = 100,
+    MerchantPresell = 101,
+    ExpGain = 107,
+    Payload = 108,
+    LevelDown = 109,
+    GmCommand = 110,
+    Despawn = 111,
+    DespawnZone = 112,
+    AugmentInsertClient = 114,
+    AugmentRemoveClient = 115,
+    DamageGiven = 118,
+    DamageTaken = 119,
+    ItemClickClient = 120,
+    ItemClickCastClient = 121,
+    DestroyItemClient = 122,
+    DropItemClient = 123,
+    MemorizeSpell = 124,
+    UnmemorizeSpell = 125,
+    ScribeSpell = 126,
+    UnscribeSpell = 127,
+    LootAdded = 128,
+    AltCurrencyGain = 131,
+    AltCurrencyLoss = 132,
+    CrystalGain = 133,
+    CrystalLoss = 134,
+    TimerPause = 135,
+    TimerResume = 136,
+    TimerStart = 137,
+    TimerStop = 138,
+    EntityVariableDelete = 139,
+    EntityVariableSet = 140,
+    EntityVariableUpdate = 141,
+    SpellBlocked = 143,
+    ReadItem = 144,
+    PetCommand = 145,
+    CharmStart = 146,
+    CharmEnd = 147,
 }
 
 impl Event {
-    pub const ALL: [Event; 51] = [
+    pub const ALL: [Event; 144] = [
         Event::Say,
         Event::Trade,
         Event::Death,
@@ -152,6 +255,99 @@ impl Event {
         Event::SpellEffectBuffTicClient,
         Event::SpellEffectBuffTicNpc,
         Event::SpellFade,
+        Event::AggroSay,
+        Event::PlayerPickup,
+        Event::Cast,
+        Event::CastBegin,
+        Event::ScaleCalc,
+        Event::ItemEnterZone,
+        Event::TargetChange,
+        Event::HateList,
+        Event::SpellEffectTranslocateComplete,
+        Event::CombineSuccess,
+        Event::CombineFailure,
+        Event::ItemClick,
+        Event::ItemClickCast,
+        Event::GroupChange,
+        Event::ForageSuccess,
+        Event::ForageFailure,
+        Event::FishStart,
+        Event::FishSuccess,
+        Event::FishFailure,
+        Event::ClickObject,
+        Event::DiscoverItem,
+        Event::Disconnect,
+        Event::Connect,
+        Event::ItemTick,
+        Event::Command,
+        Event::DropItem,
+        Event::DestroyItem,
+        Event::FeignDeath,
+        Event::WeaponProc,
+        Event::EquipItem,
+        Event::UnequipItem,
+        Event::AugmentItem,
+        Event::UnaugmentItem,
+        Event::AugmentInsert,
+        Event::AugmentRemove,
+        Event::EnterArea,
+        Event::LeaveArea,
+        Event::Respawn,
+        Event::UnhandledOpcode,
+        Event::SpawnZone,
+        Event::DeathZone,
+        Event::UseSkill,
+        Event::CombineValidate,
+        Event::Warp,
+        Event::Combine,
+        Event::Consider,
+        Event::ConsiderCorpse,
+        Event::LootZone,
+        Event::EquipItemClient,
+        Event::UnequipItemClient,
+        Event::SkillUp,
+        Event::LanguageSkillUp,
+        Event::AltCurrencyMerchantBuy,
+        Event::AltCurrencyMerchantSell,
+        Event::MerchantOpen,
+        Event::MerchantBuy,
+        Event::MerchantSell,
+        Event::MerchantPresell,
+        Event::ExpGain,
+        Event::Payload,
+        Event::LevelDown,
+        Event::GmCommand,
+        Event::Despawn,
+        Event::DespawnZone,
+        Event::AugmentInsertClient,
+        Event::AugmentRemoveClient,
+        Event::DamageGiven,
+        Event::DamageTaken,
+        Event::ItemClickClient,
+        Event::ItemClickCastClient,
+        Event::DestroyItemClient,
+        Event::DropItemClient,
+        Event::MemorizeSpell,
+        Event::UnmemorizeSpell,
+        Event::ScribeSpell,
+        Event::UnscribeSpell,
+        Event::LootAdded,
+        Event::AltCurrencyGain,
+        Event::AltCurrencyLoss,
+        Event::CrystalGain,
+        Event::CrystalLoss,
+        Event::TimerPause,
+        Event::TimerResume,
+        Event::TimerStart,
+        Event::TimerStop,
+        Event::EntityVariableDelete,
+        Event::EntityVariableSet,
+        Event::EntityVariableUpdate,
+        Event::SpellBlocked,
+        Event::ReadItem,
+        Event::PetCommand,
+        Event::CharmStart,
+        Event::CharmEnd,
     ];
 
     pub fn id(self) -> i32 {
@@ -215,6 +411,99 @@ impl Event {
                 "event_spell_buff_tic"
             }
             Event::SpellFade => "event_spell_fade",
+            Event::AggroSay => "event_aggro_say",
+            Event::PlayerPickup => "event_player_pickup",
+            Event::Cast => "event_cast",
+            Event::CastBegin => "event_cast_begin",
+            Event::ScaleCalc => "event_scale_calc",
+            Event::ItemEnterZone => "event_item_enter_zone",
+            Event::TargetChange => "event_target_change",
+            Event::HateList => "event_hate_list",
+            Event::SpellEffectTranslocateComplete => "event_spell_effect_translocate_complete",
+            Event::CombineSuccess => "event_combine_success",
+            Event::CombineFailure => "event_combine_failure",
+            Event::ItemClick => "event_item_click",
+            Event::ItemClickCast => "event_item_click_cast",
+            Event::GroupChange => "event_group_change",
+            Event::ForageSuccess => "event_forage_success",
+            Event::ForageFailure => "event_forage_failure",
+            Event::FishStart => "event_fish_start",
+            Event::FishSuccess => "event_fish_success",
+            Event::FishFailure => "event_fish_failure",
+            Event::ClickObject => "event_click_object",
+            Event::DiscoverItem => "event_discover_item",
+            Event::Disconnect => "event_disconnect",
+            Event::Connect => "event_connect",
+            Event::ItemTick => "event_item_tick",
+            Event::Command => "event_command",
+            Event::DropItem => "event_drop_item",
+            Event::DestroyItem => "event_destroy_item",
+            Event::FeignDeath => "event_feign_death",
+            Event::WeaponProc => "event_weapon_proc",
+            Event::EquipItem => "event_equip_item",
+            Event::UnequipItem => "event_unequip_item",
+            Event::AugmentItem => "event_augment_item",
+            Event::UnaugmentItem => "event_unaugment_item",
+            Event::AugmentInsert => "event_augment_insert",
+            Event::AugmentRemove => "event_augment_remove",
+            Event::EnterArea => "event_enter_area",
+            Event::LeaveArea => "event_leave_area",
+            Event::Respawn => "event_respawn",
+            Event::UnhandledOpcode => "event_unhandled_opcode",
+            Event::SpawnZone => "event_spawn_zone",
+            Event::DeathZone => "event_death_zone",
+            Event::UseSkill => "event_use_skill",
+            Event::CombineValidate => "event_combine_validate",
+            Event::Warp => "event_warp",
+            Event::Combine => "event_combine",
+            Event::Consider => "event_consider",
+            Event::ConsiderCorpse => "event_consider_corpse",
+            Event::LootZone => "event_loot_zone",
+            Event::EquipItemClient => "event_equip_item_client",
+            Event::UnequipItemClient => "event_unequip_item_client",
+            Event::SkillUp => "event_skill_up",
+            Event::LanguageSkillUp => "event_language_skill_up",
+            Event::AltCurrencyMerchantBuy => "event_alt_currency_merchant_buy",
+            Event::AltCurrencyMerchantSell => "event_alt_currency_merchant_sell",
+            Event::MerchantOpen => "event_merchant_open",
+            Event::MerchantBuy => "event_merchant_buy",
+            Event::MerchantSell => "event_merchant_sell",
+            Event::MerchantPresell => "event_merchant_presell",
+            Event::ExpGain => "event_exp_gain",
+            Event::Payload => "event_payload",
+            Event::LevelDown => "event_level_down",
+            Event::GmCommand => "event_gm_command",
+            Event::Despawn => "event_despawn",
+            Event::DespawnZone => "event_despawn_zone",
+            Event::AugmentInsertClient => "event_augment_insert_client",
+            Event::AugmentRemoveClient => "event_augment_remove_client",
+            Event::DamageGiven => "event_damage_given",
+            Event::DamageTaken => "event_damage_taken",
+            Event::ItemClickClient => "event_item_click_client",
+            Event::ItemClickCastClient => "event_item_click_cast_client",
+            Event::DestroyItemClient => "event_destroy_item_client",
+            Event::DropItemClient => "event_drop_item_client",
+            Event::MemorizeSpell => "event_memorize_spell",
+            Event::UnmemorizeSpell => "event_unmemorize_spell",
+            Event::ScribeSpell => "event_scribe_spell",
+            Event::UnscribeSpell => "event_unscribe_spell",
+            Event::LootAdded => "event_loot_added",
+            Event::AltCurrencyGain => "event_alt_currency_gain",
+            Event::AltCurrencyLoss => "event_alt_currency_loss",
+            Event::CrystalGain => "event_crystal_gain",
+            Event::CrystalLoss => "event_crystal_loss",
+            Event::TimerPause => "event_timer_pause",
+            Event::TimerResume => "event_timer_resume",
+            Event::TimerStart => "event_timer_start",
+            Event::TimerStop => "event_timer_stop",
+            Event::EntityVariableDelete => "event_entity_variable_delete",
+            Event::EntityVariableSet => "event_entity_variable_set",
+            Event::EntityVariableUpdate => "event_entity_variable_update",
+            Event::SpellBlocked => "event_spell_blocked",
+            Event::ReadItem => "event_read_item",
+            Event::PetCommand => "event_pet_command",
+            Event::CharmStart => "event_charm_start",
+            Event::CharmEnd => "event_charm_end",
         }
     }
 
@@ -294,9 +583,14 @@ pub(crate) struct State {
     player: Option<bool>,
     global_player: Option<bool>,
     global_npc: Option<bool>,
+    /// `_zone_quest_status` / `_global_zone_quest_status`
+    zone_script: Option<bool>,
+    global_zone: Option<bool>,
     encounter: HashMap<String, bool>,
     /// `_spell_quest_status`
     spell: HashMap<u32, bool>,
+    /// `_item_quest_status`
+    item: HashMap<u32, bool>,
     pub running: Vec<Running>,
     pub timers: Vec<QTimer>,
     /// QuestManager::PTimerList: (owner, name, remaining ms)
@@ -304,8 +598,6 @@ pub(crate) struct State {
     next_serial: u64,
     pub encounters_loaded: HashSet<String>,
     pub registered: HashMap<String, Vec<RegEvent>>,
-    /// `Zone::SetVariable` values (the life of the zone)
-    pub zone_vars: HashMap<String, String>,
 }
 
 pub(crate) struct Inner {
@@ -317,6 +609,8 @@ pub(crate) struct Inner {
     pub st: RefCell<State>,
     /// the item / entity a player event carries (loot: item and corpse, click door: the door id)
     pub player_extra: RefCell<(Option<ItemInfo>, Option<EntRef>)>,
+    /// the `extra_data` of the player event being run (the recipe id of a combine)
+    pub player_ed: std::cell::Cell<u32>,
 }
 
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
@@ -356,6 +650,7 @@ impl QuestEngine {
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),
+            player_ed: std::cell::Cell::new(0),
         });
         let e = QuestEngine(inner);
         e.0.reload(false);
@@ -479,9 +774,24 @@ impl QuestEngine {
         item: Option<&ItemInfo>,
         other: Option<EntRef>,
     ) -> i32 {
+        self.event_player_ex(event, client, data, 0, item, other)
+    }
+
+    /// [`event_player_with`](Self::event_player_with) with the event's `extra_data` too.
+    pub fn event_player_ex(
+        &self,
+        event: Event,
+        client: u32,
+        data: &str,
+        extra_data: u32,
+        item: Option<&ItemInfo>,
+        other: Option<EntRef>,
+    ) -> i32 {
         self.0.player_extra.replace((item.cloned(), other));
+        self.0.player_ed.set(extra_data);
         let r = self.0.event_player_all(event, client, data);
         self.0.player_extra.replace((None, None));
+        self.0.player_ed.set(0);
         r
     }
 
@@ -530,6 +840,49 @@ impl QuestEngine {
         data: &str,
     ) -> i32 {
         self.0.event_spell(event, target, spell_id, data)
+    }
+
+    /// `QuestParserCollection::ItemHasQuestSub`: an encounter registered the event for this item (or
+    /// item -1), or the item's script (`script` is `script_<ScriptFileID>`, the charm file or the id;
+    /// loaded here on first use) has the event's function.
+    pub fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
+        let pkg = format!("item_{item_id}");
+        if self.0.has_encounter_sub(&pkg, event) || self.0.has_encounter_sub("item_-1", event) {
+            return true;
+        }
+        self.0.ensure_item(item_id, script) && self.0.has_function(event.lua_name(), &pkg)
+    }
+
+    /// `QuestParserCollection::EventItem`: the registered handlers, then the item's script; the
+    /// script's non-zero return wins. `client` is `e.owner` (and the quest's owner), `data` the
+    /// string of the event (the timer name), `extra_data` its number (the slot). Returns the result
+    /// and the item's scale factor after the handlers ran (`e.self:SetScale`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn event_item(
+        &self,
+        event: Event,
+        client: Option<EntRef>,
+        item: &ItemInfo,
+        script: &str,
+        data: &str,
+        extra_data: u32,
+        exp: u32,
+        mob: Option<EntRef>,
+    ) -> (i32, u32) {
+        self.0
+            .event_item(event, client, item, script, data, extra_data, exp, mob)
+    }
+
+    /// `QuestParserCollection::ZoneHasQuestSub`: the zone script or the global zone script has the
+    /// event's function.
+    pub fn zone_has_sub(&self, event: Event) -> bool {
+        self.0.zone_has_sub(event)
+    }
+
+    /// `QuestParserCollection::EventZone` (see [`ZoneArgs`]): the first non-zero result of the zone
+    /// script, the global zone script and the registered handlers.
+    pub fn event_zone(&self, event: Event, data: &str, extra_data: u32, args: &ZoneArgs) -> i32 {
+        self.0.event_zone(event, data, extra_data, args)
     }
 
     /// `QuestManager::Process` for the timer list: fires every due timer (reads `QuestHost::now_ms`).
@@ -618,8 +971,11 @@ impl Inner {
             st.player = None;
             st.global_player = None;
             st.global_npc = None;
+            st.zone_script = None;
+            st.global_zone = None;
             st.encounter.clear();
             st.spell.clear();
+            st.item.clear();
             st.encounters_loaded.clear();
             st.registered.clear();
             st.running.clear();
@@ -628,6 +984,8 @@ impl Inner {
         // SAFETY: loading the debug library is what upstream does; scripts are trusted server content.
         let lua = unsafe { Lua::unsafe_new() };
         *self.lua.borrow_mut() = lua.clone();
+        // userdata made without a host of their own (`ItemInst:GetItem()`) find it here
+        lua.set_app_data(self.host.clone());
         if let Err(e) = lua.load("math.randomseed(os.time())").exec() {
             self.add_error(e.to_string());
         }
@@ -656,6 +1014,7 @@ impl Inner {
             let mut st = self.st.borrow_mut();
             st.npc.retain(|_, v| *v);
             st.spell.retain(|_, v| *v);
+            st.item.retain(|_, v| *v);
             st.encounter.retain(|_, v| *v);
             if st.global_npc == Some(false) {
                 st.global_npc = None;
@@ -1145,7 +1504,7 @@ impl Inner {
                 t.set("other", self.ent(lua, a.init.unwrap_or(null_ref()))?)?;
                 t.set("popup_id", a.data.trim().parse::<i64>().unwrap_or(0))?;
             }
-            Event::CastOn => {
+            Event::CastOn | Event::Cast | Event::CastBegin => {
                 // "spell_id caster_id caster_level target_id"
                 let f: Vec<u32> = a
                     .data
@@ -1388,6 +1747,143 @@ impl Inner {
                     t.set("other", self.ent(lua, o)?)?;
                 }
             }
+            // handle_player_equip_item: "quantity slot" and the item id as extra data
+            Event::EquipItemClient | Event::UnequipItemClient => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("item_id", self.player_ed.get())?;
+                t.set("item_quantity", n(0))?;
+                t.set("slot_id", n(1))?;
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+            }
+            // handle_player_connect: "last login, seconds since it, first login"
+            Event::Connect => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("last_login", n(0))?;
+                t.set("seconds_since_last_login", n(1))?;
+                t.set("is_first_login", n(2) != 0)?;
+            }
+            // handle_player_skill_up / handle_player_language_skill_up
+            Event::SkillUp | Event::LanguageSkillUp => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("skill_id", n(0))?;
+                t.set("skill_value", n(1))?;
+                t.set("skill_max", n(2))?;
+                if event == Event::SkillUp {
+                    t.set("is_tradeskill", n(3))?;
+                }
+            }
+            // handle_player_consider: the entity id and the mob
+            Event::Consider => {
+                t.set("entity_id", data.trim().parse::<i64>().unwrap_or(0))?;
+                if let Some(o) = self.player_extra.borrow().1 {
+                    t.set("other", self.ent(lua, o)?)?;
+                }
+            }
+            // handle_player_level_up / _level_down / _exp_gain: the number in the data
+            Event::LevelUp => t.set("levels_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::LevelDown => t.set("levels_lost", data.trim().parse::<i64>().unwrap_or(0))?,
+            Event::ExpGain => t.set("exp_gained", data.trim().parse::<i64>().unwrap_or(0))?,
+            // handle_player_memorize_scribe_spell: "slot spell_id"
+            Event::MemorizeSpell
+            | Event::UnmemorizeSpell
+            | Event::ScribeSpell
+            | Event::UnscribeSpell => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                t.set("slot_id", n(0))?;
+                t.set("spell_id", n(1))?;
+                let sid = n(1) as u32;
+                t.set(
+                    "spell",
+                    lua.create_userdata(bindings::Spell {
+                        id: sid,
+                        valid: self.host.is_valid_spell(sid),
+                    })?,
+                )?;
+            }
+            // handle_player_zone: "from zone, instance, version, to zone, instance, version"
+            Event::Zone => {
+                let f: Vec<i32> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                for (i, k) in [
+                    "from_zone_id",
+                    "from_instance_id",
+                    "from_instance_version",
+                    "zone_id",
+                    "instance_id",
+                    "instance_version",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    t.set(k, n(i))?;
+                }
+            }
+            // handle_player_cast: "spell_id caster_id caster_level target_id" and the target mob
+            Event::Cast | Event::CastBegin | Event::CastOn => {
+                let f: Vec<u32> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                let spell = bindings::Spell {
+                    id: n(0),
+                    valid: self.host.is_valid_spell(n(0)),
+                };
+                t.set("spell", lua.create_userdata(spell)?)?;
+                t.set("caster_id", n(1))?;
+                t.set("caster_level", n(2))?;
+                t.set("target_id", n(3))?;
+                if let Some(o) = self.player_extra.borrow().1 {
+                    t.set("target", self.ent(lua, o)?)?;
+                }
+            }
+            // handle_player_pick_up / handle_player_fish_forage_success: the item
+            Event::PlayerPickup | Event::FishSuccess | Event::ForageSuccess => {
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+            }
+            // handle_player_quest_combine: the container slot the client combined in
+            Event::Combine => t.set("container_slot", data.trim().parse::<i32>().unwrap_or(0))?,
+            // handle_player_combine: the recipe
+            Event::CombineSuccess | Event::CombineFailure => {
+                t.set("recipe_id", self.player_ed.get())?;
+                t.set("recipe_name", data)?;
+            }
+            // handle_player_combine_validate: "check_zone <zone>" / "check_tradeskill <skill>"
+            Event::CombineValidate => {
+                let mut parts = data.split_whitespace();
+                let kind = parts.next().unwrap_or("");
+                let n: i32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+                t.set("recipe_id", self.player_ed.get())?;
+                t.set("validate_type", kind)?;
+                t.set("zone_id", if kind == "check_zone" { n } else { -1 })?;
+                t.set(
+                    "tradeskill_id",
+                    if kind == "check_tradeskill" { n } else { -1 },
+                )?;
+            }
             _ => {}
         }
         Ok(())
@@ -1505,6 +2001,117 @@ impl Inner {
             t.set("caster_level", n(2) as u32)?;
             t.set("buff_slot", n(3) as i32)?;
             t.set("spell", lua.create_userdata(spell())?)
+        })
+    }
+
+    // ---- items (LuaParser::EventItem / _EventItem / DispatchEventItem) -------------------------------
+
+    /// `GetQIByItemQuest`: `<zone>/v<ver>/items/<script>`, `<zone>/items/<script>`,
+    /// `global/items/<script>`, `<zone>/items/default`, `global/items/default`, per quest dir.
+    fn find_item_script(&self, script: &str) -> Option<PathBuf> {
+        let zone = self.host.zone_short_name();
+        let ver = self.host.instance_version();
+        for dir in self.dirs() {
+            let g = format!("{dir}/global/items");
+            let zp = format!("{dir}/{zone}/items");
+            let c = [
+                format!("{dir}/{zone}/v{ver}/items/{script}"),
+                format!("{zp}/{script}"),
+                format!("{g}/{script}"),
+                format!("{zp}/default"),
+                format!("{g}/default"),
+            ];
+            if let Some(p) = first_existing(&c) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    /// `_item_quest_status`: found scripts load as `item_<id>` (the file is chosen by the first
+    /// instance seen); a missing one is cached as failed.
+    fn ensure_item(&self, item_id: u32, script: &str) -> bool {
+        let cached = self.st.borrow().item.get(&item_id).copied();
+        if let Some(loaded) = cached {
+            return loaded;
+        }
+        let file = self.find_item_script(script);
+        self.st.borrow_mut().item.insert(item_id, file.is_some());
+        if let Some(file) = &file {
+            self.load_script(file, &format!("item_{item_id}"));
+        }
+        file.is_some()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn event_item(
+        &self,
+        event: Event,
+        client: Option<EntRef>,
+        item: &ItemInfo,
+        script: &str,
+        data: &str,
+        extra_data: u32,
+        exp: u32,
+        mob: Option<EntRef>,
+    ) -> (i32, u32) {
+        let cell = Rc::new(std::cell::Cell::new(exp));
+        let loaded = self.ensure_item(item.id, script);
+        let mut ret = 0;
+        for key in [format!("item_{}", item.id), "item_-1".to_string()] {
+            for r in self.registered_for(&key, event) {
+                let i = self.run_item(
+                    &key, event, r.func, client, item, &cell, data, extra_data, mob,
+                );
+                if i != 0 {
+                    ret = i;
+                }
+            }
+        }
+        let pkg = format!("item_{}", item.id);
+        if loaded && let Some(f) = self.package_function(event.lua_name(), &pkg) {
+            let i = self.run_item(&pkg, event, f, client, item, &cell, data, extra_data, mob);
+            if i != 0 {
+                ret = i;
+            }
+        }
+        (ret, cell.get())
+    }
+
+    /// `_EventItem`: `self` is the item instance, `owner` the client, then the event's own fields.
+    #[allow(clippy::too_many_arguments)]
+    fn run_item(
+        &self,
+        script: &str,
+        event: Event,
+        func: Function,
+        client: Option<EntRef>,
+        item: &ItemInfo,
+        exp: &Rc<std::cell::Cell<u32>>,
+        data: &str,
+        extra_data: u32,
+        mob: Option<EntRef>,
+    ) -> i32 {
+        let running = Running {
+            owner: client,
+            initiator: client,
+            encounter: String::new(),
+        };
+        self.run((script, event), func, running, |lua, t| {
+            let mut inst = api::ItemInst::new(item.clone());
+            inst.exp = exp.clone();
+            t.set("self", lua.create_userdata(inst)?)?;
+            t.set("owner", self.ent(lua, client.unwrap_or(EntRef::client(0)))?)?;
+            match event {
+                Event::ItemClick | Event::ItemClickCast | Event::EquipItem | Event::UnequipItem => {
+                    t.set("slot_id", extra_data)?
+                }
+                Event::Timer | Event::TimerStop => t.set("timer", data)?,
+                // handle_item_loot: the corpse
+                Event::Loot => t.set("corpse", self.ent(lua, mob.unwrap_or(null_ref()))?)?,
+                _ => {}
+            }
+            Ok(())
         })
     }
 

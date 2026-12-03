@@ -79,6 +79,7 @@ async fn task_assigned_via_lua_kill_activity_and_completion_reward() {
         ("character_tasks", ""),
         ("character_activities", ""),
         ("completed_tasks", ""),
+        ("character_task_timers", ""),
         ("spawn2", ""),
         ("spawngroup", ""),
         ("spawnentry", ""),
@@ -142,8 +143,8 @@ async fn seed(db: &Db, id: u32) {
              VALUES (1, 1, 'qeynos2', 1.1, 4, 3, 60, 0)"
         ),
         format!(
-            "INSERT INTO {tasks} (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, min_level, max_level, repeatable, enabled) \
-             VALUES ({TASK_ID}, 0, 0, 0, 'Slay the Wolf', 'Kill a wolf in North Qeynos', 'Wolf Slayer', '', 500, 250, 0, 0, 100, 1, 1)"
+            "INSERT INTO {tasks} (id, type, duration, duration_code, title, description, reward_text, reward_id_list, cash_reward, exp_reward, reward_method, min_level, max_level, repeatable, enabled, replay_timer_seconds, replay_timer_group) \
+             VALUES ({TASK_ID}, 0, 0, 0, 'Slay the Wolf', 'Kill a wolf in North Qeynos', 'Wolf Slayer', '', 500, 250, 0, 0, 100, 1, 1, 3600, 7)"
         ),
         format!(
             "INSERT INTO {task_activities} (taskid, activityid, req_activity_id, step, activitytype, target_name, goalmethod, goalcount, npc_match_list, item_id_list, optional) \
@@ -351,6 +352,18 @@ end
             1,
             "completed_tasks has record for finished task"
         );
+
+        // 1b. the task's replay timer started at its completion (an hour, group 7, type Replay)
+        let timer: Option<(i32, i32, i64)> = conn
+            .query_first(format!(
+                "SELECT timer_type, timer_group, UNIX_TIMESTAMP(expire_time) - UNIX_TIMESTAMP() FROM {} WHERE character_id = {id} AND task_id = {TASK_ID}",
+                db.t("character_task_timers")
+            ))
+            .await
+            .unwrap();
+        let (kind, group, left) = timer.expect("replay timer row");
+        assert_eq!((kind, group), (1, 7));
+        assert!((3500..=3601).contains(&left), "replay timer left {left}");
 
         // 2. character_tasks table must no longer have this task
         let active_count: Option<i64> = conn

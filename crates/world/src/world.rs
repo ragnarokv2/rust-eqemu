@@ -33,6 +33,8 @@ pub type ConnId = u64;
 
 /// Something an IO task saw.
 pub enum Ev {
+    /// a telnet console socket (console.rs)
+    Console(crate::console::ConsoleEv),
     /// a servertalk peer connected (not identified yet)
     TcpOpen {
         id: ConnId,
@@ -143,9 +145,21 @@ pub struct World {
 
     // main loop timers
     pub purge_instance_timer: Timer,
+    /// `DynamicZoneManager::m_process_throttle_timer` (`DynamicZone:WorldProcessRate`)
+    pub dz_process_timer: Timer,
+    pub dz_proc: HashMap<u32, crate::dz_process::DzProc>,
     pub eqtime_timer: Timer,
     pub parcel_prune_timer: Timer,
+    /// WorldEventScheduler (scheduler.rs)
+    pub scheduler: eq_db_repos::scheduler::Scheduler,
+    pub scheduler_loaded: bool,
     pub interserver_timer: Timer,
+    /// PlayerEventLogs (player_events.rs)
+    pub pe: rust_queryserv::events::PlayerEvents,
+    pub pe_batch_timer: Timer,
+    /// the telnet console connections (console_cmds.rs)
+    pub console: HashMap<u64, crate::console_cmds::ConsoleConn>,
+    pub pe_retention_timer: Timer,
 }
 
 impl World {
@@ -196,9 +210,17 @@ impl World {
             content_flags: vec![],
             clients_pending_enter: vec![],
             clients_pending_unavail: vec![],
+            pe: rust_queryserv::events::PlayerEvents::new(),
+            pe_batch_timer: Timer::new(5000),
+            console: HashMap::new(),
+            pe_retention_timer: Timer::new(3600000),
             purge_instance_timer: Timer::new(450000),
+            dz_process_timer: Timer::new(6000),
+            dz_proc: HashMap::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
+            scheduler: eq_db_repos::scheduler::Scheduler::new(),
+            scheduler_loaded: false,
             interserver_timer: {
                 let mut t = Timer::new(10000);
                 t.trigger();
@@ -406,6 +428,7 @@ impl World {
     /// One event from an IO task.
     pub async fn on_event(&mut self, ev: Ev) {
         match ev {
+            Ev::Console(e) => self.console_event(e).await,
             Ev::TcpOpen { id, peer, tx, kill } => {
                 self.conns.insert(
                     id,
@@ -443,6 +466,9 @@ impl World {
             self.zones_send_booted(ops::ParcelPrune, &[]);
             self.db.purge_character_parcels(&self.rules).await;
         }
+        if self.dz_process_timer.check() {
+            self.dz_process().await;
+        }
         if self.purge_instance_timer.check() {
             self.db.purge_expired_instances(&self.rules).await;
             self.db.purge_deleted_data_buckets().await;
@@ -457,6 +483,8 @@ impl World {
         {
             eq_log::error!("[eqtime] Failed to save eqtime");
         }
+        self.player_events_process().await;
+        self.scheduler_process().await;
         self.zones_process();
         self.launchers_process();
         self.lfp_process();

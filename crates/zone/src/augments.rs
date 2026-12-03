@@ -320,7 +320,7 @@ impl Server {
     }
 
     /// `SendCrystalCounts`: CrystalCountUpdate_Struct {radiant, ebon, career radiant, career ebon}
-    fn send_crystal_counts(&mut self, id: u16) {
+    pub(crate) fn send_crystal_counts(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let mut p = vec![];
         for v in [
@@ -334,7 +334,7 @@ impl Server {
         c.queue(OP_CrystalCountUpdate, p);
     }
 
-    async fn save_client_currency(&mut self, id: u16) {
+    pub(crate) async fn save_client_currency(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let (cid, loaded) = (c.character_id, c.currency_loaded);
         let pp = c.pp.clone();

@@ -5,7 +5,7 @@
 //! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
 //! never waits for a reply. Not ported: bard item clicks that replace a song, spell scrolls and tomes read by a
 //! click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a
-//! click, the quest events (EVENT_ITEM_CLICK*, EVENT_READ_ITEM), the cheat manager and the
+//! click, the player quest events (EVENT_ITEM_CLICK*_CLIENT), EVENT_READ_ITEM, the cheat manager and the
 //! player event logs. A click casts through the same path as `#castspell`: the cast runs for the
 //! spell's cast time, no mana, and a charge is used when it lands.
 
@@ -107,6 +107,19 @@ impl Server {
                 // SetItemCooldown: the client greys the item out for the time left
                 self.send_item_recast_timer(id, recast_type, item_id, 0, true);
             }
+            self.send_spell_bar_enable(id, effect);
+            return;
+        }
+        // EVENT_ITEM_CLICK_CAST: a script that returns non-zero stops the cast
+        let inst = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.items.inv.get(slot))
+            .cloned();
+        if let Some(inst) = inst
+            && self.quest_item_click(id, &inst, crate::quest::Event::ItemClickCast, slot)
+        {
             self.send_spell_bar_enable(id, effect);
             return;
         }
@@ -215,6 +228,19 @@ impl Server {
 
     /// Handle_OP_ItemVerifyRequest
     pub async fn handle_item_verify_request(&mut self, id: u16, d: &[u8]) {
+        if d.len() == 8 {
+            let slot = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+            let target = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+            if let Some(c) = self.cl(id) {
+                c.cheat.process_item_verify_request(slot, target);
+            }
+        }
+        if self.client_ai_controlled(id) {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(13, crate::client_fear::NOT_IN_CONTROL);
+            }
+            return;
+        }
         if d.len() != 8 {
             log!(
                 Error,
@@ -262,7 +288,7 @@ impl Server {
             // IsStunned and the invalid spell; a cast already under way (a bard's song swap
             // is not ported)
             if entry.is_none()
-                || c.combat.stun.active()
+                || (c.combat.stun.active() || c.buffs.mezzed)
                 || entry.as_ref().is_some_and(|e| e.formula.detrimental) && !can_combat
                 || c.casting.is_casting()
             {
@@ -296,6 +322,8 @@ impl Server {
             })
         });
         let spell_id = aug.map_or(spell_id, |a| a.item.Click.Effect);
+        // EVENT_ITEM_CLICK (the item's script; its return value is not used)
+        self.quest_item_click(id, &inst, crate::quest::Event::ItemClick, slot);
         let item_type = inst.item.ItemType;
         if spell_id <= 0
             && !matches!(

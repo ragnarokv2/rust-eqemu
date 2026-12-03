@@ -36,7 +36,6 @@ const CLOSE_INVDOOR: u8 = 0x02;
 pub const OBJECT_STATIC_LOCKED: u32 = 0;
 pub const OBJECT_TEMPORARY: u32 = 1;
 /// SAYLINK_ITEM_ID: ground spawn item ids are below it
-const SAYLINK_ITEM_ID: u32 = 0xFFFFF;
 /// ItemPacketWorldContainer
 const PACKET_WORLD_CONTAINER: i32 = 0x6B;
 /// Chat::LightBlue
@@ -352,7 +351,7 @@ impl Server {
         self.load_items(ids).await;
         let mut added = 0u32;
         for r in rows {
-            if !(1..SAYLINK_ITEM_ID).contains(&r.item) {
+            if !(1..crate::inventory::saylink_item_id()).contains(&r.item) {
                 continue;
             }
             let Some(item) = self.get_item(r.item) else {
@@ -821,6 +820,21 @@ impl Server {
         {
             return;
         }
+        // EVENT_CLICK_DOOR of the zone script
+        if within
+            && self.quest_event_zone(
+                crate::quest::Event::ClickDoor,
+                &door_no.to_string(),
+                0,
+                eq_quest_lua::ZoneArgs {
+                    other: Some(eq_quest_lua::EntRef::client(u32::from(sender))),
+                    door: Some(u32::from(door_no)),
+                    ..Default::default()
+                },
+            ) != 0
+        {
+            return;
+        }
         let Some(door) = self.entity.doors.get(&did) else {
             return;
         };
@@ -1160,7 +1174,13 @@ impl Server {
                     inst.item.name(),
                     { inst.item.ID }
                 );
+                let msg = format!(
+                    "Tried to drop an item on the ground that was no-drop! item_name [{}] item_id ({})",
+                    inst.item.name(),
+                    { inst.item.ID }
+                );
                 cl.items.inv.delete_item(slot, 0);
+                self.pe_possible_hack(id, &msg);
                 // (upstream stops here: the client keeps the item until it relogs)
                 if slot == invslot::slotCursor {
                     self.send_cursor_buffer(id).await;
@@ -1181,6 +1201,9 @@ impl Server {
             .clients
             .get_mut(&id)
             .and_then(|cl| cl.items.inv.pop_item(slot));
+        if let Some(i) = &popped {
+            self.pe_dropped(id, slot, i);
+        }
         let Some(inst) = popped else {
             log!(Inventory, "DropItem() - No item found in slot [{slot}]");
             if let Some(cl) = self.entity.clients.get_mut(&id) {
@@ -1322,6 +1345,7 @@ impl Server {
             };
             o.user = None;
             let mut duplicate_lore = false;
+            let mut picked = None;
             if let Some(mut inst) = item {
                 let conflict = self.entity.clients.get(&sender).is_some_and(|c| {
                     crate::inventory::check_lore_conflict(&c.items.inv, &inst.item)
@@ -1339,6 +1363,48 @@ impl Server {
                 }
                 // the client is told about the item either way
                 self.send_item_packet(sender, invslot::slotCursor, &inst, packet_type::TRADE);
+                picked = Some(crate::quest::ItemInfo {
+                    id: inst.id(),
+                    charges: i32::from(inst.charges),
+                    name: crate::item_data::ItemDataExt::name(&*inst.item),
+                    stackable: inst.item.Stackable != 0,
+                });
+            }
+            // EVENT_PLAYER_PICKUP (the item id, the object): a non-zero return sends the click
+            // with no drop id and leaves the object alone
+            if let Some(info) = picked {
+                let item_id = info.id;
+                self.pe_ground_pickup(sender, item_id, &info.name);
+                self.check_item_discoverability(sender, item_id).await;
+                // the player's script, then the zone's (EventZone with the item and the client)
+                let zone_info = info.clone();
+                if self.quest_event_player_ex(
+                    crate::quest::Event::PlayerPickup,
+                    sender,
+                    &item_id.to_string(),
+                    u32::from(oid),
+                    Some(info),
+                    None,
+                ) != 0
+                    || self.quest_event_zone(
+                        crate::quest::Event::PlayerPickup,
+                        &item_id.to_string(),
+                        u32::from(oid),
+                        eq_quest_lua::ZoneArgs {
+                            other: Some(eq_quest_lua::EntRef::client(u32::from(sender))),
+                            item: Some(zone_info),
+                            ..Default::default()
+                        },
+                    ) != 0
+                {
+                    let mut c = click.to_vec();
+                    c[..4].copy_from_slice(&0u32.to_le_bytes());
+                    self.entity.queue_clients(None, false, OP_ClickObject, &c);
+                    if let Some(o) = self.entity.objects.get_mut(&oid) {
+                        o.user = None;
+                    }
+                    return;
+                }
             }
             // the click goes to every client (it removes the entity there)
             self.entity

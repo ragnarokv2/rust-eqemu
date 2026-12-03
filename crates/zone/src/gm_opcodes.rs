@@ -2,8 +2,8 @@
 //! `OPGMSummon`, worldserver.cpp `ServerOP_ZonePlayer`, `ServerOP_KillPlayer`, `ServerOP_GMGoto`).
 //!
 //! Every one that changes the game state first checks that the sender is a GM; a player who sends
-//! it is told "Your account has been reported for hacking." and nothing happens (the player event
-//! log entry the C++ makes is not written). Two checks upstream leaves out are made here:
+//! it is told "Your account has been reported for hacking." and nothing happens (the POSSIBLE_HACK player
+//! event is written as the C++ does). Two checks upstream leaves out are made here:
 //! `OP_GMSearchCorpse` is refused for a player (the C++ lists any corpse to anyone who sends it)
 //! and `OP_GMNameChange`'s alternate form (`AltChangeName_Struct`, the name change token) answers
 //! "not eligible" (`ChangeFirstName` is not ported).
@@ -74,12 +74,16 @@ impl Server {
     /// The GM check every handler makes: false (and the player told) for a player
     /// Deviation: upstream trusts the character's GM flag alone; a flag without GM status (an old flag after
     /// a demotion) is refused here too.
-    fn gm_only(&mut self, id: u16) -> bool {
+    fn gm_only(&mut self, id: u16, used: &str) -> bool {
         let Some(c) = self.cl(id) else { return false };
         if c.get_gm() && c.admin >= STATUS_QUEST_TROUPE {
             return true;
         }
         c.message(CHAT_RED, REFUSED);
+        // PlayerEvent::POSSIBLE_HACK
+        if !used.is_empty() {
+            self.pe_possible_hack(id, used);
+        }
         false
     }
 
@@ -134,7 +138,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /toggle") {
             return;
         }
         let toggle = u32::from_le_bytes([d[64], d[65], d[66], d[67]]);
@@ -163,7 +167,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /hideme") {
             return;
         }
         let parameter = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
@@ -221,7 +225,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /lastname") {
             return;
         }
         let name = field(d, 0, 64);
@@ -263,7 +267,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /emote") {
             return;
         }
         let t = text(&field(d, 0, 512));
@@ -284,7 +288,7 @@ impl Server {
         if d.len() != 129 {
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /kick") {
             return;
         }
         let name = field(d, 0, 64);
@@ -321,7 +325,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /kill") {
             return;
         }
         let name = field(d, 0, 64);
@@ -369,7 +373,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /goto") {
             return;
         }
         let name = field(d, 0, 64);
@@ -503,7 +507,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /find") {
             return;
         }
         let mut out = vec![0u8; 152];
@@ -541,7 +545,7 @@ impl Server {
 
     /// Handle_OP_GMBecomeNPC: a GM turns a client into an NPC-like one
     pub(crate) fn handle_gm_become_npc(&mut self, id: u16, d: &[u8]) {
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /becomenpc when they shouldn't be able to") {
             return;
         }
         if d.len() != 8 {
@@ -579,7 +583,7 @@ impl Server {
         if d.len() != 129 {
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /delcorpse") {
             return;
         }
         let name = field(d, 0, 64);
@@ -610,7 +614,7 @@ impl Server {
         if d.len() < 132 {
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "") {
             return;
         }
         let name = text(&field(d, 64, 64));
@@ -707,7 +711,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /name") {
             return;
         }
         let (old, new) = (field(d, 0, 64), field(d, 128, 64));
@@ -796,7 +800,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /zone") {
             return;
         }
         let asked = u32::from_le_bytes([d[64], d[65], d[66], d[67]]);
@@ -839,7 +843,7 @@ impl Server {
             );
             return;
         }
-        if !self.gm_only(id) {
+        if !self.gm_only(id, "Used /zone") {
             return;
         }
         let zone = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);

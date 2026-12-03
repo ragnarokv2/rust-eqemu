@@ -468,6 +468,8 @@ impl Server {
     // ---- database ----
 
     async fn raid_db_save_member(&self, rid: u32, m: &RaidMember) {
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut conn) = self.db.conn().await {
             let _ = self
                 .db
@@ -483,6 +485,8 @@ impl Server {
     }
 
     async fn raid_db_save_details(&self, r: &Raid) {
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut conn) = self.db.conn().await {
             let row = RaidDetails {
                 raidid: r.id as i32,
@@ -508,6 +512,8 @@ impl Server {
     }
 
     async fn raid_db_delete_where(&self, filter: String) {
+        self.connect_seq
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if let Ok(mut conn) = self.db.conn().await {
             let _ = self
                 .db
@@ -1151,7 +1157,10 @@ impl Server {
     async fn client_connect_raid_inner(&mut self, id: u16) {
         let name = self.name_of(id);
         if self.raid_id_of(&name).is_none() {
-            let rid = if let Ok(mut conn) = self.db.conn().await {
+            // read at zone entry on a task (zone_entry.rs) when nothing about raids changed since
+            let rid = if let Some(c) = self.fresh_connect(id) {
+                c.raid_id
+            } else if let Ok(mut conn) = self.db.conn().await {
                 self.db
                     .repo::<RaidMembers>()
                     .get_where(&mut conn, &format!("name = '{}' LIMIT 1", escape(&name)))

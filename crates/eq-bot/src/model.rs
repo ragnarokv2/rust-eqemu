@@ -166,6 +166,8 @@ pub enum Event {
     GroupAcknowledge,
     GroupUpdateB,
     GroupDisband,
+    /// OP_FindPersonReply: the points of the path (x, y, z), the destination first; empty = no path
+    FindPath(Vec<[f32; 3]>),
     /// anything else, by emu opcode
     Other(u16),
 }
@@ -499,6 +501,17 @@ impl Model {
             }
             ops::OP_GroupDisbandYou | ops::OP_GroupDisbandOther => {
                 ev.push(Event::GroupDisband);
+            }
+            ops::OP_FindPersonReply => {
+                // FindPersonResult_Struct: the destination, then the path, each y, x, z
+                let f = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                let pts = d
+                    .as_chunks::<12>()
+                    .0
+                    .iter()
+                    .map(|p| [f(&p[4..]), f(p), f(&p[8..])])
+                    .collect();
+                ev.push(Event::FindPath(pts));
             }
             _ => ev.push(Event::Other(op.0)),
         }

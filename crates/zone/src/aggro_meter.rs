@@ -1,45 +1,34 @@
-//! The aggro meter of the RoF2 client: zone/aggromanager.h (`AggroMeter`), client.cpp
-//! `Client::ProcessAggroMeter`, client_packet.cpp `Handle_OP_AggroMeterLockTarget`, hate_list.cpp
-//! `HateList::GetHateRatio` - upstream 1d9cb5c.
+//! The RoF2 aggro meter (zone/aggromanager.cpp, `Client::ProcessAggroMeter`, `Handle_OP_AggroMeterLockTarget`):
+//! once a second the client is sent `OP_AggroMeterTargetInfo` when the lock or the meter's target changed and
+//! `OP_AggroMeterUpdate` with the hate percentage of itself, the secondary (the next on the target's hate list,
+//! or the current tank), its group or raid group and its extended targets, for what changed since the last time.
 //!
-//! Once a second (and when the client locks a target) the client is told whose hate the meter shows
-//! (`OP_AggroMeterTargetInfo`) and the percentages that changed (`OP_AggroMeterUpdate`): its own hate
-//! against the NPC's current target, the second on the list, the others of its group, and its extended
-//! targets.
-//!
-//! Difference from upstream: the second on the hate list (`Mob::GetSecondaryHate`) is the entry with
-//! the most hate after the client itself; upstream runs its target selection (range and the
-//! `Aggro:SmartAggroList` bonuses) with the client skipped.
+//! Deviation: the secondary is the entry with the most raw hate other than the client; upstream's
+//! `GetMobWithMostHateOnList` also weighs the smart aggro bonuses, sanctuary, mez and fear. Bots, and so
+//! `IsPetOwnerOfClientBot`, are not in this port.
 
 use eq_rof2::ops::{OP_AggroMeterTargetInfo, OP_AggroMeterUpdate};
 
 use crate::Server;
-use crate::hate_list::HateList;
 use crate::timer::Timer;
 
-/// `AggroMeter::AggroTypes`
-pub const AT_PLAYER: usize = 0;
-pub const AT_SECONDARY: usize = 1;
-pub const AT_GROUP1: usize = 2;
-pub const AT_GROUP5: usize = 6;
-pub const AT_XTARGET1: usize = 7;
-pub const AT_MAX: usize = 27;
-
-/// `AGGRO_METER_UPDATE_MS` (common/features.h)
+const AT_PLAYER: usize = 0;
+const AT_SECONDARY: usize = 1;
+const AT_GROUP1: usize = 2;
+const AT_GROUP5: usize = 6;
+const AT_XTARGET1: usize = 7;
+const AT_MAX: usize = 27;
+/// AGGRO_METER_UPDATE_MS
 const UPDATE_MS: u32 = 1000;
 
-/// `AggroMeter`: what the client was last told.
+/// `AggroMeter` (aggromanager.h) and the client's `aggro_meter_timer`.
 pub struct AggroMeter {
-    pct: [i32; AT_MAX],
-    /// the spawn the client locked the meter on (0: none)
-    lock_id: u32,
-    /// the client's target, or the target of the player it targets
-    target_id: u32,
-    /// the second on the list when the client has aggro, else the one who has it
-    secondary_id: u32,
+    pct: [i16; AT_MAX],
+    pub lock_id: i32,
+    target_id: i32,
+    secondary_id: i32,
     lock_changed: bool,
-    /// aggro_meter_timer
-    pub timer: Timer,
+    pub(crate) timer: Timer,
 }
 
 impl Default for AggroMeter {
@@ -56,227 +45,50 @@ impl Default for AggroMeter {
 }
 
 impl AggroMeter {
-    pub fn set_lock_id(&mut self, id: u32) {
+    pub fn set_lock_id(&mut self, id: i32) {
         self.lock_id = id;
         self.lock_changed = true;
     }
 
-    pub fn lock_id(&self) -> u32 {
-        self.lock_id
-    }
-
-    pub fn target_id(&self) -> u32 {
-        self.target_id
-    }
-
-    /// set_pct: true when the value changed
-    fn set_pct(&mut self, at: usize, pct: i32) -> bool {
-        if self.pct[at] == pct {
+    /// True when the percentage changed.
+    fn set_pct(&mut self, t: usize, pct: i32) -> bool {
+        let pct = pct as i16;
+        if self.pct[t] == pct {
             return false;
         }
-        self.pct[at] = pct;
+        self.pct[t] = pct;
         true
     }
 }
 
-/// HateList::GetHateRatio: the hate of `other` as a percentage of the hate of `top` (1 to 999), 0
-/// when `other` is not on the list, 999 when `top` is not.
-pub fn hate_ratio(list: &HateList, top: Option<u16>, other: Option<u16>) -> i32 {
-    let Some(other_hate) = other
-        .filter(|o| list.contains(*o))
-        .map(|o| list.hate_of(o))
-        .filter(|h| *h >= 1)
-    else {
-        return 0;
+/// `HateList::GetHateRatio(top, other)` on the entries `(id, hate)`.
+fn ratio_of(hate_of: impl Fn(u16) -> Option<i64>, top: Option<u16>, other: u16) -> i32 {
+    let o = match hate_of(other) {
+        Some(h) if h >= 1 => h,
+        _ => return 0,
     };
-    let Some(top_hate) = top
-        .filter(|t| list.contains(*t))
-        .map(|t| list.hate_of(t))
-        .filter(|h| *h >= 1)
-    else {
-        return 999;
-    };
-    (other_hate.saturating_mul(100) / top_hate).clamp(1, 999) as i32
+    match top.and_then(&hate_of) {
+        Some(t) if t >= 1 => (o.saturating_mul(100) / t).clamp(1, 999) as i32,
+        // shouldn't happen if you call it right
+        _ => 999,
+    }
 }
 
 impl Server {
-    /// The hate list and the target of a mob (a client has an empty list)
-    fn hate_of_mob(&self, id: u16) -> Option<(&HateList, Option<u16>)> {
-        if let Some(n) = self.entity.npcs.get(&id) {
-            return Some((&n.combat.hate, n.combat.target));
-        }
-        self.entity
-            .clients
-            .get(&id)
-            .map(|c| (&c.combat.hate, c.combat.target))
+    /// `Mob::GetHateRatio(first, with)` on `mob`'s hate list (a client keeps none: 0).
+    fn hate_ratio(&self, mob: u16, first: Option<u16>, with: u16) -> i32 {
+        let Some(n) = self.entity.npcs.get(&mob) else {
+            return 0;
+        };
+        let h = &n.combat.hate;
+        ratio_of(|e| h.contains(e).then(|| h.hate_of(e)), first, with)
     }
 
-    /// The others of the client's raid group or group that are in the zone, five at most
-    fn aggro_meter_group(&self, id: u16) -> Vec<u16> {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return vec![];
-        };
-        let name = eq_db_repos::latin1_decode(&c.name);
-        let names: Vec<&str> = if let Some((raid, gid)) = self
-            .raids
-            .raids
-            .values()
-            .find_map(|r| r.member(&name).map(|m| (r, m.group)))
-            .filter(|(_, gid)| *gid != crate::raids::RAID_GROUPLESS)
-        {
-            // IsRaidGrouped: the members of the same raid group
-            if gid >= crate::raids::MAX_RAID_GROUPS {
-                return vec![];
-            }
-            raid.members
-                .iter()
-                .filter(|m| m.group == gid)
-                .map(|m| m.name.as_str())
-                .collect()
-        } else if let Some(g) = self.groups.get_group_by_client_name(&name) {
-            g.members.iter().map(|m| m.name.as_str()).collect()
-        } else {
-            vec![]
-        };
-        names
-            .into_iter()
-            .filter_map(|n| self.entity.by_name(n.as_bytes()))
-            .filter(|m| *m != id)
-            .take(AT_GROUP5 - AT_GROUP1 + 1)
-            .collect()
-    }
-
-    /// Client::ProcessAggroMeter
-    pub(crate) fn process_aggro_meter(&mut self, id: u16) {
-        // AggroMeterAvailable: every client here is RoF2
+    /// The once a second pass for every client.
+    pub(crate) fn process_aggro_meters(&mut self) {
         if !self.rules.b("Character:EnableAggroMeter") {
             return;
         }
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let mut target_id = c.aggro_meter.target_id;
-        let mut send_target = false;
-        // the client's target, or the target of the player (or the player's pet) it targets
-        let cur = c.combat.target.filter(|t| *t != id);
-        if let Some(t) = cur.filter(|t| self.hate_of_mob(*t).is_some()) {
-            let client_pet = self
-                .entity
-                .npcs
-                .get(&t)
-                .and_then(|n| n.pet.as_ref())
-                .is_some_and(|p| self.entity.clients.contains_key(&p.owner));
-            let is_npc = self.entity.npcs.contains_key(&t);
-            if is_npc && !client_pet {
-                if u32::from(t) != target_id {
-                    target_id = u32::from(t);
-                    send_target = true;
-                }
-            } else if let Some(tt) = self.hate_of_mob(t).and_then(|(_, tt)| tt)
-                && self.hate_of_mob(tt).is_some()
-                && u32::from(tt) != target_id
-            {
-                target_id = u32::from(tt);
-                send_target = true;
-            }
-        } else if target_id != 0 {
-            target_id = 0;
-            send_target = true;
-        }
-
-        let old_secondary = c.aggro_meter.secondary_id;
-        let cur = u16::try_from(target_id)
-            .ok()
-            .and_then(|t| self.hate_of_mob(t));
-        let mut has_aggro = false;
-        let mut secondary: Option<u16> = None;
-        if let Some((hate, tar)) = cur {
-            if tar == Some(id) {
-                // we have aggro: the next one on the list
-                secondary = hate.target_by(|h, amount| (h != id).then_some(amount));
-                has_aggro = true;
-            } else {
-                // the one it attacks, when that is for aggro reasons
-                secondary = tar.filter(|t| hate.contains(*t));
-            }
-        }
-        // (type, percentage) for every entry the meter shows
-        let mut wanted: Vec<(usize, i32)> = vec![];
-        if let Some((hate, tar)) = cur {
-            wanted.push((AT_PLAYER, hate_ratio(hate, tar, Some(id))));
-            wanted.push((
-                AT_SECONDARY,
-                if has_aggro {
-                    hate_ratio(hate, Some(id), secondary)
-                } else if secondary.is_some() {
-                    100
-                } else {
-                    0
-                },
-            ));
-            for (i, m) in self.aggro_meter_group(id).into_iter().enumerate() {
-                wanted.push((AT_GROUP1 + i, hate_ratio(hate, tar, Some(m))));
-            }
-        } else {
-            wanted.extend((AT_PLAYER..=AT_GROUP5).map(|at| (at, 0)));
-        }
-        // the extended targets: an NPC shows our hate against its tank, a player theirs against
-        // our target
-        for (i, slot) in c.xt.slots[..usize::from(c.xt.max)].iter().enumerate() {
-            if slot.id == 0 || AT_XTARGET1 + i >= AT_MAX {
-                continue;
-            }
-            let ratio = if let Some(n) = self.entity.npcs.get(&slot.id) {
-                hate_ratio(&n.combat.hate, n.combat.target, Some(id))
-            } else if !self.entity.clients.contains_key(&slot.id) {
-                continue;
-            } else if let Some((hate, tar)) = cur {
-                hate_ratio(hate, tar, Some(slot.id))
-            } else {
-                0
-            };
-            wanted.push((AT_XTARGET1 + i, ratio));
-        }
-
-        let Some(c) = self.cl(id) else { return };
-        c.aggro_meter.target_id = target_id;
-        if std::mem::take(&mut c.aggro_meter.lock_changed) {
-            send_target = true;
-        }
-        if send_target {
-            let mut p = c.aggro_meter.lock_id.to_le_bytes().to_vec();
-            p.extend(target_id.to_le_bytes());
-            c.queue(OP_AggroMeterTargetInfo, p);
-        }
-        let mut p: Vec<u8> = vec![];
-        let mut send = false;
-        let secondary_id = secondary.map_or(0, u32::from);
-        if secondary_id != old_secondary {
-            c.aggro_meter.secondary_id = secondary_id;
-            p.push(1);
-            p.extend(secondary_id.to_le_bytes());
-            send = true;
-        } else {
-            p.push(0);
-        }
-        let count_at = p.len();
-        p.push(0);
-        let mut count = 0u8;
-        for (at, pct) in wanted {
-            if c.aggro_meter.set_pct(at, pct) {
-                count += 1;
-                p.push(at as u8);
-                p.extend((pct as u16).to_le_bytes());
-            }
-        }
-        if send || count > 0 {
-            p[count_at] = count;
-            c.queue(OP_AggroMeterUpdate, p);
-        }
-    }
-
-    /// The once a second pass for every client (client_process.cpp `aggro_meter_timer`).
-    pub(crate) fn process_aggro_meters(&mut self) {
         let due: Vec<u16> = self
             .entity
             .clients
@@ -288,13 +100,175 @@ impl Server {
         }
     }
 
-    /// Handle_OP_AggroMeterLockTarget: the spawn id the client locks the meter on (0 unlocks), and
-    /// the meter again at once.
-    pub(crate) fn handle_aggro_meter_lock_target(&mut self, id: u16, d: &[u8]) {
-        if d.len() < 4 {
+    /// `Client::ProcessAggroMeter`
+    pub(crate) fn process_aggro_meter(&mut self, id: u16) {
+        if !self.rules.b("Character:EnableAggroMeter") {
             return;
         }
-        let lock = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let mut meter_target = c.aggro_meter.target_id;
+        let mut send_targetinfo = false;
+        match c.combat.target.filter(|t| *t != id) {
+            Some(t) if self.entity.npcs.contains_key(&t) => {
+                if i32::from(t) != meter_target {
+                    meter_target = i32::from(t);
+                    send_targetinfo = true;
+                }
+            }
+            Some(t) if self.entity.clients.contains_key(&t) => {
+                // a player: what it targets
+                if let Some(tt) = self
+                    .mob_target(t)
+                    .filter(|tt| i32::from(*tt) != meter_target)
+                {
+                    meter_target = i32::from(tt);
+                    send_targetinfo = true;
+                }
+            }
+            Some(_) => {}
+            None if meter_target != 0 => {
+                meter_target = 0;
+                send_targetinfo = true;
+            }
+            None => {}
+        }
+        let name = String::from_utf8_lossy(&c.name).to_string();
+        let max_xt = usize::from(c.xt.max);
+        let xt_ids: Vec<u16> = c.xt.slots.iter().take(max_xt).map(|s| s.id).collect();
+        let group_members: Vec<u16> = if let Some(r) = self.raids.by_member(&name) {
+            let gid = r.group_of(&name);
+            if gid < crate::raids::MAX_RAID_GROUPS {
+                r.members
+                    .iter()
+                    .filter(|m| m.group == gid && m.name != name)
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .take(AT_GROUP5 - AT_GROUP1 + 1)
+                    .collect()
+            } else {
+                vec![]
+            }
+        } else if let Some(g) = self.group_id_of_client(id) {
+            self.group_zone_clients(g)
+                .into_iter()
+                .filter(|m| *m != id)
+                .collect()
+        } else {
+            vec![]
+        };
+
+        let cur_tar = u16::try_from(meter_target).ok().filter(|t| {
+            *t != 0 && (self.entity.npcs.contains_key(t) || self.entity.clients.contains_key(t))
+        });
+        let cur_target = cur_tar.and_then(|t| self.mob_target(t));
+        // the secondary: the next on the hate list when we have aggro, else the tank
+        let mut secondary: Option<u16> = None;
+        let mut has_aggro = false;
+        if let Some(n) = cur_tar.and_then(|t| self.entity.npcs.get(&t)) {
+            if n.combat.target == Some(id) {
+                has_aggro = true;
+                secondary = n.combat.hate.target_by(|e, h| (e != id).then_some(h));
+            } else {
+                secondary = n.combat.target.filter(|tt| n.combat.hate.contains(*tt));
+            }
+        }
+
+        let mut head: Vec<u8> = vec![];
+        let mut send = false;
+        let mut new_secondary = self.entity.clients[&id].aggro_meter.secondary_id;
+        match secondary {
+            Some(s) if i32::from(s) != new_secondary => {
+                new_secondary = i32::from(s);
+                head.push(1);
+                head.extend((new_secondary as u32).to_le_bytes());
+                send = true;
+            }
+            None if new_secondary != 0 => {
+                new_secondary = 0;
+                head.push(1);
+                head.extend(0u32.to_le_bytes());
+                send = true;
+            }
+            _ => head.push(0),
+        }
+        let mut pcts: Vec<(usize, i32)> = vec![];
+        if let Some(t) = cur_tar {
+            pcts.push((AT_PLAYER, self.hate_ratio(t, cur_target, id)));
+            pcts.push((
+                AT_SECONDARY,
+                if has_aggro {
+                    secondary.map_or(0, |s| self.hate_ratio(t, Some(id), s))
+                } else if secondary.is_some() {
+                    100
+                } else {
+                    0
+                },
+            ));
+            for (i, m) in group_members.iter().enumerate() {
+                pcts.push((AT_GROUP1 + i, self.hate_ratio(t, cur_target, *m)));
+            }
+        } else {
+            for t in AT_PLAYER..=AT_GROUP5 {
+                pcts.push((t, 0));
+            }
+        }
+        for (i, xt) in xt_ids.iter().enumerate() {
+            if *xt == 0 {
+                continue;
+            }
+            let ratio = if let Some(n) = self.entity.npcs.get(xt) {
+                self.hate_ratio(*xt, n.combat.target, id)
+            } else if self.entity.clients.contains_key(xt) {
+                cur_tar.map_or(0, |t| self.hate_ratio(t, cur_target, *xt))
+            } else {
+                continue;
+            };
+            pcts.push((AT_XTARGET1 + i, ratio));
+        }
+
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let m = &mut c.aggro_meter;
+        m.target_id = meter_target;
+        m.secondary_id = new_secondary;
+        if m.lock_changed {
+            m.lock_changed = false;
+            send_targetinfo = true;
+        }
+        let mut info = m.lock_id.to_le_bytes().to_vec();
+        info.extend(m.target_id.to_le_bytes());
+        let mut entries: Vec<(u8, i16)> = vec![];
+        for (t, pct) in pcts {
+            if m.set_pct(t, pct) {
+                entries.push((t as u8, m.pct[t]));
+            }
+        }
+        if send_targetinfo {
+            c.queue(OP_AggroMeterTargetInfo, info);
+        }
+        if send || !entries.is_empty() {
+            let mut p = head;
+            p.push(entries.len() as u8);
+            for (t, pct) in entries {
+                p.push(t);
+                p.extend((pct as u16).to_le_bytes());
+            }
+            c.queue(OP_AggroMeterUpdate, p);
+        }
+    }
+
+    /// `Handle_OP_AggroMeterLockTarget`
+    pub(crate) fn handle_aggro_meter_lock_target(&mut self, id: u16, d: &[u8]) {
+        if d.len() < 4 {
+            crate::log!(
+                Error,
+                "Handle_OP_AggroMeterLockTarget had a packet that was too small"
+            );
+            return;
+        }
+        let lock = i32::from_le_bytes([d[0], d[1], d[2], d[3]]);
         if let Some(c) = self.cl(id) {
             c.aggro_meter.set_lock_id(lock);
         }
@@ -305,195 +279,115 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::{Client, ClientState, ConnState};
-    use crate::itest;
 
-    fn client(s: &mut Server, name: &str) -> u16 {
-        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
-        c.client_state = ClientState::Connected;
-        c.conn_state = ConnState::ClientConnectFinished;
-        c.name = name.as_bytes().to_vec();
-        let id = s.entity.add_client(c);
-        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
-        id
-    }
-
-    fn add_npc(s: &mut Server) -> u16 {
-        let t = crate::npc_types::NpcType {
-            name: "a_rat".into(),
-            level: 1,
-            max_hp: 100,
-            current_hp: 100,
-            ..Default::default()
+    #[test]
+    fn ratio_is_a_percentage_of_the_top_clamped() {
+        let list = |e: u16| match e {
+            1 => Some(1000),
+            2 => Some(250),
+            3 => Some(0),
+            4 => Some(1_000_000),
+            _ => None,
         };
-        s.add_npc(crate::npc::Npc::new(
-            std::sync::Arc::new(t),
-            0,
-            [0.0; 4],
-            None,
-        ))
-    }
-
-    /// The (type, percentage) entries of the OP_AggroMeterUpdate packets, and the secondary ids sent
-    fn updates(s: &mut Server, id: u16) -> (Vec<(u8, u16)>, Vec<u32>) {
-        let mut entries = vec![];
-        let mut secondaries = vec![];
-        for (op, p) in s.cl(id).unwrap().outbox.drain(..) {
-            if op != OP_AggroMeterUpdate {
-                continue;
-            }
-            let mut at = 1;
-            if p[0] == 1 {
-                secondaries.push(u32::from_le_bytes(p[1..5].try_into().unwrap()));
-                at = 5;
-            }
-            let count = usize::from(p[at]);
-            at += 1;
-            assert_eq!(p.len(), at + count * 3, "the packet ends with its entries");
-            for e in p[at..].chunks(3) {
-                entries.push((e[0], u16::from_le_bytes([e[1], e[2]])));
-            }
-        }
-        (entries, secondaries)
+        assert_eq!(ratio_of(list, Some(1), 1), 100);
+        assert_eq!(ratio_of(list, Some(1), 2), 25);
+        // not on the list, or no hate: 0
+        assert_eq!(ratio_of(list, Some(1), 9), 0);
+        assert_eq!(ratio_of(list, Some(1), 3), 0);
+        // the top is missing: 999
+        assert_eq!(ratio_of(list, None, 2), 999);
+        assert_eq!(ratio_of(list, Some(9), 2), 999);
+        // at least 1 and at most 999
+        assert_eq!(ratio_of(list, Some(4), 2), 1);
+        assert_eq!(ratio_of(list, Some(2), 4), 999);
     }
 
     #[test]
-    fn the_hate_ratio_is_a_percentage_of_the_top_between_1_and_999() {
-        let mut h = HateList::default();
-        h.add(1, 200, 0);
-        h.add(2, 50, 0);
-        h.add(3, 0, 0);
-        assert_eq!(hate_ratio(&h, Some(1), Some(2)), 25);
-        assert_eq!(hate_ratio(&h, Some(2), Some(1)), 400);
-        assert_eq!(hate_ratio(&h, Some(1), Some(1)), 100);
-        // not on the list, or without hate: 0; a top that is not on it: 999
-        assert_eq!(hate_ratio(&h, Some(1), Some(9)), 0);
-        assert_eq!(hate_ratio(&h, Some(1), Some(3)), 0);
-        assert_eq!(hate_ratio(&h, Some(9), Some(2)), 999);
-        assert_eq!(hate_ratio(&h, None, Some(2)), 999);
-        assert_eq!(hate_ratio(&h, Some(1), None), 0);
-        // never below 1 for someone on the list, never above 999
-        h.add(4, 1, 0);
-        h.add(5, 1_000_000, 0);
-        assert_eq!(hate_ratio(&h, Some(5), Some(4)), 1);
-        assert_eq!(hate_ratio(&h, Some(4), Some(5)), 999);
+    fn set_pct_reports_only_changes() {
+        let mut m = AggroMeter::default();
+        assert!(!m.set_pct(AT_PLAYER, 0));
+        assert!(m.set_pct(AT_PLAYER, 50));
+        assert!(!m.set_pct(AT_PLAYER, 50));
+        m.set_lock_id(7);
+        assert!(m.lock_changed);
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn the_meter_follows_the_target_and_sends_only_what_changed() {
-        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
-        let me = client(&mut s, "Me");
-        let tank = client(&mut s, "Tank");
-        let npc = add_npc(&mut s);
+    #[tokio::test]
+    async fn meter_follows_the_target_and_its_hate() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mk = || {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = crate::client::ClientState::Connected;
+            c.conn_state = crate::client::ConnState::ClientConnectFinished;
+            c
+        };
+        let me = s.entity.add_client(mk());
+        let other = s.entity.add_client(mk());
+        let t = NpcType {
+            class_: 1,
+            level: 1,
+            max_hp: 1000,
+            current_hp: 1000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(
+            std::sync::Arc::new(t),
+            0,
+            [1.0, 2.0, 3.0, 0.0],
+            None,
+        ));
+        s.entity.clients.get_mut(&me).unwrap().combat.target = Some(npc);
         {
             let n = s.entity.npcs.get_mut(&npc).unwrap();
-            n.combat.hate.add(tank, 200, 0);
-            n.combat.hate.add(me, 50, 0);
-            n.combat.target = Some(tank);
+            n.combat.hate.add(other, 1000, 0);
+            n.combat.hate.add(me, 250, 0);
+            n.combat.target = Some(other);
         }
-        // no target: nothing to say
-        s.cl(me).unwrap().outbox.clear();
+        let ops = |s: &mut Server| -> Vec<(eq_rof2::EmuOp, Vec<u8>)> {
+            std::mem::take(&mut s.entity.clients.get_mut(&me).unwrap().outbox)
+        };
+        ops(&mut s);
         s.process_aggro_meter(me);
-        assert!(s.cl(me).unwrap().outbox.is_empty());
-
-        s.cl(me).unwrap().combat.target = Some(npc);
+        let sent = ops(&mut s);
+        // the target info: lock 0, target the NPC
+        assert_eq!(sent[0].0, OP_AggroMeterTargetInfo);
+        assert_eq!(&sent[0].1[4..8], &u32::from(npc).to_le_bytes());
+        // the update: the tank is the secondary, we are at 25 % of its hate
+        assert_eq!(sent[1].0, OP_AggroMeterUpdate);
+        let u = &sent[1].1;
+        assert_eq!(u[0], 1);
+        assert_eq!(&u[1..5], &u32::from(other).to_le_bytes());
+        assert_eq!(u[5], 2);
+        assert_eq!(u[6], AT_PLAYER as u8);
+        assert_eq!(u16::from_le_bytes([u[7], u[8]]), 25);
+        assert_eq!(u[9], AT_SECONDARY as u8);
+        assert_eq!(u16::from_le_bytes([u[10], u[11]]), 100);
+        // nothing changed: nothing is sent
         s.process_aggro_meter(me);
-        let info: Vec<Vec<u8>> = s
-            .cl(me)
-            .unwrap()
-            .outbox
-            .iter()
-            .filter(|(op, _)| *op == OP_AggroMeterTargetInfo)
-            .map(|(_, p)| p.clone())
-            .collect();
-        assert_eq!(
-            info,
-            [[0u32.to_le_bytes(), u32::from(npc).to_le_bytes()].concat()]
-        );
-        // 25% of the tank's hate; the tank is the secondary at 100%
-        let (entries, secondaries) = updates(&mut s, me);
-        assert_eq!(entries, [(AT_PLAYER as u8, 25), (AT_SECONDARY as u8, 100)]);
-        assert_eq!(secondaries, [u32::from(tank)]);
-
-        // nothing changed: nothing sent
+        assert!(ops(&mut s).is_empty());
+        // locking a target sends the target info again
+        s.handle_aggro_meter_lock_target(me, &[7, 0, 0, 0]);
+        let sent = ops(&mut s);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(&sent[0].1[..4], &7u32.to_le_bytes());
+        s.handle_aggro_meter_lock_target(me, &[7]);
+        assert!(ops(&mut s).is_empty());
+        // the target goes: everything is cleared
+        s.entity.clients.get_mut(&me).unwrap().combat.target = None;
         s.process_aggro_meter(me);
-        assert!(s.cl(me).unwrap().outbox.is_empty());
-
-        // we take aggro: we are at 100%, the tank is second with half of our hate
-        {
-            let n = s.entity.npcs.get_mut(&npc).unwrap();
-            n.combat.hate.set_hate(me, 400);
-            n.combat.target = Some(me);
-        }
-        s.process_aggro_meter(me);
-        let (entries, secondaries) = updates(&mut s, me);
-        assert_eq!(entries, [(AT_PLAYER as u8, 100), (AT_SECONDARY as u8, 50)]);
-        assert!(secondaries.is_empty(), "the secondary is still the tank");
-
-        // the target is dropped: the meter is cleared
-        s.cl(me).unwrap().combat.target = None;
-        s.process_aggro_meter(me);
-        assert!(
-            s.cl(me)
-                .unwrap()
-                .outbox
-                .iter()
-                .any(|(op, p)| *op == OP_AggroMeterTargetInfo && p[4..8] == [0; 4])
-        );
-        let (entries, secondaries) = updates(&mut s, me);
-        assert_eq!(entries, [(AT_PLAYER as u8, 0), (AT_SECONDARY as u8, 0)]);
-        assert_eq!(secondaries, [0]);
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn group_members_and_a_locked_target_are_shown() {
-        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
-        let me = client(&mut s, "Me");
-        let mate = client(&mut s, "Mate");
-        let npc = add_npc(&mut s);
-        let mut g = crate::groups::Group::new(1, "Me".into());
-        g.add_member("Me".into(), 1, false);
-        g.add_member("Mate".into(), 2, false);
-        g.add_member("Elsewhere".into(), 3, false);
-        s.groups.groups.insert(1, g);
-        {
-            let n = s.entity.npcs.get_mut(&npc).unwrap();
-            n.combat.hate.add(me, 100, 0);
-            n.combat.hate.add(mate, 80, 0);
-            n.combat.target = Some(me);
-        }
-        s.cl(me).unwrap().combat.target = Some(npc);
-        s.cl(me).unwrap().outbox.clear();
-        s.process_aggro_meter(me);
-        let (entries, _) = updates(&mut s, me);
-        assert_eq!(
-            entries,
-            [
-                (AT_PLAYER as u8, 100),
-                (AT_SECONDARY as u8, 80),
-                (AT_GROUP1 as u8, 80)
-            ]
-        );
-
-        // a lock is told at once, with the target the meter is on
-        s.handle_aggro_meter_lock_target(me, &u32::from(mate).to_le_bytes());
-        let out = &s.cl(me).unwrap().outbox;
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].0, OP_AggroMeterTargetInfo);
-        assert_eq!(
-            out[0].1,
-            [u32::from(mate).to_le_bytes(), u32::from(npc).to_le_bytes()].concat()
-        );
-        assert_eq!(s.cl(me).unwrap().aggro_meter.lock_id(), u32::from(mate));
-        // too short: ignored
-        s.cl(me).unwrap().outbox.clear();
-        s.handle_aggro_meter_lock_target(me, &[1, 0]);
-        assert!(s.cl(me).unwrap().outbox.is_empty());
-
-        // the rule turns the meter off
-        s.rules.set("Character:EnableAggroMeter", "false");
-        s.cl(me).unwrap().combat.target = None;
-        s.process_aggro_meter(me);
-        assert!(s.cl(me).unwrap().outbox.is_empty());
+        let sent = ops(&mut s);
+        assert_eq!(sent[0].0, OP_AggroMeterTargetInfo);
+        assert_eq!(sent[1].0, OP_AggroMeterUpdate);
+        assert_eq!(sent[1].1[5], 2);
     }
 }

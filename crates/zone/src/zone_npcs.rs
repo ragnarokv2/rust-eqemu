@@ -845,8 +845,23 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
-        // emotes, EVENT_DESPAWN / EVENT_DESPAWN_ZONE: not ported
+        // emotes: not ported
         n.p_depop = true;
+        // EVENT_DESPAWN (the NPC's script) and EVENT_DESPAWN_ZONE
+        let npc_ref = eq_quest_lua::EntRef::npc(u32::from(nid));
+        self.quest_event_npc(crate::quest::Event::Despawn, nid, None, "", 0, &[]);
+        self.quest_event_zone(
+            crate::quest::Event::DespawnZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(npc_ref),
+                ..Default::default()
+            },
+        );
+        let Some(n) = self.entity.npcs.get_mut(&nid) else {
+            return;
+        };
         let s2 = n.spawn2_id;
         if s2 == 0 {
             return;
@@ -887,6 +902,18 @@ impl Server {
             None => self.entity.get_free_id(),
         };
         npc.id = id;
+        // Mob::Mob: the see invisible levels of the NPC type's `see_invis` columns
+        {
+            let t = npc.npc_type.clone();
+            if let Some(z) = self.zone.as_mut() {
+                let mut roll = || z.spawns.random.int(0, 99);
+                npc.innate_see_invis =
+                    crate::spell_invis::see_invis_level(i32::from(t.see_invis), &mut roll);
+                npc.see_invis_undead =
+                    crate::spell_invis::see_invis_level(i32::from(t.see_invis_undead), &mut roll);
+                npc.see_invis = npc.innate_see_invis;
+            }
+        }
         // NPC::NPC: RemoveNumbers then MakeNameUnique over the mob list (clients and NPCs)
         let names: Vec<Vec<u8>> = self
             .entity
@@ -908,13 +935,17 @@ impl Server {
         npc.name = name;
         // OnSpawn emotes: not ported
         npc.spawned = true;
-        if !self.entity.clients.is_empty() {
+        // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients
+        let silent = npc.aura.is_some();
+        if !silent && !self.entity.clients.is_empty() {
             // AddToSpawnQueue
             let ns = npc.fill_spawn_struct(None, self.rules.b("Character:AllowCrossClassTrainers"));
             self.npcs.spawn_queue.push(ns);
             if self.npcs.ts_first_spawn.is_none() {
                 self.npcs.ts_first_spawn = Some(current_time());
             }
+            // EntityList::AddNPC: UpdateFindableNPCState(npc, false)
+            self.update_findable_npc_state(&npc, false);
         }
         if let Some(z) = self.zone.as_ref()
             && z.spawns.map.is_some()
@@ -933,14 +964,55 @@ impl Server {
             self.recalculate_buffs(id);
         }
         // EVENT_SPAWN (after the NPC is in the list, so the script can Say and set timers)
+        if silent {
+            return id;
+        }
         self.roll_ldon_trap(id);
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
+        // EVENT_SPAWN_ZONE (the zone script hears of every spawn)
+        self.quest_event_zone(
+            crate::quest::Event::SpawnZone,
+            "",
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::npc(u32::from(id))),
+                ..Default::default()
+            },
+        );
         // NPC::SendPositionToClients: every client, straight away
         let b = pod::to_vec(&upd);
         for c in self.entity.clients.values_mut() {
             c.queue(OP_ClientUpdate, b.clone());
         }
         id
+    }
+
+    /// EntityList::UpdateFindableNPCState: a findable NPC added to (or removed from) every client's find list.
+    pub(crate) fn update_findable_npc_state(&mut self, n: &Npc, remove: bool) {
+        if n.findable {
+            self.send_findable(findable_packet(n, remove));
+        }
+    }
+
+    fn send_findable(&mut self, p: Vec<u8>) {
+        self.entity
+            .queue_clients(None, false, OP_SendFindableNPCs, &p);
+    }
+
+    /// EntityList::SendFindableNPCList: the whole list to one client that just zoned in.
+    pub(crate) fn send_findable_npc_list(&mut self, id: u16) {
+        let list: Vec<Vec<u8>> = self
+            .entity
+            .npcs
+            .values()
+            .filter(|n| n.findable)
+            .map(|n| findable_packet(n, false))
+            .collect();
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            for p in list {
+                c.queue(OP_SendFindableNPCs, p);
+            }
+        }
     }
 
     /// EntityList::CheckSpawnQueue: the queued NPC spawns go out once the oldest is 50 ms old.
@@ -1019,13 +1091,19 @@ impl Server {
     pub async fn npc_process_all(&mut self) {
         self.pets_tick();
         self.swarm_pets_tick();
+        self.auras_tick().await;
         self.pet_regen_tick();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
+        self.send_pvp_announcements();
+        self.pe_drain();
         self.ai_events();
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for &id in &ids {
+            if self.entity.npcs.get(&id).is_some_and(|n| n.aura.is_some()) {
+                continue;
+            }
             self.npc_engaged_upkeep(id);
             self.npc_feign_memory_tick(id);
             self.npc_melee_tick(id).await;
@@ -1070,7 +1148,15 @@ impl Server {
                 let Some(n) = self.entity.npcs.get_mut(&id) else {
                     continue;
                 };
-                if !n.p_depop && n.combat.stun.active() {
+                // an Aura has its own Process (aura.rs)
+                if n.aura.is_some() {
+                    continue;
+                }
+                // NPC::Process: a pushed NPC is moved before anything else
+                if n.forced_movement != 0 {
+                    crate::forced_movement::process_forced_movement(&mut ctx, n);
+                }
+                if !n.p_depop && (n.combat.stun.active() || n.buffs.mezzed) {
                     if n.moving {
                         movement::stop_navigation(n);
                     }
@@ -1235,6 +1321,23 @@ impl Server {
                 &[],
             );
         }
+        // EVENT_WAYPOINT_DEPART (the waypoint number the NPC left)
+        let departures: Vec<(u16, i32)> = self
+            .entity
+            .npcs
+            .iter_mut()
+            .filter_map(|(id, n)| n.wp.departed.take().map(|w| (*id, w)))
+            .collect();
+        for (id, wp) in departures {
+            self.quest_event_npc(
+                crate::quest::Event::WaypointDepart,
+                id,
+                None,
+                &wp.to_string(),
+                0,
+                &[],
+            );
+        }
         for (id, o) in outcomes {
             match o {
                 Some(Outcome::Depop(start)) => {
@@ -1361,6 +1464,10 @@ impl Server {
         for id in ids {
             // EntityList::Depop: player pets and horses are kept (none here)
             self.npcs.limits.remove(&id);
+            if let Some(n) = self.entity.npcs.get(&id) {
+                let p = findable_packet(n, true);
+                self.send_findable(p);
+            }
             self.npc_depop(id, start_spawn_timer).await;
         }
         if let Some(z) = self.zone.as_mut() {
@@ -1642,3 +1749,21 @@ pub fn npc_position_update(n: &Npc) -> crate::structs::emu::PlayerPositionUpdate
 
 /// Keep `Arc` in scope for the hook type.
 pub type NpcHooksRef = Arc<dyn crate::npc_hooks::NpcHooks>;
+
+/// `FindableNPC_Struct` (112 bytes): action (1 = remove), entity id, clean name, last name, race, class, 0x16 0x06 0x24.
+pub(crate) fn findable_packet(n: &Npc, remove: bool) -> Vec<u8> {
+    let mut b = vec![0u8; 112];
+    b[0..4].copy_from_slice(&u32::from(remove).to_le_bytes());
+    b[4..8].copy_from_slice(&u32::from(n.id).to_le_bytes());
+    let clean = eq_db_repos::latin1_encode(&crate::quest::clean_mob_name(
+        &eq_db_repos::latin1_decode(&n.name),
+    ));
+    let nm = clean.len().min(63);
+    b[8..8 + nm].copy_from_slice(&clean[..nm]);
+    let ln = n.lastname.len().min(31);
+    b[72..72 + ln].copy_from_slice(&n.lastname[..ln]);
+    b[104..108].copy_from_slice(&u32::from(n.race).to_le_bytes());
+    b[108] = n.class_;
+    b[109..112].copy_from_slice(&[0x16, 0x06, 0x24]);
+    b
+}

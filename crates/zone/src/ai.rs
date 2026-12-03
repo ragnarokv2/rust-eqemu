@@ -493,7 +493,7 @@ impl Server {
             let rules = &self.rules;
             let Some(z) = self.zone.as_mut() else { return };
             if let Some(n) = self.entity.npcs.get_mut(&id)
-                && n.npc_type.npc_aggro
+                && n.npc_aggro
                 && n.ai.scan_area.is_none()
             {
                 n.ai.scan_area = Some(crate::aggro::new_scan_timer(
@@ -595,6 +595,7 @@ impl Server {
             && n.current_hp > 0
         {
             n.ai.combat_event = true;
+            n.combat_record.start(crate::unix_now());
             let sent = std::mem::replace(&mut n.ai.quest_sent, true);
             if !sent && let Some(a) = attacker {
                 let other = self
@@ -638,6 +639,7 @@ impl Server {
         let had_sent = std::mem::replace(&mut n.ai.quest_sent, false);
         let _ = had_sent;
         if was && n.current_hp > 0 {
+            n.combat_record.stop(crate::unix_now());
             self.quest_event_npc(crate::quest::Event::Combat, id, None, "0", 0, &[]);
         }
     }
@@ -684,7 +686,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !n.ai.target_check.check() || n.npc_type.npc_aggro {
+        if !n.ai.target_check.check() || n.npc_aggro {
             return;
         }
         let Some(n) = self.entity.npcs.get(&id) else {

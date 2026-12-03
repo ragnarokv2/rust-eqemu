@@ -531,6 +531,26 @@ impl Server {
             return;
         };
         let target = req.targetid as u16;
+        // EVENT_CONSIDER: a script that returns 1 ends the consider
+        let kind = if self.entity.clients.contains_key(&target) {
+            Some(eq_quest_lua::EntRef::client(u32::from(target)))
+        } else if self.entity.npcs.contains_key(&target) {
+            Some(eq_quest_lua::EntRef::npc(u32::from(target)))
+        } else {
+            None
+        };
+        if let Some(t) = kind
+            && self.quest_event_player_ex(
+                crate::quest::Event::Consider,
+                id,
+                &target.to_string(),
+                0,
+                None,
+                Some(t),
+            ) == 1
+        {
+            return;
+        }
         let can_combat = self.zone.as_ref().is_some_and(|z| z.can_combat);
         let Some(c) = self.entity.clients.get(&id) else {
             return;

@@ -10,6 +10,7 @@ publish = false
 eq-servertalk = { path = "../eq-servertalk" }
 eq-stream = { path = "../eq-stream" }
 eq-log = { path = "../eq-log" }
+rust-queryserv = { path = "../queryserv" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 rand = "0.9"

@@ -279,7 +279,7 @@ impl Server {
     // ---- notifications ----
 
     /// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
-    pub(crate) fn notify_role(&mut self, gid: u32, client: u16, role: Role, toggle: u8) {
+    fn notify_role(&mut self, gid: u32, client: u16, role: Role, toggle: u8) {
         let Some(name) = self
             .group_roles(gid)
             .map(|r| r.name(role).to_string())
@@ -321,7 +321,7 @@ impl Server {
     }
 
     /// Group::NotifyMarkNPC
-    pub(crate) fn notify_mark_npc(&mut self, gid: u32, client: u16) {
+    fn notify_mark_npc(&mut self, gid: u32, client: u16) {
         let Some((name, id)) = self
             .group_roles(gid)
             .filter(|r| !r.marker.is_empty())

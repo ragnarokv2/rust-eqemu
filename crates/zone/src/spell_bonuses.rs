@@ -1,0 +1,775 @@
+//! `Mob::ApplySpellsBonuses` (bonuses.cpp) for the `StatBonuses` fields the ported formulas read: one effect of
+//! one buff (or of an `npc_spells_effects` row) folded into the mob's spell bonuses. `AdditiveWornBonus` is the
+//! worn-item path and never set for a buff. Kept C++ quirks: the Dodge / Parry / DualWield / DoubleAttack /
+//! TripleAttack / ProcChance rules run the "bigger wins" test after the "most negative wins" one (an `if`, not
+//! an `else if`), and Accuracy always writes the all-skills slot.
+
+use eq_formulas::{
+    StatBonuses,
+    mob::{ALL_SKILLS, HIGHEST_SKILL},
+};
+
+/// `HIGHEST_SKILL + 2`: the skill arrays of the bonuses
+const SK: usize = HIGHEST_SKILL + 2;
+
+/// `MAX_INVISIBILTY_LEVEL`
+pub(crate) const MAX_INVISIBILITY_LEVEL: i32 = 254;
+
+/// One spell effect slot with its resolved value (`CalcSpellEffectValue`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Fx {
+    pub id: i32,
+    pub value: i32,
+    pub limit: i32,
+    pub base: i32,
+    pub max: i32,
+    /// the spell (or NPC spell effect row, 0) the slot belongs to
+    pub spell: u16,
+    /// the buff slot (0 for a worn effect or an NPC spell effect row)
+    pub slot: i32,
+}
+
+/// What `ApplySpellsBonuses` reads from the mob itself.
+#[derive(Default)]
+pub(crate) struct BonusMob {
+    /// `GetLevel()`
+    pub level: i32,
+    /// `GetSlowMitigation()` (NPC type column, percent)
+    pub slow_mitigation: i32,
+    /// the mob has `SpecialAbility::SlowImmunity`
+    pub slow_immune: bool,
+}
+
+/// Effect ids `apply_spell_bonus` folds in (the caller computes a value only for these).
+pub(crate) fn handles(effect: i32) -> bool {
+    matches!(
+        effect,
+        0 | 1 | 2
+            | 4..=11
+            | 12
+            | 13
+            | 24
+            | 28
+            | 29
+            | 30
+            | 86
+            | 94
+            | 382
+            | 441
+            | 337
+            | 352
+            | 232
+            | 360
+            | 361
+            | 150
+            | 328
+            | 446
+            | 447
+            | 448
+            | 449
+            | 353
+            | 158
+            | 314
+            | 315
+            | 316
+            | 427
+            | 429
+            | 46..=50
+            | 69
+            | 97
+            | 98
+            | 102
+            | 110
+            | 111
+            | 119
+            | 159
+            | 169
+            | 171..=177
+            | 180
+            | 181
+            | 114
+            | 168
+            | 45
+            | 178
+            | 182
+            | 200
+            | 279
+            | 184
+            | 185
+            | 186
+            | 197
+            | 188
+            | 189
+            | 190
+            | 195
+            | 196
+            | 212
+            | 214
+            | 216
+            | 220
+            | 418
+            | 459
+            | 482
+            | 219
+            | 222
+            | 225
+            | 238
+            | 262
+            | 278
+            | 292
+            | 320
+            | 330
+            | 364
+            | 370
+            | 371
+            | 378
+            | 405
+            | 408..=410
+            | 416
+            | 440
+            | 496
+    )
+}
+
+/// `limit_value > HIGHEST_SKILL` is bad data (the C++ skips it); -1 is `ALL_SKILLS`. Any other negative
+/// would index before the arrays in the C++, it is skipped here (memory safety).
+fn skill_slot(limit: i32) -> Option<usize> {
+    if limit > HIGHEST_SKILL as i32 {
+        None
+    } else if limit == -1 {
+        Some(ALL_SKILLS)
+    } else {
+        usize::try_from(limit).ok()
+    }
+}
+
+/// `else if (v < 0 && cur > v) cur = v; else if (cur < v) cur = v;`
+fn worst_else_best(cur: &mut i32, v: i32) {
+    if (v < 0 && *cur > v) || *cur < v {
+        *cur = v;
+    }
+}
+
+/// `else if (v < 0 && cur > v) cur = v;  if (cur < v) cur = v;`
+fn worst_then_best(cur: &mut i32, v: i32) {
+    if v < 0 && *cur > v {
+        *cur = v;
+    }
+    if *cur < v {
+        *cur = v;
+    }
+}
+
+/// The HitChance / Accuracy slot rule.
+fn hit_slot(cur: &mut i32, v: i32) {
+    if (v < 0 && *cur > v) || *cur == 0 || (*cur > 0 && *cur < v) {
+        *cur = v;
+    }
+}
+
+fn slow(v: i32, mitigation: i32) -> i32 {
+    v - v * mitigation / 100
+}
+
+fn resource_cap(cap: &mut [i32; 2], v: i32, limit: i32) {
+    if cap[0] == 0 || cap[0] > v {
+        cap[0] = v;
+        cap[1] = limit;
+    }
+}
+
+/// `Mob::NegateSpellEffectBonuses` for the spell bonuses: the bonus of effect `spa` is cleared (to 0, also the
+/// two ranges: a kept C++ quirk, -1 is "none" everywhere else). `type` is the SE_NegateSpellEffect base value
+/// (0 all, 1 spell, 3 spell and item, 5 spell and AA clear the spell bonuses).
+pub(crate) fn negates_spell_bonuses(negate_type: i32) -> bool {
+    matches!(negate_type, 0 | 1 | 3 | 5)
+}
+
+/// Clears what the carried effect `spa` put into `b`. The state the buff walk keeps apart
+/// (movement, mana regen, flags) is cleared by the caller.
+pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
+    match spa {
+        0 => b.hp_regen = 0,
+        189 => b.endurance_regen = 0,
+        30 => b.aggro_range = 0.0,
+        86 => b.assist_range = 0.0,
+        11 => b.haste = 0,
+        98 => b.hastetype2 = 0,
+        119 => b.hastetype3 = 0,
+        371 => b.inhibitmelee = 0,
+        110 => b.increase_archery = 0,
+        69 => b.flat_max_hp_change = 0,
+        97 => b.mana = 0,
+        24 => b.endurance_reduction = 0,
+        1 | 416 => b.ac = 0,
+        2 => b.atk = 0,
+        4 => b.str = 0,
+        5 => b.dex = 0,
+        6 => b.agi = 0,
+        7 => b.sta = 0,
+        8 => b.int = 0,
+        9 => b.wis = 0,
+        10 => b.cha = 0,
+        159 => b.str = 0,
+        46 => b.fr = 0,
+        47 => b.cr = 0,
+        48 => b.pr = 0,
+        49 => b.dr = 0,
+        50 => b.mr = 0,
+        370 => b.corrup = 0,
+        158 => b.reflect[0] = 0,
+        114 => b.hatemod = 0,
+        168 => b.melee_mitigation_effect = 0,
+        169 => b.critical_hit_chance = [0; SK],
+        171 => b.cripp_blow_chance = 0,
+        172 => b.avoid_melee_chance_effect = 0,
+        173 => b.riposte_chance = 0,
+        174 => b.dodge_chance = 0,
+        175 => b.parry_chance = 0,
+        176 => b.dual_wield_chance = 0,
+        177 => b.double_attack_chance = 0,
+        364 => b.triple_attack_chance = 0,
+        178 => b.melee_lifetap = 0,
+        180 => b.resist_spell_chance = 0,
+        181 => b.resist_fear_chance = 0,
+        102 => b.fearless = false,
+        441 => b.distance_removal = false,
+        337 => b.xp_rate_mod = 0,
+        328 => b.delay_death = 0,
+        182 => b.hundred_hands = 0,
+        184 => b.hit_chance_effect = [0; SK],
+        185 => b.damage_modifier = [0; SK],
+        459 => b.damage_modifier2 = [0; SK],
+        482 => b.damage_modifier3 = [0; SK],
+        186 => b.min_damage_modifier = [0; SK],
+        200 => b.proc_chance_spa = 0,
+        279 => b.flurry_chance = 0,
+        216 => b.accuracy[ALL_SKILLS] = 0,
+        214 => b.percent_max_hp_change = 0,
+        190 => b.endurance = 0,
+        197 => b.skill_dmg_taken = [0; SK],
+        188 => b.increase_block_chance = 0,
+        196 | 292 => b.strike_through = 0,
+        225 => b.give_double_attack = 0,
+        259 => b.combat_stability = 0,
+        276 => b.ambidexterity = 0,
+        304 => b.offhand_riposte_fail = 0,
+        320 => b.shield_block = 0,
+        222 => b.block_behind = 0,
+        330 => b.crit_dmg_mod = [0; SK],
+        45 => b.vampirism = 0,
+        220 => b.skill_damage_amount = [0; SK],
+        418 => b.skill_damage_amount2 = [0; SK],
+        212 => b.frenzied_devastation = 0,
+        238 => b.illusion_persistence = 0,
+        427 => b.skill_proc = [0; 4],
+        429 => b.skill_proc_success = [0; 4],
+        _ => {}
+    }
+    // AllStats and ResistAll clear all of theirs
+    match spa {
+        159 => {
+            for s in [
+                &mut b.dex, &mut b.agi, &mut b.sta, &mut b.int, &mut b.wis, &mut b.cha,
+            ] {
+                *s = 0;
+            }
+        }
+        111 => {
+            for s in [&mut b.mr, &mut b.dr, &mut b.pr, &mut b.cr, &mut b.fr] {
+                *s = 0;
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
+    let (v, limit) = (fx.value, fx.limit);
+    match fx.id {
+        0 => {
+            // a positive CurrentHP in a buff is a regeneration
+            if v > 0 {
+                b.hp_regen = b.hp_regen.saturating_add(i64::from(v));
+            }
+        }
+        189 => b.endurance_regen = b.endurance_regen.saturating_add(i64::from(v)),
+        1 | 416 => b.ac = b.ac.saturating_add(v),
+        2 => b.atk = b.atk.saturating_add(v),
+        4 => b.str = b.str.saturating_add(v),
+        5 => b.dex = b.dex.saturating_add(v),
+        6 => b.agi = b.agi.saturating_add(v),
+        7 => b.sta = b.sta.saturating_add(v),
+        8 => b.int = b.int.saturating_add(v),
+        9 => b.wis = b.wis.saturating_add(v),
+        10 => {
+            if fx.base != 0 {
+                b.cha = b.cha.saturating_add(v);
+            }
+        }
+        159 => {
+            for s in [
+                &mut b.str, &mut b.dex, &mut b.agi, &mut b.sta, &mut b.int, &mut b.wis, &mut b.cha,
+            ] {
+                *s = s.saturating_add(v);
+            }
+        }
+        46 => b.fr = b.fr.saturating_add(v),
+        47 => b.cr = b.cr.saturating_add(v),
+        48 => b.pr = b.pr.saturating_add(v),
+        49 => b.dr = b.dr.saturating_add(v),
+        50 => b.mr = b.mr.saturating_add(v),
+        370 => b.corrup = b.corrup.saturating_add(v),
+        111 => {
+            for s in [&mut b.mr, &mut b.dr, &mut b.pr, &mut b.cr, &mut b.fr] {
+                *s = s.saturating_add(v);
+            }
+        }
+        69 => b.flat_max_hp_change = b.flat_max_hp_change.saturating_add(i64::from(v)),
+        97 => b.mana = b.mana.saturating_add(i64::from(v)),
+        190 => b.endurance = b.endurance.saturating_add(i64::from(v)),
+        214 => b.percent_max_hp_change = b.percent_max_hp_change.saturating_add(i64::from(v)),
+        262 => {
+            // RaiseStatCap: the limit value names the stat or the resist
+            let cap = match limit {
+                0 => &mut b.str_cap_mod,
+                1 => &mut b.sta_cap_mod,
+                2 => &mut b.agi_cap_mod,
+                3 => &mut b.dex_cap_mod,
+                4 => &mut b.wis_cap_mod,
+                5 => &mut b.int_cap_mod,
+                6 => &mut b.cha_cap_mod,
+                7 => &mut b.mr_cap_mod,
+                8 => &mut b.cr_cap_mod,
+                9 => &mut b.fr_cap_mod,
+                10 => &mut b.pr_cap_mod,
+                11 => &mut b.dr_cap_mod,
+                12 => &mut b.corrup_cap_mod,
+                _ => return,
+            };
+            *cap = cap.saturating_add(v);
+        }
+        11 => {
+            if v - 100 > 0 {
+                // haste; a slowed mob takes none
+                if b.haste >= 0 && v - 100 > b.haste {
+                    b.haste = v - 100;
+                }
+            } else if v - 100 < 0 {
+                let real = slow(-(100 - v), m.slow_mitigation);
+                if real < b.haste {
+                    b.haste = real;
+                }
+            }
+        }
+        98 => {
+            if v - 100 > 0 {
+                if b.hastetype2 >= 0 && v - 100 > b.hastetype2 {
+                    b.hastetype2 = v - 100;
+                }
+            } else if v - 100 < 0 {
+                let real = slow(-(100 - v), m.slow_mitigation);
+                if real < b.hastetype2 {
+                    b.hastetype2 = real;
+                }
+            }
+        }
+        119 => {
+            if v < 0 {
+                let v = slow(v, m.slow_mitigation);
+                if v < b.hastetype3 {
+                    b.hastetype3 = v;
+                }
+            } else if v > b.hastetype3 {
+                b.hastetype3 = v;
+            }
+        }
+        371 => {
+            // an immune mob keeps the icon but not the effect
+            if m.slow_immune {
+                return;
+            }
+            let v = v.saturating_abs();
+            if v > 0 && v > b.inhibitmelee {
+                let v = slow(v, m.slow_mitigation);
+                if v > b.inhibitmelee {
+                    b.inhibitmelee = v;
+                }
+            }
+        }
+        // Invisibility, Invisibility2: the level is capped, the best wins
+        12 | 314 => b.invisibility = b.invisibility.max(v.min(MAX_INVISIBILITY_LEVEL)),
+        28 | 315 => b.invisibility_verse_undead = b.invisibility_verse_undead.max(v),
+        29 | 316 => {
+            b.invisibility_verse_animal = b
+                .invisibility_verse_animal
+                .max(v.min(MAX_INVISIBILITY_LEVEL))
+        }
+        94 => b.negate_if_combat = true,
+        382 => b.negate_effects = true,
+        441 => b.distance_removal = true,
+        337 => b.xp_rate_mod = b.xp_rate_mod.max(v),
+        353 => b.aura_slots = b.aura_slots.max(v),
+        // Base2 = spell to fire, base1 = chance, max = minimum level of the kill
+        360 => {
+            if let Some(e) = (0..36).step_by(3).find(|&e| b.spell_on_kill[e] == 0) {
+                b.spell_on_kill[e..e + 3].copy_from_slice(&[limit, v, fx.max]);
+            }
+        }
+        // kept: a buff stores (limit, base); the AA and item forms store (base, limit)
+        361 => {
+            if let Some(e) = (0..24).step_by(2).find(|&e| b.spell_on_death[e] == 0) {
+                b.spell_on_death[e..e + 2].copy_from_slice(&[limit, v]);
+            }
+        }
+        232 => {
+            if b.divine_save_chance[0] < v {
+                b.divine_save_chance = [v, limit];
+            }
+        }
+        150 => {
+            if b.death_save[0] < v {
+                b.death_save = [v, fx.slot, limit, fx.max];
+            }
+        }
+        328 => b.delay_death = b.delay_death.saturating_add(v),
+        446 => b.a_stacker = [1, v],
+        447 => b.b_stacker = [1, v],
+        448 => b.c_stacker = [1, v],
+        449 => b.d_stacker = [1, v],
+        352 => b.trap_slots = b.trap_slots.max(v),
+        13 => b.see_invis = b.see_invis.max(v.min(MAX_INVISIBILITY_LEVEL)),
+        24 => b.endurance_reduction = b.endurance_reduction.saturating_add(i64::from(v)),
+        // ChangeFrenzyRad and Harmony: the smallest range wins, a target above the level limit takes none
+        30 | 86 if fx.max != 0 && m.level > fx.max => {}
+        30 => {
+            if b.aggro_range == -1.0 || (v as f32) < b.aggro_range {
+                b.aggro_range = v as f32;
+            }
+        }
+        86 => {
+            if b.assist_range == -1.0 || (v as f32) < b.assist_range {
+                b.assist_range = v as f32;
+            }
+        }
+        // Reflect: chance, resistance modifier (limit) and damage effectiveness (max) of the best chance
+        158 => {
+            if b.reflect[0] < v {
+                b.reflect = [v, limit, fx.max];
+            }
+        }
+        // SkillProcAttempt / SkillProcSuccess: each spell takes one of MAX_SKILL_PROCS slots once
+        427 | 429 if fx.spell != 0 => {
+            let slots = if fx.id == 427 {
+                &mut b.skill_proc
+            } else {
+                &mut b.skill_proc_success
+            };
+            let id = u32::from(fx.spell);
+            for slot in slots.iter_mut() {
+                if *slot == id {
+                    break;
+                }
+                if *slot == 0 {
+                    *slot = id;
+                    break;
+                }
+            }
+        }
+        110 => b.increase_archery = b.increase_archery.saturating_add(v),
+        102 => b.fearless = true,
+        181 => b.resist_fear_chance = b.resist_fear_chance.saturating_add(v),
+        180 => b.resist_spell_chance = b.resist_spell_chance.saturating_add(v),
+        169 => {
+            if let Some(s) = skill_slot(limit) {
+                worst_else_best(&mut b.critical_hit_chance[s], v);
+            }
+        }
+        171 => worst_else_best(&mut b.cripp_blow_chance, v),
+        172 => worst_else_best(&mut b.avoid_melee_chance_effect, v),
+        173 => worst_else_best(&mut b.riposte_chance, v),
+        174 => worst_then_best(&mut b.dodge_chance, v),
+        175 => worst_then_best(&mut b.parry_chance, v),
+        176 => worst_then_best(&mut b.dual_wield_chance, v),
+        177 => worst_then_best(&mut b.double_attack_chance, v),
+        364 => worst_then_best(&mut b.triple_attack_chance, v),
+        184 => {
+            if let Some(s) = skill_slot(limit) {
+                hit_slot(&mut b.hit_chance_effect[s], v);
+            }
+        }
+        216 => {
+            if limit <= HIGHEST_SKILL as i32 {
+                hit_slot(&mut b.accuracy[ALL_SKILLS], v);
+            }
+        }
+        45 => b.vampirism = b.vampirism.saturating_add(v),
+        178 => worst_else_best(&mut b.melee_lifetap, v),
+        200 => worst_then_best(&mut b.proc_chance_spa, v),
+        279 => b.flurry_chance = b.flurry_chance.saturating_add(v),
+        182 => {
+            // Hundred Hands: the strongest increase or decrease of the weapon delay
+            if (v > 0 && v > b.hundred_hands) || (v < 0 && v < b.hundred_hands) {
+                b.hundred_hands = v;
+            }
+        }
+        114 => b.hatemod = b.hatemod.saturating_add(v),
+        168 => b.melee_mitigation_effect = b.melee_mitigation_effect.saturating_add(v),
+        185 | 459 | 482 | 186 => {
+            // the strongest per direction: a negative value only replaces a lower one, a positive a higher
+            let arr = match fx.id {
+                185 => &mut b.damage_modifier,
+                459 => &mut b.damage_modifier2,
+                482 => &mut b.damage_modifier3,
+                _ => &mut b.min_damage_modifier,
+            };
+            if let Some(s) = skill_slot(limit)
+                && ((v < 0 && arr[s] > v) || (v > 0 && arr[s] < v))
+            {
+                arr[s] = v;
+            }
+        }
+        220 | 418 | 197 => {
+            let arr = match fx.id {
+                220 => &mut b.skill_damage_amount,
+                418 => &mut b.skill_damage_amount2,
+                _ => &mut b.skill_dmg_taken,
+            };
+            if let Some(s) = skill_slot(limit) {
+                arr[s] = arr[s].saturating_add(v);
+            }
+        }
+        188 => worst_else_best(&mut b.increase_block_chance, v),
+        320 => b.shield_block = b.shield_block.saturating_add(v),
+        222 => b.block_behind = b.block_behind.saturating_add(v),
+        405 => b.two_hand_blunt_block = b.two_hand_blunt_block.saturating_add(v),
+        196 | 292 => b.strike_through = b.strike_through.saturating_add(v),
+        225 => b.give_double_attack = b.give_double_attack.saturating_add(v as u32),
+        330 => {
+            if let Some(s) = skill_slot(limit) {
+                b.crit_dmg_mod[s] = b.crit_dmg_mod[s].saturating_add(v);
+            }
+        }
+        496 => {
+            if let Some(s) = skill_slot(limit) {
+                let cur = &mut b.crit_dmg_mod_no_stack[s];
+                if (v < 0 && *cur > v) || (v > 0 && *cur < v) {
+                    *cur = v;
+                }
+            }
+        }
+        219 => {
+            if b.slay_undead[0] < v {
+                b.slay_undead = [v, limit];
+            }
+        }
+        278 => {
+            // base1 = chance, base2 = damage
+            if b.finishing_blow[1] < limit {
+                b.finishing_blow = [v, limit];
+            }
+        }
+        440 => {
+            if (b.finishing_blow_lvl[0] as i64) < i64::from(v) {
+                b.finishing_blow_lvl = [v as u32, limit as u32];
+            }
+        }
+        238 => b.illusion_persistence = v,
+        212 => b.frenzied_devastation = b.frenzied_devastation.saturating_add(limit),
+        378 => {
+            // SEResist: pairs of (effect id, chance), at most 12 pairs
+            for e in (0..b.se_resist.len()).step_by(2) {
+                if b.se_resist[e + 1] == 0 || (b.se_resist[e] == limit && b.se_resist[e + 1] < v) {
+                    b.se_resist[e] = limit;
+                    b.se_resist[e + 1] = v;
+                    break;
+                }
+            }
+        }
+        408 => resource_cap(&mut b.hp_perc_cap, v, limit),
+        409 => resource_cap(&mut b.mana_perc_cap, v, limit),
+        410 => resource_cap(&mut b.end_perc_cap, v, limit),
+        // StunResist (195) and the skill-damage family have no field here yet
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fx(id: i32, value: i32, limit: i32) -> Fx {
+        Fx {
+            id,
+            value,
+            limit,
+            base: value,
+            ..Default::default()
+        }
+    }
+    fn mob() -> BonusMob {
+        BonusMob::default()
+    }
+
+    #[test]
+    fn haste_best_wins_and_a_slow_blocks_it() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(11, 130, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(11, 150, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(11, 120, 0));
+        assert_eq!(b.haste, 50);
+        // a 60% slow (value 40) with 50% mitigation: -60 + 30
+        let m = BonusMob {
+            slow_mitigation: 50,
+            ..Default::default()
+        };
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &m, &fx(11, 40, 0));
+        assert_eq!(b.haste, -30);
+        apply_spell_bonus(&mut b, &m, &fx(11, 200, 0));
+        assert_eq!(b.haste, -30, "no haste while slowed");
+    }
+
+    #[test]
+    fn inhibit_melee_ignores_slow_immune_and_flips_negative() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(371, -20, 0));
+        assert_eq!(b.inhibitmelee, 20);
+        let mut b = StatBonuses::default();
+        let m = BonusMob {
+            slow_immune: true,
+            ..Default::default()
+        };
+        apply_spell_bonus(&mut b, &m, &fx(371, 20, 0));
+        assert_eq!(b.inhibitmelee, 0);
+    }
+
+    #[test]
+    fn dodge_runs_the_best_test_after_the_worst_one() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(174, -10, 0));
+        assert_eq!(b.dodge_chance, -10);
+        apply_spell_bonus(&mut b, &mob(), &fx(174, 15, 0));
+        assert_eq!(b.dodge_chance, 15);
+        // riposte: the else-if chain, a negative then a positive
+        apply_spell_bonus(&mut b, &mob(), &fx(173, -5, 0));
+        assert_eq!(b.riposte_chance, -5);
+        apply_spell_bonus(&mut b, &mob(), &fx(173, 7, 0));
+        assert_eq!(b.riposte_chance, 7);
+    }
+
+    #[test]
+    fn skill_arrays_and_bad_limits() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(169, 30, -1));
+        apply_spell_bonus(&mut b, &mob(), &fx(169, 20, 7));
+        apply_spell_bonus(&mut b, &mob(), &fx(169, 99, 200));
+        apply_spell_bonus(&mut b, &mob(), &fx(169, 99, -5));
+        assert_eq!(b.critical_hit_chance[ALL_SKILLS], 30);
+        assert_eq!(b.critical_hit_chance[7], 20);
+        assert_eq!(b.critical_hit_chance.iter().sum::<i32>(), 50);
+        apply_spell_bonus(&mut b, &mob(), &fx(330, 10, -1));
+        apply_spell_bonus(&mut b, &mob(), &fx(330, 5, -1));
+        assert_eq!(b.crit_dmg_mod[ALL_SKILLS], 15);
+    }
+
+    #[test]
+    fn stats_resists_caps() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(159, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(111, 10, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(46, 3, 0));
+        assert_eq!((b.str, b.cha, b.mr, b.fr), (5, 5, 10, 13));
+        let mut c = fx(10, 4, 0);
+        c.base = 0; // a CHA slot with a zero base adds nothing
+        apply_spell_bonus(&mut b, &mob(), &c);
+        assert_eq!(b.cha, 5);
+        apply_spell_bonus(&mut b, &mob(), &fx(408, 50, 100));
+        apply_spell_bonus(&mut b, &mob(), &fx(408, 70, 200));
+        apply_spell_bonus(&mut b, &mob(), &fx(408, 30, 300));
+        assert_eq!(b.hp_perc_cap, [30, 300]);
+        apply_spell_bonus(&mut b, &mob(), &fx(262, 7, 3));
+        assert_eq!(b.dex_cap_mod, 7);
+    }
+
+    #[test]
+    fn regen_effects() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(0, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(0, -9, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(189, 3, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(189, -1, 0));
+        assert_eq!((b.hp_regen, b.endurance_regen), (5, 2));
+    }
+
+    #[test]
+    fn se_resist_pairs_fill_in_order() {
+        let mut b = StatBonuses::default();
+        apply_spell_bonus(&mut b, &mob(), &fx(378, 20, 22));
+        apply_spell_bonus(&mut b, &mob(), &fx(378, 30, 23));
+        apply_spell_bonus(&mut b, &mob(), &fx(378, 40, 22));
+        assert_eq!(&b.se_resist[..4], &[22, 40, 23, 30]);
+    }
+
+    #[test]
+    fn range_reflect_invisibility_stamina_and_skill_procs() {
+        let mut b = StatBonuses::default();
+        // Harmony and Change Frenzy Radius: the smallest range wins, a target above the max level takes none
+        let m = BonusMob {
+            level: 30,
+            ..Default::default()
+        };
+        let mut f = fx(86, 60, 0);
+        apply_spell_bonus(&mut b, &m, &f);
+        f.value = 40;
+        apply_spell_bonus(&mut b, &m, &f);
+        f.value = 50;
+        apply_spell_bonus(&mut b, &m, &f);
+        assert_eq!(b.assist_range, 40.0);
+        f.value = 5;
+        f.max = 20;
+        apply_spell_bonus(&mut b, &m, &f);
+        assert_eq!(b.assist_range, 40.0);
+        f.id = 30;
+        f.max = 0;
+        apply_spell_bonus(&mut b, &m, &f);
+        assert_eq!((b.aggro_range, b.assist_range), (5.0, 40.0));
+        // Reflect: the best chance brings its resist modifier and effectiveness
+        let mut r = fx(158, 20, 5);
+        r.max = 50;
+        apply_spell_bonus(&mut b, &mob(), &r);
+        let mut weaker = fx(158, 10, 9);
+        weaker.max = 99;
+        apply_spell_bonus(&mut b, &mob(), &weaker);
+        assert_eq!(b.reflect, [20, 5, 50]);
+        // invisibility levels are capped at 254, undead invisibility is not
+        apply_spell_bonus(&mut b, &mob(), &fx(12, 300, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(314, 3, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(28, 300, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(316, 7, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(13, 2, 0));
+        assert_eq!(
+            (
+                b.invisibility,
+                b.invisibility_verse_undead,
+                b.invisibility_verse_animal,
+                b.see_invis
+            ),
+            (254, 300, 7, 2)
+        );
+        apply_spell_bonus(&mut b, &mob(), &fx(24, 5, 0));
+        apply_spell_bonus(&mut b, &mob(), &fx(24, 3, 0));
+        assert_eq!(b.endurance_reduction, 8);
+        // a spell takes one skill proc slot once, each kind apart
+        let mut p = fx(427, 1, 0);
+        p.spell = 100;
+        apply_spell_bonus(&mut b, &mob(), &p);
+        apply_spell_bonus(&mut b, &mob(), &p);
+        p.spell = 101;
+        apply_spell_bonus(&mut b, &mob(), &p);
+        p.id = 429;
+        apply_spell_bonus(&mut b, &mob(), &p);
+        assert_eq!(b.skill_proc, [100, 101, 0, 0]);
+        assert_eq!(b.skill_proc_success, [101, 0, 0, 0]);
+    }
+}

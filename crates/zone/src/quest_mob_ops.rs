@@ -38,6 +38,50 @@ pub(crate) fn encode_abilities(
 const SLOTS: usize = eq_formulas::mob::ALL_SKILLS + 1;
 
 impl Server {
+    /// `NPC::AddSpellToNPCList`: an invalid spell is ignored, the entry goes to the end of the list
+    /// (upstream does not sort it), and a list that was empty starts its cast timer at a random
+    /// 0 to 300 ms.
+    fn quest_add_ai_spell(&mut self, id: u16, spell: crate::npc_spells::AiSpell) {
+        use crate::npc_spells::{AiVars, NpcAi};
+        if self.spells.get(spell.spell_id).is_none() {
+            return;
+        }
+        let start = self
+            .zone
+            .as_mut()
+            .map_or(1, |z| z.spawns.random.as_mut().int(0, 300).max(1)) as u32;
+        let rule = |name: &str| self.rules.i(name).max(0) as u32;
+        let vars = AiVars {
+            fail_recast: rule("Spells:AI_SpellCastFinishedFailRecast"),
+            engaged_no_sp_recast_min: rule("Spells:AI_EngagedNoSpellMinRecast"),
+            engaged_no_sp_recast_max: rule("Spells:AI_EngagedNoSpellMaxRecast"),
+            engaged_beneficial_self_chance: rule("Spells:AI_EngagedBeneficialSelfChance"),
+            engaged_beneficial_other_chance: rule("Spells:AI_EngagedBeneficialOtherChance"),
+            engaged_detrimental_chance: rule("Spells:AI_EngagedDetrimentalChance"),
+            pursue_no_sp_recast_min: rule("Spells:AI_PursueNoSpellMinRecast"),
+            pursue_no_sp_recast_max: rule("Spells:AI_PursueNoSpellMaxRecast"),
+            pursue_detrimental_chance: rule("Spells:AI_PursueDetrimentalChance"),
+            idle_no_sp_recast_min: rule("Spells:AI_IdleNoSpellMinRecast"),
+            idle_no_sp_recast_max: rule("Spells:AI_IdleNoSpellMaxRecast"),
+            idle_beneficial_chance: rule("Spells:AI_IdleBeneficialChance"),
+        };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let ai = n.spell_ai.get_or_insert_with(|| {
+            Box::new(NpcAi {
+                spells: vec![],
+                autocast: crate::timer::Timer::new(vars.fail_recast.max(1)),
+                vars,
+                mana_tic: crate::timer::Timer::new(6000),
+            })
+        });
+        ai.spells.push(spell);
+        if ai.spells.len() == 1 {
+            ai.autocast.start(start);
+        }
+    }
+
     pub(crate) fn quest_mob_op(&mut self, id: u16, op: MobOp) {
         match op {
             MobOp::SetSpecialAbility { ability, level } => {
@@ -342,6 +386,100 @@ impl Server {
                     }
                 }
             }
+            MobOp::AddAiSpell {
+                priority,
+                spell_id,
+                kind,
+                mana_cost,
+                recast_delay,
+                resist_adjust,
+                min_hp,
+                max_hp,
+            } => self.quest_add_ai_spell(
+                id,
+                crate::npc_spells::AiSpell {
+                    spell_id,
+                    kind,
+                    mana_cost: i32::from(mana_cost),
+                    recast_delay,
+                    priority,
+                    resist_adjust: i32::from(resist_adjust),
+                    min_hp: i32::from(min_hp),
+                    max_hp: i32::from(max_hp),
+                    time_cancast: 0,
+                },
+            ),
+            MobOp::RemoveAiSpell(spell_id) => {
+                if let Some(ai) = self
+                    .entity
+                    .npcs
+                    .get_mut(&id)
+                    .and_then(|n| n.spell_ai.as_mut())
+                {
+                    ai.spells.retain(|s| s.spell_id != spell_id);
+                }
+            }
+            MobOp::CopyHateList(to) => {
+                let to = to as u16;
+                let entries: Vec<(u16, i64, i64)> = self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .map(|n| n.combat.hate.entries().collect())
+                    .unwrap_or_default();
+                if let Some(t) = self.entity.npcs.get_mut(&to) {
+                    for (who, hate, damage) in entries {
+                        t.combat.add_hate(who, hate, damage, false);
+                    }
+                }
+            }
+            MobOp::SetInvisible(state) => {
+                if state == 0 {
+                    if let Some(m) = self.entity.mob_mut(id) {
+                        (m.nobuff_invisible, m.invisible) = (0, 0);
+                        (m.invisible_undead, m.invisible_animals) = (0, 0);
+                    }
+                    // AppearanceType::Invisibility
+                    self.send_appearance(id, 3, 0, true);
+                } else {
+                    if let Some(m) = self.entity.mob_mut(id) {
+                        m.nobuff_invisible = state;
+                    }
+                    self.calc_invisible_levels(id);
+                    let now = self.entity.mob_ref(id).map_or(0, |m| m.invisible);
+                    self.send_appearance(id, 3, u32::from(now), true);
+                }
+            }
+            MobOp::BuffFadeByEffect { effect, skip } => self.buff_fade_by_effect(id, effect, skip),
+            MobOp::SetGm(on) => {
+                // Client::SetGM (the save is left to the next autosave)
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.gm = u8::from(on);
+                    c.items.inv.set_gm_inventory(on);
+                    c.message(
+                        crate::inventory::chat_color::WHITE,
+                        &format!(
+                            "You are {} flagged as a GM.",
+                            if on { "now" } else { "no longer" }
+                        ),
+                    );
+                    // AppearanceType::GM
+                    self.send_appearance(id, 14, u32::from(on), true);
+                    self.client_update_who(id, 0);
+                }
+            }
+            MobOp::SetWaypointPause => {
+                if let Some(z) = self.zone.as_mut()
+                    && let Some(n) = self.entity.npcs.get_mut(&id)
+                {
+                    crate::movement::set_waypoint_pause(n, z.spawns.random.as_mut());
+                }
+            }
+            MobOp::SetNpcAggro(on) => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.npc_aggro = on;
+                }
+            }
             MobOp::SetFlyMode(mode) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.flymode = mode;
@@ -418,14 +556,8 @@ impl Server {
             }
             MobOp::SetBodyType {
                 bodytype,
-                overwrite_orig: _,
-            } => {
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.bodytype = bodytype;
-                } else if let Some(c) = self.entity.clients.get_mut(&id) {
-                    c.bodytype = bodytype;
-                }
-            }
+                overwrite_orig,
+            } => self.set_body_type(id, bodytype, overwrite_orig),
             MobOp::SetRace(race) => {
                 self.send_illusion(
                     id,
@@ -613,6 +745,119 @@ mod tests {
         };
         let id = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 4.0], None));
         (s, id)
+    }
+
+    /// NPC:AddAISpell / RemoveAISpell (NPC::AddSpellToNPCList / RemoveSpellFromNPCList) and
+    /// SetNPCAggro: an invalid spell is ignored, an entry goes to the end of the list, a removal takes
+    /// every entry of the spell.
+    #[test]
+    fn a_script_edits_the_ai_spell_list_and_the_npc_aggro_flag() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = server_with_npc();
+        for sid in [900, 901] {
+            s.spells
+                .insert_for_test(crate::spell_data::SpellData::from_row(
+                    SpellsNew::default(),
+                    sid,
+                ));
+        }
+        let add = |spell_id: u16, priority: i16| MobOp::AddAiSpell {
+            priority,
+            spell_id,
+            kind: 2,
+            mana_cost: -1,
+            recast_delay: 5000,
+            resist_adjust: 7,
+            min_hp: 10,
+            max_hp: 90,
+        };
+        s.quest_mob_op(id, add(65000, 1));
+        assert!(
+            s.entity.npcs[&id].spell_ai.is_none(),
+            "an invalid spell is ignored"
+        );
+        s.quest_mob_op(id, add(900, 1));
+        s.quest_mob_op(id, add(901, 9));
+        s.quest_mob_op(id, add(900, 5));
+        let list = |s: &Server| -> Vec<(u16, i16)> {
+            s.entity.npcs[&id].spell_ai.as_ref().map_or(vec![], |a| {
+                a.spells.iter().map(|x| (x.spell_id, x.priority)).collect()
+            })
+        };
+        assert_eq!(
+            list(&s),
+            [(900, 1), (901, 9), (900, 5)],
+            "not sorted, as upstream"
+        );
+        let e = &s.entity.npcs[&id].spell_ai.as_ref().unwrap().spells[0];
+        assert_eq!(
+            (
+                e.kind,
+                e.mana_cost,
+                e.recast_delay,
+                e.resist_adjust,
+                e.min_hp,
+                e.max_hp
+            ),
+            (2, -1, 5000, 7, 10, 90)
+        );
+        s.quest_mob_op(id, MobOp::RemoveAiSpell(900));
+        assert_eq!(list(&s), [(901, 9)]);
+        assert!(!s.entity.npcs[&id].npc_aggro);
+        s.quest_mob_op(id, MobOp::SetNpcAggro(true));
+        assert!(s.entity.npcs[&id].npc_aggro);
+    }
+
+    /// Mob:CopyHateList: the entries go to the other NPC with their hate and damage.
+    #[test]
+    fn copy_hate_list_gives_the_entries_to_another_npc() {
+        let (mut s, a) = server_with_npc();
+        let b = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                name: "Other".into(),
+                ..Default::default()
+            }),
+            0,
+            [2.0; 4],
+            None,
+        ));
+        s.entity
+            .npcs
+            .get_mut(&a)
+            .unwrap()
+            .combat
+            .hate
+            .add(900, 50, 7);
+        s.entity
+            .npcs
+            .get_mut(&a)
+            .unwrap()
+            .combat
+            .hate
+            .add(901, 5, 0);
+        s.quest_mob_op(a, MobOp::CopyHateList(u32::from(b)));
+        let got: Vec<_> = s.entity.npcs[&b].combat.hate.entries().collect();
+        assert_eq!(got, [(900, 50, 7), (901, 5, 0)]);
+    }
+
+    /// Mob:SetInvisible and Client:SetGM (the flag, the GM inventory and the message).
+    #[test]
+    fn a_script_sets_invisibility_and_the_gm_flag() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, nid) = server_with_npc();
+        s.quest_mob_op(nid, MobOp::SetInvisible(3));
+        assert_eq!(s.entity.npcs[&nid].mob.invisible, 3);
+        assert_eq!(s.entity.npcs[&nid].mob.nobuff_invisible, 3);
+        s.quest_mob_op(nid, MobOp::SetInvisible(0));
+        assert_eq!(s.entity.npcs[&nid].mob.invisible, 0);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::SetGm(true));
+        assert_eq!(s.entity.clients[&cid].pp.gm, 1);
+        s.quest_mob_op(cid, MobOp::SetGm(false));
+        assert_eq!(s.entity.clients[&cid].pp.gm, 0);
     }
 
     #[test]

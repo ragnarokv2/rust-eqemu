@@ -182,8 +182,10 @@ fn link_wrap(body: String, text: String) -> String {
     format!("{x}{body}{text}{x}", x = '')
 }
 
-/// `SAYLINK_ITEM_ID`: the item id of a quest saylink
-pub const SAYLINK_ITEM_ID: u32 = 0xF_FFFF;
+/// `SAYLINK_ITEM_ID`: the item id of a quest saylink (0xFFFFF unless an eq_rof2 extension says another)
+pub fn saylink_item_id() -> u32 {
+    eq_rof2::saylink_item_id()
+}
 /// `EQ::constants::SAY_LINK_TEXT_SIZE`
 const SAY_LINK_TEXT_SIZE: usize = 256;
 
@@ -193,7 +195,7 @@ const SAY_LINK_TEXT_SIZE: usize = 256;
 pub fn quest_saylink(saylink_id: u32, silent: bool, text: &str) -> String {
     let mut aug = [0; 6];
     aug[usize::from(silent)] = saylink_id;
-    let body = link_body(SAYLINK_ITEM_ID, aug, 0, 0, 0, link_width());
+    let body = link_body(saylink_item_id(), aug, 0, 0, 0, link_width());
     if text.chars().count() > SAY_LINK_TEXT_SIZE {
         return "<LINKER ERROR>".into();
     }
@@ -208,16 +210,6 @@ pub fn item_link(item: Option<&ItemData>) -> String {
     link_wrap(body, item.map_or("null".to_string(), |i| i.name()))
 }
 
-/// `EQ::SayLinkEngine` with `SayLinkLootItem`: the link of an NPC loot item, with its augments (an
-/// unknown item gives the same empty "null" link as `item_link`).
-pub fn item_link_loot(item: Option<&ItemData>, augs: [u32; 6]) -> String {
-    let Some(i) = item else {
-        return item_link(None);
-    };
-    let body = link_body(i.ID, augs, 0, i.LoreGroup as u32, 0, link_width());
-    link_wrap(body, i.name())
-}
-
 /// `EQ::SayLinkEngine` with `SayLinkItemInst`: the link of an item instance, with its augments, the evolving
 /// flag and the ornament icon.
 pub fn item_link_inst(inst: &crate::item_instance::ItemInstance) -> String {
@@ -230,20 +222,6 @@ pub fn item_link_inst(inst: &crate::item_instance::ItemInstance) -> String {
         link_width(),
     );
     link_wrap(body, inst.item.name())
-}
-
-/// The link of an item with augments that is not an instance: `SayLinkLootItem` (an item of a loot
-/// list, `evolving` false) or `SayLinkItemInst` of a just created item (no ornament icon yet).
-pub fn item_link_augmented(item: &ItemData, augs: [u32; 6], evolving: bool) -> String {
-    let body = link_body(
-        item.ID,
-        augs,
-        u32::from(evolving),
-        item.LoreGroup as u32,
-        0,
-        link_width(),
-    );
-    link_wrap(body, item.name())
 }
 
 /// Client::IsAugmentRestricted
@@ -984,7 +962,8 @@ impl Server {
             }
             to_slot = invslot::slotCursor as u16;
         }
-        // player event logging (ITEM_CREATION) and item discovery are not ported
+        // item discovery is not ported
+        self.pe_item_creation(id, &item, to_slot, charges, augs, attuned);
         if to_slot == invslot::slotCursor as u16 {
             self.push_item_on_cursor(id, inst.clone(), false).await;
             self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
@@ -1242,9 +1221,15 @@ impl Server {
             .cl(id)
             .and_then(|cl| cl.items.inv.get(slot))
             .filter(|i| i.item.ItemType == item::ITEM_TYPE_ALCOHOL)
-            .map(|i| i.item.name());
-        if let Some(name) = alcohol {
+            .map(|i| {
+                (
+                    i.item.name(),
+                    crate::player_events::destroy_item_body(i, "Client deleted"),
+                )
+            });
+        if let Some((name, body)) = alcohol {
             self.drink_alcohol(id, &name);
+            self.record_player_event(id, crate::player_events::kind::ITEM_DESTROY, body);
         }
         self.delete_item_in_inventory(id, slot, 1, true, true).await;
         if (invslot::EQUIPMENT_BEGIN..=invslot::EQUIPMENT_END).contains(&slot) {
@@ -1397,12 +1382,13 @@ impl Server {
         {
             let banker = self.closest_banker(id);
             if banker.as_ref().is_none_or(|b| b.1 > USE_NPC_RANGE2) {
-                log!(
-                    Inventory,
+                let msg = format!(
                     "Player tried to make use of a banker (items) but banker [{}] is non-existent or too far away [{}] units",
                     banker.as_ref().map_or("UNKNOWN NPC", |b| b.0.as_str()),
                     banker.as_ref().map_or(0, |b| b.1 as u32)
                 );
+                log!(Inventory, "{msg}");
+                self.pe_possible_hack(id, &msg);
                 if let Some(cl) = self.cl(id) {
                     cl.kick("Inventory desync");
                 }
@@ -1720,7 +1706,9 @@ impl Server {
                 Inventory,
                 "Moving entire item from slot [{src}] to slot [{dst}]"
             );
-            // trader's satchel re-put (bazaar), quest EVENT_EQUIP_ITEM / UNEQUIP: not ported
+            // EVENT_EQUIP_ITEM / UNEQUIP_ITEM and the *_CLIENT forms; the trader's satchel re-put
+            // (bazaar) is not ported
+            self.quest_swap_events(id, src, dst, &src_i, dst_inst.as_ref());
         }
         // SendWearChange for equipment slots: appearance updates are not ported
         // Step 7: save
@@ -2038,6 +2026,77 @@ mod tests {
         };
         assert!(!s.swap_item(id, &mut mi).await);
         assert!(s.cl(id).unwrap().items.inv.get(23).is_some());
+    }
+
+    /// EVENT_EQUIP_ITEM / EVENT_UNEQUIP_ITEM (the item's script) and the *_CLIENT forms (the player
+    /// script) of a swap that wears an item and one that takes it off.
+    #[tokio::test]
+    async fn wearing_and_removing_an_item_raise_the_equip_events() {
+        let (mut s, id) = server_with_client();
+        let dir = std::env::temp_dir().join(format!("zz_equip_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global/items")).unwrap();
+        std::fs::write(
+            dir.join("global/items/15.lua"),
+            "function event_equip_item(e) e.owner:Message(15, 'item on ' .. e.slot_id) end\n\
+             function event_unequip_item(e) e.owner:Message(15, 'item off ' .. e.slot_id) end",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_equip_item_client(e) e.self:Message(15, 'client on ' .. e.item_id .. ' ' .. e.item_quantity .. ' ' .. e.slot_id) end\n\
+             function event_unequip_item_client(e) e.self:Message(15, 'client off ' .. e.item_id .. ' ' .. e.slot_id) end",
+        )
+        .unwrap();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let ring = test_item(15, |d| {
+            d.Slots = 1 << 2;
+            d.Races = 65535;
+            d.Classes = 65535;
+        });
+        put(&mut s, id, 23, ring, 0);
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 2,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        let mut mi = MoveItem {
+            from_slot: 2,
+            to_slot: 23,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        s.quest_flush().await;
+        let has = |s: &mut Server, text: &str| {
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        for t in [
+            "item on 2",
+            "client on 15 1 2",
+            "item off 2",
+            "client off 15 2",
+        ] {
+            assert!(has(&mut s, t), "{t}");
+        }
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

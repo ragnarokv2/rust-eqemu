@@ -174,6 +174,71 @@ impl Db {
         Some((e.id as u32, crate::text::bytes(&e.name), e.status as i16))
     }
 
+    /// Database::CheckLogin for the console: (account id, name, status); id 0 when the name or password is wrong.
+    /// The password column holds plain text or its MD5 (kept).
+    pub async fn check_login(&self, name: &str, password: &str, ls: &str) -> (u32, String, i16) {
+        if name.len() >= 50 || password.len() >= 50 {
+            return (0, String::new(), 0);
+        }
+        let l: Vec<Account> = self
+            .get_where(&format!(
+                "`name` = '{}' AND `ls_id` = '{}' AND `password` IS NOT NULL AND LENGTH(`password`) > 0 AND (`password` = '{}' OR `password` = MD5('{}'))",
+                escape(name),
+                escape(ls),
+                escape(password),
+                escape(password)
+            ))
+            .await;
+        let Some(e) = l.first() else {
+            return (0, String::new(), 0);
+        };
+        let status = self.account_status(e.id as u32).await;
+        (e.id as u32, e.name.clone(), status)
+    }
+
+    /// Database::GetAccountIDByName (alphanumeric names only)
+    pub async fn account_id_by_name(&self, name: &str, ls: &str) -> u32 {
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return 0;
+        }
+        let l: Vec<Account> = self
+            .get_where(&format!(
+                "`name` = '{}' AND `ls_id` = '{}' LIMIT 1",
+                escape(name),
+                escape(ls)
+            ))
+            .await;
+        l.first().map_or(0, |e| e.id as u32)
+    }
+
+    /// Database::SetAccountStatus
+    pub async fn set_account_status(&self, name: &str, status: i32) -> bool {
+        let Some(mut c) = self.conn().await else {
+            return false;
+        };
+        let r = self.repo::<Account>();
+        let Ok(l) = r
+            .get_where(&mut c, &format!("`name` = '{}'", escape(name)))
+            .await
+        else {
+            return false;
+        };
+        let Some(mut e) = l.into_iter().next() else {
+            return false;
+        };
+        e.status = status;
+        r.update_one(&mut c, &e).await.is_ok()
+    }
+
+    /// `SELECT MD5(s)` (the console's md5 command hashes in the database; there is no MD5 in the build)
+    pub async fn md5(&self, s: &str) -> String {
+        let rows = self.rows(&format!("SELECT MD5('{}')", escape(s))).await;
+        rows.into_iter()
+            .next()
+            .and_then(|r| r.get_opt::<String, _>(0).and_then(|v| v.ok()))
+            .unwrap_or_default()
+    }
+
     /// Database::GetAccountStatus: an expired suspension is cleared first.
     pub async fn account_status(&self, account_id: u32) -> i16 {
         let Some(mut c) = self.conn().await else {

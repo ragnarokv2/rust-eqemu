@@ -1959,6 +1959,8 @@ impl Server {
             &done,
         );
         self.send_barter_result(buyer, act::BUYER_COMPLETE, SUB_SUCCESS, SUB_SUCCESS, &done);
+        self.pe_barter(buyer, "Successful Barter Transaction", &done);
+        self.pe_barter(seller, "Successful Barter Transaction", &done);
         self.client_save(seller, 0).await;
         self.client_save(buyer, 0).await;
     }
@@ -2300,6 +2302,7 @@ impl Server {
             zone_id: 0,
         };
         self.send_barter_result(buyer, act::BUYER_COMPLETE, SUB_SUCCESS, SUB_SUCCESS, &done);
+        self.pe_barter(buyer, "Successful Barter Transaction", &done);
         self.client_save(buyer, 0).await;
         // the items and the coin moved and are saved: now the seller's zone may settle
         self.barter_record(&ckey, &format!("commit:{}", line.cost))
@@ -2392,6 +2395,13 @@ impl Server {
                 SUB_SUCCESS,
                 &sell,
             );
+            self.pe_barter_escrow(
+                esc.seller,
+                "Successful Barter Transaction",
+                (&esc.seller_name, esc.item_id, esc.quantity),
+                &cstr(&d[20..84]),
+                total,
+            );
             self.client_save(esc.seller, 0).await;
         } else {
             // the seller left: the coin is owed by parcel
@@ -2414,6 +2424,7 @@ impl Server {
     }
 
     async fn return_escrow(&mut self, esc: Escrow, sub: u32) {
+        let ev = (esc.seller_name.clone(), esc.item_id, esc.quantity);
         let there = self
             .entity
             .clients
@@ -2457,6 +2468,13 @@ impl Server {
                 SUB_FAILURE,
                 sell.error_code,
                 &sell,
+            );
+            self.pe_barter_escrow(
+                esc.seller,
+                "Failed Barter Transaction",
+                (&ev.0, ev.1, ev.2),
+                b"",
+                0,
             );
             self.client_save(esc.seller, 0).await;
         } else {

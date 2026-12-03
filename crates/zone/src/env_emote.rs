@@ -127,7 +127,7 @@ impl Server {
         let hp = c.combat_hp() - final_damage;
         c.set_combat_hp(hp);
         if kind == TRAP {
-            // BreakInvisibleSpells is not ported; hiding and sneaking end
+            // BreakInvisibleSpells, hiding and sneaking end
             self.common_break_invisible(id);
             if let Some(c) = self.cl(id) {
                 c.combat.sneaking = false;

@@ -391,6 +391,13 @@ impl Bot {
     pub fn send_raw(&self, op: EmuOp, body: Vec<u8>) {
         self.cmd(Cmd::Send(op, body));
     }
+    /// /find: OP_FindPersonRequest for a spawn (the server answers with OP_FindPersonReply)
+    pub fn find_person(&self, spawn_id: u16) {
+        // RoF2::structs::FindPersonRequest_Struct (40 bytes): the spawn id is at 4
+        let mut b = vec![0u8; 40];
+        b[4..8].copy_from_slice(&u32::from(spawn_id).to_le_bytes());
+        self.send_raw(ops::OP_FindPersonRequest, b);
+    }
     pub fn say(&self, text: &str) {
         self.cmd(Cmd::Chat(8, String::new(), text.into()));
     }

@@ -351,11 +351,14 @@ impl Server {
             .closest_banker(id)
             .is_some_and(|(_, dist)| dist <= USE_NPC_RANGE2)
         {
-            // PlayerEvent::POSSIBLE_HACK is not ported
-            crate::log!(
-                Info,
-                "Player tried to make use of a banker(money) but the banker is non-existant or too far away."
+            let b = self.closest_banker(id);
+            let msg = format!(
+                "Player tried to make use of a banker(money) but {} is non-existant or too far away ({} units).",
+                b.as_ref().map_or("UNKNOWN NPC", |b| b.0.as_str()),
+                b.as_ref().map_or(0, |b| b.1 as u32)
             );
+            crate::log!(Info, "{msg}");
+            self.pe_possible_hack(id, &msg);
             return;
         }
         let Some(c) = self.cl(id) else { return };

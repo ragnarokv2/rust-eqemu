@@ -106,6 +106,9 @@ const FULL_TABLES: &[&str] = &[
     "npc_faction",
     "faction_list",
     "faction_list_mod",
+    "faction_base_data",
+    "faction_association",
+    "npc_faction_entries",
     "faction_values",
     "aa_ability",
     "aa_rank_effects",
@@ -236,6 +239,16 @@ const EMPTY_TABLES: &[&str] = &[
     "reports",
     "saylink",
     "shared_tasks",
+    "shared_task_members",
+    "shared_task_activity_state",
+    "shared_task_dynamic_zones",
+    "adventure_members",
+    "adventure_template_entry_flavor",
+    "traps",
+    "ldon_trap_templates",
+    "ldon_trap_entries",
+    "global_loot",
+    "dynamic_zone_lockouts",
     "timers",
     "zone_state_spawns",
     "guild_ranks",
@@ -623,6 +636,23 @@ fn process_memory_mb() -> (f64, f64) {
     }
 }
 
+#[cfg(windows)]
+fn process_handles() -> u32 {
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn GetProcessHandleCount(p: isize, n: *mut u32) -> i32;
+    }
+    let mut n = 0u32;
+    // SAFETY: one out parameter of the right type.
+    unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut n) };
+    n
+}
+
+#[cfg(not(windows))]
+fn process_handles() -> u32 {
+    0
+}
+
 #[cfg(not(windows))]
 fn process_memory_mb() -> (f64, f64) {
     (0.0, 0.0)
@@ -643,7 +673,7 @@ function event_death_complete(e) end"
         )
     };
     let player = format!(
-        "function event_say(e) e.self:Message(15, 'v{round}') end
+        "function event_say(e) if e.message == 'soaktask' then e.self:AssignTask(1900001) else e.self:Message(15, 'v{round}') end end
 function event_enter_zone(e) eq.set_timer('p', 2000) end
 function event_timer(e) eq.stop_timer('p') end"
     );
@@ -657,7 +687,29 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
         std::env::var("EQEMU_SERVER_DIR").expect("EQEMU_SERVER_DIR must be set to run soak tests");
     let opts = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
         .expect("valid eqemu_config.json");
-    let pool = mysql_async::Pool::new(opts);
+    // the pool as a zone process makes it (server.database.pool_* of the config); SOAK_POOL_LEGACY=1 is
+    // mysql_async's own default (10..100, an idle connection above the minimum is closed at once), and
+    // SOAK_POOL_MIN / SOAK_POOL_MAX / SOAK_POOL_IDLE override the config
+    let mut db_cfg = rust_zone::config::Config::load(std::path::Path::new(&dir))
+        .map(|c| c.db)
+        .unwrap_or_default();
+    let env_num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<u64>().ok());
+    if let Some(v) = env_num("SOAK_POOL_MIN") {
+        db_cfg.pool_min = v as usize;
+    }
+    if let Some(v) = env_num("SOAK_POOL_MAX") {
+        db_cfg.pool_max = v as usize;
+    }
+    if let Some(v) = env_num("SOAK_POOL_IDLE") {
+        db_cfg.pool_idle_secs = v;
+    }
+    let pool_opts = if std::env::var("SOAK_POOL_LEGACY").is_ok() {
+        mysql_async::PoolOpts::default()
+    } else {
+        rust_zone::db::Db::pool_opts(&db_cfg)
+    };
+    eprintln!("soak pool: {pool_opts:?}");
+    let pool = mysql_async::Pool::new(opts.pool_opts(pool_opts));
     let prefix = format!("zz_rustzone_soak{}_", std::process::id());
 
     seed_soak_db(&pool, &prefix).await;
@@ -798,9 +850,17 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
     let reload_soak = std::env::var("EQBOT_SOAK_RELOAD").is_ok();
     let qdir = std::env::temp_dir().join(format!("eq-bot-soak-quests-{}", std::process::id()));
     let mut reload_tx = Vec::new();
+    std::fs::create_dir_all(qdir.join("quests/global")).unwrap();
     if reload_soak {
-        std::fs::create_dir_all(qdir.join("quests/global")).unwrap();
         write_soak_scripts(&qdir, 0);
+    } else {
+        // the task step: a player says 'soaktask' and the script offers the task (an accept the server
+        // never offered is ignored, as upstream's CanAcceptNewTask does)
+        std::fs::write(
+            qdir.join("quests/global/global_player.lua"),
+            "function event_say(e) if e.message == 'soaktask' then e.self:AssignTask(1900001) end end",
+        )
+        .unwrap();
     }
     // 3. Two dynamic zone servers (Server 1 for start zone, Server 2 for neighbour zone)
     for i in 1..=2 {
@@ -819,11 +879,8 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
             bind_address: "127.0.0.1".into(),
             metrics_port,
             zone_port_low: zone_ports_low,
-            dir: if reload_soak {
-                qdir.clone()
-            } else {
-                Default::default()
-            },
+            dir: qdir.clone(),
+            quest_dir: "quests/".into(),
             quest_watch: reload_soak,
             ..Default::default()
         };
@@ -896,6 +953,7 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
                     secs: t0.elapsed().as_secs(),
                     working_set_mb: ws,
                     private_mb: private,
+                    handles: process_handles(),
                 });
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
@@ -950,6 +1008,47 @@ async fn run_soak_stack(num_bots: usize, duration: Duration) -> SoakReport {
                 .collect(),
         })
         .collect();
+
+    // Conservation checks on what the zones saved: one item per slot, nothing for a character that
+    // does not exist, no wrapped coin
+    {
+        let mut conn = pool.get_conn().await.unwrap();
+        let checks = [
+            (
+                "inventory slot twice",
+                format!(
+                    "SELECT COUNT(*) FROM (SELECT 1 FROM {prefix}inventory GROUP BY character_id, slot_id HAVING COUNT(*) > 1) d"
+                ),
+            ),
+            (
+                "inventory of a missing character",
+                format!(
+                    "SELECT COUNT(*) FROM {prefix}inventory i LEFT JOIN {prefix}character_data c ON c.id = i.character_id WHERE c.id IS NULL"
+                ),
+            ),
+            (
+                "coin above 2 billion in one denomination",
+                format!(
+                    "SELECT COUNT(*) FROM {prefix}character_currency WHERE platinum > 2000000000 OR gold > 2000000000 OR silver > 2000000000 OR copper > 2000000000"
+                ),
+            ),
+        ];
+        for (what, q) in checks {
+            let n: u64 = conn.query_first(q).await.unwrap_or(None).unwrap_or(0);
+            println!("conservation check [{what}]: {n}");
+            if n > 0 {
+                report.findings.push(eq_bot::soak::Finding {
+                    kind: "conservation".into(),
+                    occurrences: n as usize,
+                    bot_indices: vec![],
+                    step: None,
+                    detail: format!("{what}: {n} rows"),
+                    server_log_excerpt: None,
+                });
+            }
+        }
+        report.findings_count = report.findings.len();
+    }
 
     // Save the report to the output folder
     let out_dir = eq_bot::soak::default_output_dir();

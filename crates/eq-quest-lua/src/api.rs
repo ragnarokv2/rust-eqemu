@@ -116,6 +116,84 @@ impl UserData for Raid {
                 .and_then(|i| r.members.get(i))
                 .map_or(-1, |m| if m.2 == u32::MAX { -1 } else { m.2 as i64 }))
         });
+        // IsRaidMember(name | client)
+        m.add_method("IsRaidMember", |_, r, who: Value| {
+            let name = match who {
+                Value::String(s) => s.to_str()?.to_string(),
+                Value::UserData(u) => u
+                    .borrow::<Ent>()
+                    .ok()
+                    .and_then(|e| e.host.mob(e.r.id))
+                    .map(|i| i.name.clone())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            Ok(!name.is_empty() && r.members.iter().any(|m| m.0.eq_ignore_ascii_case(&name)))
+        });
+        // GetHighestLevel: the highest level of the members in the zone (1 for none)
+        m.add_method("GetHighestLevel", |_, r, ()| {
+            Ok(r.members
+                .iter()
+                .filter_map(|m| r.host.mob(m.1))
+                .map(|i| i.level)
+                .max()
+                .unwrap_or(1)
+                .max(1))
+        });
+        // GetClientByIndex(i): the client in that slot (null when out of range or elsewhere)
+        m.add_method("GetClientByIndex", |lua, r, i: i64| {
+            let id = usize::try_from(i)
+                .ok()
+                .and_then(|i| r.members.get(i))
+                .map_or(0, |m| m.1);
+            mk(
+                lua,
+                &r.host,
+                if id == 0 {
+                    null()
+                } else {
+                    kind_of(&r.host, id)
+                },
+            )
+        });
+        // TeleportRaid(sender, zone, instance, x, y, z, h) and TeleportGroup(..., group_id)
+        for name in ["TeleportRaid", "TeleportGroup"] {
+            m.add_method(
+                name,
+                move |_,
+                      r,
+                      (sender, zone_id, instance_id, x, y, z, h, group): (
+                    Option<AnyUserData>,
+                    u32,
+                    u32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    Option<u32>,
+                )| {
+                    let sender = sender
+                        .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
+                        .unwrap_or(0);
+                    for m in r.members.iter().filter(|m| {
+                        m.1 != 0 && m.1 != sender && (name == "TeleportRaid" || group == Some(m.2))
+                    }) {
+                        if r.host
+                            .mob(m.1)
+                            .is_some_and(|i| i.kind == Some(EntKind::Client))
+                        {
+                            r.host.act(HostAction::MovePcInstance {
+                                client: m.1,
+                                zone_id,
+                                instance_id,
+                                pos: [x, y, z, h],
+                            });
+                        }
+                    }
+                    Ok(())
+                },
+            );
+        }
         m.add_method("GetGroup", |_, r, who: Value| {
             let name = match who {
                 Value::String(s) => s.to_str()?.to_string(),
@@ -154,6 +232,63 @@ impl UserData for Group {
         });
         m.add_method("GetID", |_, g, ()| Ok(g.id));
         m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));
+        // GetHighestLevel: the highest level in the zone (1 for none, as the C++)
+        m.add_method("GetHighestLevel", |_, g, ()| {
+            Ok(g.members
+                .iter()
+                .filter_map(|&m| g.host.mob(m))
+                .map(|i| i.level)
+                .max()
+                .unwrap_or(1)
+                .max(1))
+        });
+        // GetAverageLevel: the mean level of the members in the zone, rounded (0 for none)
+        m.add_method("GetAverageLevel", |_, g, ()| {
+            let levels: Vec<i32> = g
+                .members
+                .iter()
+                .filter_map(|&m| g.host.mob(m))
+                .map(|i| i.level)
+                .collect();
+            Ok(if levels.is_empty() {
+                0
+            } else {
+                (f64::from(levels.iter().sum::<i32>()) / levels.len() as f64 + 0.5) as u32
+            })
+        });
+        // TeleportGroup(sender, zone_id, instance_id, x, y, z, h): every client member but the sender
+        m.add_method(
+            "TeleportGroup",
+            |_,
+             g,
+             (sender, zone_id, instance_id, x, y, z, h): (
+                Option<AnyUserData>,
+                u32,
+                u32,
+                f32,
+                f32,
+                f32,
+                f32,
+            )| {
+                let sender = sender
+                    .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
+                    .unwrap_or(0);
+                for &m in g.members.iter().filter(|&&m| m != 0 && m != sender) {
+                    if g.host
+                        .mob(m)
+                        .is_some_and(|i| i.kind == Some(EntKind::Client))
+                    {
+                        g.host.act(HostAction::MovePcInstance {
+                            client: m,
+                            zone_id,
+                            instance_id,
+                            pos: [x, y, z, h],
+                        });
+                    }
+                }
+                Ok(())
+            },
+        );
         // GetLowestLevel: the lowest level of the members in the zone (255 for none, as the C++)
         m.add_method("GetLowestLevel", |_, g, ()| {
             Ok(g.members
@@ -248,6 +383,9 @@ pub(crate) struct ItemInst {
     pub trade_slot: Option<u8>,
     /// what sits in the augment sockets (`GetAugment`), known for an inventory item
     pub augments: Vec<Option<ItemInfo>>,
+    /// `ItemInstance::m_exp`: the scale factor of a scaling item (10000 is full stats), shared with
+    /// the engine so an item event can hand the new value back
+    pub exp: std::rc::Rc<std::cell::Cell<u32>>,
 }
 
 impl ItemInst {
@@ -279,11 +417,28 @@ impl UserData for ItemInst {
         m.add_method("IsStackable", |_, i, ()| {
             Ok(i.info.as_ref().is_some_and(|x| x.stackable))
         });
-        m.add_method("GetItem", |lua, i, ()| {
-            lua.create_userdata(ItemInst {
-                info: i.info.clone(),
-                ..Default::default()
-            })
+        // GetItem(): the item; GetItem(slot): ItemInstance::GetItem(uint8), the item in that socket
+        m.add_method("GetItem", |lua, i, slot: Option<u8>| match slot {
+            // the item's data (`Lua_Item`)
+            None => {
+                let host = lua
+                    .app_data_ref::<Rc<dyn QuestHost>>()
+                    .map(|h| Rc::clone(&h));
+                lua.create_userdata(crate::item_api::Item {
+                    id: i.info.as_ref().map_or(0, |x| x.id),
+                    host,
+                })
+            }
+            Some(s) => {
+                let info = i
+                    .info
+                    .as_ref()
+                    .and(i.augments.get(usize::from(s)).cloned().flatten());
+                lua.create_userdata(ItemInst {
+                    info,
+                    ..Default::default()
+                })
+            }
         });
         // GetAugment(index): ItemInstance::GetAugment, the item in that socket of a common item
         // (a null instance otherwise)
@@ -298,8 +453,20 @@ impl UserData for ItemInst {
             })
         });
         m.add_method("IsClassCommon", |_, _, ()| Ok(true));
-        // SetScale(factor): scaled item copies are not ported (event_scale_calc never fires)
-        m.add_method("SetScale", |_, _, _factor: f64| Ok(()));
+        m.add_method("GetExp", |_, i, ()| Ok(i.exp.get()));
+        m.add_method("SetExp", |_, i, exp: u32| {
+            i.exp.set(exp);
+            Ok(())
+        });
+        m.add_method("AddExp", |_, i, exp: u32| {
+            i.exp.set(i.exp.get().wrapping_add(exp));
+            Ok(())
+        });
+        // SetExp((int)(scale_factor * 10000 + .5))
+        m.add_method("SetScale", |_, i, factor: f64| {
+            i.exp.set((factor as f32 * 10000.0 + 0.5) as i32 as u32);
+            Ok(())
+        });
     }
 }
 
@@ -718,6 +885,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "GetGMStatus")?;
         Ok(info(e).map_or(0, |i| i.admin))
     });
+    // EnableTitleSet(title_set): Client::EnableTitle, as eq.enable_title for this client
+    m.add_method("EnableTitleSet", |_, e, set: i32| {
+        client_only(e, "EnableTitleSet")?;
+        if let Some(i) = info(e) {
+            e.host.data_call(DataCall::TitleEnable {
+                char_id: i.character_id,
+                title_set: set,
+            });
+        }
+        Ok(())
+    });
     m.add_method("Admin", |_, e, ()| {
         client_only(e, "Admin")?;
         Ok(info(e).map_or(0, |i| i.admin))
@@ -774,6 +952,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("SetPVP", |_, e, on: bool| {
         client_only(e, "SetPVP")?;
         e.host.act(HostAction::SetPvp { client: e.r.id, on });
+        Ok(())
+    });
+    m.add_method("SendPath", |_, e, other: Option<AnyUserData>| {
+        client_only(e, "SendPath")?;
+        let target = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+            .filter(|t| t.kind != EntKind::Null)
+            .map(|t| t.id);
+        e.host.act(HostAction::SendPath {
+            client: e.r.id,
+            target,
+        });
+        Ok(())
+    });
+    m.add_method("GrantPetNameChange", |_, e, ()| {
+        client_only(e, "GrantPetNameChange")?;
+        e.host
+            .act(HostAction::GrantPetNameChange { client: e.r.id });
         Ok(())
     });
     m.add_method(
@@ -836,6 +1032,53 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
         }))
     });
+    // Client::GuildRank, IsStanding, IsCrouching
+    m.add_method("GuildRank", |_, e, ()| {
+        Ok(info(e).map_or(0, |i| i64::from(i.guild_rank)))
+    });
+    m.add_method("IsStanding", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.appearance == 0))
+    });
+    m.add_method("IsCrouching", |_, e, ()| {
+        Ok(info(e).is_some_and(|i| i.appearance == 2))
+    });
+    // Client::GetWeight, Hungry, Thirsty (a GM or a server without the food requirement is never
+    // hungry)
+    m.add_method("GetWeight", |_, e, ()| {
+        Ok(info(e).map_or(0, |i| i.weight as u32))
+    });
+    for (name, thirst) in [("Hungry", false), ("Thirsty", true)] {
+        m.add_method(name, move |_, e, ()| {
+            let required = matches!(
+                e.host.rule("Character:EnableFoodRequirement").as_deref(),
+                Some("true" | "1")
+            );
+            Ok(info(e).is_some_and(|i| {
+                !i.gm && required && (if thirst { i.thirst } else { i.hunger }) <= 3000
+            }))
+        });
+    }
+    // Mob::IsRooted / IsStunned / IsFeared / IsMezzed / IsSilenced / IsAmnesiad / DivineAura / IsEnraged
+    for (name, bit) in [
+        ("IsRooted", crate::host::STATE_ROOTED),
+        ("IsStunned", crate::host::STATE_STUNNED),
+        ("IsFeared", crate::host::STATE_FEARED),
+        ("IsMezzed", crate::host::STATE_MEZZED),
+        ("IsSilenced", crate::host::STATE_SILENCED),
+        ("IsAmnesiad", crate::host::STATE_AMNESIAC),
+        ("DivineAura", crate::host::STATE_DIVINE_AURA),
+        ("IsDead", crate::host::STATE_DEAD),
+        ("IsLD", crate::host::STATE_LINKDEAD),
+        ("IsInAGuild", crate::host::STATE_IN_GUILD),
+        ("IsDueling", crate::host::STATE_DUELING),
+        ("IsEXPEnabled", crate::host::STATE_EXP_ENABLED),
+        ("IsAutoAttackEnabled", crate::host::STATE_AUTO_ATTACK),
+        ("IsEnraged", crate::host::STATE_ENRAGED),
+    ] {
+        m.add_method(name, move |_, e, ()| {
+            Ok(info(e).is_some_and(|i| i.state & bit != 0))
+        });
+    }
     // ---- state changes of one mob (HostAction::MobOp) ----
     let op = |e: &Ent, op: MobOp| {
         if e.r.kind != EntKind::Null {
@@ -993,6 +1236,131 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.act(HostAction::MobOp {
                 id: e.r.id,
                 op: MobOp::FaceTarget(to),
+            });
+        }
+        Ok(())
+    });
+    // NPC:AddAISpell / RemoveAISpell / SetWaypointPause / SetNPCAggro
+    m.add_method(
+        "AddAISpell",
+        |_,
+         e,
+         (priority, spell_id, kind, mana_cost, recast_delay, resist_adjust, min_hp, max_hp): (
+            i32,
+            i32,
+            u32,
+            i32,
+            i32,
+            i32,
+            Option<i32>,
+            Option<i32>,
+        )| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::AddAiSpell {
+                        priority: priority as i16,
+                        spell_id: spell_id as u16,
+                        kind,
+                        mana_cost: mana_cost as i16,
+                        recast_delay,
+                        resist_adjust: resist_adjust as i16,
+                        min_hp: min_hp.unwrap_or(0) as i8,
+                        max_hp: max_hp.unwrap_or(0) as i8,
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("RemoveAISpell", |_, e, spell_id: i32| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::RemoveAiSpell(spell_id as u16),
+            });
+        }
+        Ok(())
+    });
+    // Mob:Heal(): the HP back to the maximum
+    m.add_method("Heal", |_, e, ()| {
+        if let Some(i) = info(e) {
+            e.host.act(HostAction::SetHp {
+                id: e.r.id,
+                hp: i.max_hp,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("CopyHateList", |_, e, to: Option<mlua::AnyUserData>| {
+        let to = to
+            .and_then(|o| o.borrow::<Ent>().ok().map(|o| o.r))
+            .filter(|o| o.kind == EntKind::Npc);
+        if let (Some(to), true) = (to, e.r.kind != EntKind::Null) {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::CopyHateList(to.id),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetInvisible", |_, e, state: i32| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetInvisible(state.clamp(0, 255) as u8),
+            });
+        }
+        Ok(())
+    });
+    m.add_method(
+        "BuffFadeByEffect",
+        |_, e, (effect, skip): (i32, Option<i32>)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::BuffFadeByEffect {
+                        effect,
+                        skip: skip.and_then(|s| usize::try_from(s).ok()),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method("SetGM", |_, e, on: bool| {
+        if e.r.kind == EntKind::Client {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetGm(on),
+            });
+        }
+        Ok(())
+    });
+    // Mob::IsInvisible([other]): without a mob it is false (the C++ default argument)
+    m.add_method("IsInvisible", |_, e, other: Option<mlua::AnyUserData>| {
+        let other = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|o| o.r))
+            .filter(|o| o.kind != EntKind::Null);
+        Ok(match other {
+            Some(o) if e.r.kind != EntKind::Null => e.host.is_invisible_to(e.r.id, o.id),
+            _ => false,
+        })
+    });
+    m.add_method("SetWaypointPause", |_, e, ()| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetWaypointPause,
+            });
+        }
+        Ok(())
+    });
+    m.add_method("SetNPCAggro", |_, e, on: bool| {
+        if e.r.kind != EntKind::Null {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetNpcAggro(on),
             });
         }
         Ok(())
@@ -2612,6 +2980,11 @@ impl UserData for EntityList {
                 if let Ok(s) = sender.borrow::<Ent>()
                     && s.r.kind != EntKind::Null
                 {
+                    let msg = crate::saylink_inject::inject_if(
+                        &*l.host,
+                        "Chat:AutoInjectSaylinksToClientMessage",
+                        msg,
+                    );
                     l.host.act(HostAction::MessageClose {
                         sender: s.r.id,
                         skip_sender,
@@ -2650,6 +3023,17 @@ impl UserData for EntityList {
             },
         );
         // FindDoor(door_id) / GetDoorsByDoorID(door_id): the door with that GetDoorID
+        // GetDoorsList: every door of the zone (an iterable list of Door objects)
+        m.add_method("GetDoorsList", |lua, l, ()| {
+            let t = lua.create_table()?;
+            let entries = lua.create_table()?;
+            for (i, id) in l.host.door_ids().into_iter().enumerate() {
+                entries.set(i + 1, crate::data_api::door_object(lua, &l.host, id)?)?;
+            }
+            iterable(lua, &entries)?;
+            t.set("entries", entries)?;
+            Ok(t)
+        });
         for name in ["FindDoor", "GetDoorsByDoorID"] {
             m.add_method(name, |lua, l, id: u32| {
                 crate::data_api::door_object(lua, &l.host, id)

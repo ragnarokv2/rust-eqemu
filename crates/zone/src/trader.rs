@@ -1198,7 +1198,10 @@ impl Server {
             .cl(id)
             .is_some_and(|c| c.take_money_from_pp(total, false))
         {
-            // the C++ logs a possible hack event
+            self.pe_possible_hack(
+                id,
+                "Attempted to buy something in bazaar but did not have enough money.",
+            );
             self.trade_request_failed(id, tbs);
             return;
         }
@@ -1261,6 +1264,7 @@ impl Server {
         if let Some(c) = self.cl(trader) {
             c.add_money_to_pp(total, true);
         }
+        self.pe_trader_sale(id, trader, &buy, price, out.quantity, buy.charges as i32);
         for who in [id, trader] {
             if let Some(cl) = self.entity.clients.get(&who) {
                 let (cid, pp) = (cl.character_id, cl.pp.clone());
@@ -1770,7 +1774,14 @@ impl Server {
             .cl(id)
             .is_some_and(|c| c.take_money_from_pp(total_cost + fee, false))
         {
-            // the C++ logs a possible hack event
+            let who = self.name_of(id);
+            self.pe_possible_hack(
+                id,
+                &format!(
+                    "{who} attempted to buy {} in bazaar but did not have enough money.",
+                    buy.item.name()
+                ),
+            );
             self.trader_active_transaction(item.id, false).await;
             fail(self, tbs, INSUFFICIENT_FUNDS);
             return;
@@ -1790,6 +1801,16 @@ impl Server {
             let n = tbs.seller_name;
             String::from_utf8_lossy(&pod::cstr(&n)).into_owned()
         };
+        self.pe_trader_parcel_purchase(
+            id,
+            &buy,
+            tbs.trader_id,
+            &seller,
+            price,
+            quantity,
+            if buy.is_stackable() { 1 } else { charges },
+            total_cost,
+        );
         let my_name = self
             .entity
             .clients

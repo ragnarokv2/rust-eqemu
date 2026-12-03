@@ -15,6 +15,7 @@ pub mod conn;
 pub mod cparse;
 pub mod ext;
 pub mod repo;
+pub mod scheduler;
 #[rustfmt::skip]
 pub mod tables;
 

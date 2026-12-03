@@ -13,7 +13,9 @@
 //! event, and `OP_MoveCoin` between different coin types (only the same type from the inventory
 //! to the trade window, and back out on cancel).
 
-use eq_rof2::ops::{OP_CancelTrade, OP_FinishTrade, OP_TradeRequestAck};
+use eq_rof2::ops::{
+    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_TradeRequestAck,
+};
 
 use crate::Server;
 use crate::inventory::Save;
@@ -69,7 +71,7 @@ impl Server {
         let to = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as u16;
         let from = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
         if self.entity.clients.contains_key(&to) {
-            self.trade_request_client(id, to, d);
+            self.trade_request_client(id, to, d).await;
             return;
         }
         let Some(n) = self.entity.npcs.get(&to) else {
@@ -196,6 +198,10 @@ impl Server {
             platinum: coin[3],
         };
         // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
+        let given: Vec<crate::player_events_more::HandinItem> = insts
+            .iter()
+            .map(|(n, i)| crate::player_events_more::HandinItem::new(*n, i))
+            .collect();
         self.handin_items.insert(id, insts);
         if self.quests.is_some() {
             // EVENT_TRADE, then the catch-all ReturnHandinItems (both in the quest engine)
@@ -205,8 +211,19 @@ impl Server {
             self.trade_return_all(npc, id, &trade);
         }
         self.quest_flush().await;
-        // what the hand-in kept is gone
-        self.handin_items.remove(&id);
+        // what the hand-in kept is gone; what is not left was given back
+        let kept: Vec<u8> = self
+            .handin_items
+            .remove(&id)
+            .map(|v| v.iter().map(|(s, _)| *s).collect())
+            .unwrap_or_default();
+        let returned: Vec<u8> = given
+            .iter()
+            .map(|h| h.slot)
+            .filter(|s| !kept.contains(s))
+            .collect();
+        let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
+        self.pe_handin(id, npc, &given, &returned, coin, back);
     }
 
     /// ReturnHandinItems for a hand-in no script saw: every item and the coin, and the NPC says so.
@@ -264,6 +281,11 @@ impl Server {
             self.push_item_on_cursor(client, inst, true).await;
         }
         if coin.copper > 0 || coin.silver > 0 || coin.gold > 0 || coin.platinum > 0 {
+            let b = self.handin_coin_back.entry(client).or_default();
+            b[0] += coin.copper;
+            b[1] += coin.silver;
+            b[2] += coin.gold;
+            b[3] += coin.platinum;
             self.add_money_to_pp(client, coin).await;
         }
     }
@@ -286,6 +308,14 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 c.parcel.engaged = false;
             }
+        }
+        // end_trade1 / end_trade2: whoever sends OP_CancelTrade (the canceller, and the partner whose
+        // client answers the forwarded cancel with its own) is told to close its window. Without them
+        // the RoF2 client keeps a trade open on its side: it then answers every later request with
+        // OP_TradeBusy, and its own drops are ignored.
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_FinishWindow, vec![]);
+            c.queue(OP_FinishWindow2, vec![]);
         }
     }
 

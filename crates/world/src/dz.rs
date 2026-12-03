@@ -1,10 +1,11 @@
 //! DynamicZoneManager::HandleZoneMessage (world/dynamic_zone_manager.cpp), the routing half.
 //!
 //! shortcut: world's copy of every dynamic zone (DynamicZone cache, cereal-loaded from
-//! ServerOP_DzCreated, expiry timers, member status replies) is not ported. Messages that only
+//! ServerOP_DzCreated) is not ported; the expiry pass, warnings, leader check, seconds remaining and member
+//! statuses are done from the database (dz_process.rs). Messages that only
 //! route to a character's zone are handled as in the C++; messages where world updates its cache
 //! and then broadcasts are broadcast unchanged; the ones that need world's cache to answer
-//! (DzCreated, DzGetMemberStatuses, DzGetBulkMemberStatuses, DzSetSecondsRemaining) are dropped.
+//! (DzCreated, DzGetBulkMemberStatuses) are dropped.
 
 use crate::ops;
 use crate::text::cstr_at;
@@ -73,12 +74,26 @@ impl World {
                 }
                 let mut b = p.to_vec();
                 let mut new_zs = None;
-                if let Some(s) = self
-                    .find_character(&name_at(10))
-                    .and_then(|c| self.cle(c))
-                    .and_then(|c| c.server)
+                let new_leader = self.find_character(&name_at(10));
+                if let Some(c) = new_leader.and_then(|c| self.cle(c))
+                    && let Some(s) = c.server
                 {
-                    // is_success needs world's dynamic zone cache (not ported): left as sent
+                    let char_id = c.char_id;
+                    // only the current leader may hand the lead on, and only to a member
+                    let is_leader = self
+                        .db
+                        .rows(&format!(
+                            "SELECT leader_id FROM {} WHERE id = {}",
+                            self.db.t("dynamic_zones"),
+                            u32_at(0)
+                        ))
+                        .await
+                        .first()
+                        .and_then(|r| r.get::<Option<i64>, _>(0).flatten())
+                        .is_some_and(|l| l as u32 == u32_at(4));
+                    if is_leader {
+                        b[9] = u8::from(self.dz_set_new_leader(u32_at(0), char_id).await);
+                    }
                     b[8] = 1;
                     new_zs = Some(s);
                     self.zone_send(s, op, &b);
@@ -118,12 +133,31 @@ impl World {
             | ops::DzLockout
             | ops::DzLockoutDuration => self.zones_send_all(op, p),
             ops::DzMovePC => {
-                // ServerDzMovePC_Struct: dz_id, sender_zone_id u16, sender_instance_id u16, char_id
-                // the C++ checks the character is a member first (needs the cache): not checked
-                if p.len() >= 8 {
+                // ServerDzMovePC_Struct: dz_id, sender_zone_id u16, sender_instance_id u16, char_id: only
+                // a member is moved
+                if p.len() >= 12
+                    && self
+                        .dz_row(u32_at(0))
+                        .await
+                        .is_some_and(|(_, m)| m.contains(&u32_at(8)))
+                {
                     let zone = u16::from_le_bytes([p[4], p[5]]) as u32;
                     let inst = u16::from_le_bytes([p[6], p[7]]) as u32;
                     self.zones_send_to_zone_instance(zone, inst, op, p);
+                }
+            }
+            // ServerDzSetDuration_Struct: dz_id, seconds
+            ops::DzSetSecondsRemaining => {
+                if p.len() >= 8 {
+                    self.dz_set_seconds_remaining(u32_at(0), u32_at(4)).await;
+                }
+            }
+            // ServerDzID_Struct: dz_id, dz zone u16, dz instance u16, sender zone u32, sender instance u16
+            ops::DzGetMemberStatuses => {
+                if p.len() >= 14 {
+                    let inst = u16::from_le_bytes([p[12], p[13]]);
+                    self.dz_send_member_statuses(u32_at(0), u32_at(8), u32::from(inst))
+                        .await;
                 }
             }
             _ => eq_log::info!(

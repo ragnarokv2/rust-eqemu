@@ -687,17 +687,16 @@ impl Server {
 
     /// ZoneDatabase::SummonBuriedCharacterCorpses: the character's oldest buried corpse comes to
     /// the position with a fresh `Character:CorpseDecayTime` decay, is spawned, and its row is
-    /// unburied into this zone. True when a corpse came (upstream returns the corpse).
-    pub(crate) async fn quest_summon_buried_corpse(&mut self, char_id: u32, pos: [f32; 4]) -> bool {
+    /// unburied into this zone.
+    pub(crate) async fn quest_summon_buried_corpse(&mut self, char_id: u32, pos: [f32; 4]) {
         let Some((zone_id, instance_id)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id))
         else {
-            return false;
+            return;
         };
         let db = self.db.clone();
         let Ok(mut conn) = db.conn().await else {
-            return false;
+            return;
         };
-        let mut summoned = false;
         let rows = crate::db::ok(
             db.repo::<CharacterCorpses>()
                 .get_where(
@@ -717,14 +716,13 @@ impl Server {
             };
             corpse.decay = Timer::new(self.rules.i("Character:CorpseDecayTime").max(1) as u32);
             let id = self.add_player_corpse(corpse, None);
-            summoned = true;
             if let Some(c) = self.entity.corpses.get(&id) {
                 let spawn = c.spawn;
                 self.entity
                     .queue_clients(None, false, OP_NewSpawn, pod::bytes(&spawn));
             }
             let Ok(mut conn) = db.conn().await else {
-                return summoned;
+                return;
             };
             let unburied = crate::db::ok(
                 db.repo::<CharacterCorpses>()
@@ -750,7 +748,6 @@ impl Server {
                 );
             }
         }
-        summoned
     }
 
     /// ZoneDatabase::DeleteItemOffCharacterCorpse
@@ -1085,7 +1082,7 @@ impl Server {
     }
 
     /// Mob::GMMove for a corpse: the new place, in the spawn and to every client
-    pub(crate) fn gm_move_corpse(&mut self, id: u16, to: [f32; 3]) {
+    fn gm_move_corpse(&mut self, id: u16, to: [f32; 3]) {
         let Some(c) = self.entity.corpses.get_mut(&id) else {
             return;
         };
@@ -1569,6 +1566,9 @@ impl Server {
         );
         let corpse_name = c.pending_rezz_corpse_name.clone();
         let action = r.action;
+        if action == 1 {
+            self.pe_rez(id, &pod::cstr(&{ r.rezzer_name }), spell);
+        }
         self.rezz_answer(id, action, spell, zone, instance, pos)
             .await;
         if action == 1 {

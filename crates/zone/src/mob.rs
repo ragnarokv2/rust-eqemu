@@ -23,6 +23,18 @@ pub struct MobState {
     pub class_: u8,
     pub level: u8,
     pub bodytype: u8,
+    /// `orig_bodytype`: what SE_SetBodyType puts back
+    pub orig_bodytype: u8,
+    /// `nobuff_invisible`: invisibility that is not a buff's
+    pub nobuff_invisible: u8,
+    /// `invisible`, `invisible_undead`, `invisible_animals`: the levels `CalcInvisibleLevel` made of the buffs
+    pub invisible: u8,
+    pub invisible_undead: u8,
+    pub invisible_animals: u8,
+    /// `see_invis` (`CalcSeeInvisibleLevel`) and the NPC type's innate level and level versus invisible undead
+    pub see_invis: u8,
+    pub innate_see_invis: u8,
+    pub see_invis_undead: u8,
     pub deity: u32,
     pub size: f32,
     pub runspeed: f32,
@@ -30,6 +42,8 @@ pub struct MobState {
     /// Mob::current_hp / max_hp (a client's max comes from CalcMaxHP, an NPC's from its type)
     pub current_hp: i64,
     pub max_hp: i64,
+    /// `Mob::m_combat_record` (combat_record.rs)
+    pub combat_record: crate::combat_record::CombatRecord,
     pub mana: i64,
     pub max_mana: i64,
     pub endurance: i64,

@@ -21,6 +21,7 @@ pub mod skill {
     pub const TWO_HAND_SLASHING: usize = 3;
     pub const ARCHERY: usize = 7;
     pub const BLOCK: usize = 11;
+    pub const CHANNELING: usize = 13;
     pub const DEFENSE: usize = 15;
     pub const DODGE: usize = 19;
     pub const DOUBLE_ATTACK: usize = 20;
@@ -85,6 +86,14 @@ input_struct! {
         "increase_archery" increase_archery: i32 = 0,
         "StrikeThrough" strike_through: i32 = 0,
         "CriticalHitChance" critical_hit_chance: [i32; SK] = [0; SK],
+        "DamageModifier" damage_modifier: [i32; SK] = [0; SK],
+        "DamageModifier2" damage_modifier2: [i32; SK] = [0; SK],
+        "DamageModifier3" damage_modifier3: [i32; SK] = [0; SK],
+        "MinDamageModifier" min_damage_modifier: [i32; SK] = [0; SK],
+        "SkillDamageAmount" skill_damage_amount: [i32; SK] = [0; SK],
+        "SkillDamageAmount2" skill_damage_amount2: [i32; SK] = [0; SK],
+        "SkillDmgTaken" skill_dmg_taken: [i32; SK] = [0; SK],
+        "MeleeMitigationEffect" melee_mitigation_effect: i32 = 0,
         "CrippBlowChance" cripp_blow_chance: i32 = 0,
         "AvoidMeleeChance" avoid_melee_chance: i32 = 0,
         "AvoidMeleeChanceEffect" avoid_melee_chance_effect: i32 = 0,
@@ -136,6 +145,12 @@ input_struct! {
         "INT" int: i32 = 0,
         "WIS" wis: i32 = 0,
         "CHA" cha: i32 = 0,
+        "MR" mr: i32 = 0,
+        "FR" fr: i32 = 0,
+        "CR" cr: i32 = 0,
+        "PR" pr: i32 = 0,
+        "DR" dr: i32 = 0,
+        "Corrup" corrup: i32 = 0,
         "STRCapMod" str_cap_mod: i32 = 0,
         "STACapMod" sta_cap_mod: i32 = 0,
         "DEXCapMod" dex_cap_mod: i32 = 0,
@@ -143,9 +158,23 @@ input_struct! {
         "INTCapMod" int_cap_mod: i32 = 0,
         "WISCapMod" wis_cap_mod: i32 = 0,
         "CHACapMod" cha_cap_mod: i32 = 0,
+        "MRCapMod" mr_cap_mod: i32 = 0,
+        "FRCapMod" fr_cap_mod: i32 = 0,
+        "CRCapMod" cr_cap_mod: i32 = 0,
+        "PRCapMod" pr_cap_mod: i32 = 0,
+        "DRCapMod" dr_cap_mod: i32 = 0,
+        "CorrupCapMod" corrup_cap_mod: i32 = 0,
         "HP" hp: i64 = 0,
         "Mana" mana: i64 = 0,
         "Endurance" endurance: i64 = 0,
+        "hatemod" hatemod: i32 = 0,
+        "HundredHands" hundred_hands: i32 = 0,
+        "MeleeLifetap" melee_lifetap: i32 = 0,
+        "Vampirism" vampirism: i32 = 0,
+        "ProcChanceSPA" proc_chance_spa: i32 = 0,
+        "FlurryChance" flurry_chance: i32 = 0,
+        "HPRegen" hp_regen: i64 = 0,
+        "EnduranceRegen" endurance_regen: i64 = 0,
         "PercentMaxHPChange" percent_max_hp_change: i64 = 0,
         "FlatMaxHPChange" flat_max_hp_change: i64 = 0,
         "heroic_max_hp" heroic_max_hp: i64 = 0,
@@ -155,6 +184,42 @@ input_struct! {
         "HPPercCap" hp_perc_cap: [i32; 2] = [0; 2],
         "ManaPercCap" mana_perc_cap: [i32; 2] = [0; 2],
         "EndPercCap" end_perc_cap: [i32; 2] = [0; 2],
+        /// `SpellEffect::ChangeFrenzyRad` (the buff's aggro range, -1 for none)
+        "AggroRange" aggro_range: f32 = -1.0,
+        /// `SpellEffect::Harmony` (the buff's assist range, -1 for none)
+        "AssistRange" assist_range: f32 = -1.0,
+        /// `[REFLECT_CHANCE, REFLECT_RESISTANCE_MOD, REFLECT_DMG_EFFECTIVENESS]`
+        "reflect" reflect: [i32; 3] = [0; 3],
+        "EnduranceReduction" endurance_reduction: i64 = 0,
+        "invisibility" invisibility: i32 = 0,
+        "invisibility_verse_undead" invisibility_verse_undead: i32 = 0,
+        "invisibility_verse_animal" invisibility_verse_animal: i32 = 0,
+        "SeeInvis" see_invis: i32 = 0,
+        "NegateIfCombat" negate_if_combat: bool = false,
+        "NegateEffects" negate_effects: bool = false,
+        "DistanceRemoval" distance_removal: bool = false,
+        /// `SpellEffect::PercentXPIncrease`: the best one counts
+        "XPRateMod" xp_rate_mod: i32 = 0,
+        /// `SpellEffect::AdditionalAura` / `IncreaseTrapCount`: the best one counts
+        "aura_slots" aura_slots: i32 = 0,
+        /// `[DIVINE_SAVE_CHANCE, DIVINE_SAVE_SPELL_TRIGGER_ID]`
+        "DivineSaveChance" divine_save_chance: [i32; 2] = [0; 2],
+        /// `[DEATH_SAVE_TYPE, DEATH_SAVE_BUFFSLOT, DEATH_SAVE_MIN_LEVEL_FOR_HEAL, DEATH_SAVE_HEAL_AMT]`
+        "DeathSave" death_save: [i32; 4] = [0; 4],
+        "DelayDeath" delay_death: i32 = 0,
+        /// `SpellOnKill[MAX_SPELL_TRIGGER * 3]`: (spell, chance, minimum level of the kill) of SE_ProcOnKillShot (360)
+        "SpellOnKill" spell_on_kill: [i32; 36] = [0; 36],
+        /// `SpellOnDeath[MAX_SPELL_TRIGGER * 2]`: (spell, chance) of SE_SpellOnDeath (361)
+        "SpellOnDeath" spell_on_death: [i32; 24] = [0; 24],
+        /// `[BUFFSTACKER_EXISTS, BUFFSTACKER_VALUE]` of SE_AStacker .. SE_DStacker (446 - 449)
+        "AStacker" a_stacker: [i32; 2] = [0; 2],
+        "BStacker" b_stacker: [i32; 2] = [0; 2],
+        "CStacker" c_stacker: [i32; 2] = [0; 2],
+        "DStacker" d_stacker: [i32; 2] = [0; 2],
+        "trap_slots" trap_slots: i32 = 0,
+        /// `MAX_SKILL_PROCS` (4) spell ids of `SkillProcAttempt` (`SkillProc`) and `SkillProcSuccess`
+        "SkillProc" skill_proc: [u32; 4] = [0; 4],
+        "SkillProcSuccess" skill_proc_success: [u32; 4] = [0; 4],
     }
 }
 
@@ -276,6 +341,8 @@ input_struct! {
         "exp" exp: u32 = 0,
         /// `GetBaseRace()`
         "base_race" base_race: u16 = 1,
+        /// `GetDrakkinHeritage()`
+        "drakkin_heritage" drakkin_heritage: u32 = 0,
         /// `GetKillExpMod()`
         "kill_exp_mod" kill_exp_mod: i32 = 100,
         /// `NPC::MerchantType`

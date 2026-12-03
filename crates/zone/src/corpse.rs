@@ -668,9 +668,84 @@ impl Server {
             reset(self, true);
             return;
         }
+        // EVENT_LOOT: the player's script, then the item's own; a non-zero return echoes the
+        // request with auto_loot -1 and leaves the item on the corpse
+        let corpse_name = self
+            .entity
+            .corpses
+            .get(&lootee)
+            .map_or(String::new(), |cp| {
+                String::from_utf8_lossy(&crate::npc::remove_numbers(&crate::pod::cstr(
+                    &cp.spawn.spawn.name,
+                )))
+                .into_owned()
+            });
+        let loot_data = format!("{} {} {corpse_name} {lootee}", inst.id(), inst.charges);
+        let info = crate::quest::ItemInfo {
+            id: inst.id(),
+            charges: i32::from(inst.charges),
+            name: crate::item_data::ItemDataExt::name(&*inst.item),
+            stackable: inst.item.Stackable != 0,
+        };
+        let corpse_ref = eq_quest_lua::EntRef::corpse(u32::from(lootee));
+        let mut prevent_loot = self.quest_event_player_ex(
+            crate::quest::Event::Loot,
+            id,
+            &loot_data,
+            0,
+            Some(info),
+            Some(corpse_ref),
+        ) != 0;
+        // EVENT_LOOT_ZONE: the zone script
+        if self.quest_event_zone(
+            crate::quest::Event::LootZone,
+            &loot_data,
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: Some(eq_quest_lua::EntRef::client(u32::from(id))),
+                corpse: Some(corpse_ref),
+                item: Some(crate::quest::ItemInfo {
+                    id: inst.id(),
+                    charges: i32::from(inst.charges),
+                    name: crate::item_data::ItemDataExt::name(&*inst.item),
+                    stackable: inst.item.Stackable != 0,
+                }),
+                ..Default::default()
+            },
+        ) != 0
+        {
+            prevent_loot = true;
+        }
+        if self.quest_item_has_sub(&inst, crate::quest::Event::Loot)
+            && self
+                .quest_event_item_with(
+                    id,
+                    &inst,
+                    crate::quest::Event::Loot,
+                    &loot_data,
+                    0,
+                    Some(corpse_ref),
+                )
+                .0
+                != 0
+        {
+            prevent_loot = true;
+        }
+        if prevent_loot {
+            let mut echo = d.to_vec();
+            echo[12..16].copy_from_slice(&(-1i32).to_le_bytes());
+            if let Some(c) = self.cl(id) {
+                c.queue(OP_LootItem, echo);
+            }
+            return;
+        }
         // safe to ACK now
         ack(self);
         self.adventure_item_looted(item.ID);
+        if player_db_id.is_none() {
+            self.pe_loot(id, lootee, &inst);
+            self.check_item_discoverability(id, item.ID).await;
+        }
         // ItemInstance::SetRecastTimestamp from the character's recast table
         if item.RecastDelay != 0 {
             let cid = self.cl(id).map_or(0, |c| c.character_id);

@@ -24,8 +24,19 @@ pub struct Buffs {
     pub(crate) stats: StatBonuses,
     pub(crate) mana_regen: i64,
     pub(crate) rooted: bool,
+    /// what the buffs make of the mob (`mezzed`, `Silence(true)`, `Amnesia(true)`, `DivineAura()`)
+    pub(crate) mezzed: bool,
+    pub(crate) silenced: bool,
+    pub(crate) amnesiac: bool,
+    pub(crate) divine_aura: bool,
+    /// SE_Fear and SE_Blind buffs (`IsFeared`; a blind mob runs about like a feared one)
+    pub(crate) feared: bool,
+    pub(crate) blind: bool,
     pub(crate) speed: i32,
     pub(crate) tick: Timer,
+    /// `endupkeep_timer` (1 s) and `endur_upkeep`: a buff with an endurance upkeep is up
+    pub(crate) endupkeep: Timer,
+    pub(crate) endur_upkeep: bool,
     loaded: bool,
     dirty: bool,
 }
@@ -37,8 +48,16 @@ impl Default for Buffs {
             stats: StatBonuses::default(),
             mana_regen: 0,
             rooted: false,
+            mezzed: false,
+            silenced: false,
+            amnesiac: false,
+            divine_aura: false,
+            feared: false,
+            blind: false,
             speed: 0,
             tick: Timer::new(6000),
+            endupkeep: Timer::new(1000),
+            endur_upkeep: false,
             loaded: false,
             dirty: false,
         }
@@ -165,6 +184,9 @@ pub(crate) fn compare(
     let mut result = Stack::Coexist;
     for i in 0..a.effect_id.len() {
         if a.effect_id != b.effect_id {
+            if stacker_blocks(mob, old, existing, b.effect_id[i]) {
+                return Stack::Reject;
+            }
             for (s, o, buff, command, verdict) in [
                 (
                     b,
@@ -223,6 +245,31 @@ pub(crate) fn compare(
         result = Stack::Replace;
     }
     result
+}
+
+/// The buff stacking prevention effects (446 - 449): if B prevents A, C prevents B and D prevents C; the
+/// same kind with a value (kept: the C++ compares the effect id, not the value, so only a stacker value of
+/// 446 and up blocks its own kind). A line in its last tic or with a cast on fade effect does not block
+/// the next one up, so a fade trigger can apply it.
+fn stacker_blocks(mob: &Mob, old: &SpellData, existing: &Buff, new_effect: i32) -> bool {
+    let sb = &mob.spellbonuses;
+    let cast_on_fade = old
+        .formula
+        .effect_id
+        .iter()
+        .any(|&e| matches!(e, 289 | 377 | 373));
+    let in_spell = |effect: i32| old.formula.effect_id.contains(&effect);
+    let tail = |next: i32| !cast_on_fade && existing.row.ticsremaining != 1 && in_spell(next);
+    (sb.a_stacker[0] != 0 && new_effect == 446 && new_effect <= sb.a_stacker[1])
+        || (sb.b_stacker[0] != 0
+            && ((new_effect == 447 && new_effect <= sb.b_stacker[1])
+                || (new_effect == 446 && tail(447))))
+        || (sb.c_stacker[0] != 0
+            && ((new_effect == 448 && new_effect <= sb.c_stacker[1])
+                || (new_effect == 447 && tail(448))))
+        || (sb.d_stacker[0] != 0
+            && ((new_effect == 449 && new_effect <= sb.d_stacker[1])
+                || (new_effect == 448 && tail(449))))
 }
 
 pub(crate) fn value(
@@ -310,6 +357,10 @@ impl Server {
         let buffs = self.buffs_mut(id).unwrap();
         buffs.slots[slot] = Some(buff.clone());
         buffs.dirty = true;
+        // Mob::SpellEffect: SetEndurUpkeep(true)
+        if spell.formula.endurance_upkeep > 0 {
+            buffs.endur_upkeep = true;
+        }
         self.queue_buff_packet(id, slot, &buff, false);
         self.recalculate_buffs(id);
         // Mob::SpellEffect (UF and later): the whole buff list goes to the client, which is what
@@ -358,6 +409,34 @@ impl Server {
         {
             self.charm_faded(id);
         }
+        // BuffFadeBySlot -> SE_Illusion / SE_IllusionCopy: the base look comes back
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.iter().any(|&e| matches!(e, 58 | 156)))
+        {
+            self.illusion_faded(id);
+        }
+        // BuffFadeBySlot -> SE_Levitate: the float ends unless another buff keeps it up
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&57))
+        {
+            self.levitate_faded(id);
+        }
+        // BuffFadeBySlot -> SE_Fear / SE_Blind: the NPC stops running about unless the other keeps it up
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.iter().any(|&e| matches!(e, 20 | 23)))
+        {
+            self.fear_faded(id);
+        }
+        // BuffFadeBySlot -> SE_SetBodyType
+        if let Some(sp) = self.spells.get(buff.row.spell_id).cloned() {
+            self.rest_effects_faded(id, &sp);
+        }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self
             .spells
@@ -365,6 +444,24 @@ impl Server {
             .is_some_and(|s| s.formula.effect_id.contains(&crate::horse::SE_SUMMON_HORSE))
         {
             self.set_horse_id(id, 0);
+        }
+        // notify caster (or their master) of buff that it's worn off
+        if buff.caster != id
+            && let Some(sp) = self.spells.get(buff.row.spell_id).cloned()
+            && !crate::bard::is_bard_song(&sp)
+            && self.entity.mob_ref(buff.caster).is_some()
+        {
+            let notify = self
+                .entity
+                .npcs
+                .get(&buff.caster)
+                .and_then(|n| n.pet.as_ref())
+                .map_or(buff.caster, |p| p.owner);
+            let name = self.clean_name(id);
+            if let Some(c) = self.entity.clients.get_mut(&notify) {
+                // Chat::SpellWornOff, SPELL_WORN_OFF_OF
+                c.message_string_args(284, 436, &[sp.name.as_bytes(), &name]);
+            }
         }
         // Mob::BuffFadeBySlot ends with MakeBuffsPacket(false) for the client itself
         self.send_buffs_to_own_client(id);

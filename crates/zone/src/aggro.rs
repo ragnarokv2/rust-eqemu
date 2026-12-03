@@ -302,7 +302,7 @@ impl Server {
                 continue;
             };
             let [dx, dy, dz] = std::array::from_fn(|i| sender_pos[i] - mob.position[i]);
-            let assist_range = mob.npc_type.assistradius as f32;
+            let assist_range = mob.assist_range();
             if dx * dx + dy * dy + dz * dz > assist_range * assist_range {
                 continue;
             }
@@ -367,10 +367,11 @@ impl Server {
             .iter_mut()
             .filter_map(|(&id, n)| {
                 // the idle branch: not engaged (and not casting, not ported)
-                if !n.npc_type.npc_aggro
+                if !n.npc_aggro
                     || !n.spawned
                     || n.p_depop
                     || n.pet.is_some()
+                    || n.aura.is_some()
                     || !n.combat.hate.is_empty()
                 {
                     return None;
@@ -384,7 +385,9 @@ impl Server {
                 .entity
                 .npcs
                 .iter()
-                .filter(|&(&other, o)| other != id && o.spawned && !o.p_depop && o.current_hp > 0)
+                .filter(|&(&other, o)| {
+                    other != id && o.spawned && !o.p_depop && o.current_hp > 0 && o.aura.is_none()
+                })
                 .map(|(&other, _)| other)
                 .collect();
             let mut hits = vec![];
@@ -437,14 +440,19 @@ impl Server {
         });
         let w = WillAggro {
             victim_client: false,
-            victim_blocked: false,
+            victim_blocked: crate::spell_invis::is_invisible(
+                &v.mob,
+                false,
+                &n.mob,
+                n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0,
+            ),
             npc_owned: n.pet.is_some(),
             victim_pet_exempt,
             victim_npc_immune: v.ai.special[NPC_AGGRO_IMMUNITY] != 0,
             victim_is_owner: n.pet.as_ref().is_some_and(|p| p.owner == victim),
             axis: std::array::from_fn(|i| (b.pos[i] - a.pos[i]).abs()),
             dist2: dist_squared(a, b),
-            aggro_range: n.npc_type.aggroradius as f32,
+            aggro_range: n.aggro_range(),
             engaged: !n.combat.hate.is_empty(),
             proximity_aggro: n.ai.special[PROXIMITY_AGGRO] != 0,
             undead: n.bodytype == UNDEAD,
@@ -497,7 +505,7 @@ impl Server {
             if id == skipped {
                 continue;
             }
-            let range = (n.npc_type.aggroradius.max(n.npc_type.assistradius)) as f32;
+            let range = n.aggro_range().max(n.assist_range());
             let [dx, dy, dz] = std::array::from_fn(|i| n.position[i] - me.position[i]);
             if dx * dx + dy * dy + dz * dz > range * range {
                 continue;

@@ -29,6 +29,16 @@ impl Server {
         p.extend(scribing.to_le_bytes());
         p.extend(0u32.to_le_bytes());
         c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
+        // EVENT_SCRIBE_SPELL / EVENT_MEMORIZE_SPELL / EVENT_UNMEMORIZE_SPELL: "slot spell_id"
+        let event = match scribing {
+            MEM_SCRIBING => Some(crate::quest::Event::ScribeSpell),
+            MEM_MEMORIZE => Some(crate::quest::Event::MemorizeSpell),
+            MEM_FORGET => Some(crate::quest::Event::UnmemorizeSpell),
+            _ => None,
+        };
+        if let Some(event) = event {
+            self.quest_event_player(event, id, &format!("{slot} {spell_id}"));
+        }
     }
 
     pub(crate) fn find_empty_mem_slot(&self, id: u16) -> Option<usize> {
@@ -137,6 +147,7 @@ impl Server {
 
     /// Handle_OP_MemorizeSpell (Client::OPMemorizeSpell)
     pub(crate) async fn handle_memorize_spell(&mut self, id: u16, d: &[u8]) {
+        self.cheat_check_mem_timer(id);
         if d.len() != 16 {
             return;
         }
@@ -220,6 +231,13 @@ impl Server {
                     book.contains(&spell_id)
                 }) {
                     self.client_mem_spell(id, spell, slot).await;
+                } else {
+                    self.pe_possible_hack(
+                        id,
+                        &format!(
+                            "OP_MemorizeSpell [{spell_id}] but we don't have this spell scribed"
+                        ),
+                    );
                 }
             }
             MEM_FORGET => self.client_unmem_spell(id, slot).await,

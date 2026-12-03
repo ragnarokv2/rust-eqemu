@@ -167,7 +167,31 @@ pub struct MobInfo {
     pub npc_stats: Vec<(&'static str, f32)>,
     /// the spells of the buffs and the entity id of each one's caster
     pub buffs: Vec<(u16, u16)>,
+    /// what the spells and the AI make of the mob: the `STATE_*` bits (`Mob:IsRooted`...)
+    pub state: u32,
+    /// a client's carried weight (`Client::GetWeight`), hunger and thirst levels
+    pub weight: i32,
+    pub hunger: i32,
+    pub thirst: i32,
+    /// a client's guild rank
+    pub guild_rank: u8,
 }
+
+/// `MobInfo::state` bits
+pub const STATE_ROOTED: u32 = 1;
+pub const STATE_STUNNED: u32 = 2;
+pub const STATE_FEARED: u32 = 4;
+pub const STATE_MEZZED: u32 = 8;
+pub const STATE_SILENCED: u32 = 16;
+pub const STATE_AMNESIAC: u32 = 32;
+pub const STATE_DIVINE_AURA: u32 = 64;
+pub const STATE_ENRAGED: u32 = 128;
+pub const STATE_DEAD: u32 = 256;
+pub const STATE_LINKDEAD: u32 = 512;
+pub const STATE_IN_GUILD: u32 = 1024;
+pub const STATE_DUELING: u32 = 2048;
+pub const STATE_EXP_ENABLED: u32 = 4096;
+pub const STATE_AUTO_ATTACK: u32 = 8192;
 
 /// An item a script can look at (`trade.item1`, `e.item`): `ItemInst` in Lua.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -176,6 +200,15 @@ pub struct ItemInfo {
     pub charges: i32,
     pub name: String,
     pub stackable: bool,
+}
+
+/// One field of an item's data (`Lua_Item` getters): numbers, flags and names.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ItemVal {
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Str(String),
 }
 
 /// An item in a client's inventory (`Inventory:GetItem`) and the augments in its sockets (by
@@ -514,6 +547,15 @@ pub enum HostAction {
         task_id: u32,
         activity_id: u32,
         count: i32,
+    },
+    /// `Client:SendPath(target)`: the /find path to a mob (None: no mob, an empty reply)
+    SendPath {
+        client: u32,
+        target: Option<u32>,
+    },
+    /// `Client:GrantPetNameChange()`: the `PetNameChangesAllowed` bucket and the rename window
+    GrantPetNameChange {
+        client: u32,
     },
     /// `Client:SetPVP(on)` (with the message)
     SetPvp {
@@ -870,6 +912,31 @@ pub enum MobOp {
     SetHeading(f32),
     /// `Mob:SetFlyMode(mode)`
     SetFlyMode(i8),
+    /// `NPC:AddAISpell(priority, spell, type, mana_cost, recast_delay, resist_adjust[, min_hp, max_hp])`
+    AddAiSpell {
+        priority: i16,
+        spell_id: u16,
+        kind: u32,
+        mana_cost: i16,
+        recast_delay: i32,
+        resist_adjust: i16,
+        min_hp: i8,
+        max_hp: i8,
+    },
+    /// `NPC:RemoveAISpell(spell)`
+    RemoveAiSpell(u16),
+    /// `Mob:CopyHateList(to)`: every entry goes to the NPC `to` (a client gets nothing)
+    CopyHateList(u32),
+    /// `Mob:SetInvisible(state)` (0 is visible)
+    SetInvisible(u8),
+    /// `Mob:BuffFadeByEffect(effect[, slot_to_skip])`
+    BuffFadeByEffect { effect: i32, skip: Option<usize> },
+    /// `Client:SetGM(on)`
+    SetGm(bool),
+    /// `NPC:SetWaypointPause()`: the pause of the current waypoint starts (`NPC::SetWaypointPause`)
+    SetWaypointPause,
+    /// `NPC:SetNPCAggro(on)`: the NPC scans for other NPCs to fight (`npc_aggro`)
+    SetNpcAggro(bool),
     /// `Mob:ProcessSpecialAbilities("id,value^...")`: the abilities are replaced
     ProcessSpecialAbilities(String),
     /// `Mob:SetTargetable(on)`
@@ -1201,7 +1268,27 @@ pub enum SpawnSlot {
 
 pub trait QuestHost {
     /// `EntityList:FindDoor(door_id)` (None = no such door).
+    /// The ids of the doors of the zone, in id order (`EntityList:GetDoorsList`).
+    fn door_ids(&self) -> Vec<u32> {
+        vec![]
+    }
     fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
+        None
+    }
+    /// `Mob::IsInvisible(other)`: `me` is invisible to `other`.
+    fn is_invisible_to(&self, _me: u32, _other: u32) -> bool {
+        false
+    }
+    /// A `Lua_Zone` getter of the running zone (None = not bound).
+    fn zone_field(&self, _name: &str) -> Option<ItemVal> {
+        None
+    }
+    /// A `Lua_Spell` getter of a spell (`index` is the effect, class or component slot).
+    fn spell_field(&self, _spell_id: u32, _name: &str, _index: usize) -> Option<ItemVal> {
+        None
+    }
+    /// A `Lua_Item` getter of an item (None = no such item or getter).
+    fn item_field(&self, _item_id: u32, _name: &str) -> Option<ItemVal> {
         None
     }
     /// `Mob:GetEntityVariable` (None = not set): kept by the host for the life of the mob.
@@ -1213,6 +1300,25 @@ pub trait QuestHost {
     /// `Mob:DeleteEntityVariable`: whether it existed.
     fn delete_entity_var(&self, _id: u32, _name: &str) -> bool {
         false
+    }
+
+    /// `Zone::GetVariable` (None = not set): the zone's variable store, shared with the GM commands.
+    fn zone_var(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// `Zone::SetVariable` (an empty name is ignored by the caller).
+    fn set_zone_var(&self, _name: &str, _value: &str) {}
+    /// `Zone::DeleteVariable`: whether it existed.
+    fn delete_zone_var(&self, _name: &str) -> bool {
+        false
+    }
+    /// `Zone::ClearVariables`: whether there was any.
+    fn clear_zone_vars(&self) -> bool {
+        false
+    }
+    /// `Zone::GetVariables`: the names, in the store's order.
+    fn zone_var_names(&self) -> Vec<String> {
+        vec![]
     }
 
     fn data_call(&self, _call: DataCall) -> Option<String> {

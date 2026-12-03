@@ -184,6 +184,31 @@ pub trait Formulas {
         combat::crit_dmg_mod::<Self>(m, s)
     }
 
+    /// `Mob::GetMeleeDamageMod_SE`
+    fn melee_damage_mod_se(&self, m: &Self::M, s: usize) -> i32 {
+        combat::melee_damage_mod_se::<Self>(m, s)
+    }
+
+    /// `Mob::GetMeleeMinDamageMod_SE`
+    fn melee_min_damage_mod_se(&self, m: &Self::M, s: usize) -> i32 {
+        combat::melee_min_damage_mod_se::<Self>(m, s)
+    }
+
+    /// `Mob::GetSkillDmgAmt`
+    fn skill_dmg_amt(&self, m: &Self::M, s: usize) -> i32 {
+        combat::skill_dmg_amt::<Self>(m, s)
+    }
+
+    /// The bonus part of `Mob::GetSkillDmgTaken`
+    fn skill_dmg_taken_se(&self, m: &Self::M, s: usize) -> i32 {
+        combat::skill_dmg_taken_se::<Self>(m, s)
+    }
+
+    /// `Mob::ApplyMeleeDamageMods`
+    fn apply_melee_damage_mods(&self, a: &Self::M, d: &Self::M, skill: usize, damage: &mut i64) {
+        combat::apply_melee_damage_mods::<Self>(self, a, d, skill, damage)
+    }
+
     /// `Mob::GetCrippBlowChance`
     fn cripp_blow_chance(&self, m: &Self::M) -> i16 {
         combat::cripp_blow_chance::<Self>(m)
@@ -848,6 +873,11 @@ pub trait Formulas {
     /// `Client::CalcCHA`
     fn calc_cha(&self, m: &Self::M, r: &Self::R) -> i32 {
         stats::calc_cha(self, m, r)
+    }
+
+    /// `Client::CalcMR`, `CalcFR`, `CalcCR`, `CalcDR`, `CalcPR`, `CalcCorrup`
+    fn calc_resist(&self, m: &Self::M, kind: stats::ResistKind) -> i32 {
+        stats::calc_resist(self, m, kind)
     }
 
     // Extension points: what the zone computed is passed through these, and a fork changes

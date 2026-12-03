@@ -175,6 +175,14 @@ struct Row {
     expires: i64,
 }
 
+/// `g_cached_saylinks`: (saylink table, phrase) to row id
+fn saylink_cache() -> &'static std::sync::Mutex<std::collections::HashMap<(String, String), u32>> {
+    static C: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<(String, String), u32>>,
+    > = std::sync::OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
 async fn find(db: &Db, scope: &BucketScope, top: &str) -> Option<Row> {
     let rows = db
         .raw(&format!(
@@ -196,7 +204,7 @@ fn now() -> i64 {
     crate::unix_now()
 }
 
-pub(crate) async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
+async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bool {
     let parts: Vec<&str> = key.split(NESTED).collect();
     if parts.len() == 1 {
         return db
@@ -225,7 +233,7 @@ pub(crate) async fn bucket_delete(db: &Db, scope: &BucketScope, key: &str) -> bo
     .is_some()
 }
 
-pub(crate) async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
+async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> String {
     let parts: Vec<&str> = key.split(NESTED).collect();
     let Some(r) = find(db, scope, parts[0]).await else {
         return String::new();
@@ -240,13 +248,7 @@ pub(crate) async fn bucket_get(db: &Db, scope: &BucketScope, key: &str) -> Strin
     r.value
 }
 
-pub(crate) async fn bucket_set(
-    db: &Db,
-    scope: &BucketScope,
-    key: &str,
-    value: &str,
-    expires: &str,
-) {
+async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expires: &str) {
     let parts: Vec<&str> = key.split(NESTED).collect();
     let nested = parts.len() > 1;
     let existing = find(db, scope, parts[0]).await;
@@ -466,18 +468,32 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .and_then(|r| cell(r, 0))
                 .and_then(|v| v.parse::<u32>().ok())
             };
-            let id = match find().await {
+            // g_cached_saylinks: a phrase's row is looked up once (rows are only ever added)
+            let key = (db.t("saylink"), phrase.clone());
+            let cached = saylink_cache()
+                .lock()
+                .ok()
+                .and_then(|c| c.get(&key).copied());
+            let id = match cached {
                 Some(id) => id,
-                None => {
-                    db.raw(&format!(
-                        "INSERT INTO {} (phrase) VALUES ('{}')",
-                        db.t("saylink"),
-                        esc(&phrase)
-                    ))
-                    .await;
-                    find().await.unwrap_or(0)
-                }
+                None => match find().await {
+                    Some(id) => id,
+                    None => {
+                        db.raw(&format!(
+                            "INSERT INTO {} (phrase) VALUES ('{}')",
+                            db.t("saylink"),
+                            esc(&phrase)
+                        ))
+                        .await;
+                        find().await.unwrap_or(0)
+                    }
+                },
             };
+            if id > 0
+                && let Ok(mut c) = saylink_cache().lock()
+            {
+                c.insert(key, id);
+            }
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
         DataCall::ItemName { item_id } => db

@@ -23,6 +23,9 @@ use crate::timer::{Timer, current_time};
 /// The state CalcBonuses and the regen ticks keep per client.
 pub struct Vitals {
     pub item: ItemBonuses,
+    /// the worn effect spells `worn_fx` was resolved for, and the effects they put into the item bonuses
+    pub(crate) worn_key: Vec<(u16, u8)>,
+    pub(crate) worn_fx: Vec<crate::spell_bonuses::Fx>,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,
     pub last_hp_percent: i32,
@@ -45,6 +48,8 @@ impl Default for Vitals {
     fn default() -> Self {
         Vitals {
             item: ItemBonuses::default(),
+            worn_key: Vec::new(),
+            worn_fx: Vec::new(),
             last_hp: 0,
             last_hp_percent: 0,
             last_reported_mana: 0,
@@ -275,7 +280,8 @@ impl Client {
                 base = fast;
             }
         }
-        let regen = base + item_regen;
+        // spellbonuses.HPRegen
+        let regen = base + item_regen + self.mob.buffs.stats.hp_regen;
         let regen = regen * i64::from(rules.i("Character:HPRegenMultiplier")) / 100;
         rules
             .f()
@@ -411,8 +417,10 @@ impl Client {
                 aa_regen = fast;
             }
         }
-        let regen =
-            (base + aa_regen) * i64::from(rules.i("Character:EnduranceRegenMultiplier")) / 100;
+        // spellbonuses.EnduranceRegen
+        let regen = (base + aa_regen + self.mob.buffs.stats.endurance_regen)
+            * i64::from(rules.i("Character:EnduranceRegenMultiplier"))
+            / 100;
         rules
             .f()
             .adjust_end_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
@@ -526,7 +534,7 @@ impl Client {
 
     /// Client::SetLevel (exp.cpp): the level update packet, points, CalcBonuses, HP and mana to
     /// the new maximums, who-level appearance. Quest events, player event logs, guild and merc
-    /// updates, PVP and tribute are not ported.
+    /// updates and tribute are not ported.
     pub fn set_level(
         &mut self,
         set_level: u8,
@@ -538,6 +546,19 @@ impl Client {
         let mut out = vec![];
         if exp_for_level(u16::from(set_level)) == u32::MAX {
             return out;
+        }
+        // PlayerEvent::LEVEL_GAIN / LEVEL_LOSS
+        let from = self.pp.level;
+        if u32::from(set_level) > from {
+            self.player_event(
+                crate::player_events::kind::LEVEL_GAIN,
+                || crate::pe_body!("from_level" => from, "to_level" => set_level, "levels_gained" => u32::from(set_level) - from),
+            );
+        } else if u32::from(set_level) < from {
+            self.player_event(
+                crate::player_events::kind::LEVEL_LOSS,
+                || crate::pe_body!("from_level" => from, "to_level" => set_level, "levels_lost" => from - u32::from(set_level)),
+            );
         }
         // LevelUpdate_Struct {level, level_old, exp}
         let old = if self.pp.level2 != 0 {
@@ -585,6 +606,13 @@ impl Client {
             }
         } else {
             self.set_hp(self.max_hp);
+        }
+        // World:PVPMinLevel: reaching it turns the PVP flag on (Client::SetPVP(true); the appearance goes out from the zone)
+        let min = rules.i("World:PVPMinLevel");
+        if min > 0 && i32::from(set_level) >= min && self.pp.pvp == 0 {
+            self.pp.pvp = 1;
+            self.pvp_announce = true;
+            self.message_string(262, 552); // Chat::Shout, PVP_ON
         }
         self.send_hp_update(false);
         let max_mana = self.max_mana;

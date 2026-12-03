@@ -110,6 +110,12 @@ pub(crate) async fn seed(db: &Db, id: u32, target: (u32, u32)) {
             "INSERT INTO {skills} (id, skill_id, value) VALUES ({id}, {}, 200)",
             eq_formulas::mob::skill::DEFENSE
         ),
+        // a caster that holds its concentration: the hostile NPC's hits during the 100 ms cast must not decide the
+        // test (with no skill a hit breaks the cast 7 times in 10, so a loaded run that lets the NPC swing first fails)
+        format!(
+            "INSERT INTO {skills} (id, skill_id, value) VALUES ({id}, {}, 400)",
+            eq_formulas::mob::skill::CHANNELING
+        ),
         format!("INSERT INTO {gems} (id, slot_id, spell_id) VALUES ({id}, 0, {PET_SPELL})"),
         // the hostile NPC (a sturdy target) and the pet's NPC type
         format!(
@@ -248,14 +254,16 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         .expect("the hostile NPC spawned");
 
     // cast the pet spell: the pet spawns next to us under "<owner>`s_pet"
-    cast(&mut client, 0, PET_SPELL, myself);
     let pet_name = format!("{name}`s_pet");
+    // (RoF2 sends a new spawn as OP_ZoneEntry; a fizzle is cast again)
+    let (_, (_, mut spawn)) = client
+        .cast_until(|c| cast(c, 0, PET_SPELL, myself), &[ops::OP_ZoneEntry])
+        .await;
     let pet = loop {
-        // (RoF2 sends a new spawn as OP_ZoneEntry)
-        let (_, spawn) = client.wait_for(ops::OP_ZoneEntry).await;
         if spawn.starts_with(pet_name.as_bytes()) {
             break spawn_id(&spawn);
         }
+        spawn = client.wait_for(ops::OP_ZoneEntry).await.1;
     };
     assert_ne!(pet, 0);
     // the summon resets the pet buttons (follow on)
@@ -305,7 +313,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "SELECT spell_id, petname FROM {} WHERE char_id={id} AND pet=0",
         db.t("character_pet_info")
     );
-    let row = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    let row = tokio::time::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let row: Option<(i32, String)> = conn.query_first(&saved).await.unwrap();
             if let Some(r) = row {
@@ -329,9 +337,25 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "the pet came back with its owner"
     );
     // and it still takes commands: /pet get lost sends it away and clears the saved row
+    // (a relog still lists the previous session's pet for a moment, deleted right after the zone-in: the live one is
+    // the newest)
+    let pet_id = spawns
+        .iter()
+        .rev()
+        .find(|s| s.starts_with(pet_name.as_bytes()))
+        .map(|s| spawn_id(s))
+        .unwrap();
     pet_command(&mut client, 29, 0);
     let (_, line) = client.wait_for(ops::OP_FormattedMessage).await;
     assert!(!line.is_empty());
+    // and the pet is really gone for the client (soak finding "pet stayed after /pet get lost": the bot waits for
+    // this packet), not only said goodbye to
+    loop {
+        let (_, del) = client.wait_for(ops::OP_DeleteSpawn).await;
+        if u32::from_le_bytes(del[0..4].try_into().unwrap()) == pet_id {
+            break;
+        }
+    }
     client.send(ops::OP_Logout, &[]);
     client.wait_for(ops::OP_CancelTrade).await;
     let mut conn = db.conn().await.unwrap();
@@ -339,7 +363,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         "SELECT COUNT(*) FROM {} WHERE char_id={id} AND pet=0",
         db.t("character_pet_info")
     );
-    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
         loop {
             let n: Option<i64> = conn.query_first(&count).await.unwrap();
             if n == Some(0) {
@@ -381,13 +405,16 @@ async fn pet_kills_credit_the_owner_with_xp_and_a_corpse() {
             .find(|s| s.starts_with(b"Pet_Target_NPC"))
             .map(|s| spawn_id(s))
             .expect("the hostile NPC spawned");
-        cast(&mut client, 0, PET_SPELL, myself);
         let pet_name = format!("{name}`s_pet");
+        // (RoF2 sends a new spawn as OP_ZoneEntry; a fizzle is cast again)
+        let (_, (_, mut spawn)) = client
+            .cast_until(|c| cast(c, 0, PET_SPELL, myself), &[ops::OP_ZoneEntry])
+            .await;
         let pet = loop {
-            let (_, spawn) = client.wait_for(ops::OP_ZoneEntry).await;
             if spawn.starts_with(pet_name.as_bytes()) {
                 break spawn_id(&spawn);
             }
+            spawn = client.wait_for(ops::OP_ZoneEntry).await.1;
         };
         pet_command(&mut client, 2, target);
         // the pet's kill: OP_Death from the NPC with the pet as the killer, then XP to the owner

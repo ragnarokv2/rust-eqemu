@@ -9,6 +9,7 @@
 //!         unregister_player_event
 
 use crate::host::{EntKind, EntRef, QuestHost, SummonItem};
+use crate::saylink_inject::inject_if;
 use crate::{Event, Inner, RegEvent, TimerOwner};
 use mlua::{
     AnyUserData, Function, Lua, MetaMethod, Table, UserData, UserDataMethods, Value, Variadic,
@@ -71,6 +72,29 @@ impl UserData for Spell {
             class_lookup(lua, &["Spell"], key)
         });
         m.add_method("ID", |_, s, ()| Ok(if s.valid { s.id } else { 0 }));
+        for &name in crate::item_fields::SPELL_FIELDS
+            .iter()
+            .filter(|n| **n != "ID")
+        {
+            m.add_method(name, move |lua, s, index: Option<usize>| {
+                let host = lua
+                    .app_data_ref::<Rc<dyn QuestHost>>()
+                    .map(|h| Rc::clone(&h));
+                let v = host
+                    .filter(|_| s.valid)
+                    .and_then(|h| h.spell_field(s.id, name, index.unwrap_or(0)));
+                Ok(match v {
+                    Some(crate::ItemVal::Int(n)) => Value::Integer(n),
+                    Some(crate::ItemVal::Float(n)) => Value::Number(n),
+                    Some(crate::ItemVal::Bool(b)) => Value::Boolean(b),
+                    Some(crate::ItemVal::Str(s)) => Value::String(lua.create_string(&s)?),
+                    None if name == "Name" || name == "TeleportZone" => {
+                        Value::String(lua.create_string("")?)
+                    }
+                    None => Value::Integer(0),
+                })
+            });
+        }
     }
 }
 
@@ -134,6 +158,11 @@ impl UserData for Ent {
         });
         m.add_method("Say", |_, e, (msg, lang): (String, Option<u8>)| {
             if e.live() {
+                // Lua_Mob::Say(msg) is Mob::Say (injects); with a language it is a channel message (does not)
+                let msg = match lang {
+                    None => inject_if(&*e.host, "Chat:AutoInjectSaylinksToSay", msg),
+                    Some(_) => msg,
+                };
                 e.host.mob_say(e.r.id, &msg, lang);
             }
             Ok(())
@@ -152,6 +181,7 @@ impl UserData for Ent {
         });
         m.add_method("Message", |_, e, (ty, msg): (u32, String)| {
             if e.live() {
+                let msg = inject_if(&*e.host, "Chat:AutoInjectSaylinksToClientMessage", msg);
                 e.host.mob_message(e.r.id, ty, &msg);
             }
             Ok(())
@@ -208,6 +238,27 @@ impl UserData for Ent {
                 .assign_task(e.r.id, npc_id.unwrap_or(0), task_id, enforce);
             Ok(())
         });
+        // Client:TaskSelector(tasks[, ignore_cooldown]): `TaskQuestSetSelector(self, tasks)` with the
+        // client as its own "mob"; a non-table argument does nothing
+        m.add_method(
+            "TaskSelector",
+            |_, e, (table, ignore_cooldown): (Value, Option<bool>)| {
+                e.client_only("TaskSelector")?;
+                let Value::Table(table) = table else {
+                    return Ok(());
+                };
+                let tasks: Vec<u32> = (1..=40)
+                    .filter_map(|i| match table.get::<Value>(i) {
+                        Ok(Value::Integer(n)) => Some(n as u32),
+                        Ok(Value::Number(n)) => Some(n as u32),
+                        _ => None,
+                    })
+                    .collect();
+                e.host
+                    .task_selector(e.r.id, e.r.id, &tasks, ignore_cooldown.unwrap_or(false));
+                Ok(())
+            },
+        );
         // the grants are applied after the script (the result is not known when the call returns)
         m.add_method(
             "GrantAlternateAdvancementAbility",

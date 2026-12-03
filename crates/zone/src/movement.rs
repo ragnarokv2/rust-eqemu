@@ -89,6 +89,9 @@ pub struct Waypoints {
     pub scan_doors: bool,
     /// the waypoint the NPC just reached: EVENT_WAYPOINT_ARRIVE is due (the server does it)
     pub arrived: Option<i32>,
+    /// the waypoint the NPC is leaving: EVENT_WAYPOINT_DEPART is due (the server does it, after
+    /// the next waypoint was picked; upstream runs the event first)
+    pub departed: Option<i32>,
 }
 
 /// The commands of mob_movement_manager.cpp.
@@ -767,7 +770,7 @@ fn run_command(ctx: &mut Ctx, n: &mut Npc, cmd: &mut Cmd) -> bool {
         } => {
             let now = current_time_s(ctx);
             // a running NPC that is fleeing (IsFeared) moves at GetFearSpeed
-            let feared = *mode == Mode::Running && n.ai.is_feared();
+            let feared = *mode == Mode::Running && (n.ai.is_feared() || n.buffs.feared);
             let current_speed = if feared {
                 crate::ai::fear_speed(
                     crate::ai::base_fear_speed(n.runspeed, n.base_runspeed),
@@ -1398,7 +1401,7 @@ fn ai_setup_next_waypoint(
     set_standing(n, appearance_changes);
     n.wp.open_doors_near = true; // entity_list.OpenDoorsNear(this)
     if !n.wp.distracted_from_grid {
-        // EVENT_WAYPOINT_DEPART: quests are not ported
+        n.wp.departed = Some(n.wp.cur_wp);
         if n.wp.grid > 0 {
             calculate_new_waypoint(n, map, rng);
         }
@@ -1513,6 +1516,22 @@ mod tests {
     use crate::random::Scripted;
     use eq_map::pathfinder::PathfinderNull;
     use std::sync::Arc;
+
+    /// The departure of a waypoint is noted for EVENT_WAYPOINT_DEPART (the zone fires it), and a
+    /// distracted NPC does not report one.
+    #[test]
+    fn leaving_a_waypoint_is_noted_for_the_depart_event() {
+        let mut n = npc();
+        n.wp.cur_wp = 5;
+        let mut changes = vec![];
+        let mut rng = Scripted::default();
+        assert!(ai_setup_next_waypoint(&mut n, None, &mut rng, &mut changes).is_none());
+        assert_eq!(n.wp.departed, Some(5));
+        n.wp.departed = None;
+        n.wp.distracted_from_grid = true;
+        ai_setup_next_waypoint(&mut n, None, &mut rng, &mut changes);
+        assert_eq!(n.wp.departed, None);
+    }
 
     pub fn npc() -> Npc {
         let t = NpcType {

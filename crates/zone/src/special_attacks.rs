@@ -460,7 +460,7 @@ impl Server {
         else {
             return false;
         };
-        let (p1, p2) = (c1.pp.pvp != 0, c2.pp.pvp != 0);
+        let (p1, p2) = (c1.get_pvp(), c2.get_pvp());
         if if beneficial { p1 == p2 } else { p1 && p2 } {
             return true;
         }
@@ -510,8 +510,8 @@ impl Server {
         }
     }
 
-    /// `Client::CheckIncreaseSkill` (the EVENT_USE_SKILL / EVENT_SKILL_UP quest events and the
-    /// player event log are not raised). The new value is sent and saved at the next
+    /// `Client::CheckIncreaseSkill` (EVENT_SKILL_UP is raised; EVENT_USE_SKILL and the player
+    /// event log are not). The new value is sent and saved at the next
     /// `flush_skill_saves`.
     pub(crate) fn check_increase_skill(
         &mut self,
@@ -564,6 +564,13 @@ impl Server {
         b.extend(value.to_le_bytes());
         c.queue(OP_SkillUpdate, b);
         self.skill_saves.push((c.character_id, s, value as u16));
+        self.pe_skill_up(id, s, value as i32, maxskill, against);
+        // EVENT_SKILL_UP: "skill, new value, maximum, is a tradeskill (0)"
+        self.quest_event_player(
+            crate::quest::Event::SkillUp,
+            id,
+            &format!("{s} {value} {maxskill} 0"),
+        );
         true
     }
 
@@ -888,7 +895,7 @@ impl Server {
         };
         // spellend_timer, fear, stun, mez, divine aura, dead
         if (c.casting.is_casting() && c.class_ != class::BARD)
-            || c.combat.stun.active()
+            || (c.combat.stun.active() || c.buffs.mezzed)
             || c.combat.dead
         {
             return;
@@ -1535,7 +1542,10 @@ impl Server {
             c.message_string(CHAT_YELLOW, RANGED_TOO_CLOSE);
             return false;
         }
-        !(c.casting.is_casting() || c.combat.sitting || c.combat.stun.active() || c.combat.dead)
+        !(c.casting.is_casting()
+            || c.combat.sitting
+            || (c.combat.stun.active() || c.buffs.mezzed)
+            || c.combat.dead)
     }
 
     /// `SetAttackTimer` for the range weapon: the shot delay.
@@ -1599,6 +1609,7 @@ impl Server {
             Box::pin(self.delete_item_in_inventory(id, ammo_slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::ARCHERY, Some(target), -15);
+        self.common_break_invisible_from_combat(id);
         Box::pin(self.flush_skill_saves()).await;
         true
     }
@@ -1729,6 +1740,7 @@ impl Server {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
         }
         self.check_increase_skill(id, sk::THROWING, Some(target), -15);
+        self.common_break_invisible_from_combat(id);
         Box::pin(self.flush_skill_saves()).await;
     }
 
@@ -1970,7 +1982,7 @@ impl Server {
     }
 
     /// `Mob::GMMove` for an NPC (position update to everyone); clients are not moved here.
-    fn gm_move_mob(&mut self, id: u16, to: [f32; 4]) {
+    pub(crate) fn gm_move_mob(&mut self, id: u16, to: [f32; 4]) {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -2486,7 +2498,7 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        let aggro_range = n.npc_type.aggroradius as f32;
+        let aggro_range = n.aggro_range();
         let spawn = n.spawn_point;
         let pos = n.position;
         let dist2 = (pos[0] - spawn[0]).powi(2) + (pos[1] - spawn[1]).powi(2);

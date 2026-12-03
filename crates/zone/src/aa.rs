@@ -596,12 +596,16 @@ impl<'a> Env<'a> {
     /// effects, then the prerequisite pairs), or None when the client cannot use the rank.
     pub fn rank_packet(&self, aa_id: i32, level: i32) -> Option<Vec<u8>> {
         let (ability, rank) = self.data.ability_and_rank(aa_id, level)?;
-        if (ability.classes as u32)
+        let own = (ability.classes as u32)
             .checked_shr(u32::from(self.who.class))
             .unwrap_or(0)
             & 1
-            == 0
-        {
+            != 0;
+        // a subject with a class mask (`Hooks::class_mask`, != 0) also gets every ability of its other classes,
+        // and the client is told every class may use the rank (the ability's own mask is not
+        // sent), so its window lists them
+        let multi = self.who.class_mask != 0 && ability.classes as u32 & self.who.class_mask != 0;
+        if !own && !multi {
             return None;
         }
         if !self.can_use(Some(rank)) {
@@ -628,7 +632,14 @@ impl<'a> Env<'a> {
         w(&mut b, rank.spell);
         w(&mut b, rank.spell_type);
         w(&mut b, rank.recast_time); // spell_refresh
-        w(&mut b, ability.classes);
+        w(
+            &mut b,
+            if self.who.class_mask != 0 {
+                0xFFF_FFFF
+            } else {
+                ability.classes
+            },
+        );
         w(&mut b, self.max_level(ability));
         w(&mut b, rank.prev_id);
         w(&mut b, next_id);
@@ -698,7 +709,7 @@ impl<'a> Env<'a> {
     }
 
     /// Client::CalcAABonuses / Mob::ApplyAABonuses for the effects the bonus structure has
-    /// (AC, the stats, mana pool and flat max HP).
+    /// (see `aa_bonuses`).
     pub fn calc_bonuses(&self, state: &ClientAa) -> StatBonuses {
         let mut n = StatBonuses::default();
         for (&id, &(value, _)) in &state.ranks {
@@ -710,20 +721,7 @@ impl<'a> Env<'a> {
                 if e.effect_id == 0 && v == 0 && e.limit_value == 0 {
                     continue;
                 }
-                match e.effect_id {
-                    1 | 416 => n.ac = n.ac.wrapping_add(v),
-                    4 => n.str = n.str.wrapping_add(v),
-                    5 => n.dex = n.dex.wrapping_add(v),
-                    6 => n.agi = n.agi.wrapping_add(v),
-                    7 => n.sta = n.sta.wrapping_add(v),
-                    8 => n.int = n.int.wrapping_add(v),
-                    9 => n.wis = n.wis.wrapping_add(v),
-                    // IsBlankSpellEffect: CHA with no base value
-                    10 if v != 0 => n.cha = n.cha.wrapping_add(v),
-                    69 => n.flat_max_hp_change += i64::from(v),
-                    97 => n.mana += i64::from(v),
-                    _ => {}
-                }
+                crate::aa_bonuses::apply_aa_bonus(&mut n, e.effect_id, v, e.limit_value);
             }
         }
         n
@@ -772,6 +770,15 @@ impl Server {
     /// EVENT_AA_BUY of FinishAlternateAdvancementPurchase: cost, rank id, previous and next rank
     pub(crate) fn aa_bought_event(&mut self, id: u16, rank: &Rank, ignore_cost: bool) {
         let cost = if ignore_cost { 0 } else { rank.cost };
+        if self.pe_enabled(crate::player_events::kind::AA_PURCHASE) {
+            let data = crate::pe_body!(
+                "aa_id" => rank.id as u32,
+                "aa_cost" => cost,
+                "aa_previous_id" => rank.prev_id,
+                "aa_next_id" => rank.next_id,
+            );
+            self.record_player_event(id, crate::player_events::kind::AA_PURCHASE, data);
+        }
         self.quest_event_player(
             crate::quest::Event::AaBuy,
             id,
@@ -850,7 +857,6 @@ const STAND_TO_CAST: u32 = 12441;
 impl Server {
     /// Client::ActivateAlternateAdvancementAbility: an AA's spell cast from a hotkey, with its
     /// re-use timer and expendable charge, or the toggle of a passive.
-    /// shortcut: Mob::BreakInvisibleSpells (invisibility buffs) is not ported.
     pub async fn activate_aa(&mut self, id: u16, rank_id: i32, mut target_id: u16) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
@@ -1160,8 +1166,9 @@ impl Server {
         self.reset_aa_timer(id, rank_id);
     }
 
-    /// Mob::CommonBreakInvisible: hiding ends (BreakInvisibleSpells is not ported)
+    /// Mob::CommonBreakInvisible: invisibility spells and hiding end
     pub(crate) fn common_break_invisible(&mut self, id: u16) {
+        self.break_invisible_spells(id);
         let Some(c) = self.cl(id) else { return };
         if !c.combat.hidden {
             return;
@@ -1368,7 +1375,7 @@ impl Client {
 
 impl Server {
     /// The zone's AA data, the AA rules and the client's required AA experience
-    pub(crate) fn aa_parts(&mut self, id: u16) -> Option<(Arc<AaData>, AaRules, u32)> {
+    fn aa_parts(&mut self, id: u16) -> Option<(Arc<AaData>, AaRules, u32)> {
         let data = self.zone.as_ref()?.aa.clone();
         let rules = AaRules::from_rules(&self.rules);
         let c = self.entity.clients.get(&id)?;
@@ -1687,28 +1694,26 @@ impl Server {
 
     /// Handle_OP_ResetAA (Client::ResetAA and RefundAA)
     pub async fn handle_reset_aa(&mut self, id: u16) {
-        if self.zone.is_none() {
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_none_or(|c| c.admin < STATUS_GUIDE)
+        {
             return;
         }
-        let Some(c) = self.entity.clients.get_mut(&id) else {
-            return;
-        };
-        if c.admin < STATUS_GUIDE {
-            return;
-        }
-        c.message(chat_color::WHITE, "Resetting AA points.");
-        self.client_reset_aa(id).await;
+        self.reset_aa(id).await;
     }
 
-    /// Client::ResetAA (with RefundAA): every refundable rank is given back as points, the tables are
-    /// sent again and the character's AA rows are deleted (#resetaa and Handle_OP_ResetAA).
-    pub(crate) async fn client_reset_aa(&mut self, id: u16) {
+    /// Client::ResetAA and RefundAA (`#resetaa aa` runs it on its target without the status check of the opcode)
+    pub(crate) async fn reset_aa(&mut self, id: u16) {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        c.message(chat_color::WHITE, "Resetting AA points.");
         let env = Env {
             data: &data,
             rules,

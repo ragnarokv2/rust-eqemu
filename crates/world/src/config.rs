@@ -29,6 +29,8 @@ pub struct Config {
     /// server.world.bind_address (Rust-only, default all interfaces): the servertalk TCP listener and the client UDP socket
     pub bind_address: String,
     pub telnet_enabled: bool,
+    pub telnet_ip: String,
+    pub telnet_port: u16,
     pub ucs_host: String,
     pub ucs_port: u16,
     pub default_status: i16,
@@ -80,6 +82,8 @@ impl Config {
             world_tcp_port: to_uint(&g(&["server", "world", "tcp", "port"], "9000")) as u16,
             bind_address: g(&["server", "world", "bind_address"], "0.0.0.0"),
             telnet_enabled: g(&["server", "world", "telnet", "enabled"], "false") == "true",
+            telnet_ip: g(&["server", "world", "telnet", "ip"], "127.0.0.1"),
+            telnet_port: to_uint(&g(&["server", "world", "telnet", "port"], "9001")) as u16,
             ucs_host: g(&["server", "ucs", "host"], "eqchat.eqemulator.net"),
             ucs_port: to_uint(&g(&["server", "ucs", "port"], "7778")) as u16,
             default_status: to_uint(&g(&["server", "zones", "defaultstatus"], "0")) as i16,

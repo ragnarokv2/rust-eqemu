@@ -483,8 +483,20 @@ impl Server {
             self.evolve_augments_to_parcels(id, &old).await;
         }
         let mut name = old.item.name().to_string();
+        self.pe_evolve(
+            id,
+            "Evolved Item due to obtaining progression - Old Evolve Item removed from inventory.",
+            &old,
+        );
         self.remove_item_by_serial_number(id, serial, 1).await;
+        let new_copy = new_inst.clone();
         self.push_item_on_cursor(id, new_inst, true).await;
+        self.pe_evolve(
+            id,
+            "Evolved Item due to obtaining progression - New Evolve Item placed in inventory.",
+            &new_copy,
+        );
+        self.check_item_discoverability(id, new_id).await;
         if let Some(c) = self.cl(id) {
             name.push('\0');
             c.message_string_args(
@@ -552,8 +564,10 @@ impl Server {
         let inv = &self.entity.clients.get(&id)?.items.inv;
         let s1 = inv.has_evolving_item(u1, 1, 0x01 | 0x02 | 0x20);
         let s2 = inv.has_evolving_item(u2, 1, 0x01 | 0x02 | 0x20);
+        // Fixed vs C++: the two must be two items (the same one twice would come back as two)
         (s1 != crate::inventory_profile::INVALID_INDEX
-            && s2 != crate::inventory_profile::INVALID_INDEX)
+            && s2 != crate::inventory_profile::INVALID_INDEX
+            && s1 != s2)
             .then_some((s1, s2))
     }
 
@@ -666,10 +680,31 @@ impl Server {
         // both new items are made before anything is removed, so a failure loses nothing
         self.remove_item_by_serial_number(id, from.serial_number, 1)
             .await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Original FROM Evolve Item removed from inventory.",
+            &from,
+        );
+        let (from_copy, to_copy) = (from_new.clone(), to_new.clone());
         self.push_item_on_cursor(id, from_new, true).await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Updated FROM item placed in inventory.",
+            &from_copy,
+        );
         self.remove_item_by_serial_number(id, to.serial_number, 1)
             .await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Original TO Evolve Item removed from inventory.",
+            &to,
+        );
         self.push_item_on_cursor(id, to_new, true).await;
+        self.pe_evolve(
+            id,
+            "Transfer XP - Updated TO Evolve item placed in inventory.",
+            &to_copy,
+        );
     }
 }
 
@@ -746,6 +781,29 @@ mod tests {
             (r.new_item_id, r.new_current_amount, r.max_transfer_level),
             (100, 7, 0)
         );
+    }
+
+    #[test]
+    fn an_evolving_item_cannot_be_transferred_to_itself() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let id = s
+            .entity
+            .add_client(Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules));
+        for (slot, uid) in [(23i16, 77u64), (24, 78)] {
+            let mut i = inst(100, 7, 1, 0);
+            i.evolving.id = uid;
+            s.cl(id).unwrap().items.inv.put_item(slot, i);
+        }
+        let mut d = vec![0u8; 24];
+        let pair = |a: u64, b: u64, d: &mut Vec<u8>| {
+            d[8..16].copy_from_slice(&a.to_le_bytes());
+            d[16..24].copy_from_slice(&b.to_le_bytes());
+        };
+        pair(77, 77, &mut d);
+        assert_eq!(s.evolve_pair(id, &d), None);
+        pair(77, 78, &mut d);
+        assert_eq!(s.evolve_pair(id, &d), Some((23, 24)));
     }
 
     #[test]

@@ -79,6 +79,159 @@ pub(crate) fn max_resist<F: Formulas + ?Sized>(m: &F::M) -> i32 {
     500 + if level > 65 { (level - 65) * 5 } else { 0 }
 }
 
+/// The resist kinds `calc_resist` knows, in the order of the `Mob` fields.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ResistKind {
+    Magic,
+    Fire,
+    Cold,
+    Disease,
+    Poison,
+    Corruption,
+}
+
+const WARRIOR: u8 = 1;
+const PALADIN: u8 = 3;
+const RANGER: u8 = 4;
+const SHADOW_KNIGHT: u8 = 5;
+const MONK: u8 = 7;
+const ROGUE: u8 = 9;
+const BEASTLORD: u8 = 15;
+const BERSERKER: u8 = 16;
+const BARBARIAN: u16 = 2;
+const ERUDITE: u16 = 3;
+const DWARF: u16 = 8;
+const TROLL: u16 = 9;
+const HALFLING: u16 = 11;
+const IKSAR: u16 = 128;
+const FROGLOK: u16 = 330;
+const DRAKKIN: u16 = 522;
+
+/// `Client::CalcMR`, `CalcFR`, `CalcCR`, `CalcDR`, `CalcPR` and `CalcCorrup`: the racial base, the class
+/// and level additions, the item, spell and AA bonuses, at least 1 and at most the cap (`GetMaxMR` ...).
+pub(crate) fn calc_resist<F: Formulas + ?Sized>(f: &F, m: &F::M, kind: ResistKind) -> i32 {
+    let mob = m.as_ref();
+    let (race, class, level) = (mob.base_race, mob.class, i32::from(mob.level));
+    // a Drakkin heritage adds to one resist (and 2 to every one with heritage 5)
+    let drakkin = |own: u32| match mob.drakkin_heritage {
+        h if h == own => 10,
+        5 => 2,
+        _ => 0,
+    };
+    let over = |from: i32| (level - from).max(0);
+    let (mut v, cap_mod, bonus): (i32, i32, i32) = match kind {
+        ResistKind::Magic => {
+            let mut v = match race {
+                ERUDITE | DWARF | FROGLOK => 30,
+                1 | BARBARIAN | 4..=7 | TROLL | 10 | HALFLING | 12 | IKSAR | 130 => 25,
+                DRAKKIN => {
+                    25 + if mob.drakkin_heritage == 2 {
+                        10
+                    } else {
+                        drakkin(99)
+                    }
+                }
+                _ => 20,
+            };
+            if class == WARRIOR || class == BERSERKER {
+                v += level / 2;
+            }
+            (
+                v,
+                crate::mob::sum3(mob, |b| b.mr_cap_mod),
+                crate::mob::sum3(mob, |b| b.mr),
+            )
+        }
+        ResistKind::Fire => {
+            let mut v = match race {
+                TROLL => 5,
+                IKSAR => 30,
+                1..=12 | 130 | FROGLOK => 25,
+                DRAKKIN => 25 + drakkin(0),
+                _ => 20,
+            };
+            if class == RANGER {
+                v += 4 + over(49);
+            }
+            if class == MONK {
+                v += 8 + over(49);
+            }
+            (
+                v,
+                crate::mob::sum3(mob, |b| b.fr_cap_mod),
+                crate::mob::sum3(mob, |b| b.fr),
+            )
+        }
+        ResistKind::Disease => {
+            let mut v = match race {
+                ERUDITE => 10,
+                HALFLING => 20,
+                DRAKKIN => 15 + drakkin(1),
+                _ => 15,
+            };
+            if class == MONK {
+                v += over(50);
+            }
+            if class == PALADIN {
+                v += 8 + over(49);
+            } else if class == SHADOW_KNIGHT || class == BEASTLORD {
+                v += 4 + over(49);
+            }
+            (
+                v,
+                crate::mob::sum3(mob, |b| b.dr_cap_mod),
+                crate::mob::sum3(mob, |b| b.dr),
+            )
+        }
+        ResistKind::Poison => {
+            let mut v = match race {
+                DWARF | HALFLING => 20,
+                FROGLOK => 30,
+                DRAKKIN => 15 + drakkin(3),
+                _ => 15,
+            };
+            if class == MONK {
+                v += over(50);
+            }
+            if class == ROGUE {
+                v += 8 + over(49);
+            } else if class == SHADOW_KNIGHT {
+                v += 4 + over(49);
+            }
+            (
+                v,
+                crate::mob::sum3(mob, |b| b.pr_cap_mod),
+                crate::mob::sum3(mob, |b| b.pr),
+            )
+        }
+        ResistKind::Cold => {
+            let mut v = match race {
+                BARBARIAN => 35,
+                IKSAR => 15,
+                DRAKKIN => 25 + drakkin(4),
+                _ => 25,
+            };
+            if class == RANGER || class == BEASTLORD {
+                v += 4 + over(49);
+            }
+            (
+                v,
+                crate::mob::sum3(mob, |b| b.cr_cap_mod),
+                crate::mob::sum3(mob, |b| b.cr),
+            )
+        }
+        ResistKind::Corruption => {
+            // `GetBaseCorrup()` is 15 for everybody and there is no floor of 1
+            let v = 15 + crate::mob::sum3(mob, |b| b.corrup);
+            let max = f.max_resist(m) + crate::mob::sum3(mob, |b| b.corrup_cap_mod);
+            return v.min(max);
+        }
+    };
+    v += bonus;
+    v = v.max(1);
+    v.min(f.max_resist(m) + cap_mod)
+}
+
 pub(crate) fn max_str<F: Formulas + ?Sized>(f: &F, m: &F::M, r: &F::R) -> i32 {
     let mob = m.as_ref();
     f.max_stat(m, r) + crate::mob::sum3(mob, |b| b.str_cap_mod)

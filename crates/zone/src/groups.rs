@@ -231,6 +231,81 @@ impl Group {
     }
 }
 
+/// What changed in the groups this zone knows of, newest last. A client that zones in has its group rows read
+/// on a task a moment before `complete_connect` shows them; they are stale when a change in between named
+/// its group, its character or everybody (`ALL`). Other groups' changes do not matter, so 50 bots forming
+/// groups do not throw the prefetched reads away.
+#[derive(Default)]
+pub struct GroupLog {
+    inner: std::sync::Mutex<GroupLogInner>,
+}
+
+#[derive(Default)]
+struct GroupLogInner {
+    seq: u64,
+    /// the newest sequence number that is no longer in `events`
+    dropped: u64,
+    events: std::collections::VecDeque<GroupEvent>,
+}
+
+struct GroupEvent {
+    seq: u64,
+    gid: u32,
+    char_id: u32,
+    name: String,
+}
+
+impl GroupLog {
+    /// Every group id, for a change that touches all of them.
+    pub const ALL: u32 = u32::MAX;
+    const KEPT: usize = 4096;
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, GroupLogInner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Where the log is now: the point a prefetch is read at.
+    pub fn seq(&self) -> u64 {
+        self.lock().seq
+    }
+
+    /// A change of group `gid` (0: unknown), of character `char_id` (0: unknown) or of `name` ("": unknown).
+    pub fn note(&self, gid: u32, char_id: u32, name: &str) {
+        let mut g = self.lock();
+        g.seq += 1;
+        let seq = g.seq;
+        if g.events.len() >= Self::KEPT
+            && let Some(old) = g.events.pop_front()
+        {
+            g.dropped = old.seq;
+        }
+        g.events.push_back(GroupEvent {
+            seq,
+            gid,
+            char_id,
+            name: name.to_string(),
+        });
+    }
+
+    /// Did a change after `since` touch this group (0: none), this character (0: unknown) or this name?
+    pub fn touched_since(&self, since: u64, gid: u32, char_id: u32, name: &str) -> bool {
+        let g = self.lock();
+        if since < g.dropped {
+            return true;
+        }
+        g.events
+            .iter()
+            .rev()
+            .take_while(|e| e.seq > since)
+            .any(|e| {
+                e.gid == Self::ALL
+                    || (gid != 0 && e.gid == gid)
+                    || (char_id != 0 && e.char_id == char_id)
+                    || (!name.is_empty() && e.name.eq_ignore_ascii_case(name))
+            })
+    }
+}
+
 #[derive(Default)]
 pub struct GroupManager {
     pub groups: HashMap<u32, Group>,
@@ -921,17 +996,38 @@ impl Server {
     pub async fn client_connect_group(&mut self, id: u16) {
         let Some(c) = self.cl(id) else { return };
         let name = String::from_utf8_lossy(&c.name).to_string();
-        // the rows read here include the group writes still queued (a join just before the zone-in)
-        self.writer.flush_at(GROUP_KEY, "group_load").await;
-        let gid = db_get_client_group_id(&self.db, &name).await;
-        if gid == 0 {
+        // the rows were read at zone entry on a task (zone_entry.rs); a client that got here another way reads them now
+        let cid = self.cl(id).map_or(0, |c| c.character_id);
+        let prefetched = self.zone_in_connect.get(&id).and_then(|c| {
+            let gid = c.group.as_ref().map_or(0, |g| g.gid);
+            // a change of its group or of the character since the read: read again
+            (!self.group_log.touched_since(c.group_seq, gid, cid, &name)).then(|| {
+                c.group
+                    .as_ref()
+                    .map(|g| (g.gid, g.rows.clone(), g.leader.clone()))
+            })
+        });
+        let (gid, rows, row) = match prefetched {
+            Some(Some(g)) => g,
+            // read at zone entry: the character is in no group
+            Some(None) => return,
+            None => {
+                // the rows read here include the group writes still queued (a join just before the zone-in)
+                self.writer.flush_at(GROUP_KEY, "group_load").await;
+                let gid = db_get_client_group_id(&self.db, &name).await;
+                if gid == 0 {
+                    return;
+                }
+                let rows = db_load_members(&self.db, gid).await;
+                if rows.is_empty() {
+                    return;
+                }
+                (gid, rows, db_get_leader_row(&self.db, gid).await)
+            }
+        };
+        if gid == 0 || rows.is_empty() {
             return;
         }
-        let rows = db_load_members(&self.db, gid).await;
-        if rows.is_empty() {
-            return;
-        }
-        let row = db_get_leader_row(&self.db, gid).await;
         let marker = row.as_ref().map(|r| r.marknpc.clone()).unwrap_or_default();
         let leader_name = row
             .as_ref()
@@ -1187,6 +1283,7 @@ impl Server {
                     return;
                 }
                 let member_name = String::from_utf8_lossy(&cstr(&gl.member_name)).to_string();
+                self.group_log.note(gl.gid, 0, &member_name);
                 if let Some(group) = self.groups.get_group_mut(gl.gid) {
                     group.remove_member(&member_name);
                 }
@@ -1208,6 +1305,7 @@ impl Server {
                     return;
                 }
                 let member_name = String::from_utf8_lossy(&cstr(&gj.member_name)).to_string();
+                self.group_log.note(gj.gid, 0, &member_name);
                 if let Some(group) = self.groups.get_group_mut(gj.gid) {
                     group.add_member(member_name.clone(), 0, false);
                 }
@@ -1228,6 +1326,8 @@ impl Server {
                 if fgu.orig_zone_id == zid && fgu.instance_id == inst {
                     return;
                 }
+                // everybody's group is read again: what was prefetched for a client that is still loading is stale
+                self.group_log.note(GroupLog::ALL, 0, "");
                 let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
                 for id in ids {
                     self.client_connect_group(id).await;
@@ -1248,6 +1348,7 @@ impl Server {
                 if dg.zoneid == zid && dg.instance_id == inst {
                     return;
                 }
+                self.group_log.note(dg.groupid, 0, "");
                 self.disband_group(dg.groupid, false).await;
             }
             OP_SERVER_GROUP_INVITE => {
@@ -1342,10 +1443,11 @@ impl Server {
     }
 }
 /// The key group table writes queue under: one queue, so the rows change in the order the C++ made them.
-const GROUP_KEY: u32 = 0x4000_0000;
+pub(crate) const GROUP_KEY: u32 = 0x4000_0000;
 
 impl Server {
     async fn q_add_member(&self, gid: u32, name: &str, char_id: u32) {
+        self.group_log.note(gid, char_id, name);
         let name = name.to_string();
         self.writer
             .submit(GROUP_KEY, move |db| {
@@ -1356,6 +1458,7 @@ impl Server {
     }
 
     async fn q_remove_member(&self, char_id: u32) {
+        self.group_log.note(0, char_id, "");
         self.writer
             .submit(GROUP_KEY, move |db| async move {
                 db_remove_member(&db, char_id).await
@@ -1364,6 +1467,7 @@ impl Server {
     }
 
     async fn q_clear_group(&self, gid: u32) {
+        self.group_log.note(gid, 0, "");
         self.writer
             .submit(GROUP_KEY, move |db| async move {
                 db_clear_group(&db, gid).await
@@ -1373,6 +1477,7 @@ impl Server {
 
     /// `Group::SaveGroupLeaderAA` (`UpdateLeadershipAA`: the row must be there, the bytes get `'0'` added)
     pub(crate) async fn q_save_group_aa(&self, gid: u32, ranks: [u32; 16]) {
+        self.group_log.note(gid, 0, "");
         self.writer
             .submit(GROUP_KEY, move |db| async move {
                 let Ok(mut conn) = db.conn().await else {
@@ -1388,6 +1493,7 @@ impl Server {
     }
 
     async fn q_set_leader(&self, gid: u32, leader: &str) {
+        self.group_log.note(gid, 0, "");
         let leader = leader.to_string();
         self.writer
             .submit(GROUP_KEY, move |db| {
@@ -1493,5 +1599,44 @@ mod invite_tests {
         s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
             .await;
         assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+    }
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn a_change_is_stale_only_for_what_it_names() {
+        let log = GroupLog::default();
+        let s0 = log.seq();
+        log.note(5, 0, "Alice");
+        assert!(log.touched_since(s0, 5, 0, ""), "the group");
+        assert!(log.touched_since(s0, 0, 0, "alice"), "the name, any case");
+        assert!(!log.touched_since(s0, 6, 9, "Bob"), "somebody else");
+        assert!(!log.touched_since(s0, 0, 0, ""), "a character in no group");
+        log.note(0, 9, "");
+        assert!(log.touched_since(s0, 0, 9, ""), "the character id");
+        log.note(GroupLog::ALL, 0, "");
+        assert!(log.touched_since(s0, 6, 7, "Bob"), "everybody");
+        let s1 = log.seq();
+        assert!(
+            !log.touched_since(s1, 5, 9, "alice"),
+            "only what came after"
+        );
+    }
+
+    #[test]
+    fn a_log_that_forgot_the_start_says_stale() {
+        let log = GroupLog::default();
+        let s0 = log.seq();
+        for i in 0..=GroupLog::KEPT as u32 {
+            log.note(1000 + i, 0, "");
+        }
+        assert!(
+            log.touched_since(s0, 3, 0, ""),
+            "history lost: assume stale"
+        );
+        assert!(!log.touched_since(log.seq(), 3, 0, ""));
     }
 }

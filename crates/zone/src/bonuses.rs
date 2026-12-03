@@ -16,6 +16,8 @@ const SLOT_AMMO: i16 = 22;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemBonuses {
+    /// the worn effect spells of the equipment and their levels (`ApplySpellsBonuses` takes them in order)
+    pub worn_effects: Vec<(u16, u8)>,
     pub hp: i64,
     pub mana: i64,
     pub endurance: i64,
@@ -171,6 +173,11 @@ fn add_item(
     ];
     for (i, (v, hv)) in r.into_iter().enumerate() {
         b.resist[i] += bonus(v + hv);
+    }
+    // the worn effect (`ItemEffectWorn`) is a spell whose effects join the item bonuses
+    if item.Worn.Effect > 0 && item.Worn.Type == 2 {
+        b.worn_effects
+            .push((item.Worn.Effect as u16, item.Worn.Level));
     }
     b.hp_regen += bonus(item.Regen);
     b.mana_regen += bonus(item.ManaRegen);

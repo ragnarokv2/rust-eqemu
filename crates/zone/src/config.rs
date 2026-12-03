@@ -11,6 +11,12 @@ pub struct DbCfg {
     pub user: String,
     pub pass: String,
     pub name: String,
+    /// server.database.pool_min / pool_max / pool_idle_seconds (Rust-only; 0 or absent = the defaults of
+    /// `Db::pool_opts`): the connections this process keeps open, the most it opens, and how long an idle one above
+    /// the minimum is kept
+    pub pool_min: usize,
+    pub pool_max: usize,
+    pub pool_idle_secs: u64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -73,6 +79,9 @@ fn db(v: &Value, def: &str) -> DbCfg {
         user: g(v, "username", def),
         pass: g(v, "password", def),
         name: g(v, "db", def),
+        pool_min: g(v, "pool_min", "0").trim().parse().unwrap_or(0),
+        pool_max: g(v, "pool_max", "0").trim().parse().unwrap_or(0),
+        pool_idle_secs: g(v, "pool_idle_seconds", "0").trim().parse().unwrap_or(0),
     }
 }
 

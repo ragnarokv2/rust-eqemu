@@ -27,10 +27,6 @@ pub mod status {
     pub const GM_LEAD_ADMIN: i16 = 150;
 }
 
-const CHAN_GUILD: u16 = 0;
-const CHAN_AUCTION: u16 = 4;
-const CHAN_OOC: u16 = 5;
-const CHAN_BROADCAST: u16 = 6;
 const CHAN_TELL: u16 = 7;
 const CHAN_GMSAY: u16 = 11;
 const CHAN_TELL_ECHO: u16 = 14;
@@ -538,7 +534,13 @@ impl World {
     }
 
     /// SOPZoneBootup (#zonebootup)
-    fn sop_zone_bootup(&mut self, admin: &[u8], zs_id: u32, zone_name: &[u8], is_static: bool) {
+    pub(crate) fn sop_zone_bootup(
+        &mut self,
+        admin: &[u8],
+        zs_id: u32,
+        zone_name: &[u8],
+        is_static: bool,
+    ) {
         let zone_id = self.zone_id_by_name(zone_name);
         if zone_id == 0 {
             self.send_emote(
@@ -676,12 +678,6 @@ impl World {
 
     /// ZSList::SendZoneStatus (#zonestatus)
     fn send_zone_status(&self, to: &[u8], admin: i16, zs: u32) {
-        let mut out = format!(
-            "World Locked: {}^",
-            if self.cfg.locked { "Yes" } else { "No" }
-        );
-        out.push_str("Zoneservers online:^");
-        let (mut v, mut w, mut x, mut y, mut zc) = (0, 0, 0, 0, 0);
         let send = |out: &str| {
             self.zone_send(
                 zs,
@@ -695,6 +691,17 @@ impl World {
                 ),
             )
         };
+        self.zone_status_to(admin, &send);
+    }
+
+    /// SendZoneStatus into `send` (zone emotes, or the telnet console: lines are split at `^`)
+    pub fn zone_status_to(&self, admin: i16, send: &dyn Fn(&str)) {
+        let mut out = format!(
+            "World Locked: {}^",
+            if self.cfg.locked { "Yes" } else { "No" }
+        );
+        out.push_str("Zoneservers online:^");
+        let (mut v, mut w, mut x, mut y, mut zc) = (0, 0, 0, 0, 0);
         for z in &self.zs {
             if z.is_static {
                 zc += 1;
@@ -805,13 +812,14 @@ impl World {
                 );
             }
             13 => {
-                // zonelist.cpp: LoadLogDatabaseSettings() (PlayerEventLogs are not ported)
+                // zonelist.cpp: LoadLogDatabaseSettings(), then PlayerEventLogs::ReloadSettings()
                 let db = self.db.clone();
                 if let Some(mut c) = db.conn().await
                     && let Err(e) = eq_log::instance().reload(&mut c).await
                 {
                     eq_log::log!(General, MySQLError, "Reloading log settings failed: {e}");
                 }
+                self.player_events_reload().await;
                 self.ucs_send(ops::ServerReloadRequest, &to_vec(&r));
                 self.qs_send(ops::ServerReloadRequest, &to_vec(&r));
             }
@@ -1684,8 +1692,24 @@ impl World {
         if scm.chan_num == CHAN_TELL || scm.chan_num == CHAN_TELL_ECHO {
             let deliverto = cstr(&scm.deliverto);
             if deliverto.first() == Some(&b'*') {
-                // a tell to a console user: the telnet console is not ported, so there is no one
-                // to deliver it to and no reply (the C++ does nothing either without a console)
+                // a tell to a console user: delivered to that user's console when it accepts messages
+                // (the C++ also echoes "You told ..." to the sender; not ported)
+                let to = lossy(&deliverto[1..]).to_string();
+                let from_s = lossy(&from).to_string();
+                let m = lossy(&msg).to_string();
+                let ids: Vec<u64> = self
+                    .console
+                    .iter()
+                    .filter(|(_, c)| c.session.user == to)
+                    .map(|(i, _)| *i)
+                    .collect();
+                for id in ids {
+                    if let Some(c) = self.console.get_mut(&id) {
+                        c.session
+                            .queue_message(&format!("[{from_s}] tells {to}, '{m}'"));
+                    }
+                    self.console_flush(id);
+                }
                 return;
             }
             let cle = self.find_character(&deliverto).and_then(|c| self.cle(c));
@@ -1736,8 +1760,11 @@ impl World {
             let _ = zs;
             return;
         }
-        // Guild/Auction/OOC/Broadcast/GMSay also go to the telnet console in the C++ (not ported)
-        let _ = (CHAN_GUILD, CHAN_AUCTION, CHAN_OOC, CHAN_BROADCAST);
+        // Guild/Auction/OOC/Broadcast/GMSay also go to every telnet console that accepts messages
+        {
+            let (f, m) = (lossy(&from).to_string(), lossy(&msg).to_string());
+            self.console_channel_message(scm.chan_num, &f, "", scm.guilddbid, &m);
+        }
         if scm.guilddbid > 0 {
             self.zones_send_with_guild(scm.guilddbid, ops::ChannelMessage, p);
         } else if scm.chan_num == CHAN_GMSAY {
@@ -1844,20 +1871,6 @@ impl World {
                 Some(s) => self.zone_send(s, ops::GMGoto, p),
             },
             None => err(self, format!("Error: {t} not found")),
-        }
-    }
-
-    /// ServerOP_PlayerEvent: by default world records the event itself; with
-    /// Logging:PlayerEventsQSProcess queryserv does.
-    fn player_event(&mut self, p: &[u8]) {
-        if self.rules.b("Logging:PlayerEventsQSProcess") {
-            self.qs_send(ops::PlayerEvent, p);
-        } else {
-            // shortcut: world's own PlayerEventLogs writer is not ported; turn on
-            // Logging:PlayerEventsQSProcess so rust-queryserv records them
-            eq_log::info!(
-                "[zone] player event dropped: world-side PlayerEventLogs not ported (set Logging:PlayerEventsQSProcess)"
-            );
         }
     }
 }

@@ -155,7 +155,12 @@ impl Server {
         };
         // cm->message is read as a C string: up to the first NUL, or the end of the packet
         let msg: Vec<u8> = d[hdr..].iter().take_while(|&&c| c != 0).copied().collect();
+        let controlled = self.client_ai_controlled(id);
         let Some(c) = self.cl(id) else { return };
+        if controlled && c.pp.gm == 0 {
+            c.message(chat::RED, "You try to speak but can't move your mouth!");
+            return;
+        }
         let lang = cm.language;
         let skill = if lang <= LANG_UNKNOWN27 as u32 {
             c.pp.languages[lang as usize]
@@ -216,7 +221,8 @@ impl Server {
         {
             return;
         }
-        // player event SPEECH logging, drunk garbling, profanity filter: not ported
+        self.pe_speech(id, chan, &message, targetname);
+        // drunk garbling, profanity filter: not ported
         if matches!(chan, CHAN_OOC | CHAN_GMSAY | CHAN_BROADCAST | CHAN_PETITION) {
             language = LANG_COMMON;
             lang_skill = LANG_MAX;
@@ -372,6 +378,7 @@ impl Server {
                 self.command_not_found(id, &message, suppress).await;
             }
             CHAN_SAY => {
+                self.pe_say(id, &message);
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }

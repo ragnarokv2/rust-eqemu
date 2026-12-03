@@ -70,6 +70,8 @@ const EMPTY: &[&str] = &[
     "guild_tributes",
     "tribute_levels",
     "character_pet_name",
+    "character_auras",
+    "auras",
     "account_ip",
     "account_alt_currency",
     "group_id",
@@ -1188,6 +1190,112 @@ end
             "the hater of a raid member shows in another member's extended targets"
         );
         assert!(paid, "the kill's experience was split over the whole raid");
+    }
+
+    // ---- a duel: two bots in melee reach; the first hits the second for nothing until the duel is asked
+    // for and accepted (OP_RequestDuel, OP_DuelAccept), then its blows land (PvP: the flag or a duel)
+    {
+        let mut cfg = Config::new(world_udp);
+        cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
+        cfg.timeout = Duration::from_secs(20);
+        let names = ["Duelbota", "Duelbotb"];
+        let mut bots = vec![];
+        for (i, n) in names.iter().enumerate() {
+            let mut maker = Bot::connect(cfg.clone()).await.expect("connect");
+            maker
+                .login(&format!("dueluser{i}"), "duelpass")
+                .await
+                .expect("login");
+            maker
+                .create_character(&CharSpec {
+                    name: (*n).into(),
+                    race: { combo.Race },
+                    class: { combo.Class },
+                    deity: { combo.Deity },
+                    start_zone: zid,
+                    gender: 0,
+                    stats: [b[0], b[1], b[2], b[3], b[4], b[5], b[6]],
+                })
+                .await
+                .expect("create a duelist");
+            drop(maker);
+            let mut bot = Bot::connect(cfg.clone()).await.expect("connect");
+            bot.login(&format!("dueluser{i}"), "duelpass")
+                .await
+                .expect("login");
+            bot.enter_world(n).await.expect("enter world");
+            bots.push(bot);
+        }
+        let ids: Vec<u32> = bots
+            .iter()
+            .map(|b| u32::from(b.with_model(|m| m.me.id)))
+            .collect();
+        for (i, bot) in bots.iter().enumerate() {
+            let other = ids[1 - i] as u16;
+            bot.wait_until(|m| m.spawns.contains_key(&other), Duration::from_secs(10))
+                .await
+                .expect("the other duelist is in sight");
+        }
+        let le = |v: &[u32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
+        // stand a step west of the second, facing east (a melee swing needs the attacker to face its target)
+        let at = bots[0]
+            .with_model(|m| {
+                m.spawns
+                    .get(&(ids[1] as u16))
+                    .map(|s| (s.info.x, s.info.y, s.info.z))
+            })
+            .expect("the second duelist's position");
+        for dx in [3.0, 1.0] {
+            let _ = bots[0]
+                .move_to_and_wait(at.0 - dx, at.1, at.2, Duration::from_secs(6))
+                .await;
+        }
+        // no duel, no flag: the first swings at the second and nothing lands
+        bots[0].target_id(ids[1] as u16);
+        bots[0].auto_attack(true);
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        assert_eq!(
+            bots[1].op_count(ops::OP_Damage),
+            0,
+            "a player cannot hurt a player outside a duel"
+        );
+        bots[0].auto_attack(false);
+        // the first asks, the second accepts
+        let r0 = bots[1].op_count(ops::OP_RequestDuel);
+        bots[0].send_raw(ops::OP_RequestDuel, le(&[ids[1], ids[0]]));
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_RequestDuel, r0, Duration::from_secs(5))
+                .await,
+            "the second is challenged"
+        );
+        let (a0, a1) = (
+            bots[0].op_count(ops::OP_DuelAccept),
+            bots[1].op_count(ops::OP_DuelAccept),
+        );
+        bots[1].send_raw(ops::OP_DuelAccept, le(&[ids[0], ids[1]]));
+        assert!(
+            bots[0]
+                .wait_op(ops::OP_DuelAccept, a0, Duration::from_secs(5))
+                .await
+                && bots[1]
+                    .wait_op(ops::OP_DuelAccept, a1, Duration::from_secs(5))
+                    .await,
+            "both are told the duel began"
+        );
+        // now the blows land
+        let d0 = bots[1].op_count(ops::OP_Damage);
+        bots[0].auto_attack(true);
+        assert!(
+            bots[1]
+                .wait_op(ops::OP_Damage, d0, Duration::from_secs(20))
+                .await,
+            "a duelist hurts the other"
+        );
+        bots[0].auto_attack(false);
+        for bot in &bots {
+            bot.camp(Duration::from_millis(500)).await.expect("camp");
+        }
     }
 
     // ---- an expedition: two grouped bots, a script creates it, both zone into its instance, a lockout is

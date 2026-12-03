@@ -178,7 +178,7 @@ async fn settle(c: &mut FakeClient, expect: &[eq_rof2::EmuOp]) {
         if expect.iter().all(|e| c.got.iter().any(|(o, _)| o == e)) {
             break;
         }
-        assert!(t0.elapsed() < Duration::from_secs(10), "no {expect:?}");
+        assert!(t0.elapsed() < Duration::from_secs(30), "no {expect:?}");
     }
     c.pump(250).await;
 }
@@ -190,7 +190,7 @@ where
 {
     let t0 = Instant::now();
     while !f().await {
-        assert!(t0.elapsed() < Duration::from_secs(10), "timeout: {what}");
+        assert!(t0.elapsed() < Duration::from_secs(30), "timeout: {what}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }

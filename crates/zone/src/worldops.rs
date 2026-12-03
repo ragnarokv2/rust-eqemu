@@ -11,6 +11,11 @@ use eq_rof2::ops::{OP_CameraEffect, OP_GMKill, OP_VoiceMacroOut};
 use crate::Server;
 use crate::worldserver::chat;
 
+pub const OP_ZONE_SHUTDOWN: u16 = 0x0005;
+pub const OP_ZONE_BOOTUP: u16 = 0x0006;
+pub const OP_KICK_PLAYER: u16 = 0x000D;
+pub const OP_UPTIME: u16 = 0x001D;
+pub const OP_OOC_MUTE: u16 = 0x002D;
 pub const OP_VOICE_MACRO: u16 = 0x000F;
 pub const OP_FLAG_UPDATE: u16 = 0x0018;
 pub const OP_GM_GOTO: u16 = 0x0019;
@@ -267,8 +272,7 @@ impl Server {
     }
 
     /// ServerOP_VoiceMacro: ServerVoiceMacro_Struct { From[64], To[64]/GroupID/RaidID, Type u32 (128),
-    /// Voice u32, MacroNumber u32 }; sent on as OP_VoiceMacroOut: `VoiceMacroOut_Struct` { From[64], Type,
-    /// 4 unknown bytes, Voice (72), MacroNumber (76), 60 unknown bytes }
+    /// Voice u32, MacroNumber u32 }; sent on as OP_VoiceMacroOut { From[64], Type, Voice, MacroNumber }
     pub(crate) fn world_voice_macro(&mut self, d: &[u8]) {
         if d.len() < 140 || self.zone.is_none() {
             return;
@@ -281,12 +285,12 @@ impl Server {
         ) else {
             return;
         };
-        let mut out = vec![0u8; 140];
+        let mut out = vec![0u8; 76];
         let n = from.len().min(63);
         out[..n].copy_from_slice(&eq_db_repos::latin1_encode(&from)[..n]);
         out[64..68].copy_from_slice(&typ.to_le_bytes());
-        out[72..76].copy_from_slice(&voice.to_le_bytes());
-        out[76..80].copy_from_slice(&num.to_le_bytes());
+        out[68..72].copy_from_slice(&voice.to_le_bytes());
+        out[72..76].copy_from_slice(&num.to_le_bytes());
         let to: Vec<u16> = match typ {
             // VoiceMacroTell
             1 => name_at(d, 64, 64)

@@ -3,7 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use eq_rof2::ops::{OP_CancelTrade, OP_FinishTrade, OP_ItemPacket, OP_TradeBusy, OP_TradeCoins};
+use eq_rof2::ops::{
+    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_ItemPacket, OP_TradeBusy,
+    OP_TradeCoins,
+};
 
 use crate::Server;
 use crate::client::{Client, ClientState, ConnState};
@@ -522,4 +525,80 @@ async fn fuzz_conserves_coin_and_items() {
         assert_eq!(totals(&s, &v), before);
     }
     assert!(finished > 20, "only {finished} trades completed");
+}
+
+/// The RoF2 client's side of a cancel: the one who cancels, and the partner whose client answers the
+/// forwarded cancel with its own, both get their windows closed (end_trade1/2 of Handle_OP_CancelTrade).
+/// Then the next trade between the same two works (live test 7: it never did, every drop was busy).
+#[tokio::test(flavor = "current_thread")]
+async fn a_cancel_by_the_tradee_closes_both_windows_and_the_next_trade_works() {
+    let (mut s, v) = world(2);
+    let (hawtin, testt) = (v[0], v[1]);
+    put(&mut s, hawtin, 23, inst(SWORD, 0));
+    let before = totals(&s, &v);
+    for round in 0..3 {
+        // trade 1 completes, trades 2.. are cancelled by the tradee
+        begin(&mut s, hawtin, testt).await;
+        assert_eq!(s.pc_partner(hawtin), Some(testt), "round {round}");
+        assert_eq!(s.pc_partner(testt), Some(hawtin));
+        let item_slot = 23;
+        assert!(
+            offer(&mut s, hawtin, item_slot, 3000).await,
+            "round {round}"
+        );
+        if round == 0 {
+            s.handle_trade_accept_click(hawtin, &[0; 8]).await;
+            s.handle_trade_accept_click(testt, &[0; 8]).await;
+            assert_eq!(s.cl(hawtin).unwrap().trade, TradeState::default());
+            assert_eq!(s.cl(testt).unwrap().trade, TradeState::default());
+            // and the item goes back the other way for the next rounds
+            let it = s.cl(testt).unwrap().items.inv.pop_item(23).unwrap();
+            put(&mut s, hawtin, 23, it);
+            continue;
+        }
+        let (fw1, fw2) = (
+            count(&mut s, testt, OP_FinishWindow),
+            count(&mut s, testt, OP_FinishWindow2),
+        );
+        // the tradee presses Cancel
+        s.handle_cancel_trade(testt, &pair(hawtin, 0)).await;
+        assert_eq!(s.cl(hawtin).unwrap().trade, TradeState::default());
+        assert_eq!(s.cl(testt).unwrap().trade, TradeState::default());
+        assert_eq!(count(&mut s, hawtin, OP_CancelTrade), round, "partner told");
+        assert_eq!(count(&mut s, testt, OP_FinishWindow), fw1 + 1);
+        assert_eq!(count(&mut s, testt, OP_FinishWindow2), fw2 + 1);
+        // the initiator's client answers with its own cancel: it gets its windows closed too
+        let (h1, h2) = (
+            count(&mut s, hawtin, OP_FinishWindow),
+            count(&mut s, hawtin, OP_FinishWindow2),
+        );
+        s.handle_cancel_trade(hawtin, &pair(testt, 0)).await;
+        assert_eq!(count(&mut s, hawtin, OP_FinishWindow), h1 + 1);
+        assert_eq!(count(&mut s, hawtin, OP_FinishWindow2), h2 + 1);
+        assert_eq!(slot_item(&mut s, hawtin, 23), Some((SWORD, 0)));
+    }
+    assert_eq!(count(&mut s, hawtin, OP_TradeBusy), 0, "nobody was busy");
+    assert_eq!(totals(&s, &v), before);
+}
+
+/// A trade state that nothing continues (the partner no longer trades back) does not make anyone busy.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stale_trade_state_is_ended_by_the_next_request() {
+    let (mut s, v) = world(3);
+    let (a, b, c) = (v[0], v[1], v[2]);
+    put(&mut s, a, 23, inst(SWORD, 0));
+    let before = totals(&s, &v);
+    begin(&mut s, a, b).await;
+    assert!(offer(&mut s, a, 23, 3000).await);
+    // B's side is cleared without A's (a lost cancel): A still shows a trade with B
+    s.cl(b).unwrap().trade = TradeState::default();
+    assert_eq!(s.cl(a).unwrap().trade.with, Some(b));
+    assert_eq!(s.pc_partner(a), None);
+    // the next request ends it, the item comes back and the new trade opens
+    begin(&mut s, a, c).await;
+    assert_eq!(s.pc_partner(a), Some(c));
+    assert_eq!(slot_item(&mut s, a, 23), Some((SWORD, 0)));
+    assert_eq!(count(&mut s, a, OP_TradeBusy), 0);
+    assert_eq!(count(&mut s, c, OP_TradeBusy), 0);
+    assert_eq!(totals(&s, &v), before);
 }

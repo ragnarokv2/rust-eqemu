@@ -85,12 +85,6 @@ pub struct Client {
     pub gmspeed: bool,
     pub revoked: bool,
     pub gm_hide_me: bool,
-    /// HideCorpseMode (/hidecorpse): 0 none, 1 all, 2 all but the group's, 5 NPC corpses
-    pub hide_corpse_mode: u8,
-    /// m_list_task_timers_rate_limit: when OP_TaskTimers was last answered
-    pub task_timers_asked: Option<std::time::Instant>,
-    /// the aggro meter (aggro_meter.rs)
-    pub aggro_meter: crate::aggro_meter::AggroMeter,
     pub gminvul: bool,
     pub flymode: u8,
     pub guild_id: u32,
@@ -106,6 +100,8 @@ pub struct Client {
     pub shared_task_update: bool,
     /// the quit comes from world (`m_requested_shared_task_removal`)
     pub requested_shared_task_removal: bool,
+    /// `Client::AI_Start` while feared: the stand-in mob the movement engine walks (`client_fear.rs`)
+    pub fear_run: Option<Box<crate::npc::Npc>>,
     /// `m_shared_task_id`
     pub shared_task_id: i64,
     /// the entity id of the horse the client rides (0 = none)
@@ -125,6 +121,12 @@ pub struct Client {
     pub guildrank: u8,
     /// Client::runmode (OP_SetRunMode)
     pub runmode: bool,
+    /// Client::HideCorpseMode (OP_HideCorpse)
+    pub hide_corpse_mode: u8,
+    /// `m_list_task_timers_rate_limit` (1 s)
+    pub task_timers_limit: Timer,
+    /// `m_aggrometer` and `aggro_meter_timer` (aggro_meter.rs)
+    pub aggro_meter: crate::aggro_meter::AggroMeter,
     pub guild_tribute_opt_in: bool,
     /// `bandolier_throttle_timer`: one bandolier change per `Character:BandolierSwapDelay`
     pub bandolier_throttle: Timer,
@@ -136,6 +138,17 @@ pub struct Client {
     /// `duel_target` and `duelaccepted`
     pub duel_target: u16,
     pub dueling: bool,
+    /// the PVP flag was set by a level up (World:PVPMinLevel): the appearance still has to go out
+    pub pvp_announce: bool,
+    /// player events a client method recorded; the zone sends them (`Server::pe_drain`)
+    pub pe_pending: Vec<(i32, String)>,
+    /// `#zoneshard <zone> -1`: the next move into the zone is the public copy (zone_shard.rs)
+    pub shard_skip: bool,
+    /// `Client::cheat_manager` (cheat_manager.rs)
+    pub cheat: crate::cheat_manager::CheatManager,
+    /// `temp_pvp` (standing in a PVP region) and `last_region_type` (a `RegionType` value)
+    pub temp_pvp: bool,
+    pub last_region: i32,
     /// `alternate_currency`: currency id -> amount (alt_currency.rs)
     pub alt_currency: std::collections::HashMap<u32, u32>,
     pub alt_currency_loaded: bool,
@@ -220,6 +233,8 @@ pub struct Client {
     pub zoneinpacket_timer: Timer,
     pub position_update_timer: Timer,
     pub tic_timer: Timer,
+    /// `charm_update_timer`: scaling items are asked for their scale factor every 6 s
+    pub charm_update_timer: Timer,
     /// Mob::m_clear_wearchange_cache_timer (10 minutes) and m_last_seen_wearchange: what wear
     /// change each other mob last showed this client, per material slot
     pub clear_wearchange_cache_timer: Timer,
@@ -293,11 +308,20 @@ impl Client {
                 class_: 0,
                 level: 0,
                 bodytype: 1,
+                orig_bodytype: 1,
+                nobuff_invisible: 0,
+                invisible: 0,
+                invisible_undead: 0,
+                invisible_animals: 0,
+                see_invis: 0,
+                innate_see_invis: 0,
+                see_invis_undead: 0,
                 deity: 0,
                 size: 0.0,
                 runspeed: 0.7,
                 walkspeed: 0.3,
                 current_hp: 0,
+                combat_record: Default::default(),
                 max_hp: 0,
                 mana: 0,
                 max_mana: 0,
@@ -326,9 +350,6 @@ impl Client {
             gmspeed: false,
             revoked: false,
             gm_hide_me: false,
-            hide_corpse_mode: 0,
-            task_timers_asked: None,
-            aggro_meter: Default::default(),
             gminvul: false,
             flymode: 0,
             guild_id: GUILD_NONE,
@@ -338,6 +359,7 @@ impl Client {
             requesting_shared_task: false,
             shared_task_update: false,
             requested_shared_task_removal: false,
+            fear_run: None,
             shared_task_id: 0,
             horse_id: 0,
             filters: [1; crate::live_opcodes::FILTER_COUNT],
@@ -348,12 +370,21 @@ impl Client {
             pending_dz_invite: None,
             guildrank: 0,
             runmode: false,
+            hide_corpse_mode: 0,
+            task_timers_limit: Timer::new(1000),
+            aggro_meter: Default::default(),
             guild_tribute_opt_in: false,
             bandolier_throttle: Timer::disabled(),
             poison_proc: None,
             bonus_items: Vec::new(),
             duel_target: 0,
             dueling: false,
+            pvp_announce: false,
+            pe_pending: vec![],
+            shard_skip: false,
+            cheat: Default::default(),
+            temp_pvp: false,
+            last_region: 0,
             alt_currency: Default::default(),
             alt_currency_loaded: false,
             bazaar: Default::default(),
@@ -421,6 +452,7 @@ impl Client {
             zoneinpacket_timer: Timer::new(1000),
             position_update_timer: Timer::new(10000),
             tic_timer: Timer::new(6000),
+            charm_update_timer: Timer::new(6000),
             clear_wearchange_cache_timer: Timer::new(60 * 10 * 1000),
             last_seen_wearchange: Default::default(),
             pending: vec![],
@@ -568,7 +600,7 @@ impl Client {
         s.npc_tint_id = 0;
         s.light = self.items.inv.find_brightest_light_type();
         s.showhelm = (self.pp.showhelm != 0) as u8;
-        s.invis = 0;
+        s.invis = u8::from(self.invisible != 0 || self.combat.hidden);
         s.IsMercenary = 0;
         s.targetable_with_hotkey = 1;
         s.untargetable = 1;

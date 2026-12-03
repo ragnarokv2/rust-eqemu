@@ -67,6 +67,24 @@ pub enum Action {
         enforce_level_requirement: bool,
     },
     SpeakWith(u32, u32),
+    /// a write to the zone's entity or zone variables
+    Var(VarWrite),
+}
+
+/// A script's write to `quest_prox.npc_vars` / `zone_vars` (None deletes).
+#[derive(Clone, Debug, PartialEq)]
+pub enum VarWrite {
+    Entity(u16, String, Option<String>),
+    Zone(String, Option<String>),
+    ZoneClear,
+}
+
+/// What the running script wrote so far: reads in the same event see it before the zone applies it.
+#[derive(Default)]
+struct VarOverlay {
+    entity: HashMap<(u16, String), Option<String>>,
+    zone: HashMap<String, Option<String>>,
+    zone_cleared: bool,
 }
 
 impl Action {
@@ -82,9 +100,9 @@ impl Action {
     }
 }
 
-struct Reply {
-    ret: i32,
-    actions: Vec<Action>,
+pub(crate) struct Reply {
+    pub(crate) ret: i32,
+    pub(crate) actions: Vec<Action>,
 }
 
 /// What the engine thread sends back while an event runs: a question for the zone (read the live
@@ -110,6 +128,7 @@ enum Req {
         event: Event,
         client: u32,
         data: String,
+        extra_data: u32,
         item: Option<ItemInfo>,
         other: Option<EntRef>,
         snap: Snapshot,
@@ -129,6 +148,33 @@ enum Req {
         target: EntRef,
         spell_id: u32,
         data: String,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
+    /// QuestParserCollection::ZoneHasQuestSub
+    ZoneHasSub(Event, Sender<bool>),
+    /// QuestParserCollection::EventZone
+    Zone {
+        event: Event,
+        data: String,
+        extra_data: u32,
+        args: eq_quest_lua::ZoneArgs,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
+    /// QuestParserCollection::ItemHasQuestSub (item id, script name)
+    ItemHasSub(u32, String, Event, Sender<bool>),
+    /// QuestParserCollection::EventItem; the item's scale factor afterwards goes to `exp_out`
+    Item {
+        event: Event,
+        client: EntRef,
+        item: ItemInfo,
+        script: String,
+        data: String,
+        extra_data: u32,
+        exp: u32,
+        mob: Option<EntRef>,
+        exp_out: std::sync::Arc<std::sync::atomic::AtomicU32>,
         snap: Snapshot,
         reply: Sender<Back>,
     },
@@ -163,6 +209,8 @@ pub struct Quests {
     /// `HasQuestSub(npc_type, EVENT_TICK)` per NPC type, asked once per engine (a reload makes a
     /// new engine)
     tick_subs: Mutex<HashMap<u32, bool>>,
+    /// `ZoneHasQuestSub` by event id (a reload forgets them)
+    zone_subs: Mutex<HashMap<i32, bool>>,
 }
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
@@ -180,10 +228,10 @@ struct ThreadHost {
     complete: Cell<bool>,
     actions: RefCell<Vec<Action>>,
     rules: RefCell<HashMap<String, String>>,
+    overlay: RefCell<VarOverlay>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
-    entity_vars: RefCell<HashMap<(u32, String), String>>,
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     clock: Arc<std::sync::atomic::AtomicU32>,
     /// where the running event's questions to the zone go (None outside an event)
@@ -235,6 +283,7 @@ impl ThreadHost {
     }
 
     fn end(&self) {
+        *self.overlay.borrow_mut() = VarOverlay::default();
         self.cur.borrow_mut().clear();
         self.complete.set(true);
     }
@@ -301,6 +350,47 @@ impl QuestHost for ThreadHost {
     }
     fn class_name_level(&self, class: u8, level: u8) -> String {
         crate::names::class_name_level(class, level).to_string()
+    }
+    fn spell_field(
+        &self,
+        spell_id: u32,
+        name: &str,
+        index: usize,
+    ) -> Option<eq_quest_lua::ItemVal> {
+        let name = name.to_string();
+        self.ask(move |s| {
+            let id = u16::try_from(spell_id).ok()?;
+            s.spells
+                .get(id)
+                .and_then(|d| crate::quest_spell_fields::spell_field(d, &name, index))
+        })
+        .flatten()
+    }
+    fn is_invisible_to(&self, me: u32, other: u32) -> bool {
+        let (Ok(me), Ok(other)) = (u16::try_from(me), u16::try_from(other)) else {
+            return false;
+        };
+        self.ask(move |s| s.is_invisible_to(me, other))
+            .unwrap_or(false)
+    }
+    fn zone_field(&self, name: &str) -> Option<eq_quest_lua::ItemVal> {
+        let name = name.to_string();
+        self.ask(move |s| {
+            let z = s.zone.as_ref()?;
+            let row =
+                s.store
+                    .zone_with_fallback(&s.rules, z.zone_id, i32::from(z.instance_version));
+            crate::quest_zone_fields::zone_field(z, row, &name)
+        })
+        .flatten()
+    }
+    fn item_field(&self, item_id: u32, name: &str) -> Option<eq_quest_lua::ItemVal> {
+        let name = name.to_string();
+        self.ask(move |s| {
+            s.get_item(item_id)
+                .and_then(|d| crate::quest_item_fields::item_field(&d, &name))
+        })
+        .flatten()
     }
     fn item_link(&self, item_id: u32) -> String {
         self.ask(move |s| {
@@ -601,6 +691,17 @@ impl QuestHost for ThreadHost {
         let v = self.clock.load(Ordering::Relaxed);
         (((v >> 8) as u8).max(1), v as u8)
     }
+    fn door_ids(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = self
+            .doors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .copied()
+            .collect();
+        v.sort_unstable();
+        v
+    }
     fn door_info(&self, door_id: u32) -> Option<eq_quest_lua::DoorInfo> {
         self.doors
             .lock()
@@ -611,22 +712,106 @@ impl QuestHost for ThreadHost {
     fn data_call(&self, call: eq_quest_lua::DataCall) -> Option<String> {
         self.instances.data(call)
     }
+    // the entity variables and the zone variables are the zone's own stores (`quest_prox`), the ones
+    // the cross zone messages and the GM commands use too
     fn entity_var(&self, id: u32, name: &str) -> Option<String> {
-        self.entity_vars
-            .borrow()
-            .get(&(id, name.to_string()))
-            .cloned()
+        let id = u16::try_from(id).ok()?;
+        let key = (id, name.to_string());
+        if let Some(w) = self.overlay.borrow().entity.get(&key) {
+            return w.clone();
+        }
+        self.ask(move |s| s.quest_prox.npc_vars.get(&key).cloned())
+            .flatten()
     }
     fn set_entity_var(&self, id: u32, name: &str, value: &str) {
-        self.entity_vars
+        let Ok(id) = u16::try_from(id) else { return };
+        self.overlay
             .borrow_mut()
-            .insert((id, name.to_string()), value.to_string());
+            .entity
+            .insert((id, name.to_string()), Some(value.to_string()));
+        self.actions.borrow_mut().push(Action::Var(VarWrite::Entity(
+            id,
+            name.to_string(),
+            Some(value.to_string()),
+        )));
     }
     fn delete_entity_var(&self, id: u32, name: &str) -> bool {
-        self.entity_vars
+        let existed = self.entity_var(id, name).is_some();
+        if let Ok(id) = u16::try_from(id) {
+            self.overlay
+                .borrow_mut()
+                .entity
+                .insert((id, name.to_string()), None);
+            self.actions.borrow_mut().push(Action::Var(VarWrite::Entity(
+                id,
+                name.to_string(),
+                None,
+            )));
+        }
+        existed
+    }
+    fn zone_var(&self, name: &str) -> Option<String> {
+        {
+            let o = self.overlay.borrow();
+            if let Some(w) = o.zone.get(name) {
+                return w.clone();
+            }
+            if o.zone_cleared {
+                return None;
+            }
+        }
+        let name = name.to_string();
+        self.ask(move |s| s.quest_prox.zone_vars.get(&name).cloned())
+            .flatten()
+    }
+    fn set_zone_var(&self, name: &str, value: &str) {
+        self.overlay
             .borrow_mut()
-            .remove(&(id, name.to_string()))
-            .is_some()
+            .zone
+            .insert(name.to_string(), Some(value.to_string()));
+        self.actions.borrow_mut().push(Action::Var(VarWrite::Zone(
+            name.to_string(),
+            Some(value.to_string()),
+        )));
+    }
+    fn delete_zone_var(&self, name: &str) -> bool {
+        let existed = self.zone_var(name).is_some();
+        self.overlay
+            .borrow_mut()
+            .zone
+            .insert(name.to_string(), None);
+        self.actions
+            .borrow_mut()
+            .push(Action::Var(VarWrite::Zone(name.to_string(), None)));
+        existed
+    }
+    fn clear_zone_vars(&self) -> bool {
+        let had = !self.zone_var_names().is_empty();
+        let mut o = self.overlay.borrow_mut();
+        o.zone.clear();
+        o.zone_cleared = true;
+        drop(o);
+        self.actions
+            .borrow_mut()
+            .push(Action::Var(VarWrite::ZoneClear));
+        had
+    }
+    fn zone_var_names(&self) -> Vec<String> {
+        let o = self.overlay.borrow();
+        let mut names: std::collections::BTreeSet<String> = if o.zone_cleared {
+            Default::default()
+        } else {
+            self.ask(|s| s.quest_prox.zone_vars.keys().cloned().collect())
+                .unwrap_or_default()
+        };
+        for (k, v) in &o.zone {
+            if v.is_some() {
+                names.insert(k.clone());
+            } else {
+                names.remove(k);
+            }
+        }
+        names.into_iter().collect()
     }
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
@@ -783,13 +968,14 @@ fn engine_thread(
                 event,
                 client,
                 data,
+                extra_data,
                 item,
                 other,
                 snap,
                 reply,
             } => run(
                 snap,
-                &|e| e.event_player_with(event, client, &data, item.as_ref(), other),
+                &|e| e.event_player_ex(event, client, &data, extra_data, item.as_ref(), other),
                 reply,
             ),
             Req::Timers { snap, reply } => run(
@@ -803,6 +989,54 @@ fn engine_thread(
             Req::SpellHasSub(spell_id, event, reply) => {
                 let _ = reply.send(engine.spell_has_sub(spell_id, event));
             }
+            Req::ZoneHasSub(event, reply) => {
+                let _ = reply.send(engine.zone_has_sub(event));
+            }
+            Req::Zone {
+                event,
+                data,
+                extra_data,
+                args,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_zone(event, &data, extra_data, &args),
+                reply,
+            ),
+            Req::ItemHasSub(id, script, event, reply) => {
+                let _ = reply.send(engine.item_has_sub(id, &script, event));
+            }
+            Req::Item {
+                event,
+                client,
+                item,
+                script,
+                data,
+                extra_data,
+                exp,
+                mob,
+                exp_out,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| {
+                    let (ret, exp) = e.event_item(
+                        event,
+                        Some(client),
+                        &item,
+                        &script,
+                        &data,
+                        extra_data,
+                        exp,
+                        mob,
+                    );
+                    exp_out.store(exp, Ordering::Relaxed);
+                    ret
+                },
+                reply,
+            ),
             Req::NpcHasSub(npc_type_id, event, snap, reply) => {
                 host.begin(snap, true);
                 let b = engine.has_quest_sub(npc_type_id, event);
@@ -825,7 +1059,6 @@ fn engine_thread(
                 let _ = reply.send(engine.check_scripts(&ids));
             }
             Req::StopTimers(id) => {
-                host.entity_vars.borrow_mut().retain(|(e, _), _| *e != id);
                 engine.stop_mob_timers(id);
                 note_timers(&engine);
             }
@@ -863,11 +1096,19 @@ impl Quests {
 
     /// Hot reload in the running engine thread; the load errors come back.
     pub fn reload(&self, reset_timers: bool) -> Vec<String> {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.ask_errors(|tx| Req::Reload(reset_timers, tx))
     }
 
     /// Hot reload of one script file; the load errors come back.
     pub fn reload_file(&self, file: PathBuf) -> Vec<String> {
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
         self.ask_errors(|tx| Req::ReloadFile(file, tx))
     }
 
@@ -961,9 +1202,9 @@ impl Quests {
                     complete: Cell::new(true),
                     actions: RefCell::new(vec![]),
                     rules: RefCell::new(rules),
+                    overlay: RefCell::new(VarOverlay::default()),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
-                    entity_vars: RefCell::new(HashMap::new()),
                     doors: thread_doors,
                     clock: thread_clock,
                     back: RefCell::new(None),
@@ -991,6 +1232,7 @@ impl Quests {
             clock,
             dead: AtomicBool::new(false),
             tick_subs: Mutex::new(HashMap::new()),
+            zone_subs: Mutex::new(HashMap::new()),
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
@@ -1073,6 +1315,84 @@ impl Quests {
             .unwrap_or_else(|e| e.into_inner())
             .insert(npc_type_id, b);
         b
+    }
+
+    /// `ZoneHasQuestSub` (the zone script is loaded on first use), remembered per event.
+    pub(crate) fn zone_has_sub(&self, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let key = event.id();
+        if let Some(&b) = self
+            .zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+        {
+            return b;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| t.send(Req::ZoneHasSub(event, tx)).is_ok())
+            .unwrap_or(false);
+        let b = sent && rx.recv().unwrap_or(false);
+        self.zone_subs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, b);
+        b
+    }
+
+    /// `ItemHasQuestSub` (loads the item's script on first use).
+    pub(crate) fn item_has_sub(&self, item_id: u32, script: &str, event: Event) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| {
+                t.send(Req::ItemHasSub(item_id, script.to_string(), event, tx))
+                    .is_ok()
+            })
+            .unwrap_or(false);
+        sent && rx.recv().unwrap_or(false)
+    }
+
+    /// `EventItem`: the reply and the item's scale factor after the handlers.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn event_item(
+        &self,
+        srv: Option<&Server>,
+        snap: Snapshot,
+        client: EntRef,
+        item: ItemInfo,
+        script: String,
+        event: Event,
+        data: String,
+        extra_data: u32,
+        exp: u32,
+        mob: Option<EntRef>,
+    ) -> (Reply, u32) {
+        let exp_out = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(exp));
+        let o = exp_out.clone();
+        let r = self.call_on(srv, |reply| Req::Item {
+            event,
+            client,
+            item,
+            script,
+            data,
+            extra_data,
+            exp,
+            mob,
+            exp_out: o,
+            snap,
+            reply,
+        });
+        (r, exp_out.load(Ordering::Relaxed))
     }
 
     /// `SpellHasQuestSub` (loads the spell's script on first use).
@@ -1261,6 +1581,19 @@ impl Server {
         item: Option<ItemInfo>,
         other: Option<EntRef>,
     ) -> i32 {
+        self.quest_event_player_ex(event, client, data, 0, item, other)
+    }
+
+    /// EventPlayer with the event's `extra_data` (the recipe id of a combine) and extra pointers.
+    pub fn quest_event_player_ex(
+        &mut self,
+        event: Event,
+        client: u16,
+        data: &str,
+        extra_data: u32,
+        item: Option<ItemInfo>,
+        other: Option<EntRef>,
+    ) -> i32 {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
@@ -1274,8 +1607,58 @@ impl Server {
             event,
             client: client as u32,
             data,
+            extra_data,
             item,
             other,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// `parse->ZoneHasQuestSub(event)` and `parse->EventZone(event, zone, data, extra_data, args)`: the
+    /// zone script's result (0 when there is no script). The entities the args name are put in the
+    /// snapshot.
+    pub(crate) fn quest_event_zone(
+        &mut self,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+        args: eq_quest_lua::ZoneArgs,
+    ) -> i32 {
+        self.quest_event_zone_with(event, data, extra_data, args, None)
+    }
+
+    /// [`quest_event_zone`](Self::quest_event_zone) for an NPC that is not in the NPC list (a dying
+    /// one): `known` is its state.
+    pub(crate) fn quest_event_zone_with(
+        &mut self,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+        args: eq_quest_lua::ZoneArgs,
+        known: Option<&Npc>,
+    ) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        if !q.zone_has_sub(event) {
+            return 0;
+        }
+        let mut snap = self.snap_begin();
+        for r in [args.other, args.corpse, args.killed].into_iter().flatten() {
+            self.snap_add(&mut snap, r.id);
+        }
+        if let Some(n) = known {
+            snap.insert(u32::from(n.id), self.npc_info(n));
+        }
+        let data = data.to_string();
+        let r = q.call_on(Some(&*self), |reply| Req::Zone {
+            event,
+            data,
+            extra_data,
+            args,
             snap,
             reply,
         });
@@ -1369,10 +1752,25 @@ impl Server {
 
     /// Does what a script asked for. Chat lines go out now; items need the database, so they wait
     /// for `quest_flush` (the events fire from synchronous code too, e.g. NPC spawn).
-    fn quest_apply(&mut self, actions: Vec<Action>) {
+    pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
         for a in actions {
             match a {
                 // GENERIC_SAY / GENERIC_EMOTE through MessageCloseString(dist 200, type 10)
+                Action::Var(w) => match w {
+                    VarWrite::Entity(id, name, Some(v)) => {
+                        self.quest_prox.npc_vars.insert((id, name), v);
+                    }
+                    VarWrite::Entity(id, name, None) => {
+                        self.quest_prox.npc_vars.remove(&(id, name));
+                    }
+                    VarWrite::Zone(name, Some(v)) => {
+                        self.quest_prox.zone_vars.insert(name, v);
+                    }
+                    VarWrite::Zone(name, None) => {
+                        self.quest_prox.zone_vars.remove(&name);
+                    }
+                    VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
+                },
                 Action::Say(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1032, &msg),
                 Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
                 Action::Shout(id, msg) => {
@@ -1609,6 +2007,53 @@ impl Server {
         self.quest_event_npc(Event::Death, npc, init, &data, 0, &[])
     }
 
+    /// EVENT_KILLED_MERIT of NPC::Death (`Client::GetRaidOrGroupOrSelf(true)` of the client that
+    /// got the experience): the NPC's script is told about each member, data "killed". `n` is the
+    /// NPC, already out of the NPC list.
+    pub fn quest_npc_killed_merit(&mut self, n: &Npc, winner: u16) {
+        if self.quests.is_none() {
+            return;
+        }
+        for m in self.raid_group_or_self_clients(winner) {
+            self.quest_event_npc_with(
+                Event::KilledMerit,
+                n.id,
+                Some(n),
+                Some(EntRef::client(u32::from(m))),
+                "killed",
+                0,
+                &[],
+            );
+        }
+    }
+
+    /// `Client::GetRaidOrGroupOrSelf(true)`: the raid's clients in this zone, else the group's,
+    /// else the client.
+    pub(crate) fn raid_group_or_self_clients(&self, id: u16) -> Vec<u16> {
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| String::from_utf8_lossy(&c.name).to_string())
+        else {
+            return vec![];
+        };
+        let ids = |names: Vec<String>| -> Vec<u16> {
+            names
+                .iter()
+                .filter_map(|n| self.entity.by_name(n.as_bytes()))
+                .filter(|i| self.entity.clients.contains_key(i))
+                .collect()
+        };
+        if let Some(r) = self.raids.by_member(&name) {
+            return ids(r.members.iter().map(|m| m.name.clone()).collect());
+        }
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            return ids(g.members.iter().map(|m| m.name.clone()).collect());
+        }
+        vec![id]
+    }
+
     /// EVENT_DEATH_COMPLETE of NPC::Death: `n` is the NPC, already out of the NPC list;
     /// `corpse` the corpse entity id when one was made.
     pub fn quest_npc_death_complete(
@@ -1623,8 +2068,17 @@ impl Server {
         }
         let k = killer.unwrap_or(0);
         // "killer damage spell skill entity combat_start combat_end damage_received healing_received"
-        // shortcut: the combat record (times, damage and healing received) is not kept: zeros
-        let data = format!("{k} {} 0 {} {} 0 0 0 0", hit.damage_done, hit.skill, n.id);
+        let r = &n.combat_record;
+        let data = format!(
+            "{k} {} 0 {} {} {} {} {} {}",
+            hit.damage_done,
+            hit.skill,
+            n.id,
+            r.start_time(),
+            r.end_time(),
+            r.damage_received(),
+            r.healing_received()
+        );
         let null = EntRef {
             id: 0,
             kind: EntKind::Null,
@@ -1635,6 +2089,19 @@ impl Server {
         ];
         let init = self.killer_ref(killer);
         self.quest_event_npc_with(Event::DeathComplete, n.id, Some(n), init, &data, 0, &extra);
+        // EVENT_DEATH_ZONE: the same data for the zone script
+        self.quest_event_zone_with(
+            Event::DeathZone,
+            &data,
+            0,
+            eq_quest_lua::ZoneArgs {
+                other: init,
+                corpse: corpse.map(|c| EntRef::corpse(u32::from(c))),
+                killed: Some(EntRef::npc(u32::from(n.id))),
+                ..Default::default()
+            },
+            Some(n),
+        );
         // timers a script set on the dying NPC end with it (its id goes back to the pool)
         self.quest_mob_removed(n.id);
     }
@@ -1965,6 +2432,7 @@ function event_trade(e) error('boom') end",
             event: Event::EnterZone,
             client: 20,
             data: String::new(),
+            extra_data: 0,
             item: None,
             other: None,
             snap: [client(20)].into_iter().collect(),

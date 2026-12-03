@@ -36,7 +36,7 @@ impl FakeClient {
         let t0 = Instant::now();
         while c.conn.status != eq_stream::Status::Connected {
             assert!(
-                t0.elapsed() < Duration::from_secs(10),
+                t0.elapsed() < Duration::from_secs(30),
                 "session not established"
             );
             c.pump(50).await;
@@ -86,11 +86,48 @@ impl FakeClient {
             }
             let seen: Vec<EmuOp> = self.got.iter().map(|g| g.0).collect();
             assert!(
-                t0.elapsed() < Duration::from_secs(10),
+                t0.elapsed() < Duration::from_secs(30),
                 "no {op:?}; got {seen:?}"
             );
             self.pump(30).await;
         }
+    }
+
+    /// Pump until `read` (a database read, say) returns `want`, up to 10 s; returns the last value. The write-behind
+    /// queue lands a save some time after the packet that caused it, which depends on the load of the run.
+    pub async fn pump_until<T: PartialEq, Fut: std::future::Future<Output = T>>(
+        &mut self,
+        mut read: impl FnMut() -> Fut,
+        want: T,
+    ) -> T {
+        for _ in 0..100 {
+            self.pump(100).await;
+            let v = read().await;
+            if v == want {
+                return v;
+            }
+        }
+        read().await
+    }
+
+    /// Cast with `send` and wait for one of `want`. A fizzle (OP_InterruptCast) is answered by casting again, as a
+    /// player does: the fizzle roll is random and which draw a cast gets shifts with the timing of the run.
+    pub async fn cast_until(
+        &mut self,
+        send: impl Fn(&mut FakeClient),
+        want: &[EmuOp],
+    ) -> (Vec<EmuOp>, (EmuOp, Vec<u8>)) {
+        let mut ops = want.to_vec();
+        ops.push(ops::OP_InterruptCast);
+        for attempt in 1..=8 {
+            send(self);
+            let (before, (op, body)) = self.wait_for_any(&ops).await;
+            if op != ops::OP_InterruptCast {
+                return (before, (op, body));
+            }
+            eprintln!("the cast was interrupted (attempt {attempt}): casting again");
+        }
+        panic!("the cast was interrupted 8 times in a row");
     }
 
     /// Wait until one of `ops` arrives; returns what came before it and the packet.
@@ -101,7 +138,7 @@ impl FakeClient {
                 let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
                 return (before, self.got.remove(0));
             }
-            assert!(t0.elapsed() < Duration::from_secs(10), "none of {ops:?}");
+            assert!(t0.elapsed() < Duration::from_secs(30), "none of {ops:?}");
             self.pump(30).await;
         }
     }

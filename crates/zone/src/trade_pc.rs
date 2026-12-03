@@ -136,7 +136,10 @@ impl Server {
 
     /// Handle_OP_TradeRequest to a player: the request goes on to them. The trade starts with their
     /// OP_TradeRequestAck.
-    pub(crate) fn trade_request_client(&mut self, id: u16, to: u16, d: &[u8]) {
+    pub(crate) async fn trade_request_client(&mut self, id: u16, to: u16, d: &[u8]) {
+        // a trade whose partner is gone or no longer trades back must not make either side busy
+        self.trade_drop_stale(id).await;
+        self.trade_drop_stale(to).await;
         let ok = to != id
             && self
                 .entity
@@ -160,6 +163,26 @@ impl Server {
         b[4..8].copy_from_slice(&put_u32(u32::from(id)));
         if let Some(t) = self.cl(to) {
             t.queue(OP_TradeRequest, b);
+        }
+    }
+
+    /// A trade of `id` that nothing continues: the partner left the zone or trades with someone else
+    /// (what a cancel or a departure did not clear). It ends now, with the coin and items back.
+    async fn trade_drop_stale(&mut self, id: u16) {
+        let Some(w) = self.entity.clients.get(&id).and_then(|c| c.trade.with) else {
+            return;
+        };
+        let stale = match self.entity.clients.get(&w) {
+            Some(p) => p.trade.with != Some(id),
+            None => !self.entity.npcs.contains_key(&w),
+        };
+        if stale {
+            log!(
+                Trading,
+                "[{}] had a trade with [{w}] that nothing continues: ended",
+                self.name_of(id)
+            );
+            self.trade_cancel_for(id, false).await;
         }
     }
 
@@ -406,6 +429,7 @@ impl Server {
                 );
             }
         } else {
+            self.pe_trade(other, id);
             let log = self.player_trade_log(other, id);
             self.hooks.player_trade(self, &log);
             let (mine, theirs) = (self.trade_coin(id), self.trade_coin(other));

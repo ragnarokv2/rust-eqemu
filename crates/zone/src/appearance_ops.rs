@@ -164,8 +164,10 @@ impl Server {
         }
         let Some(c) = self.cl(id) else { return };
         if !c.get_gm() {
+            self.pe_possible_hack(id, "OP_Illusion sent by non Game Master");
             return;
         }
+        let Some(c) = self.cl(id) else { return };
         c.race = u16::from_le_bytes([d[68], d[69]]);
         self.entity.queue_clients(Some(id), false, OP_Illusion, d);
     }

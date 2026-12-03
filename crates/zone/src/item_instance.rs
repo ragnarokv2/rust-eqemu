@@ -4,7 +4,7 @@
 //!
 //! The C++ owns its contents through raw pointers; here an instance owns its contents by value, so a
 //! clone is a deep copy as `ItemInstance::Clone` is. Item data is shared (`Arc`): the C++ copies it
-//! per instance but never changes it (scaled copies are not ported, see PORTING_STATUS.md).
+//! per instance and changes it only for a scaling item (`scale_item` swaps in a scaled copy).
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -82,6 +82,8 @@ pub struct ItemInstance {
     pub serial_number: i32,
     pub exp: u32,
     pub scaling: bool,
+    /// the item as in the database while `item` is the scaled copy (m_item beside m_scaledItem)
+    pub unscaled: Option<Arc<ItemData>>,
     pub ornament_icon: u32,
     pub ornament_idfile: u32,
     pub new_id_file: u32,
@@ -132,6 +134,7 @@ impl ItemInstance {
             serial_number: serials.next_serial(),
             exp: 0,
             scaling: false,
+            unscaled: None,
             ornament_icon: 0,
             ornament_idfile: 0,
             new_id_file: 0,
@@ -155,14 +158,94 @@ impl ItemInstance {
         }
         let mut inst = ItemInstance::new(item, charges, serials);
         if inst.item.CharmFileID != 0 {
-            // Initialize: scaling items (ScaleItem's scaled copy is not ported)
+            // Initialize: scaling items start scaled by an experience of 0 (all stats 0)
             inst.scaling = true;
+            inst.scale_item();
         }
         inst
     }
 
     pub fn id(&self) -> u32 {
         self.item.ID
+    }
+
+    /// `ItemInstance::GetUnscaledItem`: m_item
+    pub fn unscaled_item(&self) -> &Arc<ItemData> {
+        self.unscaled.as_ref().unwrap_or(&self.item)
+    }
+
+    /// `ItemInstance::ScaleItem`: `item` becomes a copy of the database item with its stats scaled
+    /// by `exp / 10000` (10000 is full stats) and no charm file, so the client does not scale it
+    /// again; `unscaled` keeps the original for the next scaling.
+    pub fn scale_item(&mut self) {
+        let base = self.unscaled_item().clone();
+        let mult = self.exp as f32 / 10000.0;
+        let mut s = *base;
+        macro_rules! sc {
+            ($($f:ident),*) => { $( s.$f = (base.$f as f32 * mult) as _; )* };
+        }
+        sc!(
+            AStr,
+            ASta,
+            AAgi,
+            ADex,
+            AInt,
+            AWis,
+            ACha,
+            MR,
+            PR,
+            DR,
+            CR,
+            FR,
+            HP,
+            Mana,
+            AC,
+            BardValue,
+            ElemDmgAmt,
+            Damage,
+            CombatEffects,
+            Shielding,
+            StunResist,
+            StrikeThrough,
+            ExtraDmgAmt,
+            SpellShield,
+            Avoidance,
+            Accuracy,
+            FactionAmt1,
+            FactionAmt2,
+            FactionAmt3,
+            FactionAmt4,
+            Endur,
+            DotShielding,
+            Attack,
+            Regen,
+            ManaRegen,
+            EnduranceRegen,
+            Haste,
+            DamageShield,
+            Purity,
+            BackstabDmg,
+            DSMitigation,
+            HeroicStr,
+            HeroicInt,
+            HeroicWis,
+            HeroicAgi,
+            HeroicDex,
+            HeroicSta,
+            HeroicCha,
+            HeroicMR,
+            HeroicFR,
+            HeroicCR,
+            HeroicDR,
+            HeroicPR,
+            HeroicSVCorrup,
+            HealAmt,
+            SpellDmg,
+            Clairvoyance
+        );
+        s.CharmFileID = 0;
+        self.unscaled = Some(base);
+        self.item = Arc::new(s);
     }
     pub fn is_class_common(&self) -> bool {
         self.item.is_class_common()

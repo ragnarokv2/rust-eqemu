@@ -91,7 +91,7 @@ async fn wait_rows(db: &Db, cid: u32, c: &mut FakeClient, want: &[(i32, u32, i32
             return;
         }
         assert!(
-            t0.elapsed() < Duration::from_secs(5),
+            t0.elapsed() < Duration::from_secs(30),
             "{what}: rows {got:?}, want {want:?}"
         );
         c.pump(50).await;

@@ -512,6 +512,9 @@ pub struct Ucs {
     pub mail_sent: u32,
     /// Timer::GetCurrentTime: ms since start.
     pub now: u32,
+    /// DiscordManager and PlayerEventLogs (the webhook id of each event type)
+    pub discord: crate::discord::Discord,
+    pub events: rust_queryserv::events::PlayerEvents,
 }
 
 impl Ucs {
@@ -528,6 +531,8 @@ impl Ucs {
             chat_sent: 0,
             mail_sent: 0,
             now: 0,
+            discord: Default::default(),
+            events: rust_queryserv::events::PlayerEvents::new(),
         }
     }
 

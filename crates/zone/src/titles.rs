@@ -182,15 +182,9 @@ impl Server {
     }
 
     /// `Database::CheckNameFilter(name, surname = true)`
-    async fn surname_ok(&self, name: &str) -> bool {
-        self.check_name_filter(name, true).await
-    }
-
-    /// `Database::CheckNameFilter`: 4 letters at least (15 at most unless it is a surname), letters
-    /// only, no letter three times in a row, and none of the `name_filter` rows inside it.
-    pub(crate) async fn check_name_filter(&self, name: &str, surname: bool) -> bool {
+    pub(crate) async fn surname_ok(&self, name: &str) -> bool {
         let b = name.as_bytes();
-        if b.len() < 4 || (!surname && b.len() > 15) || !b.iter().all(u8::is_ascii_alphabetic) {
+        if b.len() < 4 || !b.iter().all(u8::is_ascii_alphabetic) {
             return false;
         }
         let mut run = (0u8, 0u8);
@@ -364,6 +358,23 @@ impl Server {
         }
     }
 
+    /// PlayerEvent::SPLIT_MONEY for a member who got a share
+    fn pe_split_money(&mut self, id: u16, c: Coin) {
+        if !self.pe_enabled(crate::player_events::kind::SPLIT_MONEY) {
+            return;
+        }
+        let bal = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.get_carried_money());
+        let data = crate::pe_body!(
+            "copper" => c.copper, "silver" => c.silver, "gold" => c.gold, "platinum" => c.platinum,
+            "player_money_balance" => bal,
+        );
+        self.record_player_event(id, crate::player_events::kind::SPLIT_MONEY, data);
+    }
+
     /// `Group::SplitMoney(.., splitter, share = true)`: each gets an equal part, the splitter the remainder
     async fn group_split_money(&mut self, splitter: u16, members: &[u16], coin: Coin) {
         if (coin.copper | coin.silver | coin.gold | coin.platinum) == 0
@@ -398,6 +409,7 @@ impl Server {
             }
             if (get.copper | get.silver | get.gold | get.platinum) != 0 {
                 self.add_money_to_pp(m, get).await;
+                self.pe_split_money(m, get);
                 if let Some(c) = self.cl(m) {
                     c.message_string_args(
                         MONEY_SPLIT,
@@ -435,6 +447,7 @@ impl Server {
         };
         for &m in members {
             self.add_money_to_pp(m, each).await;
+            self.pe_split_money(m, each);
             if let Some(c) = self.cl(m) {
                 c.message_string_args(
                     MONEY_SPLIT,

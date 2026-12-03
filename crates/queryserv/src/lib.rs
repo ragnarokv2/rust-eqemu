@@ -3,15 +3,15 @@
 //! It accepts zone servers (servertalk server, identifier "Zone") and connects to world as "QueryServ",
 //! then writes player event logs, LFGuild rows and relayed queries to the QS database.
 
-mod config;
-mod db;
-mod etl;
-mod events;
+pub mod config;
+pub mod db;
+pub mod etl;
+pub mod events;
 #[cfg(test)]
 mod itest;
-mod lfguild;
-mod sql;
-mod wire;
+pub mod lfguild;
+pub mod sql;
+pub mod wire;
 
 use config::Config;
 use db::Db;

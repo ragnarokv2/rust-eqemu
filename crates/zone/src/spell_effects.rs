@@ -351,6 +351,20 @@ impl Server {
             }
             return;
         }
+        // the resist check reads the caster's resist rate focus and the target's own
+        // (FcResistIncoming); the buffs behind them count a hit
+        let resisted_check = s.detrimental && caster != target;
+        let mut resist_defender = None;
+        if resisted_check && s.resist_type != 0 {
+            use crate::spell_mods::FocusKind;
+            self.count_focus_hit(caster, FocusKind::ResistRate, entry);
+            let incoming = self.focus_effect(target, FocusKind::ResistIncoming, entry);
+            if incoming != 0 {
+                let mut d = defender.clone();
+                d.focus[eq_formulas::spells::focus::FC_RESIST_INCOMING] = i64::from(incoming);
+                resist_defender = Some(d);
+            }
+        }
         let r = &self.rules.formula;
         let mut rng = FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
         // a Harm Touch under the Unholy Aura discipline resists as disease
@@ -366,9 +380,9 @@ impl Server {
         } else {
             s.resist_type
         };
-        let resist = if s.detrimental && caster != target && resist_type != 0 {
+        let resist = if resisted_check && resist_type != 0 {
             self.rules.f().resist_spell(
-                &defender,
+                resist_defender.as_ref().unwrap_or(&defender),
                 r,
                 resist_type as u8,
                 entry.id,
@@ -435,6 +449,7 @@ impl Server {
             .calc_buff_duration(r, entry.id, s, m, &defender, 0);
         let duration = if duration > 0 {
             self.count_focus_hit(caster, crate::spell_mods::FocusKind::Duration, entry);
+            self.count_focus_hit(caster, crate::spell_mods::FocusKind::DurByTic, entry);
             self.rules.f().act_spell_duration(m, entry.id, s, duration)
         } else {
             duration
@@ -537,6 +552,10 @@ impl Server {
                 self.recalculate_buffs(target);
                 return;
             }
+        }
+        // the base effects focus is in the values of the instant effects
+        if m.base_effect_focus {
+            self.count_focus_hit(caster, crate::spell_mods::FocusKind::BaseEffects, entry);
         }
         // SummonedItem: what the spell summons, given when its effects are done
         let mut summoned = None;

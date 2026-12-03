@@ -424,7 +424,13 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, msg);
             return;
         }
-        self.count_focus_hit(id, crate::spell_mods::FocusKind::Haste, &entry);
+        for kind in [
+            crate::spell_mods::FocusKind::Haste,
+            crate::spell_mods::FocusKind::CastTimeAmt,
+            crate::spell_mods::FocusKind::CastTimeMod2,
+        ] {
+            self.count_focus_hit(id, kind, &entry);
+        }
         let duration = self
             .rules
             .f()
@@ -614,6 +620,11 @@ impl Server {
             }
             return false;
         }
+        // the reagent focus: a chance that the cast needs and uses no reagents
+        let conserved = casted && entry.components.iter().any(|&item| item > 0) && {
+            let chance = self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
+            chance > 0 && self.roll(chance)
+        };
         let c = &self.entity.clients[&id];
         let mut reagents = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -622,7 +633,7 @@ impl Server {
             .into_iter()
             .zip(entry.component_counts)
             .zip(entry.no_expend)
-            .filter(|_| casted)
+            .filter(|_| casted && !conserved)
         {
             if item <= 0 || count <= 0 {
                 continue;
@@ -811,7 +822,13 @@ impl Server {
             return false;
         }
         let origin = c.position;
-        self.count_focus_hit(id, crate::spell_mods::FocusKind::Haste, &entry);
+        for kind in [
+            crate::spell_mods::FocusKind::Haste,
+            crate::spell_mods::FocusKind::CastTimeAmt,
+            crate::spell_mods::FocusKind::CastTimeMod2,
+        ] {
+            self.count_focus_hit(id, kind, &entry);
+        }
         let duration = self
             .rules
             .f()

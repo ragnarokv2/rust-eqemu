@@ -124,7 +124,21 @@ pub enum FocusKind {
     HealAmtIncoming,
     Heal,
     Haste,
+    /// `focusFcCastTimeMod2` (500): a cast time percent beyond the cap of the haste focus;
+    /// `focusFcCastTimeAmt` (501): milliseconds off the cast time
+    CastTimeMod2,
+    CastTimeAmt,
     Duration,
+    /// `focusSpellDurByTic` (287): ticks added to a buff
+    DurByTic,
+    /// `focusResistRate` (126): the caster's spells are harder to resist;
+    /// `focusFcResistIncoming` (510): of the mob a spell lands on
+    ResistRate,
+    ResistIncoming,
+    /// `focusFcBaseEffects` (413): a percent more of the instant effects
+    BaseEffects,
+    /// `focusReagentCost` (131): the chance that a cast keeps its reagents
+    ReagentCost,
     Range,
     ManaCost,
     /// `focusSpellHateMod`
@@ -159,6 +173,13 @@ impl FocusKind {
             FocusKind::HealAmtIncoming => &[394],
             FocusKind::Heal => &[IMPROVED_HEAL],
             FocusKind::Haste => &[INCREASE_SPELL_HASTE],
+            FocusKind::CastTimeMod2 => &[500],
+            FocusKind::CastTimeAmt => &[501],
+            FocusKind::DurByTic => &[287],
+            FocusKind::ResistRate => &[126],
+            FocusKind::ResistIncoming => &[510],
+            FocusKind::BaseEffects => &[413],
+            FocusKind::ReagentCost => &[131],
             FocusKind::Duration => &[INCREASE_SPELL_DURATION],
             FocusKind::Range => &[INCREASE_RANGE],
             FocusKind::ManaCost => &[REDUCE_MANA_COST],
@@ -179,6 +200,8 @@ impl FocusKind {
                 | FocusKind::Heal
                 | FocusKind::ManaCost
                 | FocusKind::Hate
+                | FocusKind::ResistRate
+                | FocusKind::ReagentCost
                 | FocusKind::Vulnerability
                 | FocusKind::DamagePctIncomingPc
                 | FocusKind::HealPctIncoming
@@ -199,6 +222,8 @@ impl FocusKind {
             FocusKind::Heal => 1233,
             // GLOWS_BLUE ("GLOWS_RED for increasing hate")
             FocusKind::Hate => 9074,
+            // BEGINS_TO_SHINE
+            FocusKind::ReagentCost => 1238,
             // BEGINS_TO_GLOW: "this is really just clicky message"
             _ => 422,
         }
@@ -495,14 +520,21 @@ impl Server {
                 | FocusKind::DamagePctIncomingPc
                 | FocusKind::HealPctIncoming
                 | FocusKind::HealPctCritIncoming
+                | FocusKind::ResistRate
                     if !aa =>
                 {
                     value = random_effectiveness_value(e.base, e.limit, best_focus, |a, b| {
                         self.focus_rng(a, b)
                     });
                 }
+                FocusKind::ReagentCost if !aa && !self.rules.b("Spells:UseClassicSpellFocus") => {
+                    value = random_effectiveness_value(e.base, e.limit, best_focus, |a, b| {
+                        self.focus_rng(a, b)
+                    });
+                }
                 // the last one of the focus wins
-                FocusKind::ManaCost
+                FocusKind::BaseEffects
+                | FocusKind::ManaCost
                 | FocusKind::Twincast
                 | FocusKind::DamagePctCrit
                 | FocusKind::AmplifyAmt
@@ -803,17 +835,27 @@ impl Server {
         total_items + total_buffs + total_aa
     }
 
-    /// The caster's `Mob` for casting `spell`: the focus inputs the formulas read (cast time, duration, range, mana cost).
+    /// The caster's `Mob` for casting `spell`: the focus inputs the formulas read (cast time,
+    /// duration, range, mana cost, resist rate, base effects). They are read at several points of a
+    /// cast: the hits of the buffs behind them are counted where each is used (`count_focus_hit`).
     pub(crate) fn spell_mob_for(&mut self, id: u16, spell: &SpellData) -> Option<Mob> {
         let mut m = self.spell_mob(id)?;
-        if m.is_client {
-            // read at several points of a cast: the hits of the buffs behind them are counted
-            // where each is used (`count_focus_hit`)
-            let mut ask = |kind| i64::from(self.focus_effect_uncounted(id, kind, spell));
-            m.focus[focus::SPELL_HASTE] = ask(FocusKind::Haste);
-            m.focus[focus::SPELL_DURATION] = ask(FocusKind::Duration);
-            m.focus[focus::RANGE] = ask(FocusKind::Range);
-            m.focus[focus::MANA_COST] = ask(FocusKind::ManaCost);
+        if let Some(src) = self.focus_sources_of(id, spell) {
+            for (slot, kind) in [
+                (focus::SPELL_HASTE, FocusKind::Haste),
+                (focus::FC_CAST_TIME_AMT, FocusKind::CastTimeAmt),
+                (focus::FC_CAST_TIME_MOD2, FocusKind::CastTimeMod2),
+                (focus::SPELL_DURATION, FocusKind::Duration),
+                (focus::SPELL_DUR_BY_TIC, FocusKind::DurByTic),
+                (focus::RANGE, FocusKind::Range),
+                (focus::MANA_COST, FocusKind::ManaCost),
+                (focus::RESIST_RATE, FocusKind::ResistRate),
+                (focus::FC_BASE_EFFECTS, FocusKind::BaseEffects),
+            ] {
+                m.focus[slot] = i64::from(self.focus_from(id, &src, kind, spell, false));
+            }
+            // `HasBaseEffectFocus`
+            m.base_effect_focus = m.focus[focus::FC_BASE_EFFECTS] != 0;
         }
         Some(m)
     }
@@ -2334,5 +2376,110 @@ mod tests {
         assert_eq!(s.act_spell_damage(client, &n, -100), -120);
         assert_eq!(hits_left(&s, client, 0), None);
         assert_eq!(s.act_spell_damage(client, &n, -100), -100);
+    }
+
+    /// The casting focuses reach the formulas through the caster's Mob: the cast time percent
+    /// beyond the haste cap (500) and the milliseconds off (501), the ticks added to a buff (287),
+    /// the resist rate (126) and the base effects (413).
+    #[test]
+    fn the_casting_focuses_reach_the_formulas() {
+        let (mut s, client, _npc) = world();
+        for (slot, (effect, base)) in [(500, 20), (501, 300), (287, 2), (126, 10), (413, 30)]
+            .into_iter()
+            .enumerate()
+        {
+            let id = 990 + slot as u16;
+            s.spells.insert_for_test(focus_of(id, effect, base, 0));
+            buff_at(&mut s, client, slot, id, |_| {});
+        }
+        let n = nuke();
+        let m = s.spell_mob_for(client, &n).unwrap();
+        assert_eq!(m.focus[focus::FC_CAST_TIME_MOD2], 20);
+        assert_eq!(m.focus[focus::FC_CAST_TIME_AMT], 300);
+        assert_eq!(m.focus[focus::SPELL_DUR_BY_TIC], 2);
+        assert_eq!(m.focus[focus::RESIST_RATE], 10);
+        assert_eq!(m.focus[focus::FC_BASE_EFFECTS], 30);
+        assert!(m.base_effect_focus);
+        // 2000 ms, 20 percent off, then 300 ms
+        assert_eq!(
+            s.rules
+                .f()
+                .act_spell_casttime(&m, &s.rules.formula, &n.formula, 2000),
+            1300
+        );
+        // ten ticks and two more
+        assert_eq!(s.rules.f().act_spell_duration(&m, n.id, &n.formula, 10), 12);
+    }
+
+    /// The buffs behind the resist focuses count the spells that are checked against them: the
+    /// caster's resist rate (126) and the target's own FcResistIncoming (510).
+    #[tokio::test]
+    async fn the_resist_focuses_count_the_spells_they_are_read_for() {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[]));
+        let mut rate = focus_of(990, 126, 10, 0);
+        rate.numhits_type = 7;
+        let mut incoming = focus_of(991, 510, 10, 0);
+        incoming.numhits_type = 7;
+        s.spells.insert_for_test(rate);
+        s.spells.insert_for_test(incoming);
+        buff_at(&mut s, client, 0, 990, |r| r.numhits = 3);
+        buff_at(&mut s, npc, 0, 991, |r| r.numhits = 3);
+        let mut hurt = nuke();
+        hurt.formula.effect_id[0] = 0;
+        hurt.formula.formula[0] = 100;
+        hurt.formula.base_value[0] = -10;
+        // no resist type: no check, nothing counted
+        let m = s.spell_mob_for(client, &hurt).unwrap();
+        s.land_spell(client, npc, &m, &hurt).await;
+        assert_eq!(hits_left(&s, client, 0), Some(3));
+        assert_eq!(hits_left(&s, npc, 0), Some(3));
+        hurt.formula.resist_type = 1;
+        s.land_spell(client, npc, &m, &hurt).await;
+        assert_eq!(hits_left(&s, client, 0), Some(2));
+        assert_eq!(hits_left(&s, npc, 0), Some(2));
+    }
+
+    /// The reagent focus (131): a cast that passes its roll needs and uses no reagents.
+    #[tokio::test]
+    async fn the_reagent_focus_lets_a_cast_keep_its_reagents() {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.rules.set("Spells:BaseCritChance", "0");
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.race = 1;
+            c.mana = 500;
+            c.max_mana = 500;
+            c.pp.mem_spells[0] = 10;
+        }
+        let mut hurt = nuke();
+        hurt.formula.effect_id[0] = 0;
+        hurt.formula.formula[0] = 100;
+        hurt.formula.base_value[0] = -10;
+        hurt.formula.target_type = 5;
+        hurt.formula.buff_duration = 0;
+        hurt.formula.buff_duration_formula = 0;
+        hurt.range = 200.0;
+        hurt.components[0] = 9999;
+        hurt.component_counts[0] = 1;
+        s.spells.insert_for_test(hurt);
+        let mut request: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        request.spell_id = 10;
+        request.inventoryslot = 0xFFFF;
+        request.target_id = u32::from(npc);
+        let packet = eq_rof2::pod::to_vec(&request);
+        let cast = async |s: &mut Server| {
+            // (no fizzle, and the focus's roll passes)
+            s.zone.as_mut().unwrap().spawns.random =
+                Box::new(crate::random::Scripted::new(&[1000.0; 8]));
+            s.handle_cast_spell(client, &packet).await;
+            s.entity.npcs[&npc].current_hp
+        };
+        // the reagent is missing: the cast does not land
+        assert_eq!(cast(&mut s).await, 1000);
+        s.spells.insert_for_test(focus_of(992, 131, 100, 0));
+        buff_at(&mut s, client, 0, 992, |_| {});
+        assert_eq!(cast(&mut s).await, 990);
     }
 }

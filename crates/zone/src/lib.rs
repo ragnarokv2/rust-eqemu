@@ -78,6 +78,7 @@ mod gmcmd_rest15;
 mod gmcmd_rest16;
 mod gmcmd_rest17;
 mod gmcmd_rest18;
+mod gmcmd_rest19;
 mod gmcmd_rest2;
 mod gmcmd_rest3;
 mod gmcmd_rest4;

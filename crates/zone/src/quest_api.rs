@@ -926,6 +926,9 @@ impl Server {
                     ))
                     .await;
                 }
+                eq_quest_lua::MobOp::Set { key, args } => {
+                    Box::pin(self.quest_mob_set_async(id as u16, key, args)).await;
+                }
                 eq_quest_lua::MobOp::ClientSave => {
                     self.client_save(id as u16, 1).await;
                 }

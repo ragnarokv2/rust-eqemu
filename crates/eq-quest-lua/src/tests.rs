@@ -6826,3 +6826,54 @@ end"#,
         host.calls()
     );
 }
+
+#[test]
+fn client_getters_lists_and_setters_are_bound() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local n = c:GetMoney(3, 0) + c:GetCarriedPlatinum() + c:GetEndurance() + c:GetEndurancePercent()
+    + c:GetAAPercent() + c:GetAAExp() + c:GetBandolierItemID(0, 0) + c:GetPotionBeltItemID(1)
+    + c:GetSpellIDByBookSlot(5) + c:GetSkillPoints() + c:GetStartZone() + c:GetIP()
+    + c:GetEXPForLevel(10) + c:GetEXPPercentage()
+  local t = #c:GetZoneFlags() + #c:GetScribedSpells() + #c:GetLearnedDisciplines()
+  c:AddEbonCrystals(2)
+  c:AddCrystals(1, 3)
+  c:RemoveRadiantCrystals(1)
+  c:SetEbonCrystals(9)
+  c:AddPlatinum(4)
+  c:SetHunger(100)
+  e.self:Say(tostring(n) .. tostring(t) .. tostring(c:Connected()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<(&str, f64)> = host
+        .actions()
+        .into_iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                op: MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("AddEbonCrystals", 2.0),
+            ("AddRadiantCrystals", 1.0),
+            ("AddEbonCrystals", 3.0),
+            ("RemoveRadiantCrystals", 1.0),
+            ("SetEbonCrystals", 9.0),
+            ("AddPlatinum", 4.0),
+            ("SetHunger", 100.0),
+        ]
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("0false")),
+        "{:?}",
+        host.calls()
+    );
+}

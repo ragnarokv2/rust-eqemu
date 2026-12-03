@@ -116,6 +116,23 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("CastToObject", |lua, e, ()| {
         crate::object_api::object(lua, &e.host, 0)
     });
+    // Client::AddCrystals(radiant, ebon): both counts go up (the unsigned arguments are never negative)
+    m.add_method("AddCrystals", |_, e, (radiant, ebon): (u32, u32)| {
+        if e.r.kind == EntKind::Client {
+            for (key, n) in [("AddRadiantCrystals", radiant), ("AddEbonCrystals", ebon)] {
+                if n != 0 {
+                    e.host.act(HostAction::MobOp {
+                        id: e.r.id,
+                        op: MobOp::Set {
+                            key,
+                            args: [f64::from(n), 0.0, 0.0, 0.0],
+                        },
+                    });
+                }
+            }
+        }
+        Ok(())
+    });
     // Mob::TryMoveAlong(distance, angle[, send])
     m.add_method(
         "TryMoveAlong",

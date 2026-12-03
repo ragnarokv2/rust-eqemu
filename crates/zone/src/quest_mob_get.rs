@@ -178,6 +178,89 @@ impl Server {
                 (_, Some(t)) => b(t.npc_id),
                 _ => 0.0,
             },
+            "GetMoney" => {
+                let pp = &c?.pp;
+                let (t, st) = (args[0] as i64, args[1] as i64);
+                let v = match (t, st) {
+                    (0, 0) => pp.copper,
+                    (0, 1) => pp.copper_bank,
+                    (0, 2) => pp.copper_cursor,
+                    (1, 0) => pp.silver,
+                    (1, 1) => pp.silver_bank,
+                    (1, 2) => pp.silver_cursor,
+                    (2, 0) => pp.gold,
+                    (2, 1) => pp.gold_bank,
+                    (2, 2) => pp.gold_cursor,
+                    (3, 0) => pp.platinum,
+                    (3, 1) => pp.platinum_bank,
+                    (3, 2) => pp.platinum_cursor,
+                    (3, 3) => pp.platinum_shared,
+                    _ => 0,
+                };
+                f64::from(v as u32)
+            }
+            "GetCarriedPlatinum" => {
+                let pp = &c?.pp;
+                f64::from(
+                    (pp.platinum as u32)
+                        .wrapping_add(pp.gold as u32 / 10)
+                        .wrapping_add(pp.silver as u32 / 100)
+                        .wrapping_add(pp.copper as u32 / 1000),
+                )
+            }
+            "GetEndurance" => ms?.endurance as f64,
+            "GetEndurancePercent" => {
+                let m = ms?;
+                if m.max_end == 0 {
+                    0.0
+                } else {
+                    f64::from((m.endurance as f32 / m.max_end as f32 * 100.0) as u8)
+                }
+            }
+            "GetAAPercent" => b(fm()?.per_aa),
+            "GetAAExp" => b(c?.pp.expAA),
+            "GetBandolierItemID" => {
+                let (s, i) = (args[0] as i64, args[1] as i64);
+                if (0..=3).contains(&s) && (0..=3).contains(&i) {
+                    b(c?.pp.bandoliers[s as usize].Items[i as usize].ID)
+                } else {
+                    0.0
+                }
+            }
+            "GetPotionBeltItemID" => {
+                let s = args[0] as i64;
+                if (0..=4).contains(&s) {
+                    b(c?.pp.potionbelt.Items[s as usize].ID)
+                } else {
+                    0.0
+                }
+            }
+            "GetSpellIDByBookSlot" => {
+                let s = args[0] as i64;
+                // the C++ lets slot 720 through (one past the book); that reads as nothing here
+                b({ c?.pp.spell_book }
+                    .get(usize::try_from(s).ok()?)
+                    .copied()
+                    .unwrap_or(0))
+            }
+            "GetSkillPoints" => b(c?.pp.points),
+            "GetStartZone" => b(c?.pp.binds[4].zone_id),
+            "GetIP" => b(c?.ip),
+            "Connected" => b(c?.client_state == crate::client::ClientState::Connected),
+            "GetEXPForLevel" => b(f.exp_for_level(&fm()?, r, args[0] as i64 as u16)),
+            // GetEXPPercentage: the position between this level's and the next one's experience
+            "GetEXPPercentage" => {
+                let m = fm()?;
+                let lvl = u16::from(ms?.level);
+                let (min, max) = (f.exp_for_level(&m, r, lvl), f.exp_for_level(&m, r, lvl + 1));
+                let norm = if min != max {
+                    (m.exp.wrapping_sub(min)) as f32 / (max.wrapping_sub(min)) as f32
+                } else {
+                    0.0
+                };
+                let scaled = (330.0 * norm) as i32;
+                (f64::from(scaled) * 100.0 / 330.0).round()
+            }
             "GetAnon" => f64::from(c?.pp.anon),
             "GetAFK" => f64::from(c?.is_afk),
             "GetBaseFace" | "GetFace" => f64::from(c?.pp.face),
@@ -318,6 +401,28 @@ impl Server {
         self.entity.mob_ref(o).map(|_| o)
     }
 
+    /// `QuestHost::mob_get_list`
+    pub(crate) fn quest_mob_get_list(&self, id: u16, key: &str) -> Option<Vec<u32>> {
+        let c = self.entity.clients.get(&id)?;
+        let valid = |s: u32| s != 0 && self.spells.get(s as u16).is_some() && s < 0xFFFF;
+        Some(match key {
+            "GetZoneFlags" => {
+                let mut v: Vec<u32> = c.zone_flags.iter().copied().collect();
+                v.sort_unstable();
+                v
+            }
+            "GetScribedSpells" => {
+                let book = { c.pp.spell_book };
+                book.into_iter().filter(|&s| valid(s)).collect()
+            }
+            "GetLearnedDisciplines" => {
+                let d = { c.pp.disciplines.values };
+                d.into_iter().filter(|&s| valid(s)).collect()
+            }
+            _ => return None,
+        })
+    }
+
     /// `QuestHost::mob_get_str`
     pub(crate) fn quest_mob_get_str(&self, id: u16, key: &str) -> Option<String> {
         let m = self.entity.mob_ref(id)?;
@@ -390,8 +495,79 @@ impl Server {
             .unwrap_or(0)
     }
 
+    /// `MobOp::Set` for the keys that need the zone's async parts (the database, the item cache); the rest
+    /// are `quest_mob_set`
+    pub(crate) async fn quest_mob_set_async(&mut self, id: u16, key: &'static str, a: [f64; 4]) {
+        let n = a[0] as i64 as u32;
+        match key {
+            "AddEbonCrystals" | "AddRadiantCrystals" => {
+                let ebon = key == "AddEbonCrystals";
+                let rule = if ebon {
+                    "Zone:EbonCrystalItemID"
+                } else {
+                    "Zone:RadiantCrystalItemID"
+                };
+                let item = self.rules.i(rule) as u32;
+                self.add_crystal_kind(id, n, item, ebon).await;
+            }
+            "RemoveEbonCrystals" | "RemoveRadiantCrystals" => {
+                self.remove_crystals(id, n, key == "RemoveEbonCrystals")
+                    .await;
+            }
+            "SetEbonCrystals" | "SetRadiantCrystals" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    if key == "SetEbonCrystals" {
+                        c.pp.currentEbonCrystals = n;
+                    } else {
+                        c.pp.currentRadCrystals = n;
+                    }
+                    self.save_client_currency(id).await;
+                    self.send_crystal_counts(id);
+                }
+            }
+            // AddPlatinum(n): AddMoneyToPP(n * 1000 copper)
+            "AddPlatinum" => {
+                let coin = crate::loot::Coin {
+                    platinum: n,
+                    ..Default::default()
+                };
+                self.add_money_to_pp_update(id, coin, false).await;
+            }
+            _ => self.quest_mob_set(id, key, a),
+        }
+    }
+
     /// `MobOp::Set`
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
+        // the clients' keys
+        match key {
+            "AddPVPPoints" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let p = a[0] as i64 as u32;
+                    c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(p);
+                    c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(p);
+                }
+                return;
+            }
+            "SetHunger" | "SetThirst" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let v = a[0] as i64 as i32;
+                    let shown = |v: i32| (if v > 6000 { 6000 } else { v }) as u32;
+                    let (food, water) = if key == "SetHunger" {
+                        c.pp.hunger_level = v;
+                        (v as u32, shown(c.pp.thirst_level))
+                    } else {
+                        c.pp.thirst_level = v;
+                        (shown(c.pp.hunger_level), v as u32)
+                    };
+                    let mut p = food.to_le_bytes().to_vec();
+                    p.extend(water.to_le_bytes());
+                    c.queue(eq_rof2::ops::OP_Stamina, p);
+                }
+                return;
+            }
+            _ => {}
+        }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -674,5 +850,54 @@ mod tests {
         s.quest_list_op(ListOp::RemoveFromHateLists(90)).await;
         assert!(!s.entity.npcs[&id].combat.hate.contains(90));
         assert!(s.entity.npcs[&id2].combat.hate.contains(78));
+    }
+
+    #[tokio::test]
+    async fn client_money_crystal_and_list_calls() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.pp.platinum = 5;
+        c.pp.gold = 25;
+        c.pp.silver = 300;
+        c.pp.copper = 2500;
+        c.pp.platinum_bank = 77;
+        c.pp.binds[4].zone_id = 12;
+        c.pp.points = 9;
+        c.ip = 42;
+        c.zone_flags.insert(30);
+        c.zone_flags.insert(10);
+        let mut book = [0xFFFF_FFFFu32; 720];
+        book[3] = 200;
+        c.pp.spell_book = book;
+        let id = s.entity.add_client(c);
+        let get = |s: &Server, k: &str, a: f64, b: f64| s.quest_mob_get(id, k, [a, b]);
+        assert_eq!(get(&s, "GetMoney", 3.0, 0.0), Some(5.0));
+        assert_eq!(get(&s, "GetMoney", 3.0, 1.0), Some(77.0));
+        assert_eq!(get(&s, "GetMoney", 0.0, 3.0), Some(0.0));
+        // 5 + 25 / 10 + 300 / 100 + 2500 / 1000
+        assert_eq!(get(&s, "GetCarriedPlatinum", 0.0, 0.0), Some(12.0));
+        assert_eq!(get(&s, "GetStartZone", 0.0, 0.0), Some(12.0));
+        assert_eq!(get(&s, "GetSkillPoints", 0.0, 0.0), Some(9.0));
+        assert_eq!(get(&s, "GetIP", 0.0, 0.0), Some(42.0));
+        assert_eq!(get(&s, "GetSpellIDByBookSlot", 3.0, 0.0), Some(200.0));
+        assert_eq!(get(&s, "GetBandolierItemID", 9.0, 0.0), Some(0.0));
+        assert_eq!(s.quest_mob_get_list(id, "GetZoneFlags"), Some(vec![10, 30]));
+        // no such spell is known to the zone: nothing is scribed
+        assert_eq!(s.quest_mob_get_list(id, "GetScribedSpells"), Some(vec![]));
+        // the setters: crystals and platinum
+        s.quest_mob_set_async(id, "SetEbonCrystals", [8.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(id, "RemoveEbonCrystals", [3.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.currentEbonCrystals }, 5);
+        s.quest_mob_set_async(id, "AddPlatinum", [4.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.platinum }, 9);
+        s.quest_mob_set_async(id, "AddPVPPoints", [6.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.PVPCurrentPoints }, 6);
+        s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);
     }
 }

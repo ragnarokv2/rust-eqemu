@@ -24,6 +24,8 @@ enum Ty {
     Ent,
     /// text (`QuestHost::mob_get_str`)
     Str,
+    /// a table of numbers (`QuestHost::mob_get_list`)
+    List,
 }
 use Ty::*;
 use Who::*;
@@ -132,6 +134,25 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetArchetypeName", Mob, Str),
     ("GetClassPlural", Mob, Str),
     ("GetRacePlural", Mob, Str),
+    // ---- Client: money, crystals, lists ----
+    ("GetMoney", Client, Int),
+    ("GetCarriedPlatinum", Client, Int),
+    ("GetEndurance", Mob, Int),
+    ("GetEndurancePercent", Mob, Int),
+    ("GetAAPercent", Client, Int),
+    ("GetAAExp", Client, Int),
+    ("GetBandolierItemID", Client, Int),
+    ("GetPotionBeltItemID", Client, Int),
+    ("GetSpellIDByBookSlot", Client, Int),
+    ("GetSkillPoints", Client, Int),
+    ("GetStartZone", Client, Int),
+    ("GetIP", Client, Int),
+    ("Connected", Client, Bool),
+    ("GetEXPForLevel", Client, Int),
+    ("GetEXPPercentage", Client, Int),
+    ("GetZoneFlags", Client, List),
+    ("GetScribedSpells", Client, List),
+    ("GetLearnedDisciplines", Client, List),
     // ---- Client state the profile keeps ----
     ("GetAnon", Client, Int),
     ("GetAFK", Client, Int),
@@ -179,6 +200,16 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetLDoNLocked", Npc),
     ("SetLDoNLockedSkill", Npc),
     ("SetLDoNTrapDetected", Npc),
+    ("AddEbonCrystals", Client),
+    ("AddRadiantCrystals", Client),
+    ("RemoveEbonCrystals", Client),
+    ("RemoveRadiantCrystals", Client),
+    ("SetEbonCrystals", Client),
+    ("SetRadiantCrystals", Client),
+    ("AddPlatinum", Client),
+    ("AddPVPPoints", Client),
+    ("SetHunger", Client),
+    ("SetThirst", Client),
 ];
 
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {
@@ -216,6 +247,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     for &(name, who, ty) in GETTERS {
         m.add_method(name, move |lua, e, args: Variadic<Value>| {
             let a = nums(&args);
+            if matches!(ty, List) {
+                let v = if allowed(e, who, name)? {
+                    e.host.mob_get_list(e.r.id, name)
+                } else {
+                    None
+                };
+                return Ok(Value::Table(
+                    lua.create_sequence_from(v.unwrap_or_default())?,
+                ));
+            }
             if matches!(ty, Str) {
                 let v = if allowed(e, who, name)? {
                     e.host.mob_get_str(e.r.id, name, [a[0], a[1]])
@@ -238,7 +279,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     &e.host,
                     crate::api::kind_of(&e.host, v as u32),
                 )?),
-                Str => Value::Nil,
+                Str | List => Value::Nil,
             })
         });
     }

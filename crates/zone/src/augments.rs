@@ -350,6 +350,19 @@ impl Server {
             self.rules.i("Zone:RadiantCrystalItemID") as u32,
         );
         for (amount, item, is_ebon) in [(ebon, ebon_item, true), (radiant, rad_item, false)] {
+            self.add_crystal_kind(id, amount, item, is_ebon).await;
+        }
+    }
+
+    /// `Client::AddEbonCrystals` or `AddRadiantCrystals` (the item is the crystal's)
+    pub(crate) async fn add_crystal_kind(
+        &mut self,
+        id: u16,
+        amount: u32,
+        item: u32,
+        is_ebon: bool,
+    ) {
+        {
             let Some(c) = self.cl(id) else { return };
             if is_ebon {
                 c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_add(amount);
@@ -375,7 +388,7 @@ impl Server {
     }
 
     /// `Client::RemoveEbonCrystals` / `RemoveRadiantCrystals`
-    async fn remove_crystals(&mut self, id: u16, amount: u32, ebon: bool) {
+    pub(crate) async fn remove_crystals(&mut self, id: u16, amount: u32, ebon: bool) {
         let Some(c) = self.cl(id) else { return };
         if ebon {
             c.pp.currentEbonCrystals = c.pp.currentEbonCrystals.saturating_sub(amount);

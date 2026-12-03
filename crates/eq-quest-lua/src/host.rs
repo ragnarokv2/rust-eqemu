@@ -1726,6 +1726,10 @@ pub trait QuestHost {
     fn mob_get(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<f64> {
         None
     }
+    /// `mob_get` for a getter that answers a list of numbers.
+    fn mob_get_list(&self, _id: u32, _key: &'static str) -> Option<Vec<u32>> {
+        None
+    }
     /// `mob_get` for a getter that answers text.
     fn mob_get_str(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<String> {
         None

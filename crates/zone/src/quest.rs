@@ -442,6 +442,10 @@ impl QuestHost for ThreadHost {
         self.ask(move |s| s.quest_mob_get(id as u16, key, args))
             .flatten()
     }
+    fn mob_get_list(&self, id: u32, key: &'static str) -> Option<Vec<u32>> {
+        self.ask(move |s| s.quest_mob_get_list(id as u16, key))
+            .flatten()
+    }
     fn mob_get_str(&self, id: u32, key: &'static str, _args: [f64; 2]) -> Option<String> {
         self.ask(move |s| s.quest_mob_get_str(id as u16, key))
             .flatten()

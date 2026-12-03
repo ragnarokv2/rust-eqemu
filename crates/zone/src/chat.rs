@@ -384,6 +384,7 @@ impl Server {
                 }
                 // EVENT_SAY and the NPC hail; proximity say, LDoN/emote hails and task speak-with: not ported
                 self.quest_say(id, &message, language);
+                self.emote_hail_on_say(id, &message);
                 self.quest_flush().await;
                 self.ldon_hail_on_say(id);
             }

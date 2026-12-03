@@ -38,7 +38,7 @@ packets, parcel and evolve integrity. Soak: 50 bots for 30 minutes with no panic
 |---|---|---|
 | world (the rest) | see the world section | Ported: the hub, loginserver link and RoF2 character select. Not ported: the parts listed under world below. |
 | zone (the game) | 350k lines | Most of it is ported (`crates/zone`, see the zone sections below): boot, zone-in, movement, camp, zoning, chat; items and inventory; NPCs, spawning, respawn, movement and AI (aggro, factions, fear and flee, NPC spell casting); melee, special attacks and the player skills; client and NPC spells, spell effects (focus, procs, criticals, damage shields, runes), buffs and bard songs; pets (summoned, charmed, swarm, suspended, pet AAs); NPC loot, global loot and corpses; player death, corpses and resurrection; HP, mana, endurance and levels; NPC merchants, fishing, foraging, mounts; alternate advancement (purchase, activation, leadership AAs); groups, raids and XTargets; guilds, the guild bank and tribute; the bazaar, barter, parcels and LFG/LFP; doors, objects, ground spawns, traps and the key ring; tradeskills; evolving items; tasks and shared tasks; instances, dynamic zones and expeditions; LDoN adventures; PvP and duels; GM commands, GM opcodes and petitions; the NPC give window and player to player trades; a Lua quest engine and API. |
-| Not ported in the zone | - | Bots and mercenaries (the seven mercenary opcodes), the Perl quest engine, the GM commands `#door`, `#object`, `#gearup` and `#set zone` (they answer "not ported yet"; `#gearup` and the `#door`/`#object` model download stay out on purpose), a few sub commands of `#corpse`, `#ai`, `#task`, `#guild`, `#movement`, `#npcloot`, `#grid` and `#npcedit`, world containers in the zone (a combine at a forge or oven, see "zone tradeskills"), NPC emotes, blocked spells of the zone, global buffs, and the spell effects whose bonus has no consumer in this port (see "Zone spell effects, non-focus remainder" and the gap list in the notes below). Every upstream client opcode except the mercenary ones has a handler. |
+| Not ported in the zone | - | Bots and mercenaries (the seven mercenary opcodes), the Perl quest engine, the GM commands `#door`, `#object`, `#gearup` and `#set zone` (they answer "not ported yet"; `#gearup` and the `#door`/`#object` model download stay out on purpose), a few sub commands of `#corpse`, `#ai`, `#task`, `#guild`, `#movement`, `#npcloot`, `#grid` and `#npcedit`, world containers in the zone (a combine at a forge or oven, see "zone tradeskills"), blocked spells of the zone, global buffs, and the spell effects whose bonus has no consumer in this port (see "Zone spell effects, non-focus remainder" and the gap list in the notes below). Every upstream client opcode except the mercenary ones has a handler. |
 | Perl quest engine | 30k lines + 4,106 quest files | Not ported, and not planned: there is no good Rust embedding. Quests are Lua only; Perl quests need converting to Lua. |
 | Lua quest engine | 41k lines + 3,997 quest files | `crates/eq-quest-lua` (mlua with vendored LuaJIT) wired into `crates/zone` (`crates/zone/src/quest.rs`, `quest_api.rs`): script discovery and load order, most player and NPC events, encounters, timers, proximities, and the Mob/Client/NPC/EntityList/Group/Raid bindings and `eq.*` functions the scripts use most (see the two Lua sections below). Spell scripts (`<zone>/spells/<id>.lua`, `global/spells/<id>.lua`) are bound (see "Lua spell scripts" below). Item scripts and scaling items are ported (see "Lua item scripts"); bots, mercs and the rest of the gap list are not bound (the W4b batches in "Lua quests in the zone" bound `StatBonuses`, the `Object`, `Spawn`, `Door`, `Corpse` and `Expedition` leftovers and more; every name with a call site in the server quests is bound, W4c added the last four: `MultiQuestEnable`, `TryMoveAlong`, `DoMeleeSkillAttackDmg` and `SetNPCFactionID`); weighted by use in the server quests dir (name match, the gap audit's method, re-measured 2026-12-03) the bound API covers every name the 3,998 quest files call except `eq.discord_send` and `eq.spawn_from_spawn2` (one call each). Without weights about 70% of the upstream method names are bound (the rest has no call site in those quests: Buff, Database, most of Spell and ItemInst, the cross-zone Group/Raid helpers, the `eq.is_*_spell` family). Live-tested with one hail. |
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
@@ -438,7 +438,7 @@ emu structs (`src/structs.rs`) are generated from a layoutdump of the upstream h
   `GetZoneDescription`. Map, water and pathing, grids, spawn conditions, groups and spawn2, corpses,
   traps, ground spawns, objects, doors, merchants, veteran rewards, alt currencies, AA, base data,
   instance timers, `ClearExpiredRespawnTimers` and quest hot reload have their own sections below.
-  Not ported: blocked spells (the `blocked_spells` table is not read), NPC emotes, global buffs,
+  Not ported: blocked spells (the `blocked_spells` table is not read), global buffs,
   mercs, the data bucket cache (buckets are read and written straight in `data_buckets`), zone state
   saving (only the `zone_state_spawns` delete of an instance removal runs) and `QGlobalPurge` (the
   DELETE the C++ runs at boot).
@@ -832,8 +832,7 @@ Not ported here (the first slice's list, kept for what is still true; factions, 
 `AddItem`/`SummonItem`, emote-free quest events, fear, flee, leash, NPCs opening doors, proximities, buff
 ticks, the NPC aggro scan and `#repop` have been ported since, see their sections): **npc_scale_manager
 (`ScaleNPC`): an npc_types row with hp 0 spawns with curHp 0 here, the C++ fills its HP from
-npc_scale_global_base (100%)**, LevelScale's HP/damage/stat scaling (the level roll is ported), NPC
-emotes (`npc_emotes`), special abilities other than the combat ones (see the combat slices), pets owned by
+npc_scale_global_base (100%)**, LevelScale's HP/damage/stat scaling (the level roll is ported), special abilities other than the combat ones (see the combat slices), pets owned by
 NPCs (client pets: see "zone pets"), mercs, bots, the zone controller NPC (`Zone:UseZoneController`),
 zone state save/restore (`Zone:StateSavingOnShutdown`: no zone_state_spawns read or written), follow,
 the client idle/AFK state (`IsIdle` is never true here), the remote branch of
@@ -1017,6 +1016,13 @@ Unit tests cover basic stacking, buff bonuses, DoT ticks and expiration, movemen
 stun. The fake RoF2 test uses a loopback zone and `zz_<pid>_` scratch tables to check direct
 damage and retaliation, a self-heal, and a HoT that saves, reloads into the profile, ticks,
 and fades.
+### NPC emotes (`crates/zone`: `npc_emotes.rs`) - upstream 1d9cb5c, unit-tested, not live-tested
+
+`Zone::LoadNPCEmotes` (the `npc_emotes` table at zone init), `NPC::GetNPCEmote` (one row of the emote id and event, at random when there are several) and `NPC::DoNPCEmote` are ported, with the types say, emote, shout and proximity (200 units, type 10, GENERIC_STRING) and the tokens `$mname $mracep $mrace $mclass $mclassp $name $class $classp $race $racep` (no target gives "foe", "class", "classes", "race", "races"). Events raised: on spawn (after EVENT_SPAWN), on despawn (`NPC::Depop`, before EVENT_DESPAWN), enter combat and leave combat (with the NPC's quest combat events), on death and after death (a corpse is made) with the killer as `$name`, the killer's killed-NPC emote (a pet's owner counts), and hailed (`Client::CheckEmoteHail`: a say that starts with "hail" to the target NPC in `Range:Say`, not engaged, not a pet).
+
+Kept C++ quirks: the tokens are replaced one after another, so `$mclassp`, `$classp` and `$racep` come out as "Warriorp", "Warriorp", "Humanp" (the shorter token goes first); the killed-PC emote never fires (`Client::Death` passes the dead client's own emote id, 0).
+Not ported: `DoQuestPause` on a hail (the NPC does not pause or face the player), the emote of a dying pet.
+
 ### NPC loot and corpses (`crates/zone`: `loot.rs`, `corpse.rs`) - ported 2026-11-30
 Ported from upstream EQEmu 1d9cb5c:
 - `zone/loot.cpp` - `NPC::AddLootTable` (coin from mincash/maxcash/avgcoin, `Zone:GlobalLootMultiplier`,

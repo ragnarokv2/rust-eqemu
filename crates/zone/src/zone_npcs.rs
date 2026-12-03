@@ -47,6 +47,8 @@ pub struct ZoneSpawns {
     pub loot: crate::loot::LootCache,
     /// Zone::m_global_loot
     pub global_loot: Vec<crate::loot::GlobalLootEntry>,
+    /// Zone::npc_emote_list
+    pub npc_emotes: Vec<crate::npc_emotes::NpcEmote>,
     pub map: Option<Map>,
     pub water: Option<WaterMap>,
     pub pathing: Box<dyn Pathfinder + Send + Sync>,
@@ -74,6 +76,7 @@ impl Default for ZoneSpawns {
             random: Box::new(StdRandom::default()),
             loot: Default::default(),
             global_loot: Vec::new(),
+            npc_emotes: Vec::new(),
             map: None,
             water: None,
             pathing: Box::new(PathfinderNull),
@@ -165,6 +168,7 @@ impl Server {
             ))
             .await;
         self.load_global_loot().await;
+        self.load_npc_emotes().await;
         self.load_spawn_conditions().await;
         if !self.load_zone_spawn_groups().await {
             log!(Error, "Loading spawn groups failed");
@@ -845,8 +849,8 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&nid) else {
             return;
         };
-        // emotes: not ported
         n.p_depop = true;
+        self.do_npc_emote(nid, crate::npc_emotes::EMOTE_ON_DESPAWN, None);
         // EVENT_DESPAWN (the NPC's script) and EVENT_DESPAWN_ZONE
         let npc_ref = eq_quest_lua::EntRef::npc(u32::from(nid));
         self.quest_event_npc(crate::quest::Event::Despawn, nid, None, "", 0, &[]);
@@ -935,7 +939,6 @@ impl Server {
         npc.name = name;
         // NPC::NPC: npc_scale_manager->ScaleNPC(this)
         self.scale_npc(&mut npc, false, false);
-        // OnSpawn emotes: not ported
         npc.spawned = true;
         // an Aura is added without the spawn packet (AddNPC(npc, false)): aura.rs spawns it for its clients
         let silent = npc.aura.is_some();
@@ -981,6 +984,7 @@ impl Server {
                 ..Default::default()
             },
         );
+        self.do_npc_emote(id, crate::npc_emotes::EMOTE_ON_SPAWN, None);
         // NPC::SendPositionToClients: every client, straight away
         let b = pod::to_vec(&upd);
         for c in self.entity.clients.values_mut() {

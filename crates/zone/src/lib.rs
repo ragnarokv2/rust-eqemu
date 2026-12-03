@@ -170,6 +170,7 @@ pub mod movement;
 pub mod names;
 pub mod net;
 pub mod npc;
+pub mod npc_emotes;
 pub mod npc_hooks;
 mod npc_scale;
 pub mod npc_spells;

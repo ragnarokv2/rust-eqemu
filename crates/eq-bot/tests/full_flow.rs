@@ -874,8 +874,10 @@ end
             .await
             .expect("create the bard");
         drop(maker);
+        // full health (the zone caps it at the level 70 maximum): the row was made at level 1, and the AE
+        // song below angers whatever stands near the start point
         c.query_drop(format!(
-            "UPDATE {prefix}character_data SET class = 8, level = 70, mana = 0, gm = 1 WHERE name = 'Songbot'"
+            "UPDATE {prefix}character_data SET class = 8, level = 70, mana = 0, gm = 1, cur_hp = 100000 WHERE name = 'Songbot'"
         ))
         .await
         .unwrap();

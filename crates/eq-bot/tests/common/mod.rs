@@ -693,6 +693,11 @@ fn prefix_of() -> String {
     format!("zz_rustzone_eqbot{}_", std::process::id())
 }
 
+/// The scenarios sell, list and mail the food they hand out (a Tundrabear Sandwich, 1425, and a Flask of
+/// Sweetwater, 3646). A vanilla PEQ marks the sandwich NO DROP, which the server refuses in all of those as
+/// upstream does, so the scratch copies are made tradeable (`nodrop` 1 is droppable) and given a price.
+pub const TRADEABLE: &str = "nodrop = IF(id IN (1425, 3646), 1, nodrop), price = IF(id IN (1425, 3646) AND price = 0, 5, price)";
+
 /// Put `item` (copied from the real items table into the scratch one) in a character's inventory slot.
 pub async fn give(st: &Stack, character: &str, slot: u32, item: u32, charges: u32) {
     let mut c = st.conn().await;
@@ -702,6 +707,9 @@ pub async fn give(st: &Stack, character: &str, slot: u32, item: u32, charges: u3
     ))
     .await
     .unwrap();
+    c.query_drop(format!("UPDATE {p}items SET {TRADEABLE} WHERE id = {item}"))
+        .await
+        .unwrap();
     c.query_drop(format!(
         "REPLACE INTO {p}inventory (character_id, slot_id, item_id, charges) \
          SELECT id, {slot}, {item}, {charges} FROM {p}character_data WHERE name = '{character}'"

@@ -32,6 +32,7 @@ fn merchant_and_trainer() -> Vec<String> {
          (1900001, 1, 1425, 0, 0, 0, 65535), (1900001, 2, 3646, 0, 0, 0, 65535)"
             .to_string(),
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 3646)".to_string(),
+        format!("UPDATE {{p}}items SET {TRADEABLE} WHERE id IN (1425, 3646)"),
         "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, merchant_id) VALUES \
          (1900001, 'Merchant_Cov', 20, 1, 41, 100, 0, 1, 1900001), (1900002, 'Trainer_Cov', 50, 1, {gm}, 100, 0, 1, 0)"
             .to_string(),
@@ -980,6 +981,7 @@ fn group3_ldon_adventure_request() {
 fn looter_tables() -> Vec<String> {
     vec![
         "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        format!("UPDATE {{p}}items SET {TRADEABLE} WHERE id = 1425"),
         "INSERT INTO {p}loottable (id, name, mincash, maxcash, avgcoin) VALUES (1900030, 'cov looter', 0, 0, 0)".to_string(),
         "INSERT INTO {p}loottable_entries (loottable_id, lootdrop_id, multiplier, droplimit, mindrop, probability) VALUES (1900030, 1900030, 1, 0, 0, 100)".to_string(),
         "INSERT INTO {p}lootdrop (id, name) VALUES (1900030, 'cov looter drop')".to_string(),

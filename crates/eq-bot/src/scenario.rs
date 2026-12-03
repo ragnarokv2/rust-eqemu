@@ -279,7 +279,8 @@ async fn gm_commands(b: &mut Bot) -> Result<String, BotError> {
     gm_say(b, "#setxp exp 100", "now have 100 experience").await?;
     gm_say(b, "#setaaxp aa 5", "now have 5 AA Experience").await?;
     gm_say(b, "#spawn Testmob 1 5 0 100", "Name | Testmob").await?;
-    gm_say(b, "#time 12 30", "Setting world time to 12:30 PM").await?;
+    // Strings::ZoneTime says PM from hour 13 on, so upstream announces half past noon as "12:30 AM"
+    gm_say(b, "#time 12 30", "Setting world time to 12:30 AM").await?;
     gm_say(b, "#weather 1", "Raindrops begin to fall").await?;
     gm_say(b, "#weather 0", "The sky clears").await?;
     gm_say(
@@ -340,9 +341,9 @@ async fn gm_refused(b: &mut Bot) -> Result<String, BotError> {
     gm_say(b, "#summonitem 1001", refused).await?;
     gm_say(b, "#repop", refused).await?;
     gm_say(b, "#level 5", refused).await?;
-    // a search only one command answers on a vanilla database (`#help help` also finds #interrogateinv,
-    // a player command whose description says "help")
-    gm_say(b, "#help acceptrules", "1 Command listed").await?;
+    // how many commands answer depends on command_settings (a vanilla database also lists
+    // #interrogateinv, a player command whose description says "help"), so only the summary is checked
+    gm_say(b, "#help help", "listed matching 'help'.").await?;
     gm_say(
         b,
         "#nosuchcommand",

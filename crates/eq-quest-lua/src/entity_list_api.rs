@@ -77,6 +77,15 @@ fn make_name_unique(name: &str, names: &[String]) -> String {
     }
 }
 
+/// `GetRandomMob / GetRandomNPC` arguments: x, y, z, distance and the mob to leave out
+type RandomArgs = (
+    Option<f32>,
+    Option<f32>,
+    Option<f32>,
+    Option<f32>,
+    Option<AnyUserData>,
+);
+
 pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
     m.add_method("GetClientByAccID", |lua, l, acct: u32| {
         let r = l
@@ -96,52 +105,39 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
     });
     // GetRandomMob / GetRandomNPC([x, y, z, distance[, exclude]]): a spot at x = y = 0 means the whole zone
     for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
-        m.add_method(
-            name,
-            move |lua,
-                  l,
-                  a: (
-                Option<f32>,
-                Option<f32>,
-                Option<f32>,
-                Option<f32>,
-                Option<AnyUserData>,
-            )| {
-                let mut all = l.host.entities(EntKind::Npc);
-                if !npcs_only {
-                    all.extend(l.host.entities(EntKind::Client));
-                    all.sort_by_key(|r| r.id);
-                }
-                let (x, y, z, d) = (
-                    a.0.unwrap_or(0.0),
-                    a.1.unwrap_or(0.0),
-                    a.2.unwrap_or(0.0),
-                    a.3.unwrap_or(0.0),
-                );
-                let exclude = a.4.and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id));
-                let whole = x == 0.0 && y == 0.0;
-                let near: Vec<EntRef> = all
-                    .into_iter()
-                    .filter(|r| Some(r.id) != exclude)
-                    .filter(|r| {
-                        whole
-                            || l.host.mob(r.id).is_some_and(|i| {
-                                (i.pos[0] - x).powi(2)
-                                    + (i.pos[1] - y).powi(2)
-                                    + (i.pos[2] - z).powi(2)
-                                    <= d * d
-                            })
-                    })
-                    .collect();
-                // shortcut: the pick is by the clock, not the zone's random
-                let pick = if near.is_empty() {
-                    null()
-                } else {
-                    near[(l.host.now_ms() as usize) % near.len()]
-                };
-                mk(lua, &l.host, pick)
-            },
-        );
+        m.add_method(name, move |lua, l, a: RandomArgs| {
+            let mut all = l.host.entities(EntKind::Npc);
+            if !npcs_only {
+                all.extend(l.host.entities(EntKind::Client));
+                all.sort_by_key(|r| r.id);
+            }
+            let (x, y, z, d) = (
+                a.0.unwrap_or(0.0),
+                a.1.unwrap_or(0.0),
+                a.2.unwrap_or(0.0),
+                a.3.unwrap_or(0.0),
+            );
+            let exclude = a.4.and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id));
+            let whole = x == 0.0 && y == 0.0;
+            let near: Vec<EntRef> = all
+                .into_iter()
+                .filter(|r| Some(r.id) != exclude)
+                .filter(|r| {
+                    whole
+                        || l.host.mob(r.id).is_some_and(|i| {
+                            (i.pos[0] - x).powi(2) + (i.pos[1] - y).powi(2) + (i.pos[2] - z).powi(2)
+                                <= d * d
+                        })
+                })
+                .collect();
+            // shortcut: the pick is by the clock, not the zone's random
+            let pick = if near.is_empty() {
+                null()
+            } else {
+                near[(l.host.now_ms() as usize) % near.len()]
+            };
+            mk(lua, &l.host, pick)
+        });
     }
     m.add_method("GetShuffledClientList", |lua, l, ()| {
         let mut v = l.host.entities(EntKind::Client);
@@ -282,10 +278,11 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
         ("RemoveFromTargets", ListOp::RemoveFromTargets),
     ] {
         m.add_method(name, move |_, l, who: Option<AnyUserData>| {
-            if let Some(w) = who.and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r)) {
-                if w.kind != EntKind::Null {
-                    l.host.act(HostAction::ListOp(op(w.id)));
-                }
+            if let Some(w) = who
+                .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
+                .filter(|w| w.kind != EntKind::Null)
+            {
+                l.host.act(HostAction::ListOp(op(w.id)));
             }
             Ok(())
         });

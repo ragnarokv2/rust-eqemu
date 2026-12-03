@@ -1508,6 +1508,54 @@ impl Server {
         }
     }
 
+    /// The `a->force` of `Mob::CommonDamage` (`Combat:MeleePush`): the hit's push by skill, and for an NPC the
+    /// push itself (`ForcedMovement` 3, once per 500 ms). A client moves itself by the force in the packet.
+    pub(crate) fn melee_push(&mut self, source: u16, target: u16, hit: &DamageHitInfo, heading: f32) -> f32 {
+        let target_client = self.entity.clients.contains_key(&target);
+        let rooted = self.entity.mob_ref(target).is_some_and(|m| m.buffs.rooted);
+        if !self.rules.b("Combat:MeleePush")
+            || hit.damage_done <= 0
+            || rooted
+            || !(target_client || self.roll_percent(i64::from(self.rules.i("Combat:MeleePushChance"))))
+        {
+            return 0.0;
+        }
+        let mut force = match hit.skill {
+            0 | 1 | 28 | 51 => 0.1,
+            2 | 3 | 23 | 30 | 52 | 77 => 0.2,
+            7 => 0.15,
+            8 | 10 => 0.3,
+            21 | 38 => 0.25,
+            26 => 0.4,
+            36 | 74 => 0.05,
+            71 => 2.5,
+            _ => 0.0,
+        };
+        let pct = |s: &Self, rule: &str| s.rules.r(rule) as f32;
+        if target_client && pct(self, "Combat:MeleePushForceClientPercent") != 0.0 {
+            force += force * pct(self, "Combat:MeleePushForceClientPercent");
+        }
+        let Some(n) = self.entity.npcs.get_mut(&target) else {
+            return force;
+        };
+        let pet_percent = self.rules.r("Combat:MeleePushForcePetPercent") as f32;
+        if pet_percent != 0.0 && n.pet.is_some() {
+            force += force * pet_percent;
+        }
+        if !self.rules.b("Combat:NPCtoNPCPush") && self.entity.npcs.contains_key(&source) {
+            return 0.0;
+        }
+        force *= 0.10;
+        let n = self.entity.npcs.get_mut(&target).unwrap();
+        if n.forced_movement == 0 && force != 0.0 && n.melee_push_timer.check() {
+            let h = heading * std::f32::consts::TAU / 512.0;
+            n.forced_delta[0] += force * h.sin();
+            n.forced_delta[1] += force * h.cos();
+            n.forced_movement = 3;
+        }
+        force
+    }
+
     pub(crate) fn send_melee_damage(
         &mut self,
         source: u16,
@@ -1530,7 +1578,7 @@ impl Server {
             r#type: damage_type(hit.skill),
             spellid: u16::MAX,
             damage: hit.damage_done as u32,
-            force: 0.0,
+            force: self.melee_push(source, target, hit, from.pos[3]),
             hit_heading: from.pos[3],
             hit_pitch: 0.0,
             special: u32::from(self.attack_ctx.packet_special()),

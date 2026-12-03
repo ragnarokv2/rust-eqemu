@@ -179,6 +179,7 @@ pub mod spell_data;
 pub mod spell_dispel;
 pub mod spell_effects;
 pub mod client_fear;
+pub mod forced_movement;
 pub mod spell_fear;
 pub mod spell_hate;
 pub mod spell_illusion;

@@ -447,6 +447,8 @@ impl Server {
             action.level = u16::from(m.level);
             action.instrument_mod = imod as _;
             action.hit_heading = from.pos[3];
+            action.force = entry.push_back;
+            action.hit_pitch = entry.push_up;
             action.r#type = 0xe7;
             action.spell = entry.id;
             action.spell_level = m.level;
@@ -463,6 +465,18 @@ impl Server {
                 if c.id == caster || c.id == target || distance < squared_range {
                     c.queue_connected(OP_Action, packet.to_vec());
                 }
+            }
+            // a pushing spell shoves an NPC (a client moves itself by the action's force)
+            if (entry.push_back != 0.0 || entry.push_up != 0.0)
+                && self.rules.b("Spells:NPCSpellPush")
+                && let Some(n) = self.entity.npcs.get_mut(&target)
+                && n.forced_movement == 0
+            {
+                let h = from.pos[3] * std::f32::consts::TAU / 512.0;
+                n.forced_delta[0] += entry.push_back * h.sin();
+                n.forced_delta[1] += entry.push_back * h.cos();
+                n.forced_delta[2] += entry.push_up;
+                n.forced_movement = 6;
             }
         }
 
@@ -2277,6 +2291,47 @@ end"#,
             .as_ref()
             .map(|b| b.row.ticsremaining);
         assert_eq!(left, Some(4));
+    }
+
+    /// A spell with `pushback` / `pushup` shoves an NPC when `Spells:NPCSpellPush` is on (ForcedMovement 6) and
+    /// always carries the force in the action packet.
+    #[tokio::test]
+    async fn a_pushing_spell_shoves_an_npc_only_under_the_rule() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(caster).unwrap();
+        let mut push = spell(343, 0, 0, 0, false);
+        push.push_back = 2.0;
+        push.push_up = 1.0;
+        s.spells.insert_for_test(push.clone());
+        s.land_spell(caster, npc, &mob, &push).await;
+        assert_eq!(s.entity.npcs[&npc].forced_movement, 0);
+        s.rules.set("Spells:NPCSpellPush", "true");
+        s.land_spell(caster, npc, &mob, &push).await;
+        let n = &s.entity.npcs[&npc];
+        assert_eq!(n.forced_movement, 6);
+        assert_eq!(n.forced_delta[2], 1.0);
+    }
+
+    /// `Combat:MeleePush`: a bash hit sends a force of 0.3 (0.03 against an NPC, which is pushed for 3 passes)
+    /// and a rooted target or a NPC-to-NPC hit gets none.
+    #[tokio::test]
+    async fn a_melee_hit_pushes_by_its_skill() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Combat:MeleePushChance", "100");
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 10,
+            skill: 10,
+            ..Default::default()
+        };
+        assert_eq!(s.melee_push(caster, caster, &hit, 0.0), 0.3);
+        s.entity.npcs.get_mut(&npc).unwrap().melee_push_timer.trigger();
+        let f = s.melee_push(caster, npc, &hit, 128.0);
+        assert!((f - 0.03).abs() < 1e-6);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!(n.forced_movement, 3);
+        assert!((n.forced_delta[0] - 0.03).abs() < 1e-6);
+        // an NPC attacker does not push an NPC
+        assert_eq!(s.melee_push(npc, npc, &hit, 0.0), 0.0);
     }
 
     /// SE_Fear on a client (`Client::AI_Start`): the zone runs it from fear point to fear point, its own

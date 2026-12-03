@@ -1152,6 +1152,10 @@ impl Server {
                 if n.aura.is_some() {
                     continue;
                 }
+                // NPC::Process: a pushed NPC is moved before anything else
+                if n.forced_movement != 0 {
+                    crate::forced_movement::process_forced_movement(&mut ctx, n);
+                }
                 if !n.p_depop && (n.combat.stun.active() || n.buffs.mezzed) {
                     if n.moving {
                         movement::stop_navigation(n);

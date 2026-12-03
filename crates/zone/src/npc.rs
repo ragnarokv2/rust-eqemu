@@ -252,6 +252,11 @@ pub struct Npc {
     pub spawned: bool,
     pub spawned_in_water: bool,
     pub moved: bool,
+    /// `ForcedMovement` (passes left to find a spot) and the pending push `m_Delta` of a spell or a melee hit
+    pub forced_movement: u8,
+    pub forced_delta: [f32; 3],
+    /// `position_update_melee_push_timer` (500 ms)
+    pub melee_push_timer: crate::timer::Timer,
     pub turning: bool,
     pub is_running: bool,
     /// NPC::Process `tic_timer` (6 s) for EVENT_TICK
@@ -463,6 +468,9 @@ impl Npc {
             spawned: false,
             spawned_in_water: false,
             moved: false,
+            forced_movement: 0,
+            forced_delta: [0.0; 3],
+            melee_push_timer: Timer::new(500),
             turning: false,
             is_running: false,
             quest_tic: crate::timer::Timer::new(6000),

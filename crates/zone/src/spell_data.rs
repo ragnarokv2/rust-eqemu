@@ -46,6 +46,9 @@ pub struct SpellData {
     pub suspendable: bool,
     pub persist_death: bool,
     pub extra_hate: i32,
+    /// `pushback` / `pushup`: the knock back and up of the spell (`push_back`, `push_up`)
+    pub push_back: f32,
+    pub push_up: f32,
     /// aemaxtargets: the most targets an area spell hits (0 = no limit)
     pub ae_max_targets: i32,
     pub min_range: f32,
@@ -175,6 +178,8 @@ impl SpellData {
             suspendable: r.suspendable != 0,
             persist_death: r.persistdeath != 0,
             extra_hate: r.bonushate,
+            push_back: r.pushback as f32,
+            push_up: r.pushup as f32,
             ae_max_targets: r.aemaxtargets,
             min_range: r.min_range as f32,
             npc_no_los: r.npc_no_los != 0,

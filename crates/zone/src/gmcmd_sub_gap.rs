@@ -2,26 +2,19 @@
 //! 1d9cb5c. On `run_sub` of gmcmd_cmds.rs, which tries `run_sub_gap` for a sub command no other handler
 //! knows; each keeps the upstream usage text and answers.
 //!
-//! Under #show: aas, auto_login, client_version_summary, group_info, ip_lookup, petition, petition_info,
-//! quest_errors, recipe, spells_list, traps, zone_data, zone_loot.
+//! Under #show: aas, group_info, petition, petition_info, quest_errors, recipe, spells_list, traps,
+//! zone_data, zone_loot.
 //!
-//! Under #set: auto_login, class_permanent, date, gender_permanent, gm_status, loginserver_info, motd,
-//! password, race_permanent, server_locked, time_zone.
+//! Under #set: class_permanent, date, gender_permanent, gm_status, loginserver_info, password,
+//! race_permanent, time_zone.
 //!
 //! Saylinks are plain text (item links stay links), popup windows are the OP_OnLevelMessage of
 //! `send_popup`.
 
 use crate::Server;
-use crate::gmcmd::{Sep, commify, to_bool, to_int};
+use crate::gmcmd::{Sep, commify, to_int};
 use crate::gmcmd_cmds::Tgt;
 
-/// ServerOP_IPLookup
-const SERVER_OP_IP_LOOKUP: u16 = 0x002A;
-/// ServerOP_ClientVersionSummary
-const SERVER_OP_CLIENT_VERSION_SUMMARY: u16 = 0x0215;
-
-/// ServerOP_Lock
-const SERVER_OP_LOCK: u16 = 0x001B;
 /// ServerOP_LSAccountUpdate
 const SERVER_OP_LS_ACCOUNT_UPDATE: u16 = 0x100A;
 /// ServerOP_SetWorldTime
@@ -72,18 +65,12 @@ impl Server {
             "ShowSpellsList" => self.sg_show_spells_list(id),
             "ShowTraps" => self.sg_show_traps(id),
             "ShowZoneLoot" => self.sg_show_zone_loot(id, sep),
-            "ShowIPLookup" => self.sg_show_ip_lookup(id, sep),
-            "ShowClientVersionSummary" => self.sg_show_client_version_summary(id),
             "ShowPetition" => self.sg_show_petition(id, sep, false).await,
             "ShowPetitionInfo" => self.sg_show_petition(id, sep, true).await,
             "ShowRecipe" => self.sg_show_recipe(id, sep).await,
             "ShowZoneData" => self.sg_show_zone_data(id),
             "ShowQuestErrors" => self.sg_show_quest_errors(id),
-            "ShowAutoLogin" => self.sg_show_auto_login(id).await,
-            "SetAutoLogin" => self.sg_set_auto_login(id, sep).await,
             "SetGMStatus" => self.sg_set_gm_status(id, sep).await,
-            "SetMOTD" => self.sg_set_motd(id, sep),
-            "SetServerLocked" => self.sg_set_server_locked(id, sep),
             "SetLoginserverInfo" => self.sg_set_loginserver_info(id, sep),
             "SetDate" => self.sg_set_date(id, sep),
             "SetTimeZone" => self.sg_set_time_zone(id, sep).await,
@@ -182,43 +169,6 @@ impl Server {
         let mut b = account_id.to_le_bytes().to_vec();
         b.extend((status as i16).to_le_bytes());
         self.world.send(crate::worldops::OP_FLAG_UPDATE, &b);
-    }
-
-    /// SetMOTD (gm_commands/set/set_motd.cpp): the new message of the day goes to the world server
-    /// (ServerMotd_Struct: myname[64], motd[512]).
-    fn sg_set_motd(&mut self, id: u16, sep: &Sep) {
-        if sep.argnum < 2 {
-            self.gm_msg(id, "Usage: #set motd [Message]");
-            return;
-        }
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let (mut name, mut motd) = ([0i8; 64], [0i8; 512]);
-        crate::pod::strn0cpy(&mut name, &c.name);
-        crate::pod::strn0cpy(&mut motd, &eq_db_repos::latin1_encode(&sep.plus(2)));
-        let b: Vec<u8> = name.iter().chain(motd.iter()).map(|&v| v as u8).collect();
-        self.world.send(crate::servertalk::OP_SERVER_MOTD, &b);
-    }
-
-    /// SetServerLocked (gm_commands/set/set_server_locked.cpp): locks or unlocks the world server
-    /// (ServerLock_Struct: character_name[64], is_locked). The world answers with an emote message.
-    /// Not ported: the override by the old alias (#lock, #serverlock: locked whatever the argument;
-    /// #unlock, #serverunlock: unlocked), which reads an entity variable the alias rewrite of
-    /// `cmd_parent` does not set.
-    fn sg_set_server_locked(&mut self, id: u16, sep: &Sep) {
-        if sep.argnum < 2 {
-            self.gm_msg(id, "Usage: #set server_locked [on|off]");
-            return;
-        }
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let mut name = [0i8; 64];
-        crate::pod::strn0cpy(&mut name, &c.name);
-        let mut b: Vec<u8> = name.iter().map(|&v| v as u8).collect();
-        b.push(u8::from(to_bool(&sep.a(2))));
-        self.world.send(SERVER_OP_LOCK, &b);
     }
 
     /// SetLoginserverInfo (gm_commands/set/set_loginserver_info.cpp): the email and password of the
@@ -544,33 +494,6 @@ impl Server {
         );
     }
 
-    /// ShowIPLookup (gm_commands/show/show_ip_lookup.cpp): asks the world server for its client list,
-    /// optionally only the entries of an IP address (ServerGenericWorldQuery_Struct: from[64], admin,
-    /// then the query text).
-    fn sg_show_ip_lookup(&mut self, id: u16, sep: &Sep) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let mut from = [0i8; 64];
-        crate::pod::strn0cpy(&mut from, &c.name);
-        let mut b: Vec<u8> = from.iter().map(|&v| v as u8).collect();
-        b.extend(c.admin.to_le_bytes());
-        b.extend(eq_db_repos::latin1_encode(&sep.plus(2)));
-        self.world.send(SERVER_OP_IP_LOOKUP, &b);
-    }
-
-    /// ShowClientVersionSummary (gm_commands/show/show_client_version_summary.cpp): asks the world
-    /// server for the client version counts (ServerRequestClientVersionSummary_Struct: Name[64]).
-    fn sg_show_client_version_summary(&mut self, id: u16) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let mut name = [0i8; 64];
-        crate::pod::strn0cpy(&mut name, &c.name);
-        let b: Vec<u8> = name.iter().map(|&v| v as u8).collect();
-        self.world.send(SERVER_OP_CLIENT_VERSION_SUMMARY, &b);
-    }
-
     /// ShowPetition and ShowPetitionInfo (gm_commands/show/show_petition.cpp, show_petition_info.cpp):
     /// one petition by id, or the first 50 of the `petitions` table; `info` adds the account, zone,
     /// class, race and level.
@@ -859,103 +782,6 @@ impl Server {
             }
             self.gm_msg(id, e);
         }
-    }
-
-    /// The `account` row of a client's account (AccountRepository::FindOne): id 0 when there is none.
-    async fn sg_account(&mut self, account_id: u32) -> eq_db_repos::tables::account::Account {
-        use eq_db_repos::tables::account::Account;
-        self.writer.flush_all().await;
-        match self.db.conn().await {
-            Ok(mut conn) => self
-                .db
-                .repo::<Account>()
-                .find_one(&mut conn, account_id as i32)
-                .await
-                .unwrap_or_default(),
-            Err(_) => Account::default(),
-        }
-    }
-
-    /// The target of the auto login commands: a GM's client target, else the caller.
-    fn sg_auto_login_target(&self, id: u16) -> u16 {
-        if self.entity.clients.get(&id).is_some_and(|c| c.get_gm()) {
-            self.client_target(id)
-        } else {
-            id
-        }
-    }
-
-    /// ShowAutoLogin (gm_commands/show/show_auto_login.cpp): the auto login character of the account
-    /// (World:EnableAutoLogin).
-    async fn sg_show_auto_login(&mut self, id: u16) {
-        if !self.rules.b("World:EnableAutoLogin") {
-            self.gm_msg(id, "Auto login is disabled.");
-            return;
-        }
-        let t = self.sg_auto_login_target(id);
-        let account_id = self.entity.clients.get(&t).map_or(0, |c| c.account_id);
-        let e = self.sg_account(account_id).await;
-        let d = self.target_desc(id, Tgt::Client(t), false);
-        if e.id == 0 {
-            self.gm_msg(id, &format!("Failed to find an account entry for {d}."));
-            return;
-        }
-        self.gm_msg(
-            id,
-            &format!(
-                "Auto login character for {d} is set to '{}'.",
-                e.auto_login_charname
-            ),
-        );
-    }
-
-    /// SetAutoLogin (gm_commands/set/set_auto_login.cpp): 1 makes the current character the auto
-    /// login character of the account, 0 clears it (World:EnableAutoLogin).
-    async fn sg_set_auto_login(&mut self, id: u16, sep: &Sep) {
-        use eq_db_repos::tables::account::Account;
-        if !self.rules.b("World:EnableAutoLogin") {
-            self.gm_msg(id, "Auto login is disabled.");
-            return;
-        }
-        if sep.argnum < 2 || !sep.is_number(2) {
-            self.gm_msg(id, "Usage: #set auto_login [0|1]");
-            self.gm_msg(id, "0 = Disable auto login for your account");
-            self.gm_msg(id, "1 = Set auto login character to your current character");
-            return;
-        }
-        let t = self.sg_auto_login_target(id);
-        let Some((account_id, name)) = self
-            .entity
-            .clients
-            .get(&t)
-            .map(|c| (c.account_id, eq_db_repos::latin1_decode(&c.name)))
-        else {
-            return;
-        };
-        let mut e = self.sg_account(account_id).await;
-        let d = self.target_desc(id, Tgt::Client(t), false);
-        if e.id == 0 {
-            self.gm_msg(id, &format!("Failed to find an account entry for {d}."));
-            return;
-        }
-        e.auto_login_charname = if to_bool(&sep.a(2)) {
-            name
-        } else {
-            String::new()
-        };
-        if let Ok(mut conn) = self.db.conn().await {
-            crate::db::ok(
-                self.db.repo::<Account>().update_one(&mut conn, &e).await,
-                "SetAutoLogin",
-            );
-        }
-        self.gm_msg(
-            id,
-            &format!(
-                "Auto login character has been set to '{}' for {d}.",
-                e.auto_login_charname
-            ),
-        );
     }
 
     /// ShowAAs (gm_commands/show/show_aas.cpp, Client::ListPurchasedAAs): the purchased AAs of the
@@ -1331,10 +1157,6 @@ mod tests {
             .collect()
     }
 
-    fn name_at(d: &[u8], at: usize) -> String {
-        String::from_utf8_lossy(d[at..].split(|&b| b == 0).next().unwrap_or_default()).into_owned()
-    }
-
     fn spell(s: &mut Server, id: u16, name: &str) {
         let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), id);
         sp.name = name.into();
@@ -1348,26 +1170,6 @@ mod tests {
             [0.0; 4],
             None,
         ))
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn ip_lookup_and_version_summary_ask_the_world() {
-        let (mut s, id) = gm(255);
-        let (link, mut rx) = crate::servertalk::test_link();
-        s.world = link;
-        run(&mut s, id, "#show ip_lookup").await;
-        run(&mut s, id, "#show ip_lookup 10.0.0.1").await;
-        run(&mut s, id, "#show client_version_summary").await;
-        let sent = world_sent(&mut rx);
-        assert_eq!(sent.len(), 3, "{sent:?}");
-        // ServerGenericWorldQuery_Struct: from, admin, then the query when there is one
-        assert_eq!((sent[0].0, sent[0].1.len()), (0x002A, 66));
-        assert_eq!(sent[0].1[64..66], 255i16.to_le_bytes());
-        assert_eq!(sent[1].1.len(), 66 + 8);
-        assert_eq!(name_at(&sent[1].1, 0), "Admin");
-        assert_eq!(&sent[1].1[66..], b"10.0.0.1");
-        assert_eq!((sent[2].0, sent[2].1.len()), (0x0215, 64));
-        assert_eq!(name_at(&sent[2].1, 0), "Admin");
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -1580,47 +1382,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn auto_login_follows_the_rule_and_needs_the_account_row() {
-        let (mut s, id) = gm(255);
-        assert_eq!(
-            run(&mut s, id, "#show auto_login").await,
-            ["Auto login is disabled."]
-        );
-        assert_eq!(
-            run(&mut s, id, "#set auto_login 1").await,
-            ["Auto login is disabled."]
-        );
-        s.rules.set("World:EnableAutoLogin", "true");
-        assert_eq!(
-            run(&mut s, id, "#set auto_login").await,
-            [
-                "Usage: #set auto_login [0|1]",
-                "0 = Disable auto login for your account",
-                "1 = Set auto login character to your current character",
-            ]
-        );
-        assert_eq!(
-            run(&mut s, id, "#show auto_login").await,
-            ["Failed to find an account entry for yourself."]
-        );
-        // a client target only counts for a GM
-        let other = client(&mut s, "Bob", 0);
-        s.entity.clients.get_mut(&id).unwrap().combat.target = Some(other);
-        assert_eq!(
-            run(&mut s, id, "#set auto_login 1").await,
-            ["Failed to find an account entry for yourself."]
-        );
-        s.entity.clients.get_mut(&id).unwrap().pp.gm = 1;
-        assert_eq!(
-            run(&mut s, id, "#set auto_login 1").await,
-            [format!(
-                "Failed to find an account entry for Bob ({other})."
-            )]
-        );
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn gm_status_checks_and_the_world_packets_of_the_server_commands() {
+    async fn gm_status_checks_and_the_loginserver_info_packet() {
         let (mut s, id) = gm(200);
         let (link, mut rx) = crate::servertalk::test_link();
         s.world = link;
@@ -1643,31 +1405,15 @@ mod tests {
             ["Failed to set status level to 100 for account some one."]
         );
         assert!(world_sent(&mut rx).is_empty());
-        // motd, lock, loginserver info
-        assert_eq!(
-            run(&mut s, id, "#set motd").await,
-            ["Usage: #set motd [Message]"]
-        );
-        run(&mut s, id, "#set motd Hello there, all").await;
-        assert_eq!(
-            run(&mut s, id, "#set server_locked").await,
-            ["Usage: #set server_locked [on|off]"]
-        );
-        run(&mut s, id, "#set server_locked on").await;
+        // loginserver info
         assert_eq!(
             run(&mut s, id, "#set loginserver_info me@example.com").await,
             ["Usage: #set lsinfo [Email] [Password]"]
         );
         run(&mut s, id, "#set loginserver_info me@example.com secret").await;
         let sent = world_sent(&mut rx);
-        assert_eq!(sent.len(), 3, "{sent:?}");
-        assert_eq!(sent[0].0, 0x001C);
-        assert_eq!(name_at(&sent[0].1, 0), "Admin");
-        assert_eq!(name_at(&sent[0].1, 64), "Hello there, all");
-        assert_eq!((sent[1].0, sent[1].1.len()), (0x001B, 65));
-        assert_eq!(name_at(&sent[1].1, 0), "Admin");
-        assert_eq!(sent[1].1[64], 1);
-        assert_eq!(sent[2].0, 0x100A);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0].0, 0x100A);
     }
 
     #[tokio::test(flavor = "current_thread")]

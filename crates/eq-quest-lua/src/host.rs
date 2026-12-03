@@ -1261,6 +1261,10 @@ pub enum SpawnSlot {
 
 pub trait QuestHost {
     /// `EntityList:FindDoor(door_id)` (None = no such door).
+    /// The ids of the doors of the zone, in id order (`EntityList:GetDoorsList`).
+    fn door_ids(&self) -> Vec<u32> {
+        vec![]
+    }
     fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
         None
     }

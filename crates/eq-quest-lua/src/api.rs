@@ -2854,6 +2854,17 @@ impl UserData for EntityList {
             },
         );
         // FindDoor(door_id) / GetDoorsByDoorID(door_id): the door with that GetDoorID
+        // GetDoorsList: every door of the zone (an iterable list of Door objects)
+        m.add_method("GetDoorsList", |lua, l, ()| {
+            let t = lua.create_table()?;
+            let entries = lua.create_table()?;
+            for (i, id) in l.host.door_ids().into_iter().enumerate() {
+                entries.set(i + 1, crate::data_api::door_object(lua, &l.host, id)?)?;
+            }
+            iterable(lua, &entries)?;
+            t.set("entries", entries)?;
+            Ok(t)
+        });
         for name in ["FindDoor", "GetDoorsByDoorID"] {
             m.add_method(name, |lua, l, id: u32| {
                 crate::data_api::door_object(lua, &l.host, id)

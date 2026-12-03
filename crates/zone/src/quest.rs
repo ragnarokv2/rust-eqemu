@@ -691,6 +691,17 @@ impl QuestHost for ThreadHost {
         let v = self.clock.load(Ordering::Relaxed);
         (((v >> 8) as u8).max(1), v as u8)
     }
+    fn door_ids(&self) -> Vec<u32> {
+        let mut v: Vec<u32> = self
+            .doors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .copied()
+            .collect();
+        v.sort_unstable();
+        v
+    }
     fn door_info(&self, door_id: u32) -> Option<eq_quest_lua::DoorInfo> {
         self.doors
             .lock()

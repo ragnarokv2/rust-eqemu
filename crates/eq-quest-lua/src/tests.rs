@@ -228,6 +228,9 @@ impl QuestHost for Fake {
             _ => crate::ExpReply::default(),
         }
     }
+    fn door_ids(&self) -> Vec<u32> {
+        vec![12, 15]
+    }
     fn door_info(&self, door_id: u32) -> Option<crate::DoorInfo> {
         (door_id == 15 || door_id == 12).then(|| crate::DoorInfo {
             door_id,
@@ -2267,6 +2270,9 @@ fn doors_are_found_read_and_changed() {
   local none = el:FindDoor(99)
   none:SetLockPick(1)
   e.self:Say(none:GetDoorID() .. "," .. none:GetLockPick())
+  local ids = {}
+  for door in el:GetDoorsList().entries do ids[#ids + 1] = door:GetDoorID() end
+  e.self:Say(table.concat(ids, ","))
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -2274,6 +2280,7 @@ end"#,
     let c = host.calls();
     assert!(c[0].contains("15,58,100,1,4"), "{c:?}");
     assert!(c[1].contains("0,0"), "{c:?}");
+    assert!(c[2].contains("12,15"), "{c:?}");
     use crate::DoorOp as D;
     let door = |op| HostAction::DoorOp { door_id: 15, op };
     assert_eq!(

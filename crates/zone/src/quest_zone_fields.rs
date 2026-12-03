@@ -88,9 +88,11 @@ mod tests {
         let mut z = Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
         z.safe_points = [1.0, 2.0, 3.0, 4.0];
         z.is_city = true;
-        let mut row = eq_db_repos::tables::zone::Zone::default();
-        row.min_level = 7;
-        row.note = "hi".into();
+        let row = eq_db_repos::tables::zone::Zone {
+            min_level: 7,
+            note: "hi".into(),
+            ..Default::default()
+        };
         assert_eq!(zone_field(&z, None, "GetSafeY"), Some(ItemVal::Float(2.0)));
         assert_eq!(zone_field(&z, None, "IsCity"), Some(ItemVal::Bool(true)));
         assert_eq!(

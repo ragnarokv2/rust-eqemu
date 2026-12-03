@@ -224,6 +224,18 @@ impl Client {
         let hp = rules.f().calc_max_hp(&m, r, &data.base);
         self.max_hp = hp.max;
         if self.combat_hp() > hp.current {
+            // live 13: the HP of a GM dropped to about half with nothing in the log; a recalculation that
+            // loses the item or buff bonuses lands here
+            crate::log!(
+                Info,
+                "CalcMaxHP lowered the HP of character {}: {} -> {} (max {}, item hp {}, perc cap {:?})",
+                self.character_id,
+                self.combat_hp(),
+                hp.current,
+                hp.max,
+                m.itembonuses.hp,
+                m.spellbonuses.hp_perc_cap
+            );
             self.current_hp = hp.current;
         }
         let mut m = m;

@@ -26,12 +26,12 @@ ledger as "undecided", which blocks sign-off.
 | S2 | Mercenaries | `merc*.cpp`: 5,982 lines; 8 client opcodes, 30 Lua registrations, 15 rules | not ported; one opcode (`OP_MercenaryTimerRequest`) has a handler | **out of scope** (decided 2026-12-03) |
 | S3 | Perl quests | 30k lines of engine, 4,106 quest files in the reference quest set | no Perl engine; conversion of the quest files not counted | **Lua only** (decided 2026-12-03): no Perl engine, and every Perl quest is converted to Lua and runs |
 | S4 | Client versions other than RoF2 | Titanium, SoF, SoD, UF, RoF patches | not ported | **RoF2 only** (decided 2026-12-03) |
-| S5 | `utils/` | developer tools shipped next to the server, not part of a running server: `EQExtractor2`, `TaskMaster`, `combat-sim`, `scripts`, `sql`, `doc_scripts`, `xmltojson`, 28k lines | not ported | open; recommended: out of scope unless you run one of them |
+| S5 | Developer tools (`utils/`) | 12 folders: `EQExtractor2` (C#), `TaskMaster` (C++), `combat-sim` (JavaScript), `scripts` (44 files, Perl, SQL, shell, Python), `sql` (355 files), `patches` (8 opcode files), `mods` (3 Lua), `doc_scripts`, `raceconstantrename` (Go), `xmltojson`, `defaults`, `deprecated` | none is checked against a Rust server | **in scope** (decided 2026-12-03), read as: each tool that is not in `deprecated` keeps working unchanged next to a Rust server (same database, same files); they are not rewritten in Rust. To be confirmed |
 | S6 | Spire and Discord | Spire is a separate program; what it calls on the server is not counted. Discord: 1,374 lines | Spire: "not checked" in `PORTING_STATUS.md`. Discord: webhooks ported in UCS except the TRADE embed; the Discord log output has no sender registered | **in scope** (decided 2026-12-03) |
-| S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`) | open; in scope if Spire uses it, which the Spire inventory will show |
+| S6b | Telnet console | `world/console.cpp`, 1,414 lines | ported (`crates/world/src/console.rs`); the code stays | **out of scope** (decided 2026-12-03): no gate depends on it. If the Spire inventory shows Spire needs it, that part comes back in under S6 |
 | S7 | Automatic database updates | on start, C++ world compares the database version with its manifest (300 entries) and applies the missing schema changes | not ported: Rust world expects a database already at the 1d9cb5c schema | open; recommended: in scope, because without it the C++ world is still needed to upgrade a database |
-| S8 | Which C++ version | upstream changes every week; the port follows commit 1d9cb5c of 2026-11-17 | later commits not tracked | open; recommended: "100%" means that commit, and later upstream changes go on a second list |
-| S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | open; recommended: the systems you run the server on, each with tests |
+| S8 | Which C++ version | upstream changes every week | the port follows commit 1d9cb5c of 2026-11-17 | **1d9cb5c (2026-11-17)** (decided 2026-12-03); later upstream commits are not part of "100%" |
+| S9 | Operating systems | - | CI tests Windows x64 and Linux x64; the release build is Linux arm64, which is built and not tested; macOS never built | **cross-OS** (decided 2026-12-03): Windows x64, Linux x64 and Linux arm64, each with the full test run. macOS: to be confirmed |
 
 What "out of scope" means for bots and mercenaries, so that the exclusion is itself testable: the Rust
 server must behave as upstream does with `Bots:Enabled` and `Mercs:AllowMercs` both false, which are
@@ -65,6 +65,7 @@ exists; it says nothing about whether it behaves like the C++.
 | Database tables | 250 | 249 | from `PORTING_STATUS.md` (`launcher` has no integer key) | `launcher` |
 | Calls Spire makes to the server | not counted (needs the Spire source) | not counted | known not ported in world: the HTTP and websocket API (`zone/api_service.cpp`, 909 lines; `world/eqemu_api_world_data_service.cpp`, 280 lines), the world command line commands, automatic database updates. Ported: the telnet console with its `api` commands | not known |
 | Perl quest files | 4,106 in the reference quest set | not counted | each needs a Lua file that loads and passes G5 | not known |
+| Developer tools | 11 folders of `utils/` outside `deprecated` | none checked | per tool: what it reads and writes (database tables, files, packets), run against a Rust server | not known |
 | Statements in `PORTING_STATUS.md` | - | - | lines containing "not ported": 167; "not live-tested": 25 | each must become ledger rows |
 
 A rule that is not read matters as much as a missing opcode: an operator who changes it sees no effect.
@@ -98,7 +99,7 @@ The server is a 100% replacement when all of these hold on one commit.
 | G6 Every rule works | every rule is read by code or excluded, and each read rule has a test that changes it and sees the change | rule ledger |
 | G7 Real client checklist | every step of a written checklist passes with a RoF2 client on the release build; the list is per system and per class, with expected results taken from a C++ run of the same step | the checklist file, dated results |
 | G8 Open defects | the defect log (section 6) has zero open rows | the log |
-| G9 Stays up | a soak of fixed length and bot count ends with no crash, no stuck zone and flat memory, on Windows and Linux; CI is green on both | `crates/eq-bot/tests/soak.rs`, CI |
+| G9 Stays up | a soak of fixed length and bot count ends with no crash, no stuck zone and flat memory, on Windows x64, Linux x64 and Linux arm64; CI runs the tests on all three and is green | `crates/eq-bot/tests/soak.rs`, CI |
 | G10 Operator tasks | every operator action of the C++ server has a passing step: config files, logs, launcher, shared memory, database updates, backups, the tools you run from section 2 | an operator checklist |
 
 The lengths and counts for G9, and the checklist contents for G7 and G10, are not written yet.
@@ -119,7 +120,8 @@ means that area needs `oracle` or `differential` evidence.
 
 ## 7. Order of work
 
-1. Decide the open rows of section 2 (S5, S6b, S7, S8, S9). Start the defect log with the specific things you have hit in game.
+1. Decide the open row of section 2 (S7, automatic database updates) and confirm the two readings marked
+   "to be confirmed" (S5, S9). Start the defect log with the specific things you have hit in game.
 2. Build the ledger tool: it reads the upstream source tree and the Rust source and writes the ledger.
    It replaces the hand counts in section 3, counts the three inventories marked "not counted" (Lua API
    by loading the Rust Lua state and listing what is registered; spell effects per id; server-to-server

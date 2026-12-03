@@ -221,7 +221,7 @@ unit	state	rust	eq-bot	note
 218 PetCriticalHit	present	crates/zone/src/bonus_consumers.rs	-	argument
 219 SlayUndead	present	crates/zone/src/aa_bonuses.rs	-	match arm
 220 SkillDamageAmount	present	crates/zone/src/aa_bonuses.rs	-	match arm
-221 Packrat	missing		-	zone/bonuses.cpp
+221 Packrat	present	crates/zone/src/aa_bonuses.rs	-	match arm
 222 BlockBehind	present	crates/zone/src/aa_bonuses.rs	-	match arm
 223 DoubleRiposte	present	crates/zone/src/combat.rs	-	argument
 224 GiveDoubleRiposte	present	crates/zone/src/bonus_consumers.rs	-	argument
@@ -255,7 +255,7 @@ unit	state	rust	eq-bot	note
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
 254 Blank	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-255 ShieldDuration	missing		-	zone/bonuses.cpp
+255 ShieldDuration	present	crates/zone/src/player_skills.rs	-	argument
 256 ShroudofStealth	missing		-	zone/bonuses.cpp
 257 PetDiscipline	missing		-	zone/bonuses.cpp
 258 TripleBackstab	present	crates/zone/src/special_attacks.rs	-	argument
@@ -313,7 +313,7 @@ unit	state	rust	eq-bot	note
 310 ReduceReuseTimer	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 311 LimitCombatSkills	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 312 Sanctuary	present	crates/zone/src/spell_bonuses.rs	-	match arm
-313 ForageAdditionalItems	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+313 ForageAdditionalItems	present	crates/zone/src/fishing.rs	-	argument
 314 Invisibility2	present	crates/zone/src/spell_bonuses.rs	-	match arm
 315 InvisVsUndead2	present	crates/zone/src/spell_bonuses.rs	-	match arm
 316 ImprovedInvisAnimals	present	crates/zone/src/spell_bonuses.rs	-	match arm

@@ -14,8 +14,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 107 | 37 | 0 | 138 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3577 | 1000 | 0 | 4551 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 359 | 125 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 642 | 204 | 0 | not counted |
+| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 362 | 122 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 643 | 203 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1800 | 0 | 5233 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 0 | 299 | 0 | not counted |
@@ -105,7 +105,7 @@ Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of
 
 Excluded: no upstream code names it: 43.
 
-Missing: 125 rows, listed in the file.
+Missing: 122 rows, listed in the file.
 
 ### Rules (`rules.tsv`)
 
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (204), by the first word of the unit: Spells 52, Character 46, Combat 19, QueryServ 19, Zone 8, NPC 7, TaskSystem 7, Map 6, Aggro 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Range 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, World 1.
+Missing (203), by the first word of the unit: Spells 52, Character 45, Combat 19, QueryServ 19, Zone 8, NPC 7, TaskSystem 7, Map 6, Aggro 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Range 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 

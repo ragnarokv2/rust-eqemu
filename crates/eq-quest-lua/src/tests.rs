@@ -7676,3 +7676,106 @@ end"#,
         "{log}"
     );
 }
+
+#[test]
+fn w4f_act_calls_send_one_act_each() {
+    use crate::ActOp;
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local o, me = e.other, e.self
+  o:MoveZone("qeynos2")
+  o:MoveZoneGroup("qeynos2", 1, 2, 3)
+  o:MoveZoneInstanceRaid(5, 1, 2, 3, 4)
+  me:DamageHateListClientsPercentage(10, 20)
+  me:HalveAggro(o)
+  me:Stun(3000)
+  me:InterruptSpell()
+  me:SendToFixZ(1, 2, 3)
+  me:ApplySpellBuff(100, 6, 9)
+  me:SetSeeInvisibleUndeadLevel(4)
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let act = |id, op| HostAction::Act { id, op };
+    assert_eq!(
+        host.actions(),
+        vec![
+            act(
+                CLIENT,
+                ActOp::MoveZone {
+                    zone: "qeynos2".into(),
+                    instance: 0,
+                    pos: [0.0; 4],
+                    scope: 0
+                }
+            ),
+            act(
+                CLIENT,
+                ActOp::MoveZone {
+                    zone: "qeynos2".into(),
+                    instance: 0,
+                    pos: [1.0, 2.0, 3.0, 0.0],
+                    scope: 1
+                }
+            ),
+            act(
+                CLIENT,
+                ActOp::MoveZone {
+                    zone: String::new(),
+                    instance: 5,
+                    pos: [1.0, 2.0, 3.0, 4.0],
+                    scope: 2
+                }
+            ),
+            act(
+                NPC,
+                ActOp::DamageHateList {
+                    damage: 10,
+                    distance: 20,
+                    filter: 1,
+                    percent: true
+                }
+            ),
+            act(
+                NPC,
+                ActOp::ScaleAggro {
+                    other: CLIENT,
+                    double: false
+                }
+            ),
+            act(NPC, ActOp::Stun(3000)),
+            act(NPC, ActOp::InterruptSpell(0)),
+            act(
+                NPC,
+                ActOp::SendTo {
+                    pos: [1.0, 2.0, 3.0],
+                    fix_z: true
+                }
+            ),
+            // the C++ binding passes the level where the duration goes: 9
+            act(
+                NPC,
+                ActOp::ApplySpellBuff {
+                    spell: 100,
+                    duration: 9
+                }
+            ),
+            act(
+                NPC,
+                ActOp::SetSeeInvisible {
+                    level: 4,
+                    undead: true
+                }
+            ),
+        ]
+    );
+}

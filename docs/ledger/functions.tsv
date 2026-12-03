@@ -3589,7 +3589,7 @@ zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	unknown		-
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	unknown		-	
 zone/hate_list.cpp HateList::AddEntToHateList	unknown		-	
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
-zone/hate_list.cpp HateList::DamageHateList	unknown		-	
+zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::Find	unknown		-	
 zone/hate_list.cpp HateList::GetClosestEntOnHateList	unknown		-	

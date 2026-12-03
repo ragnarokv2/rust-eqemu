@@ -261,6 +261,7 @@ pub mod pod;
 pub mod procs;
 pub mod ptimer;
 pub mod quest;
+mod quest_act;
 mod quest_api;
 mod quest_corpses;
 mod quest_group;

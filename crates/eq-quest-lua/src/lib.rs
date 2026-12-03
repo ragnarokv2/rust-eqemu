@@ -10,6 +10,7 @@
 //! `eq.register_npc_event/register_player_event`, and Mob/Client/NPC/Spell methods listed in
 //! `bindings.rs`. Lua errors are logged and kept (max 30, `#questerrors`), never propagated.
 
+mod act_api;
 mod api;
 pub mod api_list;
 mod bindings;
@@ -37,6 +38,7 @@ mod saylink_inject;
 mod stat_bonuses_api;
 mod zone_events;
 
+pub use act_api::ActOp;
 pub use host::{
     BucketScope, BuffFadeKind, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo, DoorOp,
     DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,

@@ -10733,7 +10733,7 @@ zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/special_att
 zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/spell_effects.cpp Client::BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	
-zone/spell_effects.cpp Client::BreakSneakWhenCastOn	unknown		-	
+zone/spell_effects.cpp Client::BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::AffectedBySpellExcludingSlot	unknown		-	
 zone/spell_effects.cpp Mob::ApplyIllusionToCorpse	unknown		-	
 zone/spell_effects.cpp Mob::ApplySpellBuff	present	crates/zone/src/czww.rs	-	

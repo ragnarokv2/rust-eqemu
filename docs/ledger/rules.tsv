@@ -421,7 +421,7 @@ Spells:FlatItemExtraSpellAmt	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:IgnoreSpellDmgLvlRestriction	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:ItemExtraSpellAmtCalcAsPercent	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	real
-Spells:BreakSneakWhenCastOn	missing		-	real
+Spells:BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	real
 Spells:EnableResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:SpellResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:AllowItemTGB	missing		-	bool
@@ -532,7 +532,7 @@ Combat:UseLiveCombatRounds	present	crates/zone/src/combat.rs	-	bool
 Combat:NPCAssistCap	present	crates/zone/src/aggro.rs	-	int
 Combat:NPCAssistCapTimer	present	crates/zone/src/ai.rs	-	int
 Combat:UseRevampHandToHand	present	crates/zone/src/combat.rs	-	bool
-Combat:ClassicMasterWu	missing		-	bool
+Combat:ClassicMasterWu	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:HitBoxMod	present	crates/zone/src/aggro.rs	-	real
 Combat:LevelToStopDamageCaps	present	crates/zone/src/combat.rs	-	int
 Combat:LevelToStopACTwinkControl	present	crates/eq-formulas/src/rules.rs	-	int

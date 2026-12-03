@@ -92,7 +92,7 @@ impl Server {
         let c = self.entity.clients.get(&id);
         let ms = self.entity.mob_ref(id);
         // the formula view of the mob, for the combat stats
-        let fm = || self.fighter(id);
+        let fm = || self.fighter(id).map(|m| *m);
         let f = self.rules.f();
         let r = &self.rules.formula;
         let class = ms

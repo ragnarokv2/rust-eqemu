@@ -366,6 +366,17 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn zone_field(&self, name: &str) -> Option<eq_quest_lua::ItemVal> {
+        let name = name.to_string();
+        self.ask(move |s| {
+            let z = s.zone.as_ref()?;
+            let row =
+                s.store
+                    .zone_with_fallback(&s.rules, z.zone_id, i32::from(z.instance_version));
+            crate::quest_zone_fields::zone_field(z, row, &name)
+        })
+        .flatten()
+    }
     fn item_field(&self, item_id: u32, name: &str) -> Option<eq_quest_lua::ItemVal> {
         let name = name.to_string();
         self.ask(move |s| {

@@ -1250,6 +1250,10 @@ pub trait QuestHost {
     fn door_info(&self, _door_id: u32) -> Option<DoorInfo> {
         None
     }
+    /// A `Lua_Zone` getter of the running zone (None = not bound).
+    fn zone_field(&self, _name: &str) -> Option<ItemVal> {
+        None
+    }
     /// A `Lua_Spell` getter of a spell (`index` is the effect, class or component slot).
     fn spell_field(&self, _spell_id: u32, _name: &str, _index: usize) -> Option<ItemVal> {
         None

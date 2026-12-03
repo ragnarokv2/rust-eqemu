@@ -84,6 +84,17 @@ impl UserData for Zone {
             Ok(!name.is_empty() && z.host.zone_var(&name).is_some())
         });
         m.add_method("ClearVariables", |_, z, ()| Ok(z.host.clear_zone_vars()));
+        for &name in crate::item_fields::ZONE_FIELDS {
+            m.add_method(name, move |lua, z, ()| {
+                Ok(match z.host.zone_field(name) {
+                    Some(crate::ItemVal::Int(n)) => Value::Integer(n),
+                    Some(crate::ItemVal::Float(n)) => Value::Number(n),
+                    Some(crate::ItemVal::Bool(b)) => Value::Boolean(b),
+                    Some(crate::ItemVal::Str(s)) => Value::String(lua.create_string(&s)?),
+                    None => Value::Integer(0),
+                })
+            });
+        }
         m.add_method("GetVariables", |lua, z, ()| {
             lua.create_sequence_from(z.host.zone_var_names())
         });

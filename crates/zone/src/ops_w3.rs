@@ -86,6 +86,7 @@ impl Server {
                 }
             }
             OP_TaskHistoryRequest => self.handle_task_history_request(id, d),
+            OP_TaskTimers => self.handle_task_timers(id).await,
             OP_TradeSkillRecipeInspect => self.handle_recipe_inspect(id, d).await,
             OP_VoiceMacroIn => self.handle_voice_macro_in(id, d),
             _ => return false,

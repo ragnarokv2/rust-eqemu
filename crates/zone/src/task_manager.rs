@@ -1054,7 +1054,7 @@ impl Server {
         }
         let now = accept_time.unwrap_or(crate::unix_now() as u32);
 
-        let Some(task_snapshot) = ({
+        {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
@@ -1083,6 +1083,15 @@ impl Server {
             if !task.repeatable && c.tasks.is_task_completed(task_id) {
                 return;
             }
+        }
+        // the solo task replay and request timers (task_timers.rs)
+        if self.task_timer_lockout(client_id, &task).await {
+            return;
+        }
+        let Some(task_snapshot) = ({
+            let Some(c) = self.entity.clients.get_mut(&client_id) else {
+                return;
+            };
             let task_info = c.tasks.accept_task_slot(&task, now);
             let Some(task_info) = task_info else {
                 return;
@@ -1095,6 +1104,7 @@ impl Server {
             return;
         };
 
+        self.add_request_timer(client_id, &task, now).await;
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
             self.tasks
                 .send_single_active_task_to_client(c, &task_snapshot, false);
@@ -1306,6 +1316,8 @@ impl Server {
         };
         let cid = self.cl(client_id).map_or(0, |c| c.character_id);
         let now = crate::unix_now() as u32;
+        // a solo task's replay timer starts at its completion, before the event and the rewards
+        self.add_replay_timer(client_id, &task).await;
 
         // Fire TaskComplete event
         let complete_str = format!("0 0 {task_id}");

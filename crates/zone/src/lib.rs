@@ -210,6 +210,7 @@ pub mod random;
 pub mod shared_tasks;
 pub mod spell_client_ops;
 pub mod spell_crit;
+pub mod task_timers;
 pub mod titles;
 pub mod trade;
 pub mod trade_pc;

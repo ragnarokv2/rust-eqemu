@@ -121,6 +121,8 @@ pub struct Client {
     pub runmode: bool,
     /// Client::HideCorpseMode (OP_HideCorpse)
     pub hide_corpse_mode: u8,
+    /// `m_list_task_timers_rate_limit` (1 s)
+    pub task_timers_limit: Timer,
     /// `m_aggrometer` and `aggro_meter_timer` (aggro_meter.rs)
     pub aggro_meter: crate::aggro_meter::AggroMeter,
     pub guild_tribute_opt_in: bool,
@@ -351,6 +353,7 @@ impl Client {
             guildrank: 0,
             runmode: false,
             hide_corpse_mode: 0,
+            task_timers_limit: Timer::new(1000),
             aggro_meter: Default::default(),
             guild_tribute_opt_in: false,
             bandolier_throttle: Timer::disabled(),

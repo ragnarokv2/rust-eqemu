@@ -1451,6 +1451,8 @@ impl Server {
                 c.message(chat::RED, &m);
             }
         }
+        // SendMobPositions (after EVENT_ENTER_ZONE)
+        self.send_mob_positions(id);
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.client_connect_group(id).await;
         self.phase("cc: group", t);

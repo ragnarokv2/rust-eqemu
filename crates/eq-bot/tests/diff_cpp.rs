@@ -747,6 +747,34 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
 }
 
 /// `SELECT *` of each dumped table as text, `<db>.<prefix><table>`.
+/// EQBOT_DIFF_ORDER=<dir>: the zone packets in arrival order (direction, wire opcode, size, first 40 bytes).
+fn dump_order(tag: &str, cap: &[Captured]) {
+    let Ok(dir) = std::env::var("EQBOT_DIFF_ORDER") else {
+        return;
+    };
+    let mut o = String::new();
+    for c in cap.iter().filter(|c| c.link == "zone") {
+        let h: String = c
+            .body
+            .iter()
+            .take(if std::env::var("EQBOT_DIFF_FULL").is_ok() {
+                usize::MAX
+            } else {
+                40
+            })
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        o += &format!(
+            "{} {:04x} {} {h}
+",
+            if c.sent { "C>S" } else { "S>C" },
+            c.wire,
+            c.body.len()
+        );
+    }
+    std::fs::write(Path::new(&dir).join(format!("{tag}.txt")), o).unwrap();
+}
+
 async fn dump(pool: &mysql_async::Pool, db: &str, prefix: &str) -> Rows {
     let mut c = pool.get_conn().await.unwrap();
     let mut out = Rows::new();
@@ -947,6 +975,16 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         "start zone {short}, race {} class {}",
         spec.race, spec.class
     );
+    // EQBOT_DIFF_POS="x,y,z": the new character starts there (a point without floor, say)
+    if let Ok(p) = std::env::var("EQBOT_DIFF_POS") {
+        let v: Vec<f32> = p.split(',').map(|n| n.trim().parse().unwrap()).collect();
+        conn.query_drop(format!(
+            "UPDATE start_zones SET x = {}, y = {}, z = {} WHERE zone_id = {}",
+            v[0], v[1], v[2], spec.start_zone
+        ))
+        .await
+        .unwrap();
+    }
 
     // ---- C++ stack
     let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}", std::process::id()));
@@ -957,6 +995,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let cpp = start_cpp(Path::new(&bin), &tmp, &c, &scratch, &patches);
     let (cpp_cap, cpp_err, cpp_steps) = run_bot(cpp.cfg.clone(), &spec).await;
     eprintln!("C++: {} packets, error {cpp_err:?}", cpp_cap.len());
+    dump_order("cpp", &cpp_cap);
     let cpp_rows = dump(&sp, &scratch, "").await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
         eprintln!(
@@ -1224,6 +1263,7 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     rcfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], sod)));
     let (rust_cap, rust_err, rust_steps) = run_bot(rcfg, &spec).await;
     eprintln!("Rust: {} packets, error {rust_err:?}", rust_cap.len());
+    dump_order("rust", &rust_cap);
     let rust_rows = dump(&sp, &scratch, &prefix).await;
     if std::env::var("EQBOT_DEBUG_SKILLS").is_ok() {
         eprintln!(

@@ -1536,6 +1536,32 @@ impl Server {
         }
     }
 
+    /// Client::SendMobPositions: every mob in the zone (clients, the client itself too, and NPCs) gets an
+    /// OP_ClientUpdate at zone-in. The client treats its own position here differently from the spawn
+    /// struct: a spot slightly in a wall or without floor sends it to the safe point if this is missing.
+    pub fn send_mob_positions(&mut self, id: u16) {
+        let mut ups: Vec<(u16, Vec<u8>)> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.id != 0)
+            .map(|c| (c.id, pod::to_vec(&c.make_spawn_update())))
+            .chain(
+                self.entity
+                    .npcs
+                    .values()
+                    .filter(|n| n.id != 0)
+                    .map(|n| (n.id, pod::to_vec(&npc_position_update(n)))),
+            )
+            .collect();
+        ups.sort_unstable_by_key(|u| u.0);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            for (_, b) in ups {
+                c.queue(OP_ClientUpdate, b);
+            }
+        }
+    }
+
     /// The zone-in half of CompleteConnect: m_last_seen_mob_position starts at every NPC's spot.
     pub fn init_last_seen(&mut self, id: u16) {
         let seen: Vec<(u16, [f32; 4])> = self

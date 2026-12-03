@@ -231,8 +231,8 @@ async fn run(db: Db, ch: (u32, String, u32)) {
     while t0.elapsed() < Duration::from_secs(25)
         && !(deleted.is_some()
             && respawned.is_some()
-            && !srell_moves.is_empty()
-            && !tistan_moves.is_empty()
+            && srell_moves.iter().any(|m: &(i32, i32, i32)| m.2 == 18)
+            && tistan_walk_at.is_some()
             && seen_row)
     {
         a.pump(100).await;

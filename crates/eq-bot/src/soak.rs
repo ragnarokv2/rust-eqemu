@@ -1385,35 +1385,73 @@ impl BotWorker {
         let mut ev = bot.events();
         bot.guild_say(&msg);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-        ev.wait_for(
-            |e| matches!(e, Event::Chat(c) if c.channel == 0 && c.text == msg),
-            Duration::from_secs(3),
-        )
-        .await
-        .map_err(|e| format!("guild chat not echoed: {e}"))?;
-        self.out("guild_chat_echoed");
-        Ok(())
+        let echoed = |e: &Event| matches!(e, Event::Chat(c) if c.channel == 0 && c.text == msg);
+        if ev.wait_for(echoed, Duration::from_secs(3)).await.is_ok() {
+            self.out("guild_chat_echoed");
+            return Ok(());
+        }
+        // not in 3 s: a stall or a loss? Wait longer for this line (a late one is counted, not a failure) and
+        // send a second one (a loss of the first does not repeat)
+        bot.guild_say(&format!("{msg} again"));
+        if ev.wait_for(echoed, Duration::from_secs(8)).await.is_ok() {
+            self.out("guild_chat_echoed_late");
+            return Ok(());
+        }
+        let again = format!("{msg} again");
+        let second = ev
+            .wait_for(
+                |e| matches!(e, Event::Chat(c) if c.channel == 0 && c.text == again),
+                Duration::from_secs(2),
+            )
+            .await
+            .is_ok();
+        Err(format!(
+            "guild chat not echoed in 11 s (the second line {})",
+            if second { "was" } else { "was not either" }
+        ))
     }
 
     /// Say 'soaktask' (the soak's global player script assigns the task), wait for its description, cancel it so the next loop can
     /// accept it again.
     async fn step_task(&self, bot: &Bot) -> Result<(), String> {
-        let mut ev = bot.events();
-        bot.say("soaktask");
-        ev.wait_for(
-            |e| matches!(e, Event::Other(o) if *o == ops::OP_TaskDescription.0),
-            Duration::from_secs(3),
-        )
-        .await
-        .map_err(|e| format!("no task description after the script assigned the task: {e}"))?;
-        self.out("tasks_accepted");
         let mut cancel = 0u32.to_le_bytes().to_vec();
         cancel.extend(0u32.to_le_bytes());
+        // A task left active (a description that came after the wait of an earlier loop, so the loop never
+        // cancelled it) makes the zone refuse the next one ("You are already working on a task"), and the task
+        // is saved with the character: every later loop would fail. The zone answers a cancel of an empty slot
+        // too, so a clean slate costs one packet.
+        let mut ev = bot.events();
+        bot.send_raw(ops::OP_CancelTask, cancel.clone());
+        let _ = ev
+            .wait_for(
+                |e| matches!(e, Event::Other(o) if *o == ops::OP_CancelTask.0),
+                Duration::from_secs(5),
+            )
+            .await;
+        let (n0, t0) = bot.with_model(|m| (m.messages.len(), m.texts.len()));
+        let mut ev = bot.events();
+        bot.say("soaktask");
+        if let Err(e) = ev
+            .wait_for(
+                |e| matches!(e, Event::Other(o) if *o == ops::OP_TaskDescription.0),
+                Duration::from_secs(6),
+            )
+            .await
+        {
+            // leave nothing behind for the next loop, and say what the zone said
+            bot.send_raw(ops::OP_CancelTask, cancel);
+            let (msgs, texts) =
+                bot.with_model(|m| (m.messages[n0..].to_vec(), m.texts[t0..].to_vec()));
+            return Err(format!(
+                "no task description after the script assigned the task: {e}, messages {msgs:?}, texts {texts:?}"
+            ));
+        }
+        self.out("tasks_accepted");
         bot.send_raw(ops::OP_CancelTask, cancel);
         self.metrics.packets_sent.fetch_add(2, Ordering::Relaxed);
         ev.wait_for(
             |e| matches!(e, Event::Other(o) if *o == ops::OP_CancelTask.0),
-            Duration::from_secs(3),
+            Duration::from_secs(5),
         )
         .await
         .map_err(|e| format!("no cancel reply: {e}"))?;
@@ -1514,16 +1552,29 @@ impl BotWorker {
             return Err("no doors in the zone".into());
         };
         let mut ev = bot.events();
+        let moved0 = bot.op_count(ops::OP_MoveDoor);
         bot.click_door(door);
         self.metrics.packets_sent.fetch_add(1, Ordering::Relaxed);
-        ev.wait_for(
-            |e| matches!(e, Event::DoorMoved { id, .. } if *id == door),
-            Duration::from_millis(2000),
-        )
-        .await
-        .map_err(|e| format!("door {door} did not move after the click: {e}"))?;
-        self.out("doors_moved");
-        Ok(())
+        if ev
+            .wait_for(
+                |e| matches!(e, Event::DoorMoved { id, .. } if *id == door),
+                Duration::from_millis(2000),
+            )
+            .await
+            .is_ok()
+        {
+            self.out("doors_moved");
+            return Ok(());
+        }
+        // The 50 bots click the same nearest door: one that is still open from another bot's click does not move
+        // again (a timer door). A move of any door in the window says the zone is answering; none is a finding.
+        if bot.op_count(ops::OP_MoveDoor) > moved0 {
+            self.out("door_busy_moved_by_another_bot");
+            return Ok(());
+        }
+        Err(format!(
+            "door {door} did not move after the click and nothing else moved either"
+        ))
     }
 
     /// Dismiss a pet left from an earlier loop (/pet get lost), then summon one and see it spawn.

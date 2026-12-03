@@ -123,18 +123,6 @@ enum Req {
     SpellHasSub(u32, Event, Sender<bool>),
     /// the snapshot holds an NPC of the type (its script is found by the type's name)
     NpcHasSub(u32, Event, Snapshot, Sender<bool>),
-    /// QuestParserCollection::ItemHasQuestSub (item id, script file id)
-    ItemHasSub(u32, u32, Event, Sender<bool>),
-    /// QuestParserCollection::EventItem
-    Item {
-        event: Event,
-        client: EntRef,
-        item: ItemInfo,
-        script_id: u32,
-        slot: i32,
-        snap: Snapshot,
-        reply: Sender<Back>,
-    },
     /// QuestParserCollection::EventSpell
     Spell {
         event: Event,
@@ -870,22 +858,6 @@ fn engine_thread(
             } => run(
                 snap,
                 &|e| e.event_spell(event, Some(target), spell_id, &data),
-                reply,
-            ),
-            Req::ItemHasSub(id, script, event, reply) => {
-                let _ = reply.send(engine.item_has_sub(id, script, event));
-            }
-            Req::Item {
-                event,
-                client,
-                item,
-                script_id,
-                slot,
-                snap,
-                reply,
-            } => run(
-                snap,
-                &|e| e.event_item(event, client, &item, script_id, slot),
                 reply,
             ),
             Req::Check(ids, reply) => {

@@ -988,11 +988,13 @@ fn item_scripts_run_for_a_click_by_script_file_id_or_item_id() {
     assert!(!q.item_has_sub(2, "2", Event::ItemClick));
     let c = Some(EntRef::client(CLIENT));
     assert_eq!(
-        q.event_item(Event::ItemClickCast, c, &it(4001), "4001", "", 23, 0).0,
+        q.event_item(Event::ItemClickCast, c, &it(4001), "4001", "", 23, 0)
+            .0,
         1
     );
     assert_eq!(
-        q.event_item(Event::ItemClick, c, &it(1), "script_30066", "", 5, 0).0,
+        q.event_item(Event::ItemClick, c, &it(1), "script_30066", "", 5, 0)
+            .0,
         0
     );
     assert_eq!(

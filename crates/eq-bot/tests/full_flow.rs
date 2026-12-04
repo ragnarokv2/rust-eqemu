@@ -163,6 +163,7 @@ const EMPTY: &[&str] = &[
     "trader_audit",
     "dynamic_zone_templates",
     "character_stats_record",
+    "character_exp_modifiers",
 ];
 
 struct Child_(Child);

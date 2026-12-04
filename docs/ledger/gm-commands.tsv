@@ -13,7 +13,7 @@ unit	state	rust	eq-bot	note
 #bot	excluded	S1 bots		command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs		command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs		command_camerashake
-#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs	command_castspell
+#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/uncovered.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs		command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs		command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs		command_copycharacter
@@ -93,7 +93,7 @@ unit	state	rust	eq-bot	note
 #npcsay	present	crates/zone/src/gmcmd_more.rs		command_npcsay
 #npcshout	present	crates/zone/src/gmcmd_more.rs		command_npcshout
 #npcspawn	present	crates/zone/src/gmcmd_more.rs		command_npcspawn
-#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_npctypespawn
+#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/uncovered.rs	command_npctypespawn
 #nudge	present	crates/zone/src/gmcmd_rest5.rs		command_nudge
 #nukebuffs	present	crates/zone/src/gmcmd_more.rs		command_nukebuffs
 #nukeitem	present	crates/zone/src/gmcmd_more.rs		command_nukeitem
@@ -129,7 +129,7 @@ unit	state	rust	eq-bot	note
 #sensetrap	present	crates/zone/src/gmcmd_rest2.rs		command_sensetrap
 #serverrules	present	crates/zone/src/gmcmd_rest20.rs		command_serverrules
 #set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_set
-#show	present	crates/zone/src/gmcmd_cmds.rs		command_show
+#show	present	crates/zone/src/gmcmd_cmds.rs	tests/uncovered.rs	command_show
 #shutdown	present	crates/zone/src/gmcmd_rest16.rs		command_shutdown
 #size	present	crates/zone/src/gmcmd_rest6.rs		command_feature
 #spawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_spawn

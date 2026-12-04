@@ -1744,9 +1744,9 @@ Mob:GetManaRatio	present	crates/eq-quest-lua		method
 Mob:GetMaxAGI	present	crates/eq-quest-lua		method
 Mob:GetMaxCHA	present	crates/eq-quest-lua		method
 Mob:GetMaxDEX	present	crates/eq-quest-lua		method
-Mob:GetMaxHP	present	crates/eq-quest-lua		method
+Mob:GetMaxHP	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetMaxINT	present	crates/eq-quest-lua		method
-Mob:GetMaxMana	present	crates/eq-quest-lua		method
+Mob:GetMaxMana	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetMaxSTA	present	crates/eq-quest-lua		method
 Mob:GetMaxSTR	present	crates/eq-quest-lua		method
 Mob:GetMaxWIS	present	crates/eq-quest-lua		method

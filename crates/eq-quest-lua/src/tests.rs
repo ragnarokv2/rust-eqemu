@@ -2899,6 +2899,56 @@ end"#,
 }
 
 #[test]
+fn eq_task_set_calls_and_uncomplete() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.task_set_selector(4, true)
+  e.self:Say(eq.first_task_in_set(3) .. "|" .. eq.enabled_task_count(3) .. "|" .. tostring(eq.uncomplete_task(9)) ..
+    tostring(eq.uncomplete_task(8)) .. "|" .. eq.are_tasks_completed({9}) .. eq.are_tasks_completed({9, 8}) ..
+    eq.are_tasks_completed({}) .. tostring(e.other:AreTasksCompleted({9})) .. "|" .. tostring(e.other:UncompleteTask(9)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            tasks_completed: vec![9],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                id,
+                op: crate::MobOp::Set { key, args },
+            } => Some((id, key, args[0] as i64, args[1] as i64, args[2] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            (CLIENT, "TaskSetSelector", 4, i64::from(NPC), 1),
+            (CLIENT, "UncompleteTask", 9, 0, 0),
+            (CLIENT, "UncompleteTask", 8, 0, 0),
+            (CLIENT, "UncompleteTask", 9, 0, 0),
+        ]
+    );
+    // the fake host answers none of the set reads: -1 as without the task system
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("-1|-1|truefalse|100true|true"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn name_and_id_lookups_go_to_the_database() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

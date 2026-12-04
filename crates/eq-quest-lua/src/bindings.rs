@@ -247,6 +247,21 @@ impl UserData for Ent {
                 .assign_task(e.r.id, npc_id.unwrap_or(0), task_id, enforce);
             Ok(())
         });
+        m.add_method("AreTasksCompleted", |_, e, t: Value| {
+            e.client_only("AreTasksCompleted")?;
+            Ok(match t {
+                Value::Table(t) => crate::task_api::tasks_completed(&*e.host, e.r.id, &t),
+                _ => false,
+            })
+        });
+        m.add_method("UncompleteTask", |_, e, task: i32| {
+            e.client_only("UncompleteTask")?;
+            Ok(crate::task_api::uncomplete_task(
+                &*e.host,
+                e.r.id,
+                task as u32,
+            ))
+        });
         // Client:TaskSelector(tasks[, ignore_cooldown]): `TaskQuestSetSelector(self, tasks)` with the
         // client as its own "mob"; a non-table argument does nothing
         m.add_method(

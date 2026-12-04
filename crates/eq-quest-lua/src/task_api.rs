@@ -1,13 +1,14 @@
 //! The `eq.*` task calls of lua_general.cpp that act on the quest's initiator (QuestManager::completetask,
 //! failtask, enabletask, disabletask, resettaskactivity, istaskenabled, istaskappropriate, istaskcompleted,
 //! gettaskactivitydonecount, gettaskname). The zone answers them through `mob_get` / `MobOp::Set` of the
-//! initiator. Task sets (`first_task_in_set` ...) and the speak activities are not ported.
+//! initiator. The task sets (`first_task_in_set` ... `task_set_selector`), `task_time_left`, `uncomplete_task` and
+//! `are_tasks_completed` are here; `active_speak_*` and the dynamic zone task calls are not ported.
 //!
 //! Without the task system (`TaskSystem:EnableTaskSystem` off) the zone answers nothing and every call
 //! gives the C++ default (false, 0, an empty name).
 
 use crate::Inner;
-use crate::host::{EntKind, HostAction, MobOp};
+use crate::host::{EntKind, HostAction, MobOp, QuestHost};
 use mlua::{Lua, Table, Value};
 use std::rc::{Rc, Weak};
 
@@ -141,5 +142,84 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
         }
         Ok(Value::Nil)
     });
+    // the set calls answer -1 without the task system or an initiator (QuestManager::*taskinset)
+    macro_rules! set_get {
+        ($name:literal, $key:literal, $init:expr) => {
+            with_inner!($name, |_, i, a| {
+                let who = if $init { initiator(i) } else { Some(0) };
+                Ok(Value::Integer(
+                    who.and_then(|c| i.host.mob_get(c, $key, [n(a, 0), n(a, 1)]))
+                        .unwrap_or(-1.0) as i64,
+                ))
+            });
+        };
+    }
+    set_get!("first_task_in_set", "FirstTaskInSet", false);
+    set_get!("last_task_in_set", "LastTaskInSet", false);
+    set_get!("next_task_in_set", "NextTaskInSet", false);
+    set_get!("enabled_task_count", "EnabledTaskCount", true);
+    set_get!("active_tasks_in_set", "ActiveTasksInSet", true);
+    set_get!("completed_tasks_in_set", "CompletedTasksInSet", true);
+    set_get!("task_time_left", "TaskTimeLeft", true);
+    with_inner!("task_set_selector", |_, i, a| {
+        if let Some(c) = initiator(i) {
+            let owner = f64::from(i.running_owner().map_or(0, |o| o.id));
+            let ignore = f64::from(u8::from(matches!(a.get(1), Some(Value::Boolean(true)))));
+            set(i, c, "TaskSetSelector", [n(a, 0), owner, ignore, 0.0]);
+        }
+        Ok(Value::Nil)
+    });
+    with_inner!("uncomplete_task", |_, i, a| {
+        let task = n(a, 0) as u32;
+        let Some(c) = initiator(i) else {
+            return Ok(Value::Boolean(false));
+        };
+        Ok(Value::Boolean(uncomplete_task(&*i.host, c, task)))
+    });
+    // lua_are_tasks_completed returns an int; a non-table or empty list is 0
+    with_inner!("are_tasks_completed", |_, i, a| {
+        let Some(Value::Table(t)) = a.first() else {
+            return Ok(Value::Integer(0));
+        };
+        Ok(Value::Integer(i64::from(
+            initiator(i).is_some_and(|c| tasks_completed(&*i.host, c, t)),
+        )))
+    });
     Ok(())
+}
+
+/// `Client::UncompleteTask`: true when the client had the task recorded as completed
+pub(crate) fn uncomplete_task(host: &dyn QuestHost, client: u32, task: u32) -> bool {
+    let had = host
+        .mob(client)
+        .is_some_and(|m| m.tasks_completed.contains(&task));
+    host.act(HostAction::MobOp {
+        id: client,
+        op: MobOp::Set {
+            key: "UncompleteTask",
+            args: [f64::from(task), 0.0, 0.0, 0.0],
+        },
+    });
+    had
+}
+
+/// `ClientTaskState::AreTasksCompleted` over the table's task ids (a non-number counts as task 0, the
+/// list ends at the first nil); false without `TaskSystem:RecordCompletedTasks` or for an empty list
+pub(crate) fn tasks_completed(host: &dyn QuestHost, client: u32, t: &Table) -> bool {
+    if host.rule("TaskSystem:RecordCompletedTasks").as_deref() == Some("false") {
+        return false;
+    }
+    let ids: Vec<u32> = (1..)
+        .map_while(|k| match t.get::<Value>(k) {
+            Ok(Value::Nil) | Err(_) => None,
+            Ok(Value::Integer(v)) => Some(v as u32),
+            Ok(Value::Number(v)) => Some(v as u32),
+            Ok(_) => Some(0),
+        })
+        .take(10_000)
+        .collect();
+    let Some(m) = host.mob(client) else {
+        return false;
+    };
+    !ids.is_empty() && ids.iter().all(|id| m.tasks_completed.contains(id))
 }

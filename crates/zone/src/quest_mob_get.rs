@@ -84,6 +84,18 @@ impl Server {
 
     /// `QuestHost::mob_get`
     pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        if matches!(
+            key,
+            "FirstTaskInSet"
+                | "LastTaskInSet"
+                | "NextTaskInSet"
+                | "EnabledTaskCount"
+                | "ActiveTasksInSet"
+                | "CompletedTasksInSet"
+                | "TaskTimeLeft"
+        ) {
+            return Some(self.quest_task_set_get(id, key, args));
+        }
         if id == 0 {
             return self.quest_group_get(key, args);
         }
@@ -736,9 +748,8 @@ impl Server {
                 let item = self.rules.i(rule) as u32;
                 self.add_crystal_kind(id, n, item, ebon, false).await;
             }
-            "EnableTask" | "DisableTask" | "ResetTaskActivity" => {
-                Box::pin(self.quest_task_set(id, key, a)).await
-            }
+            "EnableTask" | "DisableTask" | "ResetTaskActivity" | "TaskSetSelector"
+            | "UncompleteTask" => Box::pin(self.quest_task_set(id, key, a)).await,
             // Client::LeaveGroup: a group of two (or its leader leaving) disbands, else the member is removed
             "LeaveGroup" => Box::pin(self.client_leave_group(id)).await,
             // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)

@@ -654,7 +654,7 @@ Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	missing		-	bool
 TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
-TaskSystem:RecordCompletedTasks	present	crates/zone/src/client_packet.rs	-	bool
+TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
 TaskSystem:KeepOneRecordPerCompletedTask	missing		-	bool
 TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool

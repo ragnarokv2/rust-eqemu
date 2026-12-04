@@ -1160,7 +1160,8 @@ impl Server {
         let can_kick = matches!(
             class_id,
             class::WARRIOR | class::RANGER | class::MONK | class::BEASTLORD | class::BERSERKER
-        ) || (class_id >= 1 && allowed_kick & (1 << (class_id - 1)) != 0);
+        ) || (class_id >= 1
+            && allowed_kick & 1u32.checked_shl(u32::from(class_id) - 1).unwrap_or(0) != 0);
         let mut found = false;
         reuse = 0;
         if class_id == class::MONK {

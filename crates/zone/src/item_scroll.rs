@@ -13,6 +13,24 @@ const LESSER_SPELL_VERSION: u32 = 11004;
 /// the popup the replace question uses (its answer is the quest script's)
 const REPLACE_POPUP_ID: u32 = 1_000_001;
 
+/// The bit of a class in an item's `Classes` (`1 << (class - 1)`): none for class 0 and for a class id over 32
+/// (`#set class_permanent` takes any number; the shift would wrap around to a player class's bit).
+fn class_bit(class: u8) -> u32 {
+    u32::from(class)
+        .checked_sub(1)
+        .and_then(|n| 1u32.checked_shl(n))
+        .unwrap_or(0)
+}
+
+/// `spells[spell_id].classes[class - 1]`: the level the class gets the spell at, 255 (never) for a class id that
+/// is not one of the 16 player classes.
+fn class_level(spell: &crate::spell_data::SpellData, class: u8) -> u8 {
+    usize::from(class)
+        .checked_sub(1)
+        .and_then(|i| spell.formula.classes.get(i).copied())
+        .unwrap_or(255)
+}
+
 fn begins(name: &str, prefixes: &[&str]) -> bool {
     prefixes.iter().any(|p| name.starts_with(p))
 }
@@ -56,7 +74,7 @@ impl Server {
             self.give_back(id, item_id).await;
             return false;
         }
-        if item.Classes & (1u32 << (class - 1)) == 0 {
+        if item.Classes & class_bit(class) == 0 {
             self.tell_red(id, "Your class cannot learn from this tome.");
             self.give_back(id, item_id).await;
             return false;
@@ -70,7 +88,7 @@ impl Server {
             self.tell_red(id, "This tome Contains invalid knowledge.");
             return false;
         };
-        let level_to_use = spell.formula.classes[usize::from(class) - 1];
+        let level_to_use = class_level(&spell, class);
         if level_to_use == 255 {
             self.tell_red(id, "Your class cannot learn from this tome.");
             self.give_back(id, item_id).await;
@@ -136,7 +154,7 @@ impl Server {
         let Some((class, level)) = self.entity.clients.get(&id).map(|c| (c.class_, c.level)) else {
             return false;
         };
-        if class == 0 || item.Classes & (1u32 << (class - 1)) == 0 {
+        if item.Classes & class_bit(class) == 0 {
             self.tell_red(id, "Your class cannot learn from this scroll.");
             self.give_back(id, item_id).await;
             return false;
@@ -150,7 +168,7 @@ impl Server {
             self.tell_red(id, "This scroll Contains invalid knowledge.");
             return false;
         };
-        let level_to_use = spell.formula.classes[usize::from(class) - 1];
+        let level_to_use = class_level(&spell, class);
         if level_to_use == 255 {
             self.tell_red(id, "Your class cannot learn from this scroll.");
             self.give_back(id, item_id).await;
@@ -270,6 +288,40 @@ mod tests {
             slot,
             ItemInstance::new(Arc::new(d), 1, &mut Serials::default()),
         );
+    }
+
+    /// A class id that is no player class (`#set class_permanent` takes any number) learns nothing and breaks
+    /// nothing: 33 wrapped around to the warrior's bit and then read past the spell's 16 class levels.
+    #[tokio::test]
+    async fn a_class_that_is_no_player_class_learns_nothing() {
+        let (mut s, client, _npc) = zone_fixture();
+        let mut sp = crate::spell_effects::tests::spell(700, 254, 1, 0, false);
+        sp.formula.classes = [1; 16];
+        s.spells.insert_for_test(sp);
+        let mut src = crate::item_data::DbItems::default();
+        for (id, name) in [(9700, "Spell: Test"), (9701, "Tome of Test")] {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.ItemType = ITEM_TYPE_SPELL;
+            d.Classes = 0xFFFF;
+            d.Scroll.Effect = 700;
+            crate::pod::strcpy(&mut d.Name, name.as_bytes());
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        for class in [0u8, 17, 32, 33, 41, 255] {
+            s.entity.clients.get_mut(&client).unwrap().class_ = class;
+            assert!(
+                !s.memorize_spell_from_item(client, 9700).await,
+                "class {class}"
+            );
+            assert!(!s.train_discipline(client, 9701).await, "class {class}");
+        }
+        assert_eq!(class_bit(1), 1);
+        assert_eq!(class_bit(16), 0x8000);
+        // the control: a warrior learns the discipline
+        s.entity.clients.get_mut(&client).unwrap().class_ = 1;
+        assert!(s.train_discipline(client, 9701).await);
     }
 
     /// `Spells:AllowSpellMemorizeFromItem` and the guard rules of the tome and scroll clicks: a scroll is only

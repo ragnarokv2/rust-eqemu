@@ -985,7 +985,10 @@ impl Server {
             if level < ml.level_required {
                 continue;
             }
-            if class_ > 0 && (ml.classes_required & (1 << (class_ - 1))) == 0 {
+            // (a class id over 32, as `#set class_permanent` allows, has no bit: the shift does not wrap)
+            if class_ > 0
+                && (ml.classes_required & 1u32.checked_shl(u32::from(class_) - 1).unwrap_or(0)) == 0
+            {
                 continue;
             }
             if admin < ml.min_status as i16 || admin > ml.max_status as i16 {

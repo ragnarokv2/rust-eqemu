@@ -7553,8 +7553,8 @@ zone/npc.cpp NPC::DescribeSpecialAbilities	present	crates/zone/src/gmcmd_show2.r
 zone/npc.cpp NPC::Disarm	present	crates/zone/src/disarm.rs	-	
 zone/npc.cpp NPC::DoNPCEmote	present	crates/zone/src/npc_emotes.rs	-	
 zone/npc.cpp NPC::DoNpcToNpcAggroScan	present	crates/zone/src/aggro.rs	-	
-zone/npc.cpp NPC::DoQuestPause	unknown		-	
-zone/npc.cpp NPC::FacesTarget	unknown		-	
+zone/npc.cpp NPC::DoQuestPause	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/npc.cpp NPC::FacesTarget	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/npc.cpp NPC::FillSpawnStruct	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetEquipmentMaterial	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::GetLootList	unknown		-	

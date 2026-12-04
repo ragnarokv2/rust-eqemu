@@ -285,6 +285,8 @@ impl QuestHost for Fake {
             open_type: 58,
             lockpick: 100,
             pos: [1.0, 2.0, 3.0, 4.0],
+            // door 12 stands open
+            open: door_id == 12,
             ..Default::default()
         })
     }
@@ -8386,4 +8388,22 @@ end"#,
             "{key} {acts:?}"
         );
     }
+}
+
+#[test]
+fn is_door_open_reads_the_doors_state() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.is_door_open(12)) .. tostring(eq.is_door_open(15)) .. tostring(eq.is_door_open(99)))
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.starts_with("say 7 truefalsefalse ")),
+        "{:?}",
+        host.calls()
+    );
 }

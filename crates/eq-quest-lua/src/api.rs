@@ -4034,6 +4034,11 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         mk(lua, &inn.host, o.unwrap_or_else(null))
     });
     // check_title(set) / enable_title(set): the initiator's title sets (QuestManager::checktitle)
+    // eq.is_door_open(door_id): Perl's quest::isdooropen (the C++ Lua leaves it out), the door's state as the
+    // running event found it; false for a door the zone does not have
+    def!("is_door_open", |_l, inn, door_id: u32| {
+        Ok(inn.host.door_info(door_id).is_some_and(|d| d.open))
+    });
     def!("check_title", |_l, inn, set: i32| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         Ok(o.and_then(|o| inn.host.mob(o.id)).is_some_and(|i| {

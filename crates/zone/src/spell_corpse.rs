@@ -79,7 +79,7 @@ impl Server {
     }
 
     /// `Corpse::Summon(client, spell = true, true)`: the corpse comes to the client, no consent needed.
-    async fn summon_corpse_by_spell(&mut self, id: u16, corpse: u16) {
+    pub(crate) async fn summon_corpse_by_spell(&mut self, id: u16, corpse: u16) {
         let Some(pos) = self.entity.clients.get(&id).map(|c| c.position) else {
             return;
         };

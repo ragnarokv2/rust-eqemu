@@ -6362,14 +6362,14 @@ zone/lua_parser_events.cpp handle_encounter_load	unknown		-
 zone/lua_parser_events.cpp handle_encounter_null	unknown		-	
 zone/lua_parser_events.cpp handle_encounter_timer	unknown		-	
 zone/lua_parser_events.cpp handle_encounter_unload	unknown		-	
-zone/lua_parser_events.cpp handle_item_augment	unknown		-	
+zone/lua_parser_events.cpp handle_item_augment	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_item_augment_insert	unknown		-	
 zone/lua_parser_events.cpp handle_item_augment_remove	unknown		-	
 zone/lua_parser_events.cpp handle_item_click	unknown		-	
 zone/lua_parser_events.cpp handle_item_equip	unknown		-	
 zone/lua_parser_events.cpp handle_item_loot	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_item_null	unknown		-	
-zone/lua_parser_events.cpp handle_item_proc	unknown		-	
+zone/lua_parser_events.cpp handle_item_proc	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_item_timer	unknown		-	
 zone/lua_parser_events.cpp handle_item_timer_pause_resume_start	unknown		-	
 zone/lua_parser_events.cpp handle_item_timer_stop	unknown		-	
@@ -6380,7 +6380,7 @@ zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.
 zone/lua_parser_events.cpp handle_npc_despawn_zone	unknown		-	
 zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_hp	unknown		-	
-zone/lua_parser_events.cpp handle_npc_event_say	unknown		-	
+zone/lua_parser_events.cpp handle_npc_event_say	present	crates/zone/src/quest.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_trade	unknown		-	
 zone/lua_parser_events.cpp handle_npc_hate	unknown		-	
 zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -6404,9 +6404,9 @@ zone/lua_parser_events.cpp handle_player_aa_exp_gain	unknown		-
 zone/lua_parser_events.cpp handle_player_aa_gain	unknown		-	
 zone/lua_parser_events.cpp handle_player_aa_loss	unknown		-	
 zone/lua_parser_events.cpp handle_player_alt_currency_gain_loss	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_alt_currency_merchant	unknown		-	
+zone/lua_parser_events.cpp handle_player_alt_currency_merchant	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_area	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_augment_insert	unknown		-	
+zone/lua_parser_events.cpp handle_player_augment_insert	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_augment_remove	unknown		-	
 zone/lua_parser_events.cpp handle_player_bot_command	unknown		-	
 zone/lua_parser_events.cpp handle_player_bot_create	unknown		-	
@@ -6435,16 +6435,16 @@ zone/lua_parser_events.cpp handle_player_feign	unknown		-
 zone/lua_parser_events.cpp handle_player_fish_forage_success	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_gm_command	unknown		-	
 zone/lua_parser_events.cpp handle_player_inspect	unknown		-	
-zone/lua_parser_events.cpp handle_player_item_click	unknown		-	
+zone/lua_parser_events.cpp handle_player_item_click	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_language_skill_up	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_ldon_points_gain_loss	unknown		-	
 zone/lua_parser_events.cpp handle_player_level_down	unknown		-	
 zone/lua_parser_events.cpp handle_player_level_up	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_loot	unknown		-	
 zone/lua_parser_events.cpp handle_player_memorize_scribe_spell	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_merchant	unknown		-	
+zone/lua_parser_events.cpp handle_player_merchant	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_merchant_open	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_merchant_presell	unknown		-	
+zone/lua_parser_events.cpp handle_player_merchant_presell	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_null	unknown		-	
 zone/lua_parser_events.cpp handle_player_packet	present	crates/eq-quest-lua/src/packet_api.rs	-	
 zone/lua_parser_events.cpp handle_player_payload	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -7593,7 +7593,7 @@ zone/npc.cpp NPC::IsGuard	present	crates/zone/src/pvp.rs	-
 zone/npc.cpp NPC::IsGuildmasterForClient	unknown		-	
 zone/npc.cpp NPC::IsProximitySet	unknown		-	
 zone/npc.cpp NPC::IsRecordLootStats	unknown		-	
-zone/npc.cpp NPC::LevelScale	unknown		-	
+zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-	
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	
@@ -11362,7 +11362,7 @@ zone/zone.cpp Zone::GetZoneDescription	unknown		-
 zone/zone.cpp Zone::HasGraveyard	unknown		-	
 zone/zone.cpp Zone::HasTimer	unknown		-	
 zone/zone.cpp Zone::HasWeather	present	crates/zone/src/quest_zone_fields.rs	-	
-zone/zone.cpp Zone::Init	present	crates/zone/src/lib.rs	-	
+zone/zone.cpp Zone::Init	present	crates/zone/src/data_bucket.rs	-	
 zone/zone.cpp Zone::IsIdleWhenEmpty	unknown		-	
 zone/zone.cpp Zone::IsLoaded	unknown		-	
 zone/zone.cpp Zone::IsPausedTimer	unknown		-	

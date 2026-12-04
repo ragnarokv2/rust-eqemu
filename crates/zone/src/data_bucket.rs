@@ -859,6 +859,25 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                     .unwrap_or_else(|| "0".into()),
                 );
             }
+            // the zone's graveyard row (`Zone::Init` reads it): "zone_id,x,y,z,heading", "0,0,0,0,0" without one
+            if what == "graveyard" {
+                let row = if id == 0 {
+                    vec![]
+                } else {
+                    db.raw(&format!(
+                        "SELECT zone_id, x, y, z, heading FROM {} WHERE id = {id}",
+                        db.t("graveyard")
+                    ))
+                    .await
+                };
+                return Some(match row.first() {
+                    Some(r) => (0..5)
+                        .map(|i| cell(r, i).unwrap_or_else(|| "0".into()))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    None => "0,0,0,0,0".into(),
+                });
+            }
             // Client::HasPEQZoneFlag / GetPEQZoneFlags / SetPEQZoneFlag / ClearPEQZoneFlag (`character_peqzone_flags`)
             if what.starts_with("peq_flag") {
                 return peq_flag_lookup(db, what, id, &name).await;
@@ -1449,6 +1468,31 @@ mod db_tests {
                 ))
                 .await;
             assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn graveyard_rows() {
+        crate::itest::with_scratch(&[("graveyard", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, zone_id, x, y, z, heading) VALUES (3, 12, 1.5, 2.5, 3.5, 90)",
+                db.t("graveyard")
+            ))
+            .await;
+            let get = |id: u32| {
+                run(
+                    &db,
+                    DataCall::NameLookup {
+                        what: "graveyard",
+                        id,
+                        name: String::new(),
+                    },
+                )
+            };
+            assert_eq!(get(3).await.as_deref(), Some("12,1.5,2.5,3.5,90"));
+            assert_eq!(get(4).await.as_deref(), Some("0,0,0,0,0"));
+            assert_eq!(get(0).await.as_deref(), Some("0,0,0,0,0"));
         })
         .await;
     }

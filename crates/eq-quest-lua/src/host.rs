@@ -1104,6 +1104,14 @@ pub enum CorpseOp {
         quantity: u32,
     },
     ResetLooter,
+    /// `Corpse:Bury()`: a player corpse's row is buried and the corpse goes
+    Bury,
+    /// `Corpse:Summon(client, spell, check_distance)`
+    Summon {
+        client: u32,
+        spell: bool,
+        check_distance: bool,
+    },
     /// `AddLooter` (a character into the first free slot) / `AllowMobLoot(mob, slot)`
     AddLooter(u32),
     AllowLooter {

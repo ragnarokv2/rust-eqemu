@@ -277,6 +277,8 @@ mod quest_client_reads;
 mod quest_cooldowns;
 mod quest_corpses;
 mod quest_dz_lockouts;
+#[cfg(test)]
+mod quest_events_raised;
 mod quest_group;
 pub mod quest_instances;
 mod quest_item_fields;

@@ -114,6 +114,22 @@ impl Server {
         extra_data: u32,
         mob: Option<eq_quest_lua::EntRef>,
     ) -> (i32, u32) {
+        self.quest_event_item_full(client, inst, event, data, extra_data, mob, vec![])
+    }
+
+    /// [`quest_event_item_with`](Self::quest_event_item_with) with the other item of an augment event
+    /// (the augment of `EVENT_AUGMENT_ITEM`, the item of `EVENT_AUGMENT_INSERT`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn quest_event_item_full(
+        &mut self,
+        client: u16,
+        inst: &ItemInstance,
+        event: Event,
+        data: &str,
+        extra_data: u32,
+        mob: Option<eq_quest_lua::EntRef>,
+        extra_items: Vec<eq_quest_lua::ItemInfo>,
+    ) -> (i32, u32) {
         let Some(q) = self.quests.as_ref() else {
             return (0, inst.exp);
         };
@@ -133,6 +149,7 @@ impl Server {
             extra_data,
             inst.exp,
             mob,
+            extra_items,
         );
         self.quest_apply(r.actions);
         (r.ret, exp)
@@ -147,8 +164,155 @@ impl Server {
         event: Event,
         slot: i16,
     ) -> bool {
-        self.quest_item_has_sub(inst, event)
-            && self.quest_event_item(id, inst, event, "", slot as u32).0 != 0
+        let mut r = if self.quest_item_has_sub(inst, event) {
+            self.quest_event_item(id, inst, event, "", slot as u32).0
+        } else {
+            0
+        };
+        // EVENT_ITEM_CLICK_CLIENT / EVENT_ITEM_CLICK_CAST_CLIENT: the player script's answer replaces the item's
+        let client_event = if event == Event::ItemClickCast {
+            Event::ItemClickCastClient
+        } else {
+            Event::ItemClickClient
+        };
+        if self.quest_player_has_sub(client_event) {
+            r = self.quest_event_player_with(
+                client_event,
+                id,
+                &slot.to_string(),
+                Some(item_info(inst)),
+                None,
+            );
+        }
+        r != 0
+    }
+
+    /// `parse->PlayerHasQuestSub(event)`
+    pub(crate) fn quest_player_has_sub(&self, event: Event) -> bool {
+        self.quests
+            .as_ref()
+            .is_some_and(|q| q.player_has_sub(event))
+    }
+
+    /// `EVENT_DESTROY_ITEM` (the item's script) and `EVENT_DESTROY_ITEM_CLIENT` of an item the server destroys
+    /// for the client (a lore duplicate on the cursor, the cursor item the client destroyed).
+    pub(crate) fn quest_destroy_item(&mut self, id: u16, inst: &ItemInstance) {
+        if self.quest_item_has_sub(inst, Event::DestroyItem) {
+            self.quest_event_item(id, inst, Event::DestroyItem, "", 0);
+        }
+        if self.quest_player_has_sub(Event::DestroyItemClient) {
+            self.quest_event_player_with(
+                Event::DestroyItemClient,
+                id,
+                "",
+                Some(item_info(inst)),
+                None,
+            );
+        }
+    }
+
+    /// The events of an augment put into `item` (`aug` is the socketed copy): `EVENT_AUGMENT_ITEM` on the
+    /// item, `EVENT_AUGMENT_INSERT` on the augment and `EVENT_AUGMENT_INSERT_CLIENT` for the player.
+    /// `item_slot` is the item's slot (-1 from the sealer).
+    pub(crate) fn quest_augment_insert(
+        &mut self,
+        id: u16,
+        item: &ItemInstance,
+        aug: &ItemInstance,
+        aug_slot: u32,
+        item_slot: i32,
+    ) {
+        let (ii, ai) = (item_info(item), item_info(aug));
+        if self.quest_item_has_sub(item, Event::AugmentItem) {
+            self.quest_event_item_full(
+                id,
+                item,
+                Event::AugmentItem,
+                "",
+                aug_slot,
+                None,
+                vec![ai.clone()],
+            );
+        }
+        if self.quest_item_has_sub(aug, Event::AugmentInsert) {
+            self.quest_event_item_full(
+                id,
+                aug,
+                Event::AugmentInsert,
+                "",
+                aug_slot,
+                None,
+                vec![ii.clone()],
+            );
+        }
+        if self.quest_player_has_sub(Event::AugmentInsertClient) {
+            let data = format!("{} {item_slot} {} {aug_slot}", item.id(), aug.id());
+            self.quest_event_player_items(
+                Event::AugmentInsertClient,
+                id,
+                &data,
+                0,
+                None,
+                None,
+                vec![ii, ai],
+            );
+        }
+    }
+
+    /// The events of an augment taken out of `item` (`destroyed`: a solvent or a destroy): `EVENT_UNAUGMENT_ITEM`
+    /// on the item, `EVENT_AUGMENT_REMOVE` on the augment and `EVENT_AUGMENT_REMOVE_CLIENT` for the player.
+    /// `client_event` is false for the sealer (tradeskills.cpp raises no player event there).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn quest_augment_remove(
+        &mut self,
+        id: u16,
+        item: &ItemInstance,
+        aug: &ItemInstance,
+        aug_slot: u32,
+        item_slot: i32,
+        destroyed: bool,
+        client_event: bool,
+    ) {
+        let (ii, ai) = (item_info(item), item_info(aug));
+        if self.quest_item_has_sub(item, Event::UnaugmentItem) {
+            self.quest_event_item_full(
+                id,
+                item,
+                Event::UnaugmentItem,
+                "",
+                aug_slot,
+                None,
+                vec![ai.clone()],
+            );
+        }
+        if self.quest_item_has_sub(aug, Event::AugmentRemove) {
+            self.quest_event_item_full(
+                id,
+                aug,
+                Event::AugmentRemove,
+                if destroyed { "1" } else { "0" },
+                aug_slot,
+                None,
+                vec![ii.clone()],
+            );
+        }
+        if client_event && self.quest_player_has_sub(Event::AugmentRemoveClient) {
+            let data = format!(
+                "{} {item_slot} {} {aug_slot} {}",
+                item.id(),
+                aug.id(),
+                u8::from(destroyed)
+            );
+            self.quest_event_player_items(
+                Event::AugmentRemoveClient,
+                id,
+                &data,
+                0,
+                None,
+                None,
+                vec![ii, ai],
+            );
+        }
     }
 
     /// The equip and unequip events of `Client::SwapItem` for an item moved from `src` to `dst`

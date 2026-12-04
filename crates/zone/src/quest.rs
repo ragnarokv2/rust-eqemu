@@ -140,6 +140,8 @@ enum Req {
         extra_data: u32,
         item: Option<ItemInfo>,
         other: Option<EntRef>,
+        /// the item and the augment of an augment event
+        extra_items: Vec<ItemInfo>,
         snap: Snapshot,
         reply: Sender<Back>,
     },
@@ -185,6 +187,8 @@ enum Req {
         extra_data: u32,
         exp: u32,
         mob: Option<EntRef>,
+        /// the other item of an augment event
+        extra_items: Vec<ItemInfo>,
         exp_out: std::sync::Arc<std::sync::atomic::AtomicU32>,
         snap: Snapshot,
         reply: Sender<Back>,
@@ -1160,11 +1164,18 @@ fn engine_thread(
                 extra_data,
                 item,
                 other,
+                extra_items,
                 snap,
                 reply,
             } => run(
                 snap,
-                &|e| e.event_player_ex(event, client, &data, extra_data, item.as_ref(), other),
+                &|e| {
+                    e.set_extra_items(extra_items.clone());
+                    let r =
+                        e.event_player_ex(event, client, &data, extra_data, item.as_ref(), other);
+                    e.set_extra_items(vec![]);
+                    r
+                },
                 reply,
             ),
             Req::Timers { snap, reply } => run(
@@ -1208,12 +1219,14 @@ fn engine_thread(
                 extra_data,
                 exp,
                 mob,
+                extra_items,
                 exp_out,
                 snap,
                 reply,
             } => run(
                 snap,
                 &|e| {
+                    e.set_extra_items(extra_items.clone());
                     let (ret, exp) = e.event_item(
                         event,
                         Some(client),
@@ -1224,6 +1237,7 @@ fn engine_thread(
                         exp,
                         mob,
                     );
+                    e.set_extra_items(vec![]);
                     exp_out.store(exp, Ordering::Relaxed);
                     ret
                 },
@@ -1664,6 +1678,7 @@ impl Quests {
         extra_data: u32,
         exp: u32,
         mob: Option<EntRef>,
+        extra_items: Vec<ItemInfo>,
     ) -> (Reply, u32) {
         let exp_out = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(exp));
         let o = exp_out.clone();
@@ -1676,6 +1691,7 @@ impl Quests {
             extra_data,
             exp,
             mob,
+            extra_items,
             exp_out: o,
             snap,
             reply,
@@ -2013,6 +2029,21 @@ impl Server {
         item: Option<ItemInfo>,
         other: Option<EntRef>,
     ) -> i32 {
+        self.quest_event_player_items(event, client, data, extra_data, item, other, vec![])
+    }
+
+    /// [`quest_event_player_ex`](Self::quest_event_player_ex) with the further items of an augment event.
+    #[allow(clippy::too_many_arguments)]
+    pub fn quest_event_player_items(
+        &mut self,
+        event: Event,
+        client: u16,
+        data: &str,
+        extra_data: u32,
+        item: Option<ItemInfo>,
+        other: Option<EntRef>,
+        extra_items: Vec<ItemInfo>,
+    ) -> i32 {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
@@ -2029,6 +2060,7 @@ impl Server {
             extra_data,
             item,
             other,
+            extra_items,
             snap,
             reply,
         });
@@ -2403,8 +2435,18 @@ impl Server {
         if (dx * dx + dy * dy).sqrt() > range {
             return;
         }
-        // EVENT_AGGRO_SAY for an engaged NPC is not ported (no combat state yet)
+        // an engaged NPC gets EVENT_AGGRO_SAY instead of EVENT_SAY, and nothing of the hail follow-ups
         if t.is_engaged() {
+            // the handler of `EVENT_AGGRO_SAY` is `handle_npc_event_say`: it pauses the NPC too
+            self.npc_do_quest_pause(target, id);
+            self.quest_event_npc(
+                Event::AggroSay,
+                target,
+                Some(EntRef::client(id as u32)),
+                &msg,
+                language as u32,
+                &[],
+            );
             return;
         }
         let npc_type_id = t.npc_type.npc_id;
@@ -2877,6 +2919,7 @@ function event_trade(e) error('boom') end",
             extra_data: 0,
             item: None,
             other: None,
+            extra_items: vec![],
             snap: [client(20)].into_iter().collect(),
             reply,
         });

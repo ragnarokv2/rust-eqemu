@@ -670,6 +670,8 @@ pub(crate) struct Inner {
     pub player_extra: RefCell<(Option<ItemInfo>, Option<EntRef>)>,
     /// the `extra_data` of the player event being run (the recipe id of a combine)
     pub player_ed: std::cell::Cell<u32>,
+    /// the further items an augment event carries (the item and the augment: `args` of the C++ extra pointers)
+    pub extra_items: RefCell<Vec<ItemInfo>>,
     /// the augment ids of the item of the EVENT_LOOT_ADDED being run
     pub loot_augments: std::cell::Cell<[u32; 6]>,
 }
@@ -712,6 +714,7 @@ impl QuestEngine {
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),
             player_ed: std::cell::Cell::new(0),
+            extra_items: RefCell::new(vec![]),
             loot_augments: std::cell::Cell::new([0; 6]),
         });
         let e = QuestEngine(inner);
@@ -873,6 +876,12 @@ impl QuestEngine {
         self.0.player_extra.replace((None, None));
         self.0.player_ed.set(0);
         r
+    }
+
+    /// The extra items of the augment events (`[item, augment]`) for the next event call; cleared by
+    /// passing an empty list.
+    pub fn set_extra_items(&self, items: Vec<ItemInfo>) {
+        self.0.extra_items.replace(items);
     }
 
     /// `QuestParserCollection::EventPlayer`: `player.lua`, then `global_player.lua`, then
@@ -1538,7 +1547,7 @@ impl Inner {
     fn fill_npc_args(&self, lua: &Lua, t: &Table, a: &NpcArgs) -> mlua::Result<()> {
         t.set("self", self.ent(lua, EntRef::npc(a.npc))?)?;
         match a.event {
-            Event::Say | Event::ProximitySay => {
+            Event::Say | Event::ProximitySay | Event::AggroSay => {
                 t.set(
                     "other",
                     self.ent(
@@ -1960,6 +1969,87 @@ impl Inner {
                 }
             }
             Event::Signal => t.set("signal", data.trim().parse::<i32>().unwrap_or(0))?,
+            // handle_player_item_click: the slot (the data) and the item the click is about
+            Event::ItemClickClient | Event::ItemClickCastClient => {
+                t.set("slot_id", data.trim().parse::<i64>().unwrap_or(0))?;
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    let spell = match self.host.item_field(it.id, "Click_Effect") {
+                        Some(ItemVal::Int(n)) => n,
+                        _ => 0,
+                    };
+                    t.set("item_id", it.id)?;
+                    t.set("item_name", it.name.clone())?;
+                    t.set("spell_id", spell)?;
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+            }
+            // handle_player_alt_currency_merchant: "currency npc merchant item cost"
+            Event::AltCurrencyMerchantBuy | Event::AltCurrencyMerchantSell => {
+                let f = int_fields(data);
+                for (i, k) in [
+                    "currency_id",
+                    "npc_id",
+                    "merchant_id",
+                    "item_id",
+                    "item_cost",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    t.set(k, f.get(i).copied().unwrap_or(0))?;
+                }
+            }
+            // handle_player_merchant: "npc merchant item quantity cost"
+            Event::MerchantBuy | Event::MerchantSell => {
+                let f = int_fields(data);
+                for (i, k) in [
+                    "npc_id",
+                    "merchant_id",
+                    "item_id",
+                    "item_quantity",
+                    "item_cost",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    t.set(k, f.get(i).copied().unwrap_or(0))?;
+                }
+            }
+            // handle_player_merchant_presell: "slot item type", then the merchant and the item
+            Event::MerchantPresell => {
+                let f = int_fields(data);
+                for (i, k) in ["slot_id", "item_id", "item_type"].into_iter().enumerate() {
+                    t.set(k, f.get(i).copied().unwrap_or(0))?;
+                }
+                let (it, m) = self.player_extra.borrow().clone();
+                if let (Some(it), Some(m)) = (it, m) {
+                    t.set("other", self.ent(lua, m)?)?;
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+            }
+            // handle_player_augment_insert / _remove: "item_id item_slot augment_id augment_slot [destroyed]"
+            Event::AugmentInsertClient | Event::AugmentRemoveClient => {
+                let items = self.extra_items.borrow().clone();
+                let f = int_fields(data);
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                if let [item, aug] = items.as_slice() {
+                    t.set(
+                        "item",
+                        lua.create_userdata(api::ItemInst::new(item.clone()))?,
+                    )?;
+                    t.set(
+                        "augment",
+                        lua.create_userdata(api::ItemInst::new(aug.clone()))?,
+                    )?;
+                }
+                t.set("item_id", n(0))?;
+                t.set("item_slot", n(1))?;
+                t.set("augment_id", n(2))?;
+                t.set("augment_slot", n(3))?;
+                if event == Event::AugmentRemoveClient {
+                    t.set("destroyed", n(4) != 0)?;
+                }
+            }
             Event::TaskAccepted | Event::TaskFail => {
                 let tid: i32 = data.trim().parse().unwrap_or(0);
                 t.set("task_id", tid)?;
@@ -2456,6 +2546,36 @@ impl Inner {
                     t.set("slot_id", extra_data)?
                 }
                 Event::Timer | Event::TimerStop => t.set("timer", data)?,
+                // handle_item_proc: the target and the spell (the extra data)
+                Event::WeaponProc => {
+                    t.set("target", self.ent(lua, mob.unwrap_or(null_ref()))?)?;
+                    t.set(
+                        "spell",
+                        lua.create_userdata(bindings::Spell {
+                            id: extra_data,
+                            valid: self.host.is_valid_spell(extra_data),
+                        })?,
+                    )?;
+                }
+                // handle_item_augment / _insert / _remove: the other item (the data of a remove is `destroyed`)
+                Event::AugmentItem
+                | Event::UnaugmentItem
+                | Event::AugmentInsert
+                | Event::AugmentRemove => {
+                    let other = self.extra_items.borrow().first().cloned();
+                    let key = if matches!(event, Event::AugmentItem | Event::UnaugmentItem) {
+                        "aug"
+                    } else {
+                        "item"
+                    };
+                    if let Some(o) = other {
+                        t.set(key, lua.create_userdata(api::ItemInst::new(o))?)?;
+                    }
+                    t.set("slot_id", extra_data)?;
+                    if event == Event::AugmentRemove {
+                        t.set("destroyed", matches!(data, "1" | "true"))?;
+                    }
+                }
                 // handle_item_loot: the corpse
                 Event::Loot => t.set("corpse", self.ent(lua, mob.unwrap_or(null_ref()))?)?,
                 _ => {}
@@ -2886,6 +3006,13 @@ impl Inner {
             .find(|r| *r != 0)
             .unwrap_or(0)
     }
+}
+
+/// The numbers of an event's data (`Seperator` + `Strings::ToInt`: a bad field is 0)
+fn int_fields(data: &str) -> Vec<i64> {
+    data.split_whitespace()
+        .map(|s| s.parse().unwrap_or(0))
+        .collect()
 }
 
 /// handle_npc_area / handle_player_area: "area_id area_type"

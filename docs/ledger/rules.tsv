@@ -12,7 +12,7 @@ Character:DeathKeepLevel	present	crates/zone/src/player_corpse.rs	-	bool
 Character:UseDeathExpLossMult	present	crates/zone/src/player_corpse.rs	-	bool
 Character:UseOldRaceRezEffects	present	crates/zone/src/player_corpse.rs	-	bool
 Character:CorpseDecayTime	present	crates/world/src/db.rs	-	int
-Character:EmptyCorpseDecayTime	missing		-	int
+Character:EmptyCorpseDecayTime	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Character:CorpseResTime	present	crates/zone/src/player_corpse.rs	-	int
 Character:DuelCorpseResTime	present	crates/zone/src/player_corpse.rs	-	int
 Character:CorpseOwnerOnlineCheckTime	present	crates/zone/src/player_corpse.rs	-	int
@@ -149,27 +149,27 @@ Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
 Character:OldResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
 Character:ResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
-Character:EnableBardMelody	missing		-	bool
+Character:EnableBardMelody	excluded	upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
 Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
 Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
 Character:SkillUpMaximumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int
 Character:SkillUpMinimumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int
-Character:WarriorTrackingDistanceMultiplier	missing		-	int
-Character:ClericTrackingDistanceMultiplier	missing		-	int
-Character:PaladinTrackingDistanceMultiplier	missing		-	int
-Character:RangerTrackingDistanceMultiplier	missing		-	int
-Character:ShadowKnightTrackingDistanceMultiplier	missing		-	int
-Character:DruidTrackingDistanceMultiplier	missing		-	int
-Character:MonkTrackingDistanceMultiplier	missing		-	int
-Character:BardTrackingDistanceMultiplier	missing		-	int
-Character:RogueTrackingDistanceMultiplier	missing		-	int
-Character:ShamanTrackingDistanceMultiplier	missing		-	int
-Character:NecromancerTrackingDistanceMultiplier	missing		-	int
-Character:WizardTrackingDistanceMultiplier	missing		-	int
-Character:MagicianTrackingDistanceMultiplier	missing		-	int
-Character:EnchanterTrackingDistanceMultiplier	missing		-	int
-Character:BeastlordTrackingDistanceMultiplier	missing		-	int
-Character:BerserkerTrackingDistanceMultiplier	missing		-	int
+Character:WarriorTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:ClericTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:PaladinTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:RangerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:ShadowKnightTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:DruidTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:MonkTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:BardTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:RogueTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:ShamanTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:NecromancerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:WizardTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:MagicianTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:EnchanterTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:BeastlordTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+Character:BerserkerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
 Character:OnInviteReceiveAlreadyinGroupMessage	present	crates/zone/src/groups.rs	-	bool
 Character:PetZoneWithOwner	present	crates/zone/src/pets.rs	-	bool
 Character:FullManaOnDeath	present	crates/zone/src/client_process.rs	-	bool
@@ -234,7 +234,7 @@ Skills:MaxTrainSpecializations	present	crates/zone/src/gm_training.rs	-	int
 Skills:SwimmingStartValue	present	crates/world/src/charcreate.rs	-	int
 Skills:TrainSenseHeading	present	crates/zone/src/player_skills.rs	-	bool
 Skills:SenseHeadingStartValue	present	crates/world/src/charcreate.rs	-	int
-Skills:SelfLanguageLearning	present	crates/zone/src/gm_training.rs	-	bool
+Skills:SelfLanguageLearning	present	crates/zone/src/gm_training.rs	-	evidence.tsv entry not needed (the scan says present)
 Skills:RequireTomeHandin	present	crates/zone/src/item_scroll.rs	-	bool
 Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
 Skills:UseAltSinisterStrikeFormula	present	crates/zone/src/combat.rs	-	bool
@@ -374,7 +374,7 @@ Spells:ReflectMessagesClose	present	crates/zone/src/spell_rest.rs	-	bool
 Spells:LiveLikeFocusEffects	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:BaseImmunityLevel	present	crates/zone/src/spell_effects.rs	-	int
 Spells:NPCIgnoreBaseImmunity	present	crates/zone/src/spell_immunity.rs	-	bool
-Spells:AvgSpellProcsPerMinute	missing		-	real
+Spells:AvgSpellProcsPerMinute	excluded	upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
 Spells:ResistFalloff	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectiveness	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectivenessCap	present	crates/eq-formulas/src/rules.rs	-	int
@@ -483,7 +483,7 @@ Combat:MeleeCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ArcheryCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ThrowingCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:NPCCanCrit	present	crates/eq-formulas/src/rules.rs	-	bool
-Combat:UseIntervalAC	missing		-	bool
+Combat:UseIntervalAC	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Combat:PetAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
 Combat:NPCAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
 Combat:LevelDifferenceRollCheck	present	crates/eq-formulas/src/rules.rs	-	int
@@ -582,7 +582,7 @@ Combat:RogueBackstabHasteCorrection	missing		-	bool
 Combat:LegacyComputeDefense	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:SlayDamageMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:SlayRateMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
-Combat:MaximumLevelStunsCripplingBlow	missing		-	int
+Combat:MaximumLevelStunsCripplingBlow	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Combat:ArcheryBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BackstabBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BashBaseDamage	present	crates/zone/src/special_attacks.rs	-	int
@@ -606,14 +606,14 @@ NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
 NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api.rs	-	bool
 NPC:LastFightingDelayMovingMin	present	crates/zone/src/ai.rs	-	int
 NPC:LastFightingDelayMovingMax	present	crates/zone/src/ai.rs	-	int
-NPC:SmartLastFightingDelayMoving	missing		-	bool
+NPC:SmartLastFightingDelayMoving	present	crates/zone/src/movement.rs	-	bool
 NPC:StartEnrageValue	present	crates/zone/src/special_attacks.rs	-	int
 NPC:LiveLikeEnrage	present	crates/zone/src/special_attacks.rs	-	bool
 NPC:EnableMeritBasedFaction	present	crates/zone/src/death.rs	-	bool
 NPC:NPCToNPCAggroTimerMin	present	crates/zone/src/aggro.rs	-	int
 NPC:NPCToNPCAggroTimerMax	present	crates/zone/src/aggro.rs	-	int
 NPC:UseClassAsLastName	present	crates/zone/src/npc.rs	-	bool
-NPC:NewLevelScaling	missing		-	bool
+NPC:NewLevelScaling	present	crates/zone/src/zone_npcs.rs	-	bool
 NPC:NPCBackstabMod	present	crates/zone/src/special_attacks.rs	-	real
 NPC:NPCGatePercent	present	crates/zone/src/npc_spells.rs	-	int
 NPC:NPCGateNearBind	present	crates/zone/src/npc_spells.rs	-	bool
@@ -656,7 +656,7 @@ TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
-TaskSystem:KeepOneRecordPerCompletedTask	missing		-	bool
+TaskSystem:KeepOneRecordPerCompletedTask	excluded	upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
 TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:RequestCooldownTimerSeconds	present	crates/zone/src/task_manager.rs	-	int
 TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	missing		-	bool
@@ -866,8 +866,8 @@ Mail:ExpireUnread	present	crates/ucs/src/rules.rs	-	int
 Channels:RequiredStatusAdmin	present	crates/ucs/src/rules.rs	-	int
 Channels:RequiredStatusListAll	present	crates/ucs/src/rules.rs	-	int
 Channels:DeleteTimer	present	crates/ucs/src/rules.rs	-	int
-EventLog:RecordSellToMerchant	missing		-	bool
-EventLog:RecordBuyFromMerchant	missing		-	bool
+EventLog:RecordSellToMerchant	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+EventLog:RecordBuyFromMerchant	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Adventure:MinNumberForGroup	present	crates/zone/src/adventure.rs	-	int
 Adventure:MaxNumberForGroup	present	crates/zone/src/adventure.rs	-	int
 Adventure:MaxLevelRange	present	crates/world/src/adventure.rs	-	int
@@ -889,32 +889,32 @@ AA:ModernAAScalingAALimit	present	crates/eq-formulas/src/rules.rs	-	int
 AA:SoundForAAEarned	present	crates/zone/src/death.rs	-	bool
 AA:UnusedAAPointCap	present	crates/zone/src/death.rs	-	int
 AA:MaxAAEXPPerKill	present	crates/zone/src/death.rs	-	int
-Console:SessionTimeOut	missing		-	int
+Console:SessionTimeOut	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Network:ResendDelayBaseMS	present	crates/ucs/src/rules.rs	-	int
 Network:ResendDelayFactor	present	crates/ucs/src/rules.rs	-	real
 Network:ResendDelayMinMS	present	crates/ucs/src/rules.rs	-	int
 Network:ResendDelayMaxMS	present	crates/ucs/src/rules.rs	-	int
 Network:ClientDataRate	present	crates/world/src/client.rs	-	real
 Network:CompressZoneStream	present	crates/zone/src/lib.rs	-	bool
-QueryServ:PlayerLogChat	missing		-	bool
-QueryServ:PlayerLogTrades	missing		-	bool
-QueryServ:PlayerDropItems	missing		-	bool
-QueryServ:PlayerLogHandins	missing		-	bool
-QueryServ:PlayerLogNPCKills	missing		-	bool
-QueryServ:PlayerLogDeletes	missing		-	bool
-QueryServ:PlayerLogMoves	missing		-	bool
-QueryServ:PlayerLogMerchantTransactions	missing		-	bool
-QueryServ:PlayerLogZone	missing		-	bool
-QueryServ:PlayerLogDeaths	missing		-	bool
-QueryServ:PlayerLogConnectDisconnect	missing		-	bool
-QueryServ:PlayerLogLevels	missing		-	bool
+QueryServ:PlayerLogChat	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogTrades	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerDropItems	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogHandins	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogNPCKills	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogDeletes	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogMoves	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogMerchantTransactions	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogZone	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogDeaths	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogConnectDisconnect	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogLevels	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogAARate	missing		-	bool
-QueryServ:PlayerLogQGlobalUpdate	missing		-	bool
-QueryServ:PlayerLogTaskUpdates	missing		-	bool
-QueryServ:PlayerLogAAPurchases	missing		-	bool
-QueryServ:PlayerLogTradeSkillEvents	missing		-	bool
-QueryServ:PlayerLogIssuedCommandes	missing		-	bool
-QueryServ:PlayerLogAlternateCurrencyTransactions	missing		-	bool
+QueryServ:PlayerLogQGlobalUpdate	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogTaskUpdates	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogAAPurchases	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogTradeSkillEvents	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogIssuedCommandes	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
+QueryServ:PlayerLogAlternateCurrencyTransactions	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 Inventory:EnforceAugmentRestriction	present	crates/zone/src/gmcmd_rest26.rs	-	bool
 Inventory:EnforceAugmentUsability	present	crates/zone/src/inventory.rs	-	bool
 Inventory:EnforceAugmentWear	present	crates/zone/src/inventory.rs	-	bool

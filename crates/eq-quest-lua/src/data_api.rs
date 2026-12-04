@@ -91,6 +91,7 @@ impl UserData for Zone {
             crate::bindings::class_lookup(lua, &["Zone"], key)
         });
         crate::exp_mod_api::add_zone_methods(m);
+        crate::eq_lookup_api::add_zone_methods(m);
         // Zone::Depop(start_spawn_timer) / Repop(is_forced) / SetIsHotzone / SetInstanceTimer
         m.add_method("Depop", |_, z, start: Option<bool>| {
             z.host.act(HostAction::DepopZone {

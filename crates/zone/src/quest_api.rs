@@ -1014,6 +1014,26 @@ impl Server {
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
+            HostAction::CorpseOp {
+                id,
+                op: eq_quest_lua::CorpseOp::Bury,
+            } => self.depop_player_corpse_cmd(id as u16, true).await,
+            HostAction::CorpseOp {
+                id,
+                op:
+                    eq_quest_lua::CorpseOp::Summon {
+                        client,
+                        spell,
+                        check_distance,
+                    },
+            } => {
+                if spell {
+                    self.summon_corpse_by_spell(client as u16, id as u16).await;
+                } else {
+                    self.summon_corpse(client as u16, id as u16, check_distance)
+                        .await;
+                }
+            }
             HostAction::CorpseOp { id, op } => self.quest_corpse_op(id as u16, op),
             HostAction::ObjectOp { id, op } => self.quest_object_op(id as u16, op).await,
             HostAction::MerchantSetItem {

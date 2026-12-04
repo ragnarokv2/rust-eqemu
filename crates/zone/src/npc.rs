@@ -277,6 +277,8 @@ pub struct Npc {
     pub is_running: bool,
     /// NPC::Process `tic_timer` (6 s) for EVENT_TICK
     pub quest_tic: crate::timer::Timer,
+    /// `attacked_timer` (`CombatEventTimer_expire`, 12 s): EVENT_ATTACK fires when it has run out since the last hit
+    pub attacked_timer: crate::timer::Timer,
     pub roambox: Roambox,
     pub wp: Waypoints,
     pub mv: Movement,
@@ -286,6 +288,9 @@ pub struct Npc {
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
     pub time_until_can_move: u32,
+    /// `minLastFightingDelayMoving = maxLastFightingDelayMoving = 0`: `NPC:SmartLastFightingDelayMoving` found
+    /// feigned death hate on it when it started to go home, so it does not wait again next time
+    pub last_fighting_delay_zero: bool,
     /// m_loot_items (loot.rs)
     pub loot_items: Vec<crate::loot::LootItem>,
     /// m_loot_copper/silver/gold/platinum
@@ -443,7 +448,7 @@ impl Npc {
         if let Some(r) = level_roll
             && t.maxlevel > t.level
         {
-            // LevelScale: only the level is ported (its HP/damage/stat scaling is not)
+            // LevelScale: the scaled stats come with the type (`NpcType::level_scaled`)
             level = r;
         }
         let mut name = eq_db_repos::latin1_encode(&t.name);
@@ -546,6 +551,7 @@ impl Npc {
             turning: false,
             is_running: false,
             quest_tic: crate::timer::Timer::new(6000),
+            attacked_timer: crate::timer::Timer::new(12000),
             // NPC::AI_Init (after the constructor's -2 defaults)
             roambox: Roambox {
                 delay: 2500,
@@ -560,6 +566,7 @@ impl Npc {
             ai_movement_timer: Timer::new(100),
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,
+            last_fighting_delay_zero: false,
             loot_items: vec![],
             loot_coin: Default::default(),
             equipment: Default::default(),

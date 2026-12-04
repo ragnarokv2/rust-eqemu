@@ -707,12 +707,19 @@ impl Server {
             Some(t) => std::sync::Arc::new(t),
             None => tmp,
         };
+        let new_scaling = self.rules.b("NPC:NewLevelScaling");
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
         let sp = &mut z.spawns;
         let level_roll = (tmp.maxlevel > tmp.level)
             .then(|| sp.random.int(tmp.level as i32, tmp.maxlevel as i32) as u8);
+        // NPC::LevelScale: the stats of the rolled level
+        let tmp = match level_roll {
+            Some(r) => std::sync::Arc::new(tmp.level_scaled(r, new_scaling, z.zone_id)),
+            None => tmp,
+        };
+        let sp = &mut z.spawns;
         let mut npc = Npc::new(tmp, id, loc, level_roll);
         let resumed = std::mem::take(&mut sp.spawn2_list[idx].resumed);
         npc.resumed_from_suspend = resumed;

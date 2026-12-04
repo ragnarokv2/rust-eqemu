@@ -3618,9 +3618,10 @@ const AUGMENT_RESTRICTED_STRING: u32 = 5480;
 
 impl Server {
     /// `Object::HandleAugmentation(user, AugmentItem_Struct, worldo)`: the augmentation sealer (a world container, or a
-    /// sealer bag of the inventory) with the item to augment and the augment or solvent in it. Not ported: the item
-    /// quest events (`EVENT_AUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_REMOVE`),
-    /// which the RoF2 augment path does not fire either.
+    /// sealer bag of the inventory) with the item to augment and the augment or solvent in it. Raises the item
+    /// quest events (`EVENT_AUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_REMOVE`) and
+    /// `EVENT_AUGMENT_INSERT_CLIENT` (item slot -1); a removal has no player event there and its slot is the C++ `slot`
+    /// that stays -1.
     pub(crate) async fn handle_augmentation(
         &mut self,
         id: u16,
@@ -3714,6 +3715,9 @@ impl Server {
             let slot = tobe.available_augment_slot(with.item.AugType as i32, allow_invisible);
             if slot != -1 && tobe.available_wear_slot(with.item.Slots) {
                 tobe.put_augment(slot as u8, with.clone());
+                if let Some(aug) = tobe.augment(slot as u8).cloned() {
+                    self.quest_augment_insert(id, &tobe, &aug, slot as u32, -1);
+                }
                 push.push(tobe.clone());
             } else {
                 red(self, "Error: No available slot for augment.");
@@ -3746,6 +3750,9 @@ impl Server {
                     "Error: Wrong augmentation distiller for safely removing this augment.",
                 );
                 return;
+            }
+            if let Some(aug) = tobe.augment(idx).cloned() {
+                self.quest_augment_remove(id, &tobe, &aug, u32::MAX, -1, is_solvent, false);
             }
             let old = tobe.remove_augment(idx);
             push.push(tobe.clone());

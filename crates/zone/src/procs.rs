@@ -372,10 +372,39 @@ impl Server {
     /// `Mob::ExecWeaponProc`: a beneficial proc spell lands on the one who procs, anything else on `on`
     /// (not on a dead client).
     pub async fn exec_weapon_proc(&mut self, caster: u16, spell: u16, on: u16) {
+        self.exec_weapon_proc_item(caster, spell, on, None).await;
+    }
+
+    /// [`exec_weapon_proc`](Self::exec_weapon_proc) for the proc of an item (`inst`: the weapon or its augment):
+    /// a client's item script gets `EVENT_WEAPON_PROC` first and a non-zero answer stops the proc.
+    pub async fn exec_weapon_proc_item(
+        &mut self,
+        caster: u16,
+        spell: u16,
+        on: u16,
+        inst: Option<&ItemInstance>,
+    ) {
         let Some(entry) = self.spells.get(spell).cloned() else {
             return;
         };
         if !entry.formula.valid {
+            return;
+        }
+        if let Some(inst) = inst
+            && self.entity.clients.contains_key(&caster)
+            && self.quest_item_has_sub(inst, crate::quest::Event::WeaponProc)
+            && self
+                .quest_event_item_with(
+                    caster,
+                    inst,
+                    crate::quest::Event::WeaponProc,
+                    "",
+                    u32::from(spell),
+                    self.mob_entref(on),
+                )
+                .0
+                != 0
+        {
             return;
         }
         // ST_TargetsTarget (13) beneficial procs are cast at the target
@@ -593,7 +622,7 @@ impl Server {
                 if level2 > level {
                     too_low(self);
                 } else {
-                    Box::pin(self.exec_weapon_proc(id, effect as u16, on)).await;
+                    Box::pin(self.exec_weapon_proc_item(id, effect as u16, on, inst)).await;
                     proced = true;
                 }
             }
@@ -624,7 +653,8 @@ impl Server {
                     if level2 > level {
                         too_low(self);
                     } else {
-                        Box::pin(self.exec_weapon_proc(id, effect as u16, on)).await;
+                        Box::pin(self.exec_weapon_proc_item(id, effect as u16, on, Some(aug)))
+                            .await;
                         fired = true;
                         if one {
                             break;
@@ -1221,5 +1251,46 @@ mod tests {
         s.try_skill_proc(client, npc, 28, 60000, true, SLOT_PRIMARY)
             .await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 960);
+    }
+
+    /// EVENT_WEAPON_PROC of the weapon's item script: the target and the proc's spell; a non-zero answer
+    /// stops the proc.
+    #[tokio::test]
+    async fn the_weapon_proc_event_can_stop_the_proc() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 30));
+        s.spells.records = 1000;
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/items/7000.lua",
+                "function event_weapon_proc(e)\n\
+                   e.owner:SetEntityVariable('proc', e.target:GetID() .. ':' .. e.spell:ID())\n\
+                   if e.owner:GetEntityVariable('block') == '1' then return 1 end\n\
+                   return 0\n\
+                 end\n",
+            )],
+        );
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+            .await;
+        s.quest_flush().await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "the answer 0 lets it land"
+        );
+        assert_eq!(
+            crate::quest_events_raised::var(&s, client, "proc"),
+            Some(format!("{npc}:800"))
+        );
+        s.quest_prox
+            .npc_vars
+            .insert((client, "block".into()), "1".into());
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+            .await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "a non-zero answer stops it"
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

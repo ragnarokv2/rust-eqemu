@@ -339,6 +339,31 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         cop(e, CorpseOp::Lock(false));
         Ok(())
     });
+    m.add_method("Bury", move |_, e, ()| {
+        cop(e, CorpseOp::Bury);
+        Ok(())
+    });
+    // Summon(client[, spell[, check_distance]]): the answer of the C++ is not known when the call returns
+    m.add_method(
+        "Summon",
+        move |_, e, (who, spell, check): (Option<AnyUserData>, Option<bool>, Option<bool>)| {
+            let Some(c) = who
+                .and_then(|w| w.borrow::<Ent>().ok().map(|t| t.r))
+                .filter(|t| t.kind == EntKind::Client)
+            else {
+                return Ok(false);
+            };
+            cop(
+                e,
+                CorpseOp::Summon {
+                    client: c.id,
+                    spell: spell.unwrap_or(false),
+                    check_distance: check.unwrap_or(true),
+                },
+            );
+            Ok(true)
+        },
+    );
     m.add_method("SetDecayTimer", move |_, e, ms: u32| {
         cop(e, CorpseOp::SetDecayTimer(ms));
         Ok(())

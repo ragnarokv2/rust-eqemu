@@ -331,6 +331,10 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
         for e in Event::ALL.into_iter().filter(|e| e.lua_event() == *e) {
             ev.set(e.table_name(), e.id())?;
         }
+        // the names lua_general.cpp gives three events in `Event`, besides their handler names
+        ev.set("aa_gained", Event::AaGain.id())?;
+        ev.set("aa_exp_gained", Event::AaExpGain.id())?;
+        ev.set("read", Event::ReadItem.id())?;
         g.set("Event", ev)?;
         crate::packet_api::install(lua)?;
         // MT, Class, Faction, Slot, Zone, ... (lua_register_message_types and the other constant tables)

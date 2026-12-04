@@ -228,6 +228,11 @@ impl Door {
 }
 
 impl UserData for Door {
+    // Lua_Ptr's `valid` / `null`: the door is in the zone
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, d| Ok(d.info().is_some()));
+        f.add_field_method_get("null", |_, d| Ok(d.info().is_none()));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Doors"], key)
@@ -292,6 +297,10 @@ impl UserData for Door {
                 y: None,
                 z: Some(v),
             });
+            Ok(())
+        });
+        m.add_method("SetHeading", |_, d, v: f32| {
+            d.act(DoorOp::SetHeading(v));
             Ok(())
         });
         m.add_method("SetLocation", |_, d, (x, y, z): (f32, f32, f32)| {

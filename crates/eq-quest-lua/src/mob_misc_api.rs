@@ -113,6 +113,72 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .mob_get(e.r.id, "IsPetOwnerClient", [0.0; 2])
                 .is_some_and(|v| v != 0.0))
     });
+    // the memorized spells and learned disciplines by slot (Client::FindMemmedSpellBySlot, ...BySpellID,
+    // FindEmptyMemSlot, GetDiscSlotBySpellID, GetNextAvailableDisciplineSlot); a value is a spell when it
+    // is not 0 or the empty marker
+    fn is_spell(s: u32) -> bool {
+        s != 0 && s < 0x1_0000
+    }
+    m.add_method("FindMemmedSpellBySlot", |_, e, slot: i64| {
+        crate::api::client_only(e, "FindMemmedSpellBySlot")?;
+        Ok(usize::try_from(slot)
+            .ok()
+            .and_then(|s| e.host.client_spells(e.r.id).mem.get(s).copied())
+            .filter(|&s| is_spell(s))
+            .unwrap_or(0))
+    });
+    m.add_method("FindMemmedSpellBySpellID", |_, e, spell: u32| {
+        crate::api::client_only(e, "FindMemmedSpellBySpellID")?;
+        Ok(e.host
+            .client_spells(e.r.id)
+            .mem
+            .iter()
+            .take(12)
+            .position(|&s| s == spell)
+            .map_or(-1, |p| p as i64))
+    });
+    m.add_method("FindEmptyMemSlot", |_, e, ()| {
+        crate::api::client_only(e, "FindEmptyMemSlot")?;
+        Ok(e.host
+            .client_spells(e.r.id)
+            .mem
+            .iter()
+            .take(12)
+            .position(|&s| !is_spell(s))
+            .map_or(-1, |p| p as i64))
+    });
+    m.add_method("GetDiscSlotBySpellID", |_, e, spell: i64| {
+        crate::api::client_only(e, "GetDiscSlotBySpellID")?;
+        Ok(e.host
+            .client_spells(e.r.id)
+            .disciplines
+            .iter()
+            .position(|&s| i64::from(s) == spell)
+            .map_or(-1, |p| p as i64))
+    });
+    m.add_method("GetNextAvailableDisciplineSlot", |_, e, ()| {
+        crate::api::client_only(e, "GetNextAvailableDisciplineSlot")?;
+        let d = e.host.client_spells(e.r.id).disciplines;
+        // MAX_PP_DISCIPLINES slots; a slot past the host's list is empty
+        Ok(match d.iter().position(|&s| !is_spell(s)) {
+            Some(p) => p as i64,
+            None if d.len() < 100 => d.len() as i64,
+            None => -1,
+        })
+    });
+    // Client::GetHealAmt / GetSpellDmg: the item bonuses' heal amount and spell damage
+    m.add_method("GetHealAmount", |_, e, ()| {
+        crate::api::client_only(e, "GetHealAmount")?;
+        Ok(e.host
+            .stat_bonuses(e.r.id, 0)
+            .map_or(0, |b| b.more.heal_amt))
+    });
+    m.add_method("GetSpellDamage", |_, e, ()| {
+        crate::api::client_only(e, "GetSpellDamage")?;
+        Ok(e.host
+            .stat_bonuses(e.r.id, 0)
+            .map_or(0, |b| b.more.spell_dmg))
+    });
     // Mob::IsBlind: the spell bonuses' blind flag
     m.add_method("IsBlind", |_, e, ()| {
         Ok(e.r.kind != EntKind::Null

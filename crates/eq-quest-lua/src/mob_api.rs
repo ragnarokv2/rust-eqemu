@@ -287,6 +287,9 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("IsRezzed", move |_, e, ()| {
         Ok(corpse(e).is_some_and(|c| c.rezzed))
     });
+    m.add_method("IsLocked", move |_, e, ()| {
+        Ok(corpse(e).is_some_and(|c| c.locked))
+    });
     m.add_method("IsEmpty", move |_, e, ()| {
         Ok(corpse(e).is_some_and(|c| c.empty))
     });

@@ -162,6 +162,7 @@ const EMPTY: &[&str] = &[
     "aa_rank_prereqs",
     "trader_audit",
     "dynamic_zone_templates",
+    "character_stats_record",
 ];
 
 struct Child_(Child);

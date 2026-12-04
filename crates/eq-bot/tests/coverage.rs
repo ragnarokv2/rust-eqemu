@@ -2423,3 +2423,771 @@ fn group5_shield_armor_class() {
         assert_eq!(off, without, "taking it off brings the old value back");
     });
 }
+
+// ===================================================================================================
+// group 6 (WP-R15): systems no real client has driven: doors, death and resurrection, PvP, tribute, ...
+// ===================================================================================================
+
+/// Three doors beside the start point (the zone's own doors are removed): an open one (door id 201), one
+/// locked with a ration (202, the character holds it), one locked with a flask (203, it does not), and a
+/// teleport door (204) to zone 3.
+fn door_tables() -> Vec<String> {
+    let door = |row: u32, doorid: u32, dx: i32, opentype: u32, key: u32, dest: &str| {
+        format!(
+            "INSERT INTO {{p}}doors (id, doorid, zone, version, name, pos_y, pos_x, pos_z, heading, opentype, keyitem, \
+             dest_zone, dest_x, dest_y, dest_z, dest_heading, size, client_version_mask) \
+             SELECT {row}, {doorid}, '{{short}}', 0, 'COVDOOR{doorid}', y, x + {dx}, z, 0, {opentype}, {key}, \
+             {dest}, 0, 0, 0, 0, 100, 4294967295 FROM {{p}}start_zones WHERE zone_id = {{zid}} LIMIT 1"
+        )
+    };
+    vec![
+        "DELETE FROM {p}doors WHERE zone = '{short}'".into(),
+        door(990001, 201, 2, 5, 0, "''"),
+        door(990002, 202, 3, 5, 1425, "''"),
+        door(990003, 203, 4, 5, 3646, "''"),
+        // dest_x is the start x + 40: the update below
+        door(
+            990004,
+            204,
+            5,
+            58,
+            0,
+            "(SELECT short_name FROM {p}zone WHERE zoneidnumber = 3 AND version = 0)",
+        ),
+        "UPDATE {p}doors SET dest_x = 10, dest_y = 10, dest_z = 3 WHERE id = 990004".into(),
+    ]
+}
+
+#[test]
+fn group6_doors_open_lock_key_and_teleport() {
+    run_with(door_tables(), |st| async move {
+        let name = "Doorbot";
+        let mut bot = st.new_character("doorbot", name).await;
+        give(&st, name, 23, 1425, 1).await; // the key of door 202
+        st.enter(&mut bot, name).await;
+        bot.wait_until(|m| m.doors.len() == 4, Duration::from_secs(10))
+            .await
+            .unwrap_or_else(|_| panic!("four doors sent: {:?}", bot.with_model(|m| m.doors.len())));
+
+        // ---- an unlocked door opens
+        let mut ev = bot.events();
+        bot.click_door(201);
+        ev.wait_for(
+            |e| {
+                matches!(
+                    e,
+                    eq_bot::Event::DoorMoved {
+                        id: 201,
+                        open: true
+                    }
+                )
+            },
+            Duration::from_secs(3),
+        )
+        .await
+        .expect("door 201 opens");
+        // (the zone sends no close for an ordinary door: the client closes it itself, as upstream)
+
+        // ---- a door locked with an item the character does not hold stays shut and says so
+        let moves0 = bot.op_count(ops::OP_MoveDoor);
+        let n0 = bot.with_model(|m| (m.texts.len(), m.messages.len()));
+        bot.click_door(203);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(
+            bot.op_count(ops::OP_MoveDoor),
+            moves0,
+            "locked door 203 stays shut"
+        );
+        let said = bot.with_model(|m| (m.texts.len() - n0.0) + (m.messages.len() - n0.1));
+        assert!(said > 0, "and the client is told the door is locked");
+
+        // ---- the key in the inventory opens door 202, and the key ring remembers it
+        bot.click_door(202);
+        ev.wait_for(
+            |e| {
+                matches!(
+                    e,
+                    eq_bot::Event::DoorMoved {
+                        id: 202,
+                        open: true
+                    }
+                )
+            },
+            Duration::from_secs(3),
+        )
+        .await
+        .expect("door 202 opens with the ration as its key");
+
+        // ---- the teleport door sends the character to another zone
+        let x0 = bot.with_model(|m| m.me.x);
+        let since = bot.op_count(ops::OP_RequestClientZoneChange);
+        bot.click_door(204);
+        assert!(
+            bot.wait_op(
+                ops::OP_RequestClientZoneChange,
+                since,
+                Duration::from_secs(5)
+            )
+            .await,
+            "the teleport door sends the client to its destination"
+        );
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        bot.wait_until(
+            |m| m.me.zone_id == 3 && m.zoned_in(),
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            panic!(
+                "arrived in zone 3: {:?} from x {x0}",
+                bot.with_model(|m| m.me.clone())
+            )
+        });
+        let mut c = st.conn().await;
+        let ring: Vec<u32> = c
+            .query(format!("SELECT item_id FROM {}keyring", st.prefix))
+            .await
+            .unwrap();
+        assert_eq!(
+            ring,
+            vec![1425],
+            "the key ring holds the key that opened door 202"
+        );
+    });
+}
+
+/// A resurrection spell (the first revive row of the real table) next to the scenario's other rows.
+fn rez_spell() -> Vec<String> {
+    vec![
+        // upstream's defaults: a corpse keeps the items (this server's table makes naked corpses)
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:LeaveCorpses', 'true'), (1, 'Character:LeaveNakedCorpses', 'false')"
+            .into(),
+        "INSERT INTO {p}spells_new SELECT * FROM spells_new WHERE effectid1 = 81 AND id < \
+         (SELECT m FROM (SELECT MAX(id) AS m FROM {p}spells_new) t) ORDER BY id LIMIT 1"
+            .into(),
+    ]
+}
+
+/// A player dies to a GM's #damage, the corpse holds their items and coin, a GM's resurrection spell
+/// makes the offer, the player takes it and loots the corpse back.
+#[test]
+fn group6_death_resurrection_and_the_corpse_loot_back() {
+    run_with(rez_spell(), |st| async move {
+        let (victim, gm) = ("Victimbot", "Rezgm");
+        let mut a = st.new_character("victimbot", victim).await;
+        let mut g = st.new_gm("rezgm", gm).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        // a corpse keeps the items only from level 10 (Character:DeathItemLossLevel)
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 20 WHERE name = '{victim}'"
+        ))
+        .await
+        .unwrap();
+        // only the ration is on the corpse (the starting items would take the first loot slots)
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{victim}')"
+        ))
+        .await
+        .unwrap();
+        give(&st, victim, 23, 1425, 5).await;
+        c.query_drop(format!(
+            "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 100 FROM {p}character_data WHERE name = '{victim}'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut a, victim).await;
+        st.enter(&mut g, gm).await;
+        let rez: u32 = c
+            .query_first(format!("SELECT id FROM {p}spells_new WHERE effectid1 = 81"))
+            .await
+            .unwrap()
+            .expect("a revive spell row");
+        g.wait_until(
+            |m| {
+                m.spawns
+                    .values()
+                    .any(|s| !s.info.is_npc && s.info.name == victim)
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the GM sees the victim");
+        let vid = g
+            .with_model(|m| {
+                m.spawns
+                    .values()
+                    .find(|s| s.info.name == victim)
+                    .map(|s| s.info.id)
+            })
+            .unwrap() as u16;
+        let (x0, y0) = a.with_model(|m| (m.me.x, m.me.y));
+
+        // ---- death
+        let mut ev = a.events();
+        g.target_id(vid);
+        g.wait_until(|m| m.target == Some(vid), Duration::from_secs(5))
+            .await
+            .expect("target the victim");
+        g.say("#damage 99999");
+        ev.wait_for(
+            |e| matches!(e, eq_bot::Event::Death { .. }),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the victim dies");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let rules: Vec<(String, String)> = c
+            .query(format!("SELECT rule_name, rule_value FROM {p}rule_values WHERE rule_name LIKE 'Character:%Corpse%' OR rule_name LIKE '%DeathItemLoss%'"))
+            .await
+            .unwrap();
+        let inv: Vec<(u32, u32)> = c
+            .query(format!("SELECT slot_id, item_id FROM {p}inventory"))
+            .await
+            .unwrap();
+        eprintln!("[r15dbg] corpse rules {rules:?} inventory {inv:?}");
+        let corpse: (u32, u32) = c
+            .query_first(format!(
+                "SELECT id, is_rezzed FROM {p}character_corpses WHERE charname = '{victim}'"
+            ))
+            .await
+            .unwrap()
+            .expect("the corpse row is saved");
+        assert_eq!(corpse.1, 0, "not resurrected yet");
+        let items: u32 = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}character_corpse_items WHERE corpse_id = {}",
+                corpse.0
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        let all: Vec<(u32, u32)> = c
+            .query(format!(
+                "SELECT corpse_id, item_id FROM {p}character_corpse_items"
+            ))
+            .await
+            .unwrap();
+        assert!(
+            items > 0,
+            "the corpse carries the victim's items: corpse {corpse:?}, all rows {all:?}"
+        );
+        let left: u32 = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}inventory WHERE item_id = 1425"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(left, 0, "and the character keeps none of them");
+
+        // ---- the GM's spell offers a resurrection (the corpse is the dead player's old spawn id)
+        // the dying entity keeps its id as the corpse (the player gets a new one)
+        let cid = a
+            .with_model(|m| m.dead.keys().next().copied())
+            .expect("the victim saw its own death");
+        let since = a.op_count(ops::OP_RezzRequest);
+        g.target_id(cid);
+        g.wait_until(|m| m.target == Some(cid), Duration::from_secs(5))
+            .await
+            .expect("target the corpse");
+        g.say(&format!("#castspell {rez}"));
+        let offered = a
+            .wait_op(ops::OP_RezzRequest, since, Duration::from_secs(10))
+            .await;
+        assert!(
+            offered,
+            "the victim is offered a resurrection (spell {rez}, gm target {:?} corpse id {cid}; gm texts {:?} msgs {:?}; spawns {:?})",
+            g.with_model(|m| m.target),
+            g.with_model(|m| m.texts.clone()),
+            g.with_model(|m| m.messages.clone()),
+            g.with_model(|m| m
+                .spawns
+                .values()
+                .map(|s| (s.info.id, s.info.name.clone()))
+                .filter(|(_, n)| n.contains("orpse") || n.contains("Victim"))
+                .collect::<Vec<_>>())
+        );
+        // the offer back with action 1 (RoF2 Resurrect_Struct: action at 224)
+        let mut answer = a.with_model(|m| m.last_rezz_request.clone());
+        assert!(
+            answer.len() >= 228,
+            "the offer is a Resurrect_Struct: {}",
+            answer.len()
+        );
+        answer[224..228].copy_from_slice(&1u32.to_le_bytes());
+        a.send_raw(ops::OP_RezzAnswer, answer);
+        // the answer moves the player to the corpse: a zone change (the bot follows it)
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        a.wait_until(|m| m.zoned_in(), Duration::from_secs(30))
+            .await
+            .expect("the victim is back in the zone");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let (x1, y1) = a.with_model(|m| (m.me.x, m.me.y));
+        assert!(
+            ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt() < 30.0,
+            "the victim stands at the corpse again: ({x1}, {y1}) from ({x0}, {y0})"
+        );
+        // the answer marks the corpse in the table (MarkCorpseAsResurrected)
+        let mut rezzed: Option<u8> = None;
+        for _ in 0..10 {
+            rezzed = c
+                .query_first(format!(
+                    "SELECT is_rezzed FROM {p}character_corpses WHERE id = {}",
+                    corpse.0
+                ))
+                .await
+                .unwrap();
+            if rezzed == Some(1) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
+
+        // ---- the items are still on the corpse: loot them back
+        a.wait_until(
+            |m| m.spawns.values().any(|s| s.info.name.contains("corpse")),
+            Duration::from_secs(5),
+        )
+        .await
+        .ok();
+        let cid = u32::from(cid);
+        let items0 = a.op_count(ops::OP_ItemPacket);
+        a.loot_request(cid);
+        assert!(
+            a.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5))
+                .await,
+            "the corpse offers the items (loot responses {:?})",
+            a.with_model(|m| m.loot_responses.clone())
+        );
+        let took0 = a.op_count(ops::OP_LootItem);
+        a.loot_item(cid, 23);
+        assert!(
+            a.wait_op(ops::OP_LootItem, took0, Duration::from_secs(3))
+                .await,
+            "the item is looted"
+        );
+        a.end_loot(cid);
+        a.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let back: u32 = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}inventory WHERE item_id = 1425"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(back > 0, "the ration is back in the character's inventory");
+    });
+}
+
+/// A tribute master (class 63) beside the start point, items that are worth favor, and one tribute with
+/// two tiers (tier 0 costs 20 points, tier 1 costs 50 and summons Journeyman's Boots).
+fn tribute_tables() -> Vec<String> {
+    vec![
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype) VALUES (1900050, 'Tribute_Master_Cov', 50, 1, 63, 100, 0, 1)".into(),
+        "INSERT INTO {p}spawngroup (id, name) VALUES (1900050, 'cov1900050')".into(),
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900050, 1900050, 100)".into(),
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1900050, 1900050, '{short}', 0, x + 3, y, z, 0, 10, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1".into(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (2300, 1425)".into(),
+        "INSERT INTO {p}tributes (id, unknown, name, descr, isguild) VALUES (90001, 0, 'Cov Tribute', 'A test tribute', 0)".into(),
+        "INSERT INTO {p}tribute_levels (tribute_id, level, cost, item_id) VALUES (90001, 1, 20, 2300), (90001, 2, 50, 2300)".into(),
+    ]
+}
+
+/// Donate an item and platinum at the tribute master (OP_TributeItem, OP_TributeMoney), choose a tier and
+/// switch the tribute on (OP_TributeUpdate, OP_TributeToggle): the points are earned and spent, the
+/// tribute item is summoned, and the database end state follows.
+#[test]
+fn group6_tribute_master_donation_and_tier_choice() {
+    run_with(tribute_tables(), |st| async move {
+        let name = "Tributebot";
+        let mut bot = st.new_character("tributebot", name).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        give(&st, name, 23, 1425, 5).await;
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 5 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!("UPDATE {p}items SET favor = 10 WHERE id = 1425"))
+            .await
+            .unwrap();
+        c.query_drop(format!(
+            "REPLACE INTO {p}character_currency (id, platinum) SELECT id, 100 FROM {p}character_data WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut bot, name).await;
+        bot.wait_until(
+            |m| {
+                m.spawns
+                    .values()
+                    .any(|s| s.info.name.contains("Tribute_Master"))
+            },
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("the tribute master spawns");
+        let master = u32::from(npc_id(&bot, "Tribute_Master").unwrap());
+        let le = |v: &[u32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+
+        // ---- the window opens (the answer carries 1 in its last word)
+        let since = bot.op_count(ops::OP_OpenTributeMaster);
+        bot.send_raw(ops::OP_OpenTributeMaster, le(&[0, master, 0]));
+        assert!(
+            bot.wait_op(ops::OP_OpenTributeMaster, since, Duration::from_secs(5))
+                .await,
+            "the tribute master answers"
+        );
+
+        // ---- two sandwiches at 10 favor each, then 30 platinum
+        let since = bot.op_count(ops::OP_TributeItem);
+        let mut ti = main_slot(23);
+        ti.extend(le(&[2, master, 0]));
+        bot.send_raw(ops::OP_TributeItem, ti);
+        assert!(
+            bot.wait_op(ops::OP_TributeItem, since, Duration::from_secs(5))
+                .await,
+            "the item donation is answered"
+        );
+        let since = bot.op_count(ops::OP_TributeMoney);
+        bot.send_raw(ops::OP_TributeMoney, le(&[30, master, 0]));
+        assert!(
+            bot.wait_op(ops::OP_TributeMoney, since, Duration::from_secs(5))
+                .await,
+            "the platinum donation is answered"
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let row: Option<(u32, u32)> = c
+            .query_first(format!(
+                "SELECT tribute_points, career_tribute_points FROM {p}character_data WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            row,
+            Some((50, 50)),
+            "20 points for the items and 30 for the platinum are saved"
+        );
+        let plat: Option<u32> = c
+            .query_first(format!(
+                "SELECT cur.platinum FROM {p}character_currency cur JOIN {p}character_data d ON d.id = cur.id WHERE d.name = '{name}'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(plat, Some(70), "the platinum is gone");
+        let left: Option<u32> = c
+            .query_first(format!(
+                "SELECT charges FROM {p}inventory WHERE slot_id = 23 AND item_id = 1425"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(left, Some(3), "two of the five sandwiches were taken");
+
+        // ---- tier 1 (cost 50) in the first tribute slot, then switched on: the points are spent and the
+        // item arrives (a tribute item packet)
+        let none = 0xFFFF_FFFFu32;
+        let since = bot.op_count(ops::OP_TributeUpdate);
+        bot.send_raw(
+            ops::OP_TributeUpdate,
+            le(&[0, 90001, none, none, none, none, 1, 0, 0, 0, 0, master]),
+        );
+        assert!(
+            bot.wait_op(ops::OP_TributeUpdate, since, Duration::from_secs(5))
+                .await
+        );
+        let items0 = bot.op_count(ops::OP_ItemPacket);
+        bot.send_raw(ops::OP_TributeToggle, 1u32.to_le_bytes().to_vec());
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5))
+                .await,
+            "the tribute item is summoned"
+        );
+        bot.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let row: Option<(u32, u32, u32)> = c
+            .query_first(format!(
+                "SELECT tribute_points, career_tribute_points, tribute_active FROM {p}character_data WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            row,
+            Some((0, 50, 1)),
+            "the 50 points were spent and the tribute is active"
+        );
+        let chosen: Option<(u32, u32)> = c
+            .query_first(format!(
+                "SELECT tribute, tier FROM {p}character_tribute t JOIN {p}character_data d ON d.id = t.id WHERE d.name = '{name}' AND t.tribute = 90001"
+            ))
+            .await
+            .unwrap();
+        assert_eq!(chosen, Some((90001, 1)), "tier 1 of the tribute is saved");
+    });
+}
+
+/// A PvP server (ServerType 1, PvPreward 1: the killer may take one item): a client kills a flagged
+/// player, loots one item and is refused the second. `spell`: a flagged wizard's spell kills; otherwise a
+/// GM's #damage does (the damage of a client, as far as the corpse rules go).
+fn pvp_case(spell: bool) {
+    let tweaks = vec![
+        "REPLACE INTO {p}variables (varname, value, information) VALUES ('servertype', '1', ''), ('pvpreward', '1', '')"
+            .to_string(),
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:LeaveCorpses', 'true'), (1, 'Character:LeaveNakedCorpses', 'false')"
+            .to_string(),
+        // a real direct damage nuke of a low level wizard (the scratch nuke does 1 point, a player regains more)
+        "INSERT INTO {p}spells_new SELECT * FROM spells_new WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0          AND targettype = 5 AND classes12 BETWEEN 1 AND 20 AND id < 20000 ORDER BY id LIMIT 1"
+            .to_string(),
+        // no resist, no recast delay and a short cast: the zone's refusals (a fizzle, a resist, the recast
+        // timer) were measured in the scenario run (the first casts fizzled, the next was resisted)
+        "UPDATE {p}spells_new SET resisttype = 0, recast_time = 0, recovery_time = 0, cast_time = 500, mana = 5          WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0 AND targettype = 5 AND id < 20000"
+            .to_string(),
+    ];
+    run_with(tweaks, move |st| async move {
+        let (killer, victim) = ("Zorvar", "Miravel");
+        let p = st.prefix.clone();
+        let mut k = if spell {
+            st.new_character("zorvar", killer).await
+        } else {
+            st.new_gm("zorvar", killer).await
+        };
+        let mut v = st.new_character("miravel", victim).await;
+        let mut c = st.conn().await;
+        let sid: u32 = c
+            .query_first(format!(
+                "SELECT id FROM {p}spells_new WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0 AND targettype = 5 ORDER BY id LIMIT 1"
+            ))
+            .await
+            .unwrap()
+            .expect("a real nuke row");
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET class = 12, level = 20, mana = 1000, pvp_status = 1 WHERE name = '{killer}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 20, cur_hp = 1, pvp_status = 1 WHERE name = '{victim}'"
+        ))
+        .await
+        .unwrap();
+        for t in ["character_spells", "character_memmed_spells"] {
+            c.query_drop(format!(
+                "INSERT INTO {p}{t} (id, slot_id, spell_id) SELECT id, 0, {sid} FROM {p}character_data WHERE name = '{killer}'"
+            ))
+            .await
+            .unwrap();
+        }
+        give(&st, victim, 23, 1425, 1).await;
+        give(&st, victim, 24, 3646, 1).await;
+        st.enter(&mut v, victim).await;
+        st.enter(&mut k, killer).await;
+        k.wait_until(
+            |m| {
+                m.spawns
+                    .values()
+                    .any(|s| !s.info.is_npc && s.info.name == victim)
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the killer sees the victim");
+        let vid = k
+            .with_model(|m| {
+                m.spawns
+                    .values()
+                    .find(|s| s.info.name == victim)
+                    .map(|s| s.info.id)
+            })
+            .unwrap() as u16;
+        k.target_id(vid);
+        k.wait_until(|m| m.target == Some(vid), Duration::from_secs(5))
+            .await
+            .expect("target the victim");
+        let mut ev = v.events();
+        if spell {
+            for _ in 0..15 {
+                k.cast_spell(sid, u32::from(vid), 0);
+                if ev
+                    .wait_for(
+                        |e| matches!(e, eq_bot::Event::Death { .. }),
+                        Duration::from_secs(4),
+                    )
+                    .await
+                    .is_ok()
+                {
+                    break;
+                }
+            }
+        } else {
+            k.say("#damage 99999");
+            let _ = ev
+                .wait_for(
+                    |e| matches!(e, eq_bot::Event::Death { .. }),
+                    Duration::from_secs(10),
+                )
+                .await;
+        }
+        assert!(
+            v.with_model(|m| !m.dead.is_empty()),
+            "the victim died to the spell (killer sees victim hp {:?}): damage packets {} deaths {} victim hp {:?}; victim texts and messages {:?} killer texts {:?} killer msgs {:?}",
+            k.with_model(|m| m.spawns.get(&vid).map(|s| s.info.hp_pct)),
+            v.op_count(ops::OP_Damage),
+            v.op_count(ops::OP_Death),
+            v.with_model(|m| m.me.hp_pct),
+            (
+                v.with_model(|m| m.texts.clone()),
+                v.with_model(|m| m.messages.clone())
+            ),
+            k.with_model(|m| m.texts.clone()),
+            k.with_model(|m| m.messages.clone())
+        );
+        tokio::time::sleep(Duration::from_secs(2)).await;
+
+        // ---- the killer may loot: one item only
+        let corpse = v
+            .with_model(|m| m.dead.keys().next().copied())
+            .map_or(u32::from(vid), u32::from);
+        let items0 = k.op_count(ops::OP_ItemPacket);
+        k.loot_request(corpse);
+        assert!(
+            k.wait_op(ops::OP_ItemPacket, items0, Duration::from_secs(5))
+                .await,
+            "the PvP killer may open the corpse (loot responses {:?})",
+            k.with_model(|m| m.loot_responses.clone())
+        );
+        let took0 = k.op_count(ops::OP_LootItem);
+        k.loot_item(corpse, 23);
+        assert!(
+            k.wait_op(ops::OP_LootItem, took0, Duration::from_secs(3))
+                .await,
+            "the first item is looted"
+        );
+        let n0 = k.with_model(|m| m.texts.len());
+        // the item sits on the cursor: put it away so the next refusal is the reward rule
+        k.destroy_cursor();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        k.loot_item(corpse, 24);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let said = k.with_model(|m| m.texts[n0..].to_vec());
+        assert!(
+            said.iter()
+                .any(|t| t.contains("cannot loot any more items")),
+            "and the killer is told why: {said:?}"
+        );
+        k.end_loot(corpse);
+    });
+}
+
+#[test]
+fn group6_pvp_kill_and_the_one_item_loot_rule() {
+    pvp_case(false);
+}
+
+/// The same with a flagged wizard's spell as the kill (damage between flagged players).
+#[test]
+fn group6_pvp_spell_kill_and_the_one_item_loot_rule() {
+    pvp_case(true);
+}
+
+/// WP-12: a zone that goes to sleep when its last player leaves keeps its state. A GM kills an NPC, logs
+/// out, the emptied zone shuts down and saves `zone_state_spawns`; when the next player comes the zone
+/// boots from that state: the NPC is still dead.
+#[test]
+fn group6_zone_state_is_restored_after_the_zone_slept() {
+    let tweaks = vec![
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:AutoShutdownDelay', '2000'), (1, 'Zone:StateSavingOnShutdown', 'true')"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Stategm";
+        let live = |m: &eq_bot::model::Model| {
+            m.spawns
+                .values()
+                .filter(|s| {
+                    s.info.is_npc
+                        && !s.info.name.contains("corpse")
+                        && !m.dead.contains_key(&(s.info.id as u16))
+                })
+                .count()
+        };
+        let corpses = |m: &eq_bot::model::Model| {
+            m.spawns
+                .values()
+                .filter(|s| s.info.name.contains("corpse"))
+                .count()
+        };
+        let mut gm = st.new_gm("stategm", name).await;
+        st.enter(&mut gm, name).await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let before = gm.with_model(live);
+        assert!(before > 1, "the zone has NPCs: {before}");
+        let victim = gm
+            .with_model(|m| {
+                let (x, y) = (m.me.x, m.me.y);
+                m.spawns
+                    .values()
+                    .filter(|s| s.info.is_npc && !s.info.name.contains("corpse"))
+                    .min_by(|a, b| {
+                        let d = |s: &&eq_bot::model::Spawn| {
+                            (s.info.x - x).powi(2) + (s.info.y - y).powi(2)
+                        };
+                        d(a).total_cmp(&d(b))
+                    })
+                    .map(|s| s.info.id)
+            })
+            .unwrap() as u16;
+        let mut ev = gm.events();
+        gm.target_id(victim);
+        gm.wait_until(|m| m.target == Some(victim), Duration::from_secs(5))
+            .await
+            .expect("target");
+        gm.say("#damage 99999");
+        ev.wait_for(
+            |e| matches!(e, eq_bot::Event::Death { spawn_id } if *spawn_id == u32::from(victim)),
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the NPC dies");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(gm.with_model(live), before - 1);
+        gm.camp(Duration::from_millis(300)).await.expect("camp");
+
+        // ---- the emptied zone shuts down and writes its state
+        let mut c = st.conn().await;
+        let mut rows = 0u32;
+        // (the zone goes idle 60 s after its last player and a slow runner needs longer)
+        for _ in 0..300 {
+            rows = c
+                .query_first(format!(
+                    "SELECT COUNT(*) FROM {}zone_state_spawns",
+                    st.prefix
+                ))
+                .await
+                .unwrap()
+                .unwrap_or(0);
+            if rows > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        assert!(rows > 0, "the zone saved its state when it went to sleep");
+
+        // ---- the next player wakes it: the dead NPC stays dead, its corpse is there
+        let mut again = eq_bot::Bot::connect(st.config()).await.expect("connect");
+        again.login("stategm", "stategmpw").await.expect("login");
+        st.enter(&mut again, name).await;
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let after = again.with_model(live);
+        assert_eq!(
+            after,
+            before - 1,
+            "the killed NPC did not respawn with the zone"
+        );
+        // (no corpse check: a corpse older than its decay time is not restored, as upstream)
+        let _ = corpses;
+    });
+}

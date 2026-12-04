@@ -17,6 +17,8 @@ use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
 const INTERRUPTED: u32 = 439;
+/// TARGET_NO_MANA: "Your target has no mana to affect"
+const TARGET_NO_MANA: u32 = 191;
 const INSUFFICIENT_MANA: u32 = 199;
 /// `CastingSlot::Ability` (Lay on Hands, Harm Touch)
 const ABILITY_SLOT: u32 = 20;
@@ -61,6 +63,11 @@ pub(crate) struct Cast {
 }
 
 impl Cast {
+    /// `GetCastedSpellInvSlot()`: the inventory slot an item click cast from, -1 for none
+    pub(crate) fn inv_slot(&self) -> i16 {
+        self.item_slot
+    }
+
     /// an NPC's cast of its spell list entry `index`
     pub(crate) fn npc(
         spell: Arc<SpellData>,
@@ -292,6 +299,15 @@ impl Server {
         for t in self.spell_target_list(caster, center, entry) {
             Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }
+        Box::pin(self.apply_health_transfer_damage(caster, entry)).await;
+        // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
+        if self.is_illusion_spell(entry.id)
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && let Some(c) = self.entity.clients.get_mut(&caster)
+        {
+            c.combat.project_illusion = false;
+        }
     }
 
     /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time): the client's cast starts and
@@ -386,6 +402,8 @@ impl Server {
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
+        let requested_target = u16::try_from(request.target_id).unwrap_or(0);
+        let entry = self.project_illusion_spell(id, requested_target, entry);
         let Some(mob) = self.spell_mob_for(id, &entry) else {
             return;
         };
@@ -451,7 +469,18 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
-        let requested = u16::try_from(request.target_id).ok().unwrap_or(0);
+        let mut requested = u16::try_from(request.target_id).ok().unwrap_or(0);
+        // Spells:UseSpellImpliedTargeting: a spell passes through a target that does not suit it to the target's
+        // target (CastSpell, before the casting checks)
+        if self.rules.b("Spells:UseSpellImpliedTargeting") {
+            match self.implied_target(id, requested, &entry, &mob) {
+                Some(t) => requested = t,
+                None => {
+                    self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+                    return;
+                }
+            }
+        }
         let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
@@ -480,6 +509,11 @@ impl Server {
                 && !target_self)
         {
             self.buff_fade_by_effect(id, 312, None);
+        }
+        // CastSpell: a mana tap needs a target that may be tapped (TARGET_NO_MANA, 191)
+        if self.mana_tap_blocked(id, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, TARGET_NO_MANA);
+            return;
         }
         if self.cast_begin_cancels(id, requested, spell_id, mob.level) {
             return;
@@ -585,6 +619,39 @@ impl Server {
         }
         timer.start(KNIGHT_REUSE_SECONDS * 1000);
         Ok(Some(pick))
+    }
+
+    /// `IsIllusionSpell`: an illusion effect on a self spell
+    pub(crate) fn is_illusion_spell(&self, spell: u16) -> bool {
+        self.spells
+            .get(spell)
+            .is_some_and(|s| s.formula.effect_id.contains(&58) && s.formula.target_type == 6)
+    }
+
+    /// `CastSpell` with Project Illusion on: an illusion spell aimed at a player (not an NPC) of a group or
+    /// raid goes to the whole group and pets instead (target type 43), with a range of 100.
+    pub(crate) fn project_illusion_spell(
+        &self,
+        id: u16,
+        requested: u16,
+        entry: Arc<SpellData>,
+    ) -> Arc<SpellData> {
+        let on = self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.combat.project_illusion);
+        if !on
+            || !self.is_illusion_spell(entry.id)
+            || self.entity.npcs.contains_key(&requested)
+            || (self.group_id_of_client(id).is_none() && self.raid_of_client(id).is_none())
+        {
+            return entry;
+        }
+        let mut e = (*entry).clone();
+        e.formula.target_type = crate::spell_targets::st::GROUP_CLIENT_AND_PET;
+        e.range = 100.0;
+        Arc::new(e)
     }
 
     fn cast_center(
@@ -956,6 +1023,80 @@ impl Server {
         true
     }
 
+    /// Spells:UseSpellImpliedTargeting (`Mob::CastSpell`): a client casting a beneficial spell at something that is no
+    /// player (or player's pet), or a detrimental one at a player or pet, tries the target's target instead; the
+    /// target's target must pass the target checks, else the cast fails (None).
+    fn implied_target(
+        &mut self,
+        caster: u16,
+        requested: u16,
+        spell: &SpellData,
+        mob: &eq_formulas::Mob,
+    ) -> Option<u16> {
+        let targets_of = |id: u16| {
+            self.entity
+                .clients
+                .get(&id)
+                .map(|c| c.combat.target)
+                .or_else(|| self.entity.npcs.get(&id).map(|n| n.combat.target))
+        };
+        let Some(Some(next)) = targets_of(requested) else {
+            return Some(requested);
+        };
+        // IsOfClientBot, or a pet of a client
+        let player_side = self.entity.clients.contains_key(&requested)
+            || self.entity.npcs.get(&requested).is_some_and(|n| {
+                n.pet
+                    .as_ref()
+                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+            });
+        let beneficial = spell.is_beneficial();
+        if (beneficial && !player_side) || (!beneficial && player_side) {
+            if self.cast_center(caster, next, spell, mob).is_some()
+                && !self.target_restriction_fails(caster, next, spell)
+            {
+                Some(next)
+            } else {
+                None
+            }
+        } else {
+            Some(requested)
+        }
+    }
+
+    /// `CastSpell`'s mana tap check: with the caster's target and a mana tap spell (SE_CurrentMana on a tap target),
+    /// the cast is blocked unless `Spells:ManaTapsOnAnyClass`, or (a caster class target) when
+    /// `Spells:ManaTapsRequireNPCMana` and the target has none.
+    fn mana_tap_blocked(&self, id: u16, spell: &SpellData) -> bool {
+        const ST_TAP: i32 = 13;
+        let f = &spell.formula;
+        if f.target_type != ST_TAP || !f.effect_id.contains(&15) {
+            return false;
+        }
+        let Some(target) = self
+            .entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.combat.target)
+            .filter(|t| self.entity.mob_ref(*t).is_some())
+        else {
+            return false;
+        };
+        let melee_block = !self.rules.b("Spells:ManaTapsOnAnyClass");
+        // Mob::IsPureMeleeClass: warrior, monk, rogue, berserker
+        let (class, mana) = match self.entity.clients.get(&target) {
+            Some(c) => (c.class_, c.mana),
+            None => self
+                .entity
+                .mob_ref(target)
+                .map_or((0, 0), |m| (m.class_, m.mana)),
+        };
+        let caster_block = !matches!(class, 1 | 7 | 9 | 16)
+            && self.rules.b("Spells:ManaTapsRequireNPCMana")
+            && mana == 0;
+        melee_block || caster_block
+    }
+
     fn send_cast_interrupt(&mut self, id: u16, spell_id: u16, slot: u32, message: u32) {
         // an interrupted cast ends the song it started (ZeroBardPulseVars)
         if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -1284,5 +1425,61 @@ mod knight_tests {
         crate::timer::set_for_test(13_200);
         s.npc_knight_attack(npc, client).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 1500);
+    }
+}
+
+#[cfg(test)]
+mod cast_check_tests {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// `CastSpell`'s mana tap check: a mana tap is blocked unless `Spells:ManaTapsOnAnyClass`; with
+    /// `Spells:ManaTapsRequireNPCMana` a caster class target needs mana, a pure melee one does not.
+    #[test]
+    fn a_mana_tap_is_blocked_by_the_rules() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut tap = spell(500, 15, -10, 0, true);
+        tap.formula.target_type = 13;
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = Some(npc);
+        assert!(
+            s.mana_tap_blocked(caster, &tap),
+            "any class is off by default"
+        );
+        s.rules.set("Spells:ManaTapsOnAnyClass", "true");
+        assert!(!s.mana_tap_blocked(caster, &tap));
+        s.rules.set("Spells:ManaTapsRequireNPCMana", "true");
+        s.entity.npcs.get_mut(&npc).unwrap().mob.mana = 0;
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 12;
+        assert!(s.mana_tap_blocked(caster, &tap), "a wizard without mana");
+        s.entity.npcs.get_mut(&npc).unwrap().mob.mana = 50;
+        assert!(!s.mana_tap_blocked(caster, &tap));
+        s.entity.npcs.get_mut(&npc).unwrap().mob.mana = 0;
+        s.entity.npcs.get_mut(&npc).unwrap().class_ = 1;
+        assert!(
+            !s.mana_tap_blocked(caster, &tap),
+            "a warrior has none to need"
+        );
+        // not a tap, or no target
+        let nuke = spell(501, 254, -10, 0, true);
+        assert!(!s.mana_tap_blocked(caster, &nuke));
+        s.entity.clients.get_mut(&caster).unwrap().combat.target = None;
+        assert!(!s.mana_tap_blocked(caster, &tap));
+    }
+
+    /// `Spells:UseSpellImpliedTargeting`: a beneficial spell at an NPC passes through to the NPC's target when that
+    /// is a player; without a target's target, or a suitable target, nothing changes.
+    #[test]
+    fn a_spell_passes_through_a_target_that_does_not_suit_it() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut heal = spell(502, 254, 10, 0, false);
+        heal.formula.detrimental = false;
+        heal.formula.good_effect = 1;
+        let mob = s.spell_mob_for(caster, &heal).unwrap();
+        assert_eq!(s.implied_target(caster, npc, &heal, &mob), Some(npc));
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(caster);
+        assert_eq!(s.implied_target(caster, npc, &heal, &mob), Some(caster));
+        // a detrimental spell at the NPC suits it already
+        let nuke = spell(503, 254, -10, 0, true);
+        let mob = s.spell_mob_for(caster, &nuke).unwrap();
+        assert_eq!(s.implied_target(caster, npc, &nuke, &mob), Some(npc));
     }
 }

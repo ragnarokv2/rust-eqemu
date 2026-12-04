@@ -549,6 +549,7 @@ impl Server {
         let Some(mob) = self.spell_mob(target) else {
             return false;
         };
+        let always_stack = crate::buffs::always_stack_spells(&self.rules);
         let Some(buffs) = self
             .entity
             .clients
@@ -577,6 +578,7 @@ impl Server {
                 (spell, &new),
                 mob.is_npc,
                 &mob,
+                &always_stack,
                 rng,
             ) {
                 crate::buffs::Stack::Reject => return false,

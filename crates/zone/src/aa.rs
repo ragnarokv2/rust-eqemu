@@ -1019,16 +1019,24 @@ impl Server {
 
     /// Client::TogglePassiveAlternativeAdvancement (the weapon stance part is not ported)
     async fn toggle_passive_aa(&mut self, id: u16, data: &AaData, rank: &Rank, ability_id: i32) {
+        let has_stance = |r: &Rank| r.effects.iter().any(|e| e.effect_id == 476);
         if self.spell_buys_aa_rank(rank.spell) {
             self.toggle_purchase_aa(id, rank.next_id).await;
             if let Some(c) = self.cl(id) {
                 c.message(SPELLS, "You enable an ability.");
+            }
+            // special case: a weapon stance AA is on
+            if data.rank(rank.next_id).is_some_and(has_stance) {
+                Box::pin(self.weapon_stance_effect(id, true)).await;
             }
         } else {
             self.reset_aa_rank(id, data, ability_id).await;
             self.toggle_purchase_aa(id, rank.prev_id).await;
             if let Some(c) = self.cl(id) {
                 c.message(SPELLS, "You disable an ability.");
+            }
+            if has_stance(rank) {
+                self.weapon_stance_aa_off(id);
             }
         }
     }
@@ -1177,6 +1185,7 @@ impl Server {
             return;
         }
         c.combat.hidden = false;
+        c.combat.improved_hidden = false;
         c.queue(OP_CancelSneakHide, vec![]);
         let mut b = id.to_le_bytes().to_vec();
         b.extend(3u16.to_le_bytes());

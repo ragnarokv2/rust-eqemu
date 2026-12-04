@@ -12,13 +12,13 @@ use mlua::{Lua, MetaMethod, UserData, UserDataMethods, Value, Variadic};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-struct Database {
+pub(crate) struct Database {
     host: Rc<dyn QuestHost>,
     conn: SqlConn,
     open: RefCell<bool>,
 }
 
-struct Stmt {
+pub(crate) struct Stmt {
     host: Rc<dyn QuestHost>,
     conn: SqlConn,
     query: String,

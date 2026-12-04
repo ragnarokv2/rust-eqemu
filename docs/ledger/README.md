@@ -7,16 +7,16 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 
 | Inventory | File | Upstream units | Excluded | In scope | Present | Missing | Unknown | In scope and not named by eq-bot |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 234 |
+| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 229 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 152 |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3969 | 608 | 0 | 4537 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 394 | 90 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 664 | 182 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1924 | 0 | 5109 | not counted |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4093 | 484 | 0 | 4537 |
+| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 418 | 66 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 706 | 140 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1951 | 0 | 5082 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -53,7 +53,7 @@ the text is the reason. An entry applies only to a row the scan left `missing` o
 
 Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.
 
-Of the 234 rows in scope that no eq-bot file names, 206 have a RoF2 number and 28 have none. Of the 206 with a number: 41 are decoded by the RoF2 patch, the upstream handler of 142 tests the packet's size and that of 46 reads nothing from the packet.
+Of the 229 rows in scope that no eq-bot file names, 201 have a RoF2 number and 28 have none. Of the 201 with a number: 39 are decoded by the RoF2 patch, the upstream handler of 137 tests the packet's size and that of 46 reads nothing from the packet.
 
 Excluded: S2 mercenaries: 8.
 
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (608), by the first word of the unit: eq 201, Client 158, Mob 93, EntityList 25, Zones 23, NPC 12, Inventory 11, MySQLPreparedStmt 10, ExpSource 8, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 4, Raid 4, Corpse 3, ExpeditionLockMessage 3, Spawn 3, Database 2, Entity 2, Group 2, HateEntry 2, Spell 2, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (484), by the first word of the unit: Client 144, eq 137, Mob 90, Zones 23, EntityList 21, NPC 12, Inventory 11, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Corpse 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
@@ -105,7 +105,7 @@ Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of
 
 Excluded: no upstream code names it: 43.
 
-Missing: 90 rows, listed in the file.
+Missing: 66 rows, listed in the file.
 
 ### Rules (`rules.tsv`)
 
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (182), by the first word of the unit: Spells 48, Character 41, QueryServ 19, Combat 15, NPC 7, Map 6, Aggro 5, Zone 5, DynamicZone 3, HotReload 3, Pets 3, Skills 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
+Missing (140), by the first word of the unit: Character 35, Spells 27, QueryServ 19, Combat 11, NPC 6, Zone 4, Aggro 3, DynamicZone 3, HotReload 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Pets 2, Skills 2, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -143,6 +143,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 82; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 85; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

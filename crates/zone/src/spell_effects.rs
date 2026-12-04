@@ -55,7 +55,22 @@ impl Server {
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
         // before it added
         let mut speed = 0i32;
+        // SE_AlterNPCLevel: the NPC's new level (and the bonus that won), see the walk below
+        let mut alter_level: Option<u8> = None;
+        let mut alter_bonus = 0i32;
+        let (npc_level, npc_orig_level) = self
+            .entity
+            .npcs
+            .get(&id)
+            .map_or((0, 0), |n| (n.level, n.npc_type.level));
         let snare_overrides = self.rules.b("Spells:SnareOverridesSpeedBonuses");
+        // Combat:AllowRaidTargetBlind: a raid target takes no IsBlind bonus (the blind effect itself still lands)
+        let blinds = self.rules.b("Combat:AllowRaidTargetBlind")
+            || !self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| n.npc_type.raid_target);
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
             for (slot, buff) in buffs
@@ -75,12 +90,15 @@ impl Server {
                         191 => flags[2] = true,
                         40 => flags[3] = true,
                         23 => flags[4] = true,
-                        20 => flags[5] = true,
+                        20 => {
+                            flags[5] = true;
+                            bonus.more.is_blind |= blinds;
+                        }
                         _ => {}
                     }
                 }
                 for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
-                    if !matches!(effect, ROOT | 3 | 15 | 417 | 272)
+                    if !matches!(effect, ROOT | 3 | 15 | 417 | 272 | 107)
                         && !crate::spell_bonuses::handles(effect)
                     {
                         continue;
@@ -99,6 +117,19 @@ impl Server {
                             speed = speed.wrapping_add(
                                 amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
                             );
+                        }
+                        107 => {
+                            let v = amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+                            let better = alter_bonus == 0
+                                || (v < 0 && alter_bonus > v)
+                                || (v > 0 && alter_bonus < v);
+                            if npc_orig_level != 0 && better {
+                                let level = (i32::from(npc_orig_level) + v).clamp(1, 255) as u8;
+                                if alter_level.unwrap_or(npc_level) != level {
+                                    alter_bonus = v;
+                                    alter_level = Some(level);
+                                }
+                            }
                         }
                         272 => {
                             if snare_overrides && amount < 0 {
@@ -178,7 +209,10 @@ impl Server {
                 match spa {
                     15 | 417 => mana_regen = 0,
                     3 => speed = 0,
-                    20 => flags[5] = false,
+                    20 => {
+                        flags[5] = false;
+                        bonus.more.is_blind = false;
+                    }
                     23 => flags[4] = false,
                     40 => flags[3] = false,
                     _ => {}
@@ -200,6 +234,11 @@ impl Server {
             buffs.blind,
         ] = flags;
         buffs.speed = speed;
+        if let Some(level) = alter_level
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.level = level;
+        }
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
         }
@@ -650,6 +689,16 @@ impl Server {
                         s.skill.max(0) as usize
                     };
                     let base = i64::from(s.base_value[i]);
+                    // Spells:AllowFocusOnSkillDamageSpells: the caster's skill damage modifier (SE 185 and kin)
+                    // raises a weapon damage over 0 (DoMeleeSkillAttackDmg's `focus`)
+                    let base = if base > 0 && self.rules.b("Spells:AllowFocusOnSkillDamageSpells") {
+                        let focus = self.spell_mob(caster).map_or(0, |m| {
+                            i64::from(self.rules.f().melee_damage_mod_se(&m, skill))
+                        });
+                        base + base * focus / 100
+                    } else {
+                        base
+                    };
                     let base = if base > 0 {
                         base
                     } else {
@@ -834,6 +883,7 @@ impl Server {
             if !matches!(
                 effect,
                 se::CURRENT_HP_ONCE
+                    | 334
                     | 358
                     | STUN
                     | 35
@@ -892,6 +942,17 @@ impl Server {
                     | crate::spell_pets::SE_DOPPELGANGER
                     | crate::spell_pets::SE_ARMY_OF_THE_DEAD
                     | crate::spell_melee::SE_AE_MELEE
+                    | 68
+                    | 389
+                    | 390
+                    | 202
+                    | 475
+                    | 476
+                    | 477
+                    | 478
+                    | 509
+                    | 522
+                    | 523
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -960,6 +1021,21 @@ impl Server {
                     }
                     Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
                 }
+                // SE_BardAEDot: nothing at a buff's first tick (a buff is calculated at its tics); a target that
+                // moves takes nothing, unless Spells:PreNerfBardAEDoT; the spell's amount, partly resisted,
+                // damages (or heals) the target
+                334 => {
+                    let moving = self.entity.mob_ref(target).is_some_and(|m| m.moving);
+                    if buff_slot < 0 && (self.rules.b("Spells:PreNerfBardAEDoT") || !moving) {
+                        let mut hp = amount;
+                        if hp < 0 {
+                            hp = (hp as f64 * f64::from(resist) / 100.0) as i64;
+                        } else if hp > 0 && self.entity.mob_ref(caster).is_some() {
+                            hp = self.act_spell_healing(caster, entry, hp, target);
+                        }
+                        Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
+                    }
+                }
                 se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
                 27 | 154 | 209 | 291 => self.dispel_effect(caster, target, entry, i, amount),
                 192 => self.hate_effect(caster, target, amount),
@@ -968,6 +1044,62 @@ impl Server {
                 89 | 298 => self.model_size_effect(target, effect, amount, entry.limit_value[i]),
                 63 => self.wipe_hate_effect(caster, target, entry, amount),
                 68 => self.reclaim_pet_effect(caster, target),
+                // SE_IllusionOther: Project Illusion
+                202 => {
+                    if let Some(c) = self.entity.clients.get_mut(&target) {
+                        c.combat.project_illusion = true;
+                        c.message(
+                            10,
+                            "The power of your next illusion spell will flow to your grouped target in your place.",
+                        );
+                    }
+                }
+                476 => {
+                    if self.entity.clients.contains_key(&target) {
+                        Box::pin(self.weapon_stance_effect(target, false)).await;
+                    }
+                }
+                509 => {
+                    if self.entity.mob_ref(caster).is_some() {
+                        Box::pin(self.health_transfer_effect(
+                            caster,
+                            target,
+                            entry.limit_value[i],
+                            entry.id,
+                        ))
+                        .await;
+                    }
+                }
+                // SE_Trigger_Spell_Non_Item: not while the target (`this` in C++) casts from an item
+                475 => {
+                    let from_item = self.entity.clients.contains_key(&caster)
+                        && self.entity.clients.get(&target).is_some_and(|c| {
+                            c.casting.active.as_ref().is_some_and(|a| a.inv_slot() > 0)
+                        });
+                    if !from_item
+                        && self.roll_percent(i64::from(entry.formula.base_value[i]))
+                        && let Some(sp) =
+                            self.spells.get(entry.limit_value[i].max(0) as u16).cloned()
+                        && sp.formula.valid
+                    {
+                        Box::pin(self.spell_finished(caster, target, &sp)).await;
+                    }
+                }
+                // SE_Hatelist_To_Top_Index / _Tail_Index: the caster moves to the front or the back of the
+                // rampage list of the NPCs that hate it
+                477 | 478 => {
+                    if self.entity.mob_ref(caster).is_some()
+                        && self.roll_percent(i64::from(entry.formula.base_value[i]))
+                    {
+                        self.set_rampage_list(caster, effect == 477);
+                    }
+                }
+                522 | 523 => self.pct_resource_effect(
+                    target,
+                    effect,
+                    entry.formula.base_value[i],
+                    entry.formula.max_value[i],
+                ),
                 35 | 36 | 116 | 369 => {
                     Box::pin(self.cure_counters(caster, target, effect, amount)).await;
                 }
@@ -1097,7 +1229,7 @@ impl Server {
         let hate = if on_list {
             hate * hate_mod / 100
         } else {
-            hate + i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+            hate + crate::aggro::initial_aggro_bonus(&self.rules, n)
         };
         let hate = crate::npc::improved_taunt_hate(n, caster, hate);
         let dmg = damage.min(n.current_hp);
@@ -1485,12 +1617,41 @@ impl Server {
                         }
                         continue;
                     }
+                    // DoBuffTic SE_Duration_HP_Pct / _Mana_Pct / _Endurance_Pct
+                    if matches!(effect, 524..=526) {
+                        let (base, max) = (entry.formula.base_value[i], entry.formula.max_value[i]);
+                        if effect == 524 {
+                            let mut amt =
+                                self.mob_hp(id).map_or(0, |(_, m)| m) * i64::from(base) / 100;
+                            amt = amt.abs();
+                            if max != 0 && amt > i64::from(max) {
+                                amt = i64::from(max);
+                            }
+                            let hp = if base < 0 { -amt } else { amt };
+                            Box::pin(self.spell_hit_points(id, id, hp, entry.id, true)).await;
+                        } else {
+                            self.pct_resource_effect(id, effect, base, max);
+                        }
+                        continue;
+                    }
                     // DoBuffTic SE_AddHateOverTimePct
                     if effect == crate::spell_rest::SE_ADD_HATE_OVER_TIME_PCT {
                         self.add_hate_pct(buff.caster, id, entry.formula.base_value[i]);
                         continue;
                     }
-                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
+                    // DoBuffTic SE_WipeHateList: not for a mesmerize spell
+                    if effect == 63 {
+                        if !entry.formula.effect_id.contains(&31) {
+                            self.wipe_hate_effect(
+                                buff.caster,
+                                id,
+                                &entry,
+                                i64::from(entry.formula.base_value[i]),
+                            );
+                        }
+                        continue;
+                    }
+                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192 | 334) {
                         continue;
                     }
                     if effect == se::CURRENT_HP
@@ -1517,6 +1678,26 @@ impl Server {
                     // SE_Hate in a buff: the hate of every tic
                     if effect == 192 {
                         self.hate_effect(buff.caster, id, amount);
+                        continue;
+                    }
+                    // DoBuffTic SE_BardAEDot: a mover takes nothing (unless Spells:PreNerfBardAEDoT), nor does an
+                    // invulnerable or divinely protected target; the amount damages (with the caster's hate) or heals
+                    if effect == 334 {
+                        let moving = self.entity.mob_ref(id).is_some_and(|m| m.moving);
+                        let protected =
+                            self.entity.mob_ref(id).is_some_and(|m| m.buffs.divine_aura)
+                                || self.entity.npcs.get(&id).is_some_and(|n| n.invulnerable)
+                                || self.entity.clients.get(&id).is_some_and(|c| c.gminvul);
+                        if (self.rules.b("Spells:PreNerfBardAEDoT") || !moving) && !protected {
+                            Box::pin(self.spell_hit_points(
+                                buff.caster,
+                                id,
+                                amount,
+                                entry.id,
+                                true,
+                            ))
+                            .await;
+                        }
                         continue;
                     }
                     // GetActDoTDamage / GetActSpellHealing for the tick
@@ -1699,6 +1880,76 @@ pub(crate) mod tests {
         assert!(n.buffs.slots.iter().flatten().next().is_none());
     }
 
+    /// `NPC::ModifyStatsOnCharm`: the charm stats replace the NPC's while charmed (0 keeps the normal value) and
+    /// come back with the charm; `Spells:CharmDisablesSpecialAbilities` clears the special abilities meanwhile.
+    #[tokio::test]
+    async fn a_charmed_npc_fights_with_its_charm_stats_and_gets_its_own_back() {
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.ac = 100;
+            t.combat.atk = 50;
+            t.combat.min_damage = 5;
+            t.combat.max_damage = 20;
+            t.combat.charm_ac = 300;
+            t.combat.charm_min_dmg = 40;
+            t.combat.charm_max_dmg = 90;
+            t.special_abilities = "1,1".into();
+            n.ai.special = crate::combat_data::abilities("1,1").0;
+            n.npc_type = Arc::new(t);
+        }
+        s.rules.set("Spells:CharmDisablesSpecialAbilities", "true");
+        let sp = charm_spell(310, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        let c = &s.entity.npcs[&npc].npc_type.combat;
+        assert_eq!((c.ac, c.atk, c.min_damage, c.max_damage), (300, 50, 40, 90));
+        assert!(s.entity.npcs[&npc].ai.special.iter().all(|&v| v == 0));
+        assert!(s.entity.npcs[&npc].npc_type.special_abilities.is_empty());
+        s.depop_pet_of(caster);
+        let n = &s.entity.npcs[&npc];
+        let c = &n.npc_type.combat;
+        assert_eq!((c.ac, c.atk, c.min_damage, c.max_damage), (100, 50, 5, 20));
+        assert_eq!(n.ai.special[1], 1);
+        assert!(n.charm_saved.is_none());
+    }
+
+    /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the
+    /// rule only a pet that could not see the owner either loses the charm.
+    #[tokio::test]
+    async fn an_invisible_owner_loses_the_charmed_pet_under_the_rule() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = charm_spell(311, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.pet_of(caster), Some(npc));
+        s.entity.mob_mut(caster).unwrap().nobuff_invisible = 1;
+        s.rules.set("Pets:LivelikeBreakCharmOnInvis", "true");
+        s.calc_invisible_levels(caster);
+        assert_eq!(s.pet_of(caster), None, "the charm broke");
+    }
+
+    /// `Mob::AddToHateList`: hate off the list gets `Aggro:InitialPetAggroBonus` when the hating NPC is charmed,
+    /// `Aggro:InitialAggroBonus` otherwise (here through a spell's hate).
+    #[tokio::test]
+    async fn a_charmed_npc_takes_the_pet_aggro_bonus_for_new_hate() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "100");
+        s.rules.set("Aggro:InitialPetAggroBonus", "7");
+        assert_eq!(
+            crate::aggro::initial_aggro_bonus(&s.rules, &s.entity.npcs[&npc]),
+            100
+        );
+        let sp = charm_spell(312, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(
+            crate::aggro::initial_aggro_bonus(&s.rules, &s.entity.npcs[&npc]),
+            7
+        );
+    }
+
     fn sp_mob(s: &Server, id: u16) -> eq_formulas::mob::Mob {
         s.spell_mob(id).unwrap()
     }
@@ -1740,6 +1991,88 @@ pub(crate) mod tests {
                 ticks
             );
         }
+    }
+
+    /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes
+    /// nothing unless `Spells:PreNerfBardAEDoT`.
+    #[tokio::test]
+    async fn bard_ae_dot_needs_a_target_that_stands_still() {
+        let (mut s, caster, npc) = zone_fixture();
+        let song = spell(341, 334, -7, 0, true);
+        s.spells.insert_for_test(song.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &song).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 93);
+        s.entity.npcs.get_mut(&npc).unwrap().mob.moving = true;
+        s.land_spell(caster, npc, &mob, &song).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 93,
+            "a moving target takes nothing"
+        );
+        s.rules.set("Spells:PreNerfBardAEDoT", "true");
+        s.land_spell(caster, npc, &mob, &song).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 86);
+    }
+
+    /// A blind buff makes an NPC blind (the IsBlind bonus), except a raid target unless
+    /// `Combat:AllowRaidTargetBlind`.
+    #[tokio::test]
+    async fn a_raid_target_takes_no_blind_bonus_unless_the_rule_allows() {
+        let (mut s, caster, npc) = zone_fixture();
+        let blind = spell(370, 20, 0, 60, true);
+        s.spells.insert_for_test(blind.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &blind).await;
+        assert!(s.entity.npcs[&npc].mob.buffs.stats.more.is_blind);
+        // a raid target
+        let mut t = (*s.entity.npcs[&npc].npc_type).clone();
+        t.raid_target = true;
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new(t);
+        s.recalculate_buffs(npc);
+        assert!(!s.entity.npcs[&npc].mob.buffs.stats.more.is_blind);
+        assert!(
+            s.entity.npcs[&npc].mob.buffs.blind,
+            "the effect itself still lands"
+        );
+        s.rules.set("Combat:AllowRaidTargetBlind", "true");
+        s.recalculate_buffs(npc);
+        assert!(s.entity.npcs[&npc].mob.buffs.stats.more.is_blind);
+    }
+
+    /// A lifetap spell heals its caster by the damage it did (Mob::CommonDamage); `Spells:CompoundLifetapHeals`
+    /// puts the heal through the caster's healing foci first.
+    #[tokio::test]
+    async fn a_lifetap_heals_the_caster_by_its_damage() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut tap = spell(350, se::CURRENT_HP, -50, 0, true);
+        tap.formula.target_type = 13; // ST_Tap
+        s.spells.insert_for_test(tap.clone());
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .set_combat_hp(100);
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &tap).await;
+        assert_eq!(s.entity.clients[&caster].combat_hp(), 150);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 50);
+        // another spell does not heal the caster
+        let nuke = spell(351, se::CURRENT_HP, -10, 0, true);
+        s.spells.insert_for_test(nuke.clone());
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert_eq!(s.entity.clients[&caster].combat_hp(), 150);
+    }
+
+    /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the
+    /// rule; an NPC owner's always.
+    #[tokio::test]
+    async fn damage_shield_damage_credits_a_player_only_under_the_rule() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.apply_shield_damage(caster, npc, 5, 360).await;
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(caster));
+        s.rules.set("Combat:EXPFromDmgShield", "true");
+        s.apply_shield_damage(caster, npc, 5, 360).await;
+        assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
     }
 
     /// A kill by a spell alone (a direct hit, a DoT tick, a bard song pulse is the same landing)

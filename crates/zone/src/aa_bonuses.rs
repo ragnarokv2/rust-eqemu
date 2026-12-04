@@ -37,6 +37,31 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
     let add = |f: &mut i32| *f = f.wrapping_add(v);
     match effect {
         1 | 416 => add(&mut b.ac),
+        // SE_SecondaryDmgInc (Sinister Strikes)
+        // SPA 503 to 506: slot 0 behind, 1 front (the limit value); the modifier keeps the strongest, the amount adds
+        503 | 505 => {
+            if (0..2).contains(&limit) {
+                let cur = if effect == 503 {
+                    &mut b.more.melee_damage_position_mod[limit as usize]
+                } else {
+                    &mut b.more.damage_taken_position_mod[limit as usize]
+                };
+                if (v < 0 && *cur > v) || (v > 0 && *cur < v) {
+                    *cur = v;
+                }
+            }
+        }
+        504 | 506 => {
+            if (0..2).contains(&limit) {
+                let cur = if effect == 504 {
+                    &mut b.more.melee_damage_position_amt[limit as usize]
+                } else {
+                    &mut b.more.damage_taken_position_amt[limit as usize]
+                };
+                *cur = cur.wrapping_add(v);
+            }
+        }
+        249 => b.more.secondary_dmg_inc = true,
         2 => add(&mut b.atk),
         0 => b.hp_regen = b.hp_regen.wrapping_add(i64::from(v)),
         189 => b.endurance_regen = b.endurance_regen.wrapping_add(i64::from(v)),

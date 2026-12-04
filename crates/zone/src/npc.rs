@@ -205,10 +205,15 @@ pub struct Npc {
     pub taunting: bool,
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
+    pub regen_tic: crate::timer::Timer,
+    pub regen_sec: crate::timer::Timer,
     /// the aura state of an `Aura` mob (aura.rs)
     pub aura: Option<Box<crate::aura::AuraState>>,
     /// m_GuardPointSaved (SaveGuardSpotCharm)
     pub guard_point_charm: [f32; 4],
+    /// the `default_*` stats and special abilities `NPC::ModifyStatsOnCharm` puts back, kept while charmed
+    pub charm_saved: Option<Box<CharmSaved>>,
     pub base_runspeed: i32,
     pub base_walkspeed: i32,
     pub texture: u8,
@@ -334,6 +339,13 @@ pub(crate) fn improved_taunt_hate(n: &Npc, other: u16, hate: i64) -> i64 {
         return hate;
     }
     hate * i64::from(modifier) / 100
+}
+
+/// What `NPC::ModifyStatsOnCharm` restores when the charm ends.
+#[derive(Clone)]
+pub struct CharmSaved {
+    pub combat: crate::combat_data::NpcCombatData,
+    pub special_abilities: String,
 }
 
 impl Npc {
@@ -473,8 +485,11 @@ impl Npc {
             guard_point: [-1.0, -1.0, -1.0, 0.0],
             taunting: false,
             swarm: None,
+            regen_tic: crate::timer::Timer::new(6000),
+            regen_sec: crate::timer::Timer::new(1000),
             aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
+            charm_saved: None,
             base_runspeed,
             base_walkspeed,
             texture: t.texture,

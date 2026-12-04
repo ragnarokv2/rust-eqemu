@@ -59,6 +59,17 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 382
             | 441
             | 444
+            | 249
+            | 118
+            | 179
+            | 250
+            | 261
+            | 266
+            | 324
+            | 498
+            | 499
+            | 503..=506
+            | 463
             | 337
             | 352
             | 232
@@ -776,7 +787,37 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         }
         253 => b.more.frontal_backstab_min_dmg = true,
         221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
+        // SPA 503 to 506: slot 0 behind, 1 front (the limit value); the modifier keeps the strongest, the amount adds
+        503 | 505 => {
+            if (0..2).contains(&limit) {
+                let cur = if fx.id == 503 {
+                    &mut b.more.melee_damage_position_mod[limit as usize]
+                } else {
+                    &mut b.more.damage_taken_position_mod[limit as usize]
+                };
+                if (v < 0 && *cur > v) || (v > 0 && *cur < v) {
+                    *cur = v;
+                }
+            }
+        }
+        504 | 506 => {
+            if (0..2).contains(&limit) {
+                let cur = if fx.id == 504 {
+                    &mut b.more.melee_damage_position_amt[limit as usize]
+                } else {
+                    &mut b.more.damage_taken_position_amt[limit as usize]
+                };
+                *cur = cur.wrapping_add(v);
+            }
+        }
+        // SE_Shield_Target: [mitigation percent, buff slot]
+        463 => {
+            if b.more.shield_target_spa[0] < v {
+                b.more.shield_target_spa = [v, fx.slot];
+            }
+        }
         312 => b.more.sanctuary = true,
+        249 => b.more.secondary_dmg_inc = true,
         342 => b.more.immune_to_flee = true,
         195 => {
             if b.more.stun_resist < v {
@@ -818,6 +859,35 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
 
 #[cfg(test)]
 mod tests {
+    /// The buff walk computes a value only for the ids `handles` names: every id `apply_spell_bonus` changes the
+    /// bonuses for has to be one of them, or its buffs would never reach it (the audit of the dispatch lists).
+    #[test]
+    fn every_effect_the_bonus_table_applies_is_walked() {
+        let mut missing = vec![];
+        for id in 0..600 {
+            let mut b = StatBonuses::default();
+            let fx = Fx {
+                id,
+                value: 7,
+                limit: 1,
+                base: 7,
+                max: 7,
+                spell: 1,
+                slot: 1,
+                additive: false,
+            };
+            apply_spell_bonus(&mut b, &BonusMob::default(), &fx);
+            // SE 3 is summed by the buff walk itself (`speed`), its table arm is for AA and item bonuses
+            if id != 3
+                && format!("{b:?}") != format!("{:?}", StatBonuses::default())
+                && !handles(id)
+            {
+                missing.push(id);
+            }
+        }
+        assert_eq!(missing, Vec::<i32>::new());
+    }
+
     use super::*;
 
     fn fx(id: i32, value: i32, limit: i32) -> Fx {

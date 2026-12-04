@@ -1107,6 +1107,7 @@ impl Server {
         c.items.inv.set_gm_inventory(gm);
         if loaditems {
             self.send_zone_in_inventory(id).await;
+            Box::pin(self.apply_weapons_stance(id)).await;
             tm.step("inventory packets");
         }
         let max = self.wanted_max_xtargets(id);
@@ -1561,6 +1562,8 @@ impl Server {
         }
         // RoF2 is newer than SoD: EntityList::SendFindableNPCList
         self.send_findable_npc_list(id);
+        // the buffs are reapplied: a mount buff summons its horse again
+        self.restore_mount_buffs(id).await;
         // Handle_Connect_OP_ClientReady: RoF2 sees what is in the mailbox
         if self.rules.b("Parcel:EnableParcelMerchants") {
             let t = self.loop_stats.is_some().then(std::time::Instant::now);

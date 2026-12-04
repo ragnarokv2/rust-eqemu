@@ -100,6 +100,30 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
         o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
             .unwrap_or_else(null)
     };
+    // Message(guild_id, type, message): every client (of that guild when the id is not 0) gets the line
+    m.add_method("Message", |_, l, (guild, typ, msg): (u32, u32, String)| {
+        for c in l.host.entities(EntKind::Client) {
+            if guild == 0 || l.host.mob(c.id).is_some_and(|i| i.guild_id == guild) {
+                l.host.mob_message(c.id, typ, &msg);
+            }
+        }
+        Ok(())
+    });
+    // Marquee(type, message): EntityList::Marquee with the default duration of 3000 ms
+    m.add_method("Marquee", |_, l, (typ, text): (u32, String)| {
+        for c in l.host.entities(EntKind::Client) {
+            l.host.act(HostAction::Marquee {
+                client: c.id,
+                typ,
+                priority: 510,
+                fade_in: 0,
+                fade_out: 3000,
+                duration: 3000,
+                text: text.clone(),
+            });
+        }
+        Ok(())
+    });
     // AreaAttack(attacker, distance[, slot[, count[, is_from_spell[, rounds]]]])
     m.add_method(
         "AreaAttack",

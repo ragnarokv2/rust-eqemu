@@ -973,8 +973,55 @@ pub(crate) fn skill_dmg_taken_se<F: Formulas + ?Sized>(m: &F::M, s: usize) -> i3
         + mob.spellbonuses.skill_dmg_taken[s]
 }
 
-/// `Mob::ApplyMeleeDamageMods` without the positional and per-call options: the damage effect percent, a
-/// warrior defender -5, a client's melee mitigation effect.
+/// The item, AA and spell bonus of SPA 503 to 506 for the striking side: slot 0 is a hit from behind, 1 from the
+/// front. `Mob::GetMeleeDmgPositionMod` (the percent: tenths, rounded, at least -100) and `GetPositionalDmgAmt`
+/// pick the slot by `attacker_behind`.
+fn position_slot(
+    m: &crate::mob::Mob,
+    behind: bool,
+    pick: impl Fn(&crate::mob::StatBonuses) -> [i32; 2],
+) -> i32 {
+    let [back, front] = [&m.itembonuses, &m.aabonuses, &m.spellbonuses]
+        .map(pick)
+        .into_iter()
+        .fold([0, 0], |a, v| [a[0] + v[0], a[1] + v[1]]);
+    if back == 0 && front == 0 {
+        0
+    } else if behind {
+        back
+    } else {
+        front
+    }
+}
+
+/// `GetMeleeDmgPositionMod` (SPA 503) of the attacker.
+pub fn melee_dmg_position_mod(a: &crate::mob::Mob) -> i64 {
+    let v = position_slot(a, a.behind, |b| b.more.melee_damage_position_mod);
+    ((f64::from(v) * 0.1).round() as i64).max(-100)
+}
+
+/// `GetPositionalDmgAmt` (SPA 504) of the attacker.
+pub fn positional_dmg_amt(a: &crate::mob::Mob) -> i64 {
+    i64::from(position_slot(a, a.behind, |b| {
+        b.more.melee_damage_position_amt
+    }))
+}
+
+/// `GetPositionalDmgTaken` (SPA 505) of the defender; the attacker is behind it when `attacker_behind`.
+pub fn positional_dmg_taken(d: &crate::mob::Mob, attacker_behind: bool) -> i64 {
+    let v = position_slot(d, attacker_behind, |b| b.more.damage_taken_position_mod);
+    ((f64::from(v) * 0.1).round() as i64).max(-100)
+}
+
+/// `GetPositionalDmgTakenAmt` (SPA 506) of the defender.
+pub fn positional_dmg_taken_amt(d: &crate::mob::Mob, attacker_behind: bool) -> i64 {
+    i64::from(position_slot(d, attacker_behind, |b| {
+        b.more.damage_taken_position_amt
+    }))
+}
+
+/// `Mob::ApplyMeleeDamageMods` without the per-call options: the damage effect percent, the position mod
+/// of the attacker, a warrior defender -5, a client's melee mitigation effect.
 pub(crate) fn apply_melee_damage_mods<F: Formulas + ?Sized>(
     f: &F,
     a: &F::M,
@@ -983,7 +1030,7 @@ pub(crate) fn apply_melee_damage_mods<F: Formulas + ?Sized>(
     damage: &mut i64,
 ) {
     let def = d.as_ref();
-    let mut bonus = i64::from(f.melee_damage_mod_se(a, skill));
+    let mut bonus = i64::from(f.melee_damage_mod_se(a, skill)) + melee_dmg_position_mod(a.as_ref());
     if def.is_client || def.is_bot || def.is_merc {
         if def.class == class::WARRIOR {
             bonus -= 5;

@@ -87,6 +87,21 @@ impl Server {
         if id == 0 {
             return self.quest_group_get(key, args);
         }
+        if matches!(
+            key,
+            "IsTaskEnabled" | "IsTaskAppropriate" | "TaskActivityDoneCount"
+        ) {
+            return self.quest_task_get(id, key, args);
+        }
+        if matches!(
+            key,
+            "GetActSpellDuration" | "GetActSpellCasttime" | "GetActSpellRange"
+        ) {
+            return self.quest_act_spell(id, key, args);
+        }
+        if matches!(key, "GetBandolierItemIcon" | "GetPotionBeltItemIcon") {
+            return self.quest_client_num(id, key, args);
+        }
         let npc = self.entity.npcs.get(&id);
         let t = npc.map(|n| &*n.npc_type);
         let c = self.entity.clients.get(&id);
@@ -205,6 +220,7 @@ impl Server {
             "GetPetSpellID" => b(npc?.pet.as_ref().map_or(0, |p| p.spell_id)),
             "IsAutoFireEnabled" => b(c?.combat.auto_fire),
             "GetDuelTarget" => b(c?.duel_target),
+            "AutoSplitEnabled" => b({ c?.pp.autosplit } != 0),
             "IsMob" => b(ms.is_some()),
             "IsAura" => b(npc?.aura.is_some()),
             // beacons, doors, encounters, objects and traps are not mobs here
@@ -533,6 +549,18 @@ impl Server {
                     .map_or(0.0, |m| f64::from(m.roles))
             }
             "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
+            // Raid::GetLowestLevel: every member row with a name, 1000 for none
+            "Raid:GetLowestLevel" => f64::from(
+                self.raids
+                    .raids
+                    .get(&gid)?
+                    .members
+                    .iter()
+                    .filter(|m| !m.name.is_empty())
+                    .map(|m| u32::from(m.level))
+                    .min()
+                    .unwrap_or(1000),
+            ),
             _ => return None,
         })
     }
@@ -566,6 +594,7 @@ impl Server {
             return match key {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
+                "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 "Raid:GetGroupLeaderNames" => Some(
                     self.raids
                         .raids
@@ -579,6 +608,12 @@ impl Server {
                 ),
                 _ => None,
             };
+        }
+        if matches!(
+            key,
+            "GetBandolierName" | "GetBandolierItemName" | "GetPotionBeltItemName"
+        ) {
+            return self.quest_client_str(id, key, args);
         }
         let m = self.entity.mob_ref(id)?;
         if key == "Buff:GetCasterName" {
@@ -701,6 +736,11 @@ impl Server {
                 let item = self.rules.i(rule) as u32;
                 self.add_crystal_kind(id, n, item, ebon, false).await;
             }
+            "EnableTask" | "DisableTask" | "ResetTaskActivity" => {
+                Box::pin(self.quest_task_set(id, key, a)).await
+            }
+            // Client::LeaveGroup: a group of two (or its leader leaving) disbands, else the member is removed
+            "LeaveGroup" => Box::pin(self.client_leave_group(id)).await,
             // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)
             // boxed: their futures are big and this one is awaited from a small stack
             "GoFish" => Box::pin(self.go_fish(id, false, true)).await,
@@ -1456,6 +1496,26 @@ mod tests {
     }
 
     #[test]
+    fn task_reads_use_the_clients_task_state() {
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.tasks.enable_task(5);
+        let id = s.entity.add_client(c);
+        let get = |s: &Server, k: &str, a: f64, b: f64| s.quest_mob_get(id, k, [a, b]);
+        assert_eq!(get(&s, "IsTaskEnabled", 5.0, 0.0), Some(1.0));
+        assert_eq!(get(&s, "IsTaskEnabled", 6.0, 0.0), Some(0.0));
+        // a task that is not loaded is not appropriate; an activity of a task not held counts 0
+        assert_eq!(get(&s, "IsTaskAppropriate", 99.0, 0.0), Some(0.0));
+        assert_eq!(get(&s, "TaskActivityDoneCount", 5.0, 1.0), Some(0.0));
+        // only a client has them
+        assert_eq!(s.quest_mob_get(npc, "IsTaskEnabled", [5.0, 0.0]), None);
+        assert_eq!(
+            s.quest_mob_get_str(0, "TaskName", [99.0, 0.0]).as_deref(),
+            Some("")
+        );
+    }
+
+    #[test]
     fn pet_duel_and_name_reads_of_batch_three() {
         let (mut s, npc) = server_with_npc([0.0; 4]);
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
@@ -1741,6 +1801,21 @@ mod tests {
                 .as_deref(),
             Some("tester")
         );
+        // Raid::GetLowestLevel: the lowest of the named member rows, 1000 for none
+        let mut r = crate::raids::Raid::new(4, "tester");
+        assert_eq!(s.raids.raids.insert(4, r.clone()).map(|_| ()), None::<()>);
+        let low = |s: &Server| s.quest_mob_get(0, "Raid:GetLowestLevel", [4.0, 0.0]);
+        assert_eq!(low(&s), Some(1000.0));
+        for (name, level) in [("A", 40u8), ("B", 12), ("", 3)] {
+            r.members.push(crate::raids::RaidMember {
+                name: name.into(),
+                level,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(4, r);
+        assert_eq!(low(&s), Some(12.0));
+        assert_eq!(s.quest_mob_get(0, "Raid:GetLowestLevel", [5.0, 0.0]), None);
     }
 
     #[test]
@@ -1838,6 +1913,21 @@ mod tests {
         s.quest_mob_set(id, "SetSp2", [77.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&id].spawn_group_id, 77);
         assert_eq!(s.quest_mob_get(id, "GetSpellScale", [0.0; 2]), Some(0.0));
+    }
+
+    #[tokio::test]
+    async fn leave_group_disbands_a_pair() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Tester".to_vec();
+        let id = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(9, "Tester".into());
+        g.add_member("Tester".into(), 1, false);
+        g.add_member("Other".into(), 1, false);
+        s.groups.groups.insert(9, g);
+        assert!(s.groups.get_group(9).is_some());
+        s.quest_mob_set_async(id, "LeaveGroup", [0.0; 4]).await;
+        assert!(s.groups.get_group(9).is_none());
     }
 
     #[tokio::test]

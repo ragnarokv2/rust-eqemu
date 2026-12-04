@@ -85,6 +85,8 @@ pub struct Model {
     pub packets_seen: u64,
     /// every incoming packet by emu opcode, so a test can check that the server answered
     pub op_counts: BTreeMap<u16, u64>,
+    /// the payload of the last OP_RezzRequest (a resurrection offer), to answer it
+    pub last_rezz_request: Vec<u8>,
     /// spawns that died (OP_Death) and have not left or respawned yet, with the killer's id
     pub dead: BTreeMap<u16, u32>,
     /// the first byte of each OP_MoneyOnCorpse (the loot response: 1 = normal, 6 = loot all)
@@ -490,6 +492,7 @@ impl Model {
                     });
                 }
             }
+            ops::OP_RezzRequest => self.last_rezz_request = d.to_vec(),
             ops::OP_Death => {
                 let spawn_id = wire::u32_at(d, 0).unwrap_or(0);
                 self.dead

@@ -97,6 +97,61 @@ impl Server {
         (zid > 0).then(|| (zid, [f(1), f(2), f(3), f(4)]))
     }
 
+    /// The per corpse part of `Corpse::MovePlayerCorpseToGraveyard` / `MovePlayerCorpseToNonInstance`:
+    /// Corpse::Save, the row goes to the graveyard (or the non-instanced zone), world is told to spawn it
+    /// there and the corpse leaves this zone.
+    async fn send_corpse_to_graveyard(
+        &mut self,
+        id: u16,
+        graveyard: Option<(u32, [f32; 4])>,
+        zone_id: u32,
+        instance_id: u32,
+    ) {
+        self.save_player_corpse(id).await;
+        let db_id = self
+            .entity
+            .corpses
+            .get(&id)
+            .and_then(|c| c.player.as_ref())
+            .map_or(0, |p| p.db_id);
+        let t = self.db.t("character_corpses");
+        let sql = match graveyard {
+            Some((gz, p)) => format!(
+                "UPDATE `{t}` SET `zone_id` = {gz}, `instance_id` = {}, `x` = {:.2}, `y` = {:.2}, `z` = {:.2}, `heading` = {:.2}, `was_at_graveyard` = 1 WHERE `id` = {db_id}",
+                if gz == zone_id { instance_id } else { 0 },
+                p[0],
+                p[1],
+                p[2],
+                p[3]
+            ),
+            None => format!("UPDATE `{t}` SET `instance_id` = 0 WHERE `id` = {db_id}"),
+        };
+        if db_id != 0 {
+            self.db.raw(&sql).await;
+            // SendWorldSpawnPlayerCorpseInZone: the zone it now lies in puts it up
+            let to = graveyard.map_or(zone_id, |g| g.0);
+            let mut p = db_id.to_le_bytes().to_vec();
+            p.extend_from_slice(&to.to_le_bytes());
+            self.world.send(crate::worldops::OP_SPAWN_PLAYER_CORPSE, &p);
+        }
+        self.remove_entity(id, None);
+    }
+
+    /// `Corpse::MovePlayerCorpseToGraveyard` for the corpse whose graveyard timer ran out: false when
+    /// the zone has no graveyard (the timer keeps running, as upstream's does).
+    pub(crate) async fn move_player_corpse_to_graveyard(&mut self, id: u16) -> bool {
+        let Some((zone_id, instance_id)) = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id))
+        else {
+            return false;
+        };
+        let Some(graveyard) = self.zone_graveyard().await else {
+            return false;
+        };
+        self.send_corpse_to_graveyard(id, Some(graveyard), zone_id, instance_id)
+            .await;
+        true
+    }
+
     /// EntityList::MovePlayerCorpsesToGraveyard(force_move_from_instance): Corpse::Save, then the row goes to
     /// the graveyard (MovePlayerCorpseToGraveyard) or to the non-instanced zone (MovePlayerCorpseToNonInstance);
     /// the moved corpses leave the zone. Returns how many moved.
@@ -121,34 +176,8 @@ impl Server {
             .collect();
         let mut moved = 0;
         for id in ids {
-            self.save_player_corpse(id).await;
-            let db_id = self
-                .entity
-                .corpses
-                .get(&id)
-                .and_then(|c| c.player.as_ref())
-                .map_or(0, |p| p.db_id);
-            let t = self.db.t("character_corpses");
-            let sql = match graveyard {
-                Some((gz, p)) => format!(
-                    "UPDATE `{t}` SET `zone_id` = {gz}, `instance_id` = {}, `x` = {:.2}, `y` = {:.2}, `z` = {:.2}, `heading` = {:.2}, `was_at_graveyard` = 1 WHERE `id` = {db_id}",
-                    if gz == zone_id { instance_id } else { 0 },
-                    p[0],
-                    p[1],
-                    p[2],
-                    p[3]
-                ),
-                None => format!("UPDATE `{t}` SET `instance_id` = 0 WHERE `id` = {db_id}"),
-            };
-            if db_id != 0 {
-                self.db.raw(&sql).await;
-                // SendWorldSpawnPlayerCorpseInZone: the zone it now lies in puts it up
-                let to = graveyard.map_or(zone_id, |g| g.0);
-                let mut p = db_id.to_le_bytes().to_vec();
-                p.extend_from_slice(&to.to_le_bytes());
-                self.world.send(crate::worldops::OP_SPAWN_PLAYER_CORPSE, &p);
-            }
-            self.remove_entity(id, None);
+            self.send_corpse_to_graveyard(id, graveyard, zone_id, instance_id)
+                .await;
             moved += 1;
         }
         moved

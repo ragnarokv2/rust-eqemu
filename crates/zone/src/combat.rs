@@ -53,6 +53,10 @@ pub struct Combat {
     /// ranger auto fire (`auto_fire`)
     pub auto_fire: bool,
     pub dead: bool,
+    /// `Client::berserk`: a Warrior or Berserker in a frenzy (low hit points)
+    pub berserk: bool,
+    /// what the last `apply_exp` gave: (experience, AA experience), for the message of `SetEXP`
+    pub exp_gain: Option<(u64, u64)>,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -74,6 +78,12 @@ pub struct Combat {
     pub(crate) forage_reuse: TimerState,
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
+    /// `HasProjectIllusion` (SE 202 IllusionOther): the next illusion spell goes to the grouped target
+    pub(crate) project_illusion: bool,
+    /// `Client::weaponstance` (SE 476)
+    pub(crate) weapon_stance: crate::weapon_stance::WeaponStanceState,
+    /// Shroud of Stealth (SE 256): hidden from NPCs that see hidden, not from those that see improved hide
+    pub(crate) improved_hidden: bool,
     /// tmHidden: when the hide succeeded (ms)
     pub(crate) tm_hidden: u32,
     pub(crate) sneaking: bool,
@@ -189,6 +199,8 @@ impl Default for Combat {
             auto_attack: false,
             auto_fire: false,
             dead: false,
+            berserk: false,
+            exp_gain: None,
             death_timer: None,
             sitting: false,
             aggro_scan: None,
@@ -206,6 +218,9 @@ impl Default for Combat {
             forage_reuse: TimerState::default(),
             ranged: TimerState::default(),
             hidden: false,
+            project_illusion: false,
+            weapon_stance: Default::default(),
+            improved_hidden: false,
             tm_hidden: 0,
             sneaking: false,
             feigned: false,
@@ -422,6 +437,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
         sitting: c.combat.sitting,
+        berserk: c.combat.berserk,
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),
@@ -540,6 +556,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         is_pet: n.pet.is_some(),
         pet_owner_client: n.pet.is_some(),
         pet_ac_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.ac),
+        pet_atk_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.atk),
         pet_avoidance_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.avoidance),
         pet_crit_chance: n.pet.as_ref().map_or(0, |p| p.owner_bonus.crit_chance),
         owner_crit_dmg_mod: n.pet.as_ref().map_or([0; 79], |p| {
@@ -732,7 +749,8 @@ pub(crate) fn resolve_chance(
     let skill = hit.skill;
     let extra_mincap = f.outgoing_archery_backstab(a, r, d, &mut hit, rng);
     let min_mod = hit.base_damage * i64::from(f.melee_min_damage_mod_se(a, skill)) / 100;
-    hit.min_damage += i64::from(f.skill_dmg_amt(a, skill));
+    hit.min_damage +=
+        i64::from(f.skill_dmg_amt(a, skill)) + eq_formulas::combat::positional_dmg_amt(a);
     // shielding mod2: the defender's item shielding trims the flat damage
     let shielding = i64::from(d.itembonuses.more.melee_mitigation);
     if shielding != 0 {
@@ -823,8 +841,10 @@ impl Server {
             return;
         }
         let before = self.entity.clients[&id].combat.target;
+        // EntityList::GetMob also finds corpses: they can be targeted (a rez, a loot window)
+        let corpse = target.is_some_and(|t| self.entity.corpses.contains_key(&t));
         self.entity.clients.get_mut(&id).unwrap().combat.target =
-            target.filter(|_| target_body.is_some());
+            target.filter(|_| target_body.is_some() || corpse);
         if let Some(n) = npc {
             let packet = mob_health(n.id, n.current_hp, n.max_hp);
             self.entity
@@ -1344,18 +1364,27 @@ impl Server {
                 // on the list the attacker's hate modifier (SE 114) scales the hate (AddToHateList)
                 let (hate, initial) = if n.combat.hate.contains(source) {
                     (hate * hate_mod / 100, 0)
+                } else if n
+                    .pet
+                    .as_ref()
+                    .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+                {
+                    (hate, i64::from(self.rules.i("Aggro:InitialPetAggroBonus")))
                 } else {
                     (hate, i64::from(self.rules.i("Aggro:InitialAggroBonus")))
                 };
+                // the initial bonus joins the hate first, then TunnelVision and Improved Taunt scale it
+                let hate = crate::aggro::tunnel_vision_hate(
+                    n,
+                    source,
+                    hate + initial,
+                    f64::from(self.rules.r("Aggro:TunnelVisionAggroMod")),
+                );
                 let hate = crate::npc::improved_taunt_hate(n, source, hate);
                 let rampage = n.rampage_ability();
                 let dmg = hit.damage_done.min(n.current_hp);
-                n.combat.add_hate(
-                    source,
-                    hate + initial + i64::from(hit.damage_done < 0),
-                    dmg,
-                    rampage,
-                );
+                n.combat
+                    .add_hate(source, hate + i64::from(hit.damage_done < 0), dmg, rampage);
                 // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
                 self.pet_owner_joins_hate(source, target);
             }
@@ -1461,6 +1490,17 @@ impl Server {
                     && self.rules.f().is_warrior_class(&m, &self.rules.formula)
                 {
                     weapon_damage_bonus(c.level, w)
+                } else if hand == SLOT_SECONDARY
+                    && (m.aabonuses.more.secondary_dmg_inc
+                        || m.spellbonuses.more.secondary_dmg_inc
+                        || m.itembonuses.more.secondary_dmg_inc)
+                {
+                    // Sinister Strikes: the offhand gets a weapon damage bonus too
+                    weapon_damage_bonus_offhand(
+                        c.level,
+                        w,
+                        self.rules.b("Skills:UseAltSinisterStrikeFormula"),
+                    )
                 } else {
                     0
                 };
@@ -1634,7 +1674,10 @@ impl Server {
                 .map_or(0, |c| c.skill_dmg_taken_for(hit.skill));
             // the effects' part (SE 197: item and spell bonuses), the sum at least -100
             let m = (m + self.rules.f().skill_dmg_taken_se(&d, hit.skill)).max(-100);
-            hit.damage_done += hit.damage_done * i64::from(m) / 100;
+            // SPA 505 / 506: the position of the attacker against the defender
+            let pct = i64::from(m) + eq_formulas::combat::positional_dmg_taken(&d, a.behind);
+            hit.damage_done += hit.damage_done * pct / 100
+                + eq_formulas::combat::positional_dmg_taken_amt(&d, a.behind);
         }
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
@@ -1893,7 +1936,11 @@ impl Server {
                             &c.mob,
                             c.combat.hidden,
                             &n.mob,
-                            n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0,
+                            if c.combat.improved_hidden {
+                                n.npc_type.see_improved_hide != 0
+                            } else {
+                                n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0
+                            },
                         ),
                     npc_owned: n.pet.is_some(),
                     victim_pet_exempt: false,
@@ -1952,12 +1999,8 @@ impl Server {
                 {
                     n.ai.primary_aggro = true;
                     let rampage = n.rampage_ability();
-                    n.combat.add_hate(
-                        c.id,
-                        25 + i64::from(r.i("Aggro:InitialAggroBonus")),
-                        0,
-                        rampage,
-                    );
+                    let bonus = crate::aggro::initial_aggro_bonus(r, n);
+                    n.combat.add_hate(c.id, 25 + bonus, 0, rampage);
                 }
             }
             let owner = n.pet.as_ref().map(|p| p.owner);
@@ -2069,6 +2112,30 @@ pub(crate) fn weapon_damage_bonus(level: u8, weapon: Option<&ItemInstance>) -> i
     i64::from((bonus + delay_bonus) as u8)
 }
 
+/// `Mob::GetWeaponDamageBonus(weapon, offhand = true)`: the Sinister Strikes bonus of a one hand weapon (a
+/// two hand weapon or no weapon takes the main hand's formula).
+pub(crate) fn weapon_damage_bonus_offhand(
+    level: u8,
+    weapon: Option<&ItemInstance>,
+    alt_formula: bool,
+) -> i64 {
+    let Some(w) = weapon.filter(|w| matches!(w.item.ItemType, 0 | 2 | 3 | 45)) else {
+        return weapon_damage_bonus(level, weapon);
+    };
+    let (level, delay) = (i32::from(level), i32::from(w.item.Delay));
+    let scale = (level - 40) / 3 * (delay / 30);
+    let bonus = if !alt_formula {
+        1 + scale
+    } else if delay <= 19 {
+        5 + scale
+    } else if delay <= 23 {
+        6 + scale
+    } else {
+        7 + scale
+    };
+    i64::from(bonus as u8)
+}
+
 fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
     let level = i32::from(level);
     let stop = rules.i("Combat:LevelToStopDamageCaps");
@@ -2098,6 +2165,33 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 mod tests {
     use super::*;
     use crate::random::Scripted;
+
+    /// Sinister Strikes (SE 249): the offhand bonus of a one hand weapon, both formulas.
+    #[test]
+    fn sinister_strikes_offhand_bonus() {
+        let mut serials = crate::item_instance::Serials::default();
+        let mut hand = |delay: u8| {
+            ItemInstance::new(
+                crate::item_instance::test_item(1, |d| {
+                    d.ItemType = 0;
+                    d.Delay = delay;
+                }),
+                0,
+                &mut serials,
+            )
+        };
+        // level 52: (52 - 40) / 3 = 4, delay 30 gives a factor of 1
+        let w = hand(30);
+        assert_eq!(weapon_damage_bonus_offhand(52, Some(&w), false), 5);
+        assert_eq!(weapon_damage_bonus_offhand(52, Some(&w), true), 11);
+        let slow = hand(20);
+        assert_eq!(weapon_damage_bonus_offhand(52, Some(&slow), true), 6);
+        // nothing in the hand: the main hand formula
+        assert_eq!(
+            weapon_damage_bonus_offhand(52, None, false),
+            weapon_damage_bonus(52, None)
+        );
+    }
 
     #[test]
     fn reach_uses_size_and_upstream_vertical_los_exception() {

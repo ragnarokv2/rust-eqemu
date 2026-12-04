@@ -482,6 +482,13 @@ impl Server {
         target: u16,
         entry: &crate::spell_data::SpellData,
     ) -> bool {
+        // SE_Shield_Target cannot be cast on oneself
+        if caster == target && entry.formula.effect_id.contains(&463) {
+            if let Some(c) = self.entity.clients.get_mut(&caster) {
+                c.message(13, "You cannot shield yourself.");
+            }
+            return true;
+        }
         if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
         {
             return false;

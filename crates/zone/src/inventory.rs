@@ -1156,6 +1156,7 @@ impl Server {
         if ok && (equipment.contains(&mi.from_slot) || equipment.contains(&mi.to_slot)) {
             self.refresh_client_attack_timers(id);
             self.equipment_changed(id);
+            Box::pin(self.apply_weapons_stance(id)).await;
         }
         if !ok
             && let Some(cl) = self.cl(id)

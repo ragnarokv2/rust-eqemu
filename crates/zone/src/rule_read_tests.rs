@@ -47,3 +47,214 @@ fn npc_attack_magic_level_lets_npcs_hit_magic_only_targets() {
     s.rules.set("Combat:NPCAttackMagicLevel", "21");
     assert_eq!(s.weapon_damage_against(a, &against, None, false), 0);
 }
+
+/// `NPC::Process` regeneration and `NPC:OOCRegen`: a hurt mob heals its `hp_regen` on the 6 s tick,
+/// a percent of its maximum when the rule is on and larger, and only the plain regen while engaged.
+#[test]
+fn npc_regen_tick_and_the_ooc_regen_rule() {
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        Arc::make_mut(&mut n.npc_type).combat.hp_regen = 2;
+        n.max_hp = 100;
+        n.current_hp = 50;
+    }
+    crate::timer::set_for_test(6001);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 52);
+    s.rules.set("NPC:OOCRegen", "10");
+    crate::timer::set_for_test(12002);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 62);
+    let other = npc(&mut s, 20, "");
+    s.entity
+        .npcs
+        .get_mut(&id)
+        .unwrap()
+        .combat
+        .hate
+        .add(other, 1, 1);
+    crate::timer::set_for_test(18003);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 64);
+}
+
+/// `Combat:BerserkerFrenzyStart` / `End`: a Warrior goes berserk under the start percent of its hit
+/// points and stops above the end percent; other classes never do.
+#[test]
+fn berserk_follows_the_frenzy_rules() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.class_ = 1;
+    c.level = 20;
+    c.current_hp = 1000;
+    let id = s.entity.add_client(c);
+    // the maximum the formulas give this character: 1000 hit points are `ratio` percent of it
+    let max = (1000.0 * 100.0 / s.fighter(id).unwrap().hp_ratio) as i64;
+    let set_hp = move |s: &mut Server, pct: i64| {
+        s.entity.clients.get_mut(&id).unwrap().current_hp = max * pct / 1000
+    };
+    let berserk = |s: &Server| s.entity.clients[&id].combat.berserk;
+    set_hp(&mut s, 400);
+    s.berserk_check(id);
+    assert!(!berserk(&s));
+    set_hp(&mut s, 300);
+    s.berserk_check(id);
+    assert!(berserk(&s));
+    set_hp(&mut s, 440);
+    s.berserk_check(id);
+    assert!(berserk(&s), "still below the end percent (45)");
+    set_hp(&mut s, 500);
+    s.berserk_check(id);
+    assert!(!berserk(&s));
+    s.rules.set("Combat:BerserkerFrenzyStart", "50");
+    set_hp(&mut s, 400);
+    s.berserk_check(id);
+    assert!(berserk(&s));
+    s.entity.clients.get_mut(&id).unwrap().class_ = 2;
+    s.entity.clients.get_mut(&id).unwrap().combat.berserk = false;
+    s.berserk_check(id);
+    assert!(!berserk(&s));
+}
+
+/// `Zone:GraveyardTimeMS`: a new player corpse in a zone with a graveyard gets the graveyard timer
+/// set to the rule; without a graveyard the timer stays off.
+#[tokio::test]
+async fn the_graveyard_timer_follows_the_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 10;
+    let id = s.entity.add_client(c);
+    let corpse = s.make_player_corpse(id, 77, 0, 0).await.expect("a corpse");
+    assert!(!corpse.player.as_ref().unwrap().graveyard_timer.enabled());
+    s.zone.as_mut().unwrap().graveyard_id = 3.0;
+    s.rules.set("Zone:GraveyardTimeMS", "60000");
+    let corpse = s.make_player_corpse(id, 78, 0, 0).await.expect("a corpse");
+    let t = &corpse.player.as_ref().unwrap().graveyard_timer;
+    assert!(t.enabled());
+    assert_eq!(t.remaining(), 60000);
+}
+
+/// `Character:ProcessFearedProximity`: a feared client keeps its proximity timer (and so the proximity
+/// events) only while the rule is on.
+#[test]
+fn feared_clients_process_proximity_only_with_the_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    s.client_ai_start(id);
+    assert!(s.entity.clients[&id].fear_run.is_some());
+    s.client_fear_process();
+    assert!(!s.quest_prox.timers.contains_key(&id));
+    s.rules.set("Character:ProcessFearedProximity", "true");
+    s.client_fear_process();
+    assert!(s.quest_prox.timers.contains_key(&id));
+}
+
+/// `Character:ShowExpValues`: 0 sends the stock "You gain experience!" string, 2 the amount and the
+/// percent of the level as plain text.
+#[test]
+fn exp_gain_messages_follow_show_exp_values() {
+    use crate::client::{Client, ClientState, ConnState};
+    use eq_rof2::ops::{OP_SimpleMessage, OP_SpecialMesg};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 10;
+    let id = s.entity.add_client(c);
+    let give = |s: &mut Server| {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.outbox.clear();
+        c.combat.exp_gain = Some((500, 0));
+        s.send_exp_message(id);
+    };
+    give(&mut s);
+    let out = &s.entity.clients[&id].outbox;
+    assert_eq!(
+        out.iter().filter(|(o, _)| *o == OP_SimpleMessage).count(),
+        1
+    );
+    s.rules.set("Character:ShowExpValues", "2");
+    give(&mut s);
+    let out = &s.entity.clients[&id].outbox;
+    let text = out
+        .iter()
+        .find(|(o, _)| *o == OP_SpecialMesg)
+        .expect("a plain message");
+    let body = String::from_utf8_lossy(&text.1).to_string();
+    assert!(
+        body.contains("You have gained (500) experience! ("),
+        "{body}"
+    );
+    assert!(body.contains("%)"), "{body}");
+}
+
+/// `Client::UnmemSpellAll` (`Character:UnmemSpellsOnDeath`): the gems empty; the client is told only
+/// when asked to.
+#[test]
+fn unmem_spell_all_empties_the_gems() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.pp.mem_spells = [u32::MAX; 12];
+    c.pp.mem_spells[0] = 200;
+    c.pp.mem_spells[5] = 300;
+    let id = s.entity.add_client(c);
+    let n = |s: &Server| {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_MemorizeSpell)
+            .count()
+    };
+    s.unmem_spell_all(id, false);
+    let gems = s.entity.clients[&id].pp.mem_spells;
+    assert_eq!(gems, [u32::MAX; 12]);
+    assert_eq!(n(&s), 0);
+    s.entity.clients.get_mut(&id).unwrap().pp.mem_spells[3] = 400;
+    s.unmem_spell_all(id, true);
+    assert_eq!(n(&s), 1);
+}
+
+/// `Aggro:TunnelVisionAggroMod` and the ability's own percent: hate for anyone but the current target
+/// is scaled; `Aggro:InitialPetAggroBonus` replaces the initial bonus for a charmed NPC.
+#[test]
+fn tunnel_vision_and_the_pet_initial_aggro_bonus() {
+    use crate::aggro::tunnel_vision_hate;
+    let mut s = fixture();
+    let id = npc(&mut s, 30, "29,1");
+    let n = s.entity.npcs.get_mut(&id).unwrap();
+    // no current target: not scaled
+    assert_eq!(tunnel_vision_hate(n, 7, 100, 0.75), 100);
+    n.combat.target = Some(9);
+    assert_eq!(
+        tunnel_vision_hate(n, 9, 100, 0.75),
+        100,
+        "the target itself"
+    );
+    assert_eq!(
+        tunnel_vision_hate(n, 7, 100, 0.75),
+        75,
+        "the rule's default"
+    );
+    Arc::make_mut(&mut n.npc_type).special_abilities = "29,1,50".into();
+    n.ai = crate::ai::AiState::new(&n.npc_type.special_abilities);
+    assert_eq!(
+        tunnel_vision_hate(n, 7, 100, 0.75),
+        50,
+        "the ability's percent wins"
+    );
+}

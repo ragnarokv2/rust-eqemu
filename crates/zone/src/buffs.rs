@@ -157,12 +157,22 @@ pub(crate) enum Stack {
     Replace,
 }
 
+/// `RuleS(Spells, AlwaysStackSpells)`: the comma separated spell ids.
+pub(crate) fn always_stack_spells(rules: &crate::rules::Rules) -> Vec<u16> {
+    rules
+        .s("Spells:AlwaysStackSpells")
+        .split(',')
+        .filter_map(|v| v.trim().parse().ok())
+        .collect()
+}
+
 pub(crate) fn compare(
     f: &eq_formulas::DynFormulas,
     old: (&SpellData, &Buff),
     new: (&SpellData, &Buff),
     npc: bool,
     mob: &Mob,
+    always_stack: &[u16],
     rng: &mut impl EqRandom,
 ) -> Stack {
     let (old, existing) = old;
@@ -182,6 +192,11 @@ pub(crate) fn compare(
         } else {
             Stack::Reject
         };
+    }
+
+    // Spells:AlwaysStackSpells: a listed spell stacks with every other one
+    if old.id != new.id && (always_stack.contains(&old.id) || always_stack.contains(&new.id)) {
+        return Stack::Coexist;
     }
 
     let mut result = Stack::Coexist;
@@ -329,6 +344,7 @@ impl Server {
         } else {
             (0, current_buff_slots(&mob))
         };
+        let always_stack = always_stack_spells(&self.rules);
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
             buffs.slots.resize_with(end, || None);
@@ -348,6 +364,7 @@ impl Server {
                 (spell, &buff),
                 npc,
                 &mob,
+                &always_stack,
                 &mut rng,
             ) {
                 Stack::Coexist => {}
@@ -459,6 +476,23 @@ impl Server {
         // BuffFadeBySlot -> SE_SetBodyType
         if let Some(sp) = self.spells.get(buff.row.spell_id).cloned() {
             self.rest_effects_faded(id, &sp);
+        }
+        // BuffFadeBySlot -> SE_Weapon_Stance: the buff it cast fades with it
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&476))
+        {
+            self.weapon_stance_buff_faded(id);
+        }
+        // BuffFadeBySlot -> SE_AlterNPCLevel: the NPC is its own level again
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&107))
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.level = n.npc_type.level;
         }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self
@@ -579,6 +613,7 @@ mod tests {
                 (incoming, new_caster),
                 false,
                 &mob,
+                &[],
                 &mut NoRoll,
             )
         };
@@ -588,6 +623,32 @@ mod tests {
         incoming.formula.effect_id.swap(0, 1);
         assert_eq!(decide(&incoming, &caster), Stack::Coexist);
         assert_eq!(decide(&old, &buff(2, 9)), Stack::Reject);
+    }
+
+    /// `Spells:AlwaysStackSpells`: a listed spell stacks with a different one that would reject it.
+    #[test]
+    fn always_stack_spells_rule_skips_the_conflict() {
+        let caster = buff(1, 10);
+        let mob = Mob::default();
+        let old = spell(100, 4, 15);
+        let incoming = spell(101, 4, 14);
+        let decide = |always: &[u16]| {
+            compare(
+                &eq_formulas::Vanilla,
+                (&old, &caster),
+                (&incoming, &caster),
+                false,
+                &mob,
+                always,
+                &mut NoRoll,
+            )
+        };
+        assert_eq!(decide(&[]), Stack::Reject);
+        assert_eq!(decide(&[101]), Stack::Coexist);
+        assert_eq!(decide(&[100]), Stack::Coexist);
+        let mut rules = crate::rules::Rules::default();
+        rules.set("Spells:AlwaysStackSpells", "5, 101,x");
+        assert_eq!(always_stack_spells(&rules), vec![5, 101]);
     }
 
     #[test]
@@ -601,6 +662,7 @@ mod tests {
                 (dot, &buff(caster, 10)),
                 npc,
                 &Mob::default(),
+                &[],
                 &mut NoRoll,
             )
         };
@@ -625,6 +687,7 @@ mod tests {
                 (second, &buff(1, 10)),
                 false,
                 &Mob::default(),
+                &[],
                 &mut NoRoll,
             )
         };

@@ -825,6 +825,29 @@ impl Server {
                 }
                 _ => vec![],
             };
+        // Spells:UseAdditiveFocusFromWornSlot[WithLimits]: the worn effects (Worn.Effect) of the equipment, and of its
+        // augments, that count as foci. `worn_fx` are the ones the bonuses apply (`itembonuses.FocusEffectsWorn*`).
+        let (worn_fx, worn_item_fx): (Vec<u16>, Vec<u16>) = client.map_or((vec![], vec![]), |c| {
+            let mut all = vec![];
+            for inst in c.items.inv.worn.values() {
+                let id = { inst.item.Worn.Effect };
+                if id > 0 {
+                    all.push(id as u16);
+                }
+                for i in 0..6u8 {
+                    if let Some(a) = inst.augment(i) {
+                        let id = { a.item.Worn.Effect };
+                        if id > 0 {
+                            all.push(id as u16);
+                        }
+                    }
+                }
+            }
+            (
+                c.vitals.item.worn_effects.iter().map(|w| w.0).collect(),
+                all,
+            )
+        });
         // LiveLikeFocusEffects: the best focus is picked without rolling, then rolled once
         let rand_effectiveness =
             self.rules.b("Spells:LiveLikeFocusEffects") && kind.random_effectiveness();
@@ -909,7 +932,55 @@ impl Server {
         if kind == FocusKind::ReagentCost && spell.formula.effect_id.contains(&32) {
             return 0;
         }
-        total_items + total_buffs + total_aa
+        // a non-live feature: a focus placed in a worn effect slot adds up instead of competing
+        let mut worn_bonus = 0i32;
+        if self
+            .rules
+            .b("Spells:UseAdditiveFocusFromWornSlotWithLimits")
+        {
+            // `itembonuses.FocusEffectsWornWithLimits[type]`: some applied worn effect is a focus of this kind
+            let is_focus = |sd: &SpellData| {
+                sd.formula
+                    .effect_id
+                    .iter()
+                    .any(|e| kind.effects().contains(e))
+            };
+            if worn_fx
+                .iter()
+                .any(|id| self.spells.get(*id).is_some_and(|sd| is_focus(sd)))
+            {
+                for id in &worn_item_fx {
+                    let Some(fs) = self.spells.get(*id).cloned() else {
+                        continue;
+                    };
+                    let who = FocusWho {
+                        timer: Some((caster, i32::from(*id))),
+                        ..who
+                    };
+                    worn_bonus += self.calc_focus(
+                        kind,
+                        &spell_effs(&fs),
+                        spell,
+                        &who,
+                        rand_effectiveness,
+                        false,
+                    );
+                }
+            }
+        } else if self.rules.b("Spells:UseAdditiveFocusFromWornSlot") {
+            // `itembonuses.FocusEffectsWorn[type] += base_value` of each applied worn focus effect
+            for id in &worn_fx {
+                let Some(sd) = self.spells.get(*id) else {
+                    continue;
+                };
+                for (i, e) in sd.formula.effect_id.iter().enumerate() {
+                    if kind.effects().contains(e) {
+                        worn_bonus += sd.formula.base_value[i];
+                    }
+                }
+            }
+        }
+        total_items + total_buffs + total_aa + worn_bonus
     }
 
     /// Who the focus is for (`CalcFocusEffect`'s class, race and level limits) when `caster` casts `spell`.
@@ -2786,6 +2857,29 @@ mod tests {
         assert_eq!(c.casting.recast[&10].remaining(), 12_000);
     }
 
+    /// The same two effects through `land_spell` (the dispatch list of the ids it walks names them).
+    #[tokio::test]
+    async fn timer_effects_run_when_a_spell_lands() {
+        let (mut s, client, _) = world();
+        s.spells.insert_for_test(nuke());
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells = [u32::MAX; 12];
+        c.pp.mem_spells[0] = 10;
+        c.casting.start_recast(10, 60_000);
+        let mob = s.spell_mob(client).unwrap();
+        let refresh = focus_of(600, 389, 1, 0);
+        s.spells.insert_for_test(refresh.clone());
+        s.land_spell(client, client, &mob, &refresh).await;
+        assert!(!s.entity.clients[&client].casting.recast.contains_key(&10));
+        let lock = focus_of(601, 390, 12_000, 0);
+        s.spells.insert_for_test(lock.clone());
+        s.land_spell(client, client, &mob, &lock).await;
+        assert_eq!(
+            s.entity.clients.get_mut(&client).unwrap().casting.recast[&10].remaining(),
+            12_000
+        );
+    }
+
     /// `CheckHealAggroAmount`: 2/3 of the heal that is needed, a flat 9 for a buff, the hate focus on top.
     #[test]
     fn heal_aggro_follows_the_heal_and_the_hate_focus() {
@@ -2900,5 +2994,39 @@ mod tests {
             limit: 0,
         }];
         assert!(focus_limits(&e1, &n, &same).is_some());
+    }
+
+    /// Spells:UseAdditiveFocusFromWornSlot[WithLimits]: an improved damage focus on an item's worn effect is no
+    /// focus of its own, unless a rule makes the worn slot add up (the plain one by the base value, the other
+    /// through the focus limits).
+    #[test]
+    fn a_focus_in_the_worn_effect_slot_adds_up_only_under_the_rules() {
+        let (mut s, client, _) = world();
+        let mut f = focus_of(700, IMPROVED_DAMAGE, 15, 0);
+        f.formula.effect_id[1] = 138; // detrimental spells only
+        s.spells.insert_for_test(f);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9101;
+        d.Slots = 0x7f_ffff;
+        d.Worn.Effect = 700;
+        d.Worn.Type = 2;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.items.inv.put_item(
+            2,
+            ItemInstance::new(Arc::new(d), 0, &mut Serials::default()),
+        );
+        c.vitals.item.worn_effects = vec![(700, 0, false)];
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke()), 0);
+        s.rules.set("Spells:UseAdditiveFocusFromWornSlot", "true");
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke()), 15);
+        assert_eq!(s.focus_effect(client, FocusKind::Heal, &nuke()), 0);
+        // with limits the focus checks pass for the spell: the same amount, and the detrimental limit counts
+        s.rules.set("Spells:UseAdditiveFocusFromWornSlot", "false");
+        s.rules
+            .set("Spells:UseAdditiveFocusFromWornSlotWithLimits", "true");
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke()), 15);
+        let mut heal = nuke();
+        heal.formula.detrimental = false;
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &heal), 0);
     }
 }

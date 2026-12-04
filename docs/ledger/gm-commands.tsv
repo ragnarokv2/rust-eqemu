@@ -13,7 +13,7 @@ unit	state	rust	eq-bot	note
 #bot	excluded	S1 bots		command_bot
 #bugs	present	crates/zone/src/gmcmd_rest26.rs		command_bugs
 #camerashake	present	crates/zone/src/gmcmd_more.rs		command_camerashake
-#castspell	present	crates/zone/src/gmcmd_cmds.rs		command_castspell
+#castspell	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs	command_castspell
 #chat	present	crates/zone/src/gmcmd_rest15.rs		command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs		command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs		command_copycharacter

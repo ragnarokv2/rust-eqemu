@@ -521,6 +521,102 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             }
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
+        DataCall::NameLookup { what, id, name } => {
+            // the names of the constant tables need no database
+            match what {
+                "skill_name" => {
+                    return Some(
+                        crate::gm_names::SKILL_NAMES
+                            .iter()
+                            .find(|(i, _)| u32::from(*i) == id)
+                            .map_or("", |(_, n)| n)
+                            .to_string(),
+                    );
+                }
+                "language_name" => {
+                    return Some(
+                        crate::gm_names::LANGUAGE_NAMES
+                            .get(id as usize)
+                            .copied()
+                            .unwrap_or("")
+                            .to_string(),
+                    );
+                }
+                "body_type_name" => {
+                    return Some(
+                        crate::gm_names::BODY_TYPE_NAMES
+                            .iter()
+                            .find(|(i, _)| *i == id)
+                            .map_or("UNKNOWN BODY TYPE", |(_, n)| n)
+                            .to_string(),
+                    );
+                }
+                // Strings::SecondsToTime(int) / Strings::TimeToSeconds(string): the seconds go through as a u32
+                "seconds_to_time" => {
+                    return Some(crate::strings::seconds_to_time(i64::from(id as i32)));
+                }
+                "time_to_seconds" => return Some((time_to_seconds(&name) as u32).to_string()),
+                "hex_color" => {
+                    return Some(
+                        crate::dialogue_tables::HTML_COLORS
+                            .iter()
+                            .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+                            .map_or("", |(_, c)| c)
+                            .to_string(),
+                    );
+                }
+                // LDoNTheme::GetName
+                "ldon_theme_name" => {
+                    return Some(
+                        [
+                            "Unused",
+                            "Deepest Guk",
+                            "Miragul's Menagerie",
+                            "Mistmoore Catacombs",
+                            "Rujarkian Hills",
+                            "Takish-Hiz",
+                        ]
+                        .get(id as usize)
+                        .copied()
+                        .unwrap_or("UNKNOWN LDON THEME")
+                        .to_string(),
+                    );
+                }
+                _ => {}
+            }
+            // (table, column answered, where) of each lookup; the character, guild and group tables are the
+            // main database's, the npc types the content database's (`db.t`)
+            let (table, col, filter) = match what {
+                "char_name" => ("character_data", "name", format!("id = {id}")),
+                "char_id" => ("character_data", "id", format!("name = '{}'", esc(&name))),
+                "guild_id" => ("guild_members", "guild_id", format!("char_id = {id}")),
+                "guild_name" => ("guilds", "name", format!("id = {id}")),
+                "group_id" => ("group_id", "group_id", format!("character_id = {id}")),
+                "raid_id" => ("raid_members", "raidid", format!("charid = {id}")),
+                "npc_name" | "clean_npc_name" => ("npc_types", "name", format!("id = {id}")),
+                "faction_name" => ("faction_list", "name", format!("id = {id}")),
+                _ => return None,
+            };
+            if id == 0 && name.is_empty() {
+                return None;
+            }
+            let rows = db
+                .raw(&format!(
+                    "SELECT `{col}` FROM {} WHERE {filter}",
+                    db.t(table)
+                ))
+                .await;
+            // GetGroupIDByCharID / GetRaidIDByCharID answer only when there is exactly one row
+            if matches!(what, "group_id" | "raid_id") && rows.len() != 1 {
+                return None;
+            }
+            let v = rows.first().and_then(|r| cell(r, 0))?;
+            Some(if what == "clean_npc_name" {
+                String::from_utf8_lossy(&crate::chat::clean_mob_name(v.as_bytes())).into_owned()
+            } else {
+                v
+            })
+        }
         DataCall::ItemName { item_id } => db
             .raw(&format!(
                 "SELECT Name FROM {} WHERE id = {item_id}",
@@ -781,6 +877,66 @@ mod tests {
             ..Default::default()
         };
         assert!(filters(&z).ends_with("zone_id = 2 AND instance_id = 7"));
+    }
+}
+
+#[cfg(test)]
+mod name_table_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn constant_name_lookups_need_no_database() {
+        let db = crate::itest::dead_db();
+        let get = |what: &'static str, id: u32, name: &str| {
+            let name = name.to_string();
+            let db = db.clone();
+            async move { run(&db, DataCall::NameLookup { what, id, name }).await }
+        };
+        assert_eq!(get("skill_name", 0, "").await.as_deref(), Some("1H Blunt"));
+        assert_eq!(
+            get("skill_name", 77, "").await.as_deref(),
+            Some("2H Piercing")
+        );
+        assert_eq!(get("skill_name", 78, "").await.as_deref(), Some(""));
+        assert_eq!(
+            get("language_name", 0, "").await.as_deref(),
+            Some("Common Tongue")
+        );
+        assert_eq!(get("language_name", 200, "").await.as_deref(), Some(""));
+        assert_eq!(
+            get("body_type_name", 3, "").await.as_deref(),
+            Some("Undead")
+        );
+        assert_eq!(
+            get("body_type_name", 9999, "").await.as_deref(),
+            Some("UNKNOWN BODY TYPE")
+        );
+        assert_eq!(
+            get("hex_color", 0, "BLACK").await.as_deref(),
+            Some("#000000")
+        );
+        assert_eq!(get("hex_color", 0, "nope").await.as_deref(), Some(""));
+        assert_eq!(
+            get("seconds_to_time", 3723, "").await.as_deref(),
+            Some("1 Hour, 2 Minutes, and 3 Seconds")
+        );
+        assert_eq!(
+            get("seconds_to_time", (-5i32) as u32, "").await.as_deref(),
+            Some("Unknown")
+        );
+        assert_eq!(
+            get("time_to_seconds", 0, "2h").await.as_deref(),
+            Some("7200")
+        );
+        assert_eq!(get("time_to_seconds", 0, "").await.as_deref(), Some("0"));
+        assert_eq!(
+            get("ldon_theme_name", 3, "").await.as_deref(),
+            Some("Mistmoore Catacombs")
+        );
+        assert_eq!(
+            get("ldon_theme_name", 9, "").await.as_deref(),
+            Some("UNKNOWN LDON THEME")
+        );
     }
 }
 
@@ -1065,6 +1221,72 @@ mod db_tests {
                     ))
                     .await;
                 assert_eq!(cell(&rows[0], 0).as_deref(), Some("1"));
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn name_lookups_read_one_row_or_nothing() {
+        crate::itest::with_scratch(
+            &[
+                ("character_data", ""),
+                ("guild_members", ""),
+                ("guilds", ""),
+                ("group_id", ""),
+                ("raid_members", ""),
+                ("npc_types", ""),
+            ],
+            |db| async move {
+                let ins = |t: &str, cols: &str, vals: &str| {
+                    format!("INSERT INTO {} ({cols}) VALUES ({vals})", db.t(t))
+                };
+                db.raw(&ins("character_data", "id, name", "7, 'Bob'")).await;
+                db.raw(&ins(
+                    "guild_members",
+                    "char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt",
+                    "7, 3, 0, 0, 0, 0, 0, '', 0",
+                ))
+                .await;
+                db.raw(&ins(
+                    "guilds",
+                    "id, name, leader, minstatus, motd, tribute, motd_setter, channel, url, favor",
+                    "3, 'The Guild', 0, 0, '', 0, '', '', '', 0",
+                ))
+                .await;
+                db.raw(&ins("group_id", "group_id, character_id", "11, 7"))
+                    .await;
+                db.raw(&ins("raid_members", "raidid, charid", "21, 7"))
+                    .await;
+                db.raw(&ins("npc_types", "id, name", "5, 'a_gnoll02'"))
+                    .await;
+                let get = |what: &'static str, id: u32, name: &str| {
+                    run(
+                        &db,
+                        DataCall::NameLookup {
+                            what,
+                            id,
+                            name: name.into(),
+                        },
+                    )
+                };
+                assert_eq!(get("char_name", 7, "").await.as_deref(), Some("Bob"));
+                assert_eq!(get("char_id", 0, "Bob").await.as_deref(), Some("7"));
+                assert_eq!(get("char_id", 0, "Nobody").await, None);
+                assert_eq!(get("guild_id", 7, "").await.as_deref(), Some("3"));
+                assert_eq!(get("guild_name", 3, "").await.as_deref(), Some("The Guild"));
+                assert_eq!(get("group_id", 7, "").await.as_deref(), Some("11"));
+                assert_eq!(get("raid_id", 7, "").await.as_deref(), Some("21"));
+                assert_eq!(get("npc_name", 5, "").await.as_deref(), Some("a_gnoll02"));
+                assert_eq!(
+                    get("clean_npc_name", 5, "").await.as_deref(),
+                    Some("a gnoll")
+                );
+                // a row twice is not a group: the C++ answers 0
+                db.raw(&ins("group_id", "group_id, character_id", "12, 7"))
+                    .await;
+                assert_eq!(get("group_id", 7, "").await, None);
+                assert_eq!(get("char_name", 0, "").await, None);
             },
         )
         .await;

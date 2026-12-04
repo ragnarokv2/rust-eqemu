@@ -240,6 +240,7 @@ impl QuestHost for Fake {
             owner: "Bob".into(),
             decay_ms: 1500,
             decay_total: 3000,
+            locked: true,
             items: vec![(5, -1, 1), (6, 13, 2), (5, -1, 3)],
             looters: vec![9],
             ..Default::default()
@@ -380,6 +381,11 @@ impl QuestHost for Fake {
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::IpExemption { ip } => (ip == "10.1.2.3").then(|| "4".into()),
+            crate::DataCall::NameLookup { what, id, name } => match what {
+                "guild_id" | "group_id" | "raid_id" => Some(id.wrapping_add(1).to_string()),
+                "char_id" => Some(name.len().to_string()),
+                _ => Some(format!("{what}-{id}")),
+            },
             // character 9 has 3 corpses, 2 of them buried; character 4 has one (id 55) to bury
             crate::DataCall::CorpseCount { char_id: 9, buried } => {
                 Some(if buried { "2" } else { "3" }.into())
@@ -479,6 +485,8 @@ impl QuestHost for Fake {
             b.fearless = kind == 1;
             b.aggro_range = 12.5;
             b.more.extra_attack_chance = [4, 5];
+            b.more.heal_amt = 31;
+            b.more.spell_dmg = 41;
             std::rc::Rc::new(b)
         })
     }
@@ -2845,6 +2853,153 @@ end"#,
         spawn2_id: 9,
         ms: 5000
     }));
+}
+
+#[test]
+fn eq_task_calls_act_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.fail_task(7)
+  eq.reset_task_activity(7, 2)
+  eq.enable_task(2, {11, 12})
+  eq.disable_task(1, {13})
+  e.self:Say(tostring(eq.complete_task(8)) .. eq.is_task_completed(8) .. tostring(eq.is_task_enabled(1)) .. eq.get_task_name(3))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                id,
+                op: crate::MobOp::Set { key, args },
+            } => Some((id, key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            (CLIENT, "FailTask", 7, 0),
+            (CLIENT, "ResetTaskActivity", 7, 2),
+            (CLIENT, "EnableTask", 11, 0),
+            (CLIENT, "EnableTask", 12, 0),
+            (CLIENT, "DisableTask", 13, 0),
+            (CLIENT, "CompleteTask", 8, 0),
+        ]
+    );
+    // no task active, none completed, the fake host answers no name or enabled flag
+    assert!(
+        host.calls().join("|").contains("false0false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn name_and_id_lookups_go_to_the_database() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_char_name_by_id(5), eq.get_char_id_by_name("Bob"), eq.get_guild_id_by_char_id(7),
+    eq.get_guild_name_by_id(2), eq.get_group_id_by_char_id(9), eq.get_raid_id_by_char_id(1),
+    eq.get_npc_name_by_id(3), eq.get_clean_npc_name_by_id(4), eq.get_skill_name(1), eq.get_language_name(2),
+    eq.get_body_type_name(3), eq.get_faction_name(4), eq.get_ldon_theme_name(5), eq.get_hex_color_code("red"),
+    eq.seconds_to_time(5), eq.time_to_seconds("1m"), tostring(eq.is_hotzone())}, ","))
+  eq.set_hotzone(true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("char_name-5,3,8,guild_name-2,10,2,npc_name-3,clean_npc_name-4,skill_name-1,language_name-2,body_type_name-3,faction_name-4,ldon_theme_name-5,hex_color-0,seconds_to_time-5,0,false"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::ZoneSet {
+        key: "hotzone",
+        value: 1
+    }));
+}
+
+#[test]
+fn entity_list_message_and_marquee_reach_every_client() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  l:Message(0, 15, "hello all")
+  l:Message(77, 15, "guild only")
+  l:Marquee(10, "big news")
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(
+        calls.contains(&format!("message {CLIENT} 15 hello all")),
+        "{calls}"
+    );
+    // the fake client is in no guild
+    assert!(!calls.contains("guild only"), "{calls}");
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::Marquee { client: CLIENT, typ: 10, priority: 510, duration: 3000, text, .. } if text == "big news"
+    )));
+}
+
+#[test]
+fn memmed_spell_and_discipline_slot_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(c:GetHealAmount() .. "/" .. c:GetSpellDamage())
+  e.self:Say(table.concat({c:FindMemmedSpellBySlot(0), c:FindMemmedSpellBySlot(1), c:FindMemmedSpellBySlot(99),
+    c:FindMemmedSpellBySpellID(202), c:FindMemmedSpellBySpellID(5), c:FindEmptyMemSlot(),
+    c:GetDiscSlotBySpellID(5000), c:GetDiscSlotBySpellID(1), c:GetNextAvailableDisciplineSlot()}, ","))
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("31/41")
+            && host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn constant_tables_of_exp_source_inventory_where_and_lock_messages() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local d = eq.get_entity_list():FindDoor(12)
+  e.self:Say(tostring(eq.get_entity_list().valid) .. tostring(eq.get_entity_list().null) .. tostring(d.valid) ..
+    tostring(eq.get_entity_list():FindDoor(999).null))
+  e.self:Say(table.concat({ExpSource.Quest, ExpSource.Sacrifice, ExpSource.Task, InventoryWhere.Personal,
+    InventoryWhere.Cursor, ExpeditionLockMessage.None, ExpeditionLockMessage.Begin, Event.aa_gained,
+    Event.aa_exp_gained, Event.read, Event.aa_gain}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "0,7,6,2,32,0,2,{},{},{},{}",
+        Event::AaGain.id(),
+        Event::AaExpGain.id(),
+        Event::ReadItem.id(),
+        Event::AaGain.id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+    assert!(
+        host.calls().join("|").contains("truefalsetruetrue"),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]
@@ -6427,6 +6582,7 @@ fn objects_spawns_doors_expeditions_and_lockout_checks() {
   local d = eq.get_entity_list():FindDoor(12)
   d:SetLocation(1, 2, 3)
   d:SetX(4)
+  d:SetHeading(90)
   d:SetSize(100)
   d:SetIncline(5)
   d:SetDoorName("DOORX")
@@ -6520,6 +6676,7 @@ end"#,
     assert!(acts.contains(&sp(SpawnOp::SetCurrentNpcId(13))));
     assert!(acts.contains(&sp(SpawnOp::SetNpcPointer(NPC))));
     let door = |op| A::DoorOp { door_id: 12, op };
+    assert!(acts.contains(&door(DoorOp::SetHeading(90.0))));
     assert!(acts.contains(&door(DoorOp::SetPos {
         x: Some(1.0),
         y: Some(2.0),
@@ -6644,6 +6801,7 @@ fn corpse_getters_and_changes() {
     tostring(c:IsRezzed()) .. tostring(c:IsEmpty()) .. " " .. c:CountItems() .. " " .. c:GetWornItem(13) .. " " ..
     c:GetItemIDBySlot(2) .. " " .. c:GetFirstSlotByItemID(5) .. " " .. tostring(c:CanMobLoot(9)) .. tostring(c:CanMobLoot(8))
     .. " " .. table.concat(list, ","))
+  e.self:Say("locked " .. tostring(c:IsLocked()))
   c:Lock()
   c:UnLock()
   c:SetDecayTimer(500)

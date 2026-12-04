@@ -808,6 +808,9 @@ async fn hover_window_respawns_at_bind_and_a_rez_brings_the_player_back_to_the_c
     let c = &s.entity.clients[&id];
     assert!(c.combat.dead && c.hover_timer.is_some());
     assert_eq!({ c.pp.exp }, 5_000_000 - LOSS);
+    // a corpse can be targeted (upstream's GetMob finds corpses): the target of #castspell and rez aims
+    s.handle_melee_target(id, ops::OP_TargetMouse, &u32::from(old).to_le_bytes());
+    assert_eq!(s.entity.clients[&id].combat.target, Some(old));
     let sent = ops_of(&s, id);
     assert!(sent.contains(&ops::OP_RespawnWindow));
     assert!(

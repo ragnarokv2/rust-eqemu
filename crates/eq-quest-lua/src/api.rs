@@ -3249,6 +3249,11 @@ impl EntityList {
 }
 
 impl UserData for EntityList {
+    // Lua_Ptr's `valid` / `null`: the entity list always exists
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, _| Ok(true));
+        f.add_field_method_get("null", |_, _| Ok(false));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["EntityList"], key)
@@ -3607,6 +3612,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::eq_misc::install(lua, eq, me.clone())?;
     crate::eq_spell_api::install(lua, eq, me.clone())?;
     crate::mob_misc_api::install(lua, eq)?;
+    crate::task_api::install(lua, eq, me.clone())?;
+    crate::name_lookup_api::install(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))

@@ -184,8 +184,6 @@ pub struct PetState {
     pub target_lock: u16,
     /// the target the owner was last told about (OP_PetHoTT, the MyPetTarget XTarget)
     pub hott_target: Option<u16>,
-    /// `NPC::tic_timer`: the 6 s hit point regeneration of a pet
-    pub regen: crate::timer::Timer,
     /// what the owner's AAs and buffs give the pet (`GetPetACBonusFromOwner` and friends)
     pub owner_bonus: PetOwnerBonus,
 }
@@ -196,6 +194,8 @@ pub struct PetState {
 #[derive(Clone, Debug, Default)]
 pub struct PetOwnerBonus {
     pub ac: i32,
+    /// `GetPetATKBonusFromOwner` (SE 494)
+    pub atk: i32,
     pub avoidance: i32,
     pub crit_chance: i32,
     /// `GetCritDmgMod(skill, owner)` by skill index; empty = all 0
@@ -225,7 +225,6 @@ impl PetState {
             feigned: false,
             target_lock: 0,
             hott_target: None,
-            regen: crate::timer::Timer::new(6000),
             owner_bonus: PetOwnerBonus::default(),
         }
     }
@@ -789,6 +788,21 @@ impl Server {
     /// The pet's own `spellbonuses.PC_Pet_Rampage`: the summed chance (base values) and the highest
     /// damage modifier (limit values) of the buffs on it (SPA 464).
     pub(crate) fn pc_pet_rampage(&self, pet: u16) -> (i32, i32) {
+        self.pc_pet_rampage_effect(pet, SE_PC_PET_RAMPAGE)
+    }
+
+    /// The same for SPA 465 (`PC_Pet_AE_Rampage`): the chance of an extra rampage and the damage modifier of
+    /// an area rampage.
+    pub(crate) fn pc_pet_ae_rampage(&self, pet: u16) -> (i32, i32) {
+        self.pc_pet_rampage_effect(pet, 465)
+    }
+
+    /// SPA 466 (`PC_Pet_Flurry_Chance`): the summed chance of the pet's own buffs.
+    pub(crate) fn pc_pet_flurry_chance(&self, pet: u16) -> i32 {
+        self.pc_pet_rampage_effect(pet, 466).0
+    }
+
+    fn pc_pet_rampage_effect(&self, pet: u16, effect: i32) -> (i32, i32) {
         let (mut chance, mut dmg_mod) = (0, 0);
         let Some(m) = self.entity.mob_ref(pet) else {
             return (0, 0);
@@ -798,7 +812,7 @@ impl Server {
                 continue;
             };
             for (i, &e) in sd.formula.effect_id.iter().enumerate() {
-                if e == SE_PC_PET_RAMPAGE {
+                if e == effect {
                     chance += sd.formula.base_value[i];
                     dmg_mod = dmg_mod.max(sd.limit_value[i]);
                 }
@@ -1533,7 +1547,8 @@ impl Server {
         let Some(pbody) = self.combat_body(pet) else {
             return;
         };
-        if self.rules.b("Pets:PetsRequireLoS") && !self.melee_los(pbody, tbody) {
+        // Mob::DoLosChecks of the client (the owner), not of the pet
+        if self.rules.b("Pets:PetsRequireLoS") && !self.do_los_checks(owner, target) {
             self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
             return;
         }
@@ -1581,8 +1596,8 @@ impl Server {
             return;
         };
         let effects = st.attack_started();
-        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
+            let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
             n.pet = Some(st);
             // classic acts like qattack
             let mut hate = 1;
@@ -1627,10 +1642,10 @@ impl Server {
         if !attacker_ok {
             return;
         }
-        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
         let Some(n) = self.entity.npcs.get_mut(&pet) else {
             return;
         };
+        let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
         let engaged = n.is_engaged();
         let Some(st) = n.pet.as_mut() else { return };
         if st.pet_type == pet_type::FAMILIAR
@@ -2698,6 +2713,14 @@ mod tests {
         assert_eq!(s.pet_flurry_chance(owner), 0);
         put(&mut s, owner, 7003, SE_PET_FLURRY, 25, 0);
         assert_eq!(s.pet_flurry_chance(owner), 25);
+        // SPA 465 (the AE rampage chance and damage modifier) and SPA 466 (flurry after a double attack) are the
+        // pet's own buff effects
+        assert_eq!(s.pc_pet_ae_rampage(pet), (0, 0));
+        put(&mut s, pet, 7004, 465, 15, 120);
+        assert_eq!(s.pc_pet_ae_rampage(pet), (15, 120));
+        assert_eq!(s.pc_pet_rampage(pet), (30, 200));
+        put(&mut s, pet, 7005, 466, 40, 0);
+        assert_eq!(s.pc_pet_flurry_chance(pet), 40);
     }
 
     /// SE_SuspendPet with a pet: only a summoned pet, only one at a time, only at peace; the pet
@@ -2777,7 +2800,7 @@ mod tests {
         s.pets_tick();
         assert_eq!(hott(&s), 2);
         crate::timer::set_for_test(6001);
-        s.pet_regen_tick();
+        s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
         // engaged: no out-of-combat bonus
         s.entity
@@ -2788,7 +2811,7 @@ mod tests {
             .hate
             .add(other, 1, 1);
         crate::timer::set_for_test(12002);
-        s.pet_regen_tick();
+        s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
     }
 

@@ -117,6 +117,7 @@ impl Server {
         }
         b.ac = self.bonus_sum_limit(owner, SE_PET_MELEE_MITIGATION, None);
         b.avoidance = self.bonus_sum_limit(owner, SE_PET_AVOIDANCE, None);
+        b.atk = self.bonus_sum_limit(owner, 494, None);
         b.crit_chance = self
             .rules
             .i("Combat:PetBaseCritChance")
@@ -356,9 +357,14 @@ pub(crate) mod tests {
         use crate::npc::Npc;
         use crate::npc_types::NpcType;
         let (mut s, c, _) = zone_fixture();
-        for (i, (id, se, v)) in [(910u16, 397, 20), (911, 215, 7), (912, 218, 15)]
-            .into_iter()
-            .enumerate()
+        for (i, (id, se, v)) in [
+            (910u16, 397, 20),
+            (911, 215, 7),
+            (912, 218, 15),
+            (913, 494, 9),
+        ]
+        .into_iter()
+        .enumerate()
         {
             s.spells.insert_for_test(spell(id, se, v, 100, false));
             put(&mut s, c, i, id);
@@ -384,7 +390,7 @@ pub(crate) mod tests {
             .unwrap()
             .owner_bonus
             .clone();
-        assert_eq!((b.ac, b.avoidance, b.crit_chance), (20, 7, 15));
+        assert_eq!((b.ac, b.avoidance, b.crit_chance, b.atk), (20, 7, 15, 9));
         assert_eq!(b.crit_dmg_mod.len(), 79);
         // the combat view of the pet carries them
         let m = crate::combat::npc_mob(&s.entity.npcs[&pet], &s.combat_data, &s.rules);
@@ -567,5 +573,403 @@ pub(crate) mod tests {
         s.reclaim_pet_effect(c, pet);
         assert_eq!(s.entity.clients[&c].mana, 75);
         assert!(s.entity.npcs[&pet].p_depop);
+    }
+
+    /// The percent mana effects: 522 is in ten thousandths (100 = 1 %), 525 in percent; the max value caps the
+    /// amount, a negative base takes mana away.
+    #[test]
+    fn percent_mana_and_endurance_effects() {
+        let (mut s, c, _) = zone_fixture();
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_mana = 1000;
+            cl.mana = 0;
+        }
+        // 1 % of 1000 in ten thousandths
+        s.pct_resource_effect(c, 522, 100, 0);
+        assert_eq!(s.entity.clients[&c].mana, 10);
+        s.pct_resource_effect(c, 522, 100, 4);
+        assert_eq!(s.entity.clients[&c].mana, 14);
+        s.pct_resource_effect(c, 525, -1, 0);
+        assert_eq!(s.entity.clients[&c].mana, 4);
+    }
+
+    /// Shroud of Stealth (SE 256): a hide that only an NPC that sees improved hide sees through.
+    #[test]
+    fn improved_hide_needs_see_improved_hide() {
+        let (mut s, c, npc) = zone_fixture();
+        s.entity.clients.get_mut(&c).unwrap().combat.hidden = true;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).see_hide = 1;
+        // plain hide: see_hide is enough
+        assert!(!s.is_invisible_to(c, npc));
+        s.entity.clients.get_mut(&c).unwrap().combat.improved_hidden = true;
+        assert!(s.is_invisible_to(c, npc));
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        std::sync::Arc::make_mut(&mut n.npc_type).see_improved_hide = 1;
+        assert!(!s.is_invisible_to(c, npc));
+    }
+
+    /// SPA 503 to 506: the slot (behind 0, front 1) follows where the attacker stands; the percent is in tenths.
+    #[test]
+    fn positional_damage_bonuses_pick_the_arc() {
+        use eq_formulas::combat::{
+            melee_dmg_position_mod, positional_dmg_amt, positional_dmg_taken,
+            positional_dmg_taken_amt,
+        };
+        let mut m = eq_formulas::Mob::default();
+        m.spellbonuses.more.melee_damage_position_mod = [250, 100];
+        m.aabonuses.more.melee_damage_position_mod = [50, 0];
+        m.spellbonuses.more.melee_damage_position_amt = [7, 3];
+        m.behind = true;
+        // (250 + 50) * 0.1
+        assert_eq!(melee_dmg_position_mod(&m), 30);
+        assert_eq!(positional_dmg_amt(&m), 7);
+        m.behind = false;
+        assert_eq!(melee_dmg_position_mod(&m), 10);
+        assert_eq!(positional_dmg_amt(&m), 3);
+        // the defender's side: -2000 behind caps at -100 percent
+        let mut d = eq_formulas::Mob::default();
+        d.spellbonuses.more.damage_taken_position_mod = [-2000, -50];
+        d.spellbonuses.more.damage_taken_position_amt = [-4, 0];
+        assert_eq!(positional_dmg_taken(&d, true), -100);
+        assert_eq!(positional_dmg_taken(&d, false), -5);
+        assert_eq!(positional_dmg_taken_amt(&d, true), -4);
+        assert_eq!(positional_dmg_taken_amt(&d, false), 0);
+        // the effect folds in from a buff
+        let mut b = eq_formulas::StatBonuses::default();
+        let fx = |id: i32, value: i32, limit: i32| crate::spell_bonuses::Fx {
+            id,
+            value,
+            limit,
+            ..Default::default()
+        };
+        let bm = crate::spell_bonuses::BonusMob::default();
+        crate::spell_bonuses::apply_spell_bonus(&mut b, &bm, &fx(503, 100, 0));
+        crate::spell_bonuses::apply_spell_bonus(&mut b, &bm, &fx(503, 300, 0));
+        crate::spell_bonuses::apply_spell_bonus(&mut b, &bm, &fx(504, 2, 1));
+        crate::spell_bonuses::apply_spell_bonus(&mut b, &bm, &fx(504, 2, 1));
+        assert_eq!(b.more.melee_damage_position_mod, [300, 0]);
+        assert_eq!(b.more.melee_damage_position_amt, [0, 4]);
+    }
+
+    /// SE 463 Shield_Target: the caster of the buff takes `percent` of each hit (the C++ keeps the odd
+    /// `100 - percent` share for the shielder), the target the rest; a caster out of range loses the buff.
+    #[test]
+    fn shield_target_splits_a_hit_with_the_buff_caster() {
+        use eq_formulas::combat::DamageHitInfo;
+        let (mut s, c, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(996, 463, 70, 100, false));
+        // the shielded client carries the buff of the npc
+        let row = CharacterBuffs {
+            spell_id: 996,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(c).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[2] = Some(Buff { row, caster: npc });
+        s.recalculate_buffs(c);
+        assert_eq!(
+            s.entity.clients[&c].buffs.stats.more.shield_target_spa,
+            [70, 2]
+        );
+        let hit = DamageHitInfo {
+            damage_done: 100,
+            ..Default::default()
+        };
+        let (shielder, taken, rest) = s.shield_plan(c, &hit).unwrap();
+        assert_eq!(
+            (shielder, taken.damage_done, rest.damage_done),
+            (npc, 70, 30)
+        );
+        // it cannot be cast on oneself
+        let sp = s.spells.get(996).unwrap().clone();
+        assert!(s.target_restriction_fails(c, c, &sp));
+        assert!(!s.target_restriction_fails(c, npc, &sp));
+        // too far (a range of 0 plus 5)
+        s.entity.npcs.get_mut(&npc).unwrap().position = [500.0, 0.0, 0.0, 0.0];
+        assert!(s.shield_plan(c, &hit).is_none());
+        assert!(s.entity.clients[&c].buffs.slots[2].is_none());
+    }
+
+    /// SE 477 / 478: the caster goes to the front or the back of the rampage list of an NPC that hates it.
+    #[test]
+    fn the_rampage_list_moves_the_caster() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, c, _) = zone_fixture();
+        let mut n = Npc::new(
+            std::sync::Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                special_abilities: "3,1".into(),
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        );
+        n.combat.rampage = vec![7, c, 9];
+        n.combat.hate.add(c, 10, 0);
+        let npc = s.add_npc(n);
+        s.set_rampage_list(c, true);
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![c, 7, 9]);
+        s.set_rampage_list(c, false);
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![7, 9, c]);
+        // an NPC that does not hate the caster is left alone
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate = Default::default();
+        s.set_rampage_list(c, true);
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![7, 9, c]);
+    }
+
+    /// SE 509 Health_Transfer: the target loses the caster's max hit points per mille of the limit value, the
+    /// caster pays its base value per mille when the cast ends.
+    #[tokio::test]
+    async fn health_transfer_hurts_the_target_and_the_caster_pays() {
+        let (mut s, c, npc) = zone_fixture();
+        let mut sp = spell(997, 509, 100, 0, true);
+        sp.limit_value[0] = -50;
+        let sp = std::sync::Arc::new(sp);
+        s.spells.insert_for_test((*sp).clone());
+        s.entity.clients.get_mut(&c).unwrap().max_hp = 10_000;
+        s.set_hp_and_send(c, 10_000);
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 10_000;
+            n.current_hp = 10_000;
+        }
+        let (_, max) = s.mob_hp(c).unwrap();
+        let (npc_before, _) = s.mob_hp(npc).unwrap();
+        s.health_transfer_effect(c, npc, -50, 997).await;
+        let amt = (max * 50 / 1000).abs();
+        assert_eq!(s.mob_hp(npc).unwrap().0, npc_before - amt);
+        s.apply_health_transfer_damage(c, &sp).await;
+        // base 100 per mille of the maximum
+        assert_eq!(s.mob_hp(c).unwrap().0, max - max * 100 / 1000);
+    }
+
+    /// SE 107 AlterNPCLevel: an NPC's level is its own plus the value (1 to 255) while the buff lasts.
+    #[test]
+    fn alter_npc_level_raises_the_level_until_the_buff_fades() {
+        let (mut s, _, npc) = zone_fixture();
+        s.spells.insert_for_test(spell(998, 107, 5, 100, true));
+        put(&mut s, npc, 0, 998);
+        s.recalculate_buffs(npc);
+        assert_eq!(s.entity.npcs[&npc].level, 15);
+        s.fade_spell_buff(npc, 0);
+        assert_eq!(s.entity.npcs[&npc].level, 10);
+    }
+
+    /// SE 202 IllusionOther (Project Illusion): the effect sets the flag; an illusion spell aimed at a player of
+    /// a group then becomes a group spell with a range of 100; a single target cast uses the flag up.
+    #[tokio::test]
+    async fn project_illusion_turns_an_illusion_into_a_group_cast() {
+        use crate::groups::{Group, GroupMember};
+        let (mut s, c, npc) = zone_fixture();
+        let mut illusion = spell(990, 58, 1, 100, false);
+        illusion.formula.target_type = 6;
+        illusion.range = 5.0;
+        s.spells.insert_for_test(illusion);
+        let illusion = s.spells.get(990).unwrap().clone();
+        // the effect sets the flag
+        let proj = spell(991, 202, 1, 0, false);
+        s.spells.insert_for_test(proj.clone());
+        s.land_spell(c, c, &s.spell_mob(c).unwrap(), &proj).await;
+        assert!(s.entity.clients[&c].combat.project_illusion);
+        // not grouped: unchanged
+        let e = s.project_illusion_spell(c, c, illusion.clone());
+        assert_eq!(e.formula.target_type, 6);
+        // grouped: a group cast of range 100, but an NPC target keeps it
+        let name = String::from_utf8_lossy(&s.entity.clients[&c].name).to_string();
+        let member = GroupMember {
+            name: name.clone(),
+            character_id: s.entity.clients[&c].character_id,
+            is_merc: false,
+            roles: 0,
+        };
+        let mut g = Group::new(7, name);
+        g.members = vec![member];
+        s.groups.groups.insert(7, g);
+        let e = s.project_illusion_spell(c, c, illusion.clone());
+        assert_eq!((e.formula.target_type, e.range), (43, 100.0));
+        assert_eq!(
+            s.project_illusion_spell(c, npc, illusion)
+                .formula
+                .target_type,
+            6
+        );
+        // a single target illusion cast ends it
+        let single = s.spells.get(990).unwrap().clone();
+        s.spell_finished(c, c, &single).await;
+        assert!(!s.entity.clients[&c].combat.project_illusion);
+    }
+
+    /// The instant effects reach their code through `land_spell` (the effect dispatch has a list of the ids it
+    /// walks): the percent mana, the health transfer and the reclaim.
+    #[tokio::test]
+    async fn the_new_instant_effects_run_when_a_spell_lands() {
+        let (mut s, c, npc) = zone_fixture();
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_mana = 1000;
+            cl.mana = 0;
+        }
+        let mob = s.spell_mob(c).unwrap();
+        let pct = spell(980, 522, 100, 0, false);
+        s.spells.insert_for_test(pct.clone());
+        s.land_spell(c, c, &mob, &pct).await;
+        assert_eq!(s.entity.clients[&c].mana, 10);
+        // health transfer: the NPC takes per mille of the caster's maximum
+        s.entity.clients.get_mut(&c).unwrap().max_hp = 10_000;
+        s.set_hp_and_send(c, 10_000);
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 10_000;
+            n.current_hp = 10_000;
+        }
+        let mut ht = spell(981, 509, 0, 0, true);
+        ht.limit_value[0] = -10;
+        s.spells.insert_for_test(ht.clone());
+        s.land_spell(c, npc, &mob, &ht).await;
+        assert_eq!(s.mob_hp(npc).unwrap().0, 10_000 - 100);
+    }
+
+    /// The bonus effects a buff carries reach the bonuses through the real buff walk (the `handles` list): the
+    /// proc chance, the instrument mods, the extra attack chances and the hit point to mana conversion.
+    #[tokio::test]
+    async fn buff_bonus_effects_reach_the_bonuses_through_a_landed_buff() {
+        let (mut s, c, _) = zone_fixture();
+        let mob = s.spell_mob(c).unwrap();
+        for (id, effect, value) in [
+            (960u16, 250, 5),
+            (961, 118, 3),
+            (962, 179, 2),
+            (963, 261, 4),
+            (964, 266, 20),
+            (965, 498, 15),
+            (966, 499, 10),
+            (967, 324, 50),
+        ] {
+            let sp = spell(id, effect, value, 100, false);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(c, c, &mob, &sp).await;
+        }
+        let b = &s.entity.clients[&c].buffs.stats;
+        assert_eq!(b.spell_proc_chance, 5);
+        assert_eq!(b.amplification, 3);
+        assert_eq!(b.song_mod_cap, 4);
+        assert_eq!(b.extra_attack_chance[0], 20);
+        assert_eq!(b.extra_attack_chance_primary[0], 15);
+        assert_eq!(b.extra_attack_chance_secondary[0], 10);
+        assert_eq!(b.more.hp_to_mana_convert, 50);
+    }
+
+    /// The tick of a buff: SE 334 BardAEDot hurts a standing target and not a moving one (without
+    /// `Spells:PreNerfBardAEDoT`), SE 63 WipeHateList wipes the hate list of the target on a chance of 100.
+    #[tokio::test]
+    async fn bard_aedot_and_wipe_hate_work_on_the_tick() {
+        let (mut s, c, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 10_000;
+            n.current_hp = 10_000;
+            n.combat.hate.add(c, 100, 0);
+        }
+        s.spells.insert_for_test(spell(970, 334, -50, 100, true));
+        put(&mut s, npc, 0, 970);
+        let tick = |s: &mut crate::Server, id: u16| {
+            s.buffs_mut(id).unwrap().tick.trigger();
+        };
+        tick(&mut s, npc);
+        s.process_spell_ticks().await;
+        assert!(
+            s.mob_hp(npc).unwrap().0 < 10_000,
+            "the standing target takes the song"
+        );
+        let hp = s.mob_hp(npc).unwrap().0;
+        s.entity.npcs.get_mut(&npc).unwrap().mob.moving = true;
+        tick(&mut s, npc);
+        s.process_spell_ticks().await;
+        assert_eq!(s.mob_hp(npc).unwrap().0, hp, "a mover takes nothing");
+        // the wipe: a chance of 100 over the caster charisma and level
+        s.spells.insert_for_test(spell(971, 63, 100, 100, true));
+        s.buffs_mut(npc).unwrap().slots[0] = None;
+        put(&mut s, npc, 1, 971);
+        s.buffs_mut(npc).unwrap().slots[1].as_mut().unwrap().caster = c;
+        s.entity.npcs.get_mut(&npc).unwrap().mob.moving = false;
+        tick(&mut s, npc);
+        s.process_spell_ticks().await;
+        assert!(s.entity.npcs[&npc].combat.hate.is_empty());
+    }
+
+    /// 68 reclaim, 475 trigger, 477 / 478 rampage list and 476 stance through `land_spell`.
+    #[tokio::test]
+    async fn the_other_new_instant_effects_land() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, c, _) = zone_fixture();
+        let mob = s.spell_mob(c).unwrap();
+        // 475: the limit spell (a snare) lands on the target at 100 %
+        let mut trig = spell(980, 475, 100, 0, false);
+        trig.limit_value[0] = 981;
+        s.spells.insert_for_test(trig.clone());
+        let mut snare = spell(981, 3, -35, 100, true);
+        snare.formula.no_resist = 1;
+        snare.formula.target_type = 5;
+        snare.range = 200.0;
+        s.spells.insert_for_test(snare);
+        let mut n = Npc::new(
+            std::sync::Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                special_abilities: "3,1".into(),
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        );
+        n.combat.rampage = vec![7, c, 9];
+        n.combat.hate.add(c, 10, 0);
+        let npc = s.add_npc(n);
+        s.land_spell(c, npc, &mob, &trig).await;
+        assert_eq!(s.entity.npcs[&npc].buffs.speed, -35);
+        // the NPC becomes the caster pet for the reclaim below
+        s.entity.npcs.get_mut(&npc).unwrap().pet =
+            Some(crate::pets::PetState::new(c, b"Owner".to_vec(), 0, 982, 0));
+        // 477 / 478: the caster goes to the front or the back of the rampage list
+        s.spells.insert_for_test(spell(983, 477, 100, 0, false));
+        let top = s.spells.get(983).unwrap().clone();
+        s.land_spell(c, c, &mob, &top).await;
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![c, 7, 9]);
+        s.spells.insert_for_test(spell(984, 478, 100, 0, false));
+        let tail = s.spells.get(984).unwrap().clone();
+        s.land_spell(c, c, &mob, &tail).await;
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![7, 9, c]);
+        // 68: the pet of the caster is released and the mana comes back
+        let mut pet_spell = spell(982, 254, 0, 0, false);
+        pet_spell.formula.mana = 100;
+        s.spells.insert_for_test(pet_spell);
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_mana = 1000;
+            cl.mana = 0;
+        }
+        let reclaim = spell(985, 68, 0, 0, false);
+        s.spells.insert_for_test(reclaim.clone());
+        s.land_spell(c, npc, &mob, &reclaim).await;
+        assert!(s.entity.npcs[&npc].p_depop);
+        assert_eq!(s.entity.clients[&c].mana, 75);
+        // 476: a buff with the stance effect marks the stance as on
+        s.spells.insert_for_test(spell(986, 476, 981, 100, false));
+        let stance = s.spells.get(986).unwrap().clone();
+        s.land_spell(c, c, &mob, &stance).await;
+        assert!(s.entity.clients[&c].combat.weapon_stance.spell_enabled);
     }
 }

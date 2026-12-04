@@ -269,6 +269,15 @@ pub struct NpcCombatData {
     /// npc_types.spellscale / healscale
     pub spell_scale: f32,
     pub heal_scale: f32,
+    /// npc_types.charm_*: what a charmed NPC fights with (0 keeps the normal value); the delay in the same
+    /// units as `attack_delay`, the damages raw
+    pub charm_ac: i32,
+    pub charm_min_dmg: u32,
+    pub charm_max_dmg: u32,
+    pub charm_attack_delay: u32,
+    pub charm_accuracy_rating: i32,
+    pub charm_avoidance_rating: i32,
+    pub charm_atk: i32,
 }
 
 impl From<&NpcTypes> for NpcCombatData {
@@ -311,6 +320,13 @@ impl From<&NpcTypes> for NpcCombatData {
             charisma: n.CHA as i32,
             hp_regen: n.hp_regen_rate,
             hp_regen_per_second: n.hp_regen_per_second,
+            charm_ac: i32::from(n.charm_ac),
+            charm_min_dmg: n.charm_min_dmg.max(0) as u32,
+            charm_max_dmg: n.charm_max_dmg.max(0) as u32,
+            charm_attack_delay: u32::from(n.charm_attack_delay.max(0) as u8) * 100,
+            charm_accuracy_rating: n.charm_accuracy_rating,
+            charm_avoidance_rating: n.charm_avoidance_rating,
+            charm_atk: n.charm_atk,
             spell_scale: n.spellscale,
             heal_scale: n.healscale,
         }

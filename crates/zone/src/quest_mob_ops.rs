@@ -748,6 +748,11 @@ impl Server {
                 respawn = true;
                 None
             }
+            DoorOp::SetHeading(v) => {
+                d.row.heading = v;
+                respawn = true;
+                None
+            }
             DoorOp::SetSize(v) => {
                 d.row.size = v as u16;
                 respawn = true;

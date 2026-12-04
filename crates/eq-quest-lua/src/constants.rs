@@ -1068,4 +1068,34 @@ pub(crate) const TABLES: &[(&str, &[(&str, i64)])] = &[
             ("MaxValue", 100),
         ],
     ),
+    // lua_register_exp_source (common/eq_constants.h ExpSource)
+    (
+        "ExpSource",
+        &[
+            ("Quest", 0),
+            ("GM", 1),
+            ("Kill", 2),
+            ("Death", 3),
+            ("Resurrection", 4),
+            ("LDoNChest", 5),
+            ("Task", 6),
+            ("Sacrifice", 7),
+        ],
+    ),
+    // lua_register_expedition_lock_messages (DzLockMsg)
+    (
+        "ExpeditionLockMessage",
+        &[("None", 0), ("Close", 1), ("Begin", 2)],
+    ),
+    // lua_register_inventory_where (common/inventory_profile.h invWhere*)
+    (
+        "InventoryWhere",
+        &[
+            ("Personal", 0x02),
+            ("Bank", 0x04),
+            ("SharedBank", 0x08),
+            ("Trading", 0x10),
+            ("Cursor", 0x20),
+        ],
+    ),
 ];

@@ -1111,6 +1111,39 @@ fn group3_a_summoned_npcs_corpse_can_be_looted() {
         .await
         .expect("the looter dies");
         tokio::time::sleep(Duration::from_millis(500)).await;
+        // both commands went zone -> world -> the event feed, in order, with who and where
+        let (f, ..) = eq_events::parse_query("type=GM_COMMAND&character=zumbot");
+        let seen = st.events.after(0, &f);
+        let v: Vec<serde_json::Value> = seen
+            .iter()
+            .map(|e| serde_json::from_str(&e.json).unwrap())
+            .collect();
+        let said: Vec<&str> = v
+            .iter()
+            .filter_map(|v| v["data"]["message"].as_str())
+            .collect();
+        assert_eq!(said, ["#summon", "#damage 99999"], "the feed: {v:?}");
+        assert!(seen[0].seq < seen[1].seq);
+        assert_eq!(
+            (
+                v[1]["type_id"].as_i64(),
+                v[1]["character"].as_str(),
+                v[1]["zone"].as_str()
+            ),
+            (Some(1), Some(name), Some(st.short.as_str()))
+        );
+        assert!(
+            v[1]["time"].as_i64().is_some_and(|t| t > 1_700_000_000),
+            "{}",
+            v[1]
+        );
+        assert!(
+            v[1]["data"]["target"]
+                .as_str()
+                .is_some_and(|t| t.contains("Looter")),
+            "the target of the command: {}",
+            v[1]
+        );
         let items0 = bot.op_count(ops::OP_ItemPacket);
         bot.loot_request(u32::from(npc));
         assert!(

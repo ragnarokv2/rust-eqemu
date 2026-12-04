@@ -3009,6 +3009,25 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua (W4b batch 6, events): `EVENT_DAMAGE_GIVEN` (on the attacker) and `EVENT_DAMAGE_TAKEN` (on the target; a non-zero answer replaces the damage, a negative one makes it 0) with the C++ argument list (`entity_id damage spell_id skill_id is_damage_shield is_avoidable buff_slot is_buff_tic special_attack`, `other`), raised for the final damage in `apply_damage` (damage shields, buff slots and the tic flag are not told apart yet: 0 / -1 / false), `EVENT_CLICK_OBJECT` (player scripts, `e.object`), `EVENT_TARGET_CHANGE` (a client's target changed by `OP_TargetMouse`; `e.other` is the new target or a null mob), `EVENT_DROP_ITEM` (the item's script) and `EVENT_DROP_ITEM_CLIENT` (a non-zero answer from either keeps the item off the ground: it is gone) and `EVENT_NPC_SLAY` (the NPC, or the pet's owner, that killed an NPC or a player). The `EVENT_USE_SKILL`, `EVENT_DESTROY_ITEM_CLIENT` and `EVENT_TARGET_CHANGE` argument tables are filled too (nothing raises the first two yet: the zone has no `Client::UseSkill` and no destroy-item path with a script hook). Raising per hit and per target change is gated by whether any script under the quest directories mentions the event name (read once per name, forgotten at a reload), where the C++ asks `HasQuestSub`.
 - Lua (W4b batch 7): `Lua_Corpse` (`GetCharID`, `GetDBID`, `GetOwnerName`, `GetDecayTime`, `IsRezzed`, `IsEmpty`, `CountItems`, `GetWornItem`, `GetItemIDBySlot`, `GetFirstSlotByItemID`, `GetLootList`, `CanMobLoot`; `Lock` / `UnLock` (a player corpse's flag), `SetDecayTimer`, `ResetDecayTimer`, `SetCash`, `RemoveCash`, `RemoveItemByID([quantity])`, `ResetLooter`, `AddLooter`, `AllowMobLoot`; not ported: `Corpse:Bury`, `Summon`), `Lua_Inventory` (`CalcSlotId`, `CalcBagIdx`, `CalcSlotFromMaterial`, `CalcMaterialFromSlot`, `CountItemEquippedByID`, `HasItemEquippedByID`, `CountAugmentEquippedByID`, `HasAugmentEquippedByID`, `GetAugmentIDsBySlotID` from the worn items of the snapshot; a stack in the ammo slot counts 1; not ported: `PutItem`, `PopItem`, `SwapItem`, `PushCursor`, `FindFreeSlot`, `HasSpaceForItem`, `HasItemByLoreGroup`, `HasItemByUse`, `CheckNoDrop`, `CanItemFitInContainer`, `SupportsContainers`, `GetSlotByItemInst`), `ItemInst:GetItemID`, `GetItemType`, `GetPrice` (the item's column), `GetAugmentType`, `GetAugmentItemID`, `GetAugmentIDs`, `IsAugmented`, `ContainsAugmentByID`, `CountAugmentByID`, and `Mob:BuffFadeBySlot` / `BuffFadeBeneficial` / `BuffFadeDetrimental` / `BuffFadeDetrimentalByCaster` / `BuffFadeSongs` and `GetBuffSpellIDs`.
 
+## Beyond the C++: event feed (`crates/eq-events`; `crates/world/src/player_events.rs`) - Rust-only, no upstream counterpart
+
+- Enabled by the config key `server.events.port` (0 or absent = off: nothing listens, `World::events` is
+  `None`). Gameplay, packets to the client and the database are the same with it on or off: world publishes
+  each ServerOP_PlayerEvent it decodes to the feed and then does with it what it did before (queue for
+  `player_event_logs`, Discord webhook to UCS).
+- `eq_events::Hub`: a ring of the last 10,000 events (`player_events::FEED_HELD`) and a tokio broadcast channel
+  of 1,024; numbers from 1 per world run. A reader of `GET /events` (server-sent events) that falls more than
+  1,024 behind is caught up from the ring, each event once and in order. `since=` / `Last-Event-ID` replay
+  from the ring; a number the run has not reached counts as an earlier run and gets the whole ring.
+- Routes: `GET /events`, `GET /events/recent`, `GET /events/info`; filters `type=`, `character=`, `zone=`.
+  127.0.0.1 only, no authentication (the events carry account names and, with `Say` on, chat).
+- Limits: only the types enabled in `player_event_log_settings` (16 of the 58 start off, `Killed NPC` 44
+  among them); with `Logging:PlayerEventsQSProcess` on the zones send to queryserv and world's feed is empty.
+- Tests: 6 in `crates/eq-events` (names, the JSON line, ring and filters, the two JSON pages and the stream
+  over a real connection, a reader 3,000 events behind); 2 in world (the config key, a packet reaching the
+  feed with the zone's names); the eq-bot scenario `group3_a_summoned_npcs_corpse_can_be_looted` reads the
+  GM's two commands from the feed of the booted stack.
+
 ## PvP (`pvp.rs`, `special_attacks.rs`, `corpse.rs`, `death.rs`, `spell_effects.rs`)
 
 Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.cpp` `Client::Damage` / `Client::Death`,

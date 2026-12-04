@@ -368,6 +368,7 @@ version = "0.1.0"
 dependencies = [
  "des",
  "eq-db-repos",
+ "eq-events",
  "eq-rof2",
  "eq-servertalk",
  "eq-stream",
@@ -407,6 +408,17 @@ dependencies = [
  "mysql_async",
  "rand 0.9.5",
  "regex",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "eq-events"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -1423,6 +1435,7 @@ version = "0.1.0"
 dependencies = [
  "eq-db-repos",
  "eq-db-update",
+ "eq-events",
  "eq-log",
  "eq-metrics",
  "eq-rof2",

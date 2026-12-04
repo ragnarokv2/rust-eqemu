@@ -11,6 +11,9 @@ use rust_queryserv::sql::{Stmt, Tables};
 
 const T: Tables = Tables::REAL;
 
+/// How many events the feed keeps for a reader that comes back (`server.events.port`).
+pub const FEED_HELD: usize = 10_000;
+
 fn num(c: &Option<Vec<u8>>) -> i64 {
     c.as_deref()
         .and_then(|b| std::str::from_utf8(b).ok())
@@ -143,7 +146,7 @@ impl World {
     /// ServerOP_PlayerEvent: by default world records the event itself; with
     /// Logging:PlayerEventsQSProcess queryserv does. An event with a Discord webhook also goes to UCS.
     pub fn player_event(&mut self, p: &[u8]) {
-        let Some(e) = events::decode_player_event(p) else {
+        let Some((ctx, e)) = events::decode_container(p) else {
             eq_log::error!(
                 "[zone] malformed ServerOP_PlayerEvent ({} bytes) dropped",
                 p.len()
@@ -151,6 +154,26 @@ impl World {
             return;
         };
         let t = e.event_type_id;
+        if let Some(hub) = &self.events {
+            let text = String::from_utf8_lossy;
+            hub.publish(&eq_events::Record {
+                time: e.created_at,
+                type_id: t,
+                type_name: &text(&e.event_type_name),
+                account_id: e.account_id,
+                account: &text(&ctx.account_name),
+                character_id: e.character_id,
+                character: &text(&ctx.character_name),
+                guild_id: ctx.guild_id,
+                guild: &text(&ctx.guild_name),
+                zone_id: e.zone_id,
+                zone: &text(&ctx.zone_short_name),
+                zone_name: &text(&ctx.zone_long_name),
+                instance_id: e.instance_id,
+                position: [e.x, e.y, e.z, e.heading],
+                data: &e.event_data,
+            });
+        }
         if self.rules.b("Logging:PlayerEventsQSProcess") {
             self.qs_send(crate::ops::PlayerEvent, p);
         } else {
@@ -219,6 +242,63 @@ mod tests {
         w.rules.set("Logging:PlayerEventsQSProcess", "true", false);
         w.player_event(&packet(1));
         assert_eq!(w.pe.queue.len(), 1);
+    }
+
+    #[test]
+    fn an_event_reaches_the_feed_with_the_names_the_zone_sent() {
+        let mut w = world();
+        // no feed configured: nothing to publish to
+        w.player_event(&packet(1));
+        let hub = eq_events::Hub::new(FEED_HELD);
+        w.events = Some(hub.clone());
+        let e = EventLog {
+            account_id: 5,
+            character_id: 77,
+            zone_id: 45,
+            instance_id: 2,
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
+            heading: 64.0,
+            event_type_id: rust_queryserv::etl::LOOT_ITEM,
+            event_type_name: b"Loot Item".to_vec(),
+            event_data: br#"{"item_id":1001,"corpse_name":"a_rat`s_corpse"}"#.to_vec(),
+            created_at: 1_700_000_000,
+            ..Default::default()
+        };
+        let ctx = Ctx {
+            account_name: b"acct".to_vec(),
+            character_name: b"Soandso".to_vec(),
+            guild_id: 9,
+            guild_name: b"Guild".to_vec(),
+            zone_short_name: b"qcat".to_vec(),
+            zone_long_name: b"The Qeynos Aqueduct System".to_vec(),
+        };
+        w.player_event(&encode_container(&ctx, &e));
+        w.player_event(b"junk");
+        let got = hub.after(0, &eq_events::Filter::default());
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].seq, got[0].kind.as_str()), (1, "LOOT_ITEM"));
+        let v: serde_json::Value = serde_json::from_str(&got[0].json).unwrap();
+        assert_eq!(v["time"], 1_700_000_000);
+        assert_eq!(
+            (&v["account"], &v["account_id"]),
+            (&"acct".into(), &5.into())
+        );
+        assert_eq!(
+            (&v["character"], &v["character_id"]),
+            (&"Soandso".into(), &77.into())
+        );
+        assert_eq!((&v["guild"], &v["guild_id"]), (&"Guild".into(), &9.into()));
+        assert_eq!(
+            (&v["zone"], &v["zone_id"], &v["instance_id"]),
+            (&"qcat".into(), &45.into(), &2.into())
+        );
+        assert_eq!(v["zone_name"], "The Qeynos Aqueduct System");
+        assert_eq!(v["heading"].as_f64(), Some(64.0));
+        assert_eq!(v["data"]["item_id"], 1001);
+        // the feed does not change what world records
+        assert_eq!(w.pe.queue.len(), 2);
     }
 
     #[tokio::test]

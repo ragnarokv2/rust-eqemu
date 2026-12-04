@@ -304,6 +304,9 @@ pub async fn boot(
     let cfg = WorldConfig::parse(&json).unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let mut w = World::new(cfg, Rules::default(), wdb, tx.clone());
+    // the live feed of player events, as `server.events.port` gives a real world
+    let events = eq_events::Hub::new(rust_world::player_events::FEED_HELD);
+    w.events = Some(events.clone());
     w.zone_rows = w.db.zones().await;
     w.load_char_create().await;
     w.guilds_load().await;
@@ -629,6 +632,7 @@ end
         alloc,
         world_udp,
         sod,
+        events,
         _login,
     }
 }
@@ -644,6 +648,8 @@ pub struct Stack {
     pub alloc: rust_world::structs::emu::RaceClassAllocation,
     pub world_udp: SocketAddr,
     pub sod: u16,
+    /// what world published to the event feed
+    pub events: std::sync::Arc<eq_events::Hub>,
     _login: Child_,
 }
 

@@ -229,6 +229,7 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let metrics_port = cfg.metrics_port;
+    let events_port = cfg.events_port;
     let tcp_port = cfg.world_tcp_port;
     let bind = cfg.bind_address.clone();
     let key = cfg.shared_key.clone();
@@ -246,6 +247,14 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
             Err(e) => eq_log::warn!("[main] Unable to bind metrics port [{metrics_port}]: {e}"),
         }
         w.metrics = Some(m);
+    }
+    if events_port != 0 {
+        let hub = eq_events::Hub::new(player_events::FEED_HELD);
+        match eq_events::serve(events_port, hub.clone()).await {
+            Ok((addr, _)) => eq_log::info!("[main] Event feed on http://{addr}/events"),
+            Err(e) => eq_log::warn!("[main] Unable to bind events port [{events_port}]: {e}"),
+        }
+        w.events = Some(hub);
     }
     if let Err(e) = boot(&mut w).await {
         die(&e);

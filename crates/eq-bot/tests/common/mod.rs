@@ -178,6 +178,32 @@ const EMPTY: &[&str] = &[
     "character_exp_modifiers",
 ];
 
+/// Queries of world and the zones that failed because their table does not exist (MySQL's error 1146), as the
+/// log shows them: a table the servers read or write that the lists above do not name. Each such write is a
+/// save that is lost, so a scenario with one fails (`with_stack_tweaked`).
+static MISSING_TABLES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn watch_for_missing_tables() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        eq_log::instance().set_console_handler(Arc::new(|_, m: &str| {
+            if m.contains("ERROR 1146 ") {
+                MISSING_TABLES
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(m.chars().take(300).collect());
+            }
+        }));
+    });
+}
+
+fn missing_tables() -> Vec<String> {
+    MISSING_TABLES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
 pub struct Child_(Child);
 impl Drop for Child_ {
     fn drop(&mut self) {
@@ -512,7 +538,12 @@ pub async fn boot(
     if adventures {
         w.adventure_load().await;
     }
-    let _world_task = tokio::spawn(world::run(w, rx));
+    // (`world_gone` closes when world is gone: its task ended or was aborted and dropped)
+    let (gone, world_gone) = tokio::sync::watch::channel(());
+    let world_task = tokio::spawn(async move {
+        let _gone = gone;
+        world::run(w, rx).await;
+    });
     wait_for(&mut lrx, "world registered", 20).await;
 
     // ---- zone (a free dynamic process that connects to world)
@@ -606,7 +637,7 @@ end
     // with a closed pool, failing every save of the characters it still holds, under the next scenarios
     let (stop, stopped) = tokio::sync::watch::channel(());
     let mut stopped1 = stopped.clone();
-    let _zone_thread = std::thread::Builder::new()
+    let zone_thread = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
@@ -634,7 +665,7 @@ end
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
     let mut stopped2 = stopped;
-    let _zone_thread2 = std::thread::Builder::new()
+    let zone_thread2 = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
@@ -664,7 +695,10 @@ end
         events,
         api,
         _login,
-        _stop: stop,
+        stop,
+        world: world_task,
+        world_gone,
+        zones: vec![zone_thread, zone_thread2],
     }
 }
 
@@ -684,8 +718,23 @@ pub struct Stack {
     /// where world's API (the event feed and the bazaar pages) listens
     pub api: SocketAddr,
     _login: Child_,
-    /// dropped with the stack: the two zone threads end
-    _stop: tokio::sync::watch::Sender<()>,
+    /// sent when the stack is dropped: the two zone threads end
+    stop: tokio::sync::watch::Sender<()>,
+    world: tokio::task::JoinHandle<()>,
+    world_gone: tokio::sync::watch::Receiver<()>,
+    zones: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// The servers end with the scenario, before its tables are dropped: a zone or world that is still running
+/// then would fail every query it makes (a save of a character it holds, world's dynamic zone poll).
+impl Drop for Stack {
+    fn drop(&mut self) {
+        let _ = self.stop.send(());
+        self.world.abort();
+        for z in self.zones.drain(..) {
+            let _ = z.join();
+        }
+    }
 }
 
 impl Stack {
@@ -835,8 +884,25 @@ where
         let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
         let p2 = pool.clone();
         let res = tokio::spawn(async move {
+            watch_for_missing_tables();
             let st = boot(p2, dir, prefix_of(), tweaks).await;
-            f(st).await
+            let mut world_gone = st.world_gone.clone();
+            let before = missing_tables().len();
+            f(st).await;
+            // the zones are gone with the stack (`Stack::drop`); world is when its task has been dropped
+            while world_gone.changed().await.is_ok() {}
+            let missing = missing_tables().split_off(before);
+            assert!(
+                missing.is_empty(),
+                "{} queries on a table the scenario does not copy (the lists at the top of common/mod.rs):\n{}",
+                missing.len(),
+                missing
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
         })
         .await;
         let tables: Vec<String> = c

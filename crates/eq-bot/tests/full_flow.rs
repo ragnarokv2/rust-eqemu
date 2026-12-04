@@ -604,14 +604,23 @@ end
     assert!(s.startup().await, "zone startup");
     // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
     // current-thread runtime instead of the shared multi-thread one
-    let _zone_thread = std::thread::Builder::new()
+    // the zone threads end with the scenario (`stop` sent): a zone left running would save the characters it
+    // still holds into tables that are dropped by then
+    let (stop, stopped) = tokio::sync::watch::channel(());
+    let mut stopped1 = stopped.clone();
+    let zone_thread = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s, zrx, ".".into(), 0) => {}
+                        _ = stopped1.changed() => {}
+                    }
+                })
         })
         .unwrap();
     // a second idle zone process: world boots the expedition's instance on it
@@ -627,14 +636,20 @@ end
     s2.rules.set("Logging:PlayerEventsQSProcess", "false");
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
-    let _zone_thread2 = std::thread::Builder::new()
+    let mut stopped2 = stopped;
+    let zone_thread2 = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s2, zrx2, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s2, zrx2, ".".into(), 0) => {}
+                        _ = stopped2.changed() => {}
+                    }
+                })
         })
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1968,5 +1983,13 @@ end
     }
 
     let _ = std::fs::remove_dir_all(&qdir);
+    // the servers are gone before the caller drops the tables
     world_task.abort();
+    let _ = world_task.await;
+    let _ = stop.send(());
+    let _ = tokio::task::spawn_blocking(move || {
+        let _ = zone_thread.join();
+        let _ = zone_thread2.join();
+    })
+    .await;
 }

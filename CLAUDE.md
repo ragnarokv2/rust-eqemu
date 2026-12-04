@@ -43,6 +43,7 @@ Linux x64, Linux arm64 and Windows x64 on every push. A scenario that assumes so
 (a position, a table the zone reads at boot, a spell row) breaks when the zone changes it: a red
 Acceptance run after a zone change is first a question about the scenario's assumption. The tables a
 scenario copies are listed at the top of `crates/eq-bot/tests/common/mod.rs`, `full_flow.rs` and
-`soak.rs`: a table the zone newly reads belongs in those lists.
+`soak.rs`: a table the zone newly reads belongs in those lists. A coverage scenario fails when world or a
+zone queries a table it did not copy ("queries on a table the scenario does not copy", with the queries).
 
 The plan these belong to is `docs/replacement-plan.md`.

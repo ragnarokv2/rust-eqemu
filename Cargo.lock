@@ -369,6 +369,7 @@ dependencies = [
  "des",
  "eq-db-repos",
  "eq-events",
+ "eq-log",
  "eq-rof2",
  "eq-servertalk",
  "eq-stream",

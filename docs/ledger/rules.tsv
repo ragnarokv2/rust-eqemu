@@ -553,7 +553,7 @@ Combat:AssassinateOnlyHumanoids	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:AssassinateLevelRequirement	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:HeadshotOnlyHumanoids	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:EnableWarriorShielding	present	crates/zone/src/player_skills.rs	-	bool
-Combat:BackstabIgnoresElemental	missing		-	bool
+Combat:BackstabIgnoresElemental	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:BackstabIgnoresBane	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:DoubleBackstabLevelRequirement	present	crates/zone/src/special_attacks.rs	-	int
 Combat:SummonMeleeRange	present	crates/zone/src/spell_last.rs	-	bool

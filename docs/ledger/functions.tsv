@@ -7363,7 +7363,7 @@ zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-
 zone/mob.cpp Mob::RemoveAllNimbusEffects	unknown		-	
 zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RemoveNimbusEffect	unknown		-	
-zone/mob.cpp Mob::ResistElementalWeaponDmg	unknown		-	
+zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/mob.cpp Mob::SayString	present	crates/zone/src/pets.rs	-	4 definitions
 zone/mob.cpp Mob::SendAddPlayerState	unknown		-	

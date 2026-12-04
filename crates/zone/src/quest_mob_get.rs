@@ -723,7 +723,8 @@ impl Server {
 
     /// `MobOp::Set` for the keys that need the zone's async parts (the database, the item cache); the rest
     /// are `quest_mob_set`
-    pub(crate) async fn quest_mob_set_async(&mut self, id: u16, key: &'static str, a: [f64; 4]) {
+    /// A quest setter (`MobOp::Set`) on entity `id`, as a script calls it; a fork may call it too
+    pub async fn quest_mob_set_async(&mut self, id: u16, key: &'static str, a: [f64; 4]) {
         let n = a[0] as i64 as u32;
         match key {
             "AddEbonCrystals" | "AddRadiantCrystals" => {

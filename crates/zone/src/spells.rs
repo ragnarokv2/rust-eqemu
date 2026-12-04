@@ -597,13 +597,15 @@ impl Server {
             .recovery
             .as_mut()
             .is_some_and(|timer| !timer.check());
-        if !c.in_zone()
-            || c.zoning
-            || c.combat_hp() < 0
-            || c.casting.is_casting()
-            || recovering
-            || (c.combat.stun.active() || c.buffs.mezzed)
+        if !c.in_zone() || c.zoning || c.combat_hp() < 0 || c.casting.is_casting() || recovering {
+            return;
+        }
+        // DoCastingChecksOnCaster: no cast while stunned or mezzed (a spell that needs no standing aside)
+        // or feared. StopCastSpell frees the client's spell bar.
+        if ((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
+            || c.buffs.feared
         {
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         // CastSpell: the spell's reuse timer runs. "Spell recast time not yet met." (SPELL_RECAST) and
@@ -1887,6 +1889,21 @@ mod knight_tests {
         next.pp.mem_spells[2] = u32::MAX;
         next.ptimers = ptimers;
         next.restore_spell_recasts(now + 20);
+        // a feared caster casts nothing, and its spell bar is freed
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[2] = 702;
+        c.buffs.feared = true;
+        c.outbox.clear();
+        s.spells.insert_for_test(spell(702, -100, 5, true));
+        s.handle_cast_spell(client, &gem_cast(2, 702, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange)
+        );
+        c.buffs.feared = false;
         // a cast of the spell itself is refused with "Spell recast time not yet met." and the cast bar is freed
         let c = s.entity.clients.get_mut(&client).unwrap();
         c.outbox.clear();

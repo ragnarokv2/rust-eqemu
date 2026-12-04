@@ -773,6 +773,7 @@ impl Server {
             guild,
             tasks: task_raw,
             client_max_level,
+            heroic_buckets,
             connect,
             refused,
         } = r;
@@ -884,6 +885,10 @@ impl Server {
         };
         if let Some(c) = self.cl(id) {
             c.client_max_level = client_max_level;
+            c.heroic_buckets = heroic_buckets
+                .into_iter()
+                .filter_map(|(k, v)| Some((k, v.trim().parse::<f32>().ok()?)))
+                .collect();
         }
         // LoadClientTaskState (Handle_Connect_OP_ZoneEntry): before the zone-in events can assign tasks
         // what complete_connect reads (zone flags, disciplines, group, guild tribute), read on the same task

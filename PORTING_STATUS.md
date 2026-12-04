@@ -3378,11 +3378,18 @@ The ledger lists 53 rules `missing` at the start of this part; the ports, the ex
   `Command:MaxHelpLineLength`), other client versions (`Spells:FRProjectileItem_Titanium`, `World:TitaniumStartZoneID`), the three developer visual debug rules,
   the MQGhost detector rules (not armed, see `cheat_manager.rs`), `Analytics:CrashReporting`, `GM:MinStatusToSummonItem` (commented-out upstream code),
   `Range:SpellParticles` (no client caller), `Character:BaseHPRegenBonusRaces` (only `LevelRegen`, shown by the web API and the stats window).
-- Still not ported, each a feature of its own: `Combat:ProjectileDmgOnImpact` (arrows fly and damage on impact; Rust lands the shot at once as with the rule
-  off, upstream's default is on), `Spells:OldRainTargets` and `Spells:FixBeaconHeading` (rains and beacons), `Spells:AllowItemTGB` (target group buff casts),
-  `Chat:QuestDialogueUsesDialogueWindow` (`DialogueWindow::Render`), `Character:HeroicStatsUseDataBucketsToScale` (needs a data bucket cache in the stat
-  calculation), `Character:UseNewStatsWindow` (`Mob::SendStatsWindow`), `Zone:UseZoneController` and `Zone:EnableZoneControllerGlobals` (the controller NPC and
-  its event dispatch).
+- Ported afterwards (same tests file): `Combat:ProjectileDmgOnImpact` (upstream's default is on: an arrow, a thrown item or an NPC's ranged shot flies at the target
+  for 1200 ms plus 10 * distance / speed and the damage is done when it arrives, `TryProjectileAttack` / `ProjectileAttack`, sharing the slots of the spell
+  bolts; ten shots in the air at most), `Spells:FixBeaconHeading`, `Spells:AllowItemTGB` (with the target group buff of `Character:EnableTGB` a lasting beneficial
+  group spell takes the target's group; a pet target of a spell that spares pets stops the cast, without the NO_CAST_ON_PET text),
+  `Chat:QuestDialogueUsesDialogueWindow` (`Mob:Say` and `Mob:Message` of a script become dialogue windows; not `QuestSay`),
+  `Character:HeroicStatsUseDataBucketsToScale` (the 20 `H...-...` buckets of the character are read at zone entry, so a change takes effect at the next zone
+  entry; the melee damage and ranged damage parts are not ported, their consumers are not), and the zone controller (`Zone:UseZoneController`, upstream's default
+  is on, and `Zone:EnableZoneControllerGlobals`): an invisible untargetable NPC of type 10 spawns in every zone and its `zone_controller.lua` hears `event_spawn_zone`,
+  `event_despawn_zone`, `event_death_zone` and `event_loot_zone` (a non-zero return stops the loot) about every NPC. Known differences: quest globals are read from
+  the table whatever `EnableZoneControllerGlobals` says; the killed NPC of `event_death_zone` is only valid while it is in the zone list.
+- Still not ported: `Character:UseNewStatsWindow` (`Mob::SendStatsWindow`, a 1100 line report of every bonus, used by the stats button of the client and
+  `#showstats` of a player).
 
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
 

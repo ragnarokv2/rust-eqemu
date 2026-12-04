@@ -683,7 +683,7 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
-        let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
+        let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         };
@@ -977,9 +977,10 @@ impl Server {
         requested: u16,
         spell: &SpellData,
         mob: &Mob,
+        item: bool,
     ) -> Option<u16> {
         use crate::spell_targets::{CastAction, cast_action};
-        let aim = self.spell_aim(caster, requested, spell)?;
+        let aim = self.spell_aim_slot(caster, requested, spell, item)?;
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
             let (c, p) = (
@@ -1253,7 +1254,7 @@ impl Server {
         };
         let Some(center) = cast
             .target
-            .and_then(|target| self.cast_center(id, target, entry, &mob))
+            .and_then(|target| self.cast_center(id, target, entry, &mob, cast.slot == 22))
         else {
             if casted {
                 self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
@@ -1510,7 +1511,7 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
-        let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
+        let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
             self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
             return false;
         };
@@ -1589,7 +1590,7 @@ impl Server {
             });
         let beneficial = spell.is_beneficial();
         if (beneficial && !player_side) || (!beneficial && player_side) {
-            if self.cast_center(caster, next, spell, mob).is_some()
+            if self.cast_center(caster, next, spell, mob, false).is_some()
                 && !self.target_restriction_fails(caster, next, spell)
             {
                 Some(next)

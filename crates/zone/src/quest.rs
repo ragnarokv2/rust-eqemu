@@ -115,6 +115,15 @@ enum Back {
 }
 
 enum Req {
+    NpcLootZone {
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        item: eq_quest_lua::ItemInfo,
+        corpse: EntRef,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     NpcLoot {
         npc: u32,
         item: eq_quest_lua::ItemInfo,
@@ -1183,6 +1192,19 @@ fn engine_thread(
                     eq_log::info!("[quests] script watcher on");
                 }
             }
+            Req::NpcLootZone {
+                npc,
+                init,
+                data,
+                item,
+                corpse,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_npc_loot_zone(npc, init, &data, &item, corpse),
+                reply,
+            ),
             Req::NpcLoot {
                 npc,
                 item,
@@ -1893,6 +1915,37 @@ impl Server {
         r.ret
     }
 
+    /// EVENT_LOOT_ZONE of the zone controller NPC `npc`: `looter` takes `item` from `corpse`.
+    pub(crate) fn quest_event_npc_loot_zone(
+        &mut self,
+        npc: u16,
+        looter: u16,
+        data: &str,
+        item: eq_quest_lua::ItemInfo,
+        corpse: EntRef,
+    ) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(npc));
+        self.snap_add(&mut snap, u32::from(looter));
+        self.snap_add(&mut snap, corpse.id);
+        let init = Some(EntRef::client(u32::from(looter)));
+        let data = data.to_string();
+        let r = q.call_on(Some(&*self), |reply| Req::NpcLootZone {
+            npc: u32::from(npc),
+            init,
+            data,
+            item,
+            corpse,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
     /// EVENT_LOOT_ADDED: `NPC::AddLootDrop` put an item on the NPC (already in the NPC list)
     pub(crate) fn quest_event_loot_added(
         &mut self,
@@ -2298,7 +2351,13 @@ impl Server {
                     }
                     VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
                 },
-                Action::Say(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1032, &msg),
+                Action::Say(id, msg) => {
+                    if self.rules.b("Chat:QuestDialogueUsesDialogueWindow") {
+                        self.say_in_dialogue_windows(id as u16, &msg);
+                    } else {
+                        self.mob_message_close(id as u16, 200.0, 10, 1032, &msg);
+                    }
+                }
                 Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
                 Action::Shout(id, msg) => {
                     let name = self.mob_clean_name(id as u16);
@@ -2309,7 +2368,12 @@ impl Server {
                     }
                 }
                 Action::Message(id, ty, msg) => {
-                    if let Some(c) = self.entity.clients.get_mut(&(id as u16)) {
+                    // Mob::Message of a client with Chat:QuestDialogueUsesDialogueWindow: a dialogue window
+                    if self.rules.b("Chat:QuestDialogueUsesDialogueWindow")
+                        && self.entity.clients.contains_key(&(id as u16))
+                    {
+                        self.dialogue_window(id as u16, &msg);
+                    } else if let Some(c) = self.entity.clients.get_mut(&(id as u16)) {
                         c.message(ty, &msg);
                     }
                 }
@@ -2340,6 +2404,36 @@ impl Server {
             clean_mob_name(&String::from_utf8_lossy(&c.name))
         } else {
             String::new()
+        }
+    }
+
+    /// `Mob::Say` with `Chat:QuestDialogueUsesDialogueWindow`: every client within 200 units that targets the
+    /// speaker gets the text as a dialogue window, nobody else hears it.
+    pub(crate) fn say_in_dialogue_windows(&mut self, talker: u16, msg: &str) {
+        let Some(pos) = self
+            .entity
+            .npcs
+            .get(&talker)
+            .map(|n| n.position)
+            .or_else(|| self.entity.clients.get(&talker).map(|c| c.position))
+        else {
+            return;
+        };
+        let listeners: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| {
+                c.combat.target == Some(talker)
+                    && (0..3)
+                        .map(|k| (c.position[k] - pos[k]).powi(2))
+                        .sum::<f32>()
+                        <= 200.0 * 200.0
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in listeners {
+            self.dialogue_window(id, msg);
         }
     }
 
@@ -2682,6 +2776,8 @@ impl Server {
         ];
         let init = self.killer_ref(killer);
         self.quest_event_npc_with(Event::DeathComplete, n.id, Some(n), init, &data, 0, &extra);
+        // EVENT_DEATH_ZONE for the zone controller NPC
+        self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);
         // EVENT_DEATH_ZONE: the same data for the zone script
         self.quest_event_zone_with(
             Event::DeathZone,

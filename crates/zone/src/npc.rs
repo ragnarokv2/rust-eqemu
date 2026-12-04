@@ -722,7 +722,11 @@ impl Npc {
         s.npc_tint_id = self.npc_type.m_npc_tint_id;
         s.light = self.light;
         s.showhelm = (self.helmtexture != 0xFF) as u8;
-        s.invis = u8::from(self.invisible != 0);
+        s.invis = if self.npc_type.npc_id == crate::zone_controller::ZONE_CONTROLLER_NPC_ID {
+            255 // gm invis
+        } else {
+            u8::from(self.invisible != 0)
+        };
         s.NPC = 1;
         s.IsMercenary = 0;
         s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };

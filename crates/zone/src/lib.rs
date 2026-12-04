@@ -359,6 +359,7 @@ pub mod worldserver;
 pub mod xtargets;
 pub mod zone;
 pub mod zone_boot;
+pub mod zone_controller;
 pub mod zone_entry;
 pub mod zone_npcs;
 pub mod zone_state;

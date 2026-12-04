@@ -245,6 +245,25 @@ impl Db {
         rows.first().and_then(|r| cell(r, 0)).unwrap_or_default()
     }
 
+    /// The character's data buckets of these keys as (key, value) (`DataBucket::GetData` for each, unexpired ones only).
+    pub async fn character_buckets(&self, cid: u32, keys: &[&str]) -> Vec<(String, String)> {
+        let list: Vec<String> = keys
+            .iter()
+            .map(|k| format!("'{}'", eq_db_repos::escape(k)))
+            .collect();
+        let rows = self
+            .raw(&format!(
+                "SELECT `key`, `value` FROM {} WHERE `character_id` = {cid} AND `key` IN ({}) AND (`expires` = 0 OR `expires` > {})",
+                self.t("data_buckets"),
+                list.join(","),
+                now()
+            ))
+            .await;
+        rows.iter()
+            .filter_map(|r| Some((cell(r, 0)?, cell(r, 1).unwrap_or_default())))
+            .collect()
+    }
+
     /// ZoneDatabase::LoadCharacterData. False when there is no such character.
     pub async fn load_character_data(
         &self,

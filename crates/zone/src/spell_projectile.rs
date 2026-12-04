@@ -35,6 +35,8 @@ pub struct SpellProjectile {
     pub origin: [f32; 3],
     pub tlast: [f32; 2],
     pub speed: f32,
+    /// a ranged attack in flight (`Combat:ProjectileDmgOnImpact`): (skill, weapon damage); `spell` is then 0
+    pub ranged: Option<(usize, i64)>,
 }
 
 /// The flight time of a bolt over `distance` (`TrySpellProjectile` / `ProjectileAttack`): the distance is
@@ -116,6 +118,42 @@ impl Server {
         );
     }
 
+    /// `Mob::TryProjectileAttack`: the shot of a ranged attack flies at the target and its damage is done when it
+    /// arrives (`Combat:ProjectileDmgOnImpact`). `item` is the picture (the ammo), 0 for the arrow. False when the
+    /// mob has all its shots in the air.
+    pub(crate) async fn try_projectile_attack(
+        &mut self,
+        source: u16,
+        target: u16,
+        skill: usize,
+        damage: i64,
+        item: u32,
+        speed: f32,
+    ) -> bool {
+        let (Some(src), Some(dst)) = (self.combat_body(source), self.combat_body(target)) else {
+            return false;
+        };
+        let slots = self.spell_projectiles.entry(source).or_default();
+        if slots.len() >= MAX_SPELL_PROJECTILE {
+            return false;
+        }
+        let from = [src.pos[0], src.pos[1], src.pos[2]];
+        let (hit, arc) = flight(distance3(from, [dst.pos[0], dst.pos[1], dst.pos[2]]), speed);
+        slots.push(SpellProjectile {
+            target,
+            spell: 0,
+            increment: 1,
+            hit_increment: hit as u16,
+            origin: from,
+            tlast: [0.0, 0.0],
+            speed,
+            ranged: Some((skill, damage)),
+        });
+        Box::pin(self.projectile_animation(source, target, item, item == 0, speed, arc, None))
+            .await;
+        true
+    }
+
     /// `Mob::TrySpellProjectile(spell_target, spell_id, speed)`: a bolt of the spell flies at the target. False when
     /// the mob has all its bolts in the air.
     pub(crate) async fn try_spell_projectile(
@@ -149,6 +187,7 @@ impl Server {
                     origin: from,
                     tlast: [0.0, 0.0],
                     speed,
+                    ranged: None,
                 });
         }
         // the graphic: the spell file's (Spells:UseLiveSpellProjectileGFX), a fire bolt, or an arrow
@@ -187,6 +226,7 @@ impl Server {
                 continue;
             };
             let mut landed: Vec<(u16, u16)> = vec![];
+            let mut landed_ranged: Vec<(u16, usize, i64)> = vec![];
             slots.retain_mut(|p| {
                 if let Some(t) = self.combat_body(p.target)
                     && self.entity.mob_ref(p.target).is_some_and(|m| m.moving)
@@ -199,7 +239,11 @@ impl Server {
                     p.hit_increment = hit as u16;
                 }
                 if p.hit_increment <= p.increment as u16 {
-                    landed.push((p.target, p.spell));
+                    if let Some((skill, damage)) = p.ranged {
+                        landed_ranged.push((p.target, skill, damage));
+                    } else {
+                        landed.push((p.target, p.spell));
+                    }
                     false
                 } else {
                     p.increment += frame_ms as u32;
@@ -211,6 +255,9 @@ impl Server {
                     .entry(caster)
                     .or_default()
                     .extend(slots);
+            }
+            for (target, skill, damage) in landed_ranged {
+                Box::pin(self.land_ranged_projectile(caster, target, skill, damage)).await;
             }
             for (target, spell) in landed {
                 let Some(entry) = self.spells.get(spell).cloned() else {

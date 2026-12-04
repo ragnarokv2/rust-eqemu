@@ -146,16 +146,32 @@ impl Server {
     /// The entity a caster aims at when the spell does not use the requested target
     /// (DetermineSpellTargets' spell_target / ae_center).
     pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
+        self.spell_aim_slot(caster, requested, spell, false)
+    }
+
+    /// [`spell_aim`](Self::spell_aim) for a cast from an item (`item`) or not.
+    pub(crate) fn spell_aim_slot(
+        &self,
+        caster: u16,
+        requested: u16,
+        spell: &SpellData,
+        item: bool,
+    ) -> Option<u16> {
         use st::*;
         let f = &spell.formula;
         match f.target_type {
-            // a group spell is cast on the caster's group, or with /tgb on the target's
+            // a group spell is cast on the caster's group, or with /tgb on the target's; ST_GroupNoPets
+            // takes no pet target (NO_CAST_ON_PET)
             GROUP | GROUP_TELEPORT | GROUP_NO_PETS => {
-                Some(if self.tgb_target(caster, requested, spell) {
+                let aim = if self.tgb_target(caster, requested, spell, item) {
                     requested
                 } else {
                     caster
-                })
+                };
+                if f.target_type == GROUP_NO_PETS && self.pet_owner_of(aim).is_some() {
+                    return None;
+                }
+                Some(aim)
             }
             SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | DIRECTIONAL | BEAM | HATE_LIST | RING => {
                 Some(caster)
@@ -232,14 +248,14 @@ impl Server {
     /// The group target types of `DetermineSpellTargets`: with `Character:EnableTGB` and the client's /tgb
     /// on, a TGB compatible spell that is not an item's (`Spells:AllowItemTGB`) goes to the group of the
     /// target, when that is a client or a client's pet.
-    fn tgb_target(&self, caster: u16, requested: u16, spell: &SpellData) -> bool {
+    fn tgb_target(&self, caster: u16, requested: u16, spell: &SpellData, item: bool) -> bool {
         let Some(c) = self.entity.clients.get(&caster) else {
             return false;
         };
         if !(c.tgb && self.rules.b("Character:EnableTGB") && Self::tgb_compatible(spell)) {
             return false;
         }
-        if c.casting.item_cast_slot.is_some() && !self.rules.b("Spells:AllowItemTGB") {
+        if (item || c.casting.item_cast_slot.is_some()) && !self.rules.b("Spells:AllowItemTGB") {
             return false;
         }
         requested != caster

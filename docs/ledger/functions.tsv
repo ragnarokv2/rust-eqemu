@@ -6377,14 +6377,14 @@ zone/lua_parser_events.cpp handle_npc_area	present	crates/eq-quest-lua/src/lib.r
 zone/lua_parser_events.cpp handle_npc_cast	unknown		-	
 zone/lua_parser_events.cpp handle_npc_damage	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_despawn_zone	unknown		-	
+zone/lua_parser_events.cpp handle_npc_despawn_zone	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_hp	unknown		-	
 zone/lua_parser_events.cpp handle_npc_event_say	present	crates/zone/src/quest.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_trade	unknown		-	
 zone/lua_parser_events.cpp handle_npc_hate	unknown		-	
 zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_loot_zone	unknown		-	
+zone/lua_parser_events.cpp handle_npc_loot_zone	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_null	unknown		-	
 zone/lua_parser_events.cpp handle_npc_payload	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_pet_command	unknown		-	
@@ -6392,7 +6392,7 @@ zone/lua_parser_events.cpp handle_npc_popup	unknown		-
 zone/lua_parser_events.cpp handle_npc_signal	unknown		-	
 zone/lua_parser_events.cpp handle_npc_single_client	unknown		-	
 zone/lua_parser_events.cpp handle_npc_single_mob	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_npc_spawn_zone	unknown		-	
+zone/lua_parser_events.cpp handle_npc_spawn_zone	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_spell_blocked	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_task_accepted	unknown		-	
 zone/lua_parser_events.cpp handle_npc_timer	unknown		-	
@@ -7243,7 +7243,7 @@ zone/mob.cpp Mob::CreateSpawnPacket	present	crates/zone/src/npc.rs	-	2 definitio
 zone/mob.cpp Mob::DelGlobal	unknown		-	
 zone/mob.cpp Mob::DeleteBucket	unknown		-	
 zone/mob.cpp Mob::DeleteEntityVariable	unknown		-	
-zone/mob.cpp Mob::DispatchZoneControllerEvent	unknown		-	
+zone/mob.cpp Mob::DispatchZoneControllerEvent	present	crates/zone/src/zone_controller.rs	-	
 zone/mob.cpp Mob::DoAnim	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::DoGravityEffect	present	crates/zone/src/gravity.rs	-	
 zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-	
@@ -7620,7 +7620,7 @@ zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_npcs.rs	-	
+zone/npc.cpp NPC::SpawnZoneController	present	crates/zone/src/zone_controller.rs	-	
 zone/npc.cpp NPC::SpawnZonePointNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::UpdateEquipmentLight	unknown		-	
 zone/npc.cpp NPC::~NPC	unknown		-	
@@ -10720,7 +10720,7 @@ zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/
 zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills.rs	-	
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/zone/src/spell_projectile.rs	-	
-zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
+zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
@@ -10728,7 +10728,7 @@ zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
-zone/special_attacks.cpp Mob::TryProjectileAttack	unknown		-	
+zone/special_attacks.cpp Mob::TryProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp NPC::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::DoRangedAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp NPC::RangedAttack	present	crates/zone/src/quest_act.rs	-	

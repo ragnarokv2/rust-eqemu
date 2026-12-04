@@ -248,6 +248,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetStartZone", Client),
     ("CompleteTask", Client),
     ("FailTask", Client),
+    ("ScribeSpells", Client),
+    ("IncrementAA", Client),
     ("SetHideMe", Client),
     ("SetLanguageSkill", Client),
     ("IncreaseLanguageSkill", Client),
@@ -341,6 +343,24 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
+    // CanBuffStack(spell_id, caster_level[, fail_if_overwrite]): -1 when it does not stack
+    m.add_method(
+        "CanBuffStack",
+        |_, e, (spell, level, fail): (u32, u8, Option<bool>)| {
+            if !allowed(e, Mob, "CanBuffStack")? {
+                return Ok(-1);
+            }
+            let key = if fail.unwrap_or(false) {
+                "CanBuffStack:NoOverwrite"
+            } else {
+                "CanBuffStack"
+            };
+            let v = e
+                .host
+                .mob_get(e.r.id, key, [f64::from(spell), f64::from(level)]);
+            Ok(v.map_or(-1, |v| v as i32))
+        },
+    );
     for &(name, who) in SETTERS {
         m.add_method(name, move |_, e, args: Variadic<Value>| {
             if allowed(e, who, name)? {

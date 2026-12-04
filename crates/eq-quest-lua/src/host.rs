@@ -97,6 +97,8 @@ pub struct MobInfo {
     pub helmtexture: u8,
     pub follow_id: u32,
     pub account_id: u32,
+    /// a client's account name (`Client::AccountName`)
+    pub account_name: String,
     pub character_id: u32,
     pub gm: bool,
     /// a client's account status (`Client::Admin`)
@@ -354,6 +356,14 @@ pub enum HostAction {
         anim: i32,
         speed: i32,
     },
+    /// `Client:SummonItemIntoInventory(table)`: SummonItem to the first free slot
+    SummonItemIntoInventory {
+        client: u32,
+        item_id: u32,
+        charges: i16,
+        augments: [u32; 6],
+        attuned: bool,
+    },
     /// `eq.create_ground_object(item, x, y, z, heading, decay_ms)` (the entity id is not returned)
     CreateGroundObject {
         item: u32,
@@ -572,6 +582,11 @@ pub enum HostAction {
         npc: u32,
         target: u32,
         hate: i64,
+    },
+    /// `Mob:RemoveFromHateList(mob)`: the entry goes; a target it was moves to the most hated
+    RemoveFromHateList {
+        npc: u32,
+        target: u32,
     },
     WipeHateList {
         npc: u32,

@@ -99,6 +99,20 @@ impl Server {
             .map(|m| m.class_)
             .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
+            // Mob::CanBuffStack(spell, caster_level, fail_if_overwrite): -1 when the spell does not
+            // stack. shortcut: 0 when it does (not the slot it would take); random effect values are
+            // compared at the low end of their range
+            "CanBuffStack" | "CanBuffStack:NoOverwrite" => {
+                let spell = self.spells.get(args[0] as u16)?;
+                let level = args[1].clamp(0.0, 255.0) as u8;
+                let fail = key == "CanBuffStack:NoOverwrite";
+                let mut rng = crate::combat::FormulaRandom(&mut crate::npc_spells::Lowest);
+                if self.can_buff_stack_with(id, spell, level, fail, &mut rng) {
+                    0.0
+                } else {
+                    -1.0
+                }
+            }
             "Buff:Max" => ms.map_or(0.0, |m| m.buffs.slots.len() as f64),
             "GetBuffSlotFromType" => {
                 // the first buff with an effect of that type (-1: none)
@@ -853,6 +867,25 @@ impl Server {
                     self.fail_task(id, n).await;
                 }
             }
+            // Client::IncrementAlternateAdvancementRank(rank_id): the rank's ability granted one
+            // point past what the character has, free
+            "IncrementAA" => {
+                let ability = self
+                    .zone
+                    .as_ref()
+                    .and_then(|z| z.aa.ability_by_rank(n as i32).map(|a| a.id));
+                if let (Some(aa_id), Some(c)) = (ability, self.entity.clients.get(&id)) {
+                    let points = c.aa.ranks.get(&aa_id).map_or(0, |r| r.0 as i32);
+                    self.grant_aa(id, aa_id, points + 1, true).await;
+                }
+            }
+            // Client::ScribeSpells(min_level, max_level) (the count it returns is not given back)
+            "ScribeSpells" => {
+                if self.entity.clients.contains_key(&id) {
+                    let lv = |v: f64| v.clamp(0.0, 255.0) as u8;
+                    self.client_scribe_spells(id, lv(a[0]), lv(a[1])).await;
+                }
+            }
             "SetHideMe" => {
                 if self.entity.clients.contains_key(&id) {
                     self.set_hide_me(id, a[0] != 0.0).await;
@@ -1368,6 +1401,44 @@ mod tests {
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);
+    }
+
+    #[test]
+    fn can_buff_stack_asks_the_stacking_rules_without_a_change() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let spell = |sid: u16, effect: i32, value: i32| {
+            let mut sp = crate::spell_data::SpellData::from_row(Default::default(), sid);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.effect_id[0] = effect;
+            sp.formula.formula[0] = 100;
+            sp.formula.base_value[0] = value;
+            sp.formula.buff_duration_formula = 3;
+            sp.formula.buff_duration = 100;
+            sp.formula.target_type = 5;
+            sp
+        };
+        s.entity.npcs.get_mut(&id).unwrap().current_hp = 100;
+        s.spells.insert_for_test(spell(900, 1, 10));
+        s.spells.insert_for_test(spell(901, 2, 10));
+        let g = |s: &Server, k: &str, sid: f64| s.quest_mob_get(id, k, [sid, 50.0]);
+        // nothing on: anything stacks; an unknown spell is no answer
+        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack", 4321.0), None);
+        s.entity.npcs.get_mut(&id).unwrap().mob.buffs.slots = vec![Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 900,
+                caster_level: 50,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: 0,
+        })];
+        // another effect stacks; the same spell overwrites, which fail_if_overwrite refuses
+        assert_eq!(g(&s, "CanBuffStack", 901.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack:NoOverwrite", 900.0), Some(-1.0));
     }
 
     #[test]

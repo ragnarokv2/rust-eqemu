@@ -8149,3 +8149,127 @@ end"#,
     assert!(!said.contains("distinct 1 "), "{said}");
     assert!(said.contains(" only "), "{said}");
 }
+
+#[test]
+fn eq_general_calls_act_on_the_initiator_and_the_owner() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.fail_task(216)
+  eq.scribe_spells(20, 11)
+  eq.scribe_spells(10)
+  eq.set_proximity_range(40, 40, 10)
+  eq.set_proximity_range(5, 6)
+  e.self:Say("fv " .. eq.faction_value() .. " exp " .. eq.get_data_expires("nokey"))
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let sets: Vec<(&str, [f64; 4])> = acts
+        .iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                id: 3,
+                op: MobOp::Set { key, args },
+            } => Some((*key, *args)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("FailTask", [216.0, 0.0, 0.0, 0.0]),
+            ("ScribeSpells", [11.0, 20.0, 0.0, 0.0]),
+            ("ScribeSpells", [1.0, 10.0, 0.0, 0.0]),
+        ]
+    );
+    assert!(acts.contains(&HostAction::SetProximity {
+        npc: 7,
+        min: [-30.0, -20.0, 20.0],
+        max: [50.0, 60.0, 40.0],
+        say: false
+    }));
+    assert!(acts.contains(&HostAction::SetProximity {
+        npc: 7,
+        min: [5.0, 14.0, -999999.0],
+        max: [15.0, 26.0, 999999.0],
+        say: false
+    }));
+    assert!(
+        host.calls().iter().any(|c| c.contains("fv 3 exp ")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn summon_item_into_inventory_and_account_name() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SummonItemIntoInventory({ item_id = 18471, charges = -1 })
+  e.other:SummonItemIntoInventory({ item_id = 1001, charges = 5, augment_two = 7, attuned = true })
+  e.other:SummonItemIntoInventory({ charges = 1 })
+  e.self:Say("acct [" .. e.other:AccountName() .. "]")
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let summons: Vec<HostAction> = host
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, HostAction::SummonItemIntoInventory { .. }))
+        .collect();
+    assert_eq!(
+        summons,
+        vec![
+            HostAction::SummonItemIntoInventory {
+                client: 3,
+                item_id: 18471,
+                charges: -1,
+                augments: [0; 6],
+                attuned: false,
+            },
+            HostAction::SummonItemIntoInventory {
+                client: 3,
+                item_id: 1001,
+                charges: 5,
+                augments: [0, 7, 0, 0, 0, 0],
+                attuned: true,
+            },
+        ]
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("acct []")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn hate_removal_apply_spell_and_instance_assignment() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:RemoveFromHateList(e.other)
+  e.other:ApplySpell(200, 5)
+  e.other:ApplySpellGroup(201)
+  e.other:AssignToInstance(77)
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    assert!(acts.contains(&HostAction::RemoveFromHateList { npc: 7, target: 3 }));
+    let buffs: Vec<&HostAction> = acts
+        .iter()
+        .filter(|a| {
+            matches!(
+                a,
+                HostAction::Act {
+                    op: crate::ActOp::ApplySpellBuff { .. },
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert_eq!(buffs.len(), 2, "{acts:?}");
+}

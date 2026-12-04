@@ -10,7 +10,7 @@ zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	unknown		-
 zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	unknown		-	
 zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	unknown		-	
 zone/aa.cpp Client::HasAlreadyPurchasedRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::IncrementAlternateAdvancementRank	unknown		-	
+zone/aa.cpp Client::IncrementAlternateAdvancementRank	present	crates/zone/src/quest_mob_get.rs	-	
 zone/aa.cpp Client::InspectBuffs	present	crates/zone/src/leadership.rs	-	
 zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	unknown		-	
 zone/aa.cpp Client::ListPurchasedAAs	present	crates/zone/src/gmcmd_sub_gap.rs	-	
@@ -923,9 +923,9 @@ zone/client.cpp Client::AddRadiantCrystals	unknown		-
 zone/client.cpp Client::AddRespawnOption	unknown		-	
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	unknown		-	
-zone/client.cpp Client::ApplySpell	unknown		-	
+zone/client.cpp Client::ApplySpell	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::ApplyWeaponsStance	unknown		-	
-zone/client.cpp Client::AssignToInstance	present	crates/zone/src/gmcmd_rest14.rs	-	
+zone/client.cpp Client::AssignToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::BindWound	present	crates/zone/src/mend.rs	-	
 zone/client.cpp Client::BroadcastPositionUpdate	unknown		-	
 zone/client.cpp Client::BuryPlayerCorpses	unknown		-	
@@ -3705,7 +3705,7 @@ zone/inventory.cpp Client::SendItemPacket	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp Client::SendLootItemInPacket	unknown		-	
 zone/inventory.cpp Client::SetBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::SummonItem	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/inventory.cpp Client::SummonItemIntoInventory	unknown		-	
+zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest_api.rs	-	
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
@@ -7361,7 +7361,7 @@ zone/mob.cpp Mob::QuestJournalledSay	unknown		-
 zone/mob.cpp Mob::RandomTimer	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/mob.cpp Mob::RemoveAllNimbusEffects	unknown		-	
-zone/mob.cpp Mob::RemoveFromHateList	unknown		-	
+zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RemoveNimbusEffect	unknown		-	
 zone/mob.cpp Mob::ResistElementalWeaponDmg	unknown		-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
@@ -10365,7 +10365,7 @@ zone/questmgr.cpp QuestManager::enabletask	unknown		-
 zone/questmgr.cpp QuestManager::enabletitle	unknown		-	
 zone/questmgr.cpp QuestManager::exp	unknown		-	
 zone/questmgr.cpp QuestManager::faction	unknown		-	
-zone/questmgr.cpp QuestManager::failtask	unknown		-	
+zone/questmgr.cpp QuestManager::failtask	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::firsttaskinset	unknown		-	
 zone/questmgr.cpp QuestManager::follow	unknown		-	
 zone/questmgr.cpp QuestManager::forcedoorclose	unknown		-	
@@ -12514,7 +12514,7 @@ common/data_bucket.cpp DataBucket::DeleteZoneFromCache	unknown		-
 common/data_bucket.cpp DataBucket::ExistsInCache	unknown		-	
 common/data_bucket.cpp DataBucket::ExtractNestedValue	unknown		-	
 common/data_bucket.cpp DataBucket::GetData	present	crates/zone/src/zonedb.rs	-	2 definitions
-common/data_bucket.cpp DataBucket::GetDataExpires	present	crates/zone/src/data_bucket.rs	-	2 definitions
+common/data_bucket.cpp DataBucket::GetDataExpires	present	crates/eq-quest-lua/src/data_api.rs	-	2 definitions
 common/data_bucket.cpp DataBucket::GetDataRemaining	unknown		-	2 definitions
 common/data_bucket.cpp DataBucket::GetScopedDbFilters	present	crates/zone/src/data_bucket.rs	-	
 common/data_bucket.cpp DataBucket::LoadZoneCache	unknown		-	

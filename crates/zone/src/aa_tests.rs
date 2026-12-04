@@ -583,3 +583,39 @@ async fn aa_activate_hook_takes_the_activation_over() {
     assert!(c.outbox.iter().all(|(op, _)| *op != OP_BeginCast));
     assert_eq!(c.ptimers.remaining(crate::ptimer::AA_START + 5, 0), 0);
 }
+
+/// `Client:IncrementAA(rank_id)` (IncrementAlternateAdvancementRank): the rank's ability one point
+/// past what the character has, free; an unknown rank does nothing.
+#[tokio::test]
+async fn increment_aa_grants_the_next_rank_of_the_ability() {
+    use crate::client::{ClientState, ConnState};
+    use std::sync::Arc;
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = Arc::new(data());
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 20;
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    let points = |s: &crate::Server| s.entity.clients[&id].aa.ranks.get(&10).map_or(0, |r| r.0);
+    s.quest_mob_set_async(id, "IncrementAA", [100.0, 0.0, 0.0, 0.0])
+        .await;
+    assert_eq!(points(&s), 1);
+    // any rank of the ability counts: the next point is the second rank
+    s.quest_mob_set_async(id, "IncrementAA", [102.0, 0.0, 0.0, 0.0])
+        .await;
+    assert_eq!(points(&s), 2);
+    assert_eq!({ s.entity.clients[&id].pp.aapoints }, 0, "free");
+    s.quest_mob_set_async(id, "IncrementAA", [9999.0, 0.0, 0.0, 0.0])
+        .await;
+    assert_eq!(points(&s), 2);
+}

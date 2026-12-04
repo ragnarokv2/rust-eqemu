@@ -2068,7 +2068,12 @@ impl Server {
 
     /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells. The
     /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default) are not ported.
-    async fn client_scribe_spells(&mut self, t: u16, min_level: u8, max_level: u8) -> u16 {
+    pub(crate) async fn client_scribe_spells(
+        &mut self,
+        t: u16,
+        min_level: u8,
+        max_level: u8,
+    ) -> u16 {
         let Some(c) = self.entity.clients.get(&t) else {
             return 0;
         };

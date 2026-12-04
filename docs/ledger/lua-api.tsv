@@ -180,7 +180,7 @@ Class.WARRIORGM	present	crates/eq-quest-lua		constant
 Class.WIZARD	present	crates/eq-quest-lua		constant
 Class.WIZARDGM	present	crates/eq-quest-lua		constant
 Client:AccountID	present	crates/eq-quest-lua		method
-Client:AccountName	missing			method
+Client:AccountName	present	crates/eq-quest-lua		method
 Client:AddAAPoints	present	crates/eq-quest-lua		method
 Client:AddAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:AddCrystals	present	crates/eq-quest-lua		method
@@ -198,13 +198,13 @@ Client:AddPlatinum	present	crates/eq-quest-lua		method, 2 overloads
 Client:AddRadiantCrystals	present	crates/eq-quest-lua		method
 Client:AddSkill	present	crates/eq-quest-lua		method
 Client:Admin	present	crates/eq-quest-lua		method
-Client:ApplySpell	missing			method, 5 overloads
-Client:ApplySpellGroup	missing			method, 5 overloads
+Client:ApplySpell	present	crates/eq-quest-lua		method, 5 overloads
+Client:ApplySpellGroup	present	crates/eq-quest-lua		method, 5 overloads
 Client:ApplySpellRaid	missing			method, 6 overloads
 Client:AreTasksCompleted	missing			method
 Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
-Client:AssignToInstance	missing			method
+Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	missing			method
 Client:BreakInvis	missing			method
 Client:CalcATK	missing			method
@@ -420,7 +420,7 @@ Client:InZone	missing			method
 Client:IncStats	missing			method
 Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncreaseSkill	missing			method, 2 overloads
-Client:IncrementAA	missing			method
+Client:IncrementAA	present	crates/eq-quest-lua		method
 Client:IsAutoAttackEnabled	present	crates/eq-quest-lua		method
 Client:IsAutoFireEnabled	missing			method
 Client:IsCrouching	present	crates/eq-quest-lua		method
@@ -500,7 +500,7 @@ Client:ResetTrade	missing			method
 Client:RewardFaction	present	crates/eq-quest-lua		method
 Client:Save	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
-Client:ScribeSpells	missing			method
+Client:ScribeSpells	present	crates/eq-quest-lua		method
 Client:SendColoredText	present	crates/eq-quest-lua		method
 Client:SendGMCommand	missing			method, 2 overloads
 Client:SendItemScale	missing			method
@@ -579,7 +579,7 @@ Client:Sit	present	crates/eq-quest-lua		method
 Client:Stand	present	crates/eq-quest-lua		method
 Client:SummonBaggedItems	missing			method
 Client:SummonItem	present	crates/eq-quest-lua		method, 9 overloads
-Client:SummonItemIntoInventory	missing			method
+Client:SummonItemIntoInventory	present	crates/eq-quest-lua		method
 Client:TGB	missing			method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua		method, 2 overloads
 Client:TakePlatinum	missing			method, 2 overloads
@@ -1553,7 +1553,7 @@ Mob:BuffFadeSongs	present	crates/eq-quest-lua		method
 Mob:CalculateDistance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CalculateHeadingToTarget	present	crates/eq-quest-lua		method
 Mob:CameraEffect	present	crates/eq-quest-lua		method, 3 overloads
-Mob:CanBuffStack	missing			method, 2 overloads
+Mob:CanBuffStack	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CanClassEquipItem	missing			method
 Mob:CanRaceEquipItem	missing			method
 Mob:CanThisClassBlock	present	crates/eq-quest-lua		method
@@ -4180,8 +4180,8 @@ eq.enable_task	missing			function
 eq.enable_title	present	crates/eq-quest-lua		function
 eq.enabled_task_count	missing			function
 eq.end_dz_task	missing			function, 2 overloads
-eq.faction_value	missing			function
-eq.fail_task	missing			function
+eq.faction_value	present	crates/eq-quest-lua		function
+eq.fail_task	present	crates/eq-quest-lua		function
 eq.first_task_in_set	missing			function
 eq.flag_instance_by_group_leader	missing			function
 eq.flag_instance_by_raid_leader	missing			function
@@ -4207,8 +4207,8 @@ eq.get_consider_level_name	present	crates/eq-quest-lua		function
 eq.get_currency_id	missing			function
 eq.get_currency_item_id	missing			function
 eq.get_data	present	crates/eq-quest-lua		function
-eq.get_data_expires	missing			function
-eq.get_data_remaining	missing			function
+eq.get_data_expires	present	crates/eq-quest-lua		function
+eq.get_data_remaining	present	crates/eq-quest-lua		function
 eq.get_deity_bitmask	present	crates/eq-quest-lua		function
 eq.get_deity_name	present	crates/eq-quest-lua		function
 eq.get_dz_task_id	missing			function
@@ -4589,7 +4589,7 @@ eq.resume	missing			function
 eq.resume_timer	present	crates/eq-quest-lua		function
 eq.safe_move	missing			function
 eq.say_link	present	crates/eq-quest-lua		function, 3 overloads
-eq.scribe_spells	missing			function, 2 overloads
+eq.scribe_spells	present	crates/eq-quest-lua		function, 2 overloads
 eq.seconds_to_time	missing			function
 eq.self_cast	present	crates/eq-quest-lua		function
 eq.send_channel_message	missing			function, 3 overloads
@@ -4608,7 +4608,7 @@ eq.set_hotzone	missing			function
 eq.set_next_hp_event	present	crates/eq-quest-lua		function
 eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function
 eq.set_proximity	present	crates/eq-quest-lua		function, 3 overloads
-eq.set_proximity_range	missing			function, 3 overloads
+eq.set_proximity_range	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_rule	missing			function
 eq.set_sky	missing			function
 eq.set_time	missing			function, 2 overloads

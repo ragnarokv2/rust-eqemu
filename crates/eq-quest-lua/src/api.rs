@@ -1218,6 +1218,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         client_only(e, "CharacterID")?;
         Ok(info(e).map_or(0, |i| i.character_id))
     });
+    m.add_method("AccountName", |_, e, ()| {
+        client_only(e, "AccountName")?;
+        Ok(info(e).map(|i| i.account_name.clone()).unwrap_or_default())
+    });
     m.add_method("AccountID", |_, e, ()| {
         client_only(e, "AccountID")?;
         Ok(info(e).map_or(0, |i| i.account_id))
@@ -2624,6 +2628,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // ---- changes ----
+    m.add_method(
+        "RemoveFromHateList",
+        |_, e, o: Option<mlua::AnyUserData>| {
+            let target = o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r.id));
+            if let (EntKind::Npc, Some(target)) = (e.r.kind, target.filter(|&t| t != 0)) {
+                e.host.act(HostAction::RemoveFromHateList {
+                    npc: e.r.id,
+                    target,
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("WipeHateList", |_, e, ()| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::WipeHateList { npc: e.r.id });
@@ -2866,6 +2883,40 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // SummonItemIntoInventory({item_id, charges, augment_one .. augment_six, attuned}): SummonItem
+    // into the first free slot FindFreeSlot gives (the cursor when the bags are full)
+    m.add_method("SummonItemIntoInventory", |lua, e, t: mlua::Table| {
+        client_only(e, "SummonItemIntoInventory")?;
+        let item_id: u32 = t.get::<Option<u32>>("item_id")?.unwrap_or(0);
+        if item_id == 0 {
+            return Ok(());
+        }
+        let charges: i16 = t.get::<Option<i16>>("charges")?.unwrap_or(-1);
+        let mut augments = [0u32; 6];
+        for (i, k) in [
+            "augment_one",
+            "augment_two",
+            "augment_three",
+            "augment_four",
+            "augment_five",
+            "augment_six",
+        ]
+        .iter()
+        .enumerate()
+        {
+            augments[i] = t.get::<Option<u32>>(*k)?.unwrap_or(0);
+        }
+        let attuned = t.get::<Option<bool>>("attuned")?.unwrap_or(false);
+        e.host.act(HostAction::SummonItemIntoInventory {
+            client: e.r.id,
+            item_id,
+            charges,
+            augments,
+            attuned,
+        });
+        crate::handin::note_summoned(lua, e.r.id, item_id);
+        Ok(())
+    });
     crate::expedition_api::add_client_methods(m);
     crate::move_api::add_methods(m);
     m.add_method(

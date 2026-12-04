@@ -11560,7 +11560,7 @@ zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	unknown		-
 zone/zonedb.cpp ZoneDatabase::QGlobalPurge	present	crates/zone/src/profanity.rs	-	
 zone/zonedb.cpp ZoneDatabase::RefreshGroupFromDB	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	unknown		-	
-zone/zonedb.cpp ZoneDatabase::RemoveTempFactions	unknown		-	
+zone/zonedb.cpp ZoneDatabase::RemoveTempFactions	present	crates/zone/src/combat_data.rs	-	
 zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	unknown		-	
 zone/zonedb.cpp ZoneDatabase::SaveAuras	present	crates/zone/src/aura.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveBuffs	unknown		-	

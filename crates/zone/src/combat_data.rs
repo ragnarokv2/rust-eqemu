@@ -254,10 +254,18 @@ impl CombatData {
     }
 }
 
+/// The character's faction values at zone-in: `ZoneDatabase::RemoveTempFactions` (the values a
+/// temporary faction hit left are gone with the zone), then `LoadCharacterFactionValues`.
 pub async fn character_factions(db: &Db, id: u32) -> HashMap<i32, i32> {
     let Ok(mut conn) = db.conn().await else {
         return HashMap::new();
     };
+    ok(
+        db.repo::<FactionValues>()
+            .remove_temp_factions(&mut conn, id)
+            .await,
+        "RemoveTempFactions",
+    );
     ok(
         db.repo::<FactionValues>()
             .get_where(&mut conn, &format!("char_id = {id}"))

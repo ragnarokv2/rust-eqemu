@@ -794,7 +794,7 @@ impl Server {
             }
             return;
         }
-        // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
+        // database.RemoveTempFactions / LoadCharacterFactionValues: `combat_data::character_factions`
         if let Some(c) = self.cl(id)
             && a.found
         {
@@ -1683,7 +1683,7 @@ impl Server {
                 "Kicking character [{}] from zone, not allowed here (missing requirements)",
                 self.name_of(id)
             );
-            // GoToBind: zoning to the bind point is not ported
+            self.go_to_bind(id);
         }
     }
 
@@ -2910,6 +2910,40 @@ mod exp_bar_tests {
         assert!(
             (164..=166).contains(&steps),
             "half way is about 165 of 330: {steps}"
+        );
+    }
+
+    /// CompleteConnect: a character that may not be in the zone (here: under its minimum level) is sent
+    /// to its bind point; one that may be stays.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_character_not_allowed_in_the_zone_goes_to_its_bind_point() {
+        let mut row = itest::test_zone_row();
+        row.min_level = 50;
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![row]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for level in [10u8, 50] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ReceivedZoneEntry;
+            c.level = level;
+            c.class_ = 1;
+            c.pp.binds[0].zone_id = 1;
+            ids.push(s.entity.add_client(c));
+        }
+        for &id in &ids {
+            s.complete_connect(id).await;
+        }
+        assert_eq!(
+            s.entity.clients[&ids[0]].zone_mode,
+            crate::client::ZoneMode::GateToBindPoint,
+            "level 10 in a zone for level 50 and up"
+        );
+        assert_ne!(
+            s.entity.clients[&ids[1]].zone_mode,
+            crate::client::ZoneMode::GateToBindPoint
         );
     }
 

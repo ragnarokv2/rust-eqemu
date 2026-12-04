@@ -11508,7 +11508,7 @@ zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	unknown		
 zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetBlockedSpellsCount	present	crates/zone/src/blocked_spells.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	unknown		-	
-zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	unknown		-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	unknown		-	

@@ -332,7 +332,7 @@ unit	state	rust	eq-bot	note
 329 ManaAbsorbPercentDamage	present	crates/zone/src/spell_mods.rs	-	argument
 330 CriticalDamageMob	present	crates/zone/src/aa_bonuses.rs	-	match arm
 331 Salvage	present	crates/zone/src/tradeskills.rs	-	argument
-332 SummonToCorpse	present	crates/zone/src/spell_corpse.rs	-	comparison
+332 SummonToCorpse	present	crates/zone/src/player_corpse.rs	-	SE_ constant
 333 CastOnRuneFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
 334 BardAEDot	present	crates/zone/src/spell_effects.rs	-	match arm
 335 BlockNextSpellFocus	present	crates/zone/src/spell_effects.rs	-	argument

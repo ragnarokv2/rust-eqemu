@@ -2217,6 +2217,34 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // the worn items (slots 0 to 22) as the Inventory calls read them
+    fn worn_of(e: &Ent) -> Vec<(i16, u32, [u32; 6])> {
+        info(e)
+            .map(|m| {
+                m.slot_items
+                    .iter()
+                    .filter(|s| (0..=22).contains(&s.0))
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    m.add_method("CountItemEquippedByID", |_, e, id: u32| {
+        client_only(e, "CountItemEquippedByID")?;
+        Ok(worn_of(e).iter().filter(|s| s.1 == id).count() as u32)
+    });
+    m.add_method("CountAugmentEquippedByID", |_, e, id: u32| {
+        client_only(e, "CountAugmentEquippedByID")?;
+        Ok(worn_of(e)
+            .iter()
+            .flat_map(|s| s.2)
+            .filter(|&a| a == id && id != 0)
+            .count() as u32)
+    });
+    m.add_method("HasAugmentEquippedByID", |_, e, id: u32| {
+        client_only(e, "HasAugmentEquippedByID")?;
+        Ok(id != 0 && worn_of(e).iter().any(|s| s.2.contains(&id)))
+    });
     m.add_method("HasItemEquippedByID", |_, e, item: u32| {
         client_only(e, "HasItemEquippedByID")?;
         Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
@@ -2732,6 +2760,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(t)
         });
     }
+    // GetCorpseCount() / GetCorpseID(nth): the character corpse rows (GetCorpseItemAt is not ported)
+    m.add_method("GetCorpseCount", |_, e, ()| {
+        client_only(e, "GetCorpseCount")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_count",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: String::new(),
+            })
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0))
+    });
+    m.add_method("GetCorpseID", |_, e, nth: i32| {
+        client_only(e, "GetCorpseID")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_nth",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: nth.to_string(),
+            })
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0))
+    });
     // Client::KeyRingLoad order: the item ids ascending
     fn key_ring(e: &Ent) -> Vec<u32> {
         let cid = info(e).map_or(0, |i| i.character_id);

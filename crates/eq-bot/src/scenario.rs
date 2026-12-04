@@ -279,6 +279,7 @@ async fn gm_commands(b: &mut Bot) -> Result<String, BotError> {
     gm_say(b, "#gm on", "You are now flagged as a GM.").await?;
     // #level is an alias of #set level (command_subsettings): the rewrite is announced
     gm_say(b, "#level 8", "is now located under #set").await?;
+    // a client's stats go to the stats window (a popup)
     let stats = gm_window(b, "#showstats", "Level: 8").await?;
     gm_say(b, "#heal", "to full Health").await?;
     gm_say(b, "#invul on", "now invulnerable").await?;

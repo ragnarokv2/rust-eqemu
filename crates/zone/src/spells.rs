@@ -203,6 +203,20 @@ fn passes_fizzle(
     rng.real(0.0, 100.0) > f64::from(chance)
 }
 
+/// `Client::CheckSpecializeIncrease`: the specialization skill of a casting skill (Abjuration 4,
+/// Alteration 5, Conjuration 14, Divination 18, Evocation 24); `None` for any other skill, which
+/// is also what `IsCastingSkill` says.
+fn casting_specialize_skill(skill: i32) -> Option<usize> {
+    match skill {
+        4 => Some(43),
+        5 => Some(44),
+        14 => Some(45),
+        18 => Some(46),
+        24 => Some(47),
+        _ => None,
+    }
+}
+
 fn interrupt_chance(
     from: [f32; 4],
     to: [f32; 4],
@@ -758,25 +772,50 @@ impl Server {
         if c.combat.dead || !c.in_zone() || c.zoning {
             return false;
         }
+        // the regain concentration check (a bard moves and is hit freely)
+        let regain = if casted && c.class_ != crate::bard::BARD {
+            interrupt_chance(
+                cast.origin,
+                c.position,
+                c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                cast.attacks,
+                channel_bonus,
+            )
+        } else {
+            None
+        };
         let interrupted = casted
             && ((c.combat.stun.active() || c.buffs.mezzed)
                 || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
-                    && c.class_ != crate::bard::BARD
-                    && interrupt_chance(
-                        cast.origin,
-                        c.position,
-                        c.pp.skills[eq_formulas::mob::skill::CHANNELING],
-                        cast.attacks,
-                        channel_bonus,
-                    )
-                    .is_some_and(|chance| {
+                    && regain.is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
                             > f64::from(chance)
                     })));
         if interrupted {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
+        }
+        // "You regain your concentration and continue your casting." and the others' line
+        let regain_conc = regain.is_some();
+        if regain_conc {
+            const REGAIN_AND_CONTINUE: u32 = 270;
+            const OTHER_REGAIN_CAST: u32 = 1033;
+            const CHAT_SPELLS: u32 = 264;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(CHAT_SPELLS, REGAIN_AND_CONTINUE);
+            }
+            let name = self.clean_name(id);
+            if let Some(from) = self.combat_body(id) {
+                let range = self.rules.i("Range:SpellMessages") as f32;
+                for c in self.entity.clients.values_mut() {
+                    if c.id != id
+                        && crate::combat::dist_squared((&*c).into(), from) <= range * range
+                    {
+                        c.message_string_args(CHAT_SPELLS, OTHER_REGAIN_CAST, &[&name]);
+                    }
+                }
+            }
         }
         let Some(mob) = self.spell_mob_for(id, entry) else {
             return false;
@@ -929,11 +968,21 @@ impl Server {
         // Character:SkillUpFromItems
         if casted
             && !crate::bard::is_bard_song(entry)
-            && matches!(entry.formula.skill, 14 | 15 | 17 | 18 | 19)
+            && casting_specialize_skill(entry.formula.skill).is_some()
             && (cast.item_slot < 0 || self.rules.b("Character:SkillUpFromItems"))
         {
             self.check_increase_skill(id, entry.formula.skill as usize, None, 0);
-            self.check_increase_skill(id, eq_formulas::mob::skill::CHANNELING, None, 0);
+            // a regained concentration makes the Channeling skill up more likely
+            self.check_increase_skill(
+                id,
+                eq_formulas::mob::skill::CHANNELING,
+                None,
+                if regain_conc { 5 } else { 0 },
+            );
+            // CheckSpecializeIncrease
+            if let Some(spec) = casting_specialize_skill(entry.formula.skill) {
+                self.check_increase_skill(id, spec, None, 0);
+            }
         }
         true
     }
@@ -1480,6 +1529,47 @@ mod knight_tests {
         s.rules.set("Character:PetsUseReagents", "false");
         let c = cast(-1);
         assert!(s.finish_client_spell_inner(client, &c, true).await);
+    }
+
+    /// The casting skills train the right skills (not Defense or Dodge), a regained concentration
+    /// says so, and `CheckSpecializeIncrease` maps each school to its specialization skill.
+    #[tokio::test]
+    async fn regained_concentration_speaks_and_specialization_maps_the_schools() {
+        assert_eq!(casting_specialize_skill(24), Some(47));
+        assert_eq!(casting_specialize_skill(4), Some(43));
+        assert_eq!(
+            casting_specialize_skill(15),
+            None,
+            "Defense is no casting skill"
+        );
+        let (mut s, client, _npc) = world(11);
+        let mut sp = spell(901, 10, 5, false);
+        sp.uninterruptible = true;
+        sp.formula.skill = 24;
+        let sp = Arc::new(sp);
+        let origin = s.entity.clients[&client].position;
+        let c = Cast {
+            mana: 0,
+            spell: sp,
+            target: Some(client),
+            slot: 0,
+            origin,
+            attacks: 3,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: 0,
+            recast: None,
+        };
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        let said = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(o, b)| *o == eq_rof2::ops::OP_SimpleMessage && b[..4] == 270u32.to_le_bytes())
+            .count();
+        assert_eq!(said, 1);
     }
 
     /// A Harm Touch criticals harder (Spells:HarmTouchCritRatio 200 on top of 100), another nuke does not.

@@ -260,9 +260,11 @@ impl Server {
     }
 
     /// `EntityList::QueueCloseClients(sender, app, ignore_sender, dist, skipped, ack, filter)`
-    fn queue_close_filtered(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn queue_close_filtered(
         &mut self,
         sender: u16,
+        op: eq_rof2::EmuOp,
         packet: &[u8],
         ignore_sender: bool,
         range: f32,
@@ -274,7 +276,7 @@ impl Server {
         };
         for c in self.clients_near(from, range) {
             if !(ignore_sender && c == sender) && Some(c) != skipped {
-                self.queue_filtered(c, eq_rof2::ops::OP_Damage, packet, filter);
+                self.queue_filtered(c, op, packet, filter);
             }
         }
     }
@@ -316,7 +318,15 @@ impl Server {
                 } else {
                     F_PET_MISSES
                 };
-                self.queue_close_filtered(a, packet, false, range, None, filter);
+                self.queue_close_filtered(
+                    a,
+                    eq_rof2::ops::OP_Damage,
+                    packet,
+                    false,
+                    range,
+                    None,
+                    filter,
+                );
             }
             skip = Some(o);
         } else if let Some(a) = attacker.filter(|a| self.entity.clients.contains_key(a)) {
@@ -358,7 +368,15 @@ impl Server {
         let disc_spell = spell.is_some_and(|s| self.is_damage_discipline(s));
         if disc_spell {
             // an innate spell that is a discipline: told as a spell to everybody, the target too
-            self.queue_close_filtered(target, packet, false, range, None, filter);
+            self.queue_close_filtered(
+                target,
+                eq_rof2::ops::OP_Damage,
+                packet,
+                false,
+                range,
+                None,
+                filter,
+            );
             return;
         }
         if self.entity.clients.contains_key(&target) {
@@ -368,7 +386,15 @@ impl Server {
         if !owner_is_client {
             // a spell is also sent to the attacker (nobody is skipped); the Tiger Claw skill is not told apart here
             let skipped = if spell.is_some() { None } else { skip };
-            self.queue_close_filtered(target, packet, true, range, skipped, filter);
+            self.queue_close_filtered(
+                target,
+                eq_rof2::ops::OP_Damage,
+                packet,
+                true,
+                range,
+                skipped,
+                filter,
+            );
         }
     }
 

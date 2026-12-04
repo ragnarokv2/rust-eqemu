@@ -83,6 +83,13 @@ const MAX_RESEND_PACKETS: usize = 300;
 const MAX_RESEND_BYTES: usize = 140 * 1024;
 // shortcut: C++ accepts any client max_packet_size and its unsigned math wraps below ~12; we floor it.
 const MIN_PACKET_SIZE: u32 = 64;
+/// Fixed vs C++ (which keeps every packet that arrives ahead of its turn, of any size): the packets
+/// a stream holds until the gap before them is filled, and the longest one it holds. A peer could
+/// otherwise park some 55,000 datagrams of up to 64 KB each on every stream of a session it opened
+/// without logging in. A packet over the limits is dropped without the out-of-order ack, so its
+/// sender sends it again; a client's own packets are at most `MAX_PACKET_SIZE` long.
+const MAX_HELD_PACKETS: usize = 512;
+const MAX_HELD_LEN: usize = 2 * MAX_PACKET_SIZE as usize;
 
 /// EQ::Crc32(data, size, key): standard CRC-32 seeded with the 4 key bytes (little endian) first.
 pub fn crc32_keyed(data: &[u8], key: u32) -> u32 {
@@ -439,9 +446,11 @@ impl Connection {
             OP_SESSION_RESPONSE => {
                 // C++ compares the raw (byte swapped) code here, so its client mode never connects.
                 // We compare in host order; see README.
+                // a CRC longer than 4 bytes does not exist (and would leave no room for a packet)
                 if self.status == Status::Connecting
                     && p.len() >= 17
                     && be32(p, 2) == self.connect_code
+                    && p[10] <= 4
                 {
                     self.encode_key = be32(p, 6);
                     self.crc_bytes = p[10] as usize;
@@ -464,11 +473,14 @@ impl Connection {
                 let seq_in = self.streams[sid].seq_in;
                 match compare_sequence(seq_in, seq) {
                     Order::Future => {
+                        let held = &mut self.streams[sid].queue;
+                        if !held.contains_key(&seq) {
+                            if held.len() >= MAX_HELD_PACKETS || p.len() > MAX_HELD_LEN {
+                                return;
+                            }
+                            held.insert(seq, p.to_vec());
+                        }
                         self.send_seq(OP_OUT_OF_ORDER_ACK, sid, seq, now);
-                        self.streams[sid]
-                            .queue
-                            .entry(seq)
-                            .or_insert_with(|| p.to_vec());
                     }
                     Order::Past => self.send_seq(OP_ACK, sid, seq_in.wrapping_sub(1), now),
                     Order::Current => {
@@ -1155,6 +1167,45 @@ mod tests {
             unwrap_out(&mut c),
             vec![vec![0, OP_ACK, 0, 0], vec![0, OP_ACK, 0, 1]]
         );
+    }
+
+    /// A peer that sends every sequence but the next one, and oversized packets, has at most
+    /// `MAX_HELD_PACKETS` packets of at most `MAX_HELD_LEN` bytes held; what is dropped gets no ack (it
+    /// is sent again), and the held packets are delivered once the gap is filled.
+    #[test]
+    fn the_out_of_order_queue_is_bounded() {
+        let now = Instant::now();
+        let mut c = server(now);
+        c.outgoing.clear();
+        // too long to hold
+        c.process_packet(&pkt(5, &vec![7u8; MAX_HELD_LEN + 1]), now);
+        assert!(c.streams[0].queue.is_empty());
+        c.tick(now);
+        assert!(unwrap_out(&mut c).is_empty(), "no ack for a dropped packet");
+        for seq in 1..=9000u16 {
+            c.process_packet(&pkt(seq, &[2, 0]), now);
+        }
+        assert_eq!(c.streams[0].queue.len(), MAX_HELD_PACKETS);
+        assert!(c.streams[0].queue.contains_key(&(MAX_HELD_PACKETS as u16)));
+        assert!(
+            !c.streams[0]
+                .queue
+                .contains_key(&(MAX_HELD_PACKETS as u16 + 1))
+        );
+        // a packet that is held already is acked again
+        c.tick(now);
+        c.outgoing.clear();
+        c.process_packet(&pkt(3, &[2, 0]), now);
+        c.tick(now);
+        assert_eq!(unwrap_out(&mut c), vec![vec![0, OP_OUT_OF_ORDER_ACK, 0, 3]]);
+        // the gap is filled: everything held is delivered, in order
+        c.process_packet(&pkt(0, &[1, 0]), now);
+        for _ in 0..MAX_HELD_PACKETS + 2 {
+            c.tick(now);
+        }
+        assert_eq!(c.incoming.len(), MAX_HELD_PACKETS + 1);
+        assert!(c.streams[0].queue.is_empty());
+        assert_eq!(c.streams[0].seq_in, MAX_HELD_PACKETS as u16 + 1);
     }
 
     #[test]

@@ -1656,11 +1656,10 @@ impl World {
                             self.zones_send_to_zone_instance(c.zone, c.instance as u32, op, p);
                         }
                     }
-                    _ => return,
+                    _ => {}
                 }
-                // the C++ BuyerMessaging case has no break after its inner switch, so it falls
-                // into default and logs the opcode as unknown
-                eq_log::info!("[zone] Unknown ServerOPcode from zone {op:#06x}, size [{n}]");
+                // (the C++ BuyerMessaging case has no break after its inner switch: it falls into
+                // default and logs every routed message as an unknown opcode; that line is left out)
             }
             _ => eq_log::info!("[zone] Unknown ServerOPcode from zone {op:#06x}, size [{n}]"),
         }

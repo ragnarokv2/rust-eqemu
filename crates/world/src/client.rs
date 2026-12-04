@@ -1306,9 +1306,11 @@ impl World {
         let mut zsi: ZoneServerInfo_Struct = zeroed();
         set_cstr(&mut zsi.ip, &bytes(&addr));
         zsi.port = z.client_port;
+        // ZoneName(zone_id), as the C++ logs it: the zone process's own name is still "UNKNOWN"
+        // while it boots an instance
         eq_log::info!(
             "[client] Sending client to zone [{}] ([{zone_id}]:[{instance_id}]) at [{addr}]:[{}]",
-            lossy(&z.zone_name),
+            lossy(&self.zone_name_or_unknown(zone_id)),
             { zsi.port }
         );
         self.queue(id, op::OP_ZoneServerInfo, to_vec(&zsi));

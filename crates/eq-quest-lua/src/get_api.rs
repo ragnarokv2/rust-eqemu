@@ -247,6 +247,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetTargetRingY", Client, Float),
     ("GetTargetRingZ", Client, Float),
     ("GetAggroCount", Client, Int),
+    ("CalcPriceMod", Client, Float),
     ("TGB", Client, Bool),
     ("GetAA", Mob, Int),
     ("GetAAByAAID", Mob, Int),
@@ -262,6 +263,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
 const SETTERS: &[(&str, Who)] = &[
     ("SetAllowBeneficial", Mob),
+    ("BreakInvis", Client),
+    ("RemovePet", Mob),
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
     ("SetSpellFocusDMG", Npc),

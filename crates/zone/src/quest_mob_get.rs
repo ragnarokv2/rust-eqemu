@@ -449,6 +449,15 @@ impl Server {
             "GetTargetRingZ" => f64::from(c?.casting.target_ring[2]),
             "GetAggroCount" => f64::from(c?.vitals.aggro_count),
             "TGB" => b(c?.tgb),
+            // Client::CalcPriceMod(other, reverse): the merchant price factor against the NPC's faction
+            "CalcPriceMod" => {
+                let f = self
+                    .entity
+                    .npcs
+                    .get(&(args[0] as u16))
+                    .map_or(0, |n| n.npc_type.combat.faction);
+                f64::from(self.get_client_price_mod(id, f, args[1] != 0.0))
+            }
             // Mob::GetAA(rank_id) / GetAAByAAID(aa_id): the rank value of the ability (an NPC has none)
             "GetAA" | "GetAAByAAID" => {
                 let aa = &self.zone.as_ref()?.aa;
@@ -1181,6 +1190,34 @@ impl Server {
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
         // the clients' keys
         match key {
+            // Client::BreakInvis: plain invisibility only; the vars drop, no buff fades
+            "BreakInvis" => {
+                if self.entity.mob_ref(id).is_some_and(|m| m.invisible != 0) {
+                    let mut b = id.to_le_bytes().to_vec();
+                    b.extend(3u16.to_le_bytes());
+                    b.extend(0u32.to_le_bytes());
+                    self.entity
+                        .queue_clients(Some(id), true, eq_rof2::ops::OP_SpawnAppearance, &b);
+                    if let Some(m) = self.entity.mob_mut(id) {
+                        m.invisible = 0;
+                        m.nobuff_invisible = 0;
+                        m.invisible_undead = 0;
+                        m.invisible_animals = 0;
+                    }
+                    if let Some(c) = self.cl(id) {
+                        c.combat.hidden = false;
+                        c.combat.improved_hidden = false;
+                    }
+                }
+            }
+            // Mob::RemovePet = SetPet(nullptr): the pet loses its owner and stays in the zone
+            "RemovePet" => {
+                if let Some(p) = self.pet_of(id)
+                    && let Some(st) = self.entity.npcs.get_mut(&p).and_then(|n| n.pet.as_mut())
+                {
+                    st.owner = 0;
+                }
+            }
             "SetAllowBeneficial" => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     m.allow_beneficial = a[0] != 0.0;
@@ -1641,6 +1678,54 @@ mod tests {
             .add(77, 40, 0);
         assert_eq!(get(&s, "GetNPCHate", 77.0), Some(40.0));
         assert_eq!(get(&s, "GetNPCHate", 78.0), Some(0.0));
+    }
+
+    /// Client:BreakInvis drops plain invisibility and hiding and tells the others; Mob:RemovePet frees
+    /// the pet; Client:CalcPriceMod is the merchant's factor.
+    #[test]
+    fn break_invis_remove_pet_and_price_mod() {
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.pp.CHA = 75;
+        let me = s.entity.add_client(c);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let other = s.entity.add_client(c);
+        let shown = |s: &Server| {
+            s.entity.clients[&other]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_SpawnAppearance)
+                .count()
+        };
+        s.quest_mob_set(me, "BreakInvis", [0.0; 4]);
+        assert_eq!(shown(&s), 0, "not invisible: nothing");
+        s.entity.mob_mut(me).unwrap().invisible = 1;
+        s.entity.clients.get_mut(&me).unwrap().combat.hidden = true;
+        s.quest_mob_set(me, "BreakInvis", [0.0; 4]);
+        assert_eq!(shown(&s), 1);
+        assert_eq!(s.entity.mob_ref(me).unwrap().invisible, 0);
+        assert!(!s.entity.clients[&me].combat.hidden);
+
+        s.entity.npcs.get_mut(&npc).unwrap().pet =
+            Some(crate::pets::PetState::new(me, b"Owner".to_vec(), 0, 0, 0));
+        assert_eq!(s.pet_of(me), Some(npc));
+        s.quest_mob_set(me, "RemovePet", [0.0; 4]);
+        assert_eq!(s.pet_of(me), None);
+        assert!(s.entity.npcs.contains_key(&npc), "the pet stays");
+
+        let buy = s
+            .quest_mob_get(me, "CalcPriceMod", [f64::from(npc), 0.0])
+            .unwrap();
+        let sell = s
+            .quest_mob_get(me, "CalcPriceMod", [f64::from(npc), 1.0])
+            .unwrap();
+        assert_eq!(
+            (buy, sell),
+            (1.0, 1.0),
+            "indifferent, CHA 75: no change either way"
+        );
     }
 
     /// eq.wear_change sets an NPC's weapon model and shows it; Mob:WearChange only shows it

@@ -1734,7 +1734,7 @@ zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
 zone/client_packet.cpp Client::SyncWorldPositionsToClient	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp MapOpcodes	unknown		-	
-zone/client_process.cpp Client::BreakInvis	unknown		-	
+zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
 zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/vitals.rs	-	

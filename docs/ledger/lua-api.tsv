@@ -206,11 +206,11 @@ Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
-Client:BreakInvis	missing			method
+Client:BreakInvis	present	crates/eq-quest-lua		method
 Client:CalcATK	missing			method
 Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	missing			method, 2 overloads
-Client:CalcPriceMod	missing			method
+Client:CalcPriceMod	present	crates/eq-quest-lua		method
 Client:CampAllBots	missing			method, 2 overloads
 Client:CanEnterZone	missing			method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
@@ -1885,7 +1885,7 @@ Mob:RandomizeFeatures	missing			method, 3 overloads
 Mob:RangedAttack	present	crates/eq-quest-lua		method
 Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua		method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua		method
-Mob:RemovePet	missing			method
+Mob:RemovePet	present	crates/eq-quest-lua		method
 Mob:ResistSpell	missing			method, 4 overloads
 Mob:RestoreEndurance	present	crates/eq-quest-lua		method
 Mob:RestoreHealth	present	crates/eq-quest-lua		method

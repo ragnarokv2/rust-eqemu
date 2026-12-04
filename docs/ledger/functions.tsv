@@ -946,7 +946,7 @@ zone/client.cpp Client::CheckEmoteHail	present	crates/zone/src/npc_emotes.rs	-
 zone/client.cpp Client::CheckIncreaseSkill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::CheckItemDiscoverability	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::CheckLDoNHail	present	crates/zone/src/adventure.rs	-	
-zone/client.cpp Client::CheckLanguageSkillIncrease	unknown		-	
+zone/client.cpp Client::CheckLanguageSkillIncrease	present	crates/zone/src/gm_training.rs	-	
 zone/client.cpp Client::CheckManaEndUpdate	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::CheckRegionTypeChanges	present	crates/zone/src/pvp.rs	-	
 zone/client.cpp Client::CheckSendBulkNpcPositions	present	crates/zone/src/zone_npcs.rs	-	
@@ -2926,7 +2926,7 @@ zone/entity.cpp EntityList::GetSpawnList	unknown		-
 zone/entity.cpp EntityList::GetTargetForMez	unknown		-	
 zone/entity.cpp EntityList::GetTargetsForConeArea	unknown		-	
 zone/entity.cpp EntityList::GetTargetsForVirusEffect	unknown		-	
-zone/entity.cpp EntityList::GroupMessage	unknown		-	
+zone/entity.cpp EntityList::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::GroupProcess	unknown		-	
 zone/entity.cpp EntityList::HalveAggro	unknown		-	
 zone/entity.cpp EntityList::HideCorpses	present	crates/zone/src/ops_w3.rs	-	
@@ -3443,7 +3443,7 @@ zone/groups.cpp Group::GetRawBotList	unknown		-
 zone/groups.cpp Group::GetTotalGroupDamage	unknown		-	
 zone/groups.cpp Group::Group	unknown		-	2 definitions
 zone/groups.cpp Group::GroupCount	unknown		-	
-zone/groups.cpp Group::GroupMessage	unknown		-	
+zone/groups.cpp Group::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::GroupMessageString	unknown		-	
 zone/groups.cpp Group::HasRole	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::HealGroup	unknown		-	

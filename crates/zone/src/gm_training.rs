@@ -145,8 +145,42 @@ impl Server {
         result.wrapping_add(raise as u16)
     }
 
-    /// Client::IncreaseLanguageSkill (by one): the value, the OP_SkillUpdate (skill 100 + language)
-    /// and the save.
+    /// `Client::CheckLanguageSkillIncrease` for the lesson `Client::channel_message_send` found in a group
+    /// message: 5 % and a tenth of what the speaker knows more, by `Character:SkillUpModifier`. The
+    /// speaker's own message teaches only by `Skills:SelfLanguageLearning`.
+    pub(crate) async fn language_lesson(
+        &mut self,
+        id: u16,
+        lesson: Option<crate::chat::LanguageLesson>,
+    ) {
+        let Some((language, teacher, own)) = lesson else {
+            return;
+        };
+        if own && !self.rules.b("Skills:SelfLanguageLearning") {
+            return;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        // dead, unconscious or not in control of itself
+        if c.combat.dead || c.combat_hp() <= 0 || self.client_ai_controlled(id) {
+            return;
+        }
+        let mine = c.pp.languages[usize::from(language)];
+        if mine >= 100 {
+            return;
+        }
+        let chance = (5 + (i32::from(teacher) - i32::from(mine)) / 10)
+            * self.rules.i("Character:SkillUpModifier")
+            / 100;
+        if self.roll_real(0.0, 100.0) < f64::from(chance) {
+            self.increase_language_skill(id, usize::from(language))
+                .await;
+        }
+    }
+
+    /// Client::IncreaseLanguageSkill (by one): the value, the OP_SkillUpdate (skill 100 + language),
+    /// "Your language skills have improved." and the save.
     async fn increase_language_skill(&mut self, id: u16, language: usize) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -159,6 +193,7 @@ impl Server {
         let mut b = (100 + language as u32).to_le_bytes().to_vec();
         b.extend(u32::from(v).to_le_bytes());
         c.queue(OP_SkillUpdate, b);
+        c.message_string(270, 449); // Chat::Skills, LANG_SKILL_IMPROVED
         let cid = c.character_id;
         // EVENT_LANGUAGE_SKILL_UP: "language, new value, maximum"
         self.quest_event_player(

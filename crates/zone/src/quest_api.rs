@@ -1555,7 +1555,8 @@ impl Server {
             HostAction::GroupOp(op) => match op {
                 eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
                 eq_quest_lua::GroupOp::Message { sender, msg } => {
-                    self.send_group_chat(sender as u16, msg.as_bytes());
+                    self.send_group_chat(sender as u16, 0, 100, msg.as_bytes())
+                        .await;
                 }
                 eq_quest_lua::GroupOp::SplitMoney { splitter, coin } => {
                     self.quest_group_split_money(splitter as u16, coin).await;

@@ -1352,17 +1352,24 @@ impl Server {
         );
     }
 
-    fn raid_deliver_say(&mut self, op: u16, d: &[u8]) {
+    /// ServerOP_RaidSay / ServerOP_RaidGroupSay: the members here hear it unless they hide group chat.
+    /// The return is the language lessons of a raid group say, for `Server::language_lesson`.
+    fn raid_deliver_say(
+        &mut self,
+        op: u16,
+        d: &[u8],
+    ) -> Vec<(u16, Option<crate::chat::LanguageLesson>)> {
+        let mut lessons = vec![];
         let hdr = core::mem::size_of::<ServerRaidMessage_Struct>();
         let Some(m) = pod::read::<ServerRaidMessage_Struct>(d) else {
-            return;
+            return lessons;
         };
         let from = String::from_utf8_lossy(&cstr(&m.from)).to_string();
         let text = d.get(hdr..).map(pod::cstr_u8).unwrap_or_default();
         let (rid, gid, language, lang_skill) = ({ m.rid }, { m.gid }, m.language, m.lang_skill);
         let group_say = op == OP_RAID_GROUP_SAY;
         let Some(r) = self.raids.raids.get(&rid) else {
-            return;
+            return lessons;
         };
         let to: Vec<String> = r
             .members
@@ -1376,8 +1383,12 @@ impl Server {
             CHAN_RAID
         };
         for n in to {
-            if let Some(i) = self.entity.by_name(n.as_bytes()) {
-                if let Some(c) = self.cl(i) {
+            if let Some(i) = self.entity.by_name(n.as_bytes())
+                && let Some(c) = self.cl(i)
+                && c.filters[crate::groups::FILTER_GROUP_CHAT] != crate::live_opcodes::HIDE
+            {
+                lessons.push((
+                    i,
                     c.channel_message_send(
                         Some(from.as_bytes()),
                         Some(n.as_bytes()),
@@ -1385,10 +1396,11 @@ impl Server {
                         language,
                         lang_skill,
                         &text,
-                    );
-                }
+                    ),
+                ));
             }
         }
+        lessons
     }
 
     // ---- kills ----
@@ -1524,7 +1536,12 @@ impl Server {
 
     async fn world_handle_raid_message_inner(&mut self, op: u16, d: &[u8]) {
         match op {
-            OP_RAID_SAY | OP_RAID_GROUP_SAY => return self.raid_deliver_say(op, d),
+            OP_RAID_SAY | OP_RAID_GROUP_SAY => {
+                for (member, lesson) in self.raid_deliver_say(op, d) {
+                    self.language_lesson(member, lesson).await;
+                }
+                return;
+            }
             OP_RAID_GROUP_ADD | OP_RAID_GROUP_REMOVE => {
                 let Some(g) = pod::read::<ServerRaidGroupAction_Struct>(d) else {
                     return;

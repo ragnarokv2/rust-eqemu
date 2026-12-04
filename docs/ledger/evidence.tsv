@@ -86,3 +86,47 @@ spell-effects	383 SympatheticProc	excluded		SympatheticProc: the C++ cannot fire
 spell-effects	372 ForageSkill	present	crates/zone/src/gm_training.rs	self.aa_effects(id, 372)
 quest-events	EVENT_ITEM_TICK	excluded		upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")
 quest-events	EVENT_PET_COMMAND	excluded		upstream 1d9cb5c has the Lua handler but no call site raises it
+rules	Character:WarriorTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	1 => "Warrior",
+rules	Character:ClericTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	2 => "Cleric",
+rules	Character:PaladinTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	3 => "Paladin",
+rules	Character:RangerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	4 => "Ranger",
+rules	Character:ShadowKnightTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	5 => "ShadowKnight",
+rules	Character:DruidTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	6 => "Druid",
+rules	Character:MonkTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	7 => "Monk",
+rules	Character:BardTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	8 => "Bard",
+rules	Character:RogueTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	9 => "Rogue",
+rules	Character:ShamanTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	10 => "Shaman",
+rules	Character:NecromancerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	11 => "Necromancer",
+rules	Character:WizardTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	12 => "Wizard",
+rules	Character:MagicianTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	13 => "Magician",
+rules	Character:EnchanterTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	14 => "Enchanter",
+rules	Character:BeastlordTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	15 => "Beastlord",
+rules	Character:BerserkerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	16 => "Berserker",
+rules	Character:EmptyCorpseDecayTime	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Character:EnableBardMelody	excluded		upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c
+rules	Skills:SelfLanguageLearning	excluded		upstream reads Client:SelfLanguageLearning (client.cpp) instead; this name is never read at 1d9cb5c
+rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c
+rules	Combat:UseIntervalAC	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Combat:MaximumLevelStunsCripplingBlow	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
+rules	EventLog:RecordSellToMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	EventLog:RecordBuyFromMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Console:SessionTimeOut	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogChat	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogTrades	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerDropItems	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogHandins	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogNPCKills	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogDeletes	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogMoves	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogMerchantTransactions	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogZone	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogDeaths	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogConnectDisconnect	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogLevels	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogQGlobalUpdate	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogTaskUpdates	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogAAPurchases	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogTradeSkillEvents	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogIssuedCommandes	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogAlternateCurrencyTransactions	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)

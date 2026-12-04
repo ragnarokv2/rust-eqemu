@@ -929,6 +929,15 @@ impl Server {
                     | crate::spell_pets::SE_DOPPELGANGER
                     | crate::spell_pets::SE_ARMY_OF_THE_DEAD
                     | crate::spell_melee::SE_AE_MELEE
+                    | 68
+                    | 202
+                    | 475
+                    | 476
+                    | 477
+                    | 478
+                    | 509
+                    | 522
+                    | 523
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
@@ -1020,6 +1029,21 @@ impl Server {
                 89 | 298 => self.model_size_effect(target, effect, amount, entry.limit_value[i]),
                 63 => self.wipe_hate_effect(caster, target, entry, amount),
                 68 => self.reclaim_pet_effect(caster, target),
+                // SE_IllusionOther: Project Illusion
+                202 => {
+                    if let Some(c) = self.entity.clients.get_mut(&target) {
+                        c.combat.project_illusion = true;
+                        c.message(
+                            10,
+                            "The power of your next illusion spell will flow to your grouped target in your place.",
+                        );
+                    }
+                }
+                476 => {
+                    if self.entity.clients.contains_key(&target) {
+                        Box::pin(self.weapon_stance_effect(target, false)).await;
+                    }
+                }
                 509 => {
                     if self.entity.mob_ref(caster).is_some() {
                         Box::pin(self.health_transfer_effect(

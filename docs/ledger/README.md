@@ -14,9 +14,9 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3967 | 610 | 0 | 4537 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 416 | 68 | 0 | not counted |
+| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 418 | 66 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 687 | 159 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1918 | 0 | 5115 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1920 | 0 | 5113 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -105,7 +105,7 @@ Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of
 
 Excluded: no upstream code names it: 43.
 
-Missing: 68 rows, listed in the file.
+Missing: 66 rows, listed in the file.
 
 ### Rules (`rules.tsv`)
 

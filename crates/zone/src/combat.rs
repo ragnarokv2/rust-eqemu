@@ -78,6 +78,10 @@ pub struct Combat {
     pub(crate) forage_reuse: TimerState,
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
+    /// `HasProjectIllusion` (SE 202 IllusionOther): the next illusion spell goes to the grouped target
+    pub(crate) project_illusion: bool,
+    /// `Client::weaponstance` (SE 476)
+    pub(crate) weapon_stance: crate::weapon_stance::WeaponStanceState,
     /// Shroud of Stealth (SE 256): hidden from NPCs that see hidden, not from those that see improved hide
     pub(crate) improved_hidden: bool,
     /// tmHidden: when the hide succeeded (ms)
@@ -214,6 +218,8 @@ impl Default for Combat {
             forage_reuse: TimerState::default(),
             ranged: TimerState::default(),
             hidden: false,
+            project_illusion: false,
+            weapon_stance: Default::default(),
             improved_hidden: false,
             tm_hidden: 0,
             sneaking: false,

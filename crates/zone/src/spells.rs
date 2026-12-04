@@ -298,6 +298,14 @@ impl Server {
             Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }
         Box::pin(self.apply_health_transfer_damage(caster, entry)).await;
+        // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
+        if self.is_illusion_spell(entry.id)
+            && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+                == crate::spell_targets::CastAction::Single
+            && let Some(c) = self.entity.clients.get_mut(&caster)
+        {
+            c.combat.project_illusion = false;
+        }
     }
 
     /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time): the client's cast starts and
@@ -392,6 +400,8 @@ impl Server {
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
+        let requested_target = u16::try_from(request.target_id).unwrap_or(0);
+        let entry = self.project_illusion_spell(id, requested_target, entry);
         let Some(mob) = self.spell_mob_for(id, &entry) else {
             return;
         };
@@ -591,6 +601,39 @@ impl Server {
         }
         timer.start(KNIGHT_REUSE_SECONDS * 1000);
         Ok(Some(pick))
+    }
+
+    /// `IsIllusionSpell`: an illusion effect on a self spell
+    pub(crate) fn is_illusion_spell(&self, spell: u16) -> bool {
+        self.spells
+            .get(spell)
+            .is_some_and(|s| s.formula.effect_id.contains(&58) && s.formula.target_type == 6)
+    }
+
+    /// `CastSpell` with Project Illusion on: an illusion spell aimed at a player (not an NPC) of a group or
+    /// raid goes to the whole group and pets instead (target type 43), with a range of 100.
+    pub(crate) fn project_illusion_spell(
+        &self,
+        id: u16,
+        requested: u16,
+        entry: Arc<SpellData>,
+    ) -> Arc<SpellData> {
+        let on = self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.combat.project_illusion);
+        if !on
+            || !self.is_illusion_spell(entry.id)
+            || self.entity.npcs.contains_key(&requested)
+            || (self.group_id_of_client(id).is_none() && self.raid_of_client(id).is_none())
+        {
+            return entry;
+        }
+        let mut e = (*entry).clone();
+        e.formula.target_type = crate::spell_targets::st::GROUP_CLIENT_AND_PET;
+        e.range = 100.0;
+        Arc::new(e)
     }
 
     fn cast_center(

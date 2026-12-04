@@ -228,6 +228,7 @@ pub mod spell_targets;
 pub mod spell_triggers;
 pub mod spells;
 mod upstream_opcodes;
+pub mod weapon_stance;
 pub mod zone_shard;
 #[rustfmt::skip]
 pub mod race_heights;

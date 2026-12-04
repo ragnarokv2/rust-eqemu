@@ -924,7 +924,7 @@ zone/client.cpp Client::AddRespawnOption	unknown		-
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	unknown		-	
 zone/client.cpp Client::ApplySpell	unknown		-	
-zone/client.cpp Client::ApplyWeaponsStance	unknown		-	
+zone/client.cpp Client::ApplyWeaponsStance	present	crates/zone/src/weapon_stance.rs	-	
 zone/client.cpp Client::AssignToInstance	present	crates/zone/src/gmcmd_rest14.rs	-	
 zone/client.cpp Client::BindWound	present	crates/zone/src/mend.rs	-	
 zone/client.cpp Client::BroadcastPositionUpdate	unknown		-	
@@ -14506,7 +14506,7 @@ common/spdat.cpp IsHateReduxSpell	unknown		-
 common/spdat.cpp IsHateSpell	unknown		-	
 common/spdat.cpp IsHealOverTimeSpell	unknown		-	
 common/spdat.cpp IsHealthSpell	unknown		-	
-common/spdat.cpp IsIllusionSpell	unknown		-	
+common/spdat.cpp IsIllusionSpell	present	crates/zone/src/spells.rs	-	
 common/spdat.cpp IsImprovedDamageSpell	unknown		-	
 common/spdat.cpp IsImprovedHealingSpell	unknown		-	
 common/spdat.cpp IsIncreaseDurationSpell	unknown		-	

@@ -1229,7 +1229,7 @@ zone/client.cpp Client::SetAccountBucket	unknown		-
 zone/client.cpp Client::SetAccountFlag	unknown		-	
 zone/client.cpp Client::SetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SetAnon	unknown		-	
-zone/client.cpp Client::SetConsumption	unknown		-	
+zone/client.cpp Client::SetConsumption	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetDevToolsEnabled	unknown		-	
 zone/client.cpp Client::SetDisplayMobInfoWindow	unknown		-	
 zone/client.cpp Client::SetDoorToolEntityId	unknown		-	
@@ -11318,7 +11318,7 @@ zone/zone.cpp Zone::ClearBlockedSpells	unknown		-
 zone/zone.cpp Zone::ClearEXPModifier	unknown		-	
 zone/zone.cpp Zone::ClearEXPModifierByCharacterID	unknown		-	
 zone/zone.cpp Zone::ClearNPCTypeCache	unknown		-	
-zone/zone.cpp Zone::ClearSpawnTimers	unknown		-	
+zone/zone.cpp Zone::ClearSpawnTimers	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	
 zone/zone.cpp Zone::CountAuth	unknown		-	
@@ -11326,7 +11326,7 @@ zone/zone.cpp Zone::DeleteBucket	unknown		-
 zone/zone.cpp Zone::DeleteQGlobal	unknown		-	
 zone/zone.cpp Zone::DeleteVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/zone.cpp Zone::DisableRespawnTimers	unknown		-	
+zone/zone.cpp Zone::DisableRespawnTimers	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureCountIncrease	present	crates/zone/src/adventure.rs	-	

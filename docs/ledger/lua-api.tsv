@@ -4028,7 +4028,7 @@ eq.create_ground_object	present	crates/eq-quest-lua		function, 2 overloads
 eq.create_ground_object_from_model	present	crates/eq-quest-lua		function, 3 overloads
 eq.create_guild	present	crates/eq-quest-lua		function
 eq.create_instance	present	crates/eq-quest-lua		function
-eq.create_npc	missing			function
+eq.create_npc	present	crates/eq-quest-lua		function
 eq.cross_zone_add_ldon_loss_by_char_id	present	crates/eq-quest-lua		function
 eq.cross_zone_add_ldon_loss_by_client_name	present	crates/eq-quest-lua		function
 eq.cross_zone_add_ldon_loss_by_expedition_id	present	crates/eq-quest-lua		function

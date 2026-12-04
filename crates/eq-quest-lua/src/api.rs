@@ -3963,11 +3963,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install(lua, eq, me.clone())?;
-<<<<<<< HEAD
     crate::mail_api::install(lua, eq, me.clone())?;
-=======
     crate::create_npc_api::install(lua, eq, me.clone())?;
->>>>>>> 188499ff (Lua: eq.create_npc as upstream, with the size-default quirk of its parse macros)
     crate::eq_lookup_api::install_popup(lua, eq, me.clone())?;
     crate::eq_world_api::install(lua, eq, me.clone())?;
     crate::lockout_api::install(lua, eq, me.clone())?;

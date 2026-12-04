@@ -62,6 +62,7 @@ impl Expedition {
 impl UserData for Expedition {
     fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("valid", |_, e| Ok(e.id != 0));
+        f.add_field_method_get("null", |_, e| Ok(e.id == 0));
     }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_method("GetID", |_, e, _: ()| Ok(e.id));

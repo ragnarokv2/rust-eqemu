@@ -13,10 +13,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4022 | 555 | 0 | 4537 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4047 | 530 | 0 | 4537 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 418 | 66 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 700 | 146 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1928 | 0 | 5105 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1929 | 0 | 5104 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (555), by the first word of the unit: Client 161, eq 152, Mob 92, EntityList 23, Zones 23, Inventory 12, NPC 12, MySQLPreparedStmt 10, ExpSource 8, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 3, ExpeditionLockMessage 3, Spawn 3, Corpse 2, Database 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (530), by the first word of the unit: Client 160, eq 152, Mob 92, Zones 23, EntityList 21, Inventory 12, NPC 12, MySQLPreparedStmt 10, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Corpse 2, Database 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

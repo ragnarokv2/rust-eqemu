@@ -446,7 +446,7 @@ Client:KeyRingRemove	missing			method
 Client:Kick	present	crates/eq-quest-lua		method
 Client:LearnDisciplines	present	crates/eq-quest-lua		method
 Client:LearnRecipe	present	crates/eq-quest-lua		method
-Client:LeaveGroup	missing			method
+Client:LeaveGroup	present	crates/eq-quest-lua		method
 Client:LoadPEQZoneFlags	missing			method
 Client:LoadZoneFlags	missing			method
 Client:LockSharedTask	missing			method
@@ -714,8 +714,8 @@ Door:SetSize	present	crates/eq-quest-lua		method
 Door:SetX	present	crates/eq-quest-lua		method
 Door:SetY	present	crates/eq-quest-lua		method
 Door:SetZ	present	crates/eq-quest-lua		method
-Door.null (property)	missing			property
-Door.valid (property)	missing			property
+Door.null (property)	present	crates/eq-quest-lua		property
+Door.valid (property)	present	crates/eq-quest-lua		property
 DoorList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 Entity:CastToBot	missing			method
 Entity:CastToClient	present	crates/eq-quest-lua		method
@@ -825,11 +825,11 @@ EntityList:SignalAllClients	present	crates/eq-quest-lua		method
 EntityList:SignalBotByBotID	missing			method
 EntityList:SignalBotByBotName	missing			method
 EntityList:SignalMobsByNPCID	present	crates/eq-quest-lua		method
-EntityList.null (property)	missing			property
-EntityList.valid (property)	missing			property
+EntityList.null (property)	present	crates/eq-quest-lua		property
+EntityList.valid (property)	present	crates/eq-quest-lua		property
 Event.aa_buy	present	crates/eq-quest-lua		constant
-Event.aa_exp_gained	missing			constant
-Event.aa_gained	missing			constant
+Event.aa_exp_gained	present	crates/eq-quest-lua		constant
+Event.aa_gained	present	crates/eq-quest-lua		constant
 Event.aa_loss	present	crates/eq-quest-lua		constant
 Event.aggro	present	crates/eq-quest-lua		constant
 Event.aggro_say	present	crates/eq-quest-lua		constant
@@ -925,7 +925,7 @@ Event.pet_command	present	crates/eq-quest-lua		constant
 Event.player_pickup	present	crates/eq-quest-lua		constant
 Event.popup_response	present	crates/eq-quest-lua		constant
 Event.proximity_say	present	crates/eq-quest-lua		constant
-Event.read	missing			constant
+Event.read	present	crates/eq-quest-lua		constant
 Event.say	present	crates/eq-quest-lua		constant
 Event.scale_calc	present	crates/eq-quest-lua		constant
 Event.scribe_spell	present	crates/eq-quest-lua		constant
@@ -966,14 +966,14 @@ Event.waypoint_arrive	present	crates/eq-quest-lua		constant
 Event.waypoint_depart	present	crates/eq-quest-lua		constant
 Event.weapon_proc	present	crates/eq-quest-lua		constant
 Event.zone	present	crates/eq-quest-lua		constant
-ExpSource.Death	missing			constant
-ExpSource.GM	missing			constant
-ExpSource.Kill	missing			constant
-ExpSource.LDoNChest	missing			constant
-ExpSource.Quest	missing			constant
-ExpSource.Resurrection	missing			constant
-ExpSource.Sacrifice	missing			constant
-ExpSource.Task	missing			constant
+ExpSource.Death	present	crates/eq-quest-lua		constant
+ExpSource.GM	present	crates/eq-quest-lua		constant
+ExpSource.Kill	present	crates/eq-quest-lua		constant
+ExpSource.LDoNChest	present	crates/eq-quest-lua		constant
+ExpSource.Quest	present	crates/eq-quest-lua		constant
+ExpSource.Resurrection	present	crates/eq-quest-lua		constant
+ExpSource.Sacrifice	present	crates/eq-quest-lua		constant
+ExpSource.Task	present	crates/eq-quest-lua		constant
 Expedition:AddLockout	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Expedition:AddLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:AddReplayLockout	present	crates/eq-quest-lua		method
@@ -1008,11 +1008,11 @@ Expedition:SetSecondsRemaining	present	crates/eq-quest-lua		method
 Expedition:SetSwitchID	present	crates/eq-quest-lua		method
 Expedition:SetZoneInLocation	present	crates/eq-quest-lua		method
 Expedition:UpdateLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
-Expedition.null (property)	missing			property
+Expedition.null (property)	present	crates/eq-quest-lua		property
 Expedition.valid (property)	present	crates/eq-quest-lua		property
-ExpeditionLockMessage.Begin	missing			constant
-ExpeditionLockMessage.Close	missing			constant
-ExpeditionLockMessage.None	missing			constant
+ExpeditionLockMessage.Begin	present	crates/eq-quest-lua		constant
+ExpeditionLockMessage.Close	present	crates/eq-quest-lua		constant
+ExpeditionLockMessage.None	present	crates/eq-quest-lua		constant
 Faction.Ally	present	crates/eq-quest-lua		constant
 Faction.Amiable	present	crates/eq-quest-lua		constant
 Faction.Apprehensive	present	crates/eq-quest-lua		constant
@@ -1104,11 +1104,11 @@ Inventory:PushCursor	missing			method
 Inventory:PutItem	missing			method
 Inventory:SupportsContainers	missing			method
 Inventory:SwapItem	missing			method
-InventoryWhere.Bank	missing			constant
-InventoryWhere.Cursor	missing			constant
-InventoryWhere.Personal	missing			constant
-InventoryWhere.SharedBank	missing			constant
-InventoryWhere.Trading	missing			constant
+InventoryWhere.Bank	present	crates/eq-quest-lua		constant
+InventoryWhere.Cursor	present	crates/eq-quest-lua		constant
+InventoryWhere.Personal	present	crates/eq-quest-lua		constant
+InventoryWhere.SharedBank	present	crates/eq-quest-lua		constant
+InventoryWhere.Trading	present	crates/eq-quest-lua		constant
 Item:AAgi	present	crates/eq-quest-lua		method
 Item:AC	present	crates/eq-quest-lua		method
 Item:ACha	present	crates/eq-quest-lua		method

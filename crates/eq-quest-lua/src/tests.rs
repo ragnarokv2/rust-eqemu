@@ -2957,6 +2957,35 @@ end"#,
 }
 
 #[test]
+fn constant_tables_of_exp_source_inventory_where_and_lock_messages() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local d = eq.get_entity_list():FindDoor(12)
+  e.self:Say(tostring(eq.get_entity_list().valid) .. tostring(eq.get_entity_list().null) .. tostring(d.valid) ..
+    tostring(eq.get_entity_list():FindDoor(999).null))
+  e.self:Say(table.concat({ExpSource.Quest, ExpSource.Sacrifice, ExpSource.Task, InventoryWhere.Personal,
+    InventoryWhere.Cursor, ExpeditionLockMessage.None, ExpeditionLockMessage.Begin, Event.aa_gained,
+    Event.aa_exp_gained, Event.read, Event.aa_gain}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "0,7,6,2,32,0,2,{},{},{},{}",
+        Event::AaGain.id(),
+        Event::AaExpGain.id(),
+        Event::ReadItem.id(),
+        Event::AaGain.id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+    assert!(
+        host.calls().join("|").contains("truefalsetruetrue"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn pet_names_and_max_stats_of_an_npc() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

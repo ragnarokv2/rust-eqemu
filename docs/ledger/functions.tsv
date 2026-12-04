@@ -1852,7 +1852,7 @@ zone/doors.cpp Doors::Doors	unknown		-	2 definitions
 zone/doors.cpp Doors::ForceClose	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::ForceOpen	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::GetHeading	unknown		-	
-zone/doors.cpp Doors::GetIsDoorBlacklisted	unknown		-	
+zone/doors.cpp Doors::GetIsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	-	
 zone/doors.cpp Doors::GetX	unknown		-	
 zone/doors.cpp Doors::GetY	unknown		-	
 zone/doors.cpp Doors::GetZ	unknown		-	
@@ -7224,8 +7224,8 @@ zone/mob.cpp Mob::CastOnCurer	unknown		-
 zone/mob.cpp Mob::CastOnNumHitFade	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::ChangeSize	present	crates/zone/src/spell_misc.rs	-	
 zone/mob.cpp Mob::CheckBaneDamage	unknown		-	
-zone/mob.cpp Mob::CheckDoorLoSCheat	unknown		-	
-zone/mob.cpp Mob::CheckLosCheatExempt	unknown		-	
+zone/mob.cpp Mob::CheckDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	
+zone/mob.cpp Mob::CheckLosCheatExempt	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::CheckScanCloseMobsMovingTimer	unknown		-	
 zone/mob.cpp Mob::ClearAppearanceEffects	unknown		-	
 zone/mob.cpp Mob::ClearDataBucketCache	unknown		-	
@@ -7247,7 +7247,7 @@ zone/mob.cpp Mob::DispatchZoneControllerEvent	unknown		-
 zone/mob.cpp Mob::DoAnim	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::DoGravityEffect	unknown		-	
 zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-	
-zone/mob.cpp Mob::DoLosChecks	unknown		-	
+zone/mob.cpp Mob::DoLosChecks	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::Emote	unknown		-	
 zone/mob.cpp Mob::EntityVariableExists	unknown		-	
 zone/mob.cpp Mob::ExecWeaponProc	present	crates/zone/src/procs.rs	-	
@@ -10870,7 +10870,7 @@ zone/spells.cpp Mob::CheckFizzle	unknown		-
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	unknown		-	
 zone/spells.cpp Mob::CheckStackConflict	unknown		-	
-zone/spells.cpp Mob::CheckWaterLoS	unknown		-	
+zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
 zone/spells.cpp Mob::ConeDirectional	unknown		-	
 zone/spells.cpp Mob::DetermineSpellTargets	unknown		-	
 zone/spells.cpp Mob::DoBardCastingFromItemClick	unknown		-	

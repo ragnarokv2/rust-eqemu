@@ -337,10 +337,10 @@ Map:MobZVisualDebug	missing		-	bool
 Map:MobPathingVisualDebug	missing		-	bool
 Map:FixPathingZMaxDeltaSendTo	present	crates/zone/src/movement.rs	-	real
 Map:FindBestZHeightAdjust	present	crates/zone/src/gmcmd_rest32.rs	-	int
-Map:CheckForDoorLoSCheat	missing		-	bool
-Map:EnableLoSCheatExemptions	missing		-	bool
-Map:RangeCheckForDoorLoSCheat	missing		-	real
-Map:ZonesToCheckDoorCheat	missing		-	string
+Map:CheckForDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	bool
+Map:EnableLoSCheatExemptions	present	crates/zone/src/los_cheat.rs	-	bool
+Map:RangeCheckForDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	real
+Map:ZonesToCheckDoorCheat	present	crates/zone/src/los_cheat.rs	-	string
 Pathing:Find	present	crates/zone/src/find_person.rs	-	bool
 Pathing:Fear	present	crates/zone/src/ai.rs	-	bool
 Pathing:NavmeshStepSize	present	crates/zone/src/ai.rs	-	real
@@ -448,7 +448,7 @@ Spells:UseItemCastMessage	missing		-	bool
 Spells:TargetsTargetRequiresCombatRange	missing		-	bool
 Spells:NPCBuffLevelRestrictions	missing		-	bool
 Spells:ResurrectionEffectBlock	missing		-	int
-Spells:WaterMatchRequiredForLoS	missing		-	bool
+Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DefensiveProcPenaltyLevelGap	present	crates/zone/src/procs.rs	-	int

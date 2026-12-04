@@ -176,7 +176,29 @@ fn masks() -> Vec<Mask> {
         m("OP_SendCharInfo", 283, 4, false, "LastLogin timestamp"),
         m("OP_CancelTrade", 0, 2, false, "our spawn (entity) id"),
         m("OP_SpawnAppearance", 4, 2, false, "our spawn (entity) id"),
-        m("OP_ClientUpdate", 0, 4, false, "spawn (entity) id"),
+        m(
+            "OP_ClientUpdate",
+            0,
+            usize::MAX,
+            false,
+            "positions: where the bot and the NPCs walk is timing (which NPC it fought, how long)",
+        ),
+        m(
+            "OP_BuffCreate",
+            0,
+            8,
+            false,
+            "entity id, and the ms left to the next buff tic (timing)",
+        ),
+        m("OP_SendFindableNPCs", 4, 4, false, "spawn (entity) id"),
+        Mask {
+            op: "OP_MobRename",
+            from: 0,
+            len: 0,
+            after_name: false,
+            custom: Some(blank_corpse_ids),
+            why: "a corpse name ends in its entity id (Corpse::CalcCorpseName)",
+        },
         m("OP_ZoneEntry", 0, 4, true, "spawn (entity) id"),
         m(
             "OP_PlayerProfile",
@@ -291,6 +313,7 @@ const UNORDERED: &[&str] = &[
     "OP_WearChange",
     "OP_GroundSpawn",
     "OP_SpawnDoor(door)",
+    "OP_SendFindableNPCs",
 ];
 
 /// OP_GroundSpawn: the drop ids (entity ids) are blanked, and for ground spawns (object type 1) the
@@ -311,6 +334,18 @@ fn blank_object_ids(b: &mut [u8]) {
     b[name_end + 4..name_end + 8].fill(0);
     if b[end - 4] == 1 {
         b[end - 16..end - 4].fill(0);
+    }
+}
+
+/// OP_MobRename: old name, old name again, new name (64 bytes each); a corpse name ends in its entity id.
+fn blank_corpse_ids(b: &mut [u8]) {
+    for name in b.chunks_mut(64).take(3) {
+        let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+        name[..end]
+            .iter_mut()
+            .rev()
+            .take_while(|c| c.is_ascii_digit())
+            .for_each(|c| *c = 0);
     }
 }
 
@@ -989,6 +1024,16 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         .await
         .unwrap();
     }
+    // the zone's ground spawns lie 10 units from the start point: the stock ones can be far off, in water
+    // with aggressive NPCs (the qcat Rod: sharks killed the bot on its way, so it never camped)
+    conn.query_drop(format!(
+        "UPDATE ground_spawns g JOIN start_zones s ON s.zone_id = g.zoneid \
+         SET g.min_x = s.x + 10, g.max_x = s.x + 10, g.min_y = s.y, g.max_y = s.y, g.max_z = s.z \
+         WHERE g.zoneid = {} AND s.player_race = {} AND s.player_class = {} AND s.player_deity = {}",
+        spec.start_zone, spec.race, spec.class, spec.deity
+    ))
+    .await
+    .unwrap();
 
     // ---- C++ stack
     let tmp = std::env::temp_dir().join(format!("eqbot-cpp-{}", std::process::id()));

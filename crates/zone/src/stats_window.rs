@@ -3,8 +3,7 @@
 //! rule off or a text of 4096 characters or more, as chat lines; then the lines every ShowStats ends with.
 //! Also `Client::LevelRegen` (`Character:BaseHPRegenBonusRaces`), which the window shows as the base health regen.
 //!
-//! Not ported: bots (no bots), the item faction bonuses (`item_faction_bonuses`: no item faction table here), the
-//! window's `GetHeroicPhR` (0 upstream too) and the zone's `GetFlyModeName` (the number is shown).
+//! A client's texture and helmet texture are 0xFF (this port keeps no illusion textures for a client). Bots do not exist.
 
 use crate::Server;
 use crate::client::{Client, ClientState};
@@ -565,6 +564,19 @@ impl Server {
                 );
             }
         }
+        // the faction bonuses of the worn items (the sign is printed and the number keeps its own: a cut shows "--5")
+        let mut faction_text = String::new();
+        for (&fid, &v) in &ib.faction {
+            if v != 0 {
+                let name = self
+                    .combat_data
+                    .faction_names
+                    .get(&(fid as i32))
+                    .filter(|n| !n.is_empty())
+                    .map_or("Unknown Faction", String::as_str);
+                faction_text += &format!("{name}: {}{v}{}", if v >= 0 { "+" } else { "-" }, br(1));
+            }
+        }
         let mut bard_info = String::new();
         if c.class_ == 8 {
             for (name, v) in [
@@ -764,6 +776,10 @@ impl Server {
             text += &(skill_dmgs + &br(1));
         }
 
+        if !faction_text.is_empty() {
+            text += &faction_text;
+        }
+
         // the window (vsnprintf turns "%%" into "%"), or the chat lines
         let mut lines: Vec<String> = vec![];
         if use_window {
@@ -849,7 +865,7 @@ impl Server {
             yn(c.pp.anon != 0),
             yn(c.pp.pvp != 0),
             if c.pp.gm != 0 { "On" } else { "Off" },
-            c.flymode,
+            fly_mode_name(c.flymode),
             c.flymode,
             if c.gmspeed { "On" } else { "Off" },
             if c.gm_hide_me { "On" } else { "Off" },
@@ -988,6 +1004,19 @@ impl Server {
                 );
             }
         }
+    }
+}
+
+/// `EQ::constants::GetFlyModeName` (empty outside 0..=5)
+fn fly_mode_name(mode: u8) -> &'static str {
+    match mode {
+        0 => "Ground",
+        1 => "Flying",
+        2 => "Levitating",
+        3 => "Water",
+        4 => "Floating",
+        5 => "Levitating While Running",
+        _ => "",
     }
 }
 

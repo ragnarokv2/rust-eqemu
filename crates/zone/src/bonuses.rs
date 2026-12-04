@@ -41,6 +41,8 @@ pub struct ItemBonuses {
     pub skill_damage_amount: std::collections::BTreeMap<usize, i32>,
     /// `skillmod[SkillModType]`: the strongest item skill modifier per skill (no consumer upstream either)
     pub skillmod: std::collections::BTreeMap<usize, i32>,
+    /// `item_faction_bonuses`: the best raise or cut per faction id of the worn items (`AddItemFactionBonus`)
+    pub faction: std::collections::BTreeMap<u32, i32>,
     pub hp_regen: i32,
     pub mana_regen: i32,
     pub end_regen: i32,
@@ -224,6 +226,21 @@ fn add_item(
             || (item.SkillModValue < 0 && *cur > item.SkillModValue)
         {
             *cur = item.SkillModValue;
+        }
+    }
+    // FactionMod1..4 / FactionAmt1..4: `AddItemFactionBonus` keeps the largest raise and the largest cut per faction
+    for (m, a) in [
+        (item.FactionMod1, item.FactionAmt1),
+        (item.FactionMod2, item.FactionAmt2),
+        (item.FactionMod3, item.FactionAmt3),
+        (item.FactionMod4, item.FactionAmt4),
+    ] {
+        if m == 0 {
+            continue;
+        }
+        let cur = b.faction.get(&(m as u32)).copied().unwrap_or(0);
+        if (a > 0 && a > cur) || (a < 0 && a < cur) {
+            b.faction.insert(m as u32, a);
         }
     }
     // the worn effect (`ItemEffectWorn`) is a spell whose effects join the item bonuses

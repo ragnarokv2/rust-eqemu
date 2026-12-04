@@ -1555,7 +1555,78 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.send_guild_zone_in_packets(id).await;
         self.phase("cc: guild", t);
-        // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
+        // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState).
+        // EntityList::SendNimbusEffects: the particle effects (up to 3) of every other mob that has some
+        let nimbus: Vec<(u16, [u32; 3])> = self
+            .entity
+            .npcs
+            .iter()
+            .map(|(&i, n)| (i, n.combat.nimbus))
+            .chain(
+                self.entity
+                    .clients
+                    .iter()
+                    .map(|(&i, c)| (i, c.combat.nimbus)),
+            )
+            .filter(|&(i, n)| i != id && n != [0; 3])
+            .collect();
+        if let Some(c) = self.cl(id) {
+            for (mob, effects) in nimbus {
+                for (slot, effect) in effects.into_iter().enumerate() {
+                    if effect == 0 {
+                        continue;
+                    }
+                    // SendSpellEffect(effect, 1000 / 2000 / 3000, 0, 1, 3000, false, c)
+                    let mut b = Vec::with_capacity(28);
+                    for v in [
+                        effect,
+                        u32::from(mob),
+                        u32::from(mob),
+                        1000 * (slot as u32 + 1),
+                        0,
+                        3000,
+                    ] {
+                        b.extend(v.to_le_bytes());
+                    }
+                    b.extend([1, 1, 0, 0]);
+                    c.queue_connected(OP_SpellEffect, b);
+                }
+            }
+        }
+        // EntityList::SendAppearanceEffects: the saved appearance effects of every other mob, five to a
+        // packet (Mob::SendSavedAppearanceEffects). Fixed vs C++: the effects are not saved a second time
+        // (upstream's SendAppearanceEffect adds them to the mob's list again for every client that zones in)
+        let saved: Vec<(u16, [(i32, i32); 20])> = self
+            .entity
+            .npcs
+            .iter()
+            .map(|(&i, n)| (i, n.mob.appearance_effects))
+            .chain(
+                self.entity
+                    .clients
+                    .iter()
+                    .map(|(&i, c)| (i, c.mob.appearance_effects)),
+            )
+            .filter(|&(i, e)| i != id && e[0].0 != 0)
+            .collect();
+        if let Some(c) = self.cl(id) {
+            for (mob, effects) in saved {
+                for group in effects.chunks(5).filter(|g| g[0].0 != 0) {
+                    // LevelAppearance_Struct: spawn_id, then (parm, slot, ground) five times
+                    let mut p = [0u32; 16];
+                    p[0] = u32::from(mob);
+                    for (k, &(effect, slot)) in group.iter().enumerate() {
+                        p[1 + 3 * k] = effect as u32;
+                        p[2 + 3 * k] = slot as u32;
+                    }
+                    c.queue(
+                        OP_LevelAppearance,
+                        p.iter().flat_map(|v| v.to_le_bytes()).collect(),
+                    );
+                }
+            }
+        }
+        // the wear changes of illusions (SendIllusionWearChange): not ported
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }
@@ -2911,6 +2982,59 @@ mod exp_bar_tests {
             (164..=166).contains(&steps),
             "half way is about 165 of 330: {steps}"
         );
+    }
+
+    /// CompleteConnect: a client that zones in is sent the particle effects of the mobs that have some
+    /// (EntityList::SendNimbusEffects), and a sitting or feigning player is spawned so (StandState).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_that_zones_in_sees_the_nimbus_effects_and_who_sits() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for _ in 0..2 {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ReceivedZoneEntry;
+            c.level = 10;
+            c.class_ = 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let other = s.entity.clients.get_mut(&ids[1]).unwrap();
+        other.combat.nimbus = [0, 77, 0];
+        other.mob.appearance_effects[0] = (12, 4);
+        other.combat.sitting = true;
+        assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 110);
+        other.combat.sitting = false;
+        other.combat.feigned = true;
+        assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 115);
+        other.combat.feigned = false;
+        assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 100);
+        s.complete_connect(ids[0]).await;
+        let effects: Vec<Vec<u8>> = s.entity.clients[&ids[0]]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpellEffect)
+            .map(|(_, b)| b.clone())
+            .collect();
+        assert_eq!(effects.len(), 1);
+        let word = |i: usize| u32::from_le_bytes(effects[0][i * 4..i * 4 + 4].try_into().unwrap());
+        // effect 77 on the other client, the second slot: 2000 ms
+        assert_eq!(
+            (word(0), word(1), word(2), word(3), word(5)),
+            (77, u32::from(ids[1]), u32::from(ids[1]), 2000, 3000)
+        );
+        // the saved appearance effect of the other client: effect 12 in slot 4
+        let looks: Vec<&Vec<u8>> = s.entity.clients[&ids[0]]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_LevelAppearance)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(looks.len(), 1);
+        let word = |i: usize| u32::from_le_bytes(looks[0][i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!((word(0), word(1), word(2)), (u32::from(ids[1]), 12, 4));
     }
 
     /// CompleteConnect: a character that may not be in the zone (here: under its minimum level) is sent

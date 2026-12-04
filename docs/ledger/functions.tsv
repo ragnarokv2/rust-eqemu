@@ -3017,18 +3017,18 @@ zone/entity.cpp EntityList::SaveAllClientsTaskState	unknown		-
 zone/entity.cpp EntityList::ScanCloseMobs	unknown		-	
 zone/entity.cpp EntityList::SendAlarm	present	crates/zone/src/traps.rs	-	
 zone/entity.cpp EntityList::SendAlternateAdvancementStats	unknown		-	
-zone/entity.cpp EntityList::SendAppearanceEffects	unknown		-	
+zone/entity.cpp EntityList::SendAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendFindableNPCList	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendGroupJoin	unknown		-	
 zone/entity.cpp EntityList::SendGroupLeave	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::SendIllusionWearChange	unknown		-	
 zone/entity.cpp EntityList::SendMerchantEnd	unknown		-	
 zone/entity.cpp EntityList::SendMerchantInventory	unknown		-	
-zone/entity.cpp EntityList::SendNimbusEffects	unknown		-	
+zone/entity.cpp EntityList::SendNimbusEffects	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendPetitionToAdmins	present	crates/zone/src/petitions.rs	-	2 definitions
 zone/entity.cpp EntityList::SendTraders	unknown		-	
 zone/entity.cpp EntityList::SendUntargetable	unknown		-	
-zone/entity.cpp EntityList::SendZoneAppearance	unknown		-	
+zone/entity.cpp EntityList::SendZoneAppearance	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendZoneCorpses	unknown		-	
 zone/entity.cpp EntityList::SendZoneCorpsesBulk	unknown		-	
 zone/entity.cpp EntityList::SendZoneObjects	present	crates/zone/src/doors.rs	-	
@@ -7374,7 +7374,7 @@ zone/mob.cpp Mob::SendIllusionPacket	present	crates/zone/src/illusion.rs	-
 zone/mob.cpp Mob::SendLevelAppearance	unknown		-	
 zone/mob.cpp Mob::SendRemovePlayerState	unknown		-	
 zone/mob.cpp Mob::SendRename	unknown		-	
-zone/mob.cpp Mob::SendSavedAppearanceEffects	unknown		-	
+zone/mob.cpp Mob::SendSavedAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SendSpellEffect	unknown		-	
 zone/mob.cpp Mob::SendStatsWindow	present	crates/zone/src/stats_window.rs	-	
 zone/mob.cpp Mob::SendTargetable	unknown		-	

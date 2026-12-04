@@ -733,7 +733,14 @@ impl Client {
         s.hairstyle = self.pp.hairstyle;
         s.face = self.pp.face;
         s.beard = self.pp.beard;
-        s.StandState = ANIM_STAND;
+        // GetAppearanceValue(_appearance): sitting 110, lying (feigning death) 115, else standing
+        s.StandState = if self.combat.sitting {
+            110
+        } else if self.combat.feigned {
+            115
+        } else {
+            ANIM_STAND
+        };
         s.drakkin_heritage = self.pp.drakkin_heritage;
         s.drakkin_tattoo = self.pp.drakkin_tattoo;
         s.drakkin_details = self.pp.drakkin_details;

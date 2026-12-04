@@ -3958,6 +3958,63 @@ end"#,
 }
 
 #[test]
+fn eq_small_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.convert_money_to_string({platinum = 1500, gold = 2, copper = 3}) .. "|" ..
+    eq.convert_money_to_string({silver = 5}) .. "|" .. eq.convert_money_to_string({}) .. "|" ..
+    eq.convert_money_to_string({platinum = 1, gold = 1}) .. "|" .. eq.get_item_comment(5) .. "|" ..
+    eq.get_item_lore(5) .. "|" .. eq.get_zone_id_by_long_name("North Qeynos") .. "|" ..
+    eq.get_zone_short_name_by_long_name("North Qeynos") .. "|" .. eq.get_currency_id(7) .. "|" ..
+    eq.get_player_corpse_count_by_zone_id(3, 2) .. tostring(eq.is_content_flag_enabled("x")) ..
+    tostring(eq.is_disc_tome(1)) .. eq.get_zone_uptime() .. eq.count_item(9) .. tostring(eq.is_summon_pet_spell(1)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls().join("|");
+    assert!(
+        c.contains("1,500 platinum, 2 gold, and 3 copper|5 silver||1 platinum and 1 gold|INVALID ITEM ID IN GETITEMCOMMENT|INVALID ITEM ID IN GETITEMLORE|"),
+        "{c}"
+    );
+}
+
+#[test]
+fn account_calls_go_through_the_database() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetAccountFlag("vip", "gold")
+  c:ClearAccountFlag("old")
+  e.self:Say(c:GetAccountFlag("vip") .. "|" .. #c:GetAccountFlags() .. "|" .. c:GetAccountAge() .. "|" ..
+    c:GetAutoLoginCharacterName() .. tostring(c:SetAutoLoginCharacterName()) ..
+    tostring(eq.set_auto_login_character_name_by_account_id(5, "Bo")) .. eq.get_auto_login_character_name_by_account_id(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            account_id: 5,
+            name: "Zed".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let d = host.data_log.borrow().join("|");
+    assert!(
+        d.contains("acct_flag_set") && d.contains("vip") && d.contains("acct_flag_clear"),
+        "{d}"
+    );
+    // the default character name is this character's clean name
+    assert!(
+        d.contains("acct_auto_login_set") && d.contains("name: \"Zed\""),
+        "{d}"
+    );
+}
+
+#[test]
 fn peq_zone_flag_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

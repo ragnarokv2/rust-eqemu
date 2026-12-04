@@ -86,6 +86,7 @@ const SPELL_FNS: &[(&str, i64)] = &[
     ("is_summon_skeleton_spell", 0),
     ("is_summon_pc_spell", 0),
     ("is_pet_spell", 0),
+    ("is_summon_pet_spell", 0),
     ("is_cure_spell", 0),
     ("is_improved_damage_spell", 0),
     ("is_improved_healing_spell", 0),

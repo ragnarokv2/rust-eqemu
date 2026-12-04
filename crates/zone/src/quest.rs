@@ -410,6 +410,12 @@ impl QuestHost for ThreadHost {
     fn zone_field(&self, name: &str) -> Option<eq_quest_lua::ItemVal> {
         let name = name.to_string();
         self.ask(move |s| {
+            // WorldContentService::IsContentFlagEnabled
+            if let Some(flag) = name.strip_prefix("ContentFlag:") {
+                return Some(eq_quest_lua::ItemVal::Bool(
+                    s.content.is_content_flag_enabled(flag),
+                ));
+            }
             let z = s.zone.as_ref()?;
             let row =
                 s.store

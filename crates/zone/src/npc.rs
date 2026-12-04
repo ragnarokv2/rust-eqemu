@@ -209,6 +209,9 @@ pub struct Npc {
     pub regen_tic: crate::timer::Timer,
     /// `NPC::taunt_timer` (`TauntReuseTime`): how often a taunting pet taunts
     pub pet_taunt: crate::timer::Timer,
+    /// `itembonuses` of what the NPC wears (`NPC::CalcBonuses`), refreshed when `item_key` changes
+    pub item_bonuses: Option<Box<eq_formulas::StatBonuses>>,
+    pub item_key: u64,
     pub regen_sec: crate::timer::Timer,
     /// the aura state of an `Aura` mob (aura.rs)
     pub aura: Option<Box<crate::aura::AuraState>>,
@@ -489,6 +492,8 @@ impl Npc {
             swarm: None,
             regen_tic: crate::timer::Timer::new(6000),
             pet_taunt: crate::timer::Timer::new(5000),
+            item_bonuses: None,
+            item_key: 0,
             regen_sec: crate::timer::Timer::new(1000),
             aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],

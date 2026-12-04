@@ -413,7 +413,7 @@ Spells:SHDProcIDOffByOne	present	crates/zone/src/procs.rs	-	bool
 Spells:Jun182014HundredHandsRevamp	present	crates/zone/src/combat.rs	-	bool
 Spells:SwarmPetTargetLock	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:NPC_UseFocusFromSpells	present	crates/zone/src/spell_mods.rs	-	bool
-Spells:NPC_UseFocusFromItems	missing		-	bool
+Spells:NPC_UseFocusFromItems	present	crates/zone/src/bonuses.rs	-	bool
 Spells:UseAdditiveFocusFromWornSlot	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:UseAdditiveFocusFromWornSlotWithLimits	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:AlwaysSendTargetsBuffs	missing		-	bool
@@ -598,8 +598,8 @@ NPC:MinorNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
 NPC:MajorNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
 NPC:CorpseUnlockTimer	present	crates/zone/src/corpse.rs	-	int
 NPC:EmptyNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
-NPC:UseItemBonusesForNonPets	missing		-	bool
-NPC:UseBaneDamage	missing		-	bool
+NPC:UseItemBonusesForNonPets	present	crates/zone/src/combat.rs	-	bool
+NPC:UseBaneDamage	present	crates/zone/src/combat.rs	-	bool
 NPC:SayPauseTimeInSec	missing		-	int
 NPC:OOCRegen	present	crates/zone/src/pet_kinds.rs	-	int
 NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
@@ -954,13 +954,13 @@ Instances:RecycleInstanceIds	present	crates/world/src/adventure.rs	-	bool
 Instances:GuildHallExpirationDays	present	crates/zone/src/guild_hall.rs	-	int
 Instances:ExpireOffsetTimeSeconds	present	crates/world/src/db.rs	-	int
 Expedition:MinStatusToBypassPlayerCountRequirements	present	crates/zone/src/dz.rs	-	int
-Expedition:AlwaysNotifyNewLeaderOnChange	missing		-	bool
+Expedition:AlwaysNotifyNewLeaderOnChange	present	crates/zone/src/dz.rs	-	bool
 Expedition:LockoutDurationMultiplier	present	crates/zone/src/dz.rs	-	real
 Expedition:ChooseLeaderCooldownTime	present	crates/world/src/dz_process.rs	-	int
-DynamicZone:ClientRemovalDelayMS	missing		-	int
+DynamicZone:ClientRemovalDelayMS	present	crates/zone/src/dz.rs	-	int
 DynamicZone:EmptyShutdownEnabled	present	crates/world/src/dz_process.rs	-	bool
 DynamicZone:EmptyShutdownDelaySeconds	present	crates/world/src/dz_process.rs	-	int
-DynamicZone:EnableInDynamicZoneStatus	missing		-	bool
+DynamicZone:EnableInDynamicZoneStatus	present	crates/zone/src/dz.rs	-	bool
 DynamicZone:WorldProcessRate	missing		-	int
 Cheat:MQWarpDetectionDistanceFactor	present	crates/zone/src/cheat_manager.rs	-	real
 Cheat:MQWarpExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
@@ -990,7 +990,7 @@ Items:DisableSpellFocusEffects	present	crates/tools/src/shared_memory.rs	-	bool
 Items:SummonItemAllowInvisibleAugments	present	crates/zone/src/inventory.rs	-	bool
 Items:AugmentItemAllowInvisibleAugments	present	crates/zone/src/augments.rs	-	bool
 Items:AlwaysReturnHandins	present	crates/eq-quest-lua/src/handin.rs	-	bool
-Items:NPCUseRecommendedLevels	missing		-	bool
+Items:NPCUseRecommendedLevels	present	crates/zone/src/bonuses.rs	-	bool
 Parcel:EnableParcelMerchants	present	crates/world/src/world.rs	-	bool
 Parcel:EnableDirectToInventoryDelivery	present	crates/zone/src/trader.rs	-	bool
 Parcel:DeleteOnDuplicate	present	crates/zone/src/parcels.rs	-	bool

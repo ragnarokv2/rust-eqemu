@@ -717,25 +717,16 @@ impl Server {
         }
     }
 
-    /// The worn effects of a client's equipment (`AddItemBonuses`: `Worn.Effect` of type `ItemEffectWorn`)
-    /// resolved into the effects `client_mob` folds into the item bonuses. Run at every equipment change,
-    /// at zone-in, at every buff tic and at every cast (the C++ does it at every `CalcBonuses`).
-    pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let calc = crate::bonuses::ItemBonuses::calc(c, &self.rules);
-        let mut worn = calc.worn_effects;
-        worn.extend(calc.focus_effects.iter().map(|&(s, l)| (s, l, false)));
-        if worn == c.vitals.worn_key {
-            return;
-        }
-        let Some(mob) = self.spell_mob(id) else {
-            return;
-        };
+    /// The effects of worn (and focus) item spells resolved at the wearer's level: the ones
+    /// `apply_spell_bonus` handles, and all of them.
+    pub(crate) fn worn_fx_list(
+        &mut self,
+        mob: &eq_formulas::Mob,
+        worn: &[(u16, u8, bool)],
+    ) -> (Vec<crate::spell_bonuses::Fx>, Vec<crate::spell_bonuses::Fx>) {
         let mut fx = Vec::new();
         let mut all = Vec::new();
-        for &(spell, level, additive) in &worn {
+        for &(spell, level, additive) in worn {
             let Some(sp) = self.spells.get(spell).cloned() else {
                 continue;
             };
@@ -748,7 +739,7 @@ impl Server {
                     continue;
                 };
                 let value = self.rules.f().calc_spell_effect_value(
-                    &mob,
+                    mob,
                     &self.rules.formula,
                     sp.id,
                     &sp.formula,
@@ -778,6 +769,26 @@ impl Server {
                 all.push(one);
             }
         }
+        (fx, all)
+    }
+
+    /// The worn effects of a client's equipment (`AddItemBonuses`: `Worn.Effect` of type `ItemEffectWorn`)
+    /// resolved into the effects `client_mob` folds into the item bonuses. Run at every equipment change,
+    /// at zone-in, at every buff tic and at every cast (the C++ does it at every `CalcBonuses`).
+    pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let calc = crate::bonuses::ItemBonuses::calc(c, &self.rules);
+        let mut worn = calc.worn_effects;
+        worn.extend(calc.focus_effects.iter().map(|&(s, l)| (s, l, false)));
+        if worn == c.vitals.worn_key {
+            return;
+        }
+        let Some(mob) = self.spell_mob(id) else {
+            return;
+        };
+        let (fx, all) = self.worn_fx_list(&mob, &worn);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.vitals.worn_key = worn;
             c.vitals.worn_fx = fx;

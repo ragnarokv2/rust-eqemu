@@ -2362,6 +2362,53 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         let cid = info(e).map_or(0, |i| i.character_id);
         Ok(crate::recipe_api::char_recipe(&*e.host, "recipe_learned", cid, id) != 0)
     });
+    // the account's flags, age and auto login character name (`account_flags`, `account`)
+    fn acct(e: &Ent, what: &'static str, name: String) -> Option<String> {
+        e.host.data_call(DataCall::NameLookup {
+            what,
+            id: info(e).map_or(0, |i| i.account_id),
+            name,
+        })
+    }
+    m.add_method("GetAccountFlag", |_, e, flag: String| {
+        client_only(e, "GetAccountFlag")?;
+        Ok(acct(e, "acct_flag_get", flag).unwrap_or_default())
+    });
+    m.add_method("GetAccountFlags", |lua, e, ()| {
+        client_only(e, "GetAccountFlags")?;
+        let v = acct(e, "acct_flags", String::new()).unwrap_or_default();
+        lua.create_sequence_from(
+            v.split('\u{1f}')
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        )
+    });
+    m.add_method("SetAccountFlag", |_, e, (flag, value): (String, String)| {
+        client_only(e, "SetAccountFlag")?;
+        acct(e, "acct_flag_set", format!("{flag}\u{1f}{value}"));
+        Ok(())
+    });
+    m.add_method("ClearAccountFlag", |_, e, flag: String| {
+        client_only(e, "ClearAccountFlag")?;
+        acct(e, "acct_flag_clear", flag);
+        Ok(())
+    });
+    m.add_method("GetAccountAge", |_, e, ()| {
+        client_only(e, "GetAccountAge")?;
+        Ok(acct(e, "acct_age", String::new())
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0) as i32)
+    });
+    m.add_method("GetAutoLoginCharacterName", |_, e, ()| {
+        client_only(e, "GetAutoLoginCharacterName")?;
+        Ok(acct(e, "acct_auto_login_get", String::new()).unwrap_or_default())
+    });
+    // SetAutoLoginCharacterName([name]): this character's clean name by default
+    m.add_method("SetAutoLoginCharacterName", |_, e, name: Option<String>| {
+        client_only(e, "SetAutoLoginCharacterName")?;
+        let name = name.unwrap_or_else(|| info(e).map_or(String::new(), |i| clean_name(&i.name)));
+        Ok(acct(e, "acct_auto_login_set", name).as_deref() == Some("1"))
+    });
     // the PEQ zone flags (`character_peqzone_flags`): the database is the state
     fn peq(e: &Ent, what: &'static str, zone: u32) -> Option<String> {
         e.host.data_call(DataCall::NameLookup {
@@ -3739,6 +3786,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::task_api::install(lua, eq, me.clone())?;
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
+    crate::eq_lookup_api::install(lua, eq, me.clone())?;
     crate::exp_mod_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install_initiator(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {

@@ -173,6 +173,9 @@ fn target_required(s: &SpellData) -> bool {
 fn is_bard_song(s: &SpellData) -> bool {
     valid(s) && s.formula.classes[7] < 255 && s.extra.ints.is_discipline == 0
 }
+pub(crate) fn is_discipline_spell(s: &SpellData) -> bool {
+    is_discipline(s)
+}
 fn is_discipline(s: &SpellData) -> bool {
     valid(s)
         && s.formula.mana == 0
@@ -488,6 +491,7 @@ pub(crate) fn spell_pred(s: &SpellData, c: &Ctx, name: &str, a: usize) -> Option
         "is_summon_skeleton_spell" => b(has(s, se::NEC_PET)),
         "is_summon_pc_spell" => b(has(s, se::SUMMON_PC)),
         "is_pet_spell" => b(is_summon_pet(s)),
+        "is_summon_pet_spell" => b(is_summon_pet(s)),
         "is_cure_spell" => b(valid(s)
             && [
                 se::DISEASE_COUNTER,

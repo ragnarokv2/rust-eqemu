@@ -278,6 +278,7 @@ mod quest_corpses;
 mod quest_group;
 pub mod quest_instances;
 mod quest_item_fields;
+mod quest_lookup;
 mod quest_mob_get;
 mod quest_mob_ops;
 mod quest_mob_query;
@@ -933,6 +934,7 @@ impl Server {
             self.phase("phase: client spells", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.process_clients()).await;
+            self.process_dz_removal_timers();
             self.phase("phase: process_clients", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.npc_process_all()).await;

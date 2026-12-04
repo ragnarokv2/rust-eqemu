@@ -99,6 +99,15 @@ impl Server {
         if key.starts_with("Mem") && key.contains("EXPModifier") {
             return Some(self.quest_exp_mod_get(id, key, args));
         }
+        if key == "ZoneUptime" {
+            // Timer::GetCurrentTime() / 1000
+            return Some(f64::from(crate::timer::current_time() / 1000));
+        }
+        if key == "IsDiscTome" {
+            return Some(f64::from(u8::from(
+                self.is_disc_tome(args[0] as i64 as u32),
+            )));
+        }
         if matches!(key, "GetItemCooldown" | "GetDisciplineTimer") {
             return self.quest_cooldown_get(id, key, args);
         }
@@ -613,6 +622,10 @@ impl Server {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
+                // EQ::invslot::GetInvPossessionsSlotName
+                "InvSlotName" => {
+                    Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())
+                }
                 "Raid:GetGroupLeaderNames" => Some(
                     self.raids
                         .raids

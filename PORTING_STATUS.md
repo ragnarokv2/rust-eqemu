@@ -3358,8 +3358,17 @@ The ledger lists 53 rules `missing` at the start of this part; the ports, the ex
   (`POPUPID_UPDATE_SHOWSTATSWINDOW`, its Update button sends it again) and `#showstats` / `#mystats` / `#show stats` on a player show the table report (race, class,
   level, runes, health, mana, endurance, to hit, offense, mitigation AC, defense, run speed, haste, regen with `Client::LevelRegen` as the base health regen, stats and
   resists with their heroic parts, the capped item mods, heal amount, spell damage, damage shield, clairvoyance, bard mods, skill mods and skill damage); with the rule
-  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. Not ported: the item faction bonuses part, the
-  flymode name (the number is shown) and the client's texture (always 0xFF); bots do not exist.
+  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. The item faction bonuses
+  (the best raise or cut per faction of the worn items; a cut prints both signs, "--5", as the C++ does) and the fly mode name are in; a client's texture is
+  0xFF (no illusion textures are kept for a client); bots do not exist.
+- Lua, the Mob reads (`quest_mob_reads.rs`, split with the Client, Zones and EntityList work of 147): `GetSkillDmgAmt`, `GetMeleeDamageMod_SE`,
+  `GetMeleeMinDamageMod_SE`, `GetSkillDmgTaken`, `GetModSkillDmgTaken`, `GetCasterLevel`, `GetSpecializeSkillValue`, `GetHandToHandDamage` / `Delay`,
+  `GetItemHPBonuses`, `GetSpellHPBonuses`, `IsAlwaysAggro`, `IsControllableBoat`, `IsHorse`, `IsPetOwnerNPC`, `IsPetOwnerOfClientBot`, `HasSpellEffect`,
+  `HasProcs`, `CanThisClassDualWield`, `CanClassEquipItem`, `CanRaceEquipItem`, `GetAllowBeneficial` / `SetAllowBeneficial`, `GetReverseFactionCon`,
+  `IsEliteMaterialItem`, `GetHerosForgeModel`, `NPC:CheckNPCFactionAlly`, `MessageString` / `Message_StringID`, `SetFlurryChance`; the nine bot hate list and bot
+  area calls are excluded (S1). Still missing in this group: the reads that roll the zone's random numbers (`GetActSpellDamage`, `GetActDoTDamage`,
+  `GetActSpellHealing`, `GetActReflectedSpellDamage`, `GetActSpellCost`, `GetDamageAmount`, `ResistSpell`, `IsImmuneToSpell`, `CheckAggroAmount`,
+  `CheckHealAggroAmount`: the script host reads the zone without changing it), and the movement, appearance and pet calls.
 - The heroic melee damage (STR) and ranged damage (DEX) of items now add to a client's hit (`Mob::CommonOutgoingHitSuccess`), with the data bucket parts.
 
 ### Rule-backed features (WP-14 part 2, 2026-12-04)

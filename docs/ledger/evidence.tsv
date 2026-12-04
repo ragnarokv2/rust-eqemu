@@ -146,3 +146,12 @@ rules	Cheat:MQGhostExemptStatus	excluded		the MQGhost detector is deliberately n
 rules	Map:MobZVisualDebug	excluded		developer visual debug: an appearance effect on every z correction
 rules	Map:MobPathingVisualDebug	excluded		developer visual debug: marker NPCs along a path
 rules	Character:OPClientUpdateVisualDebug	excluded		developer visual debug: appearance effects on every position update
+lua-api	Mob:DamageAreaBots	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:DamageAreaBotsPercentage	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:DamageHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:DamageHateListBotsPercentage	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateClosestBot	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateListBotCount	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area

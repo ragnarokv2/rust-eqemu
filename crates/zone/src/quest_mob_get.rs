@@ -1136,6 +1136,11 @@ impl Server {
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
         // the clients' keys
         match key {
+            "SetAllowBeneficial" => {
+                if let Some(m) = self.entity.mob_mut(id) {
+                    m.allow_beneficial = a[0] != 0.0;
+                }
+            }
             // Mob::ChangeHairColor .. ChangeDrakkinDetails: the look field only (inline in mob.h, no packet)
             "ChangeHairColor"
             | "ChangeBeardColor"

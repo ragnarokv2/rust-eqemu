@@ -1541,6 +1541,35 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // MessageString(type, string_id[, distance]) and its alias Message_StringID
+    for name in ["MessageString", "Message_StringID"] {
+        m.add_method(
+            name,
+            move |_, e, (typ, string_id, distance): (u32, u32, Option<u32>)| {
+                op(
+                    e,
+                    MobOp::MessageString {
+                        typ,
+                        string_id,
+                        distance: distance.unwrap_or(0),
+                    },
+                );
+                Ok(())
+            },
+        );
+    }
+    // SetFlurryChance(value) is SetSpecialAbilityParam(Flurry, 0, value)
+    m.add_method("SetFlurryChance", move |_, e, value: i32| {
+        op(
+            e,
+            MobOp::SetSpecialAbilityParam {
+                ability: 5,
+                param: 0,
+                value,
+            },
+        );
+        Ok(())
+    });
     m.add_method(
         "ModSkillDmgTaken",
         move |_, e, (skill, value): (i32, i32)| {

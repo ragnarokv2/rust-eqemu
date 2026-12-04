@@ -27,6 +27,10 @@ pub(crate) const KEYS: &[&str] = &[
     "CanClassEquipItem",
     "CanRaceEquipItem",
     "GetAllowBeneficial",
+    "GetReverseFactionCon",
+    "CheckNPCFactionAlly",
+    "IsEliteMaterialItem",
+    "GetHerosForgeModel",
 ];
 
 fn b(v: bool) -> f64 {
@@ -71,7 +75,7 @@ impl Server {
                 let m = m()?;
                 let epic =
                     client.is_some_and(|c| c.items.inv.get(12).is_some_and(|i| i.item.ID == 10652));
-                let hth = i32::from(m.get_skill(eq_formulas::mob::skill::HAND_TO_HAND));
+                let hth = m.get_skill(eq_formulas::mob::skill::HAND_TO_HAND);
                 let (dmg, delay) =
                     crate::combat::fist_of((ms.class_, ms.level, ms.race), hth, epic, &self.rules);
                 if key == "GetHandToHandDamage" {
@@ -110,7 +114,7 @@ impl Server {
             },
             "CanClassEquipItem" => {
                 let item = self.get_item(args[0] as i64 as u32)?;
-                let classes = u32::from(item.Classes);
+                let classes = item.Classes;
                 b(classes == 65535
                     || ((1..=16).contains(&ms.class_) && classes & (1 << (ms.class_ - 1)) != 0))
             }
@@ -121,6 +125,50 @@ impl Server {
                 b(races == 65535 || (races & player_race_bit(race)) != 0)
             }
             // SpecialAbility::AllowBeneficial is 38
+            // what the mob in the argument thinks of this one: `of.GetReverseFactionCon(looker)`
+            "GetReverseFactionCon" => {
+                let looker = u16::try_from(args[0] as i64).ok()?;
+                if looker == 0 || self.entity.mob_ref(looker).is_none() {
+                    return Some(0.0);
+                }
+                f64::from(self.reverse_faction_con(id, looker))
+            }
+            // `EliteMaterial` of the item in the slot of a texture slot (an NPC's equipment, a client's worn item)
+            "IsEliteMaterialItem" => f64::from(
+                self.item_of_material_slot(id, args[0] as i64 as u8)
+                    .map_or(0, |i| i.EliteMaterial),
+            ),
+            "GetHerosForgeModel" => {
+                let slot = args[0] as i64 as u8;
+                if slot > 7 {
+                    return Some(0.0);
+                }
+                // an NPC's own model (robes only on the body slots), a client's worn item's model
+                let mut model = match npc {
+                    Some(n) => return Some(f64::from(n.heros_forge_model(slot))),
+                    None => self
+                        .item_of_material_slot(id, slot)
+                        .map_or(0, |i| i.HerosForgeModel),
+                };
+                if (1..=999).contains(&model) {
+                    model = model * 100 + u32::from(slot);
+                }
+                f64::from(model)
+            }
+            // NPC::CheckNPCFactionAlly(faction): what the NPC's faction list says of the other faction
+            "CheckNPCFactionAlly" => {
+                let n = npc?;
+                let entries = self
+                    .combat_data
+                    .npc_faction_entries
+                    .get(&n.npc_type.combat.faction)
+                    .map_or(&[][..], Vec::as_slice);
+                f64::from(crate::faction::check_npc_faction_ally(
+                    entries,
+                    self.primary_faction_of(id),
+                    args[0] as i64 as i32,
+                ))
+            }
             "GetAllowBeneficial" => b(ms.allow_beneficial || m()?.special[38] != 0),
             _ => return None,
         })
@@ -128,6 +176,23 @@ impl Server {
 }
 
 impl Server {
+    /// The item worn at a material (texture) slot: a client's inventory slot or an NPC's equipment row
+    fn item_of_material_slot(
+        &self,
+        id: u16,
+        material: u8,
+    ) -> Option<std::sync::Arc<crate::item_data::ItemData>> {
+        let slot = crate::inventory_profile::InventoryProfile::calc_slot_from_material(material);
+        if let Some(c) = self.entity.clients.get(&id) {
+            return c.items.inv.get(slot).map(|i| i.item.clone());
+        }
+        let n = self.entity.npcs.get(&id)?;
+        usize::try_from(slot)
+            .ok()
+            .and_then(|i| n.equipment.get(i))
+            .and_then(|e| e.clone())
+    }
+
     /// (owner is a client, owner is an NPC) of a pet: the swarm owner, else the owner of a pet that is not charmed
     fn pet_owner_kind(&self, n: &crate::npc::Npc) -> (bool, bool) {
         let owner = match (&n.swarm, &n.pet) {
@@ -201,5 +266,50 @@ mod tests {
             .more
             .effective_casting_level = 3;
         assert_eq!(get(&s, c, "GetCasterLevel", 0.0), Some(13.0));
+    }
+
+    #[test]
+    fn items_models_the_flag_and_the_string_message() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, c, npc) = zone_fixture();
+        let get =
+            |s: &crate::Server, id: u16, key: &str, a: f64| s.quest_mob_reads(id, key, [a, 0.0]);
+        // a worn helmet: its elite material, and its hero forge model (1 .. 999 is a model of the slot: 7 * 100 + 0)
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 3;
+        d.EliteMaterial = 5;
+        d.HerosForgeModel = 7;
+        let inst = ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default());
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .items
+            .inv
+            .put_item(crate::inventory_profile::invslot::slotHead, inst);
+        assert_eq!(get(&s, c, "IsEliteMaterialItem", 0.0), Some(5.0));
+        assert_eq!(get(&s, c, "IsEliteMaterialItem", 1.0), Some(0.0));
+        assert_eq!(get(&s, c, "GetHerosForgeModel", 0.0), Some(700.0));
+        assert_eq!(get(&s, c, "GetHerosForgeModel", 9.0), Some(0.0));
+        // what the other mob thinks of this one: nobody in the argument, nothing
+        assert_eq!(get(&s, c, "GetReverseFactionCon", 0.0), Some(0.0));
+        assert!(get(&s, c, "GetReverseFactionCon", f64::from(npc)).is_some());
+        // SetAllowBeneficial
+        assert_eq!(get(&s, npc, "GetAllowBeneficial", 0.0), Some(0.0));
+        s.quest_mob_set(npc, "SetAllowBeneficial", [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(get(&s, npc, "GetAllowBeneficial", 0.0), Some(1.0));
+        // MessageString: the string id and type reach the client
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_mob_op(
+            c,
+            eq_quest_lua::MobOp::MessageString {
+                typ: 13,
+                string_id: 1234,
+                distance: 0,
+            },
+        );
+        assert!(s.entity.clients[&c].outbox.iter().any(|(op, b)| *op
+            == eq_rof2::ops::OP_SimpleMessage
+            && b[..4] == 1234u32.to_le_bytes()));
     }
 }

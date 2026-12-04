@@ -32,6 +32,10 @@ use Who::*;
 
 /// (Lua name, class, how the script sees the answer)
 const GETTERS: &[(&str, Who, Ty)] = &[
+    ("CheckNPCFactionAlly", Npc, Int),
+    ("GetReverseFactionCon", Mob, Int),
+    ("IsEliteMaterialItem", Mob, Int),
+    ("GetHerosForgeModel", Mob, Int),
     ("GetSkillDmgAmt", Mob, Int),
     ("GetMeleeDamageMod_SE", Mob, Int),
     ("GetMeleeMinDamageMod_SE", Mob, Int),
@@ -246,6 +250,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
 const SETTERS: &[(&str, Who)] = &[
+    ("SetAllowBeneficial", Mob),
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
     ("SetSpellFocusDMG", Npc),

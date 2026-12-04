@@ -67,6 +67,14 @@ impl Server {
             1
         };
         let raise = self.bonus_max_limit(id, 247, skill as i32);
+        // aabonuses.GrantForage (SE 372) raises the cap of Forage (skill 55)
+        let raise = if skill == 55 {
+            self.aa_effects(id, 372)
+                .iter()
+                .fold(raise, |a, e| a.wrapping_add(e.0))
+        } else {
+            raise
+        };
         let Some(c) = self.entity.clients.get(&id) else {
             return result;
         };

@@ -62,6 +62,11 @@ pub(crate) fn apply_aa_bonus(b: &mut StatBonuses, effect: i32, v: i32, limit: i3
             }
         }
         249 => b.more.secondary_dmg_inc = true,
+        112 => b.more.adjusted_casting_skill = b.more.adjusted_casting_skill.wrapping_add(v),
+        229 => b.more.persistant_casting = b.more.persistant_casting.wrapping_add(v as u32),
+        270 => b.more.song_range = b.more.song_range.wrapping_add(v),
+        237 => b.more.give_pet_group_target = true,
+        372 => b.more.grant_forage = b.more.grant_forage.wrapping_add(v),
         2 => add(&mut b.atk),
         0 => b.hp_regen = b.hp_regen.wrapping_add(i64::from(v)),
         189 => b.endurance_regen = b.endurance_regen.wrapping_add(i64::from(v)),

@@ -1353,6 +1353,31 @@ impl Server {
         }
     }
 
+    /// The cast part of `Mob::Stun`: an interruptible spell breaks unless `PersistantCasting` (SE 229, percent)
+    /// holds it (`random.Int(0, 99) > persistent_casting`).
+    fn stun_interrupts_cast(&mut self, id: u16, mob: &eq_formulas::mob::Mob) {
+        let casting = match self.entity.clients.get(&id) {
+            Some(c) => c.casting.casting_spell_id(),
+            None => self
+                .entity
+                .npcs
+                .get(&id)
+                .and_then(|n| n.mob.casting.casting_spell_id()),
+        };
+        let Some(spell) = casting else { return };
+        if self.spells.get(spell).is_some_and(|s| s.uninterruptible) {
+            return;
+        }
+        let persistent = i64::from(
+            mob.spellbonuses.more.persistant_casting
+                + mob.itembonuses.more.persistant_casting
+                + mob.aabonuses.more.persistant_casting,
+        );
+        if i64::from(self.roll_int(0, 99)) > persistent {
+            self.interrupt_active_spell(id);
+        }
+    }
+
     pub(crate) fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
         let Some(mob) = self.spell_mob(id) else {
             return;
@@ -1369,7 +1394,7 @@ impl Server {
         if duration == 0 {
             return;
         }
-        self.interrupt_active_spell(id);
+        self.stun_interrupts_cast(id, &mob);
         if let Some(m) = self.mob_mut(id) {
             m.combat.stun.start(duration);
         }

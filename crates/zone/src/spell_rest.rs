@@ -317,6 +317,14 @@ impl Server {
         {
             self.set_body_type(id, orig, false);
         }
+        // SE_Familiar (108) fades: the pet that spell made goes (`GetPetSpellID() == the buff's spell`)
+        if spell.formula.effect_id.contains(&108)
+            && let Some(pet) = self.pet_of(id)
+            && let Some(n) = self.entity.npcs.get_mut(&pet)
+            && n.pet.as_ref().is_some_and(|p| p.spell_id == spell.id)
+        {
+            n.p_depop = true;
+        }
         // SE_EyeOfZomm fades: the eye goes
         if spell.formula.effect_id.contains(&67) {
             self.eye_of_zomm_faded(id);

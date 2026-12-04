@@ -394,7 +394,7 @@ Spells:FRProjectileItem_Titanium	missing		-	int
 Spells:FRProjectileItem_SOF	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:FRProjectileItem_NPC	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:UseLiveSpellProjectileGFX	present	crates/zone/src/spell_projectile.rs	-	bool
-Spells:FocusCombatProcs	missing		-	bool
+Spells:FocusCombatProcs	present	crates/zone/src/procs.rs	-	bool
 Spells:PreNerfBardAEDoT	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/npc_spells.rs	-	int
 Spells:AI_EngagedNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int

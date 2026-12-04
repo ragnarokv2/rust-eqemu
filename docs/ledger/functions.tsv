@@ -10899,7 +10899,7 @@ zone/spells.cpp Mob::HasDiscBuff	unknown		-
 zone/spells.cpp Mob::InterruptSpell	present	crates/zone/src/aa.rs	-	2 definitions
 zone/spells.cpp Mob::IsActiveBardSong	unknown		-	
 zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	unknown		-	
-zone/spells.cpp Mob::IsCombatProc	unknown		-	
+zone/spells.cpp Mob::IsCombatProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::IsFromTriggeredSpell	unknown		-	
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::MakeBuffsPacket	present	crates/zone/src/client_packet.rs	-	
@@ -14470,7 +14470,7 @@ common/spdat.cpp IsCastRestrictedSpell	present	crates/zone/src/quest_spell_preds
 common/spdat.cpp IsCastTimeReductionSpell	unknown		-	
 common/spdat.cpp IsCastWhileInvisibleSpell	unknown		-	
 common/spdat.cpp IsCharmSpell	present	crates/zone/src/pet_kinds.rs	-	
-common/spdat.cpp IsCombatSkill	unknown		-	
+common/spdat.cpp IsCombatSkill	present	crates/zone/src/spell_mods.rs	-	
 common/spdat.cpp IsCompleteHealDurationSpell	unknown		-	
 common/spdat.cpp IsCompleteHealSpell	unknown		-	
 common/spdat.cpp IsCureSpell	unknown		-	

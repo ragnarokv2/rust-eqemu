@@ -200,13 +200,7 @@ impl Server {
         if spell.formula.detrimental {
             return vec![caster];
         }
-        let mut range = spell.aoe_range;
-        if range == 0.0 {
-            range = spell.range;
-        }
-        if range == 0.0 {
-            range = 10.0;
-        }
+        let range = self.caster_aoe_range(caster, spell);
         let Some(me) = self.combat_body(caster) else {
             return vec![caster];
         };

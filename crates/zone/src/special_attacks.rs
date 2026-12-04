@@ -687,7 +687,9 @@ impl Server {
             {
                 dmg = 1;
             } else if let Some(w) = item {
-                if !w.magic {
+                // SE_MagicWeapon (117) makes any weapon count
+                if !(w.magic || a.spellbonuses.more.magic_weapon || a.itembonuses.more.magic_weapon)
+                {
                     return 0;
                 }
                 dmg = level_adjusted(w);

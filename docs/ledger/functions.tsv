@@ -1002,7 +1002,7 @@ zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-
 zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::GarbleMessage	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::GetAAEXPModifier	unknown		-	
-zone/client.cpp Client::GetAAEXPPercentage	unknown		-	
+zone/client.cpp Client::GetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::GetATKRating	unknown		-	
 zone/client.cpp Client::GetAccountAge	unknown		-	
 zone/client.cpp Client::GetAccountBucket	unknown		-	
@@ -1140,7 +1140,7 @@ zone/client.cpp Client::ReadBookByName	unknown		-
 zone/client.cpp Client::ReconnectUCS	unknown		-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	unknown		-	
-zone/client.cpp Client::RemoveAAPoints	unknown		-	
+zone/client.cpp Client::RemoveAAPoints	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::RemoveAlternateCurrencyValue	unknown		-	
 zone/client.cpp Client::RemoveAutoXTargets	unknown		-	
 zone/client.cpp Client::RemoveDynamicZoneID	unknown		-	
@@ -1222,7 +1222,7 @@ zone/client.cpp Client::SendZoneInPackets	present	crates/zone/src/client_packet.
 zone/client.cpp Client::SendZonePoints	present	crates/zone/src/zone.rs	-	
 zone/client.cpp Client::ServerFilter	present	crates/zone/src/live_opcodes.rs	-	
 zone/client.cpp Client::SetAAEXPModifier	unknown		-	
-zone/client.cpp Client::SetAAEXPPercentage	unknown		-	
+zone/client.cpp Client::SetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetAAPoints	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetAFK	present	crates/zone/src/afk.rs	-	
 zone/client.cpp Client::SetAccountBucket	unknown		-	
@@ -3561,7 +3561,7 @@ zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_re
 zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::MemberRankUpdate	present	crates/zone/src/guilds.rs	-	
-zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/lfg.rs	-	
+zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	unknown		-	
@@ -11034,15 +11034,15 @@ zone/task_manager.cpp TaskManager::SyncClientSharedTaskWithPersistedState	unknow
 zone/task_manager.cpp TaskManager::TaskQuestSetSelector	unknown		-	
 zone/task_manager.cpp TaskManager::TaskSetSelector	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::ValidateLevel	unknown		-	
-zone/tasks.cpp Client::HasTaskRequestCooldownTimer	unknown		-	
+zone/tasks.cpp Client::HasTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::LoadClientTaskState	unknown		-	
 zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
 zone/tasks.cpp Client::SendTaskActivityComplete	unknown		-	
 zone/tasks.cpp Client::SendTaskComplete	unknown		-	
 zone/tasks.cpp Client::SendTaskFailed	unknown		-	
-zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	unknown		-	
-zone/tasks.cpp Client::StartTaskRequestCooldownTimer	unknown		-	
+zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
+zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	
 zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::RemoveTitle	unknown		-	
@@ -12069,7 +12069,7 @@ world/world_boot.cpp WorldBoot::HandleCommandInput	present	crates/world/src/cli.
 world/world_boot.cpp WorldBoot::LoadDatabaseConnections	unknown		-	
 world/world_boot.cpp WorldBoot::LoadServerConfig	unknown		-	
 world/world_boot.cpp WorldBoot::RegisterLoginservers	unknown		-	
-world/world_boot.cpp WorldBoot::SendDiscordMessage	unknown		-	
+world/world_boot.cpp WorldBoot::SendDiscordMessage	present	crates/world/src/log_relay.rs	-	
 world/world_boot.cpp WorldBoot::Shutdown	unknown		-	
 world/world_boot.cpp get_file_size	unknown		-	
 world/world_config.cpp WorldConfig::GetByName	unknown		-	
@@ -12146,10 +12146,10 @@ world/zoneserver.cpp ZoneServer::~ZoneServer	unknown		-
 loginserver/account_management.cpp AccountManagement::CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/account_management.cpp AccountManagement::CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
 loginserver/account_management.cpp AccountManagement::CreateLoginServerAccount	present	crates/loginserver/src/auth.rs	-	
-loginserver/account_management.cpp AccountManagement::CreateLoginserverWorldAdminAccount	unknown		-	
+loginserver/account_management.cpp AccountManagement::CreateLoginserverWorldAdminAccount	present	crates/loginserver/src/cli.rs	-	
 loginserver/account_management.cpp AccountManagement::HealthCheckUserLogin	present	crates/eq-stream/src/lib.rs	-	
 loginserver/account_management.cpp AccountManagement::UpdateLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
-loginserver/account_management.cpp AccountManagement::UpdateLoginserverWorldAdminAccountPasswordByName	unknown		-	
+loginserver/account_management.cpp AccountManagement::UpdateLoginserverWorldAdminAccountPasswordByName	present	crates/loginserver/src/cli.rs	-	
 loginserver/client.cpp Client::AttemptLoginAccountCreation	unknown		-	
 loginserver/client.cpp Client::Client	present	crates/zone/src/client.rs	-	
 loginserver/client.cpp Client::DoSuccessfulLogin	unknown		-	
@@ -12186,10 +12186,10 @@ loginserver/encryption.cpp eqcrypt_shutdown	unknown		-
 loginserver/encryption.cpp eqcrypt_verify_hash	present	crates/loginserver/src/crypto.rs	-	
 loginserver/loginserver_command_handler.cpp CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/loginserver_command_handler.cpp CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
-loginserver/loginserver_command_handler.cpp CommandHandler	present	crates/world/src/cli.rs	-	
+loginserver/loginserver_command_handler.cpp CommandHandler	present	crates/loginserver/src/lib.rs	-	
 loginserver/loginserver_command_handler.cpp CreateLocalLoginserverAccount	unknown		-	
 loginserver/loginserver_command_handler.cpp CreateLoginserverApiToken	unknown		-	
-loginserver/loginserver_command_handler.cpp CreateLoginserverWorldAdminAccount	unknown		-	
+loginserver/loginserver_command_handler.cpp CreateLoginserverWorldAdminAccount	present	crates/loginserver/src/cli.rs	-	
 loginserver/loginserver_command_handler.cpp HealthCheckLogin	unknown		-	
 loginserver/loginserver_command_handler.cpp ListLoginserverApiTokens	unknown		-	
 loginserver/loginserver_command_handler.cpp UpdateLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
@@ -12465,8 +12465,8 @@ common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-
 common/classes.cpp IsSpellFighterClass	unknown		-	
 common/classes.cpp IsWISCasterClass	unknown		-	
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
-common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/world/src/cli.rs	-	
-common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/world/src/cli.rs	-	
+common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
+common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/loginserver/src/cli.rs	-	
 common/compression.cpp DeflateData	unknown		-	
 common/compression.cpp EstimateDeflateBuffer	unknown		-	
 common/compression.cpp InflateData	present	crates/eq-map/src/lib.rs	-	
@@ -12719,7 +12719,7 @@ common/dbcore.cpp DBcore::~DBcore	unknown		-
 common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
 common/deity.cpp Deity::IsValid	unknown		-	
-common/discord/discord.cpp Discord::FormatDiscordMessage	unknown		-	
+common/discord/discord.cpp Discord::FormatDiscordMessage	present	crates/zone/src/log_relay.rs	-	
 common/discord/discord.cpp Discord::SendPlayerEventMessage	unknown		-	
 common/discord/discord.cpp Discord::SendWebhookMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord.cpp Discord::ValidateWebhookUrl	unknown		-	
@@ -14688,7 +14688,7 @@ common/util/directory.cpp EQ::Directory::GetFiles	unknown		-
 common/util/directory.cpp EQ::Directory::~Directory	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::FromByteArray	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::FromString	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::Generate	present	crates/zone/src/dz_db.rs	-	
+common/util/uuid.cpp EQ::Util::UUID::Generate	present	crates/loginserver/src/cli.rs	-	
 common/util/uuid.cpp EQ::Util::UUID::ToByteArray	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::ToString	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::UUID	unknown		-	4 definitions

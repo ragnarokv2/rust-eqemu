@@ -172,6 +172,7 @@ pub mod leadership;
 mod leadership_tests;
 pub mod lfg;
 pub mod live_opcodes;
+pub mod log_relay;
 pub mod loop_stats;
 pub mod loot;
 pub mod merchant;
@@ -275,6 +276,7 @@ mod quest_api;
 mod quest_client_reads;
 mod quest_cooldowns;
 mod quest_corpses;
+mod quest_dz_lockouts;
 mod quest_group;
 pub mod quest_instances;
 mod quest_item_fields;
@@ -802,6 +804,11 @@ impl Server {
 
     pub fn on_link_event(&mut self, name: &str, e: LinkEvent) {
         match name {
+            "log_gmsay" | "log_discord" => {
+                if let LinkEvent::Message(_, d) = e {
+                    self.log_relay_event(name, &d);
+                }
+            }
             "late_packet" => {
                 if let LinkEvent::Message(_, d) = e {
                     self.late_packet_event(&d);
@@ -1240,6 +1247,8 @@ async fn run_with(
         }
     }
     let (tx, rx) = unbounded_channel();
+    // main.cpp SetGMSayHandler, and the Discord handler of the zone's port assignment
+    log_relay::register(&tx, hosted.is_some());
     let mut s = Server::new(cfg, db, tx);
     if let Some(content) = hosted.as_ref().and_then(|h| h.content.as_ref()) {
         s.items.source = Box::new(item_data::PooledItems::new(content.items.clone()));

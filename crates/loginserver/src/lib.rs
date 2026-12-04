@@ -11,8 +11,10 @@ macro_rules! elog {
 }
 
 mod auth;
+mod cli;
 mod crypto;
 mod db;
+mod default_opcodes;
 #[cfg(test)]
 mod fuzz;
 mod login;
@@ -778,6 +780,14 @@ async fn tcp_world(
 
 /// The loginserver as a program of its own: `dir` holds login.json and the opcode files. Returns the
 /// exit code when it cannot start; once started it runs until the process ends.
+/// Whether an argument starts the account command handler (`cli.rs`)
+pub use cli::is_command;
+
+/// `LoginserverCommandHandler::CommandHandler`: one account command, then the exit code
+pub async fn run_command(dir: &str, args: &[String]) -> i32 {
+    cli::run(dir, args).await
+}
+
 pub async fn run(dir: &str) -> i32 {
     run_with(dir, false).await
 }
@@ -787,6 +797,34 @@ pub async fn run(dir: &str) -> i32 {
 /// the process already loaded, and never ends the process. Dropping the future (and its runtime) stops it.
 pub async fn run_hosted(dir: &str) -> i32 {
     run_with(dir, true).await
+}
+
+fn db_of(cfg: &Config) -> db::Db {
+    db::Db::connect(
+        &cfg.str("database", "host", "localhost"),
+        cfg.int("database", "port", 3306) as u16,
+        &cfg.str("database", "user", "root"),
+        &cfg.str("database", "password", ""),
+        &cfg.str("database", "db", "peq"),
+        db::Tables::configured(),
+    )
+}
+
+fn opts_of(cfg: &Config) -> Opts {
+    Opts {
+        mode: cfg.int("security", "mode", 13) as i32,
+        auto_create: cfg.bool("account", "auto_create_accounts", true),
+        unregistered_allowed: cfg.bool("worldservers", "unregistered_allowed", true),
+        dev_test_bottom: cfg.bool("worldservers", "dev_test_servers_list_bottom", false),
+        special_bottom: cfg.bool("worldservers", "special_character_start_list_bottom", false),
+        lspx: std::env::var_os("LSPX").map(|_| {
+            cfg.str(
+                "general",
+                "eqemu_loginserver_address",
+                "login.eqemulator.net:5999",
+            )
+        }),
+    }
 }
 
 async fn run_with(dir: &str, hosted: bool) -> i32 {
@@ -803,14 +841,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
             return 1;
         }
     };
-    let db = db::Db::connect(
-        &cfg.str("database", "host", "localhost"),
-        cfg.int("database", "port", 3306) as u16,
-        &cfg.str("database", "user", "root"),
-        &cfg.str("database", "password", ""),
-        &cfg.str("database", "db", "peq"),
-        db::Tables::configured(),
-    );
+    let db = db_of(&cfg);
     // main.cpp: SetLogPath("logs")->LoadLogDatabaseSettings()->StartFileLogs()
     match db.pool.get_conn().await {
         // hosted: the process loaded the settings; this thread only opens its own log file
@@ -826,20 +857,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         }
         Err(e) => elog!("[db] log settings not loaded, no database connection: {e}"),
     }
-    let opts = Opts {
-        mode: cfg.int("security", "mode", 13) as i32,
-        auto_create: cfg.bool("account", "auto_create_accounts", true),
-        unregistered_allowed: cfg.bool("worldservers", "unregistered_allowed", true),
-        dev_test_bottom: cfg.bool("worldservers", "dev_test_servers_list_bottom", false),
-        special_bottom: cfg.bool("worldservers", "special_character_start_list_bottom", false),
-        lspx: std::env::var_os("LSPX").map(|_| {
-            cfg.str(
-                "general",
-                "eqemu_loginserver_address",
-                "login.eqemulator.net:5999",
-            )
-        }),
-    };
+    let opts = opts_of(&cfg);
     log!(
         "[config] security mode [{}] auto create [{}] unregistered allowed [{}] token login [{}]",
         opts.mode,
@@ -870,7 +888,11 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         ),
     ];
     for (i, (version, port, file)) in specs.iter().enumerate() {
-        // C++ writes a default opcode file when one is missing; we only read
+        // a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
+        let path = std::path::Path::new(dir).join(file);
+        if !path.exists() {
+            let _ = std::fs::write(&path, default_opcodes::DEFAULTS[i]);
+        }
         let Ok(text) = read(file) else {
             elog!("cannot load opcodes {dir}/{file}");
             return 1;

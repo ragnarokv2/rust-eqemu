@@ -836,6 +836,17 @@ pub enum HostAction {
         key: &'static str,
         value: i64,
     },
+    /// A write of the expedition lockouts of a character (`character`; 0: every client in the zone):
+    /// `kind` 0 add `seconds` (a new lockout), 1 add `seconds` to the lockout (a negative number shortens it),
+    /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name)
+    DzLockoutOp {
+        character: u32,
+        kind: u8,
+        expedition: String,
+        event: String,
+        seconds: i32,
+        uuid: String,
+    },
     /// A write of `character_exp_modifiers` (`aa`: the AA modifier, else the exp one)
     ExpModifierSet {
         character: u32,
@@ -1773,6 +1784,9 @@ pub enum DataCall {
     KeyRingAdd { char_id: u32, item_id: u32 },
     /// `Client::KeyRingLoad` / `GetKeyRing`: the item ids, ascending, comma separated
     KeyRingList { char_id: u32 },
+    /// `Client:GetExpeditionLockouts` / `GetLockoutExpeditionUUID` / `eq.get_expedition_lockout*_by_char_id`: the
+    /// character's unexpired lockouts, one per line: expedition, event, seconds left and uuid, tab separated
+    DzLockouts { char_id: u32 },
     /// `Client:KeyRingClear()`: "1" when the delete ran
     KeyRingClear { char_id: u32 },
     /// `Client:KeyRingRemove(item_id)`: "1" when the delete ran

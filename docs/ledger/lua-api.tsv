@@ -187,10 +187,10 @@ Client:AddCrystals	present	crates/eq-quest-lua		method
 Client:AddEXP	present	crates/eq-quest-lua		method, 3 overloads
 Client:AddEbonCrystals	present	crates/eq-quest-lua		method
 Client:AddExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
-Client:AddExpeditionLockoutDuration	missing			method, 2 overloads
+Client:AddExpeditionLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
 Client:AddItem	present	crates/eq-quest-lua		method
-Client:AddLDoNLoss	missing			method
-Client:AddLDoNWin	missing			method
+Client:AddLDoNLoss	present	crates/eq-quest-lua		method
+Client:AddLDoNWin	present	crates/eq-quest-lua		method
 Client:AddLevelBasedExp	present	crates/eq-quest-lua		method, 3 overloads
 Client:AddMoneyToPP	present	crates/eq-quest-lua		method, 2 overloads
 Client:AddPVPPoints	present	crates/eq-quest-lua		method
@@ -265,7 +265,7 @@ Client:Fling	missing			method, 6 overloads
 Client:ForageItem	present	crates/eq-quest-lua		method, 2 overloads
 Client:Freeze	present	crates/eq-quest-lua		method
 Client:GetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
-Client:GetAAEXPPercentage	missing			method
+Client:GetAAEXPPercentage	present	crates/eq-quest-lua		method
 Client:GetAAExp	present	crates/eq-quest-lua		method
 Client:GetAAPercent	present	crates/eq-quest-lua		method
 Client:GetAAPoints	present	crates/eq-quest-lua		method
@@ -330,7 +330,7 @@ Client:GetEndurance	present	crates/eq-quest-lua		method
 Client:GetEndurancePercent	present	crates/eq-quest-lua		method
 Client:GetEnvironmentDamageModifier	missing			method
 Client:GetExpedition	present	crates/eq-quest-lua		method
-Client:GetExpeditionLockouts	missing			method, 2 overloads
+Client:GetExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetFace	present	crates/eq-quest-lua		method
 Client:GetFactionLevel	present	crates/eq-quest-lua		method
 Client:GetFeigned	present	crates/eq-quest-lua		method
@@ -361,7 +361,7 @@ Client:GetLDoNWinsTheme	present	crates/eq-quest-lua		method
 Client:GetLanguageSkill	present	crates/eq-quest-lua		method
 Client:GetLearnableDisciplines	missing			method, 3 overloads
 Client:GetLearnedDisciplines	present	crates/eq-quest-lua		method
-Client:GetLockoutExpeditionUUID	missing			method
+Client:GetLockoutExpeditionUUID	present	crates/eq-quest-lua		method
 Client:GetMaxEndurance	present	crates/eq-quest-lua		method
 Client:GetMemmedSpells	present	crates/eq-quest-lua		method
 Client:GetModCharacterFactionLevel	present	crates/eq-quest-lua		method
@@ -478,14 +478,14 @@ Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 ove
 Client:ReadBookByName	missing			method
 Client:RefundAA	present	crates/eq-quest-lua		method
 Client:ReloadDataBuckets	missing			method
-Client:RemoveAAPoints	missing			method
-Client:RemoveAllExpeditionLockouts	missing			method, 2 overloads
+Client:RemoveAAPoints	present	crates/eq-quest-lua		method
+Client:RemoveAllExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:RemoveAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:RemoveEbonCrystals	present	crates/eq-quest-lua		method
-Client:RemoveExpeditionLockout	missing			method
+Client:RemoveExpeditionLockout	present	crates/eq-quest-lua		method
 Client:RemoveItem	present	crates/eq-quest-lua		method, 2 overloads
-Client:RemoveLDoNLoss	missing			method
-Client:RemoveLDoNWin	missing			method
+Client:RemoveLDoNLoss	present	crates/eq-quest-lua		method
+Client:RemoveLDoNWin	present	crates/eq-quest-lua		method
 Client:RemoveRadiantCrystals	present	crates/eq-quest-lua		method
 Client:ResetAA	present	crates/eq-quest-lua		method
 Client:ResetAllCastbarCooldowns	present	crates/eq-quest-lua		method
@@ -515,7 +515,7 @@ Client:SendToInstance	missing			method
 Client:SendWebLink	missing			method
 Client:SendZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
-Client:SetAAEXPPercentage	missing			method
+Client:SetAAEXPPercentage	present	crates/eq-quest-lua		method
 Client:SetAAPoints	present	crates/eq-quest-lua		method
 Client:SetAATitle	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetAFK	missing			method
@@ -554,7 +554,7 @@ Client:SetHunger	present	crates/eq-quest-lua		method
 Client:SetIPExemption	present	crates/eq-quest-lua		method
 Client:SetInvulnerableEnvironmentDamage	missing			method
 Client:SetItemCooldown	present	crates/eq-quest-lua		method
-Client:SetLDoNPoints	missing			method
+Client:SetLDoNPoints	present	crates/eq-quest-lua		method
 Client:SetLanguageSkill	present	crates/eq-quest-lua		method
 Client:SetMaterial	missing			method
 Client:SetPEQZoneFlag	present	crates/eq-quest-lua		method
@@ -582,7 +582,7 @@ Client:SummonItem	present	crates/eq-quest-lua		method, 9 overloads
 Client:SummonItemIntoInventory	present	crates/eq-quest-lua		method
 Client:TGB	missing			method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua		method, 2 overloads
-Client:TakePlatinum	missing			method, 2 overloads
+Client:TakePlatinum	present	crates/eq-quest-lua		method, 2 overloads
 Client:TaskSelector	present	crates/eq-quest-lua		method, 2 overloads
 Client:TeleportGroupToPlayerByCharID	present	crates/eq-quest-lua		method
 Client:TeleportGroupToPlayerByName	present	crates/eq-quest-lua		method
@@ -3985,8 +3985,8 @@ eq.active_speak_activity	missing			function
 eq.active_speak_task	missing			function
 eq.active_tasks_in_set	present	crates/eq-quest-lua		function
 eq.add_area	present	crates/eq-quest-lua		function
-eq.add_expedition_lockout_all_clients	missing			function, 2 overloads
-eq.add_expedition_lockout_by_char_id	missing			function, 2 overloads
+eq.add_expedition_lockout_all_clients	present	crates/eq-quest-lua		function, 2 overloads
+eq.add_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.add_ldon_loss	present	crates/eq-quest-lua		function
 eq.add_ldon_points	present	crates/eq-quest-lua		function
 eq.add_ldon_win	present	crates/eq-quest-lua		function
@@ -4220,8 +4220,8 @@ eq.get_expedition	present	crates/eq-quest-lua		function
 eq.get_expedition_by_char_id	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	function
 eq.get_expedition_by_dz_id	present	crates/eq-quest-lua		function
 eq.get_expedition_by_zone_instance	present	crates/eq-quest-lua		function
-eq.get_expedition_lockout_by_char_id	missing			function
-eq.get_expedition_lockouts_by_char_id	missing			function, 2 overloads
+eq.get_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function
+eq.get_expedition_lockouts_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_faction_name	present	crates/eq-quest-lua		function
 eq.get_gender_name	present	crates/eq-quest-lua		function
 eq.get_group_id_by_char_id	present	crates/eq-quest-lua		function
@@ -4570,10 +4570,10 @@ eq.register_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_spell_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.reloadzonestaticdata	missing			function
-eq.remove_all_expedition_lockouts_by_char_id	missing			function, 2 overloads
+eq.remove_all_expedition_lockouts_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.remove_all_from_instance	present	crates/eq-quest-lua		function
 eq.remove_area	present	crates/eq-quest-lua		function
-eq.remove_expedition_lockout_by_char_id	missing			function
+eq.remove_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function
 eq.remove_from_instance	present	crates/eq-quest-lua		function
 eq.remove_from_instance_by_char_id	present	crates/eq-quest-lua		function
 eq.remove_item	missing			function, 2 overloads

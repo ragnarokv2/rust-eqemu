@@ -187,6 +187,10 @@ pub struct Client {
     pub is_afk: bool,
     /// idle with `Character:AutoIdleFilterPackets`: position updates are not queued (afk.rs)
     pub afk_idle: bool,
+    /// `KarmaUpdateTimer` (`Chat:KarmaUpdateIntervalMS`): the account karma grows by one each time it runs out
+    pub karma_timer: Timer,
+    /// `task_request_timer` (`TaskSystem:RequestCooldownTimerSeconds`): no new task selector while it runs
+    pub task_request_timer: Timer,
     // Mob
     pub animation: i32,
     pub rewind: [f32; 3],
@@ -437,6 +441,8 @@ impl Client {
             ingame: false,
             is_afk: false,
             afk_idle: false,
+            karma_timer: Timer::new(rules.i("Chat:KarmaUpdateIntervalMS").max(1) as u32),
+            task_request_timer: Timer::disabled(),
             animation: 0,
             rewind: [0.0; 3],
             // Mob::Mob with in_runspeed 0.7: runspeed 0.7, walkspeed 0.3

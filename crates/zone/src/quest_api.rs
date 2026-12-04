@@ -532,6 +532,17 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::DzLockoutOp {
+                character,
+                kind,
+                expedition,
+                event,
+                seconds,
+                uuid,
+            } => {
+                self.quest_dz_lockout_op(character, kind, &expedition, &event, seconds, &uuid)
+                    .await
+            }
             HostAction::ExpModifierSet {
                 character,
                 zone,

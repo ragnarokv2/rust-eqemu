@@ -2459,6 +2459,44 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("LoadPEQZoneFlags", |_, e, ()| {
         client_only(e, "LoadPEQZoneFlags")
     });
+    // RemoveAAPoints(points): false when the client has fewer
+    m.add_method("RemoveAAPoints", |_, e, points: u32| {
+        client_only(e, "RemoveAAPoints")?;
+        let have = e
+            .host
+            .mob_get(e.r.id, "GetAAPoints", [0.0; 2])
+            .unwrap_or(0.0) as u32;
+        if have < points {
+            return Ok(false);
+        }
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::Set {
+                key: "RemoveAAPoints",
+                args: [f64::from(points), 0.0, 0.0, 0.0],
+            },
+        });
+        Ok(true)
+    });
+    // TakePlatinum(platinum[, update_client]): false when the client carries less
+    m.add_method(
+        "TakePlatinum",
+        |_, e, (platinum, update): (u32, Option<bool>)| {
+            client_only(e, "TakePlatinum")?;
+            let carried = e
+                .host
+                .mob_get(e.r.id, "GetCarriedPlatinum", [0.0; 2])
+                .unwrap_or(0.0) as u32;
+            if carried < platinum {
+                return Ok(false);
+            }
+            Ok(e.host.client_take_money(
+                e.r.id,
+                u64::from(platinum) * 1000,
+                update.unwrap_or(false),
+            ))
+        },
+    );
     // Client::KeyRingLoad order: the item ids ascending
     fn key_ring(e: &Ent) -> Vec<u32> {
         let cid = info(e).map_or(0, |i| i.character_id);
@@ -3788,6 +3826,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::recipe_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install(lua, eq, me.clone())?;
     crate::eq_world_api::install(lua, eq, me.clone())?;
+    crate::lockout_api::install(lua, eq, me.clone())?;
     crate::exp_mod_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install_initiator(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {

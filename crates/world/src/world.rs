@@ -73,6 +73,16 @@ pub enum Ev {
         addr: SocketAddr,
         data: Vec<u8>,
     },
+    /// a log line for the GMs of every zone (log_relay.rs)
+    LogGmsay {
+        color: u32,
+        lines: Vec<String>,
+    },
+    /// a log message for a Discord webhook (log_relay.rs)
+    LogDiscord {
+        webhook_id: u32,
+        text: String,
+    },
     Shutdown,
 }
 
@@ -450,6 +460,8 @@ impl World {
             Ev::LsMsg { idx, op, data } => Box::pin(self.ls_message(idx, op, &data)).await,
             Ev::LsDown { idx } => self.ls_down(idx),
             Ev::Udp { addr, data } => self.udp_in(addr, &data),
+            Ev::LogGmsay { color, lines } => self.log_gmsay(color, &lines),
+            Ev::LogDiscord { webhook_id, text } => self.log_discord(webhook_id, &text),
             Ev::Shutdown => {
                 eq_log::info!("[world] Caught signal");
                 self.run = false;

@@ -35,6 +35,7 @@ mod instance_api;
 mod item_api;
 mod item_fields;
 mod item_inst_api;
+mod lockout_api;
 mod mob_api;
 mod mob_misc_api;
 mod move_api;

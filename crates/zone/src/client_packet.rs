@@ -1825,6 +1825,7 @@ impl Server {
             }
             self.guild_tribute_zone_in(id).await;
         }
+        self.send_lfguild_status(id);
     }
 
     pub fn handle_get_guilds_list(&mut self, id: u16) {

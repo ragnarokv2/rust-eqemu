@@ -140,7 +140,7 @@ impl Server {
     }
 
     /// `Client::SendPathPacket` (the cull runs inline here; upstream runs it on a task)
-    fn send_path_packet(&mut self, id: u16, mut points: Vec<Point>) {
+    pub(crate) fn send_path_packet(&mut self, id: u16, mut points: Vec<Point>) {
         self.cull_points(&mut points);
         let admin = self.entity.clients.get(&id).map_or(0, |c| c.admin);
         let gm = admin > ADMIN_STEWARD;

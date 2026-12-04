@@ -951,12 +951,13 @@ impl Server {
         self.gm_msg(id, "------------------------------------------------");
     }
 
-    /// #show proximity: clears the old marker NPCs; a NPC's proximity box is not ported (nothing is drawn)
+    /// #show proximity: clears the old marker NPCs, drops a marker on each corner of the target's proximity box
+    /// (`set_proximity` of the quest layer) and draws the box as a path
     pub(crate) async fn show_proximity(&mut self, id: u16) {
-        if !matches!(self.gm_target(id), Some(Tgt::Npc(_))) {
+        let Some(Tgt::Npc(t)) = self.gm_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
-        }
+        };
         let ids: Vec<u16> = self
             .entity
             .npcs
@@ -967,6 +968,32 @@ impl Server {
         for i in ids {
             self.npc_depop(i, false).await;
         }
+        let (Some(p), Some(pos)) = (
+            self.quest_prox.npcs.get(&t).copied(),
+            self.entity.npcs.get(&t).map(|n| n.position),
+        ) else {
+            return;
+        };
+        let (lo, hi) = (p.min, p.max);
+        // the C++ order of the markers: (min, min), (min, max), (max, min), (max, max)
+        for (x, y) in [
+            (lo[0], lo[1]),
+            (lo[0], hi[1]),
+            (hi[0], lo[1]),
+            (hi[0], hi[1]),
+        ] {
+            self.spawn_node_npc("Proximity", "", [x, y, pos[2], pos[3]], false);
+        }
+        // the path: (min, min), (min, max), (max, max), (max, min), (min, min)
+        let z = pos[2];
+        let path = vec![
+            [lo[0], lo[1], z],
+            [lo[0], hi[1], z],
+            [hi[0], hi[1], z],
+            [hi[0], lo[1], z],
+            [lo[0], lo[1], z],
+        ];
+        self.send_path_packet(id, path);
     }
 
     /// #set name: Client::ChangeFirstName(name, gm name). Not ported: SendRename (the world's character list keeps
@@ -3852,6 +3879,47 @@ mod tests {
         assert_eq!(s.entity.npcs[&n].race, 2254);
         run(&mut s, a, "#show zone_points").await;
         assert!(s.entity.npcs[&n].p_depop);
+    }
+
+    /// #show proximity marks the four corners of the target's box with node NPCs, and a second run replaces them
+    #[tokio::test]
+    async fn show_proximity_marks_the_box_corners() {
+        let (mut s, a, _b) = gm();
+        let n = s.spawn_node_npc("Guard", "", [10.0, 20.0, 3.0, 64.0], false);
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(n);
+        // no box set: nothing is drawn
+        run(&mut s, a, "#show proximity").await;
+        let markers = |s: &crate::Server| {
+            s.entity
+                .npcs
+                .values()
+                .filter(|m| m.name.starts_with(b"Proximity") && !m.p_depop)
+                .map(|m| (m.position[0], m.position[1], m.position[2]))
+                .collect::<Vec<_>>()
+        };
+        assert!(markers(&s).is_empty());
+        s.quest_prox.npcs.insert(
+            n,
+            crate::quest_prox::Prox {
+                min: [0.0, 5.0, -1.0],
+                max: [30.0, 40.0, 9.0],
+                say: false,
+            },
+        );
+        for _ in 0..2 {
+            run(&mut s, a, "#show proximity").await;
+            let mut m = markers(&s);
+            m.sort_by(|p, q| p.partial_cmp(q).unwrap());
+            assert_eq!(
+                m,
+                [
+                    (0.0, 5.0, 3.0),
+                    (0.0, 40.0, 3.0),
+                    (30.0, 5.0, 3.0),
+                    (30.0, 40.0, 3.0)
+                ]
+            );
+        }
     }
 
     #[tokio::test]

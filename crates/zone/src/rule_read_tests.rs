@@ -692,3 +692,70 @@ fn quest_pause_and_the_faces_target_races() {
     s.npc_do_quest_pause(id, speaker);
     assert!(!s.entity.npcs[&id].wp.distracted_from_grid);
 }
+
+/// `Chat:KarmaUpdateIntervalMS`: the account karma grows by one every interval (a rule change takes
+/// effect from the next run).
+#[tokio::test]
+async fn karma_grows_every_interval() {
+    use crate::client::{Client, ClientState, ConnState};
+    crate::timer::set_for_test(0);
+    let mut s = fixture();
+    s.rules.set("Chat:KarmaUpdateIntervalMS", "1000");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.total_karma = 5;
+    let id = s.entity.add_client(c);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 5, "not yet");
+    crate::timer::set_for_test(1001);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 6);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 6, "once per interval");
+    crate::timer::set_for_test(2003);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 7);
+}
+
+/// `TaskSystem:RequestCooldownTimerSeconds`: a task request starts the cooldown (and tells the client),
+/// a new task selector is refused while it runs unless the script ignores the cooldown.
+#[test]
+fn the_task_request_cooldown_follows_the_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    crate::timer::set_for_test(0);
+    let mut s = fixture();
+    s.rules.set("TaskSystem:EnableTaskSystem", "true");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    assert!(!s.has_task_request_cooldown(id));
+    s.rules.set("TaskSystem:RequestCooldownTimerSeconds", "20");
+    s.start_task_request_cooldown(id);
+    let timer = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .find(|(o, _)| *o == eq_rof2::ops::OP_TaskRequestTimer)
+        .map(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()));
+    assert_eq!(timer, Some(20_000));
+    assert!(s.has_task_request_cooldown(id));
+    // the selector says no (the 6011 string) while it runs, and goes on when told to ignore it
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.handle_task_quest_set_selector(id, 1, &[], false);
+    let refused = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage);
+    assert!(refused);
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.handle_task_quest_set_selector(id, 1, &[], true);
+    assert!(
+        !s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage)
+    );
+    crate::timer::set_for_test(20_001);
+    assert!(!s.has_task_request_cooldown(id));
+}

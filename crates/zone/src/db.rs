@@ -51,10 +51,11 @@ pub fn is_missing_table_text(e: &str) -> bool {
 }
 
 /// A query failed with `e`: `note_fail`, but a table that does not exist is not held against the
-/// zone entry reads (they are still what the database holds).
+/// zone entry reads (they are still what the database holds) and does not make the write-behind
+/// queue run the job again: the table is not there at the next try either, and the tries (3 s of
+/// them) hold back the saves of that character that wait behind the job.
 pub fn note_err(e: &mysql_async::Error) {
     if is_missing_table(e) {
-        let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
         QUERY_FAILS.with(|c| c.set(c.get() + 1));
     } else {
         note_fail();

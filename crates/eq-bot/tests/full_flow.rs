@@ -126,6 +126,7 @@ const EMPTY: &[&str] = &[
     "character_alternate_abilities",
     "character_tribute",
     "character_pet_info",
+    "character_stats_record",
     "character_pet_buffs",
     "character_pet_inventory",
     "timers",

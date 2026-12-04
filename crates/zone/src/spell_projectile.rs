@@ -23,6 +23,15 @@ const RESIST_FIRE: i32 = 2;
 #[allow(clippy::approx_constant)]
 const ARC_PI: f32 = 3.14;
 
+/// The items of a ranged shot (`tProjatk` `ranged_id`, `ammo_id`, `ammo_slot`): what the procs of the
+/// hit look at when the shot arrives. A thrown item is the range item and `ammo_id` is 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShotItems {
+    pub range_id: u32,
+    pub ammo_id: u32,
+    pub ammo_slot: i16,
+}
+
 /// One bolt in flight (`tProjatk` for a spell).
 #[derive(Clone, Debug)]
 pub struct SpellProjectile {
@@ -37,6 +46,8 @@ pub struct SpellProjectile {
     pub speed: f32,
     /// a ranged attack in flight (`Combat:ProjectileDmgOnImpact`): (skill, weapon damage); `spell` is then 0
     pub ranged: Option<(usize, i64)>,
+    /// the items of that ranged attack
+    pub shot: ShotItems,
 }
 
 /// The flight time of a bolt over `distance` (`TrySpellProjectile` / `ProjectileAttack`): the distance is
@@ -148,10 +159,22 @@ impl Server {
             tlast: [0.0, 0.0],
             speed,
             ranged: Some((skill, damage)),
+            shot: ShotItems::default(),
         });
         Box::pin(self.projectile_animation(source, target, item, item == 0, speed, arc, None))
             .await;
         true
+    }
+
+    /// The items of the shot `source` fired last (after a `try_projectile_attack` that was true).
+    pub(crate) fn set_shot_items(&mut self, source: u16, shot: ShotItems) {
+        if let Some(p) = self
+            .spell_projectiles
+            .get_mut(&source)
+            .and_then(|l| l.last_mut())
+        {
+            p.shot = shot;
+        }
     }
 
     /// `Mob::TrySpellProjectile(spell_target, spell_id, speed)`: a bolt of the spell flies at the target. False when
@@ -188,6 +211,7 @@ impl Server {
                     tlast: [0.0, 0.0],
                     speed,
                     ranged: None,
+                    shot: ShotItems::default(),
                 });
         }
         // the graphic: the spell file's (Spells:UseLiveSpellProjectileGFX), a fire bolt, or an arrow
@@ -226,7 +250,7 @@ impl Server {
                 continue;
             };
             let mut landed: Vec<(u16, u16)> = vec![];
-            let mut landed_ranged: Vec<(u16, usize, i64)> = vec![];
+            let mut landed_ranged: Vec<(u16, usize, i64, ShotItems)> = vec![];
             slots.retain_mut(|p| {
                 if let Some(t) = self.combat_body(p.target)
                     && self.entity.mob_ref(p.target).is_some_and(|m| m.moving)
@@ -240,7 +264,7 @@ impl Server {
                 }
                 if p.hit_increment <= p.increment as u16 {
                     if let Some((skill, damage)) = p.ranged {
-                        landed_ranged.push((p.target, skill, damage));
+                        landed_ranged.push((p.target, skill, damage, p.shot));
                     } else {
                         landed.push((p.target, p.spell));
                     }
@@ -256,8 +280,8 @@ impl Server {
                     .or_default()
                     .extend(slots);
             }
-            for (target, skill, damage) in landed_ranged {
-                Box::pin(self.land_ranged_projectile(caster, target, skill, damage)).await;
+            for (target, skill, damage, shot) in landed_ranged {
+                Box::pin(self.land_ranged_projectile(caster, target, skill, damage, shot)).await;
             }
             for (target, spell) in landed {
                 let Some(entry) = self.spells.get(spell).cloned() else {

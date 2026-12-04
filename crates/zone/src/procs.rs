@@ -318,16 +318,17 @@ impl Server {
 
     /// `GetWeaponSpeedbyHand` in ms: the attack timer of the hand, at least `Combat:MinHastedDelay`.
     pub(crate) fn weapon_speed(&self, id: u16, hand: i32) -> u32 {
-        let timers = if let Some(c) = self.entity.clients.get(&id) {
-            &c.combat.timers
+        let (timers, ranged_ms) = if let Some(c) = self.entity.clients.get(&id) {
+            (&c.combat.timers, c.combat.ranged_ms)
         } else if let Some(n) = self.entity.npcs.get(&id) {
-            &n.combat.timers
+            (&n.combat.timers, n.combat.ranged_ms)
         } else {
             return 0;
         };
         let speed = match hand {
             SLOT_PRIMARY => timers.primary.duration(),
             SLOT_SECONDARY => timers.secondary.duration(),
+            SLOT_RANGE => ranged_ms,
             _ => 0,
         };
         speed.max(self.rules.i("Combat:MinHastedDelay").max(0) as u32)
@@ -546,6 +547,44 @@ impl Server {
         // Mob::DoAttack: a hit that landed also tries the success skill procs once more (kept)
         let skill = crate::combat::weapon_skill(item.ItemType) as i32;
         Box::pin(self.try_skill_proc(id, on, skill, 0, true, hand)).await;
+    }
+
+    /// `Mob::HasDied` as the proc code asks it of a target: gone from the zone or without hit points.
+    pub(crate) fn has_died(&self, who: u16) -> bool {
+        self.entity.mob_ref(who).is_none()
+            || self
+                .entity
+                .npcs
+                .get(&who)
+                .is_some_and(|n| n.current_hp <= 0)
+            || self.entity.clients.get(&who).is_some_and(|c| c.combat.dead)
+    }
+
+    /// `Mob::TryCombatProcs` for the ranged slot: the bow or the thrown item (`inst`), or, when the last of
+    /// a thrown stack is gone by the time it lands, its item data (`last`).
+    pub(crate) async fn ranged_combat_procs(
+        &mut self,
+        id: u16,
+        on: u16,
+        inst: Option<ItemInstance>,
+        last: Option<Arc<ItemData>>,
+    ) {
+        if !self.attack_allowed(id, on) || self.has_buff_effect(id, DIVINE_AURA) {
+            return;
+        }
+        match (inst, last) {
+            (None, Some(d)) => {
+                Box::pin(self.try_weapon_proc(id, on, SLOT_RANGE, None, &d)).await;
+                Box::pin(self.try_spell_proc(id, on, SLOT_RANGE, Some(&d))).await;
+            }
+            (Some(i), _) if !i.is_class_bag() => {
+                let item = i.item.clone();
+                Box::pin(self.try_weapon_proc(id, on, SLOT_RANGE, Some(&i), &item)).await;
+                Box::pin(self.try_spell_proc(id, on, SLOT_RANGE, Some(&item))).await;
+            }
+            // TrySpellProc(nullptr, nullptr, on): the hand is the default one, the primary
+            _ => Box::pin(self.try_spell_proc(id, on, SLOT_PRIMARY, None)).await,
+        }
     }
 
     /// Whether a buff on `id` has `effect`. Also asked before a buff walk that needs the formulas'

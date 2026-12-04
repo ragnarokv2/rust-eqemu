@@ -18,6 +18,7 @@ use crate::combat::{
 use crate::inventory_profile::{INV_WHERE_PERSONAL, InventoryProfile, invslot};
 use crate::item_instance::ItemInstance;
 use crate::rules::Rules;
+use crate::spell_projectile::ShotItems;
 
 /// Skill ids of the abilities (`EQ::skills`).
 pub(crate) mod sk {
@@ -1989,6 +1990,7 @@ impl Server {
         let ms = ms.max(min).max(1) as u32;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.combat.ranged.start(ms as i32);
+            c.combat.ranged_ms = ms;
         }
     }
 
@@ -2015,9 +2017,7 @@ impl Server {
         }
     }
 
-    /// `Client::RangedAttack` (archery). The projectile and item animation, procs and the double
-    /// ranged attack bonus are not ported (damage lands at once, as with
-    /// `Combat:ProjectileDmgOnImpact` off).
+    /// `Client::RangedAttack` (archery).
     pub(crate) async fn ranged_attack(&mut self, id: u16, target: u16, second: bool) -> bool {
         if id == target {
             return false;
@@ -2061,7 +2061,7 @@ impl Server {
             return false;
         }
         self.start_ranged_timer(id, bow.delay);
-        Box::pin(self.do_archery_attack_damage(id, target, &bow, &used)).await;
+        Box::pin(self.do_archery_attack_damage(id, target, &bow, &used, ammo_slot)).await;
         // Endless Quiver (ConsumeProjectile, 100 = never uses an arrow); a bow of expendable arrows always does
         let avoid = self.bonus_sum(id, 251) as i32;
         if self.rules.b("Combat:ArcheryConsumesAmmo")
@@ -2084,9 +2084,15 @@ impl Server {
         target: u16,
         bow: &ItemView,
         ammo: &ItemView,
+        ammo_slot: i16,
     ) {
         let (Some(a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
             return;
+        };
+        let shot = ShotItems {
+            range_id: bow.id,
+            ammo_id: ammo.id,
+            ammo_slot,
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
         if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
@@ -2097,11 +2103,69 @@ impl Server {
         // Combat:ProjectileDmgOnImpact: the arrow flies and the damage of bow and arrow is done when it arrives (a
         // shooter with all its shots in the air shoots nothing, as upstream)
         if self.rules.b("Combat:ProjectileDmgOnImpact") {
-            self.try_projectile_attack(source, target, sk::ARCHERY, w + am, ammo.id, 4.0)
-                .await;
+            if self
+                .try_projectile_attack(source, target, sk::ARCHERY, w + am, ammo.id, 4.0)
+                .await
+            {
+                self.set_shot_items(source, shot);
+            }
             return;
         }
         Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (w, am))).await;
+        Box::pin(self.ranged_procs(source, target, sk::ARCHERY, shot)).await;
+    }
+
+    /// The procs of a client's ranged hit, the tails of `Mob::DoArcheryAttackDmg` and
+    /// `Mob::DoThrowingAttackDmg`: the bow's (or the thrown item's) own proc and the ranged buff procs, the
+    /// arrow's proc, then the skill procs. The items are the ones in the inventory when the shot lands, if
+    /// they are still those of the shot; of an arrow or a thrown item that is used up, its item data.
+    async fn ranged_procs(&mut self, source: u16, target: u16, skill: usize, shot: ShotItems) {
+        let Some(c) = self.entity.clients.get(&source) else {
+            return;
+        };
+        let held = |slot: i16, id: u32| {
+            c.items
+                .inv
+                .get(slot)
+                .filter(|i| id != 0 && i.id() == id)
+                .cloned()
+        };
+        if skill == sk::ARCHERY {
+            let bow = held(invslot::slotRange, shot.range_id);
+            let ammo = held(shot.ammo_slot, shot.ammo_id);
+            if bow.is_some() && !self.has_died(target) {
+                Box::pin(self.ranged_combat_procs(source, target, bow, None)).await;
+            }
+            // the arrow: its weapon proc only, no spell procs
+            match ammo {
+                Some(a) => {
+                    if !self.has_died(target) {
+                        let item = a.item.clone();
+                        Box::pin(self.try_weapon_proc(source, target, SLOT_RANGE, Some(&a), &item))
+                            .await;
+                    }
+                }
+                None => {
+                    if let Some(d) = self.get_item(shot.ammo_id) {
+                        Box::pin(self.try_weapon_proc(source, target, SLOT_RANGE, None, &d)).await;
+                    }
+                }
+            }
+        } else {
+            let thrown = held(shot.ammo_slot, shot.range_id);
+            let last = if thrown.is_none() {
+                self.get_item(shot.range_id)
+            } else {
+                None
+            };
+            if !self.has_died(target) {
+                Box::pin(self.ranged_combat_procs(source, target, thrown, last)).await;
+            }
+            Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
+        }
+        // the skill procs try after a hit or a miss
+        Box::pin(self.try_skill_proc(source, target, skill as i32, 0, false, SLOT_RANGE)).await;
+        Box::pin(self.try_skill_proc(source, target, skill as i32, 0, true, SLOT_RANGE)).await;
     }
 
     async fn ranged_hit(
@@ -2154,6 +2218,7 @@ impl Server {
         target: u16,
         skill: usize,
         damage: i64,
+        shot: ShotItems,
     ) {
         if self.entity.mob_ref(target).is_none() || !self.attack_allowed(source, target) {
             return;
@@ -2196,6 +2261,7 @@ impl Server {
         } else {
             Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (damage, 0))).await;
         }
+        Box::pin(self.ranged_procs(source, target, skill, shot)).await;
     }
 
     /// `Client::ThrowingAttack`
@@ -2244,12 +2310,21 @@ impl Server {
             return;
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let shot = ShotItems {
+            range_id: item.id,
+            ammo_id: 0,
+            ammo_slot: slot,
+        };
         if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
             let w = self.weapon_damage_rolled(id, &d, Some(&used), gm);
             if self.rules.b("Combat:ProjectileDmgOnImpact") {
                 // the thrown item flies and its damage is done when it arrives
-                self.try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)
-                    .await;
+                if self
+                    .try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)
+                    .await
+                {
+                    self.set_shot_items(id, shot);
+                }
             } else {
                 // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
                 let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target))
@@ -2265,6 +2340,7 @@ impl Server {
                 };
                 Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0))
                     .await;
+                Box::pin(self.ranged_procs(id, target, sk::THROWING, shot)).await;
             }
         }
         if self.rules.b("Combat:ThrowingConsumesAmmo") {
@@ -2305,6 +2381,7 @@ impl Server {
         let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
+            n.combat.ranged_ms = ms as u32;
         }
         for _ in 0..attacks {
             let dist = dist_squared(a, b);
@@ -4040,6 +4117,66 @@ mod tests {
             7
         );
         assert!(s.entity.npcs[&n].combat.hate.contains(c));
+    }
+
+    /// The combat proc of a bow fires when the arrow hits: at once, or when the arrow that flies arrives
+    /// (the tail of `Mob::DoArcheryAttackDmg`). A thrown item's proc fires too (`Mob::DoThrowingAttackDmg`).
+    #[tokio::test]
+    async fn a_bow_and_a_thrown_item_proc_when_the_shot_lands() {
+        fn nuke(id: u16, damage: i32) -> crate::spell_data::SpellData {
+            let mut n = crate::spell_data::SpellData::from_row(Default::default(), id);
+            n.formula.effect_id = [254; 12];
+            // SE_CurrentHPOnce: direct damage
+            n.formula.effect_id[0] = 79;
+            n.formula.formula[0] = 100;
+            n.formula.base_value[0] = -damage;
+            n.formula.target_type = 5;
+            n.formula.detrimental = true;
+            n.formula.classes = [255; 16];
+            n
+        }
+        for (flies, thrown) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut s = server_with_zone(&[]);
+            s.rules.set(
+                "Combat:ProjectileDmgOnImpact",
+                if flies { "true" } else { "false" },
+            );
+            s.spells.insert_for_test(nuke(800, 5000));
+            let c = archer(&mut s);
+            if thrown {
+                give_skill(&mut s, c, sk::THROWING, 100, 200);
+                give_item(&mut s, c, invslot::slotRange, 20, |d| {
+                    d.ItemType = ITEM_SMALL_THROWING;
+                    d.Range = 100;
+                    d.Delay = 30;
+                    d.Damage = 20;
+                    d.Proc.Effect = 800;
+                });
+            } else {
+                give_item(&mut s, c, invslot::slotRange, 1, |d| {
+                    d.ItemType = ITEM_BOW;
+                    d.Range = 100;
+                    d.Delay = 30;
+                    d.Damage = 20;
+                    d.Proc.Effect = 800;
+                });
+            }
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+            target(&mut s, c, n);
+            let skill = if thrown { sk::THROWING } else { sk::ARCHERY };
+            s.op_combat_ability(c, u32::from(n), RANGED, skill).await;
+            if flies {
+                assert_eq!(s.entity.npcs[&n].current_hp, 100_000, "still in the air");
+                s.zone.as_mut().unwrap().spawns.frame_time = 10.0;
+                s.process_spell_projectiles().await;
+                s.process_spell_projectiles().await;
+            }
+            let hp = s.entity.npcs[&n].current_hp;
+            assert!(
+                hp <= 95_000,
+                "the proc of 5000 hit (flies {flies}, thrown {thrown}): {hp}"
+            );
+        }
     }
 
     /// Double Ranged Attack (SE 347, 100 percent): one command looses two arrows, the second one past the

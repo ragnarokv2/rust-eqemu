@@ -82,6 +82,9 @@ pub struct Combat {
     /// pTimerFishing and pTimerForaging
     pub(crate) fishing_reuse: TimerState,
     pub(crate) ranged: TimerState,
+    /// what the ranged timer was last started with (`ranged_timer.GetDuration()`, for the proc chance
+    /// of a shot that lands after the timer ran out)
+    pub(crate) ranged_ms: u32,
     pub(crate) hidden: bool,
     /// `HasProjectIllusion` (SE 202 IllusionOther): the next illusion spell goes to the grouped target
     pub(crate) project_illusion: bool,
@@ -219,6 +222,7 @@ impl Default for Combat {
             sneak: TimerState::default(),
             fishing_reuse: TimerState::default(),
             ranged: TimerState::default(),
+            ranged_ms: 0,
             hidden: false,
             project_illusion: false,
             weapon_stance: Default::default(),

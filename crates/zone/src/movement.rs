@@ -1038,7 +1038,6 @@ pub type Los<'a> = &'a dyn Fn(&Npc, f32, f32, f32) -> bool;
 /// CalculateNewWaypoint with the line-of-sight test given (GridRand5LoS uses it).
 pub fn calculate_new_waypoint_los(n: &mut Npc, los: Los, rng: &mut dyn ZoneRandom) {
     let old_wp = n.wp.cur_wp;
-    n.wp.arrived = Some(old_wp);
     let reached_end = n.wp.cur_wp == n.wp.max_wp - 1;
     let reached_beginning = n.wp.cur_wp == 0;
     match n.wp.wandertype {
@@ -1349,8 +1348,9 @@ pub fn ai_do_movement(
                         let h = n.wp.current[3];
                         mob_rotate_to(n, h);
                     }
-                    // EVENT_WAYPOINT_ARRIVE is not raised here: `wp.arrived` is set when the next waypoint is chosen
-                    // (`calculate_new_waypoint_los`), after the pause
+                    // EVENT_WAYPOINT_ARRIVE: raised by the zone's pass for the waypoint marked here, on arrival and
+                    // before the pause
+                    n.wp.arrived = Some(n.wp.cur_wp);
                     do_move = false;
                     if n.wp.cur_wp == WP_QUEST_CONTROL_NO_GRID {
                         let o = ai_setup_next_waypoint(n, ctx.map, rng, appearance_changes);
@@ -1551,6 +1551,42 @@ mod tests {
         n.wp.distracted_from_grid = true;
         ai_setup_next_waypoint(&mut n, None, &mut rng, &mut changes);
         assert_eq!(n.wp.departed, None);
+    }
+
+    /// An NPC that reaches its waypoint is noted for EVENT_WAYPOINT_ARRIVE at once, before the pause; with no
+    /// pause the departure is noted in the same pass.
+    #[test]
+    fn reaching_a_waypoint_is_noted_for_the_arrive_event_before_the_pause() {
+        crate::timer::set_for_test(1000);
+        let rules = Rules::default();
+        for pause in [10, 0] {
+            let mut n = npc();
+            n.wp.list = (0..3)
+                .map(|i| Wp {
+                    index: i,
+                    x: i as f32 * 50.0,
+                    pause,
+                    ..Wp::default()
+                })
+                .collect();
+            n.wp.max_wp = 3;
+            n.wp.wandertype = GRID_CIRCULAR;
+            n.wp.roamer = true;
+            n.wp.grid = 7;
+            n.wp.cur_wp = 1;
+            update_waypoint(&mut n, 1);
+            n.position = [50.0, 0.0, 0.0, 0.0];
+            let (mut pf, mut out, mut changes) = (PathfinderNull, vec![], vec![]);
+            let mut c = ctx(&rules, &mut pf, &mut out, 1000, 0.032);
+            ai_do_movement(&mut c, &mut n, &mut Scripted::default(), &mut changes);
+            assert_eq!(n.wp.arrived, Some(1), "pause {pause}");
+            if pause > 0 {
+                assert_eq!((n.wp.departed, n.wp.cur_wp), (None, 1));
+                assert!(n.ai_walking_timer.enabled());
+            } else {
+                assert_eq!((n.wp.departed, n.wp.cur_wp), (Some(1), 2));
+            }
+        }
     }
 
     pub fn npc() -> Npc {

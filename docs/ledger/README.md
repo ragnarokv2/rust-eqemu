@@ -15,7 +15,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3711 | 866 | 0 | 4541 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 382 | 102 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 656 | 190 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 662 | 184 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1882 | 0 | 5151 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (190), by the first word of the unit: Spells 48, Character 43, QueryServ 19, Combat 16, NPC 7, TaskSystem 7, Map 6, Aggro 5, Zone 5, Skills 4, DynamicZone 3, HotReload 3, Pets 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
+Missing (184), by the first word of the unit: Spells 48, Character 41, QueryServ 19, Combat 15, NPC 7, Map 6, Aggro 5, TaskSystem 5, Zone 5, DynamicZone 3, HotReload 3, Pets 3, Skills 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, AA 1, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -143,6 +143,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 78; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 81; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

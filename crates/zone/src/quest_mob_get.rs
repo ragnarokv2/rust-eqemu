@@ -87,6 +87,12 @@ impl Server {
         if id == 0 {
             return self.quest_group_get(key, args);
         }
+        if matches!(
+            key,
+            "IsTaskEnabled" | "IsTaskAppropriate" | "TaskActivityDoneCount"
+        ) {
+            return self.quest_task_get(id, key, args);
+        }
         let npc = self.entity.npcs.get(&id);
         let t = npc.map(|n| &*n.npc_type);
         let c = self.entity.clients.get(&id);
@@ -531,6 +537,7 @@ impl Server {
             return match key {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
+                "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 "Raid:GetGroupLeaderNames" => Some(
                     self.raids
                         .raids
@@ -665,6 +672,9 @@ impl Server {
                 };
                 let item = self.rules.i(rule) as u32;
                 self.add_crystal_kind(id, n, item, ebon, false).await;
+            }
+            "EnableTask" | "DisableTask" | "ResetTaskActivity" => {
+                Box::pin(self.quest_task_set(id, key, a)).await
             }
             // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)
             // boxed: their futures are big and this one is awaited from a small stack
@@ -1313,6 +1323,26 @@ mod tests {
         assert_eq!(get("GetTotalSecondsPlayed"), Some(99.0));
         // an NPC has none of it
         assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
+    }
+
+    #[test]
+    fn task_reads_use_the_clients_task_state() {
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.tasks.enable_task(5);
+        let id = s.entity.add_client(c);
+        let get = |s: &Server, k: &str, a: f64, b: f64| s.quest_mob_get(id, k, [a, b]);
+        assert_eq!(get(&s, "IsTaskEnabled", 5.0, 0.0), Some(1.0));
+        assert_eq!(get(&s, "IsTaskEnabled", 6.0, 0.0), Some(0.0));
+        // a task that is not loaded is not appropriate; an activity of a task not held counts 0
+        assert_eq!(get(&s, "IsTaskAppropriate", 99.0, 0.0), Some(0.0));
+        assert_eq!(get(&s, "TaskActivityDoneCount", 5.0, 1.0), Some(0.0));
+        // only a client has them
+        assert_eq!(s.quest_mob_get(npc, "IsTaskEnabled", [5.0, 0.0]), None);
+        assert_eq!(
+            s.quest_mob_get_str(0, "TaskName", [99.0, 0.0]).as_deref(),
+            Some("")
+        );
     }
 
     #[test]

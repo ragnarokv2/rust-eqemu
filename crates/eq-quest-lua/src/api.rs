@@ -3484,6 +3484,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::eq_misc::install(lua, eq, me.clone())?;
     crate::eq_spell_api::install(lua, eq, me.clone())?;
     crate::mob_misc_api::install(lua, eq)?;
+    crate::task_api::install(lua, eq, me.clone())?;
+    crate::name_lookup_api::install(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))

@@ -1663,6 +1663,15 @@ pub enum DataCall {
     },
     /// `eq.get_item_name(item_id)`
     ItemName { item_id: u32 },
+    /// `eq.get_char_name_by_id` / `get_char_id_by_name` / `get_guild_id_by_char_id` / `get_guild_name_by_id` /
+    /// `get_group_id_by_char_id` / `get_raid_id_by_char_id` / `get_npc_name_by_id` /
+    /// `get_clean_npc_name_by_id`: one database lookup, the value as text ("" = none).
+    /// `what` names the lookup, `id` is the id, `name` the name for the by-name lookup.
+    NameLookup {
+        what: &'static str,
+        id: u32,
+        name: String,
+    },
     /// `Client:LearnRecipe(recipe_id)`: the recipe's name when it was learned now (None = unknown
     /// recipe or known already)
     LearnRecipe { char_id: u32, recipe_id: u32 },

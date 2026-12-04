@@ -521,6 +521,39 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             }
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
+        DataCall::NameLookup { what, id, name } => {
+            // (table, column answered, where) of each lookup; the character, guild and group tables are the
+            // main database's, the npc types the content database's (`db.t`)
+            let (table, col, filter) = match what {
+                "char_name" => ("character_data", "name", format!("id = {id}")),
+                "char_id" => ("character_data", "id", format!("name = '{}'", esc(&name))),
+                "guild_id" => ("guild_members", "guild_id", format!("char_id = {id}")),
+                "guild_name" => ("guilds", "name", format!("id = {id}")),
+                "group_id" => ("group_id", "group_id", format!("character_id = {id}")),
+                "raid_id" => ("raid_members", "raidid", format!("charid = {id}")),
+                "npc_name" | "clean_npc_name" => ("npc_types", "name", format!("id = {id}")),
+                _ => return None,
+            };
+            if id == 0 && name.is_empty() {
+                return None;
+            }
+            let rows = db
+                .raw(&format!(
+                    "SELECT `{col}` FROM {} WHERE {filter}",
+                    db.t(table)
+                ))
+                .await;
+            // GetGroupIDByCharID / GetRaidIDByCharID answer only when there is exactly one row
+            if matches!(what, "group_id" | "raid_id") && rows.len() != 1 {
+                return None;
+            }
+            let v = rows.first().and_then(|r| cell(r, 0))?;
+            Some(if what == "clean_npc_name" {
+                String::from_utf8_lossy(&crate::chat::clean_mob_name(v.as_bytes())).into_owned()
+            } else {
+                v
+            })
+        }
         DataCall::ItemName { item_id } => db
             .raw(&format!(
                 "SELECT Name FROM {} WHERE id = {item_id}",
@@ -1034,6 +1067,72 @@ mod db_tests {
                     ))
                     .await;
                 assert_eq!(cell(&rows[0], 0).as_deref(), Some("1"));
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn name_lookups_read_one_row_or_nothing() {
+        crate::itest::with_scratch(
+            &[
+                ("character_data", ""),
+                ("guild_members", ""),
+                ("guilds", ""),
+                ("group_id", ""),
+                ("raid_members", ""),
+                ("npc_types", ""),
+            ],
+            |db| async move {
+                let ins = |t: &str, cols: &str, vals: &str| {
+                    format!("INSERT INTO {} ({cols}) VALUES ({vals})", db.t(t))
+                };
+                db.raw(&ins("character_data", "id, name", "7, 'Bob'")).await;
+                db.raw(&ins(
+                    "guild_members",
+                    "char_id, guild_id, `rank`, tribute_enable, total_tribute, last_tribute, banker, public_note, alt",
+                    "7, 3, 0, 0, 0, 0, 0, '', 0",
+                ))
+                .await;
+                db.raw(&ins(
+                    "guilds",
+                    "id, name, leader, minstatus, motd, tribute, motd_setter, channel, url, favor",
+                    "3, 'The Guild', 0, 0, '', 0, '', '', '', 0",
+                ))
+                .await;
+                db.raw(&ins("group_id", "group_id, character_id", "11, 7"))
+                    .await;
+                db.raw(&ins("raid_members", "raidid, charid", "21, 7"))
+                    .await;
+                db.raw(&ins("npc_types", "id, name", "5, 'a_gnoll02'"))
+                    .await;
+                let get = |what: &'static str, id: u32, name: &str| {
+                    run(
+                        &db,
+                        DataCall::NameLookup {
+                            what,
+                            id,
+                            name: name.into(),
+                        },
+                    )
+                };
+                assert_eq!(get("char_name", 7, "").await.as_deref(), Some("Bob"));
+                assert_eq!(get("char_id", 0, "Bob").await.as_deref(), Some("7"));
+                assert_eq!(get("char_id", 0, "Nobody").await, None);
+                assert_eq!(get("guild_id", 7, "").await.as_deref(), Some("3"));
+                assert_eq!(get("guild_name", 3, "").await.as_deref(), Some("The Guild"));
+                assert_eq!(get("group_id", 7, "").await.as_deref(), Some("11"));
+                assert_eq!(get("raid_id", 7, "").await.as_deref(), Some("21"));
+                assert_eq!(get("npc_name", 5, "").await.as_deref(), Some("a_gnoll02"));
+                assert_eq!(
+                    get("clean_npc_name", 5, "").await.as_deref(),
+                    Some("a gnoll")
+                );
+                // a row twice is not a group: the C++ answers 0
+                db.raw(&ins("group_id", "group_id, character_id", "12, 7"))
+                    .await;
+                assert_eq!(get("group_id", 7, "").await, None);
+                assert_eq!(get("char_name", 0, "").await, None);
             },
         )
         .await;

@@ -411,7 +411,12 @@ pub mod scratch {
                 .ok()?;
         let d = &j["database"];
         let g = |k: &str| d[k].as_str().unwrap_or_default().to_string();
-        Some((g("host"), 3306, g("user"), g("password"), g("db")))
+        // the port as a number or as text, 3306 without one (as the server reads its login.json)
+        let port = d["port"]
+            .as_u64()
+            .or_else(|| d["port"].as_str().and_then(|p| p.parse().ok()))
+            .unwrap_or(3306) as u16;
+        Some((g("host"), port, g("user"), g("password"), g("db")))
     }
 
     /// Run `body` against fresh scratch tables; they are dropped even if `body` panics.

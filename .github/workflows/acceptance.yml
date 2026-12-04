@@ -3,7 +3,7 @@ name: Acceptance
 # zone) on a real database: MariaDB 10.11 with the PEQ dump, on Linux x64, Linux arm64 and Windows x64.
 # A scenario that skips fails here (EQEMU_REQUIRE_SERVER), so a green run means every scenario ran. The
 # CI workflow has no database and its copies of these tests skip themselves.
-# A fourth job runs the tests of zone, world and the repositories that read a database (Linux x64).
+# A fourth job runs the tests of the server's crates that read a database (Linux x64).
 on:
   push:
   workflow_dispatch:
@@ -87,8 +87,8 @@ jobs:
       - name: Five bots for two minutes
         run: cargo test -p eq-bot --test soak -- --ignored --nocapture test_soak_5_bots_2_min
 
-  # The tests of zone, world and the repositories that read a database: they skip without one, so the CI
-  # workflow never ran them. Here they run against the PEQ dump with two plain characters
+  # The tests of zone, world, login, UCS, queryserv and the repositories that read a database: they skip
+  # without one, so the CI workflow never ran them. Here they run against the PEQ dump with two plain characters
   # (.github/acceptance-characters.sql). A test that skips fails the step, except the ones that need a
   # zone's map file or the upstream tree, which this job does not have.
   database-tests:
@@ -133,11 +133,12 @@ jobs:
         run: |
           mkdir -p .acceptance/server
           echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
+          echo '{"database": {"host": "127.0.0.1", "port": 3306, "user": "root", "password": "eqemu", "db": "peq"}}' > .acceptance/server/login.json
           mysql -h127.0.0.1 -uroot peq < .github/acceptance-characters.sql
-      - name: Zone, world and repository tests
+      - name: Zone, world, login, UCS, queryserv and repository tests
         shell: bash
         run: |
-          cargo test -p rust-zone -p rust-world -p eq-db-repos --no-fail-fast -- --nocapture 2>&1 | tee .acceptance/db-tests.log
+          cargo test -p rust-zone -p rust-world -p rust-login -p rust-ucs -p rust-queryserv -p eq-db-repos --no-fail-fast -- --nocapture 2>&1 | tee .acceptance/db-tests.log
           if grep -a "skipping" .acceptance/db-tests.log | grep -v "maps/base\|EQEMU_CPP_DIR"; then
             echo "a database test skipped"
             exit 1

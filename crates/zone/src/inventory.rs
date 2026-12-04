@@ -1149,8 +1149,8 @@ impl Server {
             return;
         };
         self.reset_afk_timer(id);
-        // The casting check (move while casting a non-bard
-        // spell kicks): spells are not ported, nobody casts.
+        // not ported: the kick of a client that moves an item while it casts a spell that is no bard song
+        // ("Inventory desync", with a POSSIBLE_HACK player event); the move is made
         self.begin_transaction(id).await;
         let ok = self.swap_item(id, &mut mi).await;
         let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;

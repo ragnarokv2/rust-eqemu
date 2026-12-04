@@ -516,8 +516,7 @@ impl ItemBonuses {
         b
     }
 
-    /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses (tribute items are not
-    /// ported: tribute is not).
+    /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses, with the tribute items.
     pub fn calc(c: &Client, rules: &Rules) -> ItemBonuses {
         let cx = Ctx {
             level: c.level,

@@ -2,7 +2,7 @@
 //! payloads, the queued webhook messages (`ServerOP_DiscordWebhookMessage`, joined up to 1900 characters) and the
 //! sender. The sender is a trait: tests use a recorder, the program uses `Curl`.
 //! shortcut: delivery runs the system `curl` (no TLS library in the build; Discord webhooks are https only);
-//! replace by an in-process client if a TLS dependency is accepted. Not ported: the TRADE embed.
+//! replace by an in-process client if a TLS dependency is accepted. The TRADE embed is `trade_items_info`.
 
 use rust_queryserv::events::{Ctx, EventLog, decode_container};
 use serde_json::Value;

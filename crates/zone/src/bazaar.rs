@@ -7,7 +7,7 @@
 //! for sale) and the items table, and answers with the cereal archive the RoF2 encoder turns into
 //! the result list. A purchase out of the search window by parcel is in the parcel system.
 //!
-//! Not ported: `Bazaar:UseAlternateBazaarSearch` (the shard trader ids).
+//! With `Bazaar:UseAlternateBazaarSearch` the traders of another shard are answered under a shard trader id.
 
 use eq_db_repos::tables::items::Items;
 use eq_db_repos::tables::trader::Trader;

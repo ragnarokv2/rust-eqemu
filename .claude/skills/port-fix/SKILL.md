@@ -30,12 +30,17 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 
 ## 4. Gate
 
-Run `.claude/skills/port-fix/scripts/gate.sh`. It runs, and stops at the first failure:
+For each fix: `.claude/skills/port-fix/scripts/gate.sh quick <cargo test args>` (fmt, clippy, the fix's own tests,
+e.g. `-p rust-zone --lib item_use`, the ledger), about 2 minutes. A quick run with no matching test fails.
+
+Once per batch, before the push: `.claude/skills/port-fix/scripts/gate.sh` (about 10 minutes). It runs, and stops at
+the first failure:
 
 1. the four CI commands of `CLAUDE.md`;
 2. `cargo run -p eq-ledger -- write`, then `check`;
 3. the database tests of rust-zone (`scripts/db-up.sh` starts MariaDB first; the script fails if the database is not reachable instead of letting the tests skip);
 4. `$OVERLAY_CHECK`, if set: a script outside this repository that builds a private overlay against this checkout.
+   Set it when the batch changes hooks or public functions an overlay calls.
 
 It ends with one line of counts. A failure in a test from `reference.md`'s flaky list is rerun alone three times before it counts as real.
 

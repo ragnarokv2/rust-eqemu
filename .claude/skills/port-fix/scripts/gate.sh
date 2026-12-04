@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Every gate a port fix passes before its commit; stops at the first failure and ends with one line of counts.
+# The gates of a port fix; stops at the first failure and ends with one line of counts.
+# gate.sh quick [cargo test args]: for each fix: fmt, clippy, the given tests (e.g. -p rust-zone --lib item_use),
+#   the ledger. GitHub's CI and Acceptance run the rest on push.
+# gate.sh (full): once per batch, before a push: the workspace tests, the database tests and the overlay too.
 # DB_TEST_ARGS: the database tests to run (default: rust-zone's library tests).
-# OVERLAY_CHECK: a script run last, if set (a private overlay built against this checkout).
+# OVERLAY_CHECK: a script run last, if set (a private overlay built against this checkout); only needed when the
+#   batch changes hooks or public functions the overlay calls.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 HERE=.claude/skills/port-fix/scripts
@@ -11,6 +15,15 @@ fail() { echo "gate: $1 failed" >&2; exit 1; }
 
 cargo fmt --all -- --check || fail "cargo fmt"
 cargo clippy -q --workspace --all-targets -- -D warnings || fail "clippy"
+if [ "${1:-}" = quick ]; then
+  shift
+  out=$(cargo test -q "$@" 2>&1); t=$(counts <<<"$out")
+  [[ $t == */0 && $t != 0/0 ]] || { grep -E "FAILED|panicked|error" <<<"$out" | head -20; fail "cargo test $* ($t)"; }
+  cargo run -q -p eq-ledger -- write >/dev/null || fail "eq-ledger write"
+  cargo run -q -p eq-ledger -- check || fail "eq-ledger check"
+  echo "gate quick: tests $t (passed/failed); run the full gate before the push"
+  exit 0
+fi
 out=$(cargo test -q --workspace 2>&1); ws=$(counts <<<"$out")
 [[ $ws == */0 ]] || { grep -E "FAILED|panicked" <<<"$out" | head -20; fail "cargo test ($ws)"; }
 cargo run -q -p eq-ledger -- write >/dev/null || fail "eq-ledger write"

@@ -796,6 +796,33 @@ impl Server {
         }
     }
 
+    /// `GetBaseSkillDamage(skill, target)`: a client's backstab with a one handed piercer also adds the
+    /// weapon's bane damage against the target (`CheckBaneDamage`), unless `Combat:BackstabIgnoresBane`.
+    /// Not ported: the elemental part (`Combat:BackstabIgnoresElemental`, `ResistElementalWeaponDmg`).
+    pub(crate) fn base_skill_damage_vs(&self, id: u16, s: usize, target: u16) -> i64 {
+        let mut d = self.damage_source(id, s);
+        if s == sk::BACKSTAB
+            && !self.rules.b("Combat:BackstabIgnoresBane")
+            && let Some(base) = d.backstab_base
+            && let Some(w) = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| item_view(c, invslot::slotPrimary))
+            && let Some(t) = self.fighter(target)
+        {
+            let mut bane = 0;
+            if w.bane_body != 0 && w.bane_body == u32::from(t.bodytype) {
+                bane += w.bane_amt;
+            }
+            if w.bane_race != 0 && w.bane_race == u32::from(t.race) {
+                bane += w.bane_race_amt;
+            }
+            d.backstab_base = Some(base + bane);
+        }
+        base_skill_damage(&self.rules, s, &d)
+    }
+
     pub(crate) fn base_skill_damage_of(&self, id: u16, s: usize) -> i64 {
         base_skill_damage(&self.rules, s, &self.damage_source(id, s))
     }
@@ -1430,7 +1457,7 @@ impl Server {
         if self.slot_weapon_damage(source, target, wpn) == 0 {
             return;
         }
-        let base = self.base_skill_damage_of(source, sk::BACKSTAB);
+        let base = self.base_skill_damage_vs(source, sk::BACKSTAB, target);
         Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base)).await;
         self.do_anim(source, ANIM_1H_PIERCING);
     }

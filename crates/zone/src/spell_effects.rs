@@ -1761,7 +1761,7 @@ impl Server {
                     .as_ref()
                     .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
                 if matches!(entry.formula.buff_duration_formula, 50 | 51)
-                    || buff.row.ticsremaining == -1000
+                    || buff.row.ticsremaining == crate::quest_act::PERMANENT_BUFF_DURATION
                     || (suspended && entry.suspendable)
                 {
                     continue;
@@ -2061,6 +2061,38 @@ pub(crate) mod tests {
                 ticks
             );
         }
+    }
+
+    /// A buff a script made permanent (`ApplySpellBuff` with -1) holds `PERMANENT_BUFF_DURATION`, the number
+    /// the C++ zone stores and sends, and no tick counts it down.
+    #[tokio::test]
+    async fn a_permanent_buff_is_never_counted_down() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let buff = spell(101, 1, 5, 10, false);
+        s.spells.insert_for_test(buff.clone());
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 101,
+                duration: -1,
+            },
+        )
+        .await;
+        let left = |s: &Server| {
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .next()
+                .map(|b| b.row.ticsremaining)
+        };
+        assert_eq!(left(&s), Some(-1000));
+        for time in [6001, 12002, 18003] {
+            crate::timer::set_for_test(time);
+            s.process_spell_ticks().await;
+        }
+        assert_eq!(left(&s), Some(-1000));
     }
 
     /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes

@@ -4,8 +4,8 @@ use eq_quest_lua::ActOp;
 
 use crate::Server;
 
-/// `PERMANENT_BUFF_DURATION`
-const PERMANENT_BUFF_DURATION: i32 = 0x7FFF_FFFF;
+/// `PERMANENT_BUFF_DURATION` (common/spdat.h): the tick count the buff tick never counts down
+pub(crate) const PERMANENT_BUFF_DURATION: i32 = -1000;
 /// `EQ::skills::SkillEagleStrike`
 const SKILL_EAGLE_STRIKE: i32 = 23;
 

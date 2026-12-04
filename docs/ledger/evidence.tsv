@@ -83,3 +83,4 @@ spell-effects	380 Knockdown	excluded		handled by the client (the SpellEffect swi
 spell-effects	425 Display	excluded		Display: only the spdat tables name it
 spell-effects	458 FactionModPct	excluded		FactionModPct is stored and nothing reads it (the switch only breaks)
 spell-effects	383 SympatheticProc	excluded		SympatheticProc: the C++ cannot fire it (kept as upstream, see PORTING_STATUS)
+spell-effects	372 ForageSkill	present	crates/zone/src/gm_training.rs	self.aa_effects(id, 372)

@@ -302,7 +302,6 @@ input_struct! {
         "FrontalBackstabMinDmg" frontal_backstab_min_dmg: bool = false,
         "FrontalStunResist" frontal_stun_resist: u8 = 0,
         "GiveDoubleRiposte" give_double_riposte: [i32; 3] = [0; 3],
-        "GrantForage" grant_forage: i32 = 0,
         "GivePetGroupTarget" give_pet_group_target: bool = false,
         "GravityEffect" gravity_effect: i32 = 0,
         "HeadShot" head_shot: [u32; 2] = [0; 2],

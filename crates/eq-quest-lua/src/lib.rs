@@ -974,6 +974,28 @@ impl QuestEngine {
             .retain(|t| !matches!(&t.owner, TimerOwner::Mob(m) if m.id == entity_id));
     }
 
+    /// A client got a new entity id (its death: the corpse keeps the old one). Its timers, running and
+    /// paused, and what a hand-in still owes it follow it: the C++ keeps them by `Mob*`, which a death does
+    /// not change. Without this they stayed with the old id, the corpse's, and never fired for the client.
+    pub fn rekey_client(&self, old: u32, new: u32) {
+        handin::rekey(&self.0.lua.borrow(), old, new);
+        let mut st = self.0.st.borrow_mut();
+        let st = &mut *st;
+        let owners = st
+            .timers
+            .iter_mut()
+            .map(|t| &mut t.owner)
+            .chain(st.paused.iter_mut().map(|p| &mut p.0));
+        for owner in owners {
+            if let TimerOwner::Mob(m) = owner
+                && m.id == old
+                && m.kind == EntKind::Client
+            {
+                m.id = new;
+            }
+        }
+    }
+
     /// Names of the timers currently set for a mob (test/diagnostic helper).
     pub fn mob_timers(&self, entity_id: u32) -> Vec<String> {
         let st = self.0.st.borrow();

@@ -183,6 +183,8 @@ enum Req {
         reply: Sender<Back>,
     },
     StopTimers(u32),
+    /// a client's old and new entity id (its death)
+    RekeyClient(u32, u32),
     /// load the scripts of these NPC types; the load errors come back
     Check(Vec<u32>, Sender<Vec<String>>),
     /// Hot reload: a fresh Lua state (timers kept unless `reset_timers`); the load errors come back
@@ -1228,6 +1230,7 @@ fn engine_thread(
                 engine.stop_mob_timers(id);
                 note_timers(&engine);
             }
+            Req::RekeyClient(old, new) => engine.rekey_client(old, new),
         }
     }
 }
@@ -2088,6 +2091,17 @@ impl Server {
             && let Ok(t) = q.tx.lock()
         {
             let _ = t.send(Req::StopTimers(id as u32));
+        }
+    }
+
+    /// A client got a new entity id (its death; the corpse keeps the old one): what the quest side keeps
+    /// for it by id follows it.
+    pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
+        self.quest_prox_rekey(old, new);
+        if let Some(q) = self.quests.as_ref()
+            && let Ok(t) = q.tx.lock()
+        {
+            let _ = t.send(Req::RekeyClient(u32::from(old), u32::from(new)));
         }
     }
 

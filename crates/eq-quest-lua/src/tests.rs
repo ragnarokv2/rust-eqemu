@@ -954,6 +954,47 @@ function event_say(e) e.self:AddEXP(1) end"#,
     assert!(q.errors().iter().any(|e| e.contains("AddEXP")));
 }
 
+/// A client's death gives it a new entity id (the corpse keeps the old one). Its timers, the running one
+/// and the paused one, go with it: they fire for the new id and none is left on the old one.
+#[test]
+fn a_clients_timers_follow_it_to_its_new_entity_id() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_enter_zone(e)
+  eq.set_timer("run", 100)
+  eq.set_timer("held", 100)
+  eq.pause_timer("held")
+end
+function event_say(e) eq.resume_timer("held") end
+function event_timer(e) e.self:Message(1, e.timer) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::EnterZone, CLIENT, "", 0);
+    assert_eq!(q.mob_timers(CLIENT), vec!["run"]);
+    // an NPC timer on another id is not touched
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) eq.set_timer('npc', 5000) end",
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+
+    const NEW: u32 = 9;
+    q.rekey_client(CLIENT, NEW);
+    assert!(q.mob_timers(CLIENT).is_empty());
+    assert_eq!(q.mob_timers(NEW), vec!["run"]);
+    assert_eq!(q.mob_timers(NPC), vec!["npc"]);
+
+    h.calls.borrow_mut().clear();
+    h.now.set(100);
+    q.process_timers();
+    assert_eq!(h.calls(), vec!["message 9 1 run"]);
+
+    // the paused one is the new id's too: resumed there, it runs again
+    q.event_player(Event::Say, NEW, "go", 0);
+    assert_eq!(q.mob_timers(NEW), vec!["run", "held"]);
+}
+
 #[test]
 fn aa_events_carry_their_numbers_and_the_grants_are_queued() {
     let d = Dir::new();

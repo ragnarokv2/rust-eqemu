@@ -7,7 +7,7 @@
 //! The coin is taken when the corpse is opened (OP_MoneyOnCorpse is only a server reply on
 //! current clients). Player corpses, group/raid loot permission (`corpse_group_raid_looters`), consent
 //! (player_corpse.rs), GM lock, PVP loot, quest/zone loot events, tasks, player event logs and adventure are
-//! handled below. Not ported: the group coin split of an auto-split looter,
+//! handled below, and an auto-split looter's group shares the coin. Not ported:
 //! dynamic zones, `CalcBonuses` and wear changes after taking a worn item.
 
 use eq_rof2::ops::*;
@@ -449,18 +449,31 @@ impl Server {
             i.lootslot = loot_slot as u16;
             loot_slot += 1;
         }
+        // an NPC corpse opened by a grouped looter with /autosplit on: the group shares the coin
+        let split = !peek
+            && !player_corpse
+            && self.entity.clients.get(&id).is_some_and(|c| {
+                c.pp.autosplit != 0
+                    && self
+                        .groups
+                        .get_group_by_client_name(&String::from_utf8_lossy(&c.name))
+                        .is_some()
+            });
         if let Some(c) = self.cl(id) {
             for (t, m) in messages {
                 c.message(t, &m);
             }
-            let packet = if peek {
+            let packet = if peek || split {
                 money_packet(Coin::default(), 0x42, 0xef)
             } else {
                 money_packet(coin, 0x42, 0xef)
             };
             c.queue(OP_MoneyOnCorpse, packet);
         }
-        if !peek && !coin.is_empty() {
+        if split {
+            let c = [coin.copper, coin.silver, coin.gold, coin.platinum];
+            self.quest_group_split_money(id, c).await;
+        } else if !peek && !coin.is_empty() {
             self.add_money_to_pp(id, coin).await;
         }
         if kind == LootRequestType::AllowedPvpDefined {

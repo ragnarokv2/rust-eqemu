@@ -756,6 +756,59 @@ mod tests {
         s.handle_split(v[0], &[0u8; 8]).await;
     }
 
+    /// Corpse::MakeLootRequestPackets: a grouped looter with /autosplit on opens an NPC corpse and the
+    /// group shares its coin (the looter's window shows none); off, the looter takes it all. Before, the
+    /// looter always took it all.
+    #[tokio::test]
+    async fn an_auto_split_looter_shares_the_corpse_coin_with_the_group() {
+        let (mut s, v) = world(2);
+        for &i in &v {
+            give_money(&mut s, i, 0);
+        }
+        group_of(&mut s, &v);
+        let corpse = |s: &mut Server| {
+            let t = std::sync::Arc::new(crate::npc_types::NpcType {
+                level: 5,
+                ..Default::default()
+            });
+            let mut n = crate::npc::Npc::new(t, 0, [0.0; 4], None);
+            n.loot_coin = Coin {
+                platinum: 4,
+                ..Coin::default()
+            };
+            let (mut loot, delay) = crate::corpse::CorpseLoot::from_npc(&mut n, &s.rules, &[]);
+            loot.allow_player_loot(0, 100);
+            let spawn = n.create_spawn_packet(&s.rules);
+            let id = s.add_npc(n);
+            s.entity.npcs.remove(&id);
+            s.entity.corpses.insert(
+                id,
+                crate::death::Corpse {
+                    position: [0.0; 4],
+                    spawn,
+                    decay: crate::timer::Timer::new(delay),
+                    loot,
+                    player: None,
+                },
+            );
+            id
+        };
+        let id = corpse(&mut s);
+        s.cl(v[0]).unwrap().pp.autosplit = 1;
+        s.handle_loot_request(v[0], &u32::from(id).to_le_bytes())
+            .await;
+        assert_eq!(purse(&mut s, v[0]) + purse(&mut s, v[1]), 4000);
+        assert_eq!(purse(&mut s, v[1]), 2000);
+        s.handle_end_loot_request(v[0], &u32::from(id).to_le_bytes())
+            .await;
+        let id = corpse(&mut s);
+        s.cl(v[0]).unwrap().pp.autosplit = 0;
+        s.handle_loot_request(v[0], &u32::from(id).to_le_bytes())
+            .await;
+        assert_eq!(purse(&mut s, v[1]), 2000, "no split without /autosplit");
+        assert_eq!(purse(&mut s, v[0]), 6000);
+    }
+
     /// `Group:SplitMoney(.., splitter)` of a script: nothing is taken from the splitter, the money is made
     /// by the call, every coin lands on a member (a random one gets the remainder)
     #[tokio::test]

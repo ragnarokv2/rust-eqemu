@@ -10844,7 +10844,7 @@ zone/spells.cpp Mob::AddBuff	present	crates/zone/src/quest_act.rs	-
 zone/spells.cpp Mob::AddDefensiveProc	unknown		-	
 zone/spells.cpp Mob::AddProcToWeapon	unknown		-	
 zone/spells.cpp Mob::AddRangedProc	unknown		-	
-zone/spells.cpp Mob::ApplyBardPulse	unknown		-	
+zone/spells.cpp Mob::ApplyBardPulse	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Mob::BeamDirectional	unknown		-	
 zone/spells.cpp Mob::BuffCount	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/spells.cpp Mob::BuffDetachCaster	unknown		-	

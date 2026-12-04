@@ -7,8 +7,8 @@
 //! buff stays until it fades). The instrument modifier of the worn instrument (or the bard focus items) scales
 //! the effect values (`Action_Struct::instrument_mod`, the buff's `instrument_mod`).
 //!
-//! Not ported: divine aura and fear checks of a pulse, charm songs that keep a charm, and song resists of
-//! instruments.
+//! A pulse is held under divine aura and by a no-mana charm song whose charm holds; fear ends the song
+//! (`ApplyBardPulse`). Not ported: song resists of instruments.
 
 use std::sync::Arc;
 
@@ -245,14 +245,36 @@ impl Server {
             let alive = self.spell_mob(id).is_some() && self.spell_mob(target).is_some();
             // boxed (the caster's stats, the landing): the pass itself stays a small future
             let mob = self.spell_mob(id).map(Box::new);
-            match (alive, mob) {
-                (true, Some(mob)) => {
-                    for t in self.spell_target_list(id, target, &spell) {
-                        Box::pin(self.land_spell(id, t, &mob, &spell)).await;
-                    }
+            let Some(mob) = mob.filter(|_| alive) else {
+                self.end_song(id, true);
+                continue;
+            };
+            // Mob::ApplyBardPulse: a no-mana charm song holding its charm, or the bard under divine aura,
+            // keeps pulsing without landing; a feared bard's song ends
+            let charm_held = spell.formula.mana == 0
+                && spell.formula.effect_id.contains(&22)
+                && self
+                    .entity
+                    .npcs
+                    .get(&target)
+                    .and_then(|n| n.pet.as_ref())
+                    .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED && p.owner == id);
+            let (aura, feared) = self.entity.clients.get(&id).map_or((false, false), |c| {
+                (
+                    c.buffs.divine_aura && !spell.cast_not_standing,
+                    c.buffs.feared,
+                )
+            });
+            if !charm_held && !aura {
+                if feared {
+                    self.end_song(id, true);
+                    continue;
                 }
-                _ => self.end_song(id, true),
+                for t in self.spell_target_list(id, target, &spell) {
+                    Box::pin(self.land_spell(id, t, &mob, &spell)).await;
+                }
             }
+            self.song_skill_increase(id, &spell);
         }
     }
 
@@ -404,6 +426,29 @@ mod tests {
         s.end_song(id, false);
         s.start_song(id, &Arc::new(plain), 2, id);
         assert!(s.entity.clients[&id].casting.song.is_none());
+    }
+
+    /// Mob::ApplyBardPulse: under divine aura the song keeps pulsing but does not land; feared, the song
+    /// ends. Before, every pulse landed.
+    #[tokio::test]
+    async fn divine_aura_holds_a_pulse_and_fear_ends_the_song() {
+        let (mut s, id) = bard_fixture();
+        let a = Arc::new(heal_song(801, 10));
+        s.start_song(id, &a, 0, id);
+        s.entity.clients.get_mut(&id).unwrap().buffs.divine_aura = true;
+        crate::timer::set_for_test(16_001);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 50, "held");
+        assert!(s.entity.clients[&id].casting.song.is_some());
+        s.entity.clients.get_mut(&id).unwrap().buffs.divine_aura = false;
+        crate::timer::set_for_test(22_002);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 60);
+        s.entity.clients.get_mut(&id).unwrap().buffs.feared = true;
+        crate::timer::set_for_test(28_003);
+        s.process_bard_songs().await;
+        assert_eq!(s.entity.clients[&id].combat_hp(), 60);
+        assert!(s.entity.clients[&id].casting.song.is_none(), "ended");
     }
 
     /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song

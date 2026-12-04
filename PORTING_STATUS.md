@@ -3202,3 +3202,23 @@ Checked and already handled (the ledger scan cannot see them): 311, 148/149, 339
 Slice 2: `DoubleSpecialAttack` 283 (Technique of Master Wu: extra monk special attacks, a quarter of the chance each time, `Combat:ClassicMasterWu` picks a random monk skill; the monk-only branch, as C++ `DoClassAttacks`; the bard/rogue/ranger uses of the field (ranged and backstab parts) are not ported), `NoBreakAESneak` 325 with `Client::BreakSneakWhenCastOn` (a hostile spell on a hidden player sends `OP_CancelSneakHide` unless the spell is aimed at the caster's target or the bonus rolls; `Spells:BreakSneakWhenCastOn` scales it for a resisted spell), `ChannelChanceSpells` 235 and `ChannelChanceItems` 344 (concentration roll of a cast).
 Needs a design decision: `ImprovedTaunt` 444 (the zone picks an NPC's target once, it has no per-tick `SetTarget(GetMobWithMostHateOnList)` for `ImprovedTaunt()` to override, and the hate scale sits in every `AddToHateList` site).
 
+
+## Rules read by name (WP-14, 2026-12-03)
+
+Of the 193 rules the ledger listed as `missing`, 28 are not read by any upstream code and 165 are. The per-rule table
+(upstream call site, Rust status) is kept with the work notes; the result: six rules now read like upstream and the rest are not
+read because the behavior they switch is not ported yet (a rule follows its feature).
+
+Now read: `Combat:NPCAttackMagicLevel` (an NPC at or above the level hurts a "melee immune except magical" target, as
+`Mob::GetWeaponDamage(ItemData*)` does; the pet/`PetAttackMagicLevel` branch stays), `Character:GroupInvitesRequireTarget` (the invite goes
+to the target, "You must target a player first..." without one; the C++ also lets a bot target through, not ported) and
+`Character:OnInviteReceiveAlreadyinGroupMessage`, `TaskSystem:RecordCompletedTasks` (loading, saving, completing a task and the
+repeatable check were hard-coded on) and `TaskSystem:RecordCompletedOptionalActivities` (the zone-tick save was hard-coded off),
+`Skills:TrackingAutoRefreshSkillUps` (a tracking client that moves raises Tracking with a 70% roll, `CheckIncreaseSkill(..., -20)`).
+
+Already read through a built name: the 15 `Character:<Class>TrackingDistanceMultiplier` rules (the ledger's name test misses them).
+Still not read, behavior not ported: `Character:UnmemSpellsOnDeath`, `PetsUseReagents`, `SkillUpFromItems`, `DismountWater`,
+`PreventMountsFromZoning`, `EnableAutoAFK` and the AFK/idle seconds, `Zone:GraveyardTimeMS`, `UseZoneController`, most of `Spells:*`
+(stacking, AOE target caps, focus and manaburn rules), `Combat:*` (berserk frenzy, quiver haste cap, sneak pull, backstab bane/elemental,
+`MaxProcs`, extended poison procs), `NPC:OOCRegen` and the other NPC regen rules, the `Aggro:*` tunnel vision/pet bonus rules. Kept C++ quirk:
+`GM:MinStatusToSummonItem` is only read inside commented-out upstream code.

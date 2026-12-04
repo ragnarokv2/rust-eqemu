@@ -1572,7 +1572,12 @@ impl Server {
             if !self.zone_in_tasks.remove(&id)
                 && self
                     .tasks
-                    .load_client_state(&self.db, cid, &mut cts, true)
+                    .load_client_state(
+                        &self.db,
+                        cid,
+                        &mut cts,
+                        self.rules.b("TaskSystem:RecordCompletedTasks"),
+                    )
                     .await
                     .is_ok()
                 && let Some(c) = self.entity.clients.get_mut(&id)

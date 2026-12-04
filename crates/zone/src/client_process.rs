@@ -108,9 +108,11 @@ impl Server {
             return;
         };
         let cid = c.character_id;
-        let sqls = self
-            .tasks
-            .client_state_sql(&self.db, cid, &mut c.tasks, true, false);
+        let record = self.rules.b("TaskSystem:RecordCompletedTasks");
+        let record_optional = self.rules.b("TaskSystem:RecordCompletedOptionalActivities");
+        let sqls =
+            self.tasks
+                .client_state_sql(&self.db, cid, &mut c.tasks, record, record_optional);
         if sqls.is_empty() {
             return;
         }
@@ -303,6 +305,16 @@ impl Server {
         let (prev_delta, prev_position) = (c.delta, c.position);
         self.cheat_movement_check(id, [cx, cy, cz]);
         self.quest_proximity_update(id, [cx, cy, cz]);
+        // Skills:TrackingAutoRefreshSkillUps: a tracking client that moves may raise the skill
+        let tracking_moved = self
+            .cl(id)
+            .is_some_and(|c| c.tracking.id != 0 && (c.position[0] != cx || c.position[1] != cy));
+        if tracking_moved
+            && self.rules.b("Skills:TrackingAutoRefreshSkillUps")
+            && self.roll_real(0.0, 100.0) < 70.0
+        {
+            self.check_increase_skill(id, 53, None, -20);
+        }
         let Some(c) = self.cl(id) else { return };
         // SetMoving clears m_Delta
         c.moving = !(cy == c.position[1] && cx == c.position[0]);

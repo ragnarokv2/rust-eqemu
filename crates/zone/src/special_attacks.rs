@@ -651,7 +651,13 @@ impl Server {
         };
         let mut dmg;
         if against.special[spec::MELEE_IMMUNITY_EXCEPT_MAGICAL] != 0 {
-            if let Some(w) = item {
+            // the NPC's `GetWeaponDamage(ItemData*)`: "on live this occurs for ALL NPC's >= 10"
+            if !a.is_client
+                && (a.special[spec::MAGICAL_ATTACK] != 0
+                    || i32::from(a.level) >= self.rules.i("Combat:NPCAttackMagicLevel"))
+            {
+                dmg = 1;
+            } else if let Some(w) = item {
                 if !w.magic {
                     return 0;
                 }

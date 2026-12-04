@@ -170,7 +170,7 @@ Character:MagicianTrackingDistanceMultiplier	missing		-	int
 Character:EnchanterTrackingDistanceMultiplier	missing		-	int
 Character:BeastlordTrackingDistanceMultiplier	missing		-	int
 Character:BerserkerTrackingDistanceMultiplier	missing		-	int
-Character:OnInviteReceiveAlreadyinGroupMessage	missing		-	bool
+Character:OnInviteReceiveAlreadyinGroupMessage	present	crates/zone/src/groups.rs	-	bool
 Character:PetZoneWithOwner	present	crates/zone/src/pets.rs	-	bool
 Character:FullManaOnDeath	present	crates/zone/src/client_process.rs	-	bool
 Character:FullEndurOnDeath	present	crates/zone/src/client_process.rs	-	bool
@@ -187,7 +187,7 @@ Character:ItemExtraSkillDamageCalcAsPercent	missing		-	bool
 Character:UseForageCommonFood	present	crates/zone/src/fishing.rs	-	bool
 Character:ClearXTargetDelay	present	crates/zone/src/gmcmd_rest.rs	-	int
 Character:PreventMountsFromZoning	missing		-	bool
-Character:GroupInvitesRequireTarget	missing		-	bool
+Character:GroupInvitesRequireTarget	present	crates/zone/src/groups.rs	-	bool
 Character:PlayerTradingLoreFeedback	present	crates/zone/src/trade_pc.rs	-	bool
 Character:MendAlwaysSucceedValue	present	crates/zone/src/mend.rs	-	int
 Character:SneakAlwaysSucceedOver100	present	crates/zone/src/special_attacks.rs	-	bool
@@ -238,7 +238,7 @@ Skills:SelfLanguageLearning	missing		-	bool
 Skills:RequireTomeHandin	missing		-	bool
 Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
 Skills:UseAltSinisterStrikeFormula	missing		-	bool
-Skills:TrackingAutoRefreshSkillUps	missing		-	bool
+Skills:TrackingAutoRefreshSkillUps	present	crates/zone/src/client_process.rs	-	bool
 Skills:MaximumTauntDistance	present	crates/zone/src/special_attacks.rs	-	int
 Pets:AttackCommandRange	present	crates/zone/src/pets.rs	-	real
 Pets:UnTargetableSwarmPet	missing		-	bool
@@ -485,7 +485,7 @@ Combat:ThrowingCritDifficulty	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:NPCCanCrit	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:UseIntervalAC	missing		-	bool
 Combat:PetAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
-Combat:NPCAttackMagicLevel	missing		-	int
+Combat:NPCAttackMagicLevel	present	crates/zone/src/special_attacks.rs	-	int
 Combat:LevelDifferenceRollCheck	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:LevelDifferenceRollBonus	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:EnableFearPathing	present	crates/zone/src/ai.rs	-	bool
@@ -654,8 +654,8 @@ Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	missing		-	bool
 TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
-TaskSystem:RecordCompletedTasks	missing		-	bool
-TaskSystem:RecordCompletedOptionalActivities	missing		-	bool
+TaskSystem:RecordCompletedTasks	present	crates/zone/src/client_packet.rs	-	bool
+TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
 TaskSystem:KeepOneRecordPerCompletedTask	missing		-	bool
 TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:RequestCooldownTimerSeconds	missing		-	int

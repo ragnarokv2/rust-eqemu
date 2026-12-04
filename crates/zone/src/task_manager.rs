@@ -948,7 +948,9 @@ impl Server {
                 && self.tasks.validate_level(tid, level)
                 && !c.tasks.is_task_active(tid)
                 && c.tasks.has_slot_for_task(task)
-                && (task.repeatable || !c.tasks.is_task_completed(tid))
+                && (task.repeatable
+                    || !self.rules.b("TaskSystem:RecordCompletedTasks")
+                    || !c.tasks.is_task_completed(tid))
             {
                 available.push(tid);
             }
@@ -1080,7 +1082,10 @@ impl Server {
                 );
                 return;
             }
-            if !task.repeatable && c.tasks.is_task_completed(task_id) {
+            if !task.repeatable
+                && self.rules.b("TaskSystem:RecordCompletedTasks")
+                && c.tasks.is_task_completed(task_id)
+            {
                 return;
             }
         }
@@ -1420,11 +1425,16 @@ impl Server {
         }
 
         // Add to completed_tasks
+        let record = self.rules.b("TaskSystem:RecordCompletedTasks");
         let (slot, type_) = {
             let Some(c) = self.entity.clients.get_mut(&client_id) else {
                 return;
             };
             let (slot, type_) = c.tasks.complete_task(task_id, now, &task);
+            if !record {
+                // RecordCompletedTasks off: the task is not kept as completed
+                c.tasks.completed_tasks.pop();
+            }
             self.tasks.send_completed_tasks_to_client(c);
             let cancel_pkt = self.tasks.build_cancel_task(slot, type_);
             c.queue(OP_CancelTask, cancel_pkt);
@@ -1440,13 +1450,15 @@ impl Server {
         let ca_table = db.t("character_activities");
         let _ = async {
             let mut conn = db.conn().await?;
-            let _ = query_affected(
-                &mut conn,
-                &format!(
-                    "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
-                ),
-            )
-            .await;
+            if record {
+                let _ = query_affected(
+                    &mut conn,
+                    &format!(
+                        "REPLACE INTO {comp_table} (charid, completedtime, taskid, activityid) VALUES ({cid}, {now}, {task_id}, -1)"
+                    ),
+                )
+                .await;
+            }
             let _ = query_affected(
                 &mut conn,
                 &format!("DELETE FROM {ct_table} WHERE charid = {cid} AND taskid = {task_id}"),

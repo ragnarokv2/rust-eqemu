@@ -279,6 +279,8 @@ mod quest_spell_fields;
 mod quest_sql;
 mod quest_zone_fields;
 pub mod random;
+#[cfg(test)]
+mod rule_read_tests;
 pub mod scheduler;
 pub mod shared_tasks;
 pub mod spell_client_ops;

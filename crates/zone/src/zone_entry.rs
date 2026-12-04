@@ -230,6 +230,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
     let share = rules.b("Character:SharedBankPlat");
     let pet_rule = rules.b("Character:PetZoneWithOwner");
     let task_rule = rules.b("TaskSystem:EnableTaskSystem");
+    let record_tasks = rules.b("TaskSystem:RecordCompletedTasks");
     let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
     pp.m_player_profile_version = crate::client::CLIENT_VERSION_ROF2 as u32;
     let mut epp: Box<ExtendedProfile_Struct> = Box::new(pod::zeroed());
@@ -281,8 +282,13 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
             }
             Some(match db.conn().await {
                 Ok(mut c) => {
-                    crate::task_manager::TaskManager::read_client_state_raw(&mut c, &db, cid, true)
-                        .await
+                    crate::task_manager::TaskManager::read_client_state_raw(
+                        &mut c,
+                        &db,
+                        cid,
+                        record_tasks,
+                    )
+                    .await
                 }
                 Err(e) => Err(e.to_string()),
             })

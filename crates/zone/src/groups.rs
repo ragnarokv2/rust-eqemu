@@ -626,8 +626,25 @@ impl Server {
         let Some(gg) = pod::read::<GroupGeneric_Struct>(d) else {
             return;
         };
-        let invitee_name = String::from_utf8_lossy(&cstr(&gg.name1)).to_string();
+        let mut invitee_name = String::from_utf8_lossy(&cstr(&gg.name1)).to_string();
         let sender_name = self.name_of(id);
+        if self.rules.b("Character:GroupInvitesRequireTarget") {
+            // only the current target can be invited
+            let target = self.cl(id).and_then(|c| c.combat.target);
+            match target {
+                None => {
+                    if let Some(c) = self.cl(id) {
+                        c.message(
+                            chat::WHITE,
+                            "You must target a player first to invite to join your group.",
+                        );
+                    }
+                    return;
+                }
+                Some(t) if self.entity.clients.contains_key(&t) => invitee_name = self.name_of(t),
+                Some(_) => return,
+            }
+        }
         if invitee_name.is_empty() {
             return;
         }
@@ -663,7 +680,11 @@ impl Server {
                 .get_group_by_client_name(&invitee_name)
                 .is_some()
             {
-                if let Some(c) = self.cl(id) {
+                if self
+                    .rules
+                    .b("Character:OnInviteReceiveAlreadyinGroupMessage")
+                    && let Some(c) = self.cl(id)
+                {
                     c.message(
                         chat::DEFAULT_TEXT,
                         &format!("{invitee_name} is already in a group or raid."),
@@ -1581,6 +1602,30 @@ mod invite_tests {
         s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Third", b"Host"))
             .await;
         assert!(s.entity.clients[&third].pending_group_invite.is_some());
+    }
+
+    /// `Character:GroupInvitesRequireTarget`: the invite goes to the target, whatever the packet names.
+    #[tokio::test]
+    async fn group_invites_require_target_rule() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let host = add(&mut s, b"Host");
+        let guest = add(&mut s, b"Guest");
+        let other = add(&mut s, b"Other");
+        s.rules.set("Character:GroupInvitesRequireTarget", "true");
+        // no target: nothing
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+        s.entity.clients.get_mut(&host).unwrap().combat.target = Some(other);
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert!(s.entity.clients[&guest].pending_group_invite.is_none());
+        assert!(s.entity.clients[&other].pending_group_invite.is_some());
+        // rule off: the packet's name decides
+        s.rules.set("Character:GroupInvitesRequireTarget", "false");
+        s.handle_group_invite(host, eq_rof2::EmuOp(0), &packet(b"Guest", b"Host"))
+            .await;
+        assert!(s.entity.clients[&guest].pending_group_invite.is_some());
     }
 
     /// ZoneHooks::can_group_with refuses the invite: no pending invite on the invitee.

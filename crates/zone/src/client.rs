@@ -216,6 +216,9 @@ pub struct Client {
     pub data_loaded: bool,
     /// `Zone::GetEXPModifier` / `GetAAEXPModifier` of this character (`character_exp_modifiers`, loaded at zone-in)
     pub exp_mod: (f32, f32),
+    /// `Client::environment_damage_modifier` (a percent added to the damage of OP_EnvDamage) and
+    /// `invulnerable_environment_damage` (script set)
+    pub env_damage_mod: (i32, bool),
     pub currency_loaded: bool,
     pub binds_loaded: bool,
     pub spawned: bool,
@@ -462,6 +465,7 @@ impl Client {
             client_data_loaded: false,
             data_loaded: false,
             exp_mod: (1.0, 1.0),
+            env_damage_mod: (0, false),
             currency_loaded: false,
             binds_loaded: false,
             spawned: false,

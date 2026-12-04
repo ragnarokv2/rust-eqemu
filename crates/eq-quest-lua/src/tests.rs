@@ -6187,6 +6187,25 @@ end"#,
 }
 
 #[test]
+fn environment_damage_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SetEnvironmentDamageModifier(25)
+  e.other:SetInvulnerableEnvironmentDamage(true)
+  e.self:Say(e.other:GetEnvironmentDamageModifier() .. tostring(e.other:GetInvulnerableEnvironmentDamage()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let n = host
+        .actions()
+        .iter()
+        .filter(|a| matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key, .. }, .. } if key.ends_with("EnvironmentDamage") || key.ends_with("EnvironmentDamageModifier")))
+        .count();
+    assert_eq!(n, 2);
+}
+
+#[test]
 fn learnable_and_scribeable_lists_are_tables() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

@@ -13,7 +13,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 114 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 131 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 127 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4245 | 332 | 0 | 4534 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4249 | 328 | 0 | 4534 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 186 | 817 | 781 | 36 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2039 | 0 | 4994 | not counted |
@@ -95,7 +95,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (332), by the first word of the unit: Client 92, Mob 81, eq 69, EntityList 19, Inventory 11, Zones 9, NPC 7, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (328), by the first word of the unit: Client 88, Mob 81, eq 69, EntityList 19, Inventory 11, Zones 9, NPC 7, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

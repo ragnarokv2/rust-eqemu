@@ -97,6 +97,46 @@ impl Db {
         }
     }
 
+    /// `rows` for a read whose empty result is acted on (rows are deleted for what it does not
+    /// hold): None when the query failed, so the caller can tell that from no rows. Without a database
+    /// there is nothing to read, and a table that does not exist holds nothing: both are no rows.
+    pub async fn rows_checked(&self, sql: &str) -> Option<Vec<Row>> {
+        let Some(pool) = self.pool.as_ref() else {
+            return Some(vec![]);
+        };
+        let r = async {
+            let mut c = pool.get_conn().await?;
+            query_raw(&mut c, sql).await
+        }
+        .await;
+        match r {
+            Ok(r) => Some(r),
+            Err(e) => {
+                eq_log::error!("[db] query failed [{sql}]: {e}");
+                is_missing_table(&e).then(Vec::new)
+            }
+        }
+    }
+
+    /// `get_where` with the same distinction as `rows_checked`.
+    pub async fn get_where_checked<T: Entity>(&self, filter: &str) -> Option<Vec<T>> {
+        let Some(pool) = self.pool.as_ref() else {
+            return Some(vec![]);
+        };
+        let r = async {
+            let mut c = pool.get_conn().await?;
+            self.repo::<T>().get_where(&mut c, filter).await
+        }
+        .await;
+        match r {
+            Ok(v) => Some(v),
+            Err(e) => {
+                eq_log::error!("[db] {} GetWhere [{filter}] failed: {e}", T::TABLE);
+                is_missing_table(&e).then(Vec::new)
+            }
+        }
+    }
+
     /// QueryDatabase for a write: rows affected (0 on error)
     pub async fn exec(&self, sql: &str) -> u64 {
         let Some(mut c) = self.conn().await else {
@@ -684,4 +724,9 @@ impl Db {
         ))
         .await;
     }
+}
+
+/// The query failed because its table does not exist (MySQL's ER_NO_SUCH_TABLE).
+pub fn is_missing_table(e: &mysql_async::Error) -> bool {
+    matches!(e, mysql_async::Error::Server(s) if s.code == 1146)
 }

@@ -788,18 +788,37 @@ impl Server {
         }
         let db = self.db.clone();
         let mut conn = db.conn().await.ok()?;
-        let rows = crate::db::ok(
-            db.repo::<CharacterCorpseItems>()
-                .get_where(&mut conn, &format!("`corpse_id` = {}", cc.id))
-                .await,
-            "LoadCharacterCorpse items",
-        );
-        let decay_secs = crate::db::ok(
-            db.repo::<CharacterCorpses>()
-                .get_decay_timer(&mut conn, cc.id)
-                .await,
-            "GetCharacterCorpseDecayTimer",
-        );
+        // Fixed vs C++: a corpse whose items or age could not be read is not made (its rows stay, it
+        // comes with the next load). Made without its items it is an empty corpse, which is deleted
+        // with its stored items when its loot window closes; made without its age it decays in 2 s.
+        let failed = |what: &str, e: &mysql_async::Error| {
+            crate::db::note_err(e);
+            log!(
+                Error,
+                "MySQL query failed ({what}): {e}; corpse [{}] of [{}] is not loaded",
+                cc.id,
+                cc.charname
+            );
+        };
+        let rows = match db
+            .repo::<CharacterCorpseItems>()
+            .get_where(&mut conn, &format!("`corpse_id` = {}", cc.id))
+            .await
+        {
+            Ok(r) => r,
+            // no items table: no corpse has stored items
+            Err(e) if crate::db::is_missing_table(&e) => vec![],
+            Err(e) => {
+                failed("LoadCharacterCorpse items", &e);
+                return None;
+            }
+        };
+        let decay_secs = db
+            .repo::<CharacterCorpses>()
+            .get_decay_timer(&mut conn, cc.id)
+            .await
+            .inspect_err(|e| failed("GetCharacterCorpseDecayTimer", e))
+            .ok()?;
         drop(conn);
         let ids: Vec<u32> = rows
             .iter()

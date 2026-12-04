@@ -164,6 +164,9 @@ pub struct SharedTasks {
     activity_data: Vec<TaskActivities>,
     invitations: Vec<Invitation>,
     process_timer: Timer,
+    /// The last load failed: what is held is not what the tables hold, and the load is tried again
+    /// at the next `shared_tasks_process`.
+    pub unread: bool,
 }
 
 impl Default for SharedTasks {
@@ -174,6 +177,7 @@ impl Default for SharedTasks {
             activity_data: vec![],
             invitations: vec![],
             process_timer: Timer::new(6000),
+            unread: false,
         }
     }
 }
@@ -430,10 +434,29 @@ impl World {
 
     // ---------------------------------------------------------------- state
 
-    /// `SharedTaskManager::LoadTaskData` and `LoadSharedTaskState`
+    /// `SharedTaskManager::LoadTaskData` and `LoadSharedTaskState`.
+    ///
+    /// Fixed vs C++: a read that fails is not taken for an empty table. A shared task read without
+    /// its members is deleted by the next `shared_tasks_process`, and one read without its activity
+    /// state counts as complete; so when one of the six reads fails nothing is taken over (what was
+    /// held before stays) and the load is tried again at the next process tick.
     pub async fn shared_tasks_load(&mut self) {
-        let task_data: Vec<Tasks> = self.db.get_where("enabled = 1").await;
-        let activity_data: Vec<TaskActivities> = self.db.get_where("TRUE").await;
+        self.shared_tasks.unread = !self.shared_tasks_try_load().await;
+        if self.shared_tasks.unread {
+            eq_log::error!(
+                "[tasks] The shared tasks could not be loaded; trying again at the next process tick"
+            );
+        }
+    }
+
+    /// False: a read failed and nothing was changed.
+    async fn shared_tasks_try_load(&mut self) -> bool {
+        let Some(task_data) = self.db.get_where_checked::<Tasks>("enabled = 1").await else {
+            return false;
+        };
+        let Some(activity_data) = self.db.get_where_checked::<TaskActivities>("TRUE").await else {
+            return false;
+        };
         eq_log::info!(
             "[tasks] Loaded tasks [{}] activities [{}]",
             task_data.len(),
@@ -442,14 +465,17 @@ impl World {
         let t = |n: &str| self.db.t(n);
         let mut by_id: HashMap<i64, Vec<ActivityEntry>> = HashMap::new();
         let mut act_rows = vec![];
-        for r in self
+        let Some(rows) = self
             .db
-            .rows(&format!(
+            .rows_checked(&format!(
                 "SELECT shared_task_id, activity_id, done_count, UNIX_TIMESTAMP(updated_time), UNIX_TIMESTAMP(completed_time) FROM {}",
                 t("shared_task_activity_state")
             ))
             .await
-        {
+        else {
+            return false;
+        };
+        for r in rows {
             let c = Cells(&r);
             act_rows.push((
                 c.i64(0, 0),
@@ -460,16 +486,19 @@ impl World {
             ));
         }
         let mut members: HashMap<i64, Vec<Member>> = HashMap::new();
-        for r in self
+        let Some(rows) = self
             .db
-            .rows(&format!(
+            .rows_checked(&format!(
                 "SELECT m.shared_task_id, m.character_id, m.is_leader, COALESCE(c.name, '') \
                  FROM {} m LEFT JOIN {} c ON c.id = m.character_id",
                 t("shared_task_members"),
                 t("character_data")
             ))
             .await
-        {
+        else {
+            return false;
+        };
+        for r in rows {
             let c = Cells(&r);
             members.entry(c.i64(0, 0)).or_default().push(Member {
                 character_id: c.u32(1, 0),
@@ -478,26 +507,32 @@ impl World {
             });
         }
         let mut dzs: HashMap<i64, Vec<u32>> = HashMap::new();
-        for r in self
+        let Some(rows) = self
             .db
-            .rows(&format!(
+            .rows_checked(&format!(
                 "SELECT shared_task_id, dynamic_zone_id FROM {}",
                 t("shared_task_dynamic_zones")
             ))
             .await
-        {
+        else {
+            return false;
+        };
+        for r in rows {
             let c = Cells(&r);
             dzs.entry(c.i64(0, 0)).or_default().push(c.u32(1, 0));
         }
         let mut tasks = vec![];
-        for r in self
+        let Some(rows) = self
             .db
-            .rows(&format!(
+            .rows_checked(&format!(
                 "SELECT id, task_id, UNIX_TIMESTAMP(accepted_time), UNIX_TIMESTAMP(expire_time), UNIX_TIMESTAMP(completion_time), is_locked FROM {}",
                 t("shared_tasks")
             ))
             .await
-        {
+        else {
+            return false;
+        };
+        for r in rows {
             let c = Cells(&r);
             let (id, task_id) = (c.i64(0, 0), c.u32(1, 0));
             let Some(task) = task_data
@@ -566,7 +601,9 @@ impl World {
             activity_data,
             invitations: vec![],
             process_timer: Timer::new(rate),
+            unread: false,
         };
+        true
     }
 
     fn st_find(&self, shared_task_id: i64) -> Option<usize> {
@@ -1645,6 +1682,12 @@ impl World {
         if !self.shared_tasks.process_timer.check() {
             return;
         }
+        if self.shared_tasks.unread {
+            self.shared_tasks_load().await;
+            if self.shared_tasks.unread {
+                return;
+            }
+        }
         let mut delete = vec![];
         for idx in 0..self.shared_tasks.tasks.len() {
             let (empty, expired) = {
@@ -2035,6 +2078,138 @@ mod tests {
             .iter()
             .filter_map(|r| r.get::<Option<i64>, _>(0).flatten())
             .collect()
+    }
+
+    /// The members of the shared tasks cannot be read (here: a column is gone). The load takes nothing
+    /// over and the process tick deletes nothing; before, the task was read without members and the
+    /// first tick deleted its rows. When the read works again the tick loads the task with its member.
+    #[test]
+    fn a_failed_load_deletes_no_shared_task_and_is_tried_again() {
+        let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+            eprintln!("EQEMU_SERVER_DIR not set, skipping the shared task load test");
+            return;
+        };
+        crate::run_big_stack(async move {
+            let Ok(opts) =
+                eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+            else {
+                eprintln!("no database config, skipping the shared task load test");
+                return;
+            };
+            let pool = mysql_async::Pool::new(opts);
+            let Ok(mut c) = pool.get_conn().await else {
+                eprintln!("database not reachable, skipping the shared task load test");
+                return;
+            };
+            use mysql_async::prelude::Queryable;
+            let prefix = format!("{SCRATCH}load{}_", std::process::id());
+            const TABLES: [&str; 7] = [
+                "tasks",
+                "task_activities",
+                "shared_tasks",
+                "shared_task_members",
+                "shared_task_activity_state",
+                "shared_task_dynamic_zones",
+                "character_data",
+            ];
+            for t in TABLES {
+                c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                    .await
+                    .unwrap();
+                c.query_drop(format!("CREATE TABLE {prefix}{t} LIKE {t}"))
+                    .await
+                    .unwrap();
+            }
+            let cfg = crate::config::Config::parse(
+                r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+                "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+                "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+                "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+            )
+            .unwrap();
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            let db = crate::db::Db::with_scratch_prefix(pool.clone(), &prefix);
+            let mut w = World::new(cfg, crate::rules::Rules::default(), db, tx);
+            w.db.repo::<Tasks>()
+                .insert_many(
+                    &mut c,
+                    &[Tasks {
+                        id: 900,
+                        r#type: TASK_TYPE_SHARED,
+                        enabled: 1,
+                        ..Default::default()
+                    }],
+                )
+                .await
+                .unwrap();
+            w.db.repo::<TaskActivities>()
+                .insert_many(
+                    &mut c,
+                    &[TaskActivities {
+                        taskid: 900,
+                        goalcount: 3,
+                        ..Default::default()
+                    }],
+                )
+                .await
+                .unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {prefix}shared_tasks (id, task_id, accepted_time, expire_time, is_locked) \
+                 VALUES (55, 900, NOW(), NOW() + INTERVAL 1 HOUR, 0)"
+            ))
+            .await
+            .unwrap();
+            c.query_drop(format!(
+                "INSERT INTO {prefix}shared_task_activity_state (shared_task_id, activity_id, done_count) VALUES (55, 0, 1)"
+            ))
+            .await
+            .unwrap();
+            let members = format!("{prefix}shared_task_members");
+            let add_member = format!(
+                "INSERT INTO {members} (shared_task_id, character_id, is_leader) VALUES (55, 11, 1)"
+            );
+            c.query_drop(&add_member).await.unwrap();
+            let stored = || format!("SELECT COUNT(*) FROM {prefix}shared_tasks");
+
+            // the members table loses a column: its read fails (not as a table that is missing)
+            c.query_drop(format!("ALTER TABLE {members} DROP COLUMN is_leader"))
+                .await
+                .unwrap();
+            w.shared_tasks_load().await;
+            assert!(w.shared_tasks.unread && w.shared_tasks.tasks.is_empty());
+            w.shared_tasks.process_timer.trigger();
+            w.shared_tasks_process().await;
+            assert!(w.shared_tasks.unread, "the retry failed as well");
+            assert_eq!(scalar(&w, stored()).await, [1], "the task is still stored");
+
+            // the read works again: the next tick loads the task, with its member and its state
+            c.query_drop(format!(
+                "ALTER TABLE {members} ADD COLUMN is_leader tinyint(4) NOT NULL DEFAULT 1"
+            ))
+            .await
+            .unwrap();
+            w.shared_tasks.process_timer.trigger();
+            w.shared_tasks_process().await;
+            assert!(!w.shared_tasks.unread);
+            let t = &w.shared_tasks.tasks[0];
+            assert_eq!((t.id, t.members.len(), t.state.len()), (55, 1, 1));
+            assert_eq!(t.members[0].character_id, 11);
+            assert_eq!(t.state[0].done_count, 1);
+            assert_eq!(scalar(&w, stored()).await, [1]);
+
+            // a table that does not exist holds nothing: the load is done, with no shared task
+            c.query_drop(format!("DROP TABLE {members}")).await.unwrap();
+            w.shared_tasks_load().await;
+            assert!(!w.shared_tasks.unread);
+
+            for t in TABLES {
+                c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                    .await
+                    .unwrap();
+            }
+            drop(c);
+            let _ = pool.disconnect().await;
+        });
     }
 
     /// A shared task with a dynamic zone template: the dynamic zone is made for its members, a new member is

@@ -880,6 +880,13 @@ impl Server {
             self.zone_in_connect.insert(id, c);
         }
         if let Some(Ok(raw)) = task_raw {
+            // Fixed vs C++: when the task definitions could not be loaded at boot, every task of the
+            // character would be one that "no longer exists" and its rows deleted. The load is tried
+            // again; while it fails the character has no tasks in this zone and its rows stay
+            // (`build_client_state`).
+            if self.tasks.unread {
+                let _ = self.load_tasks().await;
+            }
             let mut cts = crate::tasks::ClientTaskState::new();
             let remove = self.tasks.build_client_state(raw, &mut cts);
             if let Some(c) = self.cl(id) {

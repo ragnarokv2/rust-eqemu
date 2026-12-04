@@ -20,6 +20,10 @@ use crate::tasks::*;
 #[derive(Clone, Debug, Default)]
 pub struct TaskManager {
     pub tasks: HashMap<u32, TaskInformation>,
+    /// The last load of the task definitions failed and none are held from an earlier one: which
+    /// tasks exist is not known. A character's task is then not taken for one that "no longer
+    /// exists" (whose rows are deleted at zone-in), and the load is tried again at the next zone-in.
+    pub unread: bool,
 }
 
 /// What LoadClientState reads, before any task data is looked at.
@@ -34,6 +38,7 @@ impl TaskManager {
     pub fn new() -> Self {
         Self {
             tasks: HashMap::new(),
+            unread: false,
         }
     }
 
@@ -66,8 +71,17 @@ impl TaskManager {
     }
 
     pub async fn load_tasks(&mut self, db: &crate::db::Db) -> Result<(), String> {
-        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
-        self.load_tasks_conn(&mut conn, db).await
+        let r = async {
+            let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+            self.load_tasks_conn(&mut conn, db).await
+        }
+        .await;
+        // a failed load leaves the definitions of the load before it in place (`load_tasks_conn`)
+        self.unread = r.is_err() && self.tasks.is_empty();
+        if let Err(e) = &r {
+            crate::log!(Error, "The task definitions could not be loaded: {e}");
+        }
+        r
     }
 
     pub async fn load_tasks_conn(
@@ -408,6 +422,11 @@ impl TaskManager {
 
         cts.has_explore_task = has_explore_task_check(cts, self);
 
+        // Fixed vs C++: when the definitions could not be loaded, which tasks exist is not known and
+        // no row is deleted for a task that "no longer exists"
+        if self.unread {
+            remove.clear();
+        }
         remove
     }
 
@@ -1962,6 +1981,43 @@ impl Server {
             self.update_task_activity(client_id, task_id, activity_id as usize, -done)
                 .await;
         }
+    }
+}
+
+#[cfg(test)]
+mod unread_tests {
+    use super::*;
+
+    fn one_task() -> TaskRaw {
+        TaskRaw {
+            tasks: vec![CharacterTasks {
+                charid: 9,
+                taskid: 500,
+                ..Default::default()
+            }],
+            enabled: vec![],
+            activities: vec![],
+            completed: None,
+        }
+    }
+
+    /// A task the definitions do not hold is removed from the character, as the C++ does, but not
+    /// when the definitions could not be loaded: then every task would be "gone" and deleted.
+    #[tokio::test]
+    async fn no_task_is_removed_while_the_definitions_are_unread() {
+        let mut tm = TaskManager::new();
+        let mut cts = ClientTaskState::new();
+        assert_eq!(tm.build_client_state(one_task(), &mut cts), vec![500]);
+        // the load at boot fails: nothing is held, which tasks exist is not known
+        assert!(tm.load_tasks(&crate::itest::dead_db()).await.is_err());
+        assert!(tm.unread);
+        assert!(tm.build_client_state(one_task(), &mut cts).is_empty());
+        // a reload that fails with definitions held keeps them: they are still what is known
+        tm.unread = false;
+        tm.tasks.insert(7, TaskInformation::default());
+        assert!(tm.load_tasks(&crate::itest::dead_db()).await.is_err());
+        assert!(!tm.unread && tm.tasks.contains_key(&7));
+        assert_eq!(tm.build_client_state(one_task(), &mut cts), vec![500]);
     }
 }
 

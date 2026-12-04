@@ -430,6 +430,7 @@ impl Server {
         self.load_npc_scale_data().await;
         self.load_character_corpses().await;
         if self.rules.b("TaskSystem:EnableTaskSystem") {
+            // an error is logged and remembered there (`TaskManager::unread`)
             let _ = self.tasks.load_tasks(&self.db).await;
         }
         let Some(z) = self.zone.as_mut() else {

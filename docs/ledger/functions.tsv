@@ -10865,7 +10865,7 @@ zone/spells.cpp Mob::CalcFearResistChance	present	crates/eq-formulas/src/formula
 zone/spells.cpp Mob::CalcResistChanceBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Mob::CanBuffStack	present	crates/zone/src/npc_spells.rs	-	
 zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-	
-zone/spells.cpp Mob::CastedSpellFinished	unknown		-	
+zone/spells.cpp Mob::CastedSpellFinished	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::CheckFizzle	unknown		-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	

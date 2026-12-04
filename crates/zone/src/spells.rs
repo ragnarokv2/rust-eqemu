@@ -12,7 +12,7 @@ use eq_rof2::{
 
 use crate::Server;
 use crate::combat::{Body, FormulaRandom};
-use crate::inventory_profile::{INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN};
+use crate::inventory_profile::{INV_WHERE_PERSONAL, INV_WHERE_WORN};
 use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
@@ -33,7 +33,6 @@ pub(crate) const SPELL_HARM_TOUCH2: u16 = 2821;
 /// `HarmTouchReuseTime` and `LayOnHandsReuseTime`
 pub(crate) const KNIGHT_REUSE_SECONDS: i32 = 4300;
 const FIZZLE: u32 = 173;
-const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 
 #[derive(Default)]
 pub struct CastingState {
@@ -1070,6 +1069,145 @@ impl Server {
 
     /// CastedSpellFinished + SpellFinished; `casted` false is SpellFinished alone (an instant AA):
     /// no interruption, mana or reagent checks and no interrupt packet when the target fails.
+    /// `Mob::CastedSpellFinished`, "Check for consumables and Reagent focus items". False when the cast was
+    /// interrupted for a missing component or instrument.
+    ///
+    /// A bard's song from a gem needs an instrument type, not an item: `NoexpendReagent1` names the Hand
+    /// Drum (13000), Wooden Flute (13001), Lute (13011) or Horn (13012), and the bard needs a percussion,
+    /// wind, stringed or brass modifier from an item (SONG_NEEDS_DRUM 405 .. SONG_NEEDS_BRASS 408).
+    /// Any other cast needs each component in the worn and personal slots (the count may be spread over
+    /// stacks) and reads MISSING_SPELL_COMP (272) and MISSING_SPELL_COMP_ITEM (433) per missing item;
+    /// the components whose `NoexpendReagent` differs are then deleted one at a time. Nothing is asked
+    /// of an instant click item, after a lucky reagent focus roll (SE 131), of a pet summon with
+    /// Character:PetsUseReagents off, or of a bard song from an item. A GM finishes the cast anyway.
+    async fn spell_components(&mut self, id: u16, cast: &Cast, mob: &Mob) -> bool {
+        const WORN_PERSONAL: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL;
+        let entry = &cast.spell;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let instant_click = cast.item_slot >= 0
+            && c.items
+                .inv
+                .get(cast.item_slot)
+                .is_some_and(|i| i.item.CastTime == 0);
+        if instant_click {
+            return true;
+        }
+        let keep = self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
+        if keep > 0 && self.roll_percent(i64::from(keep)) {
+            return true;
+        }
+        let gm = mob.gm != 0;
+        let is_song = crate::bard::is_bard_song(entry);
+        let song_mode = mob.class == crate::bard::BARD
+            && is_song
+            && cast.slot < MAX_GEMS
+            && entry.formula.buff_duration != 0xFFFF;
+        let no_pet_reagents = !self.rules.b("Character:PetsUseReagents")
+            && entry.formula.effect_id.iter().any(|&e| e == 33 || e == 71);
+        let components: Vec<(i32, i32, i32)> = (0..4)
+            .map(|i| {
+                (
+                    entry.components[i],
+                    entry.component_counts[i],
+                    entry.no_expend[i],
+                )
+            })
+            .filter(|&(item, count, _)| item > 0 && count > 0)
+            .collect();
+        if song_mode {
+            let b = &mob.itembonuses;
+            let (modifier, string) = match entry.no_expend[0] {
+                13000 => (b.percussion_mod, 405),
+                13001 => (b.wind_mod, 406),
+                13011 => (b.stringed_mod, 407),
+                13012 => (b.brass_mod, 408),
+                _ => return true,
+            };
+            if modifier != 0 {
+                return true;
+            }
+            // upstream says it once for each component of the song
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return false;
+            };
+            for _ in &components {
+                c.message_string(13, string);
+                if gm {
+                    c.message(
+                        0,
+                        "Your GM flag allows you to finish casting even though you're missing a required instrument.",
+                    );
+                } else {
+                    self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                    return false;
+                }
+            }
+            return true;
+        }
+        if no_pet_reagents || (is_song && cast.item_slot >= 0) {
+            return true;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let missing: Vec<u32> = components
+            .iter()
+            .filter(|&&(item, count, _)| {
+                c.items
+                    .inv
+                    .has_item(item as u32, count.min(255) as u8, WORN_PERSONAL)
+                    < 0
+            })
+            .map(|&(item, _, _)| item as u32)
+            .collect();
+        if !missing.is_empty() {
+            self.load_items(missing.clone()).await;
+            let names: Vec<_> = missing.iter().map(|&i| self.get_item(i)).collect();
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return false;
+            };
+            c.message_string(13, 272);
+            for item in names.iter().flatten() {
+                c.message_string_args(
+                    13,
+                    433,
+                    &[crate::item_data::ItemDataExt::name(&**item).as_bytes()],
+                );
+            }
+            if !gm {
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                return false;
+            }
+            c.message(
+                0,
+                "Your GM flag allows you to finish casting even though you're missing required components.",
+            );
+            return true;
+        }
+        for (item, count, no_expend) in components {
+            if no_expend == item {
+                continue;
+            }
+            for _ in 0..count {
+                let slot = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(-1, |c| c.items.inv.has_item(item as u32, 1, WORN_PERSONAL));
+                if slot < 0 {
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        c.message(13, "ERROR: reagent item disappeared while processing?");
+                    }
+                    continue;
+                }
+                self.delete_item_in_inventory(id, slot, 1, true, true).await;
+            }
+        }
+        true
+    }
+
     async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast, casted: bool) -> bool {
         // ChannelChanceItems (SE 344) for an item click, ChannelChanceSpells (SE 235) otherwise
         let channel_bonus =
@@ -1162,51 +1300,8 @@ impl Server {
             }
             return false;
         }
-        // Character:PetsUseReagents off: a pet summon (SE_SummonPet 33, SE_NecPet 71) needs none
-        let pets_skip_reagents = !self.rules.b("Character:PetsUseReagents")
-            && entry.formula.effect_id.iter().any(|&e| e == 33 || e == 71);
-        let c = &self.entity.clients[&id];
-        let mut reagents = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for ((item, count), no_expend) in entry
-            .components
-            .into_iter()
-            .zip(entry.component_counts)
-            .zip(entry.no_expend)
-            .filter(|_| casted && !pets_skip_reagents)
-        {
-            if item <= 0 || count <= 0 {
-                continue;
-            }
-            let slot = c
-                .items
-                .inv
-                .has_item(item as u32, count.min(255) as u8, WHERE);
-            // The simple reagent path consumes one inventory stack per component.
-            if !seen.insert(item)
-                || slot < 0
-                || count > i32::from(i16::MAX)
-                || c.items
-                    .inv
-                    .get(slot)
-                    .is_none_or(|i| count > i32::from(i.charges.max(1)))
-            {
-                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
-                return false;
-            }
-            if no_expend != item {
-                reagents.push((slot, count as i16));
-            }
-        }
-        // the reagent focus (SE 131): a chance to keep the reagents
-        let keep = i32::from(!reagents.is_empty())
-            * self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
-        if keep > 0 && self.roll_percent(i64::from(keep)) {
-            reagents.clear();
-        }
-        for (slot, count) in reagents {
-            self.delete_item_in_inventory(id, slot, count, true, true)
-                .await;
+        if casted && !self.spell_components(id, cast, &mob).await {
+            return false;
         }
         // SE_ReduceReuseTimer: a long recast of a spell (not an item click, whose focus needs SE 415) is shorter
         let recast_ms = if entry.formula.recast_time > 1000
@@ -2193,12 +2288,175 @@ mod knight_tests {
             aa_rank: 0,
             recast: None,
         };
-        // the reagent is missing: the rule on interrupts, off summons anyway
+        // the reagent is missing: the rule on interrupts (a GM would finish the cast), off summons anyway
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
         let c = cast(-1);
         assert!(!s.finish_client_spell_inner(client, &c, true).await);
         s.rules.set("Character:PetsUseReagents", "false");
         let c = cast(-1);
         assert!(s.finish_client_spell_inner(client, &c, true).await);
+    }
+
+    use eq_rof2::structs::emu::ItemData;
+
+    fn reagent_item(id: u32, name: &str, f: impl FnOnce(&mut ItemData)) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        for (to, from) in d.Name.iter_mut().zip(name.bytes()) {
+            *to = from as i8;
+        }
+        d.Slots = 0xff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.ItemClass = 0;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        f(&mut d);
+        d
+    }
+
+    fn give(s: &mut Server, id: u16, slot: i16, d: &ItemData, charges: i16) {
+        let mut inst = crate::item_instance::ItemInstance::create_base(
+            Arc::new(*d),
+            charges,
+            &mut s.items.serials,
+        );
+        inst.charges = charges;
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(slot, inst);
+    }
+
+    fn reagent_cast(s: &Server, client: u16, sp: &Arc<SpellData>, item_slot: i16) -> Cast {
+        Cast {
+            mana: 0,
+            spell: sp.clone(),
+            target: Some(client),
+            slot: if item_slot >= 0 { 22 } else { 0 },
+            origin: s.entity.clients[&client].position,
+            attacks: 0,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot,
+            aa_rank: 0,
+            recast: None,
+        }
+    }
+
+    /// `Mob::CastedSpellFinished`, the reagents of a cast: a count that is spread over two stacks is found
+    /// and used up one at a time, a component named by `NoexpendReagent` stays. A missing component is
+    /// named to the caster ("You are missing some required spell components." 272, "You are missing %1."
+    /// 433) and the cast is interrupted; a GM is told and finishes the cast. An instant click item needs
+    /// none. (Before: a count over two stacks interrupted the cast, and nothing was said.)
+    #[tokio::test]
+    async fn reagents_come_from_several_stacks_and_a_missing_one_is_named() {
+        use eq_rof2::ops::{OP_FormattedMessage, OP_SimpleMessage};
+        let (mut s, client, _npc) = world(11);
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
+        let chips = reagent_item(5000, "Bone Chips", |_| {});
+        let pearl = reagent_item(5001, "Pearl", |_| {});
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(chips);
+        src.insert(pearl);
+        s.items.source = Box::new(src);
+        let mut sp = spell(910, 10, 6, false);
+        sp.formula.classes = [255; 16];
+        sp.formula.classes[10] = 1;
+        sp.components[..2].copy_from_slice(&[5000, 5001]);
+        sp.component_counts[..2].copy_from_slice(&[3, 1]);
+        sp.no_expend = [-1, 5001, -1, -1];
+        let sp = Arc::new(sp);
+        let have = |s: &Server, item: u32, n: u8| {
+            s.entity.clients[&client].items.inv.has_item(item, n, 3) >= 0
+        };
+        give(&mut s, client, 23, &chips, 2);
+        give(&mut s, client, 24, &chips, 2);
+        // the pearl is missing
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let c = reagent_cast(&s, client, &sp, -1);
+        assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        let out = &s.entity.clients[&client].outbox;
+        assert!(out.iter().any(|(o, b)| *o == OP_SimpleMessage
+            && b[..4] == 272u32.to_le_bytes()
+            && b[4..8] == 13u32.to_le_bytes()));
+        let named: Vec<_> = out
+            .iter()
+            .filter(|(o, b)| *o == OP_FormattedMessage && b[4..8] == 433u32.to_le_bytes())
+            .collect();
+        assert_eq!(named.len(), 1);
+        assert!(named[0].1.windows(5).any(|w| w == b"Pearl"));
+        assert!(have(&s, 5000, 4), "nothing was used");
+        // a GM finishes the cast, and nothing is used
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 1;
+        let c = reagent_cast(&s, client, &sp, -1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(have(&s, 5000, 4));
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
+        // an instant click item asks for nothing
+        let wand = reagent_item(5002, "Wand", |d| d.Stackable = 0);
+        give(&mut s, client, 25, &wand, 0);
+        let c = reagent_cast(&s, client, &sp, 25);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(have(&s, 5000, 4));
+        // with the pearl: three bone chips go (two stacks), the pearl stays
+        give(&mut s, client, 26, &pearl, 1);
+        let c = reagent_cast(&s, client, &sp, -1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(
+            have(&s, 5000, 1) && !have(&s, 5000, 2),
+            "one of four is left"
+        );
+        assert!(have(&s, 5001, 1));
+    }
+
+    /// A bard's song from a gem asks for an instrument type, not for the item its row names: a song with
+    /// the Wooden Flute (13001) in `NoexpendReagent1` is sung with any item that gives a wind modifier,
+    /// and without one the bard reads SONG_NEEDS_WIND (406) and the song stops. (Before: the bard needed
+    /// the Wooden Flute itself in a bag.)
+    #[tokio::test]
+    async fn a_song_needs_its_instrument_type_not_the_item_of_its_row() {
+        use eq_rof2::ops::OP_SimpleMessage;
+        let (mut s, client, _npc) = world(8);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.gm = 0;
+            c.pp.race = 1;
+        }
+        let mut song = spell(920, 10, 6, false);
+        song.formula.buff_duration = 3;
+        song.components[0] = 13001;
+        song.component_counts[0] = 1;
+        song.no_expend[0] = 13001;
+        let song = Arc::new(song);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let c = reagent_cast(&s, client, &song, -1);
+        assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(o, b)| *o == OP_SimpleMessage
+                    && b[..4] == 406u32.to_le_bytes()
+                    && b[4..8] == 13u32.to_le_bytes())
+        );
+        // a wind instrument that is not the Wooden Flute, in the secondary slot
+        let pipes = reagent_item(5003, "Pipes", |d| {
+            d.Stackable = 0;
+            d.BardType = 23;
+            d.BardValue = 18;
+        });
+        give(&mut s, client, 14, &pipes, 0);
+        let c = reagent_cast(&s, client, &song, -1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(
+            s.entity.clients[&client].items.inv.get(14).is_some(),
+            "the instrument stays"
+        );
     }
 
     /// The casting skills train the right skills (not Defense or Dodge), a regained concentration

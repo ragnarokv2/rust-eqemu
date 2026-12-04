@@ -782,6 +782,10 @@ impl Server {
             }
             OP_KICK_PLAYER => self.world_kick_player(d),
             OP_SHUTDOWN_ALL => {}
+            // ServerOP_Petition: the C++ zone reads its copy of the petition list again; here the
+            // table is the list (petitions.rs), so there is nothing to read
+            OP_PETITION => {}
+            OP_LF_GUILD_UPDATE => self.world_lfguild_update(d),
             _ => log!(Info, "Unhandled world opcode {op:#06x} ({} bytes)", d.len()),
         }
     }

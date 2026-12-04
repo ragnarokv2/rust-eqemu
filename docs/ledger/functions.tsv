@@ -3561,7 +3561,7 @@ zone/guild_mgr.cpp ZoneGuildManager::ListGuilds	present	crates/zone/src/gmcmd_re
 zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::MemberRankUpdate	present	crates/zone/src/guilds.rs	-	
-zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::ProcessWorldPacket	present	crates/zone/src/lfg.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	unknown		-	

@@ -564,6 +564,53 @@ impl Server {
     }
 }
 
+impl Server {
+    /// ZoneGuildManager::ProcessWorldPacket, ServerOP_LFGuildUpdate (zone/guild_mgr.cpp:477): QueryServ
+    /// stored what a guild posted in the Looking For Guild window; the members of that guild in this
+    /// zone get the new post (LFGuild_GuildToggle_Struct).
+    pub(crate) fn world_lfguild_update(&mut self, d: &[u8]) {
+        if !self.is_zone_loaded() {
+            return;
+        }
+        let mut r = R { d, at: 0 };
+        let (guild, comments) = (r.string(), r.string());
+        let (from, to, classes, aa, tz, posted, toggle) = (
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+        );
+        let Some(guild_id) = self
+            .guilds
+            .get_guild_id_by_name(&String::from_utf8_lossy(&guild))
+        else {
+            return;
+        };
+        let mut p = vec![0u8; 616];
+        p[0..4].copy_from_slice(&1u32.to_le_bytes());
+        put(&mut p, 12, &comments, 256);
+        for (at, v) in [
+            (524, from),
+            (528, to),
+            (532, classes),
+            (536, aa),
+            (540, tz),
+            (548, posted),
+        ] {
+            p[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        p[544] = toggle as u8;
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == guild_id {
+                c.queue(OP_LFGuild, p.clone());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -609,6 +656,70 @@ mod tests {
         d[12..16].copy_from_slice(&to.to_le_bytes());
         d[16..16 + comments.len()].copy_from_slice(comments);
         d
+    }
+
+    /// ServerOP_LFGuildUpdate from QueryServ: the members of the guild in the zone get its new post,
+    /// nobody else does; a guild this zone does not know and a message that is cut short do no harm.
+    #[test]
+    fn a_guilds_new_post_reaches_its_members_in_the_zone() {
+        let (mut s, _rx, member, other) = world();
+        // no zone booted: nobody to tell
+        s.world_lfguild_update(b"Night Watch\0x\0");
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.guilds.guilds.insert(
+            7,
+            crate::guilds::Guild {
+                id: 7,
+                name: "Night Watch".into(),
+                ..Default::default()
+            },
+        );
+        s.cl(member).unwrap().guild_id = 7;
+        let msg = |guild: &[u8]| {
+            let mut w = W::default();
+            w.string(guild);
+            w.string(b"raiders wanted");
+            for v in [40u32, 65, 0x8002, 100, 3, 1_700_000_000, 1] {
+                w.u32(v);
+            }
+            w.0
+        };
+        let posts = |s: &mut Server, id: u16| -> Vec<Vec<u8>> {
+            let c = s.cl(id).unwrap();
+            let got = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_LFGuild)
+                .map(|(_, d)| d.clone())
+                .collect();
+            c.outbox.clear();
+            got
+        };
+        s.world_lfguild_update(&msg(b"night watch"));
+        let got = posts(&mut s, member);
+        assert_eq!(got.len(), 1);
+        let p = &got[0];
+        assert_eq!(p.len(), 616);
+        assert_eq!(le(p, 0), 1);
+        assert_eq!(cstr(&p[12..268]), b"raiders wanted");
+        assert_eq!(
+            [524, 528, 532, 536, 540, 548].map(|at| le(p, at)),
+            [40, 65, 0x8002, 100, 3, 1_700_000_000]
+        );
+        assert_eq!(p[544], 1);
+        assert!(p[552..].iter().all(|b| *b == 0), "no name");
+        assert!(posts(&mut s, other).is_empty(), "not to another guild");
+
+        s.world_lfguild_update(&msg(b"No Such Guild"));
+        let whole = msg(b"Night Watch");
+        for cut in 0..whole.len() {
+            s.world_lfguild_update(&whole[..cut]);
+        }
+        assert!(posts(&mut s, other).is_empty());
+        // a cut message names the guild or it does not; what is missing reads as zero
+        assert!(posts(&mut s, member).iter().all(|p| p.len() == 616));
     }
 
     /// LFG on and off: the flag, the filter and the comment are kept for the who list, the others in the zone

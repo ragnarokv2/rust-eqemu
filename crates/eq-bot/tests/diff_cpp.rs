@@ -699,11 +699,15 @@ async fn run_bot(mut cfg: Config, spec: &CharSpec) -> (Vec<Captured>, Option<Str
         // the ground spawn (last: the walk to it must not disturb the fight): pick it up (it goes to the cursor, everyone is told it is gone)
         let r = async {
             let obj = bot
-                // a ground spawn goes out with object type 0 and a bare model name ("IT63")
+                // a ground spawn goes out with object type 0 and a model name ("IT63", or "IT35_ACTORDEF")
                 .with_model(|m| {
                     m.objects
                         .values()
-                        .find(|o| o.kind == 0 && o.name.starts_with("IT") && !o.name.contains('_'))
+                        .find(|o| {
+                            o.kind == 0
+                                && o.name.starts_with("IT")
+                                && !o.name.trim_end_matches("_ACTORDEF").contains('_')
+                        })
                         .cloned()
                 })
                 .ok_or("no ground spawn seen")?;

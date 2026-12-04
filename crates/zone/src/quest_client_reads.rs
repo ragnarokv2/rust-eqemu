@@ -59,8 +59,6 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn names_and_icons_read_the_profile_and_stop_at_the_ranges() {
         let (mut s, _) = crate::itest::server(

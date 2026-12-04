@@ -74,6 +74,41 @@ fn rename_packet(n: &Npc) -> Vec<u8> {
 }
 
 impl Server {
+    /// The members in the zone of the raid of client `id`, or of its group: the party whose damage
+    /// counts as one for the kill (`GetRaidByClient` before `GetGroupByMob`).
+    fn kill_credit_party(&self, id: u16) -> Option<Vec<u16>> {
+        let name = eq_db_repos::latin1_decode(&self.entity.clients.get(&id)?.name);
+        let in_zone = |n: &str| self.entity.by_name(n.as_bytes());
+        if let Some(r) = self.raids.by_member(&name) {
+            return Some(r.members.iter().filter_map(|m| in_zone(&m.name)).collect());
+        }
+        self.groups
+            .get_group_by_client_name(&name)
+            .map(|g| g.members.iter().filter_map(|m| in_zone(&m.name)).collect())
+    }
+
+    /// `HateList::GetDamageTopOnHateList` with `Raid::GetTotalRaidDamage` and
+    /// `Group::GetTotalGroupDamage`: who the kill belongs to. A raid's or a group's members on the list
+    /// count with their summed damage, anybody else (a pet too) with their own; of equals the later
+    /// entry wins.
+    pub(crate) fn hate_damage_top(&self, hate: &crate::hate_list::HateList) -> Option<u16> {
+        let damage: std::collections::HashMap<u16, u64> = hate
+            .entries()
+            .map(|(id, d, _)| (id, d.max(0) as u64))
+            .collect();
+        let (mut best, mut top) = (None, 0u64);
+        for (id, _, _) in hate.entries() {
+            let total = match self.kill_credit_party(id) {
+                Some(party) => party.iter().filter_map(|m| damage.get(m)).sum(),
+                None => damage[&id],
+            };
+            if total >= top {
+                (best, top) = (Some(id), total);
+            }
+        }
+        best
+    }
+
     pub(crate) async fn apply_melee_damage(
         &mut self,
         source: u16,
@@ -610,7 +645,9 @@ impl Server {
                 .queue_clients(None, false, OP_Animation, eq_rof2::pod::bytes(&a));
         }
         // a pet's damage and kills belong to its owner (GetUltimateOwner)
-        let credited = n.combat.hate.damage_top().map(|id| self.ultimate_owner(id));
+        let credited = self
+            .hate_damage_top(&n.combat.hate)
+            .map(|id| self.ultimate_owner(id));
         let source_owner = self.ultimate_owner(source);
         self.entity.queue_clients(
             None,
@@ -1352,6 +1389,63 @@ mod tests {
         assert!(remainder.is_empty());
         let fields: Vec<_> = fields.iter().copied().map(u32::from_le_bytes).collect();
         assert_eq!(fields, [32, 55, 32, 2, u32::MAX, 36, 17, 0]);
+    }
+
+    /// The kill belongs to the party with the most damage together: two grouped players with 30 each
+    /// beat a lone player with 40 (before: the lone player, the single highest entry), and a raid's
+    /// members count together the same way.
+    #[test]
+    fn the_kill_belongs_to_the_party_with_the_most_damage_together() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::groups::{Group, GroupMember};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut ids = vec![];
+        for name in ["Lone", "Bee", "Cee", "Dee"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.character_id = ids.len() as u32 + 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let (lone, bee, cee, dee) = (ids[0], ids[1], ids[2], ids[3]);
+        let mut hate = crate::hate_list::HateList::default();
+        hate.add(bee, 1, 30);
+        hate.add(lone, 1, 40);
+        hate.add(cee, 1, 30);
+        // nobody grouped: the highest entry
+        assert_eq!(s.hate_damage_top(&hate), Some(lone));
+        let mut g = Group::new(1, "Bee".into());
+        for (i, n) in ["Bee", "Cee", "Away"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32 + 2,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        // 60 together: the later of the two entries (>=)
+        assert_eq!(s.hate_damage_top(&hate), Some(cee));
+        // the lone player out-damages the group
+        hate.add(lone, 0, 21);
+        assert_eq!(s.hate_damage_top(&hate), Some(lone));
+        // in a raid with a member who did 1 more: 62 against 60
+        let mut r = crate::raids::Raid::new(7, "Lone");
+        for n in ["Lone", "Dee"] {
+            r.members.push(crate::raids::RaidMember {
+                name: n.into(),
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(7, r);
+        hate.add(lone, 0, -21);
+        hate.add(dee, 1, 22);
+        assert_eq!(s.hate_damage_top(&hate), Some(dee));
     }
 
     #[tokio::test]

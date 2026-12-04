@@ -74,7 +74,7 @@ impl Server {
                 .entity
                 .npcs
                 .get(&id)
-                .and_then(|n| n.combat.hate.damage_top())
+                .and_then(|n| self.hate_damage_top(&n.combat.hate))
                 .map_or(0, i64::from),
         }
     }

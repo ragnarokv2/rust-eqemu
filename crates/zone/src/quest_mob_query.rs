@@ -346,4 +346,72 @@ mod event_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(var(&s, nid, "slew").as_deref(), Some("true"));
     }
+
+    /// A player's death raises EVENT_DEATH (the killer, damage and skill; a non-zero answer keeps the
+    /// player alive at 0 hp) and EVENT_DEATH_COMPLETE (Client::Death). Before, neither was raised.
+    #[tokio::test]
+    async fn a_player_death_raises_death_and_death_complete() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Hero".to_vec();
+        c.max_hp = 100;
+        c.current_hp = -5;
+        c.admin = 255;
+        c.pp.gm = 1;
+        let cid = s.entity.add_client(c);
+        let nid = s.add_npc(Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None));
+        let dir = std::env::temp_dir().join(format!("zz_pdeath_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_death(e)\n\
+               e.self:SetEntityVariable('death', e.killer_id .. ':' .. e.damage .. ':' .. e.skill .. ':' .. tostring(e.other.valid))\n\
+               if e.damage == 5 then return 1 end\n\
+             end\n\
+             function event_death_complete(e) e.self:SetEntityVariable('complete', e.killer_id .. ':' .. e.damage) end\n",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        let var = |s: &crate::Server, id: u16, k: &str| {
+            s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
+        };
+        // the script spares a death by 5 damage: alive at 0 hp, no death complete
+        let hit = |d| DamageHitInfo {
+            damage_done: d,
+            skill: 8,
+            ..Default::default()
+        };
+        let id = s.client_melee_death(cid, nid, &hit(5), None).await;
+        s.quest_flush().await;
+        assert_eq!(id, cid);
+        assert_eq!(var(&s, cid, "death"), Some(format!("{nid}:5:8:true")));
+        assert_eq!(var(&s, cid, "complete"), None);
+        assert!(!s.entity.clients[&cid].combat.dead);
+        assert_eq!(s.entity.clients[&cid].combat_hp(), 0);
+        // a death by 7 goes through
+        let id = s.client_melee_death(cid, nid, &hit(7), None).await;
+        s.quest_flush().await;
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(var(&s, id, "complete"), Some(format!("{nid}:7")));
+        assert!(s.entity.clients[&id].combat.dead);
+    }
 }

@@ -6421,7 +6421,7 @@ zone/lua_parser_events.cpp handle_player_consider	present	crates/eq-quest-lua/sr
 zone/lua_parser_events.cpp handle_player_consider_corpse	unknown		-	
 zone/lua_parser_events.cpp handle_player_crystal_gain_loss	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_damage	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser_events.cpp handle_player_death	unknown		-	
+zone/lua_parser_events.cpp handle_player_death	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_destroy_item	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_player_discover_item	unknown		-	
 zone/lua_parser_events.cpp handle_player_drop_item	present	crates/eq-quest-lua/src/lib.rs	-	

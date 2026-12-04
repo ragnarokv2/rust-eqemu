@@ -1970,6 +1970,31 @@ impl Inner {
                 let id = data.trim().parse::<u32>().unwrap_or(0);
                 t.set("object", object_api::object(lua, &self.host, id)?)?;
             }
+            // handle_player_death: the killer, its id, the damage, spell and skill, and the combat
+            // record fields
+            Event::Death | Event::DeathComplete => {
+                let f: Vec<i64> = data
+                    .split_whitespace()
+                    .map(|s| s.parse().unwrap_or(0))
+                    .collect();
+                let n = |i: usize| f.get(i).copied().unwrap_or(0);
+                let other = self.player_extra.borrow().1.unwrap_or(null_ref());
+                t.set("other", self.ent(lua, other)?)?;
+                t.set("killer_id", n(0) as u32)?;
+                t.set("damage", n(1) as i32)?;
+                let spell_id = n(2) as u32;
+                let spell = bindings::Spell {
+                    id: spell_id,
+                    valid: self.host.is_valid_spell(spell_id),
+                };
+                t.set("spell", lua.create_userdata(spell)?)?;
+                t.set("skill", n(3) as i32)?;
+                t.set("killed_entity_id", n(4) as u32)?;
+                t.set("combat_start_time", n(5) as u32)?;
+                t.set("combat_end_time", n(6) as u32)?;
+                t.set("damage_received", n(7))?;
+                t.set("healing_received", n(8))?;
+            }
             Event::TargetChange => {
                 let other = self.player_extra.borrow().1.unwrap_or(null_ref());
                 t.set("other", self.ent(lua, other)?)?;

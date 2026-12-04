@@ -896,6 +896,36 @@ impl Server {
         hit: &DamageHitInfo,
         spell: Option<u16>,
     ) -> u16 {
+        // EVENT_DEATH: a script returning non-zero keeps the player alive at 0 hp (Client::Death)
+        let death_data = format!(
+            "{source} {} {} {}",
+            hit.damage_done,
+            spell.unwrap_or(0xFFFF),
+            hit.skill
+        );
+        if self
+            .entity
+            .clients
+            .get(&target)
+            .is_some_and(|c| !c.combat.dead)
+        {
+            let killer = self.mob_entref(source);
+            if self.quest_event_player_with(
+                crate::quest::Event::Death,
+                target,
+                &death_data,
+                None,
+                killer,
+            ) != 0
+            {
+                if let Some(c) = self.entity.clients.get_mut(&target)
+                    && c.combat_hp() < 0
+                {
+                    c.set_combat_hp(0);
+                }
+                return target;
+            }
+        }
         // Client::Death: SetPet(0), so a normal pet depops
         if self
             .entity
@@ -1105,6 +1135,14 @@ impl Server {
         }
         self.client_save(id, 0).await;
         self.pe_death(id, source, hit.damage_done, hit.skill, spell);
+        let killer = self.mob_entref(source);
+        self.quest_event_player_with(
+            crate::quest::Event::DeathComplete,
+            id,
+            &death_data,
+            None,
+            killer,
+        );
         id
     }
 }

@@ -2,7 +2,7 @@
 unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs tests/uncovered.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
-EVENT_DEATH	present	crates/zone/src/quest.rs		event_death
+EVENT_DEATH	present	crates/zone/src/death.rs		event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/soak.rs	event_spawn
 EVENT_ATTACK	present	crates/zone/src/death.rs		event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs		event_combat
@@ -78,7 +78,7 @@ EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs		event_augment_remo
 EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs		event_enter_area
 EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs		event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
-EVENT_DEATH_COMPLETE	present	crates/zone/src/quest.rs	tests/soak.rs	event_death_complete
+EVENT_DEATH_COMPLETE	present	crates/zone/src/death.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode
 EVENT_TICK	present	crates/zone/src/quest.rs		event_tick
 EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_spawn_zone

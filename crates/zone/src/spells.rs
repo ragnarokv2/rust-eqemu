@@ -727,6 +727,11 @@ impl Server {
             return;
         }
         let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
+            if let Some(m) = self.body_target_refusal(id, requested, &entry)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.message_string(crate::inventory::chat_color::RED, m);
+            }
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         };

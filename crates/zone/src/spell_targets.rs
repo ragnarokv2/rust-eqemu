@@ -11,9 +11,10 @@
 //!
 //! A group spell goes to the caster's group or raid group, or with /tgb to the target's.
 //!
-//! Not ported: Project Illusion, body-type checks of the
-//! undead/summoned/plant/dragon/giant target types (they target like `Target`), aura and trap
-//! exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
+//! The undead/summoned/animal/plant/dragon/giant target types take only a target of that body
+//! (`body_target_refusal`).
+//!
+//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -159,6 +160,9 @@ impl Server {
     ) -> Option<u16> {
         use st::*;
         let f = &spell.formula;
+        if self.body_target_refusal(caster, requested, spell).is_some() {
+            return None;
+        }
         match f.target_type {
             // a group spell is cast on the caster's group, or with /tgb on the target's; ST_GroupNoPets
             // takes no pet target (NO_CAST_ON_PET)
@@ -212,6 +216,57 @@ impl Server {
                     (requested != 0).then_some(requested)
                 }
             }
+        }
+    }
+
+    /// DetermineSpellTargets' body type target types: the string the caster is told when `target` is
+    /// not of the body the spell wants (SPELL_NEED_TAR, or CANNOT_AFFECT_NPC), else None.
+    pub(crate) fn body_target_refusal(
+        &self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+    ) -> Option<u32> {
+        use st::*;
+        const SPELL_NEED_TAR: u32 = 214;
+        const CANNOT_AFFECT_NPC: u32 = 251;
+        let tt = spell.formula.target_type;
+        if !matches!(
+            tt,
+            UNDEAD | SUMMONED | SUMMONED_PET | ANIMAL | PLANT | DRAGON | GIANT
+        ) {
+            return None;
+        }
+        let Some(body) = self.entity.mob_ref(target).map(|m| m.bodytype) else {
+            return Some(SPELL_NEED_TAR);
+        };
+        let ok = match tt {
+            UNDEAD => matches!(body, 3 | 8 | 12),
+            SUMMONED => matches!(body, 24 | 27 | 28),
+            SUMMONED_PET => {
+                self.pet_of(caster) == Some(target) && matches!(body, 21 | 24 | 27 | 28)
+            }
+            // a Velious raid giant counts as a giant, a Velious dragon as a dragon
+            _ => {
+                let want = match tt {
+                    PLANT => 25,
+                    DRAGON => 26,
+                    GIANT => 4,
+                    _ => 21,
+                };
+                (match body {
+                    9 => 4,
+                    30 => 26,
+                    b => b,
+                }) == want
+            }
+        };
+        if ok {
+            None
+        } else if matches!(tt, SUMMONED | SUMMONED_PET) {
+            Some(SPELL_NEED_TAR)
+        } else {
+            Some(CANNOT_AFFECT_NPC)
         }
     }
 
@@ -952,6 +1007,27 @@ mod tests {
         // a heal never reaches a hostile NPC
         let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
         assert!(!s.spell_target_list(a, a, &sp).contains(&foe));
+    }
+
+    /// DetermineSpellTargets: an undead-only spell takes an undead (or a vampire) target and refuses a
+    /// humanoid with CANNOT_AFFECT_NPC; a giant spell takes a Velious raid giant. Before, they took any
+    /// target.
+    #[test]
+    fn a_body_type_spell_takes_only_a_target_of_that_body() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let ghoul = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        s.mob_mut(ghoul).unwrap().bodytype = 3;
+        s.mob_mut(orc).unwrap().bodytype = 1;
+        let undead = spell(st::UNDEAD, true);
+        assert_eq!(s.spell_aim(me, ghoul, &undead), Some(ghoul));
+        assert_eq!(s.spell_aim(me, orc, &undead), None);
+        assert_eq!(s.body_target_refusal(me, orc, &undead), Some(251));
+        assert_eq!(s.body_target_refusal(me, 0, &undead), Some(214));
+        s.mob_mut(orc).unwrap().bodytype = 9;
+        assert_eq!(s.spell_aim(me, orc, &spell(st::GIANT, true)), Some(orc));
+        assert_eq!(s.spell_aim(me, orc, &spell(st::TARGET, true)), Some(orc));
     }
 
     fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {

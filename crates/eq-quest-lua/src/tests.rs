@@ -8367,7 +8367,9 @@ end"#,
     );
     // the test host's bucket reads are never empty
     assert!(
-        host.calls().iter().any(|c| c.starts_with("say 7 true true ")),
+        host.calls()
+            .iter()
+            .any(|c| c.starts_with("say 7 true true ")),
         "{:?}",
         host.calls()
     );

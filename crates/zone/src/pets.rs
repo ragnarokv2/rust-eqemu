@@ -1995,8 +1995,13 @@ impl Server {
 
     /// Handle_Connect_OP_ZoneEntry's "Load Pet": MakePoweredPet from the saved row, then
     /// SetPetState (buffs, items), SetHP, and the taunting flag.
-    pub(crate) async fn restore_pet(&mut self, owner: u16, pre: Option<Option<SavedPet>>) {
-        self.load_suspended_minion(owner).await;
+    pub(crate) async fn restore_pet(
+        &mut self,
+        owner: u16,
+        pre: Option<Option<SavedPet>>,
+        suspended: Option<Result<Option<SavedPet>, ()>>,
+    ) {
+        self.load_suspended_minion(owner, suspended).await;
         if !self.rules.b("Character:PetZoneWithOwner") {
             return;
         }
@@ -2047,11 +2052,19 @@ impl Server {
     /// `LoadPetInfo(Suspended)`, then the "Moved here so it's after where we load the pet data"
     /// check: the minion is dropped unless an AA or buff has SE_ZoneSuspendMinion (308; the item
     /// bonuses are not computed).
-    async fn load_suspended_minion(&mut self, owner: u16) {
+    /// `pre`: the rows as the zone entry reads have them; None reads them here.
+    async fn load_suspended_minion(
+        &mut self,
+        owner: u16,
+        pre: Option<Result<Option<SavedPet>, ()>>,
+    ) {
         let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
             return;
         };
-        let saved = load_pet_row(&self.db, cid, 1).await;
+        let saved = match pre {
+            Some(p) => p,
+            None => load_pet_row(&self.db, cid, 1).await,
+        };
         let keep = self.aa_effect_sum(owner, SE_ZONE_SUSPEND_MINION) != 0
             || self.buff_effect_sum(owner, SE_ZONE_SUSPEND_MINION).0 != 0;
         if let Some(c) = self.entity.clients.get_mut(&owner) {
@@ -2642,9 +2655,31 @@ mod tests {
         assert!(load_pet_row(&s.db, 9, 1).await.is_err());
         assert!(crate::db::query_fails() > fails, "the failure is counted");
         assert!(load_pet_info_of(&s.db, 9).await.is_none());
-        s.load_suspended_minion(owner).await;
+        s.load_suspended_minion(owner, None).await;
         let c = s.cl(owner).unwrap();
         assert!(c.suspended_pet_unread && c.suspended_pet.is_none());
+    }
+
+    /// The rows the zone entry reads bring are taken as they are (no query on the zone thread): a failed
+    /// read is remembered, and a minion without SE_ZoneSuspendMinion on its owner is dropped.
+    #[tokio::test]
+    async fn the_suspended_minion_of_the_zone_entry_reads_is_used_without_a_query() {
+        let (mut s, owner, _other, _pet) = fixture();
+        s.cl(owner).unwrap().character_id = 9;
+        let fails = crate::db::query_fails();
+        s.load_suspended_minion(owner, Some(Err(()))).await;
+        let c = s.cl(owner).unwrap();
+        assert!(c.suspended_pet_unread && c.suspended_pet.is_none());
+        let minion = SavedPet {
+            name: "Jonartik".into(),
+            spell_id: 5,
+            ..Default::default()
+        };
+        s.load_suspended_minion(owner, Some(Ok(Some(minion)))).await;
+        let c = s.cl(owner).unwrap();
+        assert!(!c.suspended_pet_unread && c.suspended_pet.is_none());
+        // (the fixture's database is dead: a query would have failed and been counted)
+        assert_eq!(crate::db::query_fails(), fails);
     }
 
     /// SE_AddPetCommand (base nonzero, limit = the command) and SE_FeignedMinion (base = the chance)

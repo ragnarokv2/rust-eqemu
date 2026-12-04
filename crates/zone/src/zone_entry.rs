@@ -48,6 +48,8 @@ pub struct ZoneEntryReads {
     pub aa_rows: Vec<CharacterAlternateAbilities>,
     /// None: the rule is off, nothing was read
     pub pet: Option<Option<SavedPet>>,
+    /// the suspended minion's rows (`Err`: the read failed, which is not "no minion")
+    pub suspended_pet: Result<Option<SavedPet>, ()>,
     /// the inventory rows, or why they could not be read
     pub inventory: Result<InventoryRaw, String>,
     /// the `items` rows the inventory and the shared bank name
@@ -304,11 +306,13 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         db.total_time_played(accid),
         crate::aa::load_aa_rows(&db, cid),
         async {
-            if pet_rule {
+            let pet = if pet_rule {
                 Some(crate::pets::load_pet_info_of(&db, cid).await)
             } else {
                 None
-            }
+            };
+            // (read here and not on the zone thread, which stood still for the query at every zone entry)
+            (pet, crate::pets::load_pet_row(&db, cid, 1).await)
         },
         db.no_rent_expired(&name),
         async {
@@ -335,6 +339,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
             })
         },
     );
+    let (pet, suspended_pet) = pet;
     ZoneEntryReads {
         account,
         entry_rows,
@@ -350,6 +355,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         tables,
         aa_rows,
         pet,
+        suspended_pet,
         inventory,
         item_rows,
         no_rent_expired,

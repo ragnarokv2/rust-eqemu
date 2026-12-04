@@ -766,6 +766,7 @@ impl Server {
             tables,
             aa_rows,
             pet,
+            suspended_pet,
             inventory,
             item_rows,
             no_rent_expired,
@@ -1097,7 +1098,7 @@ impl Server {
         self.recalculate_buffs(id);
         // Load Pet (NPC:PetZoneWithOwner); familiars and suspended minions are not ported
         tm.step("profile, buffs, bonuses");
-        self.restore_pet(id, pet).await;
+        self.restore_pet(id, pet, Some(suspended_pet)).await;
         tm.step("restore pet");
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)

@@ -1974,6 +1974,8 @@ pub(crate) mod tests {
             t.special_abilities = "1,1".into();
             n.ai.special = crate::combat_data::abilities("1,1").0;
             n.npc_type = Arc::new(t);
+            // the NPC as it spawned (`default_*` of the constructor)
+            n.spawn_type = n.npc_type.clone();
         }
         s.rules.set("Spells:CharmDisablesSpecialAbilities", "true");
         let sp = charm_spell(310, 20);
@@ -1988,7 +1990,26 @@ pub(crate) mod tests {
         let c = &n.npc_type.combat;
         assert_eq!((c.ac, c.atk, c.min_damage, c.max_damage), (100, 50, 5, 20));
         assert_eq!(n.ai.special[1], 1);
-        assert!(n.charm_saved.is_none());
+    }
+
+    /// `NPC::ModifyStatsOnCharm` puts back the `default_*` stats of the constructor: a change made to the NPC after it
+    /// spawned (here its AC) does not come back when the charm ends.
+    #[tokio::test]
+    async fn a_charm_break_restores_the_stats_the_npc_spawned_with() {
+        let (mut s, caster, npc) = zone_fixture();
+        let spawn_ac = 50;
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            std::sync::Arc::make_mut(&mut n.spawn_type).combat.ac = spawn_ac;
+            std::sync::Arc::make_mut(&mut n.npc_type).combat.ac = spawn_ac + 77;
+        }
+        s.modify_stats_on_charm(npc, false);
+        s.modify_stats_on_charm(npc, true);
+        assert_eq!(
+            s.entity.npcs[&npc].npc_type.combat.ac, spawn_ac,
+            "the spawn value is restored, not the value at the charm"
+        );
+        let _ = caster;
     }
 
     /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the

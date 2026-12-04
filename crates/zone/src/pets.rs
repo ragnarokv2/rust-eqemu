@@ -186,6 +186,8 @@ pub struct PetState {
     pub hott_target: Option<u16>,
     /// what the owner's AAs and buffs give the pet (`GetPetACBonusFromOwner` and friends)
     pub owner_bonus: PetOwnerBonus,
+    /// the owner is an NPC (an NPC caster's pet): fights as a plain NPC, IsPetOwnerClient false
+    pub owner_npc: bool,
 }
 
 /// The owner's bonuses a pet fights with: `PetMeleeMitigation`, `PetAvoidance` and `PetCriticalHit` (plus
@@ -226,6 +228,7 @@ impl PetState {
             target_lock: 0,
             hott_target: None,
             owner_bonus: PetOwnerBonus::default(),
+            owner_npc: false,
         }
     }
 
@@ -1004,7 +1007,9 @@ impl Server {
         if self.pet_of(owner).is_some() {
             return None;
         }
-        let owner_name = self.entity.clients.get(&owner)?.name.clone();
+        // the owner is a client or an NPC caster (`Mob::MakePoweredPet`)
+        self.combat_body(owner)?;
+        let owner_name = self.clean_name(owner);
         // petpower -1: the pet power of the owner's foci (focusPetPower)
         let act_power: i16 = if petpower == -1 {
             match self.spells.get(spell_id).cloned() {
@@ -1113,7 +1118,10 @@ impl Server {
         t.name = eq_db_repos::latin1_decode(&pet_name_bytes);
         // Beastlord pets
         if record.petnaming == 2 {
-            let race = self.entity.clients.get(&owner)?.pp.race;
+            let race = match self.entity.clients.get(&owner) {
+                Some(c) => c.pp.race,
+                None => u32::from(self.entity.npcs.get(&owner)?.race),
+            };
             let d = async {
                 let mut conn = self.db.conn().await.ok()?;
                 self.db
@@ -1194,16 +1202,19 @@ impl Server {
         }
 
         // Pet::Pet: next to the owner (+2, +2), a pet of the record's control type
-        let opos = self.entity.clients.get(&owner)?.position;
+        let opos = self.combat_body(owner)?.pos;
         let pos = [opos[0] + 2.0, opos[1] + 2.0, opos[2], opos[3]];
         let mut npc = Npc::new(Arc::new(t), 0, pos, None);
-        npc.pet = Some(PetState::new(
-            owner,
-            owner_name.clone(),
-            record.petcontrol as u8,
-            spell_id,
-            record.petpower as i16,
-        ));
+        npc.pet = Some(PetState {
+            owner_npc: !self.entity.clients.contains_key(&owner),
+            ..PetState::new(
+                owner,
+                owner_name.clone(),
+                record.petcontrol as u8,
+                spell_id,
+                record.petpower as i16,
+            )
+        });
         {
             let sp = &self.zone.as_ref()?.spawns;
             movement::send_to(
@@ -1300,10 +1311,6 @@ impl Server {
         owner: u16,
         spell: &crate::spell_data::SpellData,
     ) {
-        if !self.entity.clients.contains_key(&owner) {
-            // NPC owners are not ported
-            return;
-        }
         if self.pet_of(owner).is_some() {
             if let Some(c) = self.entity.clients.get_mut(&owner) {
                 c.message_string(chat_shout(), sid::ONLY_ONE_PET);
@@ -1701,6 +1708,15 @@ impl Server {
     /// Each pass before the NPCs move: a pet whose owner is gone or dead depops (SetOwnerID(0) on
     /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
     pub(crate) fn pets_tick(&mut self) {
+        self.npc_owned_pets_share_hate();
+        // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
+        let npc_owners: std::collections::HashSet<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| !n.p_depop && n.current_hp > 0)
+            .map(|(&id, _)| id)
+            .collect();
         let clients = &self.entity.clients;
         // NPC::SetTarget of a pet: the owner hears of its pet's new target (OP_PetHoTT) and the
         // MyPetTarget XTarget slots follow (Mob::SetTarget)
@@ -1710,9 +1726,10 @@ impl Server {
             let Some(p) = n.pet.as_mut() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
             // (a swarm pet outlives its owner's death: DestroyTempPets runs when the owner is destroyed)
-            let gone = clients
-                .get(&p.owner)
-                .is_none_or(|c| c.combat.dead && p.pet_type != pet_type::SWARM);
+            let gone = match clients.get(&p.owner) {
+                Some(c) => c.combat.dead && p.pet_type != pet_type::SWARM,
+                None => !npc_owners.contains(&p.owner),
+            };
             let hold = p.stop || p.regroup || p.feigned;
             let target = if hold { None } else { target };
             if p.hott_target != target {
@@ -1737,6 +1754,39 @@ impl Server {
                 u32::from(target.unwrap_or(0)).to_le_bytes().to_vec(),
             );
             self.update_xtarget_type(owner, crate::xtargets::kind::MY_PET_TARGET, target, None);
+        }
+    }
+
+    /// `Mob::AddToHateList` between an NPC and its pet: who gets on the hate list of the one gets on the other's.
+    /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed.
+    fn npc_owned_pets_share_hate(&mut self) {
+        let pairs: Vec<(u16, u16)> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| !n.p_depop)
+            .filter_map(|(&id, n)| n.pet.as_ref().map(|p| (id, p.owner)))
+            .filter(|(_, o)| self.entity.npcs.contains_key(o))
+            .collect();
+        for (pet, owner) in pairs {
+            for (from, to) in [(owner, pet), (pet, owner)] {
+                let Some(top) = self
+                    .entity
+                    .npcs
+                    .get(&from)
+                    .and_then(|n| n.combat.hate.target())
+                else {
+                    continue;
+                };
+                if top == pet || top == owner {
+                    continue;
+                }
+                if let Some(n) = self.entity.npcs.get_mut(&to)
+                    && !n.combat.hate.contains(top)
+                {
+                    n.combat.hate.add(top, 1, 0);
+                }
+            }
         }
     }
 
@@ -2262,12 +2312,7 @@ impl Server {
             .npcs
             .values()
             .filter_map(|n| n.pet.as_ref())
-            .filter_map(|p| {
-                self.entity
-                    .clients
-                    .get(&p.owner)
-                    .map(|c| (p.owner, c.position))
-            })
+            .filter_map(|p| self.combat_body(p.owner).map(|b| (p.owner, b.pos)))
             .collect()
     }
 }
@@ -2880,6 +2925,39 @@ mod tests {
         crate::timer::set_for_test(12002);
         s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
+    }
+
+    /// An NPC caster's pet: the pet and its owner share their foes (each joins the other's top hate),
+    /// it fights as a plain NPC (IsPetOwnerClient false), and it depops when its owner dies. Before,
+    /// an NPC caster summoned no pet.
+    #[test]
+    fn an_npc_owned_pet_shares_hate_and_leaves_with_its_owner() {
+        let (mut s, _owner, other, _pet) = fixture();
+        let mut owner = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        owner.current_hp = 100;
+        let owner = s.add_npc(owner);
+        let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.current_hp = 100;
+        pet.pet = Some(PetState {
+            owner_npc: true,
+            ..PetState::new(owner, vec![], pet_type::NORMAL, 5, 0)
+        });
+        let pet = s.add_npc(pet);
+        s.entity
+            .npcs
+            .get_mut(&owner)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 10, 0);
+        s.pets_tick();
+        assert!(s.entity.npcs[&pet].combat.hate.contains(other));
+        assert!(!s.entity.npcs[&pet].p_depop);
+        let m = crate::combat::npc_mob(&s.entity.npcs[&pet], &s.combat_data, &s.rules);
+        assert!(m.is_pet && !m.pet_owner_client);
+        s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
+        s.pets_tick();
+        assert!(s.entity.npcs[&pet].p_depop);
     }
 
     /// NPC::TryDepopTargetLockedPets: a pet of type 5 and a swarm pet that was locked to a target leave

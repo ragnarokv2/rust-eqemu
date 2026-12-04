@@ -571,12 +571,14 @@ impl Server {
         if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
             Box::pin(self.try_spell_on_kill(source, level, spell)).await;
         }
-        // a pet dies without a corpse, quest events or XP (pets.rs)
+        // a client's pet dies without a corpse, quest events or XP (pets.rs); an NPC caster's pet
+        // dies as an NPC, with no corpse (NPC::Death: `!HasOwner()`)
         if self
             .entity
             .npcs
             .get(&target)
-            .is_some_and(|n| n.pet.is_some())
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| !p.owner_npc)
         {
             self.pet_death(target, source, hit, spell);
             return;
@@ -716,7 +718,7 @@ impl Server {
             }
             Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);
-            if !merchant || self.rules.b("Merchant:AllowCorpse") {
+            if (!merchant || self.rules.b("Merchant:AllowCorpse")) && n.pet.is_none() {
                 let mut spawn = n.create_spawn_packet(&self.rules);
                 spawn.spawn.NPC = 2;
                 spawn.spawn.max_hp = 120;

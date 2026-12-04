@@ -128,7 +128,7 @@ EVENT_MEMORIZE_SPELL	present	crates/zone/src/spell_book.rs		event_memorize_spell
 EVENT_UNMEMORIZE_SPELL	present	crates/zone/src/spell_book.rs		event_unmemorize_spell
 EVENT_SCRIBE_SPELL	present	crates/zone/src/spell_book.rs		event_scribe_spell
 EVENT_UNSCRIBE_SPELL	present	crates/zone/src/spell_client_ops.rs		event_unscribe_spell
-EVENT_LOOT_ADDED	missing			event_loot_added: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_LOOT_ADDED	present	crates/zone/src/quest.rs		event_loot_added
 EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs		event_ldon_points_gain
 EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs		event_ldon_points_loss
 EVENT_ALT_CURRENCY_GAIN	present	crates/zone/src/alt_currency.rs		event_alt_currency_gain

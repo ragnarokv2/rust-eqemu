@@ -3958,6 +3958,31 @@ end"#,
 }
 
 #[test]
+fn loot_added_event_gets_the_item_and_its_augments() {
+    let (q, host, _d) = setup(
+        r#"function event_loot_added(e)
+  e.self:Say(e.item_id .. "," .. e.item_name .. "," .. e.item_charges .. "," .. e.augment_one .. e.augment_six .. "," .. e.item:Name())
+end"#,
+    );
+    let it = ItemInfo {
+        id: 1001,
+        charges: 3,
+        name: "Rusty Sword".into(),
+        stackable: false,
+        ext: None,
+    };
+    q.event_npc_loot_added(NPC, &it, [11, 0, 0, 0, 0, 66]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("1001,Rusty Sword,3,1166,Item1001")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn eq_small_lookups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

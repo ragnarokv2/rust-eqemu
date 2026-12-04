@@ -203,6 +203,8 @@ pub struct Npc {
     pub guard_point: [f32; 4],
     /// `NPC::taunting` (`SetTaunting`)
     pub taunting: bool,
+    /// `NPC::SpellFocusDMG` / `SpellFocusHeal` (`SetSpellFocusDMG`): a percent added to the NPC's spell damage / heals
+    pub spell_focus: (i32, i32),
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
     /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
@@ -489,6 +491,7 @@ impl Npc {
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
             taunting: false,
+            spell_focus: (0, 0),
             swarm: None,
             regen_tic: crate::timer::Timer::new(6000),
             pet_taunt: crate::timer::Timer::new(5000),

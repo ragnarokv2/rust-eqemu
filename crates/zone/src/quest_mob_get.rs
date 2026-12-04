@@ -443,6 +443,9 @@ impl Server {
                 f64::from(npc?.spell_effects.iter().any(|e| f64::from(e.0) == args[0]))
             }
             "HasSpecialAbilities" => f64::from(npc?.ai.special.iter().any(|v| *v != 0)),
+            "GetSpellFocusDMG" => f64::from(npc?.spell_focus.0),
+            "GetSpellFocusHeal" => f64::from(npc?.spell_focus.1),
+            "GetScore" => f64::from(npc_score(npc?)),
             "GetSpellScale" => f64::from(npc?.npc_type.combat.spell_scale),
             "GetHealScale" => f64::from(npc?.npc_type.combat.heal_scale),
             "GetAccuracyRating" => f64::from(t?.combat.accuracy),
@@ -1315,6 +1318,8 @@ impl Server {
             "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
             "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
             // NPC::pet_spell_id: kept on the pet state, so only a pet remembers it (shortcut)
+            "SetSpellFocusDMG" => n.spell_focus.0 = a[0] as i64 as i32,
+            "SetSpellFocusHeal" => n.spell_focus.1 = a[0] as i64 as i32,
             "SetPetSpellID" => {
                 if let Some(p) = n.pet.as_mut() {
                     p.spell_id = a[0] as i64 as u16;
@@ -1357,6 +1362,61 @@ impl Server {
             _ => {}
         }
     }
+}
+
+/// `NPC::GetScore`: how hard the NPC is, 1 to 100 (the level, the hit points and damage over the level's base,
+/// the special attacks and a spell list)
+fn npc_score(n: &crate::npc::Npc) -> i32 {
+    let lv = i32::from(n.level).min(70);
+    let basedmg = (lv * 2) * (1 + lv / 100) - lv / 2;
+    let hp = n.max_hp;
+    let maxdmg = i64::from(n.npc_type.combat.max_damage);
+    let (minx, basehp) = if lv < 46 {
+        (
+            ((f64::from(lv) - f64::from(lv) / 10.0) - 1.0).ceil() as i32,
+            i64::from(lv * 10 + lv * lv),
+        )
+    } else {
+        (
+            (((f64::from(lv) - f64::from(lv) / 10.0) - 1.0) - ((f64::from(lv) - 45.0) / 2.0)).ceil()
+                as i32,
+            i64::from(lv * 10 + (lv * lv) * 4),
+        )
+    };
+    let (mut hpcontrib, mut dmgcontrib, mut spccontrib) = (0, 0, 0);
+    if hp > basehp {
+        hpcontrib = (((hp as f32 / basehp as f32) * 1.5) as i32).min(5);
+        if maxdmg > i64::from(basedmg) && basedmg != 0 {
+            // integer division as the C++: (maxdmg / basedmg) * 1.5
+            dmgcontrib = (((maxdmg / i64::from(basedmg)) as f64) * 1.5).ceil() as i32;
+        }
+        let has = |id: usize| n.ai.ability(id) != 0;
+        // SpecialAbility ids: Enrage 2, Flurry 5, Rampage 3, AreaRampage 4, Summon 1, TripleAttack 6,
+        // QuadrupleAttack 7, SlowImmunity 12, DualWield 8
+        for (id, add) in [
+            (2, 1),
+            (5, 1),
+            (3, 1),
+            (4, 1),
+            (1, 1),
+            (6, 2),
+            (7, 3),
+            (12, 5),
+            (8, 1),
+        ] {
+            if has(id) {
+                spccontrib += add;
+            }
+        }
+    }
+    if n.npc_type.npc_spells_id > 12 {
+        spccontrib += if lv < 16 {
+            1
+        } else {
+            (f64::from(lv) / 15.0).floor() as i32
+        };
+    }
+    (minx + hpcontrib + dmgcontrib + spccontrib).clamp(1, 100)
 }
 
 #[cfg(test)]
@@ -1938,6 +1998,47 @@ mod tests {
         assert!(s.entity.npcs[&nid].mob.combat.stun.is_active());
         s.quest_mob_set(nid, "UnStun", [0.0; 4]);
         assert!(!s.entity.npcs[&nid].mob.combat.stun.is_active());
+    }
+
+    /// NPC::SpellFocusDMG / SpellFocusHeal change the spell damage and heals, GetScore rates the NPC
+    #[test]
+    fn npc_spell_focus_and_score() {
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let get = |s: &Server, k: &str| s.quest_mob_get(id, k, [0.0; 2]);
+        assert_eq!(get(&s, "GetSpellFocusDMG"), Some(0.0));
+        s.quest_mob_set(id, "SetSpellFocusDMG", [25.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "SetSpellFocusHeal", [-10.0, 0.0, 0.0, 0.0]);
+        assert_eq!(get(&s, "GetSpellFocusDMG"), Some(25.0));
+        assert_eq!(get(&s, "GetSpellFocusHeal"), Some(-10.0));
+        // the damage and the heal of the NPC caster change by the focus percent
+        assert_eq!(s.npc_spell_scale(id, 100), 125);
+        assert_eq!(s.npc_heal_scale(id, 100), 90);
+        assert_eq!(s.npc_spell_scale(999, 100), 100, "not an NPC");
+        // level 10, 100 hp: minx ceil(10 - 1 - 1) = 8, nothing else; a spell list adds 1 below level 16
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.level = 10;
+            n.max_hp = 100;
+        }
+        assert_eq!(get(&s, "GetScore"), Some(8.0));
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        Arc::make_mut(&mut n.npc_type).npc_spells_id = 20;
+        assert_eq!(get(&s, "GetScore"), Some(9.0));
+        // a tough one: level 50, hp over the base (5), enrage and flurry (2), the spell list (floor(50 / 15) = 3)
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.level = 50;
+        n.max_hp = 100_000;
+        n.ai.special[2] = 1;
+        n.ai.special[5] = 1;
+        assert_eq!(
+            get(&s, "GetScore"),
+            Some(f64::from(ceil_minx_50() + 5 + 2 + 3))
+        );
+    }
+
+    /// level 50: ceil(((50 - 5.0) - 1.0) - ((50 - 45.0) / 2.0))
+    fn ceil_minx_50() -> i32 {
+        (((50.0f64 - 5.0) - 1.0) - ((50.0 - 45.0) / 2.0)).ceil() as i32
     }
 
     #[test]

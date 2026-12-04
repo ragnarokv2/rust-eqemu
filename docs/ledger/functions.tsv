@@ -3718,7 +3718,7 @@ zone/inventory.cpp IsSummonedBagID	unknown		-
 zone/inventory.cpp MakeItemLink	unknown		-	
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
 zone/loot.cpp NPC::AddLootCash	unknown		-	
-zone/loot.cpp NPC::AddLootDrop	present	crates/zone/src/loot.rs	-	
+zone/loot.cpp NPC::AddLootDrop	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/loot.cpp NPC::AddLootDropTable	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/loot.cpp NPC::CheckGlobalLootTables	present	crates/zone/src/loot.rs	-	
@@ -6383,7 +6383,7 @@ zone/lua_parser_events.cpp handle_npc_event_hp	unknown		-
 zone/lua_parser_events.cpp handle_npc_event_say	unknown		-	
 zone/lua_parser_events.cpp handle_npc_event_trade	unknown		-	
 zone/lua_parser_events.cpp handle_npc_hate	unknown		-	
-zone/lua_parser_events.cpp handle_npc_loot_added	unknown		-	
+zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_loot_zone	unknown		-	
 zone/lua_parser_events.cpp handle_npc_null	unknown		-	
 zone/lua_parser_events.cpp handle_npc_payload	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -7582,7 +7582,7 @@ zone/npc.cpp NPC::GetRoamboxMinX	unknown		-
 zone/npc.cpp NPC::GetRoamboxMinY	unknown		-	
 zone/npc.cpp NPC::GetRolledItemCount	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/npc.cpp NPC::GetRolledItems	unknown		-	
-zone/npc.cpp NPC::GetScore	unknown		-	
+zone/npc.cpp NPC::GetScore	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::GetSpawnKillCount	unknown		-	
 zone/npc.cpp NPC::GetSpawnPointID	unknown		-	
 zone/npc.cpp NPC::GetSwarmOwner	present	crates/eq-formulas/src/mob.rs	-	

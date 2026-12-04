@@ -668,6 +668,8 @@ pub(crate) struct Inner {
     pub player_extra: RefCell<(Option<ItemInfo>, Option<EntRef>)>,
     /// the `extra_data` of the player event being run (the recipe id of a combine)
     pub player_ed: std::cell::Cell<u32>,
+    /// the augment ids of the item of the EVENT_LOOT_ADDED being run
+    pub loot_augments: std::cell::Cell<[u32; 6]>,
 }
 
 /// The engine. Single-threaded (the zone loop owns it); `Lua` is not `Send`.
@@ -708,6 +710,7 @@ impl QuestEngine {
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),
             player_ed: std::cell::Cell::new(0),
+            loot_augments: std::cell::Cell::new([0; 6]),
         });
         let e = QuestEngine(inner);
         e.0.reload(false);
@@ -780,6 +783,24 @@ impl QuestEngine {
             extra_pointers,
             trade: None,
         })
+    }
+
+    /// EVENT_LOOT_ADDED: an item was added to the NPC's loot (`NPC::AddLootDrop`); `e.item`, `item_id`,
+    /// `item_name`, `item_charges` and the six `augment_*` of the instance
+    pub fn event_npc_loot_added(&self, npc: u32, item: &ItemInfo, augments: [u32; 6]) -> i32 {
+        self.0.player_extra.replace((Some(item.clone()), None));
+        self.0.loot_augments.set(augments);
+        let r = self.0.event_npc_all(&NpcArgs {
+            event: Event::LootAdded,
+            npc,
+            init: None,
+            data: "",
+            extra_data: 0,
+            extra_pointers: &[],
+            trade: None,
+        });
+        self.0.player_extra.replace((None, None));
+        r
     }
 
     /// EVENT_TRADE: what a client handed to an NPC (`e.trade`), with the hand-in bookkeeping of
@@ -1530,6 +1551,35 @@ impl Inner {
                 t.set("language", a.extra_data)?;
             }
             Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
+            // handle_npc_loot_added
+            Event::LootAdded => {
+                if let Some(it) = self.player_extra.borrow().0.clone() {
+                    t.set(
+                        "item",
+                        lua.create_userdata(item_api::Item {
+                            id: it.id,
+                            host: Some(self.host.clone()),
+                        })?,
+                    )?;
+                    t.set("item_id", it.id)?;
+                    t.set("item_name", it.name.clone())?;
+                    t.set("item_charges", it.charges)?;
+                    let augs = self.loot_augments.get();
+                    for (k, n) in [
+                        "augment_one",
+                        "augment_two",
+                        "augment_three",
+                        "augment_four",
+                        "augment_five",
+                        "augment_six",
+                    ]
+                    .into_iter()
+                    .zip(augs)
+                    {
+                        t.set(k, n)?;
+                    }
+                }
+            }
             // handle_npc_entity_variable / handle_player_entity_variable: "namevalue" for a set or a delete,
             // "nameoldnew" for an update
             Event::EntityVariableSet

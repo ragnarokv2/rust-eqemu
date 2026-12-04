@@ -20,7 +20,7 @@ What is in it (details and limits in [PORTING_STATUS.md](../../PORTING_STATUS.md
 - timers, proximities, and errors logged and kept (`#questerrors`), never propagated into the zone.
 
 Weighted by how often a server's quest scripts call each function (the gap audit's method over a large
-quest set), the bound API covers every name the 3,998 quest files call except `eq.resume` (re-measured 2026-12-03; 3,678 of the 4,577 in-scope upstream names are bound, see `docs/ledger/lua-api.tsv`). Not bound: bots and mercenaries, a few rarely
+quest set), the bound API covers every name the 3,998 quest files call (re-measured 2026-12-04; 4,186 of the 4,577 in-scope upstream names are bound, see `docs/ledger/lua-api.tsv`). Not bound: bots and mercenaries, a few rarely
 used functions listed in the gap list, and whatever a script reaches that the zone itself has not ported.
 
 ## Building

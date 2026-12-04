@@ -12,11 +12,11 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 381 | 4 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
-| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4181 | 396 | 0 | 4537 |
+| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 122 | 22 | 0 | 137 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4186 | 391 | 0 | 4537 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 740 | 106 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1996 | 0 | 5037 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 742 | 104 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1998 | 0 | 5035 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -89,7 +89,7 @@ Unit: an event code of `zone/event_codes.h`. Present: `crates/eq-quest-lua` maps
 
 Excluded: S1 bots: 6.
 
-Missing (23): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_PET_COMMAND`.
+Missing (22): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_PET_COMMAND`.
 
 ### Lua API (`lua-api.tsv`)
 
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (396), by the first word of the unit: Client 108, eq 93, Mob 90, EntityList 21, Zones 15, NPC 12, Inventory 11, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Corpse 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (391), by the first word of the unit: Client 108, eq 93, Mob 90, EntityList 21, Zones 15, Inventory 11, NPC 7, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Corpse 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
@@ -111,7 +111,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (106), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, NPC 4, Zone 4, Aggro 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Analytics 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
+Missing (104), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, NPC 4, Zone 4, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Aggro 1, Analytics 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -141,6 +141,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 87; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 84; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

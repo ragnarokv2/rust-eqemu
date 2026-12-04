@@ -17,7 +17,7 @@
 //! extra damage (`Spells:DOTsScaleWithSpellDmg`, `Spells:DOTBonusDamageSplitOverDuration`) on a critical tick and a
 //! plain one alike.
 //!
-//! Not ported: the NPC `spell_focus_dmg`, the item side of the critical chances
+//! Not ported: the item side of the critical chances
 //! (the worn effects of 294 / 170 are not item bonuses here).
 
 use crate::Server;
@@ -155,11 +155,32 @@ impl Server {
     }
 
     /// The start of `GetActSpellDamage` / `GetActDoTDamage` / `GetActSpellHealing`'s sibling: an NPC caster's
-    /// `spellscale` scales the value (its `spell_focus_dmg` is not ported).
-    fn npc_spell_scale(&self, caster: u16, value: i64) -> i64 {
+    /// `spellscale` scales the value .
+    pub(crate) fn npc_spell_scale(&self, caster: u16, value: i64) -> i64 {
         match self.entity.npcs.get(&caster) {
-            Some(n) if n.npc_type.combat.spell_scale != 0.0 => {
-                (value as f32 * n.npc_type.combat.spell_scale / 100.0) as i64
+            Some(n) => {
+                // SpellFocusDMG first, then the spell scale
+                let value = value + value * i64::from(n.spell_focus.0) / 100;
+                if n.npc_type.combat.spell_scale != 0.0 {
+                    (value as f32 * n.npc_type.combat.spell_scale / 100.0) as i64
+                } else {
+                    value
+                }
+            }
+            _ => value,
+        }
+    }
+
+    /// The start of `GetActSpellHealing` for an NPC caster: `SpellFocusHeal`, then `healscale` (an `int` in the C++)
+    pub(crate) fn npc_heal_scale(&self, caster: u16, value: i64) -> i64 {
+        match self.entity.npcs.get(&caster) {
+            Some(n) => {
+                let value = value + value * i64::from(n.spell_focus.1) / 100;
+                if n.npc_type.combat.heal_scale != 0.0 {
+                    i64::from((value as f32 * n.npc_type.combat.heal_scale / 100.0) as i32)
+                } else {
+                    value
+                }
             }
             _ => value,
         }
@@ -513,6 +534,7 @@ impl Server {
         value: i64,
         target: u16,
     ) -> i64 {
+        let value = self.npc_heal_scale(caster, value);
         let base = value;
         let instant = spell.formula.buff_duration < 1;
         let chance = if instant {

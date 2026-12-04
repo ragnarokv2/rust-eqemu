@@ -638,13 +638,13 @@ Aggro:PetSpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:TunnelVisionAggroMod	present	crates/zone/src/aggro.rs	-	real
 Aggro:MaxScalingProcAggro	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:IntAggroThreshold	present	crates/zone/src/aggro.rs	-	int
-Aggro:AllowTickPulling	missing		-	bool
+Aggro:AllowTickPulling	present	crates/zone/src/special_attacks.rs	-	bool
 Aggro:MinAggroLevel	present	crates/zone/src/aggro.rs	-	int
 Aggro:UseLevelAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:ClientAggroCheckMovingInterval	present	crates/zone/src/combat.rs	-	int
 Aggro:ClientAggroCheckIdleInterval	present	crates/zone/src/combat.rs	-	int
 Aggro:PetAttackRange	present	crates/zone/src/pets.rs	-	real
-Aggro:NPCAggroMaxDistanceEnabled	missing		-	bool
+Aggro:NPCAggroMaxDistanceEnabled	present	crates/zone/src/special_attacks.rs	-	bool
 Aggro:AggroPlayerPets	present	crates/zone/src/aggro.rs	-	bool
 Aggro:UndeadAlwaysAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int

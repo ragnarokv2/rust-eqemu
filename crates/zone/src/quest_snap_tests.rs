@@ -536,3 +536,49 @@ async fn tick_bench_fighting_zone() {
     );
     assert!(engaged >= clients.len() * PER / 2, "{engaged}");
 }
+
+/// EVENT_LOOT_ADDED reaches the NPC's script with the item and its augments (`quest_event_loot_added`
+/// is what NPC AddItem and the spawn of an NPC with loot call); an NPC without the handler costs no event.
+#[tokio::test(flavor = "current_thread")]
+async fn loot_added_reaches_the_npcs_script() {
+    use crate::item_data::{Fut, ItemData, ItemSource};
+    struct One(Arc<ItemData>);
+    impl ItemSource for One {
+        fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+            (id == self.0.ID).then(|| self.0.clone())
+        }
+        fn load<'a>(
+            &'a mut self,
+            _: &'a crate::db::Db,
+            _: &'a crate::rules::Rules,
+            _: Vec<u32>,
+        ) -> Fut<'a> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_loot_added(e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "loot " .. e.item_id .. " " .. e.item_name .. " x" .. e.item_charges .. " aug " .. e.augment_two)
+  end
+end"#,
+        3,
+        1,
+    );
+    let mut d: ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1001;
+    for (i, b) in "Rusty Sword".bytes().enumerate() {
+        d.Name[i] = b as i8;
+    }
+    s.items.source = Box::new(One(Arc::new(d)));
+    s.quest_event_loot_added(nid, 1001, 2, [0, 77, 0, 0, 0, 0]);
+    // the unscripted NPC raises nothing
+    s.quest_event_loot_added(nid + 1, 1001, 2, [0; 6]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert_eq!(
+        text.matches("loot 1001 Rusty Sword x2 aug 77").count(),
+        1,
+        "{text}"
+    );
+}

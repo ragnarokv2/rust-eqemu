@@ -150,6 +150,8 @@ impl Server {
         value: i64,
         effectiveness: i32,
     ) -> i64 {
+        // an NPC reflector: SpellFocusDMG, then the spell scale
+        let value = self.npc_spell_scale(caster, value);
         let base = value;
         let mut value = value * i64::from(effectiveness) / 100;
         if self.entity.clients.contains_key(&caster) && self.item_amt_applies(caster, spell) {

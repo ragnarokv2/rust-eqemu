@@ -56,6 +56,9 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("HasAISpellEffect", Npc, Bool),
     ("HasSpecialAbilities", Npc, Bool),
     ("GetSpellScale", Npc, Float),
+    ("GetSpellFocusDMG", Npc, Int),
+    ("GetSpellFocusHeal", Npc, Int),
+    ("GetScore", Npc, Int),
     ("GetHealScale", Npc, Float),
     // ---- NPC state the zone keeps ----
     ("GetAccuracyRating", Npc, Int),
@@ -214,6 +217,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 const SETTERS: &[(&str, Who)] = &[
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
+    ("SetSpellFocusDMG", Npc),
+    ("SetSpellFocusHeal", Npc),
     ("GoFish", Client),
     ("LeaveGroup", Client),
     ("SetItemCooldown", Client),

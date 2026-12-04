@@ -115,6 +115,13 @@ enum Back {
 }
 
 enum Req {
+    NpcLoot {
+        npc: u32,
+        item: eq_quest_lua::ItemInfo,
+        augments: [u32; 6],
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     Npc {
         event: Event,
         npc: u32,
@@ -214,7 +221,7 @@ pub struct Quests {
     dead: AtomicBool,
     /// `HasQuestSub(npc_type, EVENT_TICK)` per NPC type, asked once per engine (a reload makes a
     /// new engine)
-    tick_subs: Mutex<HashMap<u32, bool>>,
+    tick_subs: Mutex<HashMap<(u32, i32), bool>>,
     /// `ZoneHasQuestSub` by event id (a reload forgets them)
     zone_subs: Mutex<HashMap<i32, bool>>,
     /// the script directories, and per event name whether some script mentions it (see `event_mentioned`)
@@ -1115,6 +1122,17 @@ fn engine_thread(
                     eq_log::info!("[quests] script watcher on");
                 }
             }
+            Req::NpcLoot {
+                npc,
+                item,
+                augments,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_npc_loot_added(npc, &item, augments),
+                reply,
+            ),
             Req::Npc {
                 event,
                 npc,
@@ -1517,6 +1535,16 @@ impl Quests {
 
     /// `parse->HasQuestSub(npc_type_id, EVENT_TICK)`, remembered per NPC type.
     pub(crate) fn npc_has_tick(&self, npc_type_id: u32, snap: impl FnOnce() -> Snapshot) -> bool {
+        self.npc_has_sub_cached(npc_type_id, Event::Tick, snap)
+    }
+
+    /// `HasQuestSub(npc_type_id, event)`, remembered per NPC type and event
+    pub(crate) fn npc_has_sub_cached(
+        &self,
+        npc_type_id: u32,
+        event: Event,
+        snap: impl FnOnce() -> Snapshot,
+    ) -> bool {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
@@ -1524,7 +1552,7 @@ impl Quests {
             .tick_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&npc_type_id)
+            .get(&(npc_type_id, event.id()))
         {
             return b;
         }
@@ -1533,7 +1561,7 @@ impl Quests {
             .tx
             .lock()
             .map(|t| {
-                t.send(Req::NpcHasSub(npc_type_id, Event::Tick, snap(), tx))
+                t.send(Req::NpcHasSub(npc_type_id, event, snap(), tx))
                     .is_ok()
             })
             .unwrap_or(false);
@@ -1541,7 +1569,7 @@ impl Quests {
         self.tick_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(npc_type_id, b);
+            .insert((npc_type_id, event.id()), b);
         b
     }
 
@@ -1789,6 +1817,48 @@ impl Server {
         });
         self.quest_apply(r.actions);
         r.ret
+    }
+
+    /// EVENT_LOOT_ADDED: `NPC::AddLootDrop` put an item on the NPC (already in the NPC list)
+    pub(crate) fn quest_event_loot_added(
+        &mut self,
+        npc: u16,
+        item_id: u32,
+        charges: u16,
+        augs: [u32; 6],
+    ) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let type_id = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
+        let has = q.npc_has_sub_cached(type_id, Event::LootAdded, || {
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            snap
+        });
+        if !has {
+            return;
+        }
+        let Some(data) = self.get_item(item_id) else {
+            return;
+        };
+        let item = eq_quest_lua::ItemInfo {
+            id: item_id,
+            charges: i32::from(charges),
+            name: crate::item_data::ItemDataExt::name(&*data),
+            stackable: data.Stackable != 0,
+            ext: None,
+        };
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(npc));
+        let r = q.call_on(Some(&*self), |reply| Req::NpcLoot {
+            npc: u32::from(npc),
+            item,
+            augments: augs,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
     }
 
     /// EVENT_TRADE: `from` handed `trade` to the NPC.

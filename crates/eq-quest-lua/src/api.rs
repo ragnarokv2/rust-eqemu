@@ -2347,6 +2347,65 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    // Client::KeyRingLoad order: the item ids ascending
+    fn key_ring(e: &Ent) -> Vec<u32> {
+        let cid = info(e).map_or(0, |i| i.character_id);
+        e.host
+            .data_call(DataCall::KeyRingList { char_id: cid })
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|s| s.parse().ok())
+            .collect()
+    }
+    m.add_method("GetKeyRing", |lua, e, ()| {
+        client_only(e, "GetKeyRing")?;
+        lua.create_sequence_from(key_ring(e))
+    });
+    m.add_method("KeyRingClear", |_, e, ()| {
+        client_only(e, "KeyRingClear")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::KeyRingClear { char_id: cid })
+            .is_some())
+    });
+    m.add_method("KeyRingRemove", |_, e, item: u32| {
+        client_only(e, "KeyRingRemove")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::KeyRingRemove {
+                char_id: cid,
+                item_id: item,
+            })
+            .is_some())
+    });
+    // KeyRingList([client]): the keys to the target (default: self), an item that does not exist is skipped
+    m.add_method("KeyRingList", |_, e, to: Option<mlua::AnyUserData>| {
+        client_only(e, "KeyRingList")?;
+        let to = match to {
+            Some(u) => match u.borrow::<Ent>() {
+                Ok(t) if t.r.kind == EntKind::Client => t.r.id,
+                _ => return Ok(()),
+            },
+            None => e.r.id,
+        };
+        let mut head = "Keys on Keyring:".to_string();
+        if to != e.r.id {
+            head = format!(
+                "Keys on Keyring for {}:",
+                info(e).map_or(String::new(), |i| clean_name(&i.name))
+            );
+        }
+        e.host.mob_message(to, 4, &head);
+        let links = e.host.rule("World:UseItemLinksForKeyRing").as_deref() == Some("true");
+        for id in key_ring(e) {
+            let Some(ItemVal::Str(name)) = e.host.item_field(id, "Name") else {
+                continue;
+            };
+            e.host
+                .mob_message(to, 4, &if links { e.host.item_link(id) } else { name });
+        }
+        Ok(())
+    });
     m.add_method("KeyRingAdd", |_, e, item: u32| {
         client_only(e, "KeyRingAdd")?;
         let cid = info(e).map_or(0, |i| i.character_id);

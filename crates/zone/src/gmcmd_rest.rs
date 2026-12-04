@@ -639,7 +639,7 @@ impl Server {
     }
 
     /// Client::SendDisciplineTimer
-    fn send_discipline_timer(&mut self, id: u16, timer_id: u32, duration: u32) {
+    pub(crate) fn send_discipline_timer(&mut self, id: u16, timer_id: u32, duration: u32) {
         // MAX_DISCIPLINE_TIMERS
         if timer_id >= 10 {
             return;

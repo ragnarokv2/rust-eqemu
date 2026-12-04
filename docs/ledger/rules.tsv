@@ -287,7 +287,7 @@ World:EnableDevTools	present	crates/zone/src/gmcmd_rest26.rs	-	bool
 World:EnableChecksumVerification	present	crates/world/src/client.rs	-	bool
 World:MaximumQuestErrors	present	crates/zone/src/gmcmd_sub_gap.rs	-	int
 World:BootHour	present	crates/world/src/lib.rs	-	int
-World:UseItemLinksForKeyRing	present	crates/zone/src/items_small.rs	-	bool
+World:UseItemLinksForKeyRing	present	crates/eq-quest-lua/src/api.rs	-	bool
 World:UseOldShadowKnightClassExport	present	crates/zone/src/npc_emotes.rs	-	bool
 World:IPExemptionZones	present	crates/world/src/client.rs	-	string
 World:MOTD	present	crates/world/src/client.rs	-	string
@@ -654,7 +654,7 @@ Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	missing		-	bool
 TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
-TaskSystem:RecordCompletedTasks	present	crates/zone/src/client_packet.rs	-	bool
+TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
 TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_process.rs	-	bool
 TaskSystem:KeepOneRecordPerCompletedTask	missing		-	bool
 TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool

@@ -1103,7 +1103,7 @@ zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
 zone/client.cpp Client::KeyRingClear	unknown		-	
 zone/client.cpp Client::KeyRingList	unknown		-	
-zone/client.cpp Client::KeyRingLoad	unknown		-	
+zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::KeyRingRemove	unknown		-	
 zone/client.cpp Client::Kick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::LDoNChest_SkillCheck	present	crates/zone/src/ldon.rs	-	
@@ -1290,7 +1290,7 @@ zone/client.cpp Client::Tell_StringID	unknown		-
 zone/client.cpp Client::TryItemTimer	unknown		-	
 zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
-zone/client.cpp Client::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	
+zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
@@ -10366,7 +10366,7 @@ zone/questmgr.cpp QuestManager::enabletitle	unknown		-
 zone/questmgr.cpp QuestManager::exp	unknown		-	
 zone/questmgr.cpp QuestManager::faction	unknown		-	
 zone/questmgr.cpp QuestManager::failtask	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/questmgr.cpp QuestManager::firsttaskinset	unknown		-	
+zone/questmgr.cpp QuestManager::firsttaskinset	present	crates/zone/src/quest_tasks.rs	-	
 zone/questmgr.cpp QuestManager::follow	unknown		-	
 zone/questmgr.cpp QuestManager::forcedoorclose	unknown		-	
 zone/questmgr.cpp QuestManager::forcedooropen	unknown		-	
@@ -10936,7 +10936,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	unknown		-
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	unknown		-	
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
-zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	unknown		-	
+zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	unknown		-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
@@ -10948,7 +10948,7 @@ zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	unknown		-	
 zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	unknown		-	
+zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::FailTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::FindTask	unknown		-	
@@ -10985,7 +10985,7 @@ zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
 zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	unknown		-	
 zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	unknown		-	
-zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	unknown		-	
+zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
@@ -11003,7 +11003,7 @@ zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
-zone/task_manager.cpp TaskManager::FirstTaskInSet	unknown		-	
+zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	unknown		-	
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	unknown		-	
 zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
@@ -11011,11 +11011,11 @@ zone/task_manager.cpp TaskManager::GetTaskType	unknown		-
 zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	unknown		-	
 zone/task_manager.cpp TaskManager::IsTaskRepeatable	unknown		-	
-zone/task_manager.cpp TaskManager::LastTaskInSet	unknown		-	
+zone/task_manager.cpp TaskManager::LastTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::LoadClientState	unknown		-	
-zone/task_manager.cpp TaskManager::LoadTaskSets	unknown		-	
+zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::LoadTasks	unknown		-	
-zone/task_manager.cpp TaskManager::NextTaskInSet	unknown		-	
+zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::SaveClientState	unknown		-	
 zone/task_manager.cpp TaskManager::SendActiveTaskDescription	unknown		-	
 zone/task_manager.cpp TaskManager::SendActiveTaskToClient	unknown		-	
@@ -11032,7 +11032,7 @@ zone/task_manager.cpp TaskManager::SyncClientSharedTaskState	unknown		-
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	unknown		-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskWithPersistedState	unknown		-	
 zone/task_manager.cpp TaskManager::TaskQuestSetSelector	unknown		-	
-zone/task_manager.cpp TaskManager::TaskSetSelector	unknown		-	
+zone/task_manager.cpp TaskManager::TaskSetSelector	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::ValidateLevel	unknown		-	
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	unknown		-	
 zone/tasks.cpp Client::LoadClientTaskState	unknown		-	

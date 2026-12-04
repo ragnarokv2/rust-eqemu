@@ -1593,7 +1593,7 @@ mod db_tests {
             &[("zone", ""), ("instance_list", ""), ("instance_list_player", "")],
             |db| async move {
                 db.raw(&format!(
-                    "INSERT INTO {} (id, zoneidnumber, short_name) VALUES (1, 2, 'qeynos2')",
+                    "INSERT INTO {} (id, zoneidnumber, short_name, long_name) VALUES (1, 2, 'qeynos2', 'North Qeynos')",
                     db.t("zone")
                 ))
                 .await;

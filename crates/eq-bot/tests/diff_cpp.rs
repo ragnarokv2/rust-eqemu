@@ -4,7 +4,7 @@
 //!
 //! Needs EQEMU_SERVER_DIR (database credentials, read only), EQBOT_CPP_SRC (the upstream source tree)
 //! and EQBOT_CPP_BIN (the folder with the C++
-//! world.exe, zone.exe, loginserver.exe and shared_memory.exe); skips without them. Everything runs on
+//! world, zone, loginserver and shared_memory programs, `.exe` on Windows); skips without them. Everything runs on
 //! 127.0.0.1 with pid-derived or ephemeral ports (never a live port) against one scratch database
 //! `test_eqbot_diff_<pid>` (the database user may only create `test_*` databases), dropped at the end.
 //! The Rust servers use `zz_rustzone_eqbot<pid>_*` tables inside it; the C++ servers use the plain
@@ -879,7 +879,7 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
         std::fs::write(tmp.join(f), sodconf).unwrap();
     }
     // shared memory (items, spells) from the scratch database
-    let st = Command::new(bin.join("shared_memory.exe"))
+    let st = Command::new(bin.join(format!("shared_memory{}", std::env::consts::EXE_SUFFIX)))
         .current_dir(tmp)
         .stdout(Stdio::from(
             std::fs::File::create(tmp.join("shared_memory.log")).unwrap(),
@@ -894,7 +894,7 @@ fn start_cpp(bin: &Path, tmp: &Path, c: &Creds, scratch: &str, patches: &Path) -
     );
     let spawn = |exe: &str, args: &[&str], env: Option<u16>| {
         let log = std::fs::File::create(tmp.join(format!("{exe}.log"))).unwrap();
-        let mut cmd = Command::new(bin.join(format!("{exe}.exe")));
+        let mut cmd = Command::new(bin.join(format!("{exe}{}", std::env::consts::EXE_SUFFIX)));
         cmd.args(args)
             .current_dir(tmp)
             .stdout(Stdio::from(log.try_clone().unwrap()))

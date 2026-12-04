@@ -129,7 +129,7 @@ zone/attack.cpp Mob::GetDefensiveProcChances	present	crates/zone/src/procs.rs	-
 zone/attack.cpp Mob::GetEnduranceRegen	present	crates/zone/src/stats_record.rs	-	
 zone/attack.cpp Mob::GetHPRegen	present	crates/zone/src/stats_record.rs	-	
 zone/attack.cpp Mob::GetHPRegenPerSecond	unknown		-	
-zone/attack.cpp Mob::GetHandToHandDamage	unknown		-	
+zone/attack.cpp Mob::GetHandToHandDamage	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::GetHandToHandDelay	unknown		-	
 zone/attack.cpp Mob::GetManaRegen	unknown		-	
 zone/attack.cpp Mob::GetMobFixedOffenseSkill	present	crates/eq-formulas/src/formulas.rs	-	
@@ -147,7 +147,7 @@ zone/attack.cpp Mob::GetWeaponDamage	present	crates/zone/src/special_attacks.rs	
 zone/attack.cpp Mob::GetWeaponDamageBonus	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::HasDefensiveProcs	unknown		-	
 zone/attack.cpp Mob::HasDied	unknown		-	
-zone/attack.cpp Mob::HasProcs	unknown		-	
+zone/attack.cpp Mob::HasProcs	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::HasRangedProcs	unknown		-	
 zone/attack.cpp Mob::HasSkillProcSuccess	unknown		-	
 zone/attack.cpp Mob::HasSkillProcs	unknown		-	
@@ -7331,7 +7331,7 @@ zone/mob.cpp Mob::HealRotationHealFrequency	unknown		-
 zone/mob.cpp Mob::InsertQuestGlobal	unknown		-	
 zone/mob.cpp Mob::IsBoat	present	crates/zone/src/npc.rs	-	
 zone/mob.cpp Mob::IsCloseToBanker	present	crates/zone/src/inventory.rs	-	
-zone/mob.cpp Mob::IsControllableBoat	unknown		-	
+zone/mob.cpp Mob::IsControllableBoat	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::IsEliteMaterialItem	unknown		-	
 zone/mob.cpp Mob::IsFacingMob	unknown		-	
 zone/mob.cpp Mob::IsGuildmaster	unknown		-	
@@ -7598,7 +7598,7 @@ zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	
 zone/npc.cpp NPC::NPCSlotTexture	present	crates/eq-quest-lua/src/api.rs	-	
-zone/npc.cpp NPC::PetOnSpawn	unknown		-	
+zone/npc.cpp NPC::PetOnSpawn	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/npc.cpp NPC::PickPocket	present	crates/zone/src/player_skills.rs	-	
 zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/npc.cpp NPC::RecalculateSkills	unknown		-	
@@ -10886,7 +10886,7 @@ zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-
 zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::GetBuffSlotFromType	unknown		-	
 zone/spells.cpp Mob::GetBuffSpellIDs	unknown		-	
-zone/spells.cpp Mob::GetCasterLevel	unknown		-	
+zone/spells.cpp Mob::GetCasterLevel	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/spells.cpp Mob::GetCombatRecord	unknown		-	
 zone/spells.cpp Mob::GetFirstBuffSlot	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::GetItemSlotToConsumeCharge	unknown		-	
@@ -12804,7 +12804,7 @@ common/emu_constants.cpp EQ::constants::GetEmoteTypeName	unknown		-
 common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageMap	unknown		-	
 common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageName	unknown		-	
 common/emu_constants.cpp EQ::constants::GetFlyModeMap	present	crates/zone/src/gm_names.rs	-	
-common/emu_constants.cpp EQ::constants::GetFlyModeName	unknown		-	
+common/emu_constants.cpp EQ::constants::GetFlyModeName	present	crates/zone/src/stats_window.rs	-	
 common/emu_constants.cpp EQ::constants::GetLanguageMap	present	crates/zone/src/gm_names.rs	-	
 common/emu_constants.cpp EQ::constants::GetLanguageName	unknown		-	
 common/emu_constants.cpp EQ::constants::GetSpawnAnimationMap	unknown		-	

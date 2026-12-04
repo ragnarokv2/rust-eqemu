@@ -15,7 +15,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 122 | 22 | 0 | 137 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4186 | 391 | 0 | 4537 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 740 | 106 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 742 | 104 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1997 | 0 | 5036 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
@@ -111,7 +111,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (106), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, NPC 4, Zone 4, Aggro 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Analytics 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
+Missing (104), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, NPC 4, Zone 4, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Aggro 1, Analytics 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -141,6 +141,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 87; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 84; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

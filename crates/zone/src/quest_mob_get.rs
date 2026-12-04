@@ -113,6 +113,27 @@ impl Server {
                     -1.0
                 }
             }
+            // the look of a material slot: an NPC's own, a client's from its worn items and its profile tints
+            "GetEquipmentMaterial" | "GetEquipmentColor" | "GetArmorTint" => {
+                let slot = usize::try_from(args[0] as i64).ok().filter(|&s| s < 9)?;
+                if let Some(n) = npc {
+                    return Some(match key {
+                        "GetEquipmentMaterial" => f64::from(n.equipment_material(slot as u8)),
+                        _ => f64::from(n.armor_tint[slot]),
+                    });
+                }
+                let c = c?;
+                if key == "GetArmorTint" {
+                    return Some(f64::from({ c.pp.item_tint.Slot[slot].Color }));
+                }
+                let mut s: crate::structs::emu::Spawn_Struct = crate::pod::zeroed();
+                c.fill_equipment(&mut s);
+                if key == "GetEquipmentMaterial" {
+                    f64::from({ s.equipment.Slot[slot].Material })
+                } else {
+                    f64::from({ s.equipment_tint.Slot[slot].Color })
+                }
+            }
             "Buff:Max" => ms.map_or(0.0, |m| m.buffs.slots.len() as f64),
             "GetBuffSlotFromType" => {
                 // the first buff with an effect of that type (-1: none)
@@ -1301,6 +1322,19 @@ mod tests {
         s.quest_mob_set(npc, "wear_change", [7.0, 20.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&npc].d_melee_texture1, 20);
         assert_eq!(s.entity.npcs[&npc].equipment_material(7), 20);
+        assert_eq!(
+            s.quest_mob_get(npc, "GetEquipmentMaterial", [7.0, 0.0]),
+            Some(20.0)
+        );
+        assert_eq!(
+            s.quest_mob_get(npc, "GetEquipmentMaterial", [9.0, 0.0]),
+            None
+        );
+        assert_eq!(
+            s.quest_mob_get(watcher, "GetEquipmentMaterial", [7.0, 0.0]),
+            Some(0.0),
+            "a client with nothing in hand"
+        );
         assert_eq!(sent(&mut s), 1);
         s.quest_mob_set(npc, "WearChange", [8.0, 21.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&npc].d_melee_texture2, 0, "the look only");

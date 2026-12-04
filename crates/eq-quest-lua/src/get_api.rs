@@ -46,6 +46,11 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetAttackSpeed", Npc, Float),
     ("GetSlowMitigation", Mob, Float),
     ("GetFollowDistance", Mob, Int),
+    // Perl's Mob::GetEquipmentMaterial / GetEquipmentColor / GetArmorTint (material slot 0..8); the C++
+    // Lua classes leave them out, the server's illusion plugins call them
+    ("GetEquipmentMaterial", Mob, Int),
+    ("GetEquipmentColor", Mob, Int),
+    ("GetArmorTint", Mob, Int),
     ("GetFollowCanRun", Mob, Bool),
     ("GetKeepsSoldItems", Mob, Bool),
     ("GetNPCAggro", Npc, Bool),

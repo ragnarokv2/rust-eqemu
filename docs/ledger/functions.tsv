@@ -7488,7 +7488,7 @@ zone/mob_ai.cpp ZoneDatabase::GetMaxNPCSpellsEffectsID	unknown		-
 zone/mob_ai.cpp ZoneDatabase::GetNPCSpells	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_ai.cpp ZoneDatabase::GetNPCSpellsEffects	unknown		-	
 zone/mob_appearance.cpp Mob::GetEquipmentColor	unknown		-	
-zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/zone/src/npc.rs	-	
+zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentType	unknown		-	
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
 zone/mob_appearance.cpp Mob::GetTextureProfileColor	unknown		-	

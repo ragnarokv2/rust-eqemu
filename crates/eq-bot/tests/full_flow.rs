@@ -1267,7 +1267,8 @@ end
         };
         let mut seen_hater = false;
         let mut paid = false;
-        for _ in 0..20 {
+        // (1 point a cast on an NPC that regenerates: a slow runner fizzles many casts, so 60 s of tries)
+        for _ in 0..40 {
             bots[3].cast_spell(sid, u32::from(npc), 0);
             tokio::time::sleep(Duration::from_millis(1500)).await;
             if !seen_hater {
@@ -1288,18 +1289,21 @@ end
             seen_hater,
             "the hater of a raid member shows in another member's extended targets"
         );
-        let (hp, caster_dead, npc_dead) = bots[3].with_model(|m| {
-            (
-                m.me.hp_pct,
-                m.dead.contains_key(&m.me.id),
-                m.dead.contains_key(&npc),
-            )
-        });
-        assert!(
-            paid,
-            "the kill's experience was split over the whole raid (the caster: {hp}% hit points, dead \
-             {caster_dead}; the NPC dead {npc_dead})"
-        );
+        if !paid {
+            let mut exps = vec![];
+            for n in names {
+                exps.push((n, exp(n).await));
+            }
+            let npc_dead = bots[3].with_model(|m| m.dead.contains_key(&npc));
+            let hp = bots[3].with_model(|m| m.spawns.get(&npc).map(|s| s.info.hp_pct));
+            let (caster_hp, caster_dead) =
+                bots[3].with_model(|m| (m.me.hp_pct, m.dead.contains_key(&m.me.id)));
+            panic!(
+                "the kill's experience was split over the whole raid: exp per member {exps:?}, the NPC {npc} dead: {npc_dead}, hp {hp:?}, the caster {caster_hp}% hit points, dead {caster_dead}, caster texts {:?} messages {:?}",
+                bots[3].with_model(|m| m.texts.clone()),
+                bots[3].with_model(|m| m.messages.clone())
+            );
+        }
     }
 
     // ---- a duel: two bots in melee reach; the first hits the second for nothing until the duel is asked

@@ -482,6 +482,10 @@ impl Server {
         target: u16,
         entry: &crate::spell_data::SpellData,
     ) -> bool {
+        // DoCastingChecksOnTarget: the target must be high enough level for a buff
+        if !self.check_spell_level_restriction(target, caster, entry) {
+            return true;
+        }
         // SE_Shield_Target cannot be cast on oneself
         if caster == target && entry.formula.effect_id.contains(&463) {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -502,6 +506,84 @@ impl Server {
         }
         true
     }
+    /// `Mob::CheckSpellLevelRestriction(caster, spell_id)` of the mob `target`: a beneficial buff over level 50 needs a
+    /// recipient of level 61 (62 for a group spell) when the spell's minimum level is over 65, else of half the
+    /// spell level + 15. Only for a player recipient and a player caster (`Spells:BuffLevelRestrictions`), or an NPC
+    /// caster (`Spells:NPCBuffLevelRestrictions`); GMs are free, and a pet takes its owner's level. The caster is
+    /// told "Your spell is too powerful for your intended target" (a song is not).
+    pub(crate) fn check_spell_level_restriction(
+        &mut self,
+        target: u16,
+        caster: u16,
+        spell: &crate::spell_data::SpellData,
+    ) -> bool {
+        const ST_SELF: i32 = 6;
+        const SPELL_TOO_POWERFUL: u32 = 197;
+        const SPELL_FAILURE: u32 = 289;
+        if spell.formula.target_type == ST_SELF {
+            return true;
+        }
+        // Pet::CheckSpellLevelRestriction: the owner decides (and no owner means no restriction)
+        let target = match self.entity.npcs.get(&target) {
+            Some(n)
+                if n.pet
+                    .as_ref()
+                    .is_some_and(|p| p.pet_type != crate::pets::pet_type::CHARMED) =>
+            {
+                match n.pet.as_ref().map(|p| p.owner) {
+                    Some(owner) if self.entity.mob_ref(owner).is_some() => owner,
+                    _ => return true,
+                }
+            }
+            _ => target,
+        };
+        let Some(level) = self.entity.mob_ref(target).map(|m| i32::from(m.level)) else {
+            return true;
+        };
+        let caster_client = self.entity.clients.get(&caster);
+        if self.entity.mob_ref(caster).is_none() {
+            return false;
+        }
+        if caster_client.is_some_and(|c| c.pp.gm != 0) {
+            return true;
+        }
+        let restricted = if caster_client.is_some() {
+            // only a player recipient is restricted by a player caster
+            self.entity.clients.contains_key(&target)
+                && self.rules.b("Spells:BuffLevelRestrictions")
+        } else {
+            self.rules.b("Spells:NPCBuffLevelRestrictions")
+        };
+        let f = &spell.formula;
+        // IsBuffSpell, IsBeneficialSpell, IsGroupSpell, GetSpellMinimumLevel
+        let buff = f.buff_duration != 0 || f.buff_duration_formula != 0;
+        let spell_level = f
+            .classes
+            .iter()
+            .take(16)
+            .copied()
+            .min()
+            .map_or(255, i32::from);
+        let mut can_cast = true;
+        if restricted && buff && spell.is_beneficial() {
+            if spell_level > 65 {
+                let group = matches!(f.target_type, 40 | 41 | 3);
+                if (group && level < 62) || level < 61 {
+                    can_cast = false;
+                }
+            } else if spell_level > 50 && level < spell_level / 2 + 15 {
+                can_cast = false;
+            }
+        }
+        if !can_cast
+            && !crate::bard::is_bard_song(spell)
+            && let Some(c) = self.entity.clients.get_mut(&caster)
+        {
+            c.message_string(SPELL_FAILURE, SPELL_TOO_POWERFUL);
+        }
+        can_cast
+    }
+
     /// `Mob::PassCastRestriction(value)` for the mob `id` (a restriction of 0 or less always passes; a mob that
     /// is not there passes nothing).
     pub(crate) fn pass_cast_restriction(&self, id: u16, value: i32) -> bool {

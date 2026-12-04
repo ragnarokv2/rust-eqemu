@@ -3,8 +3,8 @@
 //! `Handle_OP_ReadBook` with `Client::ReadBook`, and the alcohol part of `Handle_OP_DeleteItem`.
 //!
 //! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
-//! never waits for a reply. Not ported: bard item clicks that replace a song, spell scrolls and tomes read by a
-//! click (`MemorizeSpellFromItem`, `TrainDiscipline`), charm (scaling) items, the pet target of a
+//! never waits for a reply. Spell scrolls and tomes are item_scroll.rs. Not ported: bard item clicks that replace a
+//! song, charm (scaling) items, the pet target of a
 //! click, the player quest events (EVENT_ITEM_CLICK*_CLIENT), EVENT_READ_ITEM, the cheat manager and the
 //! player event logs. A click casts through the same path as `#castspell`: the cast runs for the
 //! spell's cast time, no mana, and a charge is used when it lands.
@@ -345,9 +345,8 @@ impl Server {
         }
         let target = u16::try_from(target).unwrap_or(0);
         if item_type == ITEM_TYPE_SPELL {
-            // tomes and skill books (TrainDiscipline) and scribing a scroll from a click
-            // (MemorizeSpellFromItem) are not ported
-            log!(Debug, "spell scroll click in slot [{slot_id}]: not ported");
+            // tomes and skill books (TrainDiscipline) and scribing a scroll from a click (MemorizeSpellFromItem)
+            self.click_spell_item(id, slot, inst.item.ID).await;
         } else if inst.item.Click.Effect > 0 && CLICK_TYPES.contains(&inst.item.Click.Type) {
             self.item_click_cast(
                 id,

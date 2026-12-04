@@ -235,7 +235,7 @@ Skills:SwimmingStartValue	present	crates/world/src/charcreate.rs	-	int
 Skills:TrainSenseHeading	present	crates/zone/src/player_skills.rs	-	bool
 Skills:SenseHeadingStartValue	present	crates/world/src/charcreate.rs	-	int
 Skills:SelfLanguageLearning	missing		-	bool
-Skills:RequireTomeHandin	missing		-	bool
+Skills:RequireTomeHandin	present	crates/zone/src/item_scroll.rs	-	bool
 Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
 Skills:UseAltSinisterStrikeFormula	present	crates/zone/src/combat.rs	-	bool
 Skills:TrackingAutoRefreshSkillUps	present	crates/zone/src/client_process.rs	-	bool
@@ -386,7 +386,7 @@ Spells:DeathSaveCharismaMod	present	crates/zone/src/spell_rest.rs	-	int
 Spells:DivineInterventionHeal	present	crates/zone/src/spell_rest.rs	-	int
 Spells:AdditiveBonusWornType	present	crates/zone/src/bonuses.rs	-	int
 Spells:UseCHAScribeHack	present	crates/zone/src/gmcmd_cmds.rs	-	bool
-Spells:BuffLevelRestrictions	missing		-	bool
+Spells:BuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
 Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
@@ -433,7 +433,7 @@ Spells:July242002PetResists	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:CazicTouchTargetsPetOwner	missing		-	bool
 Spells:PreventFactionWarOnCharmBreak	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:AllowDoubleInvis	missing		-	bool
-Spells:AllowSpellMemorizeFromItem	missing		-	bool
+Spells:AllowSpellMemorizeFromItem	present	crates/zone/src/item_scroll.rs	-	bool
 Spells:InvisRequiresGroup	missing		-	bool
 Spells:ClericInnateHealFocus	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DOTsScaleWithSpellDmg	present	crates/zone/src/spell_crit.rs	-	bool
@@ -446,7 +446,7 @@ Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	missing		-	bool
 Spells:TargetsTargetRequiresCombatRange	missing		-	bool
-Spells:NPCBuffLevelRestrictions	missing		-	bool
+Spells:NPCBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:ResurrectionEffectBlock	missing		-	int
 Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int

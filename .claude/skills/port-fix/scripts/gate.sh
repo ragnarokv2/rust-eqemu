@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Every gate a port fix passes before its commit; stops at the first failure and ends with one line of counts.
+# DB_TEST_ARGS: the database tests to run (default: rust-zone's library tests).
+# OVERLAY_CHECK: a script run last, if set (a private overlay built against this checkout).
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+HERE=.claude/skills/port-fix/scripts
+FLAKY='itest_groups::player_groups_invite_accept_chat_split_xp_and_disband|oracle_tests::movement_manager_matches_the_cpp'
+counts() { grep -E "^test result" | awk '{p+=$4; f+=$6} END {printf "%d/%d", p, f}'; }
+fail() { echo "gate: $1 failed" >&2; exit 1; }
+
+cargo fmt --all -- --check || fail "cargo fmt"
+cargo clippy -q --workspace --all-targets -- -D warnings || fail "clippy"
+out=$(cargo test -q --workspace 2>&1); ws=$(counts <<<"$out")
+[[ $ws == */0 ]] || { grep -E "FAILED|panicked" <<<"$out" | head -20; fail "cargo test ($ws)"; }
+cargo run -q -p eq-ledger -- write >/dev/null || fail "eq-ledger write"
+cargo run -q -p eq-ledger -- check || fail "eq-ledger check"
+
+dir=$("$HERE/db-up.sh" | tail -1) || fail "db-up"
+read -ra args <<<"${DB_TEST_ARGS:--p rust-zone --lib}"
+out=$(EQEMU_SERVER_DIR=$dir cargo test -q "${args[@]}" 2>&1); db=$(counts <<<"$out")
+if [[ $db != */0 ]]; then
+  failed=$(grep -oE "^    [a-z_0-9:]+$" <<<"$out" | tr -d ' ' | sort -u)
+  real=$(grep -vE "^($FLAKY)$" <<<"$failed" || true)
+  [ -z "$real" ] || { grep -E "panicked" -A2 <<<"$out" | head -20; fail "database tests ($db): $real"; }
+  for t in $failed; do
+    for _ in 1 2 3; do
+      EQEMU_SERVER_DIR=$dir cargo test -q "${args[@]}" "$t" -- --exact 2>&1 | grep -q "1 passed" ||
+        fail "database test $t, alone"
+    done
+    echo "gate: $t is a known flaky test; passed 3 of 3 alone"
+  done
+fi
+
+ov=-
+if [ -n "${OVERLAY_CHECK:-}" ]; then
+  ov=$("$OVERLAY_CHECK" "$PWD" | tail -1) || fail "overlay ($ov)"
+fi
+echo "gate: workspace $ws, database $db, overlay $ov (passed/failed)"

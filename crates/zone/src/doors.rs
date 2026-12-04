@@ -1222,7 +1222,7 @@ impl Server {
 
     /// Client::DropItem: the item leaves the slot and becomes a temporary object at the client's
     /// feet that decays after 5 minutes. A no-drop item is deleted (not saved, no packet), as
-    /// upstream does for a hacked client. Not ported: the DROPPED_ITEM / POSSIBLE_HACK player
+    /// upstream does for a hacked client, with the DROPPED_ITEM / POSSIBLE_HACK player
     /// events and EVENT_DROP_ITEM(_CLIENT) (a quest that handles the drop).
     pub async fn drop_item(&mut self, id: u16, slot: i16, recurse: bool) {
         let Some(cl) = self.entity.clients.get(&id) else {

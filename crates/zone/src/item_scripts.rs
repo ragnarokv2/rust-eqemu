@@ -6,7 +6,8 @@
 //! the script sets with `e.self:SetScale(x)`; a changed factor rescales the item (`scale_item`), the
 //! client gets the item again and the bonuses are calculated again.
 //!
-//! Not ported: the item events other than these three and the item timers (nothing fires them yet).
+//! The other item events (clicks, augments, destroy, swaps) are raised through `quest_event_item` and the helpers
+//! below. Not ported: the item timers (nothing fires them yet).
 
 use eq_quest_lua::Event;
 

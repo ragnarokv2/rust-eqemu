@@ -9,10 +9,10 @@
 //! and SE_DefensiveProc (323), read off the buffs when the proc is tried (the C++ keeps proc lists that the
 //! buffs fill and empty).
 //!
-//! Not ported: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
+//! Ported below: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
 //! AA procs (`aabonuses.*Proc`), NPC innate procs (`PermaProcs`), the `ProcChanceSPA` / `SpellProcChance`
-//! bonuses, `NumHits` of procs, twinproc, the level override of buff procs,
-//! the quest event `EVENT_WEAPON_PROC` and the skill procs (`TrySkillProc`).
+//! bonuses, `NumHits` of procs, the quest event `EVENT_WEAPON_PROC`; the skill procs (`TrySkillProc`) are
+//! `try_skill_proc`. Not ported: twinproc, the level override of buff procs.
 
 use std::sync::Arc;
 

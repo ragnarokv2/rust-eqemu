@@ -5,8 +5,9 @@
 //! (`Spells:UseLiveSpellProjectileGFX`), a fire item for fire spells (`Spells:FRProjectileItem_NPC` for an NPC, the
 //! SoF one for a player) or an arrow.
 //!
-//! Not ported: the archery and throwing projectile attacks of a player (`ProjectileAtk` skill 7 and 51 use the ranged
-//! attacks) and the casting animation override of `DoAnim`.
+//! The archery and throwing projectile attacks of a player (`ProjectileAtk` skill 7 and 51) fly here too
+//! (`try_projectile_attack` and `land_ranged_projectile` in special_attacks.rs).
+//! Not ported: the casting animation override of `DoAnim`.
 
 use eq_rof2::ops::OP_SomeItemPacketMaybe;
 

@@ -4,10 +4,10 @@
 //! client_packet.cpp (OP_TradeSkillCombine, OP_RecipeAutoCombine, OP_RecipesFavorite,
 //! OP_RecipesSearch, OP_RecipeDetails).
 //!
-//! Not ported (they need systems this crate does not have yet): the quest events (EVENT_COMBINE,
-//! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, EVENT_SKILL_UP), the player event log,
-//! group messages (`has successfully fashioned`), task updates, item discovery
-//! (CheckItemDiscoverability), the skill-up titles, and the item bonuses
+//! The quest events EVENT_COMBINE,
+//! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, the player event log (`pe_combine`) and item discovery
+//! (CheckItemDiscoverability) are below. Not ported: EVENT_SKILL_UP of a tradeskill,
+//! group messages (`has successfully fashioned`), task updates, the skill-up titles, and the item bonuses
 //! (item `skillmod`, and the item part of `ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`;
 //! the AA and buff parts are read by `bonus_consumers.rs`). The augmentation sealer (Object::HandleAugmentation) belongs
 //! to OP_AugmentItem. World containers are supplied by the objects code through

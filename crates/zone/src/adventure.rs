@@ -7,8 +7,10 @@
 //! `LoadAdventureFlavor`), the kill, loot and rescue hooks of attack.cpp / corpse.cpp and the
 //! adventure door of doors.cpp - upstream 1d9cb5c.
 //!
-//! Not ported: the rescue NPC's hail (`CheckLDoNHail`) and its completion check, the Discord merchant's
-//! PVP stat window update, the keyring entry of the adventure door item, EVENT_LDON_POINTS_*.
+//! Not ported: the Discord merchant's
+//! PVP stat window update. The rescue NPC's hail (`CheckLDoNHail`) and its completion check are `check_ldon_hail`
+//! and `rescue_npc_tic`, the keyring entry of the adventure door item is `adventure_door_click`, EVENT_LDON_POINTS_*
+//! is ldon.rs.
 //! Fixed against the upstream (which charges the wrong price or nothing at all): a purchase that cannot be
 //! afforded stops after the message instead of carrying on to give the item, so no item is ever free.
 

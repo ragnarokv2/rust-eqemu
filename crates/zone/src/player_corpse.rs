@@ -8,9 +8,10 @@
 //!
 //! Looting a player corpse goes through corpse.rs (the loot packets are shared with NPC corpses).
 //!
-//! Not ported: PVP loot (PlayerKillItem), the graveyard (this zone has none), GM corpse commands,
-//! SummonAllCharacterCorpses and the corpse depop messages to other zones, Become-NPC corpses,
-//! Zone:LevelBasedEXPMods, the corpse light, quest/Lua corpse events, player event logs.
+//! Not ported: Become-NPC corpses, the corpse light, the quest events of a player's death. Elsewhere or
+//! below: PVP loot (PlayerKillItem, corpse.rs), the graveyard timer, GM corpse commands (#corpse),
+//! SummonAllCharacterCorpses and the corpse depop messages to other zones (`summon_all_corpses`),
+//! Zone:LevelBasedEXPMods, the player event logs (`pe_rez`, `pe_death`).
 //! Without a world link, consent and resurrection requests are applied in this zone directly
 //! (the C++ sends them through world and gets them back).
 

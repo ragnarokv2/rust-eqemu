@@ -4,8 +4,8 @@
 //!
 //! The raid lives in `Server::raids` and is written through to `raid_members`/`raid_details`; the
 //! other zones learn about a change from a ServerOP_Raid* message and reload the raid from the
-//! database, the way `Raid::LearnMembers` does. Not ported: bots, the raid-wide money split
-//! (the raid leadership AAs are in leadership.rs).
+//! database, the way `Raid::LearnMembers` does. Not ported: bots. The raid-wide money split is
+//! `raid_split_money` (titles.rs); the raid leadership AAs are in leadership.rs.
 
 use std::collections::HashMap;
 

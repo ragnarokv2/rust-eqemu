@@ -1,6 +1,6 @@
 //! #show npc_type and the full NPC form of #show stats / #show npc_stats (`Mob::ShowStats` of a NPC,
 //! zone/mob.cpp, upstream 1d9cb5c; the print order and formats are the C++ ones).
-//! Not ported (the line prints the C++ default): mana regen of a NPC, the charmed stats
+//! Not ported (the line prints the C++ default): the charmed stats
 //! block (skipped), proximity (skipped), quest globals (Disabled), the ammo model name (IT10), the NPC's own pet.
 //! Kept C++ quirk: the `Spawn | Raid` line passes a third argument that fmt ignores.
 

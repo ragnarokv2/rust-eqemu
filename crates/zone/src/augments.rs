@@ -5,7 +5,7 @@
 //!
 //! The item is changed on a copy and the copy takes the place of the original only when every check has
 //! passed, so a refused action leaves the inventory as it was. A stackable augment goes in as one piece (the
-//! C++ copies its whole stack into the socket). Not ported: the augment quest events, the wear change after an
+//! C++ copies its whole stack into the socket). The augment quest events are raised below. Not ported: the wear change after an
 //! augment on a worn item (ornamentation), the older tradeskill object augmentation of the pre-RoF clients.
 
 use eq_rof2::ops::*;

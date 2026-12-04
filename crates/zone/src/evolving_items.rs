@@ -4,8 +4,8 @@
 //! `character_evolving_items` row of an item), and the XP transfer window (`TRANSFER_XP`,
 //! `TRANSFER_WINDOW_DETAILS`).
 //!
-//! Not ported: the player event logs (`EVOLVE_ITEM`, `PARCEL_SEND`), `CheckItemDiscoverability`,
-//! the GM `#evolve` commands.
+//! Not ported: the `PARCEL_SEND` player event of the augments sent by parcel,
+//! the GM `#evolve` commands. The `EVOLVE_ITEM` player event is `pe_evolve`; `CheckItemDiscoverability` runs.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};

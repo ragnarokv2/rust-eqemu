@@ -7,8 +7,9 @@
 //! (`character_inspect_messages`). A popup answer says what the zone stored for the popup's buttons, not what
 //! the client sends: the client only names the popup id.
 //!
-//! Not ported: `MemorizeSpellFromItem` and the stats window of the engine's own popup ids (they only end),
-//! the zone's `event_popup_response`, the ornamentation augment's icon of an inspected item (the instance's
+//! Not ported: `MemorizeSpellFromItem` of the engine's own replace-spell popup id (it only ends; the stats window
+//! popup and the zone's `event_popup_response` are in `handle_popup_response`),
+//! the ornamentation augment's icon of an inspected item (the instance's
 //! own ornament icon is used), the chest-name message of an inspect event with no script (the host cannot
 //! say that a script has no handler).
 

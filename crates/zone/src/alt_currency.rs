@@ -5,8 +5,8 @@
 //!
 //! The values live in `character_alt_currency` (`Client::alt_currency`, read when the client zones in and
 //! written on every change); the currencies in `alternate_currency` are read when needed.
-//! Not ported: `EVENT_ALT_CURRENCY_*` quest events, the merchant buy and sell player event logs, the trader
-//! and buyer mode ending of a reclaim.
+//! Not ported: the merchant buy and sell player event logs, the trader
+//! and buyer mode ending of a reclaim. The `EVENT_ALT_CURRENCY_*` quest events are raised below.
 
 use crate::transfer_check::Transfer;
 use eq_db_repos::tables::{

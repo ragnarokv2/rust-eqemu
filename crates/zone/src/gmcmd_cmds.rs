@@ -7,8 +7,9 @@
 //! #instance and #dz are in gmcmd_dz.rs, more commands in gmcmd_more.rs.
 //!
 //! Not ported (the command answers that it is not ported yet): every other command, set/show/find
-//! sub command, #goto and #summon of a player in another zone (they go through the world server),
-//! #show zone_status (world), #worldshutdown (the Rust world has no shutdown order). Messages that carry a saylink are plain text here.
+//! sub command that no other gmcmd file handles. #goto and #summon of a player in another zone go through the world
+//! server (`client_goto_player`, `summon_offline_player`); #show zone_status and #worldshutdown are in
+//! gmcmd_rest33.rs and gmcmd_rest16.rs (the shutdown order goes to world). Messages that carry a saylink are plain text here.
 
 use std::sync::Arc;
 

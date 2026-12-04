@@ -2,8 +2,8 @@
 //! Kept C++ quirks: Rampage's attack rounds are `Attack` calls from the spell, so a caster that is casting is
 //! not stopped; the AE rampage timer's length is the spell value x 10 seconds ("live bug"); Fading Memories
 //! with a non-client target removes the CASTER from the hate lists (`RemoveFromTargets(caster)`).
-//! Not ported: horses are not skipped by `AEAttack` (no horse NPCs here), the Shroud of Stealth hide of
-//! Fading Memories, the extra attack chance bonuses of `DoAttackRounds` (see `client_attack_rounds`).
+//! Not ported: horses are not skipped by `AEAttack` (a mount NPC is hit too), the Shroud of Stealth hide of
+//! Fading Memories. The extra attack chance bonuses of `DoAttackRounds` are in `client_attack_rounds`.
 
 use crate::Server;
 use crate::procs::SLOT_PRIMARY;

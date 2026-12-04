@@ -8,9 +8,9 @@
 //! Opcodes upstream has no handler for (OP_CharInventory, OP_Unknown, OP_WorldObjectsSent after
 //! the zone-in, ...) are not logged as unhandled any more (`upstream_opcodes.rs`). OP_FloatListThing
 //! goes to upstream's cheat manager (`ProcessMovementHistory`), which is not ported: it is ignored.
-//! Not ported: applying the chat and combat filters where upstream calls `FilteredMessage*` (the
-//! filter table is kept and the three checks of `MessageString` run), tribute itself (only the
-//! lists are sent), a boat that is controlled by a client, blocked buffs refusing a buff, mercenaries.
+//! Not ported: mercenaries. Elsewhere: the chat and combat filters where upstream calls `FilteredMessage*`
+//! (filtered_msgs.rs, with the three checks of `MessageString`), tribute itself (tribute.rs), a boat that is
+//! controlled by a client (client_process.rs), blocked buffs refusing a buff (`is_blocked_buff`).
 
 use eq_db_repos::tables::{tribute_levels::TributeLevels, tributes::Tributes};
 use eq_rof2::ops::*;

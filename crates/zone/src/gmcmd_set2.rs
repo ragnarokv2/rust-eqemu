@@ -1,8 +1,8 @@
 //! More #set and #show sub commands (zone/gm_commands/set, show): gender, race, texture, frozen;
 //! line_of_sight, field_of_view, buried_corpse_count.
 //!
-//! Not ported: #set texture and hero_model for a player race (they send wear changes), the
-//! permanent variants (they need the character's base race and gender saved).
+//! Not ported: #set texture for a player race (it sends wear changes). #set hero_model is gmcmd_rest25.rs, the
+//! permanent variants (the character's base race and gender saved) are gmcmd_sub_gap.rs.
 
 use crate::Server;
 use crate::gmcmd::{Sep, to_bool, to_int};

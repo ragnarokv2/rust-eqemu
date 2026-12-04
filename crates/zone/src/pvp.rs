@@ -3,9 +3,9 @@
 //! (upstream 1d9cb5c). Who may hit whom is `Server::attack_allowed` / `beneficial_allowed`.
 //!
 //! Kept from the C++: when a duelist dies to somebody who is not their opponent, the opponent's duel
-//! is NOT ended (`SetDuelTarget(0)` runs first, so the lookup finds no one). Not ported: the duel
-//! does not end by distance (upstream has no such rule), PVP regions (`temp_pvp`), the guard
-//! faction assist (`PVPEnableGuardFactionAssist`).
+//! is NOT ended (`SetDuelTarget(0)` runs first, so the lookup finds no one). As upstream, the duel
+//! does not end by distance (upstream has no such rule). PVP regions (`temp_pvp`, `check_region_type_changes`) and the
+//! guard faction assist (`PVPEnableGuardFactionAssist`, `pvp_guard_assist`) are below.
 
 use crate::Server;
 use crate::inventory::chat_color;

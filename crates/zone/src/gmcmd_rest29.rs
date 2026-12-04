@@ -3,8 +3,10 @@
 //! saves it into `doors`. The door a GM works on is kept per client (`Server::gm_tools`, the C++
 //! `Client::GetDoorToolEntityId`).
 //! Not ported: the `tool_game_objects` model table download of `#door` (the table must exist; the model lists
-//! read it), the line of sight test `Doors::IsDoorBetween` of `drawbox` beyond drawing the box corners, and the
-//! `LoadZoneDoors` reload `EntityList::CreateDoor` does (the new door is added to the doors in memory).
+//! read it), and the
+//! `LoadZoneDoors` reload `EntityList::CreateDoor` does (the new door is added to the doors in memory). The line of
+//! sight test `Doors::IsDoorBetween` is `is_door_between` (los_cheat.rs); `drawbox` only draws the box corners, and
+//! upstream's `drawbox` drops the test's answer too.
 
 use std::collections::HashMap;
 

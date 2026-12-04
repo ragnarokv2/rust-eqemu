@@ -4,9 +4,10 @@
 //!
 //! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
 //! never waits for a reply. Spell scrolls and tomes are item_scroll.rs. Not ported: bard item clicks that replace a
-//! song, charm (scaling) items, the pet target of a
-//! click, the player quest events (EVENT_ITEM_CLICK*_CLIENT), EVENT_READ_ITEM, the cheat manager and the
-//! player event logs. A click casts through the same path as `#castspell`: the cast runs for the
+//! song, the pet target of a
+//! click, the player event logs. Charm (scaling) items are item_scripts.rs, the player quest events
+//! (EVENT_ITEM_CLICK*_CLIENT) `quest_item_click`, EVENT_READ_ITEM `read_book`, and the cheat manager is told
+//! of each request. A click casts through the same path as `#castspell`: the cast runs for the
 //! spell's cast time, no mana, and a charge is used when it lands.
 
 use eq_db_repos::tables::books::Books;

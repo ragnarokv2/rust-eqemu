@@ -2,7 +2,7 @@
 //! missing ones inserted, ETL ids, retention truncation), `ServerOP_PlayerEvent` into the batch queue,
 //! `Process` (the batch timer), `ReloadSettings`. The queue, the SQL and the ETL are `rust-queryserv`'s
 //! `events` module, shared with queryserv (which runs them instead when `Logging:PlayerEventsQSProcess`).
-//! Not ported: the Discord delivery in UCS (the packet is forwarded to UCS when an event has a webhook).
+//! The packet is forwarded to UCS when an event has a webhook; UCS delivers it (crates/ucs/src/discord.rs).
 
 use crate::world::World;
 use mysql_async::prelude::Queryable;

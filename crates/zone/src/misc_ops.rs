@@ -1,8 +1,8 @@
 //! Client opcodes of the audit C list that are small: `OP_GroupMakeLeader` (/makeleader),
 //! `OP_ItemName`, `OP_LeadershipExpToggle` and the opcodes upstream ignores (client_packet.cpp) - upstream
-//! 1d9cb5c. Not ported: `OP_HideCorpse` and
-//! `OP_ConsiderCorpse` (corpse visibility and the corpse consider), `OP_RemoveTrap` and `OP_UpdateAura`
-//! (auras.rs), `OP_FindPersonRequest` (find_person.rs), `OP_TaskHistoryRequest`.
+//! 1d9cb5c. `OP_ConsiderCorpse` (the corpse consider) is here too; `OP_HideCorpse` (corpse visibility) and
+//! `OP_TaskHistoryRequest` are ops_w3.rs, `OP_RemoveTrap` and `OP_UpdateAura`
+//! aura.rs, `OP_FindPersonRequest` find_person.rs.
 
 use crate::Server;
 use crate::inventory::chat_color;

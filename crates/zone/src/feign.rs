@@ -9,7 +9,7 @@
 //! two minutes of feigning the whole zone forgets. A feigned player cannot attack, adds no hate and is not seen
 //! by aggro scans; standing, sitting, crouching or looting ends it, and so does a hostile spell that hits.
 //!
-//! Not ported: the `EVENT_FEIGN_DEATH` quest events (a script cannot veto the forgetting), the `FeignedCastOnChance`
+//! The `EVENT_FEIGN_DEATH` quest events are raised below. Not ported: the `FeignedCastOnChance`
 //! bonus beyond the SE 239 buffs and AAs, feigning pets' memory (pets keep their own `feigned` flag), the
 //! mercenary and bot branches.
 

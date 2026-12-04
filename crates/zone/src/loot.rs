@@ -2,8 +2,9 @@
 //! CheckTrivialMinMaxLevelDrop) and zone/zone_loot.cpp (Zone::LoadLootTables and the loot table
 //! getters). The rolls draw from `zone->random` in the C++ order so a scripted generator can
 //! replay them. Global loot (zone/global_loot_manager.cpp, `ZoneDatabase::LoadGlobalLoot`,
-//! `NPC::CheckGlobalLootTables`) is here too. Not ported (see PORTING_STATUS.md): quest AddItem/RemoveItem,
-//! loot events, NPC light and bow/arrow/weapon flags, the NPC's own inventory profile.
+//! `NPC::CheckGlobalLootTables`) is here too, with `npc_add_item` for quest AddItem/RemoveItem (quest_api.rs) and
+//! the face stab flag of a primary weapon; the loot events are quest.rs. Not ported (see PORTING_STATUS.md):
+//! NPC light and bow/arrow flags, the NPC's own inventory profile.
 
 use crate::npc_types::NpcType;
 use std::sync::Arc;

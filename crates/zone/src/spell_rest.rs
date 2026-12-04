@@ -2,9 +2,9 @@
 //! `GetActReflectedSpellDamage`), the Harmony level check (`HarmonySpellLevelCheck`), SE_SpinTarget,
 //! SE_SetBodyType (`Mob::SetBodyType`) and `Mob::CastOnNumHitFade`.
 //!
-//! Not ported here: the cast-time Harmony check of `DoCastingChecksOnTarget` (the cast checks on the target
-//! do not exist in this port), the NPC spell focus / spell scale and the skill damage amount parts of
-//! `GetActReflectedSpellDamage`.
+//! Not ported here: the cast-time Harmony check of `DoCastingChecksOnTarget` (`target_restriction_fails` does not
+//! make it), and the skill damage amount parts of
+//! `GetActReflectedSpellDamage` (its NPC spell focus / spell scale part is `npc_spell_scale`).
 
 use crate::Server;
 use crate::spell_data::SpellData;

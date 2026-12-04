@@ -2,9 +2,9 @@
 //! SenseTraps, SafeFallSuccess, SafePoint, UnderWorld, RandomReq, Track, TrackTarget,
 //! TrackUnknown, Begging; client_process.cpp: DoTracking; entity.cpp: MakeTrackPacket).
 //!
-//! Not ported: the quest event
-//! `EVENT_USE_SKILL`, the exempt flags of the movement cheat manager, `GetSkillReuseTime`
-//! bonuses (the reuse is the plain 9 seconds of sense traps), `Mob::Attack` of a begging
+//! The quest event
+//! `EVENT_USE_SKILL` (`check_increase_skill`), the `Assist` exempt flag of the cheat manager and the `GetSkillReuseTime`
+//! bonuses (`skill_reuse_time`) are ported. Not ported: `Mob::Attack` of a begging
 //! target (it is put on the beggar's hate list: it attacks on its next turn).
 
 use eq_formulas::combat::DamageHitInfo;

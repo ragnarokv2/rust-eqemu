@@ -4,8 +4,9 @@
 //! `trap_template`), zone.cpp `LoadLDoNTraps` / `LoadLDoNTrapEntries`, attack.cpp (a chest that is hit) -
 //! upstream 1d9cb5c.
 //!
-//! Not ported: EVENT_LDON_POINTS_GAIN/LOSS, EVENT_INSPECT, the group and raid split of the chest experience
-//! (the opener gets it), the target being an aura (auras are not NPCs here).
+//! Not ported: the group and raid split of the chest experience
+//! (the opener gets it), the target being an aura (an aura NPC is not refused). EVENT_LDON_POINTS_GAIN/LOSS is
+//! raised by `update_ldon_points`, EVENT_INSPECT by ops_b.rs.
 
 use std::collections::HashMap;
 

@@ -3,8 +3,9 @@
 //! zone.cpp: `LoadVeteranRewards`; client_evolving_items.cpp: `DoEvolveItemToggle`,
 //! `SendEvolvingPacket`, `DoEvolveItemDisplayFinalResult`).
 //!
-//! Not ported: the evolving items manager, so the XP transfer window (`TRANSFER_XP`,
-//! `TRANSFER_WINDOW_DETAILS`: `DetermineTransferResults`, the cereal reply) answers nothing, the
+//! The XP transfer window (`TRANSFER_XP`,
+//! `TRANSFER_WINDOW_DETAILS`: `DetermineTransferResults`, the cereal reply) is evolving_items.rs.
+//! Not ported: the
 //! veteran rewards are read when the first client asks (a reload keeps them), a reward claim does
 //! not save the character at once (the inventory write is queued as every item move is).
 

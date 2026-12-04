@@ -2,8 +2,8 @@
 //! the Seperator argument parser of common/seperator.h and the command_settings /
 //! command_subsettings status levels and aliases. The commands themselves are in gmcmd_cmds.rs.
 //!
-//! Not ported: saylinks in messages (plain text instead), the EVENT_COMMAND / EVENT_GM_COMMAND quest
-//! events, GM command player event logs, bot commands (Bots are off).
+//! Not ported: saylinks in messages (plain text instead), bot commands (Bots are off). The EVENT_COMMAND /
+//! EVENT_GM_COMMAND quest events and the GM command player event logs (`pe_gm_command`) are raised below.
 
 use std::collections::HashMap;
 

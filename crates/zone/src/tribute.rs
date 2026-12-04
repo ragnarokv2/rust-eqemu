@@ -6,7 +6,7 @@
 //! The active tribute puts one item per chosen tribute in the tribute slots (400-404); the bonus path
 //! (`bonuses.rs`) counts them like worn items without the equip check (`AddItemBonuses(is_tribute)`).
 //! The timer runs on `Client::tribute_timer`: it re-activates (and re-charges) the tribute every ten minutes.
-//! Not ported: the guild tribute window (see `guild_tribute.rs`).
+//! The guild tribute window is `guild_tribute.rs`.
 
 use eq_rof2::ops::*;
 

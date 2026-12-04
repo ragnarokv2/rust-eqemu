@@ -5,8 +5,9 @@
 //! and zone/client.cpp (AddMoneyToPP).
 //!
 //! The coin is taken when the corpse is opened (OP_MoneyOnCorpse is only a server reply on
-//! current clients). Not ported: player corpses, group/raid loot permission and coin split,
-//! consent, GM lock, PVP loot, quest/zone loot events, tasks, player event logs, adventure,
+//! current clients). Player corpses, group/raid loot permission (`corpse_group_raid_looters`), consent
+//! (player_corpse.rs), GM lock, PVP loot, quest/zone loot events, tasks, player event logs and adventure are
+//! handled below. Not ported: the group coin split of an auto-split looter,
 //! dynamic zones, `CalcBonuses` and wear changes after taking a worn item.
 
 use eq_rof2::ops::*;

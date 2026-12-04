@@ -8,10 +8,10 @@
 //!
 //! Trades between two players are in `trade_pc.rs`; this file keeps the `TradeState` both use.
 //!
-//! Not ported: bot trades, pets taking items, `eq.handin` /
-//! multiquest, task hand-ins (`UpdateTasksOnDeliver`), the trade logs and the NPC_HANDIN player
-//! event, and `OP_MoveCoin` between different coin types (only the same type from the inventory
-//! to the trade window, and back out on cancel).
+//! Not ported: bot trades, pets taking items. `eq.handin` /
+//! multiquest is eq-quest-lua's, task hand-ins are `update_tasks_on_deliver` (`UpdateTasksOnDeliver`), the trade
+//! logs and the NPC_HANDIN player event are `pe_handin`, and `OP_MoveCoin` converts between different coin types, from the
+//! inventory too (`handle_move_coin`).
 
 use eq_rof2::ops::{
     OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_MoneyUpdate,

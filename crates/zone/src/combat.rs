@@ -1314,7 +1314,7 @@ impl Server {
     }
 
     /// `Client::DoAttackRounds` for the primary hand (the double attack, the triple attack and flurry): one
-    /// swing, then the extra ones the skills and bonuses give. Not ported: the extra attack chance bonuses.
+    /// swing, then the extra ones the skills and bonuses give, the extra attack chance bonuses included.
     pub(crate) async fn client_attack_rounds(&mut self, id: u16, target: u16, m: &Mob) {
         Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
         if self.client_double_attack(m) {

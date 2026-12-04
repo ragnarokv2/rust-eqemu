@@ -6,9 +6,9 @@
 //! invulnerability, the tutorial and loading zones, and (beyond upstream) no more than one report of a kind
 //! every 250 ms, so a script cannot replay the damage of one fall. A report that is refused never heals.
 //!
-//! Not ported: the character's environment damage modifier and invulnerable-environment flag (Lua only),
+//! Ported too: the character's environment damage modifier and invulnerable-environment flag (Lua only),
 //! the fall damage reduction of spell, item and AA bonuses (`ReduceFallDamage`), breaking the invisibility
-//! spells on a trap (hiding is cancelled).
+//! spells on a trap (`common_break_invisible`).
 
 use eq_formulas::combat::DamageHitInfo;
 use eq_rof2::ops::*;

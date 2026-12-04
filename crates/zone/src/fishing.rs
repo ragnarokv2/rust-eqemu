@@ -2,9 +2,9 @@
 //! `ZoneDatabase::LoadFishing` / `LoadForage`) with `Handle_OP_Fishing` and `Handle_OP_Forage`
 //! (client_packet.cpp) and the fishing timer of `Client::Process`.
 //!
-//! Not ported: the player events and the quest events (EVENT_FISH_START / SUCCESS / FAILURE,
-//! EVENT_FORAGE_*), `CheckItemDiscoverability`, new tradeskill titles, the forage mastery bonus
-//! (`ForageAdditionalItems`, bonuses are not computed), the skill bonus of the worn bait (the item
+//! The player events and the quest events (EVENT_FISH_START / SUCCESS / FAILURE,
+//! EVENT_FORAGE_*), `CheckItemDiscoverability` and the forage mastery bonus
+//! (`ForageAdditionalItems`, SPA 313) are below. Not ported: new tradeskill titles, the skill bonus of the worn bait (the item
 //! skill modifier is added only for bait outside the worn slots, as upstream) and the NPC that
 //! rises from the water is a plain NPC (no water gravity behaviour).
 

@@ -8,9 +8,10 @@
 //! alarm, mystic and bandit spawns, damage), the 5 s reset, `triggered_number`, `despawn_when_triggered`, respawn
 //! (`respawn_time` + variance) and trap groups (the respawning trap rolls one of its group), Sense Traps (finds
 //! and flags the trap, turns the client toward it) and Disarm Traps.
-//! Not ported: `CheckGlobalLootTables` of the spawned NPCs, the `TrapCircumvention` bonus of a failed disarm,
-//! `#repop` / `ServerOP_RepopZone` resetting traps (`UpdateAllTraps`), `Zone::Repop` clearing the pointers, the
-//! `GetTrapInfo` of `#list`.
+//! Not ported:
+//! `#repop` / `ServerOP_RepopZone` resetting traps (`UpdateAllTraps`), `Zone::Repop` clearing the pointers.
+//! `CheckGlobalLootTables` of the spawned NPCs is in `npc_add_loot_table`, the `TrapCircumvention` bonus of a
+//! failed disarm is below, the `GetTrapInfo` list is `show_traps` (gmcmd_rest23.rs).
 
 use std::sync::Arc;
 

@@ -3,9 +3,9 @@
 //! (EntityList::ProcessProximitySay), and the other quest actions of this slice (`eq.set_anim`,
 //! `Mob:SetRunning`, `NPC:ModifyNPCStat`).
 //!
-//! Not ported: the area list (EVENT_ENTER_AREA / LEAVE_AREA), the task proximities of
-//! Client::ProcessTaskProximities, `eq.set_proximity_range`. `ModifyNPCStat` only records the
-//! `modify_stat_<name>` entity variable: applying the stats waits for the combat state refactor.
+//! The area list (EVENT_ENTER_AREA / LEAVE_AREA) is below; the task proximities of
+//! Client::ProcessTaskProximities are `handle_task_explore`, and `eq.set_proximity_range` sets the box.
+//! `ModifyNPCStat` records the `modify_stat_<name>` entity variable and applies the stat (`modify_stat`; the combat state refactor is done).
 
 use std::collections::HashMap;
 

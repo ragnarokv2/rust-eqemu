@@ -1,6 +1,6 @@
 //! SE_Fear (23) and SE_Blind (20) of `Mob::SpellEffect`, and their fade (`BuffFadeBySlot`). An NPC runs from
 //! fear point to fear point under `ai::engaged_step` while `currently_fleeing` (`Combat:EnableFearPathing`).
-//! Not ported: a client's server-driven fear run (`Client::AI_Start`), the blind of bots.
+//! Not ported: the blind of bots. A client's server-driven fear run (`Client::AI_Start`) is client_fear.rs.
 
 use crate::Server;
 use crate::spell_data::SpellData;

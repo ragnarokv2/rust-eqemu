@@ -21,8 +21,8 @@
 //! them, lore, the compensation items held and not augmented, no item bought and offered, at most ten
 //! compensation items, at most `MAX_BUY_LINES` lines, a total under the transaction limit) and names and icons
 //! come from the item table. Not ported: the buy line quantity change of a line while a customer browses is
-//! sent in full (not as the C++ partial update), `PlayerEvent::BARTER_TRANSACTION`, the camp / zone checks of a
-//! buyer beyond ending buyer mode.
+//! sent in full (not as the C++ partial update), the camp / zone checks of a
+//! buyer beyond ending buyer mode. `PlayerEvent::BARTER_TRANSACTION` is `pe_barter`.
 
 use crate::transfer_check::Transfer;
 use std::collections::HashMap;

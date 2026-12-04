@@ -2,8 +2,8 @@
 //! Mob::SetSpecialAbility / SetSpecialAbilityParam / ModSkillDmgTaken / TempName / SetBodyType /
 //! ChangeSize, NPC::SaveGuardSpot.
 //!
-//! Not ported: the respawn of the spawn packet when a body type change needs one (types 11 and
-//! 65+), and the item/spell bonuses of GetSkillDmgTaken (only the script's modifier is applied).
+//! Not ported: the item/spell bonuses of GetSkillDmgTaken (only the script's modifier is applied). The respawn of
+//! the spawn packet when a body type change needs one (types 11 and 65+) is `set_body_type`.
 
 use eq_formulas::mob::special as sp;
 use eq_quest_lua::MobOp;

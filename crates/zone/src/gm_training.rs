@@ -5,9 +5,9 @@
 //! The trainer window opens when a client hails a class trainer NPC (class 20..=35, the "GM"
 //! classes): the server answers OP_GMTraining with the highest skill the character can be trained
 //! to, then every OP_GMTrainSkill raises one skill (or language) by one point for a price, and
-//! OP_GMEndTraining closes the window. Not ported: the spell, item and AA bonuses to a skill cap
-//! (`RaiseSkillCap`, `GrantForage`) and `SecondaryForte` (a second spell specialization), which
-//! need bonuses this port does not compute yet, and the pre-RoF2 Berserker piercing swap.
+//! OP_GMEndTraining closes the window. The bonuses to a skill cap
+//! (`RaiseSkillCap`, `GrantForage`) and `SecondaryForte` (a second spell specialization) are read by
+//! `max_skill_after_specialization`. Not ported: the pre-RoF2 Berserker piercing swap.
 
 use eq_rof2::ops::*;
 

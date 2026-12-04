@@ -112,6 +112,15 @@ impl Server {
         amount: i64,
         spell: u16,
     ) {
+        // Mob::CommonDamage: the damage of a damage shield is no credit for a player (hate, and so experience)
+        // unless Combat:EXPFromDmgShield, and not while the player feigns; any other shield owner is credited
+        let credit = match self.entity.clients.get(&source) {
+            Some(c) => self.rules.b("Combat:EXPFromDmgShield") && !c.combat.feigned,
+            None => true,
+        };
+        if credit {
+            self.spell_hate(source, target, amount, amount);
+        }
         Box::pin(self.apply_damage(
             source,
             target,
@@ -123,6 +132,38 @@ impl Server {
             false,
         ))
         .await;
+    }
+
+    /// Mob::CommonDamage: a lifetap spell's damage heals its caster (and the caster's emote "beams a smile"
+    /// goes to everyone near the target); `Spells:CompoundLifetapHeals` puts the heal through
+    /// `GetActSpellHealing` first.
+    async fn lifetap_heal(&mut self, source: u16, target: u16, spell: u16, damage: i64) {
+        let Some(sp) = self.spells.get(spell).cloned() else {
+            return;
+        };
+        if source == 0
+            || self.entity.mob_ref(source).is_none()
+            || !self.rules.f().is_lifetap_spell(spell, &sp.formula)
+        {
+            return;
+        }
+        let mut healed = damage;
+        if self.rules.b("Spells:CompoundLifetapHeals") {
+            healed = self.act_spell_healing(source, &sp, healed, 0);
+        }
+        // HealDamage(healed) without a healer: the plain heal lines
+        Box::pin(self.spell_hit_points(0, source, healed, 0, false)).await;
+        let range = self.rules.i("Range:SpellMessages") as f32;
+        let attacker = String::from_utf8_lossy(&self.clean_name(source)).into_owned();
+        let victim = String::from_utf8_lossy(&self.clean_name(target)).into_owned();
+        self.filtered_message_close(
+            target,
+            false,
+            range,
+            263, // Chat::Emote
+            crate::filtered_msgs::F_SOCIALS,
+            &format!("{attacker} beams a smile at {victim}"),
+        );
     }
 
     /// The /shield part of Mob::Damage, out of `apply_damage` so its frame stays small: the
@@ -274,6 +315,12 @@ impl Server {
         } else {
             hit
         };
+        if hit.damage_done > 0
+            && let Some((spell_id, _)) = spell
+        {
+            self.lifetap_heal(source, target, spell_id, hit.damage_done)
+                .await;
+        }
         let from = match self.combat_body(source) {
             Some(from) => from,
             None if spell.is_some() => to,

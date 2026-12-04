@@ -64,6 +64,13 @@ impl Server {
             .get(&id)
             .map_or((0, 0), |n| (n.level, n.npc_type.level));
         let snare_overrides = self.rules.b("Spells:SnareOverridesSpeedBonuses");
+        // Combat:AllowRaidTargetBlind: a raid target takes no IsBlind bonus (the blind effect itself still lands)
+        let blinds = self.rules.b("Combat:AllowRaidTargetBlind")
+            || !self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| n.npc_type.raid_target);
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
             for (slot, buff) in buffs
@@ -83,7 +90,10 @@ impl Server {
                         191 => flags[2] = true,
                         40 => flags[3] = true,
                         23 => flags[4] = true,
-                        20 => flags[5] = true,
+                        20 => {
+                            flags[5] = true;
+                            bonus.more.is_blind |= blinds;
+                        }
                         _ => {}
                     }
                 }
@@ -199,7 +209,10 @@ impl Server {
                 match spa {
                     15 | 417 => mana_regen = 0,
                     3 => speed = 0,
-                    20 => flags[5] = false,
+                    20 => {
+                        flags[5] = false;
+                        bonus.more.is_blind = false;
+                    }
                     23 => flags[4] = false,
                     40 => flags[3] = false,
                     _ => {}
@@ -1895,6 +1908,67 @@ pub(crate) mod tests {
         s.rules.set("Spells:PreNerfBardAEDoT", "true");
         s.land_spell(caster, npc, &mob, &song).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 86);
+    }
+
+    /// A blind buff makes an NPC blind (the IsBlind bonus), except a raid target unless
+    /// `Combat:AllowRaidTargetBlind`.
+    #[tokio::test]
+    async fn a_raid_target_takes_no_blind_bonus_unless_the_rule_allows() {
+        let (mut s, caster, npc) = zone_fixture();
+        let blind = spell(370, 20, 0, 60, true);
+        s.spells.insert_for_test(blind.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &blind).await;
+        assert!(s.entity.npcs[&npc].mob.buffs.stats.more.is_blind);
+        // a raid target
+        let mut t = (*s.entity.npcs[&npc].npc_type).clone();
+        t.raid_target = true;
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new(t);
+        s.recalculate_buffs(npc);
+        assert!(!s.entity.npcs[&npc].mob.buffs.stats.more.is_blind);
+        assert!(
+            s.entity.npcs[&npc].mob.buffs.blind,
+            "the effect itself still lands"
+        );
+        s.rules.set("Combat:AllowRaidTargetBlind", "true");
+        s.recalculate_buffs(npc);
+        assert!(s.entity.npcs[&npc].mob.buffs.stats.more.is_blind);
+    }
+
+    /// A lifetap spell heals its caster by the damage it did (Mob::CommonDamage); `Spells:CompoundLifetapHeals`
+    /// puts the heal through the caster's healing foci first.
+    #[tokio::test]
+    async fn a_lifetap_heals_the_caster_by_its_damage() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut tap = spell(350, se::CURRENT_HP, -50, 0, true);
+        tap.formula.target_type = 13; // ST_Tap
+        s.spells.insert_for_test(tap.clone());
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .set_combat_hp(100);
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &tap).await;
+        assert_eq!(s.entity.clients[&caster].combat_hp(), 150);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 50);
+        // another spell does not heal the caster
+        let nuke = spell(351, se::CURRENT_HP, -10, 0, true);
+        s.spells.insert_for_test(nuke.clone());
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        assert_eq!(s.entity.clients[&caster].combat_hp(), 150);
+    }
+
+    /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the
+    /// rule; an NPC owner's always.
+    #[tokio::test]
+    async fn damage_shield_damage_credits_a_player_only_under_the_rule() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.apply_shield_damage(caster, npc, 5, 360).await;
+        assert!(!s.entity.npcs[&npc].combat.hate.contains(caster));
+        s.rules.set("Combat:EXPFromDmgShield", "true");
+        s.apply_shield_damage(caster, npc, 5, 360).await;
+        assert!(s.entity.npcs[&npc].combat.hate.contains(caster));
     }
 
     /// A kill by a spell alone (a direct hit, a DoT tick, a bard song pulse is the same landing)

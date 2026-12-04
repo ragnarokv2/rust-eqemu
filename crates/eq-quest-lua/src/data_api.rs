@@ -91,6 +91,13 @@ impl UserData for Zone {
             crate::bindings::class_lookup(lua, &["Zone"], key)
         });
         crate::exp_mod_api::add_zone_methods(m);
+        // IsSpecialBindLocation(x, y, z, heading): the boxes of the zones that allow a bind outside a city
+        m.add_method(
+            "IsSpecialBindLocation",
+            |_, z, (x, y, _z, _h): (f64, f64, Option<f64>, Option<f64>)| {
+                Ok(z.host.mob_get(0, "IsSpecialBindLocation", [x, y]) == Some(1.0))
+            },
+        );
         // Signal(id) queues a zone signal; Set/GetInstanceTimeRemaining; the spawn timer calls
         for (name, key) in [
             ("Signal", "signal"),

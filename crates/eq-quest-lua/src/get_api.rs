@@ -235,6 +235,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("SendWearChange", Mob),
     ("SetAFK", Client),
     ("SetSkillPoints", Client),
+    ("TrainDisc", Client),
     ("SetBaseClass", Client),
     ("SetFeigned", Client),
     ("SetClientMaxLevel", Client),

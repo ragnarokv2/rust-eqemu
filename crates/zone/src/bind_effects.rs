@@ -33,7 +33,7 @@ const GATES: u32 = 1031;
 const SUCCOR_FAIL: u32 = 5169;
 
 /// Zone::IsSpecialBindLocation: the boxes of the zones that allow a bind outside a city
-fn special_bind_location(zone_id: u32, x: f32, y: f32) -> bool {
+pub(crate) fn special_bind_location(zone_id: u32, x: f32, y: f32) -> bool {
     let (c1, c2) = match zone_id {
         // Zones::NORTHKARANA, OASIS, FIELDOFBONE, FIRIONA, FRONTIERMTNS, OVERTHERE, ICECLAD
         13 => ((-234.0, -741.0), (-127.0, -525.0)),

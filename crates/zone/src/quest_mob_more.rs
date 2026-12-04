@@ -220,6 +220,12 @@ impl Server {
                 )
                 .await;
             }
+            // Client::TrainDisc(item_id): TrainDiscipline of the tome
+            "TrainDisc" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.train_discipline(id, a[0] as i64 as u32).await;
+                }
+            }
             // Client::SetSkillPoints(points) / IncreaseSkill(skill[, value]) / SetBaseClass(class)
             "SetSkillPoints" => {
                 if let Some(c) = self.cl(id) {

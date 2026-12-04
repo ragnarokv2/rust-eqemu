@@ -122,6 +122,13 @@ impl Server {
         if let Some(k) = key.strip_prefix("Inv:") {
             return self.quest_inv_get(id, k, args);
         }
+        // Zone::IsSpecialBindLocation(x, y, z, heading): only x and y count
+        if key == "IsSpecialBindLocation" {
+            let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+            return Some(f64::from(u8::from(
+                crate::bind_effects::special_bind_location(zone_id, args[0] as f32, args[1] as f32),
+            )));
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));

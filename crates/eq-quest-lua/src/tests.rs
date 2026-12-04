@@ -6321,6 +6321,40 @@ end"#,
 }
 
 #[test]
+fn client_worn_counts_train_disc_and_special_bind_location() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:TrainDisc(1234)
+  local z = eq.get_zone()
+  e.self:Say(c:CountItemEquippedByID(1001) .. "," .. c:CountAugmentEquippedByID(77) .. "," .. tostring(c:HasAugmentEquippedByID(77)) ..
+    tostring(c:HasAugmentEquippedByID(0)) .. "," .. tostring(z:IsSpecialBindLocation(1, 2, 3, 4)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            slot_items: vec![
+                (2, 1001, [77, 0, 0, 0, 0, 0]),
+                (5, 1001, [77, 77, 0, 0, 0, 0]),
+                (30, 1001, [77, 0, 0, 0, 0, 0]),
+            ],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // slot 30 is not a worn slot
+    assert!(
+        host.calls().join("|").contains("say 7 2,3,truefalse,false"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().iter().any(|a| matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key: "TrainDisc", args }, .. } if args[0] == 1234.0)));
+}
+
+#[test]
 fn bind_skill_class_and_corpse_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

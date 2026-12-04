@@ -832,7 +832,7 @@ Chat:MinimumMessagesPerInterval	present	crates/ucs/src/rules.rs	-	int
 Chat:MaximumMessagesPerInterval	present	crates/ucs/src/rules.rs	-	int
 Chat:MaxMessagesBeforeKick	present	crates/ucs/src/rules.rs	-	int
 Chat:IntervalDurationMS	present	crates/ucs/src/rules.rs	-	int
-Chat:KarmaUpdateIntervalMS	missing		-	int
+Chat:KarmaUpdateIntervalMS	present	crates/zone/src/client.rs	-	int
 Chat:KarmaGlobalChatLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:GlobalChatLevelLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/bindings.rs	-	bool

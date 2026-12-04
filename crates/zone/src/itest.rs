@@ -348,6 +348,22 @@ impl std::fmt::Display for Scratch {
 pub const PREFIX: Scratch = Scratch("zz_rustzone_");
 pub(crate) static DB_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// True when EQEMU_SERVER_DIR has the map file of `zone` (`maps/base/<zone>.map`). A test that needs the
+/// zone's geometry skips without it, saying why: the database alone is not enough for it.
+pub fn has_map(zone: &str) -> bool {
+    let found = std::env::var("EQEMU_SERVER_DIR").is_ok_and(|d| {
+        std::path::Path::new(&d)
+            .join("maps")
+            .join("base")
+            .join(format!("{zone}.map"))
+            .is_file()
+    });
+    if !found {
+        eprintln!("no maps/base/{zone}.map under EQEMU_SERVER_DIR, skipping the test");
+    }
+    found
+}
+
 /// The pool for EQEMU_SERVER_DIR's database, or None (the test then skips, saying why).
 pub async fn db_pool() -> Option<mysql_async::Pool> {
     let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {

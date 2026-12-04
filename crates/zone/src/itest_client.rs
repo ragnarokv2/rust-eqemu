@@ -277,8 +277,21 @@ async fn run_zone_in(
         ))
         .await
         .unwrap();
+        // the first is a GM, whatever the characters copied are: a GM camps at once (Handle_OP_Camp),
+        // which keeps the test short
+        c.query_drop(format!(
+            "UPDATE {PREFIX}character_data SET gm = 1 WHERE id = {}",
+            cids[0]
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "UPDATE {PREFIX}account SET status = 255 WHERE id = {}",
+            aids[0]
+        ))
+        .await
+        .unwrap();
     }
-    // the Bazaar camps instantly (Handle_OP_Camp), which keeps the test short
     let zone_id = 151u32;
     assert!(
         s.store.zone_name(zone_id).is_some(),
@@ -504,7 +517,7 @@ async fn run_zone_in(
     let (_, sm) = a.wait_for(ops::OP_SimpleMessage).await;
     assert_eq!(&sm[..4], &5029u32.to_le_bytes(), "WHOALL_NO_RESULTS");
 
-    // ---- camp (instant in the Bazaar), then logout: who-list removal, despawn, saved position
+    // ---- camp (at once for a GM), then logout: who-list removal, despawn, saved position
     a.send(ops::OP_Camp, &[]);
     a.pump(400).await;
     a.send(ops::OP_Logout, &[]);

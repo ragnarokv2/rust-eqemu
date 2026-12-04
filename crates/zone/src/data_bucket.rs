@@ -1449,16 +1449,16 @@ mod db_tests {
                 )
             };
             assert_eq!(get("acct_flag_get", 5, "vip").await.as_deref(), Some(""));
-            get("acct_flag_set", 5, "vip@U@gold").await;
-            get("acct_flag_set", 5, "alpha@U@1").await;
-            get("acct_flag_set", 5, "vip@U@silver").await;
+            get("acct_flag_set", 5, "vip\u{1f}gold").await;
+            get("acct_flag_set", 5, "alpha\u{1f}1").await;
+            get("acct_flag_set", 5, "vip\u{1f}silver").await;
             assert_eq!(
                 get("acct_flag_get", 5, "vip").await.as_deref(),
                 Some("silver")
             );
             assert_eq!(
                 get("acct_flags", 5, "").await.as_deref(),
-                Some("alpha@U@vip")
+                Some("alpha\u{1f}vip")
             );
             get("acct_flag_clear", 5, "alpha").await;
             assert_eq!(get("acct_flags", 5, "").await.as_deref(), Some("vip"));

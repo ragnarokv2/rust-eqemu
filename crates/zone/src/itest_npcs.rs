@@ -31,6 +31,10 @@ fn rof2_spawn(b: &[u8]) -> Option<(Vec<u8>, u32)> {
 
 #[tokio::test]
 async fn felwitheb_npcs_spawn_despawn_respawn_and_move() {
+    // the roambox NPC and the grid NPC walk on the zone's map
+    if !crate::itest::has_map("felwitheb") {
+        return;
+    }
     let Some(pool) = db_pool().await else { return };
     let chars: Vec<(u32, String, u32)> = {
         use mysql_async::prelude::Queryable;

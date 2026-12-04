@@ -185,7 +185,7 @@ async fn run(db: Db, names: [String; 2], cids: [u32; 2], aids: [u32; 2]) {
 
     // 1. GM creates guild via #guild create <ClientA> TestGuild
     client_a.say(
-        1,
+        8,
         b"",
         format!("#guild create {} TestGuild", names[0]).as_bytes(),
     );

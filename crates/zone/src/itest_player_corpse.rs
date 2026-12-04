@@ -111,7 +111,7 @@ async fn seed_common(db: &Db, id: u32, decay_ms: Option<u32>) {
             "UPDATE {character} SET level = 20, class = 1, race = 1, gm = 0, exp = 9000000, e_percent_to_aa = 0, exp_enabled = 1, cur_hp = 20, zone_id = {ZONE_ID}, x = 1, y = 2, z = 3, heading = 0 WHERE id = {id}"
         ),
         format!(
-            "UPDATE {bind} SET zone_id = {ZONE_ID}, x = 5, y = 6, z = 3, heading = 0 WHERE id = {id} AND slot = 0"
+            "REPLACE INTO {bind} (id, slot, zone_id, instance_id, x, y, z, heading) VALUES ({id}, 0, {ZONE_ID}, 0, 5, 6, 3, 0)"
         ),
         format!("DELETE FROM {rules} WHERE rule_name = 'Aggro:ClientAggroCheckIdleInterval'"),
         format!(

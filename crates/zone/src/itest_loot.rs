@@ -483,14 +483,25 @@ async fn every_real_loot_item_encodes_for_the_rof2_loot_window() {
     .await;
 }
 
-/// The live server's global_loot rows through LoadGlobalLoot: the rows of every zone and the ones that
-/// list the zone are loaded, the level rule of the Box of Abu-Kar (level 35 and up) picks its table.
+/// global_loot rows through LoadGlobalLoot (the test's own rows, in the shape of the live server's): the
+/// rows of every zone and the ones that list the zone are loaded, a row that is off is not, the level
+/// rule of the Box of Abu-Kar (level 35 and up) picks its table.
 #[tokio::test]
 async fn the_real_global_loot_rows_pick_tables_by_zone_and_level() {
     use crate::loot::{GlobalLootMob, global_loot_tables};
     let mut tables = BOOT_TABLES.to_vec();
-    tables.push(("global_loot", "*"));
+    tables.push(("global_loot", ""));
     with_scratch_at(Scratch("zz_"), &tables, |db| async move {
+        db.raw(&format!(
+            "INSERT INTO {} (description, loottable_id, enabled, min_level, max_level, race, zone) VALUES \
+             ('Box of Abu-Kar', 999900, 1, 35, 0, NULL, NULL), \
+             ('GLB-Tailoring-Low-Pelt', 110635, 1, 0, 0, '14|36|38|39|42', NULL), \
+             ('GLB-Smithing-Low', 110637, 1, 0, 0, '1|2|3|4|5', NULL), \
+             ('GLB-RawHide', 110645, 1, 0, 40, '1|3|4|6', '1|4|5|6|9|12'), \
+             ('off', 110289, 0, 0, 0, NULL, NULL)",
+            db.t("global_loot")
+        ))
+        .await;
         let (mut s, _rx) = server(0, db, vec![]);
         assert!(s.startup().await);
         s.zone = Some(crate::zone::Zone::new(
@@ -498,7 +509,8 @@ async fn the_real_global_loot_rows_pick_tables_by_zone_and_level() {
         ));
         s.load_global_loot().await;
         let all = s.zone.as_ref().unwrap().spawns.global_loot.clone();
-        assert!(all.len() >= 10, "global loot rows: {}", all.len());
+        // the three rows of every zone: not the row that lists other zones, not the row that is off
+        assert_eq!(all.len(), 3, "global loot rows");
         let mob = |level, race| GlobalLootMob {
             level,
             raid: false,

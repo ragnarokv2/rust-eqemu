@@ -676,6 +676,10 @@ impl Server {
                 Box::pin(self.inv_snapshot_if_due(id)).await;
                 self.phase("client inventory snapshot check", t);
                 let Some(c) = self.cl(id) else { return false };
+                // the drink wears off: a point each tic (not while dead)
+                if !c.combat.dead && c.pp.intoxication > 0 {
+                    c.pp.intoxication -= 1;
+                }
                 if c.clear_wearchange_cache_timer.check() {
                     c.last_seen_wearchange.clear();
                 }
@@ -936,6 +940,34 @@ impl Server {
 mod tests {
     use super::*;
     use crate::itest::{dead_db, server};
+
+    /// Client::Process, the 6 s tic: intoxication goes down by one (not while dead). (Before: nothing
+    /// lowered it, so a drunk character stayed drunk until the next zone.)
+    #[tokio::test]
+    async fn intoxication_wears_off_a_point_each_tic() {
+        crate::timer::set_for_test(1000);
+        let (mut s, _rx) = server(0, dead_db(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        {
+            let c = s.cl(id).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.pp.intoxication = 2;
+        }
+        s.client_process(id).await;
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 2, "no tic yet");
+        crate::timer::set_for_test(1000 + 6001);
+        s.client_process(id).await;
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 1);
+        // a dead character stays as drunk as it died
+        s.cl(id).unwrap().combat.dead = true;
+        crate::timer::set_for_test(1000 + 12_002);
+        s.client_process(id).await;
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 1);
+    }
 
     /// Handle_OP_ClientUpdate (upstream #4975): the broadcast follows the position and delta, a
     /// new animation alone is not an update, and a non-zero delta always is.

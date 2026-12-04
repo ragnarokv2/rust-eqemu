@@ -726,10 +726,11 @@ impl Server {
             .entity
             .clients
             .values_mut()
-            .filter(|c| c.dz_removal_timer.check())
-            .map(|c| {
-                c.dz_removal_timer.disable();
-                c.id
+            .filter_map(|c| {
+                c.dz_removal_timer.check().then(|| {
+                    c.dz_removal_timer.disable();
+                    c.id
+                })
             })
             .collect();
         if !in_instance {
@@ -743,7 +744,9 @@ impl Server {
             .map(|d| d.safe_return.clone());
         for id in due {
             match &safe {
-                Some(s) if s.zone_id != 0 => self.move_pc(id, s.zone_id, 0, [s.x, s.y, s.z, s.heading]),
+                Some(s) if s.zone_id != 0 => {
+                    self.move_pc(id, s.zone_id, 0, [s.x, s.y, s.z, s.heading])
+                }
                 _ => self.go_to_bind(id),
             }
         }
@@ -1836,10 +1839,16 @@ mod tests {
         s.rules.set("DynamicZone:ClientRemovalDelayMS", "5000");
         s.set_dz_removal_timer(client, true);
         s.process_dz_removal_timers();
-        assert!(s.entity.clients[&client].dz_removal_timer.enabled(), "not yet");
+        assert!(
+            s.entity.clients[&client].dz_removal_timer.enabled(),
+            "not yet"
+        );
         crate::timer::set_for_test(6_001);
         s.process_dz_removal_timers();
-        assert!(!s.entity.clients[&client].dz_removal_timer.enabled(), "it went off");
+        assert!(
+            !s.entity.clients[&client].dz_removal_timer.enabled(),
+            "it went off"
+        );
         // added back: no timer
         s.set_dz_removal_timer(client, true);
         s.set_dz_removal_timer(client, false);

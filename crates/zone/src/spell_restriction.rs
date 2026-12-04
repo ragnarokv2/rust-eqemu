@@ -597,7 +597,8 @@ impl Server {
         // SE_Shield_Target cannot be cast on oneself
         if caster == target && entry.formula.effect_id.contains(&463) {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
-                c.message(13, "You cannot shield yourself.");
+                // Chat::SpellFailure
+                c.message(289, "You cannot shield yourself.");
             }
             return true;
         }

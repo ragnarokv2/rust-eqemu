@@ -387,7 +387,7 @@ impl Server {
             if s.detrimental {
                 let name = self.clean_name(caster);
                 if let Some(c) = self.entity.clients.get_mut(&target) {
-                    c.message_string_args(13, 424, &[&name]); // YOU_ARE_PROTECTED
+                    c.message_string_args(289, 424, &[&name]); // Chat::SpellFailure, YOU_ARE_PROTECTED
                 }
             } else if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message_string(13, 263); // SPELL_NO_HOLD

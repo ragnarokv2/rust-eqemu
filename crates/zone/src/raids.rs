@@ -1102,7 +1102,8 @@ impl Server {
         };
         if self.raid_id_of(invitee).is_some() {
             if let Some(c) = self.cl(inviter_id) {
-                c.message(chat::WHITE, &format!("{invitee} is already in a raid."));
+                // Chat::Red
+                c.message(13, &format!("{invitee} is already in a raid."));
             }
             return;
         }

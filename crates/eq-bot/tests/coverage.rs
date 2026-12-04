@@ -3219,6 +3219,8 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
     let tweaks = vec![
         "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:AutoShutdownDelay', '2000'), (1, 'Zone:StateSavingOnShutdown', 'true')"
             .to_string(),
+        // the zone row's shutdowndelay replaces the rule's (3,600,000 ms in the PEQ rows)
+        "UPDATE {p}zone SET shutdowndelay = 2000".to_string(),
     ];
     run_with(tweaks, |st| async move {
         let name = "Stategm";

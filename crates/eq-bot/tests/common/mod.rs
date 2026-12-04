@@ -600,6 +600,10 @@ end
     assert!(s.startup().await, "zone startup");
     // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
     // current-thread runtime instead of the shared multi-thread one
+    // the zone threads end with the scenario (`Stack::_stop` dropped): a zone left running would go on
+    // with a closed pool, failing every save of the characters it still holds, under the next scenarios
+    let (stop, stopped) = tokio::sync::watch::channel(());
+    let mut stopped1 = stopped.clone();
     let _zone_thread = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
@@ -607,7 +611,12 @@ end
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s, zrx, ".".into(), 0) => {}
+                        _ = stopped1.changed() => {}
+                    }
+                })
         })
         .unwrap();
     // a second idle zone process: world boots the expedition's instance on it
@@ -622,6 +631,7 @@ end
     s2.rules.set("Logging:PlayerEventsQSProcess", "false");
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
+    let mut stopped2 = stopped;
     let _zone_thread2 = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
@@ -629,7 +639,12 @@ end
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s2, zrx2, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s2, zrx2, ".".into(), 0) => {}
+                        _ = stopped2.changed() => {}
+                    }
+                })
         })
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -647,6 +662,7 @@ end
         events,
         api,
         _login,
+        _stop: stop,
     }
 }
 
@@ -666,6 +682,8 @@ pub struct Stack {
     /// where world's API (the event feed and the bazaar pages) listens
     pub api: SocketAddr,
     _login: Child_,
+    /// dropped with the stack: the two zone threads end
+    _stop: tokio::sync::watch::Sender<()>,
 }
 
 impl Stack {

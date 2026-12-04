@@ -1109,10 +1109,12 @@ impl Server {
             self.send_zone_in_inventory(id).await;
             tm.step("inventory packets");
         }
+        let max = self.wanted_max_xtargets(id);
         let Some(c) = self.cl(id) else { return };
+        c.xt.max = max;
         // dynamic zone safe returns: not ported (instances)
         // OP_XTargetResponse (UF and later): max xtargets, then 0
-        let mut x = (5u32).to_le_bytes().to_vec();
+        let mut x = u32::from(max).to_le_bytes().to_vec();
         x.extend(0u32.to_le_bytes());
         c.queue(OP_XTargetResponse, x);
         // OP_Weather: the client moves on to ReqNewZone after this one

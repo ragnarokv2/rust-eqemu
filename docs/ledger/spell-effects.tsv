@@ -68,7 +68,7 @@ unit	state	rust	eq-bot	note
 65 InfraVision	missing		-	common/spdat.cpp zone/spell_effects.cpp
 66 UltraVision	missing		-	common/spdat.cpp zone/spell_effects.cpp
 67 EyeOfZomm	present	crates/zone/src/spell_effects.rs	-	match arm
-68 ReclaimPet	missing		-	zone/spell_effects.cpp
+68 ReclaimPet	present	crates/zone/src/spell_effects.rs	-	match arm
 69 TotalHP	present	crates/zone/src/aa_bonuses.rs	-	match arm
 70 CorpseBomb	excluded	no upstream code names it	-	
 71 NecPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
@@ -230,7 +230,7 @@ unit	state	rust	eq-bot	note
 227 ReduceSkillTimer	present	crates/zone/src/spell_melee.rs	-	comparison
 228 ReduceFallDamage	present	crates/zone/src/env_emote.rs	-	argument
 229 PersistantCasting	missing		-	zone/bonuses.cpp
-230 ExtendedShielding	missing		-	zone/bonuses.cpp
+230 ExtendedShielding	present	crates/zone/src/player_skills.rs	-	argument
 231 StunBashChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 232 DivineSave	present	crates/zone/src/aa_bonuses.rs	-	match arm
 233 Metabolism	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -241,8 +241,8 @@ unit	state	rust	eq-bot	note
 238 IllusionPersistence	present	crates/zone/src/aa_bonuses.rs	-	match arm
 239 FeignedCastOnChance	present	crates/zone/src/feign.rs	-	argument
 240 StringUnbreakable	excluded	no upstream code names it	-	
-241 ImprovedReclaimEnergy	missing		-	zone/bonuses.cpp
-242 IncreaseChanceMemwipe	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+241 ImprovedReclaimEnergy	present	crates/zone/src/spell_rest.rs	-	argument
+242 IncreaseChanceMemwipe	present	crates/zone/src/bonus_consumers.rs	-	argument
 243 CharmBreakChance	present	crates/zone/src/pet_kinds.rs	-	argument
 244 RootBreakChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 245 TrapCircumvention	present	crates/zone/src/traps.rs	-	argument
@@ -277,7 +277,7 @@ unit	state	rust	eq-bot	note
 274 CriticalHealChance	present	crates/zone/src/spell_crit.rs	-	argument
 275 CriticalMend	present	crates/zone/src/mend.rs	-	argument
 276 Ambidexterity	present	crates/zone/src/aa_bonuses.rs	-	match arm
-277 UnfailingDivinity	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+277 UnfailingDivinity	present	crates/zone/src/buffs.rs	-	argument
 278 FinishingBlow	present	crates/zone/src/aa_bonuses.rs	-	match arm
 279 Flurry	present	crates/zone/src/aa_bonuses.rs	-	match arm
 280 PetFlurry	present	crates/zone/src/pets.rs	-	argument
@@ -288,7 +288,7 @@ unit	state	rust	eq-bot	note
 285 NimbleEvasion	missing		-	zone/bonuses.cpp
 286 FcDamageAmt	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 287 SpellDurationIncByTic	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-288 SkillAttackProc	missing		-	zone/bonuses.cpp
+288 SkillAttackProc	present	crates/zone/src/procs.rs	-	argument
 289 CastOnFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
 290 IncreaseRunSpeedCap	present	crates/zone/src/aa_bonuses.rs	-	match arm
 291 Purify	present	crates/zone/src/spell_dispel.rs	-	match arm
@@ -426,7 +426,7 @@ unit	state	rust	eq-bot	note
 423 LimitUseType	present	crates/zone/src/spell_mods.rs	-	match arm
 424 GravityEffect	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 425 Display	missing		-	common/spdat.cpp
-426 IncreaseExtTargetWindow	missing		-	zone/bonuses.cpp
+426 IncreaseExtTargetWindow	present	crates/zone/src/bonus_consumers.rs	-	argument
 427 SkillProcAttempt	present	crates/zone/src/spell_bonuses.rs	-	match arm
 428 LimitToSkill	present	crates/zone/src/procs.rs	-	named constant
 429 SkillProcSuccess	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -444,7 +444,7 @@ unit	state	rust	eq-bot	note
 441 DistanceRemoval	present	crates/zone/src/spell_bonuses.rs	-	match arm
 442 TriggerOnReqTarget	present	crates/zone/src/spell_restriction.rs	-	match arm
 443 TriggerOnReqCaster	present	crates/zone/src/spell_restriction.rs	-	match arm
-444 ImprovedTaunt	missing		-	zone/bonuses.cpp zone/spells.cpp
+444 ImprovedTaunt	present	crates/zone/src/spell_bonuses.rs	-	match arm
 445 AddMercSlot	excluded	no upstream code names it	-	
 446 AStacker	present	crates/zone/src/spell_bonuses.rs	-	match arm
 447 BStacker	present	crates/zone/src/spell_bonuses.rs	-	match arm

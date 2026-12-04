@@ -944,8 +944,7 @@ impl Server {
         }
     }
 
-    /// Mob::ShieldAbility (the extended shielding and duration bonuses of AAs, items and spells
-    /// are not ported: they add 0)
+    /// Mob::ShieldAbility (the item bonuses are not computed)
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn shield_ability(
         &mut self,
@@ -1019,7 +1018,12 @@ impl Server {
             }
             return false;
         }
-        let max_distance = max_distance.max(0);
+        // SPA 230 ExtendedShielding (AA, spell) adds to the 15 units of the AA
+        let max_distance = if use_aa {
+            max_distance.wrapping_add(self.bonus_max(id, 230)).max(0)
+        } else {
+            max_distance.max(0)
+        };
         if dist(tpos, mypos) > max_distance as f32 {
             if let Some(c) = self.cl(id) {
                 c.message_string(CHAT_BLUE, TARGET_TOO_FAR);

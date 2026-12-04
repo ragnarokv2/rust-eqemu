@@ -159,7 +159,7 @@ zone/attack.cpp Mob::RollD20	present	crates/eq-formulas/src/formulas.rs	-
 zone/attack.cpp Mob::RuneAbsorb	present	crates/zone/src/spell_mods.rs	-	
 zone/attack.cpp Mob::SetAttackTimer	unknown		-	
 zone/attack.cpp Mob::SetSpawnedInWater	unknown		-	
-zone/attack.cpp Mob::TryCastOnSkillUse	unknown		-	
+zone/attack.cpp Mob::TryCastOnSkillUse	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryCombatProcs	present	crates/zone/src/procs.rs	-	
 zone/attack.cpp Mob::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::TryDefensiveProc	present	crates/zone/src/procs.rs	-	
@@ -1255,7 +1255,7 @@ zone/client.cpp Client::SetLockSavePosition	unknown		-
 zone/client.cpp Client::SetMana	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SetMaterial	unknown		-	
 zone/client.cpp Client::SetMaxHP	unknown		-	
-zone/client.cpp Client::SetMaxXTargets	present	crates/zone/src/gmcmd_rest3.rs	-	
+zone/client.cpp Client::SetMaxXTargets	present	crates/zone/src/bonus_consumers.rs	-	
 zone/client.cpp Client::SetObjectToolEntityId	unknown		-	
 zone/client.cpp Client::SetPVP	present	crates/zone/src/gmcmd_rest19.rs	-	
 zone/client.cpp Client::SetPetCommandState	present	crates/zone/src/pets.rs	-	
@@ -10758,7 +10758,7 @@ zone/spell_effects.cpp Mob::GetFcDamageAmtIncoming	unknown		-
 zone/spell_effects.cpp Mob::GetFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::GetFocusIncoming	unknown		-	
 zone/spell_effects.cpp Mob::GetFocusRandomEffectivenessValue	unknown		-	
-zone/spell_effects.cpp Mob::GetMemoryBlurChance	unknown		-	
+zone/spell_effects.cpp Mob::GetMemoryBlurChance	present	crates/zone/src/bonus_consumers.rs	-	
 zone/spell_effects.cpp Mob::GetProcID	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::GetSympatheticFocusEffect	unknown		-	
 zone/spell_effects.cpp Mob::GetSympatheticProcChances	unknown		-	
@@ -10766,7 +10766,7 @@ zone/spell_effects.cpp Mob::GetSympatheticSpellProcID	unknown		-
 zone/spell_effects.cpp Mob::GetSympatheticSpellProcRate	unknown		-	
 zone/spell_effects.cpp Mob::HarmonySpellLevelCheck	present	crates/zone/src/spell_rest.rs	-	
 zone/spell_effects.cpp Mob::HasPersistDeathIllusion	unknown		-	
-zone/spell_effects.cpp Mob::ImprovedTaunt	unknown		-	
+zone/spell_effects.cpp Mob::ImprovedTaunt	present	crates/zone/src/combat.rs	-	
 zone/spell_effects.cpp Mob::IsFocusProcLimitTimerActive	unknown		-	
 zone/spell_effects.cpp Mob::IsProcLimitTimerActive	unknown		-	
 zone/spell_effects.cpp Mob::NegateSpellEffect	unknown		-	

@@ -372,6 +372,10 @@ impl Server {
             self.fade_spell_buff(id, i);
         }
         let mut buff = buff;
+        // SE_DeathSave: the caster's Unfailing Divinity (SE 277) becomes the buff's extra chance
+        if spell.formula.effect_id.contains(&150) {
+            buff.row.ExtraDIChance = self.bonus_sum_limit(buff.caster, 277, None);
+        }
         buff.row.slot_id = slot as u8;
         let buffs = self.buffs_mut(id).unwrap();
         buffs.slots[slot] = Some(buff.clone());

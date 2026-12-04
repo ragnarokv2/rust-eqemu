@@ -845,10 +845,11 @@ impl Server {
             ..Default::default()
         };
         Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
     }
 
     /// `Mob::DoMeleeSkillAttackDmg(other, weapon_damage, skill, chance_mod, focus, can_riposte)`.
-    /// shortcut: the furious bash hate bonus (`GetSpellFuriousBash`) and `TryCastOnSkillUse` are not applied.
+    /// shortcut: the furious bash hate bonus (`GetSpellFuriousBash`) is not applied.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn do_melee_skill_attack_dmg(
         &mut self,
@@ -919,6 +920,7 @@ impl Server {
         a.behind = behind(from, to);
         Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, chance_mod))
             .await;
+        Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
     }
 
     /// `DoAttack` and the damage that follows it (`AddToHateList`, `Damage`) for a prepared hit.
@@ -1908,6 +1910,7 @@ impl Server {
         };
         // a feigning client adds no hate; feign death is not ported, so no one is feigned
         Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
     }
 
     /// `Client::ThrowingAttack`
@@ -3176,6 +3179,32 @@ mod tests {
         s.op_combat_ability(c, u32::from(n), 100, sk::TIGER_CLAW)
             .await;
         assert!(damage_packets(&mut s, c).iter().any(|h| h.source == c));
+    }
+
+    /// SE 288 SkillAttackProc: a buff with the effect (1000 = always, limit value = the skill, max value = the
+    /// spell) casts its spell on the target after a kick.
+    #[tokio::test]
+    async fn a_skill_attack_proc_casts_after_the_skill() {
+        let mut s = server_with_zone(&[0.0]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        target(&mut s, c, n);
+        // the proc spell: a snare of 35 %
+        let mut snare = crate::spell_effects::tests::spell(981, 3, -35, 100, true);
+        snare.formula.no_resist = 1;
+        snare.formula.target_type = 5;
+        snare.range = 200.0;
+        s.spells.insert_for_test(snare);
+        let mut proc = crate::spell_effects::tests::spell(980, 288, 1000, 100, false);
+        proc.limit_value[0] = sk::KICK as i32;
+        proc.formula.max_value[0] = 981;
+        s.spells.insert_for_test(proc);
+        crate::bonus_consumers::tests::put(&mut s, c, 0, 980);
+        // a skill that is not the proc's does nothing
+        s.do_special_attack_damage(c, n, sk::BASH, 10, 0, 0).await;
+        assert_eq!(s.entity.npcs[&n].buffs.speed, 0);
+        s.do_special_attack_damage(c, n, sk::KICK, 10, 0, 0).await;
+        assert_eq!(s.entity.npcs[&n].buffs.speed, -35);
     }
 
     /// Technique of Master Wu (SE 283): a monk special attack with the bonus at 100 % gains an extra attack.

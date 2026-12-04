@@ -188,6 +188,51 @@ impl Server {
         }
     }
 
+    /// `CalcBonuses`: `if (GetMaxXTargets() != 5 + aabonuses.extra_xtargets) SetMaxXTargets(...)`. The AA
+    /// IncreaseExtTargetWindow (SE 426) adds extra rows to the extended target window.
+    pub(crate) fn wanted_max_xtargets(&self, id: u16) -> u8 {
+        let extra = self
+            .aa_effects(id, 426)
+            .iter()
+            .fold(0i32, |a, e| a.wrapping_add(e.0));
+        (i32::from(crate::xtargets::DEFAULT_MAX) + extra).clamp(0, 255) as u8
+    }
+
+    pub(crate) fn sync_max_xtargets(&mut self, id: u16) {
+        let want = self.wanted_max_xtargets(id);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.xt.max == want {
+            return;
+        }
+        // Client::SetMaxXTargets: the slots above the new maximum go back to Auto, the client is told
+        c.xt.max = want;
+        for s in c.xt.slots.iter_mut().skip(usize::from(want)) {
+            *s = Default::default();
+        }
+        let mut p = u32::from(want).to_le_bytes().to_vec();
+        p.extend(0u32.to_le_bytes());
+        c.queue(eq_rof2::ops::OP_XTargetResponse, p);
+    }
+
+    /// `Mob::GetMemoryBlurChance`: the caster's charisma and level add to the base chance, then the
+    /// IncreaseChanceMemwipe bonus (SE 242) scales the result.
+    pub(crate) fn memory_blur_chance(&mut self, caster: u16, base: i64) -> i64 {
+        let Some(m) = self.spell_mob(caster) else {
+            return base;
+        };
+        let cha_mod = (m.cha / 10).min(15);
+        let lvl_mod = match m.level {
+            0..=16 => 100,
+            54.. => 25,
+            l => 100 - (i32::from(l) - 16) * 2,
+        };
+        let chance = i64::from(cha_mod + lvl_mod) + base;
+        let bonus = i64::from(self.bonus_sum_limit(caster, 242, None));
+        chance + chance * bonus / 100
+    }
+
     /// `RaiseSkillCap[skill]`-style arrays: the best entry of that limit value among the AAs plus the best
     /// among the buffs (a limit value above `HIGHEST_SKILL` is ignored, a negative value never wins).
     pub(crate) fn bonus_max_limit(&mut self, id: u16, effect: i32, limit: i32) -> i32 {
@@ -406,5 +451,121 @@ pub(crate) mod tests {
         s.entity.clients.get_mut(&c).unwrap().combat.hidden = false;
         s.break_sneak_when_cast_on(c, npc, false);
         assert!(!dropped(&mut s));
+    }
+
+    /// IncreaseExtTargetWindow (SE 426, an AA) widens the extended target window; the base is 5.
+    #[test]
+    fn the_extended_target_window_grows_with_the_aa() {
+        use crate::aa::AaData;
+        use eq_db_repos::tables::{
+            aa_ability::AaAbility, aa_rank_effects::AaRankEffects, aa_ranks::AaRanks,
+        };
+        let (mut s, c, _) = zone_fixture();
+        s.zone.as_mut().unwrap().aa = std::sync::Arc::new(AaData::from_rows(
+            vec![AaAbility {
+                id: 70,
+                first_rank_id: 700,
+                classes: 65535,
+                ..Default::default()
+            }],
+            vec![AaRanks {
+                id: 700,
+                cost: 1,
+                level_req: 1,
+                next_id: -1,
+                ..Default::default()
+            }],
+            vec![AaRankEffects {
+                rank_id: 700,
+                slot: 1,
+                effect_id: 426,
+                base1: 3,
+                base2: 0,
+            }],
+            vec![],
+        ));
+        s.sync_max_xtargets(c);
+        assert_eq!(s.entity.clients[&c].xt.max, 5);
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .aa
+            .ranks
+            .insert(70, (1, 0));
+        s.sync_max_xtargets(c);
+        assert_eq!(s.entity.clients[&c].xt.max, 8);
+    }
+
+    /// GetMemoryBlurChance: charisma / 10 (at most 15) plus the level modifier (100 under level 17) plus
+    /// the base chance, scaled by IncreaseChanceMemwipe.
+    #[test]
+    fn memory_blur_chance_uses_charisma_level_and_the_bonus() {
+        let (mut s, c, _) = zone_fixture();
+        let m = s.spell_mob(c).unwrap();
+        let base = i64::from((m.cha / 10).min(15)) + 100 + 20;
+        assert_eq!(s.memory_blur_chance(c, 20), base);
+        s.spells.insert_for_test(spell(970, 242, 50, 100, false));
+        put(&mut s, c, 0, 970);
+        assert_eq!(s.memory_blur_chance(c, 20), base + base * 50 / 100);
+    }
+
+    /// UnfailingDivinity (SE 277) of the caster is the extra chance of the death save buff it casts.
+    #[test]
+    fn unfailing_divinity_sets_the_extra_death_save_chance() {
+        let (mut s, c, _) = zone_fixture();
+        s.spells.insert_for_test(spell(990, 277, 50, 100, false));
+        put(&mut s, c, 0, 990);
+        let save = spell(991, 150, 1, 100, false);
+        s.spells.insert_for_test(save.clone());
+        let row = CharacterBuffs {
+            spell_id: 991,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let slot = s.add_spell_buff(c, &save, Buff { row, caster: c }).unwrap();
+        assert_eq!(
+            s.buffs_mut(c).unwrap().slots[slot]
+                .as_ref()
+                .unwrap()
+                .row
+                .ExtraDIChance,
+            50
+        );
+    }
+
+    /// ReclaimPet (SE 68) gives back 75 % of the pet spell's mana, ImprovedReclaimEnergy (SE 241) replaces the
+    /// 75, and the pet goes.
+    #[test]
+    fn reclaim_pet_returns_mana_and_releases_the_pet() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, c, _) = zone_fixture();
+        let mut pet_spell = spell(995, 254, 0, 0, false);
+        pet_spell.formula.mana = 100;
+        s.spells.insert_for_test(pet_spell);
+        let mut n = Npc::new(
+            std::sync::Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        );
+        n.pet = Some(crate::pets::PetState::new(c, b"Owner".to_vec(), 0, 995, 0));
+        let pet = s.add_npc(n);
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_mana = 1000;
+            cl.mana = 0;
+        }
+        s.reclaim_pet_effect(c, pet);
+        assert_eq!(s.entity.clients[&c].mana, 75);
+        assert!(s.entity.npcs[&pet].p_depop);
     }
 }

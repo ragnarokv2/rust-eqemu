@@ -609,6 +609,57 @@ impl Server {
         (fired || weapon_fired, chance, level)
     }
 
+    /// `Mob::TryCastOnSkillUse` (SE_SkillAttackProc 288): a buff's effect (chance in 1/1000 is its value, the
+    /// spell its max value, the skill its limit value) or an AA rank (the rank's spell) casts a spell at the
+    /// target after the skill is used.
+    pub(crate) async fn try_cast_on_skill_use(&mut self, id: u16, on: u16, skill: i32) {
+        let mut tries: Vec<(u16, i32)> = self
+            .buff_effects(id, 288)
+            .into_iter()
+            .filter(|&(_, limit, spell)| limit == skill && spell > 0)
+            .map(|(chance, _, spell)| (spell as u16, chance))
+            .collect();
+        if let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) {
+            for (&aa, &(points, _)) in &c.aa.ranks {
+                let Some((_, rank)) = z.aa.ability_and_rank(aa, points as i32) else {
+                    continue;
+                };
+                for e in rank.effects.iter().filter(|e| e.effect_id == 288) {
+                    if e.limit_value == skill && rank.spell > 0 {
+                        tries.push((rank.spell as u16, e.base_value));
+                    }
+                }
+            }
+        }
+        if tries.is_empty() {
+            return;
+        }
+        // HasDied()
+        let dead = self
+            .entity
+            .clients
+            .get(&on)
+            .map(|c| c.combat.dead)
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&on)
+                    .map(|n| n.current_hp <= 0 || n.p_depop)
+            })
+            .unwrap_or(true);
+        if dead {
+            return;
+        }
+        for (spell, chance) in tries {
+            if let Some(entry) = self.spells.get(spell).cloned()
+                && entry.formula.valid
+                && self.roll_int(1, 1000) <= chance
+            {
+                Box::pin(self.spell_finished(id, on, &entry)).await;
+            }
+        }
+    }
+
     /// `Mob::TrySpellProc`: the buff procs (melee, or ranged for the ranged slot), an NPC's innate one and
     /// the AA procs.
     pub(crate) async fn try_spell_proc(
@@ -687,7 +738,8 @@ impl Server {
                 self.proc_fired(id, &p, kind);
             }
         }
-        // TryCastOnSkillUse is not ported; the skill procs of SE_SkillProcAttempt / SE_SkillProcSuccess
+        Box::pin(self.try_cast_on_skill_use(id, on, skill)).await;
+        // the skill procs of SE_SkillProcAttempt / SE_SkillProcSuccess
         // (the ranged ones are tried in the ranged attacks)
         if !ranged {
             Box::pin(self.try_skill_proc(id, on, skill, 0, false, hand)).await;

@@ -374,7 +374,11 @@ impl Server {
         if mezzed && spell.formula.effect_id.contains(&31) {
             return;
         }
-        if self.entity.mob_ref(caster).is_none() || !self.roll_percent(value) {
+        if self.entity.mob_ref(caster).is_none() {
+            return;
+        }
+        let chance = self.memory_blur_chance(caster, value);
+        if !self.roll_percent(chance) {
             return;
         }
         if let Some(n) = self.entity.npcs.get_mut(&target) {

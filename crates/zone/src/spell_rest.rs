@@ -472,8 +472,8 @@ impl Server {
 
     /// `Mob::TryDeathSave`: when a hit leaves the mob under 16% of its hit points a Death Pact (300 hit points)
     /// or Divine Intervention (8000, `Spells:DivineInterventionHeal`) buff may fire on a charisma based chance
-    /// (at most 95%) and heal it; it is used up either way. Not ported: Unfailing Divinity's second chance
-    /// (`ExtraDIChance` of the buff is read, nothing sets it).
+    /// (at most 95%) and heal it; it is used up either way. Unfailing Divinity's second chance is the
+    /// buff's `ExtraDIChance`, set from the caster when the buff lands.
     pub(crate) fn try_death_save(&mut self, id: u16) -> bool {
         let Some(m) = self.spell_mob(id) else {
             return false;
@@ -531,6 +531,47 @@ impl Server {
         }
         self.fade_spell_buff(id, slot);
         healed.is_some()
+    }
+
+    /// SE_ReclaimPet (68): the caster's own (not charmed) pet is released and the caster gets back 75 % of the
+    /// pet spell's mana cost (`ImprovedReclaimEnergy`, SE 241, replaces the 75).
+    pub(crate) fn reclaim_pet_effect(&mut self, caster: u16, target: u16) {
+        let Some((spell, owner, charmed)) = self.entity.npcs.get(&target).and_then(|n| {
+            let p = n.pet.as_ref()?;
+            Some((
+                p.spell_id,
+                p.owner,
+                p.pet_type == crate::pets::pet_type::CHARMED,
+            ))
+        }) else {
+            return;
+        };
+        if owner != caster || charmed {
+            return;
+        }
+        let (Some(entry), Some(mob)) = (self.spells.get(spell).cloned(), self.spell_mob(caster))
+        else {
+            return;
+        };
+        let Some(z) = self.zone.as_mut() else {
+            return;
+        };
+        let cost = self
+            .rules
+            .f()
+            .act_spell_cost(
+                &mob,
+                spell,
+                &entry.formula,
+                entry.formula.mana,
+                false,
+                &mut crate::combat::FormulaRandom(z.spawns.random.as_mut()),
+            )
+            .max(0);
+        let improved = self.bonus_max(caster, 241);
+        let improved = if improved == 0 { 75 } else { improved };
+        self.mana_effect(caster, i64::from(cost * improved / 100));
+        self.depop_pet_of(caster);
     }
 
     /// `Mob::SetMana(GetMana() + delta)` of a client or an NPC.

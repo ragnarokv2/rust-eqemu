@@ -7498,7 +7498,7 @@ zone/mob_appearance.cpp Mob::SendArmorAppearance	unknown		-
 zone/mob_appearance.cpp Mob::SendTextureWC	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_rest25.rs	-	
-zone/mob_appearance.cpp Mob::SetSlotTint	unknown		-	
+zone/mob_appearance.cpp Mob::SetSlotTint	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	unknown		-	
 zone/mob_info.cpp GetMobAttributeByString	unknown		-	
@@ -10315,7 +10315,7 @@ zone/questmgr.cpp QuestManager::WorldWideSetEntityVariable	unknown		-
 zone/questmgr.cpp QuestManager::WorldWideSignal	unknown		-	
 zone/questmgr.cpp QuestManager::WorldWideSpell	unknown		-	
 zone/questmgr.cpp QuestManager::WorldWideTaskUpdate	unknown		-	
-zone/questmgr.cpp QuestManager::Zone	unknown		-	
+zone/questmgr.cpp QuestManager::Zone	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/questmgr.cpp QuestManager::ZoneGroup	unknown		-	
 zone/questmgr.cpp QuestManager::ZoneRaid	unknown		-	
 zone/questmgr.cpp QuestManager::activespeakactivity	unknown		-	
@@ -10452,7 +10452,7 @@ zone/questmgr.cpp QuestManager::playertexture	unknown		-
 zone/questmgr.cpp QuestManager::popup	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::processmobswhilezoneempty	unknown		-	
 zone/questmgr.cpp QuestManager::pvp	unknown		-	
-zone/questmgr.cpp QuestManager::rain	unknown		-	
+zone/questmgr.cpp QuestManager::rain	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::rebind	unknown		-	2 definitions
 zone/questmgr.cpp QuestManager::removeitem	unknown		-	
 zone/questmgr.cpp QuestManager::removeldonloss	unknown		-	
@@ -11626,7 +11626,7 @@ zone/zoning.cpp Client::HasZoneFlag	unknown		-
 zone/zoning.cpp Client::LoadPEQZoneFlags	present	crates/zone/src/gmcmd_rest5.rs	-	
 zone/zoning.cpp Client::LoadZoneFlags	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::MovePC	present	crates/zone/src/doors.rs	-	4 definitions
-zone/zoning.cpp Client::MoveZone	present	crates/zone/src/czww.rs	-	
+zone/zoning.cpp Client::MoveZone	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zoning.cpp Client::MoveZoneGroup	unknown		-	
 zone/zoning.cpp Client::MoveZoneInstance	unknown		-	
 zone/zoning.cpp Client::MoveZoneInstanceGroup	unknown		-	

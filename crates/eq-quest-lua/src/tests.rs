@@ -3917,6 +3917,128 @@ end"#,
 }
 
 #[test]
+fn eq_world_calls_of_the_initiator_and_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.marquee(4, "Hi")
+  eq.marquee(5, 600, 1, 2, 3, "Long")
+  eq.zone("qeynos2")
+  eq.zone_group("qeynos")
+  eq.zone_raid("qeynos3")
+  eq.whisper("psst")
+  eq.rain(2)
+  eq.snow(1)
+  eq.set_sky(7)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let marquees: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Marquee {
+                typ,
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text,
+                ..
+            } => Some((
+                *typ,
+                *priority,
+                *fade_in,
+                *fade_out,
+                *duration,
+                text.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        marquees,
+        vec![
+            (4, 510, 0, 3000, 3000, "Hi".to_string()),
+            (5, 600, 1, 2, 3, "Long".to_string())
+        ]
+    );
+    let scopes: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Act {
+                id,
+                op: crate::ActOp::MoveZone { zone, scope, .. },
+            } => Some((*id, zone.clone(), *scope)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        scopes,
+        vec![
+            (CLIENT, "qeynos2".to_string(), 0),
+            (CLIENT, "qeynos".to_string(), 1),
+            (CLIENT, "qeynos3".to_string(), 2)
+        ]
+    );
+    let zone_sets: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::ZoneSet { key, value } => Some((*key, *value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(zone_sets, vec![("rain", 2), ("snow", 1), ("sky", 7)]);
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains(&format!("message {CLIENT} 315 Guard Bob whispers, 'psst'"))),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn mob_wear_tint_haste_and_pet_state_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local m = e.self
+  m:SetExtraHaste(5)
+  m:SetExtraHaste(6, false)
+  m:SendWearChange(2)
+  m:SetSlotTint(1, 2, 3, 4)
+  m:SetPetOrder(1)
+  m:SetPetType(5)
+  m:Say(m:GetRunspeed() .. "," .. m:GetWalkspeed() .. tostring(m:IsBerserk()) .. tostring(m:IsTargeted()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args.map(|a| a as i64))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("SetExtraHaste", [5, 1, 0, 0]),
+            ("SetExtraHaste", [6, 0, 0, 0]),
+            ("SendWearChange", [2, 0, 0, 0]),
+            ("SetSlotTint", [1, 2, 3, 4]),
+            ("SetPetOrder", [1, 0, 0, 0]),
+            ("SetPetType", [5, 0, 0, 0]),
+        ]
+    );
+}
+
+#[test]
 fn loot_added_event_gets_the_item_and_its_augments() {
     let (q, host, _d) = setup(
         r#"function event_loot_added(e)

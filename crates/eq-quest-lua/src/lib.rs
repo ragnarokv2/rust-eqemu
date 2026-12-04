@@ -23,6 +23,7 @@ mod entity_list_api;
 mod eq_lookup_api;
 mod eq_misc;
 mod eq_spell_api;
+mod eq_world_api;
 mod exp_mod_api;
 mod expedition_api;
 mod get_api;

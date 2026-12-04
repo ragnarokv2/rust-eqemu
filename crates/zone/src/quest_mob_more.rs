@@ -1,0 +1,239 @@
+//! More `Mob` / `Client` calls of scripts: `GetRunspeed` / `GetWalkspeed`, `IsTargeted`, `IsBerserk`,
+//! `SendWearChange`, `SetSlotTint`, `SetExtraHaste`, `SetPetOrder`, `SetPetType`.
+//!
+//! Shortcuts: `GetWalkspeed` of a client is not computed (0); `IsTargeted` is true while a client has the mob
+//! targeted (the C++ counts the `OP_TargetCommand` selections); `SetPetOrder` / `SetPetType` change the pet
+//! state of an NPC pet only.
+
+use crate::Server;
+use crate::pets::PetOrder;
+
+impl Server {
+    /// `QuestHost::mob_get` keys of this file
+    pub(crate) fn quest_mob_more_get(&self, id: u16, key: &str) -> Option<f64> {
+        Some(match key {
+            "GetRunspeed" => match self.entity.npcs.get(&id) {
+                Some(n) => f64::from(n.runspeed_int()),
+                None => f64::from(self.client_run_speed(id)?),
+            },
+            "GetWalkspeed" => f64::from(self.entity.npcs.get(&id)?.walkspeed_int()),
+            "IsBerserk" => f64::from(u8::from(self.entity.clients.get(&id)?.combat.berserk)),
+            "IsTargeted" => f64::from(u8::from(
+                self.entity
+                    .clients
+                    .values()
+                    .any(|c| c.combat.target == Some(id)),
+            )),
+            _ => return None,
+        })
+    }
+
+    /// `MobOp::Set` keys of this file
+    pub(crate) async fn quest_mob_more_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
+        match key {
+            // Mob::SendWearChange(material_slot)
+            "SendWearChange" => {
+                let slot = a[0] as i64 as u8;
+                self.send_mob_wear_change(id, slot, None);
+            }
+            // Mob::SetSlotTint(material_slot, red, green, blue): a slot past the profile does nothing
+            "SetSlotTint" => {
+                let slot = a[0] as i64 as u8;
+                if slot > 8 {
+                    return;
+                }
+                let (r, g, b) = (a[1] as i64 as u32, a[2] as i64 as u32, a[3] as i64 as u32);
+                let mut color = ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
+                if color != 0 {
+                    color |= 0xFF << 24;
+                }
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.armor_tint[usize::from(slot)] = color;
+                } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.pp.item_tint.Slot[usize::from(slot)].Color = color;
+                } else {
+                    return;
+                }
+                self.send_mob_wear_change(id, slot, Some(color));
+            }
+            // Mob::SetExtraHaste(haste, need_to_save = true)
+            "SetExtraHaste" => {
+                let haste = a[0] as i64 as i32;
+                let save = a[1] != 0.0;
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.extra_haste = haste;
+                    let cid = c.character_id;
+                    if save {
+                        self.db
+                            .raw(&format!(
+                                "UPDATE {} SET extra_haste = {haste} WHERE id = {cid}",
+                                self.db.t("character_data")
+                            ))
+                            .await;
+                    }
+                    self.refresh_client_attack_timers(id);
+                }
+            }
+            // Mob::SetPetOrder(order): a sit or feign remembers a follow or guard order before it
+            "SetPetOrder" => {
+                let order = match a[0] as i64 {
+                    0 => PetOrder::Follow,
+                    1 => PetOrder::Sit,
+                    2 => PetOrder::Guard,
+                    3 => PetOrder::Feign,
+                    _ => return,
+                };
+                if let Some(p) = self.entity.npcs.get_mut(&id).and_then(|n| n.pet.as_mut()) {
+                    if matches!(order, PetOrder::Sit | PetOrder::Feign)
+                        && matches!(p.order, PetOrder::Follow | PetOrder::Guard)
+                    {
+                        p.previous_order = p.order;
+                    }
+                    p.order = order;
+                }
+            }
+            "SetPetType" => {
+                if let Some(p) = self.entity.npcs.get_mut(&id).and_then(|n| n.pet.as_mut()) {
+                    p.pet_type = a[0] as i64 as u8;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `Mob::SendWearChange(slot)` for a client or an NPC, to every client; `color` replaces the slot's tint
+    fn send_mob_wear_change(&mut self, id: u16, slot: u8, color: Option<u32>) {
+        if slot > 8 {
+            return;
+        }
+        if let Some(n) = self.entity.npcs.get(&id) {
+            let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
+            w.spawn_id = id;
+            w.material = n.equipment_material(slot);
+            w.hero_forge_model = n.heros_forge_model(slot);
+            w.color.Color = color.unwrap_or(n.armor_tint[usize::from(slot)]);
+            w.wear_slot_id = slot;
+            self.entity.queue_clients(
+                Some(id),
+                false,
+                eq_rof2::ops::OP_WearChange,
+                eq_rof2::pod::bytes(&w),
+            );
+        } else {
+            self.send_wear_change(id, usize::from(slot));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+
+    fn server_with_npc() -> (Server, u16, u16) {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = NpcType {
+            name: "Guard_Test".into(),
+            runspeed: 1.25,
+            ..Default::default()
+        };
+        let id = s.add_npc(Npc::new(Arc::new(t), 0, [0.0; 4], None));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.character_id = 8;
+        let cid = s.entity.add_client(c);
+        (s, id, cid)
+    }
+
+    #[tokio::test]
+    async fn tint_wear_change_speed_target_haste_and_pet_state() {
+        let (mut s, id, cid) = server_with_npc();
+        // SetSlotTint: the color has the alpha byte when it is not black, and the clients are told
+        s.quest_mob_more_set(id, "SetSlotTint", [2.0, 255.0, 16.0, 1.0])
+            .await;
+        assert_eq!(s.entity.npcs[&id].armor_tint[2], 0xFFFF_1001);
+        s.quest_mob_more_set(id, "SetSlotTint", [3.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.entity.npcs[&id].armor_tint[3], 0);
+        s.quest_mob_more_set(id, "SetSlotTint", [9.0, 1.0, 1.0, 1.0])
+            .await;
+        let sent = s
+            .entity
+            .clients
+            .get_mut(&cid)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .count();
+        assert_eq!(sent, 2, "the slot past the profile sends nothing");
+        s.quest_mob_more_set(id, "SendWearChange", [2.0, 0.0, 0.0, 0.0])
+            .await;
+        let sent = s
+            .entity
+            .clients
+            .get_mut(&cid)
+            .unwrap()
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+            .count();
+        assert_eq!(sent, 3);
+        // speeds
+        assert_eq!(
+            s.quest_mob_more_get(id, "GetRunspeed"),
+            Some(f64::from(s.entity.npcs[&id].runspeed_int()))
+        );
+        assert!(s.quest_mob_more_get(id, "GetRunspeed").unwrap() > 0.0);
+        // IsTargeted follows a client's target; IsBerserk a client's state
+        assert_eq!(s.quest_mob_more_get(id, "IsTargeted"), Some(0.0));
+        s.entity.clients.get_mut(&cid).unwrap().combat.target = Some(id);
+        assert_eq!(s.quest_mob_more_get(id, "IsTargeted"), Some(1.0));
+        assert_eq!(
+            s.quest_mob_more_get(id, "IsBerserk"),
+            None,
+            "an NPC is never berserk here"
+        );
+        s.entity.clients.get_mut(&cid).unwrap().combat.berserk = true;
+        assert_eq!(s.quest_mob_more_get(cid, "IsBerserk"), Some(1.0));
+        // SetExtraHaste of a client (not saved: no database)
+        s.quest_mob_more_set(cid, "SetExtraHaste", [40.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.entity.clients[&cid].extra_haste, 40);
+        // the pet state of an NPC pet
+        s.quest_mob_more_set(id, "SetPetOrder", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(
+            s.entity.npcs[&id].pet.is_none(),
+            "not a pet: nothing changes"
+        );
+        s.entity.npcs.get_mut(&id).unwrap().pet =
+            Some(crate::pets::PetState::new(cid, b"o".to_vec(), 0, 0, 0));
+        s.quest_mob_more_set(id, "SetPetOrder", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        let p = s.entity.npcs[&id].pet.as_ref().unwrap();
+        assert_eq!(
+            (p.order, p.previous_order),
+            (PetOrder::Sit, PetOrder::Follow)
+        );
+        s.quest_mob_more_set(id, "SetPetOrder", [2.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(id, "SetPetType", [5.0, 0.0, 0.0, 0.0])
+            .await;
+        let p = s.entity.npcs[&id].pet.as_ref().unwrap();
+        assert_eq!(
+            (p.order, p.previous_order, p.pet_type),
+            (PetOrder::Guard, PetOrder::Follow, 5)
+        );
+    }
+}

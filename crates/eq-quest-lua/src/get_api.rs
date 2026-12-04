@@ -57,6 +57,10 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("HasSpecialAbilities", Npc, Bool),
     ("GetSpellScale", Npc, Float),
     ("GetSpellFocusDMG", Npc, Int),
+    ("GetRunspeed", Mob, Float),
+    ("GetWalkspeed", Mob, Float),
+    ("IsBerserk", Mob, Bool),
+    ("IsTargeted", Mob, Bool),
     ("GetSpellFocusHeal", Npc, Int),
     ("GetScore", Npc, Int),
     ("GetHealScale", Npc, Float),
@@ -224,6 +228,10 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetItemCooldown", Client),
     ("ResetItemCooldown", Client),
     ("LoadZoneFlags", Client),
+    ("SendWearChange", Mob),
+    ("SetSlotTint", Mob),
+    ("SetPetOrder", Mob),
+    ("SetPetType", Mob),
     ("ResetDisciplineTimer", Client),
     ("ResetAllDisciplineTimers", Client),
     ("ResetCastbarCooldownBySlot", Client),
@@ -411,6 +419,27 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .host
                 .mob_get(e.r.id, key, [f64::from(spell), f64::from(level)]);
             Ok(v.map_or(-1, |v| v as i32))
+        },
+    );
+    // SetExtraHaste(haste[, need_to_save]): saved by default
+    m.add_method(
+        "SetExtraHaste",
+        |_, e, (haste, save): (i32, Option<bool>)| {
+            if allowed(e, Mob, "SetExtraHaste")? {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "SetExtraHaste",
+                        args: [
+                            f64::from(haste),
+                            f64::from(u8::from(save.unwrap_or(true))),
+                            0.0,
+                            0.0,
+                        ],
+                    },
+                });
+            }
+            Ok(())
         },
     );
     for &(name, who) in SETTERS {

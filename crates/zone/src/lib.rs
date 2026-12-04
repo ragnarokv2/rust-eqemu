@@ -278,6 +278,7 @@ pub mod quest_instances;
 mod quest_item_fields;
 mod quest_lookup;
 mod quest_mob_get;
+mod quest_mob_more;
 mod quest_mob_ops;
 mod quest_mob_query;
 mod quest_objects;

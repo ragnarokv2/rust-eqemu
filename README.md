@@ -11,6 +11,25 @@ the loginserver) in one process (see
 What is ported, what is not, and every known limit and difference from the C++ is in
 [PORTING_STATUS.md](PORTING_STATUS.md). Start there before picking something to work on.
 
+## Contents
+
+- [Status](#status)
+- [Build and test](#build-and-test)
+- [Run in place of the C++ programs](#run-in-place-of-the-c-programs)
+- [One process for world and zones (`rust-server`)](#one-process-for-world-and-zones-rust-server)
+- [Metrics](#metrics)
+- [Event feed](#event-feed)
+- [Bazaar pages](#bazaar-pages)
+- [Hot reload](#hot-reload)
+- [Extension model for forks](#extension-model-for-forks)
+- [Contributing](#contributing)
+- [What was deduplicated](#what-was-deduplicated)
+- [What stayed separate, and why](#what-stayed-separate-and-why)
+- [Differences found between the copies](#differences-found-between-the-copies)
+- [Dependencies](#dependencies)
+- [Tests per crate](#tests-per-crate)
+- [Lines of code (non-blank, test code excluded)](#lines-of-code-non-blank-test-code-excluded)
+
 ## Status
 
 | C++ program | Rust | State |
@@ -68,7 +87,7 @@ on its own thread.
 - **Other:** the EQW web interface, other client versions (RoF2 only; the loginserver
   still accepts Titanium and Larion logins), macOS. Linux is built and tested by CI (the `linux` job) and has a `Dockerfile`, but it is developed on Windows x64 and not yet run against a live client on Linux.
 - Live-tested with a real client on 2026-12-03: player to player trades (complete, cancel by either side), duels, charm and temporary pets,
-  a NPC healer pair, the key ring, an aura cast, bind and gate arrivals (also a point without floor), mail, a task, a raid, an instance,
+  an NPC healer pair, the key ring, an aura cast, bind and gate arrivals (also a point without floor), mail, a task, a raid, an instance,
   NPC emotes, the hunger decay, a non-GM death (the corpse stays in the zone), blocked spells, and the windows of a world forge, the tribute master,
   the LDoN recruiter and a parcel merchant (the combine, tribute and parcel steps themselves could not be driven). Not live-tested yet: shared tasks and expeditions, doors,
   a resurrection, the bazaar, barter, sending and retrieving a parcel, PvP flags, the LDoN adventure itself, evolving items (the Evolution tab is built by the client) and the player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
@@ -336,7 +355,7 @@ guide, rule table setup, testing workflow, and a worked example.
   `world_message`, plus `class_mask` (the classes a character can use AA ranks of, stock `1 << class`) and
   `send_extra_aa` (whether AA ranks past the emu profile's array go into the RoF2 profile's extra entries;
   stock sends zeros), and `aa_instant_cast` (true casts an AA at once, like a bard's instant AA; stock false).
-  `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
+  `NpcHooks` (`src/npc_hooks.rs`) covers the spawn data (instance version, each
   spawn2 row, after the zone populates), and `rules` is the zone rule table. A fork calls
   `rust_zone::run(args, cfg_path, hooks)`; `Hooks::vanilla()` is the default. Item loading and swapping has a
   separate `ItemHooks` (`src/item_data.rs`) registered once with `item_data::register_hooks`.

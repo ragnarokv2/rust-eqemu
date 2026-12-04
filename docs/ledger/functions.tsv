@@ -7339,7 +7339,7 @@ zone/mob.cpp Mob::IsInGroupOrRaid	unknown		-
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	unknown		-	
-zone/mob.cpp Mob::IsPureMeleeClass	unknown		-	
+zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	

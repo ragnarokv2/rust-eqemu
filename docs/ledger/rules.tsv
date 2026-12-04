@@ -441,7 +441,7 @@ Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:CompoundLifetapHeals	present	crates/zone/src/death.rs	-	bool
 Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
 Spells:FixBeaconHeading	missing		-	bool
-Spells:UseSpellImpliedTargeting	missing		-	bool
+Spells:UseSpellImpliedTargeting	present	crates/zone/src/spells.rs	-	bool
 Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	missing		-	bool
@@ -462,11 +462,11 @@ Spells:EvacClearAggroInSameZone	present	crates/zone/src/bind_effects.rs	-	bool
 Spells:CharmAggroOverLevel	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:RequireMnemonicRetention	present	crates/zone/src/spells.rs	-	bool
 Spells:EvacClearCharmPet	present	crates/zone/src/bind_effects.rs	-	bool
-Spells:ManaTapsRequireNPCMana	missing		-	bool
+Spells:ManaTapsRequireNPCMana	present	crates/zone/src/spells.rs	-	bool
 Spells:HarmTouchCritRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:UseClassicHarmTouchDamage	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:UseClassicSpellFocus	present	crates/zone/src/spell_mods.rs	-	bool
-Spells:ManaTapsOnAnyClass	missing		-	bool
+Spells:ManaTapsOnAnyClass	present	crates/zone/src/spells.rs	-	bool
 Spells:HealAmountMessageFilterThreshold	present	crates/zone/src/filtered_msgs.rs	-	int
 Spells:SnareOverridesSpeedBonuses	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:TargetedAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int

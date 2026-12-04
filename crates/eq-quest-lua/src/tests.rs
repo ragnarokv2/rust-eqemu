@@ -8345,6 +8345,7 @@ fn ip_exemption_kick_guild_hall_and_name_change() {
   e.other:SendToGuildHall()
   e.other:GrantNameChange()
   e.other:Kick()
+  e.self:Say(tostring(e.other:IsNameChangeAllowed()) .. " " .. tostring(e.other:IsPetNameChangeAllowed()))
 end"#,
     );
     q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
@@ -8363,6 +8364,12 @@ end"#,
             .any(|l| l == "SetIpExemption { ip: \"10.1.2.3\", amount: 2 }"),
         "{:?}",
         host.data_log.borrow()
+    );
+    // the test host's bucket reads are never empty
+    assert!(
+        host.calls().iter().any(|c| c.starts_with("say 7 true true ")),
+        "{:?}",
+        host.calls()
     );
     let acts = host.actions();
     for key in ["SendToGuildHall", "GrantNameChange", "Kick"] {

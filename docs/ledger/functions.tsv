@@ -1095,7 +1095,7 @@ zone/client.cpp Client::IsLeadershipEXPOn	unknown		-
 zone/client.cpp Client::IsLockSavePosition	unknown		-	
 zone/client.cpp Client::IsNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::IsOnAdventure	present	crates/zone/src/adventure.rs	-	
-zone/client.cpp Client::IsPetNameChangeAllowed	present	crates/zone/src/pet_rename.rs	-	
+zone/client.cpp Client::IsPetNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::IsXTarget	unknown		-	
 zone/client.cpp Client::ItemTimerCheck	unknown		-	
 zone/client.cpp Client::JoinGroupXTargets	unknown		-	

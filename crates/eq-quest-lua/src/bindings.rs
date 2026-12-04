@@ -816,6 +816,12 @@ function Client:IsNameChangeAllowed()
     if eq.get_rule("Character:AlwaysAllowNameChange") == "true" then return true end
     return self:GetBucket("NameChangesAllowed") ~= ""
 end
+-- Client:IsPetNameChangeAllowed(): Client::IsPetNameChangeAllowed, the rule Pets:AlwaysAllowPetRename or
+-- the character's PetNameChangesAllowed bucket (GrantPetNameChange)
+function Client:IsPetNameChangeAllowed()
+    if eq.get_rule("Pets:AlwaysAllowPetRename") == "true" then return true end
+    return self:GetBucket("PetNameChangesAllowed") ~= ""
+end
 -- eq.message(color, text): QuestManager::message, a message to the initiator (a client)
 function eq.message(color, text)
     local c = eq.get_initiator()

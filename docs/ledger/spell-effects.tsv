@@ -254,7 +254,7 @@ unit	state	rust	eq-bot	note
 251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
-254 Blank	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
+254 Blank	present	crates/zone/src/spell_rest.rs	-	comparison
 255 ShieldDuration	present	crates/zone/src/player_skills.rs	-	argument
 256 ShroudofStealth	present	crates/zone/src/special_attacks.rs	-	argument
 257 PetDiscipline	missing		-	zone/bonuses.cpp

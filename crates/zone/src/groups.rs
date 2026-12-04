@@ -1234,6 +1234,7 @@ impl Server {
         };
 
         let mut saved_ids = vec![];
+        let mut paid_ids = vec![];
         let lead_ctx: HashMap<u16, crate::leadership::LeadExpCtx> = in_zone_ids
             .iter()
             .filter_map(|&i| self.leadership_exp_ctx(i).map(|l| (i, l)))
@@ -1261,6 +1262,7 @@ impl Server {
                 let tmp = (c.level as u64 + 3) * (c.level as u64 + 3) * 75 * 35 / 10;
                 let tmp2 = group_experience / member_count as u64;
                 let award = tmp.min(tmp2);
+                paid_ids.push(cid);
                 if crate::death::apply_exp(
                     c,
                     &self.combat_data,
@@ -1280,6 +1282,9 @@ impl Server {
             self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);
             self.client_save_character_data(cid).await;
+        }
+        for cid in paid_ids {
+            Box::pin(self.kill_exp_hook(cid, consider as u8)).await;
         }
     }
 

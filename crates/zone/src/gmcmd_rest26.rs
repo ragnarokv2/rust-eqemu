@@ -998,7 +998,7 @@ impl Server {
         }
     }
 
-    async fn change_first_name(&mut self, gm: u16, t: u16, new: &str) -> bool {
+    pub(crate) async fn change_first_name(&mut self, gm: u16, t: u16, new: &str) -> bool {
         // Database::CheckNameFilter(name, false): 4 to 15 letters, no letter three times in a row, none of the
         // `name_filter` words inside
         let b = new.as_bytes();

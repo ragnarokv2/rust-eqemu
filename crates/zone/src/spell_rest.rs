@@ -718,13 +718,15 @@ impl Server {
     }
 
     /// The worn effects of a client's equipment (`AddItemBonuses`: `Worn.Effect` of type `ItemEffectWorn`)
-    /// resolved into the effects `client_mob` folds into the item bonuses. Checked once a second and
-    /// at every cast; the C++ does it at every `CalcBonuses`.
+    /// resolved into the effects `client_mob` folds into the item bonuses. Run at every equipment change,
+    /// at zone-in, at every buff tic and at every cast (the C++ does it at every `CalcBonuses`).
     pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
-        let worn = crate::bonuses::ItemBonuses::calc(c, &self.rules).worn_effects;
+        let calc = crate::bonuses::ItemBonuses::calc(c, &self.rules);
+        let mut worn = calc.worn_effects;
+        worn.extend(calc.focus_effects.iter().map(|&(s, l)| (s, l, false)));
         if worn == c.vitals.worn_key {
             return;
         }
@@ -732,13 +734,14 @@ impl Server {
             return;
         };
         let mut fx = Vec::new();
+        let mut all = Vec::new();
         for &(spell, level, additive) in &worn {
             let Some(sp) = self.spells.get(spell).cloned() else {
                 continue;
             };
             for i in 0..sp.formula.effect_id.len() {
                 let effect = sp.formula.effect_id[i];
-                if !crate::spell_bonuses::handles(effect) {
+                if effect == 254 {
                     continue;
                 }
                 let Some(z) = self.zone.as_mut() else {
@@ -759,7 +762,7 @@ impl Server {
                     },
                     &mut crate::combat::FormulaRandom(z.spawns.random.as_mut()),
                 );
-                fx.push(crate::spell_bonuses::Fx {
+                let one = crate::spell_bonuses::Fx {
                     id: effect,
                     value: value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
                     limit: sp.limit_value[i],
@@ -768,12 +771,17 @@ impl Server {
                     spell: 0,
                     slot: -1,
                     additive,
-                });
+                };
+                if crate::spell_bonuses::handles(effect) {
+                    fx.push(one.clone());
+                }
+                all.push(one);
             }
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.vitals.worn_key = worn;
             c.vitals.worn_fx = fx;
+            c.vitals.worn_all = all;
         }
     }
 

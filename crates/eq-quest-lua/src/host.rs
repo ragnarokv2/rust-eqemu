@@ -43,6 +43,15 @@ impl EntRef {
     }
 }
 
+/// One item of `Client:SummonBaggedItems(bag_id, {{item_id =, charges =, attuned =, augment_one = ..}, ..})`
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BagItem {
+    pub item_id: u32,
+    pub charges: i16,
+    pub augments: [u32; 6],
+    pub attuned: bool,
+}
+
 /// Arguments of `Client:SummonItem(item_id, charges, aug1 .. aug5)`; C++ defaults: charges -1, augs 0.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SummonItem {
@@ -97,6 +106,8 @@ pub struct MobInfo {
     pub helmtexture: u8,
     pub follow_id: u32,
     pub account_id: u32,
+    /// a client's account name (`Client::AccountName`)
+    pub account_name: String,
     pub character_id: u32,
     pub gm: bool,
     /// a client's account status (`Client::Admin`)
@@ -354,6 +365,20 @@ pub enum HostAction {
         anim: i32,
         speed: i32,
     },
+    /// `Client:SummonBaggedItems(bag_id, items)`: the bag filled with the items, on the cursor
+    SummonBaggedItems {
+        client: u32,
+        bag_id: u32,
+        items: Vec<BagItem>,
+    },
+    /// `Client:SummonItemIntoInventory(table)`: SummonItem to the first free slot
+    SummonItemIntoInventory {
+        client: u32,
+        item_id: u32,
+        charges: i16,
+        augments: [u32; 6],
+        attuned: bool,
+    },
     /// `eq.create_ground_object(item, x, y, z, heading, decay_ms)` (the entity id is not returned)
     CreateGroundObject {
         item: u32,
@@ -572,6 +597,11 @@ pub enum HostAction {
         npc: u32,
         target: u32,
         hate: i64,
+    },
+    /// `Mob:RemoveFromHateList(mob)`: the entry goes; a target it was moves to the most hated
+    RemoveFromHateList {
+        npc: u32,
+        target: u32,
     },
     WipeHateList {
         npc: u32,
@@ -1696,6 +1726,10 @@ pub enum DataCall {
     BuryFirstCorpse { char_id: u32 },
     /// `eq.get_characters_in_instance(id)`: the character ids, comma separated
     InstanceCharacters { instance: u32 },
+    /// `Database::GetIPExemption(ip)`: the `ip_exemptions` row's amount, None without a row
+    IpExemption { ip: String },
+    /// `Database::SetIPExemption(ip, amount)`: the row's amount, the row made when missing
+    SetIpExemption { ip: String, amount: i32 },
     /// `Saylink::Create(phrase, silent, link_name)`: the phrase's `saylink` row (made when missing)
     /// and the link the client shows as `link_name` and says (or, silent, only sends) the phrase
     /// on a click
@@ -2056,6 +2090,10 @@ pub trait QuestHost {
     /// `Lua_Inventory::HasItem(item_id, quantity, where)` of a client: the slot found or -1
     /// (EQ::InventoryProfile::HasItem on the live inventory).
     fn client_inv_has_item(&self, _id: u32, _item_id: u32, _quantity: u8, _where: u8) -> i32 {
+        -1
+    }
+    /// `InventoryProfile::HasItemByLoreGroup(loregroup, where)`: the slot, -1 for none
+    fn client_inv_has_lore_group(&self, _id: u32, _loregroup: u32, _where: u8) -> i32 {
         -1
     }
     /// A client's bind point `index` (`m_pp.binds[index]`): (zone id, x, y, z, heading).

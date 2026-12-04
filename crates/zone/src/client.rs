@@ -185,6 +185,8 @@ pub struct Client {
     pub first_login: u32,
     pub ingame: bool,
     pub is_afk: bool,
+    /// idle with `Character:AutoIdleFilterPackets`: position updates are not queued (afk.rs)
+    pub afk_idle: bool,
     // Mob
     pub animation: i32,
     pub rewind: [f32; 3],
@@ -428,6 +430,7 @@ impl Client {
             first_login: 0,
             ingame: false,
             is_afk: false,
+            afk_idle: false,
             animation: 0,
             rewind: [0.0; 3],
             // Mob::Mob with in_runspeed 0.7: runspeed 0.7, walkspeed 0.3
@@ -550,11 +553,17 @@ impl Client {
 
     /// QueuePacket(app, ack_req, CLIENT_CONNECTINGALL): straight to the stream.
     pub fn queue(&mut self, op: EmuOp, data: Vec<u8>) {
+        if self.afk_idle && op == OP_ClientUpdate {
+            return;
+        }
         self.outbox.push((op, data));
     }
 
     /// QueuePacket(app, ack_req, CLIENT_CONNECTED): held until the client is connected.
     pub fn queue_connected(&mut self, op: EmuOp, data: Vec<u8>) {
+        if self.afk_idle && op == OP_ClientUpdate {
+            return;
+        }
         if self.client_state != ClientState::Connected {
             self.pending.push((op, data));
         } else {

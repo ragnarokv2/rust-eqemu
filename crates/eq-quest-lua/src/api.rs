@@ -525,6 +525,19 @@ impl UserData for Inventory {
                 Ok(true)
             },
         );
+        // HasItemByLoreGroup(loregroup[, where]): the slot holding an item of the lore group, -1 for none
+        // (where defaults to 0xFF, every place)
+        m.add_method(
+            "HasItemByLoreGroup",
+            |_, i, (group, wh): (u32, Option<i64>)| {
+                Ok(if i.client == 0 {
+                    -1
+                } else {
+                    i.host
+                        .client_inv_has_lore_group(i.client, group, wh.unwrap_or(0xFF) as u8)
+                })
+            },
+        );
         // HasItem(item_id[, quantity[, where]]): InventoryProfile::HasItem defaults quantity 0, where 0xFF;
         // the int arguments are cast to uint8 as in the C++ call
         m.add_method(
@@ -724,6 +737,12 @@ pub(crate) fn npc_stat(i: &MobInfo, name: &str) -> f32 {
         .map_or(0.0, |(_, v)| *v)
 }
 
+/// `Client::GetIPString`: the dotted address of `GetIP` (in_addr.s_addr, the first octet in the low byte)
+fn ip_string(e: &Ent) -> String {
+    let ip = e.host.mob_get(e.r.id, "GetIP", [0.0; 2]).unwrap_or(0.0) as u32;
+    std::net::Ipv4Addr::from(ip.to_le_bytes()).to_string()
+}
+
 pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     if e.r.kind == EntKind::Null {
         None
@@ -755,6 +774,16 @@ pub(crate) fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
         _ => null(),
     }
 }
+
+/// the augment keys of an item table (`SummonItemIntoInventory`, `SummonBaggedItems`)
+const AUGMENT_KEYS: [&str; 6] = [
+    "augment_one",
+    "augment_two",
+    "augment_three",
+    "augment_four",
+    "augment_five",
+    "augment_six",
+];
 
 pub(crate) fn client_only(e: &Ent, method: &str) -> mlua::Result<()> {
     if e.r.kind == EntKind::Client {
@@ -1229,6 +1258,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     m.add_method("CharacterID", |_, e, ()| {
         client_only(e, "CharacterID")?;
         Ok(info(e).map_or(0, |i| i.character_id))
+    });
+    m.add_method("AccountName", |_, e, ()| {
+        client_only(e, "AccountName")?;
+        Ok(info(e).map(|i| i.account_name.clone()).unwrap_or_default())
     });
     m.add_method("AccountID", |_, e, ()| {
         client_only(e, "AccountID")?;
@@ -2512,6 +2545,31 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .as_deref()
             == Some("1"))
     });
+    // GetIPString(): Client::GetIPString, the address of GetIP (in_addr: the first octet is the low byte)
+    m.add_method("GetIPString", |_, e, ()| {
+        client_only(e, "GetIPString")?;
+        Ok(ip_string(e))
+    });
+    // GetIPExemption(): Database::GetIPExemption, the `ip_exemptions` amount of the address, else the
+    // rule World:MaxClientsPerIP
+    m.add_method("GetIPExemption", |_, e, ()| {
+        client_only(e, "GetIPExemption")?;
+        let row = e.host.data_call(DataCall::IpExemption { ip: ip_string(e) });
+        Ok(row.and_then(|v| v.parse::<i32>().ok()).unwrap_or_else(|| {
+            e.host
+                .rule("World:MaxClientsPerIP")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0)
+        }))
+    });
+    m.add_method("SetIPExemption", |_, e, amount: i32| {
+        client_only(e, "SetIPExemption")?;
+        e.host.data_call(DataCall::SetIpExemption {
+            ip: ip_string(e),
+            amount,
+        });
+        Ok(())
+    });
     m.add_method("GetInventory", |lua, e, ()| {
         client_only(e, "GetInventory")?;
         lua.create_userdata(Inventory {
@@ -2636,6 +2694,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         },
     );
     // ---- changes ----
+    m.add_method(
+        "RemoveFromHateList",
+        |_, e, o: Option<mlua::AnyUserData>| {
+            let target = o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r.id));
+            if let (EntKind::Npc, Some(target)) = (e.r.kind, target.filter(|&t| t != 0)) {
+                e.host.act(HostAction::RemoveFromHateList {
+                    npc: e.r.id,
+                    target,
+                });
+            }
+            Ok(())
+        },
+    );
     m.add_method("WipeHateList", |_, e, ()| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::WipeHateList { npc: e.r.id });
@@ -2878,6 +2949,58 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // SummonBaggedItems(bag_item_id, {{item_id, charges, attuned, augment_one .. augment_six}, ...}):
+    // the rows in table order
+    m.add_method(
+        "SummonBaggedItems",
+        |_, e, (bag_id, list): (u32, mlua::Table)| {
+            client_only(e, "SummonBaggedItems")?;
+            let mut items = Vec::new();
+            for row in list.sequence_values::<mlua::Table>() {
+                let t = row?;
+                let mut augments = [0u32; 6];
+                for (i, k) in AUGMENT_KEYS.iter().enumerate() {
+                    augments[i] = t.get::<Option<u32>>(*k)?.unwrap_or(0);
+                }
+                items.push(crate::host::BagItem {
+                    item_id: t.get::<Option<u32>>("item_id")?.unwrap_or(0),
+                    charges: t.get::<Option<i16>>("charges")?.unwrap_or(0),
+                    augments,
+                    attuned: t.get::<Option<bool>>("attuned")?.unwrap_or(false),
+                });
+            }
+            e.host.act(HostAction::SummonBaggedItems {
+                client: e.r.id,
+                bag_id,
+                items,
+            });
+            Ok(())
+        },
+    );
+    // SummonItemIntoInventory({item_id, charges, augment_one .. augment_six, attuned}): SummonItem
+    // into the first free slot FindFreeSlot gives (the cursor when the bags are full)
+    m.add_method("SummonItemIntoInventory", |lua, e, t: mlua::Table| {
+        client_only(e, "SummonItemIntoInventory")?;
+        let item_id: u32 = t.get::<Option<u32>>("item_id")?.unwrap_or(0);
+        if item_id == 0 {
+            return Ok(());
+        }
+        let charges: i16 = t.get::<Option<i16>>("charges")?.unwrap_or(-1);
+        let mut augments = [0u32; 6];
+        for (i, k) in AUGMENT_KEYS.iter().enumerate() {
+            augments[i] = t.get::<Option<u32>>(*k)?.unwrap_or(0);
+        }
+        let attuned = t.get::<Option<bool>>("attuned")?.unwrap_or(false);
+        e.host.act(HostAction::SummonItemIntoInventory {
+            client: e.r.id,
+            item_id,
+            charges,
+            augments,
+            attuned,
+        });
+        crate::handin::note_summoned(lua, e.r.id, item_id);
+        Ok(())
+    });
     crate::expedition_api::add_client_methods(m);
     crate::move_api::add_methods(m);
     m.add_method(
@@ -3931,6 +4054,11 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         mk(lua, &inn.host, o.unwrap_or_else(null))
     });
     // check_title(set) / enable_title(set): the initiator's title sets (QuestManager::checktitle)
+    // eq.is_door_open(door_id): Perl's quest::isdooropen (the C++ Lua leaves it out), the door's state as the
+    // running event found it; false for a door the zone does not have
+    def!("is_door_open", |_l, inn, door_id: u32| {
+        Ok(inn.host.door_info(door_id).is_some_and(|d| d.open))
+    });
     def!("check_title", |_l, inn, set: i32| {
         let o = inn.st.borrow().running.last().and_then(|r| r.initiator);
         Ok(o.and_then(|o| inn.host.mob(o.id)).is_some_and(|i| {
@@ -4088,6 +4216,23 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // eq.wear_change(slot, texture[, hero_forge_model[, elite_material]]): QuestManager::wearchange, the
+    // owner's Mob::WearChange and, for an NPC, NPC::NPCSlotTexture (the weapon model of slot 7 / 8)
+    def!(
+        "wear_change",
+        |_l, inn, a: (f64, f64, Option<f64>, Option<f64>)| {
+            if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+                inn.host.act(HostAction::MobOp {
+                    id: o.id,
+                    op: MobOp::Set {
+                        key: "wear_change",
+                        args: [a.0, a.1, a.2.unwrap_or(0.0), a.3.unwrap_or(0.0)],
+                    },
+                });
+            }
+            Ok(())
+        }
+    );
     // eq.follow(entity_id[, distance]) / eq.stop_follow(): the NPC the running quest belongs to
     def!("follow", |_l, inn, a: (u32, Option<i32>)| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)

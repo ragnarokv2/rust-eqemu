@@ -662,6 +662,37 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             }
             Some(id.to_string())
         }
+        DataCall::IpExemption { ip } => db
+            .raw(&format!(
+                "SELECT `exemption_amount` FROM {} WHERE `exemption_ip` = '{}'",
+                db.t("ip_exemptions"),
+                eq_db_repos::escape(&ip)
+            ))
+            .await
+            .first()
+            .and_then(|r| cell(r, 0)),
+        DataCall::SetIpExemption { ip, amount } => {
+            // Database::SetIPExemption: the row's amount, a new row when the address has none
+            let esc = eq_db_repos::escape(&ip);
+            let t = db.t("ip_exemptions");
+            let found = !db
+                .raw(&format!(
+                    "SELECT `exemption_id` FROM {t} WHERE `exemption_ip` = '{esc}'"
+                ))
+                .await
+                .is_empty();
+            let q = if found {
+                format!(
+                    "UPDATE {t} SET `exemption_amount` = {amount} WHERE `exemption_ip` = '{esc}'"
+                )
+            } else {
+                format!(
+                    "INSERT INTO {t} (`exemption_ip`, `exemption_amount`) VALUES ('{esc}', {amount})"
+                )
+            };
+            db.raw(&q).await;
+            None
+        }
         DataCall::ItemOnCorpse { char_id, item_id } => {
             // Client::HasItemOnCorpse: any of the character's corpses, the item or one of its augments
             let corpses = db

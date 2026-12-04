@@ -114,6 +114,41 @@ impl Server {
             .map(|m| m.class_)
             .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
+            // Mob::CanBuffStack(spell, caster_level, fail_if_overwrite): -1 when the spell does not
+            // stack. shortcut: 0 when it does (not the slot it would take); random effect values are
+            // compared at the low end of their range
+            "CanBuffStack" | "CanBuffStack:NoOverwrite" => {
+                let spell = self.spells.get(args[0] as u16)?;
+                let level = args[1].clamp(0.0, 255.0) as u8;
+                let fail = key == "CanBuffStack:NoOverwrite";
+                let mut rng = crate::combat::FormulaRandom(&mut crate::npc_spells::Lowest);
+                if self.can_buff_stack_with(id, spell, level, fail, &mut rng) {
+                    0.0
+                } else {
+                    -1.0
+                }
+            }
+            // the look of a material slot: an NPC's own, a client's from its worn items and its profile tints
+            "GetEquipmentMaterial" | "GetEquipmentColor" | "GetArmorTint" => {
+                let slot = usize::try_from(args[0] as i64).ok().filter(|&s| s < 9)?;
+                if let Some(n) = npc {
+                    return Some(match key {
+                        "GetEquipmentMaterial" => f64::from(n.equipment_material(slot as u8)),
+                        _ => f64::from(n.armor_tint[slot]),
+                    });
+                }
+                let c = c?;
+                if key == "GetArmorTint" {
+                    return Some(f64::from({ c.pp.item_tint.Slot[slot].Color }));
+                }
+                let mut s: crate::structs::emu::Spawn_Struct = crate::pod::zeroed();
+                c.fill_equipment(&mut s);
+                if key == "GetEquipmentMaterial" {
+                    f64::from({ s.equipment.Slot[slot].Material })
+                } else {
+                    f64::from({ s.equipment_tint.Slot[slot].Color })
+                }
+            }
             "Buff:Max" => ms.map_or(0.0, |m| m.buffs.slots.len() as f64),
             "GetBuffSlotFromType" => {
                 // the first buff with an effect of that type (-1: none)
@@ -969,6 +1004,28 @@ impl Server {
                     self.fail_task(id, n).await;
                 }
             }
+            // Client::IncrementAlternateAdvancementRank(rank_id): the rank's ability granted one
+            // point past what the character has, free
+            "SendToGuildHall" => self.send_to_guild_hall(id).await,
+            "GrantNameChange" => self.grant_name_change(id).await,
+            "ClearNameChange" => self.clear_name_change(id).await,
+            "IncrementAA" => {
+                let ability = self
+                    .zone
+                    .as_ref()
+                    .and_then(|z| z.aa.ability_by_rank(n as i32).map(|a| a.id));
+                if let (Some(aa_id), Some(c)) = (ability, self.entity.clients.get(&id)) {
+                    let points = c.aa.ranks.get(&aa_id).map_or(0, |r| r.0 as i32);
+                    self.grant_aa(id, aa_id, points + 1, true).await;
+                }
+            }
+            // Client::ScribeSpells(min_level, max_level) (the count it returns is not given back)
+            "ScribeSpells" => {
+                if self.entity.clients.contains_key(&id) {
+                    let lv = |v: f64| v.clamp(0.0, 255.0) as u8;
+                    self.client_scribe_spells(id, lv(a[0]), lv(a[1])).await;
+                }
+            }
             "SetHideMe" => {
                 if self.entity.clients.contains_key(&id) {
                     self.set_hide_me(id, a[0] != 0.0).await;
@@ -1028,6 +1085,49 @@ impl Server {
                         _ => {}
                     }
                 }
+                return;
+            }
+            // Mob::WearChange(slot, texture[, color[, hero_forge_model]]): OP_WearChange to everybody but the mob;
+            // eq.wear_change(slot, texture[, hero_forge_model[, elite]]) also sets an NPC's weapon model
+            // (NPC::NPCSlotTexture). shortcut: the color is not kept as the mob's armor tint
+            "WearChange" | "wear_change" => {
+                let Ok(slot) = u8::try_from(a[0] as i64) else {
+                    return;
+                };
+                if slot > 8 {
+                    return;
+                }
+                let texture = a[1] as i64 as u32;
+                let (color, hero_forge, elite) = if key == "WearChange" {
+                    (a[2] as i64 as u32, a[3] as i64 as u32, 0)
+                } else {
+                    (0, a[2] as i64 as u32, a[3] as i64 as u32)
+                };
+                if key == "wear_change"
+                    && let Some(n) = self.entity.npcs.get_mut(&id)
+                {
+                    match slot {
+                        7 => n.d_melee_texture1 = texture,
+                        8 => n.d_melee_texture2 = texture,
+                        _ => {}
+                    }
+                }
+                if self.mob_mut(id).is_none() {
+                    return;
+                }
+                let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
+                w.spawn_id = id;
+                w.material = texture;
+                w.elite_material = elite;
+                w.hero_forge_model = hero_forge;
+                w.color.Color = color;
+                w.wear_slot_id = slot;
+                self.entity.queue_clients(
+                    Some(id),
+                    true,
+                    eq_rof2::ops::OP_WearChange,
+                    eq_rof2::pod::bytes(&w),
+                );
                 return;
             }
             // Mob::RestoreHealth (SetMaxHP + SendHPUpdate) / RestoreMana / RestoreEndurance
@@ -1329,6 +1429,46 @@ mod tests {
         assert_eq!(get(&s, "GetNPCHate", 78.0), Some(0.0));
     }
 
+    /// eq.wear_change sets an NPC's weapon model and shows it; Mob:WearChange only shows it
+    #[test]
+    fn wear_change_shows_the_new_look_and_sets_an_npcs_weapon_model() {
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let watcher = s.entity.add_client(c);
+        let sent = |s: &mut Server| {
+            s.cl(watcher)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+                .count()
+        };
+        s.quest_mob_set(npc, "wear_change", [7.0, 20.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&npc].d_melee_texture1, 20);
+        assert_eq!(s.entity.npcs[&npc].equipment_material(7), 20);
+        assert_eq!(
+            s.quest_mob_get(npc, "GetEquipmentMaterial", [7.0, 0.0]),
+            Some(20.0)
+        );
+        assert_eq!(
+            s.quest_mob_get(npc, "GetEquipmentMaterial", [9.0, 0.0]),
+            None
+        );
+        assert_eq!(
+            s.quest_mob_get(watcher, "GetEquipmentMaterial", [7.0, 0.0]),
+            Some(0.0),
+            "a client with nothing in hand"
+        );
+        assert_eq!(sent(&mut s), 1);
+        s.quest_mob_set(npc, "WearChange", [8.0, 21.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&npc].d_melee_texture2, 0, "the look only");
+        assert_eq!(sent(&mut s), 2);
+        // a slot past the weapons does nothing
+        s.quest_mob_set(npc, "wear_change", [9.0, 1.0, 0.0, 0.0]);
+        assert_eq!(sent(&mut s), 2);
+    }
+
     #[test]
     fn client_getters_read_the_profile() {
         let (mut s, _) = server_with_npc([0.0; 4]);
@@ -1555,6 +1695,44 @@ mod tests {
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);
+    }
+
+    #[test]
+    fn can_buff_stack_asks_the_stacking_rules_without_a_change() {
+        use crate::buffs::Buff;
+        use eq_db_repos::tables::character_buffs::CharacterBuffs;
+        let (mut s, id) = server_with_npc([0.0; 4]);
+        let spell = |sid: u16, effect: i32, value: i32| {
+            let mut sp = crate::spell_data::SpellData::from_row(Default::default(), sid);
+            sp.formula.effect_id = [254; 12];
+            sp.formula.effect_id[0] = effect;
+            sp.formula.formula[0] = 100;
+            sp.formula.base_value[0] = value;
+            sp.formula.buff_duration_formula = 3;
+            sp.formula.buff_duration = 100;
+            sp.formula.target_type = 5;
+            sp
+        };
+        s.entity.npcs.get_mut(&id).unwrap().current_hp = 100;
+        s.spells.insert_for_test(spell(900, 1, 10));
+        s.spells.insert_for_test(spell(901, 2, 10));
+        let g = |s: &Server, k: &str, sid: f64| s.quest_mob_get(id, k, [sid, 50.0]);
+        // nothing on: anything stacks; an unknown spell is no answer
+        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack", 4321.0), None);
+        s.entity.npcs.get_mut(&id).unwrap().mob.buffs.slots = vec![Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 900,
+                caster_level: 50,
+                ticsremaining: 10,
+                ..Default::default()
+            },
+            caster: 0,
+        })];
+        // another effect stacks; the same spell overwrites, which fail_if_overwrite refuses
+        assert_eq!(g(&s, "CanBuffStack", 901.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack:NoOverwrite", 900.0), Some(-1.0));
     }
 
     #[test]

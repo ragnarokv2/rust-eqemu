@@ -188,6 +188,8 @@ impl Server {
             base_race: c.pp.race as u16,
             target: u32::from(c.combat.target.unwrap_or(0)),
             account_id: c.account_id,
+            account_name: String::from_utf8_lossy(&crate::pod::cstr_u8(&c.account_name))
+                .into_owned(),
             character_id: c.character_id,
             gm: c.pp.gm != 0,
             admin: i32::from(c.admin),
@@ -1138,6 +1140,51 @@ impl Server {
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }
+            HostAction::SummonBaggedItems {
+                client,
+                bag_id,
+                items,
+            } => {
+                self.summon_bagged_items(client as u16, bag_id, &items)
+                    .await;
+            }
+            HostAction::SummonItemIntoInventory {
+                client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                // Client::SummonItemIntoInventory: SummonItem to FindFreeSlot(is a bag, try the
+                // cursor, size, is an arrow); nothing for an unknown item
+                self.load_items(vec![item_id]).await;
+                let Some(data) = self.get_item(item_id) else {
+                    return;
+                };
+                use crate::item_data::ItemDataExt as _;
+                let Some(cl) = self.cl(client as u16) else {
+                    return;
+                };
+                let slot = cl.items.inv.find_free_slot(
+                    data.is_class_bag(),
+                    true,
+                    data.Size,
+                    data.ItemType == crate::item_data::item::ITEM_TYPE_ARROW,
+                );
+                if slot == crate::inventory_profile::INVALID_INDEX {
+                    return;
+                }
+                self.summon_item(
+                    client as u16,
+                    item_id,
+                    charges,
+                    augments,
+                    attuned,
+                    slot as u16,
+                    (0, 0, 0),
+                )
+                .await;
+            }
             HostAction::CreateGroundObject {
                 item,
                 pos,
@@ -1491,6 +1538,15 @@ impl Server {
             HostAction::AddToHateList { npc, target, hate } => {
                 if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
                     n.combat.hate.add(target as u16, hate.max(1), 0);
+                }
+            }
+            HostAction::RemoveFromHateList { npc, target } => {
+                // Mob::RemoveFromHateList: shortcut: the disengage of an emptied list is the AI's next pass
+                if let Some(n) = self.entity.npcs.get_mut(&(npc as u16)) {
+                    n.combat.hate.remove(target as u16);
+                    if n.combat.target == Some(target as u16) {
+                        n.combat.target = n.combat.hate.target();
+                    }
                 }
             }
             HostAction::WipeHateList { npc } => {

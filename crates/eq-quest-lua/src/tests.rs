@@ -286,6 +286,8 @@ impl QuestHost for Fake {
             open_type: 58,
             lockpick: 100,
             pos: [1.0, 2.0, 3.0, 4.0],
+            // door 12 stands open
+            open: door_id == 12,
             ..Default::default()
         })
     }
@@ -378,6 +380,7 @@ impl QuestHost for Fake {
             crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
+            crate::DataCall::IpExemption { ip } => (ip == "10.1.2.3").then(|| "4".into()),
             crate::DataCall::NameLookup { what, id, name } => match what {
                 "guild_id" | "group_id" | "raid_id" => Some(id.wrapping_add(1).to_string()),
                 "char_id" => Some(name.len().to_string()),
@@ -482,6 +485,8 @@ impl QuestHost for Fake {
             b.fearless = kind == 1;
             b.aggro_range = 12.5;
             b.more.extra_attack_chance = [4, 5];
+            b.more.heal_amt = 31;
+            b.more.spell_dmg = 41;
             std::rc::Rc::new(b)
         })
     }
@@ -513,6 +518,10 @@ impl QuestHost for Fake {
                 ("Group:GetMemberRole", 5) => Some(args[1] + 100.0),
                 _ => None,
             };
+        }
+        if id == CLIENT && key == "GetIP" {
+            // 10.1.2.3 as in_addr.s_addr
+            return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
         }
         (id == NPC).then_some(())?;
         match key {
@@ -2947,6 +2956,7 @@ fn memmed_spell_and_discipline_slot_lookups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local c = e.other
+  e.self:Say(c:GetHealAmount() .. "/" .. c:GetSpellDamage())
   e.self:Say(table.concat({c:FindMemmedSpellBySlot(0), c:FindMemmedSpellBySlot(1), c:FindMemmedSpellBySlot(99),
     c:FindMemmedSpellBySpellID(202), c:FindMemmedSpellBySpellID(5), c:FindEmptyMemSlot(),
     c:GetDiscSlotBySpellID(5000), c:GetDiscSlotBySpellID(1), c:GetNextAvailableDisciplineSlot()}, ","))
@@ -2956,7 +2966,8 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
-        host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
+        host.calls().join("|").contains("31/41")
+            && host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
         "{:?}",
         host.calls()
     );
@@ -8377,6 +8388,257 @@ end"#,
     // 200 calls in the same millisecond gave one value before
     assert!(!said.contains("distinct 1 "), "{said}");
     assert!(said.contains(" only "), "{said}");
+}
+
+#[test]
+fn eq_general_calls_act_on_the_initiator_and_the_owner() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.fail_task(216)
+  eq.scribe_spells(20, 11)
+  eq.scribe_spells(10)
+  eq.set_proximity_range(40, 40, 10)
+  eq.set_proximity_range(5, 6)
+  e.self:Say("fv " .. eq.faction_value() .. " exp " .. eq.get_data_expires("nokey"))
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let sets: Vec<(&str, [f64; 4])> = acts
+        .iter()
+        .filter_map(|x| match x {
+            HostAction::MobOp {
+                id: 3,
+                op: MobOp::Set { key, args },
+            } => Some((*key, *args)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("FailTask", [216.0, 0.0, 0.0, 0.0]),
+            ("ScribeSpells", [11.0, 20.0, 0.0, 0.0]),
+            ("ScribeSpells", [1.0, 10.0, 0.0, 0.0]),
+        ]
+    );
+    assert!(acts.contains(&HostAction::SetProximity {
+        npc: 7,
+        min: [-30.0, -20.0, 20.0],
+        max: [50.0, 60.0, 40.0],
+        say: false
+    }));
+    assert!(acts.contains(&HostAction::SetProximity {
+        npc: 7,
+        min: [5.0, 14.0, -999999.0],
+        max: [15.0, 26.0, 999999.0],
+        say: false
+    }));
+    assert!(
+        host.calls().iter().any(|c| c.contains("fv 3 exp ")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn summon_item_into_inventory_and_account_name() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SummonItemIntoInventory({ item_id = 18471, charges = -1 })
+  e.other:SummonItemIntoInventory({ item_id = 1001, charges = 5, augment_two = 7, attuned = true })
+  e.other:SummonItemIntoInventory({ charges = 1 })
+  e.self:Say("acct [" .. e.other:AccountName() .. "]")
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let summons: Vec<HostAction> = host
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, HostAction::SummonItemIntoInventory { .. }))
+        .collect();
+    assert_eq!(
+        summons,
+        vec![
+            HostAction::SummonItemIntoInventory {
+                client: 3,
+                item_id: 18471,
+                charges: -1,
+                augments: [0; 6],
+                attuned: false,
+            },
+            HostAction::SummonItemIntoInventory {
+                client: 3,
+                item_id: 1001,
+                charges: 5,
+                augments: [0, 7, 0, 0, 0, 0],
+                attuned: true,
+            },
+        ]
+    );
+    assert!(
+        host.calls().iter().any(|c| c.contains("acct []")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn hate_removal_apply_spell_and_instance_assignment() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:RemoveFromHateList(e.other)
+  e.other:ApplySpell(200, 5)
+  e.other:ApplySpellGroup(201)
+  e.other:AssignToInstance(77)
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    assert!(acts.contains(&HostAction::RemoveFromHateList { npc: 7, target: 3 }));
+    let buffs: Vec<&HostAction> = acts
+        .iter()
+        .filter(|a| {
+            matches!(
+                a,
+                HostAction::Act {
+                    op: crate::ActOp::ApplySpellBuff { .. },
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert_eq!(buffs.len(), 2, "{acts:?}");
+}
+
+#[test]
+fn message_resume_respawn_and_wear_change() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.message(15, "familiar")
+  eq.resume()
+  eq.wear_change(7, 20)
+  e.self:WearChange(8, 21, 3)
+  eq.respawn(4142, 5)
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().contains(&"message 3 15 familiar".to_string()),
+        "{:?}",
+        host.calls()
+    );
+    let acts = host.actions();
+    assert!(acts.contains(&HostAction::MobOp {
+        id: 7,
+        op: MobOp::ResumeWandering
+    }));
+    assert!(acts.contains(&HostAction::MobOp {
+        id: 7,
+        op: MobOp::Set {
+            key: "wear_change",
+            args: [7.0, 20.0, 0.0, 0.0]
+        }
+    }));
+    assert!(acts.contains(&HostAction::MobOp {
+        id: 7,
+        op: MobOp::Set {
+            key: "WearChange",
+            args: [8.0, 21.0, 3.0, 0.0]
+        }
+    }));
+    // respawn: the replacement spawns where the owner stands, then the owner leaves without a timer
+    let spawn = acts.iter().position(|a| {
+        matches!(
+            a,
+            HostAction::Spawn {
+                npc_type: 4142,
+                grid: 5,
+                ..
+            }
+        )
+    });
+    let depop = acts.iter().position(|a| {
+        *a == HostAction::Depop {
+            id: 7,
+            start_timer: false,
+        }
+    });
+    assert!(spawn.is_some() && spawn < depop, "{acts:?}");
+}
+
+#[test]
+fn ip_exemption_kick_guild_hall_and_name_change() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.other:GetIPString() .. " " .. e.other:GetIPExemption())
+  e.other:SetIPExemption(2)
+  e.other:SendToGuildHall()
+  e.other:GrantNameChange()
+  e.other:Kick()
+  e.self:Say(tostring(e.other:IsNameChangeAllowed()) .. " " .. tostring(e.other:IsPetNameChangeAllowed()))
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.starts_with("say 7 10.1.2.3 4 ")),
+        "{:?}",
+        host.calls()
+    );
+    assert!(
+        host.data_log
+            .borrow()
+            .iter()
+            .any(|l| l == "SetIpExemption { ip: \"10.1.2.3\", amount: 2 }"),
+        "{:?}",
+        host.data_log.borrow()
+    );
+    // the test host's bucket reads are never empty
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.starts_with("say 7 true true ")),
+        "{:?}",
+        host.calls()
+    );
+    let acts = host.actions();
+    for key in ["SendToGuildHall", "GrantNameChange", "Kick"] {
+        assert!(
+            acts.iter().any(|a| matches!(
+                a,
+                HostAction::MobOp {
+                    id: 3,
+                    op: MobOp::Set { key: k, .. }
+                } if *k == key
+            )),
+            "{key} {acts:?}"
+        );
+    }
+}
+
+#[test]
+fn is_door_open_reads_the_doors_state() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.is_door_open(12)) .. tostring(eq.is_door_open(15)) .. tostring(eq.is_door_open(99)))
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.starts_with("say 7 truefalsefalse ")),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]

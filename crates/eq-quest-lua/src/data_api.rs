@@ -419,6 +419,16 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             },
         )?,
     )?;
+    // get_data_expires(key) / get_data_remaining(key): DataBucket::GetDataExpires / GetDataRemaining
+    for (name, remaining) in [("get_data_expires", false), ("get_data_remaining", true)] {
+        let m = me.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, key: String| {
+                Ok(expiry(&host(&m)?, BucketScope::default(), key, remaining))
+            })?,
+        )?;
+    }
     let m = me;
     eq.set(
         "delete_data",

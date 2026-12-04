@@ -521,6 +521,31 @@ impl Server {
         caster_level: u8,
         fail_if_overwrite: bool,
     ) -> bool {
+        // the zone's random source is lent out for the check (it is a field of what is read)
+        let Some(mut random) = self
+            .zone
+            .as_mut()
+            .map(|z| std::mem::replace(&mut z.spawns.random, Box::new(Lowest)))
+        else {
+            return false;
+        };
+        let mut rng = crate::combat::FormulaRandom(random.as_mut());
+        let ok = self.can_buff_stack_with(target, spell, caster_level, fail_if_overwrite, &mut rng);
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.random = random;
+        }
+        ok
+    }
+
+    /// [`Self::can_buff_stack`] with the random source given (a script's read-only question)
+    pub(crate) fn can_buff_stack_with(
+        &self,
+        target: u16,
+        spell: &SpellData,
+        caster_level: u8,
+        fail_if_overwrite: bool,
+        rng: &mut impl eq_formulas::rng::EqRandom,
+    ) -> bool {
         let Some(mob) = self.spell_mob(target) else {
             return false;
         };
@@ -534,10 +559,6 @@ impl Server {
         else {
             return false;
         };
-        let Some(zone) = self.zone.as_mut() else {
-            return false;
-        };
-        let mut rng = crate::combat::FormulaRandom(zone.spawns.random.as_mut());
         let new = crate::buffs::Buff {
             row: eq_db_repos::tables::character_buffs::CharacterBuffs {
                 spell_id: spell.id,
@@ -558,7 +579,7 @@ impl Server {
                 mob.is_npc,
                 &mob,
                 &always_stack,
-                &mut rng,
+                rng,
             ) {
                 crate::buffs::Stack::Reject => return false,
                 crate::buffs::Stack::Replace if fail_if_overwrite => return false,
@@ -1180,6 +1201,19 @@ impl Server {
             n.mob.mana = (n.mob.mana - i64::from(c.mana)).max(0);
         }
         self.npc_cast_finished(id, true);
+    }
+}
+
+/// The low end of every range: what stands in the zone's random source while it is lent out, and
+/// the source of a script's read-only stacking question (`Mob:CanBuffStack`).
+pub(crate) struct Lowest;
+
+impl crate::random::ZoneRandom for Lowest {
+    fn int(&mut self, low: i32, high: i32) -> i32 {
+        low.min(high)
+    }
+    fn real(&mut self, low: f64, high: f64) -> f64 {
+        low.min(high)
     }
 }
 

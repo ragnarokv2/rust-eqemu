@@ -19,6 +19,8 @@ pub struct ItemBonuses {
     /// the worn effect spells of the equipment and their levels (`ApplySpellsBonuses` takes them in order)
     /// (spell, level, additive)
     pub worn_effects: Vec<(u16, u8, bool)>,
+    /// `Focus.Effect` of `ItemEffectFocus` items: the non-focus effects of the spell apply as bonuses too
+    pub focus_effects: Vec<(u16, u8)>,
     pub hp: i64,
     pub mana: i64,
     pub endurance: i64,
@@ -215,6 +217,11 @@ fn add_item(
     if item.Worn.Effect > 0 && (item.Worn.Type == 2 || additive) {
         b.worn_effects
             .push((item.Worn.Effect as u16, item.Worn.Level, additive));
+    }
+    // a focus effect item (`ItemEffectFocus`, 6): its spell goes through ApplySpellsBonuses with no worn type
+    if item.Focus.Effect > 0 && item.Focus.Type == 6 {
+        b.focus_effects
+            .push((item.Focus.Effect as u16, item.Focus.Level));
     }
     b.hp_regen += bonus(item.Regen);
     b.mana_regen += bonus(item.ManaRegen);

@@ -1457,6 +1457,8 @@ impl Server {
             )
             .collect();
         for id in ids {
+            // the worn effects follow the level and the worn items at every tic too (CalcBonuses)
+            self.refresh_worn_fx(id);
             let Some(buffs) = self.buffs_mut(id) else {
                 continue;
             };

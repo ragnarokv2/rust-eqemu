@@ -14,6 +14,7 @@ pub mod aa_bonuses;
 #[cfg(test)]
 mod aa_tests;
 pub mod adventure;
+pub mod afk;
 pub mod aggro;
 pub mod ai;
 pub mod bard;
@@ -529,6 +530,8 @@ pub struct Server {
     pub discovered_items: std::collections::HashSet<u32>,
     /// NPC proximities of quest scripts
     pub quest_prox: quest_prox::QuestProx,
+    /// auto AFK and idle state of the clients (afk.rs)
+    pub(crate) afk: afk::Afk,
     /// QuestManager::STimerList: `eq.signal`s waiting for their time (when, npc type, signal)
     pub signal_timers: Vec<(std::time::Instant, u32, i32)>,
     /// write-behind queue of the database saves
@@ -685,6 +688,7 @@ impl Server {
             discovered_items: Default::default(),
             signal_timers: Vec::new(),
             quest_prox: Default::default(),
+            afk: Default::default(),
             tradeskills: tradeskills::State::default(),
             npc_scale: Default::default(),
             movement_stats: Default::default(),

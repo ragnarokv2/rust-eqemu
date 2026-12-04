@@ -32,7 +32,7 @@ impl Server {
 
     /// `CheckLoreConflict` + `DuplicateLoreMessage`: false (and the message) when the client has the lore
     /// item already; false for a target that is not a client.
-    fn lore_free(&mut self, target: u16, item: &crate::item_data::ItemData) -> bool {
+    pub(crate) fn lore_free(&mut self, target: u16, item: &crate::item_data::ItemData) -> bool {
         let Some(c) = self.entity.clients.get_mut(&target) else {
             return false;
         };
@@ -41,6 +41,82 @@ impl Server {
             return false;
         }
         true
+    }
+
+    /// Client::SummonBaggedItems(bag_item_id, items): the bag with the items in its open slots in
+    /// order, onto the cursor; an item the client has the lore of (or a missing one) is left out.
+    pub(crate) async fn summon_bagged_items(
+        &mut self,
+        id: u16,
+        bag_id: u32,
+        items: &[eq_quest_lua::BagItem],
+    ) {
+        if items.is_empty() {
+            return;
+        }
+        let mut ids = vec![bag_id];
+        for it in items {
+            ids.push(it.item_id);
+            ids.extend(it.augments.iter().copied().filter(|&a| a != 0));
+        }
+        self.load_items(ids).await;
+        let Some(bag_item) = self.get_item(bag_id) else {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    chat_color::RED,
+                    &format!("Unable to summon bag ({bag_id}) - item not found."),
+                );
+            }
+            return;
+        };
+        if !self.lore_free(id, &bag_item) {
+            return;
+        }
+        let mut bag = ItemInstance::create_base(bag_item, 1, &mut self.items.serials);
+        if !bag.is_class_bag() {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message(
+                    chat_color::RED,
+                    &format!("Failed to summon bag item {bag_id}"),
+                );
+            }
+            return;
+        }
+        for it in items {
+            let slot = bag.first_open_slot();
+            if slot == 0xFF {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.message(
+                        chat_color::RED,
+                        "Attempting to summon item in to bag, but there is no room in the summoned bag!",
+                    );
+                }
+                break;
+            }
+            let Some(item) = self.get_item(it.item_id) else {
+                continue;
+            };
+            if !self.lore_free(id, &item) {
+                continue;
+            }
+            let attuneable = item.Attuneable != 0;
+            let mut inst = ItemInstance::create_base(item, it.charges, &mut self.items.serials);
+            for (k, &a) in it.augments.iter().enumerate() {
+                if let Some(aug) = (a != 0).then(|| self.get_item(a)).flatten() {
+                    let aug = ItemInstance::create_base(aug, 0, &mut self.items.serials);
+                    inst.put_augment(k as u8, aug);
+                }
+            }
+            inst.attuned = it.attuned && attuneable;
+            bag.put(slot, inst);
+        }
+        self.push_item_on_cursor(id, bag.clone(), false).await;
+        self.send_item_packet(
+            id,
+            crate::inventory_profile::invslot::slotCursor,
+            &bag,
+            crate::inventory::packet_type::LIMBO,
+        );
     }
 
     pub(crate) async fn summon_item_effect(
@@ -111,5 +187,84 @@ impl Server {
         {
             self.push_item_on_cursor(target, inst, true).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod bagged_tests {
+    use crate::Server;
+    use crate::client::{Client, ClientState, ConnState};
+    use crate::item_data::{DbItems, ItemData, item};
+    use eq_quest_lua::BagItem;
+
+    fn item_row(id: u32, f: impl FnOnce(&mut ItemData)) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.MaxCharges = 1;
+        f(&mut d);
+        d
+    }
+
+    fn bag_item(id: u32) -> BagItem {
+        BagItem {
+            item_id: id,
+            charges: 1,
+            augments: [0; 6],
+            attuned: false,
+        }
+    }
+
+    /// `Client:SummonBaggedItems`: the bag holds the items in its open slots in order; a lore item the
+    /// client has, an unknown item and what does not fit are left out; the bag goes to the cursor.
+    #[tokio::test]
+    async fn summon_bagged_items_fills_the_bag_in_order() {
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut src = DbItems::default();
+        src.insert(item_row(100, |d| {
+            d.ItemClass = item::ITEM_CLASS_BAG;
+            d.BagSlots = 2;
+            d.BagSize = 4;
+        }));
+        src.insert(item_row(201, |_| {}));
+        src.insert(item_row(202, |d| {
+            d.LoreFlag = 1;
+            d.LoreGroup = -1;
+        }));
+        src.insert(item_row(203, |_| {}));
+        src.insert(item_row(204, |_| {}));
+        s.items.source = Box::new(src);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        // the client has the lore item already
+        let lore = s.get_item(202).unwrap();
+        let inst = crate::item_instance::ItemInstance::create_base(lore, 1, &mut s.items.serials);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(23, inst);
+        let items = [
+            bag_item(201),
+            bag_item(202),
+            bag_item(9999),
+            bag_item(203),
+            bag_item(204),
+        ];
+        Server::summon_bagged_items(&mut s, id, 100, &items).await;
+        let c = &s.entity.clients[&id];
+        let bag = c.items.inv.cursor_item().expect("the bag is on the cursor");
+        assert_eq!(bag.id(), 100);
+        assert_eq!(bag.item_id_at(0), 201);
+        assert_eq!(bag.item_id_at(1), 203);
+        assert_eq!(
+            bag.total_item_count(),
+            3,
+            "the bag and two items: 204 did not fit"
+        );
     }
 }

@@ -708,7 +708,10 @@ pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
             })?,
         )?;
 
-        g.set("eq", eq)
+        g.set("eq", eq)?;
+        // lua_general.cpp functions that act on the initiator or the owner through QuestManager:
+        // written over the methods those call
+        lua.load(EQ_LUA).set_name("eq_general").exec()
     })();
     if let Err(e) = r {
         // cannot happen with a fresh state; surfaced rather than swallowed
@@ -765,3 +768,94 @@ impl Inner {
         }
     }
 }
+
+/// `fail_task`, `scribe_spells`, `faction_value` and `set_proximity_range` of lua_general.cpp
+/// (QuestManager::failtask, scribespells, FactionValue, set_proximity_range), and the methods
+/// `Client:AssignToInstance`, `Client:ApplySpell` and `Client:ApplySpellGroup`, written over the bindings
+/// they call.
+const EQ_LUA: &str = r#"
+local function initiator()
+    local c = eq.get_initiator()
+    if c.valid and c:IsClient() then return c:CastToClient() end
+end
+function eq.fail_task(task_id)
+    local c = initiator()
+    if c then c:FailTask(task_id) end
+end
+function eq.scribe_spells(max_level, min_level)
+    local c = initiator()
+    if c then c:ScribeSpells(min_level or 1, max_level) end
+end
+-- the initiator's faction with the owner as 1 (ally) .. 9 (scowls), 0 without both
+function eq.faction_value()
+    local c, o = initiator(), eq.get_owner()
+    if not c or not o.valid or not o:IsNPC() then return 0 end
+    local n = o:CastToNPC()
+    return c:GetFactionLevel(c:CharacterID(), n:GetID(), c:GetRace(), c:GetClass(), c:GetDeity(),
+        n:GetPrimaryFaction(), n)
+end
+-- Client:AssignToInstance(instance_id): Client::AssignToInstance (the character joins the instance)
+function Client:AssignToInstance(instance_id)
+    eq.assign_to_instance_by_char_id(instance_id, self:CharacterID())
+end
+-- Client:ApplySpell(spell[, duration]) / ApplySpellGroup(spell[, duration]): Client::ApplySpell
+-- with ApplySpellType::Solo / Group: ApplySpellBuff on the client, or on each group member in this
+-- zone (the client alone when it has no group). shortcut: level, allow_pets and allow_bots are not taken
+function Client:ApplySpell(spell_id, duration)
+    self:ApplySpellBuff(spell_id, duration or 0)
+end
+function Client:ApplySpellGroup(spell_id, duration)
+    local g = self:GetGroup()
+    if not g.valid then
+        self:ApplySpellBuff(spell_id, duration or 0)
+        return
+    end
+    for i = 0, g:GroupCount() - 1 do
+        local m = g:GetMember(i)
+        if m.valid then m:ApplySpellBuff(spell_id, duration or 0) end
+    end
+end
+-- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
+-- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
+function Client:IsNameChangeAllowed()
+    if eq.get_rule("Character:AlwaysAllowNameChange") == "true" then return true end
+    return self:GetBucket("NameChangesAllowed") ~= ""
+end
+-- Client:IsPetNameChangeAllowed(): Client::IsPetNameChangeAllowed, the rule Pets:AlwaysAllowPetRename or
+-- the character's PetNameChangesAllowed bucket (GrantPetNameChange)
+function Client:IsPetNameChangeAllowed()
+    if eq.get_rule("Pets:AlwaysAllowPetRename") == "true" then return true end
+    return self:GetBucket("PetNameChangesAllowed") ~= ""
+end
+-- eq.message(color, text): QuestManager::message, a message to the initiator (a client)
+function eq.message(color, text)
+    local c = eq.get_initiator()
+    if c.valid then c:Message(color, text) end
+end
+-- eq.resume(): QuestManager::resume, the owner NPC walks its grid again
+function eq.resume()
+    local o = eq.get_owner()
+    if o.valid and o:IsNPC() then o:CastToNPC():ResumeWandering() end
+end
+-- eq.respawn(npc_type_id, grid): QuestManager::respawn, the owner is depopped (no spawn timer) and an NPC
+-- of that type takes its place, on the grid when it is above 0
+function eq.respawn(npc_type_id, grid)
+    local o = eq.get_owner()
+    if not o.valid or not o:IsNPC() then return end
+    eq.spawn2(npc_type_id, grid or 0, 0, o:GetX(), o:GetY(), o:GetZ(), o:GetHeading())
+    eq.depop()
+end
+-- set_proximity_range(x_range, y_range[, z_range[, enable_say]]): a box around the owner
+-- shortcut: with no z_range the box has no z bound
+function eq.set_proximity_range(x_range, y_range, z_range, enable_say)
+    local o = eq.get_owner()
+    if not o.valid or not o:IsNPC() then return end
+    local x, y, z = o:GetX(), o:GetY(), o:GetZ()
+    if z_range == nil then
+        eq.set_proximity(x - x_range, x + x_range, y - y_range, y + y_range)
+    else
+        eq.set_proximity(x - x_range, x + x_range, y - y_range, y + y_range, z - z_range, z + z_range,
+            enable_say == true)
+    end
+end
+"#;

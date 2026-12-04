@@ -957,6 +957,14 @@ impl QuestHost for ThreadHost {
     fn instance_call(&self, call: eq_quest_lua::InstanceCall) -> u32 {
         self.instances.call(call)
     }
+    fn client_inv_has_lore_group(&self, id: u32, loregroup: u32, wh: u8) -> i32 {
+        self.ask(move |s| {
+            s.entity.clients.get(&(id as u16)).map_or(-1, |c| {
+                i32::from(c.items.inv.has_item_by_lore_group(loregroup, wh))
+            })
+        })
+        .unwrap_or(-1)
+    }
     fn client_inv_has_item(&self, id: u32, item_id: u32, quantity: u8, wh: u8) -> i32 {
         // a client that left meanwhile is a null Lua_Inventory: 0
         self.ask(move |s| {

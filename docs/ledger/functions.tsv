@@ -2948,7 +2948,7 @@ zone/entity.cpp EntityList::Marquee	present	crates/eq-quest-lua/src/entity_list_
 zone/entity.cpp EntityList::Message	unknown		-	
 zone/entity.cpp EntityList::MessageClose	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/entity.cpp EntityList::MessageCloseString	present	crates/zone/src/item_use.rs	-	
-zone/entity.cpp EntityList::MessageGroup	unknown		-	
+zone/entity.cpp EntityList::MessageGroup	present	crates/zone/src/titles.rs	-	
 zone/entity.cpp EntityList::MessageStatus	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::MessageString	unknown		-	
 zone/entity.cpp EntityList::MobProcess	present	crates/zone/src/client_process.rs	-	

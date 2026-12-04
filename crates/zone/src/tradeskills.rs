@@ -6,8 +6,8 @@
 //!
 //! The quest events EVENT_COMBINE,
 //! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, the player event log (`pe_combine`) and item discovery
-//! (CheckItemDiscoverability), EVENT_SKILL_UP and the skill-up titles are below. Not ported:
-//! group messages (`has successfully fashioned`), and the item bonuses
+//! (CheckItemDiscoverability), EVENT_SKILL_UP, the skill-up titles and the group messages are below. Not
+//! ported: the item bonuses
 //! (item `skillmod`, and the item part of `ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`;
 //! the AA and buff parts are read by `bonus_consumers.rs`). The augmentation sealer (Object::HandleAugmentation) belongs
 //! to OP_AugmentItem. World containers are supplied by the objects code through
@@ -849,6 +849,34 @@ impl Server {
         }
     }
 
+    /// EntityList::MessageGroup(sender, true, Chat::Skills, ..): the other clients of the sender's group
+    /// shortcut: the C++ also tells a client standing at exactly the sender's spot (distance 0); not ported
+    pub(crate) fn message_group(&mut self, id: u16, msg: &str) {
+        let Some(name) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| String::from_utf8_lossy(&c.name).to_string())
+        else {
+            return;
+        };
+        let Some(members): Option<Vec<u16>> =
+            self.groups.get_group_by_client_name(&name).map(|g| {
+                g.members
+                    .iter()
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            })
+        else {
+            return;
+        };
+        for m in members.into_iter().filter(|&m| m != id) {
+            if let Some(c) = self.entity.clients.get_mut(&m) {
+                c.message(SKILLS, msg);
+            }
+        }
+    }
+
     /// Client::TradeskillExecute: true on success.
     pub async fn tradeskill_execute(&mut self, id: u16, spec: &Recipe) -> bool {
         let ts = spec.tradeskill as usize;
@@ -911,7 +939,6 @@ impl Server {
                     self.load_items(vec![item_id]).await;
                     if self.get_item(item_id).is_some() {
                         self.check_item_discoverability(id, item_id).await;
-                        // the group message is not ported
                         self.summon_item(
                             id,
                             item_id,
@@ -922,6 +949,16 @@ impl Server {
                             (0, 0, 0),
                         )
                         .await;
+                        if let (Some(c), Some(item)) =
+                            (self.entity.clients.get(&id), self.get_item(item_id))
+                        {
+                            let msg = format!(
+                                "{} has successfully fashioned {}!",
+                                String::from_utf8_lossy(&c.name),
+                                String::from_utf8_lossy(&pod::cstr(&item.Name))
+                            );
+                            self.message_group(id, &msg);
+                        }
                     } else {
                         log!(
                             Tradeskills,
@@ -950,6 +987,18 @@ impl Server {
         }
         if let Some(c) = self.cl(id) {
             c.message_string(EMOTE, TRADESKILL_FAILED);
+        }
+        if let Some(c) = self.entity.clients.get(&id) {
+            let his = match c.pp.gender {
+                0 => "his",
+                1 => "her",
+                _ => "its",
+            };
+            let msg = format!(
+                "{} was unsuccessful in {his} tradeskill attempt.",
+                String::from_utf8_lossy(&c.name)
+            );
+            self.message_group(id, &msg);
         }
         for &(item_id, qty) in &spec.onfail {
             self.summon_item(

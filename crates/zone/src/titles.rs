@@ -765,6 +765,24 @@ mod tests {
         s.groups.groups.insert(7, g);
     }
 
+    /// EntityList::MessageGroup (a combine's "has successfully fashioned"): the sender's group, not the
+    /// sender, and nobody outside the group
+    #[test]
+    fn a_group_message_reaches_the_other_members() {
+        let (mut s, v) = world(3);
+        let said = |s: &Server, id: u16| {
+            s.entity.clients[&id].outbox.iter().any(|(o, b)| {
+                *o == OP_SpecialMesg && String::from_utf8_lossy(b).contains("fashioned")
+            })
+        };
+        s.message_group(v[0], "Player0 has successfully fashioned a Rod!");
+        assert!(!said(&s, v[1]), "no group: nobody");
+        group_of(&mut s, &v[..2]);
+        s.message_group(v[0], "Player0 has successfully fashioned a Rod!");
+        assert!(said(&s, v[1]));
+        assert!(!said(&s, v[0]) && !said(&s, v[2]));
+    }
+
     fn split(p: u32, g: u32, sv: u32, cp: u32) -> Vec<u8> {
         [p, g, sv, cp]
             .iter()

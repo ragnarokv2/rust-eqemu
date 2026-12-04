@@ -22,6 +22,11 @@ const TARGET_NO_MANA: u32 = 191;
 const INSUFFICIENT_MANA: u32 = 199;
 /// `CastingSlot::Ability` (Lay on Hands, Harm Touch)
 const ABILITY_SLOT: u32 = 20;
+/// `CastingSlot::Discipline`, `CastingSlot::MaxGems`
+const DISCIPLINE_SLOT: u32 = 23;
+const MAX_GEMS: u32 = 12;
+/// `pTimerDisciplineReuseStart`
+const DISCIPLINE_REUSE_START: u32 = 14;
 pub(crate) const SPELL_LAY_ON_HANDS: u16 = 87;
 pub(crate) const SPELL_HARM_TOUCH: u16 = 88;
 pub(crate) const SPELL_HARM_TOUCH2: u16 = 2821;
@@ -440,6 +445,18 @@ impl Server {
                 }
             }
         }
+        // the Discipline slot: Client::UseDiscipline, then the cast with the reuse timer it found
+        let discipline = request.slot == DISCIPLINE_SLOT;
+        let mut disc_reuse = None;
+        if discipline {
+            match self.use_discipline(id, spell_id) {
+                Ok(reuse) => disc_reuse = reuse,
+                Err(()) => {
+                    self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+                    return;
+                }
+            }
+        }
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
@@ -500,10 +517,11 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
             return;
         }
-        if (!ability && gems.get(slot as usize) != Some(&u32::from(spell_id)))
-            || (!ability && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
+        let gem = !ability && !discipline;
+        if (gem && gems.get(slot as usize) != Some(&u32::from(spell_id)))
+            || (gem && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
-            || f.endurance_cost != 0
+            || (!discipline && f.endurance_cost != 0)
             || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
             || (f.detrimental && !self.zone.as_ref().is_some_and(|z| z.can_combat))
         {
@@ -582,7 +600,8 @@ impl Server {
             return;
         };
         let mut rng = FormulaRandom(zone.spawns.random.as_mut());
-        if !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
+        // DoCastSpell: only a spell cast from a gem can fizzle (`slot < CastingSlot::MaxGems`)
+        if slot < MAX_GEMS && !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.mana = (c.mana - i64::from(f.mana.max(0) / 4)).max(0);
             let msg = if crate::bard::is_bard_song(&entry) {
@@ -603,13 +622,16 @@ impl Server {
             spell_id,
             cast_time: f.cast_time,
         };
-        self.entity.queue_close_clients(
-            id,
-            false,
-            self.rules.i("Range:BeginCast") as f32,
-            OP_BeginCast,
-            pod::bytes(&begin),
-        );
+        // DoCastSpell: everybody near sees the cast begin, a discipline aside
+        if !discipline {
+            self.entity.queue_close_clients(
+                id,
+                false,
+                self.rules.i("Range:BeginCast") as f32,
+                OP_BeginCast,
+                pod::bytes(&begin),
+            );
+        }
         self.start_song(id, &entry, slot, target);
         let cast = Cast {
             spell: entry,
@@ -623,13 +645,122 @@ impl Server {
             resist_adjust: 0,
             item_slot: -1,
             aa_rank: 0,
-            recast: None,
+            recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
         };
         if duration == 0 {
             self.finish_client_spell(id, cast).await;
         } else {
             self.entity.clients.get_mut(&id).unwrap().casting.active = Some(cast);
         }
+        // UseDiscipline: the cast began, so the client shows the reuse time
+        if let Some((timer_id, _, seconds)) = disc_reuse {
+            self.send_discipline_timer(id, timer_id, seconds);
+        }
+    }
+
+    /// `Client::UseDiscipline` up to its `CastSpell`: may the client use the discipline now? Err: it may
+    /// not (the caller interrupts the cast). Ok: the reuse timer the finished cast starts, as (discipline
+    /// timer id, persistent timer, seconds), or None for a discipline without a reuse time.
+    /// not ported: a bard's instant discipline in the middle of a song (`SpellFinished` beside the song).
+    fn use_discipline(&mut self, id: u16, spell_id: u16) -> Result<Option<(u32, u32, u32)>, ()> {
+        const MELEE_SILENCE: u32 = 5806;
+        const SNEAK_RESTRICT: u32 = 9240;
+        const DISC_LEVEL_USE_ERROR: u32 = 13004;
+        const CHAT_SPELL_FAILURE: u32 = 289;
+        const ST_SELF: i32 = 6;
+        let entry = self.spells.get(spell_id).cloned();
+        let now_ms = crate::timer::current_time();
+        let now = crate::unix_now() as u32;
+        // HasDiscBuff: a discipline that is a buff on oneself (`IsDisciplineBuff`) runs already
+        let has_disc_buff = self.entity.clients.get(&id).is_some_and(|c| {
+            c.buffs.slots.iter().flatten().any(|b| {
+                self.spells.get(b.row.spell_id).is_some_and(|s| {
+                    s.extra.ints.is_discipline != 0 && s.formula.target_type as i32 == ST_SELF
+                })
+            })
+        });
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return Err(());
+        };
+        let not_standing = entry.as_ref().is_some_and(|e| e.cast_not_standing);
+        // don't let the client waste a reuse timer when it cannot use the discipline
+        if ((c.combat.stun.active() || c.buffs.mezzed) && !not_standing)
+            || c.buffs.feared
+            || c.buffs.amnesiac
+        {
+            if c.buffs.amnesiac {
+                c.message_string(13, MELEE_SILENCE);
+            }
+            return Err(());
+        }
+        let learned = c.pp.disciplines.values;
+        if spell_id == 0 || !learned.contains(&u32::from(spell_id)) {
+            return Err(());
+        }
+        let Some(entry) = entry else {
+            c.message(13, "This tome Contains invalid knowledge.");
+            return Err(());
+        };
+        if c.buffs.divine_aura && !entry.cast_not_standing {
+            return Err(());
+        }
+        let level_to_use = usize::from(c.class_)
+            .checked_sub(1)
+            .and_then(|i| entry.formula.classes.get(i))
+            .copied()
+            .unwrap_or(255);
+        if level_to_use == 255 {
+            c.message(13, "Your class cannot learn from this tome.");
+            return Err(());
+        }
+        if level_to_use > c.level {
+            c.message_string(13, DISC_LEVEL_USE_ERROR);
+            return Err(());
+        }
+        if c.endurance < i64::from(entry.formula.endurance_cost) {
+            c.message(11, "You are too fatigued to use this skill right now.");
+            return Err(());
+        }
+        // a sneak attack discipline needs four seconds of hiding first
+        if entry.sneak && (!c.combat.hidden || now_ms.wrapping_sub(c.combat.tm_hidden) < 4000) {
+            c.message_string(CHAT_SPELL_FAILURE, SNEAK_RESTRICT);
+            return Err(());
+        }
+        if entry.formula.buff_duration_formula != 0
+            && entry.formula.target_type as i32 == ST_SELF
+            && has_disc_buff
+        {
+            return Err(());
+        }
+        let timer_id = entry.extra.ints.endur_timer_index as u32;
+        let timer = DISCIPLINE_REUSE_START.wrapping_add(timer_id);
+        if !c.ptimers.expired(timer, false, now) {
+            let left = c.ptimers.remaining(timer, now);
+            c.message(
+                0,
+                &format!(
+                    "You can use this discipline in {}.",
+                    crate::strings::seconds_to_time(i64::from(left))
+                ),
+            );
+            return Err(());
+        }
+        if entry.formula.recast_time == 0 {
+            return Ok(None);
+        }
+        // the reuse time less the focus (SE 310), compared the way upstream does (unsigned): a focus
+        // past it leaves none and clears the timer
+        let reuse = entry.formula.recast_time / 1000;
+        let focus =
+            self.focus_effect(id, crate::spell_mods::FocusKind::ReduceRecast, &entry) as u32;
+        if focus > reuse {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.ptimers.clear(timer);
+            }
+            return Ok(None);
+        }
+        let reuse = reuse - focus;
+        Ok((reuse > 0).then_some((timer_id, timer, reuse)))
     }
 
     /// The `CastingSlot::Ability` branch of `Handle_OP_CastSpell`: Lay on Hands for a Paladin, Harm Touch (the
@@ -758,6 +889,13 @@ impl Server {
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.item_cast_slot = None;
+            // SpellFinished: "handles AA and Discipline recast timers" (the AA one is below)
+            if ok
+                && cast.slot == DISCIPLINE_SLOT
+                && let Some((timer, seconds)) = cast.recast
+            {
+                c.ptimers.start(timer, seconds, crate::unix_now() as u32);
+            }
         }
         if cast.aa_rank != 0 {
             if ok {
@@ -939,13 +1077,22 @@ impl Server {
         if !paid_in_hp {
             c.mana = (c.mana - i64::from(cost)).max(0);
         }
+        // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more
+        // than there is
+        let end_cost =
+            i64::from(entry.formula.endurance_cost.max(0)) * if mgb_cost { 2 } else { 1 };
+        if end_cost > 0 {
+            let end = c.endurance;
+            c.set_endurance(end - end_cost.min(end));
+        }
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
         }
-        if recast_ms != 0 {
+        // a discipline's reuse is its persistent timer, not the gem's
+        if recast_ms != 0 && cast.slot != DISCIPLINE_SLOT {
             c.casting.recast.insert(entry.id, Timer::new(recast_ms));
         }
-        if cost > 0 && !paid_in_hp {
+        if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
         for &target in &targets {
@@ -1482,6 +1629,97 @@ mod knight_tests {
         let p = ability_cast(&mut s, 88, npc);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    fn discipline_cast(spell: u16, target: u16) -> Vec<u8> {
+        let mut r: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        r.slot = DISCIPLINE_SLOT;
+        r.spell_id = u32::from(spell);
+        r.inventoryslot = 0xFFFF;
+        r.target_id = u32::from(target);
+        eq_rof2::pod::to_vec(&r)
+    }
+
+    /// `Client::UseDiscipline`: a discipline the character has learned is cast through the Discipline slot.
+    /// It costs its endurance, the client is told the reuse time, and until that time is over a second use
+    /// is refused with the time left. One that is not learned is interrupted. (Before: every cast through
+    /// this slot was interrupted, and no spell took endurance.)
+    #[tokio::test]
+    async fn a_learned_discipline_costs_endurance_and_starts_its_reuse_timer() {
+        let (mut s, client, npc) = world(1);
+        let mut d = spell(4500, -100, 5, true);
+        d.formula.endurance_cost = 50;
+        d.formula.recast_time = 60_000;
+        d.extra.ints.endur_timer_index = 2;
+        d.extra.ints.is_discipline = 1;
+        s.spells.insert_for_test(d);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.max_end = 200;
+            c.endurance = 200;
+        }
+        let p = discipline_cast(4500, npc);
+        // not learned: interrupted, nothing spent
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+        assert_eq!(s.entity.clients[&client].endurance, 200);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast)
+        );
+        // learned
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.disciplines.values[3] = 4500;
+            c.outbox.clear();
+        }
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.endurance, 150, "the endurance cost");
+        let timer: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_DisciplineTimer)
+            .map(|(_, b)| b.to_vec())
+            .collect();
+        assert_eq!(
+            timer,
+            vec![[2u32.to_le_bytes(), 60u32.to_le_bytes()].concat()],
+            "timer 2, 60 seconds"
+        );
+        let now = crate::unix_now() as u32;
+        assert_eq!(c.ptimers.remaining(DISCIPLINE_REUSE_START + 2, now), 60);
+        assert!(
+            !c.outbox.iter().any(|(op, _)| *op == OP_BeginCast),
+            "no cast bar for the others"
+        );
+        // again while the timer runs: refused with the time left, nothing spent
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.endurance, 150);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("You can use this discipline in"))
+        );
+        // too tired
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.ptimers.clear(DISCIPLINE_REUSE_START + 2);
+        c.endurance = 49;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("too fatigued"))
+        );
     }
 
     /// The pass over the clients' running casts: a cast that ends kills another player, whose death (it leaves a

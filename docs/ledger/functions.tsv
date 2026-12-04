@@ -1180,7 +1180,7 @@ zone/client.cpp Client::SendColoredText	unknown		-
 zone/client.cpp Client::SendCrossZoneMessage	unknown		-	
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrystalCounts	unknown		-	
-zone/client.cpp Client::SendDisciplineTimers	unknown		-	
+zone/client.cpp Client::SendDisciplineTimers	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendDynamicZoneUpdates	unknown		-	
 zone/client.cpp Client::SendDzCompassUpdate	unknown		-	
 zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-	
@@ -1244,7 +1244,7 @@ zone/client.cpp Client::SetFactionLevel2	present	crates/zone/src/faction.rs	-
 zone/client.cpp Client::SetGM	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::SetGMStatus	unknown		-	
 zone/client.cpp Client::SetHideMe	present	crates/zone/src/gm_opcodes.rs	-	
-zone/client.cpp Client::SetHoTT	unknown		-	
+zone/client.cpp Client::SetHoTT	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::SetHunger	unknown		-	
 zone/client.cpp Client::SetIPExemption	unknown		-	
 zone/client.cpp Client::SetIntoxication	unknown		-	
@@ -1957,7 +1957,7 @@ zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/effects.cpp Client::TrainDiscipline	present	crates/zone/src/item_scroll.rs	-	
-zone/effects.cpp Client::UseDiscipline	unknown		-	
+zone/effects.cpp Client::UseDiscipline	present	crates/zone/src/spells.rs	-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
 zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	
 zone/effects.cpp EntityList::AETaunt	present	crates/zone/src/spell_tail.rs	-	
@@ -3046,7 +3046,7 @@ zone/entity.cpp EntityList::TrapProcess	unknown		-
 zone/entity.cpp EntityList::TryWakeTheDead	present	crates/zone/src/spell_pets.rs	-	
 zone/entity.cpp EntityList::UnMarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/entity.cpp EntityList::UpdateFindableNPCState	present	crates/zone/src/zone_npcs.rs	-	
-zone/entity.cpp EntityList::UpdateHoTT	unknown		-	
+zone/entity.cpp EntityList::UpdateHoTT	present	crates/zone/src/group_roles.rs	-	
 zone/entity.cpp EntityList::UpdateQGlobal	unknown		-	
 zone/entity.cpp EntityList::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-	
@@ -3444,7 +3444,7 @@ zone/groups.cpp Group::GetTotalGroupDamage	present	crates/zone/src/death.rs	-
 zone/groups.cpp Group::Group	unknown		-	2 definitions
 zone/groups.cpp Group::GroupCount	unknown		-	
 zone/groups.cpp Group::GroupMessage	present	crates/zone/src/groups.rs	-	
-zone/groups.cpp Group::GroupMessageString	unknown		-	
+zone/groups.cpp Group::GroupMessageString	present	crates/zone/src/corpse.rs	-	
 zone/groups.cpp Group::HasRole	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::HealGroup	unknown		-	
 zone/groups.cpp Group::IsGroupMember	unknown		-	2 definitions
@@ -10577,7 +10577,7 @@ zone/raids.cpp Raid::RaidClearNPCMarks	present	crates/zone/src/raid_roles.rs	-
 zone/raids.cpp Raid::RaidCount	unknown		-	
 zone/raids.cpp Raid::RaidGroupSay	unknown		-	2 definitions
 zone/raids.cpp Raid::RaidMarkNPC	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::RaidMessageString	unknown		-	
+zone/raids.cpp Raid::RaidMessageString	present	crates/zone/src/corpse.rs	-	
 zone/raids.cpp Raid::RaidSay	unknown		-	2 definitions
 zone/raids.cpp Raid::RemoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::RemoveRaidDelegates	present	crates/zone/src/raid_roles.rs	-	
@@ -14482,7 +14482,7 @@ common/spdat.cpp IsDeathSaveSpell	unknown		-
 common/spdat.cpp IsDebuffSpell	unknown		-	
 common/spdat.cpp IsDetrimentalSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsDiscipline	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
-common/spdat.cpp IsDisciplineBuff	unknown		-	
+common/spdat.cpp IsDisciplineBuff	present	crates/zone/src/spells.rs	-	
 common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	

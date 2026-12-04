@@ -590,6 +590,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     if n.level > 3 {
         m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
     }
+    // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
+    if let Some(b) = &n.item_bonuses {
+        let mut item = (**b).clone();
+        rules.f().adjust_item_bonuses(&m, &rules.formula, &mut item);
+        m.itembonuses = item;
+    }
     // an NPC's buff bonuses pass through the same adjustment as a client's
     let mut spell = std::mem::take(&mut m.spellbonuses);
     rules
@@ -1557,6 +1563,30 @@ impl Server {
                 let high = t.min_damage.max(t.max_damage);
                 let base = (f64::from(high - low) / 1.9).round() as i64;
                 let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
+                // NPC:UseBaneDamage: the weapon's bane damage against the target's body type and race
+                // (NPC::Attack's eleBane); only a pet, or any NPC with NPC:UseItemBonusesForNonPets
+                let weapon_item = usize::try_from(hand)
+                    .ok()
+                    .and_then(|h| n.equipment.get(h))
+                    .and_then(|w| w.as_ref());
+                let ele_bane = match weapon_item {
+                    Some(w)
+                        if self.rules.b("NPC:UseBaneDamage")
+                            && (n.pet.is_some()
+                                || self.rules.b("NPC:UseItemBonusesForNonPets")) =>
+                    {
+                        let mut bane = 0i64;
+                        if w.BaneDmgBody == u32::from(d.bodytype) {
+                            bane += i64::from(w.BaneDmgAmt);
+                        }
+                        if w.BaneDmgRace == u32::from(d.race) {
+                            bane += i64::from(w.BaneDmgRaceAmt);
+                        }
+                        bane
+                    }
+                    _ => 0,
+                };
+                let base = base + ele_bane;
                 let (texture, skill) = if hand == SLOT_SECONDARY {
                     (n.d_melee_texture2, t.secondary_skill)
                 } else {

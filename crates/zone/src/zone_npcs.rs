@@ -1132,6 +1132,58 @@ impl Server {
         self.detach_entity(id).npc
     }
 
+    /// `NPC::CalcBonuses` for the NPCs whose equipment (or level, or pet state) changed since the last
+    /// pass: what they wear gives item bonuses, and its worn effects (and focus effects with
+    /// `Spells:NPC_UseFocusFromItems`) join them. Only a pet, or any NPC with
+    /// `NPC:UseItemBonusesForNonPets`, takes its items' bonuses.
+    pub(crate) fn refresh_npc_item_bonuses(&mut self) {
+        let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for id in ids {
+            let Some(n) = self.entity.npcs.get(&id) else {
+                continue;
+            };
+            let is_pet = n.pet.is_some();
+            let mut key = (u64::from(n.level) ^ (u64::from(is_pet || non_pets) << 8)) | (1 << 9);
+            for (i, it) in n.equipment.iter().enumerate() {
+                if let Some(it) = it {
+                    key = key.rotate_left(7) ^ (u64::from(it.ID) + (i as u64 + 1) * 0x9E37_79B9);
+                }
+            }
+            if key == n.item_key {
+                continue;
+            }
+            let wears = n.equipment.iter().any(Option::is_some);
+            let level = n.level;
+            let equipment = n.equipment.clone();
+            let bonuses = if wears && (is_pet || non_pets) {
+                let ib = crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules);
+                let mut stat = ib.to_stat_bonuses();
+                let mut worn = ib.worn_effects.clone();
+                worn.extend(ib.focus_effects.iter().map(|&(s, l)| (s, l, false)));
+                if !worn.is_empty()
+                    && let Some(mob) = self.spell_mob(id)
+                {
+                    let (fx, _) = self.worn_fx_list(&mob, &worn);
+                    let bm = crate::spell_bonuses::BonusMob {
+                        level: i32::from(level),
+                        ..Default::default()
+                    };
+                    for f in &fx {
+                        crate::spell_bonuses::apply_spell_bonus(&mut stat, &bm, f);
+                    }
+                }
+                Some(Box::new(stat))
+            } else {
+                None
+            };
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.item_key = key;
+                n.item_bonuses = bonuses;
+            }
+        }
+    }
+
     /// EntityList::MobProcess for the NPCs (clients are processed in process_clients), with
     /// the idle-zone rule: an empty zone stops processing NPCs after Zone::SecondsBeforeIdle
     /// unless their spawn point paths while idle.
@@ -1141,6 +1193,7 @@ impl Server {
         self.auras_tick().await;
         self.refresh_pet_owner_bonuses();
         self.npc_regen_tick();
+        self.refresh_npc_item_bonuses();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();

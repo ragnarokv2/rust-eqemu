@@ -483,3 +483,44 @@ async fn pet_taunt_follows_the_range_rule() {
     s.pet_taunt(pet, foe).await;
     assert_eq!(told(&mut s), 1, "within 300");
 }
+
+/// `NPC::CalcBonuses` and `Mob::AddItemBonuses` for an NPC: what it wears counts without the equip and
+/// level checks and caps of a client; `Items:NPCUseRecommendedLevels` scales a too-high recommended level
+/// down, `Spells:NPC_UseFocusFromItems` lets its focus items work.
+#[test]
+fn npc_item_bonuses_follow_the_npc_rules() {
+    let mut s = fixture();
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 8000;
+    d.AC = 100;
+    d.RecLevel = 50;
+    d.ReqLevel = 60;
+    d.Classes = 1;
+    d.Races = 1;
+    d.Focus.Effect = 1234;
+    d.Focus.Type = 6;
+    let d = Arc::new(d);
+    let mut equipment: Vec<Option<Arc<crate::item_data::ItemData>>> = vec![None; 23];
+    equipment[1] = Some(d);
+    // no class or race check, no required level, no recommended level scaling by default
+    let b = crate::bonuses::ItemBonuses::calc_npc(10, &equipment, &s.rules);
+    assert_eq!(b.ac, 100);
+    assert!(b.focus_effects.is_empty(), "NPC_UseFocusFromItems is off");
+    s.rules.set("Spells:NPC_UseFocusFromItems", "true");
+    s.rules.set("Items:NPCUseRecommendedLevels", "true");
+    let b = crate::bonuses::ItemBonuses::calc_npc(10, &equipment, &s.rules);
+    assert!(b.ac < 100, "scaled down for a level 10 NPC: {}", b.ac);
+    assert_eq!(b.focus_effects, vec![(1234, 0)]);
+
+    // the cached bonuses: a non-pet only with NPC:UseItemBonusesForNonPets
+    s.rules.set("Items:NPCUseRecommendedLevels", "false");
+    let id = npc(&mut s, 10, "");
+    s.entity.npcs.get_mut(&id).unwrap().equipment[1] = Some(equipment[1].clone().unwrap());
+    s.rules.set("NPC:UseItemBonusesForNonPets", "false");
+    s.refresh_npc_item_bonuses();
+    assert!(s.entity.npcs[&id].item_bonuses.is_none());
+    s.rules.set("NPC:UseItemBonusesForNonPets", "true");
+    s.refresh_npc_item_bonuses();
+    let ac = s.entity.npcs[&id].item_bonuses.as_ref().map(|b| b.ac);
+    assert_eq!(ac, Some(100));
+}

@@ -101,6 +101,12 @@ struct Ctx<'a> {
     rules: &'a Rules,
     /// itembonuses.ItemATKCap + the spell and AA parts
     atk_cap_extra: i32,
+    /// a client (the equip and level checks and the caps of `CalcCappedItemBonus` apply) or an NPC
+    is_client: bool,
+    /// `Items:NPCUseRecommendedLevels`
+    npc_recommended: bool,
+    /// `Spells:NPC_UseFocusFromItems`
+    npc_focus: bool,
 }
 
 /// Mob::AddItemBonuses for a client. `recommended_override` is the parent's level for augments.
@@ -117,7 +123,8 @@ fn add_item(
         return;
     }
     // IsClient && !IsEquipable(base race, class): food and drink still count
-    if !is_tribute
+    if cx.is_client
+        && !is_tribute
         && !item.is_equipable(cx.race, u16::from(cx.class))
         && item.ItemType != 14 /* food */
         && item.ItemType != 15
@@ -126,7 +133,7 @@ fn add_item(
         return;
     }
     let level = i32::from(cx.level);
-    if level < max_req_level(inst) {
+    if cx.is_client && level < max_req_level(inst) {
         return;
     }
     let recommended = if is_augment {
@@ -134,7 +141,7 @@ fn add_item(
     } else {
         max_rec_level(inst)
     };
-    let meets = level >= recommended;
+    let meets = (!cx.is_client && !cx.npc_recommended) || level >= recommended;
     let bonus = |v: i32| -> i32 {
         if meets {
             v
@@ -142,7 +149,14 @@ fn add_item(
             recommended_level_bonus(cx.level, recommended, v)
         }
     };
-    let capped = |cur: i32, v: i32, cap: i32| -> i32 { cap.min(cur + bonus(v)) };
+    // CalcCappedItemBonus: only a client, bot or merc is capped
+    let capped = |cur: i32, v: i32, cap: i32| -> i32 {
+        if cx.is_client {
+            cap.min(cur + bonus(v))
+        } else {
+            cur + bonus(v)
+        }
+    };
 
     b.hp += i64::from(bonus(item.HP));
     b.mana += i64::from(bonus(item.Mana));
@@ -219,7 +233,7 @@ fn add_item(
             .push((item.Worn.Effect as u16, item.Worn.Level, additive));
     }
     // a focus effect item (`ItemEffectFocus`, 6): its spell goes through ApplySpellsBonuses with no worn type
-    if item.Focus.Effect > 0 && item.Focus.Type == 6 {
+    if item.Focus.Effect > 0 && item.Focus.Type == 6 && (cx.is_client || cx.npc_focus) {
         b.focus_effects
             .push((item.Focus.Effect as u16, item.Focus.Level));
     }
@@ -340,6 +354,39 @@ impl Client {
 }
 
 impl ItemBonuses {
+    /// `Mob::CalcItemBonuses` for an NPC (`NPC::CalcBonuses`: a pet, or any NPC with
+    /// `NPC:UseItemBonusesForNonPets`): the stats and effects of what it wears, without the equip, level
+    /// and cap checks of a client. The worn effects are collected in `worn_effects`, a focus item's
+    /// effect in `focus_effects` only with `Spells:NPC_UseFocusFromItems`.
+    pub fn calc_npc(
+        level: u8,
+        equipment: &[Option<std::sync::Arc<crate::item_data::ItemData>>],
+        rules: &Rules,
+    ) -> ItemBonuses {
+        let cx = Ctx {
+            level,
+            race: 0,
+            class: 0,
+            rules,
+            atk_cap_extra: 0,
+            is_client: false,
+            npc_recommended: rules.b("Items:NPCUseRecommendedLevels"),
+            npc_focus: rules.b("Spells:NPC_UseFocusFromItems"),
+        };
+        let mut b = ItemBonuses::default();
+        let mut serials = crate::item_instance::Serials::default();
+        for (slot, item) in equipment.iter().enumerate() {
+            if slot as i16 == SLOT_AMMO {
+                continue;
+            }
+            if let Some(item) = item {
+                let inst = ItemInstance::new(item.clone(), 0, &mut serials);
+                add_item(&cx, &mut b, &inst, false, 0, false);
+            }
+        }
+        b
+    }
+
     /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses (tribute items are not
     /// ported: tribute is not).
     pub fn calc(c: &Client, rules: &Rules) -> ItemBonuses {
@@ -349,6 +396,9 @@ impl ItemBonuses {
             class: c.class_,
             rules,
             atk_cap_extra: atk_cap_extra(c),
+            is_client: true,
+            npc_recommended: false,
+            npc_focus: false,
         };
         let mut b = ItemBonuses::default();
         for slot in 0..=BONUS_END {

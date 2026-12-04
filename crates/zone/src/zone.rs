@@ -116,6 +116,9 @@ pub struct Zone {
     pub autoshutdown_timer: Timer,
     /// Instance_Timer: when this instance expires (None = not an instance, or one that never does)
     pub instance_timer: Option<Timer>,
+    /// `Zone::instance_time_remaining` (only a script sets it) and the queue of `Zones:Signal` ids
+    pub instance_time_remaining: u32,
+    pub zone_signals: std::collections::VecDeque<i32>,
     /// Instance_Shutdown_Timer: the 20 s between the expiry and the zone going to sleep
     pub instance_shutdown_timer: Option<Timer>,
     /// Instance_Warning_timer
@@ -201,6 +204,8 @@ impl Zone {
             weather_timer: Timer::new(60000),
             autoshutdown_timer: Timer::new(rules.i("Zone:AutoShutdownDelay") as u32),
             instance_timer: None,
+            instance_time_remaining: 0,
+            zone_signals: Default::default(),
             instance_shutdown_timer: None,
             instance_warning_timer: None,
             pers_instance: false,

@@ -28,6 +28,7 @@ impl Server {
                 (f64::from(scaled) * 100.0 / 330.0).round()
             }
             "GetWalkspeed" => f64::from(self.entity.npcs.get(&id)?.walkspeed_int()),
+            "GetClientMaxLevel" => f64::from(self.entity.clients.get(&id)?.client_max_level),
             "IsBerserk" => f64::from(u8::from(self.entity.clients.get(&id)?.combat.berserk)),
             "IsTargeted" => f64::from(u8::from(
                 self.entity
@@ -166,6 +167,43 @@ impl Server {
                         .push((crate::quest::Event::AaLoss, points.to_string()));
                     self.send_aa_stats(id);
                     self.flush_client_events(id);
+                }
+            }
+            // Client::SetAFK(flag) / Mob::SetFeigned(bool) / SetClientMaxLevel(level)
+            "SetAFK" if self.entity.clients.contains_key(&id) => self.set_afk(id, a[0] != 0.0),
+            "SetFeigned" if self.entity.clients.contains_key(&id) => {
+                self.set_feigned(id, a[0] != 0.0)
+            }
+            "SetClientMaxLevel" => {
+                if let Some(c) = self.cl(id) {
+                    c.client_max_level = a[0] as i64 as u8;
+                }
+            }
+            // Client::SetConsumption(hunger, thirst): the profile and OP_Stamina
+            "SetConsumption" => {
+                let (h, t) = (a[0] as i64 as i32, a[1] as i64 as i32);
+                if let Some(c) = self.cl(id) {
+                    c.pp.hunger_level = h;
+                    c.pp.thirst_level = t;
+                    let mut p = h.to_le_bytes().to_vec();
+                    p.extend(t.to_le_bytes());
+                    c.queue(eq_rof2::ops::OP_Stamina, p);
+                }
+            }
+            // Client::SetEXPEnabled: the character row first, the flag only when it was written
+            "SetEXPEnabled" => {
+                let on = a[0] != 0.0;
+                if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
+                    let sql = format!(
+                        "UPDATE `{}` SET `exp_enabled` = {} WHERE `id` = {cid}",
+                        self.db.t("character_data"),
+                        u8::from(on)
+                    );
+                    if self.db.raw_ok(&sql).await.is_some()
+                        && let Some(c) = self.cl(id)
+                    {
+                        c.exp_enabled = on;
+                    }
                 }
             }
             // EntityList::ClearFeignAggro(who) / OpenDoorsNear(opener)
@@ -365,5 +403,37 @@ mod tests {
         let points = { s.entity.clients[&cid].pp.aapoints };
         assert_eq!(points, 6, "not enough points: nothing");
         assert_eq!(s.quest_mob_more_get(cid, "GetAAEXPPercentage"), Some(0.0));
+    }
+
+    #[tokio::test]
+    async fn afk_feigned_max_level_consumption_and_exp_flag() {
+        let (mut s, _id, cid) = server_with_npc();
+        s.quest_mob_more_set(cid, "SetClientMaxLevel", [60.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.quest_mob_more_get(cid, "GetClientMaxLevel"), Some(60.0));
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_mob_more_set(cid, "SetConsumption", [3000.0, 2000.0, 0.0, 0.0])
+            .await;
+        let c = &s.entity.clients[&cid];
+        let (h, t) = ({ c.pp.hunger_level }, { c.pp.thirst_level });
+        assert_eq!((h, t), (3000, 2000));
+        assert!(c.outbox.iter().any(|(o, _)| *o == eq_rof2::ops::OP_Stamina));
+        s.quest_mob_more_set(cid, "SetFeigned", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(s.entity.clients[&cid].combat.feigned);
+        s.quest_mob_more_set(cid, "SetFeigned", [0.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(!s.entity.clients[&cid].combat.feigned);
+        s.quest_mob_more_set(cid, "SetAFK", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(s.entity.clients[&cid].is_afk);
+        s.quest_mob_more_set(cid, "SetAFK", [0.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(!s.entity.clients[&cid].is_afk);
+        // the flag follows the row: with no database to write it stays
+        let before = s.entity.clients[&cid].exp_enabled;
+        s.quest_mob_more_set(cid, "SetEXPEnabled", [0.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!(s.entity.clients[&cid].exp_enabled, before);
     }
 }

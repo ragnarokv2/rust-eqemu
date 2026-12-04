@@ -101,7 +101,7 @@ impl Server {
         }
         if matches!(
             key,
-            "GetRunspeed" | "GetWalkspeed" | "IsBerserk" | "IsTargeted"
+            "GetRunspeed" | "GetWalkspeed" | "IsBerserk" | "IsTargeted" | "GetClientMaxLevel"
         ) {
             return self.quest_mob_more_get(id, key);
         }
@@ -799,7 +799,8 @@ impl Server {
             "SendWearChange" | "SetSlotTint" | "SetExtraHaste" | "SetPetOrder" | "SetPetType"
             | "AddLDoNLoss" | "AddLDoNWin" | "RemoveLDoNLoss" | "RemoveLDoNWin"
             | "SetLDoNPoints" | "SetAAEXPPercentage" | "RemoveAAPoints" | "ClearFeignAggro"
-            | "OpenDoorsNear" => self.quest_mob_more_set(id, key, a).await,
+            | "OpenDoorsNear" | "SetAFK" | "SetFeigned" | "SetClientMaxLevel"
+            | "SetConsumption" | "SetEXPEnabled" => self.quest_mob_more_set(id, key, a).await,
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags

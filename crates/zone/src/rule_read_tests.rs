@@ -698,6 +698,51 @@ fn a_players_swing_adds_the_bane_and_elemental_damage_of_the_weapon() {
     assert_eq!(base(&mut s), plain + 15, "a bane weapon");
 }
 
+/// `Client::GetSkill`: a worn item's skill modifier raises the skill by its percent (combat reads it through
+/// the fighter's skills; fishing, forage and a tradeskill combine through `modded_skill`); a modifier below
+/// zero changes nothing. Before, the modifiers were collected and read by nothing.
+#[test]
+fn a_worn_skill_modifier_raises_the_skill() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 9;
+    c.pp.race = 1;
+    c.pp.skills[8] = 200;
+    c.pp.skills[60] = 100;
+    let me = s.entity.add_client(c);
+    let wear = |s: &mut Server, skill: u8, pct: i32| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9000;
+        d.ItemType = 2;
+        d.Damage = 10;
+        d.Delay = 20;
+        d.SkillModType = skill.into();
+        d.SkillModValue = pct;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let inst =
+            crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+        let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+        inv.pop_item(13);
+        inv.put_item(13, inst);
+    };
+    let skill = |s: &Server, id: usize| s.fighter(me).unwrap().get_skill(id);
+    assert_eq!((skill(&s, 8), skill(&s, 60)), (200, 100));
+    wear(&mut s, 8, 25);
+    assert_eq!((skill(&s, 8), skill(&s, 60)), (250, 100), "backstab +25%");
+    wear(&mut s, 8, -25);
+    assert_eq!(skill(&s, 8), 200, "a cut changes nothing");
+    wear(&mut s, 60, 15);
+    let b = crate::bonuses::ItemBonuses::calc(&s.entity.clients[&me], &s.rules);
+    assert_eq!(b.modded_skill(60, 100), 115, "a baking trophy");
+    assert_eq!(b.modded_skill(61, 100), 100);
+}
+
 /// `Aggro:NPCAggroMaxDistanceEnabled` and `Aggro:AllowTickPulling`: an NPC forgets a hater that stays out of
 /// range for two checks (every 6 s); when the list empties the NPC's assist cap resets unless tick pulling
 /// is allowed; with the rule off nobody is forgotten.

@@ -474,6 +474,14 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         m.has_skill[i] = v != 0 || db.client_cap(c.class_, c.class_mask, c.level, i) != 0;
     }
     let ib = crate::bonuses::ItemBonuses::calc(c, rules);
+    // Client::GetSkill: the item skill modifiers
+    for &s in ib.skillmod.keys() {
+        if s <= HIGHEST_SKILL {
+            m.skill[s] = ib
+                .modded_skill(s, u32::from(m.skill[s]))
+                .min(u32::from(u16::MAX)) as u16;
+        }
+    }
     let f = rules.f();
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave

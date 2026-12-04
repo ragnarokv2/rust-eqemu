@@ -844,10 +844,14 @@ impl Server {
         let clamp = self.rules.i("Skills:TradeSkillClamp");
         let trivial_no_fail = self.rules.b("Skills:TrivialTradeskillCombinesNoFail");
         let skillup_mod = skillup_modifier(ts, &self.rules);
+        let rules = self.rules.clone();
         let Some(c) = self.cl(id) else { return false };
-        // GetSkill: the item skillmod bonus is not ported
+        // GetRawSkill tells whether the recipe is trivial; GetSkill, with the skill modifier of the worn items
+        // (a trophy), gives the chance
         let raw = skill_of(c, ts) as u16;
-        let mut user_skill = raw;
+        let mut user_skill = crate::bonuses::ItemBonuses::calc(c, &rules)
+            .modded_skill(ts, u32::from(raw))
+            .min(u32::from(u16::MAX)) as u16;
         if clamp != 0 && i32::from(user_skill) > clamp {
             user_skill = clamp as u16;
         }
@@ -917,7 +921,14 @@ impl Server {
                             ch.chance
                         );
                     }
-                    // UpdateTasksForItem: tasks are not ported
+                    // a task step that asks for this item to be made
+                    self.update_tasks_for_item(
+                        id,
+                        crate::tasks::TaskActivityType::TradeSkill,
+                        item_id,
+                        i32::from(qty),
+                    )
+                    .await;
                 }
             }
             return true;

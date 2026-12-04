@@ -308,7 +308,7 @@ impl Server {
         let inst = ItemInstance::create_base(item, 1, &mut self.items.serials);
         self.push_item_on_cursor(id, inst.clone(), false).await;
         self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
-        self.update_tasks_for_item(id, task, item_id).await;
+        self.update_tasks_for_item(id, task, item_id, 1).await;
         // EVENT_FISH_SUCCESS / EVENT_FORAGE_SUCCESS with the item on the cursor
         let info = crate::item_scripts::item_info(&inst);
         let event = if task == TaskActivityType::Fish {
@@ -341,7 +341,9 @@ impl Server {
             };
             (
                 self.zone.as_ref().map_or(0, |z| z.zone_id),
-                c.pp.skills[SKILL_FISHING],
+                // GetSkill: with the skill modifier of the worn items
+                crate::bonuses::ItemBonuses::calc(c, &self.rules)
+                    .modded_skill(SKILL_FISHING, c.pp.skills[SKILL_FISHING]),
             )
         };
         let bslot = self.entity.clients[&id].items.inv.has_item_by_use(
@@ -454,7 +456,9 @@ impl Server {
             };
             (
                 self.zone.as_ref().map_or(0, |z| z.zone_id),
-                c.pp.skills[SKILL_FORAGE],
+                // GetSkill: with the skill modifier of the worn items
+                crate::bonuses::ItemBonuses::calc(c, &self.rules)
+                    .modded_skill(SKILL_FORAGE, c.pp.skills[SKILL_FORAGE]),
             )
         };
         // these may need to be fine tuned, I am just guessing here (upstream)

@@ -39,7 +39,7 @@ pub struct ItemBonuses {
     pub resist_cap_mod: [i32; 6],
     /// `SkillDamageAmount[skill]` of the item extra damage (ExtraDmgSkill / ExtraDmgAmt)
     pub skill_damage_amount: std::collections::BTreeMap<usize, i32>,
-    /// `skillmod[SkillModType]`: the strongest item skill modifier per skill (no consumer upstream either)
+    /// `skillmod[SkillModType]`: the strongest item skill modifier per skill (read by `modded_skill`)
     pub skillmod: std::collections::BTreeMap<usize, i32>,
     pub hp_regen: i32,
     pub mana_regen: i32,
@@ -356,6 +356,15 @@ impl Client {
 }
 
 impl ItemBonuses {
+    /// `Client::GetSkill`: the skill raised by the percent of the item skill modifier. A modifier below zero
+    /// changes nothing, and there is no cap (upstream reads `skillmodmax` and never sets it).
+    pub fn modded_skill(&self, skill: usize, raw: u32) -> u32 {
+        match self.skillmod.get(&skill) {
+            Some(&pct) if pct > 0 => raw.saturating_mul(100 + pct as u32) / 100,
+            _ => raw,
+        }
+    }
+
     /// `Mob::CalcItemBonuses` for an NPC (`NPC::CalcBonuses`: a pet, or any NPC with
     /// `NPC:UseItemBonusesForNonPets`): the stats and effects of what it wears, without the equip, level
     /// and cap checks of a client. The worn effects are collected in `worn_effects`, a focus item's

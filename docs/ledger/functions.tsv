@@ -1059,7 +1059,7 @@ zone/client.cpp Client::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recip
 zone/client.cpp Client::GetReverseFactionCon	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::GetScribeableSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/client.cpp Client::GetScribedSpells	unknown		-	
-zone/client.cpp Client::GetSkill	unknown		-	
+zone/client.cpp Client::GetSkill	present	crates/zone/src/bonuses.rs	-	
 zone/client.cpp Client::GetSkillTrainLevel	unknown		-	
 zone/client.cpp Client::GetStartZone	unknown		-	
 zone/client.cpp Client::GetTotalATK	present	crates/zone/src/stats_record.rs	-	

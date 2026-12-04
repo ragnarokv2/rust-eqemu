@@ -1671,16 +1671,17 @@ impl Server {
     }
 
     pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
-        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id)
+        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id, 1)
             .await;
     }
 
-    /// Client::UpdateTasksForItem(type, item): the Loot, Fish and Forage activities
+    /// Client::UpdateTasksForItem(type, item, count): the Loot, Fish, Forage and TradeSkill activities
     pub async fn update_tasks_for_item(
         &mut self,
         client_id: u16,
         activity_type: TaskActivityType,
         item_id: u32,
+        count: i32,
     ) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
@@ -1714,7 +1715,7 @@ impl Server {
             to_update
         };
         for (task_id, act_id) in self.one_per_task(updates) {
-            self.update_task_activity(client_id, task_id, act_id, 1)
+            self.update_task_activity(client_id, task_id, act_id, count)
                 .await;
         }
     }
@@ -2232,6 +2233,33 @@ mod accept_tests {
         assert!(s.entity.clients[&id].tasks.last_offers.is_empty());
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert_eq!(s.entity.clients[&id].tasks.active_task_count, 1);
+    }
+
+    /// `Client::UpdateTasksForItem(TaskActivityType::TradeSkill, item, count)`: a step that asks for an item to be
+    /// made counts what a combine made (before, a combine told the tasks nothing); another item counts nothing.
+    #[tokio::test]
+    async fn a_made_item_counts_for_a_tradeskill_step() {
+        let task = quest(|t| {
+            t.activities.push(crate::tasks::ActivityInformation {
+                activity_type: TaskActivityType::TradeSkill,
+                item_id_list: "2004".into(),
+                goal_count: 5,
+                ..Default::default()
+            });
+        });
+        let (mut s, id) = setup(task);
+        s.accept_task(id, TASK, NPC, false).await;
+        let done =
+            |s: &Server| s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+        s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2005, 2)
+            .await;
+        assert_eq!(done(&s), 0);
+        s.update_tasks_for_item(id, TaskActivityType::Forage, 2004, 1)
+            .await;
+        assert_eq!(done(&s), 0);
+        s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2004, 2)
+            .await;
+        assert_eq!(done(&s), 2);
     }
 
     /// CZ/WW task updates: enable and disable keep the sorted list, fail removes the task with the

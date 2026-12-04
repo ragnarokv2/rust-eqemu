@@ -511,6 +511,7 @@ impl QuestHost for Fake {
         (id == NPC).then_some(())?;
         match key {
             "GetNPCFactionID" => Some(55.0),
+            "GetPetType" => Some(5.0),
             "Buff:Max" => Some(3.0),
             "Buff:GetSpellID" => Some(100.0 + args[0]),
             "GetBuffSlotFromType" => Some(-1.0),
@@ -2780,6 +2781,26 @@ end"#,
         host.calls().join("|").contains(
             "4,0,4096,16384,0,2048,4294967295,Karana,Female,Unknown,Indifferently,,Falling"
         ),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn pet_names_and_max_stats_of_an_npc() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({e.self:GetPetTypeName(), eq.get_pet_type_name(255), eq.get_pet_type_name(9),
+    eq.get_pet_command_name(4), eq.get_pet_command_name(99), e.self:GetMaxSTR(), tostring(e.self:IsBlind()), tostring(e.self:IsBot()),
+    tostring(e.self:IsOfClientBot()), tostring(e.other:IsOfClientBotMerc())}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("Target Lock,None,UNKNOWN PET TYPE,Follow Me,UNKNOWN PET COMMAND,0,false,false,false,true"),
         "{:?}",
         host.calls()
     );

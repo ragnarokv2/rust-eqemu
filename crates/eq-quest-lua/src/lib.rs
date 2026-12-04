@@ -33,6 +33,7 @@ mod item_api;
 mod item_fields;
 mod item_inst_api;
 mod mob_api;
+mod mob_misc_api;
 mod move_api;
 mod object_api;
 mod packet_api;

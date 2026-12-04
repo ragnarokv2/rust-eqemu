@@ -141,6 +141,35 @@ impl Server {
                     _ => 0.0,
                 }
             }
+            // one copy of the mob view for all seven (a copy per arm overflows the debug stack)
+            "GetMaxSTR" | "GetMaxSTA" | "GetMaxDEX" | "GetMaxAGI" | "GetMaxINT" | "GetMaxWIS"
+            | "GetMaxCHA" => {
+                c?;
+                let m = fm()?;
+                b(match key {
+                    "GetMaxSTR" => f.max_str(&m, r),
+                    "GetMaxSTA" => f.max_sta(&m, r),
+                    "GetMaxDEX" => f.max_dex(&m, r),
+                    "GetMaxAGI" => f.max_agi(&m, r),
+                    "GetMaxINT" => f.max_int(&m, r),
+                    "GetMaxWIS" => f.max_wis(&m, r),
+                    _ => f.max_cha(&m, r),
+                })
+            }
+            // m_pet_order: PetOrder::Follow 0, Sit 1, Guard 2, Feign 3
+            "GetPetOrder" => b(match npc?.pet.as_ref()?.order {
+                crate::pets::PetOrder::Follow => 0,
+                crate::pets::PetOrder::Sit => 1,
+                crate::pets::PetOrder::Guard => 2,
+                crate::pets::PetOrder::Feign => 3,
+            }),
+            "IsTargetLockPet" => b(npc?.pet.as_ref()?.pet_type == 5),
+            "IsAnimation" => b(npc?.pet.as_ref()?.pet_type == 1),
+            // _IsTempPet: set by Mob::TemporaryPets, which also gives the pet its swarm owner
+            "IsTemporaryPet" => b(npc?.swarm.is_some()),
+            "GetPetSpellID" => b(npc?.pet.as_ref().map_or(0, |p| p.spell_id)),
+            "IsAutoFireEnabled" => b(c?.combat.auto_fire),
+            "GetDuelTarget" => b(c?.duel_target),
             "IsMob" => b(ms.is_some()),
             "IsAura" => b(npc?.aura.is_some()),
             // beacons, doors, encounters, objects and traps are not mobs here
@@ -554,6 +583,38 @@ impl Server {
                 15 => "Beastlords",
                 16 => "Berserkers",
                 _ => "Classes",
+            }
+            .into(),
+            "AccountName" => String::from_utf8_lossy(&self.entity.clients.get(&id)?.account_name)
+                .trim_end_matches('\0')
+                .to_string(),
+            // GetPlayerClassAbbreviation / GetPlayerRaceAbbreviation of the base class and race
+            "GetClassAbbreviation" => [
+                "WAR", "CLR", "PAL", "RNG", "SHD", "DRU", "MNK", "BRD", "ROG", "SHM", "NEC", "WIZ",
+                "MAG", "ENC", "BST", "BER",
+            ]
+            .get(usize::from(class).wrapping_sub(1))
+            .copied()
+            .unwrap_or("UNK")
+            .into(),
+            "GetRaceAbbreviation" => match self.base_race_of(id) {
+                1 => "HUM",
+                2 => "BAR",
+                3 => "ERU",
+                4 => "ELF",
+                5 => "HIE",
+                6 => "DEF",
+                7 => "HEF",
+                8 => "DWF",
+                9 => "TRL",
+                10 => "OGR",
+                11 => "HFL",
+                12 => "GNM",
+                128 => "IKS",
+                130 => "VAH",
+                330 => "FRG",
+                522 => "DRK",
+                _ => "UNK",
             }
             .into(),
             "GetRacePlural" => match self.base_race_of(id) {
@@ -986,6 +1047,16 @@ impl Server {
                 }
                 return;
             }
+            "SetDueling" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.dueling = a[0] != 0.0;
+                }
+            }
+            "SetDuelTarget" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.duel_target = a[0] as i64 as u16;
+                }
+            }
             "SetHorseId" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.horse_id = a[0] as i64 as u16;
@@ -1038,6 +1109,12 @@ impl Server {
             }
             "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
             "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
+            // NPC::pet_spell_id: kept on the pet state, so only a pet remembers it (shortcut)
+            "SetPetSpellID" => {
+                if let Some(p) = n.pet.as_mut() {
+                    p.spell_id = a[0] as i64 as u16;
+                }
+            }
             "SetFollowDistance" => n.follow_distance = a[0] as i64 as u32 as i32,
             "SetFollowCanRun" => n.follow_can_run = a[0] != 0.0,
             "SetKeepsSoldItems" => Arc::make_mut(&mut n.npc_type).keeps_sold_items = a[0] != 0.0,
@@ -1221,6 +1298,41 @@ mod tests {
         assert_eq!(get("GetTotalSecondsPlayed"), Some(99.0));
         // an NPC has none of it
         assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
+    }
+
+    #[test]
+    fn pet_duel_and_name_reads_of_batch_three() {
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.account_name = b"acct1\0".to_vec();
+        c.pp.race = 128;
+        c.pp.class_ = 5;
+        c.mob.class_ = 5;
+        let id = s.entity.add_client(c);
+        let get = |s: &Server, i: u16, k: &str| s.quest_mob_get(i, k, [0.0; 2]);
+        let gs = |s: &Server, i: u16, k: &str| s.quest_mob_get_str(i, k, [0.0; 2]);
+        // a client's max stat is the formula's, an NPC has none here
+        assert!(get(&s, id, "GetMaxSTR").is_some_and(|v| v >= 255.0));
+        assert_eq!(get(&s, npc, "GetMaxSTR"), None);
+        assert_eq!(gs(&s, id, "AccountName").as_deref(), Some("acct1"));
+        assert_eq!(gs(&s, id, "GetRaceAbbreviation").as_deref(), Some("IKS"));
+        assert_eq!(gs(&s, id, "GetClassAbbreviation").as_deref(), Some("SHD"));
+        assert_eq!(get(&s, id, "IsAutoFireEnabled"), Some(0.0));
+        s.quest_mob_set(id, "SetDuelTarget", [9.0, 0.0, 0.0, 0.0]);
+        s.quest_mob_set(id, "SetDueling", [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(get(&s, id, "GetDuelTarget"), Some(9.0));
+        assert!(s.entity.clients[&id].dueling);
+        // a pet NPC: order, type, spell id
+        let mut pet = crate::pets::PetState::new(id, b"o".to_vec(), 5, 0, 0);
+        pet.spell_id = 0;
+        pet.order = crate::pets::PetOrder::Guard;
+        s.entity.npcs.get_mut(&npc).unwrap().pet = Some(pet);
+        s.quest_mob_set(npc, "SetPetSpellID", [321.0, 0.0, 0.0, 0.0]);
+        assert_eq!(get(&s, npc, "GetPetSpellID"), Some(321.0));
+        assert_eq!(get(&s, npc, "GetPetOrder"), Some(2.0));
+        assert_eq!(get(&s, npc, "IsTargetLockPet"), Some(1.0));
+        assert_eq!(get(&s, npc, "IsAnimation"), Some(0.0));
+        assert_eq!(get(&s, npc, "IsTemporaryPet"), Some(0.0));
     }
 
     #[test]

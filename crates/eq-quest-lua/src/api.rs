@@ -4132,6 +4132,20 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::expedition_api::install(lua, eq, me.clone())?;
     crate::data_api::install(lua, eq, me.clone())?;
     crate::database_api::install(lua, me.clone())?;
+    // lua_register_random: EQ::Random's Int [low, high], Real [low, high), Roll (Int(0, 99) < required),
+    // RollReal (Real(0, 1) <= required), Roll0 ([0, max - 1], 0 for max <= 1); drawn from Lua's seeded
+    // math.random like ChooseRandom, not the zone's generator
+    lua.load(
+        r#"
+        Random = {}
+        function Random.Int(l, h) if l > h then l, h = h, l end return math.random(l, h) end
+        function Random.Real(l, h) if l > h then l, h = h, l end return l + math.random() * (h - l) end
+        function Random.Roll(r) return Random.Int(0, 99) < r end
+        function Random.RollReal(r) return math.random() <= r end
+        function Random.Roll0(m) if m - 1 > 0 then return Random.Int(0, m - 1) end return 0 end
+        "#,
+    )
+    .exec()?;
     crate::cz_api::install(lua, eq, me.clone())?;
     crate::eq_misc::install(lua, eq, me.clone())?;
     crate::eq_spell_api::install(lua, eq, me.clone())?;

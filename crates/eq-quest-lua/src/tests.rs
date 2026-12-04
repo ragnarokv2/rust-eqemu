@@ -9520,6 +9520,31 @@ end"#,
 }
 
 #[test]
+fn random_stays_in_the_cpp_ranges() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_say(e)
+  local ok = true
+  for _ = 1, 500 do
+    local i = Random.Int(5, 3)
+    local r = Random.Real(2.0, 1.0)
+    local z = Random.Roll0(4)
+    ok = ok and i >= 3 and i <= 5 and r >= 1.0 and r < 2.0 and z >= 0 and z <= 3
+    ok = ok and Random.Roll0(1) == 0 and Random.Roll(100) and not Random.Roll(0)
+    ok = ok and Random.RollReal(1.0) and not Random.RollReal(-1.0)
+  end
+  e.self:Say("ranges " .. tostring(ok))
+end"#,
+    );
+    let (q, host) = engine(&d);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    let calls = host.calls();
+    let said = calls.first().expect("a say");
+    assert!(said.contains("ranges true"), "{said}");
+}
+
+#[test]
 fn choose_random_picks_more_than_one_value() {
     let d = Dir::new();
     d.put(

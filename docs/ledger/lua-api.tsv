@@ -2756,11 +2756,11 @@ Raid:TeleportGroup	present	crates/eq-quest-lua		method
 Raid:TeleportRaid	present	crates/eq-quest-lua		method
 Raid.null (property)	present	crates/eq-quest-lua		property
 Raid.valid (property)	present	crates/eq-quest-lua		property
-Random.Int	missing			function
-Random.Real	missing			function
-Random.Roll	missing			function
-Random.Roll0	missing			function
-Random.RollReal	missing			function
+Random.Int	present	crates/eq-quest-lua		function
+Random.Real	present	crates/eq-quest-lua		function
+Random.Roll	present	crates/eq-quest-lua		function
+Random.Roll0	present	crates/eq-quest-lua		function
+Random.RollReal	present	crates/eq-quest-lua		function
 RuleB.Get	missing			function
 RuleI.Get	missing			function
 RuleR.Get	missing			function

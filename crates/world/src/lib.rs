@@ -30,8 +30,10 @@ pub mod dz_process;
 pub mod eqtime;
 pub mod guilds;
 pub mod hooks;
+pub mod jsoncpp;
 pub mod launchers;
 pub mod lfp;
+pub mod log_relay;
 pub mod login;
 pub mod metrics;
 pub mod ops;
@@ -334,6 +336,8 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     drop(c);
     eq_log::instance()
         .set_print_file_function_and_line(w.rules.b("Logging:PrintFileFunctionAndLine"));
+    // SetDiscordHandler, and SetGMSayHandler when the rule is on
+    log_relay::register(&w.ev_tx, w.rules.b("Logging:WorldGMSayLogging"));
     w.pe_batch_timer = timer::Timer::new(
         (w.rules
             .i("Logging:BatchPlayerEventProcessIntervalSeconds")

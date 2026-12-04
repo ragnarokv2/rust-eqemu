@@ -419,6 +419,12 @@ impl LogSys {
         }
     }
 
+    /// `origination_info.zone_short_name` (this thread's own when it has a scope)
+    pub fn origination_zone(&self) -> String {
+        scope(|s| s.origination.zone_short_name.clone())
+            .unwrap_or_else(|| lock(&self.state).origination.zone_short_name.clone())
+    }
+
     pub fn set_gmsay_handler(&self, f: GmsayHook) {
         let mut f = Some(f);
         if scope(|s| s.gmsay = f.take()).is_none() {

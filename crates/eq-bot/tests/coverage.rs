@@ -2939,6 +2939,9 @@ fn pvp_case(spell: bool) {
             .to_string(),
         "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Character:LeaveCorpses', 'true'), (1, 'Character:LeaveNakedCorpses', 'false')"
             .to_string(),
+        // a real direct damage nuke of a low level wizard (the scratch nuke does 1 point, a player regains more)
+        "INSERT INTO {p}spells_new SELECT * FROM spells_new WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0          AND targettype = 5 AND classes12 BETWEEN 1 AND 20 AND id < 20000 ORDER BY id LIMIT 1"
+            .to_string(),
     ];
     run_with(tweaks, move |st| async move {
         let (killer, victim) = ("Zorvar", "Miravel");
@@ -2951,12 +2954,14 @@ fn pvp_case(spell: bool) {
         let mut v = st.new_character("miravel", victim).await;
         let mut c = st.conn().await;
         let sid: u32 = c
-            .query_first(format!("SELECT MAX(id) FROM {p}spells_new"))
+            .query_first(format!(
+                "SELECT id FROM {p}spells_new WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0 AND targettype = 5 ORDER BY id LIMIT 1"
+            ))
             .await
             .unwrap()
-            .unwrap();
+            .expect("a real nuke row");
         c.query_drop(format!(
-            "UPDATE {p}character_data SET class = 12, level = 20, mana = 200, pvp_status = 1 WHERE name = '{killer}'"
+            "UPDATE {p}character_data SET class = 12, level = 20, mana = 1000, pvp_status = 1 WHERE name = '{killer}'"
         ))
         .await
         .unwrap();
@@ -2972,12 +2977,6 @@ fn pvp_case(spell: bool) {
             .await
             .unwrap();
         }
-        // the scratch nuke does 1 damage: 500 for a player with a few dozen hit points
-        c.query_drop(format!(
-            "UPDATE {p}spells_new SET effect_base_value1 = -500 WHERE id = {sid}"
-        ))
-        .await
-        .unwrap();
         give(&st, victim, 23, 1425, 1).await;
         give(&st, victim, 24, 3646, 1).await;
         st.enter(&mut v, victim).await;
@@ -3086,7 +3085,7 @@ fn group6_pvp_kill_and_the_one_item_loot_rule() {
 
 /// The same with a flagged wizard's spell as the kill (damage between flagged players).
 #[test]
-#[ignore = "the spell hits a player as a damage-over-time line and takes no hit points (scenario spell row or zone, open)"]
+#[ignore = "the zone applies a flagged wizard's spell to a flagged player (1 point a cast for the scratch nuke, which regeneration outpaces), but a real nuke row copied here never begins casting: the scenario needs a spell row the zone casts"]
 fn group6_pvp_spell_kill_and_the_one_item_loot_rule() {
     pvp_case(true);
 }

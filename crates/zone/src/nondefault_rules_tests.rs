@@ -860,3 +860,31 @@ fn the_stats_window_shows_item_factions_and_the_fly_mode() {
             .any(|(_, b)| has(b, b"Fly Mode: Levitating (2)"))
     );
 }
+
+// A reused zone process starts with no zone controller of the old zone and spawns its own: the controllers of two zones
+// have the same name but are not the same NPC.
+#[tokio::test]
+async fn a_reset_zone_does_not_keep_the_old_zone_controller() {
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let controllers = |s: &crate::Server| {
+        s.entity
+            .npcs
+            .values()
+            .filter(|n| n.npc_type.npc_id == 10)
+            .count()
+    };
+    assert!(s.spawn_zone_controller());
+    assert_eq!(controllers(&s), 1);
+    s.reset_zone_state();
+    assert_eq!(controllers(&s), 0, "nothing of the old zone is left");
+    assert!(s.entity.npcs.is_empty());
+    assert!(s.spawn_zone_controller());
+    assert_eq!(controllers(&s), 1, "one controller for the new zone");
+}

@@ -39,6 +39,128 @@ Packet-level coverage of the systems no real client has driven (WP-R15, `crates/
 
 Landed 2026-12-03 evening to 2026-12-04 (the night audit, `gap_audit_20261204.md`, measures what is still missing; main `f2855e30`): the spell effect work is complete by the ledger (WP-13, WP-16: 462 effect ids present, 0 missing; the class and AA consumers, the effect dispatch audit, movement speed buffs that add up, worn item effects that follow every equipment change, the last rare effects), rule-backed features (WP-14 and 52: area spell target caps, NPC hit point regeneration, berserk frenzy, AFK and idle, sneak pull, mounts at zone-in, experience messages, spell damage formulas, lifetap heals, the blind bonus, the worn focus rules, the door line of sight cheat check, spell cast checks, charm stats, buff level restrictions, spell scroll and tome clicks, spell projectiles, dynamic zone rules, quest hot reload as upstream, NPC item bonuses, bard song skill-ups, 87 more rules read; the ledger lists 106 unread, down from 193), `RecordStats` (`character_stats_record`), the Lua names of W4g to W4i (4,186 of 4,577 in-scope names bound, 391 missing, none of them called by the server's quests), `tests:zone-state`, the eq-bot coverage group 6 (WP-R15: doors, death and rez, tribute, PvP loot and zone state at packet level), `combat-sim` and `import-13th-floor` in `eq-devtools`, and the soak and live-test fixes (trade cancel, bind arrival packets, parcel and evolve integrity, the corpse and the no-floor arrival). Not live-tested since: everything of this paragraph (fake-client, unit and database tests only).
 
+**Contents**
+
+- [Not ported yet](#not-ported-yet)
+- [Ported: limits and differences](#ported-limits-and-differences)
+  - [loginserver (`crates/loginserver`)](#loginserver-cratesloginserver---live-tested-2026-11-29-rof2-login-to-world)
+  - [ucs (`crates/ucs`)](#ucs-cratesucs---live-tested-2026-11-29-chat-login-channel-join-and-message-and-2026-12-03-mail-compose-send-live-arrival-read)
+  - [queryserv (`crates/queryserv`)](#queryserv-cratesqueryserv---live-tested-2026-11-29-gm-command-zoning-speech-rows)
+  - [eqlaunch (`crates/tools`)](#eqlaunch-cratestools---live-tested-2026-11-29-started-the-5-dynamic-zones)
+  - [shared_memory (`crates/tools`)](#shared_memory-cratestools---upstream-1d9cb5c-items-and-spells-byte-identical-to-upstreams-shared_memoryexe-2026-11-29)
+  - [database layer (`crates/eq-db-repos`, generator `crates/eqdb-gen`)](#database-layer-crateseq-db-repos-generator-crateseqdb-gen)
+  - [RoF2 packet layer (`crates/eq-rof2`)](#rof2-packet-layer-crateseq-rof2---live-tested-every-real-client-session-above-runs-through-it)
+  - [world (`crates/world`, `rust-world`)](#world-cratesworld-rust-world---live-tested-2026-11-29-rof2-login-character-select-enter-world-into-a-c-zone-with-rust-loginserver-eqlaunch-queryserv-ucs-and-5-c-zones-character-creation-live-tested-too-a-rof2-client-created-a-human-warrior-and-entered-west-freeport-character-delete-live-tested-2026-11-29-scripted-real-client-run-1414-checks-created-a-throwaway-human-warrior-deleted-it-through-the-client-confirmation-dialog-gone-from-character-select-pre-existing-characters-preserved-db-soft-delete-renamed-to-name-deleted-time-with-deleted_at-set)
+  - [zone core (`crates/zone`, `rust-zone`)](#zone-core-crateszone-rust-zone---live-tested-2026-11-29-and-2026-11-30)
+  - [zone items and inventory (`crates/zone`)](#zone-items-and-inventory-crateszone---live-tested-2026-11-29-with-npcs)
+  - [zone NPCs and spawning (`crates/zone`: spawn2.rs, spawngroup.rs, npc_types.rs, npc.rs, movement.rs, zone_npcs.rs)](#zone-npcs-and-spawning-crateszone-spawn2rs-spawngrouprs-npc_typesrs-npcrs-movementrs-zone_npcsrs---live-tested-2026-11-29)
+  - [Zone combat, first slice (`crates/zone`)](#zone-combat-first-slice-crateszone)
+  - [Zone combat, second slice (`crates/zone`, `special_attacks.rs`)](#zone-combat-second-slice-crateszone-special_attacksrs)
+  - [Zone spells, first slice (`crates/zone`)](#zone-spells-first-slice-crateszone)
+  - [NPC emotes (`crates/zone`: `npc_emotes.rs`)](#npc-emotes-crateszone-npc_emotesrs---upstream-1d9cb5c-unit-tested-live-tested-2026-12-03-aggro-and-death-lines-of-crusader-zixo)
+  - [AA and spell bonus consumers (WP-2; `crates/zone`: `bonus_consumers.rs`, `quest_spawn2.rs`, and the files named below)](#aa-and-spell-bonus-consumers-wp-2-crateszone-bonus_consumersrs-quest_spawn2rs-and-the-files-named-below---unit-tested-not-live-tested)
+  - [NPC loot and corpses (`crates/zone`: `loot.rs`, `corpse.rs`)](#npc-loot-and-corpses-crateszone-lootrs-corpsers---ported-2026-11-30)
+  - [zone NPC merchants (`crates/zone/src/merchant.rs`)](#zone-npc-merchants-crateszonesrcmerchantrs---integration-tested-with-fake-client-selling-live-tested-2026-11-30-buying-failed-live-and-was-fixed-see-live-test-fixes-round-2)
+  - [Zone alternate advancement (`crates/zone`: aa.rs; tests aa_tests.rs, itest_aa.rs)](#zone-alternate-advancement-crateszone-aars-tests-aa_testsrs-itest_aars---fake-client-tested-the-aa-window-live-tested-2026-11-30-activation-not-live-tested)
+  - [Zone task system (`crates/zone`: tasks.rs, task_manager.rs; crates/eq-quest-lua; tests itest_tasks.rs)](#zone-task-system-crateszone-tasksrs-task_managerrs-crateseq-quest-lua-tests-itest_tasksrs---fake-client-tested-one-task-assigned-and-handed-in-live-2026-12-03-live-13-the-rest-not-live-tested)
+  - [zone geometry (`crates/eq-map`)](#zone-geometry-crateseq-map---library-used-by-rust-zones-npc-movement-oracle-tested-2026-11-29)
+  - [Lua quests in the zone (`crates/zone/src/quest.rs`)](#lua-quests-in-the-zone-crateszonesrcquestrs---integration-tested-with-a-fake-client-one-hail-live-tested-2026-11-30)
+  - [Lua quest engine, first slice (`crates/eq-quest-lua`)](#lua-quest-engine-first-slice-crateseq-quest-lua---upstream-1d9cb5c-unit-tested-against-a-fake-zone-wired-into-crateszone-below-the-second-slice-below-added-most-of-the-events-and-api)
+  - [One process for world and zones (`crates/server`, `rust-server`)](#one-process-for-world-and-zones-cratesserver-rust-server---a-rust-only-improvement-not-in-upstream-host-tested-not-live-tested)
+  - [Hot reload (`crates/zone/src/hot_reload.rs`, `quest.rs`, `crates/eq-quest-lua`)](#hot-reload-crateszonesrchot_reloadrs-questrs-crateseq-quest-lua---a-rust-only-improvement-not-in-upstream)
+  - [Servertalk and database fuzz (`crates/world/src/fuzz.rs`, `crates/zone/src/fuzz.rs`, both with `fuzz/db_fuzz.rs`)](#servertalk-and-database-fuzz-cratesworldsrcfuzzrs-crateszonesrcfuzzrs-both-with-fuzzdb_fuzzrs---test-only)
+  - [Tools: eq-bot (`crates/eq-bot`)](#tools-eq-bot-crateseq-bot---test-tooling-not-a-port-of-an-upstream-program)
+  - [zone tradeskills (`crates/zone`: tradeskills.rs)](#zone-tradeskills-crateszone-tradeskillsrs---upstream-1d9cb5c-integration-tested-with-a-fake-client-not-live-tested)
+  - [zone vitals (`crates/zone`: bonuses.rs, vitals.rs, innates.rs)](#zone-vitals-crateszone-bonusesrs-vitalsrs-innatesrs---upstream-1d9cb5c-not-live-tested)
+  - [zone player groups (`crates/zone`: groups.rs)](#zone-player-groups-crateszone-groupsrs---upstream-1d9cb5c-integration-tested)
+  - [zone small opcodes (`crates/zone/src/ops_ad.rs`)](#zone-small-opcodes-crateszonesrcops_adrs---upstream-1d9cb5c-unit-tested)
+  - [zone guild bank (`crates/zone/src/guild_bank.rs`)](#zone-guild-bank-crateszonesrcguild_bankrs---upstream-1d9cb5c-unit--and-integration-tested-scratch-guild_bank-table-not-live-tested)
+  - [zone guild extras (`crates/zone/src/guild_ops.rs`)](#zone-guild-extras-crateszonesrcguild_opsrs---upstream-1d9cb5c-unit--and-integration-tested)
+  - [zone guilds (`crates/zone`: guilds.rs, `crates/world`: guilds.rs)](#zone-guilds-crateszone-guildsrs-cratesworld-guildsrs---upstream-1d9cb5c-integration-tested)
+  - [Player death, corpses, consent, drag, resurrection (`crates/zone`: `player_corpse.rs`, `respawn.rs`, `death.rs`, `corpse.rs`)](#player-death-corpses-consent-drag-resurrection-crateszone-player_corpsers-respawnrs-deathrs-corpsers---upstream-1d9cb5c-fake-client-and-unit-tested-not-live-tested)
+  - [zone doors, world objects and ground spawns (`crates/zone/src/doors.rs`)](#zone-doors-world-objects-and-ground-spawns-crateszonesrcdoorsrs---upstream-1d9cb5c-not-live-tested)
+  - [zone opcodes a real client sends while playing (`crates/zone/src/live_opcodes.rs`, `upstream_opcodes.rs`)](#zone-opcodes-a-real-client-sends-while-playing-crateszonesrclive_opcodesrs-upstream_opcodesrs---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [Client opcodes, wave 2 (`crates/zone`: ops_w3.rs, aggro_meter.rs)](#client-opcodes-wave-2-crateszone-ops_w3rs-aggro_meterrs---upstream-1d9cb5c-unit-tested)
+  - [World dynamic zone process (`crates/world`: dz_process.rs, dz.rs; `crates/zone`: dz.rs)](#world-dynamic-zone-process-cratesworld-dz_processrs-dzrs-crateszone-dzrs---upstream-1d9cb5c-unit-tested-database-tested)
+  - [zone mounts (`crates/zone/src/horse.rs`)](#zone-mounts-crateszonesrchorsers---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [zone fishing and foraging (`crates/zone/src/fishing.rs`)](#zone-fishing-and-foraging-crateszonesrcfishingrs---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [zone global loot (`crates/zone/src/loot.rs`)](#zone-global-loot-crateszonesrclootrs---upstream-1d9cb5c-unit-tested)
+  - [zone guildmaster training (`crates/zone/src/gm_training.rs`)](#zone-guildmaster-training-crateszonesrcgm_trainingrs---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [zone item use (`crates/zone/src/item_use.rs`)](#zone-item-use-crateszonesrcitem_users---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [zone GM commands (`crates/zone`: gmcmd.rs, gmcmd_cmds.rs, gmcmd_table.rs)](#zone-gm-commands-crateszone-gmcmdrs-gmcmd_cmdsrs-gmcmd_tablers---upstream-1d9cb5c-integration-tested-with-eq-bot)
+  - [Zone GM client opcodes (`gm_opcodes.rs`)](#zone-gm-client-opcodes-gm_opcodesrs)
+  - [Zone petitions (`petitions.rs`)](#zone-petitions-petitionsrs)
+  - [Lua quest API, second slice (`crates/eq-quest-lua`: api.rs, `crates/zone`: quest_api.rs, trade.rs)](#lua-quest-api-second-slice-crateseq-quest-lua-apirs-crateszone-quest_apirs-traders---upstream-1d9cb5c-unit--and-integration-tested-with-original-scripts)
+  - [zone player to player trades (`crates/zone`: trade_pc.rs, trade.rs)](#zone-player-to-player-trades-crateszone-trade_pcrs-traders---upstream-1d9cb5c-unit-tested-fake-client-tested-itest_trade-eq-bot-two-bot-scenario-in-full_flow-not-live-tested-with-a-real-client)
+  - [Lua spell scripts (`crates/eq-quest-lua`: lib.rs, api.rs, bindings.rs; `crates/zone`: quest.rs, spell_effects.rs, buffs.rs)](#lua-spell-scripts-crateseq-quest-lua-librs-apirs-bindingsrs-crateszone-questrs-spell_effectsrs-buffsrs---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [Lua item scripts and scaling items (`crates/eq-quest-lua`: lib.rs, api.rs; `crates/zone`: item_scripts.rs, item_instance.rs)](#lua-item-scripts-and-scaling-items-crateseq-quest-lua-librs-apirs-crateszone-item_scriptsrs-item_instancers---upstream-1d9cb5c-unit-tested-not-live-tested)
+  - [Lua quest events, second audit (`crates/eq-quest-lua`: lib.rs; `crates/zone`: corpse.rs, fishing.rs, tradeskills.rs, doors.rs, spells.rs, spell_effects.rs, zoning.rs, player_skills.rs, death.rs, zone_npcs.rs)](#lua-quest-events-second-audit-crateseq-quest-lua-librs-crateszone-corpsers-fishingrs-tradeskillsrs-doorsrs-spellsrs-spell_effectsrs-zoningrs-player_skillsrs-deathrs-zone_npcsrs---upstream-1d9cb5c-unit-tested)
+  - [Lua constant tables, `DoAnim`, `create_ground_object` (`crates/eq-quest-lua`: constants.rs, api.rs; `crates/zone`: quest_api.rs)](#lua-constant-tables-doanim-create_ground_object-crateseq-quest-lua-constantsrs-apirs-crateszone-quest_apirs)
+  - [zone pets (`crates/zone`: pets.rs; tests pets.rs unit tests, itest_pets.rs)](#zone-pets-crateszone-petsrs-tests-petsrs-unit-tests-itest_petsrs---upstream-1d9cb5c-fake-client-tested-not-live-tested)
+  - [Zone spells, slice 2: NPC spellcasting (`crates/zone`: npc_spells.rs)](#zone-spells-slice-2-npc-spellcasting-crateszone-npc_spellsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone spells, slice 2b: target selection (`crates/zone`: spell_targets.rs)](#zone-spells-slice-2b-target-selection-crateszone-spell_targetsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone spells, slice 2c: bard songs (`crates/zone`: bard.rs)](#zone-spells-slice-2c-bard-songs-crateszone-bardrs---upstream-1d9cb5c-unit-tested)
+  - [Zone spells, slice 2d: runes, damage shields, item focus effects (`crates/zone`: spell_mods.rs)](#zone-spells-slice-2d-runes-damage-shields-item-focus-effects-crateszone-spell_modsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone spell focus effects, wave 2 (`crates/zone`: spell_mods.rs, spell_crit.rs, spells.rs)](#zone-spell-focus-effects-wave-2-crateszone-spell_modsrs-spell_critrs-spellsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone spells, slice 3: spell effects (`crates/zone`: spell_mods.rs, procs.rs, spell_crit.rs)](#zone-spells-slice-3-spell-effects-crateszone-spell_modsrs-procsrs-spell_critrs---upstream-1d9cb5c-unit-tested)
+  - [Zone spell effects, wave 2 (`crates/zone`: spell_bonuses.rs, spell_triggers.rs, spell_cures.rs, spell_dispel.rs, spell_illusion.rs, spell_summon_item.rs, spell_hate.rs)](#zone-spell-effects-wave-2-crateszone-spell_bonusesrs-spell_triggersrs-spell_curesrs-spell_dispelrs-spell_illusionrs-spell_summon_itemrs-spell_haters---upstream-1d9cb5c-unit-tested)
+  - [Zone spell effects, non-focus remainder (`crates/zone`: spell_rest.rs, spell_invis.rs, spell_bonuses.rs)](#zone-spell-effects-non-focus-remainder-crateszone-spell_restrs-spell_invisrs-spell_bonusesrs---upstream-1d9cb5c-unit-tested)
+  - [Bind and teleport spell effects (`bind_effects.rs`)](#bind-and-teleport-spell-effects-bind_effectsrs)
+  - [Zone tribute and guild tribute (`crates/zone`: tribute.rs, guild_tribute.rs; world side in `crates/world/src/guilds.rs`)](#zone-tribute-and-guild-tribute-crateszone-tributers-guild_tributers-world-side-in-cratesworldsrcguildsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone and world shared tasks (`crates/world`: shared_tasks.rs; `crates/zone`: shared_tasks.rs, tasks.rs, task_manager.rs)](#zone-and-world-shared-tasks-cratesworld-shared_tasksrs-crateszone-shared_tasksrs-tasksrs-task_managerrs---upstream-1d9cb5c-unit-tested-and-tested-with-two-bots-through-the-whole-stack)
+  - [Zone spell and look client opcodes (`crates/zone`: spell_client_ops.rs, bandolier.rs, appearance_ops.rs)](#zone-spell-and-look-client-opcodes-crateszone-spell_client_opsrs-bandolierrs-appearance_opsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone combat, third slice (`crates/zone`: feign.rs, disarm.rs, mend.rs, special_attacks.rs, spells.rs, procs.rs)](#zone-combat-third-slice-crateszone-feignrs-disarmrs-mendrs-special_attacksrs-spellsrs-procsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone NPC AI, slice 2 (`crates/zone`: ai.rs, aggro.rs, faction.rs; tests in those files and itest_npc_ai.rs)](#zone-npc-ai-slice-2-crateszone-airs-aggrors-factionrs-tests-in-those-files-and-itest_npc_airs---upstream-1d9cb5c-unit--and-fake-client-tested-not-live-tested)
+  - [Live-test fixes, round 2 (2026-11-30)](#live-test-fixes-round-2-2026-11-30)
+  - [Zone spell book, live-test fixes (`crates/zone`: spell_book.rs, npc_stats.rs)](#zone-spell-book-live-test-fixes-crateszone-spell_bookrs-npc_statsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone extended targets (`crates/zone`: xtargets.rs)](#zone-extended-targets-crateszone-xtargetsrs---upstream-1d9cb5c-unit-tested)
+  - [Zone group roles and marks (`crates/zone`: group_roles.rs)](#zone-group-roles-and-marks-crateszone-group_rolesrs---upstream-1d9cb5c-unit-tested)
+  - [Zone leadership AAs (`crates/zone`: leadership.rs, leadership_tests.rs)](#zone-leadership-aas-crateszone-leadershiprs-leadership_testsrs---upstream-1d9cb5c-unit-tested-db-tested-eq-bot-scenario)
+  - [Zone raids (`crates/zone`: raids.rs)](#zone-raids-crateszone-raidsrs---upstream-1d9cb5c-unit-tested-eq-bot-multi-bot-scenario-live-tested-2026-12-03-form-raid-chat-disband)
+  - [Zone loop: write-behind saves (`crates/zone/src/writer.rs`)](#zone-loop-write-behind-saves-crateszonesrcwriterrs---not-a-port-a-performance-change)
+  - [Quest events: the entities a script reads, on demand (`crates/zone/src/quest.rs`, `quest_api.rs`; `eq-quest-lua` host.rs / api.rs)](#quest-events-the-entities-a-script-reads-on-demand-crateszonesrcquestrs-quest_apirs-eq-quest-lua-hostrs--apirs---not-a-port-a-performance-change)
+  - [Zone loop: small futures for the passes that usually do nothing (`crates/zone/src`: spells.rs, bard.rs, npc_spells.rs, spell_effects.rs, combat.rs)](#zone-loop-small-futures-for-the-passes-that-usually-do-nothing-crateszonesrc-spellsrs-bardrs-npc_spellsrs-spell_effectsrs-combatrs---not-a-port-a-performance-change)
+  - [Combat pass: the food and drink of a client, found without a walk over every bag slot (`crates/zone/src`: inventory_profile.rs, bonuses.rs)](#combat-pass-the-food-and-drink-of-a-client-found-without-a-walk-over-every-bag-slot-crateszonesrc-inventory_profilers-bonusesrs---not-a-port-a-performance-change)
+  - [Combat pass: the formulas' `Mob` only where it is read (`crates/zone/src`: combat.rs, special_attacks.rs, spell_mods.rs, procs.rs)](#combat-pass-the-formulas-mob-only-where-it-is-read-crateszonesrc-combatrs-special_attacksrs-spell_modsrs-procsrs---not-a-port-a-performance-change)
+  - [Combat pass: one special ability without the two tables (`crates/zone/src`: combat_data.rs, combat.rs, special_attacks.rs, npc.rs, ldon.rs, spell_effects.rs)](#combat-pass-one-special-ability-without-the-two-tables-crateszonesrc-combat_datars-combatrs-special_attacksrs-npcrs-ldonrs-spell_effectsrs---not-a-port-a-performance-change)
+  - [Combat pass: the skill cap table has its own hasher (`crates/zone/src`: combat_data.rs, tradeskills.rs)](#combat-pass-the-skill-cap-table-has-its-own-hasher-crateszonesrc-combat_datars-tradeskillsrs---not-a-port-a-performance-change)
+  - [Zone instances and dynamic zones (`crates/zone`: instances.rs, instance_zone.rs, dz_db.rs, dz.rs, quest_instances.rs; `eq-quest-lua`: instance_api.rs, expedition_api.rs)](#zone-instances-and-dynamic-zones-crateszone-instancesrs-instance_zoners-dz_dbrs-dzrs-quest_instancesrs-eq-quest-lua-instance_apirs-expedition_apirs---upstream-1d9cb5c)
+  - [Zone economy and items misc (`crates/zone`: titles.rs, items_small.rs, alt_currency.rs, augments.rs)](#zone-economy-and-items-misc-crateszone-titlesrs-items_smallrs-alt_currencyrs-augmentsrs---upstream-1d9cb5c-unit-tested-gap-audit-wp-8)
+  - [Traps (`crates/zone`: traps.rs)](#traps-crateszone-trapsrs---upstream-1d9cb5c-zonetrapcpp-unit-tested)
+  - [LDoN and adventures (`crates/zone`: ldon.rs, adventure.rs; `crates/world`: adventure.rs)](#ldon-and-adventures-crateszone-ldonrs-adventurers-cratesworld-adventurers---upstream-1d9cb5c-unit-tested-gap-audit-wp-10)
+  - [Client opcodes of the second audit's first packages (`crates/zone`: env_emote.rs, ops_b.rs, lfg.rs)](#client-opcodes-of-the-second-audits-first-packages-crateszone-env_emoters-ops_brs-lfgrs---upstream-1d9cb5c-unit-tested)
+  - [Barter / buyer mode (`crates/zone`: barter.rs; world routing already in `zones.rs`)](#barter--buyer-mode-crateszone-barterrs-world-routing-already-in-zonesrs---upstream-1d9cb5c-unit-tested)
+  - [Zone bazaar trader mode (`trader.rs`)](#zone-bazaar-trader-mode-traderrs)
+  - [Zone bazaar search (`bazaar.rs`)](#zone-bazaar-search-bazaarrs)
+  - [Gap audit C (zone/ops-c)](#gap-audit-c-zoneops-c---upstream-1d9cb5c-unit-tested)
+  - [/who in the zone (zone/who)](#who-in-the-zone-zonewho---upstream-1d9cb5c-unit-tested)
+  - [Hostile-input fuzz (tests/fuzz)](#hostile-input-fuzz-testsfuzz)
+  - [Zone review fixes (fix/review-1)](#zone-review-fixes-fixreview-1)
+  - [shared crates](#shared-crates)
+  - [eq-formulas (`crates/eq-formulas`)](#eq-formulas-crateseq-formulas---zone-game-formulas-oracle-tested-used-by-the-zone-through-hooksformulas)
+  - [Zone entity removal: systems that must hook into `clear_combat_target`](#zone-entity-removal-systems-that-must-hook-into-clear_combat_target)
+  - [Zone player skills, group 1 (`player_skills.rs`)](#zone-player-skills-group-1-player_skillsrs)
+  - [Zone player skills, group 2 (`player_skills.rs`)](#zone-player-skills-group-2-player_skillsrs)
+  - [Zone parcels (`parcels.rs`)](#zone-parcels-parcelsrs)
+  - [Zone opcodes, gap audit B packages WP-E, WP-F, WP-G (`ops_skills.rs`, `ops_items.rs`, `ops_misc.rs`)](#zone-opcodes-gap-audit-b-packages-wp-e-wp-f-wp-g-ops_skillsrs-ops_itemsrs-ops_miscrs---upstream-1d9cb5c-unit-tested)
+  - [PvP (`pvp.rs`, `special_attacks.rs`, `corpse.rs`, `death.rs`, `spell_effects.rs`)](#pvp-pvprs-special_attacksrs-corpsers-deathrs-spell_effectsrs)
+  - [Lua gaps seen on a server running an older build](#lua-gaps-seen-on-a-server-running-an-older-build)
+  - [Player event logs, Discord, telnet console, zone sharding (W5, 2026-12-03)](#player-event-logs-discord-telnet-console-zone-sharding-w5-2026-12-03)
+  - [Zone auras, find path and pet rename (`aura.rs`, `find_person.rs`, `pet_rename.rs`)](#zone-auras-find-path-and-pet-rename-aurars-find_personrs-pet_renamers---upstream-1d9cb5c-unit-tested-one-db-itest)
+  - [Server event scheduler (`eq-db-repos` scheduler.rs, `crates/world/src/scheduler.rs`, `crates/zone/src/scheduler.rs`)](#server-event-scheduler-eq-db-repos-schedulerrs-cratesworldsrcschedulerrs-crateszonesrcschedulerrs---upstream-1d9cb5c-unit-tested)
+  - [World CLI, content routing, LSPX, profanity, garbling, raid notes (WP-10, upstream 1d9cb5c)](#world-cli-content-routing-lspx-profanity-garbling-raid-notes-wp-10-upstream-1d9cb5c)
+  - [World, UCS, queryserv and loginserver leftovers (WP-10c, upstream 1d9cb5c)](#world-ucs-queryserv-and-loginserver-leftovers-wp-10c-upstream-1d9cb5c)
+  - [Client message filters (`crates/zone/src/filtered_msgs.rs`, `Client::FilteredMessage*`, `Mob::CommonDamage`, `Mob::HealDamage`)](#client-message-filters-crateszonesrcfiltered_msgsrs-clientfilteredmessage-mobcommondamage-mobhealdamage)
+  - [Class and AA effect consumers, WP-13 (`feat/effect-consumers`)](#class-and-aa-effect-consumers-wp-13-feateffect-consumers)
+  - [Spell effect completeness, final pass (WP-16, `feat/effects-final`)](#spell-effect-completeness-final-pass-wp-16-feateffects-final)
+  - [Rules read by name (WP-14, 2026-12-03)](#rules-read-by-name-wp-14-2026-12-03)
+  - [Lua names bound by W4g to W4i (2026-12-03 evening to 2026-12-04)](#lua-names-bound-by-w4g-to-w4i-2026-12-03-evening-to-2026-12-04)
+  - [Engine pieces behind the leftovers (WP-LE2)](#engine-pieces-behind-the-leftovers-wp-le2)
+- [Beyond the C++](#beyond-the-c)
+- [Open items](#open-items)
+- [Known test flakes](#known-test-flakes)
+- [Upstream C++ bugs found while porting (not reported upstream)](#upstream-c-bugs-found-while-porting-not-reported-upstream)
+
 ## Not ported yet
 
 | Component | C++ size | State |
@@ -296,6 +418,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   - `Merchantlist::get_merchant_entries_for_zone` preserves the full multi-tier subquery matching `Zone::LoadMerchants`.
   - `FactionValues::set_character_faction` uses `ON DUPLICATE KEY UPDATE` to preserve upsert semantics for temp and permanent values.
   - `BaseData` and `DbStr` preserve exact caret-separated file line formats matching `base_data_repository.h` and `db_str_repository.h`.
+
+- Connection charset follows upstream (utf8mb4) through one hook in `eq-db-repos`; a fork can override it with `set_connection_charset` (see README, Extension model).
 
 ### RoF2 packet layer (`crates/eq-rof2`) - live-tested (every real-client session above runs through it)
 - Ported from upstream EQEmu 1d9cb5c `common/patches/rof2.cpp` (with `rof2_ops.h`, `rof2_structs.h`,
@@ -1098,6 +1222,7 @@ Unit tests cover basic stacking, buff bonuses, DoT ticks and expiration, movemen
 stun. The fake RoF2 test uses a loopback zone and `zz_<pid>_` scratch tables to check direct
 damage and retaliation, a self-heal, and a HoT that saves, reloads into the profile, ticks,
 and fades.
+
 ### NPC emotes (`crates/zone`: `npc_emotes.rs`) - upstream 1d9cb5c, unit-tested, live-tested 2026-12-03 (aggro and death lines of Crusader Zixo)
 
 `Zone::LoadNPCEmotes` (the `npc_emotes` table at zone init), `NPC::GetNPCEmote` (one row of the emote id and event, at random when there are several) and `NPC::DoNPCEmote` are ported, with the types say, emote, shout and proximity (200 units, type 10, GENERIC_STRING) and the tokens `$mname $mracep $mrace $mclass $mclassp $name $class $classp $race $racep` (no target gives "foe", "class", "classes", "race", "races"). Events raised: on spawn (after EVENT_SPAWN), on despawn (`NPC::Depop`, before EVENT_DESPAWN), enter combat and leave combat (with the NPC's quest combat events), on death and after death (a corpse is made) with the killer as `$name`, the killer's killed-NPC emote (a pet's owner counts), and hailed (`Client::CheckEmoteHail`: a say that starts with "hail" to the target NPC in `Range:Say`, not engaged, not a pet).
@@ -1411,6 +1536,7 @@ Port of the call sites of `QuestParserCollection` (`client.cpp`, `client_packet.
 - **Tests** (`cargo test -p eq-quest-lua`, original scripts, fake zone): say with `findi`, discovery precedence file by
   file, global and encounter dispatch and return values, spawn/death tables, timers, reload, Lua errors (runtime, syntax,
   script_init) not crashing, error cap, player scripts and client methods, encounters.
+
 ### One process for world and zones (`crates/server`, `rust-server`) - a Rust-only improvement, not in upstream; host-tested, not live-tested
 
 `rust-server` runs `rust-world`'s world, `rust-zone`'s zones and (by switch) the loginserver, ucs and
@@ -1820,6 +1946,42 @@ Fixed on the way: `STATIC_COMMAND_SUBSETTINGS` (`eq-db-repos`) now equals the 12
 Tested: unit tests (parser, status refusal, help, alias without a settings row) and the eq-bot full flow with a player account (refused:
 `#kill`, `#summonitem`, `#repop`, `#level`; `#help` and unknown commands answer) and a GM account (status 255: about 25 commands).
 
+### Zone GM client opcodes (`gm_opcodes.rs`)
+
+Upstream: `client_packet.cpp` `Handle_OP_GMToggle`, `GMHideMe`, `GMLastName`, `GMEmoteZone`, `GMKick`, `GMKill`, `GMGoto`,
+`GMSummon` (`client_process.cpp` `OPGMSummon`), `GMFind`, `GMServers`, `GMBecomeNPC`, `GMDelCorpse`, `GMSearchCorpse`,
+`GMNameChange`, `GMZoneRequest`, `GMZoneRequest2`; `worldserver.cpp` `ServerOP_ZonePlayer`, `ServerOP_KillPlayer`,
+`ServerOP_GMGoto`.
+- Every opcode that changes anything first checks `GetGM()`: a player is told "Your account has been reported for hacking."
+  and nothing happens (the POSSIBLE_HACK player event is not written). A wrong packet size is ignored even from a GM.
+  `OP_GMSummon` needs status 80 for a mob or player (a corpse may be summoned by anyone, the corpse decides) and
+  `OP_GMServers` is world's to refuse, as upstream. Deviations: `OP_GMSearchCorpse` also needs a GM (upstream lists any
+  corpse for anyone who sends it), and the name change token form of `OP_GMNameChange` (`AltChangeName_Struct`) answers
+  "ineligible" (`ChangeFirstName` and the `name_change_allowed` bucket are not ported).
+- /toggle (tells), /hideme (`set_hide_me`: the `hideme` account column, the spawn removed or shown to players of a lower
+  status), /lastname (`change_last_name` to everyone), /emote (the zone, `^` splits lines), /kick and /kill of a player here
+  (the packet goes to them), of an NPC (killed), or by world (`ServerOP_KickPlayer`, `ServerOP_KillPlayer`), /goto a mob here
+  or by world (`ServerOP_GMGoto`), /find, /servers (`ServerOP_ZoneStatus`), /becomenpc (the flag and level are kept in
+  `Client::become_npc`; the upstream rules it turns on are not ported), /delcorpse, /searchcorpse (a popup, up to ten
+  corpses), /name (`character_data`, `name_filter`), /zone (`GMZoneRequest`: the safe point; `GMZoneRequest2`: zones to it).
+- World to zone: `ServerOP_ZonePlayer` (a summon or goto of a player here, instance assignment not ported), `ServerOP_KillPlayer`
+  (a rank under the victim's does not kill) and `ServerOP_GMGoto` (answered with a ZonePlayer).
+- Tests: unit tests in `gm_opcodes.rs`: a player is refused every opcode, wrong sizes, and what a GM can do.
+
+### Zone petitions (`petitions.rs`)
+
+Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `EntityList::SendPetitionToAdmins`,
+`worldserver.cpp` `ServerOP_Petition`.
+- /petition (needs the world link; one per account; the row is keyed by the character id; the "has made a petition" emote goes
+  to status 80 and up), PetitionBug (declined), PetitionQue and PetitionRefresh (no-ops, as upstream).
+- CheckIn (urgency 0-2, last GM, GM text), Checkout (the `Petition_Struct` goes to the GM), UnCheckout and Resolve need a GM;
+  Delete is for the petition's owner or a GM. Upstream checks nothing; a player gets "Your account has been reported for hacking."
+  Unknown petition numbers and wrong sizes are ignored (upstream dereferences a null on CheckIn).
+- The `petitions` table is the list: no per-zone copy, so there is nothing to re-read on `ServerOP_Petition` (the zone logs it);
+  after every change the GMs here get `OP_PetitionUpdate` and world gets a `ServerOP_Petition`.
+- Structs are laid out for an 8 byte `time_t` (`Petition_Struct` 2232, `PetitionUpdate_Struct` 192).
+- Tests: unit tests in `petitions.rs` (a player refused every GM op, sizes, unknown petitions, the admin update).
+
 ### Lua quest API, second slice (`crates/eq-quest-lua`: api.rs, `crates/zone`: quest_api.rs, trade.rs) - upstream 1d9cb5c, unit- and integration-tested with original scripts
 Chosen by counting calls in a large set of existing quest scripts (counts only, nothing copied). **Events** now bound with
 their upstream argument tables: trade (`e.trade.item1..4`, `platinum/gold/silver/copper`, `self`, `other`), attack, combat (`e.joined`), aggro, slay,
@@ -1870,7 +2032,6 @@ event, pets taking items, task hand-ins, coin conversion between types.
 (Bound since: `eq.spawn_condition`, `eq.get_spawn_condition` (the saved `spawn_condition_values` value, else the condition's default, else 0, read from the database for the zone itself too) and `eq.toggle_spawn_event` (`SpawnConditionManager::ToggleEvent`: an event of this zone changes in memory and is saved, another zone's through its row and ServerOP_SpawnEvent).)
 Coverage of the converted quests' most used names (bound by name / share of call sites): events top 20 17/20 (99%), top 40 26/40 (98%); `eq.*` top 20 18/20
 (97%), top 40 25/40 (92%); methods top 20 17/20 (94%), top 40 32/40 (92%). Lua string helpers like `findi` are excluded: scripts define them.
-
 
 ### zone player to player trades (`crates/zone`: trade_pc.rs, trade.rs) - upstream 1d9cb5c, unit-tested, fake-client tested (itest_trade), eq-bot two-bot scenario in full_flow, not live-tested with a real client
 
@@ -2130,6 +2291,31 @@ The gap list with every spell effect id weighted by its use in `spells_new` is k
 | SE_MakeDrunk 160, SE_Knockdown 380, SE_UltraVision 66, SE_InfraVision 65, SE_Screech 123, SE_Lycanthropy 44, SE_Lull 18 and the other effects `Mob::SpellEffect` leaves to the client or lists as "handled elsewhere" | nothing to do on the server (upstream's switch ends in `break` for them): marked ported in the gap list. |
 
 Tests: `spell_rest.rs`, `spell_invis.rs`, `procs.rs` and `spell_bonuses.rs` unit tests (landing, fade, reflect, harmony, spin, body type, invisibility levels and breaks, upkeep, skill procs). Fixed vs C++: none. Kept C++ quirks: the skill success proc rolls twice on a hit; Harmony's cast-time check is missing upstream for NPC casters (`IsClient()` only).
+
+### Bind and teleport spell effects (`bind_effects.rs`)
+
+Upstream: `spell_effects.cpp` SE_BindAffinity (25), SE_Gate (26), SE_Teleport (83), SE_Succor (88), SE_Teleport2 (145),
+SE_GateCastersBindpoint (309), SE_GateToHomeCity (322); `zoning.cpp` `Client::SetBindPoint`, `Mob::Gate`, `NPC::Gate`,
+`Client::GoToBind`; `zone.cpp` `Zone::IsSpecialBindLocation`. Before this the spell landed and none of these did anything
+(soulbinders did not bind: `eq.self_cast(2049)`).
+
+- Bind Affinity: a GM or `Character:BindAnywhere` binds anywhere (the GM gets the message); else the zone must allow binds,
+  and outside a city only a self-cast, or another caster's inside the special boxes, binds (`CANNOT_BIND` otherwise). The
+  target gets OP_Action + OP_Damage (type 231, a client caster too), `SetBindPoint(base value - 1)` (an index outside 0-3 is 0;
+  the target's own position, the persistent instance only), `character_bind` saved, then `Save()`. Only the bind slot of the
+  effect is set (upstream's 2nd/3rd recall TODO is the same).
+- Gate: not with a Translocational Anchor (SE_AntiGate) buff, the base-value roll, `GATE_FAIL` to the caster; the limit value - 1
+  picks the bind (0: GateToBindPoint, the others MovePC to that bind). An NPC says `GATES` nearby, goes to its spawn point and
+  heals to `NPC:NPCHealOnGateAmount` percent when `NPC:NPCHealOnGate` is on and it is at or below it.
+- Teleport/Teleport2/Succor: spell y, x, z, heading in the zone named by `teleport_zone` ("same" = here); Succor rolls
+  `Spells:SuccorFailChance` (`SUCCOR_FAIL`), moves with EvacToSafeCoords, `Spells:EvacClearCharmPet` and
+  `Spells:EvacClearAggroInSameZone`. An NPC hit by a teleport to another zone is depopped unless a client owns it
+  (upstream's missing braces make a client-owned pet's case an early `break` as well); an NPC in the zone is moved (GMMove).
+- GateCastersBindpoint: the caster's bind (base value - 1) for the target; GateToHomeCity: bind 4.
+- Not ported: Mob::Gate's NPC-owned-pet handling beyond the above; SE_Translocate is in "Translocate and Sacrifice".
+- Tests: unit tests (bind in a city, outside, refused, GM, BindAnywhere, special boxes, gate to bind 0 and 1, teleport, succor
+  fail, caster bind, home city) and `itest_bind` (a client casts Bind Affinity: the `character_bind` row changes; casts a gate:
+  OP_RequestClientZoneChange).
 
 ### Zone tribute and guild tribute (`crates/zone`: tribute.rs, guild_tribute.rs; world side in `crates/world/src/guilds.rs`) - upstream 1d9cb5c, unit-tested
 
@@ -2473,6 +2659,56 @@ Cross-zone sales (second review): one decision record per transaction in `data_b
 
 Cross-zone sales, known limits (second Codex round; upstream has none of this machinery: `BarterOutsideBazaar`/`SellToBuyer` run in one zone process and the seller-side escrow is new in this port). The decision record has three states: the buyer zone claims `pending:<price>` (insert-if-absent; from then on the seller zone can neither cancel nor settle), moves the items and coin, saves, and then writes `commit:<price>`; a failure writes `failed:<reason>`; the seller zone claims `cancelled` only when nothing was claimed. With the store out of reach nothing is committed and nothing is given back on a clock (fail closed). What remains, and would need a cross-process transaction or a durable queue: (1) a buyer-zone crash between the `pending` claim and the `commit` write leaves the record pending for ever: the items and coin are already saved on the buyer, the seller's escrow stays held in the seller zone's memory until an operator resolves the `barter:...` row in `data_buckets` (set it to `commit:<price>` or `failed:1`); (2) the buyer's item/coin writes and the record are separate writes (no transaction spans the character tables and `data_buckets`); (3) the seller-side escrow, the owed-parcel list and the local sale's two inventories are memory only, and an inventory rollback is in memory with the saves following (no shared persistence boundary): a zone crash during a sale can lose the escrowed items from memory while the database still holds the pre-sale inventory; (4) a refund whose original slot is empty or whose bag is gone goes into a free slot or a parcel as the item id and quantity only (augments and charges of an instance that cannot be placed are not carried by a parcel); (5) the freshness check compares the seller's search with the buyer's last change by second and then by the millisecond inside that second (the milliseconds ride in the unused cost field of the request), so a search a moment after a line was listed is fresh and an edit at or after the search is stale; the database keeps whole seconds, so the seller zone's own pre-check only refuses a later second and the buyer zone decides the rest; a per-line revision with the quoted price needs a protocol field the RoF2 client does not carry; (6) delivery never writes the cursor (a barter delivery that finds no general or bag slot is refused instead), so the cursor queue is never part of a rollback.
 
+### Zone bazaar trader mode (`trader.rs`)
+
+Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPriceUpdate`, `TraderShowItems`,
+`BulkSendTraderInventory`, `BuyTraderItem`, `FindAndNukeTraderItem`, `NukeTraderItem`, `SendTraderItem`,
+`UpdateTraderCustomer*`), `client_packet.cpp` `Handle_OP_Trader`, `Handle_OP_TraderShop`, `Handle_OP_TraderBuy`,
+`worldserver.cpp` `ServerOP_TraderMessaging`, `inventory.cpp` the trader check of `SwapItem`. RoF2 only.
+- Begin trader (`OP_Trader` BeginTraderMode): the items of the Trader's Satchels (bag type 51) with the prices the client
+  sent are checked (no-drop refused, an item without a price refused: trader mode ends with the C++ messages), the
+  `trader` rows are replaced, the client gets `TraderAck2`, "Trader Mode ON", `OP_Trader` TraderOn and the world
+  gets `ServerOP_TraderMessaging`, which every zone relays to its clients' bazaar windows (`AddTraderToBazaarWindow`,
+  the 600 trader limit; in the bazaar zone `OP_BecomeTrader` shows the stall).
+- End trader (`OP_Trader` TraderOff, leaving, being moved by a GM command, moving a satchel, selling out): rows deleted,
+  the customer gets `OP_ShopEnd`, world and client are told.
+- Price update / item move: all copies of the item get the price (stacks together, other items by charges), a price of 0
+  takes the item off sale, an item back in the satchels can be put up again, a raise under a browsing customer ends
+  trader mode, the customer's window is updated (item packets, withdrawn/changed messages).
+- Customer: `OP_TraderShop` ClickTrader (one customer at a time, `TRADER_BUSY`), the items as merchant item packets,
+  EndTransaction; `OP_TraderBuy` by vendor: price x quantity (single transaction limit 2,000,000,000 copper, zero price
+  refused), coin from the customer to the trader, the item (or the bought part of a stack) to the customer's
+  inventory (stacking first) and saved, taken from the trader's satchel and the `trader` table, the customer's window
+  updated, the trader told what sold; the trader ends trader mode when nothing is left. `Bazaar:AuditTrail` writes
+  `trader_audit`. `ReturnTraderReq` sends item id 0 to RoF+ clients as the C++ does (its local `item_id` is never set).
+- Kept: `TakeMoneyFromPP` for the customer does not update the client (default `update_client=false`).
+- A purchase by parcel (`BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`) is ported with the parcels below;
+  direct-to-inventory answers as upstream.
+- Not ported: player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack),
+  pre-RoF2 clients. (`Bazaar:UseAlternateBazaarSearch` shards: ported, see "Rules the user's server sets" below.)
+- Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
+  customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
+  a refused raise ends it). Live-tested: not yet.
+
+### Zone bazaar search (`bazaar.rs`)
+
+Upstream: `common/bazaar.cpp` `Bazaar::GetSearchResults`, `zone/trading.cpp` `DoBazaarSearch`, `DoBazaarInspect`,
+`SendBazaarWelcome`, `SendBulkBazaarTraders`, `SendBazaarDone`, `SendBazaarDeliveryCosts`, `client_packet.cpp`
+`Handle_OP_BazaarSearch`, `Handle_OP_BazaarInspect`. RoF2 only.
+- `OP_TraderShop` BazaarSearch (decoded to `OP_BazaarSearch`): the criteria (scope: this zone instance or any trader or one
+  trader, cost in platinum, slot, item type, race, class, stat, augment type, level range, name) become the `trader` and
+  `items` queries (`Repo<Trader>::get_bazaar_trader_details`, `Repo<Items>::get_items_for_bazaar_search`, name escaped); the
+  results (at most `max_results`, `item_id` left 0 as upstream never sets it) are the cereal archive the RoF2 encoder turns
+  into the list (`eq_rof2::cereal::bazaar_results_write`), then `BazaarSearchDone` and the delivery costs
+  (`Bazaar:VoucherDeliveryCost`, `Bazaar:ParcelDeliveryCostMod`); no result is just the done packet.
+- Welcome (counts of traders and items), the first open (`OP_TraderBulkSend`: the traders of this instance, up to 600; the
+  client's trader count is set), inspect (the item of a `trader` row with its augments as a link) and the old
+  `OP_BazaarInspect` (an item by id).
+- `Bazaar:UseAlternateBazaarSearch` (the shard trader ids): ported, see "Rules the user's server sets" below.
+- Tests: `itest_trader.rs` (a fake customer searches all, by name, by minimum price, with no match, and asks for the welcome,
+  the trader list and an inspect link; the list is read back by the RoF2 encoder), `eq_rof2::cereal` round trip.
+  Live-tested: not yet.
+
 ### Gap audit C (zone/ops-c) - upstream 1d9cb5c, unit-tested
 `gap_audit_20261201c.md` (uat/results) ranks what is left (opcodes 305/331, 107 of 157 GM command files, the Lua API weighted by the quest scripts). Ported: Lua `Client:Admin`, `GetFeigned`, `Mob:SetRace`, `SetTexture`, `GetHateListCount`, `NPC:AssignWaypoints`, `StopWandering` (new `MobOp::SetRace`/`SetTexture`, `MobInfo.admin`/`feigned`); client opcodes `OP_GroupMakeLeader` (/makeleader: the group window's make-leader), `OP_ItemName`, `OP_LeadershipExpToggle` (`misc_ops.rs`); `ServerOP_HotReloadQuests` (the named zone, or every zone with `HotReload:QuestsAutoReloadGlobalScripts`, reloads its quest scripts now instead of at the next loop; upstream's offer of a `#reload quest` link to the GMs for "all" without the rule is not sent); GM commands `#fish`, `#forage`, `#nukeitem`, `#camerashake`. Not ported when the audit ran: HideCorpse, RemoveTrap, UpdateAura, the other GM commands and the remaining Lua methods (all of the opcodes and GM commands are ported since; the Lua methods are counted by `docs/ledger/lua-api.tsv`). GroupMentor, PurchaseLeadershipAA (see "Zone leadership AAs") and ConsiderCorpse (below) have been ported since.
 
@@ -2604,7 +2840,7 @@ merchant reject messages, the regen and `CalcMaxHP` callers and `CalcCurrentWeig
 crate's oracle. Not ported anywhere: NPC stat scaling
 (`npc_scale_manager`), the Lua hooks (`LuaParser::CheckHitChance` and the like are not called).
 
-## Zone entity removal: systems that must hook into `clear_combat_target`
+### Zone entity removal: systems that must hook into `clear_combat_target`
 
 Upstream scrubs a removed mob from everyone else (`Mob::~Mob` -> `EntityList::RemoveFromTargets`,
 zone/mob.cpp:533 at 1d9cb5c); the port does the same in `clear_combat_target` (combat.rs), which every live
@@ -2624,63 +2860,7 @@ system that keeps entity ids and is not scrubbed here will point at whatever reu
 - [x] auras (`RemoveAuraFromMobs`): the owner's aura and trap lists are derived from the aura NPCs (`AuraState::owner`), so a removed aura leaves its owner's list with it; nothing else keeps an aura's id
 - [x] NPC AI state (`ai.rs` `AiState`): keeps no entity ids (fear point and flags only), nothing to scrub
 
-## Open items
-- Tried and reverted: prefetching the OP_ZoneEntry reads when world admits the client (soak 25 bots, 3 min: no gain in the handler or the tick max).
-- ServerOP_CZ*/WW* (`czww.rs`): message, marquee, signal, entity variable, move, spell (cast/remove, and the pet under Zone:AllowCrossZoneSpellsOnPets), dialogue window (`dialogue_window.rs`) and task update (assign, activity update/reset, enable, disable, fail, remove). Targets: character id, group, raid, guild, expedition (= the dynamic zone id), character name, NPC type; world wide by status range. Senders: every `eq.cross_zone_*` / `eq.world_wide_*` of lua_general.cpp except the LDoN ones (`eq-quest-lua/cz_api.rs`), sent to world as the packet the C++ builds. The LDoN updates are the adventure code's (see "LDoN and adventures"). Not ported: bots and mercenaries. Entity variables are kept in `quest_prox.npc_vars` (no Lua getter yet).
-- Dialogue window (`dialogue_window.rs`, from dialogue_window.cpp and its color and animation tables): saylinks are plain `[text]` (like `eq.say_link`), a `]` before a `[` ends the bracket search (the C++ loops forever), and `OP_PopupResponse` is handled (see "Client opcodes of the second audit's first packages"): a button says the stored response and raises `event_popup_response`. `Client:DialogueWindow` Lua is not bound.
-- Task enable/disable (`ClientTaskState::enabled_tasks`, loaded from character_enabledtasks): kept and saved; no zone code reads the list yet (`IsTaskEnabled`/`EnabledTaskCount` Lua are not bound; the quest selector treats every task as enabled). Shared tasks are ported (see "Zone and world shared tasks"); `fail_task` handles task and quest slots only.
-- ServerOP_CZMove: the C++ copies `std::string` members into the packet as raw bytes (undefined behavior across processes). Here the packet has a fixed layout (`czww::CZ_MOVE_SIZE`); a numeric client or zone name is ignored, but an empty one is not (the C++ drops every packet with an empty name, which would make the character kinds unusable).
-- `worldops.rs`: ServerOP_ZonePlayer (was a no-op), GMGoto, KillPlayer (sends OP_GMKill), Revoke, FlagUpdate (reloads the account status), CameraShake, VoiceMacro, SpawnStatusChange, UpdateSpawn. QGlobalUpdate/Delete need nothing (quest globals are read from the table, not cached); SpawnPlayerCorpse, RefreshCensorship and RaidNote are ported (see "Profanity, garbling and raid notes"). Ported since: HotReloadQuests, Petition, LFG/LFP matches, parcels, bazaar/trader messaging, guild tribute, shared tasks and adventures (LDoN).
-- Entity refactor, step 2 done: the NPC map lives in `EntityList` (`entity.npcs`; `NpcList` keeps the spawn limits and queue), clients, NPCs, corpses, doors and objects draw ids from the one `EntityList::get_free_id` (`get_free_id_with` and `add_client_with` are gone), and `Server::remove_entity(id, decay)` is the one removal path for a client, NPC or NPC corpse: out of the maps, `clear_combat_target` (targets, hate, casts, buffs, pets, trades), quest timers, spawn limit, the delete packet, and the id back to the pool once. Two-phase callers use `take_npc`/`detach_entity` then `release_entity_id` (was `delete_combat_spawn`) when a corpse takes the id over. Step 3 as a debug check: `assert_scrubbed` (debug builds) fails if a client or NPC still targets, hates or trades with a removed id; ids stay plain u16. World objects (ground spawns, temporary objects) go through `remove_entity` too; doors are never removed.
-- Entity refactor, step 1 done: `MobState` (`mob.rs`) is the C++ `Mob` base class and is owned by `Client` and `Npc` (`c.mob`, with `Deref` so `c.position` still works): identity, position, HP/mana/endurance (current and max), `buffs`, the `casting` state (an NPC's spell-list cast is a `spells::Cast` too) and one `Combat` struct (target, hate list, attack/ability timers, stun, dead flag; a client uses no hate list, an NPC no faction cache). `EntityList::mob_ref/mob_mut` (and `Server::mob_mut`) reach it for either kind; `pp` is the wire/DB profile only: HP, mana and endurance are copied from the mob at save and the mob is set from `pp` at zone-in (no mirrored HP field). Collapsed: buffs access, heal HP, stun timer, the `clear_combat_target` scrub (`MobState::detach_entity`), the formula `Mob` snapshot's shared part, NPC spell casts.
-- Entity refactor (steps 1 and 2, see "Entity refactor" above) is done: shared `MobState`, NPCs in `EntityList`, one id allocator, one
-  `Server::remove_entity` path (clients, NPCs, corpses, world objects), debug-only `assert_scrubbed`. HP, mana, endurance, buffs, casting and combat
-  state now live in `MobState` too (step 1 finished). What remains: client-only and NPC-only branches that mirror different upstream
-  classes (melee tick, death, loot, pets, `spell_affects`) stay split; ids are plain u16 (no generation: the debug check is the only guard); doors are never removed; the `assert_scrubbed` list covers targets,
-  hate and trades only (a new entity-holding subsystem must add itself to `clear_combat_target` and to that check). Kept: one zone per process;
-  new handlers that need the database use the `deferred`/`quest_pending` pattern instead of awaiting mid-handler.
-- The public `shared_memory` writes the UPSTREAM layout. A server built from a different layout must use its own shared_memory (see `SharedLayout` in the README).
-
-## Done
-- Connection charset follows upstream (utf8mb4) through one hook in `eq-db-repos`; a fork can override it with `set_connection_charset` (see README, Extension model).
-
-## Known test flakes
-- world `servertalk_hub::hub_and_loginserver_link` fails often ("no message" from a fake connection after ~0.3 s); it also fails in about 3 of 8 runs alone (checked on pre-merge main babdfe8 as well), so it is a timing race in the test, not load. Rerun it. Not investigated yet.
-
-## Upstream C++ bugs found while porting (not reported upstream)
-- zone: `DoParcelSend` trusts the packet's quantity for a money parcel (coin creation) and for a stack (item creation), and
-  sends an item the removal cannot reach (kept and sent); the evolve XP transfer accepts one item as both sides
-  (duplicate).
-- queryserv: LFGuild name/comment SQL injection.
-- queryserv: expired LFGuild entries only removed when the DELETE fails.
-- ucs: mail status changes do not check ownership.
-- loginserver: password-hash upgrade is undone by a later save; the healthcheck never connects.
-- eqlaunch: a dead zone process can call into a deleted zone object.
-- common/net: DaybreakConnection::ProcessDecodedPacket recurses into Combined/AppCombined/Packet/
-  Fragment payloads without a depth limit (stack overflow from an unauthenticated peer).
-- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id (fixed in the port: a delete could remove an unrelated guild);
-  ghosted launchers are freed while their connection stays registered; unbounded `strcpy`s of
-  names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.
-- zone: ServerOP_KickPlayer with no name and no account id reads an uninitialized pointer;
-  LoadCharacterSpellBook accepts slot 720 (past spell_book); GetMailKey throws on a short key;
-  GetClosestZonePoint mixes squared and unsquared distances; a character load query that fails at
-  zone-in (currency, binds, character data) leaves zeros in the profile that the next Save writes.
-- zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
-- zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.
-- zone AA: `SendAlternateAdvancementPoints` writes one `aa_list` entry per purchased ability with no bound (240 in the emu struct); `LoadAlternateAdvancement` does the same into `m_pp.aa_array`; a looping `next_id` chain hangs `Zone::LoadAlternateAdvancement`.
-- zone tradeskills: `Object::HandleCombine` for a transformation mold reads the instance it just deleted and logs a null instance for an empty mold.
-- zone items: `InventoryProfile::SwapItem` between a container and one of its own bag slots frees
-  the bag while its content is still mapped (use-after-free) or destroys it; `DeleteItem`/`PutItem`
-  on `slotCursor` pop and leak the next queued cursor item; `Client::SwapItem` from a world slot
-  with no tradeskill container dereferences a null source after destroying the destination item;
-  `SaveCursor` stores queued cursor items in the slots of the cursor bag's contents;
-  `RemoveDuplicateLore` and `IsAugmentSlotAvailable` shift by more than the type width (UB); a
-  failed inventory query at zone-in looks like an empty inventory, and later saves overwrite the
-  stored rows.
-
-- Tests bind loopback only: every test and helper uses 127.0.0.1; every program has one optional, Rust-only bind address (default 0.0.0.0 like C++): loginserver `general.bind_address`, world `server.world.bind_address` (servertalk TCP and client UDP), zone `server.zones.bind_address`, ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`. Tests and harness configs set 127.0.0.1.
-
-## Zone player skills, group 1 (`player_skills.rs`)
+### Zone player skills, group 1 (`player_skills.rs`)
 
 Upstream: `client_packet.cpp` `Handle_OP_Assist`, `AssistGroup`, `SenseHeading`, `SenseTraps`, `SafeFallSuccess`, `SafePoint`,
 `UnderWorld`, `RandomReq`, `Track`, `TrackTarget`, `TrackUnknown`, `Begging`; `client_process.cpp` `DoTracking`; `entity.cpp`
@@ -2698,7 +2878,7 @@ Upstream: `client_packet.cpp` `Handle_OP_Assist`, `AssistGroup`, `SenseHeading`,
 - Not ported: `GetSkillReuseTime` bonuses (`EVENT_USE_SKILL` is raised by `check_increase_skill`, W4e batch 4).
 - Tests: unit tests in `player_skills.rs`.
 
-## Zone player skills, group 2 (`player_skills.rs`)
+### Zone player skills, group 2 (`player_skills.rs`)
 
 Upstream: `client_packet.cpp` `Handle_OP_PickPocket`, `InstillDoubt`, `Rewind`, `Shielding`, `Translocate`, `Sacrifice`;
 `npc.cpp` `NPC::PickPocket`; `special_attacks.cpp` `Mob::InstillDoubt`; `mob.cpp` `ShieldAbility`, `ShieldAbilityFinish`,
@@ -2724,57 +2904,7 @@ Upstream: `client_packet.cpp` `Handle_OP_PickPocket`, `InstillDoubt`, `Rewind`, 
   the caster gets `Spells:SacrificeItemID`. Group and raid `MemberZoned`, proximities and the player events are not ported.
 - Tests: unit tests in `player_skills.rs` (guards, outcomes, hostile packets).
 
-## Zone bazaar trader mode (`trader.rs`)
-
-Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPriceUpdate`, `TraderShowItems`,
-`BulkSendTraderInventory`, `BuyTraderItem`, `FindAndNukeTraderItem`, `NukeTraderItem`, `SendTraderItem`,
-`UpdateTraderCustomer*`), `client_packet.cpp` `Handle_OP_Trader`, `Handle_OP_TraderShop`, `Handle_OP_TraderBuy`,
-`worldserver.cpp` `ServerOP_TraderMessaging`, `inventory.cpp` the trader check of `SwapItem`. RoF2 only.
-- Begin trader (`OP_Trader` BeginTraderMode): the items of the Trader's Satchels (bag type 51) with the prices the client
-  sent are checked (no-drop refused, an item without a price refused: trader mode ends with the C++ messages), the
-  `trader` rows are replaced, the client gets `TraderAck2`, "Trader Mode ON", `OP_Trader` TraderOn and the world
-  gets `ServerOP_TraderMessaging`, which every zone relays to its clients' bazaar windows (`AddTraderToBazaarWindow`,
-  the 600 trader limit; in the bazaar zone `OP_BecomeTrader` shows the stall).
-- End trader (`OP_Trader` TraderOff, leaving, being moved by a GM command, moving a satchel, selling out): rows deleted,
-  the customer gets `OP_ShopEnd`, world and client are told.
-- Price update / item move: all copies of the item get the price (stacks together, other items by charges), a price of 0
-  takes the item off sale, an item back in the satchels can be put up again, a raise under a browsing customer ends
-  trader mode, the customer's window is updated (item packets, withdrawn/changed messages).
-- Customer: `OP_TraderShop` ClickTrader (one customer at a time, `TRADER_BUSY`), the items as merchant item packets,
-  EndTransaction; `OP_TraderBuy` by vendor: price x quantity (single transaction limit 2,000,000,000 copper, zero price
-  refused), coin from the customer to the trader, the item (or the bought part of a stack) to the customer's
-  inventory (stacking first) and saved, taken from the trader's satchel and the `trader` table, the customer's window
-  updated, the trader told what sold; the trader ends trader mode when nothing is left. `Bazaar:AuditTrail` writes
-  `trader_audit`. `ReturnTraderReq` sends item id 0 to RoF+ clients as the C++ does (its local `item_id` is never set).
-- Kept: `TakeMoneyFromPP` for the customer does not update the client (default `update_client=false`).
-- A purchase by parcel (`BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`) is ported with the parcels below;
-  direct-to-inventory answers as upstream.
-- Not ported: player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack),
-  pre-RoF2 clients. (`Bazaar:UseAlternateBazaarSearch` shards: ported, see "Rules the user's server sets" below.)
-- Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
-  customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
-  a refused raise ends it). Live-tested: not yet.
-
-## Zone bazaar search (`bazaar.rs`)
-
-Upstream: `common/bazaar.cpp` `Bazaar::GetSearchResults`, `zone/trading.cpp` `DoBazaarSearch`, `DoBazaarInspect`,
-`SendBazaarWelcome`, `SendBulkBazaarTraders`, `SendBazaarDone`, `SendBazaarDeliveryCosts`, `client_packet.cpp`
-`Handle_OP_BazaarSearch`, `Handle_OP_BazaarInspect`. RoF2 only.
-- `OP_TraderShop` BazaarSearch (decoded to `OP_BazaarSearch`): the criteria (scope: this zone instance or any trader or one
-  trader, cost in platinum, slot, item type, race, class, stat, augment type, level range, name) become the `trader` and
-  `items` queries (`Repo<Trader>::get_bazaar_trader_details`, `Repo<Items>::get_items_for_bazaar_search`, name escaped); the
-  results (at most `max_results`, `item_id` left 0 as upstream never sets it) are the cereal archive the RoF2 encoder turns
-  into the list (`eq_rof2::cereal::bazaar_results_write`), then `BazaarSearchDone` and the delivery costs
-  (`Bazaar:VoucherDeliveryCost`, `Bazaar:ParcelDeliveryCostMod`); no result is just the done packet.
-- Welcome (counts of traders and items), the first open (`OP_TraderBulkSend`: the traders of this instance, up to 600; the
-  client's trader count is set), inspect (the item of a `trader` row with its augments as a link) and the old
-  `OP_BazaarInspect` (an item by id).
-- `Bazaar:UseAlternateBazaarSearch` (the shard trader ids): ported, see "Rules the user's server sets" below.
-- Tests: `itest_trader.rs` (a fake customer searches all, by name, by minimum price, with no match, and asks for the welcome,
-  the trader list and an inspect link; the list is read back by the RoF2 encoder), `eq_rof2::cereal` round trip.
-  Live-tested: not yet.
-
-## Zone parcels (`parcels.rs`)
+### Zone parcels (`parcels.rs`)
 
 Upstream: `zone/parcels.cpp`, `client_packet.cpp` `Handle_OP_ShopSendParcel`, `Handle_OP_ShopRetrieveParcel`, the parcel
 parts of `Handle_OP_ShopRequest`, `Handle_OP_Camp`, `Handle_OP_CancelTrade`, `SendMerchantEnd`, `~Client`, `OPMoveCoin`,
@@ -2808,7 +2938,7 @@ purchase messages, the prune) was already ported.
   listed and retrieved, a coin parcel moved with `OP_MoveCoin`, sent and retrieved; the DB rows, inventories and coin are
   checked), `itest_trader.rs` (a purchase by parcel from the search window). Live-tested: not yet.
 
-### Parcel and evolve integrity (review 2026-12-03; deviations from upstream on purpose)
+#### Parcel and evolve integrity (review 2026-12-03; deviations from upstream on purpose)
 
 Fixed vs C++ (holes in upstream `DoParcelSend`, `Handle_OP_EvolveItem` and `Handle_OP_CancelTrade`):
 - A money parcel carries the coin in the parcel window (taken from the purse already), not the `quantity` of the packet:
@@ -2830,7 +2960,7 @@ Fixed vs C++ (holes in upstream `DoParcelSend`, `Handle_OP_EvolveItem` and `Hand
   `trade_pc_tests.rs` (`a_cancel_by_the_tradee_closes_both_windows_and_the_next_trade_works`,
   `a_stale_trade_state_is_ended_by_the_next_request`).
 
-### Bazaar money hardening (review of zone/bazaar; deviations from upstream on purpose)
+#### Bazaar money hardening (review of zone/bazaar; deviations from upstream on purpose)
 
 Upstream trusts the client's price and quantity and does the sale in separate, non-atomic steps. Here:
 - The price of a purchase is the `trader` row's `item_cost`; a client that sends another price (0, 1, a stale one) is
@@ -2855,43 +2985,7 @@ Upstream trusts the client's price and quantity and does the sale in separate, n
   99, quantity 0, as the trader, a second buyer while the first is pending, a refusing trader's zone and the full
   two-phase sale).
 
-## Zone GM client opcodes (`gm_opcodes.rs`)
-
-Upstream: `client_packet.cpp` `Handle_OP_GMToggle`, `GMHideMe`, `GMLastName`, `GMEmoteZone`, `GMKick`, `GMKill`, `GMGoto`,
-`GMSummon` (`client_process.cpp` `OPGMSummon`), `GMFind`, `GMServers`, `GMBecomeNPC`, `GMDelCorpse`, `GMSearchCorpse`,
-`GMNameChange`, `GMZoneRequest`, `GMZoneRequest2`; `worldserver.cpp` `ServerOP_ZonePlayer`, `ServerOP_KillPlayer`,
-`ServerOP_GMGoto`.
-- Every opcode that changes anything first checks `GetGM()`: a player is told "Your account has been reported for hacking."
-  and nothing happens (the POSSIBLE_HACK player event is not written). A wrong packet size is ignored even from a GM.
-  `OP_GMSummon` needs status 80 for a mob or player (a corpse may be summoned by anyone, the corpse decides) and
-  `OP_GMServers` is world's to refuse, as upstream. Deviations: `OP_GMSearchCorpse` also needs a GM (upstream lists any
-  corpse for anyone who sends it), and the name change token form of `OP_GMNameChange` (`AltChangeName_Struct`) answers
-  "ineligible" (`ChangeFirstName` and the `name_change_allowed` bucket are not ported).
-- /toggle (tells), /hideme (`set_hide_me`: the `hideme` account column, the spawn removed or shown to players of a lower
-  status), /lastname (`change_last_name` to everyone), /emote (the zone, `^` splits lines), /kick and /kill of a player here
-  (the packet goes to them), of an NPC (killed), or by world (`ServerOP_KickPlayer`, `ServerOP_KillPlayer`), /goto a mob here
-  or by world (`ServerOP_GMGoto`), /find, /servers (`ServerOP_ZoneStatus`), /becomenpc (the flag and level are kept in
-  `Client::become_npc`; the upstream rules it turns on are not ported), /delcorpse, /searchcorpse (a popup, up to ten
-  corpses), /name (`character_data`, `name_filter`), /zone (`GMZoneRequest`: the safe point; `GMZoneRequest2`: zones to it).
-- World to zone: `ServerOP_ZonePlayer` (a summon or goto of a player here, instance assignment not ported), `ServerOP_KillPlayer`
-  (a rank under the victim's does not kill) and `ServerOP_GMGoto` (answered with a ZonePlayer).
-- Tests: unit tests in `gm_opcodes.rs`: a player is refused every opcode, wrong sizes, and what a GM can do.
-
-## Zone petitions (`petitions.rs`)
-
-Upstream: `client_packet.cpp` `Handle_OP_Petition*`, `zone/petitions.cpp`, `EntityList::SendPetitionToAdmins`,
-`worldserver.cpp` `ServerOP_Petition`.
-- /petition (needs the world link; one per account; the row is keyed by the character id; the "has made a petition" emote goes
-  to status 80 and up), PetitionBug (declined), PetitionQue and PetitionRefresh (no-ops, as upstream).
-- CheckIn (urgency 0-2, last GM, GM text), Checkout (the `Petition_Struct` goes to the GM), UnCheckout and Resolve need a GM;
-  Delete is for the petition's owner or a GM. Upstream checks nothing; a player gets "Your account has been reported for hacking."
-  Unknown petition numbers and wrong sizes are ignored (upstream dereferences a null on CheckIn).
-- The `petitions` table is the list: no per-zone copy, so there is nothing to re-read on `ServerOP_Petition` (the zone logs it);
-  after every change the GMs here get `OP_PetitionUpdate` and world gets a `ServerOP_Petition`.
-- Structs are laid out for an 8 byte `time_t` (`Petition_Struct` 2232, `PetitionUpdate_Struct` 192).
-- Tests: unit tests in `petitions.rs` (a player refused every GM op, sizes, unknown petitions, the admin update).
-
-## Zone opcodes, gap audit B packages WP-E, WP-F, WP-G (`ops_skills.rs`, `ops_items.rs`, `ops_misc.rs`) - upstream 1d9cb5c, unit-tested
+### Zone opcodes, gap audit B packages WP-E, WP-F, WP-G (`ops_skills.rs`, `ops_items.rs`, `ops_misc.rs`) - upstream 1d9cb5c, unit-tested
 
 **WP-E skills** (`ops_skills.rs`): `OP_AutoFire` (one byte; the flag, the ranged timer and the C++ `Client::Process` auto fire tick: bow or thrown item at the target when the timer ran out, `MobAngle` < 56, line of sight, the water match; a second shot of `CheckDoubleRangedAttack` is not ported; turning on auto attack clears it; `Character:EnableRangerAutoFire`), `OP_DisarmTraps` (skill 37, timer 13, 9 s; it finds the nearest detected trap (see "Traps")), `OP_ManaChange` (empty = stop the song; a body is ignored as upstream), `OP_ControlBoat` (size 8, boat race 72/73 only, one steerer at a time, echo and signal 0; the possible-hack player event is a log line), `OP_SetStartCity` (the `start_zones` rows of the class/deity/race with the content filter; the list of cities when the number is not one; `SetStartZone` with the safe point; the instance id kept for a persistent instance is not ported). The text of `/setstartcity` is parsed as `strtol` over the packet up to a NUL (upstream reads past the buffer).
 
@@ -2926,17 +3020,454 @@ Items that evolve into a level the cache lacks are left alone.
   lock, not by the database; the guild bank is only reachable in the guild hall zone. A crash between the commit and the client's
   update is safe: the item is in the saved cursor and arrives with the next login.
 
-### Zone hooks for forks: class mask and group, loot and corpse (`crates/zone`: hooks.rs, combat_data.rs, groups.rs, corpse.rs, death.rs, inventory.rs)
+#### Zone hooks for forks: class mask and group, loot and corpse (`crates/zone`: hooks.rs, combat_data.rs, groups.rs, corpse.rs, death.rs, inventory.rs)
 
 - `CombatData::client_cap` and `Client::has_class` read `Client::class_mask` (`ZoneHooks::class_mask`; 0 or `1 << class` is the stock one class, so vanilla is unchanged): skill caps are the highest over the classes of the mask, and the poison, rogue skill, Lay on Hands, Harm Touch, tradeskill class gate, wizard and cleric crit, `/shield` and title class checks accept any class of the mask.
 - `ZoneHooks::can_group_with` (group and raid invites), `can_loot_corpse` (OP_LootRequest) and `npc_corpse_created` (after the NPC corpse and its loot list exist) default to allowing everything and doing nothing.
 - `ZoneHooks::lua_extension` (default none) is a `eq_quest_lua::LuaExtension` called on the quest thread with every fresh Lua state (after the stock bindings, before the init scripts, again after each reload): it may add `eq` functions and methods on the class tables (`Client`, `Mob`, ...); `eq_quest_lua::entity_ref(&AnyUserData)` gives the entity of a `self`. A function reaches the zone with `QuestHost::act(HostAction::Custom { name, id, args })`, which the zone hands to `ZoneHooks::quest_custom_action` with the other actions of the event (default nothing). `eq_quest_lua` re-exports `mlua`.
 - `item_link` takes the width of the id and augment fields from `eq_rof2::say_link_body_size()` (5 digits for the stock 56 char body).
 
-### GM moves keep the NPC where it was put; the bard-song scenario's GM account
+#### GM moves keep the NPC where it was put; the bard-song scenario's GM account
 `#summon` and a script's `GMMove`/`MoveTo` on an NPC save the guard spot as upstream's `Mob::GMMove(save_guard_spot = true)` does (`Npc::save_guard_spot`: a heading of 0 is stored as 0.0001), so a moved NPC no longer walks back to its old spawn point. The live-test-5 report of an unlootable corpse after a summon is not reproduced by the tests (a summoned NPC's corpse is lootable in a zone test and in the eq-bot stack); this change is the one difference from upstream found there. eq-bot's bard-song scenario gives its bard's account GM status (a GM flag without it is cleared at zone-in, and the unskilled bard then missed notes at random).
 
-## Beyond the C++: metrics (`crates/eq-metrics`; `crates/zone/src/metrics.rs`, `crates/world/src/metrics.rs`) - Rust-only, no upstream counterpart
+### PvP (`pvp.rs`, `special_attacks.rs`, `corpse.rs`, `death.rs`, `spell_effects.rs`)
+
+Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.cpp` `Client::Damage` / `Client::Death`,
+`entity.cpp` `DuelMessage`, `client.cpp` `~Client`, `corpse.cpp` `MakeLootRequestPackets` / `LootCorpseItem`:
+- `attack_allowed`: a pet counts as its owner; two players fight only when both have the PVP flag (`Client:SetPVP`) or duel each other (both `dueling`, each naming the other);
+  nobody hits their own pet; player vs NPC is as before. Beneficial spells between players need equal PVP flags or a
+  duel (`SpellOnTarget` says "SPELL_NO_HOLD"; a detrimental one says `YOU_ARE_PROTECTED` to the target). AE target
+  lists use the same rule.
+- Duel: dying ends it (the opponent's kill gives the loser a duel corpse with the short rez window and `DuelMessage`:
+  `EVENT_DUEL_WIN` / `EVENT_DUEL_LOSE` when the con is above green, `DUEL_FINISHED` to everybody else); leaving the
+  zone or camping makes the opponent the winner (`DUEL_FLED`).
+- Melee: a player's auto-attack and swings work against another player when `attack_allowed` says so (the client melee
+  tick and `single_swing` took only NPC defenders before). Tested over the wire by the eq-bot full flow duel block: a
+  swing lands nothing outside a duel and does inside one.
+- Damage: a player's hit on a player is cut to 67% (80% archery/throwing, minimum 1; spells too); a player's pet does
+  half to a player; the 80% armor class cut and the PvP spell resist base and duration are in `eq-formulas`.
+- PvP loot: on a server with `ServerType` 1 the `PvPreward` variable (1 one item, 2 anything, 3 the `PvPitem` item)
+  gives the killing player (and their group) loot rights on the corpse; the one-item, any-item and reward-item loot
+  paths follow `LootCorpseItem`.
+- Kept C++ quirks: a duelist killed by a stranger leaves the opponent in the duel (the lookup runs after
+  `SetDuelTarget(0)`); the owner of a corpse that holds a reward item takes the reward instead of their things;
+  `GetPlayerKillItem() != -1 || != 1` is always true (no effect for non-bags).
+- `World:PVPMinLevel`: a level up to that level sets the PVP flag (message and appearance; the save is the next
+  autosave, not at once). The two checks in the C++ Client constructors are not ported (the level is not known there).
+- Guard assist (`Character:PVPEnableGuardFactionAssist`, on by default): a player or a player's pet that hits (melee,
+  special attack) or casts a detrimental spell on a player draws every `NPC::IsGuard` guard (guard races and
+  textures, the Gem Choppers, Heretics and King Ak'Anon factions) within 70 units that can see the victim or the
+  attacker, when the victim's faction standing with the guard is no worse than the attacker's.
+- PVP regions: when the zone has a water map, `OP_ClientUpdate` ends with `CheckRegionTypeChanges`: entering a PVP
+  region (`World:EnablePVPRegions`, off on `World:PVPSettings` servers) sets `temp_pvp`, leaving clears it;
+  `attack_allowed`, the beneficial check and Lua `GetPVP` count it (zone-in appearance and the saved flag do not,
+  as `GetPVP(false)`). The water-only NPC aggro clear of the same function is not ported.
+- Not ported: a duel ending by distance (upstream has none), the PvP stats window and points
+  (`OP_PVPStats`, `AddPVPPoints`; upstream writes no kill/death counters either), the PVP leaderboard, untargetable-body,
+  horse and special-ability immunity checks of `IsAttackAllowed`, `World:PVPSettings`. A pet's half damage is applied
+  to every melee-path hit, not only `NPC::Attack`. The guard assist of a spell runs once per cast on the main target.
+
+### Lua gaps seen on a server running an older build
+
+Checked against the quest-script error list of that server: `FindGroundZ`, `GetDefaultRaceSize`, `GetGMStatus`, `Admin`, `CountItem`,
+`eq.item_link`, `eq.get_owner`, `eq.get_initiator`, `eq.get_class_name` were already bound on main (added 2026-12-01/02, after that
+build). Added now: `Client:EnableTitleSet(title_set)` (`Client::EnableTitle`, what upstream's Lua calls it; the logs asked for
+`EnableTitles`, which upstream does not have) and `ItemInstance:GetItem(slot)` (the item in that socket; `GetItem()` without an
+argument is the item as before; `GetItem(slot)` was the failing call). Test: `enable_title_set_item_inst_get_item_slot_and_admin`.
+
+### Player event logs, Discord, telnet console, zone sharding (W5, 2026-12-03)
+
+**Player event logs** (`common/events/player_event_logs.cpp`). QueryServ's half (batch queue, ETL into the `player_event_*` tables, retention, settings push) was ported before; this adds the rest. Zone: `crates/zone/src/player_events.rs` (the settings from `player_event_log_settings` at boot and from queryserv's `ServerOP_SendPlayerEventSettings`, `IsEventEnabled`, `RecordPlayerEventLogWithClient`: the cereal `PlayerEventContainer` packet and its delivery to world, or to queryserv with `Logging:PlayerEventsQSProcess`; `Client::player_event` for client methods that cannot see the settings: the event is queued on the client and sent on the next tick). World: `crates/world/src/player_events.rs` (`Init`: settings rows, the missing ones inserted, ETL ids, retention truncation; `ServerOP_PlayerEvent` into the batch queue; `Process` on the batch timer and the hourly truncation; `ReloadSettings` on `ServerReload` Logs; an event with a webhook is also forwarded to UCS). Event bodies are cereal single line JSON in the struct's field order (the augment ids of loot and destroy events are left out when 0). Call sites ported: GM_COMMAND (not for `Logging:PlayerEventsIgnoreGMCommands`), ZONING, AA_GAIN, AA_PURCHASE, ITEM_DESTROY (alcohol deleted by the client), LEVEL_GAIN / LEVEL_LOSS, LOOT_ITEM (NPC corpses), MERCHANT_PURCHASE / MERCHANT_SELL (the platinum merchant window), TASK_ACCEPT / TASK_UPDATE / TASK_COMPLETE, REZ_ACCEPTED, DEATH, SPLIT_MONEY (group and raid). Tests: zone `player_events::tests` (settings off/on, packet round trip, QS routing), world `player_events::tests`, queryserv `settings_packet_round_trip`.
+Batch 2 (same day) adds SAY and SPEECH (not for `#` or `^` lines), SKILL_UP, WENT_ONLINE / WENT_OFFLINE, FORAGE and FISH success and failure, GROUNDSPAWN_PICKUP, DROPPED_ITEM, COMBINE_SUCCESS / COMBINE_FAILURE, ITEM_CREATION (`summon_item`), NPC_HANDIN (what the player gave and what the hand-in gave back, recorded when the trade window of an NPC closes), TRADE (player to player, once for each side as upstream does), TRADER_PURCHASE / TRADER_SELL (the bazaar buy, and the purchase by parcel), PARCEL_SEND / PARCEL_RETRIEVE (the parcel and each item of its bag), GUILD_TRIBUTE_DONATE_ITEM / PLAT, GUILD_BANK_DEPOSIT / WITHDRAWAL / MOVE_TO_BANK_AREA, BARTER_TRANSACTION (a sale in one zone: both sides), EVOLVE_ITEM (progression and XP transfer), and POSSIBLE_HACK for the 14 GM opcodes a player sends (`gm_opcodes.rs`, "Used /kick" and the rest). Tests: `player_events::tests`, `player_events_more::tests`. Not ported: PARCEL_PRUNE, a few POSSIBLE_HACK call sites in `client_packet.cpp` (the cheat manager ones and most of the banker, memorize, illusion, disarm and pick pocket ones are ported, see batches 3 and 4), the `PlayerEvent` quest API, and the NPC_HANDIN `is_quest_handin` flag is "a quest engine is running" (`HasQuestSub(EVENT_TRADE)` is not available). Kept: with `Logging:PlayerEventsQSProcess` off world records and with it on queryserv does; a zone does not drop its queryserv link when the rule is turned off at runtime.
+
+**Discord webhooks** (UCS, `crates/ucs/src/discord.rs`). `ServerOP_PlayerEvent` is decoded, the event type's `discord_webhook_id` is looked up in `player_event_log_settings` (reloaded on `ServerReload` Logs) and the webhook URL in `discord_webhooks` (eq-log); the embed (`GetDiscordPayloadFromEvent`: AA gain / purchase, combine, death, discover, dropped, fish / forage, destroy, level, loot, ground spawn, NPC handin, say, GM command, skill up, split money, task accept / update / complete, trader purchase / sell, rez, merchant, zoning, and the no-data events) is POSTed; `ServerOP_DiscordWebhookMessage` is queued per webhook id and sent once a second, messages joined up to 1900 characters. shortcut: delivery runs the system `curl` on a blocking thread (no TLS library is in the build and Discord webhooks are https only, no new dependency was added; decided: keep it, curl ships with Windows 10+ and Ubuntu); a missing curl is logged ("cannot run curl") and the message dropped; a 429 is retried after `retry_after`. Tests use a recording `Sender`, nothing is sent. The TRADE embed is ported with its newline quirks. Not ported: the eq-log Discord sink (the hook stays unregistered).
+
+**Telnet console** (`crates/world/src/console.rs`, `console_cmds.rs`; `server.world.telnet.{enabled,ip,port}`, default 127.0.0.1:9001). The line protocol of `ConsoleServerConnection` (a localhost peer is admin without a login, otherwise `Username:` / `Password:` against `account` plain or MD5, status 50 or more; telnet option bytes skipped, backspace edits, `help` lists what the status allows) and the commands acceptmessages, auction, broadcast, echo, emote, exit, flag, gmsay, guildsay, kick, lock, lsreconnect, md5 (hashed by the database), ooc, ping, quit, setpass, tell, unlock, version, whoami, worldshutdown, zoneshutdown. Chat on the guild, auction, ooc, broadcast, tell and gmsay channels is shown on the consoles that accept messages, and a tell to `*name` reaches that console. Kept C++: `setpass` looks the account up and never changes the password. Also ported: who (all its filters and status labels, 20 lines for a status under 80), zonestatus, uptime (world, or a zone server by id), iplookup, reloadworld, signalcharbyname. Not ported: the `You told ...` echo of a tell to a console (the commands that answered "Command not found" here are ported in batches 3 and 4). Tests: `console::tests`, `console_cmds::tests` (no socket is opened).
+
+**Zone sharding** (`crates/zone/src/zone_shard.rs`, `zone.shard_at_player_count`): `Client::ShowZoneShardMenu` (silent `#zoneshard` saylinks, shown at zone-in unless `Zone:ZoneShardQuestMenuOnly`), `#zoneshard` with all its checks, `GetInstanceZonePlayerCounts`, and the shard choice for a client moved into a sharded zone (the first shard under the limit, else a new instance with the 100 year shard duration). shortcut: the choice runs in `handle_zone_change` for every zone mode but zone lines, not inside `MovePC`. Kept C++: `#zoneshard <zone> 0` is treated as no instance and picks a shard; the Lua `ShowZoneShardMenu` binding is not ported.
+
+### Zone auras, find path and pet rename (`aura.rs`, `find_person.rs`, `pet_rename.rs`) - upstream 1d9cb5c, unit-tested, one DB itest
+
+**Auras and traps** (zone/aura.cpp, `Mob::MakeAura`, `RemoveAura`, `RemoveAllAuras`, `ZoneDatabase::GetAuraEntry` / `SaveAuras` / `LoadAuras`, `Handle_OP_RemoveTrap`, `Handle_OP_UpdateAura`).
+`SE_PersistentEffect` (351) in `land_spell` makes the aura of the `auras` row whose `type` is the spell (`Mob::MakeAura`): the NPC type is loaded, the aura is an NPC (`Npc::aura`, flying) that is added to the zone without a spawn packet, a trap (types Totem, EnterTrap, ExitTrap) is placed five units in front of the caster, and a client's window gets `OP_UpdateAura` (action 0, type 1, name, entity id, icon: `auras.icon`, or the spell's `new_icon` for -1; a trap is not sent).
+Slots: 1 plus the AA effects `SE_AdditionalAura` (353) / `SE_IncreaseTrapCount` (352), else "NO_MORE_AURAS" / "NO_MORE_TRAPS".
+`Aura::Process` is `auras_tick` (from `npc_process_all`; the NPC loops skip aura NPCs, as do the aggro scans and the zone-spawn bulk): the aura goes when its owner is gone, or when `duration` ends (the owner is told "<name> has expired." and a client's window entry goes); a following aura moves to the owner (1 s) and the spawn update goes to the clients it spawned for; every second `ProcessSpawns` spawns / despawns it for the clients it is for (`Aura::ShouldISpawnFor`: the owner, the owner's group or raid group, everybody, nobody) and the type runs: OnAllFriendlies (clients and their pets in range), OnAllGroupMembers (the caster's group or raid group, with their pets and swarm pets; the caster alone and its pets when ungrouped), OnGroupMembersPets (the pets and swarm pets only; for a pet's aura the pet's owner is the group member), Totem, and ExitTrap / EnterTrap (enemies by `IsAttackAllowed`; a trap fires once and is removed). A buff spell is cast when a mob comes in range and faded by spell and caster (`BuffFadeBySpellIDAndCaster`) when it leaves or the aura ends; `cast_time` re-casts on everybody inside (its timer starts with the first one). `RemoveAllAuras` (camp or zone-out: `on_disconnect`) saves the auras that follow the caster to `character_auras` and resets the window (`OP_UpdateAura` action 2); `LoadAuras` makes them again at zone-in. `OP_RemoveTrap` removes a trap of the client (else "NOT_YOUR_TRAP"), `OP_UpdateAura` (action 1) removes an aura and is sent back.
+A single-target spell lands on the mob as it is (the aura is no side of a fight, so `land_spell` is called and not the group and side filter of `spell_finished`); group and area target types go through `spell_finished` around the aura.
+Not ported: the item and spell sources of `aura_slots` / `trap_slots` (only the AA effects count), the quest calls ("TODO" upstream), `Pathing` movement ("TODO" upstream), `JoinGroupSpawnCheck` (upstream never calls it; the one-second `ProcessSpawns` spawns the aura for a new group member). Kept C++ behaviour: `GetCloseMobList(distance)` is the whole mob list when the squared distance is above `Range:MobCloseScanDistance` (as here); the aura NPC reaches clients only through `ProcessSpawns`, upstream's zone-in bulk spawn (which asks `Aura::ShouldISpawnFor`) is not sent. Fixed vs C++: an aura NPC type with no hit points gets 1 (it could never cast here).
+
+**Find path** (`Handle_OP_FindPersonRequest`, `Client::SendPath`, `SendPathPacket`, `CullPoints`): `/find` and the group leadership "Find Path to PC" ability. With `Pathing:Find` on, `FindRoute` runs from the client's head (z plus size * 0.9, size at least 6) to the target's; no route or a partial one answers an empty `OP_FindPersonReply`; the points are the destination, the client's position, the route (up to a teleporter) and the target's position, at most 36 (more, or fewer than 2: an empty reply, with "Too many points" / "Too few points" for a GM above status 10). With it off: the straight line, or a `MovePC` to a trader or buyer under `Bazaar:EnableWarpToTrader`. The packet is `FindPersonResult_Struct` (the destination, then the points in y, x, z order, the last point again). Kept C++ quirk: `CullPoints` only ever thins a list of 36 or more points and stops below 36 (its early `return` leaves the whole function). Without a nav mesh the null pathfinder's route is the answer. The eq-bot scenario `find` (`Bot::find_person`, `Event::FindPath`) sends the request for a spawn of the zone and checks the reply. Lua `Client:SendPath(target)` is bound (`HostAction::SendPath`). The navmesh loader, `FindRoute` / `FindPath` and the NPC movement through them were ported earlier (see "pathfinder").
+
+**Pet rename** (`Handle_OP_ChangePetName`, `IsPetNameChangeAllowed`, `GrantPetNameChange`, `ClearPetNameChange`, `ChangePetName`, `InvokeChangePetName`): the data bucket `PetNameChangesAllowed` of the character (or `Pets:AlwaysAllowPetRename`) allows one rename; the request is answered with `ChangeNameResponse` Ineligible (-4), Denied (0) or Accepted (1). A name passes `CheckNameFilter` (letters, at least four, no run of three, the `name_filter` table) and `IsNameUsed` (a character of that name) and is not the pet's current name; it is saved to `character_pet_name` and applied with `TempName` (every client is told with `OP_MobRename`), the bucket is deleted. Lua `Client:GrantPetNameChange()` is bound (`HostAction::GrantPetNameChange`: the bucket and the rename window, `OP_InvokeChangePetNameImmediate`). The reminder window is sent at zone-in (`InvokeChangePetName(false)`, not with `Pets:AlwaysAllowPetRename`). Not ported: Perl.
+
+### Server event scheduler (`eq-db-repos` scheduler.rs, `crates/world/src/scheduler.rs`, `crates/zone/src/scheduler.rs`) - upstream 1d9cb5c, unit-tested
+
+`ServerEventScheduler` over `server_scheduled_events` (rows with `deleted_at is null`), polled once a minute. **World** (`WorldEventScheduler::Process`): a changed table (count or any field) sends `ServerOP_UpdateSchedulerEvents` to every zone; a due `broadcast` is a yellow emote to everybody, a due `reload_world` is `ServerReload::WorldRepop`. **Zone** (`ZoneEventScheduler::Process`): `hot_zone_activate` (event data lists zone short names) sets `Zone::is_hotzone` while due; `rule_change` (`rule=value`) sets the rule while due and loads the rules again when one ends; `content_flag_change` adds the flag while due and reloads the flags when one ends. An event is due by its cron expression (five fields, `*`, ranges, steps, lists, month and day names; due at the second 0 of a matching minute, the C++ pads its window by 10 s, kept), else by the start and end fields (a 0 is the current value, all end fields 0 never ends). Times are local time as broken-down fields (Windows `GetLocalTime`; UTC elsewhere). Kept C++ behaviour: an event stays due at every poll of its window (a broadcast repeats every minute of it); ending a rule or flag event clears the zone's whole active list. Fixed vs C++: a `rule_change` without `=` does not index a missing part. Not ported: nothing of the scheduler; the table is empty on the local server, so it is tested with built events only (a poll against a real table is not).
+
+**Batch 3 (2026-12-03): item discovery, the NPC combat record, the cheat manager, cross-zone barter events, the rest of the telnet console.**
+- Item discovery (`crates/zone/src/discovery.rs`): `Client::CheckItemDiscoverability` / `IsDiscovered` / `DiscoverItem`. The first time any character gets an item from a merchant (platinum or alternate currency), an NPC corpse, fishing, foraging, a ground spawn, a tradeskill, a task reward or an evolve, a `discovered_items` row (item, character name, date, account status) is inserted, DISCOVER_ITEM is recorded and `EVENT_DISCOVER_ITEM` is raised (the item as its argument); a GM only sees "Your GM flag prevents ... from being added to discovered items." Rule `Character:EnableDiscoveredItems`. Upstream sends no server-wide message: a quest does that from the event. shortcut: the known ids are cached on the `Server` (the C++ keeps them in the `Zone`).
+- NPC combat record (`combat_record.rs`): started when the NPC engages (`combat_event`), stopped when it disengages and when it dies, fed by every HP change below the maximum (melee damage, spell damage and healing, mending). Kept C++ quirk: a heal that reaches the maximum is not counted. `EVENT_DEATH_COMPLETE` / `EVENT_DEATH_ZONE` now carry the real combat start, end, damage and healing received (they were zeros). KILLED_NPC, KILLED_NAMED_NPC (a `#` name that is not a raid target) and KILLED_RAID_NPC are recorded for every member of the raid, group or client that got the experience. Not wired: pet regeneration, the NPC HP set by the GM commands and quest API (they use no combat record upstream either unless they go through `SetHP`).
+- Cheat manager (`cheat_manager.rs`): the warp detector (the movement since the last check against `Cheat:MQWarpDetectionDistanceFactor`, the shadow step and knock back and port exemptions, a GM speed or a rooted client is not a warp), MQZone / MQGate for a zone line request no zone point explains, the absolute warp, MQFastMem, `Cheat:*ExemptStatus` and `Cheat:Enable*Detector`, `Cheat:MarkMQWarpLT`, POSSIBLE_HACK events, the Cheat log category and `EVENT_WARP`. Kept: the fast memorization check subtracts as unsigned, so only a memorization in the same millisecond as the last one counts. Fixed vs C++ (operational): the ghost detector is not armed (the RoF2 client has no `OP_MovementHistoryList`, so upstream would report every RoF2 player on every position update after a minute). Not ported: the `Sense` exemption (upstream never sets it), `OP_UnderWorld` (spell and melee push are ported, so the knock back exemption is set) (upstream's cheat manager has no boat exemption: a client on a boat is placed by the boat's position before the check, see "Player state leftovers"). The `Assist` exemption and the target check (untargetable body types, beyond the clip plane) are in batch 4.
+- Cross-zone barter: BARTER_TRANSACTION is recorded on the buyer's zone when it commits, on the seller's zone when the sale is paid ("Successful Barter Transaction") and when the escrow is returned ("Failed Barter Transaction"; it has no buyer name or price because the buyer's zone never answered). Not ported: the in-zone "significant failure" rollback of upstream (this port never rolls a sale back after the items moved: the buyer's zone commits before the seller's zone settles).
+- Telnet console: czcast, czmove, wwcast, wwmove, wwmarquee, reloadzonequests, zonebootup, zonelock (list; lock and unlock for status 101 and up) and api (get_zone_list, get_server_counts, lock_status, get_reload_types, reload). Fixed vs C++ (memory safety): upstream's `czmove` writes `std::string` members into a raw packet buffer that was never constructed; here it is the fixed layout the zones read. The JSON of `api` is indented as jsoncpp does but is not byte for byte the same (`get_client_list`, `get_database_schema` and `get_guild_details` are in batch 4).
+
+**Batch 4 (2026-12-03): the leftovers.** Telnet `api get_client_list` (`full` adds the long row), `get_database_schema` (the table lists of `database_schema.h`, generated into `crates/world/src/schema_tables.rs`; bot and mercenary tables left out) and `get_guild_details` (world keeps only the guild name, tribute and online members, so the row has just those). Cheat manager: the `Assist` exemption (`/assist` that names a target, and group assist) and `Server::target_hack_check` for `OP_TargetMouse` (an untargetable body type, or a mob beyond the zone clip plane, drops the target and records POSSIBLE_HACK; a zone with a clip plane of 0 is not checked). POSSIBLE_HACK events added for: the banker checks of `OP_BankerChange` and `SwapItem`, `OP_MemorizeSpell` of an unscribed spell, `OP_Illusion` from a non GM, `OP_Disarm` with a foreign source, `OP_PickPocket` too soon or out of range, the two bazaar "not enough money" checks, the vendor buy quantity cheat, the instant camp, and `OP_SpawnAppearance` Size and Sneak without the skill. Not ported: knock back, Sense, the item-click cast-spell checks (clicks go through `OP_ItemVerifyRequest` here), the `<SoF`-only checks of `spells.cpp`, bank coin-move banker checks (bank coin moves are not ported).
+- Bind arrival (fix): OP_ZonePlayerToBind carries the bind's x, y, z, heading for a death to the bind (it was zeros) and the respawn-from-hover packets use the struct's x, y, z order (they were y, x, z); ZonePC's `m_Position = bind` for GateToBindPoint/ZoneToBindPoint is done in `move_pc_mode`. Tests: a gate to another zone saves the exact bind coordinates and the zone-in spawns there (`itest_bind`).
+
+#### Player state leftovers (W8, 2026-12-03)
+
+**Hunger and thirst** (`food.rs`, `vitals.rs`, `spell_bonuses.rs`, `aa_bonuses.rs`): the client eats and drinks on its own (`OP_Consume`, ported earlier; there is no server side auto-eating). `Client::DoStaminaHungerUpdate` runs on the `consume_food_timer` (46 s, 92 s for a monk, times `100 + Metabolism` percent from the buffs, worn items and AAs; the timer follows the bonuses at the 6 s client tic, upstream sets it in `CalcBonuses`): both levels lose `Character:FoodLossPerUpdate` (three times on a horse), clamped to 0..6000, nothing for a GM and nothing in the Bazaar (the packet then says 6000); SE_Hunger 115 (Song of Sustenance) keeps both at 3500 or more; `OP_Stamina` goes out every time. `Client::IsStarved` (not a GM, `Character:EnableFoodRequirement` and `Character:EnableHungerPenalties` on, hunger or thirst 0) zeroes the hit point regen base and drops the sitting and meditation mana regen and the base endurance regen. SE_Metabolism 233 adds up in the spell, item and AA bonuses. Kept: `Hungry` / `Thirsty` (Lua) are unchanged; the hunger penalties rule is off by default as upstream.
+
+**Controllable boats** (`client_process.rs`): `OP_ClientUpdate` with another spawn id that is a Boat (141) or Rowboat (502) NPC: the steerer's delta goes to the boat, the update with the boat's *old* position (built before the move, as upstream) goes to the clients within 300 of it except the steerer, then the boat is moved to the packet position (`GMMove`, saved as its guard spot, update to every client). A client with a `vehicle_id` sends its position as an offset: the boat's heading turns it (`fmod(heading * 360 / 512, 360)` degrees) and the boat's position is added, the heading too; a missing boat logs "Can't find boat for client position offset." and uses the raw position, a turning boat drops the update. The cheat manager sees the absolute position (upstream has no boat code in it). Fixed vs the earlier port: the boat races of `OP_BoardBoat` / `OP_ControlBoat` were 72 (Ship) and 73 / 502; upstream `IsControllableBoat` is Boat 141 and Rowboat 502.
+
+**caster_requirement_id and the NPC cast checks** (`spell_restriction.rs`, `spells.rs`, `npc_spells.rs`): the spells column `field220` is `caster_requirement_id`; a client's cast is stopped (before the mana check) when the caster fails `PassCastRestriction(caster_requirement_id)`, with `SendCastRestrictionMessage` (generated from the C++ switch: the per id text, "Your spell is interrupted." / "Your combat ability is interrupted." for a discipline / "Your target does not meet the spell requirements." for the target, the plain default texts for ids without a case). An NPC's AI cast (`AIDoSpellCast`) and a script cast (`Mob:CastSpell`) go through the same two checks (`DoCastingChecksOnCaster` and `DoCastingChecksOnTarget`): a refused AI spell leaves the cast to the next spell of the list; only a client is told why. The AA cast (both the normal and the bard instant path), the item click and a script cast by a client run the same check as upstream's `DoCastingChecksOnCaster` callers; a discipline is cast through `OP_CastSpell` and gets it there. Not ported: bots.
+
+- Arrival without floor (fix): `Client::SendMobPositions` was not ported. CompleteConnect sends every mob in the zone, the client itself included, an `OP_ClientUpdate` at zone-in; the RoF2 client treats a position in the initial spawn struct differently from a position update, and without that update it sends a spot in a wall or without floor to the safe point (the C++ client stays). Now `send_mob_positions` runs right after EVENT_ENTER_ZONE. The earlier note ("not a server bug") was wrong. Tests: the fake-client zone-in gets its own position update (`itest_client`); the diff_cpp harness takes `EQBOT_DIFF_POS=x,y,z` (start point) and `EQBOT_DIFF_ORDER=<dir>` (packet order dump, `EQBOT_DIFF_FULL` for whole bodies).
+
+#### zone blocked spells (`crates/zone`: blocked_spells.rs) - upstream 1d9cb5c, live-tested 2026-12-03 (live 14: "You cannot cast that here." in the Plane of Sky, the GM flag bypasses)
+Ported: `Zone::LoadZoneBlockedSpells` (`ZoneDatabase::LoadBlockedSpells`: the `blocked_spells` rows of the zone by `id`, with the content
+filter, at boot and on `ServerReload` type 4), `Zone::IsSpellBlocked` (spell 0 blocks every spell, a row that names a spell is its exception
+when 0 is there too, type 1 is zone wide, type 2 a region: the axis aligned box `location -/+ difference`), `Zone::GetSpellBlockedMessage`,
+`Mob::DoCastingChecksZoneRestrictions` for a client's spell gem cast, item click and AA cast (an NPC bypasses it, as upstream): blocked
+spells (the row's message in red), levitation effects (SE 57) where `canlevitate` is 0, detrimental spells in a no combat zone, day only and
+night only spells (strings 208 and 209), outdoor only spells (234). A GM is told which restriction it bypassed (the first one that applies; the C++ goes on to tell of the later ones too) and the cast goes on. The checks run inside `caster_requirement_fails`, after the caster requirement.
+Lua: `Zone:IsSpellBlocked(spell_id, x, y, z)` and `Zone:GetZoneTotalBlockedSpells()`. Tests: `blocked_spells_tests.rs` (the row logic,
+the checks, an item click, a zone boot reading scratch rows). Kept C++ behaviour: the load runs only while the zone has no rows (so a
+reload with rows present does nothing); `EQTime::IsDayTime` is `hour >= 5 || hour < 19`, true at every hour (a day only spell is never
+refused, a night only spell is refused outside 19:00-4:59); a row with a type other than 1 or 2 never blocks and has no message; a
+region row is tested with the caster's position; the message text of a matching row may be empty. Not ported: the GM bypass line is plain text
+(`Spell name (#castspell id)`, no saylink), the SpellFinished-time checks (every upstream caller passes `check_on_casting` true); bard song twists and NPC casts are not checked here, the event `EVENT_SPELL_BLOCKED` (never raised upstream either).
+
+### World CLI, content routing, LSPX, profanity, garbling, raid notes (WP-10, upstream 1d9cb5c)
+
+- **World CLI** (`crates/world/src/cli.rs`, `cli_dump.rs`, `world/cli/*.cpp`): `rust-world <command> [arguments]` runs one command and exits, as
+  `world.exe` does, in the current folder (`eqemu_config.json` there). Commands: `world:version`, `database:version`, `database:schema`
+  (the table groups of `DatabaseSchema`, bot tables empty), `database:set-account-status {name} {status}`, `database:dump` (the options
+  `--all --content-tables --login-tables --player-tables --state-tables --system-tables --static-instance-data --table-structure-only
+  --table-lock --dump-path= --dump-output-to-console --drop-table-syntax-only`; runs `mysqldump` with a `login.my.cnf` it removes
+  afterwards, files `backups/<db>-<date><groups>.sql`), `character:copy-character {source} {destination} {account}` (the same
+  `eq_db_repos::copy_character` as `#copycharacter`), `etl:settings`, `db_version`, `--help` (the grouped menu) and the usage text of a command
+  run without its arguments. JSON is written like jsoncpp's `operator<<` (tab indent, sorted keys, short arrays on one line).
+  Not ported: `bots:*` and `mercs:*` (the features are not ported), the `test:*`
+  developer harnesses, the bot and merc table groups of the dump (`--compress` is ported: see WP-10c). Differs: the first
+  argument is a command only when it is one of these names (`rust-world C:\server` still means a server folder; upstream treats every
+  argument with a `:` as a command and boots the world for an unknown one); `compile_date` and `compile_time` are empty.
+- **World content routing** (`crates/world/src/content_route.rs`): `WorldContentService::FindZone` runs in `EnterWorld` over the character's zone: the
+  first static global instance (`is_global = 1`, `never_expires = 1`) of the version of the zone that passes the expansion and content flags is
+  logged as a remap. Kept C++ behavior: the C++ overwrites the instance id with the character's own right after, so the answer changes
+  nothing but the log. The zone (`content.rs`) already routes zoning with the same rule.
+- **Profanity, garbling and raid notes** (zone): `profanity.rs` loads `profanity_list` at zone boot and on `ServerOP_RefreshCensorship` (the
+  world sends it to every zone after `#profanity`; the zone that ran the command reloads at once) and redacts whole words, case blind,
+  with `*` in every chat channel but say (`ChannelMessageReceived`; texts under 3 or from 4096 bytes are left alone). A drunk
+  character's chat (`intoxication > 0`, not a GM, not server wide OOC) is garbled with `intoxication / 3` percent (the book garbler of
+  `Client::GarbleMessage`) and speaks the common tongue. Quest globals: `QGlobalPurge` runs at zone boot; `ServerOP_QGlobalUpdate/Delete` change nothing here by
+  design (the upstream zone refreshes a cache; this zone reads the table on every call). Raid notes (`RaidCommandSetNote`, `ServerOP_RaidNote`,
+  `SendRaidNotes` with the raid join): saved in `raid_members.note` (63 characters), announced to every zone, sent to the whole raid as
+  `raidSetNote`. `ServerOP_SpawnPlayerCorpse` loads the `character_corpses` row and puts the corpse in the zone; `#corpse moveallgraveyard` and the instance
+  shutdown send it for each moved corpse (`SendWorldSpawnPlayerCorpseInZone`).
+
+### World, UCS, queryserv and loginserver leftovers (WP-10c, upstream 1d9cb5c)
+
+The item list with weights is `gap_WP10c_20261204.md`.
+- **Log outputs** (`crates/zone/src/log_relay.rs`, `crates/world/src/log_relay.rs`, `eq-log` `origination_zone`): the gmsay handler of the
+  zone (`Zone::GMSayHookCallBackProcess`: a line `[Category] [function] text`, several lines as the first and `--- ` for the rest, `%` becomes `.`,
+  4000 bytes at most, a message with `OP_SpecialMesg` is dropped; sent to every client of status 80 (`QuestTroupe`) and up, in the category's
+  gmsay colour) and of world (`WorldBoot::GMSayHookCallBackProcessWorld`, only with `Logging:WorldGMSayLogging`, an emote to the GMs of every zone,
+  its first of several lines is `  ---text`) are registered at boot. The Discord sink (`DiscordWebhookMessageHandler`: `[**Category**] **Zone** [**short_name**] ` or
+  `[**Category**] **World** ` before the text, a SQL fence for `MySQLQuery`) goes to a webhook as `ServerOP_DiscordWebhookMessage` (zone: by way of
+  world to UCS; world: to UCS). The hooks run on any thread, so they only queue the lines on the event channel of the zone or world; nothing
+  logs from a hook. In `rust-server` the Discord handler is the world's (one per process); the zones register theirs only in a process of their own.
+- **LFGuild** (`crates/zone/src/lfg.rs`): `ServerOP_LFGuildUpdate` (from queryserv by way of world) shows the guild's listing in the window of its
+  members in the zone (`OP_LFGuild`, command 1; an unknown guild name changes nothing); at zone-in with `Guild:EnableLFGuild` the zone asks queryserv for the
+  guild's listing (in a guild) and the player's (`SendGuildLFGuildStatus`, `SendLFGuildStatus`).
+- **Loginserver command handler** (`crates/loginserver/src/cli.rs`): `rust-login [dir] <command> [arguments]` with `login-user:check-credentials`,
+  `login-user:check-external-credentials`, `login-user:create {username} {password} [--email=]`, `login-user:update-credentials`,
+  `web-api-token:create --read --write`, `web-api-token:list`, `world-admin:create {username} {password} {email}`, `world-admin:update` and
+  `health:check-login`; `--help` prints the grouped menu and a command without its arguments prints its usage, as `EQEmuCommand` does. Kept C++
+  behaviour: `web-api-token:create` needs `--read` and `--write` together (the C++ tests `!read || !write` and its message says "or both"); the token text pads a
+  one digit byte on the right (`{:0<2x}`). Differs: a first argument is a command only when it names one; `health:check-login` probes the configured SoD
+  port (the C++ has 5999 in the code). A missing `login_opcodes*.conf` is written with the defaults of `Check*OpcodeFile` (`default_opcodes.rs`).
+- **`database:dump --compress`**: GNU tar (`.tar.gz`) else 7-Zip (the C++ names its 7z archive `.zip`) else a warning, then the `.sql` goes. Fixed vs C++ (data loss): when the tool fails
+  the `.sql` stays (the C++ removes it whatever happened).
+- **Telnet `api`** prints the JSON byte for byte as jsoncpp's `operator<<` (`crates/world/src/jsoncpp.rs`: tab indent, `"key" : value`, arrays of scalars on one
+  line while they fit in 74 columns, `%.17g` doubles with `.0`, control characters as `\u00XX`, an object or array value on the line after its key (as jsoncpp does), a final newline and then the `\n\r` of `SendLine`; the CLI uses the same writer).
+- **`#show proximity`** now marks the four corners of the target NPC's proximity box (`set_proximity` of the quest layer; node NPCs named `Proximity` at the NPC's z)
+  and draws the box as a path.
+- **Not a gap** (checked against 1d9cb5c): the `You told X ... is not contactable` echo of a telnet tell (the C++ sends it to a player named `*user`, so a console never
+  sees it: kept); `SetMobTextureProfile` (`mob_texture_profile` is written and never read: nothing to port); legacy servertalk worlds, the queryserv ping timer and old-protocol detection
+  (not in upstream); `ServerOP_DzCreated` and `DzGetBulkMemberStatuses` (world keeps no dynamic zone cache); `adventure_state.dat` (`AdventureManager::Save` writes it, nothing in 1d9cb5c reads it).
+- Not live-tested: the Discord delivery of a log line (needs a webhook), the gmsay lines in a real client.
+
+### Client message filters (`crates/zone/src/filtered_msgs.rs`, `Client::FilteredMessage*`, `Mob::CommonDamage`, `Mob::HealDamage`)
+
+`Client::FilteredMessageCheck` (hide, mine only, group only), `FilteredMessageString`, `EntityList::FilteredMessageCloseString` and the
+`QueuePacket` filter (a hidden type drops the packet) are ported with the `eqFilterType` indices the client sets with `OP_SetServerFilter`.
+Used by: the `OP_Damage` of every hit (`CommonDamage`: the attacker, a pet's owner, the target and the clients near under "my misses",
+"pet hits/misses", "others hit/miss", spell damage; the target is always told; spell hits reach `Range:SpellMessages`, melee
+`Range:DamageMessages`), "X hit Y for N points of non-melee damage" (client casters, spell damage filter), the damage over time lines
+(`YOUR_HIT_DOT`, `YOU_TAKE_DOT`, `OTHER_HIT_DOT`, DOT filter), the lines of `HealDamage` (heal over time under its filter, plain heals under the spell
+damage filter, only for a heal above `Spells:HealAmountMessageFilterThreshold`; a heal without caster tells a client "You have been healed
+for N points of damage."), the stun lines (stuns filter; the bash stun text now uses `Range:StunMessages`, it was a fixed 200) and the spell
+crit blast line seen by others (spell crit filter). Kept C++ behavior: a group-only filter refuses only a client without a group (or raid with a
+client sender); the damage packet filters look only at "hidden". Leftovers (WP-LE): `Client::MessageString` (with and without arguments) now also drops
+a hidden damage shield (filter 18, `Chat::DamageShield` 329) or focus effect (filter 22, 333) line; the damage shield line "X was hit by non-melee for N
+points of damage." goes to the shield's owner (a pet's owner under the spell damage filter), naming the mob that was hit (it was sent to the hit mob
+before, with the owner's name: **fixed vs the old port, not a C++ quirk**); the damage shield packet itself is unfiltered, as upstream. The melee lines of
+`Mob::DoAttack` and `Mob::TryCriticalHit` are sent (`filtered_msgs.rs::melee_hit_messages`, `Range:CriticalDamage`, melee crit filter 12): critical hit,
+slay undead (male / female, the damage without the flat minimum), deadly strike, crippling blow plus the defender's "staggers" emote (`Range:Emote`, the
+defender does not see it) and finishing blow (only the name), also for a pet's critical and the special attack path; "You strike through your
+opponent's defenses!" (`Chat::StrikeThrough` 339, filter 26). Strike through (item, spell and AA bonus) now also works: an avoided main hand swing
+rolls it and still rolls to hit (`DamageHitInfo::main_attack` / `strike_through`; special attacks, riposte swings of other callers are untouched, as
+`DoMeleeSkillAttackDmg` has no such step). The Tiger Claw skill special case is ported (see "Engine pieces behind the leftovers"). Not ported: bot and merc forms.
+The data bucket cache is not needed: the zone reads `data_buckets` on every call, so it never shows a stale value. Zone state saving is ported (see "zone state saving").
+
+#### zone state saving
+`zone_save_state.cpp` is ported as `crates/zone/src/zone_state.rs`, gated by `Zone:StateSavingOnShutdown` (default true, as upstream).
+At `Zone::Shutdown` (idle sleep, `#zoneshutdown`, `ServerOP_ZoneShutdown`; not the process exit, which clears the flag first as main.cpp does)
+`SaveZoneState` deletes the zone/instance rows of `zone_state_spawns`, then writes one row per spawn point (position, timers' parameters,
+condition, enabled), the live NPC's hp/mana/endurance/grid/waypoint/loot/entity variables/buffs, one per dynamic NPC (quest and GM spawns:
+no spawn group, npc id >= 100 and not 500, no aura, swarm or pet), one per NPC corpse (loot, remaining decay) and one `is_zone` row of the zone
+variables; an all-zero state is not stored. At boot the zone variables are read before the scripts load, and `PopulateZoneSpawnList` restores the
+state instead of the normal load when rows exist and are valid (an invalid state is deleted): spawn points keep their respawn timers
+(`respawn_times`), a live NPC comes back as its saved type at its saved place with its saved hp, mana, loot, buffs and variables, points added to
+`spawn2` after the save are added, dynamic NPCs and corpses are rebuilt. `Zone::Repop` (`#repop`, `eq.repop_zone`) clears the state. World boot purges
+all-zero states and states older than `Zone:StateSaveClearDays`. A restored NPC is protected for 10 s (`resumed_from_suspend`: it cannot be killed,
+its loot table is not rolled again).
+Kept C++ behavior: the rows are deleted before the validity check (a zone with only zero state loses its old state); the corpse rows lose item charges;
+spawn point NPC variables are restored even when `Zone:StateSaveEntityVariables` is off (the rule only gates dynamic NPCs); buffs fill slots from 0 whatever
+slot they sat in; a restored NPC that took zero hp gets full hp. Differences: the buff JSON keeps the C++ keys but this zone's buff rows have no
+root break chance, viral timer or client flags (written as 0/false); the corpses are rebuilt directly, the C++ spawns the NPC and kills it
+(no quest events, nothing observable). The quest `spawn2` and `unique_spawn` of a script whose NPC is still protected spawn nothing and return no NPC, and `NPC:IsResumedFromZoneSuspend` answers the real flag. `rust-zone tests:zone-state` (`zone_state_cli.rs`) boots soldungb and checks the cycle against the database (a repop leaves no state, a shutdown saves it, a boot restores the NPCs of every spawn point and the zone variable); it writes that zone's state rows, so run it on a test server only. Not ported from the C++ harness: the seeded loot table, the respawn timer roll forward and the kill-10 steps (the zone has no clock to roll; `itest_zone_state.rs` covers loot, corpses and dynamic NPCs).
+
+### Class and AA effect consumers, WP-13 (`feat/effect-consumers`)
+
+Each id was checked against upstream 1d9cb5c (`bonuses.cpp` and the place that reads the field). Weights and the list are in `gap_WP13_20261203.md` of the work notes.
+Ported: `RaiseSkillCap` 247 and `SecondaryForte` 248 (max skill), `MasteryofPast` 265 (a spell of a lower class level than the bonus never fizzles, `passes_fizzle`), `TrapCircumvention` 245 (fail rate of a failed disarm, 25 less the bonus), `ReduceFallDamage` 228 (`OP_EnvDamage` falls, unsigned math as C++).
+**Movement speed stacking:** `buffs.speed` is now `spellbonuses.movementspeed`: the SE 3 values of all buffs (and `npc_spells_effects`) add up as in `CalcSpellBonuses` (`+=`), instead of the old "worst snare, else best haste". With `Spells:SnareOverridesSpeedBonuses` a negative SE 272 (CastingLevel2) replaces what the buffs before it in slot order added (C++ `=`). The run speed formula (snare below zero wins, else the larger of buffs and the AA bonus, the -85 floor, the run speed cap) was already C++'s. Kept: NPCs still move by `100 + speed` percent (the C++ NPC branch of `_GetRunSpeed` is a different formula and is not ported).
+Checked and already handled (the ledger scan cannot see them): 311, 148/149, 339, 167, 398 (focus tables and buff stacking).
+Slice 2: `DoubleSpecialAttack` 283 (Technique of Master Wu: extra monk special attacks, a quarter of the chance each time, `Combat:ClassicMasterWu` picks a random monk skill; the monk-only branch, as C++ `DoClassAttacks`; the bard/rogue/ranger uses of the field exist only in `bot.cpp`; upstream's zone code reads it in the two monk places, both ported, so nothing is left outside bots), `NoBreakAESneak` 325 with `Client::BreakSneakWhenCastOn` (a hostile spell on a hidden player sends `OP_CancelSneakHide` unless the spell is aimed at the caster's target or the bonus rolls; `Spells:BreakSneakWhenCastOn` scales it for a resisted spell), `ChannelChanceSpells` 235 and `ChannelChanceItems` 344 (concentration roll of a cast).
+Slice 3: `ImprovedTaunt` 444 (the aggro scan pass, which re-picks the hate top, first locks an NPC under the effect on the caster of the buff when it is at or below the max level, and fades the buff when the caster is gone, as `Mob::ImprovedTaunt()`; the hate scale of the other players is applied in the melee and spell `AddToHateList` paths only, not in the other direct hate adds), `IncreaseExtTargetWindow` 426 (`5 + aabonuses.extra_xtargets`, re-read on zone-in, AA purchase and reset), `IncreaseChanceMemwipe` 242 with `GetMemoryBlurChance` (charisma, level and the base chance of SE 63; the Succor/Evac part of the C++ and the mez blur are not separate here), `SkillAttackProc` 288 (`TryCastOnSkillUse` after special attacks, melee skill attacks, archery and throwing, and the melee spell proc path; buff effect: chance per 1000, skill = limit value, spell = max value; AA: the rank's spell), `UnfailingDivinity` 277 (the extra death save chance set when the death save buff lands), `ExtendedShielding` 230, `ReclaimPet` 68 with `ImprovedReclaimEnergy` 241.
+Nothing to port (upstream has no reader or leaves it to the client): `ShadowStepDirectional` 379, `NimbleEvasion` 285, `SpellSlotIncrease` 326, `PotionBeltSlots` 362, `BandolierSlots` 363, `TwoHandBash` 226, `PetDiscipline` 257, `ReduceApplyPoisonTime` 234. (This list also named 117, 270, 237 and 372; the final pass below found their readers and ported them. It also found that `LimitCombatSkills` 311 was not handled, contrary to the line above.)
+Slice 4: `Instant_Mana_Pct` 522 / `Instant_Endurance_Pct` 523 (ten thousandths of the maximum, capped by the max value) and the tick of `Duration_HP_Pct` 524 / `Duration_Mana_Pct` 525 / `Duration_Endurance_Pct` 526 (percent); `SecondaryDmgInc` 249 (Sinister Strikes: the offhand weapon damage bonus, `Skills:UseAltSinisterStrikeFormula`); `ShroudofStealth` 256 (an improved hide that only `see_improved_hide` NPCs see through; the fading memories escape (SE 194) leaves the client improved hidden when it has the shroud: ported, WP-LE); `PC_Pet_AE_Rampage` 465 and `PC_Pet_Flurry_Chance` 466 (the pet's own buffs: the C++ calls `Rampage`, not the area rampage, for the 465 chance; kept), `Pet_Add_Atk` 494 (read into the pet's owner bonus; the formulas only use it for clients, as `IsOfClientBotMerc()` in C++, so it has no effect on an NPC pet: kept); the position mods and amounts 503 to 506 (`GetMeleeDmgPositionMod`, `GetPositionalDmgAmt`, `GetPositionalDmgTaken` and `...Amt`, behind or front of the attacker; item bonuses are not computed); `Critical*Decay` 433 to 435 (`GetDecayEffectValue`, an `int8` as in C++); `Shield_Target` 463 (`DoShieldDamageOnShielderSpellEffect`, no self cast; the C++ gives the shielder `100 - percent` of the hit: kept); `Trigger_Spell_Non_Item` 475; `Hatelist_To_Top_Index` 477 / `Tail_Index` 478 (the NPC's rampage list, over every NPC of the zone instead of the close mob list); `Health_Transfer` 509 (the target part, and the caster's cost at the end of `spell_finished`); `AlterNPCLevel` 107 (the NPC's level until the buff fades).
+Already done before this work (the ledger scan only reads numeric arms): `TwinCastBlocker` 39 (in the focus code). `FactionModPct` 458 has no reader upstream either.
+Slice 5: `IllusionOther` 202 (Project Illusion: the effect sets the flag and says so; the next illusion spell, a self spell with SE 58, aimed at a player of a group or raid becomes a group and pets cast with range 100; a single target cast clears the flag, the group form does not, as the C++) and `Weapon_Stance` 476 (`ApplyWeaponsStance` for the buff and AA kinds: the stance buff of the wielded setup, two hander, shield or dual wield, is cast on the client and the others come off on each equipment move and at zone-in; the stance buff fades with its parent buff; the AA hotkey enables or disables it; the higher spell `rank` wins among several; item worn effects are not computed in this port, and the dual wield test is "a weapon in each hand" where the C++ flag is set by the equip code).
+**Fixed while doing this:** the effect dispatch of `land_spell` walks only a list of effect ids, so the instant effects of slices 3 and 4 (68, 475, 477, 478, 509, 522, 523) would never have run in play (their tests called the functions directly); they are in the list now and `the_new_instant_effects_run_when_a_spell_lands` goes through `land_spell`.
+**Dispatch audit (WP-13, last pass):** every effect id with a handler in the zone was checked against the lists that gate it. Found and fixed: (1) the `land_spell` effect list lacked 389 and 390 (the focus timer refresh and lockout effects, handled and tested only by direct call) and my own 68, 202, 475, 476, 477, 478, 509, 522, 523; (2) the buff bonus walk (`spell_bonuses::handles`) lacked 118 Amplification, 179 AllInstrumentMod, 250 SpellProcChance, 261 SongModCap, 266, 498 and 499 (the extra attack chances) and 324 HP to mana conversion, so a buff carrying them never reached the bonuses (the test `every_effect_the_bonus_table_applies_is_walked` now fails for any new id missing there); (3) the buff tic walk skipped 334 BardAEDot (a bard AE damage song as a buff never ticked) and 63 WipeHateList (the tic of a non mesmerize buff): both tic now. The effect ids of the AA table (`apply_aa_bonus`), the focus kinds and the fade handlers have no list of their own. Each family has a test that goes through `land_spell` or the tic.
+**Item worn effects (checked against `AddItemBonuses` / `AdditiveWornBonuses`, WP-13 last item):** the worn effect (`Worn.Effect` of `ItemEffectWorn`, with its `Worn.Level` as the caster level) of every equipped item and augment, with the equip, race, class and required level checks and the `Spells:AdditiveBonusWornType` rule, was already folded into the item bonuses (`refresh_worn_fx`, 3c540277), but only at the next cast: an equipped item showed its effect late. Now it is recalculated at every equipment change (`equipment_changed`: a move, a delete), at zone-in, at every buff tic and at every cast. New: the spell of an `ItemEffectFocus` item (`Focus.Effect`, type 6) applies its non-focus effects as item bonuses (the focus part stays in the focus code), and the class and AA consumers of this work (`bonus_sum_limit`, `bonus_max`, `bonus_max_limit`) now add the item part (`itembonuses`) like C++, not only AA and buffs. The item bonuses of an NPC are in "Rule-backed features" below; the `UseAdditiveFocusFromWornSlot*` foci were done before.
+
+### Spell effect completeness, final pass (WP-16, `feat/effects-final`)
+
+Every `SpellEffect` id upstream 1d9cb5c handles (the `SpellEffect`, `DoBuffTic`, `BuffFadeBySlot`, `CalcFocusEffect` / `CalcAAFocus` switches, `ApplySpellsBonuses` / `ApplyAABonuses` / `AddItemBonuses` and the places that read the stored `spellbonuses` / `aabonuses` / `itembonuses` field) was compared with the zone; the per id list is `gap_effects_final_20261204.md` of the work notes. The ledger now reads 0 missing: the 65 ids the scan could not see are either in `evidence.tsv` with the place that handles them (the focus tables, buff stacking) or excluded with the reason (upstream only `break`s, or stores a bonus nothing reads).
+Ported in this pass (each has a unit test): `CastingLevel` 112 (`adjusted_casting_skill` of the item, spell and AA bonuses raises the casting skill in `passes_fizzle`, both the legacy and the current fizzle formula), `MagicWeapon` 117 (a weapon counts as magical against "immune except magical" NPCs, in the melee path and in `GetWeaponDamage`), `Screech` 123 (a Screech 1 buff refuses a Screech -1 spell in the stacking check, with the "Your immunity buff protected you" message), `PersistantCasting` 229 (`Mob::Stun`: a stun breaks an interruptible cast unless `random(0,99) <= persistent casting`; the stun of a spell now respects `uninterruptible`), `BardSongRange` 270 (`GetAOERange`: the area range, else the range, else 10, widened by the percent for a beneficial bard song, used by the AE target scan, mass group buff and `CastGroupSpell`; the range focus of `GetActSpellRange` applies), `GivePetGroupTarget` 237 (Pet Affinity: **fixed against the old zone, which put every group buff on the pets of all members**; now `GROUP_BUFF_PETS` as upstream: only the pet of a member with the bonus, and not a charmed one), `GrantForage` 372 (the AA raises the Forage skill cap; a client without the skill gets Forage 1 when the AA is bought, as the C++ does when it applies the bonus; a character who already owned the AA before this change is not given it until the next purchase), `LimitCombatSkills` 311 (a focus limit: 0 keeps disciplines and procs out, 1 as the C++ tests it, `!IsCombatSkill || !IsCombatProc`; `Mob::IsCombatProc` from the proc lists of buffs, AAs and an NPC's innate procs, off with `Spells:FocusCombatProcs`), and `Familiar` 108 fading (the familiar the spell made goes away).
+Kept as upstream: SE 311 with a base value of 1 almost never passes (the C++ condition), `SympatheticProc` 383 cannot fire.
+
+### Rules read by name (WP-14, 2026-12-03)
+
+Of the 193 rules the ledger listed as `missing` at the start of WP-14, 28 are not read by any upstream code and 165 are. The per-rule table
+(upstream call site, Rust status) is kept with the work notes; the result of the first pass: eight rules read like upstream. The rule-backed
+features below (the list that follows it) read about 87 more, and the ledger now lists 106 `missing` (2026-12-04).
+
+Now read: `Combat:NPCAttackMagicLevel` (an NPC at or above the level hurts a "melee immune except magical" target, as
+`Mob::GetWeaponDamage(ItemData*)` does; the pet/`PetAttackMagicLevel` branch stays), `Character:GroupInvitesRequireTarget` (the invite goes
+to the target, "You must target a player first..." without one; the C++ also lets a bot target through, not ported) and
+`Character:OnInviteReceiveAlreadyinGroupMessage`, `TaskSystem:RecordCompletedTasks` (loading, saving, completing a task and the
+repeatable check were hard-coded on) and `TaskSystem:RecordCompletedOptionalActivities` (the zone-tick save was hard-coded off),
+`TaskSystem:MaxUpdateMessages` (a task update sends the "task updated" message once per counted step, up to the rule; shared tasks send none per step, as `UpdateTaskActivity`: nothing left to port) and `TaskSystem:UpdateOneElementPerTask` (default on: one element per task per event, as `ClientTaskState::UpdateTasks`), `Skills:TrackingAutoRefreshSkillUps` (a tracking client that moves raises Tracking with a 70% roll, `CheckIncreaseSkill(..., -20)`).
+
+Already read through a built name: the 15 `Character:<Class>TrackingDistanceMultiplier` rules (the ledger's name test misses them).
+
+Still not read (ledger `rules.tsv`, 106 `missing`; the 15 `Character:<Class>TrackingDistanceMultiplier` rules are in that count although they are read through a built name): `QueryServ:PlayerLog*` (19; the zone and world read the event settings from `player_event_log_settings` instead), `Character:` 27 (the 15 tracking multipliers, `EnableBardMelody`, `EmptyCorpseDecayTime`, `EnableXTargetting`, `MarqueeHPUpdates`, `SkillCapMaxLevel`, `UseNewStatsWindow`, the per-character level rules), `Spells:` 19 (`EnableSpellGlobals`, `EnableSpellBuckets`, `AvgSpellProcsPerMinute`, `NPCInnateProcOverride`, `OldRainTargets`, `AllowDoubleInvis`, `InvisRequiresGroup`, `UseItemCastMessage`, `ResurrectionEffectBlock`, `HOTBonusHealingSplitOverDuration`, the NPC song, disc and total slot rules and others), `Combat:` 5 (`UseIntervalAC`, `ProjectileDmgOnImpact`, `BackstabIgnoresElemental`, `RogueBackstabHasteCorrection`, `MaximumLevelStunsCripplingBlow`), `Zone:` 4 (the zone controller and the bot and merc cross zone rules), `NPC:` 4, `TaskSystem:` 3, `Aggro:` 3, ten more groups of one or two rules and 12 single rules. Kept C++ quirk:
+`GM:MinStatusToSummonItem` is only read inside commented-out upstream code.
+
+#### Rules the user's server sets away from the default (WP-L2 part 2, 2026-12-04)
+The 14 rules the target server sets to a non-default value that nothing read (`gap_rules_nondefault_20261204.md`); tests in
+`nondefault_rules_tests.rs` run each with the default and with the server's value.
+- `Spells:UseItemCastMessage`: an item cast says "Your <item> begins to glow." (`BEGINS_TO_GLOW`, Chat::FocusEffect) to the caster.
+- `Client:UseLiveBlockedMessage`: a client caster that is not a bard is told "Your <spell> did not take hold on <target>. (Blocked by <spell>.)".
+- `Spells:HOTBonusHealingSplitOverDuration`: the item heal amount a HoT tick carries is split over the HoT's ticks (`GetActSpellHealing`).
+- `Spells:AlwaysSendTargetsBuffs` and the target window (`target_buffs.rs`): the buffs of the target go to a client as it targets
+  (`OP_TargetMouse`) and again at every change of the buffs (`QueueClientsByTarget`), for a player or a player's pet that is not in PVP,
+  for an NPC when the client is a GM, the rule is on, or the group or raid has Inspect Buffs. Before this a client saw only its own buffs.
+  Not ported: bots and mercenaries; the pet buff window beyond the owner's.
+- `Spells:MaxSongSlotsNPC`, `MaxDiscSlotsNPC`, `MaxTotalSlotsNPC`: read (`NpcSlots`); C++ puts an NPC's buffs, songs and discs in slots
+  `0..MaxBuffSlotsNPC`, so only the array size matters. Fixed vs C++: buff slots above the total are held to it (C++ writes past the array).
+- `Pathing:MaxNavmeshNodes`: given to the navmesh pathfinder at zone boot (it was a fixed 1024; the upstream default is 4092).
+- `Character:PerCharacterBucketMaxLevel`: the bucket `CharMaxLevel` of the character is read at zone entry (`Client::client_max_level`)
+  and replaces `MaxExpLevel` / `MaxLevel` as the cap of `SetEXP`. Not ported: `PerCharacterQglobalMaxLevel` (no qglobals) and the
+  Lua `Get/SetClientMaxLevel`.
+- `Character:SkillCapMaxLevel`: C++ reads it in the initializer of a global, before the rules load, so it is always 75 whatever the
+  server sets (kept; the server's -1 changes nothing). A level above the class's last `skill_caps` row takes that row (`CombatData::cap`).
+- `Bazaar:UseAlternateBazaarSearch`: a search by trader id, a search from outside the bazaar or of another shard names the trader by
+  `TRADER_CONVERT_ID + instance`; the bulk trader list holds the traders of this instance and a "Bazaar Shard n" pseudo trader per other shard
+  (shards: instance 0 and the `instance_list` rows of zone 151); `OP_TraderBuy` and the inspect turn the pseudo id back into the
+  character that has the serial number; `ServerOP_TraderMessaging` reaches only the clients of that shard. Fixed vs C++: the serial number
+  is a number in the SQL, not text. Also fixed: with the rule off the bulk list takes no instance filter (C++), it filtered by instance.
+- `Bazaar:MaxSearchResults`: read only by the Titanium and UF decoders upstream (excluded with the other client versions).
+- `Zone:UseZoneController`: the server's `false` is what Rust does (no controller NPC); with `true` the controller and its event dispatch are
+  still not ported (needs a design decision: size L).
+- `Character:EmptyCorpseDecayTime`: no upstream reader (dead rule).
+
+#### The rest of the unread rules (WP-L2 part 3, 2026-12-04)
+The ledger lists 53 rules `missing` at the start of this part; the ports, the exclusions and what is left:
+- Ported with tests (`nondefault_rules_tests.rs`): `Character:PerCharacterQglobalMaxLevel` (the quest global `CharMaxLevel`, wins over the bucket rule),
+  `Character:EnableXTargetting` (off: no extended target slots), `Character:MarqueeHPUpdates` ("Health: n%%" marquee on an HP change; the C++ leaves the
+  doubled percent sign in the text: kept), `Spells:CazicTouchTargetsPetOwner` (spells 982 and 2859 aimed at a pet go to its owner),
+  `Spells:TargetsTargetRequiresCombatRange`, `Spells:AllowDoubleInvis` (off: ALREADY_INVIS to the target), `Spells:InvisRequiresGroup`
+  (TARGET_GROUP_MEMBER), `Spells:ResurrectionEffectBlock` (default 2: a buff does not stack-fight the resurrection sickness, 1: it is refused),
+  `Spells:NPCInnateProcOverride` (an NPC's innate melee proc goes to the target; the beneficial-proc test used target type 13 for
+  ST_TargetsTarget, upstream's is 46: fixed), `Combat:RogueBackstabHasteCorrection`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods` (with the negative
+  task experience reward, a percent of a level: `AddLevelBasedExp`, now through `SetEXP` with the zone's `level_exp_mod` and `FinalExpMultiplier`),
+  `DynamicZone:WorldProcessRate` (the world's dynamic zone timer).
+- Excluded in the ledger with a reason: bots and mercenaries (`Aggro:AggroBotPets`, `Zone:AllowCrossZoneSpellsOnBots`, `...OnMercs`,
+  `Command:MaxHelpLineLength`), other client versions (`Spells:FRProjectileItem_Titanium`, `World:TitaniumStartZoneID`), the three developer visual debug rules,
+  the MQGhost detector rules (not armed, see `cheat_manager.rs`), `Analytics:CrashReporting`, `GM:MinStatusToSummonItem` (commented-out upstream code),
+  `Range:SpellParticles` (no client caller), `Character:BaseHPRegenBonusRaces` (only `LevelRegen`, shown by the web API and the stats window).
+- Ported afterwards (same tests file): `Combat:ProjectileDmgOnImpact` (upstream's default is on: an arrow, a thrown item or an NPC's ranged shot flies at the target
+  for 1200 ms plus 10 * distance / speed and the damage is done when it arrives, `TryProjectileAttack` / `ProjectileAttack`, sharing the slots of the spell
+  bolts; ten shots in the air at most), `Spells:FixBeaconHeading`, `Spells:AllowItemTGB` (with the target group buff of `Character:EnableTGB` a lasting beneficial
+  group spell takes the target's group; a pet target of a spell that spares pets stops the cast, without the NO_CAST_ON_PET text),
+  `Chat:QuestDialogueUsesDialogueWindow` (`Mob:Say` and `Mob:Message` of a script become dialogue windows; not `QuestSay`),
+  `Character:HeroicStatsUseDataBucketsToScale` (the 20 `H...-...` buckets of the character are read at zone entry, so a change takes effect at the next zone
+  entry; the melee damage and ranged damage parts are not ported, their consumers are not), and the zone controller (`Zone:UseZoneController`, upstream's default
+  is on, and `Zone:EnableZoneControllerGlobals`): an invisible untargetable NPC of type 10 spawns in every zone and its `zone_controller.lua` hears `event_spawn_zone`,
+  `event_despawn_zone`, `event_death_zone` and `event_loot_zone` (a non-zero return stops the loot) about every NPC. Known differences: quest globals are read from
+  the table whatever `EnableZoneControllerGlobals` says; the killed NPC of `event_death_zone` is only valid while it is in the zone list.
+- `Character:UseNewStatsWindow` and `Character:BaseHPRegenBonusRaces` (`stats_window.rs`): `Mob::SendStatsWindow` for a player: the popup of the stats button
+  (`POPUPID_UPDATE_SHOWSTATSWINDOW`, its Update button sends it again) and `#showstats` / `#mystats` / `#show stats` on a player show the table report (race, class,
+  level, runes, health, mana, endurance, to hit, offense, mitigation AC, defense, run speed, haste, regen with `Client::LevelRegen` as the base health regen, stats and
+  resists with their heroic parts, the capped item mods, heal amount, spell damage, damage shield, clairvoyance, bard mods, skill mods and skill damage); with the rule
+  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. The item faction bonuses
+  (the best raise or cut per faction of the worn items; a cut prints both signs, "--5", as the C++ does) and the fly mode name are in; a client's texture is
+  0xFF (no illusion textures are kept for a client); bots do not exist.
+- Lua, the Mob reads (`quest_mob_reads.rs`, split with the Client, Zones and EntityList work of 147): `GetSkillDmgAmt`, `GetMeleeDamageMod_SE`,
+  `GetMeleeMinDamageMod_SE`, `GetSkillDmgTaken`, `GetModSkillDmgTaken`, `GetCasterLevel`, `GetSpecializeSkillValue`, `GetHandToHandDamage` / `Delay`,
+  `GetItemHPBonuses`, `GetSpellHPBonuses`, `IsAlwaysAggro`, `IsControllableBoat`, `IsHorse`, `IsPetOwnerNPC`, `IsPetOwnerOfClientBot`, `HasSpellEffect`,
+  `HasProcs`, `CanThisClassDualWield`, `CanClassEquipItem`, `CanRaceEquipItem`, `GetAllowBeneficial` / `SetAllowBeneficial`, `GetReverseFactionCon`,
+  `IsEliteMaterialItem`, `GetHerosForgeModel`, `NPC:CheckNPCFactionAlly`, `MessageString` / `Message_StringID`, `SetFlurryChance`; the nine bot hate list and bot
+  area calls are excluded (S1). Still missing in this group: the reads that roll the zone's random numbers (`GetActSpellDamage`, `GetActDoTDamage`,
+  `GetActSpellHealing`, `GetActReflectedSpellDamage`, `GetActSpellCost`, `GetDamageAmount`, `ResistSpell`, `IsImmuneToSpell`, `CheckAggroAmount`,
+  `CheckHealAggroAmount`: the script host reads the zone without changing it), and the movement, appearance and pet calls.
+- The heroic melee damage (STR) and ranged damage (DEX) of items now add to a client's hit (`Mob::CommonOutgoingHitSuccess`), with the data bucket parts.
+
+#### Rule-backed features (WP-14 part 2, 2026-12-04)
+
+- Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),
+  `Spells:PointBlankAOEMaxTargets`, `Spells:DefaultAOEMaxTargets`, the spell's own `aemaxtargets` first; 0 is no cap. Only AE caster/AE target spells are capped
+  by these (group, cone and beam keep the old `aemaxtargets` cut). AE duration spells (`IsAEDurationSpell`: `AEDuration` of 2500 ms or more on an AE target, undead AE, point blank AE or ring spell: the rains and storms, 467 spells in the local table) are now cast in waves (`crates/zone/src/beacons.rs`, WP-LE): the cast makes a beacon at the target (the caster for a point blank spell) that casts the spell every 2.5 s for `AEDuration`, sharing 4 targets (or the spell's `aemaxtargets`) over all its waves; `Spells:OldRainTargets` gives each wave the usual cap instead. An NPC's rain makes a beacon too. The ring spell's ground location is ported in WP-LE2. Not ported: `CalcSpellPowerDistanceMod` on a wave.
+- `Spells:AlwaysStackSpells` (`Mob::CheckStackConflict`): a listed spell id stacks with every other one.
+- NPC hit point regeneration (`NPC::Process`): every NPC, not only pets, regenerates `hp_regen_rate` plus buff `HPRegen` on the 6 s tick (sitting +3, pets
+  out of combat +level/5), `hp_regen_per_second` every second, and `NPC:OOCRegen` (percent of the maximum, used when larger) out of combat. Not ported: item
+  `HPRegen` of NPCs and the meditate mana term of `NPC:UseMeditateBasedManaRegen` are ported (see "Engine pieces behind the leftovers").
+- Warrior and Berserker frenzy (`Client::Process`): `Combat:BerserkerFrenzyStart` / `End` set the client's berserk state (BERSERK_START / BERSERK_END to
+  everyone within 200); the formulas already used the flag (to-hit bonus, crippling blow).
+- Player corpse graveyard timer (`Corpse::Process`, `LoadPlayerCorpseDecayTime`): `Zone:GraveyardTimeMS` after death (less the time already spent for a loaded
+  corpse, 3 s when none is left) the corpse moves to its zone's graveyard (`MovePlayerCorpseToGraveyard`: row, world spawn message, depop). Kept C++
+  quirk: without a graveyard row the timer keeps running and moves nothing.
+
+- Mounts (`horse.rs`): a mount buff restored at zone-in (`Client::CompleteConnect`) summons its horse again unless `Character:PreventMountsFromZoning` is on or the
+  zone is indoors (then the buff fades); a rider that moves through water dismounts with `Character:DismountWater` (and the moving swimmer trains Swimming at
+  -17, the C++ call). The horse is no pet of its rider (the C++ `Horse::owner` has no reader); `Mob::IsHorse` is kept: a mount is never a valid attack target (`IsAttackAllowed`, so no AE or melee hits it) and a zone depop or `#repop` skips it, as `EntityList::Depop`, which also skips the pets of players.
+- A feared client (`client_fear.rs`) keeps its proximity events with `Character:ProcessFearedProximity`.
+- `Skills:TrackingAutoRefreshSkillUps` also trains while moving: see above.
+- Experience messages (`Client::SetEXP`): every gain (kills, group and raid shares, quest `AddEXP`) now sends its message: the stock "You gain experience!",
+  party (group of two or more) or raid string, the hot zone wording, or with `Character:ShowExpValues` 1/2 the amount (and the percent of the level)
+  as plain text; `AA:SoundForAAEarned` plays the AA sound when a point is earned. The resurrection gain ("You regain experience from resurrection."
+  REZ_REGAIN, or the amount with `ShowExpValues`) and the loss line of a death ("You have lost experience.", with the amount and percent for
+  `ShowExpValues` 1 and 2, yellow) are sent (`Server::send_exp_lost_message`, `add_resurrection_exp`). `QueryServ:PlayerLogAARate`: a gained AA point sends the
+  `qs_player_aa_rate_hourly` upsert as `ServerOP_QSSendQuery` to world (`Server::qs_send_query`). **Kept C++ quirk:** the C++ world has no handler for
+  `ServerOP_QSSendQuery`, so upstream drops the query too; only a world that relays it to queryserv records the row.
+- Aggro: `Aggro:TunnelVisionAggroMod` (the TunnelVision ability scales hate for anyone but the current target, by its own percent or the rule) and
+  `Aggro:InitialPetAggroBonus` (a charmed NPC's first hate) in both hate paths (swing and `npc_add_to_hate_list`); the initial bonus now joins the hate before
+  Improved Taunt scales it, as in `Mob::AddToHateList`.
+- `Character:UnmemSpellsOnDeath` (`Client::UnmemSpellAll` in `Client::Death`): the gems empty on death, the client is told only with `Character:RespawnFromHover`.
+
+- Auto AFK and idle (`afk.rs`, `Character:EnableAutoAFK`, `SecondsBeforeIdle*Zone`, `SecondsBeforeAFK*Zone`, `AutoIdleFilterPackets`): `CheckAutoIdleAFK` on every position update, `SetAFK` ("You are now AFK." and the AFK appearance), the client's own /afk (appearance 24, 250 ms toggle timer), `ResetAFKTimer` on a spell cast (not a bard song in a zone without combat), a chat line that is not the automatic AFK reply, an item move and auto attack, `SyncWorldPositionsToClient` when idle ends, and the idle client's own `OP_ClientUpdate` queue filtered (`IsFilteredAFKPacket`). Traders, buyers and GMs do not go AFK, a GM in a combat zone does not go idle. Not ported: the C++ `ResetAFKTimer` calls of casting-from-item and the extended target window, and the idle client skipping the position broadcasts of others (only its own queue is filtered).
+- Sneak pull (`NPC::AIYellForHelp`): with `Combat:EnableSneakPull` a sneaking attacker is heard by helpers only within the flat `Combat:SneakPullAssistRange`
+  (kept C++ quirk: the range is not squared like the normal assist range, so it is far shorter than it reads) and not at all by a mob a client stands behind.
+- Ranged and proc rules: `Combat:QuiverHasteCap` (a bow in the range slot takes the quiver haste, `Client::GetQuiverHaste`, but the shot delay never goes below the cap, default 1000 ms: kept C++ quirk, a bow faster than the cap is slowed to it), `Combat:MaxProcs` (the spell procs a mob holds, hard cap 11, an applied poison takes a slot; the proc lists are read off the buffs, so this cuts the list in buff order), `Combat:UseExtendedPoisonProcs` (a rogue's applied poison now procs: off, it fires once for sure off a one handed piercer and is used up; on, it stays and rolls its own chance). Nothing to port for NPCs (checked against 1d9cb5c, WP-LE): `POISON_PROC` (0xFFFE) is only ever passed by `Handle_OP_ApplyPoison` (a client), no spell, NPC or quest call carries it, so an NPC never holds a poison proc and a buff never has that base spell flag.
+- Casting (`CastedSpellFinished`): a finished cast of a casting skill spell (Abjuration, Alteration, Conjuration, Divination, Evocation) trains that skill and Channeling (item clicks only with `Character:SkillUpFromItems`); `Character:PetsUseReagents` off lets a pet summon (SE_SummonPet, SE_NecPet) cast without its reagents. Not ported: bard song skill ups (`CheckSongSkillIncrease`), `CheckSpecializeIncrease`, the +5 channeling chance for regained concentration.
+- Untargetable mobs: a mob of body type NoTarget (11) or NoTarget2 (60) can no longer be attacked or hit by spells (`IsAttackAllowed`, `SpellOnTarget`: "cannot hurt untargetable mobs"); with `Pets:UnTargetableSwarmPet` a swarm pet spawns as body type NoTarget but stays attackable and spellable (the swarm owner exception).
+- Pet taunt (`NPC::DoClassAttacks`): a taunting pet with an owner (not a familiar or target lock pet) taunts a non-undead NPC within `Pets:PetTauntRange` every 5 s and tells its owner ("Taunting attacker, Master.").
+- NPC item bonuses (`NPC::CalcBonuses`, `Mob::AddItemBonuses` for an NPC): what an NPC wears (loot, `equipment`) now gives item bonuses (stats, AC, ATK, haste, procs' effects read from the worn spell, and so on) when it is a pet or `NPC:UseItemBonusesForNonPets` (default on) is set; no equip, race, class or level checks and no caps (only clients, bots and mercs are capped), the recommended level scales a bonus down only with `Items:NPCUseRecommendedLevels`, a worn effect always counts, a focus item's effect only with `Spells:NPC_UseFocusFromItems`. The bonuses are cached per NPC and refreshed when its equipment, level or pet state changes. `NPC:UseBaneDamage` adds the weapon's bane damage (body type and race) to an NPC's melee base damage; kept: the `ElemDmgAmt` part (`ResistSpell`) of `NPC::Attack`, tribute and item faction bonuses are not ported for NPCs.
+- Bard song skill-ups (`Client::CheckSongSkillIncrease`): casting a song trains Singing, or the instrument when the bard wears one that raises it and is trained in it ("Stick to singing until you learn to play this instrument." otherwise); kept C++ quirk: `CastedSpellFinished` calls it twice for a song that is not an item click, so the song trains twice.
+- Backstab bane (`GetBaseSkillDamage`): a client's backstab with a one handed piercer adds the weapon's bane damage (body type and race) to the backstab base before the skill scaling, unless `Combat:BackstabIgnoresBane`; `Combat:BackstabIgnoresElemental` is still unread (the elemental part needs `ResistElementalWeaponDmg`, not ported).
+
+### Lua names bound by W4g to W4i (2026-12-03 evening to 2026-12-04)
+
+Sources: `gap_W4g_20261203.md`, `gap_W4h_20261203.md`; the ledger counts 4,186 of the 4,577 in-scope upstream names bound (91%) and 391 missing (2026-12-04).
+
+- Lua (W4i batch 1, task sets): the `tasksets` table is read at task load (`TaskManager::LoadTaskSets`, ids 1..999, ordered by id then taskid, so a reload of the tasks reloads it); `eq.first_task_in_set` / `last_task_in_set` / `next_task_in_set` (no initiator needed), `enabled_task_count`, `active_tasks_in_set`, `completed_tasks_in_set` (-1 without the task system, an initiator or a set id inside 1..999), `eq.task_set_selector(set[, ignore_cooldown])` (a leading task id 0 in the set enables the whole set; a set holding a shared task goes whole to the shared selector; the offer rules are those of the quest selector), `eq.task_time_left`, `eq.uncomplete_task` and `Client:UncompleteTask` (deletes the `completed_tasks` row, answers whether it was held), `eq.are_tasks_completed` and `Client:AreTasksCompleted` (false without `TaskSystem:RecordCompletedTasks` or for an empty list). Kept as in the Rust quest selector: the request cooldown timer (`ignore_cooldown`) is accepted but not kept. Not ported: `Client:EndSharedTask` / `LockSharedTask`.
+- Lua (W4i batch 2, key ring and cooldowns): `Client:GetKeyRing` (ascending item ids, as `KeyRingLoad`), `KeyRingList([client])` (the key names or, with `World:UseItemLinksForKeyRing`, links, in light blue; an item row that does not exist is skipped), `KeyRingRemove`, `KeyRingClear` (database-backed through `DataCall`, the zone keeps no list); `Client:GetItemCooldown`, `SetItemCooldown`, `ResetItemCooldown` (the character's item recast persistent timer and its `character_item_recast` row; the client gets the recast timer packet), `GetDisciplineTimer`, `ResetDisciplineTimer`, `ResetAllDisciplineTimers`, `ResetCastbarCooldownBySlot` / `ResetAllCastbarCooldowns` / `ResetCastbarCooldownBySpellID` (`quest_cooldowns.rs`). Not ported: the recast stamp of the copies of the item in the inventory is not rewritten and no item packet is sent (the client's own item window keeps its old stamp until the next item packet), the linked spell reuse timers of the castbar reset (the zone does not keep them), the `Added to keyring` message of `KeyRingAdd`. `Client:TrainDisc`, `UseDiscipline`, `GetLearnableDisciplines` stay missing.
+- Lua (W4i batch 3, recipes, exp modifiers, PEQ zone flags): `eq.get_recipe_name`, `get_recipe_made_count` / `has_recipe_learned` (of the initiator), `Client:GetRecipeMadeCount` / `HasRecipeLearned`, `eq.get_recipe_{component,container,fail,salvage,success}_item_ids` and `get_recipe_{component,fail,salvage,success}_count` (an `int8` cast as upstream, -1 for a missing recipe or entry), `eq.enable_recipe` / `disable_recipe` (the UPDATE runs; **kept C++ quirk**: both answer false, the C++ `return RowsAffected() > 0` sits under `if (!Success())`). `character_exp_modifiers`: the character's (AA, exp) pair is read at zone-in (`Client::exp_mod`, `ZoneDatabase::LoadCharacterEXPModifier`), saved when the client is destroyed, and used by the kill/quest experience with `Character:EnableCharacterEXPMods` (`apply_exp`); `Client:Get/SetEXPModifier` and `Get/SetAAEXPModifier` (no argument: the loaded value, written to the row of this zone; zone id [, instance version]: the row, then the loaded value is read again), `Zones:Get/SetEXPModifier(client)`, `Get/Set*ByCharacterID` (loaded values; nothing for a character not in the zone), `eq.get/set_{,aa_}exp_modifier_by_char_id`. **Kept C++ quirks**: the row lookup orders by `zone_id` ascending (a zone 0 row beats the zone's own); `Zones:SetEXPModifier(client, v)` sets the AA modifier; the by-char-id setters write 1.0 for the other modifier of a character who is not in the zone; the disconnect save rewrites the row of the zone with the loaded pair. `Zone:LevelBasedEXPMods` (WP-LE): the `level_exp_mods` table is loaded at zone boot (only with the rule on, as `LoadLevelEXPMods`) and its entry for the client's level scales kill, group, raid and quest experience (`Zone::exp_zone`, the formulas already took it) and the experience lost on death (before `DeathKeepLevel`). **Kept C++ quirk:** a level without a row reads a zero `ExpMod`, so with the rule on that level loses nothing on death (the kill paths skip a zero entry). Not ported: `AddLevelBasedExp`'s own `ignore_mods` flag (quest percent experience always takes the level modifier). PEQ zone flags: `Client:HasPEQZoneFlag`, `GetPEQZoneFlags` (ascending), `SetPEQZoneFlag`, `ClearPEQZoneFlag`, `LoadPEQZoneFlags` (a no-op: the table is read each time, no per-client set is kept), `SendPEQZoneFlagInfo(to)` / `SendZoneFlagInfo(to)` (the `#show` code, to any client), `LoadZoneFlags`.
+- Lua (W4i batch 4, small lookups and the account): `eq.get_item_comment` / `get_item_lore` (the C++ `INVALID ITEM ID IN GETITEM...` text for a missing item), `get_zone_id_by_long_name` / `get_zone_short_name_by_long_name` (first `zone` row with that long name by id; the C++ list order is the load order), `get_player_corpse_count_by_zone_id`, `get_currency_id` / `get_currency_item_id` (the `alternate_currency` rows, read each time), `get_inventory_slot_name` (possessions only), `get_zone_uptime`, `is_content_flag_enabled`, `is_disc_tome` (`IsDisciplineTome`), `count_item`, `is_summon_pet_spell`, `convert_money_to_string` (`Strings::Money`, commas); `Client:GetAccountFlag`, `GetAccountFlags` (sorted by flag, as the C++ map), `SetAccountFlag`, `ClearAccountFlag` (the `account_flags` table is the state, read each time: the C++ keeps a per-client map in step with it), `GetAccountAge`, `GetAutoLoginCharacterName` / `SetAutoLoginCharacterName([name])` and `eq.get/set_auto_login_character_name_by_account_id`.
+- Lua (W4i batch 5, EVENT_LOOT_ADDED and the NPC focus): `event_loot_added` (`e.item`, `item_id`, `item_name`, `item_charges`, `augment_one`..`augment_six`) is raised for each item of an NPC's loot once the NPC is in the zone (the C++ raises it while the loot is rolled, before the NPC has an entity id: here just before EVENT_SPAWN) and for `NPC:AddItem`; the handler check is remembered per NPC type. `NPC:GetSpellFocusDMG` / `SetSpellFocusDMG` / `GetSpellFocusHeal` / `SetSpellFocusHeal` now change what an NPC caster does: `GetActSpellDamage`, `GetActDoTDamage` and `GetActReflectedSpellDamage` add the damage focus percent before the spell scale, `GetActSpellHealing` adds the heal focus and applies `healscale` (before this the heal scale was not applied at all). `NPC:GetScore` (`NPC::GetScore`, the integer division of the C++ kept). Not ported: `NPC:PickPocket`, `CheckNPCFactionAlly`, `DescribeSpecialAbilities`, `DisplayWaypointInfo`, `DoClassAttacks`, `RecalculateSkills`, `ReloadSpells` as Lua calls.
+
+- Hate list ageing: `Aggro:NPCAggroMaxDistanceEnabled` (default on) gates the NPC's 6 s `hate_list_cleanup_timer` (hate older than 10 minutes, or a hater out of the zone's NPC aggro distance for two checks, is forgotten); when that empties the list the NPC's assist cap resets unless `Aggro:AllowTickPulling` (default off). Not ported: the same reset in `Mob::RemoveFromHateList`.
+- Lua (W4i batch 6, Mob extras and the initiator's world calls): `Mob:GetRunspeed` (a client: `Client::GetRunspeed`; an NPC: its run speed), `GetWalkspeed` (NPC only; a client's is not computed, 0), `IsBerserk`, `IsTargeted` (true while a client has it targeted: the C++ counts the target commands), `SendWearChange(slot)` and `SetSlotTint(slot, r, g, b)` (clients and NPCs; the tint keeps the alpha byte when not black), `SetExtraHaste(haste[, save])` (clients: the haste, the `character_data` row unless `save` is false, the attack timers), `SetPetOrder` (a sit or feign remembers a follow or guard order) and `SetPetType` (an NPC pet's state). `eq.marquee` (to the initiator, three forms), `eq.zone` / `zone_group` / `zone_raid` (`MoveZone*` of the initiator, to the safe point), `eq.whisper` (`<name> whispers, '<text>'`, `Chat::EchoChat1`), `eq.rain` / `snow` / `set_sky` (the zone weather and `newzone_data.sky`, the packets to every client: `QueueClients(initiator, ..)` is not `ignore_sender`; the snow weather is stored as `weather + 1`, as upstream). Not ported: `IsHorse`, `HasProcs`, `GetCasterLevel`, `CloneAppearance`, `SetPet` / `RemovePet`, `eq.set_time`.
+
+- Quest pause (`NPC::DoQuestPause`, before an NPC's say event): a walking NPC that does not hate the speaker stops for `NPC:SayPauseTimeInSec` seconds and faces the speaker; a standing one that is not sitting or dead faces the speaker; no NPC turns to a sneaking client, and an NPC whose base race is in `NPC:ExcludedFaceTargetRaces` never turns (`NPC::FacesTarget`). Not ported: the same pause for the emote hail and the Perl quest say.
+- Karma (`KarmaUpdateTimer` of `Client::Process`): the account karma grows by one every `Chat:KarmaUpdateIntervalMS` (default 20 minutes) and is saved to `account.karma`.
+- Lua (W4i batch 7, LDoN, AA and expedition lockouts of characters): `Client:AddLDoNWin` / `AddLDoNLoss` / `RemoveLDoNWin` / `RemoveLDoNLoss` (`UpdateLDoNWinLoss` and the stats row), `SetLDoNPoints` (the theme, the total and the update packet; no clamp, as the C++), `GetAAEXPPercentage`, `SetAAEXPPercentage` (the AA on / off line, clamped to 100, the AA stats and table), `RemoveAAPoints` (false without the points; EVENT_AA_LOSS), `TakePlatinum` (via `TakeMoneyFromPP`). Expedition lockouts of a character: `Client:AddExpeditionLockoutDuration`, `RemoveExpeditionLockout`, `RemoveAllExpeditionLockouts([expedition])`, `GetExpeditionLockouts([expedition])`, `GetLockoutExpeditionUUID` and `eq.add_expedition_lockout_by_char_id` / `add_expedition_lockout_all_clients` / `remove_expedition_lockout_by_char_id` / `remove_all_expedition_lockouts_by_char_id` / `get_expedition_lockout_by_char_id` / `get_expedition_lockouts_by_char_id`: the `character_expedition_lockouts` rows are the state (the zone keeps no per-client list, so there is no `ServerOP` to other zones; a client in this zone gets its lockout timers again). A duration change honors `Expedition:LockoutDurationMultiplier` and does not insert a lockout that is not there when it is negative. Not ported: `Client:CreateExpeditionFromTemplate`, `eq.get_expedition_*` of other kinds, `Expedition:Get/SetLootEvent*`.
+
+- Task request cooldown (`Client::StartTaskRequestCooldownTimer`, `HasTaskRequestCooldownTimer`): accepting a task or showing a shared task selector starts the client's request timer for `TaskSystem:RequestCooldownTimerSeconds` (default 15; `OP_TaskRequestTimer` tells the client), and a task selector is refused with "you can't request another task for N minutes and S seconds" while it runs, unless the script says to ignore the cooldown; a GM has none and is told so.
+
+#### Quest events never raised (WP-EV; `crates/zone`: death.rs, quest.rs, item_scripts.rs, merchant.rs, alt_currency.rs, augments.rs, gmcmd_rest26.rs, procs.rs, inventory.rs; `crates/eq-quest-lua`: lib.rs) - upstream 1d9cb5c, unit-tested
+
+The night audit listed 22 events that the zone never raised. Raised now, at the point the C++ raises them, with the export fields of the `handle_*` functions of `lua_parser_events.cpp` (tests: `quest_events_raised.rs`, `augments.rs`, `procs.rs`, `alt_currency.rs`, `spell_effects.rs`, and one field test of every new table in `eq-quest-lua`):
+
+- `EVENT_ATTACK` (`NPC::Damage`: the NPC's `attacked_timer`, 12 s, `CombatEventTimer_expire`; fires on a hit when none came in the last 12 s or since the spawn, `e.other` the attacker; gated by a script that mentions `event_attack`, the timer runs always) and `EVENT_AGGRO_SAY` (a client's say to the targeted NPC within `Range:Say` when the NPC is engaged: `e.message`, `e.language`; an engaged NPC gets it instead of `EVENT_SAY` and none of the hail follow-ups).
+- `EVENT_ITEM_CLICK_CLIENT` / `EVENT_ITEM_CLICK_CAST_CLIENT` (the player script after the item's own event: `slot_id`, `item_id`, `item_name`, `spell_id`, `item`; for the cast form its answer replaces the item script's, so a non-zero answer stops the cast, as upstream).
+- `EVENT_DESTROY_ITEM` and `EVENT_DESTROY_ITEM_CLIENT` (the item the client destroys on its cursor, and the lore duplicate `SendCursorBuffer` destroys; upstream's third site is the pre-RoF `SwapItem` path).
+- `EVENT_WEAPON_PROC` (`Mob::ExecWeaponProc` of a client's weapon or augment proc: `e.target`, `e.spell`; non-zero stops the proc; the item is passed only by the two item proc callers, as upstream).
+- `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE` (item scripts; `e.aug` / `e.item`, `slot_id`, `destroyed`) and `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT` (player script: `item`, `augment`, `item_id`, `item_slot`, `augment_id`, `augment_slot`, `destroyed`), from `OP_AugmentItem` (insert, swap, remove, destroy; the removal events run while the augment is still in the item) and the augmentation sealer. Kept C++ quirks: the sealer's removal path passes the variable `slot`, which is still -1, as the slot (4294967295), and raises no player event; the sealer's insert gives the player event the item slot -1. Fixed vs C++: the item event `EVENT_AUGMENT_REMOVE` of the `OP_AugmentItem` paths reads `destroyed` with `std::any_cast<bool*>` of a stored `bool` (upstream throws `bad_any_cast` there); here `destroyed` is the real flag.
+- `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL` (`npc_id`, `merchant_id`, `item_id`, `item_quantity`, `item_cost`), `EVENT_MERCHANT_PRESELL` (`slot_id`, `item_id`, `item_type`, `other`, `item`; an answer of -1 cancels the sale and sends the dummy `OP_ShopPlayerSell` with slot -1), `EVENT_ALT_CURRENCY_MERCHANT_BUY` / `_SELL` (`currency_id`, `npc_id`, `merchant_id`, `item_id`, `item_cost`; raised before the currency moves).
+- `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT` / `_NPC` were raised already (`process_spell_ticks`); the ledger could not read their one-line mapping in `eq-quest-lua` (rustfmt puts a long arm's string into a block), which it does now.
+
+Not raised, because upstream raises none: `EVENT_ITEM_TICK` ("Unused" in `event_codes.h`) and `EVENT_PET_COMMAND` (the Lua handler exists, no call site); both are `excluded` in `docs/ledger/evidence.tsv`. Not tested through the whole packet path: the three plain merchant events (their helpers are tested; the buy and sell lifecycle test needs a database and has no script directory).
+
+- NPC level scaling (`NPC::LevelScale`, `NPC:NewLevelScaling` default on): a spawn that rolls a level above its type's gets the stats of that level, as the type is built: with a scale rate of 0 or a max level of 25 or less, 20 hit points per level (100 from level 48 outside the old world zones) and 2 maximum damage per level; otherwise hit points, damage, the seven stats and the five resists scale by `(roll / level - 1) * scalerate / 100`; with the rule off the old scaling (AC and ATK too, stats softened below level 26). Kept: the C++ `m_skip_auto_scale` condition (the NPC scale manager) is not consulted.
+- Lua (W4i batch 8, graveyard, corpses, entity list): `Zones:HasGraveyard`, `GetGraveyardZoneID` / `X` / `Y` / `Z` / `Heading` (the `graveyard` row of the zone's `graveyard_id`, read per call: the zone does not keep it), `Corpse:Bury()` (the row is buried, the corpse goes: `Corpse::Bury`), `Corpse:Summon(client[, spell[, check_distance]])` (the call answers true for a valid client: the result of the C++ is not known when the script call returns), `EntityList:ClearFeignAggro(mob)`, `EntityList:OpenDoorsNear(npc)`. Not ported: `Zones:GetInstanceTimeRemaining` / `SetInstanceTimeRemaining`, `Zones:Signal`, `Despawn`, `ClearSpawnTimers`, `DisableRespawnTimers`, `IsSpecialBindLocation`, `ShowZoneGlobalLoot`, `EntityList:GetClientByWID` / `GetGroupByLeaderName` / `GetDoorsByID` / `ChannelMessage` / `FilteredMessageClose` / `GetCloseMobList` / `ClearClientPetitionQueue`.
+
+- `NPC:SmartLastFightingDelayMoving` (default on): an NPC that starts to go home while feigned death hate is still on it sets its last fighting delay to 0, so it does not wait `NPC:LastFightingDelayMovingMin..Max` again the next time it loses its aggro (the C++ keeps this until the NPC is re-initialised).
+- Backstab elemental damage (`Mob::ResistElementalWeaponDmg`): a client's backstab with an elemental weapon (or augment) also adds the elemental damage after the defender's resist rolls (each type rolls `Int(0, 200)` against its resist; chromatic uses the lowest of five resists, prismatic their average), unless `Combat:BackstabIgnoresElemental`. Not ported: the same elemental damage in the main hand melee `GetWeaponDamage` (the doc of `weapon_damage_against`).
+- Lua (W4i batch 9, popups and guilds): `eq.popup_break` / `popup_indent` / `popup_center_message` (the spaces by the tag-free byte length, `53 - len * 0.80`) / `popup_link` / `popup_table` / `popup_table_row` / `popup_table_cell` / `popup_color_message` (`DialogueWindow`; **Fixed vs C++**: a break or indent count above 4096 is capped, the C++ appends without limit; the color name goes through the same table as `eq.get_hex_color_code`, which matches without case). `eq.create_guild(name, leader)` (the leader is found by name, an existing leader or a failure is told to the quest troupe, status 80, in yellow; **kept C++ quirk**: the new guild's leader rank is given to the *initiator*, not to the named leader) and `eq.set_guild(guild_id, rank)` (joins an existing guild: database row, client state, appearances, the world refresh; leaving with `GUILD_NONE` is not ported).
+
+- Spell globals and buckets (`Spells:EnableSpellGlobals`, `Spells:EnableSpellBuckets`, both off by default): `LearnDisciplines` and `ScribeSpells` (the GM commands and the Lua calls that go through `client_learn_disciplines` / `client_scribe_spells`) skip a spell the character does not qualify for: with the globals rule on, a spell listed in `spell_globals` needs the character's quest global of that name at the listed value (a number: at least; else equal; a failed query or a missing global says no); with the buckets rule on (and the globals rule off or not failing) a spell listed in `spell_buckets` needs the character's data bucket to compare as the row's `bucket_comparison` says (`Zone::CompareDataBucket`, kept: "lesser" lets an equal value pass). Not ported: the Lua getters `GetLearnableDisciplines` / `GetScribeableSpells` (not bound in the Lua crate).
+- eq-bot scenarios (`crates/eq-bot/tests/gm_commands.rs`, WP-G7): 33 GM commands that no scenario named are now said by a GM bot and answer with their usage line (no arguments), and `#loc`, `#zonevariable` (set, delete, clear), `#entityvariable` (set, delete, clear) and `#countitem` answer what they did. The scenarios run in the Acceptance workflow (they skip without `EQEMU_SERVER_DIR`).
+- Lua (W4i batch 10): `Client:GetLearnableDisciplines([min[, max]])` and `GetScribeableSpells([min[, max]])` (the spell ids, ascending: the class level window, the CHA hack, Tiger Claw, what is known; the scribeable list keeps the top rank of a spell group, taken from the loaded spells instead of the database). Not applied here: the `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates (they live in the GM-command paths `client_learn_disciplines` / `client_scribe_spells`).
+
+- eq-bot scenarios (`crates/eq-bot/tests/gm_events.rs`, WP-G7): a `global_player.lua` written into the stack's quest directory answers the quest events a GM session raises: `event_connect`, `event_gm_command`, `event_level_up` (`#set level`), the four spell book events (`#scribespell`, `#memspell`, `#unmemspell`, `#unscribespell`) and `event_disconnect` (a data bucket the scenario reads after the camp). Runs in the Acceptance workflow.
+
+
+#### WP-LE leftovers (`feat/leftovers-le`)
+
+- **Fixed vs the old port:** a finished cast trained the wrong skills (the id list was 14 / 15 / 17 / 18 / 19: Conjuration, Defense, Disarm Traps, Divination, Dodge). `IsCastingSkill` is Abjuration 4, Alteration 5, Conjuration 14, Divination 18, Evocation 24; Evocation, Abjuration and Alteration spells never trained and a cast could train Defense or Dodge.
+- `Client::CheckSpecializeIncrease` (the matching Specialize skill 43 to 47 is tried after each casting skill), the +5 Channeling chance after a regained concentration, and the two regain lines ("You regain your concentration and continue your casting." and the others' "X regains concentration and continues casting.", `Range:SpellMessages`); an uninterruptible spell still regains and speaks, as `CastedSpellFinished`.
+- Emotes (`OP_Emote` and the `/emote` channel) go through the receivers' social filter (`QueueCloseClients(..., FilterSocials)`).
+- Nothing to port for: NPC poison procs (only `OP_ApplyPoison` carries `POISON_PROC`), the bard / rogue / ranger parts of `DoubleSpecialAttack` (`bot.cpp` only), shared task update messages (none per step upstream). Ported in WP-LE2 (see "Engine pieces behind the leftovers"): the Tiger Claw damage filter case, the elemental weapon damage of NPC weapon items and NPC item `HPRegen` / meditate mana. Left: `GetEnvironmentDamageModifier` (Lua only, belongs to the Lua worker).
+
+- The scripts' `Client:GetLearnableDisciplines` / `GetScribeableSpells` go through the same `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates as the GM commands (`spell_gates::learnable`, applied on the quest engine thread with its own database handle; the answers of one script call share a two second cache while a gate is on).
+
+- Evolving items: a trade hands the row over (`evolve_transfer_ownership`, tested against the scratch tables). The recast stamp of item copies and the linked spell reuse timers (`pTimerLinkedSpellReuseStart`) are ported in WP-LE2 (see "Engine pieces behind the leftovers").
+- Lua (W4i batch 11): `Client:GetEnvironmentDamageModifier` / `SetEnvironmentDamageModifier` (a percent added to the damage of `OP_EnvDamage` in int32 math, applied before the fall reduction) and `GetInvulnerableEnvironmentDamage` / `SetInvulnerableEnvironmentDamage` (the report costs a point and nothing else, after the GM and invulnerable checks). Kept: the modifier is applied before the wrapped-negative fix of the Rust handler, the C++ applies it before the fall reduction and fixes the sign last.
+- Lua (W4i batch 12, creators and inventory reads): `eq.create_door(model, x, y, z, heading[, open_type[, size]])` (type 58 and size 100 by default; the entity id is reserved before the call returns and the door made when the actions are applied; shortcut: the C++ also reloads every zone door, `RemoveAllDoors` + `LoadZoneDoors`, which is not done) and `eq.create_ground_object_from_model(model, x, y, z, heading[, type[, decay_time]])` (a world container object, `IT64_ACTORDEF` without a model, no decay by default) return that id; `Inventory:CheckNoDrop`, `SupportsContainers`, `FindFreeSlot(for_bag, try_cursor[, min_size[, is_arrow]])`, `HasItemByUse(use[, quantity[, where]])`, `HasSpaceForItem(item, quantity)`, `CanItemFitInContainer(item, container)` over the client's profile. **Not ported**: `Inventory:GetSlotByItemInst`, `PutItem`, `PushCursor`, `SwapItem`, `PopItem` (the mutators belong to another worker).
+- Lua (W4i batch 13, `eq.create_npc`): `eq.create_npc(table, x, y, z, heading)` builds the NPC type from the table and adds the NPC (`new NPC(npc_type, nullptr, pos)` + `AddNPC`). **Kept C++ quirks** (`LuaCreateNPCParse`): a numeric field the table leaves out (or gives with the wrong Lua type) is not given its default: the macro writes the default into `size` (`npc_type->size = default_value`), so every missing field stays 0 (the type is memset), the NPC's size is the default of the *last* missing field (a `size` the table gave is overwritten by any later missing field), and `level`, `max_hp`, `runspeed` and the others the table forgets are 0. A bool field takes only a Lua boolean, a numeric field only a Lua number, a string field only a Lua string (else its default text); a number is cast through a 64-bit integer (the C++ cast of an out-of-range number is undefined; it wraps here), strings are cut to their buffer less one byte (**Fixed vs C++**, memory safety: `strncpy` into a full buffer leaves no end). Pinned by `create_npc_missing_fields_put_their_defaults_into_size` (eq-quest-lua) and `a_created_npc_has_the_tables_fields` (zone). Parsed and dropped (the zone has no member): `ranged_type`, `ammo_idfile`, `qglobal`, `mount_color`, `private_corpse`.
+
+### Engine pieces behind the leftovers (WP-LE2)
+
+- NPC items: an NPC's equipment (`Npc::equipment`, shared item data) now feeds what upstream reads from its item instances. `NPC::Attack`'s `ElemDmgAmt * ResistSpell(ElemDmgType, 0, this) / 100` is added to the base damage next to the bane damage (a pet, or any NPC with `NPC:UseItemBonusesForNonPets`; the resist roll is the ported `ResistSpell` with spell 0). `NPC::GetNPCHPRegen` adds the item `HPRegen` of the cached NPC item bonuses (`npc_regen_tick`). The NPC mana tick follows `NPC::Process`: `NPC:UseMeditateBasedManaRegen` gives 2 when engaged or without meditate skill, else `((meditate / 10 + (level - level / 4)) / 4) + 4` (the meditate skill is the class cap for its level, as `npc_mob` does), otherwise the sitting bonus of 3.
+- Linked spell reuse timers (`linked_reuse.rs`): a gem cast of a spell with `timer_id` (`EndurTimerIndex`) 1 to 19 starts `pTimerLinkedSpellReuseStart + timer_id` for `recast_time / 1000` less the focus reduction, sends `OP_LinkedReuse`, and another spell of that timer id cannot be cast from a gem until it runs out (`CheckCastingReq`, silent as upstream). `ResetCastbarCooldownBy*` / `ResetAllCastbarCooldowns` clear the timer and send a 0 s one; `SE_FcTimerRefresh` clears it without a packet. Not ported: the bard song start path does not set the linked timer (songs use their own pulse start in `bard.rs`).
+- Item recast stamps: `SetItemCooldown` / `ResetItemCooldown` rewrite the recast timestamp of every inventory copy with that id (or, as the C++ precedence reads, any item of the same linked recast type) and resend it as a charm update.
+- Ring spells (`ST_Ring`): `Handle_OP_CastSpell` keeps the ground location (`m_TargetRing`) of the packet; a ring spell hits what stands around it (nearest first, the caster not hit, a detrimental one needs sight from the caster to the location unless `npc_no_los`), and an AE duration ring spell puts its beacon there. An NPC caster uses the zero vector (kept from C++). A script's area spell (`is_scripted`) still centers on the given mob.
+- Tiger Claw: `Mob::CommonDamage` sends a spell hit of skill Tiger Claw to everybody near, the target too, under the spell damage filter, as an innate damage discipline (`send_damage_packet` takes the hit's skill).
+- Lua (W4i batch 14): `eq.log_combat` / `log_spells` / `log(category, message)` (lines of the combat, spells and quest logs; any non-negative category of `eq.log` goes to the quest log here, the C++ also drops an id past its category list), `eq.count_spawned_npcs({npc type ids})` (the list ends at the first nil, a non-number is type 0), `eq.get_instance_ids(zone_name)` (the initiator's) and `eq.get_instance_ids_by_char_id(zone_name, character_id)` (`Database::GetInstanceIDs`; a character id of 0 asks for the initiator's).
+- Lua (W4i batch 15, zone timers and client states): `Zones:Signal(id)` (a queue, one signal a zone pass is the zone script's EVENT_SIGNAL, as `m_zone_signals`), `Zones:SetInstanceTimeRemaining` / `GetInstanceTimeRemaining` (a plain number only a script sets, as upstream), `Zones:ClearSpawnTimers` and `eq.clear_spawn_timers` (the saved respawn rows of this instance), `Zones:DisableRespawnTimers` (every spawn point's respawn time becomes `u32::MAX`); `Client:SetAFK`, `SetFeigned`, `GetClientMaxLevel` / `SetClientMaxLevel`, `SetConsumption(hunger, thirst)` (the profile and OP_Stamina), `SetEXPEnabled` (the `character_data` row, the flag only when the write worked). Not ported: `Zones:Despawn`, `GetZoneDescription`, `IsSpecialBindLocation`, `ShowZoneGlobalLoot`, `Client:SetEXP`, `SetBindPoint`, `IsMedding`, `InZone`, the corpse reads.
+- Lua (W4i batch 16): `Client:SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]])` (no argument: the zone and place the client is in; else the given zone, instance and place, the heading stays the client's, the bind saved at once; bind 0 only), `SetSkillPoints`, `IncreaseSkill(skill[, value])` (a skill past the table is ignored; the C++ indexes it unchecked: **Fixed vs C++**, memory safety), `SetBaseClass`, `GetCorpseCount`, `GetCorpseID(nth)` (the `character_corpses` rows, `LIMIT n, 1` without an order as the C++), `EntityList:GetDoorsByID(entity id)`, `GetGroupByLeaderName(name)`. Not ported: `Client:GetCorpseItemAt` (the C++ loads the corpse into the zone and depops it for the answer), `SetStats` / `IncStats` / `SetMaterial` / `SetEXP`, `EntityList:GetClientByWID`, `ChannelMessage`, `FilteredMessageClose`, `GetCloseMobList`, `ClearClientPetitionQueue`.
+- Lua (W4i batch 17): `Client:TrainDisc(item_id)` (`TrainDiscipline`), `CountItemEquippedByID`, `CountAugmentEquippedByID`, `HasAugmentEquippedByID` (the worn slots 0 to 22, as the `Inventory` calls), `Zones:IsSpecialBindLocation(x, y, z, heading)` (the boxes of the zones that allow a bind outside a city; only x and y count, as upstream).
+- Lua (W4i batch 18): `Client:CalcCurrentWeight` (`vitals::current_weight`: the weight of the possessions and bags with the bag reductions and Packrat).
+
+## Beyond the C++
+
+### Beyond the C++: metrics (`crates/eq-metrics`; `crates/zone/src/metrics.rs`, `crates/world/src/metrics.rs`) - Rust-only, no upstream counterpart
 
 Not a port: an addition for operators (README "Metrics" has how to enable it and the series). Off by default.
 - Enabled by the config key `server.metrics.port` (not a rule: the rule table mirrors upstream's). 0 or absent
@@ -3028,7 +3559,7 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 - Lua (W4b batch 6, events): `EVENT_DAMAGE_GIVEN` (on the attacker) and `EVENT_DAMAGE_TAKEN` (on the target; a non-zero answer replaces the damage, a negative one makes it 0) with the C++ argument list (`entity_id damage spell_id skill_id is_damage_shield is_avoidable buff_slot is_buff_tic special_attack`, `other`), raised for the final damage in `apply_damage` (damage shields, buff slots and the tic flag are not told apart yet: 0 / -1 / false), `EVENT_CLICK_OBJECT` (player scripts, `e.object`), `EVENT_TARGET_CHANGE` (a client's target changed by `OP_TargetMouse`; `e.other` is the new target or a null mob), `EVENT_DROP_ITEM` (the item's script) and `EVENT_DROP_ITEM_CLIENT` (a non-zero answer from either keeps the item off the ground: it is gone) and `EVENT_NPC_SLAY` (the NPC, or the pet's owner, that killed an NPC or a player). The `EVENT_USE_SKILL`, `EVENT_DESTROY_ITEM_CLIENT` and `EVENT_TARGET_CHANGE` argument tables are filled too (nothing raises the first two yet: the zone has no `Client::UseSkill` and no destroy-item path with a script hook). Raising per hit and per target change is gated by whether any script under the quest directories mentions the event name (read once per name, forgotten at a reload), where the C++ asks `HasQuestSub`.
 - Lua (W4b batch 7): `Lua_Corpse` (`GetCharID`, `GetDBID`, `GetOwnerName`, `GetDecayTime`, `IsRezzed`, `IsEmpty`, `CountItems`, `GetWornItem`, `GetItemIDBySlot`, `GetFirstSlotByItemID`, `GetLootList`, `CanMobLoot`; `Lock` / `UnLock` (a player corpse's flag), `SetDecayTimer`, `ResetDecayTimer`, `SetCash`, `RemoveCash`, `RemoveItemByID([quantity])`, `ResetLooter`, `AddLooter`, `AllowMobLoot`; not ported: `Corpse:Bury`, `Summon`), `Lua_Inventory` (`CalcSlotId`, `CalcBagIdx`, `CalcSlotFromMaterial`, `CalcMaterialFromSlot`, `CountItemEquippedByID`, `HasItemEquippedByID`, `CountAugmentEquippedByID`, `HasAugmentEquippedByID`, `GetAugmentIDsBySlotID` from the worn items of the snapshot; a stack in the ammo slot counts 1; not ported: `PutItem`, `PopItem`, `SwapItem`, `PushCursor`, `FindFreeSlot`, `HasSpaceForItem`, `HasItemByLoreGroup`, `HasItemByUse`, `CheckNoDrop`, `CanItemFitInContainer`, `SupportsContainers`, `GetSlotByItemInst`), `ItemInst:GetItemID`, `GetItemType`, `GetPrice` (the item's column), `GetAugmentType`, `GetAugmentItemID`, `GetAugmentIDs`, `IsAugmented`, `ContainsAugmentByID`, `CountAugmentByID`, and `Mob:BuffFadeBySlot` / `BuffFadeBeneficial` / `BuffFadeDetrimental` / `BuffFadeDetrimentalByCaster` / `BuffFadeSongs` and `GetBuffSpellIDs`.
 
-## Beyond the C++: event feed (`crates/eq-events`; `crates/world/src/player_events.rs`) - Rust-only, no upstream counterpart
+### Beyond the C++: event feed (`crates/eq-events`; `crates/world/src/player_events.rs`) - Rust-only, no upstream counterpart
 
 - Enabled by the config key `server.api.port` (0 or absent = off: nothing listens, `World::events` is
   `None`). Gameplay, packets to the client and the database are the same with it on or off: world publishes
@@ -3047,7 +3578,7 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
   feed with the zone's names); the eq-bot scenario `group3_a_summoned_npcs_corpse_can_be_looted` reads the
   GM's two commands from the feed of the booted stack.
 
-## Beyond the C++: bazaar pages (`crates/world/src/bazaar_api.rs`) - Rust-only, no upstream counterpart
+### Beyond the C++: bazaar pages (`crates/world/src/bazaar_api.rs`) - Rust-only, no upstream counterpart
 
 - On `server.api.port`, next to the event feed: `GET /bazaar/listings`, `/bazaar/items`, `/bazaar/items/{id}`,
   `/bazaar/buylines`, `/bazaar/sales`. JSON, 127.0.0.1 only, no authentication.
@@ -3062,462 +3593,55 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
   scenarios `group2_bazaar_trader_buy` and `group4_barter_buy_line_and_sale_between_two_bots` read the
   listing, the buy line and the logged sale from the pages of the booted stack.
 
-## PvP (`pvp.rs`, `special_attacks.rs`, `corpse.rs`, `death.rs`, `spell_effects.rs`)
-
-Ported from `aggro.cpp` `Mob::IsAttackAllowed` / `IsBeneficialAllowed`, `attack.cpp` `Client::Damage` / `Client::Death`,
-`entity.cpp` `DuelMessage`, `client.cpp` `~Client`, `corpse.cpp` `MakeLootRequestPackets` / `LootCorpseItem`:
-- `attack_allowed`: a pet counts as its owner; two players fight only when both have the PVP flag (`Client:SetPVP`) or duel each other (both `dueling`, each naming the other);
-  nobody hits their own pet; player vs NPC is as before. Beneficial spells between players need equal PVP flags or a
-  duel (`SpellOnTarget` says "SPELL_NO_HOLD"; a detrimental one says `YOU_ARE_PROTECTED` to the target). AE target
-  lists use the same rule.
-- Duel: dying ends it (the opponent's kill gives the loser a duel corpse with the short rez window and `DuelMessage`:
-  `EVENT_DUEL_WIN` / `EVENT_DUEL_LOSE` when the con is above green, `DUEL_FINISHED` to everybody else); leaving the
-  zone or camping makes the opponent the winner (`DUEL_FLED`).
-- Melee: a player's auto-attack and swings work against another player when `attack_allowed` says so (the client melee
-  tick and `single_swing` took only NPC defenders before). Tested over the wire by the eq-bot full flow duel block: a
-  swing lands nothing outside a duel and does inside one.
-- Damage: a player's hit on a player is cut to 67% (80% archery/throwing, minimum 1; spells too); a player's pet does
-  half to a player; the 80% armor class cut and the PvP spell resist base and duration are in `eq-formulas`.
-- PvP loot: on a server with `ServerType` 1 the `PvPreward` variable (1 one item, 2 anything, 3 the `PvPitem` item)
-  gives the killing player (and their group) loot rights on the corpse; the one-item, any-item and reward-item loot
-  paths follow `LootCorpseItem`.
-- Kept C++ quirks: a duelist killed by a stranger leaves the opponent in the duel (the lookup runs after
-  `SetDuelTarget(0)`); the owner of a corpse that holds a reward item takes the reward instead of their things;
-  `GetPlayerKillItem() != -1 || != 1` is always true (no effect for non-bags).
-- `World:PVPMinLevel`: a level up to that level sets the PVP flag (message and appearance; the save is the next
-  autosave, not at once). The two checks in the C++ Client constructors are not ported (the level is not known there).
-- Guard assist (`Character:PVPEnableGuardFactionAssist`, on by default): a player or a player's pet that hits (melee,
-  special attack) or casts a detrimental spell on a player draws every `NPC::IsGuard` guard (guard races and
-  textures, the Gem Choppers, Heretics and King Ak'Anon factions) within 70 units that can see the victim or the
-  attacker, when the victim's faction standing with the guard is no worse than the attacker's.
-- PVP regions: when the zone has a water map, `OP_ClientUpdate` ends with `CheckRegionTypeChanges`: entering a PVP
-  region (`World:EnablePVPRegions`, off on `World:PVPSettings` servers) sets `temp_pvp`, leaving clears it;
-  `attack_allowed`, the beneficial check and Lua `GetPVP` count it (zone-in appearance and the saved flag do not,
-  as `GetPVP(false)`). The water-only NPC aggro clear of the same function is not ported.
-- Not ported: a duel ending by distance (upstream has none), the PvP stats window and points
-  (`OP_PVPStats`, `AddPVPPoints`; upstream writes no kill/death counters either), the PVP leaderboard, untargetable-body,
-  horse and special-ability immunity checks of `IsAttackAllowed`, `World:PVPSettings`. A pet's half damage is applied
-  to every melee-path hit, not only `NPC::Attack`. The guard assist of a spell runs once per cast on the main target.
-
-## Bind and teleport spell effects (`bind_effects.rs`)
-
-Upstream: `spell_effects.cpp` SE_BindAffinity (25), SE_Gate (26), SE_Teleport (83), SE_Succor (88), SE_Teleport2 (145),
-SE_GateCastersBindpoint (309), SE_GateToHomeCity (322); `zoning.cpp` `Client::SetBindPoint`, `Mob::Gate`, `NPC::Gate`,
-`Client::GoToBind`; `zone.cpp` `Zone::IsSpecialBindLocation`. Before this the spell landed and none of these did anything
-(soulbinders did not bind: `eq.self_cast(2049)`).
-
-- Bind Affinity: a GM or `Character:BindAnywhere` binds anywhere (the GM gets the message); else the zone must allow binds,
-  and outside a city only a self-cast, or another caster's inside the special boxes, binds (`CANNOT_BIND` otherwise). The
-  target gets OP_Action + OP_Damage (type 231, a client caster too), `SetBindPoint(base value - 1)` (an index outside 0-3 is 0;
-  the target's own position, the persistent instance only), `character_bind` saved, then `Save()`. Only the bind slot of the
-  effect is set (upstream's 2nd/3rd recall TODO is the same).
-- Gate: not with a Translocational Anchor (SE_AntiGate) buff, the base-value roll, `GATE_FAIL` to the caster; the limit value - 1
-  picks the bind (0: GateToBindPoint, the others MovePC to that bind). An NPC says `GATES` nearby, goes to its spawn point and
-  heals to `NPC:NPCHealOnGateAmount` percent when `NPC:NPCHealOnGate` is on and it is at or below it.
-- Teleport/Teleport2/Succor: spell y, x, z, heading in the zone named by `teleport_zone` ("same" = here); Succor rolls
-  `Spells:SuccorFailChance` (`SUCCOR_FAIL`), moves with EvacToSafeCoords, `Spells:EvacClearCharmPet` and
-  `Spells:EvacClearAggroInSameZone`. An NPC hit by a teleport to another zone is depopped unless a client owns it
-  (upstream's missing braces make a client-owned pet's case an early `break` as well); an NPC in the zone is moved (GMMove).
-- GateCastersBindpoint: the caster's bind (base value - 1) for the target; GateToHomeCity: bind 4.
-- Not ported: Mob::Gate's NPC-owned-pet handling beyond the above; SE_Translocate is in "Translocate and Sacrifice".
-- Tests: unit tests (bind in a city, outside, refused, GM, BindAnywhere, special boxes, gate to bind 0 and 1, teleport, succor
-  fail, caster bind, home city) and `itest_bind` (a client casts Bind Affinity: the `character_bind` row changes; casts a gate:
-  OP_RequestClientZoneChange).
-
-## Lua gaps seen on a server running an older build
-
-Checked against the quest-script error list of that server: `FindGroundZ`, `GetDefaultRaceSize`, `GetGMStatus`, `Admin`, `CountItem`,
-`eq.item_link`, `eq.get_owner`, `eq.get_initiator`, `eq.get_class_name` were already bound on main (added 2026-12-01/02, after that
-build). Added now: `Client:EnableTitleSet(title_set)` (`Client::EnableTitle`, what upstream's Lua calls it; the logs asked for
-`EnableTitles`, which upstream does not have) and `ItemInstance:GetItem(slot)` (the item in that socket; `GetItem()` without an
-argument is the item as before; `GetItem(slot)` was the failing call). Test: `enable_title_set_item_inst_get_item_slot_and_admin`.
-
-## Player event logs, Discord, telnet console, zone sharding (W5, 2026-12-03)
-
-**Player event logs** (`common/events/player_event_logs.cpp`). QueryServ's half (batch queue, ETL into the `player_event_*` tables, retention, settings push) was ported before; this adds the rest. Zone: `crates/zone/src/player_events.rs` (the settings from `player_event_log_settings` at boot and from queryserv's `ServerOP_SendPlayerEventSettings`, `IsEventEnabled`, `RecordPlayerEventLogWithClient`: the cereal `PlayerEventContainer` packet and its delivery to world, or to queryserv with `Logging:PlayerEventsQSProcess`; `Client::player_event` for client methods that cannot see the settings: the event is queued on the client and sent on the next tick). World: `crates/world/src/player_events.rs` (`Init`: settings rows, the missing ones inserted, ETL ids, retention truncation; `ServerOP_PlayerEvent` into the batch queue; `Process` on the batch timer and the hourly truncation; `ReloadSettings` on `ServerReload` Logs; an event with a webhook is also forwarded to UCS). Event bodies are cereal single line JSON in the struct's field order (the augment ids of loot and destroy events are left out when 0). Call sites ported: GM_COMMAND (not for `Logging:PlayerEventsIgnoreGMCommands`), ZONING, AA_GAIN, AA_PURCHASE, ITEM_DESTROY (alcohol deleted by the client), LEVEL_GAIN / LEVEL_LOSS, LOOT_ITEM (NPC corpses), MERCHANT_PURCHASE / MERCHANT_SELL (the platinum merchant window), TASK_ACCEPT / TASK_UPDATE / TASK_COMPLETE, REZ_ACCEPTED, DEATH, SPLIT_MONEY (group and raid). Tests: zone `player_events::tests` (settings off/on, packet round trip, QS routing), world `player_events::tests`, queryserv `settings_packet_round_trip`.
-Batch 2 (same day) adds SAY and SPEECH (not for `#` or `^` lines), SKILL_UP, WENT_ONLINE / WENT_OFFLINE, FORAGE and FISH success and failure, GROUNDSPAWN_PICKUP, DROPPED_ITEM, COMBINE_SUCCESS / COMBINE_FAILURE, ITEM_CREATION (`summon_item`), NPC_HANDIN (what the player gave and what the hand-in gave back, recorded when the trade window of an NPC closes), TRADE (player to player, once for each side as upstream does), TRADER_PURCHASE / TRADER_SELL (the bazaar buy, and the purchase by parcel), PARCEL_SEND / PARCEL_RETRIEVE (the parcel and each item of its bag), GUILD_TRIBUTE_DONATE_ITEM / PLAT, GUILD_BANK_DEPOSIT / WITHDRAWAL / MOVE_TO_BANK_AREA, BARTER_TRANSACTION (a sale in one zone: both sides), EVOLVE_ITEM (progression and XP transfer), and POSSIBLE_HACK for the 14 GM opcodes a player sends (`gm_opcodes.rs`, "Used /kick" and the rest). Tests: `player_events::tests`, `player_events_more::tests`. Not ported: PARCEL_PRUNE, a few POSSIBLE_HACK call sites in `client_packet.cpp` (the cheat manager ones and most of the banker, memorize, illusion, disarm and pick pocket ones are ported, see batches 3 and 4), the `PlayerEvent` quest API, and the NPC_HANDIN `is_quest_handin` flag is "a quest engine is running" (`HasQuestSub(EVENT_TRADE)` is not available). Kept: with `Logging:PlayerEventsQSProcess` off world records and with it on queryserv does; a zone does not drop its queryserv link when the rule is turned off at runtime.
-
-**Discord webhooks** (UCS, `crates/ucs/src/discord.rs`). `ServerOP_PlayerEvent` is decoded, the event type's `discord_webhook_id` is looked up in `player_event_log_settings` (reloaded on `ServerReload` Logs) and the webhook URL in `discord_webhooks` (eq-log); the embed (`GetDiscordPayloadFromEvent`: AA gain / purchase, combine, death, discover, dropped, fish / forage, destroy, level, loot, ground spawn, NPC handin, say, GM command, skill up, split money, task accept / update / complete, trader purchase / sell, rez, merchant, zoning, and the no-data events) is POSTed; `ServerOP_DiscordWebhookMessage` is queued per webhook id and sent once a second, messages joined up to 1900 characters. shortcut: delivery runs the system `curl` on a blocking thread (no TLS library is in the build and Discord webhooks are https only, no new dependency was added; decided: keep it, curl ships with Windows 10+ and Ubuntu); a missing curl is logged ("cannot run curl") and the message dropped; a 429 is retried after `retry_after`. Tests use a recording `Sender`, nothing is sent. The TRADE embed is ported with its newline quirks. Not ported: the eq-log Discord sink (the hook stays unregistered).
-
-**Telnet console** (`crates/world/src/console.rs`, `console_cmds.rs`; `server.world.telnet.{enabled,ip,port}`, default 127.0.0.1:9001). The line protocol of `ConsoleServerConnection` (a localhost peer is admin without a login, otherwise `Username:` / `Password:` against `account` plain or MD5, status 50 or more; telnet option bytes skipped, backspace edits, `help` lists what the status allows) and the commands acceptmessages, auction, broadcast, echo, emote, exit, flag, gmsay, guildsay, kick, lock, lsreconnect, md5 (hashed by the database), ooc, ping, quit, setpass, tell, unlock, version, whoami, worldshutdown, zoneshutdown. Chat on the guild, auction, ooc, broadcast, tell and gmsay channels is shown on the consoles that accept messages, and a tell to `*name` reaches that console. Kept C++: `setpass` looks the account up and never changes the password. Also ported: who (all its filters and status labels, 20 lines for a status under 80), zonestatus, uptime (world, or a zone server by id), iplookup, reloadworld, signalcharbyname. Not ported: the `You told ...` echo of a tell to a console (the commands that answered "Command not found" here are ported in batches 3 and 4). Tests: `console::tests`, `console_cmds::tests` (no socket is opened).
-
-**Zone sharding** (`crates/zone/src/zone_shard.rs`, `zone.shard_at_player_count`): `Client::ShowZoneShardMenu` (silent `#zoneshard` saylinks, shown at zone-in unless `Zone:ZoneShardQuestMenuOnly`), `#zoneshard` with all its checks, `GetInstanceZonePlayerCounts`, and the shard choice for a client moved into a sharded zone (the first shard under the limit, else a new instance with the 100 year shard duration). shortcut: the choice runs in `handle_zone_change` for every zone mode but zone lines, not inside `MovePC`. Kept C++: `#zoneshard <zone> 0` is treated as no instance and picks a shard; the Lua `ShowZoneShardMenu` binding is not ported.
-## Zone auras, find path and pet rename (`aura.rs`, `find_person.rs`, `pet_rename.rs`) - upstream 1d9cb5c, unit-tested, one DB itest
-
-**Auras and traps** (zone/aura.cpp, `Mob::MakeAura`, `RemoveAura`, `RemoveAllAuras`, `ZoneDatabase::GetAuraEntry` / `SaveAuras` / `LoadAuras`, `Handle_OP_RemoveTrap`, `Handle_OP_UpdateAura`).
-`SE_PersistentEffect` (351) in `land_spell` makes the aura of the `auras` row whose `type` is the spell (`Mob::MakeAura`): the NPC type is loaded, the aura is an NPC (`Npc::aura`, flying) that is added to the zone without a spawn packet, a trap (types Totem, EnterTrap, ExitTrap) is placed five units in front of the caster, and a client's window gets `OP_UpdateAura` (action 0, type 1, name, entity id, icon: `auras.icon`, or the spell's `new_icon` for -1; a trap is not sent).
-Slots: 1 plus the AA effects `SE_AdditionalAura` (353) / `SE_IncreaseTrapCount` (352), else "NO_MORE_AURAS" / "NO_MORE_TRAPS".
-`Aura::Process` is `auras_tick` (from `npc_process_all`; the NPC loops skip aura NPCs, as do the aggro scans and the zone-spawn bulk): the aura goes when its owner is gone, or when `duration` ends (the owner is told "<name> has expired." and a client's window entry goes); a following aura moves to the owner (1 s) and the spawn update goes to the clients it spawned for; every second `ProcessSpawns` spawns / despawns it for the clients it is for (`Aura::ShouldISpawnFor`: the owner, the owner's group or raid group, everybody, nobody) and the type runs: OnAllFriendlies (clients and their pets in range), OnAllGroupMembers (the caster's group or raid group, with their pets and swarm pets; the caster alone and its pets when ungrouped), OnGroupMembersPets (the pets and swarm pets only; for a pet's aura the pet's owner is the group member), Totem, and ExitTrap / EnterTrap (enemies by `IsAttackAllowed`; a trap fires once and is removed). A buff spell is cast when a mob comes in range and faded by spell and caster (`BuffFadeBySpellIDAndCaster`) when it leaves or the aura ends; `cast_time` re-casts on everybody inside (its timer starts with the first one). `RemoveAllAuras` (camp or zone-out: `on_disconnect`) saves the auras that follow the caster to `character_auras` and resets the window (`OP_UpdateAura` action 2); `LoadAuras` makes them again at zone-in. `OP_RemoveTrap` removes a trap of the client (else "NOT_YOUR_TRAP"), `OP_UpdateAura` (action 1) removes an aura and is sent back.
-A single-target spell lands on the mob as it is (the aura is no side of a fight, so `land_spell` is called and not the group and side filter of `spell_finished`); group and area target types go through `spell_finished` around the aura.
-Not ported: the item and spell sources of `aura_slots` / `trap_slots` (only the AA effects count), the quest calls ("TODO" upstream), `Pathing` movement ("TODO" upstream), `JoinGroupSpawnCheck` (upstream never calls it; the one-second `ProcessSpawns` spawns the aura for a new group member). Kept C++ behaviour: `GetCloseMobList(distance)` is the whole mob list when the squared distance is above `Range:MobCloseScanDistance` (as here); the aura NPC reaches clients only through `ProcessSpawns`, upstream's zone-in bulk spawn (which asks `Aura::ShouldISpawnFor`) is not sent. Fixed vs C++: an aura NPC type with no hit points gets 1 (it could never cast here).
-
-**Find path** (`Handle_OP_FindPersonRequest`, `Client::SendPath`, `SendPathPacket`, `CullPoints`): `/find` and the group leadership "Find Path to PC" ability. With `Pathing:Find` on, `FindRoute` runs from the client's head (z plus size * 0.9, size at least 6) to the target's; no route or a partial one answers an empty `OP_FindPersonReply`; the points are the destination, the client's position, the route (up to a teleporter) and the target's position, at most 36 (more, or fewer than 2: an empty reply, with "Too many points" / "Too few points" for a GM above status 10). With it off: the straight line, or a `MovePC` to a trader or buyer under `Bazaar:EnableWarpToTrader`. The packet is `FindPersonResult_Struct` (the destination, then the points in y, x, z order, the last point again). Kept C++ quirk: `CullPoints` only ever thins a list of 36 or more points and stops below 36 (its early `return` leaves the whole function). Without a nav mesh the null pathfinder's route is the answer. The eq-bot scenario `find` (`Bot::find_person`, `Event::FindPath`) sends the request for a spawn of the zone and checks the reply. Lua `Client:SendPath(target)` is bound (`HostAction::SendPath`). The navmesh loader, `FindRoute` / `FindPath` and the NPC movement through them were ported earlier (see "pathfinder").
-
-**Pet rename** (`Handle_OP_ChangePetName`, `IsPetNameChangeAllowed`, `GrantPetNameChange`, `ClearPetNameChange`, `ChangePetName`, `InvokeChangePetName`): the data bucket `PetNameChangesAllowed` of the character (or `Pets:AlwaysAllowPetRename`) allows one rename; the request is answered with `ChangeNameResponse` Ineligible (-4), Denied (0) or Accepted (1). A name passes `CheckNameFilter` (letters, at least four, no run of three, the `name_filter` table) and `IsNameUsed` (a character of that name) and is not the pet's current name; it is saved to `character_pet_name` and applied with `TempName` (every client is told with `OP_MobRename`), the bucket is deleted. Lua `Client:GrantPetNameChange()` is bound (`HostAction::GrantPetNameChange`: the bucket and the rename window, `OP_InvokeChangePetNameImmediate`). The reminder window is sent at zone-in (`InvokeChangePetName(false)`, not with `Pets:AlwaysAllowPetRename`). Not ported: Perl.
-
-## Server event scheduler (`eq-db-repos` scheduler.rs, `crates/world/src/scheduler.rs`, `crates/zone/src/scheduler.rs`) - upstream 1d9cb5c, unit-tested
-
-`ServerEventScheduler` over `server_scheduled_events` (rows with `deleted_at is null`), polled once a minute. **World** (`WorldEventScheduler::Process`): a changed table (count or any field) sends `ServerOP_UpdateSchedulerEvents` to every zone; a due `broadcast` is a yellow emote to everybody, a due `reload_world` is `ServerReload::WorldRepop`. **Zone** (`ZoneEventScheduler::Process`): `hot_zone_activate` (event data lists zone short names) sets `Zone::is_hotzone` while due; `rule_change` (`rule=value`) sets the rule while due and loads the rules again when one ends; `content_flag_change` adds the flag while due and reloads the flags when one ends. An event is due by its cron expression (five fields, `*`, ranges, steps, lists, month and day names; due at the second 0 of a matching minute, the C++ pads its window by 10 s, kept), else by the start and end fields (a 0 is the current value, all end fields 0 never ends). Times are local time as broken-down fields (Windows `GetLocalTime`; UTC elsewhere). Kept C++ behaviour: an event stays due at every poll of its window (a broadcast repeats every minute of it); ending a rule or flag event clears the zone's whole active list. Fixed vs C++: a `rule_change` without `=` does not index a missing part. Not ported: nothing of the scheduler; the table is empty on the local server, so it is tested with built events only (a poll against a real table is not).
-
-**Batch 3 (2026-12-03): item discovery, the NPC combat record, the cheat manager, cross-zone barter events, the rest of the telnet console.**
-- Item discovery (`crates/zone/src/discovery.rs`): `Client::CheckItemDiscoverability` / `IsDiscovered` / `DiscoverItem`. The first time any character gets an item from a merchant (platinum or alternate currency), an NPC corpse, fishing, foraging, a ground spawn, a tradeskill, a task reward or an evolve, a `discovered_items` row (item, character name, date, account status) is inserted, DISCOVER_ITEM is recorded and `EVENT_DISCOVER_ITEM` is raised (the item as its argument); a GM only sees "Your GM flag prevents ... from being added to discovered items." Rule `Character:EnableDiscoveredItems`. Upstream sends no server-wide message: a quest does that from the event. shortcut: the known ids are cached on the `Server` (the C++ keeps them in the `Zone`).
-- NPC combat record (`combat_record.rs`): started when the NPC engages (`combat_event`), stopped when it disengages and when it dies, fed by every HP change below the maximum (melee damage, spell damage and healing, mending). Kept C++ quirk: a heal that reaches the maximum is not counted. `EVENT_DEATH_COMPLETE` / `EVENT_DEATH_ZONE` now carry the real combat start, end, damage and healing received (they were zeros). KILLED_NPC, KILLED_NAMED_NPC (a `#` name that is not a raid target) and KILLED_RAID_NPC are recorded for every member of the raid, group or client that got the experience. Not wired: pet regeneration, the NPC HP set by the GM commands and quest API (they use no combat record upstream either unless they go through `SetHP`).
-- Cheat manager (`cheat_manager.rs`): the warp detector (the movement since the last check against `Cheat:MQWarpDetectionDistanceFactor`, the shadow step and knock back and port exemptions, a GM speed or a rooted client is not a warp), MQZone / MQGate for a zone line request no zone point explains, the absolute warp, MQFastMem, `Cheat:*ExemptStatus` and `Cheat:Enable*Detector`, `Cheat:MarkMQWarpLT`, POSSIBLE_HACK events, the Cheat log category and `EVENT_WARP`. Kept: the fast memorization check subtracts as unsigned, so only a memorization in the same millisecond as the last one counts. Fixed vs C++ (operational): the ghost detector is not armed (the RoF2 client has no `OP_MovementHistoryList`, so upstream would report every RoF2 player on every position update after a minute). Not ported: the `Sense` exemption (upstream never sets it), `OP_UnderWorld` (spell and melee push are ported, so the knock back exemption is set) (upstream's cheat manager has no boat exemption: a client on a boat is placed by the boat's position before the check, see "Player state leftovers"). The `Assist` exemption and the target check (untargetable body types, beyond the clip plane) are in batch 4.
-- Cross-zone barter: BARTER_TRANSACTION is recorded on the buyer's zone when it commits, on the seller's zone when the sale is paid ("Successful Barter Transaction") and when the escrow is returned ("Failed Barter Transaction"; it has no buyer name or price because the buyer's zone never answered). Not ported: the in-zone "significant failure" rollback of upstream (this port never rolls a sale back after the items moved: the buyer's zone commits before the seller's zone settles).
-- Telnet console: czcast, czmove, wwcast, wwmove, wwmarquee, reloadzonequests, zonebootup, zonelock (list; lock and unlock for status 101 and up) and api (get_zone_list, get_server_counts, lock_status, get_reload_types, reload). Fixed vs C++ (memory safety): upstream's `czmove` writes `std::string` members into a raw packet buffer that was never constructed; here it is the fixed layout the zones read. The JSON of `api` is indented as jsoncpp does but is not byte for byte the same (`get_client_list`, `get_database_schema` and `get_guild_details` are in batch 4).
-
-**Batch 4 (2026-12-03): the leftovers.** Telnet `api get_client_list` (`full` adds the long row), `get_database_schema` (the table lists of `database_schema.h`, generated into `crates/world/src/schema_tables.rs`; bot and mercenary tables left out) and `get_guild_details` (world keeps only the guild name, tribute and online members, so the row has just those). Cheat manager: the `Assist` exemption (`/assist` that names a target, and group assist) and `Server::target_hack_check` for `OP_TargetMouse` (an untargetable body type, or a mob beyond the zone clip plane, drops the target and records POSSIBLE_HACK; a zone with a clip plane of 0 is not checked). POSSIBLE_HACK events added for: the banker checks of `OP_BankerChange` and `SwapItem`, `OP_MemorizeSpell` of an unscribed spell, `OP_Illusion` from a non GM, `OP_Disarm` with a foreign source, `OP_PickPocket` too soon or out of range, the two bazaar "not enough money" checks, the vendor buy quantity cheat, the instant camp, and `OP_SpawnAppearance` Size and Sneak without the skill. Not ported: knock back, Sense, the item-click cast-spell checks (clicks go through `OP_ItemVerifyRequest` here), the `<SoF`-only checks of `spells.cpp`, bank coin-move banker checks (bank coin moves are not ported).
-- Bind arrival (fix): OP_ZonePlayerToBind carries the bind's x, y, z, heading for a death to the bind (it was zeros) and the respawn-from-hover packets use the struct's x, y, z order (they were y, x, z); ZonePC's `m_Position = bind` for GateToBindPoint/ZoneToBindPoint is done in `move_pc_mode`. Tests: a gate to another zone saves the exact bind coordinates and the zone-in spawns there (`itest_bind`).
-
-### Player state leftovers (W8, 2026-12-03)
-
-**Hunger and thirst** (`food.rs`, `vitals.rs`, `spell_bonuses.rs`, `aa_bonuses.rs`): the client eats and drinks on its own (`OP_Consume`, ported earlier; there is no server side auto-eating). `Client::DoStaminaHungerUpdate` runs on the `consume_food_timer` (46 s, 92 s for a monk, times `100 + Metabolism` percent from the buffs, worn items and AAs; the timer follows the bonuses at the 6 s client tic, upstream sets it in `CalcBonuses`): both levels lose `Character:FoodLossPerUpdate` (three times on a horse), clamped to 0..6000, nothing for a GM and nothing in the Bazaar (the packet then says 6000); SE_Hunger 115 (Song of Sustenance) keeps both at 3500 or more; `OP_Stamina` goes out every time. `Client::IsStarved` (not a GM, `Character:EnableFoodRequirement` and `Character:EnableHungerPenalties` on, hunger or thirst 0) zeroes the hit point regen base and drops the sitting and meditation mana regen and the base endurance regen. SE_Metabolism 233 adds up in the spell, item and AA bonuses. Kept: `Hungry` / `Thirsty` (Lua) are unchanged; the hunger penalties rule is off by default as upstream.
-
-**Controllable boats** (`client_process.rs`): `OP_ClientUpdate` with another spawn id that is a Boat (141) or Rowboat (502) NPC: the steerer's delta goes to the boat, the update with the boat's *old* position (built before the move, as upstream) goes to the clients within 300 of it except the steerer, then the boat is moved to the packet position (`GMMove`, saved as its guard spot, update to every client). A client with a `vehicle_id` sends its position as an offset: the boat's heading turns it (`fmod(heading * 360 / 512, 360)` degrees) and the boat's position is added, the heading too; a missing boat logs "Can't find boat for client position offset." and uses the raw position, a turning boat drops the update. The cheat manager sees the absolute position (upstream has no boat code in it). Fixed vs the earlier port: the boat races of `OP_BoardBoat` / `OP_ControlBoat` were 72 (Ship) and 73 / 502; upstream `IsControllableBoat` is Boat 141 and Rowboat 502.
-
-**caster_requirement_id and the NPC cast checks** (`spell_restriction.rs`, `spells.rs`, `npc_spells.rs`): the spells column `field220` is `caster_requirement_id`; a client's cast is stopped (before the mana check) when the caster fails `PassCastRestriction(caster_requirement_id)`, with `SendCastRestrictionMessage` (generated from the C++ switch: the per id text, "Your spell is interrupted." / "Your combat ability is interrupted." for a discipline / "Your target does not meet the spell requirements." for the target, the plain default texts for ids without a case). An NPC's AI cast (`AIDoSpellCast`) and a script cast (`Mob:CastSpell`) go through the same two checks (`DoCastingChecksOnCaster` and `DoCastingChecksOnTarget`): a refused AI spell leaves the cast to the next spell of the list; only a client is told why. The AA cast (both the normal and the bard instant path), the item click and a script cast by a client run the same check as upstream's `DoCastingChecksOnCaster` callers; a discipline is cast through `OP_CastSpell` and gets it there. Not ported: bots.
-
-- Arrival without floor (fix): `Client::SendMobPositions` was not ported. CompleteConnect sends every mob in the zone, the client itself included, an `OP_ClientUpdate` at zone-in; the RoF2 client treats a position in the initial spawn struct differently from a position update, and without that update it sends a spot in a wall or without floor to the safe point (the C++ client stays). Now `send_mob_positions` runs right after EVENT_ENTER_ZONE. The earlier note ("not a server bug") was wrong. Tests: the fake-client zone-in gets its own position update (`itest_client`); the diff_cpp harness takes `EQBOT_DIFF_POS=x,y,z` (start point) and `EQBOT_DIFF_ORDER=<dir>` (packet order dump, `EQBOT_DIFF_FULL` for whole bodies).
-
-### zone blocked spells (`crates/zone`: blocked_spells.rs) - upstream 1d9cb5c, live-tested 2026-12-03 (live 14: "You cannot cast that here." in the Plane of Sky, the GM flag bypasses)
-Ported: `Zone::LoadZoneBlockedSpells` (`ZoneDatabase::LoadBlockedSpells`: the `blocked_spells` rows of the zone by `id`, with the content
-filter, at boot and on `ServerReload` type 4), `Zone::IsSpellBlocked` (spell 0 blocks every spell, a row that names a spell is its exception
-when 0 is there too, type 1 is zone wide, type 2 a region: the axis aligned box `location -/+ difference`), `Zone::GetSpellBlockedMessage`,
-`Mob::DoCastingChecksZoneRestrictions` for a client's spell gem cast, item click and AA cast (an NPC bypasses it, as upstream): blocked
-spells (the row's message in red), levitation effects (SE 57) where `canlevitate` is 0, detrimental spells in a no combat zone, day only and
-night only spells (strings 208 and 209), outdoor only spells (234). A GM is told which restriction it bypassed (the first one that applies; the C++ goes on to tell of the later ones too) and the cast goes on. The checks run inside `caster_requirement_fails`, after the caster requirement.
-Lua: `Zone:IsSpellBlocked(spell_id, x, y, z)` and `Zone:GetZoneTotalBlockedSpells()`. Tests: `blocked_spells_tests.rs` (the row logic,
-the checks, an item click, a zone boot reading scratch rows). Kept C++ behaviour: the load runs only while the zone has no rows (so a
-reload with rows present does nothing); `EQTime::IsDayTime` is `hour >= 5 || hour < 19`, true at every hour (a day only spell is never
-refused, a night only spell is refused outside 19:00-4:59); a row with a type other than 1 or 2 never blocks and has no message; a
-region row is tested with the caster's position; the message text of a matching row may be empty. Not ported: the GM bypass line is plain text
-(`Spell name (#castspell id)`, no saylink), the SpellFinished-time checks (every upstream caller passes `check_on_casting` true); bard song twists and NPC casts are not checked here, the event `EVENT_SPELL_BLOCKED` (never raised upstream either).
-
-## World CLI, content routing, LSPX, profanity, garbling, raid notes (WP-10, upstream 1d9cb5c)
-
-- **World CLI** (`crates/world/src/cli.rs`, `cli_dump.rs`, `world/cli/*.cpp`): `rust-world <command> [arguments]` runs one command and exits, as
-  `world.exe` does, in the current folder (`eqemu_config.json` there). Commands: `world:version`, `database:version`, `database:schema`
-  (the table groups of `DatabaseSchema`, bot tables empty), `database:set-account-status {name} {status}`, `database:dump` (the options
-  `--all --content-tables --login-tables --player-tables --state-tables --system-tables --static-instance-data --table-structure-only
-  --table-lock --dump-path= --dump-output-to-console --drop-table-syntax-only`; runs `mysqldump` with a `login.my.cnf` it removes
-  afterwards, files `backups/<db>-<date><groups>.sql`), `character:copy-character {source} {destination} {account}` (the same
-  `eq_db_repos::copy_character` as `#copycharacter`), `etl:settings`, `db_version`, `--help` (the grouped menu) and the usage text of a command
-  run without its arguments. JSON is written like jsoncpp's `operator<<` (tab indent, sorted keys, short arrays on one line).
-  Not ported: `bots:*` and `mercs:*` (the features are not ported), the `test:*`
-  developer harnesses, the bot and merc table groups of the dump (`--compress` is ported: see WP-10c). Differs: the first
-  argument is a command only when it is one of these names (`rust-world C:\server` still means a server folder; upstream treats every
-  argument with a `:` as a command and boots the world for an unknown one); `compile_date` and `compile_time` are empty.
-- **World content routing** (`crates/world/src/content_route.rs`): `WorldContentService::FindZone` runs in `EnterWorld` over the character's zone: the
-  first static global instance (`is_global = 1`, `never_expires = 1`) of the version of the zone that passes the expansion and content flags is
-  logged as a remap. Kept C++ behavior: the C++ overwrites the instance id with the character's own right after, so the answer changes
-  nothing but the log. The zone (`content.rs`) already routes zoning with the same rule.
-- **Profanity, garbling and raid notes** (zone): `profanity.rs` loads `profanity_list` at zone boot and on `ServerOP_RefreshCensorship` (the
-  world sends it to every zone after `#profanity`; the zone that ran the command reloads at once) and redacts whole words, case blind,
-  with `*` in every chat channel but say (`ChannelMessageReceived`; texts under 3 or from 4096 bytes are left alone). A drunk
-  character's chat (`intoxication > 0`, not a GM, not server wide OOC) is garbled with `intoxication / 3` percent (the book garbler of
-  `Client::GarbleMessage`) and speaks the common tongue. Quest globals: `QGlobalPurge` runs at zone boot; `ServerOP_QGlobalUpdate/Delete` change nothing here by
-  design (the upstream zone refreshes a cache; this zone reads the table on every call). Raid notes (`RaidCommandSetNote`, `ServerOP_RaidNote`,
-  `SendRaidNotes` with the raid join): saved in `raid_members.note` (63 characters), announced to every zone, sent to the whole raid as
-  `raidSetNote`. `ServerOP_SpawnPlayerCorpse` loads the `character_corpses` row and puts the corpse in the zone; `#corpse moveallgraveyard` and the instance
-  shutdown send it for each moved corpse (`SendWorldSpawnPlayerCorpseInZone`).
-
-## World, UCS, queryserv and loginserver leftovers (WP-10c, upstream 1d9cb5c)
-
-The item list with weights is `gap_WP10c_20261204.md`.
-- **Log outputs** (`crates/zone/src/log_relay.rs`, `crates/world/src/log_relay.rs`, `eq-log` `origination_zone`): the gmsay handler of the
-  zone (`Zone::GMSayHookCallBackProcess`: a line `[Category] [function] text`, several lines as the first and `--- ` for the rest, `%` becomes `.`,
-  4000 bytes at most, a message with `OP_SpecialMesg` is dropped; sent to every client of status 80 (`QuestTroupe`) and up, in the category's
-  gmsay colour) and of world (`WorldBoot::GMSayHookCallBackProcessWorld`, only with `Logging:WorldGMSayLogging`, an emote to the GMs of every zone,
-  its first of several lines is `  ---text`) are registered at boot. The Discord sink (`DiscordWebhookMessageHandler`: `[**Category**] **Zone** [**short_name**] ` or
-  `[**Category**] **World** ` before the text, a SQL fence for `MySQLQuery`) goes to a webhook as `ServerOP_DiscordWebhookMessage` (zone: by way of
-  world to UCS; world: to UCS). The hooks run on any thread, so they only queue the lines on the event channel of the zone or world; nothing
-  logs from a hook. In `rust-server` the Discord handler is the world's (one per process); the zones register theirs only in a process of their own.
-- **LFGuild** (`crates/zone/src/lfg.rs`): `ServerOP_LFGuildUpdate` (from queryserv by way of world) shows the guild's listing in the window of its
-  members in the zone (`OP_LFGuild`, command 1; an unknown guild name changes nothing); at zone-in with `Guild:EnableLFGuild` the zone asks queryserv for the
-  guild's listing (in a guild) and the player's (`SendGuildLFGuildStatus`, `SendLFGuildStatus`).
-- **Loginserver command handler** (`crates/loginserver/src/cli.rs`): `rust-login [dir] <command> [arguments]` with `login-user:check-credentials`,
-  `login-user:check-external-credentials`, `login-user:create {username} {password} [--email=]`, `login-user:update-credentials`,
-  `web-api-token:create --read --write`, `web-api-token:list`, `world-admin:create {username} {password} {email}`, `world-admin:update` and
-  `health:check-login`; `--help` prints the grouped menu and a command without its arguments prints its usage, as `EQEmuCommand` does. Kept C++
-  behaviour: `web-api-token:create` needs `--read` and `--write` together (the C++ tests `!read || !write` and its message says "or both"); the token text pads a
-  one digit byte on the right (`{:0<2x}`). Differs: a first argument is a command only when it names one; `health:check-login` probes the configured SoD
-  port (the C++ has 5999 in the code). A missing `login_opcodes*.conf` is written with the defaults of `Check*OpcodeFile` (`default_opcodes.rs`).
-- **`database:dump --compress`**: GNU tar (`.tar.gz`) else 7-Zip (the C++ names its 7z archive `.zip`) else a warning, then the `.sql` goes. Fixed vs C++ (data loss): when the tool fails
-  the `.sql` stays (the C++ removes it whatever happened).
-- **Telnet `api`** prints the JSON byte for byte as jsoncpp's `operator<<` (`crates/world/src/jsoncpp.rs`: tab indent, `"key" : value`, arrays of scalars on one
-  line while they fit in 74 columns, `%.17g` doubles with `.0`, control characters as `\u00XX`, an object or array value on the line after its key (as jsoncpp does), a final newline and then the `\n\r` of `SendLine`; the CLI uses the same writer).
-- **`#show proximity`** now marks the four corners of the target NPC's proximity box (`set_proximity` of the quest layer; node NPCs named `Proximity` at the NPC's z)
-  and draws the box as a path.
-- **Not a gap** (checked against 1d9cb5c): the `You told X ... is not contactable` echo of a telnet tell (the C++ sends it to a player named `*user`, so a console never
-  sees it: kept); `SetMobTextureProfile` (`mob_texture_profile` is written and never read: nothing to port); legacy servertalk worlds, the queryserv ping timer and old-protocol detection
-  (not in upstream); `ServerOP_DzCreated` and `DzGetBulkMemberStatuses` (world keeps no dynamic zone cache); `adventure_state.dat` (`AdventureManager::Save` writes it, nothing in 1d9cb5c reads it).
-- Not live-tested: the Discord delivery of a log line (needs a webhook), the gmsay lines in a real client.
-
-## Client message filters (`crates/zone/src/filtered_msgs.rs`, `Client::FilteredMessage*`, `Mob::CommonDamage`, `Mob::HealDamage`)
-
-`Client::FilteredMessageCheck` (hide, mine only, group only), `FilteredMessageString`, `EntityList::FilteredMessageCloseString` and the
-`QueuePacket` filter (a hidden type drops the packet) are ported with the `eqFilterType` indices the client sets with `OP_SetServerFilter`.
-Used by: the `OP_Damage` of every hit (`CommonDamage`: the attacker, a pet's owner, the target and the clients near under "my misses",
-"pet hits/misses", "others hit/miss", spell damage; the target is always told; spell hits reach `Range:SpellMessages`, melee
-`Range:DamageMessages`), "X hit Y for N points of non-melee damage" (client casters, spell damage filter), the damage over time lines
-(`YOUR_HIT_DOT`, `YOU_TAKE_DOT`, `OTHER_HIT_DOT`, DOT filter), the lines of `HealDamage` (heal over time under its filter, plain heals under the spell
-damage filter, only for a heal above `Spells:HealAmountMessageFilterThreshold`; a heal without caster tells a client "You have been healed
-for N points of damage."), the stun lines (stuns filter; the bash stun text now uses `Range:StunMessages`, it was a fixed 200) and the spell
-crit blast line seen by others (spell crit filter). Kept C++ behavior: a group-only filter refuses only a client without a group (or raid with a
-client sender); the damage packet filters look only at "hidden". Leftovers (WP-LE): `Client::MessageString` (with and without arguments) now also drops
-a hidden damage shield (filter 18, `Chat::DamageShield` 329) or focus effect (filter 22, 333) line; the damage shield line "X was hit by non-melee for N
-points of damage." goes to the shield's owner (a pet's owner under the spell damage filter), naming the mob that was hit (it was sent to the hit mob
-before, with the owner's name: **fixed vs the old port, not a C++ quirk**); the damage shield packet itself is unfiltered, as upstream. The melee lines of
-`Mob::DoAttack` and `Mob::TryCriticalHit` are sent (`filtered_msgs.rs::melee_hit_messages`, `Range:CriticalDamage`, melee crit filter 12): critical hit,
-slay undead (male / female, the damage without the flat minimum), deadly strike, crippling blow plus the defender's "staggers" emote (`Range:Emote`, the
-defender does not see it) and finishing blow (only the name), also for a pet's critical and the special attack path; "You strike through your
-opponent's defenses!" (`Chat::StrikeThrough` 339, filter 26). Strike through (item, spell and AA bonus) now also works: an avoided main hand swing
-rolls it and still rolls to hit (`DamageHitInfo::main_attack` / `strike_through`; special attacks, riposte swings of other callers are untouched, as
-`DoMeleeSkillAttackDmg` has no such step). The Tiger Claw skill special case is ported (see "Engine pieces behind the leftovers"). Not ported: bot and merc forms.
-The data bucket cache is not needed: the zone reads `data_buckets` on every call, so it never shows a stale value. Zone state saving is ported (see "zone state saving").
-
-### zone state saving
-`zone_save_state.cpp` is ported as `crates/zone/src/zone_state.rs`, gated by `Zone:StateSavingOnShutdown` (default true, as upstream).
-At `Zone::Shutdown` (idle sleep, `#zoneshutdown`, `ServerOP_ZoneShutdown`; not the process exit, which clears the flag first as main.cpp does)
-`SaveZoneState` deletes the zone/instance rows of `zone_state_spawns`, then writes one row per spawn point (position, timers' parameters,
-condition, enabled), the live NPC's hp/mana/endurance/grid/waypoint/loot/entity variables/buffs, one per dynamic NPC (quest and GM spawns:
-no spawn group, npc id >= 100 and not 500, no aura, swarm or pet), one per NPC corpse (loot, remaining decay) and one `is_zone` row of the zone
-variables; an all-zero state is not stored. At boot the zone variables are read before the scripts load, and `PopulateZoneSpawnList` restores the
-state instead of the normal load when rows exist and are valid (an invalid state is deleted): spawn points keep their respawn timers
-(`respawn_times`), a live NPC comes back as its saved type at its saved place with its saved hp, mana, loot, buffs and variables, points added to
-`spawn2` after the save are added, dynamic NPCs and corpses are rebuilt. `Zone::Repop` (`#repop`, `eq.repop_zone`) clears the state. World boot purges
-all-zero states and states older than `Zone:StateSaveClearDays`. A restored NPC is protected for 10 s (`resumed_from_suspend`: it cannot be killed,
-its loot table is not rolled again).
-Kept C++ behavior: the rows are deleted before the validity check (a zone with only zero state loses its old state); the corpse rows lose item charges;
-spawn point NPC variables are restored even when `Zone:StateSaveEntityVariables` is off (the rule only gates dynamic NPCs); buffs fill slots from 0 whatever
-slot they sat in; a restored NPC that took zero hp gets full hp. Differences: the buff JSON keeps the C++ keys but this zone's buff rows have no
-root break chance, viral timer or client flags (written as 0/false); the corpses are rebuilt directly, the C++ spawns the NPC and kills it
-(no quest events, nothing observable). The quest `spawn2` and `unique_spawn` of a script whose NPC is still protected spawn nothing and return no NPC, and `NPC:IsResumedFromZoneSuspend` answers the real flag. `rust-zone tests:zone-state` (`zone_state_cli.rs`) boots soldungb and checks the cycle against the database (a repop leaves no state, a shutdown saves it, a boot restores the NPCs of every spawn point and the zone variable); it writes that zone's state rows, so run it on a test server only. Not ported from the C++ harness: the seeded loot table, the respawn timer roll forward and the kill-10 steps (the zone has no clock to roll; `itest_zone_state.rs` covers loot, corpses and dynamic NPCs).
-
-
-## Class and AA effect consumers, WP-13 (`feat/effect-consumers`)
-
-Each id was checked against upstream 1d9cb5c (`bonuses.cpp` and the place that reads the field). Weights and the list are in `gap_WP13_20261203.md` of the work notes.
-Ported: `RaiseSkillCap` 247 and `SecondaryForte` 248 (max skill), `MasteryofPast` 265 (a spell of a lower class level than the bonus never fizzles, `passes_fizzle`), `TrapCircumvention` 245 (fail rate of a failed disarm, 25 less the bonus), `ReduceFallDamage` 228 (`OP_EnvDamage` falls, unsigned math as C++).
-**Movement speed stacking:** `buffs.speed` is now `spellbonuses.movementspeed`: the SE 3 values of all buffs (and `npc_spells_effects`) add up as in `CalcSpellBonuses` (`+=`), instead of the old "worst snare, else best haste". With `Spells:SnareOverridesSpeedBonuses` a negative SE 272 (CastingLevel2) replaces what the buffs before it in slot order added (C++ `=`). The run speed formula (snare below zero wins, else the larger of buffs and the AA bonus, the -85 floor, the run speed cap) was already C++'s. Kept: NPCs still move by `100 + speed` percent (the C++ NPC branch of `_GetRunSpeed` is a different formula and is not ported).
-Checked and already handled (the ledger scan cannot see them): 311, 148/149, 339, 167, 398 (focus tables and buff stacking).
-Slice 2: `DoubleSpecialAttack` 283 (Technique of Master Wu: extra monk special attacks, a quarter of the chance each time, `Combat:ClassicMasterWu` picks a random monk skill; the monk-only branch, as C++ `DoClassAttacks`; the bard/rogue/ranger uses of the field exist only in `bot.cpp`; upstream's zone code reads it in the two monk places, both ported, so nothing is left outside bots), `NoBreakAESneak` 325 with `Client::BreakSneakWhenCastOn` (a hostile spell on a hidden player sends `OP_CancelSneakHide` unless the spell is aimed at the caster's target or the bonus rolls; `Spells:BreakSneakWhenCastOn` scales it for a resisted spell), `ChannelChanceSpells` 235 and `ChannelChanceItems` 344 (concentration roll of a cast).
-Slice 3: `ImprovedTaunt` 444 (the aggro scan pass, which re-picks the hate top, first locks an NPC under the effect on the caster of the buff when it is at or below the max level, and fades the buff when the caster is gone, as `Mob::ImprovedTaunt()`; the hate scale of the other players is applied in the melee and spell `AddToHateList` paths only, not in the other direct hate adds), `IncreaseExtTargetWindow` 426 (`5 + aabonuses.extra_xtargets`, re-read on zone-in, AA purchase and reset), `IncreaseChanceMemwipe` 242 with `GetMemoryBlurChance` (charisma, level and the base chance of SE 63; the Succor/Evac part of the C++ and the mez blur are not separate here), `SkillAttackProc` 288 (`TryCastOnSkillUse` after special attacks, melee skill attacks, archery and throwing, and the melee spell proc path; buff effect: chance per 1000, skill = limit value, spell = max value; AA: the rank's spell), `UnfailingDivinity` 277 (the extra death save chance set when the death save buff lands), `ExtendedShielding` 230, `ReclaimPet` 68 with `ImprovedReclaimEnergy` 241.
-Nothing to port (upstream has no reader or leaves it to the client): `ShadowStepDirectional` 379, `NimbleEvasion` 285, `SpellSlotIncrease` 326, `PotionBeltSlots` 362, `BandolierSlots` 363, `TwoHandBash` 226, `PetDiscipline` 257, `ReduceApplyPoisonTime` 234. (This list also named 117, 270, 237 and 372; the final pass below found their readers and ported them. It also found that `LimitCombatSkills` 311 was not handled, contrary to the line above.)
-Slice 4: `Instant_Mana_Pct` 522 / `Instant_Endurance_Pct` 523 (ten thousandths of the maximum, capped by the max value) and the tick of `Duration_HP_Pct` 524 / `Duration_Mana_Pct` 525 / `Duration_Endurance_Pct` 526 (percent); `SecondaryDmgInc` 249 (Sinister Strikes: the offhand weapon damage bonus, `Skills:UseAltSinisterStrikeFormula`); `ShroudofStealth` 256 (an improved hide that only `see_improved_hide` NPCs see through; the fading memories escape (SE 194) leaves the client improved hidden when it has the shroud: ported, WP-LE); `PC_Pet_AE_Rampage` 465 and `PC_Pet_Flurry_Chance` 466 (the pet's own buffs: the C++ calls `Rampage`, not the area rampage, for the 465 chance; kept), `Pet_Add_Atk` 494 (read into the pet's owner bonus; the formulas only use it for clients, as `IsOfClientBotMerc()` in C++, so it has no effect on an NPC pet: kept); the position mods and amounts 503 to 506 (`GetMeleeDmgPositionMod`, `GetPositionalDmgAmt`, `GetPositionalDmgTaken` and `...Amt`, behind or front of the attacker; item bonuses are not computed); `Critical*Decay` 433 to 435 (`GetDecayEffectValue`, an `int8` as in C++); `Shield_Target` 463 (`DoShieldDamageOnShielderSpellEffect`, no self cast; the C++ gives the shielder `100 - percent` of the hit: kept); `Trigger_Spell_Non_Item` 475; `Hatelist_To_Top_Index` 477 / `Tail_Index` 478 (the NPC's rampage list, over every NPC of the zone instead of the close mob list); `Health_Transfer` 509 (the target part, and the caster's cost at the end of `spell_finished`); `AlterNPCLevel` 107 (the NPC's level until the buff fades).
-Already done before this work (the ledger scan only reads numeric arms): `TwinCastBlocker` 39 (in the focus code). `FactionModPct` 458 has no reader upstream either.
-Slice 5: `IllusionOther` 202 (Project Illusion: the effect sets the flag and says so; the next illusion spell, a self spell with SE 58, aimed at a player of a group or raid becomes a group and pets cast with range 100; a single target cast clears the flag, the group form does not, as the C++) and `Weapon_Stance` 476 (`ApplyWeaponsStance` for the buff and AA kinds: the stance buff of the wielded setup, two hander, shield or dual wield, is cast on the client and the others come off on each equipment move and at zone-in; the stance buff fades with its parent buff; the AA hotkey enables or disables it; the higher spell `rank` wins among several; item worn effects are not computed in this port, and the dual wield test is "a weapon in each hand" where the C++ flag is set by the equip code).
-**Fixed while doing this:** the effect dispatch of `land_spell` walks only a list of effect ids, so the instant effects of slices 3 and 4 (68, 475, 477, 478, 509, 522, 523) would never have run in play (their tests called the functions directly); they are in the list now and `the_new_instant_effects_run_when_a_spell_lands` goes through `land_spell`.
-**Dispatch audit (WP-13, last pass):** every effect id with a handler in the zone was checked against the lists that gate it. Found and fixed: (1) the `land_spell` effect list lacked 389 and 390 (the focus timer refresh and lockout effects, handled and tested only by direct call) and my own 68, 202, 475, 476, 477, 478, 509, 522, 523; (2) the buff bonus walk (`spell_bonuses::handles`) lacked 118 Amplification, 179 AllInstrumentMod, 250 SpellProcChance, 261 SongModCap, 266, 498 and 499 (the extra attack chances) and 324 HP to mana conversion, so a buff carrying them never reached the bonuses (the test `every_effect_the_bonus_table_applies_is_walked` now fails for any new id missing there); (3) the buff tic walk skipped 334 BardAEDot (a bard AE damage song as a buff never ticked) and 63 WipeHateList (the tic of a non mesmerize buff): both tic now. The effect ids of the AA table (`apply_aa_bonus`), the focus kinds and the fade handlers have no list of their own. Each family has a test that goes through `land_spell` or the tic.
-**Item worn effects (checked against `AddItemBonuses` / `AdditiveWornBonuses`, WP-13 last item):** the worn effect (`Worn.Effect` of `ItemEffectWorn`, with its `Worn.Level` as the caster level) of every equipped item and augment, with the equip, race, class and required level checks and the `Spells:AdditiveBonusWornType` rule, was already folded into the item bonuses (`refresh_worn_fx`, 3c540277), but only at the next cast: an equipped item showed its effect late. Now it is recalculated at every equipment change (`equipment_changed`: a move, a delete), at zone-in, at every buff tic and at every cast. New: the spell of an `ItemEffectFocus` item (`Focus.Effect`, type 6) applies its non-focus effects as item bonuses (the focus part stays in the focus code), and the class and AA consumers of this work (`bonus_sum_limit`, `bonus_max`, `bonus_max_limit`) now add the item part (`itembonuses`) like C++, not only AA and buffs. The item bonuses of an NPC are in "Rule-backed features" below; the `UseAdditiveFocusFromWornSlot*` foci were done before.
-
-## Spell effect completeness, final pass (WP-16, `feat/effects-final`)
-
-Every `SpellEffect` id upstream 1d9cb5c handles (the `SpellEffect`, `DoBuffTic`, `BuffFadeBySlot`, `CalcFocusEffect` / `CalcAAFocus` switches, `ApplySpellsBonuses` / `ApplyAABonuses` / `AddItemBonuses` and the places that read the stored `spellbonuses` / `aabonuses` / `itembonuses` field) was compared with the zone; the per id list is `gap_effects_final_20261204.md` of the work notes. The ledger now reads 0 missing: the 65 ids the scan could not see are either in `evidence.tsv` with the place that handles them (the focus tables, buff stacking) or excluded with the reason (upstream only `break`s, or stores a bonus nothing reads).
-Ported in this pass (each has a unit test): `CastingLevel` 112 (`adjusted_casting_skill` of the item, spell and AA bonuses raises the casting skill in `passes_fizzle`, both the legacy and the current fizzle formula), `MagicWeapon` 117 (a weapon counts as magical against "immune except magical" NPCs, in the melee path and in `GetWeaponDamage`), `Screech` 123 (a Screech 1 buff refuses a Screech -1 spell in the stacking check, with the "Your immunity buff protected you" message), `PersistantCasting` 229 (`Mob::Stun`: a stun breaks an interruptible cast unless `random(0,99) <= persistent casting`; the stun of a spell now respects `uninterruptible`), `BardSongRange` 270 (`GetAOERange`: the area range, else the range, else 10, widened by the percent for a beneficial bard song, used by the AE target scan, mass group buff and `CastGroupSpell`; the range focus of `GetActSpellRange` applies), `GivePetGroupTarget` 237 (Pet Affinity: **fixed against the old zone, which put every group buff on the pets of all members**; now `GROUP_BUFF_PETS` as upstream: only the pet of a member with the bonus, and not a charmed one), `GrantForage` 372 (the AA raises the Forage skill cap; a client without the skill gets Forage 1 when the AA is bought, as the C++ does when it applies the bonus; a character who already owned the AA before this change is not given it until the next purchase), `LimitCombatSkills` 311 (a focus limit: 0 keeps disciplines and procs out, 1 as the C++ tests it, `!IsCombatSkill || !IsCombatProc`; `Mob::IsCombatProc` from the proc lists of buffs, AAs and an NPC's innate procs, off with `Spells:FocusCombatProcs`), and `Familiar` 108 fading (the familiar the spell made goes away).
-Kept as upstream: SE 311 with a base value of 1 almost never passes (the C++ condition), `SympatheticProc` 383 cannot fire.
-
-## Rules read by name (WP-14, 2026-12-03)
-
-Of the 193 rules the ledger listed as `missing` at the start of WP-14, 28 are not read by any upstream code and 165 are. The per-rule table
-(upstream call site, Rust status) is kept with the work notes; the result of the first pass: eight rules read like upstream. The rule-backed
-features below (the list that follows it) read about 87 more, and the ledger now lists 106 `missing` (2026-12-04).
-
-Now read: `Combat:NPCAttackMagicLevel` (an NPC at or above the level hurts a "melee immune except magical" target, as
-`Mob::GetWeaponDamage(ItemData*)` does; the pet/`PetAttackMagicLevel` branch stays), `Character:GroupInvitesRequireTarget` (the invite goes
-to the target, "You must target a player first..." without one; the C++ also lets a bot target through, not ported) and
-`Character:OnInviteReceiveAlreadyinGroupMessage`, `TaskSystem:RecordCompletedTasks` (loading, saving, completing a task and the
-repeatable check were hard-coded on) and `TaskSystem:RecordCompletedOptionalActivities` (the zone-tick save was hard-coded off),
-`TaskSystem:MaxUpdateMessages` (a task update sends the "task updated" message once per counted step, up to the rule; shared tasks send none per step, as `UpdateTaskActivity`: nothing left to port) and `TaskSystem:UpdateOneElementPerTask` (default on: one element per task per event, as `ClientTaskState::UpdateTasks`), `Skills:TrackingAutoRefreshSkillUps` (a tracking client that moves raises Tracking with a 70% roll, `CheckIncreaseSkill(..., -20)`).
-
-Already read through a built name: the 15 `Character:<Class>TrackingDistanceMultiplier` rules (the ledger's name test misses them).
-
-Still not read (ledger `rules.tsv`, 106 `missing`; the 15 `Character:<Class>TrackingDistanceMultiplier` rules are in that count although they are read through a built name): `QueryServ:PlayerLog*` (19; the zone and world read the event settings from `player_event_log_settings` instead), `Character:` 27 (the 15 tracking multipliers, `EnableBardMelody`, `EmptyCorpseDecayTime`, `EnableXTargetting`, `MarqueeHPUpdates`, `SkillCapMaxLevel`, `UseNewStatsWindow`, the per-character level rules), `Spells:` 19 (`EnableSpellGlobals`, `EnableSpellBuckets`, `AvgSpellProcsPerMinute`, `NPCInnateProcOverride`, `OldRainTargets`, `AllowDoubleInvis`, `InvisRequiresGroup`, `UseItemCastMessage`, `ResurrectionEffectBlock`, `HOTBonusHealingSplitOverDuration`, the NPC song, disc and total slot rules and others), `Combat:` 5 (`UseIntervalAC`, `ProjectileDmgOnImpact`, `BackstabIgnoresElemental`, `RogueBackstabHasteCorrection`, `MaximumLevelStunsCripplingBlow`), `Zone:` 4 (the zone controller and the bot and merc cross zone rules), `NPC:` 4, `TaskSystem:` 3, `Aggro:` 3, ten more groups of one or two rules and 12 single rules. Kept C++ quirk:
-`GM:MinStatusToSummonItem` is only read inside commented-out upstream code.
-
-### Rules the user's server sets away from the default (WP-L2 part 2, 2026-12-04)
-The 14 rules the target server sets to a non-default value that nothing read (`gap_rules_nondefault_20261204.md`); tests in
-`nondefault_rules_tests.rs` run each with the default and with the server's value.
-- `Spells:UseItemCastMessage`: an item cast says "Your <item> begins to glow." (`BEGINS_TO_GLOW`, Chat::FocusEffect) to the caster.
-- `Client:UseLiveBlockedMessage`: a client caster that is not a bard is told "Your <spell> did not take hold on <target>. (Blocked by <spell>.)".
-- `Spells:HOTBonusHealingSplitOverDuration`: the item heal amount a HoT tick carries is split over the HoT's ticks (`GetActSpellHealing`).
-- `Spells:AlwaysSendTargetsBuffs` and the target window (`target_buffs.rs`): the buffs of the target go to a client as it targets
-  (`OP_TargetMouse`) and again at every change of the buffs (`QueueClientsByTarget`), for a player or a player's pet that is not in PVP,
-  for an NPC when the client is a GM, the rule is on, or the group or raid has Inspect Buffs. Before this a client saw only its own buffs.
-  Not ported: bots and mercenaries; the pet buff window beyond the owner's.
-- `Spells:MaxSongSlotsNPC`, `MaxDiscSlotsNPC`, `MaxTotalSlotsNPC`: read (`NpcSlots`); C++ puts an NPC's buffs, songs and discs in slots
-  `0..MaxBuffSlotsNPC`, so only the array size matters. Fixed vs C++: buff slots above the total are held to it (C++ writes past the array).
-- `Pathing:MaxNavmeshNodes`: given to the navmesh pathfinder at zone boot (it was a fixed 1024; the upstream default is 4092).
-- `Character:PerCharacterBucketMaxLevel`: the bucket `CharMaxLevel` of the character is read at zone entry (`Client::client_max_level`)
-  and replaces `MaxExpLevel` / `MaxLevel` as the cap of `SetEXP`. Not ported: `PerCharacterQglobalMaxLevel` (no qglobals) and the
-  Lua `Get/SetClientMaxLevel`.
-- `Character:SkillCapMaxLevel`: C++ reads it in the initializer of a global, before the rules load, so it is always 75 whatever the
-  server sets (kept; the server's -1 changes nothing). A level above the class's last `skill_caps` row takes that row (`CombatData::cap`).
-- `Bazaar:UseAlternateBazaarSearch`: a search by trader id, a search from outside the bazaar or of another shard names the trader by
-  `TRADER_CONVERT_ID + instance`; the bulk trader list holds the traders of this instance and a "Bazaar Shard n" pseudo trader per other shard
-  (shards: instance 0 and the `instance_list` rows of zone 151); `OP_TraderBuy` and the inspect turn the pseudo id back into the
-  character that has the serial number; `ServerOP_TraderMessaging` reaches only the clients of that shard. Fixed vs C++: the serial number
-  is a number in the SQL, not text. Also fixed: with the rule off the bulk list takes no instance filter (C++), it filtered by instance.
-- `Bazaar:MaxSearchResults`: read only by the Titanium and UF decoders upstream (excluded with the other client versions).
-- `Zone:UseZoneController`: the server's `false` is what Rust does (no controller NPC); with `true` the controller and its event dispatch are
-  still not ported (needs a design decision: size L).
-- `Character:EmptyCorpseDecayTime`: no upstream reader (dead rule).
-
-### The rest of the unread rules (WP-L2 part 3, 2026-12-04)
-The ledger lists 53 rules `missing` at the start of this part; the ports, the exclusions and what is left:
-- Ported with tests (`nondefault_rules_tests.rs`): `Character:PerCharacterQglobalMaxLevel` (the quest global `CharMaxLevel`, wins over the bucket rule),
-  `Character:EnableXTargetting` (off: no extended target slots), `Character:MarqueeHPUpdates` ("Health: n%%" marquee on an HP change; the C++ leaves the
-  doubled percent sign in the text: kept), `Spells:CazicTouchTargetsPetOwner` (spells 982 and 2859 aimed at a pet go to its owner),
-  `Spells:TargetsTargetRequiresCombatRange`, `Spells:AllowDoubleInvis` (off: ALREADY_INVIS to the target), `Spells:InvisRequiresGroup`
-  (TARGET_GROUP_MEMBER), `Spells:ResurrectionEffectBlock` (default 2: a buff does not stack-fight the resurrection sickness, 1: it is refused),
-  `Spells:NPCInnateProcOverride` (an NPC's innate melee proc goes to the target; the beneficial-proc test used target type 13 for
-  ST_TargetsTarget, upstream's is 46: fixed), `Combat:RogueBackstabHasteCorrection`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods` (with the negative
-  task experience reward, a percent of a level: `AddLevelBasedExp`, now through `SetEXP` with the zone's `level_exp_mod` and `FinalExpMultiplier`),
-  `DynamicZone:WorldProcessRate` (the world's dynamic zone timer).
-- Excluded in the ledger with a reason: bots and mercenaries (`Aggro:AggroBotPets`, `Zone:AllowCrossZoneSpellsOnBots`, `...OnMercs`,
-  `Command:MaxHelpLineLength`), other client versions (`Spells:FRProjectileItem_Titanium`, `World:TitaniumStartZoneID`), the three developer visual debug rules,
-  the MQGhost detector rules (not armed, see `cheat_manager.rs`), `Analytics:CrashReporting`, `GM:MinStatusToSummonItem` (commented-out upstream code),
-  `Range:SpellParticles` (no client caller), `Character:BaseHPRegenBonusRaces` (only `LevelRegen`, shown by the web API and the stats window).
-- Ported afterwards (same tests file): `Combat:ProjectileDmgOnImpact` (upstream's default is on: an arrow, a thrown item or an NPC's ranged shot flies at the target
-  for 1200 ms plus 10 * distance / speed and the damage is done when it arrives, `TryProjectileAttack` / `ProjectileAttack`, sharing the slots of the spell
-  bolts; ten shots in the air at most), `Spells:FixBeaconHeading`, `Spells:AllowItemTGB` (with the target group buff of `Character:EnableTGB` a lasting beneficial
-  group spell takes the target's group; a pet target of a spell that spares pets stops the cast, without the NO_CAST_ON_PET text),
-  `Chat:QuestDialogueUsesDialogueWindow` (`Mob:Say` and `Mob:Message` of a script become dialogue windows; not `QuestSay`),
-  `Character:HeroicStatsUseDataBucketsToScale` (the 20 `H...-...` buckets of the character are read at zone entry, so a change takes effect at the next zone
-  entry; the melee damage and ranged damage parts are not ported, their consumers are not), and the zone controller (`Zone:UseZoneController`, upstream's default
-  is on, and `Zone:EnableZoneControllerGlobals`): an invisible untargetable NPC of type 10 spawns in every zone and its `zone_controller.lua` hears `event_spawn_zone`,
-  `event_despawn_zone`, `event_death_zone` and `event_loot_zone` (a non-zero return stops the loot) about every NPC. Known differences: quest globals are read from
-  the table whatever `EnableZoneControllerGlobals` says; the killed NPC of `event_death_zone` is only valid while it is in the zone list.
-- `Character:UseNewStatsWindow` and `Character:BaseHPRegenBonusRaces` (`stats_window.rs`): `Mob::SendStatsWindow` for a player: the popup of the stats button
-  (`POPUPID_UPDATE_SHOWSTATSWINDOW`, its Update button sends it again) and `#showstats` / `#mystats` / `#show stats` on a player show the table report (race, class,
-  level, runes, health, mana, endurance, to hit, offense, mitigation AC, defense, run speed, haste, regen with `Client::LevelRegen` as the base health regen, stats and
-  resists with their heroic parts, the capped item mods, heal amount, spell damage, damage shield, clairvoyance, bard mods, skill mods and skill damage); with the rule
-  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. The item faction bonuses
-  (the best raise or cut per faction of the worn items; a cut prints both signs, "--5", as the C++ does) and the fly mode name are in; a client's texture is
-  0xFF (no illusion textures are kept for a client); bots do not exist.
-- Lua, the Mob reads (`quest_mob_reads.rs`, split with the Client, Zones and EntityList work of 147): `GetSkillDmgAmt`, `GetMeleeDamageMod_SE`,
-  `GetMeleeMinDamageMod_SE`, `GetSkillDmgTaken`, `GetModSkillDmgTaken`, `GetCasterLevel`, `GetSpecializeSkillValue`, `GetHandToHandDamage` / `Delay`,
-  `GetItemHPBonuses`, `GetSpellHPBonuses`, `IsAlwaysAggro`, `IsControllableBoat`, `IsHorse`, `IsPetOwnerNPC`, `IsPetOwnerOfClientBot`, `HasSpellEffect`,
-  `HasProcs`, `CanThisClassDualWield`, `CanClassEquipItem`, `CanRaceEquipItem`, `GetAllowBeneficial` / `SetAllowBeneficial`, `GetReverseFactionCon`,
-  `IsEliteMaterialItem`, `GetHerosForgeModel`, `NPC:CheckNPCFactionAlly`, `MessageString` / `Message_StringID`, `SetFlurryChance`; the nine bot hate list and bot
-  area calls are excluded (S1). Still missing in this group: the reads that roll the zone's random numbers (`GetActSpellDamage`, `GetActDoTDamage`,
-  `GetActSpellHealing`, `GetActReflectedSpellDamage`, `GetActSpellCost`, `GetDamageAmount`, `ResistSpell`, `IsImmuneToSpell`, `CheckAggroAmount`,
-  `CheckHealAggroAmount`: the script host reads the zone without changing it), and the movement, appearance and pet calls.
-- The heroic melee damage (STR) and ranged damage (DEX) of items now add to a client's hit (`Mob::CommonOutgoingHitSuccess`), with the data bucket parts.
-
-### Rule-backed features (WP-14 part 2, 2026-12-04)
-
-- Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),
-  `Spells:PointBlankAOEMaxTargets`, `Spells:DefaultAOEMaxTargets`, the spell's own `aemaxtargets` first; 0 is no cap. Only AE caster/AE target spells are capped
-  by these (group, cone and beam keep the old `aemaxtargets` cut). AE duration spells (`IsAEDurationSpell`: `AEDuration` of 2500 ms or more on an AE target, undead AE, point blank AE or ring spell: the rains and storms, 467 spells in the local table) are now cast in waves (`crates/zone/src/beacons.rs`, WP-LE): the cast makes a beacon at the target (the caster for a point blank spell) that casts the spell every 2.5 s for `AEDuration`, sharing 4 targets (or the spell's `aemaxtargets`) over all its waves; `Spells:OldRainTargets` gives each wave the usual cap instead. An NPC's rain makes a beacon too. The ring spell's ground location is ported in WP-LE2. Not ported: `CalcSpellPowerDistanceMod` on a wave.
-- `Spells:AlwaysStackSpells` (`Mob::CheckStackConflict`): a listed spell id stacks with every other one.
-- NPC hit point regeneration (`NPC::Process`): every NPC, not only pets, regenerates `hp_regen_rate` plus buff `HPRegen` on the 6 s tick (sitting +3, pets
-  out of combat +level/5), `hp_regen_per_second` every second, and `NPC:OOCRegen` (percent of the maximum, used when larger) out of combat. Not ported: item
-  `HPRegen` of NPCs and the meditate mana term of `NPC:UseMeditateBasedManaRegen` are ported (see "Engine pieces behind the leftovers").
-- Warrior and Berserker frenzy (`Client::Process`): `Combat:BerserkerFrenzyStart` / `End` set the client's berserk state (BERSERK_START / BERSERK_END to
-  everyone within 200); the formulas already used the flag (to-hit bonus, crippling blow).
-- Player corpse graveyard timer (`Corpse::Process`, `LoadPlayerCorpseDecayTime`): `Zone:GraveyardTimeMS` after death (less the time already spent for a loaded
-  corpse, 3 s when none is left) the corpse moves to its zone's graveyard (`MovePlayerCorpseToGraveyard`: row, world spawn message, depop). Kept C++
-  quirk: without a graveyard row the timer keeps running and moves nothing.
-
-- Mounts (`horse.rs`): a mount buff restored at zone-in (`Client::CompleteConnect`) summons its horse again unless `Character:PreventMountsFromZoning` is on or the
-  zone is indoors (then the buff fades); a rider that moves through water dismounts with `Character:DismountWater` (and the moving swimmer trains Swimming at
-  -17, the C++ call). The horse is no pet of its rider (the C++ `Horse::owner` has no reader); `Mob::IsHorse` is kept: a mount is never a valid attack target (`IsAttackAllowed`, so no AE or melee hits it) and a zone depop or `#repop` skips it, as `EntityList::Depop`, which also skips the pets of players.
-- A feared client (`client_fear.rs`) keeps its proximity events with `Character:ProcessFearedProximity`.
-- `Skills:TrackingAutoRefreshSkillUps` also trains while moving: see above.
-- Experience messages (`Client::SetEXP`): every gain (kills, group and raid shares, quest `AddEXP`) now sends its message: the stock "You gain experience!",
-  party (group of two or more) or raid string, the hot zone wording, or with `Character:ShowExpValues` 1/2 the amount (and the percent of the level)
-  as plain text; `AA:SoundForAAEarned` plays the AA sound when a point is earned. The resurrection gain ("You regain experience from resurrection."
-  REZ_REGAIN, or the amount with `ShowExpValues`) and the loss line of a death ("You have lost experience.", with the amount and percent for
-  `ShowExpValues` 1 and 2, yellow) are sent (`Server::send_exp_lost_message`, `add_resurrection_exp`). `QueryServ:PlayerLogAARate`: a gained AA point sends the
-  `qs_player_aa_rate_hourly` upsert as `ServerOP_QSSendQuery` to world (`Server::qs_send_query`). **Kept C++ quirk:** the C++ world has no handler for
-  `ServerOP_QSSendQuery`, so upstream drops the query too; only a world that relays it to queryserv records the row.
-- Aggro: `Aggro:TunnelVisionAggroMod` (the TunnelVision ability scales hate for anyone but the current target, by its own percent or the rule) and
-  `Aggro:InitialPetAggroBonus` (a charmed NPC's first hate) in both hate paths (swing and `npc_add_to_hate_list`); the initial bonus now joins the hate before
-  Improved Taunt scales it, as in `Mob::AddToHateList`.
-- `Character:UnmemSpellsOnDeath` (`Client::UnmemSpellAll` in `Client::Death`): the gems empty on death, the client is told only with `Character:RespawnFromHover`.
-
-- Auto AFK and idle (`afk.rs`, `Character:EnableAutoAFK`, `SecondsBeforeIdle*Zone`, `SecondsBeforeAFK*Zone`, `AutoIdleFilterPackets`): `CheckAutoIdleAFK` on every position update, `SetAFK` ("You are now AFK." and the AFK appearance), the client's own /afk (appearance 24, 250 ms toggle timer), `ResetAFKTimer` on a spell cast (not a bard song in a zone without combat), a chat line that is not the automatic AFK reply, an item move and auto attack, `SyncWorldPositionsToClient` when idle ends, and the idle client's own `OP_ClientUpdate` queue filtered (`IsFilteredAFKPacket`). Traders, buyers and GMs do not go AFK, a GM in a combat zone does not go idle. Not ported: the C++ `ResetAFKTimer` calls of casting-from-item and the extended target window, and the idle client skipping the position broadcasts of others (only its own queue is filtered).
-- Sneak pull (`NPC::AIYellForHelp`): with `Combat:EnableSneakPull` a sneaking attacker is heard by helpers only within the flat `Combat:SneakPullAssistRange`
-  (kept C++ quirk: the range is not squared like the normal assist range, so it is far shorter than it reads) and not at all by a mob a client stands behind.
-- Ranged and proc rules: `Combat:QuiverHasteCap` (a bow in the range slot takes the quiver haste, `Client::GetQuiverHaste`, but the shot delay never goes below the cap, default 1000 ms: kept C++ quirk, a bow faster than the cap is slowed to it), `Combat:MaxProcs` (the spell procs a mob holds, hard cap 11, an applied poison takes a slot; the proc lists are read off the buffs, so this cuts the list in buff order), `Combat:UseExtendedPoisonProcs` (a rogue's applied poison now procs: off, it fires once for sure off a one handed piercer and is used up; on, it stays and rolls its own chance). Nothing to port for NPCs (checked against 1d9cb5c, WP-LE): `POISON_PROC` (0xFFFE) is only ever passed by `Handle_OP_ApplyPoison` (a client), no spell, NPC or quest call carries it, so an NPC never holds a poison proc and a buff never has that base spell flag.
-- Casting (`CastedSpellFinished`): a finished cast of a casting skill spell (Abjuration, Alteration, Conjuration, Divination, Evocation) trains that skill and Channeling (item clicks only with `Character:SkillUpFromItems`); `Character:PetsUseReagents` off lets a pet summon (SE_SummonPet, SE_NecPet) cast without its reagents. Not ported: bard song skill ups (`CheckSongSkillIncrease`), `CheckSpecializeIncrease`, the +5 channeling chance for regained concentration.
-- Untargetable mobs: a mob of body type NoTarget (11) or NoTarget2 (60) can no longer be attacked or hit by spells (`IsAttackAllowed`, `SpellOnTarget`: "cannot hurt untargetable mobs"); with `Pets:UnTargetableSwarmPet` a swarm pet spawns as body type NoTarget but stays attackable and spellable (the swarm owner exception).
-- Pet taunt (`NPC::DoClassAttacks`): a taunting pet with an owner (not a familiar or target lock pet) taunts a non-undead NPC within `Pets:PetTauntRange` every 5 s and tells its owner ("Taunting attacker, Master.").
-- NPC item bonuses (`NPC::CalcBonuses`, `Mob::AddItemBonuses` for an NPC): what an NPC wears (loot, `equipment`) now gives item bonuses (stats, AC, ATK, haste, procs' effects read from the worn spell, and so on) when it is a pet or `NPC:UseItemBonusesForNonPets` (default on) is set; no equip, race, class or level checks and no caps (only clients, bots and mercs are capped), the recommended level scales a bonus down only with `Items:NPCUseRecommendedLevels`, a worn effect always counts, a focus item's effect only with `Spells:NPC_UseFocusFromItems`. The bonuses are cached per NPC and refreshed when its equipment, level or pet state changes. `NPC:UseBaneDamage` adds the weapon's bane damage (body type and race) to an NPC's melee base damage; kept: the `ElemDmgAmt` part (`ResistSpell`) of `NPC::Attack`, tribute and item faction bonuses are not ported for NPCs.
-- Bard song skill-ups (`Client::CheckSongSkillIncrease`): casting a song trains Singing, or the instrument when the bard wears one that raises it and is trained in it ("Stick to singing until you learn to play this instrument." otherwise); kept C++ quirk: `CastedSpellFinished` calls it twice for a song that is not an item click, so the song trains twice.
-- Backstab bane (`GetBaseSkillDamage`): a client's backstab with a one handed piercer adds the weapon's bane damage (body type and race) to the backstab base before the skill scaling, unless `Combat:BackstabIgnoresBane`; `Combat:BackstabIgnoresElemental` is still unread (the elemental part needs `ResistElementalWeaponDmg`, not ported).
-
-## Lua names bound by W4g to W4i (2026-12-03 evening to 2026-12-04)
-
-Sources: `gap_W4g_20261203.md`, `gap_W4h_20261203.md`; the ledger counts 4,186 of the 4,577 in-scope upstream names bound (91%) and 391 missing (2026-12-04).
-
-- Lua (W4i batch 1, task sets): the `tasksets` table is read at task load (`TaskManager::LoadTaskSets`, ids 1..999, ordered by id then taskid, so a reload of the tasks reloads it); `eq.first_task_in_set` / `last_task_in_set` / `next_task_in_set` (no initiator needed), `enabled_task_count`, `active_tasks_in_set`, `completed_tasks_in_set` (-1 without the task system, an initiator or a set id inside 1..999), `eq.task_set_selector(set[, ignore_cooldown])` (a leading task id 0 in the set enables the whole set; a set holding a shared task goes whole to the shared selector; the offer rules are those of the quest selector), `eq.task_time_left`, `eq.uncomplete_task` and `Client:UncompleteTask` (deletes the `completed_tasks` row, answers whether it was held), `eq.are_tasks_completed` and `Client:AreTasksCompleted` (false without `TaskSystem:RecordCompletedTasks` or for an empty list). Kept as in the Rust quest selector: the request cooldown timer (`ignore_cooldown`) is accepted but not kept. Not ported: `Client:EndSharedTask` / `LockSharedTask`.
-- Lua (W4i batch 2, key ring and cooldowns): `Client:GetKeyRing` (ascending item ids, as `KeyRingLoad`), `KeyRingList([client])` (the key names or, with `World:UseItemLinksForKeyRing`, links, in light blue; an item row that does not exist is skipped), `KeyRingRemove`, `KeyRingClear` (database-backed through `DataCall`, the zone keeps no list); `Client:GetItemCooldown`, `SetItemCooldown`, `ResetItemCooldown` (the character's item recast persistent timer and its `character_item_recast` row; the client gets the recast timer packet), `GetDisciplineTimer`, `ResetDisciplineTimer`, `ResetAllDisciplineTimers`, `ResetCastbarCooldownBySlot` / `ResetAllCastbarCooldowns` / `ResetCastbarCooldownBySpellID` (`quest_cooldowns.rs`). Not ported: the recast stamp of the copies of the item in the inventory is not rewritten and no item packet is sent (the client's own item window keeps its old stamp until the next item packet), the linked spell reuse timers of the castbar reset (the zone does not keep them), the `Added to keyring` message of `KeyRingAdd`. `Client:TrainDisc`, `UseDiscipline`, `GetLearnableDisciplines` stay missing.
-- Lua (W4i batch 3, recipes, exp modifiers, PEQ zone flags): `eq.get_recipe_name`, `get_recipe_made_count` / `has_recipe_learned` (of the initiator), `Client:GetRecipeMadeCount` / `HasRecipeLearned`, `eq.get_recipe_{component,container,fail,salvage,success}_item_ids` and `get_recipe_{component,fail,salvage,success}_count` (an `int8` cast as upstream, -1 for a missing recipe or entry), `eq.enable_recipe` / `disable_recipe` (the UPDATE runs; **kept C++ quirk**: both answer false, the C++ `return RowsAffected() > 0` sits under `if (!Success())`). `character_exp_modifiers`: the character's (AA, exp) pair is read at zone-in (`Client::exp_mod`, `ZoneDatabase::LoadCharacterEXPModifier`), saved when the client is destroyed, and used by the kill/quest experience with `Character:EnableCharacterEXPMods` (`apply_exp`); `Client:Get/SetEXPModifier` and `Get/SetAAEXPModifier` (no argument: the loaded value, written to the row of this zone; zone id [, instance version]: the row, then the loaded value is read again), `Zones:Get/SetEXPModifier(client)`, `Get/Set*ByCharacterID` (loaded values; nothing for a character not in the zone), `eq.get/set_{,aa_}exp_modifier_by_char_id`. **Kept C++ quirks**: the row lookup orders by `zone_id` ascending (a zone 0 row beats the zone's own); `Zones:SetEXPModifier(client, v)` sets the AA modifier; the by-char-id setters write 1.0 for the other modifier of a character who is not in the zone; the disconnect save rewrites the row of the zone with the loaded pair. `Zone:LevelBasedEXPMods` (WP-LE): the `level_exp_mods` table is loaded at zone boot (only with the rule on, as `LoadLevelEXPMods`) and its entry for the client's level scales kill, group, raid and quest experience (`Zone::exp_zone`, the formulas already took it) and the experience lost on death (before `DeathKeepLevel`). **Kept C++ quirk:** a level without a row reads a zero `ExpMod`, so with the rule on that level loses nothing on death (the kill paths skip a zero entry). Not ported: `AddLevelBasedExp`'s own `ignore_mods` flag (quest percent experience always takes the level modifier). PEQ zone flags: `Client:HasPEQZoneFlag`, `GetPEQZoneFlags` (ascending), `SetPEQZoneFlag`, `ClearPEQZoneFlag`, `LoadPEQZoneFlags` (a no-op: the table is read each time, no per-client set is kept), `SendPEQZoneFlagInfo(to)` / `SendZoneFlagInfo(to)` (the `#show` code, to any client), `LoadZoneFlags`.
-- Lua (W4i batch 4, small lookups and the account): `eq.get_item_comment` / `get_item_lore` (the C++ `INVALID ITEM ID IN GETITEM...` text for a missing item), `get_zone_id_by_long_name` / `get_zone_short_name_by_long_name` (first `zone` row with that long name by id; the C++ list order is the load order), `get_player_corpse_count_by_zone_id`, `get_currency_id` / `get_currency_item_id` (the `alternate_currency` rows, read each time), `get_inventory_slot_name` (possessions only), `get_zone_uptime`, `is_content_flag_enabled`, `is_disc_tome` (`IsDisciplineTome`), `count_item`, `is_summon_pet_spell`, `convert_money_to_string` (`Strings::Money`, commas); `Client:GetAccountFlag`, `GetAccountFlags` (sorted by flag, as the C++ map), `SetAccountFlag`, `ClearAccountFlag` (the `account_flags` table is the state, read each time: the C++ keeps a per-client map in step with it), `GetAccountAge`, `GetAutoLoginCharacterName` / `SetAutoLoginCharacterName([name])` and `eq.get/set_auto_login_character_name_by_account_id`.
-- Lua (W4i batch 5, EVENT_LOOT_ADDED and the NPC focus): `event_loot_added` (`e.item`, `item_id`, `item_name`, `item_charges`, `augment_one`..`augment_six`) is raised for each item of an NPC's loot once the NPC is in the zone (the C++ raises it while the loot is rolled, before the NPC has an entity id: here just before EVENT_SPAWN) and for `NPC:AddItem`; the handler check is remembered per NPC type. `NPC:GetSpellFocusDMG` / `SetSpellFocusDMG` / `GetSpellFocusHeal` / `SetSpellFocusHeal` now change what an NPC caster does: `GetActSpellDamage`, `GetActDoTDamage` and `GetActReflectedSpellDamage` add the damage focus percent before the spell scale, `GetActSpellHealing` adds the heal focus and applies `healscale` (before this the heal scale was not applied at all). `NPC:GetScore` (`NPC::GetScore`, the integer division of the C++ kept). Not ported: `NPC:PickPocket`, `CheckNPCFactionAlly`, `DescribeSpecialAbilities`, `DisplayWaypointInfo`, `DoClassAttacks`, `RecalculateSkills`, `ReloadSpells` as Lua calls.
-
-- Hate list ageing: `Aggro:NPCAggroMaxDistanceEnabled` (default on) gates the NPC's 6 s `hate_list_cleanup_timer` (hate older than 10 minutes, or a hater out of the zone's NPC aggro distance for two checks, is forgotten); when that empties the list the NPC's assist cap resets unless `Aggro:AllowTickPulling` (default off). Not ported: the same reset in `Mob::RemoveFromHateList`.
-- Lua (W4i batch 6, Mob extras and the initiator's world calls): `Mob:GetRunspeed` (a client: `Client::GetRunspeed`; an NPC: its run speed), `GetWalkspeed` (NPC only; a client's is not computed, 0), `IsBerserk`, `IsTargeted` (true while a client has it targeted: the C++ counts the target commands), `SendWearChange(slot)` and `SetSlotTint(slot, r, g, b)` (clients and NPCs; the tint keeps the alpha byte when not black), `SetExtraHaste(haste[, save])` (clients: the haste, the `character_data` row unless `save` is false, the attack timers), `SetPetOrder` (a sit or feign remembers a follow or guard order) and `SetPetType` (an NPC pet's state). `eq.marquee` (to the initiator, three forms), `eq.zone` / `zone_group` / `zone_raid` (`MoveZone*` of the initiator, to the safe point), `eq.whisper` (`<name> whispers, '<text>'`, `Chat::EchoChat1`), `eq.rain` / `snow` / `set_sky` (the zone weather and `newzone_data.sky`, the packets to every client: `QueueClients(initiator, ..)` is not `ignore_sender`; the snow weather is stored as `weather + 1`, as upstream). Not ported: `IsHorse`, `HasProcs`, `GetCasterLevel`, `CloneAppearance`, `SetPet` / `RemovePet`, `eq.set_time`.
-
-- Quest pause (`NPC::DoQuestPause`, before an NPC's say event): a walking NPC that does not hate the speaker stops for `NPC:SayPauseTimeInSec` seconds and faces the speaker; a standing one that is not sitting or dead faces the speaker; no NPC turns to a sneaking client, and an NPC whose base race is in `NPC:ExcludedFaceTargetRaces` never turns (`NPC::FacesTarget`). Not ported: the same pause for the emote hail and the Perl quest say.
-- Karma (`KarmaUpdateTimer` of `Client::Process`): the account karma grows by one every `Chat:KarmaUpdateIntervalMS` (default 20 minutes) and is saved to `account.karma`.
-- Lua (W4i batch 7, LDoN, AA and expedition lockouts of characters): `Client:AddLDoNWin` / `AddLDoNLoss` / `RemoveLDoNWin` / `RemoveLDoNLoss` (`UpdateLDoNWinLoss` and the stats row), `SetLDoNPoints` (the theme, the total and the update packet; no clamp, as the C++), `GetAAEXPPercentage`, `SetAAEXPPercentage` (the AA on / off line, clamped to 100, the AA stats and table), `RemoveAAPoints` (false without the points; EVENT_AA_LOSS), `TakePlatinum` (via `TakeMoneyFromPP`). Expedition lockouts of a character: `Client:AddExpeditionLockoutDuration`, `RemoveExpeditionLockout`, `RemoveAllExpeditionLockouts([expedition])`, `GetExpeditionLockouts([expedition])`, `GetLockoutExpeditionUUID` and `eq.add_expedition_lockout_by_char_id` / `add_expedition_lockout_all_clients` / `remove_expedition_lockout_by_char_id` / `remove_all_expedition_lockouts_by_char_id` / `get_expedition_lockout_by_char_id` / `get_expedition_lockouts_by_char_id`: the `character_expedition_lockouts` rows are the state (the zone keeps no per-client list, so there is no `ServerOP` to other zones; a client in this zone gets its lockout timers again). A duration change honors `Expedition:LockoutDurationMultiplier` and does not insert a lockout that is not there when it is negative. Not ported: `Client:CreateExpeditionFromTemplate`, `eq.get_expedition_*` of other kinds, `Expedition:Get/SetLootEvent*`.
-
-- Task request cooldown (`Client::StartTaskRequestCooldownTimer`, `HasTaskRequestCooldownTimer`): accepting a task or showing a shared task selector starts the client's request timer for `TaskSystem:RequestCooldownTimerSeconds` (default 15; `OP_TaskRequestTimer` tells the client), and a task selector is refused with "you can't request another task for N minutes and S seconds" while it runs, unless the script says to ignore the cooldown; a GM has none and is told so.
-
-### Quest events never raised (WP-EV; `crates/zone`: death.rs, quest.rs, item_scripts.rs, merchant.rs, alt_currency.rs, augments.rs, gmcmd_rest26.rs, procs.rs, inventory.rs; `crates/eq-quest-lua`: lib.rs) - upstream 1d9cb5c, unit-tested
-
-The night audit listed 22 events that the zone never raised. Raised now, at the point the C++ raises them, with the export fields of the `handle_*` functions of `lua_parser_events.cpp` (tests: `quest_events_raised.rs`, `augments.rs`, `procs.rs`, `alt_currency.rs`, `spell_effects.rs`, and one field test of every new table in `eq-quest-lua`):
-
-- `EVENT_ATTACK` (`NPC::Damage`: the NPC's `attacked_timer`, 12 s, `CombatEventTimer_expire`; fires on a hit when none came in the last 12 s or since the spawn, `e.other` the attacker; gated by a script that mentions `event_attack`, the timer runs always) and `EVENT_AGGRO_SAY` (a client's say to the targeted NPC within `Range:Say` when the NPC is engaged: `e.message`, `e.language`; an engaged NPC gets it instead of `EVENT_SAY` and none of the hail follow-ups).
-- `EVENT_ITEM_CLICK_CLIENT` / `EVENT_ITEM_CLICK_CAST_CLIENT` (the player script after the item's own event: `slot_id`, `item_id`, `item_name`, `spell_id`, `item`; for the cast form its answer replaces the item script's, so a non-zero answer stops the cast, as upstream).
-- `EVENT_DESTROY_ITEM` and `EVENT_DESTROY_ITEM_CLIENT` (the item the client destroys on its cursor, and the lore duplicate `SendCursorBuffer` destroys; upstream's third site is the pre-RoF `SwapItem` path).
-- `EVENT_WEAPON_PROC` (`Mob::ExecWeaponProc` of a client's weapon or augment proc: `e.target`, `e.spell`; non-zero stops the proc; the item is passed only by the two item proc callers, as upstream).
-- `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE` (item scripts; `e.aug` / `e.item`, `slot_id`, `destroyed`) and `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT` (player script: `item`, `augment`, `item_id`, `item_slot`, `augment_id`, `augment_slot`, `destroyed`), from `OP_AugmentItem` (insert, swap, remove, destroy; the removal events run while the augment is still in the item) and the augmentation sealer. Kept C++ quirks: the sealer's removal path passes the variable `slot`, which is still -1, as the slot (4294967295), and raises no player event; the sealer's insert gives the player event the item slot -1. Fixed vs C++: the item event `EVENT_AUGMENT_REMOVE` of the `OP_AugmentItem` paths reads `destroyed` with `std::any_cast<bool*>` of a stored `bool` (upstream throws `bad_any_cast` there); here `destroyed` is the real flag.
-- `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL` (`npc_id`, `merchant_id`, `item_id`, `item_quantity`, `item_cost`), `EVENT_MERCHANT_PRESELL` (`slot_id`, `item_id`, `item_type`, `other`, `item`; an answer of -1 cancels the sale and sends the dummy `OP_ShopPlayerSell` with slot -1), `EVENT_ALT_CURRENCY_MERCHANT_BUY` / `_SELL` (`currency_id`, `npc_id`, `merchant_id`, `item_id`, `item_cost`; raised before the currency moves).
-- `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT` / `_NPC` were raised already (`process_spell_ticks`); the ledger could not read their one-line mapping in `eq-quest-lua` (rustfmt puts a long arm's string into a block), which it does now.
-
-Not raised, because upstream raises none: `EVENT_ITEM_TICK` ("Unused" in `event_codes.h`) and `EVENT_PET_COMMAND` (the Lua handler exists, no call site); both are `excluded` in `docs/ledger/evidence.tsv`. Not tested through the whole packet path: the three plain merchant events (their helpers are tested; the buy and sell lifecycle test needs a database and has no script directory).
-
-- NPC level scaling (`NPC::LevelScale`, `NPC:NewLevelScaling` default on): a spawn that rolls a level above its type's gets the stats of that level, as the type is built: with a scale rate of 0 or a max level of 25 or less, 20 hit points per level (100 from level 48 outside the old world zones) and 2 maximum damage per level; otherwise hit points, damage, the seven stats and the five resists scale by `(roll / level - 1) * scalerate / 100`; with the rule off the old scaling (AC and ATK too, stats softened below level 26). Kept: the C++ `m_skip_auto_scale` condition (the NPC scale manager) is not consulted.
-- Lua (W4i batch 8, graveyard, corpses, entity list): `Zones:HasGraveyard`, `GetGraveyardZoneID` / `X` / `Y` / `Z` / `Heading` (the `graveyard` row of the zone's `graveyard_id`, read per call: the zone does not keep it), `Corpse:Bury()` (the row is buried, the corpse goes: `Corpse::Bury`), `Corpse:Summon(client[, spell[, check_distance]])` (the call answers true for a valid client: the result of the C++ is not known when the script call returns), `EntityList:ClearFeignAggro(mob)`, `EntityList:OpenDoorsNear(npc)`. Not ported: `Zones:GetInstanceTimeRemaining` / `SetInstanceTimeRemaining`, `Zones:Signal`, `Despawn`, `ClearSpawnTimers`, `DisableRespawnTimers`, `IsSpecialBindLocation`, `ShowZoneGlobalLoot`, `EntityList:GetClientByWID` / `GetGroupByLeaderName` / `GetDoorsByID` / `ChannelMessage` / `FilteredMessageClose` / `GetCloseMobList` / `ClearClientPetitionQueue`.
-
-- `NPC:SmartLastFightingDelayMoving` (default on): an NPC that starts to go home while feigned death hate is still on it sets its last fighting delay to 0, so it does not wait `NPC:LastFightingDelayMovingMin..Max` again the next time it loses its aggro (the C++ keeps this until the NPC is re-initialised).
-- Backstab elemental damage (`Mob::ResistElementalWeaponDmg`): a client's backstab with an elemental weapon (or augment) also adds the elemental damage after the defender's resist rolls (each type rolls `Int(0, 200)` against its resist; chromatic uses the lowest of five resists, prismatic their average), unless `Combat:BackstabIgnoresElemental`. Not ported: the same elemental damage in the main hand melee `GetWeaponDamage` (the doc of `weapon_damage_against`).
-- Lua (W4i batch 9, popups and guilds): `eq.popup_break` / `popup_indent` / `popup_center_message` (the spaces by the tag-free byte length, `53 - len * 0.80`) / `popup_link` / `popup_table` / `popup_table_row` / `popup_table_cell` / `popup_color_message` (`DialogueWindow`; **Fixed vs C++**: a break or indent count above 4096 is capped, the C++ appends without limit; the color name goes through the same table as `eq.get_hex_color_code`, which matches without case). `eq.create_guild(name, leader)` (the leader is found by name, an existing leader or a failure is told to the quest troupe, status 80, in yellow; **kept C++ quirk**: the new guild's leader rank is given to the *initiator*, not to the named leader) and `eq.set_guild(guild_id, rank)` (joins an existing guild: database row, client state, appearances, the world refresh; leaving with `GUILD_NONE` is not ported).
-
-- Spell globals and buckets (`Spells:EnableSpellGlobals`, `Spells:EnableSpellBuckets`, both off by default): `LearnDisciplines` and `ScribeSpells` (the GM commands and the Lua calls that go through `client_learn_disciplines` / `client_scribe_spells`) skip a spell the character does not qualify for: with the globals rule on, a spell listed in `spell_globals` needs the character's quest global of that name at the listed value (a number: at least; else equal; a failed query or a missing global says no); with the buckets rule on (and the globals rule off or not failing) a spell listed in `spell_buckets` needs the character's data bucket to compare as the row's `bucket_comparison` says (`Zone::CompareDataBucket`, kept: "lesser" lets an equal value pass). Not ported: the Lua getters `GetLearnableDisciplines` / `GetScribeableSpells` (not bound in the Lua crate).
-- eq-bot scenarios (`crates/eq-bot/tests/gm_commands.rs`, WP-G7): 33 GM commands that no scenario named are now said by a GM bot and answer with their usage line (no arguments), and `#loc`, `#zonevariable` (set, delete, clear), `#entityvariable` (set, delete, clear) and `#countitem` answer what they did. The scenarios run in the Acceptance workflow (they skip without `EQEMU_SERVER_DIR`).
-- Lua (W4i batch 10): `Client:GetLearnableDisciplines([min[, max]])` and `GetScribeableSpells([min[, max]])` (the spell ids, ascending: the class level window, the CHA hack, Tiger Claw, what is known; the scribeable list keeps the top rank of a spell group, taken from the loaded spells instead of the database). Not applied here: the `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates (they live in the GM-command paths `client_learn_disciplines` / `client_scribe_spells`).
-
-- eq-bot scenarios (`crates/eq-bot/tests/gm_events.rs`, WP-G7): a `global_player.lua` written into the stack's quest directory answers the quest events a GM session raises: `event_connect`, `event_gm_command`, `event_level_up` (`#set level`), the four spell book events (`#scribespell`, `#memspell`, `#unmemspell`, `#unscribespell`) and `event_disconnect` (a data bucket the scenario reads after the camp). Runs in the Acceptance workflow.
-
-
-### WP-LE leftovers (`feat/leftovers-le`)
-
-- **Fixed vs the old port:** a finished cast trained the wrong skills (the id list was 14 / 15 / 17 / 18 / 19: Conjuration, Defense, Disarm Traps, Divination, Dodge). `IsCastingSkill` is Abjuration 4, Alteration 5, Conjuration 14, Divination 18, Evocation 24; Evocation, Abjuration and Alteration spells never trained and a cast could train Defense or Dodge.
-- `Client::CheckSpecializeIncrease` (the matching Specialize skill 43 to 47 is tried after each casting skill), the +5 Channeling chance after a regained concentration, and the two regain lines ("You regain your concentration and continue your casting." and the others' "X regains concentration and continues casting.", `Range:SpellMessages`); an uninterruptible spell still regains and speaks, as `CastedSpellFinished`.
-- Emotes (`OP_Emote` and the `/emote` channel) go through the receivers' social filter (`QueueCloseClients(..., FilterSocials)`).
-- Nothing to port for: NPC poison procs (only `OP_ApplyPoison` carries `POISON_PROC`), the bard / rogue / ranger parts of `DoubleSpecialAttack` (`bot.cpp` only), shared task update messages (none per step upstream). Ported in WP-LE2 (see "Engine pieces behind the leftovers"): the Tiger Claw damage filter case, the elemental weapon damage of NPC weapon items and NPC item `HPRegen` / meditate mana. Left: `GetEnvironmentDamageModifier` (Lua only, belongs to the Lua worker).
-
-- The scripts' `Client:GetLearnableDisciplines` / `GetScribeableSpells` go through the same `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates as the GM commands (`spell_gates::learnable`, applied on the quest engine thread with its own database handle; the answers of one script call share a two second cache while a gate is on).
-
-- Evolving items: a trade hands the row over (`evolve_transfer_ownership`, tested against the scratch tables). The recast stamp of item copies and the linked spell reuse timers (`pTimerLinkedSpellReuseStart`) are ported in WP-LE2 (see "Engine pieces behind the leftovers").
-- Lua (W4i batch 11): `Client:GetEnvironmentDamageModifier` / `SetEnvironmentDamageModifier` (a percent added to the damage of `OP_EnvDamage` in int32 math, applied before the fall reduction) and `GetInvulnerableEnvironmentDamage` / `SetInvulnerableEnvironmentDamage` (the report costs a point and nothing else, after the GM and invulnerable checks). Kept: the modifier is applied before the wrapped-negative fix of the Rust handler, the C++ applies it before the fall reduction and fixes the sign last.
-- Lua (W4i batch 12, creators and inventory reads): `eq.create_door(model, x, y, z, heading[, open_type[, size]])` (type 58 and size 100 by default; the entity id is reserved before the call returns and the door made when the actions are applied; shortcut: the C++ also reloads every zone door, `RemoveAllDoors` + `LoadZoneDoors`, which is not done) and `eq.create_ground_object_from_model(model, x, y, z, heading[, type[, decay_time]])` (a world container object, `IT64_ACTORDEF` without a model, no decay by default) return that id; `Inventory:CheckNoDrop`, `SupportsContainers`, `FindFreeSlot(for_bag, try_cursor[, min_size[, is_arrow]])`, `HasItemByUse(use[, quantity[, where]])`, `HasSpaceForItem(item, quantity)`, `CanItemFitInContainer(item, container)` over the client's profile. **Not ported**: `Inventory:GetSlotByItemInst`, `PutItem`, `PushCursor`, `SwapItem`, `PopItem` (the mutators belong to another worker).
-- Lua (W4i batch 13, `eq.create_npc`): `eq.create_npc(table, x, y, z, heading)` builds the NPC type from the table and adds the NPC (`new NPC(npc_type, nullptr, pos)` + `AddNPC`). **Kept C++ quirks** (`LuaCreateNPCParse`): a numeric field the table leaves out (or gives with the wrong Lua type) is not given its default: the macro writes the default into `size` (`npc_type->size = default_value`), so every missing field stays 0 (the type is memset), the NPC's size is the default of the *last* missing field (a `size` the table gave is overwritten by any later missing field), and `level`, `max_hp`, `runspeed` and the others the table forgets are 0. A bool field takes only a Lua boolean, a numeric field only a Lua number, a string field only a Lua string (else its default text); a number is cast through a 64-bit integer (the C++ cast of an out-of-range number is undefined; it wraps here), strings are cut to their buffer less one byte (**Fixed vs C++**, memory safety: `strncpy` into a full buffer leaves no end). Pinned by `create_npc_missing_fields_put_their_defaults_into_size` (eq-quest-lua) and `a_created_npc_has_the_tables_fields` (zone). Parsed and dropped (the zone has no member): `ranged_type`, `ammo_idfile`, `qglobal`, `mount_color`, `private_corpse`.
-
-## Engine pieces behind the leftovers (WP-LE2)
-
-- NPC items: an NPC's equipment (`Npc::equipment`, shared item data) now feeds what upstream reads from its item instances. `NPC::Attack`'s `ElemDmgAmt * ResistSpell(ElemDmgType, 0, this) / 100` is added to the base damage next to the bane damage (a pet, or any NPC with `NPC:UseItemBonusesForNonPets`; the resist roll is the ported `ResistSpell` with spell 0). `NPC::GetNPCHPRegen` adds the item `HPRegen` of the cached NPC item bonuses (`npc_regen_tick`). The NPC mana tick follows `NPC::Process`: `NPC:UseMeditateBasedManaRegen` gives 2 when engaged or without meditate skill, else `((meditate / 10 + (level - level / 4)) / 4) + 4` (the meditate skill is the class cap for its level, as `npc_mob` does), otherwise the sitting bonus of 3.
-- Linked spell reuse timers (`linked_reuse.rs`): a gem cast of a spell with `timer_id` (`EndurTimerIndex`) 1 to 19 starts `pTimerLinkedSpellReuseStart + timer_id` for `recast_time / 1000` less the focus reduction, sends `OP_LinkedReuse`, and another spell of that timer id cannot be cast from a gem until it runs out (`CheckCastingReq`, silent as upstream). `ResetCastbarCooldownBy*` / `ResetAllCastbarCooldowns` clear the timer and send a 0 s one; `SE_FcTimerRefresh` clears it without a packet. Not ported: the bard song start path does not set the linked timer (songs use their own pulse start in `bard.rs`).
-- Item recast stamps: `SetItemCooldown` / `ResetItemCooldown` rewrite the recast timestamp of every inventory copy with that id (or, as the C++ precedence reads, any item of the same linked recast type) and resend it as a charm update.
-- Ring spells (`ST_Ring`): `Handle_OP_CastSpell` keeps the ground location (`m_TargetRing`) of the packet; a ring spell hits what stands around it (nearest first, the caster not hit, a detrimental one needs sight from the caster to the location unless `npc_no_los`), and an AE duration ring spell puts its beacon there. An NPC caster uses the zero vector (kept from C++). A script's area spell (`is_scripted`) still centers on the given mob.
-- Tiger Claw: `Mob::CommonDamage` sends a spell hit of skill Tiger Claw to everybody near, the target too, under the spell damage filter, as an innate damage discipline (`send_damage_packet` takes the hit's skill).
-- Lua (W4i batch 14): `eq.log_combat` / `log_spells` / `log(category, message)` (lines of the combat, spells and quest logs; any non-negative category of `eq.log` goes to the quest log here, the C++ also drops an id past its category list), `eq.count_spawned_npcs({npc type ids})` (the list ends at the first nil, a non-number is type 0), `eq.get_instance_ids(zone_name)` (the initiator's) and `eq.get_instance_ids_by_char_id(zone_name, character_id)` (`Database::GetInstanceIDs`; a character id of 0 asks for the initiator's).
-- Lua (W4i batch 15, zone timers and client states): `Zones:Signal(id)` (a queue, one signal a zone pass is the zone script's EVENT_SIGNAL, as `m_zone_signals`), `Zones:SetInstanceTimeRemaining` / `GetInstanceTimeRemaining` (a plain number only a script sets, as upstream), `Zones:ClearSpawnTimers` and `eq.clear_spawn_timers` (the saved respawn rows of this instance), `Zones:DisableRespawnTimers` (every spawn point's respawn time becomes `u32::MAX`); `Client:SetAFK`, `SetFeigned`, `GetClientMaxLevel` / `SetClientMaxLevel`, `SetConsumption(hunger, thirst)` (the profile and OP_Stamina), `SetEXPEnabled` (the `character_data` row, the flag only when the write worked). Not ported: `Zones:Despawn`, `GetZoneDescription`, `IsSpecialBindLocation`, `ShowZoneGlobalLoot`, `Client:SetEXP`, `SetBindPoint`, `IsMedding`, `InZone`, the corpse reads.
-- Lua (W4i batch 16): `Client:SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]])` (no argument: the zone and place the client is in; else the given zone, instance and place, the heading stays the client's, the bind saved at once; bind 0 only), `SetSkillPoints`, `IncreaseSkill(skill[, value])` (a skill past the table is ignored; the C++ indexes it unchecked: **Fixed vs C++**, memory safety), `SetBaseClass`, `GetCorpseCount`, `GetCorpseID(nth)` (the `character_corpses` rows, `LIMIT n, 1` without an order as the C++), `EntityList:GetDoorsByID(entity id)`, `GetGroupByLeaderName(name)`. Not ported: `Client:GetCorpseItemAt` (the C++ loads the corpse into the zone and depops it for the answer), `SetStats` / `IncStats` / `SetMaterial` / `SetEXP`, `EntityList:GetClientByWID`, `ChannelMessage`, `FilteredMessageClose`, `GetCloseMobList`, `ClearClientPetitionQueue`.
-- Lua (W4i batch 17): `Client:TrainDisc(item_id)` (`TrainDiscipline`), `CountItemEquippedByID`, `CountAugmentEquippedByID`, `HasAugmentEquippedByID` (the worn slots 0 to 22, as the `Inventory` calls), `Zones:IsSpecialBindLocation(x, y, z, heading)` (the boxes of the zones that allow a bind outside a city; only x and y count, as upstream).
-- Lua (W4i batch 18): `Client:CalcCurrentWeight` (`vitals::current_weight`: the weight of the possessions and bags with the bag reductions and Packrat).
+## Open items
+- Tried and reverted: prefetching the OP_ZoneEntry reads when world admits the client (soak 25 bots, 3 min: no gain in the handler or the tick max).
+- ServerOP_CZ*/WW* (`czww.rs`): message, marquee, signal, entity variable, move, spell (cast/remove, and the pet under Zone:AllowCrossZoneSpellsOnPets), dialogue window (`dialogue_window.rs`) and task update (assign, activity update/reset, enable, disable, fail, remove). Targets: character id, group, raid, guild, expedition (= the dynamic zone id), character name, NPC type; world wide by status range. Senders: every `eq.cross_zone_*` / `eq.world_wide_*` of lua_general.cpp except the LDoN ones (`eq-quest-lua/cz_api.rs`), sent to world as the packet the C++ builds. The LDoN updates are the adventure code's (see "LDoN and adventures"). Not ported: bots and mercenaries. Entity variables are kept in `quest_prox.npc_vars` (no Lua getter yet).
+- Dialogue window (`dialogue_window.rs`, from dialogue_window.cpp and its color and animation tables): saylinks are plain `[text]` (like `eq.say_link`), a `]` before a `[` ends the bracket search (the C++ loops forever), and `OP_PopupResponse` is handled (see "Client opcodes of the second audit's first packages"): a button says the stored response and raises `event_popup_response`. `Client:DialogueWindow` Lua is not bound.
+- Task enable/disable (`ClientTaskState::enabled_tasks`, loaded from character_enabledtasks): kept and saved; no zone code reads the list yet (`IsTaskEnabled`/`EnabledTaskCount` Lua are not bound; the quest selector treats every task as enabled). Shared tasks are ported (see "Zone and world shared tasks"); `fail_task` handles task and quest slots only.
+- ServerOP_CZMove: the C++ copies `std::string` members into the packet as raw bytes (undefined behavior across processes). Here the packet has a fixed layout (`czww::CZ_MOVE_SIZE`); a numeric client or zone name is ignored, but an empty one is not (the C++ drops every packet with an empty name, which would make the character kinds unusable).
+- `worldops.rs`: ServerOP_ZonePlayer (was a no-op), GMGoto, KillPlayer (sends OP_GMKill), Revoke, FlagUpdate (reloads the account status), CameraShake, VoiceMacro, SpawnStatusChange, UpdateSpawn. QGlobalUpdate/Delete need nothing (quest globals are read from the table, not cached); SpawnPlayerCorpse, RefreshCensorship and RaidNote are ported (see "Profanity, garbling and raid notes"). Ported since: HotReloadQuests, Petition, LFG/LFP matches, parcels, bazaar/trader messaging, guild tribute, shared tasks and adventures (LDoN).
+- Entity refactor, step 2 done: the NPC map lives in `EntityList` (`entity.npcs`; `NpcList` keeps the spawn limits and queue), clients, NPCs, corpses, doors and objects draw ids from the one `EntityList::get_free_id` (`get_free_id_with` and `add_client_with` are gone), and `Server::remove_entity(id, decay)` is the one removal path for a client, NPC or NPC corpse: out of the maps, `clear_combat_target` (targets, hate, casts, buffs, pets, trades), quest timers, spawn limit, the delete packet, and the id back to the pool once. Two-phase callers use `take_npc`/`detach_entity` then `release_entity_id` (was `delete_combat_spawn`) when a corpse takes the id over. Step 3 as a debug check: `assert_scrubbed` (debug builds) fails if a client or NPC still targets, hates or trades with a removed id; ids stay plain u16. World objects (ground spawns, temporary objects) go through `remove_entity` too; doors are never removed.
+- Entity refactor, step 1 done: `MobState` (`mob.rs`) is the C++ `Mob` base class and is owned by `Client` and `Npc` (`c.mob`, with `Deref` so `c.position` still works): identity, position, HP/mana/endurance (current and max), `buffs`, the `casting` state (an NPC's spell-list cast is a `spells::Cast` too) and one `Combat` struct (target, hate list, attack/ability timers, stun, dead flag; a client uses no hate list, an NPC no faction cache). `EntityList::mob_ref/mob_mut` (and `Server::mob_mut`) reach it for either kind; `pp` is the wire/DB profile only: HP, mana and endurance are copied from the mob at save and the mob is set from `pp` at zone-in (no mirrored HP field). Collapsed: buffs access, heal HP, stun timer, the `clear_combat_target` scrub (`MobState::detach_entity`), the formula `Mob` snapshot's shared part, NPC spell casts.
+- Entity refactor (steps 1 and 2, see "Entity refactor" above) is done: shared `MobState`, NPCs in `EntityList`, one id allocator, one
+  `Server::remove_entity` path (clients, NPCs, corpses, world objects), debug-only `assert_scrubbed`. HP, mana, endurance, buffs, casting and combat
+  state now live in `MobState` too (step 1 finished). What remains: client-only and NPC-only branches that mirror different upstream
+  classes (melee tick, death, loot, pets, `spell_affects`) stay split; ids are plain u16 (no generation: the debug check is the only guard); doors are never removed; the `assert_scrubbed` list covers targets,
+  hate and trades only (a new entity-holding subsystem must add itself to `clear_combat_target` and to that check). Kept: one zone per process;
+  new handlers that need the database use the `deferred`/`quest_pending` pattern instead of awaiting mid-handler.
+- The public `shared_memory` writes the UPSTREAM layout. A server built from a different layout must use its own shared_memory (see `SharedLayout` in the README).
+
+## Known test flakes
+- world `servertalk_hub::hub_and_loginserver_link` fails often ("no message" from a fake connection after ~0.3 s); it also fails in about 3 of 8 runs alone (checked on pre-merge main babdfe8 as well), so it is a timing race in the test, not load. Rerun it. Not investigated yet.
+
+## Upstream C++ bugs found while porting (not reported upstream)
+- zone: `DoParcelSend` trusts the packet's quantity for a money parcel (coin creation) and for a stack (item creation), and
+  sends an item the removal cannot reach (kept and sent); the evolve XP transfer accepts one item as both sides
+  (duplicate).
+- queryserv: LFGuild name/comment SQL injection.
+- queryserv: expired LFGuild entries only removed when the DELETE fails.
+- ucs: mail status changes do not check ownership.
+- loginserver: password-hash upgrade is undone by a later save; the healthcheck never connects.
+- eqlaunch: a dead zone process can call into a deleted zone object.
+- common/net: DaybreakConnection::ProcessDecodedPacket recurses into Combined/AppCombined/Packet/
+  Fragment payloads without a depth limit (stack overflow from an unauthenticated peer).
+- world: hard character delete clears `guilds`/`instance_list_player` rows by the character id (fixed in the port: a delete could remove an unrelated guild);
+  ghosted launchers are freed while their connection stays registered; unbounded `strcpy`s of
+  names from zone packets; GetAccountIDFromLSID pastes the loginserver name unescaped.
+- zone: ServerOP_KickPlayer with no name and no account id reads an uninitialized pointer;
+  LoadCharacterSpellBook accepts slot 720 (past spell_book); GetMailKey throws on a short key;
+  GetClosestZonePoint mixes squared and unsquared distances; a character load query that fails at
+  zone-in (currency, binds, character data) leaves zeros in the profile that the next Save writes.
+- zone: PathfinderNavmesh::FindPath passes 2048 as the size of 256-entry stack arrays (overrun on long paths); LineIntersectsZoneNoZLeaps can loop forever (|coord| > 32768); water V1 and Map V2 loaders trust every count/index in the file.
+- zone formulas: `CalcSpellEffectValue_formula` 138 divides by zero; `Client::CheckDoubleAttack` reads the Speed of the Knight table out of bounds; `CheckTripleAttack` (classic) and `ResistSpell` (soft cap) read uninitialized locals.
+- zone AA: `SendAlternateAdvancementPoints` writes one `aa_list` entry per purchased ability with no bound (240 in the emu struct); `LoadAlternateAdvancement` does the same into `m_pp.aa_array`; a looping `next_id` chain hangs `Zone::LoadAlternateAdvancement`.
+- zone tradeskills: `Object::HandleCombine` for a transformation mold reads the instance it just deleted and logs a null instance for an empty mold.
+- zone items: `InventoryProfile::SwapItem` between a container and one of its own bag slots frees
+  the bag while its content is still mapped (use-after-free) or destroys it; `DeleteItem`/`PutItem`
+  on `slotCursor` pop and leak the next queued cursor item; `Client::SwapItem` from a world slot
+  with no tradeskill container dereferences a null source after destroying the destination item;
+  `SaveCursor` stores queued cursor items in the slots of the cursor bag's contents;
+  `RemoveDuplicateLore` and `IsAugmentSlotAvailable` shift by more than the type width (UB); a
+  failed inventory query at zone-in looks like an empty inventory, and later saves overwrite the
+  stored rows.
+
+- Tests bind loopback only: every test and helper uses 127.0.0.1; every program has one optional, Rust-only bind address (default 0.0.0.0 like C++): loginserver `general.bind_address`, world `server.world.bind_address` (servertalk TCP and client UDP), zone `server.zones.bind_address`, ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`. Tests and harness configs set 127.0.0.1.

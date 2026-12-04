@@ -885,7 +885,8 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         let a_mobs: std::collections::HashSet<String> = bot.with_model(|m| {
             m.spawns
                 .values()
-                .filter(|s| s.info.is_npc)
+                // every zone has its own zone controller NPC of the same name: not a mob of the zone
+                .filter(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
                 .collect()
         });
@@ -913,7 +914,8 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         let seen: Vec<String> = bot.with_model(|m| {
             m.spawns
                 .values()
-                .filter(|s| s.info.is_npc)
+                // every zone has its own zone controller NPC of the same name: not a mob of the zone
+                .filter(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
                 .collect()
         });

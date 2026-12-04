@@ -671,20 +671,36 @@ pub(crate) fn npc_damage_values(n: &Npc) -> (i64, i64, (u32, u32)) {
 
 fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     let epic = c.items.inv.get(12).is_some_and(|i| i.item.ID == 10652);
+    fist_of(
+        (c.class_, c.level, c.race),
+        c.pp.skills[skill::HAND_TO_HAND] as i32,
+        epic,
+        rules,
+    )
+}
+
+/// `Mob::GetHandToHandDamage` and `GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
+/// whether it wears the monk epic (item 10652 in the hands slot): (damage, delay).
+pub(crate) fn fist_of(
+    (class_, level_, race): (u8, u8, u16),
+    hth_skill: i32,
+    epic: bool,
+    rules: &Rules,
+) -> (i64, i32) {
     if rules.b("Combat:UseRevampHandToHand") {
-        let skill = c.pp.skills[skill::HAND_TO_HAND] as i32;
-        let epic = if epic && c.level > 46 { 280 } else { 0 };
-        let iksar = i32::from(epic == 0 && c.race == 128);
+        let skill = hth_skill;
+        let epic = if epic && level_ > 46 { 280 } else { 0 };
+        let iksar = i32::from(epic == 0 && race == 128);
         return (
             i64::from(skill.max(epic) / 15 + 3),
             iksar - epic.min(skill) / 21 + 38,
         );
     }
-    let level = usize::from(c.level);
-    match c.class_ {
-        class::MONK if epic && c.level > 50 => (9, 16),
+    let level = usize::from(level_);
+    match class_ {
+        class::MONK if epic && level_ > 50 => (9, 16),
         class::MONK => {
-            let delay = if c.race == 128 {
+            let delay = if race == 128 {
                 MNK_IKS_DELAY.get(level).copied().unwrap_or(21)
             } else {
                 MNK_HUM_DELAY.get(level).copied().unwrap_or(20)

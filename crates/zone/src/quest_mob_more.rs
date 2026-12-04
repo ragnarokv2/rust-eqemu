@@ -28,6 +28,9 @@ impl Server {
                 (f64::from(scaled) * 100.0 / 330.0).round()
             }
             "GetWalkspeed" => f64::from(self.entity.npcs.get(&id)?.walkspeed_int()),
+            "CalcCurrentWeight" => {
+                f64::from(crate::vitals::current_weight(self.entity.clients.get(&id)?))
+            }
             "GetClientMaxLevel" => f64::from(self.entity.clients.get(&id)?.client_max_level),
             "IsBerserk" => f64::from(u8::from(self.entity.clients.get(&id)?.combat.berserk)),
             "IsTargeted" => f64::from(u8::from(
@@ -450,6 +453,9 @@ mod tests {
     #[tokio::test]
     async fn afk_feigned_max_level_consumption_and_exp_flag() {
         let (mut s, _id, cid) = server_with_npc();
+        // an empty inventory weighs nothing (the weight rules are the tests of `vitals::current_weight`)
+        assert_eq!(s.quest_mob_more_get(cid, "CalcCurrentWeight"), Some(0.0));
+        assert_eq!(s.quest_mob_more_get(9999, "CalcCurrentWeight"), None);
         s.quest_mob_more_set(cid, "SetClientMaxLevel", [60.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!(s.quest_mob_more_get(cid, "GetClientMaxLevel"), Some(60.0));

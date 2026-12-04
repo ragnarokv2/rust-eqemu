@@ -3392,8 +3392,17 @@ The ledger lists 53 rules `missing` at the start of this part; the ports, the ex
   (`POPUPID_UPDATE_SHOWSTATSWINDOW`, its Update button sends it again) and `#showstats` / `#mystats` / `#show stats` on a player show the table report (race, class,
   level, runes, health, mana, endurance, to hit, offense, mitigation AC, defense, run speed, haste, regen with `Client::LevelRegen` as the base health regen, stats and
   resists with their heroic parts, the capped item mods, heal amount, spell damage, damage shield, clairvoyance, bard mods, skill mods and skill damage); with the rule
-  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. Not ported: the item faction bonuses part, the
-  flymode name (the number is shown) and the client's texture (always 0xFF); bots do not exist.
+  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. The item faction bonuses
+  (the best raise or cut per faction of the worn items; a cut prints both signs, "--5", as the C++ does) and the fly mode name are in; a client's texture is
+  0xFF (no illusion textures are kept for a client); bots do not exist.
+- Lua, the Mob reads (`quest_mob_reads.rs`, split with the Client, Zones and EntityList work of 147): `GetSkillDmgAmt`, `GetMeleeDamageMod_SE`,
+  `GetMeleeMinDamageMod_SE`, `GetSkillDmgTaken`, `GetModSkillDmgTaken`, `GetCasterLevel`, `GetSpecializeSkillValue`, `GetHandToHandDamage` / `Delay`,
+  `GetItemHPBonuses`, `GetSpellHPBonuses`, `IsAlwaysAggro`, `IsControllableBoat`, `IsHorse`, `IsPetOwnerNPC`, `IsPetOwnerOfClientBot`, `HasSpellEffect`,
+  `HasProcs`, `CanThisClassDualWield`, `CanClassEquipItem`, `CanRaceEquipItem`, `GetAllowBeneficial` / `SetAllowBeneficial`, `GetReverseFactionCon`,
+  `IsEliteMaterialItem`, `GetHerosForgeModel`, `NPC:CheckNPCFactionAlly`, `MessageString` / `Message_StringID`, `SetFlurryChance`; the nine bot hate list and bot
+  area calls are excluded (S1). Still missing in this group: the reads that roll the zone's random numbers (`GetActSpellDamage`, `GetActDoTDamage`,
+  `GetActSpellHealing`, `GetActReflectedSpellDamage`, `GetActSpellCost`, `GetDamageAmount`, `ResistSpell`, `IsImmuneToSpell`, `CheckAggroAmount`,
+  `CheckHealAggroAmount`: the script host reads the zone without changing it), and the movement, appearance and pet calls.
 - The heroic melee damage (STR) and ranged damage (DEX) of items now add to a client's hit (`Mob::CommonOutgoingHitSuccess`), with the data bucket parts.
 
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
@@ -3511,3 +3520,4 @@ Not raised, because upstream raises none: `EVENT_ITEM_TICK` ("Unused" in `event_
 - Lua (W4i batch 15, zone timers and client states): `Zones:Signal(id)` (a queue, one signal a zone pass is the zone script's EVENT_SIGNAL, as `m_zone_signals`), `Zones:SetInstanceTimeRemaining` / `GetInstanceTimeRemaining` (a plain number only a script sets, as upstream), `Zones:ClearSpawnTimers` and `eq.clear_spawn_timers` (the saved respawn rows of this instance), `Zones:DisableRespawnTimers` (every spawn point's respawn time becomes `u32::MAX`); `Client:SetAFK`, `SetFeigned`, `GetClientMaxLevel` / `SetClientMaxLevel`, `SetConsumption(hunger, thirst)` (the profile and OP_Stamina), `SetEXPEnabled` (the `character_data` row, the flag only when the write worked). Not ported: `Zones:Despawn`, `GetZoneDescription`, `IsSpecialBindLocation`, `ShowZoneGlobalLoot`, `Client:SetEXP`, `SetBindPoint`, `IsMedding`, `InZone`, the corpse reads.
 - Lua (W4i batch 16): `Client:SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]])` (no argument: the zone and place the client is in; else the given zone, instance and place, the heading stays the client's, the bind saved at once; bind 0 only), `SetSkillPoints`, `IncreaseSkill(skill[, value])` (a skill past the table is ignored; the C++ indexes it unchecked: **Fixed vs C++**, memory safety), `SetBaseClass`, `GetCorpseCount`, `GetCorpseID(nth)` (the `character_corpses` rows, `LIMIT n, 1` without an order as the C++), `EntityList:GetDoorsByID(entity id)`, `GetGroupByLeaderName(name)`. Not ported: `Client:GetCorpseItemAt` (the C++ loads the corpse into the zone and depops it for the answer), `SetStats` / `IncStats` / `SetMaterial` / `SetEXP`, `EntityList:GetClientByWID`, `ChannelMessage`, `FilteredMessageClose`, `GetCloseMobList`, `ClearClientPetitionQueue`.
 - Lua (W4i batch 17): `Client:TrainDisc(item_id)` (`TrainDiscipline`), `CountItemEquippedByID`, `CountAugmentEquippedByID`, `HasAugmentEquippedByID` (the worn slots 0 to 22, as the `Inventory` calls), `Zones:IsSpecialBindLocation(x, y, z, heading)` (the boxes of the zones that allow a bind outside a city; only x and y count, as upstream).
+- Lua (W4i batch 18): `Client:CalcCurrentWeight` (`vitals::current_weight`: the weight of the possessions and bags with the bag reductions and Packrat).

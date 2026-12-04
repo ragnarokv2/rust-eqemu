@@ -101,9 +101,17 @@ impl Server {
         }
         if matches!(
             key,
-            "GetRunspeed" | "GetWalkspeed" | "IsBerserk" | "IsTargeted" | "GetClientMaxLevel"
+            "GetRunspeed"
+                | "GetWalkspeed"
+                | "IsBerserk"
+                | "IsTargeted"
+                | "GetClientMaxLevel"
+                | "CalcCurrentWeight"
         ) {
             return self.quest_mob_more_get(id, key);
+        }
+        if crate::quest_mob_reads::KEYS.contains(&key) {
+            return self.quest_mob_reads(id, key, args);
         }
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
@@ -1128,6 +1136,11 @@ impl Server {
     pub(crate) fn quest_mob_set(&mut self, id: u16, key: &str, a: [f64; 4]) {
         // the clients' keys
         match key {
+            "SetAllowBeneficial" => {
+                if let Some(m) = self.entity.mob_mut(id) {
+                    m.allow_beneficial = a[0] != 0.0;
+                }
+            }
             // Mob::ChangeHairColor .. ChangeDrakkinDetails: the look field only (inline in mob.h, no packet)
             "ChangeHairColor"
             | "ChangeBeardColor"

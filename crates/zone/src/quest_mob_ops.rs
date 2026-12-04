@@ -613,6 +613,29 @@ impl Server {
                     }
                 }
             }
+            // Client::MessageString(type, string_id, distance): to the client, or to the clients near it
+            MobOp::MessageString {
+                typ,
+                string_id,
+                distance,
+            } => {
+                if self.entity.clients.contains_key(&id) {
+                    if distance > 0 {
+                        let mut b = string_id.to_le_bytes().to_vec();
+                        b.extend(typ.to_le_bytes());
+                        b.extend(0u32.to_le_bytes());
+                        self.entity.queue_close_clients(
+                            id,
+                            false,
+                            distance as f32,
+                            eq_rof2::ops::OP_SimpleMessage,
+                            &b,
+                        );
+                    } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                        c.message_string(typ, string_id);
+                    }
+                }
+            }
             MobOp::SetDisableMelee(on) => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     m.combat.melee_disabled = on;

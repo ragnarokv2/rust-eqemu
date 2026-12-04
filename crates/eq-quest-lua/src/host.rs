@@ -1423,6 +1423,13 @@ pub enum MobOp {
     },
     /// `Mob:SetDisableMelee(on)`
     SetDisableMelee(bool),
+    /// `Mob:MessageString(type, string_id[, distance])` (`Message_StringID`): the string to a client, or to the
+    /// clients within `distance` of it
+    MessageString {
+        typ: u32,
+        string_id: u32,
+        distance: u32,
+    },
     /// `Mob:AddNimbusEffect(effect)` / `RemoveNimbusEffect(effect)` (`add` false) / `RemoveAllNimbusEffects` (effect 0)
     Nimbus {
         effect: i32,

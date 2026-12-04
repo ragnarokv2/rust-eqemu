@@ -208,7 +208,7 @@ Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
 Client:BreakInvis	missing			method
 Client:CalcATK	missing			method
-Client:CalcCurrentWeight	missing			method
+Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	missing			method, 2 overloads
 Client:CalcPriceMod	missing			method
 Client:CampAllBots	missing			method, 2 overloads
@@ -1554,12 +1554,12 @@ Mob:CalculateDistance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CalculateHeadingToTarget	present	crates/eq-quest-lua		method
 Mob:CameraEffect	present	crates/eq-quest-lua		method, 3 overloads
 Mob:CanBuffStack	present	crates/eq-quest-lua		method, 2 overloads
-Mob:CanClassEquipItem	missing			method
-Mob:CanRaceEquipItem	missing			method
+Mob:CanClassEquipItem	present	crates/eq-quest-lua		method
+Mob:CanRaceEquipItem	present	crates/eq-quest-lua		method
 Mob:CanThisClassBlock	present	crates/eq-quest-lua		method
 Mob:CanThisClassDodge	present	crates/eq-quest-lua		method
 Mob:CanThisClassDoubleAttack	present	crates/eq-quest-lua		method
-Mob:CanThisClassDualWield	missing			method
+Mob:CanThisClassDualWield	present	crates/eq-quest-lua		method
 Mob:CanThisClassParry	present	crates/eq-quest-lua		method
 Mob:CanThisClassRiposte	present	crates/eq-quest-lua		method
 Mob:CastSpell	present	crates/eq-quest-lua		method, 7 overloads
@@ -1592,16 +1592,16 @@ Mob:CombatRange	present	crates/eq-quest-lua		method
 Mob:CopyHateList	present	crates/eq-quest-lua		method
 Mob:Damage	present	crates/eq-quest-lua		method, 4 overloads
 Mob:DamageArea	present	crates/eq-quest-lua		method, 2 overloads
-Mob:DamageAreaBots	missing			method, 2 overloads
-Mob:DamageAreaBotsPercentage	missing			method, 2 overloads
+Mob:DamageAreaBots	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
+Mob:DamageAreaBotsPercentage	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:DamageAreaClients	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageAreaClientsPercentage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageAreaNPCs	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageAreaNPCsPercentage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageAreaPercentage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageHateList	present	crates/eq-quest-lua		method, 2 overloads
-Mob:DamageHateListBots	missing			method, 2 overloads
-Mob:DamageHateListBotsPercentage	missing			method, 2 overloads
+Mob:DamageHateListBots	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
+Mob:DamageHateListBotsPercentage	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:DamageHateListClients	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageHateListClientsPercentage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DamageHateListNPCs	present	crates/eq-quest-lua		method, 2 overloads
@@ -1643,7 +1643,7 @@ Mob:GetActSpellDuration	present	crates/eq-quest-lua		method
 Mob:GetActSpellHealing	missing			method, 3 overloads
 Mob:GetActSpellRange	present	crates/eq-quest-lua		method
 Mob:GetAggroRange	present	crates/eq-quest-lua		method
-Mob:GetAllowBeneficial	missing			method
+Mob:GetAllowBeneficial	present	crates/eq-quest-lua		method
 Mob:GetAppearance	present	crates/eq-quest-lua		method
 Mob:GetArchetypeName	present	crates/eq-quest-lua		method
 Mob:GetAssistRange	present	crates/eq-quest-lua		method
@@ -1665,7 +1665,7 @@ Mob:GetBuffStatValueBySpell	missing			method
 Mob:GetBuffs	present	crates/eq-quest-lua		method
 Mob:GetCHA	present	crates/eq-quest-lua		method
 Mob:GetCR	present	crates/eq-quest-lua		method
-Mob:GetCasterLevel	missing			method
+Mob:GetCasterLevel	present	crates/eq-quest-lua		method
 Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
@@ -1697,18 +1697,18 @@ Mob:GetHP	present	crates/eq-quest-lua		method
 Mob:GetHPRatio	present	crates/eq-quest-lua		method
 Mob:GetHairColor	present	crates/eq-quest-lua		method
 Mob:GetHairStyle	present	crates/eq-quest-lua		method
-Mob:GetHandToHandDamage	missing			method
-Mob:GetHandToHandDelay	missing			method
+Mob:GetHandToHandDamage	present	crates/eq-quest-lua		method
+Mob:GetHandToHandDelay	present	crates/eq-quest-lua		method
 Mob:GetHaste	present	crates/eq-quest-lua		method
 Mob:GetHateAmount	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetHateClosest	present	crates/eq-quest-lua		method, 2 overloads
-Mob:GetHateClosestBot	missing			method, 2 overloads
+Mob:GetHateClosestBot	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateClosestClient	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetHateClosestNPC	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetHateDamageTop	present	crates/eq-quest-lua		method
 Mob:GetHateList	present	crates/eq-quest-lua		method
-Mob:GetHateListBotCount	missing			method
-Mob:GetHateListBots	missing			method, 2 overloads
+Mob:GetHateListBotCount	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
+Mob:GetHateListBots	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateListByDistance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetHateListClientCount	present	crates/eq-quest-lua		method
 Mob:GetHateListClients	present	crates/eq-quest-lua		method, 2 overloads
@@ -1716,23 +1716,23 @@ Mob:GetHateListCount	present	crates/eq-quest-lua		method
 Mob:GetHateListNPCCount	present	crates/eq-quest-lua		method
 Mob:GetHateListNPCs	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetHateRandom	present	crates/eq-quest-lua		method
-Mob:GetHateRandomBot	missing			method
+Mob:GetHateRandomBot	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateRandomClient	present	crates/eq-quest-lua		method
 Mob:GetHateRandomNPC	present	crates/eq-quest-lua		method
 Mob:GetHateTop	present	crates/eq-quest-lua		method
-Mob:GetHateTopBot	missing			method
+Mob:GetHateTopBot	excluded	S1 bots: a call about the bots of a hate list or an area		evidence.tsv
 Mob:GetHateTopClient	present	crates/eq-quest-lua		method
 Mob:GetHateTopNPC	present	crates/eq-quest-lua		method
 Mob:GetHeading	present	crates/eq-quest-lua		method
 Mob:GetHelmTexture	present	crates/eq-quest-lua		method
 Mob:GetHeroicStrikethrough	present	crates/eq-quest-lua		method
-Mob:GetHerosForgeModel	missing			method
+Mob:GetHerosForgeModel	present	crates/eq-quest-lua		method
 Mob:GetINT	present	crates/eq-quest-lua		method
 Mob:GetInvisibleLevel	present	crates/eq-quest-lua		method
 Mob:GetInvisibleUndeadLevel	present	crates/eq-quest-lua		method
 Mob:GetInvul	present	crates/eq-quest-lua		method
 Mob:GetItemBonuses	present	crates/eq-quest-lua		method
-Mob:GetItemHPBonuses	missing			method
+Mob:GetItemHPBonuses	present	crates/eq-quest-lua		method
 Mob:GetItemStat	present	crates/eq-quest-lua		method
 Mob:GetLastName	present	crates/eq-quest-lua		method
 Mob:GetLevel	present	crates/eq-quest-lua		method
@@ -1750,11 +1750,11 @@ Mob:GetMaxMana	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetMaxSTA	present	crates/eq-quest-lua		method
 Mob:GetMaxSTR	present	crates/eq-quest-lua		method
 Mob:GetMaxWIS	present	crates/eq-quest-lua		method
-Mob:GetMeleeDamageMod_SE	missing			method
-Mob:GetMeleeMinDamageMod_SE	missing			method
+Mob:GetMeleeDamageMod_SE	present	crates/eq-quest-lua		method
+Mob:GetMeleeMinDamageMod_SE	present	crates/eq-quest-lua		method
 Mob:GetMeleeMitigation	missing			method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
-Mob:GetModSkillDmgTaken	missing			method
+Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetModVulnerability	missing			method
 Mob:GetNPCTypeID	present	crates/eq-quest-lua		method
 Mob:GetName	present	crates/eq-quest-lua		method
@@ -1776,20 +1776,20 @@ Mob:GetRaceName	present	crates/eq-quest-lua		method
 Mob:GetRacePlural	present	crates/eq-quest-lua		method
 Mob:GetRemainingTimeMS	present	crates/eq-quest-lua		method
 Mob:GetResist	present	crates/eq-quest-lua		method
-Mob:GetReverseFactionCon	missing			method
+Mob:GetReverseFactionCon	present	crates/eq-quest-lua		method
 Mob:GetRunspeed	present	crates/eq-quest-lua		method
 Mob:GetSTA	present	crates/eq-quest-lua		method
 Mob:GetSTR	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetShuffledHateList	present	crates/eq-quest-lua		method
 Mob:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetSkill	present	crates/eq-quest-lua		method
-Mob:GetSkillDmgAmt	missing			method
-Mob:GetSkillDmgTaken	missing			method
+Mob:GetSkillDmgAmt	present	crates/eq-quest-lua		method
+Mob:GetSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetSpecialAbility	present	crates/eq-quest-lua		method
 Mob:GetSpecialAbilityParam	present	crates/eq-quest-lua		method
-Mob:GetSpecializeSkillValue	missing			method
+Mob:GetSpecializeSkillValue	present	crates/eq-quest-lua		method
 Mob:GetSpellBonuses	present	crates/eq-quest-lua		method
-Mob:GetSpellHPBonuses	missing			method
+Mob:GetSpellHPBonuses	present	crates/eq-quest-lua		method
 Mob:GetTarget	present	crates/eq-quest-lua		method
 Mob:GetTexture	present	crates/eq-quest-lua		method
 Mob:GetTimerDurationMS	present	crates/eq-quest-lua		method
@@ -1813,9 +1813,9 @@ Mob:HalveAggro	present	crates/eq-quest-lua		method
 Mob:HasNPCSpecialAtk	missing			method
 Mob:HasOwner	present	crates/eq-quest-lua		method
 Mob:HasPet	present	crates/eq-quest-lua		method
-Mob:HasProcs	missing			method
+Mob:HasProcs	present	crates/eq-quest-lua		method
 Mob:HasShieldEquipped	present	crates/eq-quest-lua		method
-Mob:HasSpellEffect	missing			method
+Mob:HasSpellEffect	present	crates/eq-quest-lua		method
 Mob:HasTimer	present	crates/eq-quest-lua		method
 Mob:HasTwoHandBluntEquipped	present	crates/eq-quest-lua		method
 Mob:HasTwoHanderEquipped	present	crates/eq-quest-lua		method
@@ -1823,7 +1823,7 @@ Mob:Heal	present	crates/eq-quest-lua		method
 Mob:HealDamage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:InterruptSpell	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsAIControlled	present	crates/eq-quest-lua		method
-Mob:IsAlwaysAggro	missing			method
+Mob:IsAlwaysAggro	present	crates/eq-quest-lua		method
 Mob:IsAmnesiad	present	crates/eq-quest-lua		method
 Mob:IsAnimation	present	crates/eq-quest-lua		method
 Mob:IsAttackAllowed	present	crates/eq-quest-lua		method, 2 overloads
@@ -1833,15 +1833,15 @@ Mob:IsBlind	present	crates/eq-quest-lua		method
 Mob:IsBoat	present	crates/eq-quest-lua		method
 Mob:IsCasting	present	crates/eq-quest-lua		method
 Mob:IsCharmed	present	crates/eq-quest-lua		method
-Mob:IsControllableBoat	missing			method
+Mob:IsControllableBoat	present	crates/eq-quest-lua		method
 Mob:IsDestructibleObject	present	crates/eq-quest-lua		method
-Mob:IsEliteMaterialItem	missing			method
+Mob:IsEliteMaterialItem	present	crates/eq-quest-lua		method
 Mob:IsEngaged	present	crates/eq-quest-lua		method
 Mob:IsEnraged	present	crates/eq-quest-lua		method
 Mob:IsFamiliar	present	crates/eq-quest-lua		method
 Mob:IsFeared	present	crates/eq-quest-lua		method
 Mob:IsFindable	present	crates/eq-quest-lua		method
-Mob:IsHorse	missing			method
+Mob:IsHorse	present	crates/eq-quest-lua		method
 Mob:IsImmuneToSpell	missing			method
 Mob:IsIntelligenceCasterClass	present	crates/eq-quest-lua		method
 Mob:IsInvisible	present	crates/eq-quest-lua		method, 2 overloads
@@ -1852,8 +1852,8 @@ Mob:IsPausedTimer	present	crates/eq-quest-lua		method
 Mob:IsPet	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerBot	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerClient	present	crates/eq-quest-lua		method
-Mob:IsPetOwnerNPC	missing			method
-Mob:IsPetOwnerOfClientBot	missing			method
+Mob:IsPetOwnerNPC	present	crates/eq-quest-lua		method
+Mob:IsPetOwnerOfClientBot	present	crates/eq-quest-lua		method
 Mob:IsPureMeleeClass	present	crates/eq-quest-lua		method
 Mob:IsRoamer	present	crates/eq-quest-lua		method
 Mob:IsRooted	present	crates/eq-quest-lua		method
@@ -1871,8 +1871,8 @@ Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
 Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/gm_events_npc.rs tests/soak.rs tests/uncovered.rs	method
-Mob:MessageString	missing			method
-Mob:Message_StringID	missing			method
+Mob:MessageString	present	crates/eq-quest-lua		method
+Mob:Message_StringID	present	crates/eq-quest-lua		method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:ModVulnerability	missing			method
 Mob:NPCSpecialAttacks	missing			method, 3 overloads
@@ -1906,7 +1906,7 @@ Mob:SendTo	present	crates/eq-quest-lua		method
 Mob:SendToFixZ	present	crates/eq-quest-lua		method
 Mob:SendWearChange	present	crates/eq-quest-lua		method
 Mob:SetAA	missing			method, 2 overloads
-Mob:SetAllowBeneficial	missing			method
+Mob:SetAllowBeneficial	present	crates/eq-quest-lua		method
 Mob:SetAppearance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetBodyType	present	crates/eq-quest-lua		method
 Mob:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
@@ -1916,7 +1916,7 @@ Mob:SetDestructibleObject	missing			method
 Mob:SetDisableMelee	present	crates/eq-quest-lua		method
 Mob:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetExtraHaste	present	crates/eq-quest-lua		method, 2 overloads
-Mob:SetFlurryChance	missing			method
+Mob:SetFlurryChance	present	crates/eq-quest-lua		method
 Mob:SetFlyMode	present	crates/eq-quest-lua		method
 Mob:SetGender	present	crates/eq-quest-lua		method
 Mob:SetGlobal	present	crates/eq-quest-lua		method, 2 overloads
@@ -1983,7 +1983,7 @@ NPC:AssignWaypoints	present	crates/eq-quest-lua		method
 NPC:CalculateNewWaypoint	present	crates/eq-quest-lua		method
 NPC:ChangeLastName	present	crates/eq-quest-lua		method
 NPC:CheckHandin	present	crates/eq-quest-lua		method
-NPC:CheckNPCFactionAlly	missing			method
+NPC:CheckNPCFactionAlly	present	crates/eq-quest-lua		method
 NPC:ClearItemList	present	crates/eq-quest-lua		method
 NPC:ClearLastName	present	crates/eq-quest-lua		method
 NPC:CountItem	present	crates/eq-quest-lua		method

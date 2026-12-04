@@ -810,3 +810,81 @@ fn level_regen_and_the_bonus_races() {
     c.pp.race = 1;
     assert_eq!(c.level_regen(bonus), 4);
 }
+
+// SendStatsWindow's faction part (the best item faction bonus per faction, the sign printed twice for a cut: a kept
+// C++ quirk) and the fly mode name.
+#[test]
+fn the_stats_window_shows_item_factions_and_the_fly_mode() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, _) = zone_fixture();
+    s.rules.set("Character:UseNewStatsWindow", "true");
+    std::sync::Arc::make_mut(&mut s.combat_data)
+        .faction_names
+        .insert(5, "Guards".into());
+    let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 7;
+    d.Slots = 0x7f_ffff;
+    d.Races = 0xffff;
+    d.Classes = 0xffff;
+    d.FactionMod1 = 5;
+    d.FactionAmt1 = -3;
+    d.FactionMod2 = 6;
+    d.FactionAmt2 = 4;
+    let inst = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+    {
+        let (data, rules) = (s.combat_data.clone(), s.rules.clone());
+        let cl = s.entity.clients.get_mut(&c).unwrap();
+        cl.pp.race = 1;
+        cl.items.inv.put_item(17, inst);
+        cl.flymode = 2;
+        cl.calc_bonuses(&data, &rules);
+        cl.outbox.clear();
+    }
+    s.show_client_stats(c, c);
+    let popup = s.entity.clients[&c]
+        .outbox
+        .iter()
+        .find(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+        .map(|(_, b)| b.clone())
+        .expect("the window");
+    assert!(has(&popup, b"Guards: --3"), "a cut keeps both signs");
+    assert!(has(&popup, b"Unknown Faction: +4"));
+    // the chat form names the fly mode
+    s.rules.set("Character:UseNewStatsWindow", "false");
+    s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+    s.show_client_stats(c, c);
+    assert!(
+        s.entity.clients[&c]
+            .outbox
+            .iter()
+            .any(|(_, b)| has(b, b"Fly Mode: Levitating (2)"))
+    );
+}
+
+// A reused zone process starts with no zone controller of the old zone and spawns its own: the controllers of two zones
+// have the same name but are not the same NPC.
+#[tokio::test]
+async fn a_reset_zone_does_not_keep_the_old_zone_controller() {
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let controllers = |s: &crate::Server| {
+        s.entity
+            .npcs
+            .values()
+            .filter(|n| n.npc_type.npc_id == 10)
+            .count()
+    };
+    assert!(s.spawn_zone_controller());
+    assert_eq!(controllers(&s), 1);
+    s.reset_zone_state();
+    assert_eq!(controllers(&s), 0, "nothing of the old zone is left");
+    assert!(s.entity.npcs.is_empty());
+    assert!(s.spawn_zone_controller());
+    assert_eq!(controllers(&s), 1, "one controller for the new zone");
+}

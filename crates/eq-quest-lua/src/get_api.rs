@@ -32,6 +32,32 @@ use Who::*;
 
 /// (Lua name, class, how the script sees the answer)
 const GETTERS: &[(&str, Who, Ty)] = &[
+    ("CheckNPCFactionAlly", Npc, Int),
+    ("GetReverseFactionCon", Mob, Int),
+    ("IsEliteMaterialItem", Mob, Int),
+    ("GetHerosForgeModel", Mob, Int),
+    ("GetSkillDmgAmt", Mob, Int),
+    ("GetMeleeDamageMod_SE", Mob, Int),
+    ("GetMeleeMinDamageMod_SE", Mob, Int),
+    ("GetSkillDmgTaken", Mob, Int),
+    ("GetModSkillDmgTaken", Mob, Int),
+    ("GetCasterLevel", Mob, Int),
+    ("GetSpecializeSkillValue", Mob, Int),
+    ("GetHandToHandDamage", Mob, Int),
+    ("GetHandToHandDelay", Mob, Int),
+    ("GetItemHPBonuses", Mob, Int),
+    ("GetSpellHPBonuses", Mob, Int),
+    ("IsAlwaysAggro", Mob, Bool),
+    ("IsControllableBoat", Mob, Bool),
+    ("IsHorse", Mob, Bool),
+    ("IsPetOwnerNPC", Mob, Bool),
+    ("IsPetOwnerOfClientBot", Mob, Bool),
+    ("HasSpellEffect", Mob, Bool),
+    ("HasProcs", Mob, Bool),
+    ("CanThisClassDualWield", Mob, Bool),
+    ("CanClassEquipItem", Mob, Bool),
+    ("CanRaceEquipItem", Mob, Bool),
+    ("GetAllowBeneficial", Mob, Bool),
     ("GetNPCFactionID", Npc, Int),
     ("GetPetOrder", Mob, Int),
     ("GetActSpellDuration", Mob, Int),
@@ -59,6 +85,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetSpellFocusDMG", Npc, Int),
     ("GetRunspeed", Mob, Float),
     ("GetClientMaxLevel", Client, Int),
+    ("CalcCurrentWeight", Client, Int),
     ("GetEnvironmentDamageModifier", Client, Int),
     ("GetInvulnerableEnvironmentDamage", Client, Bool),
     ("GetAAEXPPercentage", Client, Int),
@@ -223,6 +250,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
 const SETTERS: &[(&str, Who)] = &[
+    ("SetAllowBeneficial", Mob),
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
     ("SetSpellFocusDMG", Npc),

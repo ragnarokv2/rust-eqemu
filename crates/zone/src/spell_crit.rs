@@ -68,6 +68,49 @@ impl Server {
         self.buff_effect_sum(id, effect).0 + self.aa_effect_sum(id, effect)
     }
 
+    /// `Mob::GetDecayEffectValue`: the crit chance of the caster's buffs with `effect` (SE 433 to 435: base value
+    /// the chance, limit value the decay per level above the buff's max value) for a spell of its level; an
+    /// `int8` as in C++.
+    pub(crate) fn decay_effect_value(&self, caster: u16, spell: &SpellData, effect: i32) -> i64 {
+        let class = self
+            .entity
+            .clients
+            .get(&caster)
+            .map(|c| c.class_)
+            .or_else(|| self.entity.npcs.get(&caster).map(|n| n.class_))
+            .unwrap_or(0);
+        let level = (usize::from(class) % 17)
+            .checked_sub(1)
+            .and_then(|i| spell.formula.classes.get(i))
+            .map_or(0, |&l| i32::from(l));
+        let (mut value, mut modifier) = (0i32, 100i32);
+        let Some(m) = self.entity.mob_ref(caster) else {
+            return 0;
+        };
+        for b in m.buffs.slots.iter().flatten() {
+            let Some(sd) = self.spells.get(b.row.spell_id) else {
+                continue;
+            };
+            for (i, &e) in sd.formula.effect_id.iter().enumerate() {
+                if e != effect {
+                    continue;
+                }
+                let chance = sd.formula.base_value[i];
+                let decay = sd.limit_value[i];
+                let diff = level - sd.formula.max_value[i];
+                if diff > 0 && decay > 0 {
+                    modifier -= decay * diff;
+                    if modifier > 0 {
+                        value += chance * modifier / 100;
+                    }
+                } else {
+                    value += chance;
+                }
+            }
+        }
+        i64::from(value as i8)
+    }
+
     /// The largest limit value of `effect` over the buffs and AAs (`SpellCritDmgIncNoStack`).
     fn bonus_limit_max(&self, id: u16, effect: i32) -> i64 {
         let mut best = 0i64;
@@ -304,7 +347,8 @@ impl Server {
         let base = value;
         let focus = i64::from(self.focus_effect_ex(caster, FocusKind::Damage, spell, true));
         let fc = self.fc_damage(caster, target, spell, true);
-        let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE);
+        let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE)
+            + self.decay_effect_value(caster, spell, 433);
         if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
             let ratio = 200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE);
             return base * ratio / 100
@@ -333,8 +377,10 @@ impl Server {
         let instant = spell.formula.buff_duration < 1;
         let chance = if instant {
             self.bonus_sum(caster, CRITICAL_HEAL_CHANCE)
+                + self.decay_effect_value(caster, spell, 434)
         } else {
             self.bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
+                + self.decay_effect_value(caster, spell, 435)
         };
         let critical = chance > 0 && self.roll_percent(chance);
         let modifier = if critical { 2 } else { 1 };
@@ -610,6 +656,40 @@ mod tests {
         assert_eq!(s.act_spell_healing(client, &hot, 100, client), 105);
         bonus_buff(&mut s, client, CRITICAL_HEAL_OVER_TIME, 100, 0);
         assert_eq!(s.act_spell_healing(client, &hot, 100, client), 210);
+    }
+
+    /// SE 433 to 435: the crit chance of a buff falls by `limit value` percent for every level the spell is above
+    /// the buff's max value (`GetDecayEffectValue`).
+    #[test]
+    fn crit_decay_buffs_add_a_chance_that_falls_with_the_spell_level() {
+        let (mut s, client, _npc) = world(CLASS_CLERIC);
+        let mut heal = spell(30, false, 0);
+        heal.formula.classes[usize::from(CLASS_CLERIC) - 1] = 50;
+        assert_eq!(s.decay_effect_value(client, &heal, 434), 0);
+        // 30 % at spell level 40, 2 % less per level above: level 50 is 10 over, 80 % of 30
+        let mut b = spell(940, false, 50);
+        b.formula.effect_id[0] = 434;
+        b.formula.formula[0] = 100;
+        b.formula.base_value[0] = 30;
+        b.formula.max_value[0] = 40;
+        b.limit_value[0] = 2;
+        s.spells.insert_for_test(b);
+        let buffs = s.buffs_mut(client).unwrap();
+        buffs.slots.push(Some(Buff {
+            row: CharacterBuffs {
+                spell_id: 940,
+                caster_level: 30,
+                ticsremaining: 50,
+                ..Default::default()
+            },
+            caster: 0,
+        }));
+        assert_eq!(s.decay_effect_value(client, &heal, 434), 24);
+        // a spell at or under the max value keeps the full chance
+        heal.formula.classes[usize::from(CLASS_CLERIC) - 1] = 40;
+        assert_eq!(s.decay_effect_value(client, &heal, 434), 30);
+        // another effect id finds nothing
+        assert_eq!(s.decay_effect_value(client, &heal, 435), 0);
     }
 
     /// The item spell damage / heal amount: scaled by the cast time unless the rules make it flat, never more

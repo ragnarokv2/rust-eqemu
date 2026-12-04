@@ -237,7 +237,7 @@ Skills:SenseHeadingStartValue	present	crates/world/src/charcreate.rs	-	int
 Skills:SelfLanguageLearning	missing		-	bool
 Skills:RequireTomeHandin	missing		-	bool
 Skills:TradeSkillClamp	present	crates/zone/src/tradeskills.rs	-	int
-Skills:UseAltSinisterStrikeFormula	missing		-	bool
+Skills:UseAltSinisterStrikeFormula	present	crates/zone/src/combat.rs	-	bool
 Skills:TrackingAutoRefreshSkillUps	present	crates/zone/src/client_process.rs	-	bool
 Skills:MaximumTauntDistance	present	crates/zone/src/special_attacks.rs	-	int
 Pets:AttackCommandRange	present	crates/zone/src/pets.rs	-	real

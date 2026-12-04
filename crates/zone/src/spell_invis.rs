@@ -87,11 +87,18 @@ impl Server {
             .clients
             .get(&me)
             .is_some_and(|c| c.combat.hidden);
-        let sees_hide = self
+        let improved = self
             .entity
-            .npcs
-            .get(&other)
-            .is_some_and(|n| n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0);
+            .clients
+            .get(&me)
+            .is_some_and(|c| c.combat.improved_hidden);
+        let sees_hide = self.entity.npcs.get(&other).is_some_and(|n| {
+            if improved {
+                n.npc_type.see_improved_hide != 0
+            } else {
+                n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0
+            }
+        });
         is_invisible(a, hidden, b, sees_hide)
     }
 

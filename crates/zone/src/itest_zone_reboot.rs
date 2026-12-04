@@ -111,7 +111,11 @@ async fn boot_a_sleep_boot_b_shows_only_b() {
             .filter_map(|r| crate::db::cell(r, 0))
             .collect();
         for names in [&b_after_a.0, &alone[0].0] {
-            let other: Vec<&String> = names.difference(&of_b).collect();
+            // the zone controller is an NPC of every zone and of no spawn group
+            let other: Vec<&String> = names
+                .difference(&of_b)
+                .filter(|n| n.as_str() != "zone_controller")
+                .collect();
             assert!(other.is_empty(), "NPCs in B that are not of B: {other:?}");
         }
         assert!(

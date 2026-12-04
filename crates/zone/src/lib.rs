@@ -266,6 +266,7 @@ pub mod ptimer;
 pub mod quest;
 mod quest_act;
 mod quest_act_npc;
+mod quest_act_spell;
 mod quest_api;
 mod quest_client_reads;
 mod quest_corpses;

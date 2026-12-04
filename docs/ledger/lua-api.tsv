@@ -1636,12 +1636,12 @@ Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetATK	present	crates/eq-quest-lua		method
 Mob:GetActDoTDamage	missing			method, 2 overloads
 Mob:GetActReflectedSpellDamage	missing			method
-Mob:GetActSpellCasttime	missing			method
+Mob:GetActSpellCasttime	present	crates/eq-quest-lua		method
 Mob:GetActSpellCost	missing			method
 Mob:GetActSpellDamage	missing			method, 2 overloads
-Mob:GetActSpellDuration	missing			method
+Mob:GetActSpellDuration	present	crates/eq-quest-lua		method
 Mob:GetActSpellHealing	missing			method, 3 overloads
-Mob:GetActSpellRange	missing			method
+Mob:GetActSpellRange	present	crates/eq-quest-lua		method
 Mob:GetAggroRange	present	crates/eq-quest-lua		method
 Mob:GetAllowBeneficial	missing			method
 Mob:GetAppearance	present	crates/eq-quest-lua		method
@@ -4190,7 +4190,7 @@ eq.follow	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_aa_exp_modifier_by_char_id	missing			function, 2 overloads
 eq.get_aa_name	missing			function
 eq.get_auto_login_character_name_by_account_id	missing			function
-eq.get_body_type_name	missing			function
+eq.get_body_type_name	present	crates/eq-quest-lua		function
 eq.get_bot_class_by_id	missing			function
 eq.get_bot_gender_by_id	missing			function
 eq.get_bot_ids_by_character_id	missing			function, 2 overloads
@@ -4222,12 +4222,12 @@ eq.get_expedition_by_dz_id	present	crates/eq-quest-lua		function
 eq.get_expedition_by_zone_instance	present	crates/eq-quest-lua		function
 eq.get_expedition_lockout_by_char_id	missing			function
 eq.get_expedition_lockouts_by_char_id	missing			function, 2 overloads
-eq.get_faction_name	missing			function
+eq.get_faction_name	present	crates/eq-quest-lua		function
 eq.get_gender_name	present	crates/eq-quest-lua		function
 eq.get_group_id_by_char_id	present	crates/eq-quest-lua		function
 eq.get_guild_id_by_char_id	present	crates/eq-quest-lua		function
 eq.get_guild_name_by_id	present	crates/eq-quest-lua		function
-eq.get_hex_color_code	missing			function
+eq.get_hex_color_code	present	crates/eq-quest-lua		function
 eq.get_initiator	present	crates/eq-quest-lua		function
 eq.get_instance_id	present	crates/eq-quest-lua		function
 eq.get_instance_id_by_char_id	present	crates/eq-quest-lua		function
@@ -4242,8 +4242,8 @@ eq.get_item_comment	missing			function
 eq.get_item_lore	missing			function
 eq.get_item_name	present	crates/eq-quest-lua		function
 eq.get_item_stat	missing			function
-eq.get_language_name	missing			function
-eq.get_ldon_theme_name	missing			function
+eq.get_language_name	present	crates/eq-quest-lua		function
+eq.get_ldon_theme_name	present	crates/eq-quest-lua		function
 eq.get_level	missing			function
 eq.get_npc_name_by_id	present	crates/eq-quest-lua		function
 eq.get_owner	present	crates/eq-quest-lua		function
@@ -4272,7 +4272,7 @@ eq.get_recipe_success_count	missing			function
 eq.get_recipe_success_item_ids	missing			function
 eq.get_remaining_time	missing			function
 eq.get_rule	present	crates/eq-quest-lua	tests/full_flow.rs	function
-eq.get_skill_name	missing			function
+eq.get_skill_name	present	crates/eq-quest-lua		function
 eq.get_spawn_condition	present	crates/eq-quest-lua		function
 eq.get_spell	present	crates/eq-quest-lua		function
 eq.get_spell_effect_description_number	present	crates/eq-quest-lua		function

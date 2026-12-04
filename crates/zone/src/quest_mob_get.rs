@@ -93,6 +93,12 @@ impl Server {
         ) {
             return self.quest_task_get(id, key, args);
         }
+        if matches!(
+            key,
+            "GetActSpellDuration" | "GetActSpellCasttime" | "GetActSpellRange"
+        ) {
+            return self.quest_act_spell(id, key, args);
+        }
         if matches!(key, "GetBandolierItemIcon" | "GetPotionBeltItemIcon") {
             return self.quest_client_num(id, key, args);
         }

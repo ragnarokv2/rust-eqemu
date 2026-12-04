@@ -12815,7 +12815,7 @@ common/emu_constants.cpp EQ::constants::GetWeatherTypeMap	unknown		-
 common/emu_constants.cpp EQ::constants::GetWeatherTypeName	unknown		-	
 common/emu_constants.cpp EQ::invtype::GetInvTypeSize	unknown		-	
 common/emu_constants.cpp LDoNTheme::GetBitmask	unknown		-	
-common/emu_constants.cpp LDoNTheme::GetName	unknown		-	
+common/emu_constants.cpp LDoNTheme::GetName	present	crates/zone/src/data_bucket.rs	-	
 common/emu_constants.cpp LDoNTheme::IsValid	present	crates/zone/src/gmcmd_rest20.rs	-	
 common/emu_constants.cpp PetCommand::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
 common/emu_constants.cpp PetCommand::IsValid	unknown		-	

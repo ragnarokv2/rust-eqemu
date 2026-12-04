@@ -34,6 +34,9 @@ use Who::*;
 const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetNPCFactionID", Npc, Int),
     ("GetPetOrder", Mob, Int),
+    ("GetActSpellDuration", Mob, Int),
+    ("GetActSpellCasttime", Mob, Int),
+    ("GetActSpellRange", Mob, Float),
     ("AutoSplitEnabled", Client, Bool),
     ("GetBandolierName", Client, Str),
     ("GetBandolierItemName", Client, Str),

@@ -183,7 +183,7 @@ Character:IgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bo
 Character:EnableRaidEXPModifier	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:EnableRaidMemberEXPModifier	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:LeaveCursorMoneyOnCorpse	present	crates/zone/src/player_corpse.rs	-	bool
-Character:ItemExtraSkillDamageCalcAsPercent	missing		-	bool
+Character:ItemExtraSkillDamageCalcAsPercent	present	crates/zone/src/spell_crit.rs	-	bool
 Character:UseForageCommonFood	present	crates/zone/src/fishing.rs	-	bool
 Character:ClearXTargetDelay	present	crates/zone/src/gmcmd_rest.rs	-	int
 Character:PreventMountsFromZoning	missing		-	bool
@@ -351,7 +351,7 @@ Watermap:CheckForWaterWhenFishing	present	crates/zone/src/fishing.rs	-	bool
 Watermap:FishingRodLength	present	crates/zone/src/fishing.rs	-	real
 Watermap:FishingLineLength	present	crates/zone/src/fishing.rs	-	real
 Watermap:FishingLineStepSize	present	crates/zone/src/fishing.rs	-	real
-Spells:AllowExtraDmgSkill	missing		-	bool
+Spells:AllowExtraDmgSkill	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:BaseCritChance	present	crates/zone/src/spell_crit.rs	-	int
 Spells:BaseCritRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizCritLevel	present	crates/zone/src/spell_crit.rs	-	int
@@ -395,7 +395,7 @@ Spells:FRProjectileItem_SOF	missing		-	int
 Spells:FRProjectileItem_NPC	missing		-	int
 Spells:UseLiveSpellProjectileGFX	missing		-	bool
 Spells:FocusCombatProcs	missing		-	bool
-Spells:PreNerfBardAEDoT	missing		-	bool
+Spells:PreNerfBardAEDoT	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/npc_spells.rs	-	int
 Spells:AI_EngagedNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
 Spells:AI_EngagedNoSpellMaxRecast	present	crates/zone/src/npc_spells.rs	-	int
@@ -436,7 +436,7 @@ Spells:AllowDoubleInvis	missing		-	bool
 Spells:AllowSpellMemorizeFromItem	missing		-	bool
 Spells:InvisRequiresGroup	missing		-	bool
 Spells:ClericInnateHealFocus	present	crates/zone/src/spell_crit.rs	-	int
-Spells:DOTsScaleWithSpellDmg	missing		-	bool
+Spells:DOTsScaleWithSpellDmg	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:CompoundLifetapHeals	missing		-	bool
 Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
@@ -453,18 +453,18 @@ Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DefensiveProcPenaltyLevelGap	present	crates/zone/src/procs.rs	-	int
 Spells:DefensiveProcPenaltyLevelGapModifier	present	crates/zone/src/procs.rs	-	real
-Spells:DOTBonusDamageSplitOverDuration	missing		-	bool
+Spells:DOTBonusDamageSplitOverDuration	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:HOTBonusHealingSplitOverDuration	missing		-	bool
 Spells:UseLegacyFizzleCode	present	crates/zone/src/spells.rs	-	bool
-Spells:LegacyManaburn	missing		-	bool
-Spells:LegacyManaburnCap	missing		-	int
+Spells:LegacyManaburn	present	crates/zone/src/spell_crit.rs	-	bool
+Spells:LegacyManaburnCap	present	crates/zone/src/spell_crit.rs	-	int
 Spells:EvacClearAggroInSameZone	present	crates/zone/src/bind_effects.rs	-	bool
 Spells:CharmAggroOverLevel	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:RequireMnemonicRetention	present	crates/zone/src/spells.rs	-	bool
 Spells:EvacClearCharmPet	present	crates/zone/src/bind_effects.rs	-	bool
 Spells:ManaTapsRequireNPCMana	missing		-	bool
 Spells:HarmTouchCritRatio	present	crates/zone/src/spell_crit.rs	-	int
-Spells:UseClassicHarmTouchDamage	missing		-	bool
+Spells:UseClassicHarmTouchDamage	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:UseClassicSpellFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:ManaTapsOnAnyClass	missing		-	bool
 Spells:HealAmountMessageFilterThreshold	present	crates/zone/src/filtered_msgs.rs	-	int
@@ -472,7 +472,7 @@ Spells:SnareOverridesSpeedBonuses	present	crates/zone/src/spell_effects.rs	-	boo
 Spells:TargetedAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
 Spells:PointBlankAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
 Spells:DefaultAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
-Spells:AllowFocusOnSkillDamageSpells	missing		-	bool
+Spells:AllowFocusOnSkillDamageSpells	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AlwaysStackSpells	present	crates/zone/src/buffs.rs	-	string
 Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
 Combat:PetBaseCritChance	present	crates/zone/src/bonus_consumers.rs	-	int

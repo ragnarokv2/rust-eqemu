@@ -17,7 +17,7 @@
 //! extra damage (`Spells:DOTsScaleWithSpellDmg`, `Spells:DOTBonusDamageSplitOverDuration`) on a critical tick and a
 //! plain one alike.
 //!
-//! Not ported: the decay effects (433-435), the NPC `spell_focus_dmg`, the item side of the critical chances
+//! Not ported: the NPC `spell_focus_dmg`, the item side of the critical chances
 //! (the worn effects of 294 / 170 are not item bonuses here).
 
 use crate::Server;

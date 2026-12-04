@@ -480,3 +480,13 @@ fn item_skill_mod_keeps_the_strongest_per_skill() {
     let b = crate::bonuses::ItemBonuses::calc(&c, &s.rules).to_stat_bonuses();
     assert_eq!((b.more.skillmod[7], b.more.skillmod[8]), (9, -7));
 }
+
+#[test]
+fn own_hp_update_flags_the_stat_hook() {
+    let (mut c, _s) = client(1, 1);
+    c.max_hp = 200;
+    c.set_hp(150);
+    assert_eq!(c.vitals.stats_sent, 0);
+    c.send_hp_update(false);
+    assert_eq!(c.vitals.stats_sent, crate::vitals::STATS_HP);
+}

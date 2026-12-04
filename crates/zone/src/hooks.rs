@@ -80,6 +80,9 @@ pub trait ZoneHooks: Send + Sync {
     fn client_tick<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
         Box::pin(async {})
     }
+    /// The client was sent its own HP (`vitals::STATS_HP`) and/or mana and endurance
+    /// (`STATS_MANA_END`) since the last frame (Mob::SendHPUpdate, Client::SendManaUpdate); stock: nothing
+    fn self_stats_sent(&self, z: &mut Server, client: u16, mask: u8) {}
     /// Z4: the client is gone (`~Client`)
     fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
         Box::pin(async {})

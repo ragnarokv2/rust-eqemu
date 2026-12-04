@@ -32,6 +32,9 @@ pub struct Vitals {
     pub(crate) worn_fx: Vec<crate::spell_bonuses::Fx>,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,
+    /// what the own OP_HPUpdate / OP_ManaUpdate+OP_EnduranceUpdate sent since the last client frame
+    /// (`STATS_HP`, `STATS_MANA_END`); `Hooks::self_stats_sent` takes it
+    pub stats_sent: u8,
     pub last_hp_percent: i32,
     pub last_reported_mana: i64,
     pub last_reported_end: i64,
@@ -56,6 +59,7 @@ impl Default for Vitals {
             worn_key: Vec::new(),
             worn_fx: Vec::new(),
             last_hp: 0,
+            stats_sent: 0,
             last_hp_percent: 0,
             last_reported_mana: 0,
             last_reported_end: 0,
@@ -127,6 +131,10 @@ fn percent(cur: i64, max: i64) -> u8 {
     }
 }
 
+/// `Vitals::stats_sent` bits
+pub const STATS_HP: u8 = 1;
+pub const STATS_MANA_END: u8 = 2;
+
 impl Client {
     /// Mob::GetHP
     pub fn hp(&self) -> i64 {
@@ -189,6 +197,7 @@ impl Client {
             b.extend(id.to_le_bytes());
             b
         };
+        self.vitals.stats_sent |= STATS_MANA_END;
         self.queue(OP_ManaUpdate, upd(mana, max_mana));
         self.queue(OP_EnduranceUpdate, upd(end, max_end));
         // ManaChange_Struct {new_mana, stamina, spell_id, keepcasting, padding[3], slot}
@@ -560,6 +569,7 @@ impl Client {
                 spawn_id: self.id as i16,
             };
             self.queue(OP_HPUpdate, pod::to_vec(&p));
+            self.vitals.stats_sent |= STATS_HP;
             self.hpupdate_timer.start(0);
             self.vitals.last_hp = cur;
         }

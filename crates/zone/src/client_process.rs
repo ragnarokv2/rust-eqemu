@@ -497,6 +497,13 @@ impl Server {
             if c.mana_timer.check() {
                 c.check_mana_end_update();
             }
+            if let Some(c) = self.cl(id)
+                && c.vitals.stats_sent != 0
+            {
+                let mask = std::mem::take(&mut c.vitals.stats_sent);
+                let hooks = self.hooks.clone();
+                hooks.self_stats_sent(self, id, mask);
+            }
             let Some(c) = self.cl(id) else { return false };
             if c.linkdead_timer.check() {
                 Box::pin(self.client_save(id, 0)).await;

@@ -6269,6 +6269,35 @@ end"
 
 /// Kept C++ quirk of `LuaCreateNPCParse`: a missing numeric field writes its default into `size`, not into itself
 #[test]
+fn log_calls_instance_ids_and_spawned_npc_counts() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.log(1, "a") eq.log_combat("b") eq.log_spells("c")
+  local mine, other = eq.get_instance_ids("qeynos2"), eq.get_instance_ids_by_char_id("qeynos2", 5)
+  e.self:Say(#mine .. "," .. #other .. "," .. eq.count_spawned_npcs({100, 101}) .. "," .. eq.count_spawned_npcs({}) .. "," ..
+    eq.count_spawned_npcs(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let d = host.data_log.borrow().join("|");
+    assert!(d.contains("instance_ids") && d.contains("qeynos2"), "{d}");
+    assert!(
+        host.calls().join("|").contains("say 7 0,0,1,0,0"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn create_npc_missing_fields_put_their_defaults_into_size() {
     let num =
         |s: &crate::NpcSpec, k: &str| s.numbers.iter().find(|(n, _)| *n == k).map(|(_, v)| *v);

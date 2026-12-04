@@ -2323,6 +2323,11 @@ pub trait QuestHost {
         (0, 0, String::new())
     }
     /// Where script errors go (C++ `LogQuests` + `LogQuestErrors`). Default: stderr.
+    /// `eq.log` / `log_combat` / `log_spells`: a line of the log category (`"quests"` for the others)
+    fn log_line(&self, category: &str, msg: &str) {
+        let _ = category;
+        self.log_quest_error(msg);
+    }
     fn log_quest_error(&self, msg: &str) {
         eprintln!("[quests] {}", msg.trim());
     }

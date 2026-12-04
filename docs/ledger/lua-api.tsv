@@ -4022,7 +4022,7 @@ eq.complete_task	present	crates/eq-quest-lua		function
 eq.completed_tasks_in_set	present	crates/eq-quest-lua		function
 eq.convert_money_to_string	present	crates/eq-quest-lua		function
 eq.count_item	present	crates/eq-quest-lua		function
-eq.count_spawned_npcs	missing			function
+eq.count_spawned_npcs	present	crates/eq-quest-lua		function
 eq.create_door	present	crates/eq-quest-lua		function, 3 overloads
 eq.create_ground_object	present	crates/eq-quest-lua		function, 2 overloads
 eq.create_ground_object_from_model	present	crates/eq-quest-lua		function, 3 overloads
@@ -4231,8 +4231,8 @@ eq.get_hex_color_code	present	crates/eq-quest-lua		function
 eq.get_initiator	present	crates/eq-quest-lua		function
 eq.get_instance_id	present	crates/eq-quest-lua		function
 eq.get_instance_id_by_char_id	present	crates/eq-quest-lua		function
-eq.get_instance_ids	missing			function
-eq.get_instance_ids_by_char_id	missing			function
+eq.get_instance_ids	present	crates/eq-quest-lua		function
+eq.get_instance_ids_by_char_id	present	crates/eq-quest-lua		function
 eq.get_instance_timer	present	crates/eq-quest-lua		function
 eq.get_instance_timer_by_id	present	crates/eq-quest-lua		function
 eq.get_instance_version_by_id	present	crates/eq-quest-lua		function
@@ -4541,9 +4541,9 @@ eq.item_link	present	crates/eq-quest-lua		function, 10 overloads
 eq.last_task_in_set	present	crates/eq-quest-lua		function
 eq.load_encounter	present	crates/eq-quest-lua		function
 eq.load_encounter_with_data	present	crates/eq-quest-lua		function
-eq.log	missing			function
-eq.log_combat	missing			function
-eq.log_spells	missing			function
+eq.log	present	crates/eq-quest-lua		function
+eq.log_combat	present	crates/eq-quest-lua		function
+eq.log_spells	present	crates/eq-quest-lua		function
 eq.map_opcodes	missing			function
 eq.marquee	present	crates/eq-quest-lua		function, 3 overloads
 eq.merchant_count_item	missing			function

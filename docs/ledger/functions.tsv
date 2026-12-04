@@ -2836,7 +2836,7 @@ zone/entity.cpp EntityList::ClearWaterAggro	unknown		-
 zone/entity.cpp EntityList::ClearZoneFeignAggro	present	crates/zone/src/feign.rs	-	
 zone/entity.cpp EntityList::CorpseFix	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/entity.cpp EntityList::CorpseProcess	unknown		-	
-zone/entity.cpp EntityList::CountSpawnedNPCs	unknown		-	
+zone/entity.cpp EntityList::CountSpawnedNPCs	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/entity.cpp EntityList::CreateDoor	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/entity.cpp EntityList::CreateGroundObject	present	crates/zone/src/quest_api.rs	-	
 zone/entity.cpp EntityList::CreateGroundObjectFromModel	unknown		-	
@@ -10259,7 +10259,7 @@ zone/questmgr.cpp QuestManager::GetEncounter	unknown		-
 zone/questmgr.cpp QuestManager::GetInitiator	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetInstanceID	unknown		-	
 zone/questmgr.cpp QuestManager::GetInstanceIDByCharID	unknown		-	
-zone/questmgr.cpp QuestManager::GetInstanceIDs	unknown		-	
+zone/questmgr.cpp QuestManager::GetInstanceIDs	present	crates/zone/src/data_bucket.rs	-	
 zone/questmgr.cpp QuestManager::GetInstanceTimer	unknown		-	
 zone/questmgr.cpp QuestManager::GetInstanceTimerByID	unknown		-	
 zone/questmgr.cpp QuestManager::GetInventory	unknown		-	

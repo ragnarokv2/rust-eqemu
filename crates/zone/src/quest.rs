@@ -762,6 +762,13 @@ impl QuestHost for ThreadHost {
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
     }
+    fn log_line(&self, category: &str, msg: &str) {
+        match category {
+            "combat" => log!(Combat, "{}", msg.trim()),
+            "spells" => log!(Spells, "{}", msg.trim()),
+            _ => log!(Quests, "{}", msg.trim()),
+        }
+    }
     fn timing_on(&self) -> bool {
         self.metrics.is_some()
     }

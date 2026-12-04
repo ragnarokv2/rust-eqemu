@@ -33,6 +33,16 @@ use Who::*;
 /// (Lua name, class, how the script sees the answer)
 const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetNPCFactionID", Npc, Int),
+    ("GetPetOrder", Mob, Int),
+    ("IsTargetLockPet", Mob, Bool),
+    ("IsAnimation", Mob, Bool),
+    ("IsTemporaryPet", Mob, Bool),
+    ("GetPetSpellID", Npc, Int),
+    ("IsAutoFireEnabled", Client, Bool),
+    ("GetDuelTarget", Client, Int),
+    ("AccountName", Client, Str),
+    ("GetClassAbbreviation", Client, Str),
+    ("GetRaceAbbreviation", Client, Str),
     ("IsMultiQuestEnabled", Npc, Bool),
     ("HasAISpellEffect", Npc, Bool),
     ("HasSpecialAbilities", Npc, Bool),
@@ -192,6 +202,13 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
 const SETTERS: &[(&str, Who)] = &[
     ("MultiQuestEnable", Npc),
+    ("SetPetSpellID", Npc),
+    ("GoFish", Client),
+    ("ForageItem", Client),
+    ("Kick", Client),
+    ("WorldKick", Client),
+    ("SetDueling", Client),
+    ("SetDuelTarget", Client),
     ("AddAISpellEffect", Npc),
     ("RemoveAISpellEffect", Npc),
     ("SetSp2", Npc),
@@ -259,7 +276,6 @@ const SETTERS: &[(&str, Who)] = &[
     ("SendToGuildHall", Client),
     ("GrantNameChange", Client),
     ("ClearNameChange", Client),
-    ("Kick", Client),
     ("SetHideMe", Client),
     ("SetLanguageSkill", Client),
     ("IncreaseLanguageSkill", Client),

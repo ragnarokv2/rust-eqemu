@@ -84,6 +84,33 @@ impl UserData for Zone {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Zone"], key)
         });
+        // Zone::Depop(start_spawn_timer) / Repop(is_forced) / SetIsHotzone / SetInstanceTimer
+        m.add_method("Depop", |_, z, start: Option<bool>| {
+            z.host.act(HostAction::DepopZone {
+                start_timer: start.unwrap_or(false),
+            });
+            Ok(())
+        });
+        m.add_method("Repop", |_, z, forced: Option<bool>| {
+            z.host.act(HostAction::RepopZone {
+                forced: forced.unwrap_or(false),
+            });
+            Ok(())
+        });
+        m.add_method("SetIsHotzone", |_, z, on: bool| {
+            z.host.act(HostAction::ZoneSet {
+                key: "hotzone",
+                value: i64::from(on),
+            });
+            Ok(())
+        });
+        m.add_method("SetInstanceTimer", |_, z, seconds: u32| {
+            z.host.act(HostAction::ZoneSet {
+                key: "instance_timer",
+                value: i64::from(seconds),
+            });
+            Ok(())
+        });
         m.add_method("GetVariable", |_, z, name: String| {
             Ok(z.host.zone_var(&name).unwrap_or_default())
         });

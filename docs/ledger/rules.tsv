@@ -662,8 +662,8 @@ TaskSystem:RequestCooldownTimerSeconds	missing		-	int
 TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	missing		-	bool
 TaskSystem:SharedTasksWorldProcessRate	present	crates/world/src/shared_tasks.rs	-	int
 TaskSystem:SharedTasksTerminateTimerMS	present	crates/world/src/shared_tasks.rs	-	int
-TaskSystem:UpdateOneElementPerTask	missing		-	bool
-TaskSystem:MaxUpdateMessages	missing		-	int
+TaskSystem:UpdateOneElementPerTask	present	crates/zone/src/task_manager.rs	-	bool
+TaskSystem:MaxUpdateMessages	present	crates/zone/src/task_manager.rs	-	int
 Range:Say	present	crates/zone/src/adventure.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
 Range:BeginCast	present	crates/zone/src/npc_spells.rs	-	int

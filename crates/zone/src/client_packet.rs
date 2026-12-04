@@ -1610,6 +1610,7 @@ impl Server {
             strn0cpy(&mut rq, &c.name);
         }
         self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
+        self.record_stats(id).await;
         self.auto_grant_aa_points(id);
         // a sharded zone offers its shards (the menu stays quiet in any other zone)
         if !self.rules.b("Zone:ZoneShardQuestMenuOnly") {

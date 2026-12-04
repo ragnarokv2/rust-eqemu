@@ -1341,7 +1341,13 @@ impl Server {
         t2: usize,
         amount: i32,
     ) {
-        if !self.parcels_enabled() || from != 1 || to != 3 || amount < 0 || t1 > 3 || t2 > 3 {
+        if !self.parcels_enabled()
+            || !(0..=1).contains(&from)
+            || to != 3
+            || amount < 0
+            || t1 > 3
+            || t2 > 3
+        {
             return;
         }
         let Some(c) = self.cl(id) else { return };
@@ -1352,7 +1358,16 @@ impl Server {
         }
         // coin types: 0 copper, 1 silver, 2 gold, 3 platinum; the window keeps platinum first
         let value = [1u64, 10, 100, 1000];
-        let have = [c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum][t1];
+        let have = if from == 0 {
+            [
+                c.pp.copper_cursor,
+                c.pp.silver_cursor,
+                c.pp.gold_cursor,
+                c.pp.platinum_cursor,
+            ][t1]
+        } else {
+            [c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum][t1]
+        };
         let slot = [3usize, 2, 1, 0][t2];
         let (take, add) = parcel_coin_move(
             i64::from(have.min(amount)).max(0) as u64,
@@ -1360,10 +1375,14 @@ impl Server {
             value[t2],
             (i32::MAX - c.parcel.coin[slot]).max(0) as u64,
         );
-        match t1 {
-            0 => c.pp.copper -= take as i32,
-            1 => c.pp.silver -= take as i32,
-            2 => c.pp.gold -= take as i32,
+        match (from, t1) {
+            (0, 0) => c.pp.copper_cursor -= take as i32,
+            (0, 1) => c.pp.silver_cursor -= take as i32,
+            (0, 2) => c.pp.gold_cursor -= take as i32,
+            (0, _) => c.pp.platinum_cursor -= take as i32,
+            (_, 0) => c.pp.copper -= take as i32,
+            (_, 1) => c.pp.silver -= take as i32,
+            (_, 2) => c.pp.gold -= take as i32,
             _ => c.pp.platinum -= take as i32,
         }
         c.parcel.coin[slot] += add as i32;

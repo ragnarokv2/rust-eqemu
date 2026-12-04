@@ -532,6 +532,15 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::ZoneSet { key, value } => match key {
+                "hotzone" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        z.is_hotzone = value != 0;
+                    }
+                }
+                "instance_timer" => self.set_instance_timer(value.max(0) as u32),
+                _ => {}
+            },
             HostAction::ToggleSpawnEvent {
                 event_id,
                 enabled,

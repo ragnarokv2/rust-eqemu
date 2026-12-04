@@ -406,6 +406,7 @@ impl Server {
         self.pe_empty(id, crate::player_events::kind::WENT_OFFLINE);
         // EVENT_DISCONNECT
         self.quest_event_player(crate::quest::Event::Disconnect, id, "");
+        self.record_stats(id).await;
         // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
         // here held the loop 12 s in 3 minutes)
         if let Some(c) = self.cl(id) {
@@ -496,6 +497,13 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             if c.mana_timer.check() {
                 c.check_mana_end_update();
+            }
+            if let Some(c) = self.cl(id)
+                && c.vitals.stats_sent != 0
+            {
+                let mask = std::mem::take(&mut c.vitals.stats_sent);
+                let hooks = self.hooks.clone();
+                hooks.self_stats_sent(self, id, mask);
             }
             let Some(c) = self.cl(id) else { return false };
             if c.linkdead_timer.check() {

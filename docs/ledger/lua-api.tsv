@@ -262,7 +262,7 @@ Client:FindMemmedSpellBySlot	missing			method
 Client:FindMemmedSpellBySpellID	missing			method
 Client:FindSpellBookSlotBySpellID	present	crates/eq-quest-lua		method
 Client:Fling	missing			method, 6 overloads
-Client:ForageItem	missing			method, 2 overloads
+Client:ForageItem	present	crates/eq-quest-lua		method, 2 overloads
 Client:Freeze	present	crates/eq-quest-lua		method
 Client:GetAAEXPModifier	missing			method, 3 overloads
 Client:GetAAEXPPercentage	missing			method
@@ -309,7 +309,7 @@ Client:GetBucketRemaining	present	crates/eq-quest-lua		method
 Client:GetCarriedMoney	present	crates/eq-quest-lua		method
 Client:GetCarriedPlatinum	present	crates/eq-quest-lua		method
 Client:GetCharacterFactionLevel	present	crates/eq-quest-lua		method
-Client:GetClassAbbreviation	missing			method
+Client:GetClassAbbreviation	present	crates/eq-quest-lua		method
 Client:GetClassBitmask	present	crates/eq-quest-lua		method
 Client:GetClientMaxLevel	missing			method
 Client:GetClientVersion	present	crates/eq-quest-lua		method
@@ -320,7 +320,7 @@ Client:GetCorpseItemAt	missing			method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
 Client:GetDiscSlotBySpellID	missing			method
 Client:GetDisciplineTimer	missing			method
-Client:GetDuelTarget	missing			method
+Client:GetDuelTarget	present	crates/eq-quest-lua		method
 Client:GetEXP	present	crates/eq-quest-lua		method
 Client:GetEXPForLevel	present	crates/eq-quest-lua		method
 Client:GetEXPModifier	missing			method, 3 overloads
@@ -374,7 +374,7 @@ Client:GetPVPPoints	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemID	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemIcon	missing			method
 Client:GetPotionBeltItemName	missing			method
-Client:GetRaceAbbreviation	missing			method
+Client:GetRaceAbbreviation	present	crates/eq-quest-lua		method
 Client:GetRaceBitmask	present	crates/eq-quest-lua		method
 Client:GetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:GetRaid	present	crates/eq-quest-lua		method
@@ -398,7 +398,7 @@ Client:GetThirst	present	crates/eq-quest-lua		method
 Client:GetTotalSecondsPlayed	present	crates/eq-quest-lua		method
 Client:GetWeight	present	crates/eq-quest-lua		method
 Client:GetZoneFlags	present	crates/eq-quest-lua		method
-Client:GoFish	missing			method
+Client:GoFish	present	crates/eq-quest-lua		method
 Client:GrantAllAAPoints	present	crates/eq-quest-lua		method, 3 overloads
 Client:GrantAlternateAdvancementAbility	present	crates/eq-quest-lua		method, 2 overloads
 Client:GrantNameChange	present	crates/eq-quest-lua		method
@@ -422,7 +422,7 @@ Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncreaseSkill	missing			method, 2 overloads
 Client:IncrementAA	present	crates/eq-quest-lua		method
 Client:IsAutoAttackEnabled	present	crates/eq-quest-lua		method
-Client:IsAutoFireEnabled	missing			method
+Client:IsAutoFireEnabled	present	crates/eq-quest-lua		method
 Client:IsCrouching	present	crates/eq-quest-lua		method
 Client:IsDead	present	crates/eq-quest-lua		method
 Client:IsDueling	present	crates/eq-quest-lua		method
@@ -535,8 +535,8 @@ Client:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetClientMaxLevel	missing			method
 Client:SetConsumption	missing			method
 Client:SetDeity	present	crates/eq-quest-lua		method
-Client:SetDuelTarget	missing			method
-Client:SetDueling	missing			method
+Client:SetDuelTarget	present	crates/eq-quest-lua		method
+Client:SetDueling	present	crates/eq-quest-lua		method
 Client:SetEXP	missing			method, 2 overloads
 Client:SetEXPEnabled	missing			method
 Client:SetEXPModifier	missing			method, 3 overloads
@@ -611,7 +611,7 @@ Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method
 Client:UseAugmentContainer	missing			method
 Client:UseDiscipline	missing			method
-Client:WorldKick	missing			method
+Client:WorldKick	present	crates/eq-quest-lua		method
 ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 ClientVersion.RoF	present	crates/eq-quest-lua		constant
 ClientVersion.RoF2	present	crates/eq-quest-lua		constant
@@ -728,18 +728,18 @@ Entity:CastToObject	present	crates/eq-quest-lua		method
 Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Entity:IsAura	present	crates/eq-quest-lua		method
 Entity:IsBeacon	present	crates/eq-quest-lua		method
-Entity:IsBot	missing			method
+Entity:IsBot	present	crates/eq-quest-lua		method
 Entity:IsClient	present	crates/eq-quest-lua		method
 Entity:IsCorpse	present	crates/eq-quest-lua		method
 Entity:IsDoor	present	crates/eq-quest-lua		method
 Entity:IsEncounter	present	crates/eq-quest-lua		method
-Entity:IsMerc	missing			method
+Entity:IsMerc	present	crates/eq-quest-lua		method
 Entity:IsMob	present	crates/eq-quest-lua		method
 Entity:IsNPC	present	crates/eq-quest-lua		method
 Entity:IsNPCCorpse	present	crates/eq-quest-lua		method
 Entity:IsObject	present	crates/eq-quest-lua		method
-Entity:IsOfClientBot	missing			method
-Entity:IsOfClientBotMerc	missing			method
+Entity:IsOfClientBot	present	crates/eq-quest-lua		method
+Entity:IsOfClientBotMerc	present	crates/eq-quest-lua		method
 Entity:IsPlayerCorpse	present	crates/eq-quest-lua		method
 Entity:IsTrap	present	crates/eq-quest-lua		method
 Entity.null (property)	present	crates/eq-quest-lua		property
@@ -1632,7 +1632,7 @@ Mob:GetAA	missing			method
 Mob:GetAABonuses	present	crates/eq-quest-lua		method
 Mob:GetAAByAAID	missing			method
 Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
-Mob:GetAGI	present	crates/eq-quest-lua		method
+Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetATK	present	crates/eq-quest-lua		method
 Mob:GetActDoTDamage	missing			method, 2 overloads
 Mob:GetActReflectedSpellDamage	missing			method
@@ -1666,7 +1666,7 @@ Mob:GetBuffs	present	crates/eq-quest-lua		method
 Mob:GetCHA	present	crates/eq-quest-lua		method
 Mob:GetCR	present	crates/eq-quest-lua		method
 Mob:GetCasterLevel	missing			method
-Mob:GetClass	present	crates/eq-quest-lua		method
+Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
 Mob:GetCleanName	present	crates/eq-quest-lua		method
@@ -1741,15 +1741,15 @@ Mob:GetLuclinFace	present	crates/eq-quest-lua		method
 Mob:GetMR	present	crates/eq-quest-lua		method
 Mob:GetMana	present	crates/eq-quest-lua		method
 Mob:GetManaRatio	present	crates/eq-quest-lua		method
-Mob:GetMaxAGI	missing			method
-Mob:GetMaxCHA	missing			method
-Mob:GetMaxDEX	missing			method
+Mob:GetMaxAGI	present	crates/eq-quest-lua		method
+Mob:GetMaxCHA	present	crates/eq-quest-lua		method
+Mob:GetMaxDEX	present	crates/eq-quest-lua		method
 Mob:GetMaxHP	present	crates/eq-quest-lua		method
-Mob:GetMaxINT	missing			method
+Mob:GetMaxINT	present	crates/eq-quest-lua		method
 Mob:GetMaxMana	present	crates/eq-quest-lua		method
-Mob:GetMaxSTA	missing			method
-Mob:GetMaxSTR	missing			method
-Mob:GetMaxWIS	missing			method
+Mob:GetMaxSTA	present	crates/eq-quest-lua		method
+Mob:GetMaxSTR	present	crates/eq-quest-lua		method
+Mob:GetMaxWIS	present	crates/eq-quest-lua		method
 Mob:GetMeleeDamageMod_SE	missing			method
 Mob:GetMeleeMinDamageMod_SE	missing			method
 Mob:GetMeleeMitigation	missing			method
@@ -1767,11 +1767,11 @@ Mob:GetOwnerID	present	crates/eq-quest-lua		method
 Mob:GetPR	present	crates/eq-quest-lua		method
 Mob:GetPausedTimers	present	crates/eq-quest-lua		method
 Mob:GetPet	present	crates/eq-quest-lua		method
-Mob:GetPetOrder	missing			method
+Mob:GetPetOrder	present	crates/eq-quest-lua		method
 Mob:GetPetType	present	crates/eq-quest-lua		method
-Mob:GetPetTypeName	missing			method
+Mob:GetPetTypeName	present	crates/eq-quest-lua		method
 Mob:GetPhR	present	crates/eq-quest-lua		method
-Mob:GetRace	present	crates/eq-quest-lua		method
+Mob:GetRace	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetRaceName	present	crates/eq-quest-lua		method
 Mob:GetRacePlural	present	crates/eq-quest-lua		method
 Mob:GetRemainingTimeMS	present	crates/eq-quest-lua		method
@@ -1779,7 +1779,7 @@ Mob:GetResist	present	crates/eq-quest-lua		method
 Mob:GetReverseFactionCon	missing			method
 Mob:GetRunspeed	missing			method
 Mob:GetSTA	present	crates/eq-quest-lua		method
-Mob:GetSTR	present	crates/eq-quest-lua		method
+Mob:GetSTR	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetShuffledHateList	present	crates/eq-quest-lua		method
 Mob:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetSkill	present	crates/eq-quest-lua		method
@@ -1825,11 +1825,11 @@ Mob:InterruptSpell	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsAIControlled	present	crates/eq-quest-lua		method
 Mob:IsAlwaysAggro	missing			method
 Mob:IsAmnesiad	present	crates/eq-quest-lua		method
-Mob:IsAnimation	missing			method
+Mob:IsAnimation	present	crates/eq-quest-lua		method
 Mob:IsAttackAllowed	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsBeneficialAllowed	missing			method
 Mob:IsBerserk	missing			method
-Mob:IsBlind	missing			method
+Mob:IsBlind	present	crates/eq-quest-lua		method
 Mob:IsBoat	present	crates/eq-quest-lua		method
 Mob:IsCasting	present	crates/eq-quest-lua		method
 Mob:IsCharmed	present	crates/eq-quest-lua		method
@@ -1850,7 +1850,7 @@ Mob:IsMezzed	present	crates/eq-quest-lua		method
 Mob:IsMoving	present	crates/eq-quest-lua		method
 Mob:IsPausedTimer	present	crates/eq-quest-lua		method
 Mob:IsPet	present	crates/eq-quest-lua		method
-Mob:IsPetOwnerBot	missing			method
+Mob:IsPetOwnerBot	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerClient	present	crates/eq-quest-lua		method
 Mob:IsPetOwnerNPC	missing			method
 Mob:IsPetOwnerOfClientBot	missing			method
@@ -1860,10 +1860,10 @@ Mob:IsRooted	present	crates/eq-quest-lua		method
 Mob:IsRunning	present	crates/eq-quest-lua		method
 Mob:IsSilenced	present	crates/eq-quest-lua		method
 Mob:IsStunned	present	crates/eq-quest-lua		method
-Mob:IsTargetLockPet	missing			method
+Mob:IsTargetLockPet	present	crates/eq-quest-lua		method
 Mob:IsTargetable	present	crates/eq-quest-lua		method
 Mob:IsTargeted	missing			method
-Mob:IsTemporaryPet	missing			method
+Mob:IsTemporaryPet	present	crates/eq-quest-lua		method
 Mob:IsTrackable	present	crates/eq-quest-lua		method
 Mob:IsWarriorClass	present	crates/eq-quest-lua		method
 Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
@@ -2028,7 +2028,7 @@ NPC:GetNPCSpellsEffectsID	present	crates/eq-quest-lua		method
 NPC:GetNPCSpellsID	present	crates/eq-quest-lua		method
 NPC:GetNPCStat	present	crates/eq-quest-lua		method
 NPC:GetNPCTintIndex	present	crates/eq-quest-lua		method
-NPC:GetPetSpellID	missing			method
+NPC:GetPetSpellID	present	crates/eq-quest-lua		method
 NPC:GetPlatinum	present	crates/eq-quest-lua		method
 NPC:GetPrimSkill	present	crates/eq-quest-lua		method
 NPC:GetPrimaryFaction	present	crates/eq-quest-lua		method
@@ -2102,7 +2102,7 @@ NPC:SetLDoNTrapped	present	crates/eq-quest-lua		method
 NPC:SetNPCAggro	present	crates/eq-quest-lua		method
 NPC:SetNPCFactionID	present	crates/eq-quest-lua		method
 NPC:SetNPCTintIndex	present	crates/eq-quest-lua		method
-NPC:SetPetSpellID	missing			method
+NPC:SetPetSpellID	present	crates/eq-quest-lua		method
 NPC:SetPlatinum	present	crates/eq-quest-lua		method
 NPC:SetPrimSkill	present	crates/eq-quest-lua		method
 NPC:SetSaveWaypoint	present	crates/eq-quest-lua		method
@@ -2946,14 +2946,14 @@ Spawn:Disable	present	crates/eq-quest-lua		method
 Spawn:Enable	present	crates/eq-quest-lua		method
 Spawn:Enabled	present	crates/eq-quest-lua		method
 Spawn:ForceDespawn	present	crates/eq-quest-lua		method
-Spawn:GetHeading	missing			method
+Spawn:GetHeading	present	crates/eq-quest-lua		method
 Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Spawn:GetKillCount	present	crates/eq-quest-lua		method
 Spawn:GetSpawnCondition	present	crates/eq-quest-lua		method
 Spawn:GetVariance	present	crates/eq-quest-lua		method
-Spawn:GetX	missing			method
-Spawn:GetY	missing			method
-Spawn:GetZ	missing			method
+Spawn:GetX	present	crates/eq-quest-lua		method
+Spawn:GetY	present	crates/eq-quest-lua		method
+Spawn:GetZ	present	crates/eq-quest-lua		method
 Spawn:LoadGrid	missing			method
 Spawn:NPCPointerValid	present	crates/eq-quest-lua		method
 Spawn:Repop	present	crates/eq-quest-lua		method, 2 overloads
@@ -2962,7 +2962,7 @@ Spawn:RespawnTimer	present	crates/eq-quest-lua		method
 Spawn:SetCurrentNPCID	present	crates/eq-quest-lua		method
 Spawn:SetNPCPointer	present	crates/eq-quest-lua		method
 Spawn:SetRespawnTimer	present	crates/eq-quest-lua		method
-Spawn:SetTimer	missing			method
+Spawn:SetTimer	present	crates/eq-quest-lua		method
 Spawn:SetVariance	present	crates/eq-quest-lua		method
 Spawn:SpawnGroupID	present	crates/eq-quest-lua		method
 Spawn.null (property)	missing			property
@@ -3864,7 +3864,7 @@ Zones:ClearSpawnTimers	missing			method
 Zones:ClearVariables	present	crates/eq-quest-lua		method
 Zones:DeleteBucket	present	crates/eq-quest-lua		method
 Zones:DeleteVariable	present	crates/eq-quest-lua		method
-Zones:Depop	missing			method, 2 overloads
+Zones:Depop	present	crates/eq-quest-lua		method, 2 overloads
 Zones:Despawn	missing			method
 Zones:DisableRespawnTimers	missing			method
 Zones:GetAAEXPModifier	missing			method
@@ -3914,7 +3914,7 @@ Zones:GetMinimumStatus	present	crates/eq-quest-lua		method
 Zones:GetNPCMaximumAggroDistance	present	crates/eq-quest-lua		method
 Zones:GetNote	present	crates/eq-quest-lua		method
 Zones:GetPEQZone	present	crates/eq-quest-lua		method
-Zones:GetPausedTimers	missing			method
+Zones:GetPausedTimers	present	crates/eq-quest-lua		method
 Zones:GetRainChance	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetRainDuration	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetRuleSet	present	crates/eq-quest-lua		method
@@ -3931,9 +3931,9 @@ Zones:GetSnowChance	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetSnowDuration	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetTimeType	present	crates/eq-quest-lua		method
 Zones:GetTimeZone	present	crates/eq-quest-lua		method
-Zones:GetTimerDuration	missing			method
-Zones:GetTimerRemainingTime	missing			method
-Zones:GetTimers	missing			method
+Zones:GetTimerDuration	present	crates/eq-quest-lua		method
+Zones:GetTimerRemainingTime	present	crates/eq-quest-lua		method
+Zones:GetTimers	present	crates/eq-quest-lua		method
 Zones:GetUnderworld	present	crates/eq-quest-lua		method
 Zones:GetUnderworldTeleportIndex	present	crates/eq-quest-lua		method
 Zones:GetVariable	present	crates/eq-quest-lua		method
@@ -3946,7 +3946,7 @@ Zones:GetZoneType	present	crates/eq-quest-lua		method
 Zones:GetZoneZType	present	crates/eq-quest-lua		method
 Zones:HasGraveyard	missing			method
 Zones:HasMap	present	crates/eq-quest-lua		method
-Zones:HasTimer	missing			method
+Zones:HasTimer	present	crates/eq-quest-lua		method
 Zones:HasWaterMap	present	crates/eq-quest-lua		method
 Zones:HasWeather	present	crates/eq-quest-lua		method
 Zones:IsCity	present	crates/eq-quest-lua		method
@@ -3954,7 +3954,7 @@ Zones:IsHotzone	present	crates/eq-quest-lua		method
 Zones:IsIdleWhenEmpty	present	crates/eq-quest-lua		method
 Zones:IsInstancePersistent	present	crates/eq-quest-lua		method
 Zones:IsPVPZone	present	crates/eq-quest-lua		method
-Zones:IsPausedTimer	missing			method
+Zones:IsPausedTimer	present	crates/eq-quest-lua		method
 Zones:IsRaining	present	crates/eq-quest-lua		method
 Zones:IsSnowing	present	crates/eq-quest-lua		method
 Zones:IsSpecialBindLocation	missing			method
@@ -3962,9 +3962,9 @@ Zones:IsSpellBlocked	present	crates/eq-quest-lua		method
 Zones:IsStaticZone	present	crates/eq-quest-lua		method
 Zones:IsUCSServerAvailable	present	crates/eq-quest-lua		method
 Zones:IsWaterZone	present	crates/eq-quest-lua		method
-Zones:PauseTimer	missing			method
-Zones:Repop	missing			method, 2 overloads
-Zones:ResumeTimer	missing			method
+Zones:PauseTimer	present	crates/eq-quest-lua		method
+Zones:Repop	present	crates/eq-quest-lua		method, 2 overloads
+Zones:ResumeTimer	present	crates/eq-quest-lua		method
 Zones:SendPayload	present	crates/eq-quest-lua		method
 Zones:SetAAEXPModifier	missing			method
 Zones:SetAAEXPModifierByCharacterID	missing			method
@@ -3972,14 +3972,14 @@ Zones:SetBucket	present	crates/eq-quest-lua		method, 2 overloads
 Zones:SetEXPModifier	missing			method
 Zones:SetEXPModifierByCharacterID	missing			method
 Zones:SetInstanceTimeRemaining	missing			method
-Zones:SetInstanceTimer	missing			method
-Zones:SetIsHotzone	missing			method
-Zones:SetTimer	missing			method
+Zones:SetInstanceTimer	present	crates/eq-quest-lua		method
+Zones:SetIsHotzone	present	crates/eq-quest-lua		method
+Zones:SetTimer	present	crates/eq-quest-lua		method
 Zones:SetVariable	present	crates/eq-quest-lua		method
 Zones:ShowZoneGlobalLoot	missing			method
 Zones:Signal	missing			method
-Zones:StopAllTimers	missing			method
-Zones:StopTimer	missing			method
+Zones:StopAllTimers	present	crates/eq-quest-lua		method
+Zones:StopTimer	present	crates/eq-quest-lua		method
 Zones:VariableExists	present	crates/eq-quest-lua		method
 eq.active_speak_activity	missing			function
 eq.active_speak_task	missing			function
@@ -4248,8 +4248,8 @@ eq.get_level	missing			function
 eq.get_npc_name_by_id	missing			function
 eq.get_owner	present	crates/eq-quest-lua		function
 eq.get_paused_timers	missing			function
-eq.get_pet_command_name	missing			function
-eq.get_pet_type_name	missing			function
+eq.get_pet_command_name	present	crates/eq-quest-lua		function
+eq.get_pet_type_name	present	crates/eq-quest-lua		function
 eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count_by_zone_id	missing			function

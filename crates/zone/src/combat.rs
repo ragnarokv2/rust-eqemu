@@ -262,6 +262,8 @@ pub(crate) struct Body {
     pub size: f32,
     pub race: u16,
     flying: bool,
+    /// `currently_fleeing && !IsBlind()`: CombatRange triples the reach to a runner
+    fleeing: bool,
 }
 impl From<&Client> for Body {
     fn from(c: &Client) -> Self {
@@ -270,6 +272,7 @@ impl From<&Client> for Body {
             size: c.size,
             race: c.race,
             flying: c.flymode == 1,
+            fleeing: false,
         }
     }
 }
@@ -280,6 +283,7 @@ impl From<&Npc> for Body {
             size: n.size,
             race: n.race,
             flying: n.flymode == 1,
+            fleeing: n.ai.currently_fleeing && !n.mob.buffs.stats.more.is_blind,
         }
     }
 }
@@ -316,6 +320,10 @@ pub(crate) fn reach_limit(a: Body, b: Body, hitbox_mod: f32) -> f32 {
         _ => 1.0,
     };
     limit *= hitbox_mod;
+    // chasing a runner: the client's updates come too late for the exact reach
+    if b.fleeing {
+        limit *= 3.0;
+    }
     if limit > 10_000.0 {
         limit /= 7.0;
     }
@@ -2098,6 +2106,7 @@ mod tests {
             size: 5.0,
             race: 1,
             flying: false,
+            fleeing: false,
         };
         let mut b = Body {
             pos: [16.0, 0.0, 25.0, 0.0],
@@ -2109,6 +2118,12 @@ mod tests {
         assert!(!in_range(a, b, 1.0, true));
         b.race = 49;
         assert!(in_range(a, b, 1.0, true));
+        // Mob::CombatRange: a fleeing (not blind) target triples the squared reach
+        b.race = 1;
+        b.pos = [20.0, 0.0, 0.0, 0.0];
+        assert!(!in_range(a, b, 1.0, true));
+        b.fleeing = true;
+        assert!(in_range(a, b, 1.0, true));
     }
 
     #[test]
@@ -2118,6 +2133,7 @@ mod tests {
             size: 6.0,
             race: 1,
             flying: false,
+            fleeing: false,
         };
         let b = Body {
             pos: [0.1, 10.0, 0.0, 0.0],

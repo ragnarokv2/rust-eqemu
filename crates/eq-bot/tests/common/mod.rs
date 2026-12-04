@@ -524,7 +524,7 @@ pub async fn boot(
     e.self:MovePCDynamicZone("{short}")
   elseif e.message == "ac" then
     -- what the zone's formulas say of this client's armor class (the shield scenario)
-    e.self:Message(15, "AC " .. e.self:GetDisplayAC() .. " raw " .. e.self:GetAC())
+    e.self:Message(15, "AC " .. e.self:GetDisplayAC() .. " raw " .. e.self:GetAC() .. " agi " .. e.self:GetAGI() .. " str " .. e.self:GetSTR() .. " class " .. e.self:GetClass() .. " race " .. e.self:GetRace())
   elseif e.message == "expire" then
     local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
     if exp then

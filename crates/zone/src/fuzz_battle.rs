@@ -36,8 +36,12 @@ impl Rng {
     }
 }
 
-/// direct damage, a damage over time and a point blank area nuke
-const NUKES: [u16; 4] = [900, 901, 902, 903];
+/// direct damage, a damage over time, a point blank area nuke, and one damage spell for each further way of
+/// finding targets: a bolt, an area at the target, a tap, an area tap, the hate list, a cone, a beam, the target's
+/// target and the clients around
+const NUKES: [u16; 13] = [
+    900, 901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912,
+];
 
 fn spells(s: &mut Server) {
     for (id, damage, target_type, duration, cast_time) in [
@@ -45,6 +49,15 @@ fn spells(s: &mut Server) {
         (901, 400, 5, 0, 0),
         (902, 30, 5, 5, 300),
         (903, 120, 4, 0, 200),
+        (904, 90, 1, 0, 200),
+        (905, 70, 8, 0, 300),
+        (906, 80, 13, 0, 200),
+        (907, 50, 20, 0, 300),
+        (908, 60, 32, 0, 200),
+        (909, 60, 42, 0, 200),
+        (910, 60, 44, 0, 200),
+        (911, 90, 46, 0, 200),
+        (912, 50, 2, 0, 300),
     ] {
         let mut n = SpellData::from_row(SpellsNew::default(), id);
         n.formula.effect_id = [254; 12];
@@ -60,6 +73,8 @@ fn spells(s: &mut Server) {
         n.formula.cast_time = cast_time;
         n.formula.recast_time = 500;
         n.aoe_range = 60.0;
+        // the cone of the directional spell
+        (n.cone_start, n.cone_stop) = (0, 90);
         // (everybody is hit all the time: a cast that a hit could interrupt would never end)
         n.uninterruptible = true;
         n.range = 300.0;
@@ -94,9 +109,11 @@ fn add_player(s: &mut Server, r: &mut Rng, n: u32) -> u16 {
     c.pp.pvp = 1;
     c.pp.binds[0].zone_id = 2;
     c.position = place(r);
-    for (gem, spell) in NUKES.iter().enumerate() {
-        c.pp.mem_spells[gem] = u32::from(*spell);
+    let mut gems = c.pp.mem_spells;
+    for gem in gems.iter_mut().take(4) {
+        *gem = u32::from(NUKES[r.below(NUKES.len() as u64) as usize]);
     }
+    c.pp.mem_spells = gems;
     let id = s.entity.add_client(c);
     if let Some(c) = s.entity.clients.get_mut(&id) {
         c.combat.auto_attack = true;
@@ -121,9 +138,13 @@ fn add_npc(s: &mut Server, r: &mut Rng) -> u16 {
     );
     if r.one_in(2) {
         npc.innate_procs = InnateProcs {
-            melee: r.one_in(2).then_some((NUKES[r.below(4) as usize], 100)),
+            melee: r
+                .one_in(2)
+                .then_some((NUKES[r.below(NUKES.len() as u64) as usize], 100)),
             ranged: None,
-            defensive: r.one_in(2).then_some((NUKES[r.below(4) as usize], 200)),
+            defensive: r
+                .one_in(2)
+                .then_some((NUKES[r.below(NUKES.len() as u64) as usize], 200)),
         };
     }
     // one in three is the pet of a player that is there
@@ -141,7 +162,7 @@ fn add_npc(s: &mut Server, r: &mut Rng) -> u16 {
         autocast.trigger();
         let spells = (0..1 + r.below(3))
             .map(|_| AiSpell {
-                spell_id: NUKES[r.below(4) as usize],
+                spell_id: NUKES[r.below(NUKES.len() as u64) as usize],
                 kind: NUKE,
                 mana_cost: -2,
                 recast_delay: 0,
@@ -212,7 +233,11 @@ async fn one_seed(seed: u64, ticks: usize) -> (u32, u32) {
         while s.entity.npcs.len() < 7 {
             add_npc(&mut s, &mut r);
         }
-        now += 50 + r.below(700) as u32;
+        let step = 50 + r.below(700) as u32;
+        now += step;
+        if let Some(z) = s.zone.as_mut() {
+            z.spawns.frame_time = f64::from(step) / 1000.0;
+        }
         crate::timer::set_for_test(now);
         // everybody picks a fight with somebody
         let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
@@ -238,7 +263,11 @@ async fn one_seed(seed: u64, ticks: usize) -> (u32, u32) {
                 let mut p: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
                 let gem = r.below(4) as u32;
                 p.slot = gem;
-                p.spell_id = u32::from(NUKES[gem as usize]);
+                p.spell_id = s
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(0, |c| c.pp.mem_spells[gem as usize]);
                 p.inventoryslot = 0xFFFF;
                 p.target_id = u32::from(target);
                 s.handle_cast_spell(id, &eq_rof2::pod::to_vec(&p)).await;
@@ -267,6 +296,7 @@ async fn one_seed(seed: u64, ticks: usize) -> (u32, u32) {
         s.process_xtargets();
         s.process_aggro_meters();
         Box::pin(s.process_npc_spells()).await;
+        Box::pin(s.process_spell_projectiles()).await;
         // `process_clients` without its stream part (a client without a connection goes link dead there and
         // fights no more): the attack ticks, with its guard for a client that is gone or has a new id
         let ids: Vec<u16> = s.entity.clients.keys().copied().collect();

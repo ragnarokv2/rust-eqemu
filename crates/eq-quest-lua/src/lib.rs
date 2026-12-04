@@ -21,6 +21,7 @@ mod data_api;
 mod database_api;
 mod entity_list_api;
 mod eq_misc;
+mod eq_spell_api;
 mod expedition_api;
 mod get_api;
 mod group_api;

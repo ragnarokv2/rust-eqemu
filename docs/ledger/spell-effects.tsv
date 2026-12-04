@@ -12,37 +12,37 @@ unit	state	rust	eq-bot	note
 9 WIS	present	crates/zone/src/aa_bonuses.rs	-	match arm
 10 CHA	present	crates/zone/src/aa_bonuses.rs	-	match arm
 11 AttackSpeed	present	crates/zone/src/buffs.rs	-	comparison
-12 Invisibility	present	crates/zone/src/spell_bonuses.rs	-	match arm
+12 Invisibility	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 13 SeeInvis	present	crates/zone/src/aa_bonuses.rs	-	match arm
 14 WaterBreathing	missing		-	common/spdat.cpp zone/bonuses.cpp zone/bot.cpp zone/spell_effects.cpp
-15 CurrentMana	present	crates/zone/src/spell_effects.rs	-	match arm
+15 CurrentMana	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 16 NPCFrenzy	excluded	no upstream code names it	-	
 17 NPCAwareness	excluded	no upstream code names it	-	
 18 Lull	present	crates/zone/src/spell_hate.rs	-	named constant
-19 AddFaction	present	crates/zone/src/spell_effects.rs	-	match arm
-20 Blind	present	crates/zone/src/spell_effects.rs	-	match arm
-21 Stun	present	crates/zone/src/spell_effects.rs	-	match arm
+19 AddFaction	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+20 Blind	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+21 Stun	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 22 Charm	present	crates/zone/src/npc_spells.rs	-	named constant
 23 Fear	present	crates/zone/src/spell_effects.rs	-	match arm
 24 Stamina	present	crates/zone/src/spell_bonuses.rs	-	match arm
 25 BindAffinity	present	crates/zone/src/spell_effects.rs	-	match arm
-26 Gate	present	crates/zone/src/spell_effects.rs	-	match arm
-27 CancelMagic	present	crates/zone/src/spell_data.rs	-	named constant
-28 InvisVsUndead	present	crates/zone/src/spell_bonuses.rs	-	match arm
-29 InvisVsAnimals	present	crates/zone/src/spell_bonuses.rs	-	match arm
+26 Gate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+27 CancelMagic	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+28 InvisVsUndead	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+29 InvisVsAnimals	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 30 ChangeFrenzyRad	present	crates/zone/src/spell_bonuses.rs	-	match arm
 31 Mez	present	crates/zone/src/npc_spells.rs	-	named constant
-32 SummonItem	present	crates/zone/src/spell_effects.rs	-	match arm
-33 SummonPet	present	crates/zone/src/spell_effects.rs	-	match arm
+32 SummonItem	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+33 SummonPet	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 34 Confuse	excluded	no upstream code names it	-	
-35 DiseaseCounter	present	crates/zone/src/spell_cures.rs	-	named constant
-36 PoisonCounter	present	crates/zone/src/spell_cures.rs	-	named constant
+35 DiseaseCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
+36 PoisonCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
 37 DetectHostile	excluded	no upstream code names it	-	
 38 DetectMagic	excluded	no upstream code names it	-	
 39 TwinCastBlocker	missing		-	common/spdat.cpp zone/spell_effects.cpp
 40 DivineAura	present	crates/zone/src/procs.rs	-	argument
 41 Destroy	present	crates/zone/src/spell_effects.rs	-	match arm
-42 ShadowStep	present	crates/zone/src/spell_effects.rs	-	match arm
+42 ShadowStep	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 43 Berserk	present	crates/zone/src/aa_bonuses.rs	-	match arm
 44 Lycanthropy	missing		-	zone/spell_effects.cpp
 45 Vampirism	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -55,36 +55,36 @@ unit	state	rust	eq-bot	note
 52 SenseDead	present	crates/zone/src/spell_effects.rs	-	match arm
 53 SenseSummoned	present	crates/zone/src/spell_corpse.rs	-	match arm
 54 SenseAnimals	present	crates/zone/src/spell_corpse.rs	-	match arm
-55 Rune	present	crates/zone/src/spell_hate.rs	-	match arm
+55 Rune	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 56 TrueNorth	missing		-	zone/spell_effects.cpp
 57 Levitate	present	crates/zone/src/blocked_spells.rs	-	SE_ constant
-58 Illusion	present	crates/zone/src/spell_effects.rs	-	match arm
+58 Illusion	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 59 DamageShield	present	crates/zone/src/spell_mods.rs	-	argument
 60 TransferItem	excluded	no upstream code names it	-	
 61 Identify	missing		-	zone/bot.cpp zone/spell_effects.cpp
 62 ItemID	excluded	no upstream code names it	-	
 63 WipeHateList	present	crates/zone/src/spell_effects.rs	-	match arm
-64 SpinTarget	present	crates/zone/src/spell_effects.rs	-	match arm
+64 SpinTarget	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 65 InfraVision	missing		-	common/spdat.cpp zone/spell_effects.cpp
 66 UltraVision	missing		-	common/spdat.cpp zone/spell_effects.cpp
 67 EyeOfZomm	present	crates/zone/src/spell_effects.rs	-	match arm
 68 ReclaimPet	missing		-	zone/spell_effects.cpp
 69 TotalHP	present	crates/zone/src/aa_bonuses.rs	-	match arm
 70 CorpseBomb	excluded	no upstream code names it	-	
-71 NecPet	present	crates/zone/src/spell_effects.rs	-	match arm
+71 NecPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 72 PreserveCorpse	excluded	no upstream code names it	-	
 73 BindSight	present	crates/zone/src/spell_client_ops.rs	-	named constant
 74 FeignDeath	present	crates/zone/src/spell_effects.rs	-	comparison
 75 VoiceGraft	present	crates/zone/src/spell_data.rs	-	named constant
 76 Sentinel	present	crates/zone/src/spell_effects.rs	-	match arm
 77 LocateCorpse	present	crates/zone/src/spell_effects.rs	-	match arm
-78 AbsorbMagicAtt	present	crates/zone/src/spell_mods.rs	-	match arm
-79 CurrentHPOnce	present	crates/zone/src/spell_effects.rs	-	match arm
+78 AbsorbMagicAtt	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+79 CurrentHPOnce	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 80 EnchantLight	excluded	no upstream code names it	-	
 81 Revive	present	crates/zone/src/spell_corpse.rs	-	comparison
-82 SummonPC	present	crates/zone/src/spell_effects.rs	-	match arm
-83 Teleport	present	crates/zone/src/spell_effects.rs	-	match arm
-84 TossUp	present	crates/zone/src/spell_effects.rs	-	match arm
+82 SummonPC	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+83 Teleport	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+84 TossUp	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 85 WeaponProc	present	crates/zone/src/procs.rs	-	named constant
 86 Harmony	present	crates/zone/src/innates.rs	-	named constant
 87 MagnifyVision	missing		-	zone/spell_effects.cpp
@@ -92,31 +92,31 @@ unit	state	rust	eq-bot	note
 89 ModelSize	present	crates/zone/src/spell_effects.rs	-	match arm
 90 Cloak	excluded	no upstream code names it	-	
 91 SummonCorpse	present	crates/zone/src/spell_effects.rs	-	match arm
-92 InstantHate	present	crates/zone/src/spell_hate.rs	-	match arm
+92 InstantHate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 93 StopRain	present	crates/zone/src/spell_effects.rs	-	match arm
 94 NegateIfCombat	present	crates/zone/src/spell_bonuses.rs	-	match arm
-95 Sacrifice	present	crates/zone/src/spell_effects.rs	-	match arm
+95 Sacrifice	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 96 Silence	present	crates/zone/src/spell_effects.rs	-	match arm
 97 ManaPool	present	crates/zone/src/aa_bonuses.rs	-	match arm
 98 AttackSpeed2	present	crates/zone/src/buffs.rs	-	comparison
 99 Root	present	crates/zone/src/npc_spells.rs	-	named constant
-100 HealOverTime	present	crates/zone/src/spell_effects.rs	-	match arm
-101 CompleteHeal	present	crates/zone/src/spell_effects.rs	-	match arm
+100 HealOverTime	present	crates/zone/src/quest_spell_preds.rs	-	argument
+101 CompleteHeal	present	crates/zone/src/quest_spell_preds.rs	-	argument
 102 Fearless	present	crates/zone/src/aa_bonuses.rs	-	match arm
 103 CallPet	present	crates/zone/src/spell_effects.rs	-	match arm
-104 Translocate	present	crates/zone/src/spell_effects.rs	-	match arm
+104 Translocate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 105 AntiGate	present	crates/zone/src/bind_effects.rs	-	argument
-106 SummonBSTPet	present	crates/zone/src/spell_effects.rs	-	match arm
+106 SummonBSTPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 107 AlterNPCLevel	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-108 Familiar	present	crates/zone/src/spell_effects.rs	-	match arm
+108 Familiar	present	crates/zone/src/pets.rs	-	named constant
 109 SummonItemIntoBag	present	crates/zone/src/spell_effects.rs	-	match arm
 110 IncreaseArchery	present	crates/zone/src/aa_bonuses.rs	-	match arm
-111 ResistAll	present	crates/zone/src/spell_bonuses.rs	-	match arm
+111 ResistAll	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 112 CastingLevel	missing		-	zone/aggro.cpp zone/bonuses.cpp zone/bot.cpp zone/spell_effects.cpp
 113 SummonHorse	present	crates/zone/src/buffs.rs	-	SE_ constant
 114 ChangeAggro	present	crates/zone/src/aa_bonuses.rs	-	match arm
 115 Hunger	present	crates/zone/src/spell_bonuses.rs	-	match arm
-116 CurseCounter	present	crates/zone/src/spell_cures.rs	-	named constant
+116 CurseCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
 117 MagicWeapon	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 118 Amplification	present	crates/zone/src/aa_bonuses.rs	-	match arm
 119 AttackSpeed3	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -124,20 +124,20 @@ unit	state	rust	eq-bot	note
 121 ReverseDS	present	crates/zone/src/spell_mods.rs	-	argument
 122 ReduceSkill	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 123 Screech	missing		-	zone/bonuses.cpp zone/spell_effects.cpp zone/spells.cpp
-124 ImprovedDamage	present	crates/zone/src/spell_mods.rs	-	named constant
-125 ImprovedHeal	present	crates/zone/src/spell_mods.rs	-	named constant
+124 ImprovedDamage	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+125 ImprovedHeal	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 126 SpellResistReduction	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-127 IncreaseSpellHaste	present	crates/zone/src/spell_mods.rs	-	named constant
-128 IncreaseSpellDuration	present	crates/zone/src/spell_mods.rs	-	named constant
-129 IncreaseRange	present	crates/zone/src/spell_mods.rs	-	named constant
-130 SpellHateMod	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
+127 IncreaseSpellHaste	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+128 IncreaseSpellDuration	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+129 IncreaseRange	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+130 SpellHateMod	present	crates/zone/src/quest_spell_preds.rs	-	comparison
 131 ReduceReagentCost	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-132 ReduceManaCost	present	crates/zone/src/spell_mods.rs	-	named constant
+132 ReduceManaCost	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 133 FcStunTimeMod	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 134 LimitMaxLevel	present	crates/zone/src/spell_mods.rs	-	match arm
 135 LimitResist	present	crates/zone/src/spell_mods.rs	-	match arm
 136 LimitTarget	present	crates/zone/src/spell_mods.rs	-	match arm
-137 LimitEffect	present	crates/zone/src/spell_mods.rs	-	match arm
+137 LimitEffect	present	crates/zone/src/quest_spell_preds.rs	-	comparison
 138 LimitSpellType	present	crates/zone/src/spell_mods.rs	-	match arm
 139 LimitSpell	present	crates/zone/src/spell_mods.rs	-	match arm
 140 LimitMinDur	present	crates/zone/src/spell_mods.rs	-	match arm
@@ -147,10 +147,10 @@ unit	state	rust	eq-bot	note
 144 LimitCastTimeMax	present	crates/zone/src/spell_mods.rs	-	match arm
 145 Teleport2	present	crates/zone/src/spell_effects.rs	-	match arm
 146 ElectricityResist	excluded	no upstream code names it	-	
-147 PercentalHeal	present	crates/zone/src/spell_effects.rs	-	match arm
+147 PercentalHeal	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 148 StackingCommand_Block	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp zone/spells.cpp
 149 StackingCommand_Overwrite	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp zone/spells.cpp
-150 DeathSave	present	crates/zone/src/spell_bonuses.rs	-	match arm
+150 DeathSave	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 151 SuspendPet	present	crates/zone/src/spell_effects.rs	-	comparison
 152 TemporaryPets	present	crates/zone/src/pet_kinds.rs	-	SE_ constant
 153 BalanceHP	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -161,12 +161,12 @@ unit	state	rust	eq-bot	note
 158 Reflect	present	crates/zone/src/aa_bonuses.rs	-	match arm
 159 AllStats	present	crates/zone/src/spell_bonuses.rs	-	match arm
 160 MakeDrunk	missing		-	common/spdat.cpp zone/spell_effects.cpp
-161 MitigateSpellDamage	present	crates/zone/src/spell_mods.rs	-	argument
-162 MitigateMeleeDamage	present	crates/zone/src/spell_mods.rs	-	argument
+161 MitigateSpellDamage	present	crates/zone/src/quest_spell_preds.rs	-	argument
+162 MitigateMeleeDamage	present	crates/zone/src/quest_spell_preds.rs	-	argument
 163 NegateAttacks	present	crates/zone/src/spell_mods.rs	-	argument
 164 AppraiseLDonChest	present	crates/zone/src/ldon.rs	-	match arm
 165 DisarmLDoNTrap	present	crates/zone/src/ldon.rs	-	match arm
-166 UnlockLDoNChest	present	crates/zone/src/spell_effects.rs	-	match arm
+166 UnlockLDoNChest	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 167 PetPowerIncrease	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 168 MeleeMitigation	present	crates/zone/src/aa_bonuses.rs	-	match arm
 169 CriticalHitChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -314,9 +314,9 @@ unit	state	rust	eq-bot	note
 311 LimitCombatSkills	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 312 Sanctuary	present	crates/zone/src/spell_bonuses.rs	-	match arm
 313 ForageAdditionalItems	present	crates/zone/src/fishing.rs	-	argument
-314 Invisibility2	present	crates/zone/src/spell_bonuses.rs	-	match arm
-315 InvisVsUndead2	present	crates/zone/src/spell_bonuses.rs	-	match arm
-316 ImprovedInvisAnimals	present	crates/zone/src/spell_bonuses.rs	-	match arm
+314 Invisibility2	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+315 InvisVsUndead2	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+316 ImprovedInvisAnimals	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 317 ItemHPRegenCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 318 ItemManaRegenCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 319 CriticalHealOverTime	present	crates/zone/src/spell_crit.rs	-	argument
@@ -339,8 +339,8 @@ unit	state	rust	eq-bot	note
 336 IllusionaryTarget	excluded	no upstream code names it	-	
 337 PercentXPIncrease	present	crates/zone/src/spell_bonuses.rs	-	match arm
 338 SummonAndResAllCorpses	present	crates/zone/src/spell_effects.rs	-	match arm
-339 TriggerOnCast	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
-340 SpellTrigger	present	crates/zone/src/spell_effects.rs	-	match arm
+339 TriggerOnCast	present	crates/zone/src/quest_spell_preds.rs	-	match arm
+340 SpellTrigger	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 341 ItemAttackCapIncrease	present	crates/zone/src/aa_bonuses.rs	-	match arm
 342 ImmuneFleeing	present	crates/zone/src/spell_bonuses.rs	-	match arm
 343 InterruptCasting	present	crates/zone/src/spell_effects.rs	-	comparison
@@ -369,12 +369,12 @@ unit	state	rust	eq-bot	note
 366 GroupShielding	excluded	no upstream code names it	-	
 367 SetBodyType	present	crates/zone/src/spell_effects.rs	-	match arm
 368 FactionMod	excluded	no upstream code names it	-	
-369 CorruptionCounter	present	crates/zone/src/spell_cures.rs	-	named constant
+369 CorruptionCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
 370 ResistCorruption	present	crates/zone/src/aa_bonuses.rs	-	match arm
-371 AttackSpeed4	present	crates/zone/src/spell_bonuses.rs	-	match arm
+371 AttackSpeed4	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 372 ForageSkill	missing		-	zone/bonuses.cpp
 373 CastOnFadeEffectAlways	present	crates/zone/src/spell_cures.rs	-	match arm
-374 ApplyEffect	present	crates/zone/src/spell_effects.rs	-	match arm
+374 ApplyEffect	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 375 DotCritDmgIncrease	present	crates/zone/src/spell_crit.rs	-	argument
 376 Fling	excluded	no upstream code names it	-	
 377 CastOnFadeEffectNPC	present	crates/zone/src/spell_cures.rs	-	match arm
@@ -424,7 +424,7 @@ unit	state	rust	eq-bot	note
 421 FcIncreaseNumHits	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 422 LimitUseMin	present	crates/zone/src/spell_mods.rs	-	match arm
 423 LimitUseType	present	crates/zone/src/spell_mods.rs	-	match arm
-424 GravityEffect	missing		-	common/spdat.cpp zone/bonuses.cpp zone/mob.cpp zone/spell_effects.cpp
+424 GravityEffect	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 425 Display	missing		-	common/spdat.cpp
 426 IncreaseExtTargetWindow	missing		-	zone/bonuses.cpp
 427 SkillProcAttempt	present	crates/zone/src/spell_bonuses.rs	-	match arm
@@ -475,7 +475,7 @@ unit	state	rust	eq-bot	note
 472 Buy_AA_Rank	present	crates/zone/src/aa.rs	-	SE_ constant
 473 Double_Backstab_Front	present	crates/zone/src/special_attacks.rs	-	argument
 474 Pet_Crit_Melee_Damage_Pct_Owner	present	crates/zone/src/aa_bonuses.rs	-	match arm
-475 Trigger_Spell_Non_Item	missing		-	common/spdat.cpp zone/spell_effects.cpp
+475 Trigger_Spell_Non_Item	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 476 Weapon_Stance	missing		-	common/spdat.cpp zone/aa.cpp zone/bonuses.cpp zone/spell_effects.cpp
 477 Hatelist_To_Top_Index	missing		-	zone/spell_effects.cpp
 478 Hatelist_To_Tail_Index	missing		-	zone/spell_effects.cpp

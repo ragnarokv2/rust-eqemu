@@ -372,9 +372,21 @@ impl QuestHost for ThreadHost {
         let name = name.to_string();
         self.ask(move |s| {
             let id = u16::try_from(spell_id).ok()?;
-            s.spells
-                .get(id)
-                .and_then(|d| crate::quest_spell_fields::spell_field(d, &name, index))
+            let d = s.spells.get(id)?;
+            crate::quest_spell_fields::spell_field(d, &name, index).or_else(|| {
+                // the spdat.cpp predicates and getters of the `eq` table
+                let get = |i: u16| s.spells.get(i).cloned();
+                let ctx = crate::quest_spell_preds::Ctx {
+                    get: &get,
+                    zone_type: s.zone.as_ref().map_or(0, |z| i32::from(z.zone_type)),
+                    resurrection_ids: [
+                        s.rules.i("Character:ResurrectionSicknessSpellID"),
+                        s.rules.i("Character:OldResurrectionSicknessSpellID"),
+                    ],
+                    max_level: s.rules.i("Character:MaxLevel"),
+                };
+                crate::quest_spell_preds::spell_pred(d, &ctx, &name, index)
+            })
         })
         .flatten()
     }

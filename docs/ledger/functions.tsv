@@ -14432,7 +14432,7 @@ common/spdat.cpp GetSpellFuriousBash	present	crates/zone/src/special_attacks.rs	
 common/spdat.cpp GetSpellLevel	unknown		-	
 common/spdat.cpp GetSpellMinimumLevel	unknown		-	
 common/spdat.cpp GetSpellName	present	crates/eq-quest-lua/src/host.rs	-	
-common/spdat.cpp GetSpellNimbusEffect	unknown		-	
+common/spdat.cpp GetSpellNimbusEffect	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp GetSpellPartialMagicRuneAmount	unknown		-	
 common/spdat.cpp GetSpellPartialMagicRuneReduction	unknown		-	
 common/spdat.cpp GetSpellPartialMeleeRuneAmount	unknown		-	
@@ -14446,7 +14446,7 @@ common/spdat.cpp GetSpellTriggerSpellID	unknown		-
 common/spdat.cpp GetSpellViralMaximumSpreadTime	unknown		-	
 common/spdat.cpp GetSpellViralMinimumSpreadTime	unknown		-	
 common/spdat.cpp GetSpellViralSpreadRange	unknown		-	
-common/spdat.cpp IsAEDurationSpell	unknown		-	
+common/spdat.cpp IsAEDurationSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsAENukeSpell	unknown		-	
 common/spdat.cpp IsAERainNukeSpell	unknown		-	
 common/spdat.cpp IsAERainSpell	unknown		-	
@@ -14458,7 +14458,7 @@ common/spdat.cpp IsAnyBuffSpell	unknown		-
 common/spdat.cpp IsAnyDamageSpell	unknown		-	
 common/spdat.cpp IsAnyHealSpell	unknown		-	
 common/spdat.cpp IsAnyNukeOrStunSpell	unknown		-	
-common/spdat.cpp IsBardOnlyStackEffect	unknown		-	
+common/spdat.cpp IsBardOnlyStackEffect	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsBardSong	present	crates/zone/src/bard.rs	-	
 common/spdat.cpp IsBeneficialSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsBlankSpellEffect	present	crates/eq-formulas/src/formulas.rs	-	
@@ -14466,7 +14466,7 @@ common/spdat.cpp IsBlindSpell	unknown		-
 common/spdat.cpp IsBuffSpell	present	crates/zone/src/aura.rs	-	
 common/spdat.cpp IsCastNotStandingSpell	unknown		-	
 common/spdat.cpp IsCastOnFadeDurationSpell	unknown		-	
-common/spdat.cpp IsCastRestrictedSpell	unknown		-	
+common/spdat.cpp IsCastRestrictedSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsCastTimeReductionSpell	unknown		-	
 common/spdat.cpp IsCastWhileInvisibleSpell	unknown		-	
 common/spdat.cpp IsCharmSpell	present	crates/zone/src/pet_kinds.rs	-	
@@ -14487,12 +14487,12 @@ common/spdat.cpp IsDisciplineTome	unknown		-
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsDistanceModifierSpell	unknown		-	
-common/spdat.cpp IsEffectIgnoredInStacking	unknown		-	
+common/spdat.cpp IsEffectIgnoredInStacking	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsEffectInSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsEscapeSpell	unknown		-	
 common/spdat.cpp IsFastHealSpell	unknown		-	
 common/spdat.cpp IsFearSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsFocusLimit	unknown		-	
+common/spdat.cpp IsFocusLimit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsFullDeathSaveSpell	unknown		-	
 common/spdat.cpp IsGateSpell	unknown		-	
 common/spdat.cpp IsGroupCompleteHealSpell	unknown		-	
@@ -14501,7 +14501,7 @@ common/spdat.cpp IsGroupOnlySpell	unknown		-
 common/spdat.cpp IsGroupSpell	present	crates/zone/src/spell_data.rs	-	
 common/spdat.cpp IsHarmTouchSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHarmonySpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsHasteSpell	unknown		-	
+common/spdat.cpp IsHasteSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsHateReduxSpell	unknown		-	
 common/spdat.cpp IsHateSpell	unknown		-	
 common/spdat.cpp IsHealOverTimeSpell	unknown		-	
@@ -14552,7 +14552,7 @@ common/spdat.cpp IsShortDurationBuff	unknown		-
 common/spdat.cpp IsSlowSpell	unknown		-	
 common/spdat.cpp IsSpellUsableInThisZoneType	unknown		-	
 common/spdat.cpp IsStackableDOT	unknown		-	
-common/spdat.cpp IsStunSpell	unknown		-	
+common/spdat.cpp IsStunSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsSuccorSpell	unknown		-	
 common/spdat.cpp IsSummonItemSpell	unknown		-	
 common/spdat.cpp IsSummonPCSpell	unknown		-	

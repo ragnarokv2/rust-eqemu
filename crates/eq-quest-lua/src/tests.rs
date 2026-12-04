@@ -458,6 +458,9 @@ impl QuestHost for Fake {
             "CastTime" => Some(Int(3000)),
             "Base" => Some(Int(-(index as i64) * 10 - i64::from(id))),
             "Name" => Some(Str("Smite".into())),
+            "is_stun_spell" if id == 100 => Some(Bool(true)),
+            "get_spell_level" if id == 100 => Some(Int(index as i64 + 40)),
+            "is_spell_usable_in_this_zone_type" => Some(Bool(index == usize::MAX)),
             _ => None,
         }
     }
@@ -2716,6 +2719,29 @@ end"#,
             "mob{} INVALID SPELL ID IN GETSPELLNAME false",
             CLIENT + 1
         )),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn spdat_predicates_go_to_the_host_and_default_for_a_missing_spell() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({tostring(eq.is_stun_spell(100)), tostring(eq.is_stun_spell(7)),
+    tostring(eq.is_detrimental_spell(7)), eq.get_spell_level(100, 3), eq.get_spell_level(7, 3),
+    eq.get_spell_effect_index(7, 1), tostring(eq.is_spell_usable_in_this_zone_type(100)),
+    tostring(eq.is_spell_usable_in_this_zone_type(100, 4)),
+    tostring(eq.is_effect_ignored_in_stacking(79)), tostring(eq.is_focus_limit(460)),
+    tostring(eq.is_bard_only_stack_effect(1)), tostring(eq.get_spell(100).valid)}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("true,false,true,43,255,-1,true,false,true,true,false,false"),
         "{:?}",
         host.calls()
     );

@@ -4001,11 +4001,11 @@ eq.attack	present	crates/eq-quest-lua		function
 eq.attack_npc	present	crates/eq-quest-lua		function
 eq.attack_npc_type	present	crates/eq-quest-lua		function
 eq.bury_player_corpse	present	crates/eq-quest-lua		function
-eq.calculate_corruption_counters	missing			function
-eq.calculate_counters	missing			function
-eq.calculate_curse_counters	missing			function
-eq.calculate_disease_counters	missing			function
-eq.calculate_poison_counters	missing			function
+eq.calculate_corruption_counters	present	crates/eq-quest-lua		function
+eq.calculate_counters	present	crates/eq-quest-lua		function
+eq.calculate_curse_counters	present	crates/eq-quest-lua		function
+eq.calculate_disease_counters	present	crates/eq-quest-lua		function
+eq.calculate_poison_counters	present	crates/eq-quest-lua		function
 eq.cast_spell	missing			function
 eq.check_instance_by_char_id	present	crates/eq-quest-lua		function
 eq.check_name_filter	missing			function
@@ -4274,27 +4274,27 @@ eq.get_remaining_time	missing			function
 eq.get_rule	present	crates/eq-quest-lua	tests/full_flow.rs	function
 eq.get_skill_name	missing			function
 eq.get_spawn_condition	present	crates/eq-quest-lua		function
-eq.get_spell	missing			function
-eq.get_spell_effect_description_number	missing			function
-eq.get_spell_effect_index	missing			function
-eq.get_spell_furious_bash	missing			function
-eq.get_spell_level	missing			function
-eq.get_spell_minimum_level	missing			function
+eq.get_spell	present	crates/eq-quest-lua		function
+eq.get_spell_effect_description_number	present	crates/eq-quest-lua		function
+eq.get_spell_effect_index	present	crates/eq-quest-lua		function
+eq.get_spell_furious_bash	present	crates/eq-quest-lua		function
+eq.get_spell_level	present	crates/eq-quest-lua		function
+eq.get_spell_minimum_level	present	crates/eq-quest-lua		function
 eq.get_spell_name	present	crates/eq-quest-lua		function
-eq.get_spell_nimbus_effect	missing			function
-eq.get_spell_partial_magic_rune_amount	missing			function
-eq.get_spell_partial_magic_rune_reduction	missing			function
-eq.get_spell_partial_melee_rune_amount	missing			function
-eq.get_spell_partial_melee_rune_reduction	missing			function
-eq.get_spell_proc_limit_timer	missing			function
-eq.get_spell_resist_type	missing			function
+eq.get_spell_nimbus_effect	present	crates/eq-quest-lua		function
+eq.get_spell_partial_magic_rune_amount	present	crates/eq-quest-lua		function
+eq.get_spell_partial_magic_rune_reduction	present	crates/eq-quest-lua		function
+eq.get_spell_partial_melee_rune_amount	present	crates/eq-quest-lua		function
+eq.get_spell_partial_melee_rune_reduction	present	crates/eq-quest-lua		function
+eq.get_spell_proc_limit_timer	present	crates/eq-quest-lua		function
+eq.get_spell_resist_type	present	crates/eq-quest-lua		function
 eq.get_spell_resurrection_sickness_check	missing			function
 eq.get_spell_stat	missing			function, 2 overloads
-eq.get_spell_target_type	missing			function
-eq.get_spell_trigger_spell_id	missing			function
-eq.get_spell_viral_maximum_spread_time	missing			function
-eq.get_spell_viral_minimum_spread_time	missing			function
-eq.get_spell_viral_spread_range	missing			function
+eq.get_spell_target_type	present	crates/eq-quest-lua		function
+eq.get_spell_trigger_spell_id	present	crates/eq-quest-lua		function
+eq.get_spell_viral_maximum_spread_time	present	crates/eq-quest-lua		function
+eq.get_spell_viral_minimum_spread_time	present	crates/eq-quest-lua		function
+eq.get_spell_viral_spread_range	present	crates/eq-quest-lua		function
 eq.get_task_activity_done_count	missing			function
 eq.get_task_name	missing			function
 eq.get_timer_duration	missing			function
@@ -4375,29 +4375,29 @@ eq.get_zone_ztype	missing			function, 2 overloads
 eq.handin	present	crates/eq-quest-lua		function
 eq.has_recipe_learned	missing			function
 eq.has_timer	present	crates/eq-quest-lua		function
-eq.is_ae_duration_spell	missing			function
-eq.is_ae_nuke_spell	missing			function
-eq.is_ae_rain_nuke_spell	missing			function
-eq.is_alliance_spell	missing			function
-eq.is_bard_only_stack_effect	missing			function
-eq.is_bard_song	missing			function
+eq.is_ae_duration_spell	present	crates/eq-quest-lua		function
+eq.is_ae_nuke_spell	present	crates/eq-quest-lua		function
+eq.is_ae_rain_nuke_spell	present	crates/eq-quest-lua		function
+eq.is_alliance_spell	present	crates/eq-quest-lua		function
+eq.is_bard_only_stack_effect	present	crates/eq-quest-lua		function
+eq.is_bard_song	present	crates/eq-quest-lua		function
 eq.is_beneficial_spell	present	crates/eq-quest-lua		function
-eq.is_blank_spell_effect	missing			function
-eq.is_blind_spell	missing			function
-eq.is_buff_spell	missing			function
+eq.is_blank_spell_effect	present	crates/eq-quest-lua		function
+eq.is_blind_spell	present	crates/eq-quest-lua		function
+eq.is_buff_spell	present	crates/eq-quest-lua		function
 eq.is_call_of_the_forsaken_enabled	present	crates/eq-quest-lua		function
-eq.is_cast_not_standing_spell	missing			function
-eq.is_cast_on_fade_duration_spell	missing			function
-eq.is_cast_restricted_spell	missing			function
-eq.is_cast_time_reduction_spell	missing			function
-eq.is_cast_while_invisible_spell	missing			function
-eq.is_charm_spell	missing			function
+eq.is_cast_not_standing_spell	present	crates/eq-quest-lua		function
+eq.is_cast_on_fade_duration_spell	present	crates/eq-quest-lua		function
+eq.is_cast_restricted_spell	present	crates/eq-quest-lua		function
+eq.is_cast_time_reduction_spell	present	crates/eq-quest-lua		function
+eq.is_cast_while_invisible_spell	present	crates/eq-quest-lua		function
+eq.is_charm_spell	present	crates/eq-quest-lua		function
 eq.is_classic_enabled	present	crates/eq-quest-lua		function
-eq.is_combat_skill	missing			function
-eq.is_complete_heal_duration_spell	missing			function
-eq.is_complete_heal_spell	missing			function
+eq.is_combat_skill	present	crates/eq-quest-lua		function
+eq.is_complete_heal_duration_spell	present	crates/eq-quest-lua		function
+eq.is_complete_heal_spell	present	crates/eq-quest-lua		function
 eq.is_content_flag_enabled	missing			function
-eq.is_cure_spell	missing			function
+eq.is_cure_spell	present	crates/eq-quest-lua		function
 eq.is_current_expansion_call_of_the_forsaken	present	crates/eq-quest-lua		function
 eq.is_current_expansion_classic	present	crates/eq-quest-lua		function
 eq.is_current_expansion_depths_of_darkhollow	present	crates/eq-quest-lua		function
@@ -4425,101 +4425,101 @@ eq.is_current_expansion_the_shadows_of_luclin	present	crates/eq-quest-lua		funct
 eq.is_current_expansion_torment_of_velious	present	crates/eq-quest-lua		function
 eq.is_current_expansion_underfoot	present	crates/eq-quest-lua		function
 eq.is_current_expansion_veil_of_alaris	present	crates/eq-quest-lua		function
-eq.is_damage_spell	missing			function
-eq.is_death_save_spell	missing			function
-eq.is_debuff_spell	missing			function
+eq.is_damage_spell	present	crates/eq-quest-lua		function
+eq.is_death_save_spell	present	crates/eq-quest-lua		function
+eq.is_debuff_spell	present	crates/eq-quest-lua		function
 eq.is_depths_of_darkhollow_enabled	present	crates/eq-quest-lua		function
-eq.is_detrimental_spell	missing			function
+eq.is_detrimental_spell	present	crates/eq-quest-lua		function
 eq.is_disc_tome	missing			function
-eq.is_discipline	missing			function
-eq.is_discipline_buff	missing			function
-eq.is_disease_counter_spell	missing			function
-eq.is_distance_modifier_spell	missing			function
+eq.is_discipline	present	crates/eq-quest-lua		function
+eq.is_discipline_buff	present	crates/eq-quest-lua		function
+eq.is_disease_counter_spell	present	crates/eq-quest-lua		function
+eq.is_distance_modifier_spell	present	crates/eq-quest-lua		function
 eq.is_dragons_of_norrath_enabled	present	crates/eq-quest-lua		function
-eq.is_effect_ignored_in_stacking	missing			function
-eq.is_effect_in_spell	missing			function
+eq.is_effect_ignored_in_stacking	present	crates/eq-quest-lua		function
+eq.is_effect_in_spell	present	crates/eq-quest-lua		function
 eq.is_empires_of_kunark_enabled	present	crates/eq-quest-lua		function
-eq.is_fast_heal_spell	missing			function
-eq.is_fear_spell	missing			function
-eq.is_focus_limit	missing			function
-eq.is_full_death_save_spell	missing			function
-eq.is_gate_spell	missing			function
+eq.is_fast_heal_spell	present	crates/eq-quest-lua		function
+eq.is_fear_spell	present	crates/eq-quest-lua		function
+eq.is_focus_limit	present	crates/eq-quest-lua		function
+eq.is_full_death_save_spell	present	crates/eq-quest-lua		function
+eq.is_gate_spell	present	crates/eq-quest-lua		function
 eq.is_gates_of_discord_enabled	present	crates/eq-quest-lua		function
-eq.is_group_complete_heal_spell	missing			function
-eq.is_group_heal_over_time_spell	missing			function
-eq.is_group_only_spell	missing			function
-eq.is_group_spell	missing			function
-eq.is_harmony_spell	missing			function
-eq.is_haste_spell	missing			function
-eq.is_heal_over_time_spell	missing			function
-eq.is_health_spell	missing			function
+eq.is_group_complete_heal_spell	present	crates/eq-quest-lua		function
+eq.is_group_heal_over_time_spell	present	crates/eq-quest-lua		function
+eq.is_group_only_spell	present	crates/eq-quest-lua		function
+eq.is_group_spell	present	crates/eq-quest-lua		function
+eq.is_harmony_spell	present	crates/eq-quest-lua		function
+eq.is_haste_spell	present	crates/eq-quest-lua		function
+eq.is_heal_over_time_spell	present	crates/eq-quest-lua		function
+eq.is_health_spell	present	crates/eq-quest-lua		function
 eq.is_hotzone	missing			function
 eq.is_house_of_thule_enabled	present	crates/eq-quest-lua		function
-eq.is_illusion_spell	missing			function
-eq.is_improved_damage_spell	missing			function
-eq.is_improved_healing_spell	missing			function
-eq.is_increase_duration_spell	missing			function
-eq.is_increase_range_spell	missing			function
-eq.is_instrument_modifier_applied_to_spell_effect	missing			function
-eq.is_invisible_spell	missing			function
-eq.is_invulnerability_spell	missing			function
-eq.is_ldon_object_spell	missing			function
-eq.is_lifetap_spell	missing			function
+eq.is_illusion_spell	present	crates/eq-quest-lua		function
+eq.is_improved_damage_spell	present	crates/eq-quest-lua		function
+eq.is_improved_healing_spell	present	crates/eq-quest-lua		function
+eq.is_increase_duration_spell	present	crates/eq-quest-lua		function
+eq.is_increase_range_spell	present	crates/eq-quest-lua		function
+eq.is_instrument_modifier_applied_to_spell_effect	present	crates/eq-quest-lua		function
+eq.is_invisible_spell	present	crates/eq-quest-lua		function
+eq.is_invulnerability_spell	present	crates/eq-quest-lua		function
+eq.is_ldon_object_spell	present	crates/eq-quest-lua		function
+eq.is_lifetap_spell	present	crates/eq-quest-lua		function
 eq.is_lost_dungeons_of_norrath_enabled	present	crates/eq-quest-lua		function
-eq.is_magic_rune_spell	missing			function
-eq.is_mana_cost_reduction_spell	missing			function
-eq.is_mana_tap_spell	missing			function
-eq.is_mesmerize_spell	missing			function
-eq.is_no_detrimental_spell_aggro_spell	missing			function
+eq.is_magic_rune_spell	present	crates/eq-quest-lua		function
+eq.is_mana_cost_reduction_spell	present	crates/eq-quest-lua		function
+eq.is_mana_tap_spell	present	crates/eq-quest-lua		function
+eq.is_mesmerize_spell	present	crates/eq-quest-lua		function
+eq.is_no_detrimental_spell_aggro_spell	present	crates/eq-quest-lua		function
 eq.is_npc_spawned	present	crates/eq-quest-lua		function
 eq.is_omens_of_war_enabled	present	crates/eq-quest-lua		function
-eq.is_partial_death_save_spell	missing			function
-eq.is_partial_resistable_spell	missing			function
+eq.is_partial_death_save_spell	present	crates/eq-quest-lua		function
+eq.is_partial_resistable_spell	present	crates/eq-quest-lua		function
 eq.is_paused_timer	present	crates/eq-quest-lua		function
-eq.is_pbae_nuke_spell	missing			function
-eq.is_percental_heal_spell	missing			function
-eq.is_persist_death_spell	missing			function
-eq.is_pet_spell	missing			function
-eq.is_poison_counter_spell	missing			function
+eq.is_pbae_nuke_spell	present	crates/eq-quest-lua		function
+eq.is_percental_heal_spell	present	crates/eq-quest-lua		function
+eq.is_persist_death_spell	present	crates/eq-quest-lua		function
+eq.is_pet_spell	present	crates/eq-quest-lua		function
+eq.is_poison_counter_spell	present	crates/eq-quest-lua		function
 eq.is_prophecy_of_ro_enabled	present	crates/eq-quest-lua		function
-eq.is_pulsing_bard_song	missing			function
-eq.is_pure_nuke_spell	missing			function
+eq.is_pulsing_bard_song	present	crates/eq-quest-lua		function
+eq.is_pure_nuke_spell	present	crates/eq-quest-lua		function
 eq.is_rain_of_fear_enabled	present	crates/eq-quest-lua		function
 eq.is_raining	missing			function
-eq.is_regular_group_heal_spell	missing			function
-eq.is_regular_single_target_heal_spell	missing			function
-eq.is_resist_debuff_spell	missing			function
-eq.is_resistable_spell	missing			function
-eq.is_rest_allowed_spell	missing			function
-eq.is_resurrection_effects	missing			function
+eq.is_regular_group_heal_spell	present	crates/eq-quest-lua		function
+eq.is_regular_single_target_heal_spell	present	crates/eq-quest-lua		function
+eq.is_resist_debuff_spell	present	crates/eq-quest-lua		function
+eq.is_resistable_spell	present	crates/eq-quest-lua		function
+eq.is_rest_allowed_spell	present	crates/eq-quest-lua		function
+eq.is_resurrection_effects	present	crates/eq-quest-lua		function
 eq.is_ring_of_scale_enabled	present	crates/eq-quest-lua		function
-eq.is_rune_spell	missing			function
-eq.is_sacrifice_spell	missing			function
+eq.is_rune_spell	present	crates/eq-quest-lua		function
+eq.is_sacrifice_spell	present	crates/eq-quest-lua		function
 eq.is_secrets_of_faydwer_enabled	present	crates/eq-quest-lua		function
 eq.is_seeds_of_destruction_enabled	present	crates/eq-quest-lua		function
-eq.is_self_conversion_spell	missing			function
-eq.is_shadow_step_spell	missing			function
-eq.is_short_duration_buff	missing			function
+eq.is_self_conversion_spell	present	crates/eq-quest-lua		function
+eq.is_shadow_step_spell	present	crates/eq-quest-lua		function
+eq.is_short_duration_buff	present	crates/eq-quest-lua		function
 eq.is_snowing	missing			function
-eq.is_spell_usable_in_this_zone_type	missing			function, 2 overloads
-eq.is_stackable_dot	missing			function
-eq.is_stun_spell	missing			function
-eq.is_succor_spell	missing			function
-eq.is_summon_item_spell	missing			function
-eq.is_summon_pc_spell	missing			function
+eq.is_spell_usable_in_this_zone_type	present	crates/eq-quest-lua		function, 2 overloads
+eq.is_stackable_dot	present	crates/eq-quest-lua		function
+eq.is_stun_spell	present	crates/eq-quest-lua		function
+eq.is_succor_spell	present	crates/eq-quest-lua		function
+eq.is_summon_item_spell	present	crates/eq-quest-lua		function
+eq.is_summon_pc_spell	present	crates/eq-quest-lua		function
 eq.is_summon_pet_spell	missing			function
-eq.is_summon_skeleton_spell	missing			function
-eq.is_summon_spell	missing			function
-eq.is_suspendable_spell	missing			function
-eq.is_target_required_for_spell	missing			function
-eq.is_targetable_ae_spell	missing			function
+eq.is_summon_skeleton_spell	present	crates/eq-quest-lua		function
+eq.is_summon_spell	present	crates/eq-quest-lua		function
+eq.is_suspendable_spell	present	crates/eq-quest-lua		function
+eq.is_target_required_for_spell	present	crates/eq-quest-lua		function
+eq.is_targetable_ae_spell	present	crates/eq-quest-lua		function
 eq.is_task_active	present	crates/eq-quest-lua		function
 eq.is_task_activity_active	present	crates/eq-quest-lua		function
 eq.is_task_appropriate	missing			function
 eq.is_task_completed	missing			function
 eq.is_task_enabled	missing			function
-eq.is_teleport_spell	missing			function
-eq.is_tgb_compatible_spell	missing			function
+eq.is_teleport_spell	present	crates/eq-quest-lua		function
+eq.is_tgb_compatible_spell	present	crates/eq-quest-lua		function
 eq.is_the_broken_mirror_enabled	present	crates/eq-quest-lua		function
 eq.is_the_buried_sea_enabled	present	crates/eq-quest-lua		function
 eq.is_the_burning_lands_enabled	present	crates/eq-quest-lua		function
@@ -4531,12 +4531,12 @@ eq.is_the_scars_of_velious_enabled	present	crates/eq-quest-lua		function
 eq.is_the_serpents_spine_enabled	present	crates/eq-quest-lua		function
 eq.is_the_shadows_of_luclin_enabled	present	crates/eq-quest-lua		function
 eq.is_torment_of_velious_enabled	present	crates/eq-quest-lua		function
-eq.is_translocate_spell	missing			function
+eq.is_translocate_spell	present	crates/eq-quest-lua		function
 eq.is_underfoot_enabled	present	crates/eq-quest-lua		function
-eq.is_valid_spell	missing			function
+eq.is_valid_spell	present	crates/eq-quest-lua		function
 eq.is_veil_of_alaris_enabled	present	crates/eq-quest-lua		function
-eq.is_very_fast_heal_spell	missing			function
-eq.is_virus_spell	missing			function
+eq.is_very_fast_heal_spell	present	crates/eq-quest-lua		function
+eq.is_virus_spell	present	crates/eq-quest-lua		function
 eq.item_link	present	crates/eq-quest-lua		function, 10 overloads
 eq.last_task_in_set	missing			function
 eq.load_encounter	present	crates/eq-quest-lua		function

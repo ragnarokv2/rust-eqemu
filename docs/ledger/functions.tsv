@@ -11034,15 +11034,15 @@ zone/task_manager.cpp TaskManager::SyncClientSharedTaskWithPersistedState	unknow
 zone/task_manager.cpp TaskManager::TaskQuestSetSelector	unknown		-	
 zone/task_manager.cpp TaskManager::TaskSetSelector	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::ValidateLevel	unknown		-	
-zone/tasks.cpp Client::HasTaskRequestCooldownTimer	unknown		-	
+zone/tasks.cpp Client::HasTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::LoadClientTaskState	unknown		-	
 zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
 zone/tasks.cpp Client::SendTaskActivityComplete	unknown		-	
 zone/tasks.cpp Client::SendTaskComplete	unknown		-	
 zone/tasks.cpp Client::SendTaskFailed	unknown		-	
-zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	unknown		-	
-zone/tasks.cpp Client::StartTaskRequestCooldownTimer	unknown		-	
+zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
+zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	
 zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::RemoveTitle	unknown		-	

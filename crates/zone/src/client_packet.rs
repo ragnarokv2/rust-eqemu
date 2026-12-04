@@ -1637,7 +1637,7 @@ impl Server {
                 }
             }
         }
-        // the wear changes of illusions (SendIllusionWearChange): not ported
+        self.send_illusion_wear_changes(id);
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }
@@ -3022,7 +3022,27 @@ mod exp_bar_tests {
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 115);
         other.combat.feigned = false;
         assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 100);
+        // the other client is under an illusion (SE_Illusion in a buff)
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(580, 58, 1, 100, false));
+        let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: 580,
+            caster_level: 10,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(ids[1]).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(crate::buffs::Buff { row, caster: 0 });
         s.complete_connect(ids[0]).await;
+        // its look, one wear change for each of the 7 tintable slots
+        let wear: Vec<u16> = s.entity.clients[&ids[0]]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| u16::from_le_bytes([b[0], b[1]]))
+            .collect();
+        assert_eq!(wear, vec![ids[1]; 7]);
         let effects: Vec<Vec<u8>> = s.entity.clients[&ids[0]]
             .outbox
             .iter()

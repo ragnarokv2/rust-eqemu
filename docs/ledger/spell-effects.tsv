@@ -58,7 +58,7 @@ unit	state	rust	eq-bot	note
 55 Rune	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 56 TrueNorth	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv
 57 Levitate	present	crates/zone/src/blocked_spells.rs	-	SE_ constant
-58 Illusion	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+58 Illusion	present	crates/zone/src/appearance_ops.rs	-	argument
 59 DamageShield	present	crates/zone/src/live_opcodes.rs	-	named constant
 60 TransferItem	excluded	no upstream code names it	-	
 61 Identify	excluded	the SpellEffect switch only breaks (the client does it)	-	evidence.tsv

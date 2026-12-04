@@ -3021,7 +3021,7 @@ zone/entity.cpp EntityList::SendAppearanceEffects	present	crates/zone/src/client
 zone/entity.cpp EntityList::SendFindableNPCList	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendGroupJoin	unknown		-	
 zone/entity.cpp EntityList::SendGroupLeave	present	crates/zone/src/groups.rs	-	
-zone/entity.cpp EntityList::SendIllusionWearChange	unknown		-	
+zone/entity.cpp EntityList::SendIllusionWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/entity.cpp EntityList::SendMerchantEnd	unknown		-	
 zone/entity.cpp EntityList::SendMerchantInventory	unknown		-	
 zone/entity.cpp EntityList::SendNimbusEffects	present	crates/zone/src/client_packet.rs	-	

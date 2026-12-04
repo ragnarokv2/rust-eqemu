@@ -3333,7 +3333,7 @@ The 14 rules the target server sets to a non-default value that nothing read (`g
 
 - Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),
   `Spells:PointBlankAOEMaxTargets`, `Spells:DefaultAOEMaxTargets`, the spell's own `aemaxtargets` first; 0 is no cap. Only AE caster/AE target spells are capped
-  by these (group, cone and beam keep the old `aemaxtargets` cut). Not ported: `Spells:OldRainTargets` (rain waves are not ported).
+  by these (group, cone and beam keep the old `aemaxtargets` cut). AE duration spells (`IsAEDurationSpell`: `AEDuration` of 2500 ms or more on an AE target, undead AE, point blank AE or ring spell: the rains and storms, 467 spells in the local table) are now cast in waves (`crates/zone/src/beacons.rs`, WP-LE): the cast makes a beacon at the target (the caster for a point blank spell) that casts the spell every 2.5 s for `AEDuration`, sharing 4 targets (or the spell's `aemaxtargets`) over all its waves; `Spells:OldRainTargets` gives each wave the usual cap instead. Not ported: a beacon cast by an NPC (an NPC casts the spell once), the ring spell's own ground location (the caster's target is the center), `CalcSpellPowerDistanceMod` on a wave.
 - `Spells:AlwaysStackSpells` (`Mob::CheckStackConflict`): a listed spell id stacks with every other one.
 - NPC hit point regeneration (`NPC::Process`): every NPC, not only pets, regenerates `hp_regen_rate` plus buff `HPRegen` on the 6 s tick (sitting +3, pets
   out of combat +level/5), `hp_regen_per_second` every second, and `NPC:OOCRegen` (percent of the maximum, used when larger) out of combat. Not ported: item

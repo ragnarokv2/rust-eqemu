@@ -20,6 +20,7 @@ pub mod ai;
 pub mod bard;
 pub mod barter;
 pub mod bash_stun;
+pub mod beacons;
 pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonus_consumers;
@@ -440,6 +441,8 @@ pub struct Server {
     pub store: ZoneStore,
     pub content: WorldContent,
     pub world: Link,
+    /// the AE duration spells casting their waves (`beacons.rs`)
+    pub(crate) beacons: Vec<crate::beacons::Beacon>,
     /// WorldServer::m_launcherName / m_launchedName
     pub launcher_name: String,
     pub launched_name: String,
@@ -641,6 +644,7 @@ impl Server {
             store: ZoneStore::default(),
             content: WorldContent::default(),
             world: Link::default(),
+            beacons: Vec::new(),
             launcher_name: String::new(),
             launched_name: String::new(),
             qs: Link::default(),
@@ -950,6 +954,7 @@ impl Server {
             self.poll_reload_jobs();
             Box::pin(self.process_quest_hot_reload()).await;
             Box::pin(self.process_client_spells()).await;
+            Box::pin(self.process_beacons()).await;
             Box::pin(self.process_spell_projectiles()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();

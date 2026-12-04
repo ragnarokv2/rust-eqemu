@@ -283,6 +283,18 @@ pub(crate) struct Body {
     /// `currently_fleeing && !IsBlind()`: CombatRange triples the reach to a runner
     fleeing: bool,
 }
+impl Body {
+    /// A point in the zone (a beacon): no size, no race.
+    pub(crate) fn at(pos: [f32; 4]) -> Self {
+        Self {
+            pos,
+            size: 0.0,
+            race: 0,
+            flying: false,
+            fleeing: false,
+        }
+    }
+}
 impl From<&Client> for Body {
     fn from(c: &Client) -> Self {
         Self {

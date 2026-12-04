@@ -308,30 +308,14 @@ impl Server {
                 } else {
                     (aim, apos)
                 };
-                let aoe = self.caster_aoe_range(caster, spell);
-                let r2 = aoe * aoe;
-                let min2 = spell.min_range * spell.min_range;
-                let mut v: Vec<(f32, u16)> = self
-                    .entity
-                    .clients
-                    .keys()
-                    .chain(self.entity.npcs.keys())
-                    .copied()
-                    .filter(|&m| !(m == center && detrimental && action == CastAction::AeCaster))
-                    .filter(|&m| self.pc_npc_ok(m, spell))
-                    .filter_map(|m| {
-                        let p = self.mob_pos(m)?;
-                        let d = d2(cp, p);
-                        let in_area = d <= r2 && d >= min2;
-                        let los = m == center
-                            || spell.npc_no_los
-                            || self
-                                .combat_body(center)
-                                .zip(self.combat_body(m))
-                                .is_some_and(|(a, b)| self.melee_los(a, b));
-                        (in_area && los).then_some((d, m))
-                    })
-                    .collect();
+                let mut v = self.ae_candidates(
+                    caster,
+                    spell,
+                    cp,
+                    self.combat_body(center),
+                    Some(center),
+                    detrimental && action == CastAction::AeCaster,
+                );
                 if action == CastAction::AeTarget
                     && self.pc_npc_ok(aim, spell)
                     && !v.iter().any(|(_, m)| *m == aim)
@@ -406,6 +390,74 @@ impl Server {
         } else {
             spell.ae_max_targets.max(0)
         };
+        if max > 0 {
+            out.truncate(max as usize);
+        }
+        out
+    }
+
+    /// The mobs of an area spell around `cp`, with their squared distance: in the area (`aoe_range`
+    /// and `min_range`), a player or NPC as the spell wants, and in sight of `los_from` (the center
+    /// mob or a beacon) unless the spell ignores it. `skip_center` drops the center mob itself.
+    fn ae_candidates(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        cp: [f32; 4],
+        los_from: Option<crate::combat::Body>,
+        center: Option<u16>,
+        skip_center: bool,
+    ) -> Vec<(f32, u16)> {
+        let aoe = self.caster_aoe_range(caster, spell);
+        let r2 = aoe * aoe;
+        let min2 = spell.min_range * spell.min_range;
+        self.entity
+            .clients
+            .keys()
+            .chain(self.entity.npcs.keys())
+            .copied()
+            .filter(|&m| !(Some(m) == center && skip_center))
+            .filter(|&m| self.pc_npc_ok(m, spell))
+            .filter_map(|m| {
+                let p = self.mob_pos(m)?;
+                let d = d2(cp, p);
+                let in_area = d <= r2 && d >= min2;
+                let los = Some(m) == center
+                    || spell.npc_no_los
+                    || los_from
+                        .zip(self.combat_body(m))
+                        .is_some_and(|(a, b)| self.melee_los(a, b));
+                (in_area && los).then_some((d, m))
+            })
+            .collect()
+    }
+
+    /// One wave of a beacon (`EntityList::AESpell` centered on it): the mobs around `pos` the
+    /// caster's spell may hit, nearest first, at most `cap` of them (the beacon's count; `None` is
+    /// the spell's usual cap).
+    pub(crate) fn beacon_wave_targets(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        pos: [f32; 4],
+        affect_caster: bool,
+        cap: Option<i32>,
+    ) -> Vec<u16> {
+        let detrimental = spell.formula.detrimental;
+        let mut v = self.ae_candidates(
+            caster,
+            spell,
+            pos,
+            Some(crate::combat::Body::at(pos)),
+            None,
+            false,
+        );
+        v.retain(|&(_, m)| {
+            (affect_caster || m != caster) && self.spell_affects(caster, m, detrimental)
+        });
+        v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let max = cap.unwrap_or_else(|| self.aoe_max_targets(caster, spell));
+        let mut out: Vec<u16> = v.into_iter().map(|(_, m)| m).collect();
         if max > 0 {
             out.truncate(max as usize);
         }

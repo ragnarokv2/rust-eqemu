@@ -943,6 +943,8 @@ impl Server {
                     | crate::spell_pets::SE_ARMY_OF_THE_DEAD
                     | crate::spell_melee::SE_AE_MELEE
                     | 68
+                    | 389
+                    | 390
                     | 202
                     | 475
                     | 476
@@ -1637,7 +1639,19 @@ impl Server {
                         self.add_hate_pct(buff.caster, id, entry.formula.base_value[i]);
                         continue;
                     }
-                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192) {
+                    // DoBuffTic SE_WipeHateList: not for a mesmerize spell
+                    if effect == 63 {
+                        if !entry.formula.effect_id.contains(&31) {
+                            self.wipe_hate_effect(
+                                buff.caster,
+                                id,
+                                &entry,
+                                i64::from(entry.formula.base_value[i]),
+                            );
+                        }
+                        continue;
+                    }
+                    if !matches!(effect, se::CURRENT_HP | HEAL_OVER_TIME | 192 | 334) {
                         continue;
                     }
                     if effect == se::CURRENT_HP
@@ -1664,6 +1678,26 @@ impl Server {
                     // SE_Hate in a buff: the hate of every tic
                     if effect == 192 {
                         self.hate_effect(buff.caster, id, amount);
+                        continue;
+                    }
+                    // DoBuffTic SE_BardAEDot: a mover takes nothing (unless Spells:PreNerfBardAEDoT), nor does an
+                    // invulnerable or divinely protected target; the amount damages (with the caster's hate) or heals
+                    if effect == 334 {
+                        let moving = self.entity.mob_ref(id).is_some_and(|m| m.moving);
+                        let protected =
+                            self.entity.mob_ref(id).is_some_and(|m| m.buffs.divine_aura)
+                                || self.entity.npcs.get(&id).is_some_and(|n| n.invulnerable)
+                                || self.entity.clients.get(&id).is_some_and(|c| c.gminvul);
+                        if (self.rules.b("Spells:PreNerfBardAEDoT") || !moving) && !protected {
+                            Box::pin(self.spell_hit_points(
+                                buff.caster,
+                                id,
+                                amount,
+                                entry.id,
+                                true,
+                            ))
+                            .await;
+                        }
                         continue;
                     }
                     // GetActDoTDamage / GetActSpellHealing for the tick

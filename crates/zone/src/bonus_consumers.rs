@@ -837,4 +837,139 @@ pub(crate) mod tests {
         s.land_spell(c, npc, &mob, &ht).await;
         assert_eq!(s.mob_hp(npc).unwrap().0, 10_000 - 100);
     }
+
+    /// The bonus effects a buff carries reach the bonuses through the real buff walk (the `handles` list): the
+    /// proc chance, the instrument mods, the extra attack chances and the hit point to mana conversion.
+    #[tokio::test]
+    async fn buff_bonus_effects_reach_the_bonuses_through_a_landed_buff() {
+        let (mut s, c, _) = zone_fixture();
+        let mob = s.spell_mob(c).unwrap();
+        for (id, effect, value) in [
+            (960u16, 250, 5),
+            (961, 118, 3),
+            (962, 179, 2),
+            (963, 261, 4),
+            (964, 266, 20),
+            (965, 498, 15),
+            (966, 499, 10),
+            (967, 324, 50),
+        ] {
+            let sp = spell(id, effect, value, 100, false);
+            s.spells.insert_for_test(sp.clone());
+            s.land_spell(c, c, &mob, &sp).await;
+        }
+        let b = &s.entity.clients[&c].buffs.stats;
+        assert_eq!(b.spell_proc_chance, 5);
+        assert_eq!(b.amplification, 3);
+        assert_eq!(b.song_mod_cap, 4);
+        assert_eq!(b.extra_attack_chance[0], 20);
+        assert_eq!(b.extra_attack_chance_primary[0], 15);
+        assert_eq!(b.extra_attack_chance_secondary[0], 10);
+        assert_eq!(b.more.hp_to_mana_convert, 50);
+    }
+
+    /// The tick of a buff: SE 334 BardAEDot hurts a standing target and not a moving one (without
+    /// `Spells:PreNerfBardAEDoT`), SE 63 WipeHateList wipes the hate list of the target on a chance of 100.
+    #[tokio::test]
+    async fn bard_aedot_and_wipe_hate_work_on_the_tick() {
+        let (mut s, c, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 10_000;
+            n.current_hp = 10_000;
+            n.combat.hate.add(c, 100, 0);
+        }
+        s.spells.insert_for_test(spell(970, 334, -50, 100, true));
+        put(&mut s, npc, 0, 970);
+        let tick = |s: &mut crate::Server, id: u16| {
+            s.buffs_mut(id).unwrap().tick.trigger();
+        };
+        tick(&mut s, npc);
+        s.process_spell_ticks().await;
+        assert!(
+            s.mob_hp(npc).unwrap().0 < 10_000,
+            "the standing target takes the song"
+        );
+        let hp = s.mob_hp(npc).unwrap().0;
+        s.entity.npcs.get_mut(&npc).unwrap().mob.moving = true;
+        tick(&mut s, npc);
+        s.process_spell_ticks().await;
+        assert_eq!(s.mob_hp(npc).unwrap().0, hp, "a mover takes nothing");
+        // the wipe: a chance of 100 over the caster charisma and level
+        s.spells.insert_for_test(spell(971, 63, 100, 100, true));
+        s.buffs_mut(npc).unwrap().slots[0] = None;
+        put(&mut s, npc, 1, 971);
+        s.buffs_mut(npc).unwrap().slots[1].as_mut().unwrap().caster = c;
+        s.entity.npcs.get_mut(&npc).unwrap().mob.moving = false;
+        tick(&mut s, npc);
+        s.process_spell_ticks().await;
+        assert!(s.entity.npcs[&npc].combat.hate.is_empty());
+    }
+
+    /// 68 reclaim, 475 trigger, 477 / 478 rampage list and 476 stance through `land_spell`.
+    #[tokio::test]
+    async fn the_other_new_instant_effects_land() {
+        use crate::npc::Npc;
+        use crate::npc_types::NpcType;
+        let (mut s, c, _) = zone_fixture();
+        let mob = s.spell_mob(c).unwrap();
+        // 475: the limit spell (a snare) lands on the target at 100 %
+        let mut trig = spell(980, 475, 100, 0, false);
+        trig.limit_value[0] = 981;
+        s.spells.insert_for_test(trig.clone());
+        let mut snare = spell(981, 3, -35, 100, true);
+        snare.formula.no_resist = 1;
+        snare.formula.target_type = 5;
+        snare.range = 200.0;
+        s.spells.insert_for_test(snare);
+        let mut n = Npc::new(
+            std::sync::Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                special_abilities: "3,1".into(),
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        );
+        n.combat.rampage = vec![7, c, 9];
+        n.combat.hate.add(c, 10, 0);
+        let npc = s.add_npc(n);
+        s.land_spell(c, npc, &mob, &trig).await;
+        assert_eq!(s.entity.npcs[&npc].buffs.speed, -35);
+        // the NPC becomes the caster pet for the reclaim below
+        s.entity.npcs.get_mut(&npc).unwrap().pet =
+            Some(crate::pets::PetState::new(c, b"Owner".to_vec(), 0, 982, 0));
+        // 477 / 478: the caster goes to the front or the back of the rampage list
+        s.spells.insert_for_test(spell(983, 477, 100, 0, false));
+        let top = s.spells.get(983).unwrap().clone();
+        s.land_spell(c, c, &mob, &top).await;
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![c, 7, 9]);
+        s.spells.insert_for_test(spell(984, 478, 100, 0, false));
+        let tail = s.spells.get(984).unwrap().clone();
+        s.land_spell(c, c, &mob, &tail).await;
+        assert_eq!(s.entity.npcs[&npc].combat.rampage, vec![7, 9, c]);
+        // 68: the pet of the caster is released and the mana comes back
+        let mut pet_spell = spell(982, 254, 0, 0, false);
+        pet_spell.formula.mana = 100;
+        s.spells.insert_for_test(pet_spell);
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_mana = 1000;
+            cl.mana = 0;
+        }
+        let reclaim = spell(985, 68, 0, 0, false);
+        s.spells.insert_for_test(reclaim.clone());
+        s.land_spell(c, npc, &mob, &reclaim).await;
+        assert!(s.entity.npcs[&npc].p_depop);
+        assert_eq!(s.entity.clients[&c].mana, 75);
+        // 476: a buff with the stance effect marks the stance as on
+        s.spells.insert_for_test(spell(986, 476, 981, 100, false));
+        let stance = s.spells.get(986).unwrap().clone();
+        s.land_spell(c, c, &mob, &stance).await;
+        assert!(s.entity.clients[&c].combat.weapon_stance.spell_enabled);
+    }
 }

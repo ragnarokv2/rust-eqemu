@@ -1178,6 +1178,35 @@ function event_signal(e) e.self:Say("signal " .. e.signal .. " from " .. e.self:
         assert!(s.signal_timers.is_empty());
     }
 
+    /// `Spawn2::SpawnConditionChanged` with an on-change action from `DoSignalMin` (10) up: the NPC of the
+    /// spawn point gets EVENT_SIGNAL with the action less 10.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_spawn_condition_signal_reaches_the_script_of_the_spawn_point_s_npc() {
+        let (mut s, cid, nid) =
+            setup(r#"function event_signal(e) e.self:Say("condition signal " .. e.signal) end"#);
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        let mut r = crate::random::Scripted::new(&[]);
+        let mut sp =
+            crate::spawn2::Spawn2::new(1, 2, [0.0; 4], 10, 0, 1, 0, false, 0, 0, true, 0, &mut r);
+        sp.condition_id = 4;
+        sp.condition_min_value = 1;
+        sp.npc = Some(nid);
+        z.spawns.spawn2_list.push(sp);
+        s.zone = Some(z);
+        s.spawn_condition_changed(crate::spawn2::ConditionChange {
+            cond: crate::spawn2::SpawnCondition {
+                condition_id: 4,
+                value: 1,
+                on_change: 17,
+            },
+            old_value: 0,
+        })
+        .await;
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("condition signal 7"), "{t}");
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn has_skill_needs_the_skill_and_a_cap_for_the_class() {
         let (mut s, cid, nid) = setup(

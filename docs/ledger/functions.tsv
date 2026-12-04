@@ -1856,7 +1856,7 @@ zone/doors.cpp Doors::GetIsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	
 zone/doors.cpp Doors::GetX	unknown		-	
 zone/doors.cpp Doors::GetY	unknown		-	
 zone/doors.cpp Doors::GetZ	unknown		-	
-zone/doors.cpp Doors::HandleClick	present	crates/zone/src/doors.rs	-	
+zone/doors.cpp Doors::HandleClick	present	crates/zone/src/client.rs	-	
 zone/doors.cpp Doors::HasDestinationZone	unknown		-	
 zone/doors.cpp Doors::IsDestinationZoneSame	unknown		-	
 zone/doors.cpp Doors::IsDoorBetween	present	crates/zone/src/gmcmd_rest29.rs	-	
@@ -7616,7 +7616,7 @@ zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-
 zone/npc.cpp NPC::SetSwarmTarget	unknown		-	
 zone/npc.cpp NPC::SetTarget	present	crates/zone/src/pets.rs	-	
 zone/npc.cpp NPC::SetTaunting	present	crates/zone/src/pets.rs	-	
-zone/npc.cpp NPC::SignalNPC	unknown		-	
+zone/npc.cpp NPC::SignalNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/npc.cpp NPC::SpawnGridNodeNPC	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/npc.cpp NPC::SpawnNPC	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/npc.cpp NPC::SpawnNodeNPC	present	crates/zone/src/gmcmd_rest26.rs	-	

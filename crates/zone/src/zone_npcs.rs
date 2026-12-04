@@ -334,7 +334,7 @@ impl Server {
     }
 
     /// Zone::SpawnConditionChanged: every spawn point on the condition reacts.
-    async fn spawn_condition_changed(&mut self, ch: crate::spawn2::ConditionChange) {
+    pub(crate) async fn spawn_condition_changed(&mut self, ch: crate::spawn2::ConditionChange) {
         let n = self.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len());
         for i in 0..n {
             let Some(z) = self.zone.as_mut() else { return };
@@ -348,10 +348,18 @@ impl Server {
             match act {
                 CondAction::None => {}
                 CondAction::Signal(sig) => {
-                    log!(
-                        Spawns,
-                        "Spawn2 [{id}]: signal [{sig}] to our mob (quests are not ported)"
-                    );
+                    log!(Spawns, "Spawn2 [{id}]: signaling our mob with [{sig}]");
+                    // NPC::SignalNPC: EVENT_SIGNAL of the spawn point's NPC
+                    if let Some(nid) = npc {
+                        self.quest_event_npc(
+                            crate::quest::Event::Signal,
+                            nid,
+                            None,
+                            &sig.to_string(),
+                            0,
+                            &[],
+                        );
+                    }
                 }
                 CondAction::DepopReset | CondAction::DepopRepop => {
                     if let Some(nid) = npc {

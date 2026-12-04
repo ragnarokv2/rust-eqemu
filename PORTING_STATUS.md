@@ -51,7 +51,7 @@ Landed 2026-12-03 evening to 2026-12-04 (the night audit, `gap_audit_20261204.md
 | Other client versions (Titanium, SoF, SoD, UF, RoF, Larion patches) | rest of the 68k | Not planned: RoF2 only. The loginserver still accepts Titanium and Larion logins. |
 | Database tables | 250 upstream headers | All generated (`crates/eq-db-repos`) except `launcher`, which has no integer key (the C++ skips it too). |
 | Hand-written repository extensions | 71 files, 235 methods (inventory estimate) | 71 files / 201 upstream methods ported (all 71 candidate headers complete), excluding Rust SQL builders. |
-| EQEmu log system (`logsys_categories`, file logs, log reload) | - | Ported as `crates/eq-log` (categories, levels per console/file/gmsay/discord from `logsys_categories`, `logs/<process>_<pid>.log` files, console formatting, reload via `ServerOP_ReloadRequest` Logs). Wired into login, world, zone, ucs, queryserv, eqlaunch, shared_memory, eq-stream. Discord: the log sink is a hook (`set_discord_handler`) nothing registers; the player event webhooks are in UCS, see "Player event logs, Discord, telnet console, zone sharding". Not ported: gmsay handler is a callback the zone chat code can register (`eq_log::instance().set_gmsay_handler`, not registered yet), `eq-map`/`eq-quest-lua` library prints (follow-up), console lines carry no timestamp (as upstream), `func` is the Rust module path, timestamps are UTC off Windows, eqlaunch is silent by default (upstream Detail level). |
+| EQEmu log system (`logsys_categories`, file logs, log reload) | - | Ported as `crates/eq-log` (categories, levels per console/file/gmsay/discord from `logsys_categories`, `logs/<process>_<pid>.log` files, console formatting, reload via `ServerOP_ReloadRequest` Logs). Wired into login, world, zone, ucs, queryserv, eqlaunch, shared_memory, eq-stream. The gmsay output (zone and world, `log_relay.rs`) and the Discord log sink (zone and world) are registered now, see "World, UCS, queryserv and loginserver leftovers (WP-10c)"; the player event webhooks are in UCS, see "Player event logs, Discord, telnet console, zone sharding". Not ported: `eq-map`/`eq-quest-lua` library prints (follow-up), console lines carry no timestamp (as upstream), `func` is the Rust module path, timestamps are UTC off Windows, eqlaunch is silent by default (upstream Detail level). |
 | Discord webhooks + player event formatter | 1,374 lines | Ported in UCS (`crates/ucs/src/discord.rs`): the embed of 30 event types, the webhook message queue, delivery through the system `curl` (no TLS library); the TRADE embed is ported too. See "Player event logs, Discord, telnet console, zone sharding". |
 | `utils/` (map tools, scripts, combat sim) | 28k lines | Not planned. |
 | Spire / web admin integration | - | Not checked. |
@@ -68,8 +68,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
   loginserver gives, a wrong password of a known one is checked there (and the new hash stored), and
   `/v1/account/credentials/validate/external` answers "Credentials valid!" with the account id. The exchange (UDP login as a client,
   1500 ms deadline) is the one the health check already used. Tested against a fake external loginserver; not against the real one.
-- Not ported: the command-handler CLI (account management), legacy servertalk worlds, writing default opcode
-  files when one is missing (refuses to start instead).
+- The command handler CLI and the default opcode files are ported, see "World, UCS, queryserv and loginserver leftovers (WP-10c)".
+  Legacy servertalk worlds do not exist in upstream 1d9cb5c.
 - Token login: fails like the C++ (the C++ never implemented it).
 - Kept C++ bug: after an old password hash is upgraded, the account is saved again with the old hash.
 - Fixed vs C++: the healthcheck works (the C++ one never connects); malformed packets are dropped
@@ -118,8 +118,8 @@ through OpenSSL EVP gives the same bytes, legacy UsertoWorldResp already uses "l
 - Not live-tested: mail; item-link conversion for older clients; packet loss; non-ASCII text.
 
 ### queryserv (`crates/queryserv`) - live tested 2026-11-29 (GM command, zoning, speech rows)
-- Not ported: old-protocol world detection (Discord webhooks: see the W5 section)
-  on the zone port, the database ping timer.
+- Old-protocol world detection and a database ping timer are not in upstream 1d9cb5c (its `queryserv.cpp` and
+  `worldserver.cpp` have neither): nothing to port. Discord webhooks: see the W5 section.
 - Kept C++ quirk: a trade/loot event that omits empty augment slots stops parsing there (detail rows
   mostly zero after the first missing field).
 - Fixed vs C++: LFGuild name/comment escaped (C++ is injectable); expired LFGuild entries are removed
@@ -3171,7 +3171,7 @@ region row is tested with the caster's position; the message text of a matching 
   `eq_db_repos::copy_character` as `#copycharacter`), `etl:settings`, `db_version`, `--help` (the grouped menu) and the usage text of a command
   run without its arguments. JSON is written like jsoncpp's `operator<<` (tab indent, sorted keys, short arrays on one line).
   Not ported: `bots:*` and `mercs:*` (the features are not ported), the `test:*`
-  developer harnesses, `--compress` (logs that it is skipped; the .sql stays), the bot and merc table groups of the dump. Differs: the first
+  developer harnesses, the bot and merc table groups of the dump (`--compress` is ported: see WP-10c). Differs: the first
   argument is a command only when it is one of these names (`rust-world C:\server` still means a server folder; upstream treats every
   argument with a `:` as a command and boots the world for an unknown one); `compile_date` and `compile_time` are empty.
 - **World content routing** (`crates/world/src/content_route.rs`): `WorldContentService::FindZone` runs in `EnterWorld` over the character's zone: the
@@ -3187,6 +3187,38 @@ region row is tested with the caster's position; the message text of a matching 
   `SendRaidNotes` with the raid join): saved in `raid_members.note` (63 characters), announced to every zone, sent to the whole raid as
   `raidSetNote`. `ServerOP_SpawnPlayerCorpse` loads the `character_corpses` row and puts the corpse in the zone; `#corpse moveallgraveyard` and the instance
   shutdown send it for each moved corpse (`SendWorldSpawnPlayerCorpseInZone`).
+
+## World, UCS, queryserv and loginserver leftovers (WP-10c, upstream 1d9cb5c)
+
+The item list with weights is `gap_WP10c_20261204.md`.
+- **Log outputs** (`crates/zone/src/log_relay.rs`, `crates/world/src/log_relay.rs`, `eq-log` `origination_zone`): the gmsay handler of the
+  zone (`Zone::GMSayHookCallBackProcess`: a line `[Category] [function] text`, several lines as the first and `--- ` for the rest, `%` becomes `.`,
+  4000 bytes at most, a message with `OP_SpecialMesg` is dropped; sent to every client of status 80 (`QuestTroupe`) and up, in the category's
+  gmsay colour) and of world (`WorldBoot::GMSayHookCallBackProcessWorld`, only with `Logging:WorldGMSayLogging`, an emote to the GMs of every zone,
+  its first of several lines is `  ---text`) are registered at boot. The Discord sink (`DiscordWebhookMessageHandler`: `[**Category**] **Zone** [**short_name**] ` or
+  `[**Category**] **World** ` before the text, a SQL fence for `MySQLQuery`) goes to a webhook as `ServerOP_DiscordWebhookMessage` (zone: by way of
+  world to UCS; world: to UCS). The hooks run on any thread, so they only queue the lines on the event channel of the zone or world; nothing
+  logs from a hook. In `rust-server` the Discord handler is the world's (one per process); the zones register theirs only in a process of their own.
+- **LFGuild** (`crates/zone/src/lfg.rs`): `ServerOP_LFGuildUpdate` (from queryserv by way of world) shows the guild's listing in the window of its
+  members in the zone (`OP_LFGuild`, command 1; an unknown guild name changes nothing); at zone-in with `Guild:EnableLFGuild` the zone asks queryserv for the
+  guild's listing (in a guild) and the player's (`SendGuildLFGuildStatus`, `SendLFGuildStatus`).
+- **Loginserver command handler** (`crates/loginserver/src/cli.rs`): `rust-login [dir] <command> [arguments]` with `login-user:check-credentials`,
+  `login-user:check-external-credentials`, `login-user:create {username} {password} [--email=]`, `login-user:update-credentials`,
+  `web-api-token:create --read --write`, `web-api-token:list`, `world-admin:create {username} {password} {email}`, `world-admin:update` and
+  `health:check-login`; `--help` prints the grouped menu and a command without its arguments prints its usage, as `EQEmuCommand` does. Kept C++
+  behaviour: `web-api-token:create` needs `--read` and `--write` together (the C++ tests `!read || !write` and its message says "or both"); the token text pads a
+  one digit byte on the right (`{:0<2x}`). Differs: a first argument is a command only when it names one; `health:check-login` probes the configured SoD
+  port (the C++ has 5999 in the code). A missing `login_opcodes*.conf` is written with the defaults of `Check*OpcodeFile` (`default_opcodes.rs`).
+- **`database:dump --compress`**: GNU tar (`.tar.gz`) else 7-Zip (the C++ names its 7z archive `.zip`) else a warning, then the `.sql` goes. Fixed vs C++ (data loss): when the tool fails
+  the `.sql` stays (the C++ removes it whatever happened).
+- **Telnet `api`** prints the JSON byte for byte as jsoncpp's `operator<<` (`crates/world/src/jsoncpp.rs`: tab indent, `"key" : value`, arrays of scalars on one
+  line while they fit in 74 columns, `%.17g` doubles with `.0`, control characters as `\u00XX`, an object or array value on the line after its key (as jsoncpp does), a final newline and then the `\n\r` of `SendLine`; the CLI uses the same writer).
+- **`#show proximity`** now marks the four corners of the target NPC's proximity box (`set_proximity` of the quest layer; node NPCs named `Proximity` at the NPC's z)
+  and draws the box as a path.
+- **Not a gap** (checked against 1d9cb5c): the `You told X ... is not contactable` echo of a telnet tell (the C++ sends it to a player named `*user`, so a console never
+  sees it: kept); `SetMobTextureProfile` (`mob_texture_profile` is written and never read: nothing to port); legacy servertalk worlds, the queryserv ping timer and old-protocol detection
+  (not in upstream); `ServerOP_DzCreated` and `DzGetBulkMemberStatuses` (world keeps no dynamic zone cache); `adventure_state.dat` (`AdventureManager::Save` writes it, nothing in 1d9cb5c reads it).
+- Not live-tested: the Discord delivery of a log line (needs a webhook), the gmsay lines in a real client.
 
 ## Client message filters (`crates/zone/src/filtered_msgs.rs`, `Client::FilteredMessage*`, `Mob::CommonDamage`, `Mob::HealDamage`)
 

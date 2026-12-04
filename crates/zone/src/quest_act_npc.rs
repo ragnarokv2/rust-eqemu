@@ -195,7 +195,7 @@ mod tests {
              end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -204,7 +204,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         s.quest_event_player(crate::quest::Event::Say, cid, &format!("{nid} set"));
         s.quest_flush().await;
         let n = &s.entity.npcs[&nid];

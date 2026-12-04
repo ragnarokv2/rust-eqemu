@@ -2276,7 +2276,7 @@ mod tests {
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
         ));
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -2285,7 +2285,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let ring = test_item(15, |d| {
             d.Slots = 1 << 2;
             d.Races = 65535;

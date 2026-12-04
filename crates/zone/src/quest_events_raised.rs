@@ -59,7 +59,7 @@ pub(crate) fn scripts(s: &mut Server, files: &[(&str, &str)]) -> PathBuf {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
     }
-    s.quests = Some(crate::quest::Quests::start(
+    s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
         vec![dir.clone()],
         vec![],
         "qeynos2",
@@ -68,7 +68,7 @@ pub(crate) fn scripts(s: &mut Server, files: &[(&str, &str)]) -> PathBuf {
         std::collections::HashMap::new(),
         (2, 0, "North Qeynos".into()),
         None,
-    ));
+    )));
     dir
 }
 

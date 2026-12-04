@@ -1580,8 +1580,8 @@ Mob:ChangeSize	present	crates/eq-quest-lua		method, 2 overloads
 Mob:ChangeTexture	present	crates/eq-quest-lua		method
 Mob:Charmed	present	crates/eq-quest-lua		method
 Mob:CheckAggro	present	crates/eq-quest-lua		method
-Mob:CheckAggroAmount	missing			method, 2 overloads
-Mob:CheckHealAggroAmount	missing			method, 2 overloads
+Mob:CheckAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
+Mob:CheckHealAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckLoS	present	crates/eq-quest-lua		method
 Mob:CheckLoSToLoc	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckNumHitsRemaining	missing			method
@@ -1634,13 +1634,13 @@ Mob:GetAAByAAID	missing			method
 Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetATK	present	crates/eq-quest-lua		method
-Mob:GetActDoTDamage	missing			method, 2 overloads
-Mob:GetActReflectedSpellDamage	missing			method
+Mob:GetActDoTDamage	present	crates/eq-quest-lua		method, 2 overloads
+Mob:GetActReflectedSpellDamage	present	crates/eq-quest-lua		method
 Mob:GetActSpellCasttime	present	crates/eq-quest-lua		method
 Mob:GetActSpellCost	missing			method
-Mob:GetActSpellDamage	missing			method, 2 overloads
+Mob:GetActSpellDamage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetActSpellDuration	present	crates/eq-quest-lua		method
-Mob:GetActSpellHealing	missing			method, 3 overloads
+Mob:GetActSpellHealing	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetActSpellRange	present	crates/eq-quest-lua		method
 Mob:GetAggroRange	present	crates/eq-quest-lua		method
 Mob:GetAllowBeneficial	present	crates/eq-quest-lua		method
@@ -1842,7 +1842,7 @@ Mob:IsFamiliar	present	crates/eq-quest-lua		method
 Mob:IsFeared	present	crates/eq-quest-lua		method
 Mob:IsFindable	present	crates/eq-quest-lua		method
 Mob:IsHorse	present	crates/eq-quest-lua		method
-Mob:IsImmuneToSpell	missing			method
+Mob:IsImmuneToSpell	present	crates/eq-quest-lua		method
 Mob:IsIntelligenceCasterClass	present	crates/eq-quest-lua		method
 Mob:IsInvisible	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsMeleeDisabled	present	crates/eq-quest-lua		method

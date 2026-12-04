@@ -2634,7 +2634,7 @@ end"#,
             "function event_spell_fade(e) e.target:Message(15, 'faded ' .. e.buff_slot) return 1 end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -2643,7 +2643,7 @@ end"#,
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let mob = s.spell_mob(caster).unwrap();
         let hp = s.entity.clients[&caster].current_hp;
         s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
@@ -3146,7 +3146,7 @@ end"#,
             "function event_cast_on(e) eq.get_entity_list():GetClientByID(e.caster_id):Message(15, 'npc ' .. e.caster_id .. ' ' .. e.target_id) end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -3155,7 +3155,7 @@ end"#,
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let mob = s.spell_mob(caster).unwrap();
         s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
         s.land_spell(caster, caster, &mob, &heal).await;

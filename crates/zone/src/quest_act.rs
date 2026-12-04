@@ -640,7 +640,7 @@ mod tests {
 ",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -649,7 +649,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let var = |s: &crate::Server, id: u16, k: &str| {
             s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
         };
@@ -730,7 +730,7 @@ mod tests {
              end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -739,7 +739,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
         s.quest_event_player(crate::quest::Event::Say, cid, &nid.to_string());
         s.quest_flush().await;
@@ -799,7 +799,7 @@ mod tests {
             "function event_hate_list(e) e.self:SetEntityVariable('hate', e.self:GetEntityVariable('hate') .. (e.joined and 'J' or 'L') .. e.other:GetID() .. ';') end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -808,7 +808,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let var = |s: &crate::Server, id: u16, k: &str| {
             s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
         };
@@ -930,7 +930,7 @@ mod tests {
              end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -939,7 +939,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         s.quest_event_player(crate::quest::Event::Say, caster, &npc.to_string());
         s.quest_flush().await;
         assert_eq!(

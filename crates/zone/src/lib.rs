@@ -302,6 +302,7 @@ pub mod quest_prox;
 mod quest_spell_fields;
 mod quest_spell_preds;
 mod quest_sql;
+mod quest_sync_query;
 mod quest_tasks;
 mod quest_zone_fields;
 mod quest_zone_rows;
@@ -556,7 +557,7 @@ pub struct Server {
     /// `m_dont_heal_me_before` and friends, by target id (npc_spells.rs)
     pub ai_gates: HashMap<u16, npc_spells::AiGates>,
     /// the Lua quest engine of the booted zone (quest.rs)
-    pub quests: Option<quest::Quests>,
+    pub quests: Option<std::sync::Arc<quest::Quests>>,
     /// script item summons waiting for the next async pass
     pub quest_pending: Vec<quest::Action>,
     /// FinishTrade's popped trade slot items, by client, kept until the hand-in's

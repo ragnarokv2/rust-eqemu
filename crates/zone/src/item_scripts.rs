@@ -131,7 +131,7 @@ impl Server {
         mob: Option<eq_quest_lua::EntRef>,
         extra_items: Vec<eq_quest_lua::ItemInfo>,
     ) -> (i32, u32) {
-        let Some(q) = self.quests.as_ref() else {
+        let Some(q) = self.quests.clone() else {
             return (0, inst.exp);
         };
         let mut snap = self.snap_begin();
@@ -140,7 +140,7 @@ impl Server {
             self.snap_add(&mut snap, m.id);
         }
         let (r, exp) = q.event_item(
-            Some(&*self),
+            Some(&mut *self),
             snap,
             eq_quest_lua::EntRef::client(u32::from(client)),
             item_info(inst),
@@ -531,7 +531,7 @@ mod tests {
             "function event_scale_calc(e) e.self:SetScale(e.owner:GetLevel() / 20) end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -540,7 +540,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let charm = |id: u32, file: &str| {
             test_item(id, |d| {
                 d.HP = 1000;

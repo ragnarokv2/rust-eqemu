@@ -379,6 +379,18 @@ const SETTERS: &[(&str, Who)] = &[
     ("LearnDisciplines", Client),
 ];
 
+/// The methods that ask the zone through `QuestHost::mob_query` (the zone runs them synchronously and
+/// they may advance its random numbers): (Lua name, class, how the script sees the answer)
+const QUERIES: &[(&str, Who, Ty)] = &[
+    ("GetActSpellDamage", Mob, Int),
+    ("GetActDoTDamage", Mob, Int),
+    ("GetActSpellHealing", Mob, Int),
+    ("GetActReflectedSpellDamage", Mob, Int),
+    ("CheckAggroAmount", Mob, Int),
+    ("CheckHealAggroAmount", Mob, Int),
+    ("IsImmuneToSpell", Mob, Bool),
+];
+
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {
     let ok = match (who, e.r.kind) {
         (_, EntKind::Null) => return Ok(false),
@@ -449,6 +461,20 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                     crate::api::kind_of(&e.host, v as u32),
                 )?),
                 Str | List => Value::Nil,
+            })
+        });
+    }
+    for &(name, who, ty) in QUERIES {
+        m.add_method(name, move |_, e, args: Variadic<Value>| {
+            let a = nums(&args);
+            let v = if allowed(e, who, name)? {
+                e.host.mob_query_mut(e.r.id, name, a).unwrap_or(0.0)
+            } else {
+                0.0
+            };
+            Ok(match ty {
+                Bool => Value::Boolean(v != 0.0),
+                _ => Value::Integer(v as i64),
             })
         });
     }

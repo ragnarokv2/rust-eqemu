@@ -70,7 +70,7 @@ fn populated_with(script: &str, npcs: u16, clients: u16) -> (Server, u16, u16) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("testzone")).unwrap();
     std::fs::write(dir.join("testzone").join("Bench_Tester.lua"), script).unwrap();
-    s.quests = Some(Quests::start(
+    s.quests = Some(std::sync::Arc::new(Quests::start(
         vec![dir],
         vec![],
         "testzone",
@@ -79,7 +79,7 @@ fn populated_with(script: &str, npcs: u16, clients: u16) -> (Server, u16, u16) {
         HashMap::new(),
         (1, 0, "Test".into()),
         None,
-    ));
+    )));
     (s, first, 1000)
 }
 

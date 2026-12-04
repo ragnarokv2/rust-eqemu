@@ -3645,3 +3645,16 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
   stored rows.
 
 - Tests bind loopback only: every test and helper uses 127.0.0.1; every program has one optional, Rust-only bind address (default 0.0.0.0 like C++): loginserver `general.bind_address`, world `server.world.bind_address` (servertalk TCP and client UDP), zone `server.zones.bind_address`, ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`. Tests and harness configs set 127.0.0.1.
+
+## Synchronous mutable queries of the quest thread
+
+A script's `Mob` call that draws from the zone's random numbers or changes the zone (`GetActSpellDamage`,
+`GetActDoTDamage`, `GetActSpellHealing`, `GetActReflectedSpellDamage`, `CheckAggroAmount`,
+`CheckHealAggroAmount`, `IsImmuneToSpell`) runs on the zone thread while the script waits
+(`Back::AskMut`, `QuestHost::mob_query_mut`, `Server::quest_mob_query_mut`), so each draw takes its turn in the
+zone's random stream as in the C++. The actions the script queued before the call are handed over with it and
+go through `quest_apply` first (chat lines, variables, tasks apply at once; the `Action::Do` host actions,
+AddExp and Summon still wait for the flush after the event, as for every other read). An event raised
+while such a call is answered is skipped (`Quests::in_ask_mut`), so the two threads cannot wait for each
+other. `Server.quests` is an `Arc<Quests>` so the event code can pass `&mut Server` to the round trip.
+Not ported: `from_buff_tic` of `GetActDoTDamage` / `GetActSpellHealing` (the tick flag is fixed as in the zone's own casts).

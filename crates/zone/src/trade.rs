@@ -752,7 +752,7 @@ mod tests {
         npc.id = 500;
         s.entity.npcs.insert(500, npc);
         let dir = script_dir(script);
-        s.quests = Some(Quests::start(
+        s.quests = Some(std::sync::Arc::new(Quests::start(
             vec![dir.clone()],
             vec![],
             "testzone",
@@ -761,7 +761,7 @@ mod tests {
             HashMap::new(),
             (1, 0, "Test".into()),
             None,
-        ));
+        )));
         (s, cid, 500, dir)
     }
 

@@ -405,7 +405,7 @@ mod tests {
              end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -414,7 +414,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         // written by a cross zone message / the GM command
         s.quest_prox
             .npc_vars
@@ -497,7 +497,7 @@ mod tests {
              function event_leave_area(e) e.self:SetEntityVariable('out', e.area_id .. ':' .. e.area_type) end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -506,7 +506,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         s.quest_event_player(crate::quest::Event::Say, id, "go");
         s.quest_flush().await;
         // the box was given with min and max swapped on x: 0..100
@@ -579,7 +579,7 @@ mod tests {
              end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -588,7 +588,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         s.quest_prox
             .npc_vars
             .insert((id, "old".to_string()), "z".to_string());
@@ -653,7 +653,7 @@ mod tests {
             "function event_popup_response(e) e.self:SetVariable('global', 'yes') end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -662,7 +662,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let who = Some(eq_quest_lua::EntRef::client(u32::from(cid)));
         s.quest_event_zone(
             Event::PopupResponse,

@@ -282,7 +282,7 @@ mod event_tests {
              function event_npc_slay(e) e.self:SetEntityVariable('slew', tostring(e.other.valid)) end\n",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -291,7 +291,7 @@ mod event_tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         let var = |s: &crate::Server, id: u16, k: &str| {
             s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
         };

@@ -2145,6 +2145,12 @@ pub trait QuestHost {
     fn spell_name(&self, _spell_id: u32) -> Option<String> {
         None
     }
+    /// A live read that changes the zone (it draws from the zone's random numbers, moves a mob): the zone
+    /// thread runs it while the script waits, after the actions the script queued so far (`None`: not known,
+    /// or asked from inside another such call).
+    fn mob_query_mut(&self, _id: u32, _key: &'static str, _args: [f64; 4]) -> Option<f64> {
+        None
+    }
     /// A live read of one mob by name: the zone matches the key (`None`: not known for this mob).
     fn mob_get(&self, _id: u32, _key: &'static str, _args: [f64; 2]) -> Option<f64> {
         None

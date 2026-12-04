@@ -653,7 +653,7 @@ mod tests {
              function event_forage_failure(e) e.self:Message(15, 'foraged nothing') end",
         )
         .unwrap();
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -662,7 +662,7 @@ mod tests {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         put(
             &mut s,
             id,

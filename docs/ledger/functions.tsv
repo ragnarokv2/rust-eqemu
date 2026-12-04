@@ -223,7 +223,7 @@ zone/bonuses.cpp Mob::SetHeroicIntBonuses	unknown		-
 zone/bonuses.cpp Mob::SetHeroicStaBonuses	unknown		-	
 zone/bonuses.cpp Mob::SetHeroicStrBonuses	unknown		-	
 zone/bonuses.cpp Mob::SetHeroicWisBonuses	unknown		-	
-zone/bonuses.cpp NPC::CalcBonuses	unknown		-	
+zone/bonuses.cpp NPC::CalcBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bot.cpp Bot::AI_Bot_Init	excluded	S1 bots	-	
 zone/bot.cpp Bot::AI_Bot_Start	excluded	S1 bots	-	
 zone/bot.cpp Bot::AI_Process	excluded	S1 bots	-	

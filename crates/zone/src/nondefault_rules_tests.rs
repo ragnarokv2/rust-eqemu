@@ -159,8 +159,10 @@ fn skill_cap_max_level_is_the_static_default() {
         ..Default::default()
     };
     let rows = vec![row(1, 5), row(75, 200), row(100, 230)];
-    let mut d = CombatData::default();
-    d.cap_max_level = cap_max_levels(&rows);
+    let mut d = CombatData {
+        cap_max_level: cap_max_levels(&rows),
+        ..Default::default()
+    };
     for r in &rows {
         d.caps
             .insert((r.class_id, r.level, r.skill_id), r.cap as u16);

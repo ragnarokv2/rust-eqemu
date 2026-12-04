@@ -426,7 +426,7 @@ Spells:EnableResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:SpellResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:AllowItemTGB	missing		-	bool
 Spells:NPCInnateProcOverride	missing		-	bool
-Spells:OldRainTargets	missing		-	bool
+Spells:OldRainTargets	present	crates/zone/src/beacons.rs	-	bool
 Spells:CallOfTheHeroAggroClearDist	present	crates/zone/src/spell_last.rs	-	real
 Spells:NPCSpellPush	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:July242002PetResists	present	crates/eq-formulas/src/rules.rs	-	bool

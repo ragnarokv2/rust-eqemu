@@ -197,7 +197,7 @@ zone/aura.cpp Mob::RemoveAura	present	crates/zone/src/aura.rs	-
 zone/aura.cpp ZoneDatabase::GetAuraEntry	present	crates/zone/src/aura.rs	-	
 zone/beacon.cpp Beacon::AELocationSpell	unknown		-	
 zone/beacon.cpp Beacon::Beacon	unknown		-	
-zone/beacon.cpp Beacon::Process	unknown		-	
+zone/beacon.cpp Beacon::Process	present	crates/zone/src/beacons.rs	-	
 zone/beacon.cpp Beacon::~Beacon	unknown		-	
 zone/bonuses.cpp Client::CalcBonuses	present	crates/zone/src/combat.rs	-	
 zone/bonuses.cpp Client::CalcEdibleBonuses	present	crates/zone/src/bonuses.rs	-	
@@ -14446,7 +14446,7 @@ common/spdat.cpp GetSpellTriggerSpellID	unknown		-
 common/spdat.cpp GetSpellViralMaximumSpreadTime	unknown		-	
 common/spdat.cpp GetSpellViralMinimumSpreadTime	unknown		-	
 common/spdat.cpp GetSpellViralSpreadRange	unknown		-	
-common/spdat.cpp IsAEDurationSpell	present	crates/zone/src/quest_spell_preds.rs	-	
+common/spdat.cpp IsAEDurationSpell	present	crates/zone/src/beacons.rs	-	
 common/spdat.cpp IsAENukeSpell	unknown		-	
 common/spdat.cpp IsAERainNukeSpell	unknown		-	
 common/spdat.cpp IsAERainSpell	unknown		-	

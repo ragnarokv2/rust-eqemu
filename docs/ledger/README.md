@@ -15,8 +15,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 127 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4249 | 328 | 0 | 4534 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 186 | 817 | 781 | 36 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2039 | 0 | 4994 | not counted |
+| Rules | `rules.tsv` | 1003 | 186 | 817 | 782 | 35 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2040 | 0 | 4993 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -109,7 +109,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2): 1; upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads Client:SelfLanguageLearning (client.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c: 1.
 
-Missing (36): `Character:PerCharacterQglobalMaxLevel`, `Character:HeroicStatsUseDataBucketsToScale`, `Character:BaseHPRegenBonusRaces`, `Character:UseNewStatsWindow`, `Character:EnableXTargetting`, `Character:MarqueeHPUpdates`, `Character:OPClientUpdateVisualDebug`, `GM:MinStatusToSummonItem`, `World:TitaniumStartZoneID`, `Zone:UseZoneController`, `Zone:EnableZoneControllerGlobals`, `Zone:AllowCrossZoneSpellsOnBots`, `Zone:AllowCrossZoneSpellsOnMercs`, `Map:MobZVisualDebug`, `Map:MobPathingVisualDebug`, `Spells:FRProjectileItem_Titanium`, `Spells:AllowItemTGB`, `Spells:NPCInnateProcOverride`, `Spells:OldRainTargets`, `Spells:CazicTouchTargetsPetOwner`, `Spells:AllowDoubleInvis`, `Spells:InvisRequiresGroup`, `Spells:FixBeaconHeading`, `Spells:TargetsTargetRequiresCombatRange`, `Spells:ResurrectionEffectBlock`, `Combat:ProjectileDmgOnImpact`, `Combat:RogueBackstabHasteCorrection`, `Aggro:AggroBotPets`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods`, `Range:SpellParticles`, `Chat:QuestDialogueUsesDialogueWindow`, `Analytics:CrashReporting`, `DynamicZone:WorldProcessRate`, `Cheat:MQGhostExemptStatus`, `Cheat:EnableMQGhostDetector`, `Command:MaxHelpLineLength`.
+Missing (35): `Character:PerCharacterQglobalMaxLevel`, `Character:HeroicStatsUseDataBucketsToScale`, `Character:BaseHPRegenBonusRaces`, `Character:UseNewStatsWindow`, `Character:EnableXTargetting`, `Character:MarqueeHPUpdates`, `Character:OPClientUpdateVisualDebug`, `GM:MinStatusToSummonItem`, `World:TitaniumStartZoneID`, `Zone:UseZoneController`, `Zone:EnableZoneControllerGlobals`, `Zone:AllowCrossZoneSpellsOnBots`, `Zone:AllowCrossZoneSpellsOnMercs`, `Map:MobZVisualDebug`, `Map:MobPathingVisualDebug`, `Spells:FRProjectileItem_Titanium`, `Spells:AllowItemTGB`, `Spells:NPCInnateProcOverride`, `Spells:CazicTouchTargetsPetOwner`, `Spells:AllowDoubleInvis`, `Spells:InvisRequiresGroup`, `Spells:FixBeaconHeading`, `Spells:TargetsTargetRequiresCombatRange`, `Spells:ResurrectionEffectBlock`, `Combat:ProjectileDmgOnImpact`, `Combat:RogueBackstabHasteCorrection`, `Aggro:AggroBotPets`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods`, `Range:SpellParticles`, `Chat:QuestDialogueUsesDialogueWindow`, `Analytics:CrashReporting`, `DynamicZone:WorldProcessRate`, `Cheat:MQGhostExemptStatus`, `Cheat:EnableMQGhostDetector`, `Command:MaxHelpLineLength`.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -139,6 +139,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 81; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 80; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

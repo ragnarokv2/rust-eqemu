@@ -663,8 +663,8 @@ CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.t
 CorpseLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs		evidence.tsv
 Database.Content	present	crates/eq-quest-lua		constant
 Database.Default	present	crates/eq-quest-lua		constant
-Database:close	missing			method
-Database:prepare	missing			method
+Database:close	present	crates/eq-quest-lua		method
+Database:prepare	present	crates/eq-quest-lua		method
 Door:CreateDatabaseEntry	missing			method
 Door:ForceClose	present	crates/eq-quest-lua		method, 2 overloads
 Door:ForceOpen	present	crates/eq-quest-lua		method, 2 overloads
@@ -1963,16 +1963,16 @@ Mob:WalkTo	missing			method
 Mob:WearChange	missing			method, 3 overloads
 Mob:WipeHateList	present	crates/eq-quest-lua		method
 MobList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-MySQLPreparedStmt:close	missing			method
-MySQLPreparedStmt:execute	missing			method, 2 overloads
-MySQLPreparedStmt:fetch	missing			method
-MySQLPreparedStmt:fetch_array	missing			method
-MySQLPreparedStmt:fetch_hash	missing			method
-MySQLPreparedStmt:insert_id	missing			method
-MySQLPreparedStmt:num_fields	missing			method
-MySQLPreparedStmt:num_rows	missing			method
-MySQLPreparedStmt:rows_affected	missing			method
-MySQLPreparedStmt:set_options	missing			method
+MySQLPreparedStmt:close	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:execute	present	crates/eq-quest-lua		method, 2 overloads
+MySQLPreparedStmt:fetch	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:fetch_array	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:fetch_hash	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:insert_id	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:num_fields	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:num_rows	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:rows_affected	present	crates/eq-quest-lua		method
+MySQLPreparedStmt:set_options	present	crates/eq-quest-lua		method
 NPC:AI_SetRoambox	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpell	present	crates/eq-quest-lua		method, 2 overloads
 NPC:AddAISpellEffect	present	crates/eq-quest-lua		method

@@ -1,0 +1,205 @@
+//! More table-driven Lua reads of a mob (`Lua_Mob::GetSkillDmgAmt`, `GetMeleeDamageMod_SE`, `HasSpellEffect`, ...):
+//! the rows of eq-quest-lua `get_api.rs`, answered from here by `Server::quest_mob_get` (keys in [`KEYS`]).
+
+use crate::Server;
+
+/// The Lua names this file answers
+pub(crate) const KEYS: &[&str] = &[
+    "GetSkillDmgAmt",
+    "GetMeleeDamageMod_SE",
+    "GetMeleeMinDamageMod_SE",
+    "GetSkillDmgTaken",
+    "GetModSkillDmgTaken",
+    "GetCasterLevel",
+    "GetSpecializeSkillValue",
+    "GetHandToHandDamage",
+    "GetHandToHandDelay",
+    "GetItemHPBonuses",
+    "GetSpellHPBonuses",
+    "IsAlwaysAggro",
+    "IsControllableBoat",
+    "IsHorse",
+    "IsPetOwnerNPC",
+    "IsPetOwnerOfClientBot",
+    "HasSpellEffect",
+    "HasProcs",
+    "CanThisClassDualWield",
+    "CanClassEquipItem",
+    "CanRaceEquipItem",
+    "GetAllowBeneficial",
+];
+
+fn b(v: bool) -> f64 {
+    f64::from(u8::from(v))
+}
+
+impl Server {
+    pub(crate) fn quest_mob_reads(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
+        let ms = self.entity.mob_ref(id)?;
+        let npc = self.entity.npcs.get(&id);
+        let client = self.entity.clients.get(&id);
+        let f = self.rules.f();
+        let skill = args[0] as i64 as usize;
+        let m = || self.fighter(id).map(|m| *m);
+        Some(match key {
+            "GetSkillDmgAmt" => f64::from(f.skill_dmg_amt(&m()?, skill)),
+            "GetMeleeDamageMod_SE" => f64::from(f.melee_damage_mod_se(&m()?, skill)),
+            "GetMeleeMinDamageMod_SE" => f64::from(f.melee_min_damage_mod_se(&m()?, skill)),
+            // the damage the mob takes from a skill's hits (SE_SkillDamageTaken, all skills and this one)
+            "GetSkillDmgTaken" | "GetModSkillDmgTaken" => {
+                let m = m()?;
+                let at = |i: usize| m.spellbonuses.skill_dmg_taken.get(i).copied().unwrap_or(0);
+                f64::from((at(skill) + at(eq_formulas::mob::ALL_SKILLS)).max(-100))
+            }
+            // Mob::GetCasterLevel: the level and the effective casting level of items, spells and AAs (a bard's
+            // spells do not count)
+            "GetCasterLevel" => {
+                let m = m()?;
+                let mut level = i32::from(ms.level)
+                    + m.itembonuses.more.effective_casting_level
+                    + m.aabonuses.more.effective_casting_level;
+                if ms.class_ != 8 {
+                    level += m.spellbonuses.more.effective_casting_level;
+                }
+                f64::from(level.max(1))
+            }
+            "GetSpecializeSkillValue" => {
+                let s = self.spells.get(u16::try_from(args[0] as i64).ok()?)?;
+                f64::from(f.specialize_skill_value(&m()?, &s.formula))
+            }
+            "GetHandToHandDamage" | "GetHandToHandDelay" => {
+                let m = m()?;
+                let epic =
+                    client.is_some_and(|c| c.items.inv.get(12).is_some_and(|i| i.item.ID == 10652));
+                let hth = i32::from(m.get_skill(eq_formulas::mob::skill::HAND_TO_HAND));
+                let (dmg, delay) =
+                    crate::combat::fist_of((ms.class_, ms.level, ms.race), hth, epic, &self.rules);
+                if key == "GetHandToHandDamage" {
+                    dmg as f64
+                } else {
+                    f64::from(delay)
+                }
+            }
+            "GetItemHPBonuses" => {
+                let m = m()?;
+                let item_hp = m.itembonuses.hp;
+                let change = m.itembonuses.percent_max_hp_change
+                    + m.spellbonuses.flat_max_hp_change
+                    + m.aabonuses.flat_max_hp_change;
+                (item_hp + (item_hp as f64 * f64::from(change as f32 / 10000.0)) as i64) as f64
+            }
+            "GetSpellHPBonuses" => m()?.spellbonuses.flat_max_hp_change as f64,
+            "IsAlwaysAggro" => b(npc?.npc_type.combat.always_aggro),
+            // Mob::IsControllableBoat: the Boat and Rowboat races
+            "IsControllableBoat" => b(matches!(ms.race, 72 | 73)),
+            // a mount NPC (`is_horse`) is one a client rides: its owner has it as the horse
+            "IsHorse" => b(npc.is_some_and(|n| n.is_horse)),
+            // `pet_owner_npc` / `pet_owner_client` (NPC::PetOnSpawn): the swarm owner, or the owner of a pet that is
+            // not charmed, is an NPC / a client
+            "IsPetOwnerNPC" => b(npc.is_some_and(|n| self.pet_owner_kind(n).1)),
+            "IsPetOwnerOfClientBot" => b(npc.is_some_and(|n| self.pet_owner_kind(n).0)),
+            "HasSpellEffect" => b(ms.buffs.slots.iter().flatten().any(|bf| {
+                self.spells
+                    .get(bf.row.spell_id)
+                    .is_some_and(|s| s.formula.effect_id.contains(&(args[0] as i64 as i32)))
+            })),
+            "HasProcs" => b(self.has_procs(id)),
+            "CanThisClassDualWield" => match client {
+                Some(c) => b(crate::combat::can_dual_wield(c, &self.combat_data)),
+                None => b(m()?.get_skill(eq_formulas::mob::skill::DUAL_WIELD) > 0),
+            },
+            "CanClassEquipItem" => {
+                let item = self.get_item(args[0] as i64 as u32)?;
+                let classes = u32::from(item.Classes);
+                b(classes == 65535
+                    || ((1..=16).contains(&ms.class_) && classes & (1 << (ms.class_ - 1)) != 0))
+            }
+            "CanRaceEquipItem" => {
+                let item = self.get_item(args[0] as i64 as u32)?;
+                let races = item.Races;
+                let race = client.map_or(ms.race, |c| c.pp.race as u16);
+                b(races == 65535 || (races & player_race_bit(race)) != 0)
+            }
+            // SpecialAbility::AllowBeneficial is 38
+            "GetAllowBeneficial" => b(ms.allow_beneficial || m()?.special[38] != 0),
+            _ => return None,
+        })
+    }
+}
+
+impl Server {
+    /// (owner is a client, owner is an NPC) of a pet: the swarm owner, else the owner of a pet that is not charmed
+    fn pet_owner_kind(&self, n: &crate::npc::Npc) -> (bool, bool) {
+        let owner = match (&n.swarm, &n.pet) {
+            (Some(s), _) => s.owner,
+            (None, Some(p)) if p.pet_type != crate::pets::pet_type::CHARMED => p.owner,
+            _ => return (false, false),
+        };
+        (
+            self.entity.clients.contains_key(&owner),
+            self.entity.npcs.contains_key(&owner),
+        )
+    }
+}
+
+/// `GetPlayerRaceBit(race)`: the bit of a player race (0 for any other)
+fn player_race_bit(race: u16) -> u32 {
+    match race {
+        1..=12 => 1 << (race - 1),
+        128 => 1 << 12,
+        130 => 1 << 13,
+        330 => 1 << 14,
+        522 => 1 << 15,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::buffs::Buff;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+
+    #[test]
+    fn the_reads_answer_from_the_mob() {
+        let (mut s, c, npc) = zone_fixture();
+        let get =
+            |s: &crate::Server, id: u16, key: &str, a: f64| s.quest_mob_reads(id, key, [a, 0.0]);
+        // the boat races
+        assert_eq!(get(&s, npc, "IsControllableBoat", 0.0), Some(0.0));
+        s.entity.npcs.get_mut(&npc).unwrap().race = 72;
+        assert_eq!(get(&s, npc, "IsControllableBoat", 0.0), Some(1.0));
+        // a level 10 druid: its level, and the fist of any class that is not a monk or beastlord
+        assert_eq!(get(&s, c, "GetCasterLevel", 0.0), Some(10.0));
+        assert_eq!(get(&s, c, "GetHandToHandDamage", 0.0), Some(2.0));
+        assert_eq!(get(&s, c, "GetHandToHandDelay", 0.0), Some(35.0));
+        // a buff with an effect
+        assert_eq!(get(&s, c, "HasSpellEffect", 1.0), Some(0.0));
+        let sp = spell(990, 1, 10, 100, false);
+        s.spells.insert_for_test(sp.clone());
+        let row = CharacterBuffs {
+            spell_id: 990,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        s.add_spell_buff(c, &sp, Buff { row, caster: c }).unwrap();
+        assert_eq!(get(&s, c, "HasSpellEffect", 1.0), Some(1.0));
+        assert_eq!(get(&s, c, "HasSpellEffect", 2.0), Some(0.0));
+        // no pets, no always-aggro
+        assert_eq!(get(&s, npc, "IsPetOwnerNPC", 0.0), Some(0.0));
+        assert_eq!(get(&s, npc, "IsAlwaysAggro", 0.0), Some(0.0));
+        assert_eq!(get(&s, c, "HasProcs", 0.0), Some(0.0));
+        // the effective casting level of the buffs counts for a caster that is not a bard
+        s.entity
+            .clients
+            .get_mut(&c)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .more
+            .effective_casting_level = 3;
+        assert_eq!(get(&s, c, "GetCasterLevel", 0.0), Some(13.0));
+    }
+}

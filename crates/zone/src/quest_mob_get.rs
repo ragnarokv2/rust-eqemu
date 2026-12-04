@@ -110,6 +110,9 @@ impl Server {
         ) {
             return self.quest_mob_more_get(id, key);
         }
+        if crate::quest_mob_reads::KEYS.contains(&key) {
+            return self.quest_mob_reads(id, key, args);
+        }
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
         }

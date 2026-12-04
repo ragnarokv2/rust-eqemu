@@ -212,6 +212,18 @@ impl Server {
         out
     }
 
+    /// `Mob::HasProcs`: a melee proc of the buffs or AAs (`SpellProcs`, `aabonuses.SpellProc`) or an innate one (`PermaProcs`)
+    pub(crate) fn has_procs(&self, id: u16) -> bool {
+        let kinds = [WEAPON_PROC, ADD_MELEE_PROC];
+        !self.buff_procs(id, &kinds).is_empty()
+            || !self.aa_procs(id, &kinds).is_empty()
+            || self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| n.innate_procs.melee.is_some())
+    }
+
     /// `Mob::IsCombatProc`: `spell` is one of the proc spells the mob holds (weapon, ranged and defensive procs of its
     /// buffs and AAs, and an NPC's innate ones); false while `Spells:FocusCombatProcs` is set.
     pub(crate) fn is_combat_proc(&self, id: u16, spell: u16) -> bool {

@@ -31,6 +31,8 @@ pub struct MobState {
     pub invisible: u8,
     pub invisible_undead: u8,
     pub invisible_animals: u8,
+    /// `m_AllowBeneficial` (`SetAllowBeneficial`): beneficial spells may land on the mob
+    pub allow_beneficial: bool,
     /// `see_invis` (`CalcSeeInvisibleLevel`) and the NPC type's innate level and level versus invisible undead
     pub see_invis: u8,
     pub innate_see_invis: u8,

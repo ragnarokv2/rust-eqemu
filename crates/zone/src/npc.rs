@@ -471,6 +471,7 @@ impl Npc {
                 invisible: 0,
                 invisible_undead: 0,
                 invisible_animals: 0,
+                allow_beneficial: false,
                 see_invis: 0,
                 innate_see_invis: 0,
                 see_invis_undead: 0,

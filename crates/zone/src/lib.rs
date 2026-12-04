@@ -336,6 +336,7 @@ mod item_scroll;
 mod los_cheat;
 #[cfg(test)]
 mod nondefault_rules_tests;
+mod quest_mob_reads;
 pub mod raids;
 mod spell_projectile;
 mod stats_record;

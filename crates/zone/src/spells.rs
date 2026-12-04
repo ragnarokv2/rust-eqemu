@@ -1260,17 +1260,6 @@ impl Server {
             let persist = entry.formula.recast_time > 1000 && entry.extra.ints.is_discipline == 0;
             c.start_spell_recast(entry.id, recast_ms, persist);
         }
-        // CastedSpellFinished: the spells that share the gem's reuse timer wait with it
-        if casted
-            && entry.extra.ints.endur_timer_index > 0
-            && cast.slot < MAX_GEMS
-            && cast.aa_rank == 0
-        {
-            c.set_linked_spell_reuse_timer(
-                entry.extra.ints.endur_timer_index as u32,
-                recast_ms / 1000,
-            );
-        }
         if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
@@ -1294,6 +1283,36 @@ impl Server {
             }
         }
         Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
+        // CastedSpellFinished, a cast from a gem: the spells that share the gem's reuse timer wait with it
+        // (OP_LinkedReuse "comes before the OP_Memorize"), then the gem's own refresh with what a focus
+        // took off the reuse time (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem
+        // refresh only with Character:EnableBardMelody (upstream writes `RuleB(Spells, EnableBardMelody)`;
+        // the macro ignores the category).
+        if casted && cast.slot < MAX_GEMS && cast.aa_rank == 0 && cast.item_slot < 0 {
+            let song = mob.class == crate::bard::BARD && crate::bard::is_bard_song(entry);
+            let melody = self.rules.b("Character:EnableBardMelody");
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                if entry.extra.ints.endur_timer_index > 0 {
+                    c.set_linked_spell_reuse_timer(
+                        entry.extra.ints.endur_timer_index as u32,
+                        recast_ms / 1000,
+                    );
+                }
+                if !song || melody {
+                    let mut p = cast.slot.to_le_bytes().to_vec();
+                    p.extend(u32::from(entry.id).to_le_bytes());
+                    p.extend(3u32.to_le_bytes());
+                    p.extend(
+                        entry
+                            .formula
+                            .recast_time
+                            .saturating_sub(recast_ms)
+                            .to_le_bytes(),
+                    );
+                    c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
+                }
+            }
+        }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
         if cast.item_slot >= 0 {
@@ -1886,6 +1905,25 @@ mod knight_tests {
                 .concat()
             ],
             "timer 3, its end, its start"
+        );
+        // the gem's refresh: slot 0, the spell, memSpellSpellbar, no reduction
+        let bar: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_MemorizeSpell)
+            .map(|(_, b)| b.to_vec())
+            .collect();
+        assert_eq!(
+            bar,
+            vec![
+                [
+                    0u32.to_le_bytes(),
+                    700u32.to_le_bytes(),
+                    3u32.to_le_bytes(),
+                    0u32.to_le_bytes()
+                ]
+                .concat()
+            ]
         );
         // the spell that shares the timer waits too
         c.casting.recovery = None;

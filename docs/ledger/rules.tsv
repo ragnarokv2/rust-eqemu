@@ -149,7 +149,7 @@ Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
 Character:OldResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
 Character:ResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
-Character:EnableBardMelody	excluded	upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
+Character:EnableBardMelody	present	crates/zone/src/spells.rs	-	evidence.tsv entry not needed (the scan says present)
 Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
 Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
 Character:SkillUpMaximumChancePercentage	present	crates/zone/src/special_attacks.rs	-	int

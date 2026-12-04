@@ -1234,7 +1234,7 @@ zone/client.cpp Client::SetDevToolsEnabled	unknown		-
 zone/client.cpp Client::SetDisplayMobInfoWindow	unknown		-	
 zone/client.cpp Client::SetDoorToolEntityId	unknown		-	
 zone/client.cpp Client::SetDynamicZoneMemberStatus	unknown		-	
-zone/client.cpp Client::SetDzRemovalTimer	unknown		-	
+zone/client.cpp Client::SetDzRemovalTimer	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SetEXPEnabled	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SetEXPModifier	unknown		-	
 zone/client.cpp Client::SetEbonCrystals	present	crates/zone/src/adventure.rs	-	
@@ -12766,7 +12766,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::RemoveMember	present	crates/world/
 common/dynamic_zone_base.cpp DynamicZoneBase::SaveMembers	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::SaveToDatabase	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	unknown		-	2 definitions
-common/dynamic_zone_base.cpp DynamicZoneBase::SetInternalMemberStatus	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::SetInternalMemberStatus	present	crates/zone/src/dz.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::SetLeader	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::SetLocked	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	unknown		-	

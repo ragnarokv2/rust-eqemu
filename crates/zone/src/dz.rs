@@ -279,7 +279,10 @@ impl Server {
 
     /// the member is in this zone: its status in the cached dynamic zones
     fn dz_set_member_online(&mut self, char_id: u32, online: bool) {
-        let in_dz = self.zone.as_ref().is_some_and(|z| z.instance_id != 0);
+        // DynamicZoneBase::SetInternalMemberStatus: without DynamicZone:EnableInDynamicZoneStatus "in the dynamic
+        // zone" is plain online
+        let in_dz = self.zone.as_ref().is_some_and(|z| z.instance_id != 0)
+            && self.rules.b("DynamicZone:EnableInDynamicZoneStatus");
         for d in self.dzs.values_mut() {
             if let Some(m) = d.members.iter_mut().find(|m| m.id == char_id) {
                 m.status = if !online {
@@ -647,6 +650,10 @@ impl Server {
         self.db.dz_add_member(&dz, add.id).await;
         self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
         self.dz_reload(dz_id).await;
+        // a member added back does not get sent out
+        if let Some(id) = self.dz_client_by_char(add.id) {
+            self.set_dz_removal_timer(id, false);
+        }
         true
     }
 
@@ -684,7 +691,8 @@ impl Server {
         }
     }
 
-    /// A removed member who is inside the instance leaves it
+    /// A removed member who is inside the instance leaves it after `DynamicZone:ClientRemovalDelayMS`
+    /// (`Client::SetDzRemovalTimer(true)`; `process_dz_removal_timers` sends it out).
     fn dz_kick_if_inside(&mut self, dz: &Dz, char_id: u32) {
         let inside = self
             .zone
@@ -694,11 +702,49 @@ impl Server {
             return;
         }
         if let Some(id) = self.dz_client_by_char(char_id) {
-            if dz.safe_return.zone_id != 0 {
-                let s = &dz.safe_return;
-                self.move_pc(id, s.zone_id, 0, [s.x, s.y, s.z, s.heading]);
+            self.set_dz_removal_timer(id, true);
+        }
+    }
+
+    /// `Client::SetDzRemovalTimer(enable_timer)`
+    pub(crate) fn set_dz_removal_timer(&mut self, id: u16, enable: bool) {
+        let delay = self.rules.i("DynamicZone:ClientRemovalDelayMS").max(0) as u32;
+        if let Some(c) = self.cl(id) {
+            if enable {
+                c.dz_removal_timer.start(delay);
             } else {
-                self.go_to_bind(id);
+                c.dz_removal_timer.disable();
+            }
+        }
+    }
+
+    /// The removal timer of `Client::Process`: a member whose delay is over leaves the instance
+    /// (`GoToDzSafeReturnOrBind`).
+    pub(crate) fn process_dz_removal_timers(&mut self) {
+        let in_instance = self.zone.as_ref().is_some_and(|z| z.instance_id != 0);
+        let due: Vec<u16> = self
+            .entity
+            .clients
+            .values_mut()
+            .filter(|c| c.dz_removal_timer.check())
+            .map(|c| {
+                c.dz_removal_timer.disable();
+                c.id
+            })
+            .collect();
+        if !in_instance {
+            return;
+        }
+        let here = self.zone.as_ref().map(|z| (z.zone_id, z.instance_id));
+        let safe = self
+            .dzs
+            .values()
+            .find(|d| Some((d.zone_id, d.instance_id)) == here)
+            .map(|d| d.safe_return.clone());
+        for id in due {
+            match &safe {
+                Some(s) if s.zone_id != 0 => self.move_pc(id, s.zone_id, 0, [s.x, s.y, s.z, s.heading]),
+                _ => self.go_to_bind(id),
             }
         }
     }
@@ -710,10 +756,15 @@ impl Server {
         self.db.dz_set_leader(dz_id, char_id).await;
         self.dz_announce(OP_DZ_SET_COMPASS, dz_id);
         self.dz_reload(dz_id).await;
-        if let (Some(_), Some(id)) = (
-            self.dzs.get(&dz_id).cloned(),
-            self.dz_client_by_char(char_id),
-        ) && let Some(c) = self.cl(id)
+        // ServerOP_DzMakeLeader tells the new leader unless Expedition:AlwaysNotifyNewLeaderOnChange: then
+        // SendLeaderNameToZoneMembers does (below)
+        let always = self.rules.b("Expedition:AlwaysNotifyNewLeaderOnChange");
+        if !always
+            && let (Some(_), Some(id)) = (
+                self.dzs.get(&dz_id).cloned(),
+                self.dz_client_by_char(char_id),
+            )
+            && let Some(c) = self.cl(id)
         {
             c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
         }
@@ -732,9 +783,14 @@ impl Server {
                     .collect()
             })
             .unwrap_or_default();
+        let leader = self.dzs.get(&dz_id).map(|d| d.leader.id);
         for id in ids {
+            let is_leader = leader.is_some_and(|l| self.dz_client_by_char(l) == Some(id));
             if let Some(c) = self.cl(id) {
                 c.queue(OP_DzSetLeaderName, p.clone());
+                if is_leader && always {
+                    c.message_string(YELLOW, str_id::DZ_LEADER_YOU);
+                }
             }
         }
     }
@@ -1753,5 +1809,42 @@ mod tests {
         upd.extend(90u32.to_le_bytes());
         s.world_handle_dz_message(OP_DZ_DURATION_UPDATE, &upd).await;
         assert_eq!(s.dzs[&10].duration, 90);
+    }
+
+    /// `DynamicZone:EnableInDynamicZoneStatus`: in an instance a member is online, not "in the dynamic zone", unless
+    /// the rule says so.
+    #[test]
+    fn a_member_in_the_instance_is_in_dz_only_under_the_rule() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().character_id = 2;
+        s.zone.as_mut().unwrap().instance_id = 5;
+        s.dzs.insert(5, dz());
+        s.dz_set_member_online(2, true);
+        assert_eq!(s.dzs[&5].members[1].status, status::ONLINE);
+        s.rules.set("DynamicZone:EnableInDynamicZoneStatus", "true");
+        s.dz_set_member_online(2, true);
+        assert_eq!(s.dzs[&5].members[1].status, status::IN_DZ);
+        s.dz_set_member_online(2, false);
+        assert_eq!(s.dzs[&5].members[1].status, status::OFFLINE);
+    }
+
+    /// `DynamicZone:ClientRemovalDelayMS`: a removed member leaves when the delay is over, and not if added back.
+    #[test]
+    fn a_removed_member_leaves_after_the_delay() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        crate::timer::set_for_test(1_000);
+        s.rules.set("DynamicZone:ClientRemovalDelayMS", "5000");
+        s.set_dz_removal_timer(client, true);
+        s.process_dz_removal_timers();
+        assert!(s.entity.clients[&client].dz_removal_timer.enabled(), "not yet");
+        crate::timer::set_for_test(6_001);
+        s.process_dz_removal_timers();
+        assert!(!s.entity.clients[&client].dz_removal_timer.enabled(), "it went off");
+        // added back: no timer
+        s.set_dz_removal_timer(client, true);
+        s.set_dz_removal_timer(client, false);
+        crate::timer::set_for_test(20_000);
+        s.process_dz_removal_timers();
+        assert!(!s.entity.clients[&client].dz_removal_timer.enabled());
     }
 }

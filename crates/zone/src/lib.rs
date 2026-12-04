@@ -925,6 +925,7 @@ impl Server {
             self.phase("phase: client spells", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.process_clients()).await;
+            self.process_dz_removal_timers();
             self.phase("phase: process_clients", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.npc_process_all()).await;

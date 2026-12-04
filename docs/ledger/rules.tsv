@@ -954,13 +954,13 @@ Instances:RecycleInstanceIds	present	crates/world/src/adventure.rs	-	bool
 Instances:GuildHallExpirationDays	present	crates/zone/src/guild_hall.rs	-	int
 Instances:ExpireOffsetTimeSeconds	present	crates/world/src/db.rs	-	int
 Expedition:MinStatusToBypassPlayerCountRequirements	present	crates/zone/src/dz.rs	-	int
-Expedition:AlwaysNotifyNewLeaderOnChange	missing		-	bool
+Expedition:AlwaysNotifyNewLeaderOnChange	present	crates/zone/src/dz.rs	-	bool
 Expedition:LockoutDurationMultiplier	present	crates/zone/src/dz.rs	-	real
 Expedition:ChooseLeaderCooldownTime	present	crates/world/src/dz_process.rs	-	int
-DynamicZone:ClientRemovalDelayMS	missing		-	int
+DynamicZone:ClientRemovalDelayMS	present	crates/zone/src/dz.rs	-	int
 DynamicZone:EmptyShutdownEnabled	present	crates/world/src/dz_process.rs	-	bool
 DynamicZone:EmptyShutdownDelaySeconds	present	crates/world/src/dz_process.rs	-	int
-DynamicZone:EnableInDynamicZoneStatus	missing		-	bool
+DynamicZone:EnableInDynamicZoneStatus	present	crates/zone/src/dz.rs	-	bool
 DynamicZone:WorldProcessRate	missing		-	int
 Cheat:MQWarpDetectionDistanceFactor	present	crates/zone/src/cheat_manager.rs	-	real
 Cheat:MQWarpExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int

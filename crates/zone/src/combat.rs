@@ -937,6 +937,13 @@ impl Server {
         let Some(a) = crate::pod::read::<SpawnAppearance_Struct>(body) else {
             return;
         };
+        if body.len() == size_of::<SpawnAppearance_Struct>()
+            && a.spawn_id == id
+            && a.r#type == crate::afk::APPEARANCE_AFK
+        {
+            self.afk_appearance(id, a.parameter);
+            return;
+        }
         // AppearanceType::Sneak (15) with a parameter and no Sneak skill, and ::Size (29), are possible hacks
         if body.len() == size_of::<SpawnAppearance_Struct>() && a.spawn_id == id {
             if a.r#type == 29 {

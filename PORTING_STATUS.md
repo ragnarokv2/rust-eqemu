@@ -3281,14 +3281,15 @@ Still not ported: `SetBreathLevel` 246 (no reader upstream; the effect is `break
   party (group of two or more) or raid string, the hot zone wording, or with `Character:ShowExpValues` 1/2 the amount (and the percent of the level)
   as plain text; `AA:SoundForAAEarned` plays the AA sound when a point is earned. Not ported: the resurrection message and the experience loss message
   (death keeps its own path), `QueryServ:PlayerLogAARate`.
-<<<<<<< HEAD
 - Aggro: `Aggro:TunnelVisionAggroMod` (the TunnelVision ability scales hate for anyone but the current target, by its own percent or the rule) and
   `Aggro:InitialPetAggroBonus` (a charmed NPC's first hate) in both hate paths (swing and `npc_add_to_hate_list`); the initial bonus now joins the hate before
   Improved Taunt scales it, as in `Mob::AddToHateList`.
 - `Character:UnmemSpellsOnDeath` (`Client::UnmemSpellAll` in `Client::Death`): the gems empty on death, the client is told only with `Character:RespawnFromHover`.
 - Deferred, with the reason: AFK/idle (`Character:EnableAutoAFK`, the idle/AFK seconds, `AutoIdleFilterPackets`: needs the `ResetAFKTimer` calls of about eight
   actions, the filtered packet list and `SyncWorldPositionsToClient`; default off), `Combat:EnableSneakPull`, the sneaking pull of `AIYellForHelp`.
-=======
+
 **Dispatch audit (WP-13, last pass):** every effect id with a handler in the zone was checked against the lists that gate it. Found and fixed: (1) the `land_spell` effect list lacked 389 and 390 (the focus timer refresh and lockout effects, handled and tested only by direct call) and my own 68, 202, 475, 476, 477, 478, 509, 522, 523; (2) the buff bonus walk (`spell_bonuses::handles`) lacked 118 Amplification, 179 AllInstrumentMod, 250 SpellProcChance, 261 SongModCap, 266, 498 and 499 (the extra attack chances) and 324 HP to mana conversion, so a buff carrying them never reached the bonuses (the test `every_effect_the_bonus_table_applies_is_walked` now fails for any new id missing there); (3) the buff tic walk skipped 334 BardAEDot (a bard AE damage song as a buff never ticked) and 63 WipeHateList (the tic of a non mesmerize buff): both tic now. The effect ids of the AA table (`apply_aa_bonus`), the focus kinds and the fade handlers have no list of their own. Each family has a test that goes through `land_spell` or the tic.
 
->>>>>>> 0b8a3095 (zone: effect dispatch audit: focus timers, buff bonus ids, bard AE dot and wipe hate tics reach their code)
+
+- Deferred, with the reason: `Combat:EnableSneakPull` and the sneaking pull of `AIYellForHelp`.
+- Auto AFK and idle (`afk.rs`, `Character:EnableAutoAFK`, `SecondsBeforeIdle*Zone`, `SecondsBeforeAFK*Zone`, `AutoIdleFilterPackets`): `CheckAutoIdleAFK` on every position update, `SetAFK` ("You are now AFK." and the AFK appearance), the client's own /afk (appearance 24, 250 ms toggle timer), `ResetAFKTimer` on a spell cast (not a bard song in a zone without combat), a chat line that is not the automatic AFK reply, an item move and auto attack, `SyncWorldPositionsToClient` when idle ends, and the idle client's own `OP_ClientUpdate` queue filtered (`IsFilteredAFKPacket`). Traders, buyers and GMs do not go AFK, a GM in a combat zone does not go idle. Not ported: the C++ `ResetAFKTimer` calls of casting-from-item and the extended target window, and the idle client skipping the position broadcasts of others (only its own queue is filtered).

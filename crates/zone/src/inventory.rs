@@ -1148,7 +1148,8 @@ impl Server {
             );
             return;
         };
-        // ResetAFKTimer: AFK is not ported. The casting check (move while casting a non-bard
+        self.reset_afk_timer(id);
+        // The casting check (move while casting a non-bard
         // spell kicks): spells are not ported, nobody casts.
         self.begin_transaction(id).await;
         let ok = self.swap_item(id, &mut mi).await;

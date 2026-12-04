@@ -387,6 +387,16 @@ impl Server {
         let Ok(mut spell_id) = u16::try_from(request.spell_id) else {
             return;
         };
+        // ResetAFKTimer, except for a bard song in a zone without combat
+        if let Some(sp) = self.spells.get(spell_id) {
+            let non_combat = self
+                .zone
+                .as_ref()
+                .is_some_and(|z| !z.can_combat || z.newzone_data.suspend_buffs != 0);
+            if !(non_combat && crate::bard::is_bard_song(sp)) {
+                self.reset_afk_timer(id);
+            }
+        }
         // the Ability slot casts Lay on Hands and Harm Touch (no gem, their own 4300 s timers)
         let ability = request.slot == ABILITY_SLOT;
         if ability {

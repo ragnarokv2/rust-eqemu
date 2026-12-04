@@ -28,6 +28,8 @@ const POPUPID_DIAWIND_ONE: u32 = 99999;
 const POPUPID_DIAWIND_TWO: u32 = 100000;
 const POPUPID_UPDATE_SHOWSTATSWINDOW: u32 = 1_000_000;
 const POPUPID_REPLACE_SPELLWINDOW: u32 = 1_000_001;
+/// EQ::popupresponse::MOB_INFO_DISMISS
+const MOB_INFO_DISMISS: u32 = 2_000_000_001;
 /// `ChatChannel_Say`, `Language::CommonTongue`, `Language::MaxValue`
 const CHAT_SAY: u8 = 8;
 const LANG_COMMON: u8 = 0;
@@ -316,7 +318,32 @@ impl Server {
         }
         let popup = le(d, 4);
         match popup {
-            POPUPID_REPLACE_SPELLWINDOW => return,
+            // a script's replace-spell window: Yes uses up the item in its "slot_id" entity variable and
+            // scribes the spell of the scroll in "spell_id"
+            POPUPID_REPLACE_SPELLWINDOW => {
+                let var = |s: &Self, k: &str| {
+                    s.quest_prox
+                        .npc_vars
+                        .get(&(id, k.to_string()))
+                        .and_then(|v| v.trim().parse::<i64>().ok())
+                        .unwrap_or(0)
+                };
+                let (slot, scroll) = (var(self, "slot_id"), var(self, "spell_id"));
+                self.delete_item_in_inventory(id, slot as i16, 1, true, true)
+                    .await;
+                self.memorize_spell_from_item(id, scroll as u32).await;
+                return;
+            }
+            // the GM entity info window's Snooze button
+            MOB_INFO_DISMISS => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.display_mob_info_window = false;
+                    c.message(
+                        crate::inventory::chat_color::YELLOW,
+                        "[DevTools] Window snoozed in this zone...",
+                    );
+                }
+            }
             // the Update button of the stats window: the target's stats if it is a player, else the own
             POPUPID_UPDATE_SHOWSTATSWINDOW => {
                 let who = self
@@ -566,6 +593,42 @@ mod tests {
                 .iter()
                 .all(|(o, _)| *o != OP_ChannelMessage)
         );
+    }
+
+    /// Yes in a script's replace-spell window uses up the item in its slot and tries to scribe the scroll;
+    /// Snooze in the entity info window turns that window off (Handle_OP_PopupResponse). Before, both did
+    /// nothing.
+    #[tokio::test]
+    async fn the_replace_spell_and_snooze_buttons() {
+        let (mut s, a, _) = world();
+        let pr = |id: u32| {
+            let mut d = vec![0u8; 8];
+            d[4..8].copy_from_slice(&id.to_le_bytes());
+            d
+        };
+        let gem = s.get_item(5002).unwrap();
+        let inst = crate::item_instance::ItemInstance::create_base(gem, 1, &mut s.items.serials);
+        s.cl(a).unwrap().items.inv.put_item(23, inst);
+        for (k, v) in [("slot_id", "23"), ("spell_id", "9999")] {
+            s.quest_prox.npc_vars.insert((a, k.into()), v.into());
+        }
+        s.handle_popup_response(a, &pr(POPUPID_REPLACE_SPELLWINDOW))
+            .await;
+        assert!(
+            s.cl(a).unwrap().items.inv.get(23).is_none(),
+            "the item is used up"
+        );
+        // the scroll id is looked up (an unknown one is refused)
+        let said = |s: &mut Server, text: &str| {
+            s.cl(a).unwrap().outbox.iter().any(|(o, b)| {
+                *o == OP_SpecialMesg && b.windows(text.len()).any(|w| w == text.as_bytes())
+            })
+        };
+        assert!(said(&mut s, "Unable to find the scroll!"));
+        s.cl(a).unwrap().display_mob_info_window = true;
+        s.handle_popup_response(a, &pr(MOB_INFO_DISMISS)).await;
+        assert!(!s.cl(a).unwrap().display_mob_info_window);
+        assert!(said(&mut s, "Window snoozed"));
     }
 
     /// A popup answer for a dialogue button says what the zone stored, never what the client could send; any

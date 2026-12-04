@@ -193,6 +193,7 @@ mod npcedit_table;
 pub mod ops_b;
 #[cfg(test)]
 mod oracle_tests;
+mod party_health;
 pub mod petitions;
 pub mod player_corpse;
 pub mod player_events;

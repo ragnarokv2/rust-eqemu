@@ -526,6 +526,8 @@ impl Server {
     pub(crate) fn send_health_to_targeters(&mut self, id: u16, health: Option<Vec<u8>>) {
         let Some(h) = health else { return };
         self.queue_mob_health(id, &h);
+        // the group and raid half of Mob::SendHPUpdate
+        self.send_hp_packets_from(id);
     }
 
     /// Client::Process. False = remove the client (the caller then runs ~Client).
@@ -613,6 +615,12 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             if c.mana_timer.check() {
                 c.check_mana_end_update();
+            }
+            if let Some(c) = self.cl(id)
+                && c.vitals.others_due != 0
+            {
+                let due = std::mem::take(&mut c.vitals.others_due);
+                self.send_mana_end_to_others(id, due);
             }
             if let Some(c) = self.cl(id)
                 && c.vitals.stats_sent != 0

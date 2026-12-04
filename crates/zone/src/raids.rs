@@ -19,7 +19,6 @@ use eq_rof2::structs::emu::*;
 
 use crate::chat::CHAN_RAID;
 use crate::pod::{self, Pod, cstr, strcpy, to_vec};
-use crate::structs::emu::SpawnHPUpdate_Struct;
 use crate::worldserver::chat;
 use crate::{Server, log};
 
@@ -1259,50 +1258,11 @@ impl Server {
 
     // ---- hp ----
 
-    fn client_hp_pair(&mut self, id: u16) -> SpawnHPUpdate_Struct {
-        let cur = self
-            .cl(id)
-            .map(|c| c.current_hp)
-            .unwrap_or_else(|| self.client_max_hp(id) as i64);
-        SpawnHPUpdate_Struct {
-            cur_hp: cur as u32,
-            max_hp: self.client_max_hp(id),
-            spawn_id: id as i16,
-        }
-    }
-
-    /// Raid::SendHPManaEndPacketsTo + From: the client sees every other raid member's HP and
-    /// they see its
-    pub fn send_raid_hp_to(&mut self, rid: u32, id: u16) {
-        let others: Vec<u16> = self
-            .raid_local_ids(rid)
-            .into_iter()
-            .filter(|&o| o != id)
-            .collect();
-        let mine = self.client_hp_pair(id);
-        for o in others {
-            let theirs = self.client_hp_pair(o);
-            self.raid_queue_to(id, OP_HPUpdate, to_vec(&theirs));
-            self.raid_queue_to(o, OP_HPUpdate, to_vec(&mine));
-        }
-    }
-
-    /// the raid half of Mob::SendHPUpdate for a client: everybody else in the raid
-    pub fn send_raid_hp_update(&mut self, source: u16, cur_hp: u32, max_hp: i32) {
-        let name = self.name_of(source);
-        let Some(rid) = self.raid_id_of(&name) else {
-            return;
-        };
-        let pkt = to_vec(&SpawnHPUpdate_Struct {
-            cur_hp,
-            max_hp,
-            spawn_id: source as i16,
-        });
-        for o in self.raid_local_ids(rid) {
-            if o != source {
-                self.raid_queue_to(o, OP_HPUpdate, pkt.clone());
-            }
-        }
+    /// Raid::SendHPManaEndPacketsTo + From: the client sees the health, mana and endurance percent of
+    /// the members of its raid group and they see its
+    pub fn send_raid_hp_to(&mut self, _rid: u32, id: u16) {
+        self.send_hp_mana_end_packets_to(id);
+        self.send_hp_packets_from(id);
     }
 
     // ---- chat ----

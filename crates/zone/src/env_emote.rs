@@ -153,17 +153,9 @@ impl Server {
             self.client_melee_death(id, 0, &hit, None).await;
             return;
         }
-        let (health, cur, max) = {
-            let Some(c) = self.cl(id) else { return };
-            let h = c.send_hp_update(false);
-            (
-                h,
-                c.combat_hp().saturating_sub(c.vitals.item_hp) as u32,
-                (c.max_hp - c.vitals.item_hp) as i32,
-            )
-        };
+        let Some(c) = self.cl(id) else { return };
+        let health = c.send_hp_update(false);
         self.send_health_to_targeters(id, health);
-        self.send_group_hp_update(id, cur, max);
     }
 
     /// `Handle_OP_Emote`: Emote_Struct {type, message[1024]}; the text goes to the clients within

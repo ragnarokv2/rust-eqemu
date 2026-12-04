@@ -138,7 +138,16 @@ impl FakeClient {
                 let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
                 return (before, self.got.remove(0));
             }
-            assert!(t0.elapsed() < Duration::from_secs(30), "none of {ops:?}");
+            if t0.elapsed() >= Duration::from_secs(30) {
+                // what did arrive tells a fight that never started from one that never ended
+                let tail = self.got.len().saturating_sub(40);
+                let seen: Vec<EmuOp> = self.got[tail..].iter().map(|(o, _)| *o).collect();
+                panic!(
+                    "none of {ops:?} in 30 s; the last {} of {} packets that came: {seen:?}",
+                    seen.len(),
+                    self.got.len()
+                );
+            }
             self.pump(30).await;
         }
     }

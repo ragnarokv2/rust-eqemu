@@ -18,7 +18,6 @@ use crate::chat::CHAN_GROUP;
 pub(crate) const FILTER_GROUP_CHAT: usize = 3;
 use crate::pod::{self, Pod, cstr, strcpy, to_vec};
 use crate::servertalk::*;
-use crate::structs::emu::SpawnHPUpdate_Struct;
 use crate::worldserver::chat;
 use crate::{Server, log};
 
@@ -548,82 +547,6 @@ impl Server {
         }
     }
 
-    pub fn send_group_hp_update(&mut self, source_id: u16, cur_hp: u32, max_hp: i32) {
-        self.send_raid_hp_update(source_id, cur_hp, max_hp);
-        let source_name = self.name_of(source_id);
-        if let Some(gid) = self
-            .groups
-            .get_group_by_client_name(&source_name)
-            .map(|g| g.id)
-        {
-            let other_ids: Vec<u16> = if let Some(group) = self.groups.get_group(gid) {
-                group
-                    .members
-                    .iter()
-                    .filter(|m| !m.name.eq_ignore_ascii_case(&source_name))
-                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
-                    .collect()
-            } else {
-                vec![]
-            };
-            let packet = SpawnHPUpdate_Struct {
-                cur_hp,
-                max_hp,
-                spawn_id: source_id as i16,
-            };
-            let bytes = to_vec(&packet);
-            for other_id in other_ids {
-                if let Some(other) = self.cl(other_id) {
-                    other.queue(OP_HPUpdate, bytes.clone());
-                }
-            }
-        }
-    }
-
-    pub fn send_hp_mana_end_packets_to(&mut self, target_id: u16, gid: u32) {
-        let Some(group) = self.groups.get_group(gid).cloned() else {
-            return;
-        };
-        let target_name = self.name_of(target_id);
-        let target_cur_hp = self
-            .cl(target_id)
-            .map(|c| c.current_hp)
-            .unwrap_or_else(|| self.client_max_hp(target_id) as i64);
-        let target_max_hp = self.client_max_hp(target_id);
-
-        for m in &group.members {
-            if !m.name.eq_ignore_ascii_case(&target_name) {
-                if let Some(other_id) = self.entity.by_name(m.name.as_bytes()) {
-                    let other_cur_hp = self
-                        .cl(other_id)
-                        .map(|c| c.current_hp)
-                        .unwrap_or_else(|| self.client_max_hp(other_id) as i64);
-                    let other_max_hp = self.client_max_hp(other_id);
-
-                    // Send other's HP to target
-                    let other_pkt = SpawnHPUpdate_Struct {
-                        cur_hp: other_cur_hp as u32,
-                        max_hp: other_max_hp,
-                        spawn_id: other_id as i16,
-                    };
-                    if let Some(target) = self.cl(target_id) {
-                        target.queue(OP_HPUpdate, to_vec(&other_pkt));
-                    }
-
-                    // Send target's HP to other
-                    let target_pkt = SpawnHPUpdate_Struct {
-                        cur_hp: target_cur_hp as u32,
-                        max_hp: target_max_hp,
-                        spawn_id: target_id as i16,
-                    };
-                    if let Some(other) = self.cl(other_id) {
-                        other.queue(OP_HPUpdate, to_vec(&target_pkt));
-                    }
-                }
-            }
-        }
-    }
-
     pub async fn handle_group_invite(&mut self, id: u16, _op: EmuOp, d: &[u8]) {
         let Some(gg) = pod::read::<GroupGeneric_Struct>(d) else {
             return;
@@ -781,7 +704,9 @@ impl Server {
                 }
             }
             // Send HP updates
-            self.send_hp_mana_end_packets_to(id, gid);
+            // Group::AddMember / the zone-in: both ways
+            self.send_hp_mana_end_packets_to(id);
+            self.send_hp_packets_from(id);
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
             self.group_aas_changed(gid).await;
@@ -1095,7 +1020,9 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 send_group_update_packet(c, &group);
             }
-            self.send_hp_mana_end_packets_to(id, gid);
+            // Group::AddMember / the zone-in: both ways
+            self.send_hp_mana_end_packets_to(id);
+            self.send_hp_packets_from(id);
             // a leader zoning in tells the group in this zone (it may have bought one out of zone)
             if group.is_leader(&name) {
                 self.group_aas_changed(gid).await;

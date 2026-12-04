@@ -385,7 +385,6 @@ impl Server {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);
         }
         let death_spell = spell.map(|(spell, _)| spell);
-        let mut group_hp_update = None;
         let mut targeter_health = None;
         let mut npc_hit = false;
         let mut npc_health: Option<Vec<u8>> = None;
@@ -470,9 +469,6 @@ impl Server {
             if current != previous {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);
-                let cur = current.saturating_sub(c.vitals.item_hp) as u32;
-                let max = (c.max_hp - c.vitals.item_hp) as i32;
-                group_hp_update = Some((cur, max));
             }
         }
         if let Some(p) = npc_health {
@@ -489,9 +485,6 @@ impl Server {
         }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
-        }
-        if let Some((cur, max)) = group_hp_update {
-            self.send_group_hp_update(target, cur, max);
         }
         // Mob::Damage: the buffs that wait for a requirement (SE 442 / 443) are tried after a hit
         if hit.damage_done > 0 {

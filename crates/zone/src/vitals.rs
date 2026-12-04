@@ -42,6 +42,9 @@ pub struct Vitals {
     pub last_reported_end: i64,
     pub last_reported_mana_percent: u8,
     pub last_reported_end_percent: u8,
+    /// the mana (`PARTY_MANA`) or endurance (`PARTY_END`) percent changed since the party and the
+    /// extended targeters were told: `Server::send_mana_end_to_others` takes it
+    pub others_due: u8,
     /// Timer::GetCurrentTime() when the client sat down (tmSitting)
     pub tm_sitting: u32,
     pub rest_timer: Timer,
@@ -71,6 +74,7 @@ impl Default for Vitals {
             last_reported_end: 0,
             last_reported_mana_percent: 0,
             last_reported_end_percent: 0,
+            others_due: 0,
             tm_sitting: 0,
             rest_timer: Timer::new(1),
             ooc_regen: false,
@@ -129,13 +133,17 @@ pub fn current_weight(c: &Client) -> i32 {
     total
 }
 
-fn percent(cur: i64, max: i64) -> u8 {
+pub(crate) fn percent(cur: i64, max: i64) -> u8 {
     if max <= 0 {
         0
     } else {
         ((cur as f32 / max as f32) * 100.0) as u8
     }
 }
+
+/// `Vitals::others_due` bits
+pub const PARTY_MANA: u8 = 1;
+pub const PARTY_END: u8 = 2;
 
 /// `Vitals::stats_sent` bits
 pub const STATS_HP: u8 = 1;
@@ -231,11 +239,13 @@ impl Client {
         if mp != self.vitals.last_reported_mana_percent {
             self.queue(OP_ManaUpdate, upd(mana, max_mana));
             self.vitals.last_reported_mana_percent = mp;
+            self.vitals.others_due |= PARTY_MANA;
         }
         let ep = percent(end, max_end);
         if ep != self.vitals.last_reported_end_percent {
             self.queue(OP_EnduranceUpdate, upd(end, max_end));
             self.vitals.last_reported_end_percent = ep;
+            self.vitals.others_due |= PARTY_END;
         }
         self.vitals.last_reported_mana = mana;
         self.vitals.last_reported_end = end;

@@ -947,7 +947,7 @@ zone/client.cpp Client::CheckIncreaseSkill	present	crates/eq-formulas/src/formul
 zone/client.cpp Client::CheckItemDiscoverability	present	crates/zone/src/discovery.rs	-	
 zone/client.cpp Client::CheckLDoNHail	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::CheckLanguageSkillIncrease	present	crates/zone/src/gm_training.rs	-	
-zone/client.cpp Client::CheckManaEndUpdate	present	crates/zone/src/vitals.rs	-	
+zone/client.cpp Client::CheckManaEndUpdate	present	crates/zone/src/party_health.rs	-	
 zone/client.cpp Client::CheckRegionTypeChanges	present	crates/zone/src/pvp.rs	-	
 zone/client.cpp Client::CheckSendBulkNpcPositions	present	crates/zone/src/zone_npcs.rs	-	
 zone/client.cpp Client::CheckVirtualZoneLines	present	crates/zone/src/client_process.rs	-	
@@ -3440,7 +3440,7 @@ zone/groups.cpp Group::GetMemberList	unknown		-
 zone/groups.cpp Group::GetMemberRole	unknown		-	2 definitions
 zone/groups.cpp Group::GetNumberNeedingHealedInGroup	unknown		-	
 zone/groups.cpp Group::GetRawBotList	unknown		-	
-zone/groups.cpp Group::GetTotalGroupDamage	unknown		-	
+zone/groups.cpp Group::GetTotalGroupDamage	present	crates/zone/src/death.rs	-	
 zone/groups.cpp Group::Group	unknown		-	2 definitions
 zone/groups.cpp Group::GroupCount	unknown		-	
 zone/groups.cpp Group::GroupMessage	present	crates/zone/src/groups.rs	-	
@@ -3468,12 +3468,12 @@ zone/groups.cpp Group::QueuePacket	unknown		-
 zone/groups.cpp Group::RemoveClientsBots	unknown		-	
 zone/groups.cpp Group::RemoveFromGroup	unknown		-	
 zone/groups.cpp Group::SaveGroupLeaderAA	present	crates/zone/src/groups.rs	-	
-zone/groups.cpp Group::SendEndurancePacketFrom	unknown		-	
+zone/groups.cpp Group::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendGroupJoinOOZ	unknown		-	
-zone/groups.cpp Group::SendHPManaEndPacketsTo	unknown		-	
-zone/groups.cpp Group::SendHPPacketsFrom	unknown		-	
+zone/groups.cpp Group::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
+zone/groups.cpp Group::SendHPPacketsFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendLeadershipAAUpdate	present	crates/zone/src/leadership.rs	-	
-zone/groups.cpp Group::SendManaPacketFrom	unknown		-	
+zone/groups.cpp Group::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendMarkedNPCsToMember	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::SendUpdate	unknown		-	
 zone/groups.cpp Group::SetDirtyAutoHaters	unknown		-	
@@ -3593,7 +3593,7 @@ zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::Find	unknown		-	
 zone/hate_list.cpp HateList::GetClosestEntOnHateList	unknown		-	
-zone/hate_list.cpp HateList::GetDamageTopOnHateList	unknown		-	
+zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::GetEntHateAmount	unknown		-	
 zone/hate_list.cpp HateList::GetEscapingMobOnHateList	unknown		-	
 zone/hate_list.cpp HateList::GetFilteredHateList	unknown		-	
@@ -7238,7 +7238,7 @@ zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-
 zone/mob.cpp Mob::CopyHateList	unknown		-	
 zone/mob.cpp Mob::CountDispellableBuffs	unknown		-	
 zone/mob.cpp Mob::CreateDespawnPacket	unknown		-	
-zone/mob.cpp Mob::CreateHPPacket	unknown		-	
+zone/mob.cpp Mob::CreateHPPacket	present	crates/zone/src/party_health.rs	-	
 zone/mob.cpp Mob::CreateSpawnPacket	present	crates/zone/src/npc.rs	-	2 definitions
 zone/mob.cpp Mob::DelGlobal	unknown		-	
 zone/mob.cpp Mob::DeleteBucket	unknown		-	
@@ -10546,7 +10546,7 @@ zone/raids.cpp Raid::GetAvgLevel	unknown		-
 zone/raids.cpp Raid::GetClientByIndex	unknown		-	
 zone/raids.cpp Raid::GetClientNameByIndex	unknown		-	
 zone/raids.cpp Raid::GetFreeGroup	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::GetGroup	unknown		-	2 definitions
+zone/raids.cpp Raid::GetGroup	present	crates/zone/src/party_health.rs	-	2 definitions
 zone/raids.cpp Raid::GetGroupLeader	unknown		-	
 zone/raids.cpp Raid::GetHighestLevel	unknown		-	
 zone/raids.cpp Raid::GetLowestLevel	present	crates/zone/src/quest_mob_get.rs	-	
@@ -10555,7 +10555,7 @@ zone/raids.cpp Raid::GetMembersWithNotes	unknown		-
 zone/raids.cpp Raid::GetPlayerIndex	unknown		-	2 definitions
 zone/raids.cpp Raid::GetRaidDetails	unknown		-	
 zone/raids.cpp Raid::GetRaidMainAssistOne	unknown		-	
-zone/raids.cpp Raid::GetTotalRaidDamage	unknown		-	
+zone/raids.cpp Raid::GetTotalRaidDamage	present	crates/zone/src/death.rs	-	
 zone/raids.cpp Raid::GroupCount	unknown		-	
 zone/raids.cpp Raid::GroupUpdate	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::HealGroup	unknown		-	
@@ -10589,18 +10589,18 @@ zone/raids.cpp Raid::SaveRaidNote	present	crates/zone/src/raids.rs	-
 zone/raids.cpp Raid::SendAllRaidLeadershipAA	unknown		-	
 zone/raids.cpp Raid::SendAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendBulkRaid	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::SendEndurancePacketFrom	unknown		-	
+zone/raids.cpp Raid::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendGroupDisband	unknown		-	
 zone/raids.cpp Raid::SendGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	2 definitions
 zone/raids.cpp Raid::SendGroupUpdate	unknown		-	
-zone/raids.cpp Raid::SendHPManaEndPacketsFrom	unknown		-	
-zone/raids.cpp Raid::SendHPManaEndPacketsTo	present	crates/zone/src/raids.rs	-	
+zone/raids.cpp Raid::SendHPManaEndPacketsFrom	present	crates/zone/src/party_health.rs	-	
+zone/raids.cpp Raid::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendMakeGroupLeaderPacket	unknown		-	
 zone/raids.cpp Raid::SendMakeGroupLeaderPacketAll	unknown		-	
 zone/raids.cpp Raid::SendMakeGroupLeaderPacketTo	unknown		-	
 zone/raids.cpp Raid::SendMakeLeaderPacket	unknown		-	
 zone/raids.cpp Raid::SendMakeLeaderPacketTo	unknown		-	
-zone/raids.cpp Raid::SendManaPacketFrom	unknown		-	
+zone/raids.cpp Raid::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendMarkTargets	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidAdd	unknown		-	
 zone/raids.cpp Raid::SendRaidAddAll	unknown		-	

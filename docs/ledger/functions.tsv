@@ -1817,7 +1817,7 @@ zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	unknown		-
 zone/corpse.cpp Corpse::LootCorpseItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MakeLootRequestPackets	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MoveItemToCorpse	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	unknown		-	
+zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	unknown		-	
 zone/corpse.cpp Corpse::Process	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::QueryLoot	present	crates/zone/src/gmcmd_rest30.rs	-	
@@ -14524,7 +14524,7 @@ common/spdat.cpp IsManaTapSpell	unknown		-
 common/spdat.cpp IsMesmerizeSpell	unknown		-	
 common/spdat.cpp IsNoDetrimentalSpellAggroSpell	unknown		-	
 common/spdat.cpp IsPBAENukeSpell	unknown		-	
-common/spdat.cpp IsPBAESpell	unknown		-	
+common/spdat.cpp IsPBAESpell	present	crates/zone/src/spell_targets.rs	-	
 common/spdat.cpp IsPartialDeathSaveSpell	unknown		-	
 common/spdat.cpp IsPartialResistableSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsPercentalHealSpell	unknown		-	

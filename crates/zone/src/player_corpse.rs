@@ -92,6 +92,8 @@ pub struct PlayerCorpseData {
     pub rez_timer: Timer,
     pub check_rezzable_timer: Timer,
     pub check_owner_online_timer: Timer,
+    /// m_corpse_graveyard_timer (`Zone:GraveyardTimeMS`; disabled without a graveyard)
+    pub graveyard_timer: Timer,
     pub owner_online: bool,
     /// m_is_corpse_changed
     pub changed: bool,
@@ -125,6 +127,7 @@ impl PlayerCorpseData {
             rez_timer: Timer::disabled(),
             check_rezzable_timer: Timer::new(1000),
             check_owner_online_timer: Timer::new(owner_check_ms),
+            graveyard_timer: Timer::disabled(),
             owner_online: false,
             changed: false,
         }
@@ -329,6 +332,9 @@ impl Server {
         let mut loot = crate::corpse::CorpseLoot::empty(c.level, unlock);
         let mut p = PlayerCorpseData::new(c.character_id, c.account_id, owner.clone(), owner_check);
         p.changed = true;
+        if self.zone.as_ref().is_some_and(|z| z.graveyard_id != 0.0) {
+            p.graveyard_timer = Timer::new(self.rules.i("Zone:GraveyardTimeMS").max(1) as u32);
+        }
         p.owner_online = true;
         p.rezzed_exp = rez_exp.max(0) as u32;
         p.killed_by = killed_by;
@@ -837,6 +843,16 @@ impl Server {
         let mut p =
             PlayerCorpseData::new(cc.charid, 0, cc.charname.clone().into_bytes(), owner_check);
         p.db_id = cc.id;
+        // LoadPlayerCorpseDecayTime: what is left of the graveyard time after the time already spent
+        if self.zone.as_ref().is_some_and(|z| z.graveyard_id != 0.0) {
+            let gy_rule = self.rules.i("Zone:GraveyardTimeMS").max(0) as u32;
+            let left = if decay_secs > 0 && gy_rule > decay_secs.saturating_mul(1000) {
+                gy_rule - decay_secs * 1000
+            } else {
+                3000
+            };
+            p.graveyard_timer = Timer::new(left);
+        }
         p.rezzable = cc.rezzable != 0;
         p.rezzed = cc.is_rezzed != 0;
         p.locked = cc.is_locked != 0;
@@ -973,6 +989,7 @@ impl Server {
             .map(|c| c.character_id)
             .collect();
         let (mut ask, mut save, depop, decayed);
+        let mut to_graveyard = false;
         {
             let Some(c) = self.entity.corpses.get_mut(&id) else {
                 return false;
@@ -1023,6 +1040,7 @@ impl Server {
                     p.complete_resurrection(true);
                     save = true;
                 }
+                to_graveyard = p.graveyard_timer.check();
                 decayed = c.decay.check();
             }
         }
@@ -1033,6 +1051,9 @@ impl Server {
             self.save_player_corpse(id).await;
         }
         if depop {
+            return true;
+        }
+        if to_graveyard && self.move_player_corpse_to_graveyard(id).await {
             return true;
         }
         if !decayed {

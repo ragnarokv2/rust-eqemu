@@ -53,6 +53,8 @@ pub struct Combat {
     /// ranger auto fire (`auto_fire`)
     pub auto_fire: bool,
     pub dead: bool,
+    /// `Client::berserk`: a Warrior or Berserker in a frenzy (low hit points)
+    pub berserk: bool,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -191,6 +193,7 @@ impl Default for Combat {
             auto_attack: false,
             auto_fire: false,
             dead: false,
+            berserk: false,
             death_timer: None,
             sitting: false,
             aggro_scan: None,
@@ -425,6 +428,7 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         drakkin_heritage: pp.drakkin_heritage,
         deity: c.deity,
         sitting: c.combat.sitting,
+        berserk: c.combat.berserk,
         gm: pp.gm,
         exp: pp.exp,
         current_hp: c.combat_hp(),

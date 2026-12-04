@@ -615,24 +615,44 @@ impl Server {
         made
     }
 
-    /// The pet branch of `NPC::Process`'s 6 s tick: a hurt pet out of combat regenerates
-    /// level / 5 (and 3 more when sitting). Only pets: the
-    /// regeneration of other NPCs is not ported, and `hp_regen_rate`, the item and spell `HPRegen`
-    /// bonuses and `ooc_regen` are not read or computed.
-    pub(crate) fn pet_regen_tick(&mut self) {
+    /// The hit point regeneration of `NPC::Process`: `hp_regen_per_second` every second, and on the 6 s
+    /// tick `hp_regen` (plus the buff `HPRegen`) with the sitting bonus of 3 and `NPC:OOCRegen` (a percent
+    /// of the maximum, used when larger) while not engaged; a pet out of combat gets level / 5 on top of
+    /// the plain regen unless the rule is on. Engaged NPCs keep only the plain regen. Not ported: item
+    /// `HPRegen` bonuses of NPCs and the meditate mana term.
+    pub(crate) fn npc_regen_tick(&mut self) {
+        let ooc = i64::from(self.rules.i("NPC:OOCRegen"));
         let mut hurt = vec![];
         for n in self.entity.npcs.values_mut() {
-            let Some(p) = n.pet.as_mut() else { continue };
-            if !p.regen.check() || n.p_depop || n.current_hp <= 0 || n.current_hp >= n.max_hp {
+            if n.p_depop || n.current_hp <= 0 {
                 continue;
             }
-            // (the NPC type's `hp_regen_rate` is not loaded: 0)
-            let regen = 0;
+            let (base_regen, per_second) = (
+                n.npc_type.combat.hp_regen,
+                n.npc_type.combat.hp_regen_per_second,
+            );
+            if per_second > 0 && n.regen_sec.check() && n.current_hp < n.max_hp {
+                n.current_hp = (n.current_hp + per_second).clamp(0, n.max_hp);
+                hurt.push((n.id, n.current_hp, n.max_hp));
+            }
+            if !n.regen_tic.check() || n.current_hp >= n.max_hp {
+                continue;
+            }
+            let plain = base_regen + n.buffs.stats.hp_regen;
             let sitting = if n.appearance == 1 { 3 } else { 0 };
-            let gain = if n.combat.hate.is_empty() {
-                sitting + regen + i64::from(n.mob.level) / 5
+            let ooc_calc = if ooc > 0 { n.max_hp * ooc / 100 } else { 0 };
+            let engaged = !n.combat.hate.is_empty();
+            let gain = if engaged {
+                plain
+            } else if n.pet.is_some() {
+                let bonus = if ooc > 0 {
+                    ooc_calc.max(plain)
+                } else {
+                    plain + i64::from(n.mob.level) / 5
+                };
+                sitting + bonus
             } else {
-                regen
+                plain.max(ooc_calc) + sitting
             };
             n.current_hp = (n.current_hp + gain).clamp(0, n.max_hp);
             hurt.push((n.id, n.current_hp, n.max_hp));

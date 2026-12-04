@@ -205,6 +205,9 @@ pub struct Npc {
     pub taunting: bool,
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
+    pub regen_tic: crate::timer::Timer,
+    pub regen_sec: crate::timer::Timer,
     /// the aura state of an `Aura` mob (aura.rs)
     pub aura: Option<Box<crate::aura::AuraState>>,
     /// m_GuardPointSaved (SaveGuardSpotCharm)
@@ -473,6 +476,8 @@ impl Npc {
             guard_point: [-1.0, -1.0, -1.0, 0.0],
             taunting: false,
             swarm: None,
+            regen_tic: crate::timer::Timer::new(6000),
+            regen_sec: crate::timer::Timer::new(1000),
             aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
             base_runspeed,

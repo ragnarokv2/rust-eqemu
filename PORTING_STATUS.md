@@ -3246,3 +3246,19 @@ Slice 4: `Instant_Mana_Pct` 522 / `Instant_Endurance_Pct` 523 (ten thousandths o
 Already done before this work (the ledger scan only reads numeric arms): `TwinCastBlocker` 39 (in the focus code). `FactionModPct` 458 has no reader upstream either.
 Still not ported (needs a design decision, each 0 or 1 rows on the target server): `IllusionOther` 202 (Project Illusion: the next illusion spell goes to the grouped target, range 100, and the flag clears when it lands: three places in the cast and target code), `Weapon_Stance` 476 (the AA toggle that applies a weapon stance buff and re-applies it on weapon swaps), `SetBreathLevel` 246 (no reader upstream; the effect is `break`).
 
+
+
+### Rule-backed features (WP-14 part 2, 2026-12-04)
+
+- Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),
+  `Spells:PointBlankAOEMaxTargets`, `Spells:DefaultAOEMaxTargets`, the spell's own `aemaxtargets` first; 0 is no cap. Only AE caster/AE target spells are capped
+  by these (group, cone and beam keep the old `aemaxtargets` cut). Not ported: `Spells:OldRainTargets` (rain waves are not ported).
+- `Spells:AlwaysStackSpells` (`Mob::CheckStackConflict`): a listed spell id stacks with every other one.
+- NPC hit point regeneration (`NPC::Process`): every NPC, not only pets, regenerates `hp_regen_rate` plus buff `HPRegen` on the 6 s tick (sitting +3, pets
+  out of combat +level/5), `hp_regen_per_second` every second, and `NPC:OOCRegen` (percent of the maximum, used when larger) out of combat. Not ported: item
+  `HPRegen` of NPCs, the meditate mana term of `NPC:UseMeditateBasedManaRegen`.
+- Warrior and Berserker frenzy (`Client::Process`): `Combat:BerserkerFrenzyStart` / `End` set the client's berserk state (BERSERK_START / BERSERK_END to
+  everyone within 200); the formulas already used the flag (to-hit bonus, crippling blow).
+- Player corpse graveyard timer (`Corpse::Process`, `LoadPlayerCorpseDecayTime`): `Zone:GraveyardTimeMS` after death (less the time already spent for a loaded
+  corpse, 3 s when none is left) the corpse moves to its zone's graveyard (`MovePlayerCorpseToGraveyard`: row, world spawn message, depop). Kept C++
+  quirk: without a graveyard row the timer keeps running and moves nothing.

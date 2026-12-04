@@ -1140,7 +1140,7 @@ impl Server {
         self.swarm_pets_tick();
         self.auras_tick().await;
         self.refresh_pet_owner_bonuses();
-        self.pet_regen_tick();
+        self.npc_regen_tick();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();

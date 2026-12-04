@@ -300,7 +300,7 @@ World:CustomFilesUrl	present	crates/world/src/client.rs	-	string
 World:CustomFilesAdminLevel	present	crates/world/src/client.rs	-	int
 World:RealTimeCalculateGuilds	present	crates/world/src/cle.rs	-	bool
 Zone:ClientLinkdeadMS	present	crates/zone/src/client.rs	-	int
-Zone:GraveyardTimeMS	missing		-	int
+Zone:GraveyardTimeMS	present	crates/zone/src/player_corpse.rs	-	int
 Zone:EnableShadowrest	present	crates/world/src/db.rs	-	bool
 Zone:AutoShutdownDelay	present	crates/zone/src/instance_zone.rs	-	int
 Zone:PEQZoneReuseTime	present	crates/zone/src/gmcmd_rest5.rs	-	int
@@ -469,11 +469,11 @@ Spells:UseClassicSpellFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:ManaTapsOnAnyClass	missing		-	bool
 Spells:HealAmountMessageFilterThreshold	present	crates/zone/src/filtered_msgs.rs	-	int
 Spells:SnareOverridesSpeedBonuses	present	crates/zone/src/spell_effects.rs	-	bool
-Spells:TargetedAOEMaxTargets	missing		-	int
-Spells:PointBlankAOEMaxTargets	missing		-	int
-Spells:DefaultAOEMaxTargets	missing		-	int
+Spells:TargetedAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
+Spells:PointBlankAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
+Spells:DefaultAOEMaxTargets	present	crates/zone/src/spell_targets.rs	-	int
 Spells:AllowFocusOnSkillDamageSpells	missing		-	bool
-Spells:AlwaysStackSpells	missing		-	string
+Spells:AlwaysStackSpells	present	crates/zone/src/buffs.rs	-	string
 Combat:AERampageMaxDistance	present	crates/zone/src/special_attacks.rs	-	real
 Combat:PetBaseCritChance	present	crates/zone/src/bonus_consumers.rs	-	int
 Combat:NPCBashKickLevel	present	crates/zone/src/special_attacks.rs	-	int
@@ -519,8 +519,8 @@ Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
 Combat:EXPFromDmgShield	missing		-	bool
 Combat:QuiverHasteCap	missing		-	int
-Combat:BerserkerFrenzyStart	missing		-	int
-Combat:BerserkerFrenzyEnd	missing		-	int
+Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
+Combat:BerserkerFrenzyEnd	present	crates/zone/src/client_process.rs	-	int
 Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
 Combat:ProjectileDmgOnImpact	missing		-	bool
 Combat:MeleePush	present	crates/zone/src/combat.rs	-	bool
@@ -601,7 +601,7 @@ NPC:EmptyNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
 NPC:UseItemBonusesForNonPets	missing		-	bool
 NPC:UseBaneDamage	missing		-	bool
 NPC:SayPauseTimeInSec	missing		-	int
-NPC:OOCRegen	missing		-	int
+NPC:OOCRegen	present	crates/zone/src/pet_kinds.rs	-	int
 NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
 NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api.rs	-	bool
 NPC:LastFightingDelayMovingMin	present	crates/zone/src/ai.rs	-	int

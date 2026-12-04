@@ -10,6 +10,38 @@ use crate::structs::emu::*;
 use crate::{Server, log, unix_now};
 
 impl Server {
+    /// The frenzy of `Client::Process`: a living Warrior or Berserker goes berserk below
+    /// `Combat:BerserkerFrenzyStart` percent hit points and stops above `Combat:BerserkerFrenzyEnd`;
+    /// both say so (BERSERK_START / BERSERK_END) to everyone within 200.
+    pub(crate) fn berserk_check(&mut self, id: u16) {
+        const BERSERK_START: u32 = 1027;
+        const BERSERK_END: u32 = 1030;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if !matches!(c.class_, 1 | 16) {
+            return;
+        }
+        let (dead, berserk, name) = (c.combat.dead, c.combat.berserk, c.name.clone());
+        let ratio = self.fighter_hp_ratio(id);
+        let change =
+            if !dead && !berserk && ratio < self.rules.i("Combat:BerserkerFrenzyStart") as f32 {
+                Some((true, BERSERK_START))
+            } else if berserk && ratio > self.rules.i("Combat:BerserkerFrenzyEnd") as f32 {
+                Some((false, BERSERK_END))
+            } else {
+                None
+            };
+        if let Some((on, string_id)) = change {
+            if let Some(body) = self.combat_body(id) {
+                self.message_close_string(body, 200.0, 0, string_id, &[&name]);
+            }
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.combat.berserk = on;
+            }
+        }
+    }
+
     /// Client::Save(iCommitNow): position, time played and the character rows.
     /// Writes character_currency, character_bind and character_data only: the C++ also writes
     /// buffs, pets, tribute, timers, tasks and an inventory snapshot, which this port neither
@@ -480,6 +512,9 @@ impl Server {
             {
                 self.do_tracking(id);
             }
+            // Warrior and Berserker frenzy: below Combat:BerserkerFrenzyStart percent of the hit points
+            // until above Combat:BerserkerFrenzyEnd
+            self.berserk_check(id);
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {

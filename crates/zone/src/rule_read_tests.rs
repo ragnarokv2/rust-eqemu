@@ -47,3 +47,97 @@ fn npc_attack_magic_level_lets_npcs_hit_magic_only_targets() {
     s.rules.set("Combat:NPCAttackMagicLevel", "21");
     assert_eq!(s.weapon_damage_against(a, &against, None, false), 0);
 }
+
+/// `NPC::Process` regeneration and `NPC:OOCRegen`: a hurt mob heals its `hp_regen` on the 6 s tick,
+/// a percent of its maximum when the rule is on and larger, and only the plain regen while engaged.
+#[test]
+fn npc_regen_tick_and_the_ooc_regen_rule() {
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        Arc::make_mut(&mut n.npc_type).combat.hp_regen = 2;
+        n.max_hp = 100;
+        n.current_hp = 50;
+    }
+    crate::timer::set_for_test(6001);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 52);
+    s.rules.set("NPC:OOCRegen", "10");
+    crate::timer::set_for_test(12002);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 62);
+    let other = npc(&mut s, 20, "");
+    s.entity
+        .npcs
+        .get_mut(&id)
+        .unwrap()
+        .combat
+        .hate
+        .add(other, 1, 1);
+    crate::timer::set_for_test(18003);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 64);
+}
+
+/// `Combat:BerserkerFrenzyStart` / `End`: a Warrior goes berserk under the start percent of its hit
+/// points and stops above the end percent; other classes never do.
+#[test]
+fn berserk_follows_the_frenzy_rules() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.class_ = 1;
+    c.level = 20;
+    c.current_hp = 1000;
+    let id = s.entity.add_client(c);
+    // the maximum the formulas give this character: 1000 hit points are `ratio` percent of it
+    let max = (1000.0 * 100.0 / s.fighter(id).unwrap().hp_ratio) as i64;
+    let set_hp = move |s: &mut Server, pct: i64| {
+        s.entity.clients.get_mut(&id).unwrap().current_hp = max * pct / 1000
+    };
+    let berserk = |s: &Server| s.entity.clients[&id].combat.berserk;
+    set_hp(&mut s, 400);
+    s.berserk_check(id);
+    assert!(!berserk(&s));
+    set_hp(&mut s, 300);
+    s.berserk_check(id);
+    assert!(berserk(&s));
+    set_hp(&mut s, 440);
+    s.berserk_check(id);
+    assert!(berserk(&s), "still below the end percent (45)");
+    set_hp(&mut s, 500);
+    s.berserk_check(id);
+    assert!(!berserk(&s));
+    s.rules.set("Combat:BerserkerFrenzyStart", "50");
+    set_hp(&mut s, 400);
+    s.berserk_check(id);
+    assert!(berserk(&s));
+    s.entity.clients.get_mut(&id).unwrap().class_ = 2;
+    s.entity.clients.get_mut(&id).unwrap().combat.berserk = false;
+    s.berserk_check(id);
+    assert!(!berserk(&s));
+}
+
+/// `Zone:GraveyardTimeMS`: a new player corpse in a zone with a graveyard gets the graveyard timer
+/// set to the rule; without a graveyard the timer stays off.
+#[tokio::test]
+async fn the_graveyard_timer_follows_the_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 10;
+    let id = s.entity.add_client(c);
+    let corpse = s.make_player_corpse(id, 77, 0, 0).await.expect("a corpse");
+    assert!(!corpse.player.as_ref().unwrap().graveyard_timer.enabled());
+    s.zone.as_mut().unwrap().graveyard_id = 3.0;
+    s.rules.set("Zone:GraveyardTimeMS", "60000");
+    let corpse = s.make_player_corpse(id, 78, 0, 0).await.expect("a corpse");
+    let t = &corpse.player.as_ref().unwrap().graveyard_timer;
+    assert!(t.enabled());
+    assert_eq!(t.remaining(), 60000);
+}

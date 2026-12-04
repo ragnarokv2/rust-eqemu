@@ -352,10 +352,51 @@ impl Server {
             (action == CastAction::Single && m == caster)
                 || self.spell_affects(caster, m, detrimental)
         });
-        if spell.ae_max_targets > 0 {
-            out.truncate(spell.ae_max_targets as usize);
+        let max = if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
+            self.aoe_max_targets(caster, spell)
+        } else {
+            spell.ae_max_targets.max(0)
+        };
+        if max > 0 {
+            out.truncate(max as usize);
         }
         out
+    }
+
+    /// The target cap of `EntityList::AESpell`: the spell's own `aemaxtargets`, else a player's
+    /// detrimental targeted AE (not Lull or Mez) or point blank AE gets its rule, else
+    /// `Spells:DefaultAOEMaxTargets`; 0 means no cap. (`Spells:OldRainTargets` only changes how a
+    /// rain's count carries over its waves: rains are not ported.)
+    pub(crate) fn aoe_max_targets(&self, caster: u16, spell: &SpellData) -> i32 {
+        use st::*;
+        let f = &spell.formula;
+        let is_npc = self.entity.npcs.contains_key(&caster);
+        let targetable = matches!(
+            f.target_type,
+            AE_TARGET
+                | TARGET_AE_TAP
+                | AE_TARGET_HATE_LIST
+                | TARGET_AE_NO_PLAYERS_PETS
+                | UNDEAD_AE
+                | SUMMONED_AE
+        );
+        // IsPBAESpell: an aoe_range and no target required
+        let pbae = spell.aoe_range > 0.0 && matches!(f.target_type, 2 | SELF | 4 | RING | BEAM);
+        let (lull, mez) = (18, 31);
+        if spell.ae_max_targets > 0 {
+            spell.ae_max_targets
+        } else if targetable
+            && f.detrimental
+            && !is_npc
+            && !f.effect_id.contains(&lull)
+            && !f.effect_id.contains(&mez)
+        {
+            self.rules.i("Spells:TargetedAOEMaxTargets")
+        } else if pbae && f.detrimental && !is_npc {
+            self.rules.i("Spells:PointBlankAOEMaxTargets")
+        } else {
+            self.rules.i("Spells:DefaultAOEMaxTargets")
+        }
     }
 
     /// pcnpc_only_flag: 1 = players only, 2 = NPCs only
@@ -463,6 +504,44 @@ mod tests {
         // players only: no NPC is hit
         sp.pcnpc_only = 1;
         assert!(s.spell_target_list(me, mid, &sp).is_empty());
+    }
+
+    /// `Spells:TargetedAOEMaxTargets` (default 4), `PointBlankAOEMaxTargets` and
+    /// `DefaultAOEMaxTargets` cap what an area spell hits; the spell's own limit wins; a Mez never
+    /// gets the targeted cap; NPC casters are not capped by those two.
+    #[test]
+    fn the_aoe_target_cap_rules_apply() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let foes: Vec<u16> = (1..=6)
+            .map(|i| npc(&mut s, [i as f32, 0.0, 0.0, 0.0]))
+            .collect();
+        let targeted = spell(st::AE_TARGET, true);
+        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 4);
+        s.rules.set("Spells:TargetedAOEMaxTargets", "2");
+        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 2);
+        s.rules.set("Spells:TargetedAOEMaxTargets", "0");
+        assert_eq!(s.spell_target_list(me, foes[0], &targeted).len(), 6);
+        // point blank
+        let pb = spell(st::AE_CASTER, true);
+        assert_eq!(s.spell_target_list(me, me, &pb).len(), 6);
+        s.rules.set("Spells:PointBlankAOEMaxTargets", "3");
+        assert_eq!(s.spell_target_list(me, me, &pb).len(), 3);
+        // the spell's own aemaxtargets wins over the rule; the default rule caps the rest
+        let mut own = spell(st::AE_CASTER, true);
+        own.ae_max_targets = 5;
+        assert_eq!(s.spell_target_list(me, me, &own).len(), 5);
+        s.rules.set("Spells:PointBlankAOEMaxTargets", "0");
+        s.rules.set("Spells:DefaultAOEMaxTargets", "1");
+        // the point blank branch wins over the default: its 0 is "no cap"
+        assert_eq!(s.spell_target_list(me, me, &pb).len(), 6);
+        // a mez is not "targeted" capped: it falls to the default rule
+        s.rules.set("Spells:TargetedAOEMaxTargets", "2");
+        let mut mez = spell(st::AE_TARGET, true);
+        mez.formula.effect_id[0] = 31;
+        assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 1);
+        s.rules.set("Spells:DefaultAOEMaxTargets", "0");
+        assert_eq!(s.spell_target_list(me, foes[0], &mez).len(), 6);
     }
 
     #[test]

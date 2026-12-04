@@ -449,7 +449,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
 
     // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
     c.query_drop(format!(
-        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, hp_regen_rate = 0, hp_regen_per_second = 0, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
     ))
     .await
     .unwrap();

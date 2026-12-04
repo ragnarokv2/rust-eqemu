@@ -1572,6 +1572,7 @@ impl crate::Server {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.send_guild_members_list_to_guild(gid).await;
             }
+            crate::lfg::OP_LFGUILD_UPDATE => self.world_lfguild_update(d),
             0x0070 | 0x0072 | 0x0073 | 0x0074 | 0x0075 | 0x0076 | 0x0077 => {
                 self.world_guild_tribute_message(op, d).await;
             }

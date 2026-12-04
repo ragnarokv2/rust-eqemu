@@ -6,8 +6,6 @@
 //! The lists live in world (`lfp.rs`, the who list for LFG) and in queryserv (LFGuild); the zone relays the
 //! client's request and turns the answer into the window's packet. Every size is checked on the way in and
 //! every length on the way out, so a short or hostile packet changes nothing.
-//!
-//! Not ported: the LFGuild status the C++ asks for at zone-in (`SendLFGuildStatus`, `SendGuildLFGuildStatus`).
 
 use eq_db_repos::tables::character_data::CharacterData;
 use eq_rof2::ops::*;
@@ -21,6 +19,8 @@ pub const OP_LFG_MATCHES: u16 = 0x0212;
 pub const OP_LFP_UPDATE: u16 = 0x0213;
 pub const OP_LFP_MATCHES: u16 = 0x0214;
 pub const OP_QUERY_SERV_GENERIC: u16 = 0x4002;
+/// `ServerOP_LFGuildUpdate`
+pub const OP_LFGUILD_UPDATE: u16 = 0x0017;
 /// `LFPOff`, `LFPOn`
 const LFP_OFF: u8 = 0;
 const MAX_GROUP_MEMBERS: usize = 6;
@@ -93,7 +93,70 @@ impl R<'_> {
     }
 }
 
+/// An LFGuild_GuildToggle_Struct (616) with Command 1 and no Name; `v` is FromLevel, ToLevel, Classes, AACount,
+/// TimeZone, Toggle, TimePosted
+fn guild_toggle_packet(comments: &[u8], v: [u32; 7]) -> Vec<u8> {
+    let mut p = vec![0u8; 616];
+    p[0..4].copy_from_slice(&1u32.to_le_bytes());
+    put(&mut p, 12, comments, 256);
+    for (at, v) in [524, 528, 532, 536, 540, 548]
+        .into_iter()
+        .zip([v[0], v[1], v[2], v[3], v[4], v[6]])
+    {
+        p[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    }
+    p[544] = v[5] as u8;
+    p
+}
+
 impl Server {
+    /// `SendLFGuildStatus` and, in a guild, `SendGuildLFGuildStatus` at zone-in (`Guild:EnableLFGuild`)
+    pub(crate) fn send_lfguild_status(&mut self, id: u16) {
+        if !self.rules.b("Guild:EnableLFGuild") {
+            return;
+        }
+        let guild = self.entity.clients.get(&id).and_then(|c| {
+            c.is_in_a_guild()
+                .then(|| self.guilds.get_guild_name(c.guild_id).unwrap_or_default())
+        });
+        if let Some(g) = guild {
+            let g = g.to_string();
+            self.qs_lfguild(id, |w| {
+                w.u32(QSG_REQUEST_GUILD_INFO);
+                w.string(g.as_bytes());
+            });
+        }
+        self.qs_lfguild(id, |w| w.u32(QSG_REQUEST_PLAYER_INFO));
+    }
+
+    /// `ServerOP_LFGuildUpdate` (queryserv by way of world): the guild's own window learns its listing
+    pub(crate) fn world_lfguild_update(&mut self, d: &[u8]) {
+        let mut r = R { d, at: 0 };
+        let (name, comments) = (r.string(), r.string());
+        let v = [
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+            r.u32(),
+        ];
+        // from, to, classes, aa, tz, posted, toggle -> the struct's order
+        let p = guild_toggle_packet(&comments, [v[0], v[1], v[2], v[3], v[4], v[6], v[5]]);
+        let Some(gid) = self
+            .guilds
+            .get_guild_id_by_name(&String::from_utf8_lossy(&name))
+        else {
+            return;
+        };
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == gid {
+                c.queue(OP_LFGuild, p.clone());
+            }
+        }
+    }
+
     async fn set_lfg_flag(&mut self, cid: u32, lfg: Option<bool>, lfp: Option<bool>) {
         let db = self.db.clone();
         let r = async {
@@ -536,25 +599,13 @@ impl Server {
                 Some(w.0)
             }
             QSG_REQUEST_GUILD_INFO => {
-                // LFGuild_GuildToggle_Struct
-                let mut p = vec![0u8; 616];
-                p[0..4].copy_from_slice(&1u32.to_le_bytes());
                 let comments = r.string();
-                put(&mut p, 12, &comments, 256);
                 let (from, to, classes, aa, tz, posted) =
                     (r.u32(), r.u32(), r.u32(), r.u32(), r.u32(), r.u32());
-                for (at, v) in [
-                    (524, from),
-                    (528, to),
-                    (532, classes),
-                    (536, aa),
-                    (540, tz),
-                    (548, posted),
-                ] {
-                    p[at..at + 4].copy_from_slice(&v.to_le_bytes());
-                }
-                p[544] = 1;
-                Some(p)
+                Some(guild_toggle_packet(
+                    &comments,
+                    [from, to, classes, aa, tz, 1, posted],
+                ))
             }
             _ => None,
         };
@@ -874,5 +925,69 @@ mod tests {
         w2.u32(0);
         s.world_query_serv_generic(&w2.0);
         assert_eq!(s.cl(a).unwrap().outbox.len(), before);
+    }
+
+    /// Zone-in asks queryserv for the player's and the guild's listing (only with `Guild:EnableLFGuild`), and
+    /// `ServerOP_LFGuildUpdate` shows the guild's listing to the members in the zone.
+    #[tokio::test]
+    async fn lfguild_status_at_zone_in_and_the_update_of_world() {
+        let (mut s, mut rx, a, b) = world();
+        s.send_lfguild_status(a);
+        assert!(sent(&mut rx).is_empty(), "rule off");
+        s.rules.set("Guild:EnableLFGuild", "true");
+        s.send_lfguild_status(a);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 1, "not in a guild: the player's status only");
+        let mut r = R {
+            d: &got[0].1,
+            at: 8,
+        };
+        assert_eq!(r.string(), b"Seeker");
+        assert_eq!((r.u32(), r.u32()), (QSG_LFGUILD, QSG_REQUEST_PLAYER_INFO));
+        s.guilds.guilds.insert(
+            3,
+            crate::guilds::Guild {
+                id: 3,
+                name: "Alpha".into(),
+                ..Default::default()
+            },
+        );
+        s.cl(a).unwrap().guild_id = 3;
+        s.send_lfguild_status(a);
+        let got = sent(&mut rx);
+        assert_eq!(got.len(), 2, "the guild's status, then the player's");
+        let mut r = R {
+            d: &got[0].1,
+            at: 8,
+        };
+        assert_eq!(r.string(), b"Seeker");
+        assert_eq!((r.u32(), r.u32()), (QSG_LFGUILD, QSG_REQUEST_GUILD_INFO));
+        assert_eq!(r.string(), b"Alpha");
+
+        let mut w = W::default();
+        w.string(b"Alpha");
+        w.string(b"we recruit");
+        for v in [10, 60, 0xff, 5, 3, 1234, 1] {
+            w.u32(v);
+        }
+        s.world_lfguild_update(&w.0);
+        s.world_lfguild_update(&w.0[..4]);
+        assert!(s.cl(b).unwrap().outbox.is_empty(), "not a member");
+        let p = s
+            .cl(a)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_LFGuild)
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!(le(&p, 0), 1);
+        assert_eq!(&p[12..23], b"we recruit ");
+        assert_eq!(
+            (le(&p, 524), le(&p, 528), le(&p, 532), le(&p, 536)),
+            (10, 60, 0xff, 5)
+        );
+        assert_eq!((le(&p, 540), p[544], le(&p, 548)), (3, 1, 1234));
     }
 }

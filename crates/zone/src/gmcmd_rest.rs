@@ -11,6 +11,10 @@ use crate::inventory::Save;
 use crate::inventory_profile::InventoryProfile;
 use crate::item_data::ItemDataExt;
 
+/// `MAX_DISCIPLINE_TIMERS` (common/eq_packet_structs.h), `pTimerDisciplineReuseStart`
+const MAX_DISCIPLINE_TIMERS: u32 = 20;
+const DISCIPLINE_REUSE_START: u32 = 14;
+
 impl Server {
     /// The GM commands of the gmcmd_rest*.rs files: each handler answers whether the command was its own.
     /// A flat loop, not a chain: nested dispatchers piled their poll frames on the stack and a debug
@@ -648,10 +652,26 @@ impl Server {
         }
     }
 
+    /// `Client::SendDisciplineTimers` (the end of the zone-in): every discipline reuse timer that still
+    /// runs, so the client greys the disciplines out again. As in the C++ the loop reads
+    /// `MAX_DISCIPLINE_TIMERS` (20) timers from `pTimerDisciplineReuseStart` (14), ten more than there
+    /// are discipline timers.
+    pub(crate) fn send_discipline_timers(&mut self, id: u16) {
+        let now = crate::unix_now() as u32;
+        let running: Vec<(u32, u32)> = self.entity.clients.get(&id).map_or(vec![], |c| {
+            (0..MAX_DISCIPLINE_TIMERS)
+                .map(|i| (i, c.ptimers.remaining(DISCIPLINE_REUSE_START + i, now)))
+                .filter(|&(_, left)| left > 0)
+                .collect()
+        });
+        for (timer, left) in running {
+            self.send_discipline_timer(id, timer, left);
+        }
+    }
+
     /// Client::SendDisciplineTimer
     pub(crate) fn send_discipline_timer(&mut self, id: u16, timer_id: u32, duration: u32) {
-        // MAX_DISCIPLINE_TIMERS
-        if timer_id >= 10 {
+        if timer_id >= MAX_DISCIPLINE_TIMERS {
             return;
         }
         if let Some(c) = self.cl(id) {
@@ -1010,6 +1030,41 @@ pub(crate) mod tests {
         let a = mk(&mut s, b"Admin", 255);
         let b = mk(&mut s, b"Other", 0);
         (s, a, b)
+    }
+
+    /// The zone-in tells the client which discipline reuse timers still run and for how long
+    /// (before: only the use of a discipline sent its timer, so after zoning every discipline looked
+    /// ready), and a timer id of 10 to 19 is sent like the C++ does.
+    #[test]
+    fn the_zone_in_sends_the_discipline_timers_that_still_run() {
+        use eq_rof2::ops::OP_DisciplineTimer;
+        let (mut s, id, _) = gm();
+        let now = crate::unix_now() as u32;
+        let c = s.cl(id).unwrap();
+        c.ptimers.start(super::DISCIPLINE_REUSE_START + 2, 300, now);
+        c.ptimers
+            .start(super::DISCIPLINE_REUSE_START + 5, 60, now - 100);
+        c.outbox.clear();
+        s.send_discipline_timers(id);
+        let sent: Vec<(u32, u32)> = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .drain(..)
+            .filter(|(op, _)| *op == OP_DisciplineTimer)
+            .map(|(_, d)| {
+                (
+                    u32::from_le_bytes(d[0..4].try_into().unwrap()),
+                    u32::from_le_bytes(d[4..8].try_into().unwrap()),
+                )
+            })
+            .collect();
+        assert_eq!(sent.len(), 1, "the expired timer is not sent: {sent:?}");
+        assert_eq!(sent[0].0, 2);
+        assert!((298..=300).contains(&sent[0].1), "{sent:?}");
+        s.send_discipline_timer(id, 19, 5);
+        s.send_discipline_timer(id, 20, 5);
+        assert_eq!(s.cl(id).unwrap().outbox.len(), 1);
     }
 
     pub(crate) fn said(s: &mut Server, id: u16) -> Vec<String> {

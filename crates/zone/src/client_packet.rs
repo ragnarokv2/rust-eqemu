@@ -1473,6 +1473,7 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.entering_messages(id).await;
         self.phase("cc: entering messages", t);
+        self.send_discipline_timers(id);
         // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
         // EVENT_ENTER_ZONE of the zone script

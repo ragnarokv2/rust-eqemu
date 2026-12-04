@@ -11,10 +11,14 @@
 //! heal focus, the item spell damage / heal amount (`GetExtraSpellAmt`) and the target's heal rate (SE_HealRate,
 //! 120) are part of the amount.
 //!
-//! Not ported: `Spells:AllowExtraDmgSkill` skill damage amounts, vulnerability and the focus effects that add
-//! flat amounts or percentages after the critical (`focusFc*`), `override_crit_chance`, the decay effects
-//! (433-435), Frenzied Devastation, harm touch, NPC `spell_scale` / `spell_focus_dmg`, the filters of the crit
-//! messages.
+//! Also as upstream: the skill damage amounts (`Spells:AllowExtraDmgSkill`, `Character:ItemExtraSkillDamageCalcAsPercent`),
+//! the spell's `override_crit_chance`, Improved Harm Touch's sure critical, `Spells:UseClassicHarmTouchDamage`, the
+//! legacy mana burn cap (`Spells:LegacyManaburn`, `Spells:LegacyManaburnCap`), the NPC `spellscale`, and a DoT's
+//! extra damage (`Spells:DOTsScaleWithSpellDmg`, `Spells:DOTBonusDamageSplitOverDuration`) on a critical tick and a
+//! plain one alike.
+//!
+//! Not ported: the decay effects (433-435), the NPC `spell_focus_dmg`, the item side of the critical chances
+//! (the worn effects of 294 / 170 are not item bonuses here).
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -61,6 +65,10 @@ pub(crate) fn is_harm_touch(spell: u16) -> bool {
 }
 
 const SPELL_IMP_HARM_TOUCH: u16 = 2774;
+const SPELL_MANA_BURN: u16 = 2751;
+/// aaSpellCastingFury / aaUnholyTouch (aa.h)
+const AA_SPELL_CASTING_FURY: u32 = 92;
+const AA_UNHOLY_TOUCH: u32 = 646;
 
 impl Server {
     /// The effect `effect` over the caster's buffs and AAs (`spellbonuses.* + aabonuses.*`).
@@ -135,6 +143,59 @@ impl Server {
             }
         }
         best
+    }
+
+    /// `GetAA(id)`: the ranks of an AA the client has (0 for an NPC or none).
+    fn aa_ranks_of(&self, id: u16, aa: u32) -> i64 {
+        self.entity
+            .clients
+            .get(&id)
+            .and_then(|c| c.aa.ranks.get(&(aa as i32)))
+            .map_or(0, |r| i64::from(r.0))
+    }
+
+    /// The start of `GetActSpellDamage` / `GetActDoTDamage` / `GetActSpellHealing`'s sibling: an NPC caster's
+    /// `spellscale` scales the value (its `spell_focus_dmg` is not ported).
+    fn npc_spell_scale(&self, caster: u16, value: i64) -> i64 {
+        match self.entity.npcs.get(&caster) {
+            Some(n) if n.npc_type.combat.spell_scale != 0.0 => {
+                (value as f32 * n.npc_type.combat.spell_scale / 100.0) as i64
+            }
+            _ => value,
+        }
+    }
+
+    /// `GetSkillDmgAmt(skill)` of the caster (SE 220 and 418, all skills and the skill).
+    fn skill_dmg_amt_of(&self, caster: u16, spell: &SpellData) -> i64 {
+        let Some(m) = self.spell_mob(caster) else {
+            return 0;
+        };
+        i64::from(
+            self.rules
+                .f()
+                .skill_dmg_amt(&m, spell.formula.skill.max(0) as usize),
+        )
+    }
+
+    /// `itembonuses.SpellDmg` of a client caster (0 for anyone else).
+    fn caster_spell_dmg(&self, caster: u16) -> i64 {
+        self.entity.clients.get(&caster).map_or(0, |c| {
+            i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
+        })
+    }
+
+    /// The item spell damage a spell takes over `base`: `GetExtraSpellAmt` when the level restriction (or the
+    /// rule that waives it) lets it through, else 0.
+    fn extra_spell_dmg_of(&self, caster: u16, spell: &SpellData, base: i64) -> i64 {
+        if !self.entity.clients.contains_key(&caster) || !self.item_amt_applies(caster, spell) {
+            return 0;
+        }
+        let spell_dmg = self.caster_spell_dmg(caster);
+        if spell_dmg > 0 {
+            self.extra_spell_amt(spell, spell_dmg, base)
+        } else {
+            0
+        }
     }
 
     /// `Zone::random.Roll(percent)`: a percent chance.
@@ -264,12 +325,26 @@ impl Server {
             // ST_Self
             return value;
         }
+        let value = self.npc_spell_scale(caster, value);
+        let allow_skill_dmg = self.rules.b("Spells:AllowExtraDmgSkill");
+        let skill_as_percent = self.rules.b("Character:ItemExtraSkillDamageCalcAsPercent");
+        let skill_amt = if allow_skill_dmg {
+            self.skill_dmg_amt_of(caster, spell)
+        } else {
+            0
+        };
+        let mut value = value;
+        if allow_skill_dmg && skill_as_percent && skill_amt > 0 {
+            value *= (skill_amt / 100).abs();
+        }
         let client_class = self
             .entity
             .clients
             .get(&caster)
             .map(|c| (c.has_class(CLASS_WIZARD), c.level));
         let base = value;
+        let manaburn_cap = i64::from(self.rules.i("Spells:LegacyManaburnCap"));
+        let legacy_manaburn = self.rules.b("Spells:LegacyManaburn") && spell.id == SPELL_MANA_BURN;
         let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
         chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
         chance += self.bonus_sum(caster, SPELL_CRIT_CHANCE);
@@ -279,20 +354,20 @@ impl Server {
         });
         let focus = i64::from(self.focus_effect(caster, FocusKind::Damage, spell));
         let fc = self.fc_damage(caster, target, spell, false);
-        let extra = if client_class.is_some() && self.item_amt_applies(caster, spell) {
-            let spell_dmg = self.entity.clients.get(&caster).map_or(0, |c| {
-                i64::from(crate::bonuses::ItemBonuses::calc(c, &self.rules).spell_dmg)
-            });
-            if spell_dmg > 0 {
-                self.extra_spell_amt(spell, spell_dmg, base)
-            } else {
-                0
-            }
-        } else {
-            0
-        };
+        let extra = self.extra_spell_dmg_of(caster, spell, base);
         if chance > 0 || wizard {
             let mut ratio = i64::from(self.rules.i("Spells:BaseCritRatio"));
+            // Improved Harm Touch is a sure critical with at least one level of Spell Casting Fury and Unholy Touch
+            if spell.id == SPELL_IMP_HARM_TOUCH
+                && client_class.is_some()
+                && self.aa_ranks_of(caster, AA_SPELL_CASTING_FURY) > 0
+                && self.aa_ranks_of(caster, AA_UNHOLY_TOUCH) > 0
+            {
+                chance = 100;
+            }
+            if spell.override_crit_chance > 0 && chance > i64::from(spell.override_crit_chance) {
+                chance = i64::from(spell.override_crit_chance);
+            }
             let mut critical = false;
             if self.roll_percent(chance) {
                 critical = true;
@@ -318,22 +393,49 @@ impl Server {
             }
             if critical {
                 let mut v = base * ratio / 100;
+                if self.rules.b("Spells:UseClassicHarmTouchDamage") {
+                    // a Harm Touch over level 40 scales by 30 a level, not the spell file's 10; Unholy Touch adds
+                    // 450 a rank to Improved Harm Touch
+                    if is_harm_touch(spell.id)
+                        && let Some((_, level)) = client_class
+                        && level > 40
+                    {
+                        v -= (i64::from(level) - 40) * 20;
+                    }
+                    if spell.id == SPELL_IMP_HARM_TOUCH && client_class.is_some() {
+                        v -= self.aa_ranks_of(caster, AA_UNHOLY_TOUCH) * 450;
+                    }
+                }
                 v += base * focus / 100;
                 v += (base * fc.pct / 100) * ratio / 100;
                 v += (base * fc.vuln / 100) * ratio / 100;
                 v -= fc.incoming;
                 v -= fc.amt_crit * ratio / 100;
                 v -= fc.amt;
+                if allow_skill_dmg && !skill_as_percent {
+                    v -= skill_amt * ratio / 100;
+                }
                 v -= extra * ratio / 100;
+                // legacy mana burn can crit, but is held to the same cap
+                if legacy_manaburn && v < -manaburn_cap {
+                    v = -manaburn_cap;
+                }
                 self.crit_message(caster, false, v);
                 return v;
             }
         }
-        base + base * focus / 100 + base * fc.pct / 100 + base * fc.vuln / 100
+        let mut v = base + base * focus / 100 + base * fc.pct / 100 + base * fc.vuln / 100
             - fc.incoming
             - fc.amt_crit
             - fc.amt
-            - extra
+            - extra;
+        if allow_skill_dmg && !skill_as_percent {
+            v -= skill_amt;
+        }
+        if legacy_manaburn && v < -manaburn_cap {
+            v = -manaburn_cap;
+        }
+        v
     }
 
     /// `Mob::GetActDoTDamage`: one tick of a DoT (negative), improved and maybe critical.
@@ -344,25 +446,63 @@ impl Server {
         value: i64,
         target: u16,
     ) -> i64 {
+        let value = self.npc_spell_scale(caster, value);
+        let allow_skill_dmg = self.rules.b("Spells:AllowExtraDmgSkill");
+        let skill_as_percent = self.rules.b("Character:ItemExtraSkillDamageCalcAsPercent");
+        let skill_amt = if allow_skill_dmg {
+            self.skill_dmg_amt_of(caster, spell)
+        } else {
+            0
+        };
+        let mut value = value;
+        if allow_skill_dmg && skill_as_percent && skill_amt > 0 {
+            value *= (skill_amt / 100).abs();
+        }
         let base = value;
         let focus = i64::from(self.focus_effect_ex(caster, FocusKind::Damage, spell, true));
         let fc = self.fc_damage(caster, target, spell, true);
-        let chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE)
+        let mut chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE)
             + self.decay_effect_value(caster, spell, 433);
-        if spell.formula.detrimental && chance > 0 && self.roll_percent(chance) {
-            let ratio = 200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE);
-            return base * ratio / 100
-                + (base * focus / 100) * ratio / 100
-                + (base * fc.pct / 100) * ratio / 100
-                + (base * fc.vuln / 100) * ratio / 100
-                - fc.incoming
-                - fc.amt_crit * ratio / 100
-                - fc.amt;
+        if spell.override_crit_chance > 0 && chance > i64::from(spell.override_crit_chance) {
+            chance = i64::from(spell.override_crit_chance);
         }
-        base + base * focus / 100 + base * fc.pct / 100 + base * fc.vuln / 100
-            - fc.incoming
-            - fc.amt_crit
-            - fc.amt
+        let critical = spell.formula.detrimental && chance > 0 && self.roll_percent(chance);
+        // the crit ratio of the extra amounts (the plain tick counts them once)
+        let ratio = if critical {
+            200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE)
+        } else {
+            100
+        };
+        let mut v = base * ratio / 100
+            + (base * focus / 100) * ratio / 100
+            + (base * fc.pct / 100) * ratio / 100
+            + (base * fc.vuln / 100) * ratio / 100;
+        let mut extra = fc.incoming + fc.amt_crit * ratio / 100 + fc.amt;
+        if self.rules.b("Spells:DOTsScaleWithSpellDmg") {
+            extra += self.extra_spell_dmg_of(caster, spell, base) * ratio / 100;
+        }
+        if allow_skill_dmg && !skill_as_percent {
+            extra += skill_amt * ratio / 100;
+        }
+        // the extra damage of the whole DoT is split over its ticks
+        if self.rules.b("Spells:DOTBonusDamageSplitOverDuration") && extra != 0 {
+            let duration = match (self.spell_mob(caster), self.spell_mob(target)) {
+                (Some(c), Some(t)) => self.rules.f().calc_buff_duration(
+                    &self.rules.formula,
+                    spell.id,
+                    &spell.formula,
+                    &c,
+                    &t,
+                    0,
+                ),
+                _ => 0,
+            };
+            if duration > 0 {
+                extra /= i64::from(duration);
+            }
+        }
+        v -= extra;
+        v
     }
 
     /// `Mob::GetActSpellHealing`: the heal (positive) of a direct heal or one tick of a HoT.
@@ -759,5 +899,107 @@ mod tests {
         bonus_buff(&mut s, client, 392, 5, 0);
         bonus_buff(&mut s, client, CRITICAL_HEAL_CHANCE, 100, 0);
         assert_eq!(s.act_spell_healing(client, &heal, 100, client), 110 * 2 + 5);
+    }
+
+    /// `Spells:LegacyManaburn`: Mana Burn's damage is held to `Spells:LegacyManaburnCap`, a critical blast too.
+    #[test]
+    fn the_legacy_manaburn_is_capped() {
+        let (mut s, client, _npc) = world(5);
+        let burn = spell(SPELL_MANA_BURN, true, 0);
+        assert_eq!(s.act_spell_damage(client, &burn, -20_000, client), -20_000);
+        s.rules.set("Spells:LegacyManaburn", "true");
+        assert_eq!(s.act_spell_damage(client, &burn, -20_000, client), -9492);
+        s.rules.set("Spells:LegacyManaburnCap", "5000");
+        s.rules.set("Spells:BaseCritChance", "100");
+        assert_eq!(s.act_spell_damage(client, &burn, -20_000, client), -5000);
+        // another spell is not held
+        let nuke = spell(10, true, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -20_000, client), -20_000);
+    }
+
+    /// `Spells:AllowExtraDmgSkill`: the caster's flat skill damage (SE 220 / 418) is part of the damage, or with
+    /// `Character:ItemExtraSkillDamageCalcAsPercent` a multiplier of the base (the whole percent over 100).
+    #[test]
+    fn the_skill_damage_amount_adds_to_a_spell_when_the_rule_allows() {
+        let (mut s, client, _npc) = world(5);
+        let mut nuke = spell(10, true, 0);
+        nuke.formula.skill = 5;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .skill_damage_amount[5] = 30;
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -100);
+        s.rules.set("Spells:AllowExtraDmgSkill", "true");
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -130);
+        // as a percent: 250 percent is a factor of 2
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .skill_damage_amount[5] = 250;
+        s.rules
+            .set("Character:ItemExtraSkillDamageCalcAsPercent", "true");
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -200);
+    }
+
+    /// A spell's `override_crit_chance` caps the caster's chance: a sure critical (100) is held to 1 percent.
+    #[test]
+    fn the_spell_can_cap_the_critical_chance() {
+        let (mut s, client, _npc) = world(5);
+        s.rules.set("Spells:BaseCritChance", "100");
+        s.rules.set("Spells:BaseCritRatio", "200");
+        let mut nuke = spell(10, true, 0);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -200);
+        nuke.override_crit_chance = 1;
+        let plain = (0..300)
+            .filter(|_| s.act_spell_damage(client, &nuke, -100, client) == -100)
+            .count();
+        assert!(plain > 250, "capped at 1 percent: {plain} plain of 300");
+    }
+
+    /// A DoT tick's extra damage (a skill amount here) counts on the plain tick too and, with
+    /// `Spells:DOTBonusDamageSplitOverDuration`, is split over the DoT's ticks.
+    #[test]
+    fn a_dot_tick_carries_its_extra_damage_split_over_the_duration() {
+        let (mut s, client, npc) = world(5);
+        let mut dot = spell(20, true, 10);
+        // formula 15: 10 * (level + 10), held to the spell's 10 ticks
+        dot.formula.buff_duration_formula = 15;
+        dot.formula.valid = true;
+        dot.formula.skill = 5;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .mob
+            .buffs
+            .stats
+            .skill_damage_amount[5] = 30;
+        s.rules.set("Spells:AllowExtraDmgSkill", "true");
+        s.rules
+            .set("Spells:DOTBonusDamageSplitOverDuration", "false");
+        assert_eq!(s.act_dot_damage(client, &dot, -10, npc), -40);
+        s.rules
+            .set("Spells:DOTBonusDamageSplitOverDuration", "true");
+        // the 30 extra over 10 ticks
+        assert_eq!(s.act_dot_damage(client, &dot, -10, npc), -13);
+    }
+
+    /// An NPC caster's `spellscale` scales the spell damage.
+    #[test]
+    fn an_npc_casters_spell_scale_scales_the_damage() {
+        let (mut s, _client, npc) = world(5);
+        let mut t = (*s.entity.npcs[&npc].npc_type).clone();
+        t.combat.spell_scale = 50.0;
+        s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new(t);
+        let nuke = spell(10, true, 0);
+        assert_eq!(s.act_spell_damage(npc, &nuke, -100, npc), -50);
     }
 }

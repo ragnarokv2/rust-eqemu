@@ -334,7 +334,7 @@ unit	state	rust	eq-bot	note
 331 Salvage	present	crates/zone/src/tradeskills.rs	-	argument
 332 SummonToCorpse	present	crates/zone/src/spell_corpse.rs	-	comparison
 333 CastOnRuneFadeEffect	present	crates/zone/src/spell_cures.rs	-	match arm
-334 BardAEDot	present	crates/zone/src/spell_hate.rs	-	match arm
+334 BardAEDot	present	crates/zone/src/spell_effects.rs	-	match arm
 335 BlockNextSpellFocus	present	crates/zone/src/spell_effects.rs	-	argument
 336 IllusionaryTarget	excluded	no upstream code names it	-	
 337 PercentXPIncrease	present	crates/zone/src/spell_bonuses.rs	-	match arm

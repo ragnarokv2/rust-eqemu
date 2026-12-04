@@ -6,11 +6,14 @@ use std::sync::Arc;
 use eq_db_repos::tables::spells_new::SpellsNew;
 use eq_formulas::spells::Spell;
 
-use crate::db::{Db, cell, ok};
+use crate::db::{Db, cell};
 
 #[derive(Clone, Default)]
 pub struct Spells {
     pub records: u32,
+    /// Reads of the load that failed for good (each is the highest id, the connection, or a block of
+    /// 1024 spells): the table then lacks spells the database has.
+    pub failed_reads: u32,
     /// shared: a zone-in task takes a copy of the table, and a copy of every entry cost about 90 ms
     entries: Arc<HashMap<u16, Arc<SpellData>>>,
 }
@@ -427,37 +430,79 @@ impl Spells {
         v
     }
 
+    /// Tries of one read of the load before it counts as failed.
+    const READ_TRIES: u32 = 3;
+
+    /// Fixed vs C++: a block whose read fails is read again (on a new connection) before it is given
+    /// up, and the reads that failed for good are counted. A table without a block lacks up to 1024
+    /// spells: they cannot be cast and the buffs of them are dropped at zone-in.
     pub async fn load(db: &Db) -> Self {
-        let max = db
-            .raw(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
-            .await;
+        let mut failed_reads = 0;
+        let max = match db
+            .raw_ok(&format!("SELECT MAX(id) FROM {}", db.t("spells_new")))
+            .await
+        {
+            Some(m) => m,
+            None => {
+                failed_reads += 1;
+                vec![]
+            }
+        };
         let records = max
             .first()
             .and_then(|row| cell(row, 0))
             .map_or(0, |v| crate::strings::to_unsigned_int(&v).saturating_add(1));
         let mut entries = HashMap::new();
-        if let Ok(mut conn) = db.conn().await {
-            let repo = db.repo::<SpellsNew>();
-            // Limit how many full database rows are in memory at once.
-            for start in (2..records.min(u32::from(u16::MAX))).step_by(1024) {
-                let end = (start + 1023).min(u32::from(u16::MAX) - 1);
-                let rows = ok(
-                    repo.get_where(
-                        &mut conn,
-                        &format!("id BETWEEN {start} AND {end} AND player_1 <> ''"),
-                    )
-                    .await,
-                    "LoadSpellData",
-                );
-                entries.extend(rows.into_iter().map(|r| {
-                    let id = r.id as u16;
-                    (id, Arc::new(SpellData::from_row(r, id)))
-                }));
+        let repo = db.repo::<SpellsNew>();
+        let mut conn = db.conn().await.ok();
+        // Limit how many full database rows are in memory at once.
+        for start in (2..records.min(u32::from(u16::MAX))).step_by(1024) {
+            let end = (start + 1023).min(u32::from(u16::MAX) - 1);
+            let filter = format!("id BETWEEN {start} AND {end} AND player_1 <> ''");
+            let mut rows = None;
+            for attempt in 1..=Self::READ_TRIES {
+                if conn.is_none() {
+                    conn = db.conn().await.ok();
+                }
+                let Some(c) = conn.as_mut() else { continue };
+                match repo.get_where(c, &filter).await {
+                    Ok(r) => {
+                        rows = Some(r);
+                        break;
+                    }
+                    Err(e) => {
+                        crate::db::note_err(&e);
+                        crate::log!(
+                            Error,
+                            "MySQL query failed (LoadSpellData {start}-{end}, try {attempt} of {}): {e}",
+                            Self::READ_TRIES
+                        );
+                        // the connection may be the cause: the next try takes a new one
+                        conn = None;
+                    }
+                }
             }
+            let Some(rows) = rows else {
+                failed_reads += 1;
+                continue;
+            };
+            entries.extend(rows.into_iter().map(|r| {
+                let id = r.id as u16;
+                (id, Arc::new(SpellData::from_row(r, id)))
+            }));
         }
-        crate::log!(Info, "Loaded [{}] spell records", entries.len());
+        if failed_reads == 0 {
+            crate::log!(Info, "Loaded [{}] spell records", entries.len());
+        } else {
+            crate::log!(
+                Error,
+                "Loaded [{}] spell records, but {failed_reads} reads failed: spells are missing",
+                entries.len()
+            );
+        }
         Self {
             records,
+            failed_reads,
             entries: Arc::new(entries),
         }
     }

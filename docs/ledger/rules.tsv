@@ -361,8 +361,8 @@ Spells:TranslocateTimeLimit	present	crates/zone/src/player_skills.rs	-	int
 Spells:SacrificeMinLevel	present	crates/zone/src/player_skills.rs	-	int
 Spells:SacrificeMaxLevel	present	crates/zone/src/player_skills.rs	-	int
 Spells:SacrificeItemID	present	crates/zone/src/player_skills.rs	-	int
-Spells:EnableSpellGlobals	present	crates/zone/src/spell_gates.rs	-	bool
-Spells:EnableSpellBuckets	present	crates/zone/src/spell_gates.rs	-	bool
+Spells:EnableSpellGlobals	present	crates/zone/src/quest_instances.rs	-	bool
+Spells:EnableSpellBuckets	present	crates/zone/src/quest_instances.rs	-	bool
 Spells:MaxBuffSlotsNPC	present	crates/zone/src/buffs.rs	-	int
 Spells:MaxSongSlotsNPC	present	crates/zone/src/buffs.rs	-	int
 Spells:MaxDiscSlotsNPC	present	crates/zone/src/buffs.rs	-	int

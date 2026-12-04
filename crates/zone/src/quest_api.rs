@@ -550,6 +550,32 @@ impl Server {
                     }
                 }
                 "instance_timer" => self.set_instance_timer(value.max(0) as u32),
+                // QuestManager::rain / snow / setsky (QueueClients(.., ignore_sender = false): every client)
+                "rain" | "snow" | "sky" => {
+                    let w = value as u32;
+                    if key == "sky" {
+                        if let Some(z) = self.zone.as_mut() {
+                            z.newzone_data.sky = w as u8;
+                            let p = crate::pod::to_vec(&z.newzone_data);
+                            self.entity
+                                .queue_clients(None, false, eq_rof2::ops::OP_NewZone, &p);
+                        }
+                    } else {
+                        let snow = key == "snow";
+                        if let Some(z) = self.zone.as_mut() {
+                            z.zone_weather = if snow {
+                                (w as u8).wrapping_add(1)
+                            } else {
+                                w as u8
+                            };
+                        }
+                        let mut p = [0u8; 8];
+                        p[0] = u8::from(snow);
+                        p[4..8].copy_from_slice(&w.to_le_bytes());
+                        self.entity
+                            .queue_clients(None, false, eq_rof2::ops::OP_Weather, &p);
+                    }
+                }
                 _ => {}
             },
             HostAction::ToggleSpawnEvent {
@@ -1779,5 +1805,64 @@ impl Server {
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         Some(self.add_npc_as(npc, reserved))
+    }
+}
+
+#[cfg(test)]
+mod weather_tests {
+    use eq_quest_lua::HostAction;
+
+    /// QuestManager::rain / snow / setsky: the zone's weather, its sky and the packets to every client
+    #[tokio::test]
+    async fn rain_snow_and_sky_change_the_zone_and_tell_the_clients() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let a = s.entity.add_client(c);
+        let sent = |s: &mut crate::Server, op| {
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            let v: Vec<Vec<u8>> = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == op)
+                .map(|(_, b)| b.clone())
+                .collect();
+            c.outbox.clear();
+            v
+        };
+        s.quest_do(HostAction::ZoneSet {
+            key: "rain",
+            value: 2,
+        })
+        .await;
+        assert_eq!(s.zone.as_ref().unwrap().zone_weather, 2);
+        let p = sent(&mut s, eq_rof2::ops::OP_Weather);
+        assert_eq!((p[0][0], p[0][4]), (0, 2));
+        s.quest_do(HostAction::ZoneSet {
+            key: "snow",
+            value: 1,
+        })
+        .await;
+        assert_eq!(
+            s.zone.as_ref().unwrap().zone_weather,
+            2,
+            "snow stores weather + 1"
+        );
+        let p = sent(&mut s, eq_rof2::ops::OP_Weather);
+        assert_eq!((p[0][0], p[0][4]), (1, 1));
+        s.quest_do(HostAction::ZoneSet {
+            key: "sky",
+            value: 7,
+        })
+        .await;
+        assert_eq!(s.zone.as_ref().unwrap().newzone_data.sky, 7);
+        assert_eq!(sent(&mut s, eq_rof2::ops::OP_NewZone).len(), 1);
     }
 }

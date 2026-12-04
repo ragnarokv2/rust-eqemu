@@ -600,7 +600,7 @@ NPC:CorpseUnlockTimer	present	crates/zone/src/corpse.rs	-	int
 NPC:EmptyNPCCorpseDecayTime	present	crates/zone/src/corpse.rs	-	int
 NPC:UseItemBonusesForNonPets	present	crates/zone/src/combat.rs	-	bool
 NPC:UseBaneDamage	present	crates/zone/src/combat.rs	-	bool
-NPC:SayPauseTimeInSec	missing		-	int
+NPC:SayPauseTimeInSec	present	crates/zone/src/quest_mob_ops.rs	-	int
 NPC:OOCRegen	present	crates/zone/src/pet_kinds.rs	-	int
 NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
 NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api.rs	-	bool
@@ -627,7 +627,7 @@ NPC:DisableLastNames	present	crates/zone/src/aura.rs	-	bool
 NPC:NPCIgnoreLevelBasedHasteCaps	present	crates/eq-formulas/src/rules.rs	-	bool
 NPC:NPCHasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 NPC:NPCHastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
-NPC:ExcludedFaceTargetRaces	missing		-	string
+NPC:ExcludedFaceTargetRaces	present	crates/zone/src/quest_mob_ops.rs	-	string
 Aggro:SmartAggroList	present	crates/zone/src/combat.rs	-	bool
 Aggro:SittingAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:MeleeRangeAggroMod	present	crates/zone/src/combat.rs	-	int

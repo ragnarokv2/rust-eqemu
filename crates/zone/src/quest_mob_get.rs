@@ -99,6 +99,12 @@ impl Server {
         if key.starts_with("Mem") && key.contains("EXPModifier") {
             return Some(self.quest_exp_mod_get(id, key, args));
         }
+        if matches!(
+            key,
+            "GetRunspeed" | "GetWalkspeed" | "IsBerserk" | "IsTargeted"
+        ) {
+            return self.quest_mob_more_get(id, key);
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));
@@ -773,6 +779,9 @@ impl Server {
             }
             "EnableTask" | "DisableTask" | "ResetTaskActivity" | "TaskSetSelector"
             | "UncompleteTask" => Box::pin(self.quest_task_set(id, key, a)).await,
+            "SendWearChange" | "SetSlotTint" | "SetExtraHaste" | "SetPetOrder" | "SetPetType" => {
+                self.quest_mob_more_set(id, key, a).await
+            }
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags

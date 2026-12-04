@@ -3787,6 +3787,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install(lua, eq, me.clone())?;
+    crate::eq_world_api::install(lua, eq, me.clone())?;
     crate::exp_mod_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install_initiator(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {

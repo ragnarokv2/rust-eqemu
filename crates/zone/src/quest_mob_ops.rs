@@ -37,7 +37,43 @@ pub(crate) fn encode_abilities(
 /// `SkillDmgTaken_Mod` has `HIGHEST_SKILL + 2` slots; the last is "all skills"
 const SLOTS: usize = eq_formulas::mob::ALL_SKILLS + 1;
 
+/// `NPC::FacesTarget`: an NPC turns to face somebody unless its base race is in
+/// `NPC:ExcludedFaceTargetRaces` (a comma separated list of race ids).
+pub(crate) fn faces_target(excluded_races: &str, race: u16) -> bool {
+    excluded_races.is_empty() || !excluded_races.split(',').any(|r| r == race.to_string())
+}
+
 impl Server {
+    /// `NPC::DoQuestPause(m)` (run before the say event of the script): a walking NPC that does not hate
+    /// `m` stops for `NPC:SayPauseTimeInSec` seconds and faces `m`; a standing one that is not sitting or
+    /// dead faces `m`; nobody faces a sneaking client or an excluded race.
+    pub(crate) fn npc_do_quest_pause(&mut self, npc: u16, m: u16) {
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let (moving, hates, appearance, race) = (
+            n.moving,
+            n.combat.hate.contains(m),
+            n.appearance,
+            n.npc_type.race,
+        );
+        let sneaking = self
+            .entity
+            .clients
+            .get(&m)
+            .is_some_and(|c| c.combat.sneaking);
+        let faces = faces_target(self.rules.s("NPC:ExcludedFaceTargetRaces"), race);
+        if moving && !hates {
+            let secs = self.rules.i("NPC:SayPauseTimeInSec");
+            self.quest_mob_op(npc, MobOp::PauseWandering(secs as _));
+            if faces && !sneaking {
+                self.quest_mob_op(npc, MobOp::FaceTarget(Some(m as _)));
+            }
+        } else if !moving && faces && !sneaking && appearance != 1 && appearance != 3 {
+            self.quest_mob_op(npc, MobOp::FaceTarget(Some(m as _)));
+        }
+    }
+
     /// `NPC::AddSpellToNPCList`: an invalid spell is ignored, the entry goes to the end of the list
     /// (upstream does not sort it), and a list that was empty starts its cast timer at a random
     /// 0 to 300 ms.

@@ -141,6 +141,8 @@ async fn seed_common(db: &Db, id: u32, decay_ms: Option<u32>) {
         ("NPC:CorpseUnlockTimer", "150000".into()),
         ("Spells:BuffsFadeOnDeath", "true".into()),
         ("Character:CheckCursorEmptyWhenLooting", "true".into()),
+        // on in the PEQ rule set: the loss would scale with a level_exp_mods row this scratch has not
+        ("Zone:LevelBasedEXPMods", "false".into()),
     ];
     for (name, value) in wanted.drain(..) {
         statements.push(format!("DELETE FROM {rules} WHERE rule_name = '{name}'"));

@@ -598,6 +598,7 @@ impl Server {
             if self.cl(id).is_some_and(|c| c.combat.auto_attack) {
                 self.reset_afk_timer(id);
             }
+            self.refresh_hott(id);
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {

@@ -2831,10 +2831,13 @@ impl Server {
             .zone
             .as_ref()
             .map_or(0.0, |z| z.newzone_data.npc_aggro_max_dist as f32);
+        // Aggro:NPCAggroMaxDistanceEnabled off disables the hate list ageing (`hate_list_cleanup_timer`)
+        let ageing = self.rules.b("Aggro:NPCAggroMaxDistanceEnabled");
+        let tick_pulling = self.rules.b("Aggro:AllowTickPulling");
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if n.combat.hate_cleanup.check() {
+        if ageing && n.combat.hate_cleanup.check() {
             let at = n.position;
             let positions: std::collections::HashMap<u16, [f32; 2]> = n
                 .combat
@@ -2863,6 +2866,10 @@ impl Server {
                 });
             if n.combat.hate.is_empty() {
                 n.combat.target = None;
+                // an NPC that forgot everybody takes no assist cap along, unless tick pulling is allowed
+                if !tick_pulling {
+                    n.ai.assist_cap = 0;
+                }
                 return;
             }
         }

@@ -564,3 +564,43 @@ fn backstab_adds_bane_damage_unless_ignored() {
     let without = s.base_skill_damage_vs(me, crate::special_attacks::sk::BACKSTAB, foe);
     assert!(with > without, "{with} vs {without}");
 }
+
+/// `Aggro:NPCAggroMaxDistanceEnabled` and `Aggro:AllowTickPulling`: an NPC forgets a hater that stays out of
+/// range for two checks (every 6 s); when the list empties the NPC's assist cap resets unless tick pulling
+/// is allowed; with the rule off nobody is forgotten.
+#[test]
+fn hate_list_ageing_and_the_assist_cap_follow_the_rules() {
+    use crate::client::{Client, ClientState, ConnState};
+    let run = |ageing: bool, tick_pulling: bool| -> (bool, i32) {
+        let mut s = fixture();
+        s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 100;
+        s.rules.set(
+            "Aggro:NPCAggroMaxDistanceEnabled",
+            if ageing { "true" } else { "false" },
+        );
+        s.rules.set(
+            "Aggro:AllowTickPulling",
+            if tick_pulling { "true" } else { "false" },
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1000.0, 0.0, 0.0, 0.0];
+        let hater = s.entity.add_client(c);
+        let id = npc(&mut s, 20, "");
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.combat.hate.add(hater, 100, 0);
+            n.ai.assist_cap = 3;
+        }
+        for t in [6001, 12002] {
+            crate::timer::set_for_test(t);
+            s.npc_engaged_upkeep(id);
+        }
+        let n = &s.entity.npcs[&id];
+        (n.combat.hate.is_empty(), n.ai.assist_cap)
+    };
+    assert_eq!(run(true, false), (true, 0));
+    assert_eq!(run(true, true), (true, 3));
+    assert_eq!(run(false, false), (false, 3));
+}

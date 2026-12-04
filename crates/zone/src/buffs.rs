@@ -381,6 +381,18 @@ impl Server {
             }
         }
         if let Some(blocking) = blocked {
+            // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it
+            if mob.spellbonuses.more.screech == 1
+                && spell
+                    .formula
+                    .effect_id
+                    .iter()
+                    .zip(&spell.formula.base_value)
+                    .any(|(&e, &b)| e == 123 && b == -1)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+            }
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
             return None;
         }

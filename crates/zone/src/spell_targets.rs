@@ -224,8 +224,8 @@ impl Server {
     }
 
     /// `Mob::GetAOERange`: the area range, else the range, else 10; a beneficial bard song grows by the caster's
-    /// `SongRange` (SE 270, percent). (The range focus of `GetActSpellRange` is not applied here.)
-    pub(crate) fn caster_aoe_range(&self, caster: u16, spell: &SpellData) -> f32 {
+    /// `SongRange` (SE 270, percent). `GetActSpellRange` then applies the range focus.
+    pub(crate) fn caster_aoe_range(&mut self, caster: u16, spell: &SpellData) -> f32 {
         let mut range = spell.aoe_range;
         if range == 0.0 {
             range = spell.range;
@@ -242,12 +242,19 @@ impl Server {
                 + m.itembonuses.more.song_range;
             range += range * bonus as f32 / 100.0;
         }
-        range
+        // GetActSpellRange: the caster's range focus
+        let focus = self.focus_effect(caster, crate::spell_mods::FocusKind::Range, spell);
+        range * (100.0 + focus as f32) / 100.0
     }
 
     /// Everything a spell touches: the entities in `targets`, in the order `SpellOnTarget` runs.
     /// `aim` is `spell_aim`'s answer.
-    pub(crate) fn spell_target_list(&self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
+    pub(crate) fn spell_target_list(
+        &mut self,
+        caster: u16,
+        aim: u16,
+        spell: &SpellData,
+    ) -> Vec<u16> {
         use st::*;
         let f = &spell.formula;
         if self.rez_target(aim, spell) {

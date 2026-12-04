@@ -241,12 +241,12 @@ Skills:UseAltSinisterStrikeFormula	present	crates/zone/src/combat.rs	-	bool
 Skills:TrackingAutoRefreshSkillUps	present	crates/zone/src/client_process.rs	-	bool
 Skills:MaximumTauntDistance	present	crates/zone/src/special_attacks.rs	-	int
 Pets:AttackCommandRange	present	crates/zone/src/pets.rs	-	real
-Pets:UnTargetableSwarmPet	missing		-	bool
+Pets:UnTargetableSwarmPet	present	crates/zone/src/pet_kinds.rs	-	bool
 Pets:PetPowerLevelCap	present	crates/zone/src/pets.rs	-	real
 Pets:LivelikeBreakCharmOnInvis	present	crates/zone/src/spell_invis.rs	-	bool
 Pets:ClientPetsUseOwnerNameInLastName	present	crates/zone/src/pet_kinds.rs	-	bool
 Pets:CanTakeNoDrop	present	crates/zone/src/pets.rs	-	bool
-Pets:PetTauntRange	missing		-	int
+Pets:PetTauntRange	present	crates/zone/src/special_attacks.rs	-	int
 Pets:AlwaysAllowPetRename	present	crates/zone/src/client_packet.rs	-	bool
 Pets:PetsRequireLoS	present	crates/zone/src/pets.rs	-	bool
 GM:MinStatusToSummonItem	missing		-	int

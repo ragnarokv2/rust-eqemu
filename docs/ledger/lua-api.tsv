@@ -276,7 +276,7 @@ Client:GetAccountBucketExpires	present	crates/eq-quest-lua		method
 Client:GetAccountBucketRemaining	present	crates/eq-quest-lua		method
 Client:GetAccountFlag	present	crates/eq-quest-lua		method
 Client:GetAccountFlags	present	crates/eq-quest-lua		method
-Client:GetAggroCount	missing			method
+Client:GetAggroCount	present	crates/eq-quest-lua		method
 Client:GetAllMoney	present	crates/eq-quest-lua		method
 Client:GetAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:GetAnon	present	crates/eq-quest-lua		method
@@ -391,9 +391,9 @@ Client:GetSpellDamage	present	crates/eq-quest-lua		method
 Client:GetSpellIDByBookSlot	present	crates/eq-quest-lua		method
 Client:GetSpentAA	present	crates/eq-quest-lua		method
 Client:GetStartZone	present	crates/eq-quest-lua		method
-Client:GetTargetRingX	missing			method
-Client:GetTargetRingY	missing			method
-Client:GetTargetRingZ	missing			method
+Client:GetTargetRingX	present	crates/eq-quest-lua		method
+Client:GetTargetRingY	present	crates/eq-quest-lua		method
+Client:GetTargetRingZ	present	crates/eq-quest-lua		method
 Client:GetThirst	present	crates/eq-quest-lua		method
 Client:GetTotalSecondsPlayed	present	crates/eq-quest-lua		method
 Client:GetWeight	present	crates/eq-quest-lua		method
@@ -416,7 +416,7 @@ Client:HasSkill	present	crates/eq-quest-lua		method
 Client:HasSpellScribed	present	crates/eq-quest-lua		method
 Client:HasZoneFlag	present	crates/eq-quest-lua		method
 Client:Hungry	present	crates/eq-quest-lua		method
-Client:InZone	missing			method
+Client:InZone	present	crates/eq-quest-lua		method
 Client:IncStats	missing			method
 Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
@@ -430,7 +430,7 @@ Client:IsEXPEnabled	present	crates/eq-quest-lua		method
 Client:IsGrouped	present	crates/eq-quest-lua		method
 Client:IsInAGuild	present	crates/eq-quest-lua		method
 Client:IsLD	present	crates/eq-quest-lua		method
-Client:IsMedding	missing			method
+Client:IsMedding	present	crates/eq-quest-lua		method
 Client:IsNameChangeAllowed	present	crates/eq-quest-lua		method
 Client:IsRaidGrouped	present	crates/eq-quest-lua		method
 Client:IsSitting	present	crates/eq-quest-lua		method

@@ -439,6 +439,15 @@ impl Server {
             "GetStartZone" => b(c?.pp.binds[4].zone_id),
             "GetIP" => b(c?.ip),
             "Connected" => b(c?.client_state == crate::client::ClientState::Connected),
+            "InZone" => b(matches!(
+                c?.client_state,
+                crate::client::ClientState::Connected | crate::client::ClientState::LinkDead
+            )),
+            "IsMedding" => b(c?.is_medding()),
+            "GetTargetRingX" => f64::from(c?.casting.target_ring[0]),
+            "GetTargetRingY" => f64::from(c?.casting.target_ring[1]),
+            "GetTargetRingZ" => f64::from(c?.casting.target_ring[2]),
+            "GetAggroCount" => f64::from(c?.vitals.aggro_count),
             "GetEXPForLevel" => b(f.exp_for_level(&fm()?, r, args[0] as i64 as u16)),
             // GetEXPPercentage: the position between this level's and the next one's experience
             "GetEXPPercentage" => {
@@ -1660,6 +1669,25 @@ mod tests {
         assert_eq!(get("GetAFK"), Some(1.0));
         assert_eq!(get("GetHorseId"), Some(42.0));
         assert_eq!(get("GetTotalSecondsPlayed"), Some(99.0));
+        assert_eq!(get("InZone"), Some(0.0), "not connected yet");
+        assert_eq!(get("GetAggroCount"), Some(0.0));
+        assert_eq!(get("GetTargetRingX"), Some(0.0));
+        {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.client_state = crate::client::ClientState::LinkDead;
+            c.vitals.aggro_count = 2;
+            c.casting.target_ring = [1.5, -2.0, 3.0];
+        }
+        let get = |s: &mut Server, k: &str| s.quest_mob_get(id, k, [0.0; 2]);
+        assert_eq!(
+            get(&mut s, "InZone"),
+            Some(1.0),
+            "a linkdead client is in the zone"
+        );
+        assert_eq!(get(&mut s, "GetAggroCount"), Some(2.0));
+        assert_eq!(get(&mut s, "GetTargetRingY"), Some(-2.0));
+        assert_eq!(get(&mut s, "GetTargetRingZ"), Some(3.0));
+        assert!(get(&mut s, "IsMedding").is_some());
         // an NPC has none of it
         assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
     }

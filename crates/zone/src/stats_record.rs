@@ -104,6 +104,8 @@ pub(crate) fn stats_record(c: &Client, data: &CombatData, rules: &Rules) -> Char
         poison_resist: resist(ResistKind::Poison) - sp.pr,
         disease_resist: resist(ResistKind::Disease) - sp.dr,
         corruption_resist: resist(ResistKind::Corruption) - sp.corrup,
+        // no spell effect fills spellbonuses.Heroic* upstream (bonuses.cpp sets them from items only), so the
+        // spell side below is always 0 and the column is the item part
         heroic_strength: ib.heroic[0] - sp.more.heroic_str,
         heroic_stamina: ib.heroic[1] - sp.more.heroic_sta,
         heroic_dexterity: ib.heroic[2] - sp.heroic_dex,
@@ -126,9 +128,12 @@ pub(crate) fn stats_record(c: &Client, data: &CombatData, rules: &Rules) -> Char
         damage_shield_mitigation: ib.ds_mitigation - sp.more.ds_mitigation,
         damage_shield: ib.damage_shield - sp.more.damage_shield,
         dot_shielding: ib.dot_shielding - sp.more.do_t_shielding,
-        hp_regen: (c.calc_hp_regen(data, rules, false) - sp.hp_regen) as i32,
-        mana_regen: (c.calc_mana_regen(rules, false) - sp.more.mana_regen) as i32,
-        endurance_regen: (c.calc_end_regen(data, rules, false) - sp.endurance_regen) as i32,
+        // Mob::GetHPRegen / GetManaRegen return the `hp_regen` / `mana_regen` members, which only bots, mercs and
+        // NPCs fill (a client's stay at the constructor's 0), and Mob::GetEnduranceRegen is "not implemented" (0):
+        // the record holds minus the spell bonus
+        hp_regen: (-sp.hp_regen) as i32,
+        mana_regen: (-sp.more.mana_regen) as i32,
+        endurance_regen: (-sp.endurance_regen) as i32,
         shielding: ib.melee_mitigation - sp.more.melee_mitigation,
         spell_damage: ib.spell_dmg - sp.more.spell_dmg,
         heal_amount: ib.heal_amt - sp.more.heal_amt,
@@ -262,9 +267,20 @@ mod tests {
         c.mob.buffs.stats.mana = 100;
         c.vitals.stats[0] += 20;
         c.max_mana += 100;
+        c.mob.buffs.stats.hp_regen = 5;
+        c.mob.buffs.stats.more.mana_regen = 3;
+        c.mob.buffs.stats.endurance_regen = 2;
+        c.vitals.item.heroic[0] = 7;
         let after = stats_record(&s.entity.clients[&id], &s.combat_data, &s.rules);
         assert_eq!(after.strength, before.strength);
         assert_eq!(after.mana, before.mana);
+        // the regen members of a client are 0 upstream: the record holds minus the spell bonus
+        assert_eq!(
+            (after.hp_regen, after.mana_regen, after.endurance_regen),
+            (-5, -3, -2)
+        );
+        // heroic stats are the items' (no spell effect makes any)
+        assert_eq!(after.heroic_strength, 7);
     }
 
     /// The write: the first call inserts (created_at and updated_at set), the next one updates the same row and

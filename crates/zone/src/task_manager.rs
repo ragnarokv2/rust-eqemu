@@ -1684,52 +1684,88 @@ impl Server {
         }
     }
 
-    pub async fn handle_task_deliver(
+    /// `ClientTaskState::UpdateTasks(filter, count)` for a hand-in to `npc`: the Deliver activities
+    /// (`item_id` set) or the GiveCash activities (`item_id` 0, `count` the coin in copper).
+    /// Returns the largest count an activity took (`max_updated`).
+    pub(crate) async fn update_tasks_on_npc(
         &mut self,
         client_id: u16,
-        npc_type_id: u32,
+        npc: u16,
+        activity_type: TaskActivityType,
         item_id: u32,
-        _cash: u32,
-    ) {
-        if !self.rules.b("TaskSystem:EnableTaskSystem") {
-            return;
-        }
+        count: i32,
+    ) -> i32 {
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return 0;
+        };
+        let npc_type_id = n.npc_type.npc_id;
+        let name = String::from_utf8_lossy(&n.name)
+            .trim_end_matches(' ')
+            .to_string();
+        let clean = self.mob_clean_name(npc);
         let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
+        let proximity = self.rules.b("TaskSystem:EnableTaskProximity");
         let updates = {
             let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
+                return 0;
             };
             let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
+            for ti in c.tasks.all_active_tasks() {
                 let Some(task) = self.tasks.get_task(ti.task_id) else {
                     continue;
                 };
                 for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Deliver {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    if (is_in_match_list_u32(&act.npc_match_list, npc_type_id)
-                        || (!act.target_name.is_empty()
-                            && act.target_name.parse::<u32>().ok() == Some(npc_type_id)))
-                        && (item_id == 0 || is_in_match_list_u32(&act.item_id_list, item_id))
+                    // CanUpdate
+                    if act.goal_method == TaskMethodType::Quest
+                        || act.activity_type != activity_type
+                        || ti.activity[act_id].activity_state != ActivityState::Active
+                        || (!act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id))
                     {
-                        to_update.push((ti.task_id, act_id));
+                        continue;
                     }
+                    if act.has_area && proximity {
+                        let p = c.position;
+                        if p[0] < act.min_x
+                            || p[0] > act.max_x
+                            || p[1] < act.min_y
+                            || p[1] > act.max_y
+                            || p[2] < act.min_z
+                            || p[2] > act.max_z
+                        {
+                            continue;
+                        }
+                    }
+                    if !act.item_id_list.is_empty()
+                        && item_id != 0
+                        && !is_in_match_list_u32(&act.item_id_list, item_id)
+                    {
+                        continue;
+                    }
+                    if !act.npc_match_list.is_empty()
+                        && !is_in_match_list_partial(&act.npc_match_list, &name)
+                        && !is_in_match_list_partial(&act.npc_match_list, &clean)
+                        && !is_in_match_list_u32(&act.npc_match_list, npc_type_id)
+                    {
+                        continue;
+                    }
+                    let remaining = act.goal_count - ti.activity[act_id].done_count;
+                    to_update.push((ti.task_id, act_id, count.min(remaining)));
                 }
             }
             to_update
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
-            self.update_task_activity(client_id, task_id, act_id, 1)
+        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+        let max_taken = updates
+            .iter()
+            .filter(|u| pairs.contains(&(u.0, u.1)))
+            .map(|u| u.2)
+            .max()
+            .unwrap_or(0);
+        for (task_id, act_id) in pairs {
+            self.update_task_activity(client_id, task_id, act_id, count)
                 .await;
         }
+        max_taken
     }
 
     pub async fn handle_task_explore(&mut self, client_id: u16, pos: [f32; 3]) {

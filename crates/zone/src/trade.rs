@@ -14,14 +14,17 @@
 //! to the trade window, and back out on cancel).
 
 use eq_rof2::ops::{
-    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_TradeRequestAck,
+    OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_MoneyUpdate,
+    OP_TradeRequestAck,
 };
 
 use crate::Server;
 use crate::inventory::Save;
 use crate::inventory_profile::invslot;
+use crate::item_instance::ItemInstance;
 use crate::log;
 use crate::quest::{HostAction, TradeData};
+use crate::tasks::TaskActivityType;
 
 /// invslot::TRADE_NPC_END
 const TRADE_NPC_END: i16 = 3003;
@@ -105,8 +108,10 @@ impl Server {
         c.queue(OP_TradeRequestAck, b);
     }
 
-    /// Handle_OP_MoveCoin for the trade window: MoveCoin_Struct {from_slot, to_slot, cointype1,
-    /// cointype2, amount}; slot 1 is the inventory, 3 the trade window.
+    /// Handle_OP_MoveCoin / `Client::OPMoveCoin`: MoveCoin_Struct {from_slot, to_slot, cointype1,
+    /// cointype2, amount}; slots -1 destroy, 0 cursor, 1 inventory, 2 bank, 3 trade window (or the parcel
+    /// window with no trade partner), 4 shared bank (not ported). The RoF2 client takes coin onto the
+    /// cursor first (1 -> 0) and drops it on the NPC from there (0 -> 3).
     pub async fn handle_move_coin(&mut self, id: u16, d: &[u8]) {
         if d.len() != 20 {
             log!(
@@ -118,42 +123,62 @@ impl Server {
         }
         let w = |i: usize| i32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
         let (from, to, t1, t2, amount) = (w(0), w(4), w(8) as usize, w(12) as usize, w(16));
+        // a malicious packet; a coin type is 0 copper .. 3 platinum
+        if amount < 0 || t1 > 3 || t2 > 3 {
+            return;
+        }
+        let Some(c) = self.cl(id) else { return };
+        let trader = c.trade.with;
         // no trade partner: the coin goes to the parcel window
-        if self.cl(id).is_some_and(|c| c.trade.with.is_none()) {
+        if trader.is_none() && to == 3 {
             self.parcel_move_coin(id, from, to, t1, t2, amount);
             self.save_coin(id).await;
             return;
         }
+        if (from == 2 || to == 2)
+            && !self
+                .closest_banker(id)
+                .is_some_and(|(_, dist)| dist <= crate::inventory::USE_NPC_RANGE2)
+        {
+            return;
+        }
         let Some(c) = self.cl(id) else { return };
-        if c.trade.with.is_none() || amount <= 0 || t1 != t2 || t1 > 3 {
+        // the source: the cursor, the purse or the bank (the trade window cannot give coin back)
+        let Some(have) = coin_get(&c.pp, from, t1) else {
             return;
-        }
-        // coin types: 0 copper, 1 silver, 2 gold, 3 platinum. Only inventory -> trade window moves
-        // coin; the C++ has no source bucket for a move out of the window ("can't move coin from trade")
-        if (from, to) != (1, 3) {
-            return;
-        }
-        let have = match t1 {
-            0 => c.pp.copper,
-            1 => c.pp.silver,
-            2 => c.pp.gold,
-            _ => c.pp.platinum,
         };
-        // "don't allow them to go into negatives": at most what they have
-        let mut amount = have.min(amount).max(0) as u32;
-        // the coin in the window: an overflow of the window's counter would lose it, so it stays
-        amount = amount.min(u32::MAX - c.trade.coin[t1]);
-        let left = have - amount as i32;
-        match t1 {
-            0 => c.pp.copper = left,
-            1 => c.pp.silver = left,
-            2 => c.pp.gold = left,
-            _ => c.pp.platinum = left,
+        // "don't allow them to go into negatives", and the conversion between coin types
+        let value = [1u64, 10, 100, 1000];
+        let take = u64::try_from(have).unwrap_or(0).min(amount as u64);
+        let add = take * value[t1] / value[t2];
+        let take = add * value[t2] / value[t1];
+        coin_set(&mut c.pp, from, t1, have - take as i32);
+        match to {
+            0..=2 => {
+                if let Some(cur) = coin_get(&c.pp, to, t2)
+                    && let Some(sum) = cur.checked_add(add as i32)
+                    && add as i32 >= 0
+                {
+                    coin_set(&mut c.pp, to, t2, sum);
+                }
+            }
+            3 if trader.is_some() => {
+                if let Some(sum) = c.trade.coin[t2].checked_add(add as u32) {
+                    c.trade.coin[t2] = sum;
+                }
+                self.trade_coin_added(id, t2, add as u32);
+            }
+            _ => {}
         }
-        c.trade.coin[t1] += amount;
-        self.trade_coin_added(id, t1, amount);
-        // OPMoveCoin ends with SaveCurrency()
+        // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
         self.save_coin(id).await;
+        if let Some(c) = self.cl(id) {
+            let b: Vec<u8> = [c.pp.platinum, c.pp.gold, c.pp.silver, c.pp.copper]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect();
+            c.queue(OP_MoneyUpdate, b);
+        }
     }
 
     /// Client::SaveCurrency of the coin moves
@@ -194,13 +219,15 @@ impl Server {
         if !self.entity.npcs.contains_key(&npc) {
             return;
         }
-        let trade = TradeData {
+        let mut trade = TradeData {
             items,
             copper: coin[0],
             silver: coin[1],
             gold: coin[2],
             platinum: coin[3],
         };
+        self.update_tasks_on_deliver(id, npc, &mut trade, &mut insts)
+            .await;
         // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
         let given: Vec<crate::player_events_more::HandinItem> = insts
             .iter()
@@ -228,6 +255,61 @@ impl Server {
             .collect();
         let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
         self.pe_handin(id, npc, &given, &returned, coin, back);
+    }
+
+    /// `ClientTaskState::UpdateTasksOnDeliver` (before EVENT_TRADE): the coin counts for the GiveCash
+    /// activities, each item for the Deliver ones. An NPC without EVENT_TRADE keeps what a task took
+    /// (`RemoveTaskDeliveredItems`); a quest NPC still sees the whole hand-in.
+    async fn update_tasks_on_deliver(
+        &mut self,
+        id: u16,
+        npc: u16,
+        trade: &mut TradeData,
+        insts: &mut Vec<(u8, ItemInstance)>,
+    ) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let cash = trade.copper + trade.silver * 10 + trade.gold * 100 + trade.platinum * 1000;
+        if cash != 0 {
+            self.update_tasks_on_npc(id, npc, TaskActivityType::GiveCash, 0, cash as i32)
+                .await;
+        }
+        let mut taken = vec![];
+        for (n, it) in trade.items.iter().enumerate() {
+            let Some(it) = it else { continue };
+            let count = if it.stackable { it.charges } else { 1 };
+            let d = self
+                .update_tasks_on_npc(id, npc, TaskActivityType::Deliver, it.id, count)
+                .await;
+            if d > 0 {
+                taken.push((n, d, count));
+            }
+        }
+        if taken.is_empty() {
+            return;
+        }
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let type_id = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(npc));
+        self.snap_add(&mut snap, u32::from(id));
+        if q.npc_has_trade(type_id, snap) {
+            return;
+        }
+        for (n, d, count) in taken {
+            if d >= count {
+                trade.items[n] = None;
+                insts.retain(|(s, _)| usize::from(*s) != n);
+            } else if let Some(it) = trade.items[n].as_mut() {
+                it.charges -= d;
+                if let Some((_, inst)) = insts.iter_mut().find(|(s, _)| usize::from(*s) == n) {
+                    inst.charges -= d as i16;
+                }
+            }
+        }
     }
 
     /// ReturnHandinItems for a hand-in no script saw: every item and the coin, and the NPC says so.
@@ -432,6 +514,44 @@ impl Server {
     }
 }
 
+/// A coin counter of the profile by `MoveCoin_Struct` slot (0 cursor, 1 purse, 2 bank) and type
+/// (0 copper .. 3 platinum).
+fn coin_get(pp: &crate::structs::emu::PlayerProfile_Struct, slot: i32, t: usize) -> Option<i32> {
+    Some(match (slot, t) {
+        (0, 0) => pp.copper_cursor,
+        (0, 1) => pp.silver_cursor,
+        (0, 2) => pp.gold_cursor,
+        (0, 3) => pp.platinum_cursor,
+        (1, 0) => pp.copper,
+        (1, 1) => pp.silver,
+        (1, 2) => pp.gold,
+        (1, 3) => pp.platinum,
+        (2, 0) => pp.copper_bank,
+        (2, 1) => pp.silver_bank,
+        (2, 2) => pp.gold_bank,
+        (2, 3) => pp.platinum_bank,
+        _ => return None,
+    })
+}
+
+fn coin_set(pp: &mut crate::structs::emu::PlayerProfile_Struct, slot: i32, t: usize, v: i32) {
+    match (slot, t) {
+        (0, 0) => pp.copper_cursor = v,
+        (0, 1) => pp.silver_cursor = v,
+        (0, 2) => pp.gold_cursor = v,
+        (0, 3) => pp.platinum_cursor = v,
+        (1, 0) => pp.copper = v,
+        (1, 1) => pp.silver = v,
+        (1, 2) => pp.gold = v,
+        (1, 3) => pp.platinum = v,
+        (2, 0) => pp.copper_bank = v,
+        (2, 1) => pp.silver_bank = v,
+        (2, 2) => pp.gold_bank = v,
+        (2, 3) => pp.platinum_bank = v,
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -576,6 +696,84 @@ end"#,
             "{}",
             texts(&mut s, cid)
         );
+    }
+
+    /// The RoF2 client takes coin onto the cursor (1 -> 0) and drops it on the NPC from there (0 -> 3):
+    /// the coin reaches the hand-in, and 5000pp does not come straight back.
+    #[tokio::test(flavor = "current_thread")]
+    async fn coin_dropped_from_the_cursor_reaches_the_npc() {
+        let (mut s, cid, nid) =
+            setup("function event_trade(e) e.other:Message(15, 'plat ' .. e.trade.platinum) end");
+        s.cl(cid).unwrap().pp.platinum = 5000;
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let mv = |from: i32, to: i32| -> Vec<u8> {
+            [from, to, 3, 3, 5000]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect()
+        };
+        s.handle_move_coin(cid, &mv(1, 0)).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(({ c.pp.platinum }, { c.pp.platinum_cursor }), (0, 5000));
+        s.handle_move_coin(cid, &mv(0, 3)).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(({ c.pp.platinum_cursor }, c.trade.coin[3]), (0, 5000));
+        s.handle_trade_accept_click(cid, &[]).await;
+        assert!(
+            texts(&mut s, cid).contains("plat 5000"),
+            "{}",
+            texts(&mut s, cid)
+        );
+    }
+
+    /// A Deliver task activity advances on a hand-in. A quest NPC (EVENT_TRADE) still sees the item, an
+    /// NPC without one keeps it, as UpdateTasksOnDeliver does.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_hand_in_advances_a_deliver_task_step() {
+        use crate::tasks::{ActivityInformation, TaskActivityType, TaskInformation, TaskType};
+        for (script, kept) in [
+            ("function event_trade(e) end", false),
+            ("function event_say(e) end", true),
+        ] {
+            let (mut s, cid, nid) = setup(script);
+            s.tasks.tasks.insert(
+                7,
+                TaskInformation {
+                    id: 7,
+                    type_: TaskType::Quest,
+                    title: "T".into(),
+                    activity_count: 1,
+                    activities: vec![ActivityInformation {
+                        activity_type: TaskActivityType::Deliver,
+                        goal_count: 1,
+                        item_id_list: "1234".into(),
+                        npc_match_list: "100".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            s.accept_task(cid, 7, nid, false).await;
+            let mut req = u32::from(nid).to_le_bytes().to_vec();
+            req.extend(u32::from(cid).to_le_bytes());
+            s.handle_trade_request(cid, &req).await;
+            s.cl(cid).unwrap().items.inv.put_item(3000, item(1234));
+            s.handle_trade_accept_click(cid, &[]).await;
+            let c = &s.entity.clients[&cid];
+            let done = c.tasks.get_task(7).map_or(-1, |t| t.activity[0].done_count);
+            let completed = c.tasks.completed_tasks.iter().any(|t| t.task_id == 7);
+            assert!(
+                done == 1 || completed,
+                "the step did not advance ({script})"
+            );
+            assert_eq!(
+                c.items.inv.cursor_item().is_none(),
+                kept,
+                "item kept? ({script})"
+            );
+        }
     }
 
     /// Hot reload in the middle of a hand-in: the window is open when the script changes, the

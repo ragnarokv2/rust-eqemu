@@ -55,6 +55,18 @@ impl UserData for Spawn {
         read!("CurrentNPCID", |i| i.current_npc_id);
         read!("GetSpawnCondition", |i| i.condition_id);
         read!("GetKillCount", |i| i.kill_count);
+        read!("GetX", |i| i.pos[0]);
+        read!("GetY", |i| i.pos[1]);
+        read!("GetZ", |i| i.pos[2]);
+        read!("GetHeading", |i| i.pos[3]);
+        // Spawn2::SetTimer(duration): the point's respawn timer runs for that many ms from now
+        m.add_method("SetTimer", |_, s, ms: u32| {
+            s.host.act(HostAction::UpdateSpawnTimer {
+                spawn2_id: s.id,
+                ms,
+            });
+            Ok(())
+        });
         for (name, op) in [
             ("SetVariance", SpawnOp::SetVariance as fn(u32) -> SpawnOp),
             ("SetRespawnTimer", SpawnOp::SetRespawnTimer),

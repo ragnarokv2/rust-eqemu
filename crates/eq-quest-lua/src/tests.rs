@@ -264,7 +264,7 @@ impl QuestHost for Fake {
         vec![9, 10]
     }
     fn spawn_info(&self, id: u32) -> Option<crate::SpawnInfo> {
-        (id == 9).then(|| crate::SpawnInfo {
+        (id == 9).then_some(crate::SpawnInfo {
             spawn2_id: 9,
             respawn_time: 640,
             variance: 30,
@@ -273,7 +273,7 @@ impl QuestHost for Fake {
             condition_id: 2,
             kill_count: 4,
             enabled: true,
-            ..Default::default()
+            pos: [1.5, 2.5, 3.5, 90.0],
         })
     }
     fn door_ids(&self) -> Vec<u32> {
@@ -2784,6 +2784,60 @@ end"#,
         "{:?}",
         host.calls()
     );
+}
+
+#[test]
+fn zone_object_depop_repop_hotzone_and_instance_timer_are_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  z:Depop(true)
+  z:Repop()
+  z:SetIsHotzone(true)
+  z:SetInstanceTimer(90)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert_eq!(a[0], HostAction::DepopZone { start_timer: true });
+    assert_eq!(a[1], HostAction::RepopZone { forced: false });
+    assert_eq!(
+        a[2],
+        HostAction::ZoneSet {
+            key: "hotzone",
+            value: 1
+        }
+    );
+    assert_eq!(
+        a[3],
+        HostAction::ZoneSet {
+            key: "instance_timer",
+            value: 90
+        }
+    );
+}
+
+#[test]
+fn spawn_point_position_and_timer() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local s = eq.get_entity_list():GetSpawnByID(9)
+  e.self:Say(s:GetX() .. "," .. s:GetY() .. "," .. s:GetZ() .. "," .. s:GetHeading())
+  s:SetTimer(5000)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("1.5,2.5,3.5,90"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::UpdateSpawnTimer {
+        spawn2_id: 9,
+        ms: 5000
+    }));
 }
 
 #[test]
@@ -8169,4 +8223,27 @@ end"#,
     // 200 calls in the same millisecond gave one value before
     assert!(!said.contains("distinct 1 "), "{said}");
     assert!(said.contains(" only "), "{said}");
+}
+
+#[test]
+fn a_coin_hand_in_claimed_after_a_failed_item_check_is_not_returned() {
+    // an item check that fails first, then the coin claimed whole (the exact fee, 5pp)
+    let (q, host, _d) = setup(&format!(
+        r#"{ITEMS_LUA}
+function event_trade(e)
+  if check_turn_in(e.trade, {{item1 = 1001, item2 = 1001}}) then
+    e.self:Say("items")
+  elseif e.trade.platinum >= 5 then
+    if check_turn_in(e.trade, {{platinum = e.trade.platinum, gold = e.trade.gold, silver = e.trade.silver, copper = e.trade.copper}}) then
+      e.self:Say("paid")
+    end
+  end
+  return_items(e.self, e.other)
+end"#
+    ));
+    let trade = trade_of([None, None, None, None], 5);
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 paid None"]);
+    assert!(host.actions().is_empty(), "{:?}", host.actions());
 }

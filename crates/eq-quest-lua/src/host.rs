@@ -791,6 +791,11 @@ pub enum HostAction {
     DepopZone {
         start_timer: bool,
     },
+    /// `Zones:SetIsHotzone(bool)` (key "hotzone"), `Zones:SetInstanceTimer(seconds)` (key "instance_timer")
+    ZoneSet {
+        key: &'static str,
+        value: i64,
+    },
     /// `eq.repop_zone([forced])`: Zone::Repop
     RepopZone {
         forced: bool,

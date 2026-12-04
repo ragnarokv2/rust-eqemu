@@ -264,6 +264,21 @@ impl Server {
         ))
     }
 
+    /// Makes the merchant's list and its items known before `alt_merchant_entries` reads them: the
+    /// item source holds only what was loaded (a plain merchant does this when it opens).
+    async fn load_alt_merchant(&mut self, merchant: u32) {
+        if !self.merchants.permanent.contains_key(&merchant) {
+            self.load_new_merchant_data(merchant).await;
+        }
+        let ids = self
+            .merchants
+            .permanent
+            .get(&merchant)
+            .map(|l| l.iter().map(|m| m.item).collect())
+            .unwrap_or_default();
+        self.load_items(ids).await;
+    }
+
     /// The entries of a merchant list a client may see: level and faction (`GetModCharacterFactionLevel`)
     fn alt_merchant_entries(
         &self,
@@ -315,6 +330,7 @@ impl Server {
         if self.currency_item_id(currency).await == 0 {
             return;
         }
+        self.load_alt_merchant(merchant).await;
         let mut head = format!("{currency}|1|{currency}");
         let mut body = String::new();
         let mut count = 0;
@@ -360,6 +376,7 @@ impl Server {
             return;
         }
         let item_id = u32_at(d, 4);
+        self.load_alt_merchant(merchant).await;
         let entry = self
             .alt_merchant_entries(id, merchant, faction)
             .into_iter()
@@ -629,7 +646,7 @@ mod tests {
 
     use super::*;
     use crate::client::{Client, ClientState};
-    use crate::item_data::{DbItems, ItemData};
+    use crate::item_data::{DbItems, ItemData, ItemSource};
     use crate::merchant::MerchantEntry;
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
@@ -772,6 +789,50 @@ mod tests {
             !c.outbox.iter().any(|(o, _)| *o == OP_AltCurrency),
             "no balance was sent"
         );
+    }
+
+    /// The item source holds only what was loaded: a merchant list whose items nobody read yet must
+    /// still answer with its wares (an unread list answered empty).
+    #[tokio::test]
+    async fn the_merchant_list_loads_its_items_first() {
+        struct Lazy {
+            all: Vec<Arc<ItemData>>,
+            seen: Vec<Arc<ItemData>>,
+        }
+        impl ItemSource for Lazy {
+            fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+                self.seen.iter().find(|i| i.ID == id).cloned()
+            }
+            fn load<'a>(
+                &'a mut self,
+                _: &'a crate::db::Db,
+                _: &'a crate::rules::Rules,
+                ids: Vec<u32>,
+            ) -> crate::item_data::Fut<'a> {
+                for i in self.all.iter().filter(|i| ids.contains(&{ i.ID })) {
+                    self.seen.push(i.clone());
+                }
+                Box::pin(async { Ok(()) })
+            }
+        }
+        let (mut s, id, npc) = world();
+        let all = vec![
+            Arc::new(item(CURRENCY_ITEM, true, 0)),
+            Arc::new(item(WARES, false, 50)),
+        ];
+        let seen = vec![all[0].clone()];
+        s.items.source = Box::new(Lazy { all, seen });
+        s.handle_alt_currency_merchant_request(id, &le(&[u32::from(npc)]))
+            .await;
+        let reply = s
+            .cl(id)
+            .unwrap()
+            .outbox
+            .iter()
+            .find(|(o, _)| *o == OP_AltCurrencyMerchantReply)
+            .map(|(_, b)| String::from_utf8_lossy(b).to_string())
+            .unwrap_or_default();
+        assert!(reply.contains("|1^"), "{reply:?}");
     }
 
     /// The merchant list answer names the wares; one out of reach or not an alt currency merchant answers

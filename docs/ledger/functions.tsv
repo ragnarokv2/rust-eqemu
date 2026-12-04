@@ -126,8 +126,8 @@ zone/attack.cpp Mob::GetBestMeleeSkill	present	crates/eq-formulas/src/formulas.r
 zone/attack.cpp Mob::GetClassRaceACBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetDefensiveProcChances	present	crates/zone/src/procs.rs	-	
-zone/attack.cpp Mob::GetEnduranceRegen	unknown		-	
-zone/attack.cpp Mob::GetHPRegen	unknown		-	
+zone/attack.cpp Mob::GetEnduranceRegen	present	crates/zone/src/stats_record.rs	-	
+zone/attack.cpp Mob::GetHPRegen	present	crates/zone/src/stats_record.rs	-	
 zone/attack.cpp Mob::GetHPRegenPerSecond	unknown		-	
 zone/attack.cpp Mob::GetHandToHandDamage	unknown		-	
 zone/attack.cpp Mob::GetHandToHandDelay	unknown		-	
@@ -10992,7 +10992,7 @@ zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zo
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	
@@ -11325,7 +11325,7 @@ zone/zone.cpp Zone::CountAuth	unknown		-
 zone/zone.cpp Zone::DeleteBucket	unknown		-	
 zone/zone.cpp Zone::DeleteQGlobal	unknown		-	
 zone/zone.cpp Zone::DeleteVariable	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/host.rs	-	
+zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::DisableRespawnTimers	unknown		-	
 zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	

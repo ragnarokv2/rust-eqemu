@@ -244,6 +244,25 @@ pub async fn gm_say(b: &Bot, cmd: &str, expect: &str) -> Result<String, BotError
     }
 }
 
+/// Say a GM command that answers with a popup window (`#show stats`) and wait for a window whose text
+/// contains `expect`. The chat line counts too: the zone sends the stats as chat when the window text
+/// is too long for the packet.
+pub async fn gm_window(b: &Bot, cmd: &str, expect: &str) -> Result<String, BotError> {
+    let mut ev = b.events();
+    b.say(cmd);
+    let r = ev
+        .wait_for(
+            |e| matches!(e, Event::Window(_, t) | Event::Text(_, t) if t.contains(expect)),
+            Duration::from_secs(10),
+        )
+        .await;
+    match r {
+        Ok(Event::Window(..) | Event::Text(..)) => Ok(expect.to_string()),
+        Ok(_) => unreachable!(),
+        Err(_) => Err(format!("`{cmd}`: no window or text containing {expect:?}").into()),
+    }
+}
+
 /// The first number after `marker` in `text` ("NPC 1234 | ..." -> 1234)
 fn number_after(text: &str, marker: &str) -> Option<u32> {
     let rest = &text[text.find(marker)? + marker.len()..];
@@ -260,7 +279,7 @@ async fn gm_commands(b: &mut Bot) -> Result<String, BotError> {
     gm_say(b, "#gm on", "You are now flagged as a GM.").await?;
     // #level is an alias of #set level (command_subsettings): the rewrite is announced
     gm_say(b, "#level 8", "is now located under #set").await?;
-    let stats = gm_say(b, "#showstats", "Level: 8").await?;
+    let stats = gm_window(b, "#showstats", "Level: 8").await?;
     gm_say(b, "#heal", "to full Health").await?;
     gm_say(b, "#invul on", "now invulnerable").await?;
     gm_say(b, "#invul off", "now vulnerable").await?;

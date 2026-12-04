@@ -304,6 +304,16 @@ pub fn special_mesg(d: &[u8]) -> Option<(u32, String)> {
     Some((typ, c.cstr()?))
 }
 
+/// OP_OnLevelMessage (OnLevelMessage_Struct): the title (128 bytes) and the text (4096 bytes) of a
+/// popup window, each up to its first NUL.
+pub fn popup_window(d: &[u8]) -> Option<(String, String)> {
+    let field = |b: &[u8]| {
+        let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+        String::from_utf8_lossy(&b[..end]).into_owned()
+    };
+    Some((field(d.get(..128)?), field(d.get(128..4224)?)))
+}
+
 /// OP_XTargetResponse: max slots, count, then count x (slot u32, state u8, id u32, name). Returns the
 /// slots in the packet as (slot, spawn id, name).
 /// (slot, spawn id, name) of one extended target slot

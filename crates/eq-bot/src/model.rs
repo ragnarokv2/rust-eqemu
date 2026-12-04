@@ -132,6 +132,8 @@ pub enum Event {
     Message(u32),
     /// OP_SpecialMesg: a server text message (color type, text), e.g. the answer to a GM command
     Text(u32, String),
+    /// OP_OnLevelMessage: a popup window (title, text), e.g. the window of `#show stats`
+    Window(String, String),
     Inventory {
         count: u32,
     },
@@ -393,6 +395,11 @@ impl Model {
                 if let Some((typ, text)) = wire::special_mesg(d) {
                     self.texts.push(text.clone());
                     ev.push(Event::Text(typ, text));
+                }
+            }
+            ops::OP_OnLevelMessage => {
+                if let Some((title, text)) = wire::popup_window(d) {
+                    ev.push(Event::Window(title, text));
                 }
             }
             ops::OP_SimpleMessage | ops::OP_FormattedMessage => {

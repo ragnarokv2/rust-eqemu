@@ -259,6 +259,65 @@ fn tunnel_vision_and_the_pet_initial_aggro_bonus() {
     );
 }
 
+/// The AFK state belongs to the client, not to its entity id: it is gone when the client leaves the zone,
+/// and it follows the client to the new id its death gives it (moving still ends the AFK).
+#[test]
+fn the_afk_state_leaves_with_the_client_and_follows_it_through_death() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    s.rules.set("Character:EnableAutoAFK", "true");
+    s.rules.set("Character:SecondsBeforeIdleNonCombatZone", "5");
+    s.rules.set("Character:SecondsBeforeAFKNonCombatZone", "10");
+    let here = [1.0, 2.0, 3.0, 4.0];
+    let client = |s: &crate::Server| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = 5;
+        c.position = here;
+        c
+    };
+    let stand = |s: &mut crate::Server, id: u16, from: u32| {
+        for (i, ms) in [0u32, 6_000, 11_000].into_iter().enumerate() {
+            crate::timer::set_for_test(from + ms);
+            if i == 0 {
+                s.reset_afk_timer(id);
+            }
+            s.check_auto_idle_afk(id, here);
+        }
+    };
+    crate::timer::set_for_test(1_000_000);
+    let c = client(&s);
+    let id = s.entity.add_client(c);
+    stand(&mut s, id, 1_000_000);
+    assert!(s.entity.clients[&id].is_afk);
+
+    // the client leaves: nothing of it stays under its entity id (ids are given out again, and the same
+    // character back on that id would find its old flags and its old time of the last move)
+    assert!(s.remove_entity(id, None).client.is_some());
+    assert!(!s.afk.states.contains_key(&id));
+    crate::timer::set_for_test(1_600_000);
+    let c = client(&s);
+    let back = s.entity.add_client(c);
+    s.check_auto_idle_afk(back, here);
+    assert!(
+        !s.entity.clients[&back].is_afk && !s.entity.clients[&back].afk_idle,
+        "a fresh client is neither idle nor AFK"
+    );
+
+    // AFK again, then the death: the corpse keeps the id, the client gets a new one
+    stand(&mut s, back, 1_600_000);
+    assert!(s.entity.clients[&back].is_afk);
+    let new = s.entity.rekey_client(back).unwrap();
+    s.afk_rekey(back, new);
+    assert!(!s.afk.states.contains_key(&back));
+    s.check_auto_idle_afk(new, [9.0, 2.0, 3.0, 4.0]);
+    assert!(
+        !s.entity.clients[&new].is_afk,
+        "moving ends the AFK after the death too"
+    );
+}
+
 /// `Character:EnableAutoAFK` and the idle/AFK seconds: a client that stands still turns idle, then AFK;
 /// moving ends both; `AutoIdleFilterPackets` stops position updates reaching the idle client.
 #[test]

@@ -60,6 +60,21 @@ impl Server {
         Some(st)
     }
 
+    /// The client is gone from the zone: its state goes with it. The entity id is given out again, and
+    /// the same character coming back to the same id would find its old flags and its old time of the
+    /// last move (and be set AFK at once).
+    pub(crate) fn afk_forget(&mut self, id: u16) {
+        self.afk.states.remove(&id);
+    }
+
+    /// The client got a new entity id (its corpse keeps the old one): the state follows the client, as
+    /// `m_is_afk` and the others stay with the `Client` in the C++.
+    pub(crate) fn afk_rekey(&mut self, old: u16, new: u16) {
+        if let Some(st) = self.afk.states.remove(&old) {
+            self.afk.states.insert(new, st);
+        }
+    }
+
     /// `Client::ResetAFKTimer`
     pub(crate) fn reset_afk_timer(&mut self, id: u16) {
         if !self.rules.b("Character:EnableAutoAFK") {

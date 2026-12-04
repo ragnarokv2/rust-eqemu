@@ -972,6 +972,7 @@ impl Server {
             // AddCorpse(corpse, GetID()), SetID(0): the corpse takes the old id
             if let Some(new_id) = self.entity.rekey_client(target) {
                 id = new_id;
+                self.afk_rekey(target, new_id);
                 self.clear_combat_target(target);
                 if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)

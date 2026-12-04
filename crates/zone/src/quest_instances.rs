@@ -59,6 +59,54 @@ impl InstanceBackend {
         r.block_on(run_expedition(db, cfg, c))
     }
 
+    /// The getters `GetLearnableDisciplines` / `GetScribeableSpells` of the scripts: the ids a character may
+    /// learn once `Spells:EnableSpellGlobals` / `EnableSpellBuckets` have had their say (nothing to ask with
+    /// both off).
+    pub fn filter_learnable(&self, ids: Vec<u16>, character_id: u32) -> Vec<u16> {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(cfg) = guard.as_ref() else {
+            return ids;
+        };
+        let (globals, buckets) = (
+            cfg.rules.b("Spells:EnableSpellGlobals"),
+            cfg.rules.b("Spells:EnableSpellBuckets"),
+        );
+        if !globals && !buckets {
+            return ids;
+        }
+        let mut rt = self.rt.borrow_mut();
+        if rt.is_none() {
+            let Ok(r) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            else {
+                return ids;
+            };
+            let db = r.block_on(async { cfg.db.detached() });
+            *rt = Some((r, db));
+        }
+        let Some((r, db)) = rt.as_ref() else {
+            return ids;
+        };
+        r.block_on(async {
+            let mut out = Vec::with_capacity(ids.len());
+            for sid in ids {
+                if crate::spell_gates::learnable(db, globals, buckets, sid, character_id).await {
+                    out.push(sid);
+                }
+            }
+            out
+        })
+    }
+
+    /// Whether `Spells:EnableSpellGlobals` or `EnableSpellBuckets` is on.
+    pub fn learn_gates_active(&self) -> bool {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().is_some_and(|cfg| {
+            cfg.rules.b("Spells:EnableSpellGlobals") || cfg.rules.b("Spells:EnableSpellBuckets")
+        })
+    }
+
     /// The data bucket and quest global calls of the scripts.
     pub fn data(&self, c: eq_quest_lua::DataCall) -> Option<String> {
         let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());

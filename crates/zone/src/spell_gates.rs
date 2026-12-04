@@ -5,6 +5,7 @@
 use eq_quest_lua::{BucketScope, DataCall};
 
 use crate::Server;
+use crate::db::Db;
 
 /// `Zone::CompareDataBucket(comparison_type, bucket, value)`: `bucket` is what the table asks for, `value`
 /// what the character's data bucket holds. 0 equal, 1 not equal, 2 >=, 3 <=, 4 >, 5 <, 6 any of `a|b|c`,
@@ -45,100 +46,112 @@ pub(crate) fn compare_data_bucket(comparison: u8, bucket: &str, value: &str) -> 
     }
 }
 
-impl Server {
-    /// `Client::SpellGlobalCheck`: a spell listed in `spell_globals` needs the character's quest global of that
-    /// name at the listed value (a number: at least; else equal). A failed query, or a global the character
-    /// does not have, says no.
-    pub(crate) async fn spell_global_check(&self, spell_id: u16, character_id: u32) -> bool {
-        let Some(rows) = self
-            .db
-            .raw_ok(&format!(
-                "SELECT qglobal, value FROM {} WHERE spellid = {spell_id}",
-                self.db.t("spell_globals")
-            ))
-            .await
-        else {
-            return false;
-        };
-        let text =
-            |v: &Option<Vec<u8>>| String::from_utf8_lossy(v.as_deref().unwrap_or(b"")).to_string();
-        let Some(row) = rows.first() else {
-            return true;
-        };
-        let (name, wanted) = (text(&row[0]), text(&row[1]));
-        if name.is_empty() {
-            return true;
-        }
-        let Some(rows) = self
-            .db
-            .raw_ok(&format!(
-                "SELECT value FROM {} WHERE charid = {character_id} AND name = '{}'",
-                self.db.t("quest_globals"),
-                eq_db_repos::escape(&name)
-            ))
-            .await
-        else {
-            return false;
-        };
-        let Some(row) = rows.first() else {
-            return false;
-        };
-        let have = text(&row[0]);
-        match (have.trim().parse::<i64>(), wanted.trim().parse::<i64>()) {
-            (Ok(h), Ok(w)) => h >= w,
-            _ => have == wanted,
-        }
-    }
+fn text(v: &Option<Vec<u8>>) -> String {
+    String::from_utf8_lossy(v.as_deref().unwrap_or(b"")).to_string()
+}
 
-    /// `Client::SpellBucketCheck`: a spell listed in `spell_buckets` needs the character's data bucket to
-    /// compare as the row says.
-    pub(crate) async fn spell_bucket_check(&self, spell_id: u16, character_id: u32) -> bool {
-        let rows = self
-            .db
-            .raw(&format!(
-                "SELECT bucket_name, bucket_value, bucket_comparison FROM {} WHERE spell_id = {spell_id}",
-                self.db.t("spell_buckets")
-            ))
-            .await;
-        let text =
-            |v: &Option<Vec<u8>>| String::from_utf8_lossy(v.as_deref().unwrap_or(b"")).to_string();
-        let Some(row) = rows.first() else {
-            return true;
-        };
-        let (name, wanted) = (text(&row[0]), text(&row[1]));
-        if name.is_empty() || wanted.is_empty() {
-            return true;
-        }
-        let comparison = text(&row[2]).trim().parse::<u8>().unwrap_or(0);
-        let value = crate::data_bucket::run(
-            &self.db,
-            DataCall::BucketGet {
-                scope: BucketScope {
-                    character_id,
-                    ..Default::default()
-                },
-                key: name,
+/// `Client::SpellGlobalCheck`: a spell listed in `spell_globals` needs the character's quest global of that
+/// name at the listed value (a number: at least; else equal). A failed query, or a global the character
+/// does not have, says no.
+pub(crate) async fn spell_global_check(db: &Db, spell_id: u16, character_id: u32) -> bool {
+    let Some(rows) = db
+        .raw_ok(&format!(
+            "SELECT qglobal, value FROM {} WHERE spellid = {spell_id}",
+            db.t("spell_globals")
+        ))
+        .await
+    else {
+        return false;
+    };
+    let Some(row) = rows.first() else {
+        return true;
+    };
+    let (name, wanted) = (text(&row[0]), text(&row[1]));
+    if name.is_empty() {
+        return true;
+    }
+    let Some(rows) = db
+        .raw_ok(&format!(
+            "SELECT value FROM {} WHERE charid = {character_id} AND name = '{}'",
+            db.t("quest_globals"),
+            eq_db_repos::escape(&name)
+        ))
+        .await
+    else {
+        return false;
+    };
+    let Some(row) = rows.first() else {
+        return false;
+    };
+    let have = text(&row[0]);
+    match (have.trim().parse::<i64>(), wanted.trim().parse::<i64>()) {
+        (Ok(h), Ok(w)) => h >= w,
+        _ => have == wanted,
+    }
+}
+
+/// `Client::SpellBucketCheck`: a spell listed in `spell_buckets` needs the character's data bucket to
+/// compare as the row says.
+pub(crate) async fn spell_bucket_check(db: &Db, spell_id: u16, character_id: u32) -> bool {
+    let rows = db
+        .raw(&format!(
+            "SELECT bucket_name, bucket_value, bucket_comparison FROM {} WHERE spell_id = {spell_id}",
+            db.t("spell_buckets")
+        ))
+        .await;
+    let Some(row) = rows.first() else {
+        return true;
+    };
+    let (name, wanted) = (text(&row[0]), text(&row[1]));
+    if name.is_empty() || wanted.is_empty() {
+        return true;
+    }
+    let comparison = text(&row[2]).trim().parse::<u8>().unwrap_or(0);
+    let value = crate::data_bucket::run(
+        db,
+        DataCall::BucketGet {
+            scope: BucketScope {
+                character_id,
+                ..Default::default()
             },
+            key: name,
+        },
+    )
+    .await
+    .unwrap_or_default();
+    compare_data_bucket(comparison, &wanted, &value)
+}
+
+/// The tail of `GetLearnableDisciplines` / `GetScribeableSpells` for one spell: with
+/// `Spells:EnableSpellGlobals` the quest global decides, else with `Spells:EnableSpellBuckets` the data
+/// bucket (a failed globals check does not fall through to the buckets). The GM commands and the getters of
+/// the scripts share it.
+pub(crate) async fn learnable(
+    db: &Db,
+    globals: bool,
+    buckets: bool,
+    spell_id: u16,
+    character_id: u32,
+) -> bool {
+    if globals {
+        spell_global_check(db, spell_id, character_id).await
+    } else if buckets {
+        spell_bucket_check(db, spell_id, character_id).await
+    } else {
+        true
+    }
+}
+
+impl Server {
+    pub(crate) async fn spell_learnable(&self, spell_id: u16, character_id: u32) -> bool {
+        learnable(
+            &self.db,
+            self.rules.b("Spells:EnableSpellGlobals"),
+            self.rules.b("Spells:EnableSpellBuckets"),
+            spell_id,
+            character_id,
         )
         .await
-        .unwrap_or_default();
-        compare_data_bucket(comparison, &wanted, &value)
-    }
-
-    /// The tail of `GetLearnableDisciplines` / `GetScribeableSpells` for one spell: with
-    /// `Spells:EnableSpellGlobals` the quest global decides, else with `Spells:EnableSpellBuckets` the data
-    /// bucket (a failed globals check does not fall through to the buckets).
-    pub(crate) async fn spell_learnable(&self, spell_id: u16, character_id: u32) -> bool {
-        if self.rules.b("Spells:EnableSpellGlobals") {
-            if !self.spell_global_check(spell_id, character_id).await {
-                return false;
-            }
-        } else if self.rules.b("Spells:EnableSpellBuckets")
-            && !self.spell_bucket_check(spell_id, character_id).await
-        {
-            return false;
-        }
-        true
     }
 }
 

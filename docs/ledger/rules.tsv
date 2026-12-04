@@ -391,9 +391,9 @@ Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
 Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
 Spells:FRProjectileItem_Titanium	missing		-	int
-Spells:FRProjectileItem_SOF	missing		-	int
-Spells:FRProjectileItem_NPC	missing		-	int
-Spells:UseLiveSpellProjectileGFX	missing		-	bool
+Spells:FRProjectileItem_SOF	present	crates/zone/src/spell_projectile.rs	-	int
+Spells:FRProjectileItem_NPC	present	crates/zone/src/spell_projectile.rs	-	int
+Spells:UseLiveSpellProjectileGFX	present	crates/zone/src/spell_projectile.rs	-	bool
 Spells:FocusCombatProcs	missing		-	bool
 Spells:PreNerfBardAEDoT	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/npc_spells.rs	-	int

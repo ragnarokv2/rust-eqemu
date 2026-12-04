@@ -296,6 +296,11 @@ impl Server {
         } else if self.entity.npcs.contains_key(&caster) {
             self.quest_event_npc(event, caster, None, &data, 0, &[]);
         }
+        // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives
+        if entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
+            Box::pin(self.try_spell_projectile(caster, center, entry, 1.5)).await;
+            return;
+        }
         for t in self.spell_target_list(caster, center, entry) {
             Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }

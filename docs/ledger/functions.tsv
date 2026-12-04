@@ -10719,8 +10719,8 @@ zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills.rs	-	
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::ProjectileAnimation	unknown		-	
-zone/special_attacks.cpp Mob::ProjectileAttack	unknown		-	
+zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/zone/src/spell_projectile.rs	-	
+zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
@@ -10786,7 +10786,7 @@ zone/spell_effects.cpp Mob::TryDeathSave	present	crates/zone/src/death.rs	-
 zone/spell_effects.cpp Mob::TryDispel	present	crates/zone/src/spell_dispel.rs	-	
 zone/spell_effects.cpp Mob::TryDivineSave	present	crates/zone/src/death.rs	-	
 zone/spell_effects.cpp Mob::TrySpellEffectResist	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spell_effects.cpp Mob::TrySpellProjectile	unknown		-	
+zone/spell_effects.cpp Mob::TrySpellProjectile	present	crates/zone/src/spell_projectile.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerOnCastFocusEffect	unknown		-	
 zone/spell_effects.cpp Mob::TryTriggerOnCastProc	unknown		-	
 zone/spell_effects.cpp Mob::TryTriggerThreshHold	present	crates/zone/src/spell_triggers.rs	-	

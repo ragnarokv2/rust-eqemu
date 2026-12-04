@@ -320,6 +320,7 @@ mod blocked_spells_tests;
 mod item_scroll;
 mod los_cheat;
 pub mod raids;
+mod spell_projectile;
 mod stats_record;
 pub mod task_manager;
 pub mod tasks;
@@ -447,6 +448,8 @@ pub struct Server {
     pub spells: Spells,
     /// casts a used-up rune queued for the next spell pass (spell_cures.rs)
     pub fade_casts: Vec<(u16, u16)>,
+    /// the spell bolts in the air by caster (spell_projectile.rs)
+    pub spell_projectiles: HashMap<u16, Vec<spell_projectile::SpellProjectile>>,
     /// hot reload: bumped when rules, spells or items were swapped
     pub content_gen: u64,
     /// ZoneEventScheduler (scheduler.rs)
@@ -597,6 +600,7 @@ impl Server {
         let (udp_tx, udp_rx) = channel(UDP_QUEUE);
         Server {
             fade_casts: Vec::new(),
+            spell_projectiles: HashMap::new(),
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
@@ -912,6 +916,7 @@ impl Server {
             let t = self.timed().then(Instant::now);
             self.poll_reload_jobs();
             Box::pin(self.process_client_spells()).await;
+            Box::pin(self.process_spell_projectiles()).await;
             Box::pin(self.process_bard_songs()).await;
             self.process_xtargets();
             self.process_aggro_meters();

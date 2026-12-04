@@ -166,6 +166,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             None => -1,
         })
     });
+    // Client::GetHealAmt / GetSpellDmg: the item bonuses' heal amount and spell damage
+    m.add_method("GetHealAmount", |_, e, ()| {
+        crate::api::client_only(e, "GetHealAmount")?;
+        Ok(e.host
+            .stat_bonuses(e.r.id, 0)
+            .map_or(0, |b| b.more.heal_amt))
+    });
+    m.add_method("GetSpellDamage", |_, e, ()| {
+        crate::api::client_only(e, "GetSpellDamage")?;
+        Ok(e.host
+            .stat_bonuses(e.r.id, 0)
+            .map_or(0, |b| b.more.spell_dmg))
+    });
     // Mob::IsBlind: the spell bonuses' blind flag
     m.add_method("IsBlind", |_, e, ()| {
         Ok(e.r.kind != EntKind::Null

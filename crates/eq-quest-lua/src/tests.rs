@@ -482,6 +482,8 @@ impl QuestHost for Fake {
             b.fearless = kind == 1;
             b.aggro_range = 12.5;
             b.more.extra_attack_chance = [4, 5];
+            b.more.heal_amt = 31;
+            b.more.spell_dmg = 41;
             std::rc::Rc::new(b)
         })
     }
@@ -2947,6 +2949,7 @@ fn memmed_spell_and_discipline_slot_lookups() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local c = e.other
+  e.self:Say(c:GetHealAmount() .. "/" .. c:GetSpellDamage())
   e.self:Say(table.concat({c:FindMemmedSpellBySlot(0), c:FindMemmedSpellBySlot(1), c:FindMemmedSpellBySlot(99),
     c:FindMemmedSpellBySpellID(202), c:FindMemmedSpellBySpellID(5), c:FindEmptyMemSlot(),
     c:GetDiscSlotBySpellID(5000), c:GetDiscSlotBySpellID(1), c:GetNextAvailableDisciplineSlot()}, ","))
@@ -2956,7 +2959,8 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
-        host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
+        host.calls().join("|").contains("31/41")
+            && host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
         "{:?}",
         host.calls()
     );

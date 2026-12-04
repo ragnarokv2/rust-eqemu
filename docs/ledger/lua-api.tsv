@@ -339,7 +339,7 @@ Client:GetGMStatus	present	crates/eq-quest-lua		method
 Client:GetGroup	present	crates/eq-quest-lua		method
 Client:GetGroupPoints	present	crates/eq-quest-lua		method
 Client:GetGuildPublicNote	missing			method
-Client:GetHealAmount	missing			method
+Client:GetHealAmount	present	crates/eq-quest-lua		method
 Client:GetHorseId	present	crates/eq-quest-lua		method
 Client:GetHunger	present	crates/eq-quest-lua		method
 Client:GetIP	present	crates/eq-quest-lua		method
@@ -387,7 +387,7 @@ Client:GetScribeableSpells	missing			method, 3 overloads
 Client:GetScribedSpells	present	crates/eq-quest-lua		method
 Client:GetSkillPoints	present	crates/eq-quest-lua		method
 Client:GetSkillTrainLevel	missing			method
-Client:GetSpellDamage	missing			method
+Client:GetSpellDamage	present	crates/eq-quest-lua		method
 Client:GetSpellIDByBookSlot	present	crates/eq-quest-lua		method
 Client:GetSpentAA	present	crates/eq-quest-lua		method
 Client:GetStartZone	present	crates/eq-quest-lua		method

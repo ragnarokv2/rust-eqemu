@@ -10,10 +10,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 229 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 380 | 5 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
-| `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 150 |
+| `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 132 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 135 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4233 | 344 | 0 | 4537 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4233 | 344 | 0 | 4535 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 185 | 818 | 767 | 51 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2023 | 0 | 5010 | not counted |

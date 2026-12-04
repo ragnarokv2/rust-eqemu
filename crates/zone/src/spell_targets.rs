@@ -9,7 +9,9 @@
 //! directional cones (`ConeStartAngle` .. `ConeStopAngle` relative to the caster's heading) and beams (a
 //! strip `aoe_range` wide and `range` long in front of the caster).
 //!
-//! Not ported: raid groups, `TGB` (target group buff), Project Illusion, body-type checks of the
+//! A group spell goes to the caster's group or raid group, or with /tgb to the target's.
+//!
+//! Not ported: Project Illusion, body-type checks of the
 //! undead/summoned/plant/dragon/giant target types (they target like `Target`), aura and trap
 //! exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
 
@@ -123,8 +125,17 @@ impl Server {
         use st::*;
         let f = &spell.formula;
         match f.target_type {
-            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | GROUP | GROUP_TELEPORT | GROUP_NO_PETS
-            | DIRECTIONAL | BEAM | HATE_LIST => Some(caster),
+            // a group spell is cast on the caster's group, or with /tgb on the target's
+            GROUP | GROUP_TELEPORT | GROUP_NO_PETS => {
+                Some(if self.tgb_target(caster, requested, spell) {
+                    requested
+                } else {
+                    caster
+                })
+            }
+            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | DIRECTIONAL | BEAM | HATE_LIST => {
+                Some(caster)
+            }
             AE_TARGET_HATE_LIST | AREA_CLIENT_ONLY | AREA_NPC_ONLY => {
                 if spell.range > 0.0 {
                     (requested != 0).then_some(requested)
@@ -178,49 +189,162 @@ impl Server {
         if detrimental { a != b } else { a == b }
     }
 
-    /// The group (member client ids and their pets) of a client; just the caster when ungrouped.
-    fn spell_group(&self, caster: u16, pets: bool) -> Vec<u16> {
-        let owner = self.ultimate_owner(caster);
+    /// `IsTGBCompatibleSpell`: a beneficial spell with a duration that is no bard song and no illusion.
+    fn tgb_compatible(spell: &SpellData) -> bool {
+        const SE_ILLUSION: i32 = 58;
+        let f = &spell.formula;
+        spell.is_beneficial()
+            && f.buff_duration != 0
+            && !crate::bard::is_bard_song(spell)
+            && !f.effect_id.contains(&SE_ILLUSION)
+    }
+
+    /// The group target types of `DetermineSpellTargets`: with `Character:EnableTGB` and the client's /tgb
+    /// on, a TGB compatible spell that is not an item's (`Spells:AllowItemTGB`) goes to the group of the
+    /// target, when that is a client or a client's pet.
+    fn tgb_target(&self, caster: u16, requested: u16, spell: &SpellData) -> bool {
+        let Some(c) = self.entity.clients.get(&caster) else {
+            return false;
+        };
+        if !(c.tgb && self.rules.b("Character:EnableTGB") && Self::tgb_compatible(spell)) {
+            return false;
+        }
+        if c.casting.item_cast_slot.is_some() && !self.rules.b("Spells:AllowItemTGB") {
+            return false;
+        }
+        requested != caster
+            && self.mob_pos(requested).is_some()
+            && (self.entity.clients.contains_key(&requested)
+                || self.ultimate_owner(requested) != requested)
+    }
+
+    /// The clients in this zone that share a group with the client `of`: its group, else its raid group
+    /// (a raid member outside the 12 groups has none).
+    pub(crate) fn spell_group_members(&self, of: u16) -> Option<Vec<u16>> {
+        let name = eq_db_repos::latin1_decode(&self.entity.clients.get(&of)?.name);
+        let in_zone = |n: &str| self.entity.by_name(n.as_bytes());
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            return Some(g.members.iter().filter_map(|m| in_zone(&m.name)).collect());
+        }
+        let raid = self.raids.by_member(&name)?;
+        let gid = raid.group_of(&name);
+        (gid < crate::raids::MAX_RAID_GROUPS).then(|| {
+            raid.members
+                .iter()
+                .filter(|m| m.group == gid)
+                .filter_map(|m| in_zone(&m.name))
+                .collect()
+        })
+    }
+
+    /// GROUP_BUFF_PETS: the pet of an owner with Pet Affinity (SE 237) that is not charmed.
+    fn affinity_pet(&self, owner: u16) -> Option<u16> {
+        let m = self.spell_mob(owner)?;
+        if !(m.aabonuses.more.give_pet_group_target
+            || m.spellbonuses.more.give_pet_group_target
+            || m.itembonuses.more.give_pet_group_target)
+        {
+            return None;
+        }
+        self.pet_of(owner).filter(|p| {
+            !self
+                .entity
+                .npcs
+                .get(p)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+        })
+    }
+
+    /// The `GroupSpell` action of `Mob::SpellFinished` with `Group::CastGroupSpell` and
+    /// `Raid::CastGroupSpell`: the group of `aim` (the caster unless /tgb picked another), or its raid
+    /// group. The caster is always touched; another member when it stands within the caster's
+    /// `GetAOERange` (and, in a group, beyond the spell's minimum range); a touched member's pet comes
+    /// along with Pet Affinity unless the spell is `ST_GroupNoPets`. A raid member outside the raid's
+    /// groups is touched alone.
+    fn group_spell_targets(&mut self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
+        const BARD: u8 = 8;
+        let pets = spell.formula.target_type != st::GROUP_NO_PETS;
+        let range = self.caster_aoe_range(caster, spell);
+        let (range2, min2) = (range * range, spell.min_range * spell.min_range);
+        let Some(cpos) = self.mob_pos(caster) else {
+            return vec![];
+        };
+        // a client's pet that casts on a client's pet (itself): the group of the owner
+        let caster_owner = self.ultimate_owner(caster);
+        let target = if caster_owner != caster {
+            self.ultimate_owner(aim)
+        } else {
+            aim
+        };
+        let mut out: Vec<u16> = Vec::new();
+        let touch = |s: &Self, out: &mut Vec<u16>, m: u16| {
+            out.push(m);
+            if pets && let Some(p) = s.affinity_pet(m) {
+                out.push(p);
+            }
+        };
         let name = self
             .entity
             .clients
-            .get(&owner)
+            .get(&target)
             .map(|c| eq_db_repos::latin1_decode(&c.name));
-        let mut ids = vec![owner];
-        if let Some(g) = name.and_then(|n| self.groups.get_group_by_client_name(&n)) {
-            ids = g
-                .members
-                .iter()
-                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
-                .collect();
-            if !ids.contains(&owner) {
-                ids.push(owner);
+        let grouped = name
+            .as_ref()
+            .is_some_and(|n| self.groups.get_group_by_client_name(n).is_some());
+        let raid_group = name.as_ref().and_then(|n| {
+            self.raids.by_member(n).map(|r| {
+                let gid = r.group_of(n);
+                let ids: Vec<(u16, u32)> = r
+                    .members
+                    .iter()
+                    .filter_map(|m| Some((self.entity.by_name(m.name.as_bytes())?, m.group)))
+                    .collect();
+                (gid, ids)
+            })
+        });
+        if grouped {
+            let members = self.spell_group_members(target).unwrap_or_default();
+            for &m in &members {
+                let near = self.mob_pos(m).is_some_and(|p| {
+                    let d = d2(cpos, p);
+                    d <= range2 && d >= min2
+                });
+                if m == caster || near {
+                    touch(self, &mut out, m);
+                }
             }
+            // another group's spell reaches its caster too, a bard excepted
+            let class = self
+                .entity
+                .clients
+                .get(&caster)
+                .map(|c| c.class_)
+                .or_else(|| self.entity.npcs.get(&caster).map(|n| n.npc_type.class_))
+                .unwrap_or(0);
+            if !members.contains(&caster) && class != BARD {
+                out.push(caster);
+            }
+        } else if let Some((gid, members)) = raid_group {
+            if gid < crate::raids::MAX_RAID_GROUPS {
+                for (m, g) in members {
+                    let near = g == gid && self.mob_pos(m).is_some_and(|p| d2(cpos, p) <= range2);
+                    if m == caster || near {
+                        touch(self, &mut out, m);
+                    }
+                }
+            } else {
+                out.push(target);
+            }
+        } else {
+            if target != caster {
+                touch(self, &mut out, caster);
+            }
+            touch(self, &mut out, target);
         }
-        if pets {
-            // GROUP_BUFF_PETS: only the pet of a member with Pet Affinity (SE 237) that is not charmed
-            let pet_ids: Vec<u16> = ids
-                .iter()
-                .filter(|&&o| {
-                    self.spell_mob(o).is_some_and(|m| {
-                        m.aabonuses.more.give_pet_group_target
-                            || m.spellbonuses.more.give_pet_group_target
-                            || m.itembonuses.more.give_pet_group_target
-                    })
-                })
-                .filter_map(|&o| self.pet_of(o))
-                .filter(|p| {
-                    !self
-                        .entity
-                        .npcs
-                        .get(p)
-                        .and_then(|n| n.pet.as_ref())
-                        .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
-                })
-                .collect();
-            ids.extend(pet_ids);
-        }
-        ids
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|m| seen.insert(*m));
+        out
     }
 
     /// `Mob::GetAOERange`: the area range, else the range, else 10; a beneficial bard song grows by the caster's
@@ -268,24 +392,20 @@ impl Server {
         let mut out: Vec<u16> = match action {
             CastAction::Single => {
                 if f.target_type == GROUP_CLIENT_AND_PET && aim != caster {
-                    // a single target unless it is in the caster's group
-                    let g = self.spell_group(caster, true);
-                    if g.contains(&aim) { vec![aim] } else { vec![] }
+                    // the caster's pet or owner, else a member (or a member's pet) of the caster's
+                    // group or raid group
+                    let side = |s: &Self, id: u16| {
+                        let owner = s.ultimate_owner(id);
+                        (owner, s.spell_group_members(owner))
+                    };
+                    let ((mine, group), (theirs, _)) = (side(self, caster), side(self, aim));
+                    let same = mine == theirs || group.is_some_and(|g| g.contains(&theirs));
+                    if same { vec![aim] } else { vec![] }
                 } else {
                     vec![aim]
                 }
             }
-            CastAction::Group => self
-                .spell_group(caster, f.target_type != GROUP_NO_PETS)
-                .into_iter()
-                .filter(|&m| {
-                    self.mob_pos(m).is_some_and(|p| {
-                        m == caster
-                            || spell.aoe_range <= 0.0
-                            || d2(cpos, p) <= spell.aoe_range * spell.aoe_range
-                    })
-                })
-                .collect(),
+            CastAction::Group => self.group_spell_targets(caster, aim, spell),
             CastAction::HateList => {
                 let list: Vec<u16> = self
                     .entity
@@ -644,6 +764,97 @@ mod tests {
         // a heal never reaches a hostile NPC
         let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
         assert!(!s.spell_target_list(a, a, &sp).contains(&foe));
+    }
+
+    fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {
+        crate::raids::RaidMember {
+            name: name.into(),
+            character_id: 0,
+            group,
+            class: 1,
+            level: 1,
+            is_group_leader: false,
+            is_raid_leader: false,
+            is_looter: false,
+            main_assister: 0,
+            main_marker: 0,
+        }
+    }
+
+    /// `Raid::CastGroupSpell`: the caster and the members of its raid group in range; a member outside the
+    /// raid's groups is touched alone.
+    #[test]
+    fn a_group_spell_reaches_the_raid_group_of_its_caster() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let b = client(&mut s, "Bob", [10.0, 0.0, 0.0, 0.0]);
+        let other = client(&mut s, "Cat", [12.0, 0.0, 0.0, 0.0]);
+        let far = client(&mut s, "Far", [400.0, 0.0, 0.0, 0.0]);
+        let loose = client(&mut s, "Lou", [5.0, 0.0, 0.0, 0.0]);
+        let mut r = crate::raids::Raid::new(9, "Ann");
+        for (name, group) in [
+            ("Ann", 2),
+            ("Bob", 2),
+            ("Cat", 3),
+            ("Far", 2),
+            ("Lou", crate::raids::RAID_GROUPLESS),
+            ("Elsewhere", 2),
+        ] {
+            r.members.push(raid_member(name, group));
+        }
+        s.raids.raids.insert(9, r);
+        let sp = spell(st::GROUP, false);
+        assert_eq!(s.spell_target_list(a, a, &sp), vec![a, b]);
+        let _ = (other, far);
+        assert_eq!(s.spell_target_list(loose, loose, &sp), vec![loose]);
+        // the single target group spell (type 43) takes a member of the raid group, not of another
+        let single = spell(st::GROUP_CLIENT_AND_PET, false);
+        assert_eq!(s.spell_target_list(a, b, &single), vec![b]);
+        assert!(s.spell_target_list(a, other, &single).is_empty());
+    }
+
+    /// The group target types of `DetermineSpellTargets` with /tgb: a buff with a duration goes to the
+    /// target's group and to its caster; a spell without a duration, a caster without /tgb and an NPC
+    /// target stay with the caster's own group.
+    #[test]
+    fn target_group_buff_sends_a_group_buff_to_the_group_of_the_target() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let mate = client(&mut s, "Mat", [5.0, 0.0, 0.0, 0.0]);
+        let b = client(&mut s, "Bob", [10.0, 0.0, 0.0, 0.0]);
+        let c = client(&mut s, "Cat", [12.0, 0.0, 0.0, 0.0]);
+        let mut g = Group::new(1, "Ann".into());
+        g.add_member("Ann".into(), 1, false);
+        g.add_member("Mat".into(), 2, false);
+        s.groups.groups.insert(1, g);
+        let mut g = Group::new(2, "Bob".into());
+        g.add_member("Bob".into(), 3, false);
+        g.add_member("Cat".into(), 4, false);
+        s.groups.groups.insert(2, g);
+        let mut buff = spell(st::GROUP, false);
+        buff.formula.buff_duration = 100;
+        buff.formula.good_effect = 1;
+        assert!(buff.is_beneficial());
+        // without /tgb the target does not matter
+        assert_eq!(s.spell_aim(a, b, &buff), Some(a));
+        assert_eq!(s.spell_target_list(a, a, &buff), vec![a, mate]);
+        s.entity.clients.get_mut(&a).unwrap().tgb = true;
+        assert_eq!(s.spell_aim(a, b, &buff), Some(b));
+        assert_eq!(s.spell_target_list(a, b, &buff), vec![b, c, a]);
+        // an ungrouped target: the caster and the target
+        let lone = client(&mut s, "Lon", [3.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.spell_aim(a, lone, &buff), Some(lone));
+        assert_eq!(s.spell_target_list(a, lone, &buff), vec![a, lone]);
+        // an NPC that is nobody's pet, no target, and a spell without a duration: the caster's group
+        let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.spell_aim(a, foe, &buff), Some(a));
+        assert_eq!(s.spell_aim(a, 0, &buff), Some(a));
+        let mut heal = buff.clone();
+        heal.formula.buff_duration = 0;
+        assert_eq!(s.spell_aim(a, b, &heal), Some(a));
+        // Character:EnableTGB off
+        s.rules.set("Character:EnableTGB", "false");
+        assert_eq!(s.spell_aim(a, b, &buff), Some(a));
     }
 
     #[test]

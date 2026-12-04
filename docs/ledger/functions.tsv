@@ -14560,7 +14560,7 @@ common/spdat.cpp IsSummonPetSpell	unknown		-
 common/spdat.cpp IsSummonSkeletonSpell	unknown		-	
 common/spdat.cpp IsSummonSpell	unknown		-	
 common/spdat.cpp IsSuspendableSpell	unknown		-	
-common/spdat.cpp IsTGBCompatibleSpell	unknown		-	
+common/spdat.cpp IsTGBCompatibleSpell	present	crates/zone/src/spell_targets.rs	-	
 common/spdat.cpp IsTargetRequiredForSpell	unknown		-	
 common/spdat.cpp IsTargetableAESpell	unknown		-	
 common/spdat.cpp IsTeleportSpell	unknown		-	

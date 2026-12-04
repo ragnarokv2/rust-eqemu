@@ -1177,6 +1177,7 @@ impl Server {
             return;
         }
         c.combat.hidden = false;
+        c.combat.improved_hidden = false;
         c.queue(OP_CancelSneakHide, vec![]);
         let mut b = id.to_le_bytes().to_vec();
         b.extend(3u16.to_le_bytes());

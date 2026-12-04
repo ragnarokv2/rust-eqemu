@@ -1618,6 +1618,7 @@ impl Server {
             if was {
                 c.combat.sneaking = false;
                 c.combat.hidden = false;
+                c.combat.improved_hidden = false;
                 let p = appearance(id, 3, 0);
                 self.entity
                     .queue_clients(Some(id), true, OP_SpawnAppearance, &p);
@@ -1647,9 +1648,11 @@ impl Server {
             let hidechance = (have as f32 / 250.0 + 0.25) * 100.0;
             let random = self.roll_real(0.0, 100.0) as f32;
             self.check_increase_skill(id, s, None, 5);
+            let shroud = self.bonus_sum_limit(id, 256, None) != 0;
             let c = self.entity.clients.get_mut(&id).unwrap();
             if random < hidechance {
                 c.combat.hidden = true;
+                c.combat.improved_hidden = shroud;
                 c.combat.tm_hidden = crate::timer::current_time();
                 let p = appearance(id, 3, 1);
                 self.entity
@@ -2284,6 +2287,7 @@ impl Server {
                 if d {
                     Box::pin(self.melee_swing(id, target, eq_formulas::combat::SLOT_SECONDARY))
                         .await;
+                    Box::pin(self.pet_double_attack_flurry(id, target)).await;
                 }
             }
         }
@@ -2443,6 +2447,7 @@ impl Server {
                 )
             {
                 Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
+                Box::pin(self.pet_double_attack_flurry(id, target)).await;
             }
             return;
         }
@@ -2466,6 +2471,19 @@ impl Server {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
+        }
+    }
+
+    /// SPA 466 `PC_Pet_Flurry_Chance`: a client's pet that landed a double attack (the live combat rounds) may
+    /// flurry, by the chance of its own buffs.
+    async fn pet_double_attack_flurry(&mut self, id: u16, target: u16) {
+        if self.pet_bonus_owner(id).is_none() {
+            return;
+        }
+        let chance = self.pc_pet_flurry_chance(id);
+        if chance != 0 && self.roll(chance) {
+            let ctx = extra_options(&[0; 9], true, Special::None);
+            Box::pin(self.npc_flurry(id, target, ctx, [0; 9])).await;
         }
     }
 
@@ -2501,6 +2519,11 @@ impl Server {
                 p[2] = dmg_mod;
                 Box::pin(self.npc_rampage(id, p)).await;
             }
+            // SPA 465 on the pet: the same chance roll, and the C++ calls `Rampage` for it (kept)
+            let (chance, _) = self.pc_pet_ae_rampage(id);
+            if chance != 0 && self.roll(chance) {
+                Box::pin(self.npc_rampage(id, [0; 9])).await;
+            }
         }
         if m.special[spec::RAMPAGE] != 0 && !specialed {
             let p = m.special_param[spec::RAMPAGE];
@@ -2511,7 +2534,11 @@ impl Server {
             }
         }
         if m.special[spec::AREA_RAMPAGE] != 0 && !specialed {
-            let p = m.special_param[spec::AREA_RAMPAGE];
+            let mut p = m.special_param[spec::AREA_RAMPAGE];
+            // SPA 465 on a client's pet: its damage modifier counts when it is the larger
+            if self.pet_bonus_owner(id).is_some() {
+                p[2] = p[2].max(self.pc_pet_ae_rampage(id).1);
+            }
             let chance = if p[0] > 0 { p[0] } else { 20 };
             if self.roll(chance) {
                 Box::pin(self.npc_area_rampage(id, p)).await;

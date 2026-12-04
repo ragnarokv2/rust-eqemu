@@ -196,6 +196,8 @@ pub struct PetState {
 #[derive(Clone, Debug, Default)]
 pub struct PetOwnerBonus {
     pub ac: i32,
+    /// `GetPetATKBonusFromOwner` (SE 494)
+    pub atk: i32,
     pub avoidance: i32,
     pub crit_chance: i32,
     /// `GetCritDmgMod(skill, owner)` by skill index; empty = all 0
@@ -789,6 +791,21 @@ impl Server {
     /// The pet's own `spellbonuses.PC_Pet_Rampage`: the summed chance (base values) and the highest
     /// damage modifier (limit values) of the buffs on it (SPA 464).
     pub(crate) fn pc_pet_rampage(&self, pet: u16) -> (i32, i32) {
+        self.pc_pet_rampage_effect(pet, SE_PC_PET_RAMPAGE)
+    }
+
+    /// The same for SPA 465 (`PC_Pet_AE_Rampage`): the chance of an extra rampage and the damage modifier of
+    /// an area rampage.
+    pub(crate) fn pc_pet_ae_rampage(&self, pet: u16) -> (i32, i32) {
+        self.pc_pet_rampage_effect(pet, 465)
+    }
+
+    /// SPA 466 (`PC_Pet_Flurry_Chance`): the summed chance of the pet's own buffs.
+    pub(crate) fn pc_pet_flurry_chance(&self, pet: u16) -> i32 {
+        self.pc_pet_rampage_effect(pet, 466).0
+    }
+
+    fn pc_pet_rampage_effect(&self, pet: u16, effect: i32) -> (i32, i32) {
         let (mut chance, mut dmg_mod) = (0, 0);
         let Some(m) = self.entity.mob_ref(pet) else {
             return (0, 0);
@@ -798,7 +815,7 @@ impl Server {
                 continue;
             };
             for (i, &e) in sd.formula.effect_id.iter().enumerate() {
-                if e == SE_PC_PET_RAMPAGE {
+                if e == effect {
                     chance += sd.formula.base_value[i];
                     dmg_mod = dmg_mod.max(sd.limit_value[i]);
                 }
@@ -2728,6 +2745,14 @@ mod tests {
         assert_eq!(s.pet_flurry_chance(owner), 0);
         put(&mut s, owner, 7003, SE_PET_FLURRY, 25, 0);
         assert_eq!(s.pet_flurry_chance(owner), 25);
+        // SPA 465 (the AE rampage chance and damage modifier) and SPA 466 (flurry after a double attack) are the
+        // pet's own buff effects
+        assert_eq!(s.pc_pet_ae_rampage(pet), (0, 0));
+        put(&mut s, pet, 7004, 465, 15, 120);
+        assert_eq!(s.pc_pet_ae_rampage(pet), (15, 120));
+        assert_eq!(s.pc_pet_rampage(pet), (30, 200));
+        put(&mut s, pet, 7005, 466, 40, 0);
+        assert_eq!(s.pc_pet_flurry_chance(pet), 40);
     }
 
     /// SE_SuspendPet with a pet: only a summoned pet, only one at a time, only at peace; the pet

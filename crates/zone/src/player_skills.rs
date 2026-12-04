@@ -1097,6 +1097,40 @@ impl Server {
         }
     }
 
+    /// `Mob::DoShieldDamageOnShielderSpellEffect` (SE 463 Shield_Target): a buff on the target makes its caster take
+    /// the rest of every hit; the buff fades when the caster is gone or farther than the spell's range (plus 5).
+    fn spell_shield_plan(
+        &mut self,
+        target: u16,
+        hit: &DamageHitInfo,
+    ) -> Option<(u16, DamageHitInfo, DamageHitInfo)> {
+        let m = self.entity.mob_ref(target)?;
+        let [percent, slot] = m.buffs.stats.more.shield_target_spa;
+        let tpos = m.position;
+        if percent == 0 || slot < 0 {
+            return None;
+        }
+        let slot = slot as usize;
+        let buff = m.buffs.slots.get(slot)?.as_ref()?;
+        let (shielder, spell_id) = (buff.caster, buff.row.spell_id);
+        let Some(sm) = self.entity.mob_ref(shielder) else {
+            self.fade_spell_buff(target, slot);
+            return None;
+        };
+        let spos = sm.position;
+        let entry = self.spells.get(spell_id)?;
+        let range = entry.range.max(entry.aoe_range) + 5.0;
+        if dist(tpos, spos) > range {
+            self.fade_spell_buff(target, slot);
+            return None;
+        }
+        let mut taken = hit.clone();
+        taken.damage_done -= hit.damage_done * i64::from(100 - percent) / 100;
+        let mut rest = hit.clone();
+        rest.damage_done -= hit.damage_done * i64::from(percent) / 100;
+        Some((shielder, taken, rest))
+    }
+
     /// The shield part of a hit on `target` (Mob::DoShieldDamageOnShielder and the target's own
     /// reduction): who takes which share. None = not shielded. (Sync, so the damage path's future
     /// stays small: the caller applies the shielder's share.)
@@ -1111,8 +1145,11 @@ impl Server {
             m.combat.shield.shield_target_mitigation,
             m.position,
         );
-        if shielder == 0 || hit.damage_done <= 0 {
+        if hit.damage_done <= 0 {
             return None;
+        }
+        if shielder == 0 {
+            return self.spell_shield_plan(target, hit);
         }
         let Some(sm) = self.entity.mob_ref(shielder) else {
             if let Some(t) = self.entity.mob_mut(target) {

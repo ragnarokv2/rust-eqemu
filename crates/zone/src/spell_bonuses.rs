@@ -59,6 +59,9 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 382
             | 441
             | 444
+            | 249
+            | 503..=506
+            | 463
             | 337
             | 352
             | 232
@@ -776,7 +779,37 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         }
         253 => b.more.frontal_backstab_min_dmg = true,
         221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
+        // SPA 503 to 506: slot 0 behind, 1 front (the limit value); the modifier keeps the strongest, the amount adds
+        503 | 505 => {
+            if (0..2).contains(&limit) {
+                let cur = if fx.id == 503 {
+                    &mut b.more.melee_damage_position_mod[limit as usize]
+                } else {
+                    &mut b.more.damage_taken_position_mod[limit as usize]
+                };
+                if (v < 0 && *cur > v) || (v > 0 && *cur < v) {
+                    *cur = v;
+                }
+            }
+        }
+        504 | 506 => {
+            if (0..2).contains(&limit) {
+                let cur = if fx.id == 504 {
+                    &mut b.more.melee_damage_position_amt[limit as usize]
+                } else {
+                    &mut b.more.damage_taken_position_amt[limit as usize]
+                };
+                *cur = cur.wrapping_add(v);
+            }
+        }
+        // SE_Shield_Target: [mitigation percent, buff slot]
+        463 => {
+            if b.more.shield_target_spa[0] < v {
+                b.more.shield_target_spa = [v, fx.slot];
+            }
+        }
         312 => b.more.sanctuary = true,
+        249 => b.more.secondary_dmg_inc = true,
         342 => b.more.immune_to_flee = true,
         195 => {
             if b.more.stun_resist < v {

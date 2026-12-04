@@ -55,6 +55,14 @@ impl Server {
         // with Spells:SnareOverridesSpeedBonuses a negative SE 272 (CastingLevel2) replaces what the buffs
         // before it added
         let mut speed = 0i32;
+        // SE_AlterNPCLevel: the NPC's new level (and the bonus that won), see the walk below
+        let mut alter_level: Option<u8> = None;
+        let mut alter_bonus = 0i32;
+        let (npc_level, npc_orig_level) = self
+            .entity
+            .npcs
+            .get(&id)
+            .map_or((0, 0), |n| (n.level, n.npc_type.level));
         let snare_overrides = self.rules.b("Spells:SnareOverridesSpeedBonuses");
         if let Some(z) = self.zone.as_mut() {
             let mut rng = FormulaRandom(z.spawns.random.as_mut());
@@ -80,7 +88,7 @@ impl Server {
                     }
                 }
                 for (i, &effect) in entry.formula.effect_id.iter().enumerate() {
-                    if !matches!(effect, ROOT | 3 | 15 | 417 | 272)
+                    if !matches!(effect, ROOT | 3 | 15 | 417 | 272 | 107)
                         && !crate::spell_bonuses::handles(effect)
                     {
                         continue;
@@ -99,6 +107,19 @@ impl Server {
                             speed = speed.wrapping_add(
                                 amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
                             );
+                        }
+                        107 => {
+                            let v = amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+                            let better = alter_bonus == 0
+                                || (v < 0 && alter_bonus > v)
+                                || (v > 0 && alter_bonus < v);
+                            if npc_orig_level != 0 && better {
+                                let level = (i32::from(npc_orig_level) + v).clamp(1, 255) as u8;
+                                if alter_level.unwrap_or(npc_level) != level {
+                                    alter_bonus = v;
+                                    alter_level = Some(level);
+                                }
+                            }
                         }
                         272 => {
                             if snare_overrides && amount < 0 {
@@ -200,6 +221,11 @@ impl Server {
             buffs.blind,
         ] = flags;
         buffs.speed = speed;
+        if let Some(level) = alter_level
+            && let Some(n) = self.entity.npcs.get_mut(&id)
+        {
+            n.level = level;
+        }
         if rooted && let Some(n) = self.entity.npcs.get_mut(&id) {
             crate::movement::stop_navigation(n);
         }
@@ -968,6 +994,47 @@ impl Server {
                 89 | 298 => self.model_size_effect(target, effect, amount, entry.limit_value[i]),
                 63 => self.wipe_hate_effect(caster, target, entry, amount),
                 68 => self.reclaim_pet_effect(caster, target),
+                509 => {
+                    if self.entity.mob_ref(caster).is_some() {
+                        Box::pin(self.health_transfer_effect(
+                            caster,
+                            target,
+                            entry.limit_value[i],
+                            entry.id,
+                        ))
+                        .await;
+                    }
+                }
+                // SE_Trigger_Spell_Non_Item: not while the target (`this` in C++) casts from an item
+                475 => {
+                    let from_item = self.entity.clients.contains_key(&caster)
+                        && self.entity.clients.get(&target).is_some_and(|c| {
+                            c.casting.active.as_ref().is_some_and(|a| a.inv_slot() > 0)
+                        });
+                    if !from_item
+                        && self.roll_percent(i64::from(entry.formula.base_value[i]))
+                        && let Some(sp) =
+                            self.spells.get(entry.limit_value[i].max(0) as u16).cloned()
+                        && sp.formula.valid
+                    {
+                        Box::pin(self.spell_finished(caster, target, &sp)).await;
+                    }
+                }
+                // SE_Hatelist_To_Top_Index / _Tail_Index: the caster moves to the front or the back of the
+                // rampage list of the NPCs that hate it
+                477 | 478 => {
+                    if self.entity.mob_ref(caster).is_some()
+                        && self.roll_percent(i64::from(entry.formula.base_value[i]))
+                    {
+                        self.set_rampage_list(caster, effect == 477);
+                    }
+                }
+                522 | 523 => self.pct_resource_effect(
+                    target,
+                    effect,
+                    entry.formula.base_value[i],
+                    entry.formula.max_value[i],
+                ),
                 35 | 36 | 116 | 369 => {
                     Box::pin(self.cure_counters(caster, target, effect, amount)).await;
                 }
@@ -1482,6 +1549,23 @@ impl Server {
                             && !self.try_fade_effect(id, slot)
                         {
                             self.fade_spell_buff(id, slot);
+                        }
+                        continue;
+                    }
+                    // DoBuffTic SE_Duration_HP_Pct / _Mana_Pct / _Endurance_Pct
+                    if matches!(effect, 524..=526) {
+                        let (base, max) = (entry.formula.base_value[i], entry.formula.max_value[i]);
+                        if effect == 524 {
+                            let mut amt =
+                                self.mob_hp(id).map_or(0, |(_, m)| m) * i64::from(base) / 100;
+                            amt = amt.abs();
+                            if max != 0 && amt > i64::from(max) {
+                                amt = i64::from(max);
+                            }
+                            let hp = if base < 0 { -amt } else { amt };
+                            Box::pin(self.spell_hit_points(id, id, hp, entry.id, true)).await;
+                        } else {
+                            self.pct_resource_effect(id, effect, base, max);
                         }
                         continue;
                     }

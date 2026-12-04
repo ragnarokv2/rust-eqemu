@@ -533,6 +533,94 @@ impl Server {
         healed.is_some()
     }
 
+    /// SE_Instant_Mana_Pct 522 / SE_Instant_Endurance_Pct 523 (ten thousandths of the maximum) and the tick of
+    /// SE_Duration_Mana_Pct 525 / SE_Duration_Endurance_Pct 526 (percent): the base value's sign says give or
+    /// take, the spell's max value caps it (endurance is a client's only).
+    pub(crate) fn pct_resource_effect(&mut self, id: u16, effect: i32, base: i32, max: i32) {
+        let (div, endurance) = match effect {
+            522 => (10_000, false),
+            523 => (10_000, true),
+            525 => (100, false),
+            _ => (100, true),
+        };
+        let Some(m) = self.entity.mob_ref(id) else {
+            return;
+        };
+        if endurance && !self.entity.clients.contains_key(&id) {
+            return;
+        }
+        let full = if endurance { m.max_end } else { m.max_mana };
+        let mut amt = (full * i64::from(base) / div).abs();
+        if max != 0 && amt > i64::from(max) {
+            amt = i64::from(max);
+        }
+        let delta = if base < 0 { -amt } else { amt };
+        if endurance {
+            self.endurance_effect(id, delta);
+        } else {
+            self.mana_effect(id, delta);
+        }
+    }
+
+    /// `Mob::SetTopRampageList` / `SetBottomRampageList`: on every NPC with the Rampage ability that has `id` on
+    /// its hate list, `id` moves to the front or to the back of the rampage list (the C++ walks the mob's close
+    /// mob list, here every NPC of the zone).
+    pub(crate) fn set_rampage_list(&mut self, id: u16, top: bool) {
+        for n in self.entity.npcs.values_mut() {
+            if crate::combat_data::ability(&n.npc_type.special_abilities, 3).0 == 0
+                || !n.combat.hate.contains(id)
+            {
+                continue;
+            }
+            if let Some(i) = n.combat.rampage.iter().position(|&r| r == id) {
+                let e = n.combat.rampage.remove(i);
+                if top {
+                    n.combat.rampage.insert(0, e);
+                } else {
+                    n.combat.rampage.push(e);
+                }
+            }
+        }
+    }
+
+    /// SE_Health_Transfer (509) on the target: the caster's maximum hit points times the limit value (per mille)
+    /// hurt the target (a negative limit) or heal it.
+    pub(crate) async fn health_transfer_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        limit: i32,
+        spell: u16,
+    ) {
+        let Some((_, max)) = self.mob_hp(caster) else {
+            return;
+        };
+        let amt = (max * i64::from(limit) / 1000).abs();
+        let signed = if limit < 0 { -amt } else { amt };
+        Box::pin(self.spell_hit_points(caster, target, signed, spell, false)).await;
+    }
+
+    /// `Mob::ApplyHealthTransferDamage`: at the end of the cast the caster of a Health_Transfer spell pays its
+    /// base value (per mille of the maximum hit points); at 0 or less it dies.
+    pub(crate) async fn apply_health_transfer_damage(&mut self, caster: u16, spell: &SpellData) {
+        for (i, &e) in spell.formula.effect_id.iter().enumerate() {
+            if e != 509 {
+                continue;
+            }
+            let Some((_, max)) = self.mob_hp(caster) else {
+                return;
+            };
+            let new_hp = max - max * i64::from(spell.formula.base_value[i]) / 1000;
+            if new_hp > 0 {
+                self.set_hp_and_send(caster, new_hp);
+            } else {
+                // Mob::Kill
+                let hp = self.mob_hp(caster).map_or(0, |(h, _)| h);
+                Box::pin(self.apply_spell_damage(0, caster, hp.max(0) + 20, 0xFFFF, true)).await;
+            }
+        }
+    }
+
     /// SE_ReclaimPet (68): the caster's own (not charmed) pet is released and the caster gets back 75 % of the
     /// pet spell's mana cost (`ImprovedReclaimEnergy`, SE 241, replaces the 75).
     pub(crate) fn reclaim_pet_effect(&mut self, caster: u16, target: u16) {

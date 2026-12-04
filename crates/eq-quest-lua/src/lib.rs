@@ -35,10 +35,12 @@ mod item_inst_api;
 mod mob_api;
 mod mob_misc_api;
 mod move_api;
+mod name_lookup_api;
 mod object_api;
 mod packet_api;
 mod saylink_inject;
 mod stat_bonuses_api;
+mod task_api;
 mod zone_events;
 
 pub use act_api::{ActOp, NpcOp};

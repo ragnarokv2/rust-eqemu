@@ -120,7 +120,7 @@ zone/attack.cpp Mob::DoMainHandAttackRounds	unknown		-
 zone/attack.cpp Mob::DoOffHandAttackRounds	unknown		-	
 zone/attack.cpp Mob::DoRiposte	unknown		-	
 zone/attack.cpp Mob::DoShieldDamageOnShielder	present	crates/zone/src/player_skills.rs	-	
-zone/attack.cpp Mob::DoShieldDamageOnShielderSpellEffect	unknown		-	
+zone/attack.cpp Mob::DoShieldDamageOnShielderSpellEffect	present	crates/zone/src/player_skills.rs	-	
 zone/attack.cpp Mob::GetACSoftcap	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetBestMeleeSkill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetClassRaceACBonus	present	crates/eq-formulas/src/formulas.rs	-	
@@ -144,7 +144,7 @@ zone/attack.cpp Mob::GetTotalDefense	present	crates/eq-formulas/src/formulas.rs	
 zone/attack.cpp Mob::GetTotalToHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetWasSpawnedInWater	unknown		-	
 zone/attack.cpp Mob::GetWeaponDamage	present	crates/zone/src/special_attacks.rs	-	2 definitions
-zone/attack.cpp Mob::GetWeaponDamageBonus	unknown		-	
+zone/attack.cpp Mob::GetWeaponDamageBonus	present	crates/zone/src/combat.rs	-	
 zone/attack.cpp Mob::HasDefensiveProcs	unknown		-	
 zone/attack.cpp Mob::HasDied	unknown		-	
 zone/attack.cpp Mob::HasProcs	unknown		-	
@@ -7201,7 +7201,7 @@ zone/merc.cpp Zone::GetMercTemplate	excluded	S2 mercenaries	-
 zone/mob.cpp Mob::AddFactionBonus	unknown		-	
 zone/mob.cpp Mob::AddItemFactionBonus	unknown		-	
 zone/mob.cpp Mob::AddNimbusEffect	unknown		-	
-zone/mob.cpp Mob::ApplyHealthTransferDamage	unknown		-	
+zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	unknown		-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	unknown		-	
@@ -7269,7 +7269,7 @@ zone/mob.cpp Mob::GetCloseMobList	unknown		-
 zone/mob.cpp Mob::GetCrippBlowChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetCritDmgMod	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetCriticalChanceBonus	present	crates/eq-formulas/src/formulas.rs	-	
-zone/mob.cpp Mob::GetDecayEffectValue	unknown		-	
+zone/mob.cpp Mob::GetDecayEffectValue	present	crates/zone/src/spell_crit.rs	-	
 zone/mob.cpp Mob::GetDefaultGender	present	crates/zone/src/default_gender.rs	-	
 zone/mob.cpp Mob::GetDefaultRaceSize	present	crates/eq-quest-lua/src/host.rs	-	
 zone/mob.cpp Mob::GetEntityVariable	unknown		-	
@@ -7286,7 +7286,7 @@ zone/mob.cpp Mob::GetItemStat	present	crates/eq-quest-lua/src/mob_api.rs	-
 zone/mob.cpp Mob::GetItemTypeBySkill	unknown		-	
 zone/mob.cpp Mob::GetLevelHP	unknown		-	
 zone/mob.cpp Mob::GetMeleeDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
-zone/mob.cpp Mob::GetMeleeDmgPositionMod	unknown		-	
+zone/mob.cpp Mob::GetMeleeDmgPositionMod	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeMinDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeMitigation	unknown		-	
 zone/mob.cpp Mob::GetMobDescription	unknown		-	
@@ -7407,7 +7407,7 @@ zone/mob.cpp Mob::SetSpecialAbility	present	crates/zone/src/npc.rs	-
 zone/mob.cpp Mob::SetSpecialAbilityParam	unknown		-	
 zone/mob.cpp Mob::SetTarget	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::SetTargetable	unknown		-	
-zone/mob.cpp Mob::SetTopRampageList	unknown		-	
+zone/mob.cpp Mob::SetTopRampageList	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::SetZone	present	crates/zone/src/entity.rs	-	
 zone/mob.cpp Mob::ShieldAbility	present	crates/zone/src/player_skills.rs	-	
 zone/mob.cpp Mob::ShieldAbilityClearVariables	present	crates/zone/src/player_skills.rs	-	
@@ -10342,7 +10342,7 @@ zone/questmgr.cpp QuestManager::clearspawntimers	unknown		-
 zone/questmgr.cpp QuestManager::collectitems	unknown		-	
 zone/questmgr.cpp QuestManager::collectitems_processSlot	unknown		-	
 zone/questmgr.cpp QuestManager::completedtasksinset	unknown		-	
-zone/questmgr.cpp QuestManager::completetask	unknown		-	
+zone/questmgr.cpp QuestManager::completetask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/questmgr.cpp QuestManager::countitem	unknown		-	
 zone/questmgr.cpp QuestManager::createBot	unknown		-	
 zone/questmgr.cpp QuestManager::createbotcount	unknown		-	
@@ -10423,7 +10423,7 @@ zone/questmgr.cpp QuestManager::istaskactive	present	crates/eq-quest-lua/src/api
 zone/questmgr.cpp QuestManager::istaskactivityactive	unknown		-	
 zone/questmgr.cpp QuestManager::istaskappropriate	unknown		-	
 zone/questmgr.cpp QuestManager::istaskcompleted	unknown		-	
-zone/questmgr.cpp QuestManager::istaskenabled	unknown		-	
+zone/questmgr.cpp QuestManager::istaskenabled	present	crates/zone/src/quest_tasks.rs	-	
 zone/questmgr.cpp QuestManager::itemlink	unknown		-	
 zone/questmgr.cpp QuestManager::lasttaskinset	unknown		-	
 zone/questmgr.cpp QuestManager::level	unknown		-	
@@ -11006,7 +11006,7 @@ zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	unknown		-	
 zone/task_manager.cpp TaskManager::GetActivityCount	unknown		-	
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	unknown		-	
-zone/task_manager.cpp TaskManager::GetTaskName	unknown		-	
+zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::GetTaskType	unknown		-	
 zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	unknown		-	

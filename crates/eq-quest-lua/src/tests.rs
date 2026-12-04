@@ -377,6 +377,11 @@ impl QuestHost for Fake {
             crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
+            crate::DataCall::NameLookup { what, id, name } => match what {
+                "guild_id" | "group_id" | "raid_id" => Some(id.wrapping_add(1).to_string()),
+                "char_id" => Some(name.len().to_string()),
+                _ => Some(format!("{what}-{id}")),
+            },
             // character 9 has 3 corpses, 2 of them buried; character 4 has one (id 55) to bury
             crate::DataCall::CorpseCount { char_id: 9, buried } => {
                 Some(if buried { "2" } else { "3" }.into())
@@ -2838,6 +2843,69 @@ end"#,
         spawn2_id: 9,
         ms: 5000
     }));
+}
+
+#[test]
+fn eq_task_calls_act_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.fail_task(7)
+  eq.reset_task_activity(7, 2)
+  eq.enable_task(2, {11, 12})
+  eq.disable_task(1, {13})
+  e.self:Say(tostring(eq.complete_task(8)) .. eq.is_task_completed(8) .. tostring(eq.is_task_enabled(1)) .. eq.get_task_name(3))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                id,
+                op: crate::MobOp::Set { key, args },
+            } => Some((id, key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            (CLIENT, "FailTask", 7, 0),
+            (CLIENT, "ResetTaskActivity", 7, 2),
+            (CLIENT, "EnableTask", 11, 0),
+            (CLIENT, "EnableTask", 12, 0),
+            (CLIENT, "DisableTask", 13, 0),
+            (CLIENT, "CompleteTask", 8, 0),
+        ]
+    );
+    // no task active, none completed, the fake host answers no name or enabled flag
+    assert!(
+        host.calls().join("|").contains("false0false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn name_and_id_lookups_go_to_the_database() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_char_name_by_id(5), eq.get_char_id_by_name("Bob"), eq.get_guild_id_by_char_id(7),
+    eq.get_guild_name_by_id(2), eq.get_group_id_by_char_id(9), eq.get_raid_id_by_char_id(1),
+    eq.get_npc_name_by_id(3), eq.get_clean_npc_name_by_id(4)}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("char_name-5,3,8,guild_name-2,10,2,npc_name-3,clean_npc_name-4"),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]

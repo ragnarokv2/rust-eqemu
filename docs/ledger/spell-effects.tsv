@@ -107,7 +107,7 @@ unit	state	rust	eq-bot	note
 104 Translocate	present	crates/zone/src/quest_spell_preds.rs	-	named constant
 105 AntiGate	present	crates/zone/src/bind_effects.rs	-	argument
 106 SummonBSTPet	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-107 AlterNPCLevel	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+107 AlterNPCLevel	present	crates/zone/src/spell_effects.rs	-	match arm
 108 Familiar	present	crates/zone/src/pets.rs	-	named constant
 109 SummonItemIntoBag	present	crates/zone/src/spell_effects.rs	-	match arm
 110 IncreaseArchery	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -249,14 +249,14 @@ unit	state	rust	eq-bot	note
 246 SetBreathLevel	missing		-	zone/bonuses.cpp
 247 RaiseSkillCap	present	crates/zone/src/gm_training.rs	-	argument
 248 SecondaryForte	present	crates/zone/src/gm_training.rs	-	argument
-249 SecondaryDmgInc	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+249 SecondaryDmgInc	present	crates/zone/src/aa_bonuses.rs	-	match arm
 250 SpellProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 251 ConsumeProjectile	present	crates/zone/src/special_attacks.rs	-	argument
 252 FrontalBackstabChance	present	crates/zone/src/special_attacks.rs	-	argument
 253 FrontalBackstabMinDmg	present	crates/zone/src/aa_bonuses.rs	-	match arm
 254 Blank	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 255 ShieldDuration	present	crates/zone/src/player_skills.rs	-	argument
-256 ShroudofStealth	missing		-	zone/bonuses.cpp
+256 ShroudofStealth	present	crates/zone/src/special_attacks.rs	-	argument
 257 PetDiscipline	missing		-	zone/bonuses.cpp
 258 TripleBackstab	present	crates/zone/src/special_attacks.rs	-	argument
 259 CombatStability	present	crates/zone/src/aa_bonuses.rs	-	match arm
@@ -433,9 +433,9 @@ unit	state	rust	eq-bot	note
 430 PostEffect	excluded	no upstream code names it	-	
 431 PostEffectData	excluded	no upstream code names it	-	
 432 ExpandMaxActiveTrophyBen	excluded	no upstream code names it	-	
-433 CriticalDotDecay	missing		-	zone/bonuses.cpp zone/effects.cpp
-434 CriticalHealDecay	missing		-	zone/bonuses.cpp zone/effects.cpp zone/spell_effects.cpp
-435 CriticalRegenDecay	missing		-	zone/bonuses.cpp zone/effects.cpp zone/spell_effects.cpp
+433 CriticalDotDecay	present	crates/zone/src/spell_crit.rs	-	argument
+434 CriticalHealDecay	present	crates/zone/src/spell_crit.rs	-	argument
+435 CriticalRegenDecay	present	crates/zone/src/spell_crit.rs	-	argument
 436 BeneficialCountDownHold	excluded	no upstream code names it	-	
 437 TeleporttoAnchor	excluded	no upstream code names it	-	
 438 TranslocatetoAnchor	excluded	no upstream code names it	-	
@@ -463,10 +463,10 @@ unit	state	rust	eq-bot	note
 460 Ff_Override_NotFocusable	present	crates/zone/src/spell_mods.rs	-	comparison
 461 ImprovedDamage2	present	crates/zone/src/spell_mods.rs	-	named constant
 462 FcDamageAmt2	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-463 Shield_Target	missing		-	zone/bonuses.cpp zone/spell_effects.cpp zone/spells.cpp
-464 PC_Pet_Rampage	present	crates/zone/src/pets.rs	-	SE_ constant
-465 PC_Pet_AE_Rampage	missing		-	zone/bonuses.cpp
-466 PC_Pet_Flurry_Chance	missing		-	zone/bonuses.cpp
+463 Shield_Target	present	crates/zone/src/spell_bonuses.rs	-	match arm
+464 PC_Pet_Rampage	present	crates/zone/src/pets.rs	-	argument
+465 PC_Pet_AE_Rampage	present	crates/zone/src/pets.rs	-	argument
+466 PC_Pet_Flurry_Chance	present	crates/zone/src/pets.rs	-	argument
 467 DS_Mitigation_Amount	present	crates/zone/src/spell_mods.rs	-	argument
 468 DS_Mitigation_Percentage	present	crates/zone/src/spell_mods.rs	-	argument
 469 Chance_Best_in_Spell_Grp	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -477,8 +477,8 @@ unit	state	rust	eq-bot	note
 474 Pet_Crit_Melee_Damage_Pct_Owner	present	crates/zone/src/aa_bonuses.rs	-	match arm
 475 Trigger_Spell_Non_Item	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 476 Weapon_Stance	missing		-	common/spdat.cpp zone/aa.cpp zone/bonuses.cpp zone/spell_effects.cpp
-477 Hatelist_To_Top_Index	missing		-	zone/spell_effects.cpp
-478 Hatelist_To_Tail_Index	missing		-	zone/spell_effects.cpp
+477 Hatelist_To_Top_Index	present	crates/zone/src/spell_effects.rs	-	match arm
+478 Hatelist_To_Tail_Index	present	crates/zone/src/spell_effects.rs	-	match arm
 479 Ff_Value_Min	present	crates/zone/src/spell_mods.rs	-	match arm
 480 Ff_Value_Max	present	crates/zone/src/spell_mods.rs	-	match arm
 481 Fc_Cast_Spell_On_Land	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
@@ -494,7 +494,7 @@ unit	state	rust	eq-bot	note
 491 Ff_ReuseTimeMax	present	crates/zone/src/spell_mods.rs	-	match arm
 492 Ff_Endurance_Min	present	crates/zone/src/spell_mods.rs	-	match arm
 493 Ff_Endurance_Max	present	crates/zone/src/spell_mods.rs	-	match arm
-494 Pet_Add_Atk	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+494 Pet_Add_Atk	present	crates/zone/src/bonus_consumers.rs	-	argument
 495 Ff_DurationMax	present	crates/zone/src/spell_mods.rs	-	match arm
 496 Critical_Melee_Damage_Mod_Max	present	crates/zone/src/aa_bonuses.rs	-	match arm
 497 Ff_FocusCastProcNoBypass	excluded	no upstream code names it	-	
@@ -503,13 +503,13 @@ unit	state	rust	eq-bot	note
 500 Fc_CastTimeMod2	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 501 Fc_CastTimeAmt	missing		-	common/spdat.cpp zone/bonuses.cpp zone/spell_effects.cpp
 502 Fearstun	present	crates/zone/src/spell_hate.rs	-	match arm
-503 Melee_Damage_Position_Mod	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-504 Melee_Damage_Position_Amt	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-505 Damage_Taken_Position_Mod	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-506 Damage_Taken_Position_Amt	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
+503 Melee_Damage_Position_Mod	present	crates/zone/src/aa_bonuses.rs	-	match arm
+504 Melee_Damage_Position_Amt	present	crates/zone/src/aa_bonuses.rs	-	match arm
+505 Damage_Taken_Position_Mod	present	crates/zone/src/aa_bonuses.rs	-	match arm
+506 Damage_Taken_Position_Amt	present	crates/zone/src/aa_bonuses.rs	-	match arm
 507 Fc_Amplify_Mod	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 508 Fc_Amplify_Amt	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
-509 Health_Transfer	missing		-	zone/mob.cpp zone/spell_effects.cpp
+509 Health_Transfer	present	crates/zone/src/spell_effects.rs	-	match arm
 510 Fc_ResistIncoming	missing		-	zone/bonuses.cpp zone/spell_effects.cpp
 511 Ff_FocusTimerMin	present	crates/zone/src/spell_mods.rs	-	comparison
 512 Proc_Timer_Modifier	present	crates/zone/src/procs.rs	-	named constant
@@ -522,8 +522,8 @@ unit	state	rust	eq-bot	note
 519 Luck_Amount	excluded	no upstream code names it	-	
 520 Luck_Percent	excluded	no upstream code names it	-	
 521 Endurance_Absorb_Pct_Damage	present	crates/zone/src/spell_mods.rs	-	argument
-522 Instant_Mana_Pct	missing		-	zone/spell_effects.cpp
-523 Instant_Endurance_Pct	missing		-	zone/spell_effects.cpp
-524 Duration_HP_Pct	missing		-	zone/spell_effects.cpp
-525 Duration_Mana_Pct	missing		-	zone/spell_effects.cpp
-526 Duration_Endurance_Pct	missing		-	zone/spell_effects.cpp
+522 Instant_Mana_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
+523 Instant_Endurance_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
+524 Duration_HP_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
+525 Duration_Mana_Pct	present	crates/zone/src/spell_effects.rs	-	match arm
+526 Duration_Endurance_Pct	present	crates/zone/src/spell_effects.rs	-	match arm

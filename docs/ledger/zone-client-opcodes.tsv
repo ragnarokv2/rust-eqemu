@@ -68,8 +68,8 @@ OP_CorpseDrop	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7037; 
 OP_CrashDump	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing
 OP_CrystalCreate	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
 OP_CrystalReclaim	present	crates/zone/src/client_packet.rs		connected; RoF2 0x2439; upstream's handler reads nothing
-OP_Damage	present	crates/zone/src/ops_w3.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
-OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
+OP_Damage	present	crates/zone/src/ops_w3.rs	src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
+OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
 OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x76b8; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)
 OP_DeleteItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x18ad; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(DeleteItem_Struct)
 OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x7280; upstream's handler reads nothing
@@ -191,7 +191,7 @@ OP_LeaveAdventure	present	crates/zone/src/client_packet.rs		connected; RoF2 0x5d
 OP_LeaveBoat	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7617; upstream's handler reads nothing
 OP_LoadSpellSet	present	crates/zone/src/client_packet.rs		connected; RoF2 0x261d; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LoadSpellSet_Struct)
 OP_Logout	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x4ac6; upstream's handler reads nothing
-OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs	connected; RoF2 0x4dc9; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LootingItem_Struct)
+OP_LootItem	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs src/soak.rs tests/coverage.rs	connected; RoF2 0x4dc9; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(LootingItem_Struct)
 OP_LootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs src/model.rs	connected; RoF2 0x0adf; upstream's handler tests app->size!=sizeof(uint32)
 OP_ManaChange	present	crates/zone/src/client_packet.rs		connected; RoF2 0x5467; upstream's handler tests app->size==0
 OP_MemorizeSpell	present	crates/zone/src/client_packet.rs		connected; RoF2 0x217c
@@ -210,7 +210,7 @@ OP_MoveMultipleItems	present	crates/zone/src/client_packet.rs		connected; RoF2 0
 OP_OpenContainer	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler reads nothing
 OP_OpenGuildTributeMaster	present	crates/zone/src/client_packet.rs		connected; RoF2 0x49ea; upstream's handler tests app->size!=sizeof(StartTribute_Struct)
 OP_OpenInventory	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing
-OP_OpenTributeMaster	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7666; upstream's handler tests app->size!=sizeof(StartTribute_Struct)
+OP_OpenTributeMaster	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7666; upstream's handler tests app->size!=sizeof(StartTribute_Struct)
 OP_PDeletePetition	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler tests app->size<2
 OP_PVPLeaderBoardDetailsRequest	present	crates/zone/src/client_packet.rs		connected; RoF2 0x3707; upstream's handler tests app->size!=sizeof(PVPLeaderBoardDetailsRequest_Struct)
 OP_PVPLeaderBoardRequest	present	crates/zone/src/client_packet.rs		connected; RoF2 0x04aa; upstream's handler tests app->size!=sizeof(PVPLeaderBoardRequest_Struct)
@@ -253,7 +253,7 @@ OP_RequestTitles	present	crates/zone/src/client_packet.rs		connected; RoF2 0x634
 OP_ResetAA	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1669; upstream's handler reads nothing
 OP_RespawnWindow	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0ecb; upstream's handler tests app->size!=4
 OP_Rewind	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1745; upstream's handler reads nothing
-OP_RezzAnswer	present	crates/zone/src/client_packet.rs		connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
+OP_RezzAnswer	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x701c; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_RezzAnswer,app,Resurrect_Struct)
 OP_Sacrifice	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1821; upstream's handler tests app->size!=sizeof(Sacrifice_Struct)
 OP_SafeFallSuccess	present	crates/zone/src/client_packet.rs		connected; RoF2 0x2219; upstream's handler reads nothing
 OP_SafePoint	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler reads nothing
@@ -310,11 +310,11 @@ OP_Trader	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; 
 OP_TraderBuy	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; no RoF2 number; decoded by the RoF2 patch
 OP_TraderShop	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x31df; decoded by the RoF2 patch
 OP_Translocate	present	crates/zone/src/client_packet.rs		connected; RoF2 0x6580; upstream's handler tests app->size!=sizeof(Translocate_Struct)
-OP_TributeItem	present	crates/zone/src/client_packet.rs		connected; RoF2 0x4f3e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(TributeItem_Struct)
-OP_TributeMoney	present	crates/zone/src/client_packet.rs		connected; RoF2 0x58fb; upstream's handler tests app->size!=sizeof(TributeMoney_Struct)
+OP_TributeItem	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x4f3e; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(TributeItem_Struct)
+OP_TributeMoney	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x58fb; upstream's handler tests app->size!=sizeof(TributeMoney_Struct)
 OP_TributeNPC	present	crates/zone/src/client_packet.rs		connected; no RoF2 number
 OP_TributeToggle	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x241d; upstream's handler tests app->size!=sizeof(uint32)
-OP_TributeUpdate	present	crates/zone/src/client_packet.rs		connected; RoF2 0x5961; upstream's handler tests app->size!=sizeof(TributeInfo_Struct)
+OP_TributeUpdate	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x5961; upstream's handler tests app->size!=sizeof(TributeInfo_Struct)
 OP_UnderWorld	present	crates/zone/src/client_packet.rs		connected; RoF2 0x2eb3; upstream's handler tests app->size!=sizeof(UnderWorld)
 OP_UpdateAA	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connecting; RoF2 0x66f0; upstream's handler reads nothing
 OP_UpdateAura	present	crates/zone/src/ops_w3.rs		connected; RoF2 0x1456; upstream's handler tests app->size!=sizeof(AuraDestory_Struct)

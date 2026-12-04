@@ -61,6 +61,11 @@ pub(crate) struct Cast {
 }
 
 impl Cast {
+    /// `GetCastedSpellInvSlot()`: the inventory slot an item click cast from, -1 for none
+    pub(crate) fn inv_slot(&self) -> i16 {
+        self.item_slot
+    }
+
     /// an NPC's cast of its spell list entry `index`
     pub(crate) fn npc(
         spell: Arc<SpellData>,
@@ -292,6 +297,7 @@ impl Server {
         for t in self.spell_target_list(caster, center, entry) {
             Box::pin(self.land_spell(caster, t, &mob, entry)).await;
         }
+        Box::pin(self.apply_health_transfer_damage(caster, entry)).await;
     }
 
     /// Mob::CastSpell(spell_id, target, CastingSlot::Item, cast_time): the client's cast starts and

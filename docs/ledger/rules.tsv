@@ -27,7 +27,7 @@ Character:GroupExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Character:RaidExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Character:FinalRaidExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Character:UseXPConScaling	present	crates/eq-formulas/src/rules.rs	-	bool
-Character:ShowExpValues	present	crates/zone/src/quest.rs	-	int
+Character:ShowExpValues	present	crates/zone/src/player_corpse.rs	-	int
 Character:GreenModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:LightBlueModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:BlueModifier	present	crates/eq-formulas/src/rules.rs	-	int
@@ -908,7 +908,7 @@ QueryServ:PlayerLogZone	excluded	no upstream reader at 1d9cb5c (declared in rule
 QueryServ:PlayerLogDeaths	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogConnectDisconnect	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogLevels	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
-QueryServ:PlayerLogAARate	missing		-	bool
+QueryServ:PlayerLogAARate	present	crates/zone/src/quest.rs	-	bool
 QueryServ:PlayerLogQGlobalUpdate	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogTaskUpdates	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv
 QueryServ:PlayerLogAAPurchases	excluded	no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)	-	evidence.tsv

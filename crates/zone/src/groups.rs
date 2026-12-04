@@ -783,6 +783,8 @@ impl Server {
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
             self.group_aas_changed(gid).await;
+            // an inviter who is looking for players tells world the group as it is now
+            self.update_lfp(inviter_id).await;
             // Inform world about the join
             let (zid, inst) = self
                 .zone
@@ -919,6 +921,10 @@ impl Server {
             };
             self.world.send(OP_DISBAND_GROUP, pod::bytes(&sd));
             self.q_clear_group(gid).await;
+            // Group::DisbandGroup: a leader who is looking for players is listed alone from here
+            if let Some(leader) = self.entity.by_name(group.leader_name.as_bytes()) {
+                self.update_lfp(leader).await;
+            }
         }
         self.refresh_lead_bonuses();
     }
@@ -1328,6 +1334,14 @@ impl Server {
                         }
                     }
                 }
+                // EntityList::SendGroupLeave: a leader who is looking for players lists the group again
+                let leader = self
+                    .groups
+                    .get_group(gl.gid)
+                    .and_then(|g| self.entity.by_name(g.leader_name.as_bytes()));
+                if let Some(leader) = leader {
+                    self.update_lfp(leader).await;
+                }
                 self.refresh_lead_bonuses();
             }
             OP_GROUP_JOIN => {
@@ -1437,6 +1451,7 @@ impl Server {
                             send_group_update_packet(inviter, group);
                         }
                     }
+                    self.update_lfp(inviter_id).await;
 
                     let mut sj: ServerGroupJoin_Struct = pod::zeroed();
                     sj.zoneid = zid;

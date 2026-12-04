@@ -410,6 +410,7 @@ impl Server {
         if self.parcel_blocks_camp(id) {
             return;
         }
+        self.stop_lfp(id);
         let fast_gm = self.rules.b("Character:EnableHackedFastCampForGM");
         let hook_delay = self.hooks.camp_delay_ms(self, id);
         let Some(c) = self.cl(id) else { return };

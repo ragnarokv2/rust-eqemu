@@ -1297,7 +1297,7 @@ zone/client.cpp Client::UpdateClientXTarget	unknown		-
 zone/client.cpp Client::UpdateGroupAAs	unknown		-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::UpdateLFP	unknown		-	
+zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	
 zone/client.cpp Client::UpdatePersonalFaction	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client.cpp Client::UpdateRestTimer	unknown		-	
 zone/client.cpp Client::UpdateWho	present	crates/zone/src/entity.rs	-	
@@ -3020,7 +3020,7 @@ zone/entity.cpp EntityList::SendAlternateAdvancementStats	unknown		-
 zone/entity.cpp EntityList::SendAppearanceEffects	unknown		-	
 zone/entity.cpp EntityList::SendFindableNPCList	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendGroupJoin	unknown		-	
-zone/entity.cpp EntityList::SendGroupLeave	unknown		-	
+zone/entity.cpp EntityList::SendGroupLeave	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::SendIllusionWearChange	unknown		-	
 zone/entity.cpp EntityList::SendMerchantEnd	unknown		-	
 zone/entity.cpp EntityList::SendMerchantInventory	unknown		-	
@@ -11302,7 +11302,7 @@ zone/worldserver.cpp WorldServer::SendReloadTasks	unknown		-
 zone/worldserver.cpp WorldServer::SendVoiceMacro	present	crates/zone/src/ops_w3.rs	-	
 zone/worldserver.cpp WorldServer::SetScheduler	unknown		-	
 zone/worldserver.cpp WorldServer::SetZoneData	present	crates/zone/src/zone_boot.rs	-	
-zone/worldserver.cpp WorldServer::StopLFP	unknown		-	
+zone/worldserver.cpp WorldServer::StopLFP	present	crates/zone/src/lfg.rs	-	
 zone/worldserver.cpp WorldServer::UpdateLFP	unknown		-	2 definitions
 zone/worldserver.cpp WorldServer::WorldServer	unknown		-	
 zone/worldserver.cpp WorldServer::~WorldServer	unknown		-	

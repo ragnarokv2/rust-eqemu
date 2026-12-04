@@ -6187,6 +6187,23 @@ end"#,
 }
 
 #[test]
+fn learnable_and_scribeable_lists_are_tables() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(#c:GetLearnableDisciplines() .. #c:GetLearnableDisciplines(5) .. #c:GetScribeableSpells(1, 60))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("say 7 000"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn popup_html_helpers() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

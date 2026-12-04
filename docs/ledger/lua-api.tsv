@@ -359,7 +359,7 @@ Client:GetLDoNPointsTheme	present	crates/eq-quest-lua		method
 Client:GetLDoNWins	present	crates/eq-quest-lua		method
 Client:GetLDoNWinsTheme	present	crates/eq-quest-lua		method
 Client:GetLanguageSkill	present	crates/eq-quest-lua		method
-Client:GetLearnableDisciplines	missing			method, 3 overloads
+Client:GetLearnableDisciplines	present	crates/eq-quest-lua		method, 3 overloads
 Client:GetLearnedDisciplines	present	crates/eq-quest-lua		method
 Client:GetLockoutExpeditionUUID	present	crates/eq-quest-lua		method
 Client:GetMaxEndurance	present	crates/eq-quest-lua		method
@@ -383,7 +383,7 @@ Client:GetRaidPoints	present	crates/eq-quest-lua		method
 Client:GetRawItemAC	missing			method
 Client:GetRawSkill	present	crates/eq-quest-lua		method
 Client:GetRecipeMadeCount	present	crates/eq-quest-lua		method
-Client:GetScribeableSpells	missing			method, 3 overloads
+Client:GetScribeableSpells	present	crates/eq-quest-lua		method, 3 overloads
 Client:GetScribedSpells	present	crates/eq-quest-lua		method
 Client:GetSkillPoints	present	crates/eq-quest-lua		method
 Client:GetSkillTrainLevel	missing			method

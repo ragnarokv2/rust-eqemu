@@ -477,41 +477,6 @@ impl TaskManager {
         Ok(())
     }
 
-    pub async fn save_client_state(
-        &self,
-        db: &crate::db::Db,
-        character_id: u32,
-        cts: &mut ClientTaskState,
-        record_completed: bool,
-        record_optional: bool,
-    ) -> Result<(), String> {
-        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
-        self.save_client_state_conn(
-            &mut conn,
-            db,
-            character_id,
-            cts,
-            record_completed,
-            record_optional,
-        )
-        .await
-    }
-
-    pub async fn save_client_state_conn(
-        &self,
-        conn: &mut impl Queryable,
-        db: &crate::db::Db,
-        character_id: u32,
-        cts: &mut ClientTaskState,
-        record_completed: bool,
-        record_optional: bool,
-    ) -> Result<(), String> {
-        for sql in self.client_state_sql(db, character_id, cts, record_completed, record_optional) {
-            let _ = query_affected(conn, &sql).await;
-        }
-        Ok(())
-    }
-
     /// The statements of ClientTaskState::SaveClientState, in order; the updated flags are cleared
     /// as the C++ clears them after each write (the caller runs the statements).
     pub fn client_state_sql(

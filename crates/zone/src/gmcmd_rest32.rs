@@ -263,19 +263,15 @@ impl Server {
     /// `ReloadType::Tasks`: the clients' states are saved, the tasks are read again, the states are read again
     async fn reload_all_tasks(&mut self) {
         let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        // `Client::SaveTaskState` for each, through the save queue like every other task save: behind the
+        // character's earlier saves (a direct write could be overwritten by an older one still queued) and
+        // with the queue's retries; the queue is drained before the states are read back
         for &id in &ids {
-            let Some(c) = self.entity.clients.get_mut(&id) else {
+            let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
                 continue;
             };
-            let cid = c.character_id;
-            let mut cts = std::mem::replace(&mut c.tasks, crate::tasks::ClientTaskState::new());
-            let _ = self
-                .tasks
-                .save_client_state(&self.db, cid, &mut cts, true, true)
-                .await;
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                c.tasks = cts;
-            }
+            self.queue_task_state(id).await;
+            self.writer.flush(cid).await;
         }
         let _ = self.load_tasks().await;
         for id in ids {

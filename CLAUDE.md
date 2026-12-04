@@ -46,4 +46,10 @@ scenario copies are listed at the top of `crates/eq-bot/tests/common/mod.rs`, `f
 `soak.rs`: a table the zone newly reads belongs in those lists. A coverage scenario fails when world or a
 zone queries a table it did not copy ("queries on a table the scenario does not copy", with the queries).
 
+The same workflow has a job "database tests (linux-x64)": the tests of `crates/zone`, `crates/world` and
+`crates/eq-db-repos` that read a database (they skip without `EQEMU_SERVER_DIR`, so `cargo test` here and
+the CI workflow do not run them) against the PEQ dump with the two characters of
+`.github/acceptance-characters.sql`. Such a test sets what it needs in its scratch copy (class, GM, bind
+point, rows of its own): what it reads from the real tables is the stock PEQ data, not a live server's.
+
 The plan these belong to is `docs/replacement-plan.md`.

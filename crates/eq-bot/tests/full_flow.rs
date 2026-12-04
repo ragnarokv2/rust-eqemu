@@ -449,7 +449,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
 
     // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
     c.query_drop(format!(
-        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, hp_regen_rate = 0, hp_regen_per_second = 0, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, hp_regen_rate = 0, hp_regen_per_second = 0, mindmg = 0, maxdmg = 0, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
     ))
     .await
     .unwrap();
@@ -1297,7 +1297,8 @@ end
             let npc_dead = bots[3].with_model(|m| m.dead.contains_key(&npc));
             let hp = bots[3].with_model(|m| m.spawns.get(&npc).map(|s| s.info.hp_pct));
             panic!(
-                "the kill's experience was split over the whole raid: exp per member {exps:?}, the NPC {npc} dead: {npc_dead}, hp {hp:?}, caster texts {:?} messages {:?}",
+                "the kill's experience was split over the whole raid: exp per member {exps:?}, the NPC {npc} dead: {npc_dead}, hp {hp:?}, caster hp {}% texts {:?} messages {:?}",
+                bots[3].with_model(|m| m.me.hp_pct),
                 bots[3].with_model(|m| m.texts.clone()),
                 bots[3].with_model(|m| m.messages.clone())
             );

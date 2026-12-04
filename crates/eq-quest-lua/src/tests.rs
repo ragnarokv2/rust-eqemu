@@ -264,7 +264,7 @@ impl QuestHost for Fake {
         vec![9, 10]
     }
     fn spawn_info(&self, id: u32) -> Option<crate::SpawnInfo> {
-        (id == 9).then(|| crate::SpawnInfo {
+        (id == 9).then_some(crate::SpawnInfo {
             spawn2_id: 9,
             respawn_time: 640,
             variance: 30,

@@ -3922,6 +3922,29 @@ end"#,
 }
 
 #[test]
+fn zone_graveyard_calls_ask_the_graveyard_row() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  e.self:Say(tostring(z:HasGraveyard()) .. z:GetGraveyardZoneID() .. "," .. z:GetGraveyardX() .. z:GetGraveyardHeading())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.data_log
+            .borrow()
+            .iter()
+            .any(|l| l.contains("graveyard"))
+    );
+    assert!(
+        host.calls().join("|").contains("false0,00"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn expedition_lockout_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -6125,6 +6148,65 @@ end"#,
     assert_eq!(
         host.calls().last().unwrap(),
         &format!("say 7 2 {mobs} true true false true false None")
+    );
+}
+
+#[test]
+fn corpse_bury_summon_and_entity_list_feign_and_doors() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local c = l:GetCorpseByID(20)
+  c:Bury()
+  e.self:Say(tostring(c:Summon(e.other, true, false)) .. tostring(c:Summon(e.self)))
+  l:ClearFeignAggro(e.other)
+  l:OpenDoorsNear(e.self)
+  l:OpenDoorsNear(e.other)
+end"#,
+    );
+    host.add_mob(20, EntKind::Corpse, "Bob's corpse", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let corpse_ops: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::CorpseOp { id, op } => Some((*id, op.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        corpse_ops,
+        vec![
+            (20, crate::CorpseOp::Bury),
+            (
+                20,
+                crate::CorpseOp::Summon {
+                    client: CLIENT,
+                    spell: true,
+                    check_distance: false
+                }
+            ),
+        ]
+    );
+    let sets: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                id,
+                op: crate::MobOp::Set { key, .. },
+            } => Some((*id, *key)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![(CLIENT, "ClearFeignAggro"), (NPC, "OpenDoorsNear")]
+    );
+    assert!(
+        host.calls().join("|").contains("truefalse"),
+        "{:?}",
+        host.calls()
     );
 }
 

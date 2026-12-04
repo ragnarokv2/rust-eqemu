@@ -100,6 +100,26 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
         o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
             .unwrap_or_else(null)
     };
+    // ClearFeignAggro(who) / OpenDoorsNear(opener): the mob's own op, a null or wrong kind does nothing
+    for (name, kind) in [
+        ("ClearFeignAggro", EntKind::Client),
+        ("OpenDoorsNear", EntKind::Npc),
+    ] {
+        m.add_method(name, move |_, l, who: Option<AnyUserData>| {
+            let w = mob(who);
+            // Mob::ClearFeignAggro of EntityList takes any mob; only a player can feign
+            if w.kind != EntKind::Null && (w.kind == kind || name == "ClearFeignAggro") {
+                l.host.act(HostAction::MobOp {
+                    id: w.id,
+                    op: crate::MobOp::Set {
+                        key: name,
+                        args: [0.0; 4],
+                    },
+                });
+            }
+            Ok(())
+        });
+    }
     // Message(guild_id, type, message): every client (of that guild when the id is not 0) gets the line
     m.add_method("Message", |_, l, (guild, typ, msg): (u32, u32, String)| {
         for c in l.host.entities(EntKind::Client) {

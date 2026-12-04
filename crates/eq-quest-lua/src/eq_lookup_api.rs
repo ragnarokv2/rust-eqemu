@@ -5,7 +5,7 @@
 
 use crate::Inner;
 use crate::host::{DataCall, EntKind, ItemVal};
-use mlua::{Lua, Table, Value};
+use mlua::{Lua, Table, UserDataMethods, Value};
 use std::rc::Weak;
 
 /// `Strings::Commify`
@@ -188,4 +188,40 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
         })?,
     )?;
     Ok(())
+}
+
+/// `Lua_Zone` graveyard calls: the zone's `graveyard_id` names a `graveyard` row
+pub(crate) fn add_zone_methods<M: UserDataMethods<crate::data_api::Zone>>(m: &mut M) {
+    fn row(z: &crate::data_api::Zone) -> Vec<f64> {
+        let host = z.host();
+        let id = match host.zone_field("GetGraveyardID") {
+            Some(ItemVal::Int(n)) => n.max(0) as u32,
+            _ => 0,
+        };
+        host.data_call(DataCall::NameLookup {
+            what: "graveyard",
+            id,
+            name: String::new(),
+        })
+        .unwrap_or_default()
+        .split(',')
+        .map(|v| v.parse().unwrap_or(0.0))
+        .collect()
+    }
+    m.add_method("HasGraveyard", |_, z, ()| {
+        Ok(row(z).first().is_some_and(|v| *v > 0.0))
+    });
+    m.add_method("GetGraveyardZoneID", |_, z, ()| {
+        Ok(row(z).first().copied().unwrap_or(0.0) as u32)
+    });
+    for (name, at) in [
+        ("GetGraveyardX", 1usize),
+        ("GetGraveyardY", 2),
+        ("GetGraveyardZ", 3),
+        ("GetGraveyardHeading", 4),
+    ] {
+        m.add_method(name, move |_, z, ()| {
+            Ok(row(z).get(at).copied().unwrap_or(0.0) as f32)
+        });
+    }
 }

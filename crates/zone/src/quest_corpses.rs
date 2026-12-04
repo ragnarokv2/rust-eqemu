@@ -41,6 +41,8 @@ impl Server {
             return;
         };
         match op {
+            // the async ones are run by `quest_do` before this
+            CorpseOp::Bury | CorpseOp::Summon { .. } => {}
             CorpseOp::Lock(on) => {
                 if let Some(p) = c.player.as_mut() {
                     p.locked = on;

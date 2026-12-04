@@ -285,7 +285,7 @@ impl Server {
     }
 
     /// Corpse::DepopPlayerCorpse, then Corpse::Bury (the row is buried: `is_buried` is set)
-    async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) {
+    pub(crate) async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) {
         let db_id = self
             .entity
             .corpses

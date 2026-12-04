@@ -624,7 +624,7 @@ ClientVersion.Unknown	present	crates/eq-quest-lua		constant
 Corpse:AddItem	present	crates/eq-quest-lua		method, 3 overloads
 Corpse:AddLooter	present	crates/eq-quest-lua		method
 Corpse:AllowMobLoot	present	crates/eq-quest-lua		method
-Corpse:Bury	missing			method
+Corpse:Bury	present	crates/eq-quest-lua		method
 Corpse:CanMobLoot	present	crates/eq-quest-lua		method
 Corpse:CountItem	present	crates/eq-quest-lua		method
 Corpse:CountItems	present	crates/eq-quest-lua		method
@@ -655,7 +655,7 @@ Corpse:ResetLooter	present	crates/eq-quest-lua		method
 Corpse:Save	present	crates/eq-quest-lua		method
 Corpse:SetCash	present	crates/eq-quest-lua		method
 Corpse:SetDecayTimer	present	crates/eq-quest-lua		method
-Corpse:Summon	missing			method
+Corpse:Summon	present	crates/eq-quest-lua		method
 Corpse:UnLock	present	crates/eq-quest-lua		method
 Corpse.null (property)	present	crates/eq-quest-lua		property
 Corpse.valid (property)	present	crates/eq-quest-lua		property
@@ -750,7 +750,7 @@ EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:CanAddHateForMob	present	crates/eq-quest-lua		method
 EntityList:ChannelMessage	missing			method
 EntityList:ClearClientPetitionQueue	missing			method
-EntityList:ClearFeignAggro	missing			method
+EntityList:ClearFeignAggro	present	crates/eq-quest-lua		method
 EntityList:DeleteNPCCorpses	present	crates/eq-quest-lua		method
 EntityList:DeletePlayerCorpses	present	crates/eq-quest-lua		method
 EntityList:DoubleAggro	present	crates/eq-quest-lua		method
@@ -814,7 +814,7 @@ EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_fl
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
 EntityList:MessageStatus	present	crates/eq-quest-lua		method
-EntityList:OpenDoorsNear	missing			method
+EntityList:OpenDoorsNear	present	crates/eq-quest-lua		method
 EntityList:RemoveFromHateLists	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:RemoveFromTargets	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:RemoveNumbers	present	crates/eq-quest-lua		method
@@ -3889,12 +3889,12 @@ Zones:GetFogGreen	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetFogMaximumClip	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetFogMinimumClip	present	crates/eq-quest-lua		method, 2 overloads
 Zones:GetFogRed	present	crates/eq-quest-lua		method, 2 overloads
-Zones:GetGraveyardHeading	missing			method
+Zones:GetGraveyardHeading	present	crates/eq-quest-lua		method
 Zones:GetGraveyardID	present	crates/eq-quest-lua		method
-Zones:GetGraveyardX	missing			method
-Zones:GetGraveyardY	missing			method
-Zones:GetGraveyardZ	missing			method
-Zones:GetGraveyardZoneID	missing			method
+Zones:GetGraveyardX	present	crates/eq-quest-lua		method
+Zones:GetGraveyardY	present	crates/eq-quest-lua		method
+Zones:GetGraveyardZ	present	crates/eq-quest-lua		method
+Zones:GetGraveyardZoneID	present	crates/eq-quest-lua		method
 Zones:GetGravity	present	crates/eq-quest-lua		method
 Zones:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Zones:GetInstanceTimeRemaining	missing			method
@@ -3944,7 +3944,7 @@ Zones:GetZoneID	present	crates/eq-quest-lua		method
 Zones:GetZoneTotalBlockedSpells	present	crates/eq-quest-lua		method
 Zones:GetZoneType	present	crates/eq-quest-lua		method
 Zones:GetZoneZType	present	crates/eq-quest-lua		method
-Zones:HasGraveyard	missing			method
+Zones:HasGraveyard	present	crates/eq-quest-lua		method
 Zones:HasMap	present	crates/eq-quest-lua		method
 Zones:HasTimer	present	crates/eq-quest-lua		method
 Zones:HasWaterMap	present	crates/eq-quest-lua		method

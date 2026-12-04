@@ -168,6 +168,9 @@ impl Server {
                     self.flush_client_events(id);
                 }
             }
+            // EntityList::ClearFeignAggro(who) / OpenDoorsNear(opener)
+            "ClearFeignAggro" => self.clear_feign_aggro(id),
+            "OpenDoorsNear" => self.open_doors_near(id),
             "SetPetType" => {
                 if let Some(p) = self.entity.npcs.get_mut(&id).and_then(|n| n.pet.as_mut()) {
                     p.pet_type = a[0] as i64 as u8;

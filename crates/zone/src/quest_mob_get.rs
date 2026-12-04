@@ -781,9 +781,8 @@ impl Server {
             | "UncompleteTask" => Box::pin(self.quest_task_set(id, key, a)).await,
             "SendWearChange" | "SetSlotTint" | "SetExtraHaste" | "SetPetOrder" | "SetPetType"
             | "AddLDoNLoss" | "AddLDoNWin" | "RemoveLDoNLoss" | "RemoveLDoNWin"
-            | "SetLDoNPoints" | "SetAAEXPPercentage" | "RemoveAAPoints" => {
-                self.quest_mob_more_set(id, key, a).await
-            }
+            | "SetLDoNPoints" | "SetAAEXPPercentage" | "RemoveAAPoints" | "ClearFeignAggro"
+            | "OpenDoorsNear" => self.quest_mob_more_set(id, key, a).await,
             "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
             "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
             // Client::LoadZoneFlags

@@ -39,6 +39,45 @@ const LOCAL_SCOPE: u32 = 0;
 const NON_ROF_BAZAAR_SEARCH_SCOPE: u32 = 99;
 /// `Zones::BAZAAR`
 const BAZAAR_ZONE: u32 = crate::trader::BAZAAR_ZONE_ID;
+/// `TraderRepository::TRADER_CONVERT_ID`: with Bazaar:UseAlternateBazaarSearch a trader id this large names a bazaar
+/// shard (the id plus the shard's instance id), not a character
+pub(crate) const TRADER_CONVERT_ID: u32 = 4_000_000_000;
+
+/// The trader id of a search result: with Bazaar:UseAlternateBazaarSearch a trader of another shard (or any trader
+/// seen from outside the bazaar, or a search by shard) is named by its shard's pseudo trader id.
+pub(crate) fn result_trader_id(
+    alt: bool,
+    convert: bool,
+    (zone_id, instance_id): (u32, u32),
+    (char_id, trader_instance): (u32, u32),
+) -> u32 {
+    if alt && (convert || zone_id != BAZAAR_ZONE || trader_instance != instance_id) {
+        TRADER_CONVERT_ID.wrapping_add(trader_instance)
+    } else {
+        char_id
+    }
+}
+
+/// The pseudo traders `SendBulkBazaarTraders` adds for the shards the client is not in (every shard counts in the
+/// numbering, "Bazaar Shard n").
+pub(crate) fn shard_traders(
+    zone_id: u32,
+    instance: u32,
+    shards: &[u32],
+) -> Vec<eq_db_repos::ext::bazaar::DistinctTrader> {
+    shards
+        .iter()
+        .enumerate()
+        .filter(|&(_, &s)| zone_id != BAZAAR_ZONE || instance != s)
+        .map(|(n, &s)| eq_db_repos::ext::bazaar::DistinctTrader {
+            entity_id: 0,
+            trader_id: TRADER_CONVERT_ID + s,
+            trader_name: format!("Bazaar Shard {}", n + 1),
+            zone_id: BAZAAR_ZONE,
+            zone_instance_id: s,
+        })
+        .collect()
+}
 
 /// ItemType -> the `items` condition of the search type (item_search_types_new)
 fn item_type_condition(t: u32) -> Option<&'static str> {
@@ -169,6 +208,8 @@ impl Server {
             "Searching for items with search criteria - item_name [{item_name}] min_cost [{min_cost}] max_cost [{max_cost}] min_level [{min_level}] max_level [{max_level}] max_results [{max_results}] augment [{augment}] trader_entity_id [{entity_id}] trader_id [{trader_id}] search_scope [{scope}]"
         );
 
+        let alt = self.rules.b("Bazaar:UseAlternateBazaarSearch");
+        let mut convert = false;
         let mut trader_criteria = String::from("TRUE");
         let mut field_criteria = String::from("FALSE");
         let mut where_criteria = String::from(" TRUE ");
@@ -182,7 +223,15 @@ impl Server {
                 " AND trader.char_zone_id = {zone_id} AND trader.char_zone_instance_id = {instance_id}"
             );
         } else if trader_id > 0 {
-            trader_criteria += &format!(" AND trader.char_id = {trader_id}");
+            if alt && trader_id >= TRADER_CONVERT_ID {
+                convert = true;
+                trader_criteria += &format!(
+                    " AND trader.char_zone_id = {BAZAAR_ZONE} AND trader.char_zone_instance_id = {}",
+                    trader_id - TRADER_CONVERT_ID
+                );
+            } else {
+                trader_criteria += &format!(" AND trader.char_id = {trader_id}");
+            }
         }
         if min_cost != 0 {
             trader_criteria += &format!(" AND trader.item_cost >= {}", min_cost.wrapping_mul(1000));
@@ -272,7 +321,12 @@ impl Server {
             };
             all.push(BazaarResult {
                 count: 1,
-                trader_id: t.trader.char_id,
+                trader_id: result_trader_id(
+                    alt,
+                    convert,
+                    (zone_id, instance_id),
+                    (t.trader.char_id, t.trader.char_zone_instance_id as u32),
+                ),
                 // r.item_id is never set upstream
                 serial_number: t.trader.item_sn,
                 cost: t.trader.item_cost,
@@ -364,23 +418,81 @@ impl Server {
         }
     }
 
-    /// Client::SendBulkBazaarTraders (the traders of this instance, up to the window's limit)
+    /// The instance ids of the bazaar shards: instance 0 and every `instance_list` row of the zone
+    /// (`CharacterDataRepository::GetInstanceZonePlayerCounts`; its counts are not used).
+    async fn bazaar_shards(&self) -> Vec<u32> {
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT i.id FROM {} i WHERE i.zone IS NOT NULL AND i.zone = {BAZAAR_ZONE} ORDER BY i.id ASC",
+                self.db.t("instance_list")
+            ))
+            .await;
+        let mut shards = vec![0];
+        shards.extend(rows.iter().filter_map(|r| {
+            r.first()
+                .and_then(|c| c.as_deref())
+                .and_then(|c| String::from_utf8_lossy(c).trim().parse::<u32>().ok())
+        }));
+        shards
+    }
+
+    /// `TraderRepository::GetTraderByInstanceAndSerialnumber`: (character id, name) of the trader of a shard that
+    /// has the item with that serial number. (The C++ puts the serial number in the SQL as text; here a number.)
+    pub(crate) async fn trader_of_shard_item(
+        &self,
+        instance: u32,
+        serial: u64,
+    ) -> Option<(u32, String)> {
+        let rows = self
+            .db
+            .raw(&format!(
+                "SELECT t.id, t.char_id, c.name FROM {} AS t JOIN {} AS c ON c.id = t.char_id WHERE t.char_zone_id = {BAZAAR_ZONE} AND t.char_zone_instance_id = {instance} AND t.item_sn = {serial} LIMIT 1",
+                self.db.t("trader"),
+                self.db.t("character_data")
+            ))
+            .await;
+        let r = rows.first()?;
+        let cell = |i: usize| {
+            r.get(i)
+                .and_then(|c| c.as_deref())
+                .map(|c| String::from_utf8_lossy(c).into_owned())
+        };
+        Some((cell(1)?.trim().parse().ok()?, cell(2).unwrap_or_default()))
+    }
+
+    /// Client::SendBulkBazaarTraders (the traders of this instance, up to the window's limit; with
+    /// Bazaar:UseAlternateBazaarSearch the traders of the instance and a pseudo trader for every other shard)
     async fn send_bulk_bazaar_traders(&mut self, id: u16) {
-        let instance = self.zone.as_ref().map_or(0, |z| z.instance_id);
+        let (zone_id, instance) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let alt = self.rules.b("Bazaar:UseAlternateBazaarSearch");
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;
+            let (inst, limit) = if alt {
+                (Some(instance), None)
+            } else {
+                (None, Some(BAZAAR_TRADER_LIMIT))
+            };
+            if alt && zone_id != BAZAAR_ZONE {
+                return Ok(Default::default());
+            }
             db.repo::<Trader>()
-                .get_distinct_traders(
-                    &mut c,
-                    Some(instance),
-                    Some(BAZAAR_TRADER_LIMIT),
-                    &db.t("character_data"),
-                )
+                .get_distinct_traders(&mut c, inst, limit, &db.t("character_data"))
                 .await
         }
         .await;
-        let t = ok(r, "TraderRepository::GetDistinctTraders");
+        let mut t = ok(r, "TraderRepository::GetDistinctTraders");
+        if alt {
+            for d in shard_traders(zone_id, instance, &self.bazaar_shards().await) {
+                t.count += 1;
+                t.name_length += d.trader_name.len() + 1;
+                t.traders.push(d);
+            }
+        }
         let mut b = Vec::with_capacity(4 + 12 * t.count + t.name_length);
         b.extend((t.count as u32).to_le_bytes());
         for d in &t.traders {
@@ -399,7 +511,22 @@ impl Server {
 
     /// Client::DoBazaarInspect: the item as a link, with its augments
     async fn do_bazaar_inspect(&mut self, id: u16, i: &BazaarInspect_Struct) {
-        let (trader_id, serial) = (i.trader_id, i.serial_number);
+        let (mut trader_id, serial) = (i.trader_id, i.serial_number);
+        // a shard's pseudo trader id: the character that has the item
+        if self.rules.b("Bazaar:UseAlternateBazaarSearch") && trader_id >= TRADER_CONVERT_ID {
+            let Some((cid, _)) = self
+                .trader_of_shard_item(trader_id - TRADER_CONVERT_ID, u64::from(serial))
+                .await
+            else {
+                log!(
+                    Trading,
+                    "Unable to convert trader id for {} and serial number {serial}.  Trader Buy aborted.",
+                    trader_id - TRADER_CONVERT_ID
+                );
+                return;
+            };
+            trader_id = cid;
+        }
         let db = self.db.clone();
         let r = async {
             let mut c = db.conn().await?;

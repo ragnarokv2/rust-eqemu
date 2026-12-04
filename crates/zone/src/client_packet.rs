@@ -771,6 +771,7 @@ impl Server {
             no_rent_expired,
             guild,
             tasks: task_raw,
+            client_max_level,
             connect,
         } = r;
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
@@ -858,6 +859,9 @@ impl Server {
             && !self.guilds.guild_exists(g)
         {
             self.guilds.insert_guild(g, guild);
+        }
+        if let Some(c) = self.cl(id) {
+            c.client_max_level = client_max_level;
         }
         // LoadClientTaskState (Handle_Connect_OP_ZoneEntry): before the zone-in events can assign tasks
         // what complete_connect reads (zone flags, disciplines, group, guild tribute), read on the same task
@@ -1338,9 +1342,25 @@ impl Server {
 
     /// Mob::MakeBuffsPacket(for_target = false) for a client: OP_BuffCreate with every buff
     pub(crate) fn send_buffs_packet(&mut self, id: u16) {
-        let Some(m) = self.entity.mob_ref(id) else {
-            return;
-        };
+        if let Some(b) = self.make_buffs_packet(id)
+            && let Some(c) = self.cl(id)
+        {
+            c.queue(OP_BuffCreate, b);
+        }
+    }
+
+    /// Mob::SendBuffsToClient: the buff list of `mob` (any mob) to the client `to`
+    pub(crate) fn send_mob_buffs_to(&mut self, mob: u16, to: u16) {
+        if let Some(b) = self.make_buffs_packet(mob)
+            && let Some(c) = self.cl(to)
+        {
+            c.queue(OP_BuffCreate, b);
+        }
+    }
+
+    /// Mob::MakeBuffsPacket(for_target = false): the body of OP_BuffCreate for a client or an NPC
+    pub(crate) fn make_buffs_packet(&self, id: u16) -> Option<Vec<u8>> {
+        let m = self.entity.mob_ref(id)?;
         let names: Vec<Vec<u8>> = self
             .entity
             .clients
@@ -1384,9 +1404,7 @@ impl Server {
         for e in &entries {
             b.extend_from_slice(eq_rof2::pod::bytes(e));
         }
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_BuffCreate, b);
-        }
+        Some(b)
     }
 
     /// ZoneDatabase::LoadCharacterDisciplines: the learned disciplines, then OP_DisciplineUpdate

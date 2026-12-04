@@ -109,6 +109,7 @@ pub fn load_geometry(
     maps_dir: &Path,
     map_name: &str,
     limits: ZoneLimits,
+    max_navmesh_nodes: i32,
 ) -> (
     Option<Map>,
     Option<WaterMap>,
@@ -127,7 +128,10 @@ pub fn load_geometry(
     let water = WaterMap::load_water_map_file(maps_dir, map_name).ok();
     let nav = maps_dir.join("nav").join(format!("{map_name}.nav"));
     let pathing: Box<dyn Pathfinder + Send + Sync> = if std::fs::metadata(&nav).is_ok() {
-        Box::new(PathfinderNavmesh::new(&nav))
+        let mut p = PathfinderNavmesh::new(&nav);
+        // dtNavMeshQuery::init(RuleI(Pathing, MaxNavmeshNodes))
+        p.max_navmesh_nodes = max_navmesh_nodes;
+        Box::new(p)
     } else {
         Box::new(PathfinderNull)
     };

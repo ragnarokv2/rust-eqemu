@@ -130,3 +130,5 @@ rules	QueryServ:PlayerLogAAPurchases	excluded		no upstream reader at 1d9cb5c (de
 rules	QueryServ:PlayerLogTradeSkillEvents	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	QueryServ:PlayerLogIssuedCommandes	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	QueryServ:PlayerLogAlternateCurrencyTransactions	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Character:SkillCapMaxLevel	present	crates/zone/src/combat_data.rs	pub const SKILL_CAP_MAX_LEVEL
+rules	Bazaar:MaxSearchResults	excluded		read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2)

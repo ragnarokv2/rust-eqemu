@@ -331,9 +331,12 @@ pub mod blocked_spells;
 mod blocked_spells_tests;
 mod item_scroll;
 mod los_cheat;
+#[cfg(test)]
+mod nondefault_rules_tests;
 pub mod raids;
 mod spell_projectile;
 mod stats_record;
+mod target_buffs;
 pub mod task_manager;
 pub mod tasks;
 pub mod timer;

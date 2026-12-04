@@ -881,6 +881,13 @@ impl Server {
         }
         self.target_hack_check(id);
         self.client_target_changed(id);
+        // Handle_OP_TargetMouse: the target's buffs, for a client that may see them
+        if op == OP_TargetMouse
+            && !self.client_ai_controlled(id)
+            && let Some(t) = self.entity.clients[&id].combat.target
+        {
+            self.send_target_buffs(id, t);
+        }
         // Mob::SetTarget: EVENT_TARGET_CHANGE when the target is another one (the script gets the new one, or nobody)
         let now = self.entity.clients[&id].combat.target;
         if now != before

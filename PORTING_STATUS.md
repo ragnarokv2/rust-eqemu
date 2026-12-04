@@ -2750,7 +2750,7 @@ Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPri
 - A purchase by parcel (`BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`) is ported with the parcels below;
   direct-to-inventory answers as upstream.
 - Not ported: player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack),
-  `Bazaar:UseAlternateBazaarSearch` shards, pre-RoF2 clients.
+  pre-RoF2 clients. (`Bazaar:UseAlternateBazaarSearch` shards: ported, see "Rules the user's server sets" below.)
 - Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
   customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
   a refused raise ends it). Live-tested: not yet.
@@ -2769,7 +2769,7 @@ Upstream: `common/bazaar.cpp` `Bazaar::GetSearchResults`, `zone/trading.cpp` `Do
 - Welcome (counts of traders and items), the first open (`OP_TraderBulkSend`: the traders of this instance, up to 600; the
   client's trader count is set), inspect (the item of a `trader` row with its augments as a link) and the old
   `OP_BazaarInspect` (an item by id).
-- Not ported: `Bazaar:UseAlternateBazaarSearch` (the shard trader ids).
+- `Bazaar:UseAlternateBazaarSearch` (the shard trader ids): ported, see "Rules the user's server sets" below.
 - Tests: `itest_trader.rs` (a fake customer searches all, by name, by minimum price, with no match, and asks for the welcome,
   the trader list and an inspect link; the list is read back by the RoF2 encoder), `eq_rof2::cereal` round trip.
   Live-tested: not yet.
@@ -3300,6 +3300,34 @@ Already read through a built name: the 15 `Character:<Class>TrackingDistanceMult
 
 Still not read (ledger `rules.tsv`, 106 `missing`; the 15 `Character:<Class>TrackingDistanceMultiplier` rules are in that count although they are read through a built name): `QueryServ:PlayerLog*` (19; the zone and world read the event settings from `player_event_log_settings` instead), `Character:` 27 (the 15 tracking multipliers, `EnableBardMelody`, `EmptyCorpseDecayTime`, `EnableXTargetting`, `MarqueeHPUpdates`, `SkillCapMaxLevel`, `UseNewStatsWindow`, the per-character level rules), `Spells:` 19 (`EnableSpellGlobals`, `EnableSpellBuckets`, `AvgSpellProcsPerMinute`, `NPCInnateProcOverride`, `OldRainTargets`, `AllowDoubleInvis`, `InvisRequiresGroup`, `UseItemCastMessage`, `ResurrectionEffectBlock`, `HOTBonusHealingSplitOverDuration`, the NPC song, disc and total slot rules and others), `Combat:` 5 (`UseIntervalAC`, `ProjectileDmgOnImpact`, `BackstabIgnoresElemental`, `RogueBackstabHasteCorrection`, `MaximumLevelStunsCripplingBlow`), `Zone:` 4 (the zone controller and the bot and merc cross zone rules), `NPC:` 4, `TaskSystem:` 3, `Aggro:` 3, ten more groups of one or two rules and 12 single rules. Kept C++ quirk:
 `GM:MinStatusToSummonItem` is only read inside commented-out upstream code.
+
+### Rules the user's server sets away from the default (WP-L2 part 2, 2026-12-04)
+The 14 rules the target server sets to a non-default value that nothing read (`gap_rules_nondefault_20261204.md`); tests in
+`nondefault_rules_tests.rs` run each with the default and with the server's value.
+- `Spells:UseItemCastMessage`: an item cast says "Your <item> begins to glow." (`BEGINS_TO_GLOW`, Chat::FocusEffect) to the caster.
+- `Client:UseLiveBlockedMessage`: a client caster that is not a bard is told "Your <spell> did not take hold on <target>. (Blocked by <spell>.)".
+- `Spells:HOTBonusHealingSplitOverDuration`: the item heal amount a HoT tick carries is split over the HoT's ticks (`GetActSpellHealing`).
+- `Spells:AlwaysSendTargetsBuffs` and the target window (`target_buffs.rs`): the buffs of the target go to a client as it targets
+  (`OP_TargetMouse`) and again at every change of the buffs (`QueueClientsByTarget`), for a player or a player's pet that is not in PVP,
+  for an NPC when the client is a GM, the rule is on, or the group or raid has Inspect Buffs. Before this a client saw only its own buffs.
+  Not ported: bots and mercenaries; the pet buff window beyond the owner's.
+- `Spells:MaxSongSlotsNPC`, `MaxDiscSlotsNPC`, `MaxTotalSlotsNPC`: read (`NpcSlots`); C++ puts an NPC's buffs, songs and discs in slots
+  `0..MaxBuffSlotsNPC`, so only the array size matters. Fixed vs C++: buff slots above the total are held to it (C++ writes past the array).
+- `Pathing:MaxNavmeshNodes`: given to the navmesh pathfinder at zone boot (it was a fixed 1024; the upstream default is 4092).
+- `Character:PerCharacterBucketMaxLevel`: the bucket `CharMaxLevel` of the character is read at zone entry (`Client::client_max_level`)
+  and replaces `MaxExpLevel` / `MaxLevel` as the cap of `SetEXP`. Not ported: `PerCharacterQglobalMaxLevel` (no qglobals) and the
+  Lua `Get/SetClientMaxLevel`.
+- `Character:SkillCapMaxLevel`: C++ reads it in the initializer of a global, before the rules load, so it is always 75 whatever the
+  server sets (kept; the server's -1 changes nothing). A level above the class's last `skill_caps` row takes that row (`CombatData::cap`).
+- `Bazaar:UseAlternateBazaarSearch`: a search by trader id, a search from outside the bazaar or of another shard names the trader by
+  `TRADER_CONVERT_ID + instance`; the bulk trader list holds the traders of this instance and a "Bazaar Shard n" pseudo trader per other shard
+  (shards: instance 0 and the `instance_list` rows of zone 151); `OP_TraderBuy` and the inspect turn the pseudo id back into the
+  character that has the serial number; `ServerOP_TraderMessaging` reaches only the clients of that shard. Fixed vs C++: the serial number
+  is a number in the SQL, not text. Also fixed: with the rule off the bulk list takes no instance filter (C++), it filtered by instance.
+- `Bazaar:MaxSearchResults`: read only by the Titanium and UF decoders upstream (excluded with the other client versions).
+- `Zone:UseZoneController`: the server's `false` is what Rust does (no controller NPC); with `true` the controller and its event dispatch are
+  still not ported (needs a design decision: size L).
+- `Character:EmptyCorpseDecayTime`: no upstream reader (dead rule).
 
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
 

@@ -378,6 +378,18 @@ impl Server {
             aa_rank: 0,
             recast: None,
         };
+        // Spells:UseItemCastMessage: "Your %1 begins to glow." (BEGINS_TO_GLOW, Chat::FocusEffect)
+        if item_slot != -1 && self.rules.b("Spells:UseItemCastMessage") {
+            let name = self
+                .entity
+                .clients
+                .get(&caster)
+                .and_then(|c| c.items.inv.get(item_slot))
+                .map(|i| crate::item_data::ItemDataExt::name(&*i.item));
+            if let (Some(name), Some(c)) = (name, self.entity.clients.get_mut(&caster)) {
+                c.message_string_args(333, 422, &[name.as_bytes()]);
+            }
+        }
         let begin = BeginCast_Struct {
             caster_id: caster,
             spell_id: entry.id,

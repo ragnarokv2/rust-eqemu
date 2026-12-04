@@ -241,7 +241,12 @@ impl Server {
             find_best_z_height_adjust: self.rules.i("Map:FindBestZHeightAdjust"),
         };
         let dir = self.cfg.dir.join(&self.cfg.map_dir);
-        let (m, w, p) = crate::zone_npcs::load_geometry(&dir, &name, limits);
+        let (m, w, p) = crate::zone_npcs::load_geometry(
+            &dir,
+            &name,
+            limits,
+            self.rules.i("Pathing:MaxNavmeshNodes"),
+        );
         z.spawns.map = m;
         z.spawns.water = w;
         z.spawns.pathing = p;

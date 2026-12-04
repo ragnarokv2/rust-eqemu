@@ -134,7 +134,7 @@ Character:GrantHoTTOnCreate	present	crates/world/src/charcreate.rs	-	bool
 Character:UseOldConSystem	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:OPClientUpdateVisualDebug	missing		-	bool
 Character:AllowCrossClassTrainers	present	crates/zone/src/aura.rs	-	bool
-Character:PetsUseReagents	missing		-	bool
+Character:PetsUseReagents	present	crates/zone/src/spells.rs	-	bool
 Character:DismountWater	present	crates/zone/src/client_process.rs	-	bool
 Character:NoSkillsOnHorse	present	crates/zone/src/fishing.rs	-	bool
 Character:UseNoJunkFishing	present	crates/zone/src/fishing.rs	-	bool
@@ -144,7 +144,7 @@ Character:DefaultGuildRank	present	crates/world/src/dbchar.rs	-	int
 Character:ProcessFearedProximity	present	crates/zone/src/client_fear.rs	-	bool
 Character:EnableCharacterEXPMods	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:PVPEnableGuardFactionAssist	present	crates/zone/src/pvp.rs	-	bool
-Character:SkillUpFromItems	missing		-	bool
+Character:SkillUpFromItems	present	crates/zone/src/spells.rs	-	bool
 Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
 Character:OldResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
@@ -518,7 +518,7 @@ Combat:TauntChanceBonus	present	crates/zone/src/special_attacks.rs	-	int
 Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
 Combat:EXPFromDmgShield	present	crates/zone/src/death.rs	-	bool
-Combat:QuiverHasteCap	missing		-	int
+Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
 Combat:BerserkerFrenzyEnd	present	crates/zone/src/client_process.rs	-	int
 Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
@@ -538,9 +538,9 @@ Combat:LevelToStopDamageCaps	present	crates/zone/src/combat.rs	-	int
 Combat:LevelToStopACTwinkControl	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:ClassicNPCBackstab	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:UseNPCDamageClassLevelMods	present	crates/zone/src/npc_scale.rs	-	bool
-Combat:UseExtendedPoisonProcs	missing		-	bool
-Combat:EnableSneakPull	missing		-	bool
-Combat:SneakPullAssistRange	missing		-	int
+Combat:UseExtendedPoisonProcs	present	crates/zone/src/procs.rs	-	bool
+Combat:EnableSneakPull	present	crates/zone/src/aggro.rs	-	bool
+Combat:SneakPullAssistRange	present	crates/zone/src/aggro.rs	-	int
 Combat:Classic2HBAnimation	present	crates/zone/src/combat.rs	-	bool
 Combat:ArcheryConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:ThrowingConsumesAmmo	present	crates/zone/src/special_attacks.rs	-	bool
@@ -561,7 +561,7 @@ Combat:ArcheryHitPenalty	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:ArcheryBaseDamageBonus	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:WaterMatchRequiredForAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	bool
 Combat:ExtraAllowedKickClassesBitmask	present	crates/zone/src/special_attacks.rs	-	int
-Combat:MaxProcs	missing		-	int
+Combat:MaxProcs	present	crates/zone/src/procs.rs	-	int
 Combat:FinishingBlowOnlyWhenFleeing	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:ClassicTripleAttack	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:ClassicTripleAttackChanceWarrior	present	crates/eq-formulas/src/rules.rs	-	int

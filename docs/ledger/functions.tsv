@@ -1052,7 +1052,7 @@ zone/client.cpp Client::GetObjectToolEntityId	unknown		-
 zone/client.cpp Client::GetPartyMembers	unknown		-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
 zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
-zone/client.cpp Client::GetQuiverHaste	unknown		-	
+zone/client.cpp Client::GetQuiverHaste	present	crates/zone/src/special_attacks.rs	-	
 zone/client.cpp Client::GetRaidAAs	unknown		-	
 zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest.rs	-	
 zone/client.cpp Client::GetRecipeMadeCount	unknown		-	

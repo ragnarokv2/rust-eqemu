@@ -314,8 +314,8 @@ Client:GetClassBitmask	present	crates/eq-quest-lua		method
 Client:GetClientMaxLevel	present	crates/eq-quest-lua		method
 Client:GetClientVersion	present	crates/eq-quest-lua		method
 Client:GetClientVersionBit	present	crates/eq-quest-lua		method
-Client:GetCorpseCount	missing			method
-Client:GetCorpseID	missing			method
+Client:GetCorpseCount	present	crates/eq-quest-lua		method
+Client:GetCorpseID	present	crates/eq-quest-lua		method
 Client:GetCorpseItemAt	missing			method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
 Client:GetDiscSlotBySpellID	present	crates/eq-quest-lua		method
@@ -419,7 +419,7 @@ Client:Hungry	present	crates/eq-quest-lua		method
 Client:InZone	missing			method
 Client:IncStats	missing			method
 Client:IncreaseLanguageSkill	present	crates/eq-quest-lua		method, 2 overloads
-Client:IncreaseSkill	missing			method, 2 overloads
+Client:IncreaseSkill	present	crates/eq-quest-lua		method, 2 overloads
 Client:IncrementAA	present	crates/eq-quest-lua		method
 Client:IsAutoAttackEnabled	present	crates/eq-quest-lua		method
 Client:IsAutoFireEnabled	present	crates/eq-quest-lua		method
@@ -524,10 +524,10 @@ Client:SetAccountFlag	present	crates/eq-quest-lua		method
 Client:SetAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:SetAnon	present	crates/eq-quest-lua		method
 Client:SetAutoLoginCharacterName	present	crates/eq-quest-lua		method, 2 overloads
-Client:SetBaseClass	missing			method
+Client:SetBaseClass	present	crates/eq-quest-lua		method
 Client:SetBaseGender	present	crates/eq-quest-lua		method
 Client:SetBaseRace	present	crates/eq-quest-lua		method
-Client:SetBindPoint	missing			method, 7 overloads
+Client:SetBindPoint	present	crates/eq-quest-lua		method, 7 overloads
 Client:SetBotCreationLimit	missing			method, 2 overloads
 Client:SetBotRequiredLevel	missing			method, 2 overloads
 Client:SetBotSpawnLimit	missing			method, 2 overloads
@@ -563,7 +563,7 @@ Client:SetPrimaryWeaponOrnamentation	missing			method
 Client:SetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:SetSecondaryWeaponOrnamentation	missing			method
 Client:SetSkill	present	crates/eq-quest-lua		method
-Client:SetSkillPoints	missing			method
+Client:SetSkillPoints	present	crates/eq-quest-lua		method
 Client:SetSpellDuration	missing			method, 5 overloads
 Client:SetSpellDurationGroup	missing			method, 5 overloads
 Client:SetSpellDurationRaid	missing			method, 6 overloads
@@ -777,11 +777,11 @@ EntityList:GetCorpseByOwner	present	crates/eq-quest-lua		method
 EntityList:GetCorpseList	present	crates/eq-quest-lua		method
 EntityList:GetDoorsByDBID	present	crates/eq-quest-lua		method
 EntityList:GetDoorsByDoorID	present	crates/eq-quest-lua		method
-EntityList:GetDoorsByID	missing			method
+EntityList:GetDoorsByID	present	crates/eq-quest-lua		method
 EntityList:GetDoorsList	present	crates/eq-quest-lua		method
 EntityList:GetGroupByClient	present	crates/eq-quest-lua		method
 EntityList:GetGroupByID	present	crates/eq-quest-lua		method
-EntityList:GetGroupByLeaderName	missing			method
+EntityList:GetGroupByLeaderName	present	crates/eq-quest-lua		method
 EntityList:GetGroupByMob	present	crates/eq-quest-lua		method
 EntityList:GetMob	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:GetMobByNpcTypeID	present	crates/eq-quest-lua		method

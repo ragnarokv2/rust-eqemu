@@ -975,6 +975,20 @@ impl QuestHost for ThreadHost {
         })
         .flatten()
     }
+    fn zone_row_field(
+        &self,
+        zone_id: u32,
+        version: i32,
+        slot: u8,
+        name: &str,
+    ) -> Option<eq_quest_lua::ItemVal> {
+        let name = name.to_string();
+        self.ask(move |s| {
+            let row = s.store.zone_with_fallback(&s.rules, zone_id, version);
+            crate::quest_zone_rows::row_field(row, &name, slot)
+        })
+        .flatten()
+    }
     fn zone_safe_coords(&self, zone_id: u32, version: i32) -> [f32; 4] {
         self.ask(move |s| s.store.safe_coordinates(&s.rules, zone_id, version))
             .unwrap_or_default()

@@ -12716,7 +12716,7 @@ common/dbcore.cpp DBcore::TransactionCommit	unknown		-
 common/dbcore.cpp DBcore::TransactionRollback	unknown		-	
 common/dbcore.cpp DBcore::ping	unknown		-	
 common/dbcore.cpp DBcore::~DBcore	unknown		-	
-common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/host.rs	-	
+common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
 common/deity.cpp Deity::IsValid	unknown		-	
 common/discord/discord.cpp Discord::FormatDiscordMessage	unknown		-	
@@ -14260,7 +14260,7 @@ common/ptimer.cpp PersistentTimer::Store	unknown		-
 common/ptimer.cpp PersistentTimer::get_current_time	unknown		-	
 common/races.cpp GetGenderName	unknown		-	
 common/races.cpp GetPlayerRaceAbbreviation	unknown		-	
-common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/host.rs	-	
+common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-	
 common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host.rs	-	
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
@@ -14696,7 +14696,7 @@ common/util/uuid.cpp EQ::Util::UUID::operator=	unknown		-
 common/util/uuid.cpp EQ::Util::UUID::~UUID	unknown		-	
 common/util/uuid.cpp hexDigitToChar	unknown		-	
 common/util/uuid.cpp hexPairToChar	unknown		-	
-common/zone_store.cpp ZoneStore::GetZone	present	crates/zone/src/hooks.rs	-	3 definitions
+common/zone_store.cpp ZoneStore::GetZone	present	crates/eq-quest-lua/src/host.rs	-	3 definitions
 common/zone_store.cpp ZoneStore::GetZoneBypassExpansionCheck	unknown		-	
 common/zone_store.cpp ZoneStore::GetZoneCanBind	unknown		-	
 common/zone_store.cpp ZoneStore::GetZoneCanCombat	unknown		-	

@@ -2046,6 +2046,17 @@ pub trait QuestHost {
     fn client_bind(&self, _id: u32, _index: u32) -> Option<(u32, [f32; 4])> {
         None
     }
+    /// `ZoneStore::GetZone<name>(zone_id[, slot], version)` (`eq.get_zone_<name>`): a column of the zone
+    /// table row, the upstream default when the zone is not there. None: not a name that is bound.
+    fn zone_row_field(
+        &self,
+        _zone_id: u32,
+        _version: i32,
+        _slot: u8,
+        _name: &str,
+    ) -> Option<ItemVal> {
+        None
+    }
     /// `ZoneStore::GetZoneSafeCoordinates(zone_id, version)`.
     fn zone_safe_coords(&self, _zone_id: u32, _version: i32) -> [f32; 4] {
         [0.0; 4]

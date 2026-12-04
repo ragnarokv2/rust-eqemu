@@ -482,6 +482,23 @@ impl QuestHost for Fake {
     fn spell_is_beneficial(&self, spell_id: u32) -> bool {
         spell_id == 100
     }
+    fn zone_row_field(
+        &self,
+        zone_id: u32,
+        version: i32,
+        slot: u8,
+        name: &str,
+    ) -> Option<crate::ItemVal> {
+        use crate::ItemVal::*;
+        match name {
+            "fog_red" => Some(Int(i64::from(zone_id) * 100
+                + i64::from(slot) * 10
+                + i64::from(version))),
+            "minimum_level" => Some(Int(i64::from(zone_id) * 10 + i64::from(version))),
+            "note" => Some(Str(format!("z{zone_id}"))),
+            _ => None,
+        }
+    }
     fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
         // the group and raid reads: the mob id 0 and the group id first
         if id == 0 {
@@ -2742,6 +2759,44 @@ end"#,
         host.calls()
             .join("|")
             .contains("true,false,true,43,255,-1,true,false,true,true,false,false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn constant_table_helpers_of_the_eq_table() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_class_bitmask(3), eq.get_class_bitmask(17), eq.get_race_bitmask(128),
+    eq.get_race_bitmask(330), eq.get_race_bitmask(77), eq.get_deity_bitmask(211), eq.get_deity_bitmask(5),
+    eq.get_deity_name(207), eq.get_gender_name(1), eq.get_gender_name(9), eq.get_consider_level_name(5),
+    eq.get_consider_level_name(0), eq.get_environmental_damage_name(252)}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains(
+            "4,0,4096,16384,0,2048,4294967295,Karana,Female,Unknown,Indifferently,,Falling"
+        ),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn get_zone_getters_take_the_zone_slot_and_version() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(table.concat({eq.get_zone_fog_red(5), eq.get_zone_fog_red(5, 2), eq.get_zone_fog_red(5, 2, 1),
+    eq.get_zone_minimum_level(5), eq.get_zone_minimum_level(5, 3), eq.get_zone_note(7), eq.get_zone_sky(5)}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("500,520,521,50,53,z7,0"),
         "{:?}",
         host.calls()
     );

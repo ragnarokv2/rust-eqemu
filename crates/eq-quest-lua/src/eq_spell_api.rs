@@ -127,6 +127,67 @@ const SPELL_FNS: &[(&str, i64)] = &[
     ("get_spell_nimbus_effect", 0),
 ];
 
+/// `eq.get_zone_<name>(zone_id[, version])`
+const ZONE_FNS: &[&str] = &[
+    "get_zone_bypass_expansion_check",
+    "get_zone_can_bind",
+    "get_zone_can_combat",
+    "get_zone_can_levitate",
+    "get_zone_cast_outdoor",
+    "get_zone_content_flags",
+    "get_zone_content_flags_disabled",
+    "get_zone_expansion",
+    "get_zone_experience_multiplier",
+    "get_zone_fast_regen_endurance",
+    "get_zone_fast_regen_hp",
+    "get_zone_fast_regen_mana",
+    "get_zone_flag_needed",
+    "get_zone_fog_density",
+    "get_zone_graveyard_id",
+    "get_zone_gravity",
+    "get_zone_hotzone",
+    "get_zone_idle_when_empty",
+    "get_zone_instance_type",
+    "get_zone_lava_damage",
+    "get_zone_maximum_clip",
+    "get_zone_maximum_expansion",
+    "get_zone_maximum_level",
+    "get_zone_maximum_players",
+    "get_zone_minimum_clip",
+    "get_zone_minimum_expansion",
+    "get_zone_minimum_lava_damage",
+    "get_zone_minimum_level",
+    "get_zone_minimum_status",
+    "get_zone_note",
+    "get_zone_npc_maximum_aggro_distance",
+    "get_zone_peqzone",
+    "get_zone_rule_set",
+    "get_zone_seconds_before_idle",
+    "get_zone_shutdown_delay",
+    "get_zone_sky",
+    "get_zone_sky_lock",
+    "get_zone_suspend_buffs",
+    "get_zone_time_type",
+    "get_zone_time_zone",
+    "get_zone_type",
+    "get_zone_underworld",
+    "get_zone_underworld_teleport_index",
+    "get_zone_walk_speed",
+    "get_zone_ztype",
+];
+/// `eq.get_zone_<name>(zone_id[, slot[, version]])`: the fog and weather getters have a slot
+const ZONE_SLOT_FNS: &[&str] = &[
+    "get_zone_fog_blue",
+    "get_zone_fog_green",
+    "get_zone_fog_red",
+    "get_zone_fog_minimum_clip",
+    "get_zone_fog_maximum_clip",
+    "get_zone_rain_chance",
+    "get_zone_rain_duration",
+    "get_zone_snow_chance",
+    "get_zone_snow_duration",
+];
+
 /// `IsEffectIgnoredInStacking`: the effects the stacking check skips
 const IGNORED_IN_STACKING: &[i64] = &[
     13, 35, 36, 57, 65, 66, 79, 116, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135,
@@ -139,6 +200,30 @@ const IGNORED_IN_STACKING: &[i64] = &[
 const FOCUS_LIMITS: &[i64] = &[460, 485, 486, 495, 493, 492, 490, 491, 479, 480, 511, 415];
 /// `IsBardOnlyStackEffect` (SE_BardAEDot)
 const BARD_ONLY_STACK: &[i64] = &[334];
+
+/// `Deity::GetName`
+pub(crate) fn deity_name(deity: u32) -> &'static str {
+    match deity {
+        140 | 396 => "Agnostic",
+        201 => "Bertoxxulous",
+        202 => "Brell Serilis",
+        203 => "Cazic-Thule",
+        204 => "Erollisi Marr",
+        205 => "Bristlebane",
+        206 => "Innoruuk",
+        207 => "Karana",
+        208 => "Mithaniel Marr",
+        209 => "Prexus",
+        210 => "Quellious",
+        211 => "Rallos Zek",
+        212 => "Rodcet Nife",
+        213 => "Solusek Ro",
+        214 => "The Tribunal",
+        215 => "Tunare",
+        216 => "Veeshan",
+        _ => "UNKNOWN DEITY",
+    }
+}
 
 pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
     for &(name, missing) in SPELL_FNS {
@@ -165,6 +250,37 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             })?,
         )?;
     }
+    for (name, slotted) in ZONE_FNS
+        .iter()
+        .map(|n| (*n, false))
+        .chain(ZONE_SLOT_FNS.iter().map(|n| (*n, true)))
+    {
+        let m = me.clone();
+        eq.set(
+            name,
+            lua.create_function(
+                move |lua, (zone_id, a, b): (u32, Option<i64>, Option<i64>)| {
+                    let (slot, version) = if slotted {
+                        (a.unwrap_or(0), b.unwrap_or(0))
+                    } else {
+                        (0, a.unwrap_or(0))
+                    };
+                    let host = m.upgrade().map(|i| std::rc::Rc::clone(&i.host));
+                    let key = name.trim_start_matches("get_zone_");
+                    let v = host.and_then(|h| {
+                        h.zone_row_field(zone_id, version as i32, slot.clamp(0, 255) as u8, key)
+                    });
+                    Ok(match v {
+                        Some(ItemVal::Int(n)) => Value::Integer(n),
+                        Some(ItemVal::Float(n)) => Value::Number(n),
+                        Some(ItemVal::Bool(b)) => Value::Boolean(b),
+                        Some(ItemVal::Str(s)) => Value::String(lua.create_string(&s)?),
+                        None => Value::Integer(0),
+                    })
+                },
+            )?,
+        )?;
+    }
     for (name, list) in [
         ("is_effect_ignored_in_stacking", IGNORED_IN_STACKING),
         ("is_focus_limit", FOCUS_LIMITS),
@@ -175,6 +291,89 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             lua.create_function(move |_, effect: i64| Ok(list.contains(&effect)))?,
         )?;
     }
+    // the constant tables of lua_general.cpp: bitmasks and names that need no zone state
+    eq.set(
+        "get_class_bitmask",
+        // GetPlayerClassBit: classes 1 - 16 are 1 << (class - 1), anything else 0
+        lua.create_function(|_, class: u32| {
+            Ok(if (1..=16).contains(&class) {
+                1u32 << (class - 1)
+            } else {
+                0
+            })
+        })?,
+    )?;
+    eq.set(
+        "get_race_bitmask",
+        // GetPlayerRaceBit: the twelve classic races, Iksar, Vah Shir, Froglok (330) and Drakkin
+        lua.create_function(|_, race: u32| {
+            Ok(match race {
+                1..=12 => 1u32 << (race - 1),
+                128 => 4096,
+                130 => 8192,
+                330 => 16384,
+                522 => 32768,
+                _ => 0,
+            })
+        })?,
+    )?;
+    eq.set(
+        "get_deity_bitmask",
+        // Deity::GetBitmask: agnostic 140 / 396 is 1, gods 201 - 216 are 2 << (id - 201); unknown: Bitmask::All
+        lua.create_function(|_, deity: u32| {
+            Ok(match deity {
+                140 | 396 => 1u32,
+                201..=216 => 2u32 << (deity - 201),
+                _ => u32::MAX,
+            })
+        })?,
+    )?;
+    eq.set(
+        "get_deity_name",
+        lua.create_function(|_, deity: u32| Ok(deity_name(deity)))?,
+    )?;
+    eq.set(
+        "get_gender_name",
+        lua.create_function(|_, g: u32| {
+            Ok(match g {
+                0 => "Male",
+                1 => "Female",
+                2 => "Neuter",
+                _ => "Unknown",
+            })
+        })?,
+    )?;
+    eq.set(
+        "get_consider_level_name",
+        lua.create_function(|_, level: u8| {
+            Ok([
+                "Ally",
+                "Warmly",
+                "Kindly",
+                "Amiably",
+                "Indifferently",
+                "Apprehensively",
+                "Dubiously",
+                "Threateningly",
+                "Scowls",
+            ]
+            .get(usize::from(level).wrapping_sub(1))
+            .copied()
+            .unwrap_or(""))
+        })?,
+    )?;
+    eq.set(
+        "get_environmental_damage_name",
+        lua.create_function(|_, kind: u8| {
+            Ok(match kind {
+                250 => "Lava",
+                251 => "Drowning",
+                252 => "Falling",
+                253 => "Trap",
+                _ => "",
+            })
+        })?,
+    )?;
     // get_spell(spell_id): the Lua_Spell of the spell (null when the spell is not in the table)
     let m = me.clone();
     eq.set(

@@ -279,6 +279,7 @@ mod quest_spell_fields;
 mod quest_spell_preds;
 mod quest_sql;
 mod quest_zone_fields;
+mod quest_zone_rows;
 pub mod random;
 #[cfg(test)]
 mod rule_read_tests;

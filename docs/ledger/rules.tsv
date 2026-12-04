@@ -27,7 +27,7 @@ Character:GroupExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Character:RaidExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Character:FinalRaidExpMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Character:UseXPConScaling	present	crates/eq-formulas/src/rules.rs	-	bool
-Character:ShowExpValues	missing		-	int
+Character:ShowExpValues	present	crates/zone/src/quest.rs	-	int
 Character:GreenModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:LightBlueModifier	present	crates/eq-formulas/src/rules.rs	-	int
 Character:BlueModifier	present	crates/eq-formulas/src/rules.rs	-	int
@@ -135,13 +135,13 @@ Character:UseOldConSystem	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:OPClientUpdateVisualDebug	missing		-	bool
 Character:AllowCrossClassTrainers	present	crates/zone/src/aura.rs	-	bool
 Character:PetsUseReagents	missing		-	bool
-Character:DismountWater	missing		-	bool
+Character:DismountWater	present	crates/zone/src/client_process.rs	-	bool
 Character:NoSkillsOnHorse	present	crates/zone/src/fishing.rs	-	bool
 Character:UseNoJunkFishing	present	crates/zone/src/fishing.rs	-	bool
 Character:SoftDeletes	present	crates/world/src/dbchar.rs	-	bool
 Character:DefaultGuild	present	crates/world/src/dbchar.rs	-	int
 Character:DefaultGuildRank	present	crates/world/src/dbchar.rs	-	int
-Character:ProcessFearedProximity	missing		-	bool
+Character:ProcessFearedProximity	present	crates/zone/src/client_fear.rs	-	bool
 Character:EnableCharacterEXPMods	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:PVPEnableGuardFactionAssist	present	crates/zone/src/pvp.rs	-	bool
 Character:SkillUpFromItems	missing		-	bool
@@ -186,7 +186,7 @@ Character:LeaveCursorMoneyOnCorpse	present	crates/zone/src/player_corpse.rs	-	bo
 Character:ItemExtraSkillDamageCalcAsPercent	present	crates/zone/src/spell_crit.rs	-	bool
 Character:UseForageCommonFood	present	crates/zone/src/fishing.rs	-	bool
 Character:ClearXTargetDelay	present	crates/zone/src/gmcmd_rest.rs	-	int
-Character:PreventMountsFromZoning	missing		-	bool
+Character:PreventMountsFromZoning	present	crates/zone/src/horse.rs	-	bool
 Character:GroupInvitesRequireTarget	present	crates/zone/src/groups.rs	-	bool
 Character:PlayerTradingLoreFeedback	present	crates/zone/src/trade_pc.rs	-	bool
 Character:MendAlwaysSucceedValue	present	crates/zone/src/mend.rs	-	int
@@ -886,7 +886,7 @@ AA:ModernAAScalingEnabled	present	crates/zone/src/death.rs	-	bool
 AA:ModernAAScalingStartPercent	present	crates/eq-formulas/src/rules.rs	-	real
 AA:ModernAAScalingAAMinimum	present	crates/eq-formulas/src/rules.rs	-	int
 AA:ModernAAScalingAALimit	present	crates/eq-formulas/src/rules.rs	-	int
-AA:SoundForAAEarned	missing		-	bool
+AA:SoundForAAEarned	present	crates/zone/src/death.rs	-	bool
 AA:UnusedAAPointCap	present	crates/zone/src/death.rs	-	int
 AA:MaxAAEXPPerKill	present	crates/zone/src/death.rs	-	int
 Console:SessionTimeOut	missing		-	int

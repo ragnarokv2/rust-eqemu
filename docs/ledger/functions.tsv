@@ -1209,7 +1209,7 @@ zone/client.cpp Client::SendReloadCommandMessages	present	crates/zone/src/gmcmd_
 zone/client.cpp Client::SendRespawnBinds	present	crates/zone/src/respawn.rs	-	
 zone/client.cpp Client::SendRewards	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::SendRules	present	crates/zone/src/gmcmd_rest20.rs	-	
-zone/client.cpp Client::SendSound	present	crates/zone/src/quest_api.rs	-	
+zone/client.cpp Client::SendSound	present	crates/zone/src/death.rs	-	
 zone/client.cpp Client::SendTargetCommand	unknown		-	
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
 zone/client.cpp Client::SendToInstance	unknown		-	

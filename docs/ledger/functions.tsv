@@ -114,7 +114,7 @@ zone/attack.cpp Mob::CommonBreakInvisibleFromCombat	present	crates/zone/src/spel
 zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
-zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-	
+zone/attack.cpp Mob::DoAttack	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	unknown		-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	unknown		-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	unknown		-	
@@ -1839,7 +1839,7 @@ zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	unknown		-
 zone/corpse.cpp Corpse::UpdateEquipmentLight	unknown		-	
 zone/corpse.cpp Corpse::~Corpse	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::Break	unknown		-	
-zone/dialogue_window.cpp DialogueWindow::CenterMessage	unknown		-	
+zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::Indent	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::Link	unknown		-	
@@ -7363,7 +7363,7 @@ zone/mob.cpp Mob::RandomizeFeatures	present	crates/zone/src/gmcmd_rest26.rs	-
 zone/mob.cpp Mob::RemoveAllNimbusEffects	unknown		-	
 zone/mob.cpp Mob::RemoveFromHateList	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::RemoveNimbusEffect	unknown		-	
-zone/mob.cpp Mob::ResistElementalWeaponDmg	unknown		-	
+zone/mob.cpp Mob::ResistElementalWeaponDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::Say	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/mob.cpp Mob::SayString	present	crates/zone/src/pets.rs	-	4 definitions
 zone/mob.cpp Mob::SendAddPlayerState	unknown		-	
@@ -10140,7 +10140,7 @@ zone/queryserv.cpp QueryServ::Connect	unknown		-
 zone/queryserv.cpp QueryServ::HandleMessage	present	crates/queryserv/src/events.rs	-	
 zone/queryserv.cpp QueryServ::QueryServ	unknown		-	
 zone/queryserv.cpp QueryServ::SendPacket	unknown		-	
-zone/queryserv.cpp QueryServ::SendQuery	unknown		-	
+zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-	
 zone/queryserv.cpp QueryServ::~QueryServ	unknown		-	
 zone/quest_db.cpp QuestDB::QuestDB	unknown		-	2 definitions
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	unknown		-	
@@ -10227,7 +10227,7 @@ zone/questmgr.cpp QuestManager::ClearNPCTypeCache	unknown		-
 zone/questmgr.cpp QuestManager::CreateDoor	unknown		-	
 zone/questmgr.cpp QuestManager::CreateGroundObject	unknown		-	
 zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	unknown		-	
-zone/questmgr.cpp QuestManager::CreateGuild	unknown		-	
+zone/questmgr.cpp QuestManager::CreateGuild	present	crates/zone/src/quest_guild.rs	-	
 zone/questmgr.cpp QuestManager::CreateInstance	unknown		-	
 zone/questmgr.cpp QuestManager::CreateItem	unknown		-	
 zone/questmgr.cpp QuestManager::CrossZoneDialogueWindow	unknown		-	
@@ -11378,7 +11378,7 @@ zone/zone.cpp Zone::LoadGrids	present	crates/zone/src/zone_npcs.rs	-
 zone/zone.cpp Zone::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadLDoNTrapEntries	unknown		-	
 zone/zone.cpp Zone::LoadLDoNTraps	present	crates/zone/src/ldon.rs	-	
-zone/zone.cpp Zone::LoadLevelEXPMods	unknown		-	
+zone/zone.cpp Zone::LoadLevelEXPMods	present	crates/zone/src/zone_npcs.rs	-	
 zone/zone.cpp Zone::LoadMercenarySpells	unknown		-	
 zone/zone.cpp Zone::LoadMercenaryTemplates	unknown		-	
 zone/zone.cpp Zone::LoadMerchants	present	crates/zone/src/merchant.rs	-	

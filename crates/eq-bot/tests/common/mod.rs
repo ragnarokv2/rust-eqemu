@@ -56,6 +56,7 @@ const EMPTY: &[&str] = &[
     "character_leadership_abilities",
     "character_currency",
     "character_spells",
+    "character_disciplines",
     "character_memmed_spells",
     "character_bandolier",
     "character_potionbelt",
@@ -587,6 +588,9 @@ pub async fn boot(
   elseif e.message == "ac" then
     -- what the zone's formulas say of this client's armor class (the shield scenario)
     e.self:Message(15, "AC " .. e.self:GetDisplayAC() .. " raw " .. e.self:GetAC() .. " agi " .. e.self:GetAGI() .. " str " .. e.self:GetSTR() .. " class " .. e.self:GetClass() .. " race " .. e.self:GetRace())
+  elseif e.message == "stats" then
+    -- the maxima the zone computes (the worn effect scenario)
+    e.self:Message(15, "STATS hp " .. e.self:GetMaxHP() .. " mana " .. e.self:GetMaxMana())
   elseif e.message == "expire" then
     local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
     if exp then

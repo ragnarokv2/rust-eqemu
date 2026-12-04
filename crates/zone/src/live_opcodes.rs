@@ -97,11 +97,14 @@ impl crate::client::Client {
     }
 }
 
-/// MessageString's own filter checks: a hidden spell damage, melee crit or spell crit message is dropped.
+/// MessageString's own filter checks: a hidden spell damage, melee crit, spell crit, damage shield
+/// or focus effect message is dropped.
 pub(crate) fn message_filtered(filters: &[u8; FILTER_COUNT], typ: u32) -> bool {
     (filters[13] == HIDE && typ == chat::NON_MELEE)
         || (filters[12] == HIDE && typ == chat::MELEE_CRIT)
         || (filters[11] == HIDE && typ == chat::SPELL_CRIT)
+        || (filters[18] == HIDE && typ == chat::DAMAGE_SHIELD)
+        || (filters[22] == HIDE && typ == chat::FOCUS_EFFECT)
 }
 
 impl Server {
@@ -517,6 +520,15 @@ mod tests {
         // a hidden spell damage message is dropped by MessageString
         assert!(message_filtered(&t, chat::NON_MELEE));
         assert!(!message_filtered(&t, chat::WHITE));
+        let mut hidden = [SHOW; FILTER_COUNT];
+        hidden[18] = HIDE;
+        hidden[22] = HIDE;
+        assert!(message_filtered(&hidden, chat::DAMAGE_SHIELD));
+        assert!(message_filtered(&hidden, chat::FOCUS_EFFECT));
+        assert!(!message_filtered(
+            &[SHOW; FILTER_COUNT],
+            chat::DAMAGE_SHIELD
+        ));
         // a wrong size changes nothing
         s.handle_set_server_filter(a, &[0; 8]);
         assert_eq!(s.entity.clients[&a].filters, t);

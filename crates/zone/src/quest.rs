@@ -1904,7 +1904,6 @@ impl Server {
     /// The quest events a client function queued (AA points and AA experience gained)
     /// The experience gain message of `Client::SetEXP`: with `Character:ShowExpValues` the amounts
     /// (1) and the percent of the level (2), else the stock string (party, raid, hot zone bonus).
-    /// Not ported: the resurrection message and the loss message.
     pub(crate) fn send_exp_message(&mut self, id: u16) {
         const GAIN_XP: u32 = 138;
         const GAIN_GROUPXP: u32 = 139;
@@ -1937,28 +1936,7 @@ impl Server {
             .saturating_sub(f.exp_for_level(&m, r, u16::from(c.level)));
         let exp_percent = exp as f32 / level_exp.max(1) as f32 * 100.0;
         let aa_percent = aa as f32 / self.rules.i("AA:ExpPerPoint").max(1) as f32 * 100.0;
-        let amount = if show >= 1 {
-            if exp > 0 && aa > 0 {
-                format!("({exp}) ({aa})")
-            } else if exp > 0 {
-                format!("({exp})")
-            } else {
-                format!("({aa}) AA")
-            }
-        } else {
-            String::new()
-        };
-        let percent = if show >= 2 {
-            if exp > 0 && aa > 0 {
-                format!("({exp_percent:.3}%, {aa_percent:.3}%AA)")
-            } else if exp > 0 {
-                format!("({exp_percent:.3}%)")
-            } else {
-                format!("({aa_percent:.3}%AA)")
-            }
-        } else {
-            String::new()
-        };
+        let (amount, percent) = exp_amount_texts(show, exp, aa, exp_percent, aa_percent);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -1990,8 +1968,33 @@ impl Server {
         }
     }
 
+    /// `Client::SetEXP` when the experience goes down: the lose message (`Character:ShowExpValues`
+    /// 1 adds the amount, 2 the percent of the level too). `span` is the experience of the level.
+    pub(crate) fn send_exp_lost_message(&mut self, id: u16, lost: u64, span: u64) {
+        const CHAT_YELLOW: u32 = 15;
+        let show = self.rules.i("Character:ShowExpValues");
+        let pct = lost as f32 / span.max(1) as f32 * 100.0;
+        let text = if show == 1 && lost > 0 {
+            format!("You have lost {lost} experience.")
+        } else if show == 2 && lost > 0 {
+            format!("You have lost {lost} experience. ({pct:.3}%)")
+        } else {
+            "You have lost experience.".to_string()
+        };
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.message(CHAT_YELLOW, &text);
+        }
+    }
+
     pub(crate) fn flush_client_events(&mut self, client: u16) {
         self.send_exp_message(client);
+        if let Some(c) = self.entity.clients.get_mut(&client) {
+            let points = std::mem::take(&mut c.combat.aa_points_gained);
+            if points > 0 && self.rules.b("QueryServ:PlayerLogAARate") {
+                let q = aa_rate_query(c.character_id, points);
+                self.qs_send_query(&q);
+            }
+        }
         let events = self
             .entity
             .clients
@@ -2341,7 +2344,7 @@ impl Server {
             c,
             &self.combat_data,
             &self.rules,
-            &z,
+            &zone.exp_zone(&z, c.level),
             exp as u64,
             0xFF,
             0,
@@ -2589,6 +2592,47 @@ impl Server {
         // timers a script set on the dying NPC end with it (its id goes back to the pool)
         self.quest_mob_removed(n.id);
     }
+}
+
+/// The `qs_player_aa_rate_hourly` upsert of `Client::SetEXP` (`QueryServ:PlayerLogAARate`).
+fn aa_rate_query(character_id: u32, points: u32) -> String {
+    format!(
+        "INSERT INTO `qs_player_aa_rate_hourly` (char_id, aa_count, hour_time) VALUES ({character_id}, {points}, UNIX_TIMESTAMP() - MOD(UNIX_TIMESTAMP(), 3600)) ON DUPLICATE KEY UPDATE `aa_count` = `aa_count` + {points}"
+    )
+}
+
+/// The amount and percent parts of a `Client::SetEXP` gain message (`Character:ShowExpValues`
+/// 1 and 2); empty below those levels.
+pub(crate) fn exp_amount_texts(
+    show: i32,
+    exp: u64,
+    aa: u64,
+    exp_percent: f32,
+    aa_percent: f32,
+) -> (String, String) {
+    let amount = if show >= 1 {
+        if exp > 0 && aa > 0 {
+            format!("({exp}) ({aa})")
+        } else if exp > 0 {
+            format!("({exp})")
+        } else {
+            format!("({aa}) AA")
+        }
+    } else {
+        String::new()
+    };
+    let percent = if show >= 2 {
+        if exp > 0 && aa > 0 {
+            format!("({exp_percent:.3}%, {aa_percent:.3}%AA)")
+        } else if exp > 0 {
+            format!("({exp_percent:.3}%)")
+        } else {
+            format!("({aa_percent:.3}%AA)")
+        }
+    } else {
+        String::new()
+    };
+    (amount, percent)
 }
 
 #[cfg(test)]

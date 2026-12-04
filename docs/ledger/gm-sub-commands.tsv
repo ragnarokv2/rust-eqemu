@@ -119,7 +119,7 @@ unit	state	rust	eq-bot	note
 #show special_abilities	present	crates/zone/src/gmcmd_show2.rs		ShowSpecialAbilities
 #show spells	present	crates/zone/src/gmcmd_rest8.rs		ShowSpells
 #show spells_list	present	crates/zone/src/gmcmd_sub_gap.rs		ShowSpellsList
-#show stats	present	crates/zone/src/gmcmd_cmds.rs		ShowStats
+#show stats	present	crates/zone/src/gmcmd_cmds.rs	tests/uncovered.rs	ShowStats
 #show timers	present	crates/zone/src/gmcmd_rest3.rs		ShowTimers
 #show traps	present	crates/zone/src/gmcmd_rest23.rs		ShowTraps
 #show uptime	present	crates/zone/src/gmcmd_rest3.rs		ShowUptime

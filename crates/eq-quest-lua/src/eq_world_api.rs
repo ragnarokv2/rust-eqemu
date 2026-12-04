@@ -100,6 +100,45 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(())
         })?,
     )?;
+    // create_guild(name, leader) / set_guild(guild_id, rank): for the initiator
+    let m = me.clone();
+    eq.set(
+        "create_guild",
+        lua.create_function(move |_, (name, leader): (String, String)| {
+            if let Some(i) = m.upgrade()
+                && let Some(client) = initiator(&i)
+            {
+                i.host.act(HostAction::Guild {
+                    client,
+                    create: true,
+                    guild_id: 0,
+                    rank: 0,
+                    name,
+                    leader,
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "set_guild",
+        lua.create_function(move |_, (guild_id, rank): (u32, u8)| {
+            if let Some(i) = m.upgrade()
+                && let Some(client) = initiator(&i)
+            {
+                i.host.act(HostAction::Guild {
+                    client,
+                    create: false,
+                    guild_id,
+                    rank,
+                    name: String::new(),
+                    leader: String::new(),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
     // rain(weather) / snow(weather) / set_sky(sky)
     for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
         let m = me.clone();

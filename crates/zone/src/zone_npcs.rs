@@ -162,6 +162,7 @@ impl Server {
             self.load_zone_variables_state().await;
         }
         self.quests_start();
+        self.load_level_exp_mods().await;
         #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
             return true;
@@ -187,6 +188,30 @@ impl Server {
             z.spawns.save_state = true;
         }
         true
+    }
+
+    /// Zone::LoadLevelEXPMods (only read with `Zone:LevelBasedEXPMods`, as at upstream's boot)
+    pub(crate) async fn load_level_exp_mods(&mut self) {
+        if !self.rules.b("Zone:LevelBasedEXPMods") {
+            return;
+        }
+        let db = self.db.clone();
+        let rows: Vec<eq_db_repos::tables::level_exp_mods::LevelExpMods> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<eq_db_repos::tables::level_exp_mods::LevelExpMods>()
+                    .all(&mut c)
+                    .await
+            }
+            .await,
+            "LoadLevelEXPMods",
+        );
+        if let Some(z) = self.zone.as_mut() {
+            z.level_exp_mod = rows
+                .iter()
+                .map(|e| (e.level as u8, (e.exp_mod, e.aa_exp_mod)))
+                .collect();
+        }
     }
 
     /// Zone::LoadGrids

@@ -27,6 +27,7 @@ pub const F_PET_HITS: usize = 20;
 pub const F_PET_MISSES: usize = 21;
 pub const F_HEAL_OVER_TIME: usize = 24;
 pub const F_STUNS: usize = 27;
+pub const F_STRIKETHROUGH: usize = 26;
 
 /// `Chat::NonMelee`, `Chat::DotDamage`
 pub const CHAT_NON_MELEE: u32 = 283;
@@ -52,6 +53,84 @@ impl Server {
             .filter(|c| dist_squared((*c).into(), from) <= range * range)
             .map(|c| c.id)
             .collect()
+    }
+
+    /// The lines `Mob::DoAttack` and `Mob::TryCriticalHit` send for a swing: "You strike through
+    /// your opponent's defenses!", the critical hit, slay undead, deadly strike, crippling blow
+    /// (with the defender's "staggers") and finishing blow lines (`Range:CriticalDamage`, the melee
+    /// crit filter).
+    pub(crate) fn melee_hit_messages(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: &eq_formulas::combat::DamageHitInfo,
+        staggered: bool,
+    ) {
+        use eq_formulas::combat::*;
+        const STRIKETHROUGH_STRING: u32 = 9078;
+        const STAGGERS: u32 = 1022;
+        const CHAT_STRIKETHROUGH: u32 = 339;
+        const CHAT_MELEE_CRIT: u32 = 301;
+        if hit.strike_through {
+            self.filtered_message_string(
+                source,
+                Some(source),
+                CHAT_STRIKETHROUGH,
+                F_STRIKETHROUGH,
+                STRIKETHROUGH_STRING,
+                &[],
+            );
+        }
+        let id = hit.critical_type;
+        if id == 0 || hit.damage_done <= 0 {
+            return;
+        }
+        let name = self.clean_name(source);
+        // slay undead tells the damage before the flat minimum is added, the others after
+        let shown = if matches!(id, MALE_SLAY_UNDEAD_MSG | FEMALE_SLAY_UNDEAD_MSG) {
+            hit.damage_done - hit.min_damage
+        } else {
+            hit.damage_done
+        };
+        let amount = shown.to_string();
+        let range = self.rules.i("Range:CriticalDamage") as f32;
+        let args: &[&[u8]] = if id == FINISHING_BLOW_MSG {
+            &[&name]
+        } else {
+            &[&name, amount.as_bytes()]
+        };
+        self.filtered_message_close_string(
+            source,
+            false,
+            range,
+            CHAT_MELEE_CRIT,
+            F_MELEE_CRITS,
+            id as u32,
+            None,
+            args,
+        );
+        if id == CRIPPLING_STRIKE_MSG
+            && staggered
+            && let Some(from) = self.combat_body(target)
+        {
+            // GetName(): the raw name, with its numbers
+            let name: Vec<u8> = self
+                .entity
+                .clients
+                .get(&source)
+                .map(|c| c.name.to_vec())
+                .or_else(|| self.entity.npcs.get(&source).map(|n| n.name.to_vec()))
+                .unwrap_or_default()
+                .into_iter()
+                .take_while(|&b| b != 0)
+                .collect();
+            let range = self.rules.i("Range:Emote") as f32;
+            for c in self.entity.clients.values_mut() {
+                if c.id != target && dist_squared((&*c).into(), from) <= range * range {
+                    c.message_string_args(crate::worldserver::chat::EMOTE, STAGGERS, &[&name]);
+                }
+            }
+        }
     }
 
     /// `Client::FilteredMessageCheck(sender, filter)`: should client `to` see it?

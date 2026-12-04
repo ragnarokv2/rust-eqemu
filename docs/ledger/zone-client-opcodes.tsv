@@ -170,7 +170,7 @@ OP_ItemLinkResponse	present	crates/zone/src/client_packet.rs		connected; RoF2 0x
 OP_ItemName	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler tests app->size!=sizeof(ItemNamePacket_Struct)
 OP_ItemPreview	present	crates/zone/src/client_packet.rs		connected; RoF2 0x6b5c; upstream's handler tests VERIFY_PACKET_LENGTH(OP_ItemPreview,app,ItemPreview_Struct)
 OP_ItemPreviewRequest	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7f80; upstream's handler tests VERIFY_PACKET_LENGTH(OP_ItemPreviewRequest,app,ItemPreview_Struct)
-OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x189c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ItemVerifyRequest_Struct)
+OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/uncovered.rs	connected; RoF2 0x189c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ItemVerifyRequest_Struct)
 OP_ItemViewUnknown	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x465b; upstream's handler reads nothing
 OP_Jump	present	crates/zone/src/client_packet.rs		connected; RoF2 0x31f4; upstream's handler reads nothing
 OP_KeyRing	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1219; upstream's handler reads nothing

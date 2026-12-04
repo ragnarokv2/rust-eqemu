@@ -532,6 +532,20 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::Guild {
+                client,
+                create,
+                guild_id,
+                rank,
+                name,
+                leader,
+            } => {
+                if create {
+                    self.quest_create_guild(client as u16, &name, &leader).await;
+                } else {
+                    self.quest_set_guild(client as u16, guild_id, rank).await;
+                }
+            }
             HostAction::DzLockoutOp {
                 character,
                 kind,

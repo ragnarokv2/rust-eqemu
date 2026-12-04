@@ -1506,7 +1506,10 @@ impl Server {
                     c,
                     &self.combat_data,
                     &self.rules,
-                    &z,
+                    &self
+                        .zone
+                        .as_ref()
+                        .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     cap.min(share),
                     consider as u8,
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),

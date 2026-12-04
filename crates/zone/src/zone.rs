@@ -95,6 +95,8 @@ pub struct Zone {
     pub can_levitate: bool,
     pub can_castoutdoor: bool,
     pub is_hotzone: bool,
+    /// `level_exp_mod`: level -> (ExpMod, AAExpMod); loaded only with `Zone:LevelBasedEXPMods`
+    pub level_exp_mod: std::collections::HashMap<u8, (f32, f32)>,
     pub client_update_range: u32,
     pub default_ruleset: u32,
     pub graveyard_id: f32,
@@ -133,6 +135,22 @@ pub struct Zone {
 }
 
 impl Zone {
+    /// `base` with the `level_exp_mod` entry of `level` (what the C++ reads as
+    /// `zone->level_exp_mod[GetLevel()]`; no entry reads as a zero `ExpMod`).
+    pub fn exp_zone(
+        &self,
+        base: &eq_formulas::exp::ExpZone,
+        level: u8,
+    ) -> eq_formulas::exp::ExpZone {
+        let e = self.level_exp_mod.get(&level);
+        eq_formulas::exp::ExpZone {
+            level_exp_mod: e.is_some(),
+            exp_mod: e.map_or(0.0, |e| e.0),
+            aa_exp_mod: e.map_or(0.0, |e| e.1),
+            ..base.clone()
+        }
+    }
+
     /// Zone::Zone(zoneid, instanceid, short_name): the zone-row fields the constructor reads.
     /// `server_type` is Database::GetServerType (1 = PvP server), `instance_version` GetInstanceVersion.
     #[allow(clippy::too_many_arguments)]
@@ -165,6 +183,7 @@ impl Zone {
             can_levitate: false,
             can_castoutdoor: false,
             is_hotzone: false,
+            level_exp_mod: Default::default(),
             client_update_range: 0,
             default_ruleset: 0,
             graveyard_id: 0.0,

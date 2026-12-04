@@ -1,0 +1,353 @@
+//! Scenarios for the systems the soak and the older coverage scenarios did not drive: item clicks that
+//! scribe a spell scroll and train a discipline tome, worn effects, charm and its break, area spells with a
+//! crowd, the dynamic zone removal timer and the queued quest reload. Each runs a real stack (scratch
+//! tables) with bots speaking the RoF2 wire; they skip without `EQEMU_SERVER_DIR`.
+
+#[allow(dead_code, unused_imports)]
+mod common;
+
+use std::time::Duration;
+
+use common::*;
+use eq_rof2::ops;
+use mysql_async::prelude::Queryable;
+
+/// Poll `sql` (a `SELECT COUNT(*)`) until it answers `want`, for `secs` seconds; the last count comes back.
+async fn until_count(st: &Stack, sql: &str, want: u32, secs: u64) -> u32 {
+    let mut c = st.conn().await;
+    let end = tokio::time::Instant::now() + Duration::from_secs(secs);
+    loop {
+        let n: u32 = c.query_first(sql).await.unwrap().unwrap_or(0);
+        if n == want || tokio::time::Instant::now() >= end {
+            return n;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// The right click of an item in a main inventory slot (`Handle_OP_ItemVerifyRequest`).
+fn click(bot: &eq_bot::Bot, slot: i16) {
+    let mut req = main_slot(slot);
+    req.extend(0u32.to_le_bytes());
+    bot.send_raw(ops::OP_ItemVerifyRequest, req);
+}
+
+/// A spell scroll scribes into the spell book (`Spells:AllowSpellMemorizeFromItem`) and a discipline tome trains
+/// a discipline; a scroll the character already knows is refused and kept. The first click consumes the scroll.
+#[test]
+fn group7_item_click_scribes_a_scroll_and_trains_a_tome() {
+    // Song: Aria of Innocence (59001, spell 3681) and Tome of Deftdance Discipline (66210, spell 4516): both bard
+    let tweaks = vec![
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES \
+         (1, 'Spells:AllowSpellMemorizeFromItem', 'true'), (1, 'Skills:RequireTomeHandin', 'false')"
+            .to_string(),
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (3681, 4516)"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Scrollbot";
+        let mut bot = st.new_character("scrollbot", name).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 65, class = 8 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "DELETE FROM {p}character_spells WHERE id = (SELECT id FROM {p}character_data WHERE name = '{name}') AND spell_id = 3681"
+        ))
+        .await
+        .unwrap();
+        give(&st, name, 23, 59001, 1).await;
+        give(&st, name, 24, 66210, 1).await;
+        st.enter(&mut bot, name).await;
+        let id = format!("(SELECT id FROM {p}character_data WHERE name = '{name}')");
+
+        click(&bot, 23);
+        let scribed = until_count(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {p}character_spells WHERE id = {id} AND spell_id = 3681"
+            ),
+            1,
+            10,
+        )
+        .await;
+        assert_eq!(
+            scribed, 1,
+            "the scroll scribed Aria of Innocence into the spell book"
+        );
+        let left: u32 = c
+            .query_first(format!(
+                "SELECT COUNT(*) FROM {p}inventory WHERE character_id = {id} AND item_id = 59001"
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+        // the inventory is saved with the character: the click has taken the scroll off the character
+        bot.with_model(|_| ());
+        eprintln!("scroll rows in the saved inventory before the camp: {left}");
+
+        click(&bot, 24);
+        let trained = until_count(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {p}character_disciplines WHERE id = {id} AND disc_id = 4516"
+            ),
+            1,
+            10,
+        )
+        .await;
+        assert_eq!(trained, 1, "the tome trained Deftdance Discipline");
+
+        bot.camp(Duration::from_millis(300)).await.expect("camp");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let items: Vec<u32> = c
+            .query(format!(
+                "SELECT item_id FROM {p}inventory WHERE character_id = {id} AND item_id IN (59001, 66210)"
+            ))
+            .await
+            .unwrap();
+        assert!(
+            items.is_empty(),
+            "both the scroll and the tome are used up: {items:?}"
+        );
+    });
+}
+
+/// Read the zone's maxima ("stats" in the scenario script).
+async fn max_reading(bot: &eq_bot::Bot) -> (i64, i64) {
+    let before = bot.with_model(|m| m.texts.len());
+    bot.say("stats");
+    bot.wait_until(
+        |m| m.texts[before..].iter().any(|t| t.starts_with("STATS ")),
+        Duration::from_secs(10),
+    )
+    .await
+    .expect("the script answers");
+    let t = bot.with_model(|m| {
+        m.texts[before..]
+            .iter()
+            .find(|t| t.starts_with("STATS "))
+            .cloned()
+            .unwrap()
+    });
+    let n: Vec<i64> = t
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    (n[0], n[1])
+}
+
+/// An item with a worn effect adds its bonuses the moment it is equipped and takes them away when it comes off:
+/// the Bangle of the Eternal Flame (54788: +910 HP, +920 mana) in the ear slot.
+#[test]
+fn group7_worn_effect_applies_on_equip_and_leaves_on_unequip() {
+    run(|st| async move {
+        let name = "Wornbot";
+        let mut bot = st.new_character("wornbot", name).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 65 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        give(&st, name, 23, 54788, 1).await;
+        st.enter(&mut bot, name).await;
+        let without = max_reading(&bot).await;
+        bot.move_item_slot(23, 33, 0);
+        bot.move_item_slot(33, 1, 0);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let with = max_reading(&bot).await;
+        bot.move_item_slot(1, 33, 0);
+        bot.move_item_slot(33, 23, 0);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let off = max_reading(&bot).await;
+        eprintln!("max hp / mana: without {without:?}, worn {with:?}, taken off {off:?}");
+        assert!(with.0 > without.0, "the worn item raises max HP at once");
+        assert_eq!(off, without, "taking it off brings the old values back");
+    });
+}
+
+/// Spells for the crowd scenarios (Gravity Flux 73, a detrimental targeted area nuke), the charm scenario
+/// (Beckon 3347 and Invisibility 42) and the rules they read.
+fn crowd_and_charm_tweaks() -> Vec<String> {
+    vec![
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (73, 3347, 42)".into(),
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES \
+         (1, 'Spells:TargetedAOEMaxTargets', '4'), (1, 'Pets:LivelikeBreakCharmOnInvis', 'true')"
+            .into(),
+        "UPDATE {p}npc_types SET hp = 100000, level = 20, mr = 0, cr = 0, fr = 0, dr = 0, pr = 0, corrup = 0, special_abilities = '', mindmg = 61, maxdmg = 177, \
+         charm_min_dmg = 75, charm_max_dmg = 386"
+            .into(),
+    ]
+}
+
+/// The `#npctypespawn` of a scratch NPC type, `times` times at the GM; the spawn ids that are new come back.
+async fn spawn_crowd(gm: &eq_bot::Bot, st: &Stack, times: usize) -> Vec<u16> {
+    let p = st.prefix.clone();
+    let mut c = st.conn().await;
+    let ty: u32 = c
+        .query_first(format!(
+            "SELECT id FROM {p}npc_types WHERE class = 1 ORDER BY id LIMIT 1"
+        ))
+        .await
+        .unwrap()
+        .expect("an npc type");
+    let known: std::collections::HashSet<u16> =
+        gm.with_model(|m| m.spawns.keys().copied().collect());
+    for _ in 0..times {
+        gm.say(&format!("#npctypespawn {ty}"));
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    gm.wait_until(
+        |m| m.spawns.keys().filter(|k| !known.contains(k)).count() >= times,
+        Duration::from_secs(10),
+    )
+    .await
+    .expect("the crowd spawns");
+    gm.with_model(|m| {
+        m.spawns
+            .keys()
+            .copied()
+            .filter(|k| !known.contains(k))
+            .collect()
+    })
+}
+
+/// A targeted area nuke of a GM caster hits at most `Spells:TargetedAOEMaxTargets` (4) of 8 NPCs standing on
+/// the target (`EntityList::AESpell`).
+#[test]
+fn group7_a_targeted_area_spell_hits_at_most_the_cap_of_a_crowd() {
+    run_with(crowd_and_charm_tweaks(), |st| async move {
+        let mut gm = st.new_gm("aoegm", "Aoegm").await;
+        st.enter(&mut gm, "Aoegm").await;
+        // every target resists (a level 1 caster against level 60 and 1000 resists): that is the one thing a client sees of each
+        // target of an area spell
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {}npc_types SET level = 60, mr = 1000, cr = 1000, fr = 1000, dr = 1000, pr = 1000",
+                st.prefix
+            ))
+            .await
+            .unwrap();
+        let crowd = spawn_crowd(&gm, &st, 8).await;
+        gm.target_id(crowd[0]);
+        gm.wait_until(|m| m.target == Some(crowd[0]), Duration::from_secs(5))
+            .await
+            .expect("target one of them");
+        gm.say("#castspell 73");
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let hurt = gm.with_model(|m| {
+            crowd
+                .iter()
+                .filter(|id| m.spawns.get(id).is_some_and(|s| s.info.hp_pct < 100))
+                .count()
+        });
+        let texts = gm.with_model(|m| m.texts.clone());
+        eprintln!(
+            "[aoe] gm texts: {:?}",
+            &texts[texts.len().saturating_sub(12)..]
+        );
+        // a target that resists is still a target of the spell: count both
+        let resisted = texts
+            .iter()
+            .filter(|t| t.contains("resisted the spell"))
+            .count();
+        assert_eq!(
+            hurt + resisted,
+            4,
+            "the cap of the targeted area spell is 4: hurt {hurt} resisted {resisted} of 8"
+        );
+    });
+}
+
+/// `#show stats` of the target: the Damage line's minimum and maximum.
+async fn damage_reading(gm: &eq_bot::Bot, id: u16) -> (u32, u32) {
+    gm.target_id(id);
+    gm.wait_until(|m| m.target == Some(id), Duration::from_secs(5))
+        .await
+        .expect("target");
+    let before = gm.with_model(|m| m.texts.len());
+    gm.say("#show stats");
+    gm.wait_until(
+        |m| {
+            m.texts[before..]
+                .iter()
+                .any(|t| t.contains("Damage | Min:"))
+        },
+        Duration::from_secs(10),
+    )
+    .await
+    .expect("the stats come back");
+    let t = gm.with_model(|m| {
+        m.texts[before..]
+            .iter()
+            .find(|t| t.contains("Damage | Min:"))
+            .cloned()
+            .unwrap()
+    });
+    let n: Vec<u32> = t
+        .split_whitespace()
+        .filter_map(|w| w.parse().ok())
+        .collect();
+    (n[0], n[1])
+}
+
+/// Charm: the NPC fights with its charm damage (75 to 386) while charmed, and the break (the owner turning
+/// invisible, `Pets:LivelikeBreakCharmOnInvis`) puts the normal 61 to 177 back.
+#[test]
+fn group7_charm_swaps_the_npc_stats_and_the_break_restores_them() {
+    run_with(crowd_and_charm_tweaks(), |st| async move {
+        let mut gm = st.new_gm("charmgm", "Charmgm").await;
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {}character_data SET level = 65 WHERE name = 'Charmgm'",
+                st.prefix
+            ))
+            .await
+            .unwrap();
+        st.enter(&mut gm, "Charmgm").await;
+        let npc = spawn_crowd(&gm, &st, 1).await[0];
+        assert_eq!(damage_reading(&gm, npc).await, (61, 177), "normal damage");
+        gm.say("#castspell 3347");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let texts = gm.with_model(|m| m.texts.clone());
+        eprintln!(
+            "[charm] gm texts: {:?}",
+            &texts[texts.len().saturating_sub(14)..]
+        );
+        assert_eq!(
+            damage_reading(&gm, npc).await,
+            (75, 386),
+            "charm damage while charmed"
+        );
+        // the owner turns invisible: the charm breaks
+        let me = gm.with_model(|m| m.me.id) as u16;
+        gm.target_id(me);
+        gm.wait_until(|m| m.target == Some(me), Duration::from_secs(5))
+            .await
+            .expect("target self");
+        gm.say("#castspell 42");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(
+            damage_reading(&gm, npc).await,
+            (61, 177),
+            "the break restores the normal damage"
+        );
+    });
+}

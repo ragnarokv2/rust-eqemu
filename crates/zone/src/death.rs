@@ -786,6 +786,7 @@ impl Server {
             ..ExpZone::default()
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
+        let z = zone.exp_zone(&z, c.level);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct, mods) {
             self.client_exp_changed(id, old_level, old_exp);
             self.process_evolve_exp(id, Some(n)).await;
@@ -932,6 +933,12 @@ impl Server {
                 exp_for_level,
                 &self.rules,
                 by_client,
+                self.rules.b("Zone:LevelBasedEXPMods").then(|| {
+                    self.zone
+                        .as_ref()
+                        .and_then(|z| z.level_exp_mod.get(&c.level))
+                        .map_or(0.0, |e| e.0)
+                }),
             );
             if exp_loss > 0 {
                 let c = self.entity.clients.get_mut(&target).unwrap();
@@ -941,7 +948,16 @@ impl Server {
                 } else {
                     c.pp.exp - exp_loss as u32
                 };
+                let span = self
+                    .rules
+                    .f()
+                    .exp_for_level(&m, &self.rules.formula, u16::from(old_level) + 1)
+                    .saturating_sub(exp_for_level);
+                let lost = u64::from(c.pp.exp.saturating_sub(left));
                 set_exp(c, &self.combat_data, &self.rules, u64::from(left));
+                if lost > 0 {
+                    self.send_exp_lost_message(target, lost, u64::from(span));
+                }
                 self.client_exp_changed(target, old_level, old_exp);
             }
             if self.rules.b("Spells:BuffsFadeOnDeath") {
@@ -1202,6 +1218,7 @@ pub(crate) fn apply_exp(
             }
             c.queue(eq_rof2::ops::OP_Sound, x);
         }
+        c.combat.aa_points_gained = gained;
         c.pending_events
             .push((crate::quest::Event::AaGain, gained.to_string()));
         c.player_event(

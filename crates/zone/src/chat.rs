@@ -119,6 +119,9 @@ impl Client {
 
     /// Client::MessageString(type, string_id, args...): OP_FormattedMessage (no args: SimpleMessage).
     pub fn message_string_args(&mut self, mut typ: u32, string_id: u32, args: &[&[u8]]) {
+        if crate::live_opcodes::message_filtered(&self.filters, typ) {
+            return;
+        }
         if typ == chat::EMOTE {
             typ = 4;
         }

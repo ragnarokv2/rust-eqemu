@@ -241,6 +241,33 @@ impl Server {
         self.quest_prox.npc_vars.retain(|(n, _), _| *n != id);
     }
 
+    /// A client got a new entity id (its corpse keeps the old one): what is kept for it by id follows it.
+    /// In the C++ these are members of the `Client` (its entity variables, `m_Proximity`, the proximity
+    /// timer), so its death does not touch them, and the corpse starts with none.
+    pub(crate) fn quest_prox_rekey(&mut self, old: u16, new: u16) {
+        let p = &mut self.quest_prox;
+        if let Some(v) = p.last.remove(&old) {
+            p.last.insert(new, v);
+        }
+        if let Some(v) = p.timers.remove(&old) {
+            p.timers.insert(new, v);
+        }
+        if let Some(v) = p.group_state.remove(&old) {
+            p.group_state.insert(new, v);
+        }
+        let names: Vec<String> = p
+            .npc_vars
+            .keys()
+            .filter(|(id, _)| *id == old)
+            .map(|(_, name)| name.clone())
+            .collect();
+        for name in names {
+            if let Some(v) = p.npc_vars.remove(&(old, name.clone())) {
+                p.npc_vars.insert((new, name), v);
+            }
+        }
+    }
+
     /// Mob:SetAppearance(eaX): the animation to everyone, the client included. A client's sitting
     /// flag follows (standing/sitting only); other values are just shown.
     pub(crate) fn quest_set_appearance(&mut self, id: u16, value: u32) {

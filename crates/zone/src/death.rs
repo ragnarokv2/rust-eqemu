@@ -973,6 +973,7 @@ impl Server {
             if let Some(new_id) = self.entity.rekey_client(target) {
                 id = new_id;
                 self.afk_rekey(target, new_id);
+                self.quest_prox_rekey(target, new_id);
                 self.clear_combat_target(target);
                 if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)
@@ -1363,6 +1364,69 @@ mod tests {
         let (_, body) = c.outbox.last().unwrap();
         assert_eq!(body[4..8], 10.0f32.to_le_bytes());
         assert_eq!(body[8..12], 0.0f32.to_le_bytes());
+    }
+
+    /// A death that leaves a corpse gives the client a new entity id (the corpse keeps the old one). What
+    /// the zone keeps for the client by id goes with it: its quest entity variables, its last proximity
+    /// place and its AFK state.
+    #[tokio::test]
+    async fn what_is_kept_by_entity_id_follows_a_client_through_its_death() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        s.rules.set("Character:EnableAutoAFK", "true");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = 9;
+        c.current_hp = 1;
+        let old = s.entity.add_client(c);
+        let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        npc.id = 900;
+        s.entity.npcs.insert(900, npc);
+        s.quest_prox
+            .npc_vars
+            .insert((old, "flag".into()), "set".into());
+        s.quest_prox
+            .npc_vars
+            .insert((900, "flag".into()), "npc".into());
+        s.quest_proximity_update(old, [1.0, 2.0, 3.0]);
+        // (the /afk toggle is throttled to one in 250 ms from the first sight of the client)
+        crate::timer::set_for_test(10_000);
+        s.reset_afk_timer(old);
+        crate::timer::set_for_test(11_000);
+        s.afk_appearance(old, 1);
+        assert!(s.entity.clients[&old].is_afk);
+
+        let hit = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_melee_damage(900, old, &hit).await;
+        assert!(
+            !s.entity.clients.contains_key(&old),
+            "the corpse keeps the id"
+        );
+        let new = *s.entity.clients.keys().next().unwrap();
+        assert!(s.entity.clients[&new].combat.dead);
+        let var = |s: &Server, id: u16| {
+            s.quest_prox
+                .npc_vars
+                .get(&(id, "flag".to_string()))
+                .cloned()
+        };
+        assert_eq!(var(&s, new).as_deref(), Some("set"));
+        assert_eq!(var(&s, old), None, "the corpse starts with no variables");
+        assert_eq!(var(&s, 900).as_deref(), Some("npc"));
+        assert!(s.afk.states.contains_key(&new) && !s.afk.states.contains_key(&old));
+        // the /afk toggle of the client still finds its state: off again
+        crate::timer::set_for_test(12_000);
+        s.afk_appearance(new, 0);
+        assert!(!s.entity.clients[&new].is_afk);
     }
 
     #[tokio::test]

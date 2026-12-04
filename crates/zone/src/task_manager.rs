@@ -1720,14 +1720,15 @@ impl Server {
         }
     }
 
-    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc_type_id: u32) {
+    /// True when an activity was updated (the NPC then pauses for the speaker).
+    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc_type_id: u32) -> bool {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
-            return;
+            return false;
         }
         let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
         let updates = {
             let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
+                return false;
             };
             let mut to_update = Vec::new();
             let all_tasks = c.tasks.all_active_tasks();
@@ -1755,10 +1756,13 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
+        let updates = self.one_per_task(updates);
+        let updated = !updates.is_empty();
+        for (task_id, act_id) in updates {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
+        updated
     }
 
     /// Client::UpdateTasksOnTouchSwitch: the Touch activities of the door's dynamic zone switch

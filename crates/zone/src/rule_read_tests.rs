@@ -1066,3 +1066,52 @@ fn npc_elemental_weapon_damage_adds_to_the_base_damage() {
     });
     assert!((0..40).all(|_| base(&mut s) == plain), "magic immune");
 }
+
+/// `handle_npc_event_say`: a say to a walking NPC stops it only when a script handles the say (here the
+/// global NPC script); without one it keeps walking.
+#[tokio::test]
+async fn a_say_pauses_an_npc_only_when_a_script_handles_it() {
+    use crate::client::{Client, ClientState, ConnState};
+    for scripted in [false, true] {
+        let mut s = fixture();
+        let id = npc(&mut s, 20, "");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.combat.target = Some(id);
+        c.position = s.entity.npcs[&id].position;
+        let speaker = s.entity.add_client(c);
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.wp.grid = 5;
+            n.moving = true;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("zz_say_pause_{}_{scripted}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        if scripted {
+            std::fs::write(
+                dir.join("global/global_npc.lua"),
+                "function event_say(e) end",
+            )
+            .unwrap();
+        }
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_say(speaker, b"hail", 0);
+        assert_eq!(
+            s.entity.npcs[&id].wp.distracted_from_grid, scripted,
+            "scripted {scripted}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

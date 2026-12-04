@@ -66,7 +66,8 @@ pub enum Action {
         task_id: u32,
         enforce_level_requirement: bool,
     },
-    SpeakWith(u32, u32),
+    /// a say to an NPC: (client, NPC type, NPC entity) for the task speak-with activities
+    SpeakWith(u32, u32, u16),
     /// a write to the zone's entity or zone variables
     Var(VarWrite),
 }
@@ -93,7 +94,7 @@ impl Action {
     /// A queued action that works on this client (it must not outlive the client's entity id).
     pub fn names_client(&self, id: u32) -> bool {
         match self {
-            Action::AddExp(c, _) | Action::Summon(c, _) | Action::SpeakWith(c, _) => *c == id,
+            Action::AddExp(c, _) | Action::Summon(c, _) | Action::SpeakWith(c, ..) => *c == id,
             Action::TaskSelector { client_id, .. } | Action::AssignTask { client_id, .. } => {
                 *client_id == id
             }
@@ -2608,9 +2609,12 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
-            } else if let Action::SpeakWith(client_id, npc_type_id) = a {
-                self.handle_task_speak_with(client_id as u16, npc_type_id)
-                    .await;
+            } else if let Action::SpeakWith(client_id, npc_type_id, npc) = a
+                && self
+                    .handle_task_speak_with(client_id as u16, npc_type_id)
+                    .await
+            {
+                self.npc_do_quest_pause(npc, client_id as u16);
             }
         }
     }
@@ -2637,10 +2641,11 @@ impl Server {
         if (dx * dx + dy * dy).sqrt() > range {
             return;
         }
+        let npc_type_id = t.npc_type.npc_id;
         // an engaged NPC gets EVENT_AGGRO_SAY instead of EVENT_SAY, and nothing of the hail follow-ups
         if t.is_engaged() {
             // the handler of `EVENT_AGGRO_SAY` is `handle_npc_event_say`: it pauses the NPC too
-            self.npc_do_quest_pause(target, id);
+            self.quest_say_pause(target, id, npc_type_id, Event::AggroSay);
             self.quest_event_npc(
                 Event::AggroSay,
                 target,
@@ -2651,8 +2656,7 @@ impl Server {
             );
             return;
         }
-        let npc_type_id = t.npc_type.npc_id;
-        self.npc_do_quest_pause(target, id);
+        self.quest_say_pause(target, id, npc_type_id, Event::Say);
         self.quest_event_npc(
             Event::Say,
             target,
@@ -2662,7 +2666,23 @@ impl Server {
             &[],
         );
         self.quest_pending
-            .push(Action::SpeakWith(id as u32, npc_type_id));
+            .push(Action::SpeakWith(id as u32, npc_type_id, target));
+    }
+
+    /// `handle_npc_event_say`: the NPC pauses for the speaker only when a script of it (or the global NPC
+    /// script) handles the say; the task speak-with update pauses it on its own.
+    fn quest_say_pause(&mut self, npc: u16, speaker: u16, npc_type_id: u32, event: Event) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let has = q.npc_has_sub_cached(npc_type_id, event, || {
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            snap
+        });
+        if has {
+            self.npc_do_quest_pause(npc, speaker);
+        }
     }
 
     fn killer_ref(&self, killer: Option<u16>) -> Option<EntRef> {

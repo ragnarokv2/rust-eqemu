@@ -12,7 +12,10 @@ use tokio::net::{TcpListener, UdpSocket};
 
 use crate::chat::CHAN_GROUP;
 use crate::db::Db;
-use crate::itest::{BOOT_TABLES, FakeWorld, Scratch, db_pool, server, with_scratch_at};
+use crate::itest::{
+    BOOT_TABLES, FakeWorld, Scratch, db_pool, seed_test_characters, server, test_character,
+    with_scratch_at,
+};
 use crate::itest_client::FakeClient;
 use crate::pod::{self, strcpy};
 use crate::serve;
@@ -22,37 +25,19 @@ use eq_rof2::structs::rof2::{GroupFollow_Struct, GroupGeneric_Struct, GroupInvit
 
 const ZONE_ID: u32 = 2;
 
-async fn test_characters(pool: &mysql_async::Pool) -> Vec<(u32, String, u32)> {
-    let mut c = pool.get_conn().await.unwrap();
-    c.query(
-        "SELECT c.id, c.name, c.account_id FROM character_data c JOIN account a ON a.id = c.account_id WHERE c.deleted_at IS NULL AND c.name <> '' ORDER BY c.id LIMIT 2",
-    )
-    .await
-    .unwrap()
-}
-
 #[tokio::test]
 async fn player_groups_invite_accept_chat_split_xp_and_disband() {
     let Some(pool) = db_pool().await else { return };
-    let chars = test_characters(&pool).await;
     pool.disconnect().await.ok();
-    if chars.len() < 2 {
-        eprintln!("test database does not have 2 usable characters, skipping groups test");
-        return;
-    }
-
-    let ids = format!("{},{}", chars[0].0, chars[1].0);
-    let accts = format!("{},{}", chars[0].2, chars[1].2);
-    let id_filter = format!("id IN ({ids})");
-    let char_filter = format!("char_id IN ({ids})");
-    let acct_filter = format!("id IN ({accts})");
+    // two characters made for this test, not the first two of the real database
+    let chars = [test_character(0), test_character(1)];
 
     let mut tables = BOOT_TABLES.to_vec();
     tables.extend([
-        ("character_data", id_filter.as_str()),
-        ("account", acct_filter.as_str()),
-        ("guild_members", char_filter.as_str()),
-        ("character_bind", id_filter.as_str()),
+        ("character_data", ""),
+        ("account", ""),
+        ("guild_members", ""),
+        ("character_bind", ""),
         ("character_buffs", ""),
         ("base_data", "level = 1 AND class = 1"),
         ("npc_faction", ""),
@@ -88,6 +73,7 @@ async fn player_groups_invite_accept_chat_split_xp_and_disband() {
     let aids = [chars[0].2, chars[1].2];
 
     with_scratch_at(Scratch("zz_"), &tables, move |db| async move {
+        seed_test_characters(&db, 2).await;
         seed(&db, cids).await;
         run(db, names, cids, aids).await;
     })
@@ -114,7 +100,7 @@ async fn seed(db: &Db, cids: [u32; 2]) {
             "UPDATE {character} SET level = 1, class = 1, race = 1, gm = 0, exp = 100, e_percent_to_aa = 0, exp_enabled = 1, cur_hp = 200, zone_id = {ZONE_ID}, x = 1, y = 2, z = 3, heading = 0 WHERE id IN ({ids})"
         ),
         format!(
-            "UPDATE {rules} SET rule_value = '100' WHERE rule_name = 'Aggro:ClientAggroCheckIdleInterval'"
+            "REPLACE INTO {rules} (ruleset_id, rule_name, rule_value) VALUES (1, 'Aggro:ClientAggroCheckIdleInterval', '100')"
         ),
         format!(
             "INSERT INTO {skills} (id, skill_id, value) VALUES ({}, {}, 100), ({}, {}, 45), ({}, {}, 100), ({}, {}, 45)",

@@ -1673,21 +1673,24 @@ mod db_tests {
         crate::itest::with_scratch(
             &[("zone", ""), ("instance_list", ""), ("instance_list_player", "")],
             |db| async move {
-                db.raw(&format!(
-                    "INSERT INTO {} (id, zoneidnumber, short_name, long_name) VALUES (1, 2, 'qeynos2', 'North Qeynos')",
+                db.raw_ok(&format!(
+                    "INSERT INTO {} (id, zoneidnumber, short_name, long_name) VALUES (1, 2, 'qeynos2', 'South Qeynos')",
                     db.t("zone")
                 ))
-                .await;
-                db.raw(&format!(
+                .await
+                .expect("seed row");
+                db.raw_ok(&format!(
                     "INSERT INTO {} (id, zone, version, start_time, duration) VALUES (11, 2, 0, 0, 0), (12, 2, 0, 0, 0), (13, 3, 0, 0, 0)",
                     db.t("instance_list")
                 ))
-                .await;
-                db.raw(&format!(
+                .await
+                .expect("seed row");
+                db.raw_ok(&format!(
                     "INSERT INTO {} (id, charid) VALUES (11, 9), (12, 9), (13, 9), (12, 8)",
                     db.t("instance_list_player")
                 ))
-                .await;
+                .await
+                .expect("seed row");
                 let get = |id: u32, zone: &str| {
                     run(&db, DataCall::NameLookup { what: "instance_ids", id, name: zone.to_string() })
                 };

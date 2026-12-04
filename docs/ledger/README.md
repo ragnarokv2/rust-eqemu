@@ -10,13 +10,13 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 229 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 380 | 5 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 150 |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 114 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 132 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 135 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4243 | 334 | 0 | 4535 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 185 | 818 | 768 | 50 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2027 | 0 | 5006 | not counted |
+| Rules | `rules.tsv` | 1003 | 185 | 818 | 770 | 48 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2030 | 0 | 5003 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -109,7 +109,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads Client:SelfLanguageLearning (client.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c: 1.
 
-Missing (50), by the first word of the unit: Spells 18, Character 9, Zone 4, Bazaar 2, Cheat 2, Combat 2, Map 2, Aggro 1, Analytics 1, Chat 1, Client 1, Command 1, DynamicZone 1, GM 1, Pathing 1, Range 1, TaskSystem 1, World 1.
+Missing (48), by the first word of the unit: Spells 16, Character 9, Zone 4, Bazaar 2, Cheat 2, Combat 2, Map 2, Aggro 1, Analytics 1, Chat 1, Client 1, Command 1, DynamicZone 1, GM 1, Pathing 1, Range 1, TaskSystem 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 

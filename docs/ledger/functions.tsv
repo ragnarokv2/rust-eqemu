@@ -1790,7 +1790,7 @@ zone/corpse.cpp Corpse::AddItem	unknown		-
 zone/corpse.cpp Corpse::AddLooter	unknown		-	
 zone/corpse.cpp Corpse::AllowPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::Bury	present	crates/zone/src/gmcmd_rest4.rs	-	
-zone/corpse.cpp Corpse::CalcCorpseName	present	crates/zone/src/player_corpse.rs	-	
+zone/corpse.cpp Corpse::CalcCorpseName	present	crates/zone/src/death.rs	-	
 zone/corpse.cpp Corpse::CanPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::CastRezz	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::CheckIsOwnerOnline	unknown		-	

@@ -57,11 +57,14 @@ pub(crate) fn death_packet(
     .collect()
 }
 
+/// Corpse::CalcCorpseName for an NPC: RemoveNumbers(name) + "`s_corpse" + id, 63 characters (the client
+/// names the corpse the same way, so the rename only lands with the id)
 pub(crate) fn corpse_name(n: &Npc, apostrophe: u8) -> Vec<u8> {
+    let mut tail = vec![apostrophe];
+    tail.extend_from_slice(format!("s_corpse{}", n.id).as_bytes());
     let mut name = crate::npc::remove_numbers(&n.name);
-    name.truncate(54);
-    name.push(apostrophe);
-    name.extend_from_slice(b"s_corpse");
+    name.truncate(63 - tail.len());
+    name.append(&mut tail);
     name
 }
 
@@ -1436,6 +1439,22 @@ pub(crate) fn send_exp_bar(
 mod tests {
     use super::*;
     use eq_formulas::{Formulas, Vanilla};
+
+    #[test]
+    fn an_npc_corpse_is_named_with_its_entity_id() {
+        let mut n = Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType::default()),
+            0,
+            [0.0; 4],
+            None,
+        );
+        n.name = b"a_rat003".to_vec();
+        n.id = 16;
+        let p = rename_packet(&n);
+        assert!(p[..20].starts_with(b"a_rat's_corpse16\0"));
+        assert!(p[64..].starts_with(b"a_rat's_corpse16\0"));
+        assert!(p[128..].starts_with(b"a_rat`s_corpse16\0"));
+    }
 
     #[test]
     fn ordinary_melee_death_fields_match_upstream() {

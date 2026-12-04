@@ -109,6 +109,7 @@ pub fn load_geometry(
     maps_dir: &Path,
     map_name: &str,
     limits: ZoneLimits,
+    max_navmesh_nodes: i32,
 ) -> (
     Option<Map>,
     Option<WaterMap>,
@@ -127,7 +128,10 @@ pub fn load_geometry(
     let water = WaterMap::load_water_map_file(maps_dir, map_name).ok();
     let nav = maps_dir.join("nav").join(format!("{map_name}.nav"));
     let pathing: Box<dyn Pathfinder + Send + Sync> = if std::fs::metadata(&nav).is_ok() {
-        Box::new(PathfinderNavmesh::new(&nav))
+        let mut p = PathfinderNavmesh::new(&nav);
+        // dtNavMeshQuery::init(RuleI(Pathing, MaxNavmeshNodes))
+        p.max_navmesh_nodes = max_navmesh_nodes;
+        Box::new(p)
     } else {
         Box::new(PathfinderNull)
     };
@@ -1627,7 +1631,14 @@ impl Server {
     pub async fn zone_depop(&mut self, start_spawn_timer: bool) {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
-            // EntityList::Depop: player pets and horses are kept (none here)
+            // EntityList::Depop: the pets of a player and the horses are kept
+            if self.entity.npcs.get(&id).is_some_and(|n| n.is_horse)
+                || self
+                    .pet_owner_of(id)
+                    .is_some_and(|o| self.entity.clients.contains_key(&o))
+            {
+                continue;
+            }
             self.npcs.limits.remove(&id);
             if let Some(n) = self.entity.npcs.get(&id) {
                 let p = findable_packet(n, true);

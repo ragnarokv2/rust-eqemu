@@ -321,6 +321,8 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         ("Character:FinalRaidExpMultiplier", "1.0"),
         ("Character:RaidExpMultiplier", "0.2"),
         ("Zone:KillProcessOnDynamicShutdown", "false"),
+        // a removed expedition member inside the instance is sent out after this long (default 60 s)
+        ("DynamicZone:ClientRemovalDelayMS", "3000"),
     ] {
         c.query_drop(format!(
             "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{v}')"
@@ -1545,13 +1547,43 @@ end
             .unwrap();
         assert_eq!(n, Some(2), "a Boss lockout per member");
 
-        // the instance expires: both are sent to their bind point, the expedition is gone
+        // the leader removes the second member (OP_DzRemovePlayer: the member list loses them at once, and
+        // after DynamicZone:ClientRemovalDelayMS the removed one inside the instance is sent out while the
+        // leader stays)
+        let mut rm = vec![0u8; 72];
+        rm[8..8 + names[1].len()].copy_from_slice(names[1].as_bytes());
+        bots[0].send_raw(ops::OP_DzRemovePlayer, rm);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let members_now: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {prefix}dynamic_zone_members"))
+            .await
+            .unwrap();
+        assert_eq!(
+            members_now,
+            Some(1),
+            "the removed member is out of the expedition"
+        );
+        assert_ne!(
+            bots[1].with_model(|m| m.me.instance),
+            0,
+            "still inside before the delay is over"
+        );
+        bots[1]
+            .wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
+            .await
+            .expect("the removed member is sent out of the instance after the delay");
+        assert_ne!(
+            bots[0].with_model(|m| m.me.instance),
+            0,
+            "the leader stays in the instance"
+        );
+
+        // the instance expires: the leader is sent to the bind point, the expedition is gone
         bots[0].say("expire");
-        for (i, bot) in bots.iter().enumerate() {
-            bot.wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
-                .await
-                .unwrap_or_else(|_| panic!("{} left the instance", names[i]));
-        }
+        bots[0]
+            .wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
+            .await
+            .expect("the leader left the instance");
         let left: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {prefix}dynamic_zone_members"))
             .await

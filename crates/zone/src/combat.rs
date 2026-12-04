@@ -283,6 +283,18 @@ pub(crate) struct Body {
     /// `currently_fleeing && !IsBlind()`: CombatRange triples the reach to a runner
     fleeing: bool,
 }
+impl Body {
+    /// A point in the zone (a beacon): no size, no race.
+    pub(crate) fn at(pos: [f32; 4]) -> Self {
+        Self {
+            pos,
+            size: 0.0,
+            race: 0,
+            flying: false,
+            fleeing: false,
+        }
+    }
+}
 impl From<&Client> for Body {
     fn from(c: &Client) -> Self {
         Self {
@@ -891,6 +903,13 @@ impl Server {
         }
         self.target_hack_check(id);
         self.client_target_changed(id);
+        // Handle_OP_TargetMouse: the target's buffs, for a client that may see them
+        if op == OP_TargetMouse
+            && !self.client_ai_controlled(id)
+            && let Some(t) = self.entity.clients[&id].combat.target
+        {
+            self.send_target_buffs(id, t);
+        }
         // Mob::SetTarget: EVENT_TARGET_CHANGE when the target is another one (the script gets the new one, or nobody)
         let now = self.entity.clients[&id].combat.target;
         if now != before

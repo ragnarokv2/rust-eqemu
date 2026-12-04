@@ -316,6 +316,31 @@ pub(crate) fn value(
     .value
 }
 
+/// The buff slot counts of an NPC (`NPC::GetMaxBuffSlots` .. `GetMaxTotalSlots`, npc.h): the rules, as is. C++ puts an
+/// NPC's buffs, songs and discs alike in slots `0..buff` (`Mob::GetFirstBuffSlot` / `GetLastBuffSlot`); the array has
+/// `total` slots, so the buff slots are held to it (C++ writes past the array when `MaxBuffSlotsNPC` is above
+/// `MaxTotalSlotsNPC`: Fixed vs C++).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct NpcSlots {
+    pub buff: usize,
+    pub song: usize,
+    pub disc: usize,
+    pub total: usize,
+}
+
+impl NpcSlots {
+    pub(crate) fn of(rules: &crate::rules::Rules) -> Self {
+        let n = |name: &str| rules.i(name).clamp(0, 255) as usize;
+        let total = n("Spells:MaxTotalSlotsNPC");
+        Self {
+            buff: n("Spells:MaxBuffSlotsNPC").min(total),
+            song: n("Spells:MaxSongSlotsNPC"),
+            disc: n("Spells:MaxDiscSlotsNPC"),
+            total,
+        }
+    }
+}
+
 /// `Client::GetCurrentBuffSlots`: SE_MysticalAttune (327, AA only) adds slots, up to the client's long buffs.
 pub(crate) fn current_buff_slots(mob: &Mob) -> usize {
     let more = i32::from(mob.aabonuses.more.buff_slot_increase)
@@ -340,10 +365,7 @@ impl Server {
         let mob = self.spell_mob(id)?;
         let npc = mob.is_npc;
         let (start, end) = if npc {
-            (
-                0,
-                self.rules.i("Spells:MaxBuffSlotsNPC").clamp(0, 255) as usize,
-            )
+            (0, NpcSlots::of(&self.rules).buff)
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else {
@@ -392,6 +414,29 @@ impl Server {
                 && let Some(c) = self.entity.clients.get_mut(&id)
             {
                 c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+            }
+            // Client:UseLiveBlockedMessage: the caster (not a bard) is told what blocked the buff
+            if self.rules.b("Client:UseLiveBlockedMessage") {
+                let blocker = self.spells.get(blocking).map(|b| b.name.clone());
+                let target_name = self.entity.mob_ref(id).map(|m| {
+                    String::from_utf8_lossy(&m.name)
+                        .trim_end_matches(' ')
+                        .to_string()
+                });
+                if let (Some(blocker), Some(target_name), Some(c)) = (
+                    blocker,
+                    target_name,
+                    self.entity.clients.get_mut(&buff.caster),
+                ) && c.class_ != 8
+                {
+                    c.message(
+                        13,
+                        &format!(
+                            "Your {} did not take hold on {}. (Blocked by {}.)",
+                            spell.name, target_name, blocker
+                        ),
+                    );
+                }
             }
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
             return None;
@@ -542,6 +587,8 @@ impl Server {
     }
 
     pub(crate) fn send_buffs_to_own_client(&mut self, id: u16) {
+        // QueueClientsByTarget: whoever targets the mob sees the change in the target window
+        self.queue_buffs_to_targeters(id);
         // AddBuff / BuffFadeBySlot: a client's pet shows its buffs in the owner's pet buff window
         if self
             .entity

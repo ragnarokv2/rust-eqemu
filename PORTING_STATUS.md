@@ -1902,7 +1902,7 @@ still sees the whole hand-in (`RemoveTaskDeliveredItems` is not exposed to scrip
 (an empty merchant list otherwise: the item source holds only what was read).
 Kept C++ behavior: no distance check between the two players (the client enforces it), the coin in the window lives only in memory (a zone crash with
 a window open loses it) and the items of a crash come back at the next login (`BulkSendInventoryItems`), a no drop item inside a bag is only caught
-at accept, `TransferOwnership` of evolving items is not ported, lore is checked for the top item and the bag slots only (not augments).
+at accept, the `TransferOwnership` of an evolving item moves its `character_evolving_items` row to the receiver (the receiver's in-memory copy keeps the old character id, as the C++ changes the giver's instance only), lore is checked for the top item and the bag slots only (not augments).
 Not ported: the QueryServ / player event rows of `PlayerTradeEventLog`, bot trades, quest events for player trades (upstream has none).
 
 ### Lua spell scripts (`crates/eq-quest-lua`: lib.rs, api.rs, bindings.rs; `crates/zone`: quest.rs, spell_effects.rs, buffs.rs) - upstream 1d9cb5c, unit-tested, not live-tested
@@ -2750,7 +2750,7 @@ Upstream: `zone/trading.cpp` (`TraderStartTrader`, `TraderEndTrader`, `TraderPri
 - A purchase by parcel (`BuyTraderItemOutsideBazaar`, `ServerOP_BazaarPurchase`) is ported with the parcels below;
   direct-to-inventory answers as upstream.
 - Not ported: player event logs (`TRADER_PURCHASE`, `TRADER_SELL`, possible hack),
-  `Bazaar:UseAlternateBazaarSearch` shards, pre-RoF2 clients.
+  pre-RoF2 clients. (`Bazaar:UseAlternateBazaarSearch` shards: ported, see "Rules the user's server sets" below.)
 - Tests: `trader.rs` (scrub), `itest_trader.rs` (two fake clients: begin, world relay, browse, price change under a
   customer, partial stack and whole item purchases with coin, inventory and table checks, sell-out ends trader mode;
   a refused raise ends it). Live-tested: not yet.
@@ -2769,7 +2769,7 @@ Upstream: `common/bazaar.cpp` `Bazaar::GetSearchResults`, `zone/trading.cpp` `Do
 - Welcome (counts of traders and items), the first open (`OP_TraderBulkSend`: the traders of this instance, up to 600; the
   client's trader count is set), inspect (the item of a `trader` row with its augments as a link) and the old
   `OP_BazaarInspect` (an item by id).
-- Not ported: `Bazaar:UseAlternateBazaarSearch` (the shard trader ids).
+- `Bazaar:UseAlternateBazaarSearch` (the shard trader ids): ported, see "Rules the user's server sets" below.
 - Tests: `itest_trader.rs` (a fake customer searches all, by name, by minimum price, with no match, and asks for the welcome,
   the trader list and an inspect link; the list is read back by the RoF2 encoder), `eq_rof2::cereal` round trip.
   Live-tested: not yet.
@@ -3335,11 +3335,39 @@ Already read through a built name: the 15 `Character:<Class>TrackingDistanceMult
 Still not read (ledger `rules.tsv`, 106 `missing`; the 15 `Character:<Class>TrackingDistanceMultiplier` rules are in that count although they are read through a built name): `QueryServ:PlayerLog*` (19; the zone and world read the event settings from `player_event_log_settings` instead), `Character:` 27 (the 15 tracking multipliers, `EnableBardMelody`, `EmptyCorpseDecayTime`, `EnableXTargetting`, `MarqueeHPUpdates`, `SkillCapMaxLevel`, `UseNewStatsWindow`, the per-character level rules), `Spells:` 19 (`EnableSpellGlobals`, `EnableSpellBuckets`, `AvgSpellProcsPerMinute`, `NPCInnateProcOverride`, `OldRainTargets`, `AllowDoubleInvis`, `InvisRequiresGroup`, `UseItemCastMessage`, `ResurrectionEffectBlock`, `HOTBonusHealingSplitOverDuration`, the NPC song, disc and total slot rules and others), `Combat:` 5 (`UseIntervalAC`, `ProjectileDmgOnImpact`, `BackstabIgnoresElemental`, `RogueBackstabHasteCorrection`, `MaximumLevelStunsCripplingBlow`), `Zone:` 4 (the zone controller and the bot and merc cross zone rules), `NPC:` 4, `TaskSystem:` 3, `Aggro:` 3, ten more groups of one or two rules and 12 single rules. Kept C++ quirk:
 `GM:MinStatusToSummonItem` is only read inside commented-out upstream code.
 
+### Rules the user's server sets away from the default (WP-L2 part 2, 2026-12-04)
+The 14 rules the target server sets to a non-default value that nothing read (`gap_rules_nondefault_20261204.md`); tests in
+`nondefault_rules_tests.rs` run each with the default and with the server's value.
+- `Spells:UseItemCastMessage`: an item cast says "Your <item> begins to glow." (`BEGINS_TO_GLOW`, Chat::FocusEffect) to the caster.
+- `Client:UseLiveBlockedMessage`: a client caster that is not a bard is told "Your <spell> did not take hold on <target>. (Blocked by <spell>.)".
+- `Spells:HOTBonusHealingSplitOverDuration`: the item heal amount a HoT tick carries is split over the HoT's ticks (`GetActSpellHealing`).
+- `Spells:AlwaysSendTargetsBuffs` and the target window (`target_buffs.rs`): the buffs of the target go to a client as it targets
+  (`OP_TargetMouse`) and again at every change of the buffs (`QueueClientsByTarget`), for a player or a player's pet that is not in PVP,
+  for an NPC when the client is a GM, the rule is on, or the group or raid has Inspect Buffs. Before this a client saw only its own buffs.
+  Not ported: bots and mercenaries; the pet buff window beyond the owner's.
+- `Spells:MaxSongSlotsNPC`, `MaxDiscSlotsNPC`, `MaxTotalSlotsNPC`: read (`NpcSlots`); C++ puts an NPC's buffs, songs and discs in slots
+  `0..MaxBuffSlotsNPC`, so only the array size matters. Fixed vs C++: buff slots above the total are held to it (C++ writes past the array).
+- `Pathing:MaxNavmeshNodes`: given to the navmesh pathfinder at zone boot (it was a fixed 1024; the upstream default is 4092).
+- `Character:PerCharacterBucketMaxLevel`: the bucket `CharMaxLevel` of the character is read at zone entry (`Client::client_max_level`)
+  and replaces `MaxExpLevel` / `MaxLevel` as the cap of `SetEXP`. Not ported: `PerCharacterQglobalMaxLevel` (no qglobals) and the
+  Lua `Get/SetClientMaxLevel`.
+- `Character:SkillCapMaxLevel`: C++ reads it in the initializer of a global, before the rules load, so it is always 75 whatever the
+  server sets (kept; the server's -1 changes nothing). A level above the class's last `skill_caps` row takes that row (`CombatData::cap`).
+- `Bazaar:UseAlternateBazaarSearch`: a search by trader id, a search from outside the bazaar or of another shard names the trader by
+  `TRADER_CONVERT_ID + instance`; the bulk trader list holds the traders of this instance and a "Bazaar Shard n" pseudo trader per other shard
+  (shards: instance 0 and the `instance_list` rows of zone 151); `OP_TraderBuy` and the inspect turn the pseudo id back into the
+  character that has the serial number; `ServerOP_TraderMessaging` reaches only the clients of that shard. Fixed vs C++: the serial number
+  is a number in the SQL, not text. Also fixed: with the rule off the bulk list takes no instance filter (C++), it filtered by instance.
+- `Bazaar:MaxSearchResults`: read only by the Titanium and UF decoders upstream (excluded with the other client versions).
+- `Zone:UseZoneController`: the server's `false` is what Rust does (no controller NPC); with `true` the controller and its event dispatch are
+  still not ported (needs a design decision: size L).
+- `Character:EmptyCorpseDecayTime`: no upstream reader (dead rule).
+
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
 
 - Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),
   `Spells:PointBlankAOEMaxTargets`, `Spells:DefaultAOEMaxTargets`, the spell's own `aemaxtargets` first; 0 is no cap. Only AE caster/AE target spells are capped
-  by these (group, cone and beam keep the old `aemaxtargets` cut). Not ported: `Spells:OldRainTargets` (rain waves are not ported).
+  by these (group, cone and beam keep the old `aemaxtargets` cut). AE duration spells (`IsAEDurationSpell`: `AEDuration` of 2500 ms or more on an AE target, undead AE, point blank AE or ring spell: the rains and storms, 467 spells in the local table) are now cast in waves (`crates/zone/src/beacons.rs`, WP-LE): the cast makes a beacon at the target (the caster for a point blank spell) that casts the spell every 2.5 s for `AEDuration`, sharing 4 targets (or the spell's `aemaxtargets`) over all its waves; `Spells:OldRainTargets` gives each wave the usual cap instead. An NPC's rain makes a beacon too. Not ported: the ring spell's own ground location (the caster's target is the center), `CalcSpellPowerDistanceMod` on a wave.
 - `Spells:AlwaysStackSpells` (`Mob::CheckStackConflict`): a listed spell id stacks with every other one.
 - NPC hit point regeneration (`NPC::Process`): every NPC, not only pets, regenerates `hp_regen_rate` plus buff `HPRegen` on the 6 s tick (sitting +3, pets
   out of combat +level/5), `hp_regen_per_second` every second, and `NPC:OOCRegen` (percent of the maximum, used when larger) out of combat. Not ported: item
@@ -3352,7 +3380,7 @@ Still not read (ledger `rules.tsv`, 106 `missing`; the 15 `Character:<Class>Trac
 
 - Mounts (`horse.rs`): a mount buff restored at zone-in (`Client::CompleteConnect`) summons its horse again unless `Character:PreventMountsFromZoning` is on or the
   zone is indoors (then the buff fades); a rider that moves through water dismounts with `Character:DismountWater` (and the moving swimmer trains Swimming at
-  -17, the C++ call). Not ported: the horse being a pet of its rider.
+  -17, the C++ call). The horse is no pet of its rider (the C++ `Horse::owner` has no reader); `Mob::IsHorse` is kept: a mount is never a valid attack target (`IsAttackAllowed`, so no AE or melee hits it) and a zone depop or `#repop` skips it, as `EntityList::Depop`, which also skips the pets of players.
 - A feared client (`client_fear.rs`) keeps its proximity events with `Character:ProcessFearedProximity`.
 - `Skills:TrackingAutoRefreshSkillUps` also trains while moving: see above.
 - Experience messages (`Client::SetEXP`): every gain (kills, group and raid shares, quest `AddEXP`) now sends its message: the stock "You gain experience!",
@@ -3431,3 +3459,8 @@ Not raised, because upstream raises none: `EVENT_ITEM_TICK` ("Unused" in `event_
 - `Client::CheckSpecializeIncrease` (the matching Specialize skill 43 to 47 is tried after each casting skill), the +5 Channeling chance after a regained concentration, and the two regain lines ("You regain your concentration and continue your casting." and the others' "X regains concentration and continues casting.", `Range:SpellMessages`); an uninterruptible spell still regains and speaks, as `CastedSpellFinished`.
 - Emotes (`OP_Emote` and the `/emote` channel) go through the receivers' social filter (`QueueCloseClients(..., FilterSocials)`).
 - Nothing to port for: NPC poison procs (only `OP_ApplyPoison` carries `POISON_PROC`), the bard / rogue / ranger parts of `DoubleSpecialAttack` (`bot.cpp` only), shared task update messages (none per step upstream). Needs a design decision: the Tiger Claw damage filter case (a spell hit carries no skill here), the elemental weapon damage of NPC weapon items and NPC item `HPRegen` / meditate mana (an NPC carries no item instances), `GetEnvironmentDamageModifier` (Lua only, belongs to the Lua worker).
+
+- The scripts' `Client:GetLearnableDisciplines` / `GetScribeableSpells` go through the same `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates as the GM commands (`spell_gates::learnable`, applied on the quest engine thread with its own database handle; the answers of one script call share a two second cache while a gate is on).
+
+- Evolving items: a trade hands the row over (`evolve_transfer_ownership`, tested against the scratch tables). Left for a design decision: the recast stamp of item copies and the linked spell reuse timers (`pTimerLinkedSpellReuseStart`) that the Lua castbar resets would clear: the zone keeps no linked reuse timers at all.
+- Lua (W4i batch 11): `Client:GetEnvironmentDamageModifier` / `SetEnvironmentDamageModifier` (a percent added to the damage of `OP_EnvDamage` in int32 math, applied before the fall reduction) and `GetInvulnerableEnvironmentDamage` / `SetInvulnerableEnvironmentDamage` (the report costs a point and nothing else, after the GM and invulnerable checks). Kept: the modifier is applied before the wrapped-negative fix of the Rust handler, the C++ applies it before the fall reduction and fixes the sign last.

@@ -1381,6 +1381,9 @@ impl Server {
         if max_level <= 1 {
             max_level = self.rules.i("Character:MaxLevel") as u8 as u16 + 1;
         }
+        if c.client_max_level != 0 {
+            max_level = u16::from(c.client_max_level) + 1;
+        }
         if check > max_level {
             check = max_level;
             set_exp = exp_for(max_level);

@@ -97,6 +97,7 @@ impl Server {
         // the C++ names it after NPC::NPC made the name unique, so this one stays as it is
         let exact = [name.as_slice(), b"`s_Mount00".as_slice()].concat();
         if let Some(n) = self.entity.npcs.get_mut(&horse) {
+            n.is_horse = true;
             n.name = exact.clone();
         }
         for ns in &mut self.npcs.spawn_queue {
@@ -221,6 +222,15 @@ mod tests {
         let n = &s.entity.npcs[&h];
         assert_eq!(n.name, b"Rider`s_Mount00".to_vec());
         assert_eq!(n.position, [5.0, 6.0, 7.0, 8.0]);
+        // a mount is no target (IsAttackAllowed) and survives a zone depop
+        assert!(n.is_horse);
+        assert!(!s.attack_allowed(id, h));
+        s.entity.npcs.get_mut(&h).unwrap().current_hp = 1;
+        s.entity.npcs.get_mut(&h).unwrap().is_horse = false;
+        assert!(s.attack_allowed(id, h), "the same NPC without the flag");
+        s.entity.npcs.get_mut(&h).unwrap().is_horse = true;
+        s.zone_depop(false).await;
+        assert!(s.entity.npcs.contains_key(&h) && !s.entity.npcs[&h].p_depop);
         // a second summon: "You are already on a mount."
         s.entity.clients.get_mut(&id).unwrap().outbox.clear();
         s.summon_horse(id, 2500).await;

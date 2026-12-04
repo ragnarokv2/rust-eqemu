@@ -61,6 +61,8 @@ pub struct ZoneEntryReads {
     pub guild: Option<(u32, Option<crate::guilds::Guild>)>,
     /// what LoadClientTaskState reads (None: the task system is off)
     pub tasks: Option<Result<crate::task_manager::TaskRaw, String>>,
+    /// `GetCharMaxLevelFromBucket` when `Character:PerCharacterBucketMaxLevel` is on, else 0
+    pub client_max_level: u8,
     /// what `complete_connect` reads (None: it reads for itself, as the tests that run the writer inline do)
     pub connect: Option<ConnectReads>,
     /// Why the client is not let in with these reads (None: they are what the tables hold). A query
@@ -273,6 +275,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
     let share = rules.b("Character:SharedBankPlat");
     let pet_rule = rules.b("Character:PetZoneWithOwner");
     let task_rule = rules.b("TaskSystem:EnableTaskSystem");
+    let bucket_max_level = rules.b("Character:PerCharacterBucketMaxLevel");
     let record_tasks = rules.b("TaskSystem:RecordCompletedTasks");
     let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
     pp.m_player_profile_version = crate::client::CLIENT_VERSION_ROF2 as u32;
@@ -300,7 +303,17 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         .iter()
         .find_map(|r| r.guild.map(|g| g.0))
         .filter(|g| *g != 0);
-    let ((inventory, item_rows), mail_key, entitled, aa_rows, pet, no_rent_expired, guild, tasks) = tokio::join!(
+    let (
+        (inventory, item_rows),
+        mail_key,
+        entitled,
+        aa_rows,
+        pet,
+        no_rent_expired,
+        guild,
+        tasks,
+        client_max_level,
+    ) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
         db.total_time_played(accid),
@@ -338,6 +351,13 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
                 Err(e) => Err(e.to_string()),
             })
         },
+        async {
+            if bucket_max_level {
+                char_max_level_from_bucket(&db, cid).await
+            } else {
+                0
+            }
+        },
     );
     let (pet, suspended_pet) = pet;
     ZoneEntryReads {
@@ -361,9 +381,18 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         no_rent_expired,
         guild,
         tasks,
+        client_max_level,
         connect: None,
         refused: None,
     }
+}
+
+/// `Client::GetCharMaxLevelFromBucket`: the numeric value of the character's `CharMaxLevel` bucket, else 0.
+/// (`Character:PerCharacterQglobalMaxLevel`, the same from the qglobal `CharMaxLevel`, is not ported: no qglobals.)
+pub async fn char_max_level_from_bucket(db: &Db, cid: u32) -> u8 {
+    let v = db.character_bucket(cid, "CharMaxLevel").await;
+    // Strings::IsNumber then ToUnsignedInt cast to uint8
+    v.trim().parse::<u64>().map_or(0, |n| n as u8)
 }
 
 /// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.

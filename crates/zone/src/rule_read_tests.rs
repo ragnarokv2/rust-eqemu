@@ -839,3 +839,29 @@ fn elemental_weapon_damage_rolls_against_the_resists() {
     let prismatic = [0, 0, 0, 0, 0, 0, 80, 0, 0];
     assert_eq!(resist_elemental_weapon_dmg(prismatic, r, &mut || 130), 38);
 }
+
+/// The getters of the scripts (`Client:GetLearnableDisciplines` / `GetScribeableSpells`) go through the same
+/// globals and buckets gates as the GM commands: nothing is asked with both rules off, and a failed query
+/// denies with the globals rule on.
+#[test]
+fn the_script_getters_use_the_same_gates() {
+    use crate::quest_instances::{InstanceBackend, InstanceCfg};
+    use std::sync::Mutex;
+    let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let slot = Arc::new(Mutex::new(Some(InstanceCfg {
+        db: s.db.clone(),
+        rules: s.rules.clone(),
+        zones: Default::default(),
+    })));
+    let b = InstanceBackend::new(slot.clone());
+    assert!(!b.learn_gates_active());
+    assert_eq!(b.filter_learnable(vec![1, 2, 3], 7), vec![1, 2, 3]);
+    slot.lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .rules
+        .set("Spells:EnableSpellGlobals", "true");
+    assert!(b.learn_gates_active());
+    assert!(b.filter_learnable(vec![1, 2, 3], 7).is_empty());
+}

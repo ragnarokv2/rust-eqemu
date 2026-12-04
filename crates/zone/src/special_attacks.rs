@@ -547,6 +547,10 @@ impl Server {
         if self.untargetable(target) {
             return false;
         }
+        // a mount cannot be attacked
+        if self.entity.npcs.get(&target).is_some_and(|n| n.is_horse) {
+            return false;
+        }
         let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
         // can't damage own pet
         if target_owner == source || our_owner == target {

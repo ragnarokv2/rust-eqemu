@@ -235,6 +235,15 @@ pub struct Quests {
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
 /// writes are queued as `Action`s.
+/// The gated list of a script's `GetLearnableDisciplines` / `GetScribeableSpells`: the entity, the packed
+/// levels and kind, when it was made, the ids.
+struct LearnCache {
+    id: u32,
+    packed: u32,
+    at: Instant,
+    ids: Vec<u16>,
+}
+
 struct ThreadHost {
     zone: String,
     version: u32,
@@ -251,6 +260,8 @@ struct ThreadHost {
     overlay: RefCell<VarOverlay>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
+    /// the last gated learn list (script id, packed levels, when, ids)
+    learn_cache: RefCell<Option<LearnCache>>,
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     clock: Arc<std::sync::atomic::AtomicU32>,
@@ -480,6 +491,36 @@ impl QuestHost for ThreadHost {
         .flatten()
     }
     fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        if matches!(key, "LearnListCount" | "LearnListAt") && self.instances.learn_gates_active() {
+            // the lists of `Client:GetLearnableDisciplines` / `GetScribeableSpells`, through the globals and
+            // buckets gates (the answers of one script call share a cache for a moment)
+            let packed = args[0] as u32;
+            let fresh = |c: &Option<LearnCache>| {
+                c.as_ref().is_some_and(|c| {
+                    c.id == id
+                        && c.packed == packed
+                        && c.at.elapsed() < std::time::Duration::from_secs(2)
+                })
+            };
+            if !fresh(&self.learn_cache.borrow()) {
+                let (ids, cid) = self
+                    .ask(move |s| s.quest_learn_ids(id as u16, packed))
+                    .flatten()?;
+                let ids = self.instances.filter_learnable(ids, cid);
+                *self.learn_cache.borrow_mut() = Some(LearnCache {
+                    id,
+                    packed,
+                    at: Instant::now(),
+                    ids,
+                });
+            }
+            let cache = self.learn_cache.borrow();
+            let list = &cache.as_ref()?.ids;
+            return Some(match key {
+                "LearnListCount" => list.len() as f64,
+                _ => f64::from(*list.get(args[1] as usize)?),
+            });
+        }
         self.ask(move |s| s.quest_mob_get(id as u16, key, args))
             .flatten()
     }
@@ -1463,6 +1504,7 @@ impl Quests {
                     overlay: RefCell::new(VarOverlay::default()),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
+                    learn_cache: RefCell::new(None),
                     doors: thread_doors,
                     clock: thread_clock,
                     back: RefCell::new(None),

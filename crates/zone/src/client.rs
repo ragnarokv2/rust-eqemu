@@ -76,6 +76,10 @@ pub struct Client {
     pub wid: u32,
     pub account_id: u32,
     pub character_id: u32,
+    /// `Client::client_max_level`: the character's own maximum level (Character:PerCharacterBucketMaxLevel), 0 = the rules'
+    pub client_max_level: u8,
+    /// the GM's one notice that the GM flag shows the targets' buffs (the `SEE_BUFFS_FLAG` entity variable)
+    pub see_buffs_flag: bool,
     pub admin: i16,
     pub lskey: Vec<u8>,
     pub tellsoff: bool,
@@ -212,6 +216,9 @@ pub struct Client {
     pub data_loaded: bool,
     /// `Zone::GetEXPModifier` / `GetAAEXPModifier` of this character (`character_exp_modifiers`, loaded at zone-in)
     pub exp_mod: (f32, f32),
+    /// `Client::environment_damage_modifier` (a percent added to the damage of OP_EnvDamage) and
+    /// `invulnerable_environment_damage` (script set)
+    pub env_damage_mod: (i32, bool),
     pub currency_loaded: bool,
     pub binds_loaded: bool,
     pub spawned: bool,
@@ -375,6 +382,8 @@ impl Client {
             wid: 0,
             account_id: 0,
             character_id: 0,
+            client_max_level: 0,
+            see_buffs_flag: false,
             admin: 0,
             lskey: vec![],
             tellsoff: false,
@@ -465,6 +474,7 @@ impl Client {
             client_data_loaded: false,
             data_loaded: false,
             exp_mod: (1.0, 1.0),
+            env_damage_mod: (0, false),
             currency_loaded: false,
             binds_loaded: false,
             spawned: false,

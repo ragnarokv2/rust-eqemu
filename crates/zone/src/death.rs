@@ -1321,6 +1321,9 @@ fn finish_set_exp(
     if max_level <= 1 {
         max_level = rules.i("Character:MaxLevel") as u8 as u16 + 1;
     }
+    if c.client_max_level != 0 {
+        max_level = u16::from(c.client_max_level) + 1;
+    }
     if check_level > max_level {
         check_level = max_level;
         set_exp = if rules.b("Character:KeepLevelOverMax") {

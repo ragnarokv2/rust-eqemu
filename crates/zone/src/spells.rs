@@ -388,6 +388,18 @@ impl Server {
             aa_rank: 0,
             recast: None,
         };
+        // Spells:UseItemCastMessage: "Your %1 begins to glow." (BEGINS_TO_GLOW, Chat::FocusEffect)
+        if item_slot != -1 && self.rules.b("Spells:UseItemCastMessage") {
+            let name = self
+                .entity
+                .clients
+                .get(&caster)
+                .and_then(|c| c.items.inv.get(item_slot))
+                .map(|i| crate::item_data::ItemDataExt::name(&*i.item));
+            if let (Some(name), Some(c)) = (name, self.entity.clients.get_mut(&caster)) {
+                c.message_string_args(333, 422, &[name.as_bytes()]);
+            }
+        }
         let begin = BeginCast_Struct {
             caster_id: caster,
             spell_id: entry.id,
@@ -985,8 +997,12 @@ impl Server {
             && self.entity.clients.get(&id).is_some_and(|c| c.combat.mgb)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
                 == crate::spell_targets::CastAction::Group;
+        // an AE duration spell is aimed at a beacon that casts the waves (`beacons.rs`)
+        let ae_duration = crate::beacons::is_ae_duration_spell(entry);
         let targets = if mgb {
             self.mass_group_buff_targets(id, entry)
+        } else if ae_duration {
+            Vec::new()
         } else {
             self.spell_target_list(id, center, entry)
         };
@@ -1097,6 +1113,22 @@ impl Server {
         }
         for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;
+        }
+        if ae_duration {
+            // the beacon sits at the target (a point blank spell: at the caster); the heading
+            // stays north unless Spells:FixBeaconHeading, which nothing reads here
+            let at = if entry.formula.target_type == crate::spell_targets::st::AE_CASTER {
+                None
+            } else {
+                cast.target
+            };
+            if let Some(mut pos) = at
+                .and_then(|t| self.mob_pos(t))
+                .or_else(|| self.mob_pos(id))
+            {
+                pos[3] = 0.0;
+                self.add_beacon(pos, id, &cast.spell, cast.resist_adjust);
+            }
         }
         Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);

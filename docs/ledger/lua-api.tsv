@@ -328,7 +328,7 @@ Client:GetEXPPercentage	present	crates/eq-quest-lua		method
 Client:GetEbonCrystals	present	crates/eq-quest-lua		method
 Client:GetEndurance	present	crates/eq-quest-lua		method
 Client:GetEndurancePercent	present	crates/eq-quest-lua		method
-Client:GetEnvironmentDamageModifier	missing			method
+Client:GetEnvironmentDamageModifier	present	crates/eq-quest-lua		method
 Client:GetExpedition	present	crates/eq-quest-lua		method
 Client:GetExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetFace	present	crates/eq-quest-lua		method
@@ -349,7 +349,7 @@ Client:GetInstrumentMod	missing			method
 Client:GetIntoxication	present	crates/eq-quest-lua		method
 Client:GetInventory	present	crates/eq-quest-lua		method
 Client:GetInventorySlots	missing			method
-Client:GetInvulnerableEnvironmentDamage	missing			method
+Client:GetInvulnerableEnvironmentDamage	present	crates/eq-quest-lua		method
 Client:GetItemCooldown	present	crates/eq-quest-lua		method
 Client:GetItemIDAt	present	crates/eq-quest-lua		method
 Client:GetKeyRing	present	crates/eq-quest-lua		method
@@ -542,7 +542,7 @@ Client:SetEXPEnabled	missing			method
 Client:SetEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
 Client:SetEbonCrystals	present	crates/eq-quest-lua		method
 Client:SetEndurance	present	crates/eq-quest-lua		method
-Client:SetEnvironmentDamageModifier	missing			method
+Client:SetEnvironmentDamageModifier	present	crates/eq-quest-lua		method
 Client:SetFactionLevel	present	crates/eq-quest-lua		method
 Client:SetFactionLevel2	present	crates/eq-quest-lua		method
 Client:SetFeigned	missing			method
@@ -552,7 +552,7 @@ Client:SetHideMe	present	crates/eq-quest-lua		method
 Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
 Client:SetIPExemption	present	crates/eq-quest-lua		method
-Client:SetInvulnerableEnvironmentDamage	missing			method
+Client:SetInvulnerableEnvironmentDamage	present	crates/eq-quest-lua		method
 Client:SetItemCooldown	present	crates/eq-quest-lua		method
 Client:SetLDoNPoints	present	crates/eq-quest-lua		method
 Client:SetLanguageSkill	present	crates/eq-quest-lua		method
@@ -810,7 +810,7 @@ EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua		method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
 EntityList:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
-EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/soak.rs	method
+EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/soak.rs tests/uncovered.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
 EntityList:MessageStatus	present	crates/eq-quest-lua		method
@@ -1870,7 +1870,7 @@ Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
 Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
-Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/soak.rs	method
+Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/soak.rs tests/uncovered.rs	method
 Mob:MessageString	missing			method
 Mob:Message_StringID	missing			method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method

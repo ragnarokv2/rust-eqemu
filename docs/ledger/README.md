@@ -7,16 +7,16 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 
 | Inventory | File | Upstream units | Excluded | In scope | Present | Missing | Unknown | In scope and not named by eq-bot |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 229 |
+| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 228 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 381 | 4 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 114 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 131 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 127 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4245 | 332 | 0 | 4534 |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4249 | 328 | 0 | 4534 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 184 | 819 | 772 | 47 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2067 | 0 | 4966 | not counted |
+| Rules | `rules.tsv` | 1003 | 185 | 818 | 784 | 34 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2076 | 0 | 4957 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -53,7 +53,7 @@ the text is the reason. An entry applies only to a row the scan left `missing` o
 
 Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.
 
-Of the 229 rows in scope that no eq-bot file names, 201 have a RoF2 number and 28 have none. Of the 201 with a number: 39 are decoded by the RoF2 patch, the upstream handler of 137 tests the packet's size and that of 46 reads nothing from the packet.
+Of the 228 rows in scope that no eq-bot file names, 200 have a RoF2 number and 28 have none. Of the 200 with a number: 38 are decoded by the RoF2 patch, the upstream handler of 137 tests the packet's size and that of 46 reads nothing from the packet.
 
 Excluded: S2 mercenaries: 8.
 
@@ -95,7 +95,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (332), by the first word of the unit: Client 92, Mob 81, eq 69, EntityList 19, Inventory 11, Zones 9, NPC 7, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (328), by the first word of the unit: Client 88, Mob 81, eq 69, EntityList 19, Inventory 11, Zones 9, NPC 7, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
@@ -107,9 +107,9 @@ Excluded: BandolierSlots (the effect) is stored and nothing reads it: 1; Display
 
 Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a string literal in a Rust file that is not a test and not the generated list `rule_defaults.rs`. A rule that is not present is loaded and can be set, and nothing reads it.
 
-Excluded: S1 bots: 142; S2 mercenaries: 15; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c: 1.
+Excluded: S1 bots: 142; S2 mercenaries: 15; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2): 1; upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c: 1.
 
-Missing (47), by the first word of the unit: Spells 15, Character 9, Zone 4, Bazaar 2, Cheat 2, Combat 2, Map 2, Aggro 1, Analytics 1, Chat 1, Client 1, Command 1, DynamicZone 1, GM 1, Pathing 1, Range 1, TaskSystem 1, World 1.
+Missing (34): `Character:PerCharacterQglobalMaxLevel`, `Character:HeroicStatsUseDataBucketsToScale`, `Character:BaseHPRegenBonusRaces`, `Character:UseNewStatsWindow`, `Character:EnableXTargetting`, `Character:MarqueeHPUpdates`, `Character:OPClientUpdateVisualDebug`, `GM:MinStatusToSummonItem`, `World:TitaniumStartZoneID`, `Zone:UseZoneController`, `Zone:EnableZoneControllerGlobals`, `Zone:AllowCrossZoneSpellsOnBots`, `Zone:AllowCrossZoneSpellsOnMercs`, `Map:MobZVisualDebug`, `Map:MobPathingVisualDebug`, `Spells:FRProjectileItem_Titanium`, `Spells:NPCInnateProcOverride`, `Spells:CazicTouchTargetsPetOwner`, `Spells:AllowDoubleInvis`, `Spells:InvisRequiresGroup`, `Spells:FixBeaconHeading`, `Spells:TargetsTargetRequiresCombatRange`, `Spells:ResurrectionEffectBlock`, `Combat:ProjectileDmgOnImpact`, `Combat:RogueBackstabHasteCorrection`, `Aggro:AggroBotPets`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods`, `Range:SpellParticles`, `Chat:QuestDialogueUsesDialogueWindow`, `Analytics:CrashReporting`, `DynamicZone:WorldProcessRate`, `Cheat:MQGhostExemptStatus`, `Cheat:EnableMQGhostDetector`, `Command:MaxHelpLineLength`.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -139,6 +139,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 81; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 80; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

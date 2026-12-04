@@ -2,9 +2,9 @@
 //! character could still learn (`Client::GetLearnableDisciplines` / `GetScribeableSpells`).
 //!
 //! The scribeable list reads the spell groups from the loaded spells (the top rank of each group among all spells;
-//! the C++ asks the database for the same). The `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates are not
-//! applied here: the GM commands carry them (`client_learn_disciplines`, `client_scribe_spells`), and a script that
-//! needs them asks those.
+//! the C++ asks the database for the same). The `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates come after
+//! this list, where the quest engine thread answers (`ThreadHost::mob_get`, `quest_instances.rs`), with the same
+//! filter (`spell_gates.rs`) the GM commands use.
 
 use crate::Server;
 use std::collections::HashMap;
@@ -69,6 +69,14 @@ impl Server {
             out.push(sid);
         }
         out
+    }
+
+    /// The list before the globals and buckets gates, and the character the gates ask about
+    /// (`ThreadHost::mob_get` applies them on the engine thread, which has a database of its own).
+    pub(crate) fn quest_learn_ids(&self, id: u16, packed: u32) -> Option<(Vec<u16>, u32)> {
+        let c = self.entity.clients.get(&id)?;
+        let (disciplines, min, max) = (packed >> 16 == 1, (packed >> 8) as u8, packed as u8);
+        Some((self.learn_list(id, disciplines, min, max), c.character_id))
     }
 
     /// `QuestHost::mob_get`: `LearnListCount` / `LearnListAt` with `args = [kind * 65536 + packed levels, index]`

@@ -2,7 +2,7 @@
 unit	state	rust	eq-bot	note
 Character:MaxLevel	present	crates/zone/src/death.rs	-	int
 Character:PerCharacterQglobalMaxLevel	missing		-	bool
-Character:PerCharacterBucketMaxLevel	missing		-	bool
+Character:PerCharacterBucketMaxLevel	present	crates/zone/src/zone_entry.rs	-	bool
 Character:MaxExpLevel	present	crates/zone/src/death.rs	-	int
 Character:DeathExpLossLevel	present	crates/zone/src/player_corpse.rs	-	int
 Character:DeathExpLossMaxLevel	present	crates/zone/src/player_corpse.rs	-	int
@@ -90,7 +90,7 @@ Character:RespawnFromHoverTimer	present	crates/zone/src/death.rs	-	int
 Character:UseNewStatsWindow	missing		-	bool
 Character:ItemCastsUseFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Character:MinStatusForNoDropExemptions	present	crates/world/src/client.rs	-	int
-Character:SkillCapMaxLevel	missing		-	int
+Character:SkillCapMaxLevel	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 Character:StatCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:CheckCursorEmptyWhenLooting	present	crates/zone/src/corpse.rs	-	bool
 Character:MaintainIntoxicationAcrossZones	present	crates/zone/src/client_packet.rs	-	bool
@@ -345,7 +345,7 @@ Pathing:Find	present	crates/zone/src/find_person.rs	-	bool
 Pathing:Fear	present	crates/zone/src/ai.rs	-	bool
 Pathing:NavmeshStepSize	present	crates/zone/src/ai.rs	-	real
 Pathing:ShortMovementUpdateRange	present	crates/zone/src/zone_npcs.rs	-	real
-Pathing:MaxNavmeshNodes	missing		-	int
+Pathing:MaxNavmeshNodes	present	crates/zone/src/gmcmd_rest32.rs	-	int
 Watermap:CheckForWaterOnSendTo	present	crates/zone/src/movement.rs	-	bool
 Watermap:CheckForWaterWhenFishing	present	crates/zone/src/fishing.rs	-	bool
 Watermap:FishingRodLength	present	crates/zone/src/fishing.rs	-	real
@@ -361,12 +361,12 @@ Spells:TranslocateTimeLimit	present	crates/zone/src/player_skills.rs	-	int
 Spells:SacrificeMinLevel	present	crates/zone/src/player_skills.rs	-	int
 Spells:SacrificeMaxLevel	present	crates/zone/src/player_skills.rs	-	int
 Spells:SacrificeItemID	present	crates/zone/src/player_skills.rs	-	int
-Spells:EnableSpellGlobals	present	crates/zone/src/spell_gates.rs	-	bool
-Spells:EnableSpellBuckets	present	crates/zone/src/spell_gates.rs	-	bool
+Spells:EnableSpellGlobals	present	crates/zone/src/quest_instances.rs	-	bool
+Spells:EnableSpellBuckets	present	crates/zone/src/quest_instances.rs	-	bool
 Spells:MaxBuffSlotsNPC	present	crates/zone/src/buffs.rs	-	int
-Spells:MaxSongSlotsNPC	missing		-	int
-Spells:MaxDiscSlotsNPC	missing		-	int
-Spells:MaxTotalSlotsNPC	missing		-	int
+Spells:MaxSongSlotsNPC	present	crates/zone/src/buffs.rs	-	int
+Spells:MaxDiscSlotsNPC	present	crates/zone/src/buffs.rs	-	int
+Spells:MaxTotalSlotsNPC	present	crates/zone/src/buffs.rs	-	int
 Spells:MaxTotalSlotsPET	present	crates/zone/src/pets.rs	-	int
 Spells:EnableBlockedBuffs	present	crates/zone/src/blocked_buffs.rs	-	bool
 Spells:ReflectType	present	crates/zone/src/spell_rest.rs	-	int
@@ -416,7 +416,7 @@ Spells:NPC_UseFocusFromSpells	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:NPC_UseFocusFromItems	present	crates/zone/src/bonuses.rs	-	bool
 Spells:UseAdditiveFocusFromWornSlot	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:UseAdditiveFocusFromWornSlotWithLimits	present	crates/zone/src/spell_mods.rs	-	bool
-Spells:AlwaysSendTargetsBuffs	missing		-	bool
+Spells:AlwaysSendTargetsBuffs	present	crates/zone/src/target_buffs.rs	-	bool
 Spells:FlatItemExtraSpellAmt	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:IgnoreSpellDmgLvlRestriction	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:ItemExtraSpellAmtCalcAsPercent	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -426,7 +426,7 @@ Spells:EnableResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:SpellResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:AllowItemTGB	present	crates/zone/src/spell_targets.rs	-	bool
 Spells:NPCInnateProcOverride	missing		-	bool
-Spells:OldRainTargets	missing		-	bool
+Spells:OldRainTargets	present	crates/zone/src/beacons.rs	-	bool
 Spells:CallOfTheHeroAggroClearDist	present	crates/zone/src/spell_last.rs	-	real
 Spells:NPCSpellPush	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:July242002PetResists	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -444,7 +444,7 @@ Spells:FixBeaconHeading	missing		-	bool
 Spells:UseSpellImpliedTargeting	present	crates/zone/src/spells.rs	-	bool
 Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
-Spells:UseItemCastMessage	missing		-	bool
+Spells:UseItemCastMessage	present	crates/zone/src/spells.rs	-	bool
 Spells:TargetsTargetRequiresCombatRange	missing		-	bool
 Spells:NPCBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:ResurrectionEffectBlock	missing		-	int
@@ -454,7 +454,7 @@ Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DefensiveProcPenaltyLevelGap	present	crates/zone/src/procs.rs	-	int
 Spells:DefensiveProcPenaltyLevelGapModifier	present	crates/zone/src/procs.rs	-	real
 Spells:DOTBonusDamageSplitOverDuration	present	crates/zone/src/spell_crit.rs	-	bool
-Spells:HOTBonusHealingSplitOverDuration	missing		-	bool
+Spells:HOTBonusHealingSplitOverDuration	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:UseLegacyFizzleCode	present	crates/zone/src/spells.rs	-	bool
 Spells:LegacyManaburn	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:LegacyManaburnCap	present	crates/zone/src/spell_crit.rs	-	int
@@ -851,14 +851,14 @@ Merchant:ChaPenaltyMod	present	crates/zone/src/merchant.rs	-	real
 Merchant:EnableAltCurrencySell	present	crates/zone/src/alt_currency.rs	-	bool
 Merchant:AllowCorpse	present	crates/zone/src/death.rs	-	bool
 Bazaar:AuditTrail	present	crates/zone/src/trader.rs	-	bool
-Bazaar:MaxSearchResults	missing		-	int
+Bazaar:MaxSearchResults	excluded	read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2)	-	evidence.tsv
 Bazaar:EnableWarpToTrader	present	crates/zone/src/find_person.rs	-	bool
 Bazaar:MaxBarterSearchResults	present	crates/zone/src/barter.rs	-	int
 Bazaar:ParcelDeliveryCostMod	present	crates/zone/src/bazaar.rs	-	real
 Bazaar:VoucherDeliveryCost	present	crates/zone/src/bazaar.rs	-	int
 Bazaar:EnableParcelDelivery	present	crates/zone/src/trader.rs	-	bool
 Bazaar:MaxBuyerInventorySearchResults	present	crates/zone/src/barter.rs	-	int
-Bazaar:UseAlternateBazaarSearch	missing		-	bool
+Bazaar:UseAlternateBazaarSearch	present	crates/zone/src/bazaar.rs	-	bool
 Mail:EnableMailSystem	present	crates/world/src/client.rs	-	bool
 Mail:ExpireTrash	present	crates/ucs/src/rules.rs	-	int
 Mail:ExpireRead	present	crates/ucs/src/rules.rs	-	int
@@ -925,7 +925,7 @@ Inventory:AllowMultipleOfSameAugment	present	crates/zone/src/augments.rs	-	bool
 Inventory:AlternateAugmentationSealer	present	crates/zone/src/gmcmd_rest26.rs	-	int
 Inventory:LazyLoadBank	present	crates/zone/src/inventory.rs	-	bool
 Client:UseLiveFactionMessage	present	crates/zone/src/faction.rs	-	bool
-Client:UseLiveBlockedMessage	missing		-	bool
+Client:UseLiveBlockedMessage	present	crates/zone/src/buffs.rs	-	bool
 Bugs:ReportingSystemActive	present	crates/zone/src/ops_misc.rs	-	bool
 Faction:AllyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
 Faction:WarmlyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int

@@ -749,6 +749,7 @@ impl Server {
                 .put_item_in_inventory(with, free, inst.clone(), true)
                 .await;
         if placed {
+            self.evolve_transfer_ownership(&inst, with).await;
             log!(
                 Trading,
                 "{} [{}] ([{}]) successfully transferred, deleting from trade slot",

@@ -108,6 +108,17 @@ impl Server {
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
         }
+        if matches!(
+            key,
+            "GetEnvironmentDamageModifier" | "GetInvulnerableEnvironmentDamage"
+        ) {
+            let c = self.entity.clients.get(&id)?;
+            return Some(if key == "GetEnvironmentDamageModifier" {
+                f64::from(c.env_damage_mod.0)
+            } else {
+                f64::from(u8::from(c.env_damage_mod.1))
+            });
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));
@@ -1267,6 +1278,16 @@ impl Server {
                     self.send_appearance(id, 21, a[0] as i64 as u8 as u32, true);
                 }
                 return;
+            }
+            "SetEnvironmentDamageModifier" => {
+                if let Some(c) = self.cl(id) {
+                    c.env_damage_mod.0 = a[0] as i64 as i32;
+                }
+            }
+            "SetInvulnerableEnvironmentDamage" => {
+                if let Some(c) = self.cl(id) {
+                    c.env_damage_mod.1 = a[0] != 0.0;
+                }
             }
             "SetDueling" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {

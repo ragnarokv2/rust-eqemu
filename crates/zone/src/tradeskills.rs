@@ -304,6 +304,8 @@ pub fn max_skill<S: std::hash::BuildHasher>(
         .map(|k| k.1)
         .max()
         .unwrap_or(0);
+    // SkillCaps::GetSkillCapMaxLevel holds the table's last level to skill_cap_max_level
+    let max_level = max_level.min(crate::combat_data::SKILL_CAP_MAX_LEVEL);
     caps.get(&(class, level.min(max_level), s))
         .copied()
         .unwrap_or(0)

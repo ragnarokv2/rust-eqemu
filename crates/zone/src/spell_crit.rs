@@ -607,12 +607,31 @@ impl Server {
                 Some(caster),
             ));
         } else {
+            let mut extra = 0;
             if self.rules.b("Spells:HOTsScaleWithHealAmt")
                 && heal_amt > 0
                 && self.item_amt_applies(caster, spell)
             {
-                value += self.extra_spell_amt(spell, heal_amt, base);
+                extra = self.extra_spell_amt(spell, heal_amt, base);
             }
+            // Spells:HOTBonusHealingSplitOverDuration: the extra healing of the whole HoT is split over its ticks
+            if extra != 0 && self.rules.b("Spells:HOTBonusHealingSplitOverDuration") {
+                let duration = match (self.spell_mob(caster), self.spell_mob(target)) {
+                    (Some(c), Some(t)) => self.rules.f().calc_buff_duration(
+                        &self.rules.formula,
+                        spell.id,
+                        &spell.formula,
+                        &c,
+                        &t,
+                        0,
+                    ),
+                    _ => 0,
+                };
+                if duration > 0 {
+                    extra /= i64::from(duration);
+                }
+            }
+            value += extra;
             value *= modifier;
         }
         if critical && instant {
@@ -1012,6 +1031,45 @@ mod tests {
             .set("Spells:DOTBonusDamageSplitOverDuration", "true");
         // the 30 extra over 10 ticks
         assert_eq!(s.act_dot_damage(client, &dot, -10, npc), -13);
+    }
+
+    /// A HoT tick's item heal amount counts on the plain tick and, with
+    /// `Spells:HOTBonusHealingSplitOverDuration`, is split over the HoT's ticks.
+    #[test]
+    fn a_hot_tick_carries_its_extra_healing_split_over_the_duration() {
+        let (mut s, client, _npc) = world(5);
+        s.entity.clients.get_mut(&client).unwrap().pp.race = 1;
+        let mut hot = spell(21, false, 10);
+        hot.formula.buff_duration_formula = 15;
+        hot.formula.valid = true;
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1;
+        d.HealAmt = 30;
+        d.Slots = 0x7f_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let inst = crate::item_instance::ItemInstance::new(
+            Arc::new(d),
+            0,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(17, inst);
+        s.rules.set("Spells:HOTsScaleWithHealAmt", "true");
+        s.rules.set("Spells:IgnoreSpellDmgLvlRestriction", "true");
+        s.rules.set("Spells:FlatItemExtraSpellAmt", "true");
+        s.rules
+            .set("Spells:HOTBonusHealingSplitOverDuration", "false");
+        assert_eq!(s.act_spell_healing(client, &hot, 10, client), 40);
+        s.rules
+            .set("Spells:HOTBonusHealingSplitOverDuration", "true");
+        // the 30 extra over 10 ticks
+        assert_eq!(s.act_spell_healing(client, &hot, 10, client), 13);
     }
 
     /// An NPC caster's `spellscale` scales the spell damage.

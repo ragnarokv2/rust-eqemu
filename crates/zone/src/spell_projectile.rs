@@ -266,4 +266,51 @@ mod tests {
         assert!(s.spell_projectiles.is_empty());
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
     }
+
+    /// A worn item whose focus is the real Burning Affliction II (+100 % damage, max level 44, detrimental) doubles
+    /// the damage of a landed nuke of the caster's class (the bot scenario of the same name drives it over the wire).
+    #[tokio::test]
+    async fn a_worn_damage_focus_doubles_a_landed_nukes_damage() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, caster, npc) = zone_fixture();
+        let class = s.entity.clients[&caster].class_;
+        let mut focus = spell(2367, 124, 100, 0, false);
+        focus.limit_value[0] = 100;
+        focus.formula.effect_id[1] = 134;
+        focus.formula.base_value[1] = 44;
+        focus.limit_value[1] = 5;
+        focus.formula.effect_id[2] = 138;
+        focus.formula.base_value[2] = 0;
+        s.spells.insert_for_test(focus);
+        let mut nuke = spell(901, 0, -30, 0, true);
+        nuke.formula.classes = [255; 16];
+        nuke.formula.classes[usize::from(class) - 1] = 32;
+        s.spells.insert_for_test(nuke.clone());
+        let mob = s.spell_mob_for(caster, &nuke).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        let plain = 1000 - s.entity.npcs[&npc].current_hp;
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1501;
+        d.Slots = 4;
+        d.Focus.Effect = 2367;
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                2,
+                ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default()),
+            );
+        let mob = s.spell_mob_for(caster, &nuke).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        let focused = 1000 - s.entity.npcs[&npc].current_hp;
+        assert_eq!(plain, 30);
+        assert_eq!(focused, 60, "the focus item doubles it");
+    }
 }

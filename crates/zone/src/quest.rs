@@ -2421,6 +2421,8 @@ impl Server {
         }
         // an engaged NPC gets EVENT_AGGRO_SAY instead of EVENT_SAY, and nothing of the hail follow-ups
         if t.is_engaged() {
+            // the handler of `EVENT_AGGRO_SAY` is `handle_npc_event_say`: it pauses the NPC too
+            self.npc_do_quest_pause(target, id);
             self.quest_event_npc(
                 Event::AggroSay,
                 target,

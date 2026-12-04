@@ -6380,7 +6380,7 @@ zone/lua_parser_events.cpp handle_npc_death	present	crates/eq-quest-lua/src/lib.
 zone/lua_parser_events.cpp handle_npc_despawn_zone	unknown		-	
 zone/lua_parser_events.cpp handle_npc_entity_variable	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_hp	unknown		-	
-zone/lua_parser_events.cpp handle_npc_event_say	unknown		-	
+zone/lua_parser_events.cpp handle_npc_event_say	present	crates/zone/src/quest.rs	-	
 zone/lua_parser_events.cpp handle_npc_event_trade	unknown		-	
 zone/lua_parser_events.cpp handle_npc_hate	unknown		-	
 zone/lua_parser_events.cpp handle_npc_loot_added	present	crates/eq-quest-lua/src/lib.rs	-	

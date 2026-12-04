@@ -1269,6 +1269,8 @@ impl Server {
                     let rampage = p.rampage_ability();
                     p.combat.add_hate(t, 1, 0, rampage);
                     p.combat.target = Some(t);
+                    // nobody else gets on its hate list (SpecialAbility::AggroImmunity)
+                    p.ai.special[crate::special_attacks::spec::AGGRO_IMMUNITY] = 1;
                     if let Some(ps) = p.pet.as_mut() {
                         ps.target_lock = t;
                     }
@@ -2878,6 +2880,40 @@ mod tests {
         crate::timer::set_for_test(12002);
         s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
+    }
+
+    /// NPC::TryDepopTargetLockedPets: a pet of type 5 and a swarm pet that was locked to a target leave
+    /// when that target is gone; a normal pet only loses the lock. Before, all three stayed.
+    #[test]
+    fn a_pet_locked_to_a_target_leaves_with_it() {
+        let (mut s, owner, _other, _pet) = fixture();
+        let foe = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+        let mut add = |ty: u8, swarm: bool| {
+            let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            if swarm {
+                n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                    owner,
+                    duration: crate::timer::Timer::new(60_000),
+                    target: foe,
+                });
+            } else {
+                let mut p = PetState::new(owner, vec![], ty, 5, 0);
+                p.target_lock = foe;
+                n.pet = Some(p);
+            }
+            s.add_npc(n)
+        };
+        let (locked, normal, swarm) = (
+            add(pet_type::TARGET_LOCK, false),
+            add(pet_type::NORMAL, false),
+            add(0, true),
+        );
+        s.clear_combat_target(foe);
+        assert!(s.entity.npcs[&locked].p_depop, "the pet of type 5");
+        assert!(s.entity.npcs[&swarm].p_depop, "the locked swarm pet");
+        let n = &s.entity.npcs[&normal];
+        assert!(!n.p_depop);
+        assert_eq!(n.pet.as_ref().unwrap().target_lock, 0);
     }
 
     #[test]

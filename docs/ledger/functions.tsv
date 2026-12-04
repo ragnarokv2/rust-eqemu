@@ -10104,7 +10104,7 @@ zone/pets.cpp Mob::SetPet	unknown		-
 zone/pets.cpp Mob::SetPetID	unknown		-	
 zone/pets.cpp NPC::GetPetState	unknown		-	
 zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	
-zone/pets.cpp NPC::TryDepopTargetLockedPets	unknown		-	
+zone/pets.cpp NPC::TryDepopTargetLockedPets	present	crates/zone/src/combat.rs	-	
 zone/pets.cpp Pet::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/pets.cpp Pet::Pet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp ZoneDatabase::GetBasePetItems	present	crates/zone/src/pets.rs	-	

@@ -1990,6 +1990,10 @@ impl Server {
         let mut charmed = vec![];
         for n in self.entity.npcs.values_mut() {
             n.mob.detach_entity(id);
+            // NPC::TryDepopTargetLockedPets: a swarm pet that was locked to this target leaves with it
+            if n.swarm.as_ref().is_some_and(|s| s.target == id) {
+                n.p_depop = true;
+            }
             // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void
             if let Some(p) = n.pet.as_mut() {
                 if p.owner == id && p.pet_type == crate::pets::pet_type::CHARMED {
@@ -2000,6 +2004,10 @@ impl Server {
                     n.pet = None;
                 } else if p.target_lock == id {
                     p.target_lock = 0;
+                    // a pet of type 5 fights its locked target only and unsummons itself without it
+                    if p.pet_type == crate::pets::pet_type::TARGET_LOCK {
+                        n.p_depop = true;
+                    }
                 }
             }
         }

@@ -105,7 +105,7 @@ Character:BaseInstrumentSoftCap	present	crates/zone/src/bard.rs	-	int
 Character:UseSpellFileSongCap	present	crates/zone/src/bard.rs	-	bool
 Character:BaseRunSpeedCap	present	crates/zone/src/run_speed.rs	-	int
 Character:EnvironmentDamageMulipliter	present	crates/zone/src/env_emote.rs	-	real
-Character:UnmemSpellsOnDeath	missing		-	bool
+Character:UnmemSpellsOnDeath	present	crates/zone/src/death.rs	-	bool
 Character:TradeskillUpAlchemy	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpBaking	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpBlacksmithing	present	crates/zone/src/tradeskills.rs	-	real
@@ -635,7 +635,7 @@ Aggro:CurrentTargetAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:CriticallyWoundedAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:SpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:PetSpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
-Aggro:TunnelVisionAggroMod	missing		-	real
+Aggro:TunnelVisionAggroMod	present	crates/zone/src/aggro.rs	-	real
 Aggro:MaxScalingProcAggro	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:IntAggroThreshold	present	crates/zone/src/aggro.rs	-	int
 Aggro:AllowTickPulling	missing		-	bool
@@ -649,7 +649,7 @@ Aggro:AggroPlayerPets	present	crates/zone/src/aggro.rs	-	bool
 Aggro:UndeadAlwaysAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
-Aggro:InitialPetAggroBonus	missing		-	int
+Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	missing		-	bool
 TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool

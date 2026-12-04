@@ -10832,7 +10832,7 @@ zone/spells.cpp Client::Stun	unknown		-
 zone/spells.cpp Client::UnStun	unknown		-	
 zone/spells.cpp Client::UninitializeBuffSlots	unknown		-	
 zone/spells.cpp Client::UnmemSpell	present	crates/zone/src/spell_book.rs	-	
-zone/spells.cpp Client::UnmemSpellAll	unknown		-	
+zone/spells.cpp Client::UnmemSpellAll	present	crates/zone/src/death.rs	-	
 zone/spells.cpp Client::UnmemSpellBySpellID	unknown		-	
 zone/spells.cpp Client::UnscribeSpell	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/spells.cpp Client::UnscribeSpellAll	unknown		-	

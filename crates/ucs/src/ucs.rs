@@ -2727,6 +2727,134 @@ mod tests {
         assert_eq!(texts(&mut u, a)[0], "UCS has been up for 01d 01h 01m 01s");
     }
 
+    /// One argument of a chat command a hostile client could send.
+    fn hostile_arg(r: &mut u64) -> Vec<u8> {
+        const WORDS: [&[u8]; 30] = [
+            b"hall",
+            b"hall:pw",
+            b"hall, guild",
+            b"1",
+            b"2",
+            b"0",
+            b"-1",
+            b"4294967296",
+            b"99999999999999999999",
+            b"Bob",
+            b"Ann",
+            b"Gm",
+            b"nmsdev.Bob",
+            b"SOE.EQ.nmsdev.Ann",
+            b"-Bob",
+            b"--Ann",
+            b"Bob, Ann, Gm",
+            b"<Bob>",
+            b",",
+            b", ",
+            b":",
+            b";",
+            b"'",
+            b"\"",
+            b"%s%n",
+            b"\xff\xfe",
+            b"\xc3",
+            b"on",
+            b"off",
+            b"",
+        ];
+        let next = |r: &mut u64| {
+            *r ^= *r << 13;
+            *r ^= *r >> 7;
+            *r ^= *r << 17;
+            *r
+        };
+        match next(r) % 12 {
+            0 => vec![b'A' + (next(r) % 26) as u8; 1 + (next(r) % 3000) as usize],
+            1 => (0..next(r) % 20)
+                .map(|_| match next(r) as u8 {
+                    0 => 1,
+                    b => b,
+                })
+                .collect(),
+            _ => WORDS[(next(r) % WORDS.len() as u64) as usize].to_vec(),
+        }
+    }
+
+    /// Every chat command and every channel message form with hostile arguments (names and lists with
+    /// separators in the wrong places, numbers past their types, bytes over 0x7f, very long words), from
+    /// two players and a GM, and the same as messages from world: nothing may panic.
+    /// `UFUZZ_ITERS` (default 30000) sizes the run.
+    #[tokio::test]
+    async fn the_chat_commands_survive_hostile_arguments() {
+        eq_log::instance().discard_console(true);
+        let iters: u64 = std::env::var("UFUZZ_ITERS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30000);
+        let mut r: u64 = 0x9e37_79b9_7f4a_7c15;
+        let next = |r: &mut u64| {
+            *r ^= *r << 13;
+            *r ^= *r >> 7;
+            *r ^= *r << 17;
+            *r
+        };
+        let mut u = ucs();
+        let mut ids = vec![
+            login(&mut u, "Bob", 0),
+            login(&mut u, "Ann", 0),
+            login(&mut u, "Gm", 250),
+        ];
+        for i in 0..iters {
+            let who = (next(&mut r) % 3) as usize;
+            let mut cmd: Vec<u8> = match next(&mut r) % 8 {
+                0 => format!(";{}", next(&mut r) % 12).into_bytes(),
+                1 => format!("[{}", next(&mut r) % 12).into_bytes(),
+                2 => vec![(next(&mut r) % 256) as u8],
+                _ => COMMANDS[(next(&mut r) % COMMANDS.len() as u64) as usize]
+                    .as_bytes()
+                    .to_vec(),
+            };
+            for _ in 0..next(&mut r) % 5 {
+                cmd.push(b' ');
+                cmd.extend(hostile_arg(&mut r));
+            }
+            match next(&mut r) % 8 {
+                0 => {
+                    let mut p = b"Bob\0".to_vec();
+                    p.extend(&cmd);
+                    p.push(0);
+                    u.world_ucs_message(&p).await;
+                }
+                1 => u.world_mail_message(&cmd).await,
+                2 => {
+                    u.process_command(ids[who], &cmd, next(&mut r) % 2 == 0)
+                        .await
+                }
+                _ => {
+                    let mut p = vec![0];
+                    p.extend(&cmd);
+                    p.push(0);
+                    if !u.handle_packet(ids[who], OP_MAIL, &p).await {
+                        panic!("a logged in client was dropped by {:?}", cmd.escape_ascii());
+                    }
+                }
+            }
+            for id in &ids {
+                if u.client(*id).is_some() {
+                    drain(&mut u, *id);
+                }
+            }
+            // now and then everybody starts over: the channels, their owners and the lists are new
+            if i % 2000 == 1999 {
+                u = ucs();
+                ids = vec![
+                    login(&mut u, "Bob", 0),
+                    login(&mut u, "Ann", 0),
+                    login(&mut u, "Gm", 250),
+                ];
+            }
+        }
+    }
+
     /// A connection that sends a command without having logged in is dropped and the command does
     /// not run; after a login the same command runs.
     #[tokio::test]

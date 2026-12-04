@@ -3,9 +3,7 @@
 //! `Handle_OP_ReadBook` with `Client::ReadBook`, and the alcohol part of `Handle_OP_DeleteItem`.
 //!
 //! Always answered: OP_ItemVerifyReply goes out before any check, as upstream does, so the client
-//! never waits for a reply. Spell scrolls and tomes are item_scroll.rs. Not ported: bard item clicks that replace a
-//! song, the pet target of a
-//! click, the player event logs. Charm (scaling) items are item_scripts.rs, the player quest events
+//! never waits for a reply. Spell scrolls and tomes are item_scroll.rs. Not ported: the player event logs. Charm (scaling) items are item_scripts.rs, the player quest events
 //! (EVENT_ITEM_CLICK*_CLIENT) `quest_item_click`, EVENT_READ_ITEM `read_book`, and the cheat manager is told
 //! of each request. A click casts through the same path as `#castspell`: the cast runs for the
 //! spell's cast time, no mana, and a charge is used when it lands.
@@ -34,6 +32,9 @@ const SPELL_RECAST: u32 = 236;
 const SONG_ENDS: u32 = 12687;
 /// ST_Ring: a spell aimed with the targeting ring
 const ST_RING: i32 = 45;
+/// ST_Pet, ST_SummonedPet
+const ST_PET: i32 = 14;
+const ST_SUMMONED_PET: i32 = 38;
 /// CastingSlot::MaxGems: the slots under it are the spell gems
 const MAX_GEMS: u32 = 12;
 const EATING_MESSAGE: u32 = 1091;
@@ -147,22 +148,24 @@ impl Server {
             c.casting.active = None;
             c.casting.song = None;
         }
-        // the instant click lands beside the song's cast, which goes on after it
+        // the instant click lands beside the song's cast, which goes on after it (with the pulse it
+        // starts: the C++ sets bardsong only when that cast finishes)
         let song_cast = if song_swap && cast_time == 0 {
             self.entity
                 .clients
                 .get_mut(&id)
-                .and_then(|c| c.casting.active.take())
+                .map(|c| (c.casting.active.take(), c.casting.song.take()))
         } else {
             None
         };
         self.cast_spell_from_item_slot(id, target, &entry, slot, cast_time)
             .await;
-        if let Some(song) = song_cast
+        if let Some((Some(cast), pulse)) = song_cast
             && let Some(c) = self.entity.clients.get_mut(&id)
             && c.casting.active.is_none()
         {
-            c.casting.active = Some(song);
+            c.casting.active = Some(cast);
+            c.casting.song = pulse;
         }
     }
 
@@ -396,7 +399,16 @@ impl Server {
             }
             return;
         }
-        let target = u16::try_from(target).unwrap_or(0);
+        let mut target = u16::try_from(target).unwrap_or(0);
+        // modern clients need no pet targeted for an item whose spell is ST_Pet or ST_SummonedPet: it goes to
+        // the clicker's pet (the item's own click effect, as the C++ reads it)
+        if u16::try_from(inst.item.Click.Effect)
+            .ok()
+            .and_then(|s| self.spells.get(s))
+            .is_some_and(|e| matches!(e.formula.target_type, ST_PET | ST_SUMMONED_PET))
+        {
+            target = self.pet_of(id).unwrap_or(0);
+        }
         if item_type == ITEM_TYPE_SPELL {
             // tomes and skill books (TrainDiscipline) and scribing a scroll from a click (MemorizeSpellFromItem)
             self.click_spell_item(id, slot, inst.item.ID).await;
@@ -874,8 +886,9 @@ mod tests {
     async fn a_bard_clicks_an_item_while_a_song_is_being_cast() {
         let song_cast = |s: &mut Server, id: u16| {
             let song = Arc::new(spell(950));
-            s.entity.clients.get_mut(&id).unwrap().casting.active =
-                Some(crate::spells::Cast::npc(song, id, 3000, 0, 0));
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.casting.active = Some(crate::spells::Cast::npc(song.clone(), id, 3000, 0, 0));
+            c.casting.song = Some(pulse(song, id));
         };
         let casting = |s: &Server, id: u16| {
             s.entity.clients[&id]
@@ -913,10 +926,90 @@ mod tests {
                 .filter(|p| p[4..8] == SONG_ENDS.to_le_bytes())
                 .count();
             assert_eq!(ends, song_ends, "class {class}, {cast_time} ms");
+            // the pulse of the song being cast goes on unless the click took the song's place
+            assert_eq!(
+                s.entity.clients[&id].casting.song.is_some(),
+                song_ends == 0,
+                "class {class}, {cast_time} ms"
+            );
             // the bard's click was cast (OP_BeginCast), the other class's was not
             let begun = out(&mut s, id, OP_BeginCast).len();
             assert_eq!(begun, usize::from(class == crate::bard::BARD));
         }
+    }
+
+    fn pulse(spell: Arc<crate::spell_data::SpellData>, target: u16) -> crate::bard::Song {
+        crate::bard::Song {
+            spell,
+            slot: 0,
+            target,
+            timer: crate::timer::Timer::new(6000),
+        }
+    }
+
+    /// A bard whose song pulses clicks an item: the song stops pulsing (Mob::CastSpell's
+    /// ZeroBardPulseVars for `CastingSlot::Item`). Before, the song went on pulsing.
+    #[tokio::test]
+    async fn an_item_click_stops_the_pulsing_song() {
+        let (mut s, id) = fixture();
+        s.spells.insert_for_test(spell(900));
+        s.spells.records = 951;
+        s.entity.clients.get_mut(&id).unwrap().class_ = crate::bard::BARD;
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                d.Click.Effect = 900;
+                d.Click.Type = 1;
+                d.CastTime = 0;
+            },
+            3,
+        );
+        s.entity.clients.get_mut(&id).unwrap().casting.song = Some(pulse(Arc::new(spell(950)), id));
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        assert!(s.entity.clients[&id].casting.song.is_none());
+    }
+
+    /// A click of an item whose spell targets a pet casts it on the clicker's pet, whatever the client
+    /// targeted (Handle_OP_ItemVerifyRequest). Before, it went to the clicked target.
+    #[tokio::test]
+    async fn a_pet_spell_click_goes_to_the_pet() {
+        let (mut s, id) = fixture();
+        let mut sp = spell(900);
+        sp.formula.target_type = ST_PET;
+        s.spells.insert_for_test(sp);
+        s.spells.records = 901;
+        let mut n = crate::npc::Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        );
+        n.pet = Some(crate::pets::PetState::new(id, b"Owner".to_vec(), 0, 0, 0));
+        let pet = s.add_npc(n);
+        put(
+            &mut s,
+            id,
+            24,
+            |d| {
+                d.Click.Effect = 900;
+                d.Click.Type = 1;
+                d.CastTime = 1000;
+            },
+            3,
+        );
+        s.handle_item_verify_request(id, &request(24, u32::from(id)))
+            .await;
+        let c = &s.entity.clients[&id];
+        assert_eq!(c.casting.active.as_ref().and_then(|a| a.target), Some(pet));
     }
 
     /// A click is refused while the player is feared, silenced (a spell) or under a divine aura.

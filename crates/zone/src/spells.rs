@@ -468,6 +468,8 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
         };
+        // an item click stops the bard's pulsing song (ZeroBardPulseVars; the client is not told)
+        c.casting.song = None;
         let cast = Cast {
             spell: entry.clone(),
             target: Some(target),

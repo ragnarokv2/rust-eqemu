@@ -700,3 +700,39 @@ fn the_task_request_cooldown_follows_the_rule() {
     crate::timer::set_for_test(20_001);
     assert!(!s.has_task_request_cooldown(id));
 }
+
+/// `NPC:NewLevelScaling` (`NPC::LevelScale`): a spawn that rolled a higher level gets hit points and
+/// damage per level (a low max level or a scale rate of 0), else its stats scale with the level ratio;
+/// with the rule off the old scaling softens the stats at low levels.
+#[test]
+fn level_scaling_follows_the_new_level_scaling_rule() {
+    let mut t = crate::npc_types::NpcType {
+        level: 10,
+        maxlevel: 20,
+        scalerate: 100,
+        max_hp: 1000,
+        current_hp: 1000,
+        ..Default::default()
+    };
+    t.combat.min_damage = 10;
+    t.combat.max_damage = 50;
+    t.combat.strength = 100;
+    t.combat.ac = 80;
+    // new scaling, max level 25 or less: 20 hp and 2 damage per level
+    let a = t.level_scaled(15, true, 100);
+    assert_eq!(
+        (a.max_hp, a.combat.max_damage, a.combat.strength),
+        (1100, 60, 100)
+    );
+    // a higher max level scales by the ratio: roll 20 of level 10 doubles it
+    t.maxlevel = 40;
+    let b = t.level_scaled(20, true, 100);
+    assert_eq!(
+        (b.max_hp, b.combat.max_damage, b.combat.strength),
+        (2000, 100, 200)
+    );
+    assert_eq!(b.combat.ac, 80, "AC is not scaled by the new scaling");
+    // the old scaling: stats softened for level 10 (/5), AC and hit points in full
+    let c = t.level_scaled(20, false, 100);
+    assert_eq!((c.max_hp, c.combat.strength, c.combat.ac), (2000, 120, 160));
+}

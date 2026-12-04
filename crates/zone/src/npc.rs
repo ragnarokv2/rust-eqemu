@@ -445,7 +445,7 @@ impl Npc {
         if let Some(r) = level_roll
             && t.maxlevel > t.level
         {
-            // LevelScale: only the level is ported (its HP/damage/stat scaling is not)
+            // LevelScale: the scaled stats come with the type (`NpcType::level_scaled`)
             level = r;
         }
         let mut name = eq_db_repos::latin1_encode(&t.name);

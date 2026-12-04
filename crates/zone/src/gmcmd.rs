@@ -523,6 +523,24 @@ mod tests {
             .collect()
     }
 
+    /// `#spawn`: a missing gender is the race's default (Mob::GetDefaultGender), "-" is 0
+    #[tokio::test(flavor = "current_thread")]
+    async fn spawn_takes_the_race_default_gender() {
+        let (mut s, id) = gm(250);
+        for (cmd, want) in [
+            ("#spawn Bob 54", "Gender | 2"),
+            ("#spawn Bob 1 1 0 10 -", "Gender | 0"),
+            ("#spawn Bob 1 1 0 10 1", "Gender | 1"),
+        ] {
+            said(&mut s, id);
+            s.command_dispatch(id, cmd.as_bytes(), false).await;
+            let g = said(&mut s, id)
+                .into_iter()
+                .find(|t| t.starts_with("Gender | "));
+            assert_eq!(g.as_deref(), Some(want), "{cmd}");
+        }
+    }
+
     /// `#summonitem` with a link whose body holds bytes over 0x7f: the hex fields are read from the
     /// bytes (it took them out of the decoded text by byte position and cut a character in half,
     /// a panic of the zone).

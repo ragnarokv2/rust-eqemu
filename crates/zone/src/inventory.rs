@@ -1749,7 +1749,11 @@ impl Server {
             // (bazaar) is not ported
             self.quest_swap_events(id, src, dst, &src_i, dst_inst.as_ref());
         }
-        // SendWearChange for equipment slots: appearance updates are not ported
+        // SendWearChange(SlotConvert2(dst)) for an equipment slot: the 7 armor slots, any other is 0 (head)
+        if dst <= invslot::EQUIPMENT_END {
+            let m = crate::inventory_profile::InventoryProfile::calc_material_from_slot(dst);
+            self.send_wear_change(id, if m <= 6 { usize::from(m) } else { 0 });
+        }
         // Step 7: save
         if src == invslot::slotCursor {
             if dstitemid == 0 || all_to_stack {

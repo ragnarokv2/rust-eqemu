@@ -706,8 +706,12 @@ impl Client {
         s.set_y(float_to_eq19(self.position[1]));
         s.set_z(float_to_eq19(self.position[2]));
         s.spawnId = self.id as u32;
-        // shortcut: GetHPRatio needs max HP (CalcMaxHP, not ported): a client shows as full
-        s.curHp = 100;
+        // GetHPRatio
+        s.curHp = if self.max_hp == 0 {
+            0
+        } else {
+            (self.combat_hp() as f32 / self.max_hp as f32 * 100.0) as u8
+        };
         s.max_hp = 100;
         s.race = self.race as u32;
         s.runspeed = if !self.gmspeed { self.runspeed } else { 3.125 };

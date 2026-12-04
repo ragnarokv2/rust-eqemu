@@ -804,8 +804,8 @@ impl Server {
         );
     }
 
-    /// #spawn: NPC::SpawnNPC. "-" for the gender picks 0 here (Mob::GetDefaultGender's race table
-    /// is not ported); the NPC keeps the HP argument (1 when it is missing).
+    /// #spawn: NPC::SpawnNPC. A missing gender is the race's default (Mob::GetDefaultGender), "-" or
+    /// any other text is 0; the NPC keeps the HP argument (1 when it is missing).
     async fn cmd_spawn(&mut self, id: u16, sep: &Sep) {
         let usage = [
             "Usage: #spawn [Name]",
@@ -845,7 +845,11 @@ impl Server {
             current_hp: hp,
             max_hp: hp,
             race: num(1, 1) as u16,
-            gender: num(5, 0) as u8,
+            gender: if a.a(5).is_empty() {
+                crate::default_gender::default_gender(num(1, 1) as u16, 0xFF)
+            } else {
+                num(5, 0) as u8
+            },
             class_: num(6, 1) as u8,
             deity: 1,
             level: num(2, 1) as u8,

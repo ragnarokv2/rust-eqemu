@@ -333,6 +333,52 @@ mod tests {
             .count()
     }
 
+    /// SwapItem: wearing a chest piece shows the new look to everybody else; like the C++ (it only looks
+    /// at the destination slot), taking it off or a bag-to-bag move sends nothing
+    #[tokio::test]
+    async fn moving_armor_on_and_off_sends_a_wear_change() {
+        let (mut s, me, other) = world();
+        let mut src = DbItems::default();
+        let mut vest: ItemData = eq_rof2::pod::zeroed();
+        vest.ID = 1001;
+        vest.Material = 7;
+        vest.Slots = 1 << invslot::slotChest;
+        vest.Races = 65535;
+        vest.Classes = 65535;
+        src.insert(vest);
+        s.items.source = Box::new(src);
+        s.cl(me).unwrap().pp.race = 1;
+        s.cl(me).unwrap().class_ = 1;
+        give(&mut s, me, 23, 1001, 0);
+        let mv = |from: u32, to: u32| {
+            let mut d = from.to_le_bytes().to_vec();
+            d.extend(to.to_le_bytes());
+            d.extend(0u32.to_le_bytes());
+            d
+        };
+        s.handle_move_item(me, &mv(23, invslot::slotChest as u32))
+            .await;
+        assert!(
+            s.cl(me)
+                .unwrap()
+                .items
+                .inv
+                .get(invslot::slotChest)
+                .is_some()
+        );
+        assert_eq!(count(&mut s, other, OP_WearChange), 1);
+        s.handle_move_item(me, &mv(invslot::slotChest as u32, 24))
+            .await;
+        // the C++ checks only the destination slot, so taking it off sends nothing
+        assert_eq!(count(&mut s, other, OP_WearChange), 1, "taking it off");
+        s.handle_move_item(me, &mv(24, 25)).await;
+        assert_eq!(
+            count(&mut s, other, OP_WearChange),
+            1,
+            "bag to bag: nothing"
+        );
+    }
+
     fn dye(chest: u32) -> Vec<u8> {
         let mut d = vec![0u8; 36];
         d[4..8].copy_from_slice(&chest.to_le_bytes());

@@ -682,3 +682,16 @@ fn a_mana_drain_works_at_full_mana() {
     c.vitals_tic(&s.combat_data, &s.rules);
     assert!(c.mana < c.max_mana, "{} < {}", c.mana, c.max_mana);
 }
+
+/// Mob::FillSpawnStruct: a client's spawn shows its HP ratio (it showed 100% always)
+#[test]
+fn a_client_spawn_shows_its_hp_ratio() {
+    let (mut c, _s) = client(10, 1);
+    c.max_hp = 200;
+    c.set_combat_hp(50);
+    let hp = c.fill_spawn_struct(false).spawn.curHp;
+    assert_eq!(hp, 25);
+    c.max_hp = 0;
+    let hp = c.fill_spawn_struct(false).spawn.curHp;
+    assert_eq!(hp, 0);
+}

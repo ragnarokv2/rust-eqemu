@@ -69,7 +69,7 @@ EVENT_DROP_ITEM	present	crates/zone/src/doors.rs		event_drop_item
 EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs		event_destroy_item
 EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs		event_feign_death
 EVENT_WEAPON_PROC	present	crates/zone/src/procs.rs		event_weapon_proc
-EVENT_EQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_equip_item
+EVENT_EQUIP_ITEM	present	crates/zone/src/corpse.rs		event_equip_item
 EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_unequip_item
 EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_augment_item
 EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_unaugment_item

@@ -1196,6 +1196,8 @@ pub enum DoorOp {
         y: Option<f32>,
         z: Option<f32>,
     },
+    /// `SetHeading(h)`: the door row's heading; every client gets the doors again
+    SetHeading(f32),
     SetSize(u32),
     SetIncline(i32),
     SetName(String),

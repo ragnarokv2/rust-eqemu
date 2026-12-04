@@ -2944,7 +2944,7 @@ zone/entity.cpp EntityList::ListPlayerCorpses	unknown		-
 zone/entity.cpp EntityList::MakeDoorSpawnPacket	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::MakeNameUnique	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::MakeTrackPacket	present	crates/zone/src/player_skills.rs	-	
-zone/entity.cpp EntityList::Marquee	unknown		-	2 definitions
+zone/entity.cpp EntityList::Marquee	present	crates/eq-quest-lua/src/entity_list_api.rs	-	2 definitions
 zone/entity.cpp EntityList::Message	unknown		-	
 zone/entity.cpp EntityList::MessageClose	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/entity.cpp EntityList::MessageCloseString	present	crates/zone/src/item_use.rs	-	
@@ -10549,7 +10549,7 @@ zone/raids.cpp Raid::GetFreeGroup	present	crates/zone/src/raids.rs	-
 zone/raids.cpp Raid::GetGroup	unknown		-	2 definitions
 zone/raids.cpp Raid::GetGroupLeader	unknown		-	
 zone/raids.cpp Raid::GetHighestLevel	unknown		-	
-zone/raids.cpp Raid::GetLowestLevel	unknown		-	
+zone/raids.cpp Raid::GetLowestLevel	present	crates/zone/src/quest_mob_get.rs	-	
 zone/raids.cpp Raid::GetMembers	unknown		-	
 zone/raids.cpp Raid::GetMembersWithNotes	unknown		-	
 zone/raids.cpp Raid::GetPlayerIndex	unknown		-	2 definitions

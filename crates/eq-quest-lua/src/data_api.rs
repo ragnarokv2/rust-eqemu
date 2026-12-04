@@ -294,6 +294,10 @@ impl UserData for Door {
             });
             Ok(())
         });
+        m.add_method("SetHeading", |_, d, v: f32| {
+            d.act(DoorOp::SetHeading(v));
+            Ok(())
+        });
         m.add_method("SetLocation", |_, d, (x, y, z): (f32, f32, f32)| {
             d.act(DoorOp::SetPos {
                 x: Some(x),

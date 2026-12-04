@@ -504,6 +504,18 @@ impl Server {
                     .map_or(0.0, |m| f64::from(m.roles))
             }
             "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
+            // Raid::GetLowestLevel: every member row with a name, 1000 for none
+            "Raid:GetLowestLevel" => f64::from(
+                self.raids
+                    .raids
+                    .get(&gid)?
+                    .members
+                    .iter()
+                    .filter(|m| !m.name.is_empty())
+                    .map(|m| u32::from(m.level))
+                    .min()
+                    .unwrap_or(1000),
+            ),
             _ => return None,
         })
     }
@@ -1593,6 +1605,21 @@ mod tests {
                 .as_deref(),
             Some("tester")
         );
+        // Raid::GetLowestLevel: the lowest of the named member rows, 1000 for none
+        let mut r = crate::raids::Raid::new(4, "tester");
+        assert_eq!(s.raids.raids.insert(4, r.clone()).map(|_| ()), None::<()>);
+        let low = |s: &Server| s.quest_mob_get(0, "Raid:GetLowestLevel", [4.0, 0.0]);
+        assert_eq!(low(&s), Some(1000.0));
+        for (name, level) in [("A", 40u8), ("B", 12), ("", 3)] {
+            r.members.push(crate::raids::RaidMember {
+                name: name.into(),
+                level,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(4, r);
+        assert_eq!(low(&s), Some(12.0));
+        assert_eq!(s.quest_mob_get(0, "Raid:GetLowestLevel", [5.0, 0.0]), None);
     }
 
     #[test]

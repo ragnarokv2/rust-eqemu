@@ -644,7 +644,7 @@ Corpse:GetSilver	present	crates/eq-quest-lua		method
 Corpse:GetWornItem	present	crates/eq-quest-lua		method
 Corpse:HasItem	present	crates/eq-quest-lua		method
 Corpse:IsEmpty	present	crates/eq-quest-lua		method
-Corpse:IsLocked	missing			method
+Corpse:IsLocked	present	crates/eq-quest-lua		method
 Corpse:IsRezzed	present	crates/eq-quest-lua		method
 Corpse:Lock	present	crates/eq-quest-lua		method
 Corpse:RemoveCash	present	crates/eq-quest-lua		method
@@ -702,7 +702,7 @@ Door:IsDoorBlacklisted	present	crates/eq-quest-lua		method
 Door:IsLDoNDoor	present	crates/eq-quest-lua		method
 Door:SetDisableTimer	present	crates/eq-quest-lua		method
 Door:SetDoorName	present	crates/eq-quest-lua		method
-Door:SetHeading	missing			method
+Door:SetHeading	present	crates/eq-quest-lua		method
 Door:SetIncline	present	crates/eq-quest-lua		method
 Door:SetInvertState	present	crates/eq-quest-lua		method
 Door:SetKeyItem	present	crates/eq-quest-lua		method
@@ -808,9 +808,9 @@ EntityList:GetSpawnList	present	crates/eq-quest-lua		method
 EntityList:HalveAggro	present	crates/eq-quest-lua		method
 EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua		method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
-EntityList:Marquee	missing			method, 3 overloads
+EntityList:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
-EntityList:Message	missing		tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
+EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
 EntityList:MessageStatus	present	crates/eq-quest-lua		method
@@ -1058,7 +1058,7 @@ Group:GetAverageLevel	present	crates/eq-quest-lua		method
 Group:GetHighestLevel	present	crates/eq-quest-lua		method
 Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Group:GetLeader	present	crates/eq-quest-lua		method
-Group:GetLeaderName	missing			method
+Group:GetLeaderName	present	crates/eq-quest-lua		method
 Group:GetLowestLevel	present	crates/eq-quest-lua		method
 Group:GetMember	present	crates/eq-quest-lua		method
 Group:GetMemberRole	present	crates/eq-quest-lua		method, 2 overloads
@@ -2741,8 +2741,8 @@ Raid:GetGroupNumber	present	crates/eq-quest-lua		method
 Raid:GetHighestLevel	present	crates/eq-quest-lua		method
 Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Raid:GetLeader	present	crates/eq-quest-lua		method
-Raid:GetLeaderName	missing			method
-Raid:GetLowestLevel	missing			method
+Raid:GetLeaderName	present	crates/eq-quest-lua		method
+Raid:GetLowestLevel	present	crates/eq-quest-lua		method
 Raid:GetMember	present	crates/eq-quest-lua		method
 Raid:GetTotalRaidDamage	missing			method
 Raid:GroupCount	present	crates/eq-quest-lua		method

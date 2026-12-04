@@ -96,6 +96,108 @@ fn max_req_level(inst: &ItemInstance) -> i32 {
         .fold(i32::from(inst.item.ReqLevel), i32::max)
 }
 
+/// The items `Client::CalcEdibleBonuses` counts: the first food and the first drink in the general slots,
+/// then in the general bags.
+fn edible_items(c: &Client) -> Vec<&ItemInstance> {
+    let (mut food, mut drink) = (false, false);
+    let mut out = vec![];
+    for inst in c.items.inv.general_items() {
+        if food && drink {
+            break;
+        }
+        if !inst.item.is_class_common() {
+            continue;
+        }
+        match inst.item.ItemType {
+            14 if !food => food = true,
+            15 if !drink => drink = true,
+            _ => continue,
+        }
+        out.push(inst);
+    }
+    out
+}
+
+/// `Mob::GetItemFactionBonus(faction_id)` of a client: what `Client::CalcItemBonuses` leaves in
+/// `item_faction_bonuses` for the faction. The items are those whose bonuses count (worn and able to be
+/// worn, the required level met, their augments, the tribute items, the food and drink); of the four
+/// `FactionMod` / `FactionAmt` pairs of an item the one for the faction counts, and among the items the
+/// largest raise, or the largest cut (`Mob::AddItemFactionBonus`).
+pub fn item_faction_bonus(c: &Client, faction_id: i32) -> i32 {
+    fn add(
+        c: &Client,
+        inst: &ItemInstance,
+        is_augment: bool,
+        is_tribute: bool,
+        f: i32,
+        cur: &mut i32,
+    ) {
+        let item = &inst.item;
+        if !item.is_class_common() || (item.AugType == 0 && is_augment) {
+            return;
+        }
+        if !is_tribute
+            && !item.is_equipable(c.pp.race as u16, u16::from(c.class_))
+            && item.ItemType != 14
+            && item.ItemType != 15
+        {
+            return;
+        }
+        if i32::from(c.level) < max_req_level(inst) {
+            return;
+        }
+        for (m, amt) in [
+            (item.FactionMod1, item.FactionAmt1),
+            (item.FactionMod2, item.FactionAmt2),
+            (item.FactionMod3, item.FactionAmt3),
+            (item.FactionMod4, item.FactionAmt4),
+        ] {
+            if m != 0 && m == f && ((amt > 0 && amt > *cur) || (amt < 0 && amt < *cur)) {
+                *cur = amt;
+            }
+        }
+        if !is_augment {
+            for i in 0..6 {
+                if let Some(aug) = inst.augment(i) {
+                    add(c, aug, true, false, f, cur);
+                }
+            }
+        }
+    }
+    use crate::inventory_profile::invslot;
+    let mut cur = 0;
+    for slot in 0..=BONUS_END {
+        if slot == SLOT_AMMO {
+            continue;
+        }
+        if let Some(inst) = c.items.inv.get(slot) {
+            add(c, inst, false, false, faction_id, &mut cur);
+        }
+    }
+    for (slot, inst) in &c.bonus_items {
+        if c.items.inv.get(*slot).is_none() {
+            add(c, inst, false, false, faction_id, &mut cur);
+        }
+    }
+    let tribute = if c.pp.tribute_active != 0 {
+        invslot::TRIBUTE_BEGIN..=invslot::TRIBUTE_END
+    } else {
+        #[allow(clippy::reversed_empty_ranges)]
+        {
+            1..=0
+        }
+    };
+    for slot in (invslot::GUILD_TRIBUTE_BEGIN..=invslot::GUILD_TRIBUTE_END).chain(tribute) {
+        if let Some(inst) = c.items.inv.get(slot) {
+            add(c, inst, false, true, faction_id, &mut cur);
+        }
+    }
+    for inst in edible_items(c) {
+        add(c, inst, false, false, faction_id, &mut cur);
+    }
+    cur
+}
+
 struct Ctx<'a> {
     level: u8,
     race: u16,
@@ -324,8 +426,7 @@ fn add_item(
     if b.haste < item.Haste {
         b.haste = item.Haste;
     }
-    // worn/focus effects (ApplySpellsBonuses), bard instrument mods, skill mods and item faction
-    // bonuses: not ported here (no spell system); the faction bonus is combat's own
+    // the item faction bonuses are `item_faction_bonus`, asked per faction
     if !is_augment {
         for i in 0..6 {
             if let Some(aug) = inst.augment(i) {
@@ -453,19 +554,7 @@ impl ItemBonuses {
     /// Client::CalcEdibleBonuses: the first food and the first drink in the general slots, then
     /// in the general bags, count like worn items.
     fn calc_edible(&mut self, cx: &Ctx, c: &Client) {
-        let (mut food, mut drink) = (false, false);
-        for inst in c.items.inv.general_items() {
-            if food && drink {
-                break;
-            }
-            if !inst.item.is_class_common() {
-                continue;
-            }
-            match inst.item.ItemType {
-                14 if !food => food = true,
-                15 if !drink => drink = true,
-                _ => continue,
-            }
+        for inst in edible_items(c) {
             add_item(cx, self, inst, false, 0, false);
         }
     }
@@ -681,5 +770,38 @@ mod tests {
         assert_eq!(recommended_level_bonus(10, 20, -11), -6);
         assert_eq!(recommended_level_bonus(20, 20, 11), 0);
         assert_eq!(recommended_level_bonus(10, 0, 11), 0);
+    }
+
+    /// The faction modifier of a worn item counts for its faction: the largest raise among the items, not
+    /// an item the class cannot wear, and the faction check reads it (`Mob::GetItemFactionBonus`).
+    #[test]
+    fn a_worn_item_raises_the_standing_with_its_faction() {
+        let rules = Rules::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.level = 20;
+        c.class_ = 1;
+        c.pp.race = 1;
+        let mut serials = crate::item_instance::Serials::default();
+        let mut wear = |c: &mut Client, slot: i16, classes: u32, pairs: [(i32, i32); 2]| {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 5000 + slot as u32;
+            d.Slots = 0xffff_ffff;
+            d.Races = 0xffff;
+            d.Classes = classes;
+            (d.FactionMod1, d.FactionAmt1) = pairs[0];
+            (d.FactionMod2, d.FactionAmt2) = pairs[1];
+            let inst = ItemInstance::create_base(std::sync::Arc::new(d), 1, &mut serials);
+            c.items.inv.put_item(slot, inst);
+        };
+        assert_eq!(item_faction_bonus(&c, 291), 0);
+        wear(&mut c, 1, 0xffff, [(291, 50), (300, -20)]);
+        wear(&mut c, 2, 0xffff, [(291, 30), (0, 0)]);
+        // class 2 only: a warrior gets nothing from it
+        wear(&mut c, 3, 0b10, [(291, 500), (0, 0)]);
+        assert_eq!(item_faction_bonus(&c, 291), 50);
+        assert_eq!(item_faction_bonus(&c, 300), -20);
+        assert_eq!(item_faction_bonus(&c, 301), 0);
+        let m = crate::faction::client_faction_mob(&c, 291, false);
+        assert_eq!(m.item_faction_bonus, 50);
     }
 }

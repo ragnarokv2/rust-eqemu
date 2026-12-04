@@ -7199,7 +7199,7 @@ zone/merc.cpp NPC::LoadMercenaries	excluded	S2 mercenaries	-
 zone/merc.cpp NPC::LoadMercenaryTypes	excluded	S2 mercenaries	-	
 zone/merc.cpp Zone::GetMercTemplate	excluded	S2 mercenaries	-	
 zone/mob.cpp Mob::AddFactionBonus	unknown		-	
-zone/mob.cpp Mob::AddItemFactionBonus	unknown		-	
+zone/mob.cpp Mob::AddItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::AddNimbusEffect	unknown		-	
 zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
@@ -7280,7 +7280,7 @@ zone/mob.cpp Mob::GetGlobal	unknown		-
 zone/mob.cpp Mob::GetGroundZ	present	crates/zone/src/movement.rs	-	
 zone/mob.cpp Mob::GetHaste	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetInstanceVersion	unknown		-	
-zone/mob.cpp Mob::GetItemFactionBonus	unknown		-	
+zone/mob.cpp Mob::GetItemFactionBonus	present	crates/zone/src/bonuses.rs	-	
 zone/mob.cpp Mob::GetItemHPBonuses	unknown		-	
 zone/mob.cpp Mob::GetItemStat	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/mob.cpp Mob::GetItemTypeBySkill	unknown		-	

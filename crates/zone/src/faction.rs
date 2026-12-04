@@ -52,6 +52,7 @@ pub(crate) fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: 
         } else {
             0
         },
+        item_faction_bonus: crate::bonuses::item_faction_bonus(c, faction_id),
         gm: c.pp.gm,
         deity: c.deity,
         faction_race: faction_race(c),

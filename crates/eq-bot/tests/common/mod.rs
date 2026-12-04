@@ -197,6 +197,20 @@ fn watch_for_missing_tables() {
     });
 }
 
+/// Wait for the threads to end, but not for ever: a zone thread that does not come back is left behind (the
+/// scenario's result is not held up by it).
+pub fn join_within(threads: impl Iterator<Item = std::thread::JoinHandle<()>>, limit: Duration) {
+    let until = std::time::Instant::now() + limit;
+    for t in threads {
+        while !t.is_finished() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if t.is_finished() {
+            let _ = t.join();
+        }
+    }
+}
+
 fn missing_tables() -> Vec<String> {
     MISSING_TABLES
         .lock()
@@ -731,9 +745,7 @@ impl Drop for Stack {
     fn drop(&mut self) {
         let _ = self.stop.send(());
         self.world.abort();
-        for z in self.zones.drain(..) {
-            let _ = z.join();
-        }
+        join_within(self.zones.drain(..), Duration::from_secs(10));
     }
 }
 
@@ -890,7 +902,10 @@ where
             let before = missing_tables().len();
             f(st).await;
             // the zones are gone with the stack (`Stack::drop`); world is when its task has been dropped
-            while world_gone.changed().await.is_ok() {}
+            let _ = tokio::time::timeout(Duration::from_secs(10), async {
+                while world_gone.changed().await.is_ok() {}
+            })
+            .await;
             let missing = missing_tables().split_off(before);
             assert!(
                 missing.is_empty(),

@@ -1985,11 +1985,18 @@ end
     let _ = std::fs::remove_dir_all(&qdir);
     // the servers are gone before the caller drops the tables
     world_task.abort();
-    let _ = world_task.await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), world_task).await;
     let _ = stop.send(());
     let _ = tokio::task::spawn_blocking(move || {
-        let _ = zone_thread.join();
-        let _ = zone_thread2.join();
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        for t in [zone_thread, zone_thread2] {
+            while !t.is_finished() && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if t.is_finished() {
+                let _ = t.join();
+            }
+        }
     })
     .await;
 }

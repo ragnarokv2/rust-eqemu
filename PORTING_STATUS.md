@@ -1891,6 +1891,12 @@ zeroes the coin of the first), and a second NPC trade request returns the open o
 window stack keeps what did not fit on the cursor (the C++ deletes the wrong count when the moved count is less than the cursor stack); the
 partner is sent a bag's contents (the C++ reads them from slots the bag is not in yet); a trade request to oneself, to a dead or zoning player is
 ignored; `OP_MoveCoin` out of the window and an amount over the purse are the C++ (nothing moves, the amount is cut to what the purse has).
+`OPMoveCoin` is the whole C++ move between the cursor, the purse, the bank and the trade (or parcel) window, with the coin type conversion, then
+`SaveCurrency` and `OP_MoneyUpdate`; the RoF2 client takes coin onto the cursor first and drops it on the NPC from there, which the first port (purse to
+window only) ignored, so a coin hand-in never reached the NPC. Not ported: the shared bank platinum bucket. `UpdateTasksOnDeliver` runs before EVENT_TRADE
+(coin for the GiveCash activities, every item for the Deliver ones, `CanUpdate` filters); an NPC without EVENT_TRADE keeps the items a task took, a quest NPC
+still sees the whole hand-in (`RemoveTaskDeliveredItems` is not exposed to scripts). The alt currency merchant list and purchase load the list's items first
+(an empty merchant list otherwise: the item source holds only what was read).
 Kept C++ behavior: no distance check between the two players (the client enforces it), the coin in the window lives only in memory (a zone crash with
 a window open loses it) and the items of a crash come back at the next login (`BulkSendInventoryItems`), a no drop item inside a bag is only caught
 at accept, `TransferOwnership` of evolving items is not ported, lore is checked for the top item and the bag slots only (not augments).

@@ -8224,3 +8224,26 @@ end"#,
     assert!(!said.contains("distinct 1 "), "{said}");
     assert!(said.contains(" only "), "{said}");
 }
+
+#[test]
+fn a_coin_hand_in_claimed_after_a_failed_item_check_is_not_returned() {
+    // an item check that fails first, then the coin claimed whole (the exact fee, 5pp)
+    let (q, host, _d) = setup(&format!(
+        r#"{ITEMS_LUA}
+function event_trade(e)
+  if check_turn_in(e.trade, {{item1 = 1001, item2 = 1001}}) then
+    e.self:Say("items")
+  elseif e.trade.platinum >= 5 then
+    if check_turn_in(e.trade, {{platinum = e.trade.platinum, gold = e.trade.gold, silver = e.trade.silver, copper = e.trade.copper}}) then
+      e.self:Say("paid")
+    end
+  end
+  return_items(e.self, e.other)
+end"#
+    ));
+    let trade = trade_of([None, None, None, None], 5);
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(host.calls(), vec!["say 7 paid None"]);
+    assert!(host.actions().is_empty(), "{:?}", host.actions());
+}

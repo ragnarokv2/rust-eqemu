@@ -1528,6 +1528,23 @@ impl Quests {
         b
     }
 
+    /// `parse->HasQuestSub(npc_type_id, EVENT_TRADE)`: asked per hand-in (rare), not remembered.
+    pub(crate) fn npc_has_trade(&self, npc_type_id: u32, snap: Snapshot) -> bool {
+        if self.dead.load(Ordering::Relaxed) {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let sent = self
+            .tx
+            .lock()
+            .map(|t| {
+                t.send(Req::NpcHasSub(npc_type_id, Event::Trade, snap, tx))
+                    .is_ok()
+            })
+            .unwrap_or(false);
+        sent && rx.recv().unwrap_or(false)
+    }
+
     /// `ZoneHasQuestSub` (the zone script is loaded on first use), remembered per event.
     pub(crate) fn zone_has_sub(&self, event: Event) -> bool {
         if self.dead.load(Ordering::Relaxed) {

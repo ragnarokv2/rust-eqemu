@@ -4,6 +4,19 @@ Status: first draft, 2026-12-03. The reference is upstream EQEmu commit 1d9cb5c 
 `PORTING_STATUS.md` uses). Every number below was counted on Rust `main` at b168ae1 with the method
 named next to it. Where something was not counted, it says so.
 
+**Contents**
+
+- [1. What "100% replacement" means](#1-what-100-replacement-means)
+- [2. Scope decisions](#2-scope-decisions)
+- [3. The ledger](#3-the-ledger)
+- [4. Evidence levels](#4-evidence-levels)
+- [5. The gates](#5-the-gates)
+- [6. Defect log for what you see in game](#6-defect-log-for-what-you-see-in-game)
+- [7. Automated acceptance testing](#7-automated-acceptance-testing)
+  - [7.1 Step 1 as of 2026-12-03](#71-step-1-as-of-2026-12-03)
+- [8. Order of work](#8-order-of-work)
+- [9. Limits of this draft](#9-limits-of-this-draft)
+
 ## 1. What "100% replacement" means
 
 The statement to prove is:

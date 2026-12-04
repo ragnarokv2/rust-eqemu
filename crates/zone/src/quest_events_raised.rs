@@ -1,0 +1,265 @@
+//! Tests of the quest events that were never raised before WP-EV, each through a real script and the
+//! real code path of the zone: `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, the item click events of the player
+//! script, `EVENT_DESTROY_ITEM` and `_CLIENT`. (The augment events are tested in `augments.rs`, the weapon
+//! proc in `procs.rs`, the alt currency merchant events in `alt_currency.rs`; the field tables of all of
+//! them in `eq-quest-lua`.)
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use eq_formulas::combat::DamageHitInfo;
+
+use crate::Server;
+use crate::client::{Client, ClientState, ConnState};
+use crate::inventory::MoveItem;
+use crate::inventory_profile::invslot;
+use crate::item_data::ItemDataExt;
+use crate::item_instance::{ItemInstance, Serials, test_item};
+use crate::npc::Npc;
+use crate::npc_types::NpcType;
+
+/// A zone with one client and one NPC, and the script files (relative path, text) of a quest directory.
+pub(crate) fn world(files: &[(&str, &str)]) -> (Server, u16, u16, PathBuf) {
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.name = b"Hero".to_vec();
+    c.current_hp = 100;
+    c.max_hp = 100;
+    let cid = s.entity.add_client(c);
+    let mut n = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+    n.max_hp = 1000;
+    n.current_hp = 1000;
+    let nid = s.add_npc(n);
+    let dir = scripts(&mut s, files);
+    (s, cid, nid, dir)
+}
+
+/// Writes the files to a fresh quest directory and starts the quests of `s` on it.
+pub(crate) fn scripts(s: &mut Server, files: &[(&str, &str)]) -> PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "zz_events_raised_{}_{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    for (path, text) in files {
+        let p = dir.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    s.quests = Some(crate::quest::Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "qeynos2",
+        0,
+        s.spells.valid(),
+        std::collections::HashMap::new(),
+        (2, 0, "North Qeynos".into()),
+        None,
+    ));
+    dir
+}
+
+/// A variable a script set on a mob (`SetEntityVariable`).
+pub(crate) fn var(s: &Server, id: u16, k: &str) -> Option<String> {
+    s.quest_prox.npc_vars.get(&(id, k.to_string())).cloned()
+}
+
+/// EVENT_ATTACK fires on the first hit and again only after 12 seconds without one; an engaged NPC
+/// that is spoken to gets EVENT_AGGRO_SAY (message, language) instead of EVENT_SAY.
+#[tokio::test]
+async fn attack_and_aggro_say_reach_the_npc_script() {
+    let (mut s, cid, nid, dir) = world(&[(
+        "global/global_npc.lua",
+        "function event_attack(e)\n\
+           e.self:SetEntityVariable('atk', (e.self:GetEntityVariable('atk') or '') .. 'x')\n\
+           e.self:SetEntityVariable('by', tostring(e.other.valid))\n\
+         end\n\
+         function event_say(e) e.self:SetEntityVariable('say', e.message .. ':' .. e.language) end\n\
+         function event_aggro_say(e) e.self:SetEntityVariable('aggro', e.message .. ':' .. e.language) end\n",
+    )]);
+    s.entity.clients.get_mut(&cid).unwrap().combat.target = Some(nid);
+    // not engaged: a plain say
+    s.quest_say(cid, b"hail", 3);
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "say").as_deref(), Some("hail:3"));
+    assert_eq!(var(&s, nid, "aggro"), None);
+    let hit = DamageHitInfo {
+        damage_done: 10,
+        skill: 8,
+        ..Default::default()
+    };
+    // the timer starts with the NPC: its first hit within 12 seconds of the spawn raises nothing
+    crate::timer::set_for_test(5_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk"), None);
+    crate::timer::set_for_test(20_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
+    assert_eq!(var(&s, nid, "by").as_deref(), Some("true"));
+    // a second hit in the same frame, and one 5 seconds later: the timer restarts with each
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    crate::timer::set_for_test(25_000);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("x"));
+    // 13 seconds after the last one
+    crate::timer::set_for_test(38_500);
+    s.apply_damage(cid, nid, &hit, None, false).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "atk").as_deref(), Some("xx"));
+    // engaged: the same words are an aggro say
+    s.entity
+        .npcs
+        .get_mut(&nid)
+        .unwrap()
+        .combat
+        .hate
+        .add(cid, 100, 0);
+    assert!(s.entity.npcs[&nid].is_engaged());
+    s.quest_say(cid, b"stop", 5);
+    s.quest_flush().await;
+    assert_eq!(var(&s, nid, "aggro").as_deref(), Some("stop:5"));
+    assert_eq!(var(&s, nid, "say").as_deref(), Some("hail:3"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn thing(id: u32) -> ItemInstance {
+    ItemInstance::create_base(
+        test_item(id, |d| {
+            d.Slots = u32::MAX;
+            d.Click.Effect = 4321;
+        }),
+        1,
+        &mut Serials::default(),
+    )
+}
+
+/// EVENT_ITEM_CLICK_CLIENT and EVENT_ITEM_CLICK_CAST_CLIENT: the slot, the item, its click spell; the
+/// answer of the cast event replaces the item script's.
+#[tokio::test]
+async fn item_clicks_reach_the_player_script() {
+    let (mut s, cid, _, dir) = world(&[
+        (
+            "global/player.lua",
+            "function event_item_click_client(e)\n\
+               e.self:SetEntityVariable('click', e.slot_id .. ':' .. e.item_id .. ':' .. e.item_name .. ':' .. e.spell_id .. ':' .. e.item:GetID())\n\
+             end\n\
+             function event_item_click_cast_client(e)\n\
+               e.self:SetEntityVariable('cast', e.slot_id .. ':' .. e.item_id)\n\
+               return 7\n\
+             end\n",
+        ),
+        (
+            "global/items/9100.lua",
+            "function event_item_click_cast(e) return 0 end\n",
+        ),
+    ]);
+    let inst = thing(9100);
+    let mut src = crate::item_data::DbItems::default();
+    src.insert(*inst.item);
+    s.items.source = Box::new(src);
+    let name = inst.item.name();
+    // a click: the player script sees it (the result does not matter)
+    assert!(!s.quest_item_click(cid, &inst, crate::quest::Event::ItemClick, 23));
+    s.quest_flush().await;
+    assert_eq!(
+        var(&s, cid, "click"),
+        Some(format!("23:9100:{name}:4321:9100"))
+    );
+    // the cast: the item script said 0, the player script says 7 and wins
+    assert!(s.quest_item_click(cid, &inst, crate::quest::Event::ItemClickCast, 24));
+    s.quest_flush().await;
+    assert_eq!(var(&s, cid, "cast").as_deref(), Some("24:9100"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// EVENT_DESTROY_ITEM (the item's script) and EVENT_DESTROY_ITEM_CLIENT (the player's) when the client
+/// destroys the item on its cursor.
+#[tokio::test]
+async fn destroying_the_cursor_item_raises_the_destroy_events() {
+    let (mut s, cid, _, dir) = world(&[
+        (
+            "global/player.lua",
+            "function event_destroy_item_client(e)\n\
+               e.self:SetEntityVariable('gone', e.item_id .. ':' .. e.quantity .. ':' .. e.item:GetID())\n\
+             end\n",
+        ),
+        (
+            "global/items/9101.lua",
+            "function event_destroy_item(e) e.owner:SetEntityVariable('item_gone', tostring(e.self:GetID())) end\n",
+        ),
+    ]);
+    let inst = thing(9101);
+    s.entity
+        .clients
+        .get_mut(&cid)
+        .unwrap()
+        .items
+        .inv
+        .put_item(invslot::slotCursor, inst);
+    let mut mi = MoveItem {
+        from_slot: invslot::slotCursor as u32,
+        to_slot: u32::MAX,
+        number_in_stack: 0,
+    };
+    s.swap_item(cid, &mut mi).await;
+    s.quest_flush().await;
+    assert_eq!(var(&s, cid, "gone").as_deref(), Some("9101:1:9101"));
+    assert_eq!(var(&s, cid, "item_gone").as_deref(), Some("9101"));
+    assert!(
+        s.entity.clients[&cid]
+            .items
+            .inv
+            .get(invslot::slotCursor)
+            .is_none()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// EVENT_MERCHANT_BUY, EVENT_MERCHANT_SELL and EVENT_MERCHANT_PRESELL (an answer of -1 cancels the sale):
+/// the fields the scripts of a server read.
+#[tokio::test]
+async fn merchant_events_reach_the_player_script() {
+    let (mut s, cid, nid, dir) = world(&[(
+        "global/player.lua",
+        "function event_merchant_buy(e)\n\
+           e.self:SetEntityVariable('buy', e.npc_id .. ':' .. e.merchant_id .. ':' .. e.item_id .. ':' .. e.item_quantity .. ':' .. e.item_cost)\n\
+         end\n\
+         function event_merchant_sell(e)\n\
+           e.self:SetEntityVariable('sell', e.npc_id .. ':' .. e.merchant_id .. ':' .. e.item_id .. ':' .. e.item_quantity .. ':' .. e.item_cost)\n\
+         end\n\
+         function event_merchant_presell(e)\n\
+           e.self:SetEntityVariable('presell', e.slot_id .. ':' .. e.item_id .. ':' .. e.item_type .. ':' .. e.other:GetID() .. ':' .. e.item:GetID())\n\
+           if e.item_id == 9200 then return -1 end\n\
+           return 0\n\
+         end\n",
+    )]);
+    s.quest_merchant_trade(cid, crate::quest::Event::MerchantBuy, [11, 22, 33, 2, 400]);
+    s.quest_merchant_trade(cid, crate::quest::Event::MerchantSell, [11, 22, 34, 1, 50]);
+    s.quest_flush().await;
+    assert_eq!(var(&s, cid, "buy").as_deref(), Some("11:22:33:2:400"));
+    assert_eq!(var(&s, cid, "sell").as_deref(), Some("11:22:34:1:50"));
+    let veto = thing(9200);
+    assert!(s.quest_merchant_presell(cid, nid, 30, &veto));
+    assert_eq!(
+        var(&s, cid, "presell"),
+        Some(format!("30:9200:{}:{nid}:9200", veto.item.ItemType))
+    );
+    assert!(!s.quest_merchant_presell(cid, nid, 31, &thing(9201)));
+    let _ = std::fs::remove_dir_all(dir);
+}

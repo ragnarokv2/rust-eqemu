@@ -5,6 +5,24 @@ behaviour. Instead of forking the repository and carrying merge conflicts across
 custom server keeps its own rules, formulas, packet extensions, hooks, and binaries in a separate Cargo
 workspace that depends on the public crates as libraries.
 
+**Contents**
+
+- [Project layout and dependencies](#project-layout-and-dependencies)
+  - [Startup order and thread stacks](#startup-order-and-thread-stacks)
+- [Extension points](#extension-points)
+  - [World (`WorldHooks`)](#world-worldhooks)
+  - [Zone (`Hooks`, `ZoneHooks`, `NpcHooks`, `ItemHooks`)](#zone-hooks-zonehooks-npchooks-itemhooks)
+  - [Game formulas (`eq_formulas::Formulas`)](#game-formulas-eq_formulasformulas)
+  - [Shared memory (`SharedLayout`)](#shared-memory-sharedlayout)
+  - [RoF2 packet translation (`eq_rof2::Extension`)](#rof2-packet-translation-eq_rof2extension)
+  - [Database charset, custom tables, and log sinks](#database-charset-custom-tables-and-log-sinks)
+- [Keeping your own rule table](#keeping-your-own-rule-table)
+- [Worked example: a custom experience multiplier rule](#worked-example-a-custom-experience-multiplier-rule)
+- [Testing a custom server](#testing-a-custom-server)
+  - [Pure unit tests and oracle vectors](#pure-unit-tests-and-oracle-vectors)
+  - [Golden replays](#golden-replays)
+  - [End-to-end, soak, and differential testing with `eq-bot`](#end-to-end-soak-and-differential-testing-with-eq-bot)
+
 Every extension point defaults to upstream EQEmu behaviour (`Vanilla`, `Hooks::vanilla()`,
 `Extension::NONE`). Nothing changes until your binary registers an extension or overrides a hook method.
 Programs you do not customize (`rust-login`, `rust-ucs`, `rust-queryserv`, `eqlaunch`) can be run directly
@@ -131,7 +149,7 @@ pub struct Hooks {
 `eq_formulas::vanilla_formulas()`. As in world, `ZoneHooks` is shared by all clients in the zone; store
 per-client state inside the hook keyed by the entity ID (`client: u16`) and remove it in `client_dropped`.
 
-**`ZoneHooks` (`crates/zone/src/hooks.rs`)**
+#### `ZoneHooks` (`crates/zone/src/hooks.rs`)
 
 | Method | When it runs / what it controls | Upstream default |
 |---|---|---|
@@ -149,7 +167,7 @@ per-client state inside the hook keyed by the entity ID (`client: u16`) and remo
 | `shutdown` | Runs at `Zone::Shutdown` before the stock save and kick of all clients. | no-op |
 | `world_message` | Servertalk message from world before stock `HandleMessage`; return `true` if handled. | `false` |
 
-**`NpcHooks` (`crates/zone/src/npc_hooks.rs`)**
+#### `NpcHooks` (`crates/zone/src/npc_hooks.rs`)
 
 | Method | When it runs / what it controls | Upstream default |
 |---|---|---|
@@ -157,7 +175,7 @@ per-client state inside the hook keyed by the entity ID (`client: u16`) and remo
 | `spawn2_row` | Mutates each `spawn2` row and its `enabled` flag before the spawn point is built. | no-op |
 | `after_populate` | Runs after `PopulateZoneSpawnList` finishes loading spawn points. | no-op |
 
-**`ItemHooks` (`crates/zone/src/item_data.rs`)**
+#### `ItemHooks` (`crates/zone/src/item_data.rs`)
 
 Item loading and inventory checks use a separate global hook registered once at startup with
 `rust_zone::item_data::register_hooks(Box::new(MyItemHooks))` (the first call wins and returns `true`):

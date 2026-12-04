@@ -41,6 +41,10 @@ pub struct DamageHitInfo {
     pub critical_type: i32,
     /// what `CommonOutgoingHitSuccess` announced: [`OUT_BOW_DOUBLE`], [`OUT_HEADSHOT`], [`OUT_ASSASSINATE`] bits
     pub outgoing: u8,
+    /// the swing is `Mob::DoAttack`'s (the only caller that lets strike through undo an avoidance)
+    pub main_attack: bool,
+    /// a strike through bonus turned an avoided swing into a hit ("You strike through ...")
+    pub strike_through: bool,
 }
 
 /// `DamageTable` (zone/common.h)
@@ -302,7 +306,10 @@ pub(crate) fn compute_defense<F: Formulas + ?Sized>(m: &F::M, r: &F::R) -> i32 {
         if mob.is_of_client_bot() {
             agi_scale_factor = 1000.min(mob.level as i32 * 1000 / 70);
         }
-        defense += agi_scale_factor * (800 * (mob.agi - 40)) / 3600 / 1000;
+        // in 64 bits: an AGI at the end of its column overflows the product
+        defense = defense.saturating_add(
+            (i64::from(agi_scale_factor) * (800 * (i64::from(mob.agi) - 40)) / 3600 / 1000) as i32,
+        );
         if mob.is_of_client_bot() {
             defense += mob.heroic_agi / 10;
         }
@@ -310,7 +317,7 @@ pub(crate) fn compute_defense<F: Formulas + ?Sized>(m: &F::M, r: &F::R) -> i32 {
             * rules.combat_pc_accuracy_avoidance_mod2_scale
             / 100;
     } else {
-        defense += (8000 * (mob.agi - 40)) / 36000;
+        defense = defense.saturating_add(((8000 * (i64::from(mob.agi) - 40)) / 36000) as i32);
         if mob.is_of_client_bot() {
             defense += mob.itembonuses.heroic_agi_avoidance;
         }

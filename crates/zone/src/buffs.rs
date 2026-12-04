@@ -39,6 +39,8 @@ pub struct Buffs {
     /// `endupkeep_timer` (1 s) and `endur_upkeep`: a buff with an endurance upkeep is up
     pub(crate) endupkeep: Timer,
     pub(crate) endur_upkeep: bool,
+    /// `gravity_timer` (1 s): the step of an SE_GravityEffect buff (`gravity.rs`)
+    pub(crate) gravity: Timer,
     loaded: bool,
     dirty: bool,
 }
@@ -61,6 +63,7 @@ impl Default for Buffs {
             tick: Timer::new(6000),
             endupkeep: Timer::new(1000),
             endur_upkeep: false,
+            gravity: Timer::new(1000),
             loaded: false,
             dirty: false,
         }
@@ -175,6 +178,46 @@ pub(crate) fn compare(
     always_stack: &[u16],
     rng: &mut impl EqRandom,
 ) -> Stack {
+    compare_res(f, old, new, npc, mob, always_stack, 0, rng)
+}
+
+impl Server {
+    /// `IsResurrectionEffects(old)` -> `RuleI(Spells, ResurrectionEffectBlock)`, else 0: what
+    /// `GetSpellResurrectionSicknessCheck` decides for a buff on the target that is the resurrection sickness.
+    pub(crate) fn res_block_rule(&self, old: u16) -> i32 {
+        let is_res = [
+            "Character:ResurrectionSicknessSpellID",
+            "Character:OldResurrectionSicknessSpellID",
+        ]
+        .iter()
+        .any(|r| self.rules.i(r) == i32::from(old));
+        if is_res {
+            self.rules.i("Spells:ResurrectionEffectBlock")
+        } else {
+            0
+        }
+    }
+}
+
+/// `Mob::CheckStackConflict` with `res_rule` = `Spells:ResurrectionEffectBlock` when the old buff is the
+/// resurrection sickness (0 otherwise): rule 1 refuses the new buff when a stacking value or an overwrite
+/// would decide, rule 2 lets it take a slot of its own (`GetSpellResurrectionSicknessCheck`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compare_res(
+    f: &eq_formulas::DynFormulas,
+    old: (&SpellData, &Buff),
+    new: (&SpellData, &Buff),
+    npc: bool,
+    mob: &Mob,
+    always_stack: &[u16],
+    res_rule: i32,
+    rng: &mut impl EqRandom,
+) -> Stack {
+    let res_verdict = || match res_rule {
+        1 => Some(Stack::Reject),
+        2 => Some(Stack::Coexist),
+        _ => None,
+    };
     let (old, existing) = old;
     let (new, incoming) = new;
     let (a, b) = (&old.formula, &new.formula);
@@ -202,6 +245,11 @@ pub(crate) fn compare(
     let mut result = Stack::Coexist;
     for i in 0..a.effect_id.len() {
         if a.effect_id != b.effect_id {
+            // SE_Screech (123): with a Screech 1 buff, a Screech -1 spell is refused (the message is not sent)
+            if mob.spellbonuses.more.screech == 1 && b.effect_id[i] == 123 && b.base_value[i] == -1
+            {
+                return Stack::Reject;
+            }
             if stacker_blocks(mob, old, existing, b.effect_id[i]) {
                 return Stack::Reject;
             }
@@ -224,6 +272,11 @@ pub(crate) fn compare(
                 if o.effect_id.get(j) == Some(&s.base_value[i])
                     && value(f, mob, o, j, buff, rng) < i64::from(s.max_value[i])
                 {
+                    if command == se::STACKING_COMMAND_OVERWRITE
+                        && let Some(v) = res_verdict()
+                    {
+                        return v;
+                    }
                     return verdict;
                 }
             }
@@ -255,6 +308,9 @@ pub(crate) fn compare(
             if y < 0 && x > 0 {
                 continue;
             }
+        }
+        if let Some(v) = res_verdict() {
+            return v;
         }
         let offset = i64::from(effect == 11 || effect == 98) * 100;
         if y.saturating_sub(offset).unsigned_abs() < x.saturating_sub(offset).unsigned_abs() {
@@ -311,6 +367,31 @@ pub(crate) fn value(
     .value
 }
 
+/// The buff slot counts of an NPC (`NPC::GetMaxBuffSlots` .. `GetMaxTotalSlots`, npc.h): the rules, as is. C++ puts an
+/// NPC's buffs, songs and discs alike in slots `0..buff` (`Mob::GetFirstBuffSlot` / `GetLastBuffSlot`); the array has
+/// `total` slots, so the buff slots are held to it (C++ writes past the array when `MaxBuffSlotsNPC` is above
+/// `MaxTotalSlotsNPC`: Fixed vs C++).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct NpcSlots {
+    pub buff: usize,
+    pub song: usize,
+    pub disc: usize,
+    pub total: usize,
+}
+
+impl NpcSlots {
+    pub(crate) fn of(rules: &crate::rules::Rules) -> Self {
+        let n = |name: &str| rules.i(name).clamp(0, 255) as usize;
+        let total = n("Spells:MaxTotalSlotsNPC");
+        Self {
+            buff: n("Spells:MaxBuffSlotsNPC").min(total),
+            song: n("Spells:MaxSongSlotsNPC"),
+            disc: n("Spells:MaxDiscSlotsNPC"),
+            total,
+        }
+    }
+}
+
 /// `Client::GetCurrentBuffSlots`: SE_MysticalAttune (327, AA only) adds slots, up to the client's long buffs.
 pub(crate) fn current_buff_slots(mob: &Mob) -> usize {
     let more = i32::from(mob.aabonuses.more.buff_slot_increase)
@@ -335,16 +416,24 @@ impl Server {
         let mob = self.spell_mob(id)?;
         let npc = mob.is_npc;
         let (start, end) = if npc {
-            (
-                0,
-                self.rules.i("Spells:MaxBuffSlotsNPC").clamp(0, 255) as usize,
-            )
+            (0, NpcSlots::of(&self.rules).buff)
         } else if spell.short_buff {
             (LONG_SLOTS, LONG_SLOTS + SHORT_SLOTS)
         } else {
             (0, current_buff_slots(&mob))
         };
         let always_stack = always_stack_spells(&self.rules);
+        let res_rules: Vec<i32> = self
+            .entity
+            .mob_ref(id)?
+            .buffs
+            .slots
+            .iter()
+            .map(|b| {
+                b.as_ref()
+                    .map_or(0, |b| self.res_block_rule(b.row.spell_id))
+            })
+            .collect();
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
             buffs.slots.resize_with(end, || None);
@@ -358,13 +447,14 @@ impl Server {
             let Some(entry) = self.spells.get(old.row.spell_id) else {
                 continue;
             };
-            match compare(
+            match compare_res(
                 self.rules.f(),
                 (entry, old),
                 (spell, &buff),
                 npc,
                 &mob,
                 &always_stack,
+                res_rules.get(i).copied().unwrap_or(0),
                 &mut rng,
             ) {
                 Stack::Coexist => {}
@@ -376,6 +466,41 @@ impl Server {
             }
         }
         if let Some(blocking) = blocked {
+            // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it
+            if mob.spellbonuses.more.screech == 1
+                && spell
+                    .formula
+                    .effect_id
+                    .iter()
+                    .zip(&spell.formula.base_value)
+                    .any(|(&e, &b)| e == 123 && b == -1)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+            }
+            // Client:UseLiveBlockedMessage: the caster (not a bard) is told what blocked the buff
+            if self.rules.b("Client:UseLiveBlockedMessage") {
+                let blocker = self.spells.get(blocking).map(|b| b.name.clone());
+                let target_name = self.entity.mob_ref(id).map(|m| {
+                    String::from_utf8_lossy(&m.name)
+                        .trim_end_matches(' ')
+                        .to_string()
+                });
+                if let (Some(blocker), Some(target_name), Some(c)) = (
+                    blocker,
+                    target_name,
+                    self.entity.clients.get_mut(&buff.caster),
+                ) && c.class_ != 8
+                {
+                    c.message(
+                        13,
+                        &format!(
+                            "Your {} did not take hold on {}. (Blocked by {}.)",
+                            spell.name, target_name, blocker
+                        ),
+                    );
+                }
+            }
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
             return None;
         }
@@ -525,6 +650,8 @@ impl Server {
     }
 
     pub(crate) fn send_buffs_to_own_client(&mut self, id: u16) {
+        // QueueClientsByTarget: whoever targets the mob sees the change in the target window
+        self.queue_buffs_to_targeters(id);
         // AddBuff / BuffFadeBySlot: a client's pet shows its buffs in the owner's pet buff window
         if self
             .entity
@@ -671,6 +798,28 @@ mod tests {
         assert_eq!(decide(&dot, 2, false), Stack::Replace);
         dot.dot_exempt = true;
         assert_eq!(decide(&dot, 2, true), Stack::Replace);
+    }
+
+    #[test]
+    fn a_screech_buff_refuses_a_screech_minus_one_spell() {
+        let old = spell(100, 4, 15);
+        let mut screech = spell(101, 123, -1);
+        screech.formula.detrimental = false;
+        let mut mob = Mob::default();
+        let decide = |mob: &Mob| {
+            compare(
+                &eq_formulas::Vanilla,
+                (&old, &buff(1, 10)),
+                (&screech, &buff(1, 10)),
+                false,
+                mob,
+                &[],
+                &mut NoRoll,
+            )
+        };
+        assert_eq!(decide(&mob), Stack::Coexist);
+        mob.spellbonuses.more.screech = 1;
+        assert_eq!(decide(&mob), Stack::Reject);
     }
 
     #[test]

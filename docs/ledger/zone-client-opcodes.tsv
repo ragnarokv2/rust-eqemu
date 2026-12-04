@@ -68,7 +68,7 @@ OP_CorpseDrop	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7037; 
 OP_CrashDump	present	crates/zone/src/ops_ad.rs		connected; no RoF2 number; upstream's handler reads nothing
 OP_CrystalCreate	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7aee; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CrystalCreate,app,CrystalReclaim_Struct)
 OP_CrystalReclaim	present	crates/zone/src/client_packet.rs		connected; RoF2 0x2439; upstream's handler reads nothing
-OP_Damage	present	crates/zone/src/ops_w3.rs	src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
+OP_Damage	present	crates/zone/src/ops_w3.rs	src/model.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x6f15; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(CombatDamage_Struct)
 OP_Death	present	crates/zone/src/ops_w3.rs	src/model.rs tests/coverage.rs	connected; RoF2 0x6517; upstream's handler tests app->size!=sizeof(Death_Struct)
 OP_DelegateAbility	present	crates/zone/src/client_packet.rs	src/model.rs	connected; RoF2 0x76b8; upstream's handler tests app->size!=sizeof(DelegateAbility_Struct)
 OP_DeleteItem	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x18ad; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(DeleteItem_Struct)
@@ -88,7 +88,7 @@ OP_DzListTimers	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7b68
 OP_DzMakeLeader	present	crates/zone/src/client_packet.rs		connected; RoF2 0x543d; decoded by the RoF2 patch
 OP_DzPlayerList	present	crates/zone/src/client_packet.rs		connected; RoF2 0x14c6; upstream's handler reads nothing
 OP_DzQuit	present	crates/zone/src/client_packet.rs		connected; RoF2 0xb2e3; upstream's handler reads nothing
-OP_DzRemovePlayer	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1abc; decoded by the RoF2 patch
+OP_DzRemovePlayer	present	crates/zone/src/client_packet.rs	tests/full_flow.rs	connected; RoF2 0x1abc; decoded by the RoF2 patch
 OP_DzSwapPlayer	present	crates/zone/src/client_packet.rs		connected; RoF2 0x405b; decoded by the RoF2 patch
 OP_Emote	present	crates/zone/src/client_packet.rs		connected; RoF2 0x373b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Emote_Struct)
 OP_EndLootRequest	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x30f7; upstream's handler tests app->size!=sizeof(uint32)
@@ -170,7 +170,7 @@ OP_ItemLinkResponse	present	crates/zone/src/client_packet.rs		connected; RoF2 0x
 OP_ItemName	present	crates/zone/src/client_packet.rs		connected; no RoF2 number; upstream's handler tests app->size!=sizeof(ItemNamePacket_Struct)
 OP_ItemPreview	present	crates/zone/src/client_packet.rs		connected; RoF2 0x6b5c; upstream's handler tests VERIFY_PACKET_LENGTH(OP_ItemPreview,app,ItemPreview_Struct)
 OP_ItemPreviewRequest	present	crates/zone/src/client_packet.rs		connected; RoF2 0x7f80; upstream's handler tests VERIFY_PACKET_LENGTH(OP_ItemPreviewRequest,app,ItemPreview_Struct)
-OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x189c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ItemVerifyRequest_Struct)
+OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	tests/coverage.rs tests/uncovered.rs	connected; RoF2 0x189c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(ItemVerifyRequest_Struct)
 OP_ItemViewUnknown	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x465b; upstream's handler reads nothing
 OP_Jump	present	crates/zone/src/client_packet.rs		connected; RoF2 0x31f4; upstream's handler reads nothing
 OP_KeyRing	present	crates/zone/src/client_packet.rs		connected; RoF2 0x1219; upstream's handler reads nothing

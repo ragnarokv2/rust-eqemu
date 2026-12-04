@@ -285,7 +285,7 @@ impl Server {
     }
 
     /// Corpse::DepopPlayerCorpse, then Corpse::Bury (the row is buried: `is_buried` is set)
-    async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) {
+    pub(crate) async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) {
         let db_id = self
             .entity
             .corpses
@@ -456,8 +456,7 @@ impl Server {
         );
     }
 
-    /// #ai guard and #ai roambox; consider, faction and spells are not ported (they need the NPC faction
-    /// id setter, the spell list loader and the consider level names)
+    /// #ai guard and #ai roambox; consider, faction and spells are in gmcmd_rest30.rs
     async fn cmd_ai(&mut self, id: u16, sep: &Sep) {
         const USAGE: [&str; 6] = [
             "Usage: #ai consider [Mob Name] - Show how an NPC considers to a mob",

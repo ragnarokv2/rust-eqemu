@@ -5,8 +5,9 @@
 //! (`Spells:UseLiveSpellProjectileGFX`), a fire item for fire spells (`Spells:FRProjectileItem_NPC` for an NPC, the
 //! SoF one for a player) or an arrow.
 //!
-//! Not ported: the archery and throwing projectile attacks of a player (`ProjectileAtk` skill 7 and 51 use the ranged
-//! attacks) and the casting animation override of `DoAnim`.
+//! The archery and throwing projectile attacks of a player (`ProjectileAtk` skill 7 and 51) fly here too
+//! (`try_projectile_attack` and `land_ranged_projectile` in special_attacks.rs).
+//! Not ported: the casting animation override of `DoAnim`.
 
 use eq_rof2::ops::OP_SomeItemPacketMaybe;
 
@@ -23,6 +24,15 @@ const RESIST_FIRE: i32 = 2;
 #[allow(clippy::approx_constant)]
 const ARC_PI: f32 = 3.14;
 
+/// The items of a ranged shot (`tProjatk` `ranged_id`, `ammo_id`, `ammo_slot`): what the procs of the
+/// hit look at when the shot arrives. A thrown item is the range item and `ammo_id` is 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ShotItems {
+    pub range_id: u32,
+    pub ammo_id: u32,
+    pub ammo_slot: i16,
+}
+
 /// One bolt in flight (`tProjatk` for a spell).
 #[derive(Clone, Debug)]
 pub struct SpellProjectile {
@@ -35,6 +45,10 @@ pub struct SpellProjectile {
     pub origin: [f32; 3],
     pub tlast: [f32; 2],
     pub speed: f32,
+    /// a ranged attack in flight (`Combat:ProjectileDmgOnImpact`): (skill, weapon damage); `spell` is then 0
+    pub ranged: Option<(usize, i64)>,
+    /// the items of that ranged attack
+    pub shot: ShotItems,
 }
 
 /// The flight time of a bolt over `distance` (`TrySpellProjectile` / `ProjectileAttack`): the distance is
@@ -116,6 +130,54 @@ impl Server {
         );
     }
 
+    /// `Mob::TryProjectileAttack`: the shot of a ranged attack flies at the target and its damage is done when it
+    /// arrives (`Combat:ProjectileDmgOnImpact`). `item` is the picture (the ammo), 0 for the arrow. False when the
+    /// mob has all its shots in the air.
+    pub(crate) async fn try_projectile_attack(
+        &mut self,
+        source: u16,
+        target: u16,
+        skill: usize,
+        damage: i64,
+        item: u32,
+        speed: f32,
+    ) -> bool {
+        let (Some(src), Some(dst)) = (self.combat_body(source), self.combat_body(target)) else {
+            return false;
+        };
+        let slots = self.spell_projectiles.entry(source).or_default();
+        if slots.len() >= MAX_SPELL_PROJECTILE {
+            return false;
+        }
+        let from = [src.pos[0], src.pos[1], src.pos[2]];
+        let (hit, arc) = flight(distance3(from, [dst.pos[0], dst.pos[1], dst.pos[2]]), speed);
+        slots.push(SpellProjectile {
+            target,
+            spell: 0,
+            increment: 1,
+            hit_increment: hit as u16,
+            origin: from,
+            tlast: [0.0, 0.0],
+            speed,
+            ranged: Some((skill, damage)),
+            shot: ShotItems::default(),
+        });
+        Box::pin(self.projectile_animation(source, target, item, item == 0, speed, arc, None))
+            .await;
+        true
+    }
+
+    /// The items of the shot `source` fired last (after a `try_projectile_attack` that was true).
+    pub(crate) fn set_shot_items(&mut self, source: u16, shot: ShotItems) {
+        if let Some(p) = self
+            .spell_projectiles
+            .get_mut(&source)
+            .and_then(|l| l.last_mut())
+        {
+            p.shot = shot;
+        }
+    }
+
     /// `Mob::TrySpellProjectile(spell_target, spell_id, speed)`: a bolt of the spell flies at the target. False when
     /// the mob has all its bolts in the air.
     pub(crate) async fn try_spell_projectile(
@@ -149,6 +211,8 @@ impl Server {
                     origin: from,
                     tlast: [0.0, 0.0],
                     speed,
+                    ranged: None,
+                    shot: ShotItems::default(),
                 });
         }
         // the graphic: the spell file's (Spells:UseLiveSpellProjectileGFX), a fire bolt, or an arrow
@@ -187,6 +251,7 @@ impl Server {
                 continue;
             };
             let mut landed: Vec<(u16, u16)> = vec![];
+            let mut landed_ranged: Vec<(u16, usize, i64, ShotItems)> = vec![];
             slots.retain_mut(|p| {
                 if let Some(t) = self.combat_body(p.target)
                     && self.entity.mob_ref(p.target).is_some_and(|m| m.moving)
@@ -199,7 +264,11 @@ impl Server {
                     p.hit_increment = hit as u16;
                 }
                 if p.hit_increment <= p.increment as u16 {
-                    landed.push((p.target, p.spell));
+                    if let Some((skill, damage)) = p.ranged {
+                        landed_ranged.push((p.target, skill, damage, p.shot));
+                    } else {
+                        landed.push((p.target, p.spell));
+                    }
                     false
                 } else {
                     p.increment += frame_ms as u32;
@@ -212,6 +281,9 @@ impl Server {
                     .or_default()
                     .extend(slots);
             }
+            for (target, skill, damage, shot) in landed_ranged {
+                Box::pin(self.land_ranged_projectile(caster, target, skill, damage, shot)).await;
+            }
             for (target, spell) in landed {
                 let Some(entry) = self.spells.get(spell).cloned() else {
                     continue;
@@ -220,7 +292,10 @@ impl Server {
                     continue;
                 }
                 if let Some(mob) = self.spell_mob_for(caster, &entry) {
+                    // ProjectileAttack: SpellOnTarget(.., isproc = true)
+                    let before = std::mem::replace(&mut self.cast_is_proc, true);
                     Box::pin(self.land_spell(caster, target, &mob, &entry)).await;
+                    self.cast_is_proc = before;
                 }
             }
         }
@@ -265,5 +340,100 @@ mod tests {
         s.process_spell_projectiles().await;
         assert!(s.spell_projectiles.is_empty());
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// A proc (`SpellFinished(.., isproc = true)`: `ExecWeaponProc`, the defensive procs) of a target optional spell lands
+    /// at once with `SpellOnTarget`; only an ordinary cast of it sends a projectile.
+    #[tokio::test]
+    async fn a_proc_of_a_target_optional_spell_lands_at_once() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut bolt = spell(903, 0, -30, 0, true);
+        bolt.formula.target_type = crate::spell_targets::st::TARGET_OPTIONAL;
+        let entry = std::sync::Arc::new(bolt);
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.spell_finished_ex(caster, npc, &entry, true).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "a proc lands the bolt's damage at once"
+        );
+        assert!(s.spell_projectiles.is_empty(), "and sends no projectile");
+        s.spell_finished(caster, npc, &entry).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "an ordinary cast flies first"
+        );
+        assert_eq!(s.spell_projectiles[&caster].len(), 1);
+    }
+
+    /// `SpellOnTarget(.., isproc)` hands `CheckAggroAmount` its `is_proc`: the hate a proc (or a bolt that lands) adds for a
+    /// spell without damage is capped by `Aggro:MaxScalingProcAggro` (400) where a cast gets 1200 on a target with at
+    /// least 18000 hit points.
+    #[tokio::test]
+    async fn a_proc_adds_the_capped_default_aggro_to_a_big_target() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 20_000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 20_000;
+        // a stun: no damage, so the hate is the target's default aggro
+        let stun = std::sync::Arc::new(spell(904, 21, 1000, 0, true));
+        let hate = |s: &crate::Server| s.entity.npcs[&npc].combat.hate.hate_of(caster);
+        s.spell_finished_ex(caster, npc, &stun, true).await;
+        let proc_hate = hate(&s);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        s.spell_finished_ex(caster, npc, &stun, false).await;
+        let cast_hate = hate(&s);
+        assert!(proc_hate > 0, "the proc made hate: {proc_hate}");
+        assert!(
+            proc_hate < cast_hate,
+            "the proc's default aggro is capped (400) below a cast's (1200): {proc_hate} against {cast_hate}"
+        );
+        assert!(!s.cast_is_proc, "the flag is back to normal");
+    }
+
+    /// A worn item whose focus is the real Burning Affliction II (+100 % damage, max level 44, detrimental) doubles
+    /// the damage of a landed nuke of the caster's class (the bot scenario of the same name drives it over the wire).
+    #[tokio::test]
+    async fn a_worn_damage_focus_doubles_a_landed_nukes_damage() {
+        use crate::item_instance::{ItemInstance, Serials};
+        let (mut s, caster, npc) = zone_fixture();
+        let class = s.entity.clients[&caster].class_;
+        let mut focus = spell(2367, 124, 100, 0, false);
+        focus.limit_value[0] = 100;
+        focus.formula.effect_id[1] = 134;
+        focus.formula.base_value[1] = 44;
+        focus.limit_value[1] = 5;
+        focus.formula.effect_id[2] = 138;
+        focus.formula.base_value[2] = 0;
+        s.spells.insert_for_test(focus);
+        let mut nuke = spell(901, 0, -30, 0, true);
+        nuke.formula.classes = [255; 16];
+        nuke.formula.classes[usize::from(class) - 1] = 32;
+        s.spells.insert_for_test(nuke.clone());
+        let mob = s.spell_mob_for(caster, &nuke).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        let plain = 1000 - s.entity.npcs[&npc].current_hp;
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1501;
+        d.Slots = 4;
+        d.Focus.Effect = 2367;
+        s.entity
+            .clients
+            .get_mut(&caster)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                2,
+                ItemInstance::new(std::sync::Arc::new(d), 0, &mut Serials::default()),
+            );
+        let mob = s.spell_mob_for(caster, &nuke).unwrap();
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.land_spell(caster, npc, &mob, &nuke).await;
+        let focused = 1000 - s.entity.npcs[&npc].current_hp;
+        assert_eq!(plain, 30);
+        assert_eq!(focused, 60, "the focus item doubles it");
     }
 }

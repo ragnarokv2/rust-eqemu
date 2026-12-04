@@ -2,9 +2,9 @@
 //! `GetActReflectedSpellDamage`), the Harmony level check (`HarmonySpellLevelCheck`), SE_SpinTarget,
 //! SE_SetBodyType (`Mob::SetBodyType`) and `Mob::CastOnNumHitFade`.
 //!
-//! Not ported here: the cast-time Harmony check of `DoCastingChecksOnTarget` (the cast checks on the target
-//! do not exist in this port), the NPC spell focus / spell scale and the skill damage amount parts of
-//! `GetActReflectedSpellDamage`.
+//! Not ported here: the cast-time Harmony check of `DoCastingChecksOnTarget` (`target_restriction_fails` does not
+//! make it), and the skill damage amount parts of
+//! `GetActReflectedSpellDamage` (its NPC spell focus / spell scale part is `npc_spell_scale`).
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -150,6 +150,8 @@ impl Server {
         value: i64,
         effectiveness: i32,
     ) -> i64 {
+        // an NPC reflector: SpellFocusDMG, then the spell scale
+        let value = self.npc_spell_scale(caster, value);
         let base = value;
         let mut value = value * i64::from(effectiveness) / 100;
         if self.entity.clients.contains_key(&caster) && self.item_amt_applies(caster, spell) {
@@ -316,6 +318,14 @@ impl Server {
             && let Some(orig) = self.entity.mob_ref(id).map(|m| m.orig_bodytype)
         {
             self.set_body_type(id, orig, false);
+        }
+        // SE_Familiar (108) fades: the pet that spell made goes (`GetPetSpellID() == the buff's spell`)
+        if spell.formula.effect_id.contains(&108)
+            && let Some(pet) = self.pet_of(id)
+            && let Some(n) = self.entity.npcs.get_mut(&pet)
+            && n.pet.as_ref().is_some_and(|p| p.spell_id == spell.id)
+        {
+            n.p_depop = true;
         }
         // SE_EyeOfZomm fades: the eye goes
         if spell.formula.effect_id.contains(&67) {
@@ -717,25 +727,16 @@ impl Server {
         }
     }
 
-    /// The worn effects of a client's equipment (`AddItemBonuses`: `Worn.Effect` of type `ItemEffectWorn`)
-    /// resolved into the effects `client_mob` folds into the item bonuses. Run at every equipment change,
-    /// at zone-in, at every buff tic and at every cast (the C++ does it at every `CalcBonuses`).
-    pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let calc = crate::bonuses::ItemBonuses::calc(c, &self.rules);
-        let mut worn = calc.worn_effects;
-        worn.extend(calc.focus_effects.iter().map(|&(s, l)| (s, l, false)));
-        if worn == c.vitals.worn_key {
-            return;
-        }
-        let Some(mob) = self.spell_mob(id) else {
-            return;
-        };
+    /// The effects of worn (and focus) item spells resolved at the wearer's level: the ones
+    /// `apply_spell_bonus` handles, and all of them.
+    pub(crate) fn worn_fx_list(
+        &mut self,
+        mob: &eq_formulas::Mob,
+        worn: &[(u16, u8, bool)],
+    ) -> (Vec<crate::spell_bonuses::Fx>, Vec<crate::spell_bonuses::Fx>) {
         let mut fx = Vec::new();
         let mut all = Vec::new();
-        for &(spell, level, additive) in &worn {
+        for &(spell, level, additive) in worn {
             let Some(sp) = self.spells.get(spell).cloned() else {
                 continue;
             };
@@ -748,7 +749,7 @@ impl Server {
                     continue;
                 };
                 let value = self.rules.f().calc_spell_effect_value(
-                    &mob,
+                    mob,
                     &self.rules.formula,
                     sp.id,
                     &sp.formula,
@@ -778,6 +779,32 @@ impl Server {
                 all.push(one);
             }
         }
+        (fx, all)
+    }
+
+    /// The worn effects of a client's equipment (`AddItemBonuses`: `Worn.Effect` of type `ItemEffectWorn`)
+    /// resolved into the effects `client_mob` folds into the item bonuses. Run at every equipment change,
+    /// at zone-in, at every buff tic and at every cast (the C++ does it at every `CalcBonuses`).
+    pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
+        self.refresh_worn_fx_list(id);
+        // CalcBonuses' CalcSeeInvisibleLevel: the worn effects and the AAs may see invisible
+        self.calc_invisible_levels(id);
+    }
+
+    fn refresh_worn_fx_list(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let calc = crate::bonuses::ItemBonuses::calc(c, &self.rules);
+        let mut worn = calc.worn_effects;
+        worn.extend(calc.focus_effects.iter().map(|&(s, l)| (s, l, false)));
+        if worn == c.vitals.worn_key {
+            return;
+        }
+        let Some(mob) = self.spell_mob(id) else {
+            return;
+        };
+        let (fx, all) = self.worn_fx_list(&mob, &worn);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.vitals.worn_key = worn;
             c.vitals.worn_fx = fx;
@@ -1198,6 +1225,31 @@ mod tests {
                 .iter()
                 .all(Option::is_none)
         );
+    }
+
+    /// SE 123: a Screech 1 buff keeps a Screech -1 spell out of the buff slots (and the client is told).
+    #[tokio::test]
+    async fn a_screech_buff_blocks_a_screech_minus_one_spell() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(npc).unwrap();
+        let immunity = spell(490, 123, 1, 100, false);
+        let screech = spell(491, 123, -1, 100, false);
+        for sp in [&immunity, &screech] {
+            s.spells.insert_for_test(sp.clone());
+        }
+        // the client carries the Screech 1 buff; the second spell is refused
+        s.land_spell(caster, caster, &mob, &immunity).await;
+        let count = |s: &crate::Server| {
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .count()
+        };
+        assert_eq!(count(&s), 1);
+        s.land_spell(npc, caster, &mob, &screech).await;
+        assert_eq!(count(&s), 1);
     }
 
     /// The buff stacking blockers: a buff of a B stacker keeps an A stacker line out until its last tic.

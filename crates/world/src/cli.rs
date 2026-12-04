@@ -114,78 +114,11 @@ fn is_help(args: &[String]) -> bool {
     args.iter().any(|a| a == "-h" || a == "--help")
 }
 
-/// jsoncpp's `operator<<` (StyledStreamWriter, a tab for the indent): objects one key per line
-/// with keys sorted, `"key" : value`, an array of a few scalars on one line as `[ 1, 2 ]`.
+/// jsoncpp's `operator<<` (see `jsoncpp.rs`) without its final newline
 pub fn styled(v: &Value) -> String {
-    let mut s = String::new();
-    write_value(&mut s, v, 0);
-    s
-}
-
-fn scalar(v: &Value) -> String {
-    v.to_string()
-}
-
-fn write_value(out: &mut String, v: &Value, depth: usize) {
-    let pad = |n: usize| "\t".repeat(n);
-    match v {
-        Value::Object(m) if m.is_empty() => out.push_str("{}"),
-        Value::Object(m) => {
-            let mut keys: Vec<&String> = m.keys().collect();
-            keys.sort();
-            out.push_str("{\n");
-            for (i, k) in keys.iter().enumerate() {
-                let _ = write!(
-                    out,
-                    "{}{} : ",
-                    pad(depth + 1),
-                    scalar(&Value::from(k.as_str()))
-                );
-                write_value(out, &m[*k], depth + 1);
-                out.push_str(if i + 1 < keys.len() { ",\n" } else { "\n" });
-            }
-            let _ = write!(out, "{}}}", pad(depth));
-        }
-        Value::Array(a) if a.is_empty() => out.push_str("[]"),
-        Value::Array(a) => {
-            // isMultilineArray (the flag of the last child wins, as in jsoncpp)
-            let mut multi = a.len() * 3 >= 74;
-            if !multi {
-                for c in a {
-                    multi = match c {
-                        Value::Array(x) => !x.is_empty(),
-                        Value::Object(x) => !x.is_empty(),
-                        _ => false,
-                    };
-                }
-            }
-            let mut kids: Vec<String> = vec![];
-            if !multi {
-                kids = a
-                    .iter()
-                    .map(|c| {
-                        let mut t = String::new();
-                        write_value(&mut t, c, 0);
-                        t
-                    })
-                    .collect();
-                let len = 4 + (a.len() - 1) * 2 + kids.iter().map(String::len).sum::<usize>();
-                multi = len >= 74;
-            }
-            if multi {
-                out.push_str("[\n");
-                for (i, c) in a.iter().enumerate() {
-                    out.push_str(&pad(depth + 1));
-                    write_value(out, c, depth + 1);
-                    out.push_str(if i + 1 < a.len() { ",\n" } else { "\n" });
-                }
-                let _ = write!(out, "{}]", pad(depth));
-            } else {
-                let _ = write!(out, "[ {} ]", kids.join(", "));
-            }
-        }
-        other => out.push_str(&scalar(other)),
-    }
+    let mut t = crate::jsoncpp::styled(v);
+    t.pop();
+    t
 }
 
 /// `EQEmuCommand::HandleMenu` for `--help`: the commands grouped by prefix, `test` groups hidden.
@@ -419,7 +352,7 @@ mod tests {
         // an array holding an object is multi line
         assert_eq!(
             styled(&json!({"l": [{"k": true}]})),
-            "{\n\t\"l\" : [\n\t\t{\n\t\t\t\"k\" : true\n\t\t}\n\t]\n}"
+            "{\n\t\"l\" : \n\t[\n\t\t{\n\t\t\t\"k\" : true\n\t\t}\n\t]\n}"
         );
         // 25 or more elements
         let many = styled(&json!((0..25).collect::<Vec<_>>()));

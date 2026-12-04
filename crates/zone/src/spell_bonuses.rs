@@ -164,6 +164,12 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 496
             | 115
             | 233
+            | 112
+            | 117
+            | 123
+            | 229
+            | 270
+            | 237
     )
 }
 
@@ -322,6 +328,10 @@ pub(crate) fn negate_spell_bonus(b: &mut StatBonuses, spa: i32) {
         221 => b.more.packrat = 0,
         312 => b.more.sanctuary = false,
         342 => b.more.immune_to_flee = false,
+        112 => b.more.adjusted_casting_skill = 0,
+        229 => b.more.persistant_casting = 0,
+        270 => b.more.song_range = 0,
+        237 => b.more.give_pet_group_target = false,
         195 => b.more.stun_resist = 0,
         231 => b.more.stun_bash_chance = 0,
         293 => b.more.frontal_stun_resist = 0,
@@ -819,6 +829,12 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         312 => b.more.sanctuary = true,
         249 => b.more.secondary_dmg_inc = true,
         342 => b.more.immune_to_flee = true,
+        112 => b.more.adjusted_casting_skill = b.more.adjusted_casting_skill.wrapping_add(v),
+        117 => b.more.magic_weapon = true,
+        123 => b.more.screech = v as i8,
+        229 => b.more.persistant_casting = b.more.persistant_casting.wrapping_add(v as u32),
+        270 => b.more.song_range = b.more.song_range.wrapping_add(v),
+        237 => b.more.give_pet_group_target = true,
         195 => {
             if b.more.stun_resist < v {
                 b.more.stun_resist = v;
@@ -941,6 +957,35 @@ mod tests {
         assert_eq!(b.more.head_shot, [0, 0]);
         assert!(!b.more.frontal_backstab_min_dmg);
         assert!(handles(439) && handles(349));
+    }
+
+    #[test]
+    fn the_casting_song_and_pet_effects_fold_into_the_bonuses() {
+        let mut b = StatBonuses::default();
+        for (id, v) in [
+            (112, 3),
+            (112, 2),
+            (117, 1),
+            (123, 1),
+            (229, 20),
+            (270, 10),
+            (237, 1),
+        ] {
+            apply_spell_bonus(&mut b, &mob(), &fx(id, v, 0));
+            assert!(handles(id));
+        }
+        assert_eq!(b.more.adjusted_casting_skill, 5);
+        assert!(b.more.magic_weapon && b.more.give_pet_group_target);
+        assert_eq!(
+            (b.more.screech, b.more.persistant_casting, b.more.song_range),
+            (1, 20, 10)
+        );
+        for id in [112, 229, 270, 237] {
+            negate_spell_bonus(&mut b, id);
+        }
+        assert_eq!(b.more.adjusted_casting_skill, 0);
+        assert_eq!((b.more.persistant_casting, b.more.song_range), (0, 0));
+        assert!(!b.more.give_pet_group_target);
     }
 
     #[test]

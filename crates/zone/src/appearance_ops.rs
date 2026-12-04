@@ -25,9 +25,45 @@ const FACE_ACCEPTED: u32 = 12028;
 impl Server {
     /// `Mob::SendWearChange(material_slot)` for a client: the look of one slot to everybody in the zone.
     pub(crate) fn send_wear_change(&mut self, id: u16, slot: usize) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
+        if let Some(w) = self.wear_change_packet(id, slot) {
+            self.entity
+                .queue_clients(Some(id), false, OP_WearChange, &w);
+        }
+    }
+
+    /// `EntityList::SendIllusionWearChange(client)`: a client that zones in is sent the look of every other
+    /// player under an illusion (a buff, an item or an AA with SE_Illusion), slot by slot. shortcut: players
+    /// only, an NPC under an illusion sends none here.
+    pub(crate) fn send_illusion_wear_changes(&mut self, to: u16) {
+        const SE_ILLUSION: i32 = 58;
+        let others: Vec<u16> = self
+            .entity
+            .clients
+            .keys()
+            .copied()
+            .filter(|&i| i != to)
+            .collect();
+        let mut packets = vec![];
+        for i in others {
+            if self.buff_effects(i, SE_ILLUSION).is_empty()
+                && self.item_effects(i, SE_ILLUSION).is_empty()
+                && self.aa_effects(i, SE_ILLUSION).is_empty()
+            {
+                continue;
+            }
+            packets
+                .extend((0..=LAST_TINTABLE_TEXTURE).filter_map(|s| self.wear_change_packet(i, s)));
+        }
+        if let Some(c) = self.entity.clients.get_mut(&to) {
+            for w in packets {
+                c.queue(OP_WearChange, w);
+            }
+        }
+    }
+
+    /// The OP_WearChange of one material slot of a client.
+    fn wear_change_packet(&self, id: u16, slot: usize) -> Option<Vec<u8>> {
+        let c = self.entity.clients.get(&id)?;
         let mut s: Spawn_Struct = crate::pod::zeroed();
         c.fill_equipment(&mut s);
         let m = s.equipment.Slot[slot];
@@ -38,8 +74,7 @@ impl Server {
         w.hero_forge_model = m.HerosForgeModel;
         w.color.Color = s.equipment_tint.Slot[slot].Color;
         w.wear_slot_id = slot as u8;
-        self.entity
-            .queue_clients(Some(id), false, OP_WearChange, eq_rof2::pod::bytes(&w));
+        Some(eq_rof2::pod::bytes(&w).to_vec())
     }
 
     /// `Client::SetTint(slot, color)` of a script: the profile's tint of the material slot and the

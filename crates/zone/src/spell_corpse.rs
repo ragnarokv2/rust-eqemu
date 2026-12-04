@@ -79,7 +79,7 @@ impl Server {
     }
 
     /// `Corpse::Summon(client, spell = true, true)`: the corpse comes to the client, no consent needed.
-    async fn summon_corpse_by_spell(&mut self, id: u16, corpse: u16) {
+    pub(crate) async fn summon_corpse_by_spell(&mut self, id: u16, corpse: u16) {
         let Some(pos) = self.entity.clients.get(&id).map(|c| c.position) else {
             return;
         };
@@ -535,6 +535,44 @@ mod tests {
         let heal = spell(912, 0, 10, 0, false);
         assert!(!s.rez_target(corpse, &heal));
         assert!(!s.rez_target(caster, &rez), "a client is not a corpse");
+    }
+
+    /// The answer to a summon-to-corpse spell leaves the corpse open to a resurrection; the answer to a
+    /// revive marks it resurrected (WorldServer::HandleMessage, OP_RezzComplete).
+    #[test]
+    fn a_summon_to_the_corpse_does_not_use_up_the_resurrection() {
+        let (mut s, _, _) = zone_fixture();
+        let corpse = corpse_of(&mut s, 7, [3.0, 3.0, 0.0, 0.0]);
+        s.entity
+            .corpses
+            .get_mut(&corpse)
+            .unwrap()
+            .player
+            .as_mut()
+            .unwrap()
+            .db_id = 55;
+        s.spells
+            .insert_for_test(spell(910, SE_REVIVE, 90, 0, false));
+        s.spells
+            .insert_for_test(spell(911, SE_SUMMON_TO_CORPSE, 0, 0, false));
+        let rezzed = |s: &Server| s.entity.corpses[&corpse].player.as_ref().unwrap().rezzed;
+        let complete = |s: &mut Server, spell: u32| {
+            let mut r: eq_rof2::structs::emu::Resurrect_Struct = eq_rof2::pod::zeroed();
+            r.spellid = spell;
+            s.world_rezz_player(&crate::player_corpse::rezz_player_packet(
+                55,
+                0,
+                eq_rof2::ops::OP_RezzComplete.0,
+                &r,
+            ));
+        };
+        complete(&mut s, 911);
+        assert!(
+            !rezzed(&s),
+            "summoned to the corpse: still to be resurrected"
+        );
+        complete(&mut s, 910);
+        assert!(rezzed(&s));
     }
 
     /// SE_SummonCorpse brings the target's corpse to the caster when the target's level is within the spell's.

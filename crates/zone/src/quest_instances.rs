@@ -38,59 +38,91 @@ impl InstanceBackend {
         }
     }
 
+    /// Runs `f` with this thread's runtime and its own pool, made on the first call. `None`: the zone has
+    /// not filled the slot yet, or the runtime could not be built.
+    fn on_rt<T>(
+        &self,
+        f: impl FnOnce(&tokio::runtime::Runtime, &Db, &InstanceCfg) -> T,
+    ) -> Option<T> {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        let cfg = guard.as_ref()?;
+        let mut rt = self.rt.borrow_mut();
+        if rt.is_none() {
+            let r = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()?;
+            let db = r.block_on(async { cfg.db.detached() });
+            *rt = Some((r, db));
+        }
+        let (r, db) = rt.as_ref()?;
+        Some(f(r, db, cfg))
+    }
+
     /// The expedition calls (create validates and writes at once); the zone follows up with the actions.
     pub fn expedition(&self, c: ExpCall) -> (ExpReply, Vec<HostAction>) {
+        self.on_rt(|r, db, cfg| r.block_on(run_expedition(db, cfg, c)))
+            .unwrap_or_default()
+    }
+
+    /// The getters `GetLearnableDisciplines` / `GetScribeableSpells` of the scripts: the ids a character may
+    /// learn once `Spells:EnableSpellGlobals` / `EnableSpellBuckets` have had their say (nothing to ask with
+    /// both off).
+    pub fn filter_learnable(&self, ids: Vec<u16>, character_id: u32) -> Vec<u16> {
         let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
         let Some(cfg) = guard.as_ref() else {
-            return (ExpReply::default(), vec![]);
+            return ids;
         };
+        let (globals, buckets) = (
+            cfg.rules.b("Spells:EnableSpellGlobals"),
+            cfg.rules.b("Spells:EnableSpellBuckets"),
+        );
+        if !globals && !buckets {
+            return ids;
+        }
         let mut rt = self.rt.borrow_mut();
         if rt.is_none() {
             let Ok(r) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
             else {
-                return (ExpReply::default(), vec![]);
+                return ids;
             };
             let db = r.block_on(async { cfg.db.detached() });
             *rt = Some((r, db));
         }
-        let (r, db) = rt.as_ref().unwrap();
-        r.block_on(run_expedition(db, cfg, c))
+        let Some((r, db)) = rt.as_ref() else {
+            return ids;
+        };
+        r.block_on(async {
+            let mut out = Vec::with_capacity(ids.len());
+            for sid in ids {
+                if crate::spell_gates::learnable(db, globals, buckets, sid, character_id).await {
+                    out.push(sid);
+                }
+            }
+            out
+        })
+    }
+
+    /// Whether `Spells:EnableSpellGlobals` or `EnableSpellBuckets` is on.
+    pub fn learn_gates_active(&self) -> bool {
+        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().is_some_and(|cfg| {
+            cfg.rules.b("Spells:EnableSpellGlobals") || cfg.rules.b("Spells:EnableSpellBuckets")
+        })
     }
 
     /// The data bucket and quest global calls of the scripts.
     pub fn data(&self, c: eq_quest_lua::DataCall) -> Option<String> {
-        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let cfg = guard.as_ref()?;
-        let mut rt = self.rt.borrow_mut();
-        if rt.is_none() {
-            let r = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .ok()?;
-            let db = r.block_on(async { cfg.db.detached() });
-            *rt = Some((r, db));
-        }
-        let (r, db) = rt.as_ref()?;
-        r.block_on(crate::data_bucket::run(db, c))
+        self.on_rt(|r, db, _| r.block_on(crate::data_bucket::run(db, c)))
+            .flatten()
     }
 
     /// A script's `Database` statement.
     pub fn sql(&self, c: eq_quest_lua::SqlCall) -> Option<eq_quest_lua::SqlReply> {
-        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let cfg = guard.as_ref()?;
-        let mut rt = self.rt.borrow_mut();
-        if rt.is_none() {
-            let r = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .ok()?;
-            let db = r.block_on(async { cfg.db.detached() });
-            *rt = Some((r, db));
-        }
-        let (r, db) = rt.as_ref()?;
-        r.block_on(crate::quest_sql::run(db, c))
+        self.on_rt(|r, db, _| r.block_on(crate::quest_sql::run(db, c)))
+            .flatten()
     }
 
     /// `SharedDatabase::GetItem` for an item the zone has not read yet: the C++ maps every item,
@@ -100,44 +132,20 @@ impl InstanceBackend {
         if item_id == 0 {
             return None;
         }
-        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let cfg = guard.as_ref()?;
-        let mut rt = self.rt.borrow_mut();
-        if rt.is_none() {
-            let r = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
+        self.on_rt(|r, db, cfg| {
+            let rows = r
+                .block_on(crate::item_data::item_rows(db, vec![item_id]))
                 .ok()?;
-            let db = r.block_on(async { cfg.db.detached() });
-            *rt = Some((r, db));
-        }
-        let (r, db) = rt.as_ref()?;
-        let rows = r
-            .block_on(crate::item_data::item_rows(db, vec![item_id]))
-            .ok()?;
-        let lr = crate::item_data::LoadRules::from(&cfg.rules);
-        rows.first()
-            .map(|row| crate::item_data::fill_item(row, &lr))
+            let lr = crate::item_data::LoadRules::from(&cfg.rules);
+            rows.first()
+                .map(|row| crate::item_data::fill_item(row, &lr))
+        })
+        .flatten()
     }
 
     pub fn call(&self, c: InstanceCall) -> u32 {
-        let guard = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(cfg) = guard.as_ref() else {
-            return 0;
-        };
-        let mut rt = self.rt.borrow_mut();
-        if rt.is_none() {
-            let Ok(r) = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            else {
-                return 0;
-            };
-            let db = r.block_on(async { cfg.db.detached() });
-            *rt = Some((r, db));
-        }
-        let (r, db) = rt.as_ref().unwrap();
-        r.block_on(run(db, cfg, c))
+        self.on_rt(|r, db, cfg| r.block_on(run(db, cfg, c)))
+            .unwrap_or(0)
     }
 }
 

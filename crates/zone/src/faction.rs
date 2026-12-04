@@ -52,6 +52,7 @@ pub(crate) fn client_faction_mob(c: &Client, faction_id: i32, npc_on_hate_list: 
         } else {
             0
         },
+        item_faction_bonus: crate::bonuses::item_faction_bonus(c, faction_id),
         gm: c.pp.gm,
         deity: c.deity,
         faction_race: faction_race(c),
@@ -762,6 +763,15 @@ mod tests {
                 ))
                 .await;
             assert_eq!(rows.len(), 1);
+            // a temporary value does not come along into the next zone (RemoveTempFactions)
+            db.raw(&format!(
+                "INSERT INTO {} (char_id, faction_id, current_value, temp) VALUES (4242, 292, 50, 1)",
+                db.t("faction_values")
+            ))
+            .await;
+            let at_zone_in = crate::combat_data::character_factions(&db, 4242).await;
+            assert_eq!(at_zone_in.get(&291), Some(&10));
+            assert_eq!(at_zone_in.get(&292), None);
         })
         .await;
     }

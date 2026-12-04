@@ -44,6 +44,9 @@ const FULL: &[&str] = &[
     "command_settings",
     "command_subsettings",
     "base_data",
+    // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set); an
+    // empty copy would zero every experience gain
+    "level_exp_mods",
 ];
 /// empty copies: what the flows write or look up
 const EMPTY: &[&str] = &[
@@ -56,6 +59,7 @@ const EMPTY: &[&str] = &[
     "character_leadership_abilities",
     "character_currency",
     "character_spells",
+    "character_disciplines",
     "character_memmed_spells",
     "character_bandolier",
     "character_potionbelt",
@@ -137,6 +141,7 @@ const EMPTY: &[&str] = &[
     "character_alternate_abilities",
     "character_tribute",
     "character_pet_info",
+    "character_stats_record",
     "character_pet_buffs",
     "character_pet_inventory",
     "character_auras",
@@ -173,7 +178,49 @@ const EMPTY: &[&str] = &[
     "zone_state_spawns",
     // Client::RecordStats at zone-in and on disconnect
     "character_stats_record",
+    // the experience modifiers of a character: read at zone-in, written when it leaves
+    "character_exp_modifiers",
 ];
+
+/// Queries of world and the zones that failed because their table does not exist (MySQL's error 1146), as the
+/// log shows them: a table the servers read or write that the lists above do not name. Each such write is a
+/// save that is lost, so a scenario with one fails (`with_stack_tweaked`).
+static MISSING_TABLES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn watch_for_missing_tables() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        eq_log::instance().set_console_handler(Arc::new(|_, m: &str| {
+            if m.contains("ERROR 1146 ") {
+                MISSING_TABLES
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(m.chars().take(300).collect());
+            }
+        }));
+    });
+}
+
+/// Wait for the threads to end, but not for ever: a zone thread that does not come back is left behind (the
+/// scenario's result is not held up by it).
+pub fn join_within(threads: impl Iterator<Item = std::thread::JoinHandle<()>>, limit: Duration) {
+    let until = std::time::Instant::now() + limit;
+    for t in threads {
+        while !t.is_finished() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if t.is_finished() {
+            let _ = t.join();
+        }
+    }
+}
+
+fn missing_tables() -> Vec<String> {
+    MISSING_TABLES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
 
 pub struct Child_(Child);
 impl Drop for Child_ {
@@ -311,6 +358,13 @@ pub async fn boot(
     let cfg = WorldConfig::parse(&json).unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let mut w = World::new(cfg, Rules::default(), wdb, tx.clone());
+    // the live feed of player events and the bazaar pages, as `server.api.port` gives a real world
+    let events = eq_events::Hub::new(rust_world::player_events::FEED_HELD);
+    w.events = Some(events.clone());
+    let pages = rust_world::bazaar_api::router(rust_world::bazaar_api::Api::new(w.db.clone()));
+    let (api, _) = eq_events::serve_router(0, eq_events::router(events.clone()).merge(pages))
+        .await
+        .unwrap();
     w.zone_rows = w.db.zones().await;
     w.load_char_create().await;
     w.guilds_load().await;
@@ -502,7 +556,12 @@ pub async fn boot(
     if adventures {
         w.adventure_load().await;
     }
-    let _world_task = tokio::spawn(world::run(w, rx));
+    // (`world_gone` closes when world is gone: its task ended or was aborted and dropped)
+    let (gone, world_gone) = tokio::sync::watch::channel(());
+    let world_task = tokio::spawn(async move {
+        let _gone = gone;
+        world::run(w, rx).await;
+    });
     wait_for(&mut lrx, "world registered", 20).await;
 
     // ---- zone (a free dynamic process that connects to world)
@@ -532,6 +591,9 @@ pub async fn boot(
   elseif e.message == "ac" then
     -- what the zone's formulas say of this client's armor class (the shield scenario)
     e.self:Message(15, "AC " .. e.self:GetDisplayAC() .. " raw " .. e.self:GetAC() .. " agi " .. e.self:GetAGI() .. " str " .. e.self:GetSTR() .. " class " .. e.self:GetClass() .. " race " .. e.self:GetRace())
+  elseif e.message == "stats" then
+    -- the maxima the zone computes (the worn effect scenario)
+    e.self:Message(15, "STATS hp " .. e.self:GetMaxHP() .. " mana " .. e.self:GetMaxMana())
   elseif e.message == "expire" then
     local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
     if exp then
@@ -592,14 +654,23 @@ end
     assert!(s.startup().await, "zone startup");
     // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
     // current-thread runtime instead of the shared multi-thread one
-    let _zone_thread = std::thread::Builder::new()
+    // the zone threads end with the scenario (`Stack::_stop` dropped): a zone left running would go on
+    // with a closed pool, failing every save of the characters it still holds, under the next scenarios
+    let (stop, stopped) = tokio::sync::watch::channel(());
+    let mut stopped1 = stopped.clone();
+    let zone_thread = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s, zrx, ".".into(), 0) => {}
+                        _ = stopped1.changed() => {}
+                    }
+                })
         })
         .unwrap();
     // a second idle zone process: world boots the expedition's instance on it
@@ -614,14 +685,20 @@ end
     s2.rules.set("Logging:PlayerEventsQSProcess", "false");
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
-    let _zone_thread2 = std::thread::Builder::new()
+    let mut stopped2 = stopped;
+    let zone_thread2 = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s2, zrx2, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s2, zrx2, ".".into(), 0) => {}
+                        _ = stopped2.changed() => {}
+                    }
+                })
         })
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -636,7 +713,14 @@ end
         alloc,
         world_udp,
         sod,
+        events,
+        api,
+        world_tx: tx.clone(),
         _login,
+        stop,
+        world: world_task,
+        world_gone,
+        zones: vec![zone_thread, zone_thread2],
     }
 }
 
@@ -651,15 +735,108 @@ pub struct Stack {
     pub alloc: rust_world::structs::emu::RaceClassAllocation,
     pub world_udp: SocketAddr,
     pub sod: u16,
+    /// what world published to the event feed
+    pub events: std::sync::Arc<eq_events::Hub>,
+    /// where world's API (the event feed and the bazaar pages) listens
+    pub api: SocketAddr,
+    /// the event channel of the in-process world (the console hook below speaks through it)
+    pub world_tx: tokio::sync::mpsc::UnboundedSender<rust_world::Ev>,
     _login: Child_,
+    /// sent when the stack is dropped: the two zone threads end
+    stop: tokio::sync::watch::Sender<()>,
+    world: tokio::task::JoinHandle<()>,
+    world_gone: tokio::sync::watch::Receiver<()>,
+    zones: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// The servers end with the scenario, before its tables are dropped: a zone or world that is still running
+/// then would fail every query it makes (a save of a character it holds, world's dynamic zone poll).
+impl Drop for Stack {
+    fn drop(&mut self) {
+        let _ = self.stop.send(());
+        self.world.abort();
+        join_within(self.zones.drain(..), Duration::from_secs(10));
+    }
 }
 
 impl Stack {
+    /// Test hook: one line typed on the world's telnet console as a localhost connection (an admin without a
+    /// login, as upstream), the way an operator would, without a socket. The console's answer comes back.
+    pub async fn world_console(&self, line: &str) -> String {
+        use rust_world::console::ConsoleEv;
+        let (otx, mut orx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+        let id = 9_000_000 + u64::from(std::process::id() % 1000);
+        let addr: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        self.world_tx
+            .send(rust_world::Ev::Console(ConsoleEv::Open(id, addr, otx)))
+            .unwrap();
+        self.world_tx
+            .send(rust_world::Ev::Console(ConsoleEv::Lines(
+                id,
+                format!("{line}\r\n").into_bytes(),
+            )))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut out = Vec::new();
+        while let Ok(b) = orx.try_recv() {
+            out.extend(b);
+        }
+        let _ = self
+            .world_tx
+            .send(rust_world::Ev::Console(ConsoleEv::Closed(id)));
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// The folder of this stack's quest scripts for the start zone (a scenario may rewrite them and reload).
+    pub fn quest_script_dir(&self) -> std::path::PathBuf {
+        std::env::temp_dir()
+            .join(format!("eq-bot-quests-{}", std::process::id()))
+            .join("quests")
+            .join(&self.short)
+    }
+
     pub fn config(&self) -> Config {
         let mut cfg = Config::new(self.world_udp);
         cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], self.sod)));
         cfg.timeout = Duration::from_secs(20);
         cfg
+    }
+
+    /// One GET on world's API: the JSON it answers with.
+    pub async fn api_get(&self, path: &str) -> serde_json::Value {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = tokio::net::TcpStream::connect(self.api).await.unwrap();
+        s.write_all(
+            format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes(),
+        )
+        .await
+        .unwrap();
+        let mut buf = vec![];
+        s.read_to_end(&mut buf).await.unwrap();
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        assert!(text.starts_with("HTTP/1.1 200"), "{path}: {text}");
+        serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1)
+            .unwrap_or_else(|e| panic!("{path}: {e}: {text}"))
+    }
+
+    /// The sale the bazaar pages show for `filter` (a query string) once world has written its log
+    /// (world batches the player events; the log keeps the rows of earlier runs, so only sales from
+    /// `since` on count).
+    pub async fn logged_sale(&self, filter: &str, since: i64) -> serde_json::Value {
+        let mut last = serde_json::Value::Null;
+        for _ in 0..40 {
+            last = self
+                .api_get(&format!("/bazaar/sales?days=1&{filter}"))
+                .await;
+            let new = last["sales"]
+                .as_array()
+                .and_then(|s| s.iter().find(|s| s["time"].as_i64() >= Some(since)));
+            if let Some(sale) = new {
+                return sale.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        panic!("no sale for {filter} since {since}: {last}");
     }
 
     /// A fresh account's new character, in the booted start zone.
@@ -764,8 +941,28 @@ where
         let prefix = format!("zz_rustzone_eqbot{}_", std::process::id());
         let p2 = pool.clone();
         let res = tokio::spawn(async move {
+            watch_for_missing_tables();
             let st = boot(p2, dir, prefix_of(), tweaks).await;
-            f(st).await
+            let mut world_gone = st.world_gone.clone();
+            let before = missing_tables().len();
+            f(st).await;
+            // the zones are gone with the stack (`Stack::drop`); world is when its task has been dropped
+            let _ = tokio::time::timeout(Duration::from_secs(10), async {
+                while world_gone.changed().await.is_ok() {}
+            })
+            .await;
+            let missing = missing_tables().split_off(before);
+            assert!(
+                missing.is_empty(),
+                "{} queries on a table the scenario does not copy (the lists at the top of common/mod.rs):\n{}",
+                missing.len(),
+                missing
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            );
         })
         .await;
         let tables: Vec<String> = c

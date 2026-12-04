@@ -378,6 +378,51 @@ impl Db {
         Ok(c.affected_rows())
     }
 
+    /// LoginServerAdminsRepository::InsertOne; the new id (0 when the insert failed)
+    pub async fn insert_admin(&self, a: &Admin) -> R<u64> {
+        let mut c = self.pool.get_conn().await?;
+        let q = format!(
+            "INSERT INTO {} (account_name, account_password, first_name, last_name, email, registration_date,              registration_ip_address) VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?), ?)",
+            self.t.admins
+        );
+        let p: Vec<mysql_async::Value> = vec![
+            a.account_name.clone().into(),
+            a.account_password.clone().into(),
+            a.first_name.clone().into(),
+            a.last_name.clone().into(),
+            a.email.clone().into(),
+            ts(a.registration_date).into(),
+            a.registration_ip_address.clone().into(),
+        ];
+        c.exec_drop(q, p).await?;
+        Ok(c.last_insert_id().unwrap_or(0))
+    }
+
+    /// LoginApiTokensRepository::InsertOne; the new id
+    pub async fn insert_token(&self, token: &str, read: bool, write: bool) -> R<u64> {
+        let mut c = self.pool.get_conn().await?;
+        let q = format!(
+            "INSERT INTO {} (token, can_write, can_read, created_at) VALUES (?, ?, ?, FROM_UNIXTIME(?))",
+            self.t.tokens
+        );
+        c.exec_drop(q, (token, write, read, now())).await?;
+        Ok(c.last_insert_id().unwrap_or(0))
+    }
+
+    /// The rows `web-api-token:list` prints: id, token, can_write, can_read
+    pub async fn api_token_rows(&self) -> R<Vec<(u64, String, bool, bool)>> {
+        let mut c = self.pool.get_conn().await?;
+        let q = format!(
+            "SELECT id, token, can_write, can_read FROM {} ORDER BY id ASC",
+            self.t.tokens
+        );
+        let rows: Vec<Row> = c.query(q).await?;
+        Ok(rows
+            .iter()
+            .map(|r| (n(r, 0) as u64, s(r, 1), n(r, 2) != 0, n(r, 3) != 0))
+            .collect())
+    }
+
     /// TokenManager::LoadApiTokens
     pub async fn api_tokens(&self) -> R<Vec<ApiToken>> {
         let mut c = self.pool.get_conn().await?;
@@ -411,7 +456,12 @@ pub mod scratch {
                 .ok()?;
         let d = &j["database"];
         let g = |k: &str| d[k].as_str().unwrap_or_default().to_string();
-        Some((g("host"), 3306, g("user"), g("password"), g("db")))
+        // the port as a number or as text, 3306 without one (as the server reads its login.json)
+        let port = d["port"]
+            .as_u64()
+            .or_else(|| d["port"].as_str().and_then(|p| p.parse().ok()))
+            .unwrap_or(3306) as u16;
+        Some((g("host"), port, g("user"), g("password"), g("db")))
     }
 
     /// Run `body` against fresh scratch tables; they are dropped even if `body` panics.

@@ -9,7 +9,7 @@
 //! Kept C++ quirks: the tokens are replaced one after the other, so `$mclassp`, `$classp`, `$racep` after
 //! their shorter forms come out as "<Class>p" (the shorter token goes first); the KilledPC emote is never
 //! said (`Client::Death` passes the dead client's own, always 0, emote id); the Hailed emote's quest pause
-//! (`DoQuestPause`) is not ported.
+//! (`DoQuestPause`) is not made here: `quest_say` pauses the NPC that is spoken to (not without a quest engine).
 
 use crate::Server;
 use crate::chat::clean_mob_name;

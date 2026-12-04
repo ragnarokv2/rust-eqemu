@@ -9,9 +9,12 @@
 //! directional cones (`ConeStartAngle` .. `ConeStopAngle` relative to the caster's heading) and beams (a
 //! strip `aoe_range` wide and `range` long in front of the caster).
 //!
-//! Not ported: raid groups, `TGB` (target group buff), Project Illusion, body-type checks of the
-//! undead/summoned/plant/dragon/giant target types (they target like `Target`), aura and trap
-//! exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
+//! A group spell goes to the caster's group or raid group, or with /tgb to the target's.
+//!
+//! The undead/summoned/animal/plant/dragon/giant target types take only a target of that body
+//! (`body_target_refusal`).
+//!
+//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -117,14 +120,66 @@ impl Server {
             })
     }
 
+    /// `Mob::CombatRange(other)` between two mobs
+    pub(crate) fn in_combat_range_of(&self, a: u16, b: u16) -> bool {
+        use crate::combat::{Body, in_range};
+        let body = |id: u16| {
+            self.entity
+                .clients
+                .get(&id)
+                .map(Body::from)
+                .or_else(|| self.entity.npcs.get(&id).map(Body::from))
+        };
+        match (body(a), body(b)) {
+            (Some(x), Some(y)) => in_range(x, y, self.rules.r("Combat:HitBoxMod"), true),
+            _ => false,
+        }
+    }
+
+    /// `GetTargetRingLocation`: where the client last aimed a ring spell (an NPC: the zero vector).
+    pub(crate) fn target_ring_pos(&self, id: u16) -> [f32; 4] {
+        self.entity.clients.get(&id).map_or([0.0; 4], |c| {
+            let r = c.casting.target_ring;
+            [r[0], r[1], r[2], 0.0]
+        })
+    }
+
     /// The entity a caster aims at when the spell does not use the requested target
     /// (DetermineSpellTargets' spell_target / ae_center).
     pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
+        self.spell_aim_slot(caster, requested, spell, false)
+    }
+
+    /// [`spell_aim`](Self::spell_aim) for a cast from an item (`item`) or not.
+    pub(crate) fn spell_aim_slot(
+        &self,
+        caster: u16,
+        requested: u16,
+        spell: &SpellData,
+        item: bool,
+    ) -> Option<u16> {
         use st::*;
         let f = &spell.formula;
+        if self.body_target_refusal(caster, requested, spell).is_some() {
+            return None;
+        }
         match f.target_type {
-            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | GROUP | GROUP_TELEPORT | GROUP_NO_PETS
-            | DIRECTIONAL | BEAM | HATE_LIST => Some(caster),
+            // a group spell is cast on the caster's group, or with /tgb on the target's; ST_GroupNoPets
+            // takes no pet target (NO_CAST_ON_PET)
+            GROUP | GROUP_TELEPORT | GROUP_NO_PETS => {
+                let aim = if self.tgb_target(caster, requested, spell, item) {
+                    requested
+                } else {
+                    caster
+                };
+                if f.target_type == GROUP_NO_PETS && self.pet_owner_of(aim).is_some() {
+                    return None;
+                }
+                Some(aim)
+            }
+            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | DIRECTIONAL | BEAM | HATE_LIST | RING => {
+                Some(caster)
+            }
             AE_TARGET_HATE_LIST | AREA_CLIENT_ONLY | AREA_NPC_ONLY => {
                 if spell.range > 0.0 {
                     (requested != 0).then_some(requested)
@@ -141,6 +196,12 @@ impl Server {
                 .map(|p| p.owner),
             TARGETS_TARGET => {
                 let t = if requested == 0 { caster } else { requested };
+                // "verified from live": the target's target gets the effect only while its owner is in combat range
+                if self.rules.b("Spells:TargetsTargetRequiresCombatRange")
+                    && !self.in_combat_range_of(caster, t)
+                {
+                    return None;
+                }
                 self.entity
                     .clients
                     .get(&t)
@@ -155,6 +216,57 @@ impl Server {
                     (requested != 0).then_some(requested)
                 }
             }
+        }
+    }
+
+    /// DetermineSpellTargets' body type target types: the string the caster is told when `target` is
+    /// not of the body the spell wants (SPELL_NEED_TAR, or CANNOT_AFFECT_NPC), else None.
+    pub(crate) fn body_target_refusal(
+        &self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+    ) -> Option<u32> {
+        use st::*;
+        const SPELL_NEED_TAR: u32 = 214;
+        const CANNOT_AFFECT_NPC: u32 = 251;
+        let tt = spell.formula.target_type;
+        if !matches!(
+            tt,
+            UNDEAD | SUMMONED | SUMMONED_PET | ANIMAL | PLANT | DRAGON | GIANT
+        ) {
+            return None;
+        }
+        let Some(body) = self.entity.mob_ref(target).map(|m| m.bodytype) else {
+            return Some(SPELL_NEED_TAR);
+        };
+        let ok = match tt {
+            UNDEAD => matches!(body, 3 | 8 | 12),
+            SUMMONED => matches!(body, 24 | 27 | 28),
+            SUMMONED_PET => {
+                self.pet_of(caster) == Some(target) && matches!(body, 21 | 24 | 27 | 28)
+            }
+            // a Velious raid giant counts as a giant, a Velious dragon as a dragon
+            _ => {
+                let want = match tt {
+                    PLANT => 25,
+                    DRAGON => 26,
+                    GIANT => 4,
+                    _ => 21,
+                };
+                (match body {
+                    9 => 4,
+                    30 => 26,
+                    b => b,
+                }) == want
+            }
+        };
+        if ok {
+            None
+        } else if matches!(tt, SUMMONED | SUMMONED_PET) {
+            Some(SPELL_NEED_TAR)
+        } else {
+            Some(CANNOT_AFFECT_NPC)
         }
     }
 
@@ -178,35 +290,196 @@ impl Server {
         if detrimental { a != b } else { a == b }
     }
 
-    /// The group (member client ids and their pets) of a client; just the caster when ungrouped.
-    fn spell_group(&self, caster: u16, pets: bool) -> Vec<u16> {
-        let owner = self.ultimate_owner(caster);
+    /// `IsTGBCompatibleSpell`: a beneficial spell with a duration that is no bard song and no illusion.
+    fn tgb_compatible(spell: &SpellData) -> bool {
+        const SE_ILLUSION: i32 = 58;
+        let f = &spell.formula;
+        spell.is_beneficial()
+            && f.buff_duration != 0
+            && !crate::bard::is_bard_song(spell)
+            && !f.effect_id.contains(&SE_ILLUSION)
+    }
+
+    /// The group target types of `DetermineSpellTargets`: with `Character:EnableTGB` and the client's /tgb
+    /// on, a TGB compatible spell that is not an item's (`Spells:AllowItemTGB`) goes to the group of the
+    /// target, when that is a client or a client's pet.
+    fn tgb_target(&self, caster: u16, requested: u16, spell: &SpellData, item: bool) -> bool {
+        let Some(c) = self.entity.clients.get(&caster) else {
+            return false;
+        };
+        if !(c.tgb && self.rules.b("Character:EnableTGB") && Self::tgb_compatible(spell)) {
+            return false;
+        }
+        if (item || c.casting.item_cast_slot.is_some()) && !self.rules.b("Spells:AllowItemTGB") {
+            return false;
+        }
+        requested != caster
+            && self.mob_pos(requested).is_some()
+            && (self.entity.clients.contains_key(&requested)
+                || self.ultimate_owner(requested) != requested)
+    }
+
+    /// The clients in this zone that share a group with the client `of`: its group, else its raid group
+    /// (a raid member outside the 12 groups has none).
+    pub(crate) fn spell_group_members(&self, of: u16) -> Option<Vec<u16>> {
+        let name = eq_db_repos::latin1_decode(&self.entity.clients.get(&of)?.name);
+        let in_zone = |n: &str| self.entity.by_name(n.as_bytes());
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            return Some(g.members.iter().filter_map(|m| in_zone(&m.name)).collect());
+        }
+        let raid = self.raids.by_member(&name)?;
+        let gid = raid.group_of(&name);
+        (gid < crate::raids::MAX_RAID_GROUPS).then(|| {
+            raid.members
+                .iter()
+                .filter(|m| m.group == gid)
+                .filter_map(|m| in_zone(&m.name))
+                .collect()
+        })
+    }
+
+    /// GROUP_BUFF_PETS: the pet of an owner with Pet Affinity (SE 237) that is not charmed.
+    fn affinity_pet(&self, owner: u16) -> Option<u16> {
+        let m = self.spell_mob(owner)?;
+        if !(m.aabonuses.more.give_pet_group_target
+            || m.spellbonuses.more.give_pet_group_target
+            || m.itembonuses.more.give_pet_group_target)
+        {
+            return None;
+        }
+        self.pet_of(owner).filter(|p| {
+            !self
+                .entity
+                .npcs
+                .get(p)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+        })
+    }
+
+    /// The `GroupSpell` action of `Mob::SpellFinished` with `Group::CastGroupSpell` and
+    /// `Raid::CastGroupSpell`: the group of `aim` (the caster unless /tgb picked another), or its raid
+    /// group. The caster is always touched; another member when it stands within the caster's
+    /// `GetAOERange` (and, in a group, beyond the spell's minimum range); a touched member's pet comes
+    /// along with Pet Affinity unless the spell is `ST_GroupNoPets`. A raid member outside the raid's
+    /// groups is touched alone.
+    fn group_spell_targets(&mut self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
+        const BARD: u8 = 8;
+        let pets = spell.formula.target_type != st::GROUP_NO_PETS;
+        let range = self.caster_aoe_range(caster, spell);
+        let (range2, min2) = (range * range, spell.min_range * spell.min_range);
+        let Some(cpos) = self.mob_pos(caster) else {
+            return vec![];
+        };
+        // a client's pet that casts on a client's pet (itself): the group of the owner
+        let caster_owner = self.ultimate_owner(caster);
+        let target = if caster_owner != caster {
+            self.ultimate_owner(aim)
+        } else {
+            aim
+        };
+        let mut out: Vec<u16> = Vec::new();
+        let touch = |s: &Self, out: &mut Vec<u16>, m: u16| {
+            out.push(m);
+            if pets && let Some(p) = s.affinity_pet(m) {
+                out.push(p);
+            }
+        };
         let name = self
             .entity
             .clients
-            .get(&owner)
+            .get(&target)
             .map(|c| eq_db_repos::latin1_decode(&c.name));
-        let mut ids = vec![owner];
-        if let Some(g) = name.and_then(|n| self.groups.get_group_by_client_name(&n)) {
-            ids = g
-                .members
-                .iter()
-                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
-                .collect();
-            if !ids.contains(&owner) {
-                ids.push(owner);
+        let grouped = name
+            .as_ref()
+            .is_some_and(|n| self.groups.get_group_by_client_name(n).is_some());
+        let raid_group = name.as_ref().and_then(|n| {
+            self.raids.by_member(n).map(|r| {
+                let gid = r.group_of(n);
+                let ids: Vec<(u16, u32)> = r
+                    .members
+                    .iter()
+                    .filter_map(|m| Some((self.entity.by_name(m.name.as_bytes())?, m.group)))
+                    .collect();
+                (gid, ids)
+            })
+        });
+        if grouped {
+            let members = self.spell_group_members(target).unwrap_or_default();
+            for &m in &members {
+                let near = self.mob_pos(m).is_some_and(|p| {
+                    let d = d2(cpos, p);
+                    d <= range2 && d >= min2
+                });
+                if m == caster || near {
+                    touch(self, &mut out, m);
+                }
             }
+            // another group's spell reaches its caster too, a bard excepted
+            let class = self
+                .entity
+                .clients
+                .get(&caster)
+                .map(|c| c.class_)
+                .or_else(|| self.entity.npcs.get(&caster).map(|n| n.npc_type.class_))
+                .unwrap_or(0);
+            if !members.contains(&caster) && class != BARD {
+                out.push(caster);
+            }
+        } else if let Some((gid, members)) = raid_group {
+            if gid < crate::raids::MAX_RAID_GROUPS {
+                for (m, g) in members {
+                    let near = g == gid && self.mob_pos(m).is_some_and(|p| d2(cpos, p) <= range2);
+                    if m == caster || near {
+                        touch(self, &mut out, m);
+                    }
+                }
+            } else {
+                out.push(target);
+            }
+        } else {
+            if target != caster {
+                touch(self, &mut out, caster);
+            }
+            touch(self, &mut out, target);
         }
-        if pets {
-            let pet_ids: Vec<u16> = ids.iter().filter_map(|&o| self.pet_of(o)).collect();
-            ids.extend(pet_ids);
+        let mut seen = std::collections::HashSet::new();
+        out.retain(|m| seen.insert(*m));
+        out
+    }
+
+    /// `Mob::GetAOERange`: the area range, else the range, else 10; a beneficial bard song grows by the caster's
+    /// `SongRange` (SE 270, percent). `GetActSpellRange` then applies the range focus.
+    pub(crate) fn caster_aoe_range(&mut self, caster: u16, spell: &SpellData) -> f32 {
+        let mut range = spell.aoe_range;
+        if range == 0.0 {
+            range = spell.range;
         }
-        ids
+        if range == 0.0 {
+            range = 10.0;
+        }
+        if crate::bard::is_bard_song(spell)
+            && spell.is_beneficial()
+            && let Some(m) = self.spell_mob(caster)
+        {
+            let bonus = m.aabonuses.more.song_range
+                + m.spellbonuses.more.song_range
+                + m.itembonuses.more.song_range;
+            range += range * bonus as f32 / 100.0;
+        }
+        // GetActSpellRange: the caster's range focus
+        let focus = self.focus_effect(caster, crate::spell_mods::FocusKind::Range, spell);
+        range * (100.0 + focus as f32) / 100.0
     }
 
     /// Everything a spell touches: the entities in `targets`, in the order `SpellOnTarget` runs.
     /// `aim` is `spell_aim`'s answer.
-    pub(crate) fn spell_target_list(&self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
+    pub(crate) fn spell_target_list(
+        &mut self,
+        caster: u16,
+        aim: u16,
+        spell: &SpellData,
+    ) -> Vec<u16> {
         use st::*;
         let f = &spell.formula;
         if self.rez_target(aim, spell) {
@@ -220,24 +493,20 @@ impl Server {
         let mut out: Vec<u16> = match action {
             CastAction::Single => {
                 if f.target_type == GROUP_CLIENT_AND_PET && aim != caster {
-                    // a single target unless it is in the caster's group
-                    let g = self.spell_group(caster, true);
-                    if g.contains(&aim) { vec![aim] } else { vec![] }
+                    // the caster's pet or owner, else a member (or a member's pet) of the caster's
+                    // group or raid group
+                    let side = |s: &Self, id: u16| {
+                        let owner = s.ultimate_owner(id);
+                        (owner, s.spell_group_members(owner))
+                    };
+                    let ((mine, group), (theirs, _)) = (side(self, caster), side(self, aim));
+                    let same = mine == theirs || group.is_some_and(|g| g.contains(&theirs));
+                    if same { vec![aim] } else { vec![] }
                 } else {
                     vec![aim]
                 }
             }
-            CastAction::Group => self
-                .spell_group(caster, f.target_type != GROUP_NO_PETS)
-                .into_iter()
-                .filter(|&m| {
-                    self.mob_pos(m).is_some_and(|p| {
-                        m == caster
-                            || spell.aoe_range <= 0.0
-                            || d2(cpos, p) <= spell.aoe_range * spell.aoe_range
-                    })
-                })
-                .collect(),
+            CastAction::Group => self.group_spell_targets(caster, aim, spell),
             CastAction::HateList => {
                 let list: Vec<u16> = self
                     .entity
@@ -254,35 +523,39 @@ impl Server {
                     })
                     .collect()
             }
+            // ST_Ring: centered on the ground location the caster sent (`spell_target` and `ae_center` are null)
+            CastAction::AeTarget if f.target_type == RING => {
+                let ring = self.target_ring_pos(caster);
+                // a detrimental ring needs sight from the caster to the ring location
+                let sight = !detrimental
+                    || spell.npc_no_los
+                    || self
+                        .combat_body(caster)
+                        .is_some_and(|a| self.melee_los(a, crate::combat::Body::at(ring)));
+                if sight {
+                    let mut v = self.ae_candidates(caster, spell, ring, None, None, false, true);
+                    v.retain(|&(_, m)| m != caster);
+                    v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                    v.into_iter().map(|(_, m)| m).collect()
+                } else {
+                    vec![]
+                }
+            }
             CastAction::AeCaster | CastAction::AeTarget => {
                 let (center, cp) = if action == CastAction::AeCaster {
                     (caster, cpos)
                 } else {
                     (aim, apos)
                 };
-                let r2 = spell.aoe_range * spell.aoe_range;
-                let min2 = spell.min_range * spell.min_range;
-                let mut v: Vec<(f32, u16)> = self
-                    .entity
-                    .clients
-                    .keys()
-                    .chain(self.entity.npcs.keys())
-                    .copied()
-                    .filter(|&m| !(m == center && detrimental && action == CastAction::AeCaster))
-                    .filter(|&m| self.pc_npc_ok(m, spell))
-                    .filter_map(|m| {
-                        let p = self.mob_pos(m)?;
-                        let d = d2(cp, p);
-                        let in_area = d <= r2 && d >= min2;
-                        let los = m == center
-                            || spell.npc_no_los
-                            || self
-                                .combat_body(center)
-                                .zip(self.combat_body(m))
-                                .is_some_and(|(a, b)| self.melee_los(a, b));
-                        (in_area && los).then_some((d, m))
-                    })
-                    .collect();
+                let mut v = self.ae_candidates(
+                    caster,
+                    spell,
+                    cp,
+                    self.combat_body(center),
+                    Some(center),
+                    detrimental && action == CastAction::AeCaster,
+                    false,
+                );
                 if action == CastAction::AeTarget
                     && self.pc_npc_ok(aim, spell)
                     && !v.iter().any(|(_, m)| *m == aim)
@@ -347,6 +620,21 @@ impl Server {
                     .collect()
             }
         };
+        // `Mob::SpellFinished` and `EntityList::AESpell`: an NPC caster and a point blank cast (`ST_AECaster`) are not
+        // targets of the area loop (`affect_caster`), and a beneficial area spell centered on the caster hits it first by
+        // itself (`SpellOnTarget(spell_id, this)`), outside the loop and so outside its target cap
+        let mut caster_first = false;
+        if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
+            let center = if action == CastAction::AeCaster {
+                caster
+            } else {
+                aim
+            };
+            if self.entity.npcs.contains_key(&caster) || f.target_type == AE_CASTER {
+                out.retain(|&m| m != caster);
+            }
+            caster_first = center == caster && !detrimental;
+        }
         // a single target cast keeps the caster as its own target (a self buff, a self damage spell)
         out.retain(|&m| {
             (action == CastAction::Single && m == caster)
@@ -360,13 +648,88 @@ impl Server {
         if max > 0 {
             out.truncate(max as usize);
         }
+        if caster_first {
+            out.insert(0, caster);
+        }
+        out
+    }
+
+    /// The mobs of an area spell around `cp`, with their squared distance: in the area (`aoe_range`
+    /// and `min_range`), a player or NPC as the spell wants, and in sight of `los_from` (the center
+    /// mob or a beacon) unless the spell ignores it. `skip_center` drops the center mob itself.
+    #[allow(clippy::too_many_arguments)]
+    fn ae_candidates(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        cp: [f32; 4],
+        los_from: Option<crate::combat::Body>,
+        center: Option<u16>,
+        skip_center: bool,
+        no_los: bool,
+    ) -> Vec<(f32, u16)> {
+        let aoe = self.caster_aoe_range(caster, spell);
+        let r2 = aoe * aoe;
+        let min2 = spell.min_range * spell.min_range;
+        self.entity
+            .clients
+            .keys()
+            .chain(self.entity.npcs.keys())
+            .copied()
+            .filter(|&m| !(Some(m) == center && skip_center))
+            .filter(|&m| self.pc_npc_ok(m, spell))
+            .filter_map(|m| {
+                let p = self.mob_pos(m)?;
+                let d = d2(cp, p);
+                let in_area = d <= r2 && d >= min2;
+                let los = Some(m) == center
+                    || spell.npc_no_los
+                    || no_los
+                    || los_from
+                        .zip(self.combat_body(m))
+                        .is_some_and(|(a, b)| self.melee_los(a, b));
+                (in_area && los).then_some((d, m))
+            })
+            .collect()
+    }
+
+    /// One wave of a beacon (`EntityList::AESpell` centered on it): the mobs around `pos` the
+    /// caster's spell may hit, nearest first, at most `cap` of them (the beacon's count; `None` is
+    /// the spell's usual cap).
+    pub(crate) fn beacon_wave_targets(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        pos: [f32; 4],
+        affect_caster: bool,
+        cap: Option<i32>,
+    ) -> Vec<u16> {
+        let detrimental = spell.formula.detrimental;
+        let mut v = self.ae_candidates(
+            caster,
+            spell,
+            pos,
+            Some(crate::combat::Body::at(pos)),
+            None,
+            false,
+            false,
+        );
+        v.retain(|&(_, m)| {
+            (affect_caster || m != caster) && self.spell_affects(caster, m, detrimental)
+        });
+        v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let max = cap.unwrap_or_else(|| self.aoe_max_targets(caster, spell));
+        let mut out: Vec<u16> = v.into_iter().map(|(_, m)| m).collect();
+        if max > 0 {
+            out.truncate(max as usize);
+        }
         out
     }
 
     /// The target cap of `EntityList::AESpell`: the spell's own `aemaxtargets`, else a player's
     /// detrimental targeted AE (not Lull or Mez) or point blank AE gets its rule, else
     /// `Spells:DefaultAOEMaxTargets`; 0 means no cap. (`Spells:OldRainTargets` only changes how a
-    /// rain's count carries over its waves: rains are not ported.)
+    /// rain's count carries over its waves: beacons.rs.)
     pub(crate) fn aoe_max_targets(&self, caster: u16, spell: &SpellData) -> i32 {
         use st::*;
         let f = &spell.formula;
@@ -483,6 +846,37 @@ mod tests {
         ))
     }
 
+    /// `Mob::SpellFinished`: a beneficial point blank spell hits the caster by itself first, outside the area loop and its
+    /// target cap (`affect_caster` is false for `ST_AECaster`); an NPC caster is no target of its own area spell.
+    #[test]
+    fn a_beneficial_point_blank_spell_hits_the_caster_outside_the_cap() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let ally = client(&mut s, "Ally", [10.0, 0.0, 0.0, 0.0]);
+        let second = client(&mut s, "Second", [20.0, 0.0, 0.0, 0.0]);
+        let mut sp = spell(st::AE_CASTER, false);
+        sp.ae_max_targets = 1;
+        assert_eq!(
+            s.spell_target_list(me, me, &sp),
+            vec![me, ally],
+            "the caster, then one of the others (the cap counts the loop only)"
+        );
+        sp.ae_max_targets = 0;
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![me, ally, second]);
+        // an NPC casting a beneficial area spell on a friend is no target of it
+        let boss = npc(&mut s, [100.0, 0.0, 0.0, 0.0]);
+        let friend = npc(&mut s, [110.0, 0.0, 0.0, 0.0]);
+        let mut heal = spell(st::AE_TARGET, false);
+        heal.aoe_range = 50.0;
+        heal.range = 200.0;
+        let list = s.spell_target_list(boss, friend, &heal);
+        assert!(
+            !list.contains(&boss),
+            "the NPC caster is left out of the loop: {list:?}"
+        );
+        assert!(list.contains(&friend));
+    }
+
     #[test]
     fn area_around_the_caster_hits_the_enemies_in_range_nearest_first_up_to_the_limit() {
         let mut s = world();
@@ -504,6 +898,24 @@ mod tests {
         // players only: no NPC is hit
         sp.pcnpc_only = 1;
         assert!(s.spell_target_list(me, mid, &sp).is_empty());
+    }
+
+    /// A ring spell lands around the ground location of the caster's `OP_CastSpell`, not its target; the
+    /// caster is not hit.
+    #[test]
+    fn a_ring_spell_lands_at_the_ring_location() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let at_ring = npc(&mut s, [200.0, 0.0, 0.0, 0.0]);
+        let near_me = npc(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        let mut sp = spell(st::RING, true);
+        sp.formula.target_type = st::RING;
+        sp.npc_no_los = true;
+        s.entity.clients.get_mut(&me).unwrap().casting.target_ring = [200.0, 0.0, 0.0];
+        assert_eq!(s.spell_aim(me, near_me, &sp), Some(me));
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![at_ring]);
+        s.entity.clients.get_mut(&me).unwrap().casting.target_ring = [10.0, 0.0, 0.0];
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![near_me]);
     }
 
     /// `Spells:TargetedAOEMaxTargets` (default 4), `PointBlankAOEMaxTargets` and
@@ -575,6 +987,19 @@ mod tests {
         );
         pet.pet = Some(crate::pets::PetState::new(b, b"Bob".to_vec(), 0, 1, 0));
         let pid = s.add_npc(pet);
+        // ... only when its owner has Pet Affinity (SE 237, here from a worn effect)
+        assert!(!s.spell_target_list(a, a, &sp).contains(&pid));
+        s.entity
+            .clients
+            .get_mut(&b)
+            .unwrap()
+            .vitals
+            .worn_fx
+            .push(crate::spell_bonuses::Fx {
+                id: 237,
+                value: 1,
+                ..Default::default()
+            });
         assert!(s.spell_target_list(a, a, &sp).contains(&pid));
         let mut no_pets = sp.clone();
         no_pets.formula.target_type = st::GROUP_NO_PETS;
@@ -582,6 +1007,147 @@ mod tests {
         // a heal never reaches a hostile NPC
         let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
         assert!(!s.spell_target_list(a, a, &sp).contains(&foe));
+    }
+
+    /// DetermineSpellTargets: an undead-only spell takes an undead (or a vampire) target and refuses a
+    /// humanoid with CANNOT_AFFECT_NPC; a giant spell takes a Velious raid giant. Before, they took any
+    /// target.
+    #[test]
+    fn a_body_type_spell_takes_only_a_target_of_that_body() {
+        let mut s = world();
+        let me = client(&mut s, "Ann", [0.0; 4]);
+        let ghoul = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        let orc = npc(&mut s, [5.0, 0.0, 0.0, 0.0]);
+        s.mob_mut(ghoul).unwrap().bodytype = 3;
+        s.mob_mut(orc).unwrap().bodytype = 1;
+        let undead = spell(st::UNDEAD, true);
+        assert_eq!(s.spell_aim(me, ghoul, &undead), Some(ghoul));
+        assert_eq!(s.spell_aim(me, orc, &undead), None);
+        assert_eq!(s.body_target_refusal(me, orc, &undead), Some(251));
+        assert_eq!(s.body_target_refusal(me, 0, &undead), Some(214));
+        s.mob_mut(orc).unwrap().bodytype = 9;
+        assert_eq!(s.spell_aim(me, orc, &spell(st::GIANT, true)), Some(orc));
+        assert_eq!(s.spell_aim(me, orc, &spell(st::TARGET, true)), Some(orc));
+    }
+
+    fn raid_member(name: &str, group: u32) -> crate::raids::RaidMember {
+        crate::raids::RaidMember {
+            name: name.into(),
+            character_id: 0,
+            group,
+            class: 1,
+            level: 1,
+            is_group_leader: false,
+            is_raid_leader: false,
+            is_looter: false,
+            main_assister: 0,
+            main_marker: 0,
+        }
+    }
+
+    /// `Raid::CastGroupSpell`: the caster and the members of its raid group in range; a member outside the
+    /// raid's groups is touched alone.
+    #[test]
+    fn a_group_spell_reaches_the_raid_group_of_its_caster() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let b = client(&mut s, "Bob", [10.0, 0.0, 0.0, 0.0]);
+        let other = client(&mut s, "Cat", [12.0, 0.0, 0.0, 0.0]);
+        let far = client(&mut s, "Far", [400.0, 0.0, 0.0, 0.0]);
+        let loose = client(&mut s, "Lou", [5.0, 0.0, 0.0, 0.0]);
+        let mut r = crate::raids::Raid::new(9, "Ann");
+        for (name, group) in [
+            ("Ann", 2),
+            ("Bob", 2),
+            ("Cat", 3),
+            ("Far", 2),
+            ("Lou", crate::raids::RAID_GROUPLESS),
+            ("Elsewhere", 2),
+        ] {
+            r.members.push(raid_member(name, group));
+        }
+        s.raids.raids.insert(9, r);
+        let sp = spell(st::GROUP, false);
+        assert_eq!(s.spell_target_list(a, a, &sp), vec![a, b]);
+        let _ = (other, far);
+        assert_eq!(s.spell_target_list(loose, loose, &sp), vec![loose]);
+        // the single target group spell (type 43) takes a member of the raid group, not of another
+        let single = spell(st::GROUP_CLIENT_AND_PET, false);
+        assert_eq!(s.spell_target_list(a, b, &single), vec![b]);
+        assert!(s.spell_target_list(a, other, &single).is_empty());
+    }
+
+    /// The group target types of `DetermineSpellTargets` with /tgb: a buff with a duration goes to the
+    /// target's group and to its caster; a spell without a duration, a caster without /tgb and an NPC
+    /// target stay with the caster's own group.
+    #[test]
+    fn target_group_buff_sends_a_group_buff_to_the_group_of_the_target() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let mate = client(&mut s, "Mat", [5.0, 0.0, 0.0, 0.0]);
+        let b = client(&mut s, "Bob", [10.0, 0.0, 0.0, 0.0]);
+        let c = client(&mut s, "Cat", [12.0, 0.0, 0.0, 0.0]);
+        let mut g = Group::new(1, "Ann".into());
+        g.add_member("Ann".into(), 1, false);
+        g.add_member("Mat".into(), 2, false);
+        s.groups.groups.insert(1, g);
+        let mut g = Group::new(2, "Bob".into());
+        g.add_member("Bob".into(), 3, false);
+        g.add_member("Cat".into(), 4, false);
+        s.groups.groups.insert(2, g);
+        let mut buff = spell(st::GROUP, false);
+        buff.formula.buff_duration = 100;
+        buff.formula.good_effect = 1;
+        assert!(buff.is_beneficial());
+        // without /tgb the target does not matter
+        assert_eq!(s.spell_aim(a, b, &buff), Some(a));
+        assert_eq!(s.spell_target_list(a, a, &buff), vec![a, mate]);
+        s.entity.clients.get_mut(&a).unwrap().tgb = true;
+        assert_eq!(s.spell_aim(a, b, &buff), Some(b));
+        assert_eq!(s.spell_target_list(a, b, &buff), vec![b, c, a]);
+        // an ungrouped target: the caster and the target
+        let lone = client(&mut s, "Lon", [3.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.spell_aim(a, lone, &buff), Some(lone));
+        assert_eq!(s.spell_target_list(a, lone, &buff), vec![a, lone]);
+        // an NPC that is nobody's pet, no target, and a spell without a duration: the caster's group
+        let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.spell_aim(a, foe, &buff), Some(a));
+        assert_eq!(s.spell_aim(a, 0, &buff), Some(a));
+        let mut heal = buff.clone();
+        heal.formula.buff_duration = 0;
+        assert_eq!(s.spell_aim(a, b, &heal), Some(a));
+        // Character:EnableTGB off
+        s.rules.set("Character:EnableTGB", "false");
+        assert_eq!(s.spell_aim(a, b, &buff), Some(a));
+    }
+
+    #[test]
+    fn song_range_widens_a_beneficial_bard_songs_area() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let mut song = spell(st::AE_BARD, false);
+        song.formula.classes = [255; 16];
+        song.formula.classes[7] = 10;
+        song.aoe_range = 0.0;
+        song.range = 0.0;
+        // no area and no range: 10
+        assert_eq!(s.caster_aoe_range(a, &song), 10.0);
+        song.aoe_range = 100.0;
+        s.entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .vitals
+            .worn_fx
+            .push(crate::spell_bonuses::Fx {
+                id: 270,
+                value: 50,
+                ..Default::default()
+            });
+        assert_eq!(s.caster_aoe_range(a, &song), 150.0);
+        // a spell that is no bard song is not widened
+        song.formula.classes[7] = 255;
+        assert_eq!(s.caster_aoe_range(a, &song), 100.0);
     }
 
     #[test]

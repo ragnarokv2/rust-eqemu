@@ -321,6 +321,24 @@ async fn one_seed(
     ));
     let me = add_client(&mut s, "Fuzzer", 1);
     let other = add_client(&mut s, "Victim", 2);
+    // every other seed is a character a GM gave a class, a race or a level no player has (`#set
+    // class_permanent` and the others take any number): no table may be read with it unchecked
+    if seed.is_multiple_of(2) {
+        const CLASSES: [u8; 8] = [0, 17, 32, 33, 41, 100, 200, 255];
+        const RACES: [u16; 6] = [0, 13, 127, 733, 2_000, u16::MAX];
+        const LEVELS: [u8; 4] = [0, 1, 127, 255];
+        let n = (seed / 2) as usize;
+        if let Some(c) = s.cl(me) {
+            match n % 3 {
+                0 => c.class_ = CLASSES[n / 3 % CLASSES.len()],
+                1 => c.race = RACES[n / 3 % RACES.len()],
+                _ => c.level = LEVELS[n / 3 % LEVELS.len()],
+            }
+            c.pp.class_ = u32::from(c.class_);
+            c.pp.race = u32::from(c.race);
+            c.pp.level = u32::from(c.level);
+        }
+    }
     // a client that has not finished zoning in: the connecting opcodes get hostile input too
     let newbie = add_client(&mut s, "Newbie", 3);
     if let Some(c) = s.cl(newbie) {
@@ -622,10 +640,10 @@ async fn one_world_seed(
     let _idle = Idle;
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     crate::timer::set_for_test(10_000);
-    let (mut s, _) = crate::itest::server(0, db, vec![crate::itest::test_zone_row()]);
-    let (tx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
+    let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+    let (wtx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
     s.world
-        .on_event(&crate::servertalk::LinkEvent::Connected(tx));
+        .on_event(&crate::servertalk::LinkEvent::Connected(wtx.clone()));
     let mut src = DbItems::default();
     for (id, name, stack, bag, nodrop) in ITEMS {
         src.insert(item(id, name, stack, bag, nodrop));
@@ -637,18 +655,27 @@ async fn one_world_seed(
         ));
         s.running = true;
     };
-    boot(&mut s);
-    let me = add_client(&mut s, "Fuzzer", 1);
-    let other = add_client(&mut s, "Victim", 2);
-    let npc = s.add_npc(crate::npc::Npc::new(
-        std::sync::Arc::new(crate::npc_types::NpcType {
-            name: "Fuzz_Guard".into(),
-            ..Default::default()
-        }),
-        0,
-        [1.0, 2.0, 3.0, 4.0],
-        None,
-    ));
+    // every fourth seed: a zone process that sleeps (no zone, nobody in it), which gets the messages
+    // world sends to every zone server
+    let asleep = seed.is_multiple_of(4);
+    let (me, other, npc) = if asleep {
+        s.running = true;
+        (1, 2, 3)
+    } else {
+        boot(&mut s);
+        let me = add_client(&mut s, "Fuzzer", 1);
+        let other = add_client(&mut s, "Victim", 2);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                name: "Fuzz_Guard".into(),
+                ..Default::default()
+            }),
+            0,
+            [1.0, 2.0, 3.0, 4.0],
+            None,
+        ));
+        (me, other, npc)
+    };
     let ops = world_ops();
     let sizes = struct_sizes();
     let mut sent = 0u64;
@@ -700,6 +727,16 @@ async fn one_world_seed(
             c.outbox.clear();
         }
         while wrx.try_recv().is_ok() {}
+        if asleep {
+            // a boot request woke it: a new sleeping process takes its place
+            if s.zone.is_some() || !s.running {
+                (s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+                s.world
+                    .on_event(&crate::servertalk::LinkEvent::Connected(wtx.clone()));
+                s.running = true;
+            }
+            continue;
+        }
         // a shutdown or zone boot request ends the zone: the next message finds a fresh one
         if s.zone.is_none() || !s.running {
             boot(&mut s);
@@ -745,6 +782,339 @@ fn the_world_link_survives_hostile_input() {
         "{} distinct panics (see FUZZ PANIC lines)",
         found.len()
     );
+}
+
+/// The lower case words in the string literals of the GM command sources: their sub commands and keywords.
+fn gm_keywords() -> Vec<String> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if !e.file_name().to_string_lossy().starts_with("gmcmd") {
+            continue;
+        }
+        let text = std::fs::read(e.path()).unwrap_or_default();
+        for (i, part) in text.split(|&b| b == b'"').enumerate() {
+            let word = (1..=20).contains(&part.len())
+                && part
+                    .iter()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_');
+            if i % 2 == 1 && word {
+                v.push(String::from_utf8_lossy(part).into_owned());
+            }
+        }
+    }
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Every GM command as the text after `#`, with the words of its usage line: the commands of the table and
+/// the sub commands of `#set`, `#show` and `#find`.
+fn gm_commands() -> Vec<(String, Vec<String>)> {
+    fn words(usage: &str) -> Vec<String> {
+        usage
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+    let mut v: Vec<(String, Vec<String>)> = crate::gmcmd_table::COMMANDS
+        .iter()
+        .map(|(name, usage, _, _)| ((*name).to_string(), words(usage)))
+        .collect();
+    for (parent, table) in [
+        ("set", crate::gmcmd_table::SET_COMMANDS),
+        ("show", crate::gmcmd_table::SHOW_COMMANDS),
+        ("find", crate::gmcmd_table::FIND_COMMANDS),
+    ] {
+        for (sub, usage, _, _) in table {
+            v.push((format!("{parent} {sub}"), words(usage)));
+        }
+    }
+    v
+}
+
+/// One hostile argument of a GM command.
+fn gm_word(r: &mut Rng, keys: &[String], usage: &[String], ids: [u16; 3]) -> Vec<u8> {
+    const NUMS: [&str; 36] = [
+        "0",
+        "1",
+        "-1",
+        "2",
+        "10",
+        "100",
+        "255",
+        "256",
+        "1000",
+        "32767",
+        "32768",
+        "65535",
+        "65536",
+        "-32769",
+        "2147483647",
+        "2147483648",
+        "-2147483648",
+        "-2147483649",
+        "4294967295",
+        "4294967296",
+        "18446744073709551615",
+        "99999999999999999999999",
+        "-0",
+        "+5",
+        "0.5",
+        "-0.5",
+        "1e9",
+        "1e39",
+        "1e309",
+        "nan",
+        "inf",
+        "-inf",
+        "0x10",
+        "1.",
+        ".",
+        "-",
+    ];
+    const NAMES: [&str; 26] = [
+        "Fuzzer",
+        "Victim",
+        "Newbie",
+        "Fuzz_Guard",
+        "Fuzz_Guard000",
+        "qeynos2",
+        "qeynos",
+        "all",
+        "help",
+        "on",
+        "off",
+        "true",
+        "false",
+        "me",
+        "target",
+        "?",
+        "*",
+        "%",
+        "'",
+        "\\",
+        "%s%n",
+        "{}",
+        "\u{e9}",
+        "\u{65e5}\u{672c}\u{8a9e}",
+        "\u{1f642}",
+        "\"a b",
+    ];
+    let pick = |r: &mut Rng, n: usize| r.below(n as u64) as usize;
+    match r.below(16) {
+        0..=3 if !usage.is_empty() => usage[pick(r, usage.len())].clone().into_bytes(),
+        0..=6 if !keys.is_empty() => keys[pick(r, keys.len())].clone().into_bytes(),
+        0..=10 => NUMS[pick(r, NUMS.len())].as_bytes().to_vec(),
+        11 => match r.below(3) {
+            0 => ids[pick(r, 3)].to_string().into_bytes(),
+            1 => ITEMS[pick(r, ITEMS.len())].0.to_string().into_bytes(),
+            _ => EXTREME[pick(r, EXTREME.len())].to_string().into_bytes(),
+        },
+        12 => NAMES[pick(r, NAMES.len())].as_bytes().to_vec(),
+        // bytes of any value but the separator and the terminator
+        13 => (0..=r.below(12))
+            .map(|_| match r.next() as u8 {
+                0 | b' ' => 0xff,
+                b => b,
+            })
+            .collect(),
+        // a say link: the marker, a body of the RoF2 length or of another, a name, the marker
+        14 => {
+            let n = if r.below(2) == 0 { 56 } else { pick(r, 80) };
+            let mut w = vec![0x12];
+            w.extend((0..n).map(|_| match r.below(4) {
+                0 => 0x80 | r.next() as u8,
+                1 => b"0123456789ABCDEFabcdef"[pick(r, 22)],
+                2 => b'0',
+                _ => match r.next() as u8 {
+                    0 | b' ' => b'0',
+                    b => b,
+                },
+            }));
+            w.extend(b"Fuzz");
+            if r.below(4) != 0 {
+                w.push(0x12);
+            }
+            w
+        }
+        _ => {
+            let c = [b'A', b'9', b'%', 0xe9, b'"', b'-'][pick(r, 6)];
+            vec![c; 1 + pick(r, 4000)]
+        }
+    }
+}
+
+/// A zone with a GM, a player, an NPC and the test items.
+fn gm_world(db: crate::db::Db) -> (Server, u16, u16, u16) {
+    let (mut s, _) = crate::itest::server(0, db, vec![crate::itest::test_zone_row()]);
+    let mut src = DbItems::default();
+    for (id, name, stack, bag, nodrop) in ITEMS {
+        src.insert(item(id, name, stack, bag, nodrop));
+    }
+    s.items.source = Box::new(src);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let gm = add_client(&mut s, "Fuzzer", 1);
+    if let Some(c) = s.cl(gm) {
+        c.admin = 255;
+    }
+    let other = add_client(&mut s, "Victim", 2);
+    give(&mut s, gm, 23, 9002, 20);
+    give(&mut s, other, 24, 9001, 1);
+    let t = crate::npc_types::NpcType {
+        name: "Fuzz_Guard".into(),
+        level: 30,
+        max_hp: 100,
+        current_hp: 100,
+        ..Default::default()
+    };
+    let npc = s.add_npc(crate::npc::Npc::new(
+        std::sync::Arc::new(t),
+        0,
+        [1.0, 2.0, 3.0, 4.0],
+        None,
+    ));
+    (s, gm, other, npc)
+}
+
+async fn one_gm_seed(
+    seed: u64,
+    rounds: usize,
+    db: crate::db::Db,
+    found: &mut BTreeMap<String, (u32, String)>,
+) -> u64 {
+    install_watchdog();
+    quiet_console();
+    struct Idle;
+    impl Drop for Idle {
+        fn drop(&mut self) {
+            HEARTBEAT.store(0, Ordering::Relaxed);
+        }
+    }
+    let _idle = Idle;
+    let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    crate::timer::set_for_test(10_000);
+    let keys = gm_keywords();
+    let commands = gm_commands();
+    let mut sent = 0u64;
+    for _ in 0..rounds {
+        let (mut s, mut gm, mut other, mut npc) = gm_world(db.clone());
+        let (tx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
+        s.world
+            .on_event(&crate::servertalk::LinkEvent::Connected(tx));
+        let start = r.below(commands.len() as u64) as usize;
+        for k in 0..commands.len() {
+            let (name, usage) = &commands[(start + k) % commands.len()];
+            // a command may have removed its sender (a kick, a zone change, a shutdown): a new zone then
+            if !s.entity.clients.contains_key(&gm) || !s.entity.clients.contains_key(&other) {
+                (s, gm, other, npc) = gm_world(db.clone());
+            }
+            let ids = [gm, other, npc];
+            // one command in eight comes from the player without status
+            let who = if r.below(8) == 0 { other } else { gm };
+            let target = match r.below(6) {
+                0 => None,
+                1 => Some(who),
+                2 => Some(if who == gm { other } else { gm }),
+                3 | 4 => Some(npc),
+                _ => Some(r.next() as u16),
+            };
+            if let Some(c) = s.cl(who) {
+                c.combat.target = target;
+            }
+            let mut msg = format!("#{name}").into_bytes();
+            for _ in 0..r.below(7) {
+                msg.push(b' ');
+                msg.extend(gm_word(&mut r, &keys, usage, ids));
+            }
+            let shown: String = msg.escape_ascii().to_string().chars().take(400).collect();
+            let desc = format!("client {who} (gm {gm}) target {target:?}: {shown}");
+            LAST.with(|l| *l.borrow_mut() = desc.clone());
+            HEARTBEAT.fetch_add(1, Ordering::Relaxed);
+            sent += 1;
+            if (Catch(Box::pin(s.command_dispatch(who, &msg, false))))
+                .await
+                .is_err()
+            {
+                let at = WHERE.with(|w| w.borrow().clone());
+                found.entry(at).or_insert((0, desc)).0 += 1;
+            }
+            for c in s.entity.clients.values_mut() {
+                c.outbox.clear();
+            }
+            while wrx.try_recv().is_ok() {}
+            if k % 64 == 0 {
+                drop_console_lines();
+            }
+        }
+    }
+    sent
+}
+
+/// Every GM command and every `#set` / `#show` / `#find` sub command with hostile arguments (extreme and
+/// malformed numbers, bytes over 0x7f, say links, very long words, the names and ids of the zone's mobs,
+/// the keywords of the command sources), from a GM and from a player, with and without a target: nothing
+/// may panic or hang. `FUZZ_GM_ROUNDS` (default 2) and `FUZZ_GM_SEEDS` (default 2) size the run.
+#[test]
+fn the_gm_commands_survive_hostile_arguments() {
+    let env = |name: &str, default: u64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let (rounds, seeds) = (env("FUZZ_GM_ROUNDS", 2) as usize, env("FUZZ_GM_SEEDS", 2));
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
+    let mut sent = 0;
+    for seed in 1..=seeds {
+        sent += rt.block_on(one_gm_seed(
+            seed,
+            rounds,
+            crate::itest::dead_db(),
+            &mut found,
+        ));
+    }
+    eprintln!("{sent} GM commands sent");
+    for (at, (n, desc)) in &found {
+        eprintln!(
+            "FUZZ PANIC x{n} at {at}
+    first input: {desc}"
+        );
+    }
+    assert!(
+        found.is_empty(),
+        "{} distinct panics (see FUZZ PANIC lines)",
+        found.len()
+    );
+}
+
+/// The commands the GM fuzz broke, each an arithmetic overflow on a number at the end of its type:
+/// `#aggrozone` (hate plus the first-hit bonus), `#worldshutdown` (seconds to milliseconds) and `#damage`
+/// on a player (the PvP share of the hit).
+#[tokio::test(flavor = "current_thread")]
+async fn the_commands_the_gm_fuzz_broke_run() {
+    let (mut s, gm, other, _) = gm_world(crate::itest::dead_db());
+    for (target, cmd) in [
+        (gm, "#aggrozone 99999999999999999999999 4294967296"),
+        (gm, "#worldshutdown 99999999999999999999999 2"),
+        (gm, "#worldshutdown 2 18446744073709551615"),
+        (other, "#damage 99999999999999999999999"),
+    ] {
+        if let Some(c) = s.cl(gm) {
+            c.combat.target = Some(target);
+        }
+        assert!(
+            s.command_dispatch(gm, cmd.as_bytes(), false).await >= 0,
+            "{cmd}"
+        );
+    }
 }
 
 mod db_fuzz;

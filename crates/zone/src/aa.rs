@@ -729,6 +729,23 @@ impl<'a> Env<'a> {
 }
 
 impl Server {
+    /// `ApplyAABonuses` SE_GrantForage (372): an AA that grants Forage gives a client without the skill a point
+    /// of it (`SetSkill(SkillForage, 1)` when the raw skill is 0).
+    pub(crate) async fn grant_forage_skill(&mut self, id: u16) {
+        const SKILL_FORAGE: usize = 27;
+        if self.aa_effects(id, 372).is_empty() {
+            return;
+        }
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.pp.skills[SKILL_FORAGE] == 0)
+        {
+            self.set_skill(id, SKILL_FORAGE, 1).await;
+        }
+    }
+
     /// Client::GrantAlternateAdvancementAbility: ranks 1..=`points` of an ability are bought in
     /// order (the price unless `ignore_cost`), those the character cannot take are skipped
     pub async fn grant_aa(&mut self, id: u16, aa_id: i32, points: i32, ignore_cost: bool) -> bool {
@@ -1017,7 +1034,7 @@ impl Server {
         total
     }
 
-    /// Client::TogglePassiveAlternativeAdvancement (the weapon stance part is not ported)
+    /// Client::TogglePassiveAlternativeAdvancement (the weapon stance part is in weapon_stance.rs)
     async fn toggle_passive_aa(&mut self, id: u16, data: &AaData, rank: &Rank, ability_id: i32) {
         let has_stance = |r: &Rank| r.effects.iter().any(|e| e.effect_id == 476);
         if self.spell_buys_aa_rank(rank.spell) {
@@ -1078,6 +1095,7 @@ impl Server {
         c.aa.bonuses = env.calc_bonuses(&c.aa);
         c.calc_bonuses(&self.combat_data, &self.rules);
         self.save_aa(id).await;
+        self.grant_forage_skill(id).await;
         self.send_aa_points(id);
         self.send_aa_stats(id);
     }

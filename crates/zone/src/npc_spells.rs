@@ -7,11 +7,10 @@
 //! recast delays, `min_hp` / `max_hp` windows and the "don't X me before" gates. A cast takes the
 //! spell's cast time, then lands through `land_spell` (resists, buffs, damage).
 //!
-//! Not ported: NPC mana (an NPC never runs out), `AICheckCloseBeneficialSpells` (healing and buffing
-//! allies: NPCs only help themselves), the cure and resurrect types, dispel and escape casts do nothing
-//! more than start the spell, `SpellType_Pet` summons through the normal pet effect, procs of the spell
-//! list (`attack_proc`, `range_proc`, `defensive_proc`), `npc_spells_effects`, and interrupts of an NPC
-//! cast (an NPC casting is never interrupted, stuns excepted).
+//! NPC mana, the heals and buffs for allies in range (`AICheckCloseBeneficialSpells`), the procs of the
+//! spell list and `npc_spells_effects` are here too.
+//!
+//! Not ported: the cure and resurrect types (mercenaries and bots use them upstream).
 
 use eq_db_repos::tables::npc_spells::NpcSpells;
 use eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries;
@@ -387,15 +386,26 @@ impl Server {
         n.mob.mana = max;
     }
 
-    /// NPC::Process `tic_timer` mana regen: `mana_regen` plus 2 (`NPC:UseMeditateBasedManaRegen`) or the
-    /// sitting bonus (not tracked: 0). Not ported: the meditate skill term of the rule.
-    fn npc_mana_regen(&mut self, id: u16) {
+    /// NPC::Process `tic_timer` mana regen: `mana_regen` plus, with `NPC:UseMeditateBasedManaRegen`, 2
+    /// (engaged or no meditate skill) or `((meditate / 10 + (level - level / 4)) / 4) + 4`, else the
+    /// sitting bonus of 3.
+    pub(crate) fn npc_mana_regen(&mut self, id: u16) {
         let meditate = self.rules.b("NPC:UseMeditateBasedManaRegen");
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
+        let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
+        let skill = i64::from(self.combat_data.cap(n.class_, n.level, 31));
+        let engaged = !n.combat.hate.is_empty();
+        let bonus = if !meditate {
+            if n.appearance == 1 { 3 } else { 0 }
+        } else if !engaged && skill > 0 {
+            let level = i64::from(n.level);
+            ((skill / 10 + (level - level / 4)) / 4) + 4
+        } else {
+            2
+        };
+        let n = self.entity.npcs.get_mut(&id).unwrap();
         if n.mob.mana < n.mob.max_mana {
-            let bonus = if meditate { 2 } else { 0 };
             n.mob.mana =
                 (n.mob.mana + n.npc_type.combat.mana_regen + bonus).clamp(0, n.mob.max_mana);
         }
@@ -1021,7 +1031,11 @@ impl Server {
             }
             // a stunned NPC loses its cast
             let (done, stunned) = {
-                let n = self.entity.npcs.get_mut(&id).unwrap();
+                // a cast that ended earlier in this pass may have killed this NPC: it is out of the list
+                // at once (its corpse has the id)
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    continue;
+                };
                 let stunned = n.combat.stun.active() || n.buffs.mezzed;
                 let casting = n.mob.casting.active.as_mut();
                 (
@@ -1044,7 +1058,9 @@ impl Server {
                 continue;
             }
             let (due, engaged, target, idle_vars) = {
-                let n = self.entity.npcs.get_mut(&id).unwrap();
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    continue;
+                };
                 // IsPetStop: the pet does nothing; IsPetRegroup: not engaged, it idles
                 let (stopped, regroup) = n
                     .pet
@@ -1189,9 +1205,22 @@ impl Server {
             self.npc_cast_finished(id, false);
             return;
         };
-        for t in self.spell_target_list(id, target, &spell) {
-            self.land_spell_with(id, t, &mob, &spell, Some(adjust))
-                .await;
+        if crate::beacons::is_ae_duration_spell(&spell) {
+            // IsAEDurationSpell: the waves come from a beacon (at the caster for a point blank spell)
+            let at = (spell.formula.target_type != crate::spell_targets::st::AE_CASTER)
+                .then_some(target);
+            if let Some(mut pos) = at
+                .and_then(|t| self.mob_pos(t))
+                .or_else(|| self.mob_pos(id))
+            {
+                pos[3] = 0.0;
+                self.add_beacon(pos, id, &spell, adjust);
+            }
+        } else {
+            for t in self.spell_target_list(id, target, &spell) {
+                self.land_spell_with(id, t, &mob, &spell, Some(adjust))
+                    .await;
+            }
         }
         // SpellFinished: the mana is used up (a script's cast uses the item slot: free)
         if let Some(n) = self.entity.npcs.get_mut(&id)
@@ -1562,6 +1591,49 @@ mod tests {
         assert_eq!(s.entity.npcs[&nid].mob.mana, 100, "capped at the maximum");
     }
 
+    /// `NPC::Process` mana regen: with `NPC:UseMeditateBasedManaRegen` an NPC out of combat gains
+    /// `((meditate / 10 + level - level / 4) / 4) + 4` (its Meditate skill is the cap of its class at its level) on top
+    /// of `mana_regen`, an engaged one 2; without the rule a sitting NPC gets 3.
+    #[tokio::test]
+    async fn npc_mana_regen_follows_the_meditate_skill_and_the_sitting_bonus() {
+        let (mut s, _client, nid) = fixture();
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((2, 20, 31), 200);
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.mob.max_mana = 500;
+            n.mob.level = 20;
+            n.class_ = 2;
+            n.npc_type = Arc::new(caster_type(2, 500));
+        }
+        let mana_after = |s: &mut Server| {
+            s.entity.npcs.get_mut(&nid).unwrap().mob.mana = 50;
+            s.npc_mana_regen(nid);
+            s.entity.npcs[&nid].mob.mana
+        };
+        // no rule, standing: the plain regen
+        assert_eq!(mana_after(&mut s), 80);
+        s.entity.npcs.get_mut(&nid).unwrap().appearance = 1;
+        assert_eq!(mana_after(&mut s), 83, "sitting adds 3");
+        s.entity.npcs.get_mut(&nid).unwrap().appearance = 0;
+        s.rules.set("NPC:UseMeditateBasedManaRegen", "true");
+        // idle: ((200 / 10 + 20 - 5) / 4) + 4 = 12
+        assert_eq!(s.combat_data.cap(2, 20, 31), 200, "the seeded cap");
+        s.entity.npcs.get_mut(&nid).unwrap().combat.hate.clear();
+        assert_eq!(mana_after(&mut s), 92);
+        // engaged: 2
+        let foe = s.entity.clients.keys().next().copied().unwrap();
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .hate
+            .add(foe, 1, 1);
+        assert_eq!(mana_after(&mut s), 82);
+    }
+
     #[tokio::test]
     async fn a_healer_npc_heals_a_hurt_ally_until_it_is_out_of_mana() {
         let (mut s, healer, ally) = healer_fixture().await;
@@ -1652,6 +1724,42 @@ mod tests {
         (s, client, pid, foe)
     }
 
+    /// The pass over the casting NPCs: a cast that ends kills an NPC that comes later in the same pass (a
+    /// player's caster pet here). The dead NPC is out of the list at once (its corpse has the id); the pass
+    /// goes on without it instead of stopping the zone.
+    #[tokio::test]
+    async fn a_cast_that_kills_a_later_npc_does_not_stop_the_pass() {
+        let (mut s, client, nid) = fixture();
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                class_: 12,
+                level: 5,
+                max_hp: 1,
+                current_hp: 1,
+                ..Default::default()
+            }),
+            0,
+            [3.0, 3.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(client, vec![], 0, 0, 0));
+        let pid = s.add_npc(pet);
+        assert!(pid > nid, "the pet comes later in the pass");
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        give_spell(&mut s, pid, NUKE, 0, -1);
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.combat.hate.add(pid, 1_000, 0);
+            n.combat.target = Some(pid);
+        }
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs.contains_key(&pid), "the nuke killed the pet");
+        assert!(s.entity.npcs.contains_key(&nid));
+    }
+
     #[tokio::test]
     async fn a_caster_pet_nukes_its_owners_target_and_pays_mana() {
         let (mut s, _client, pet, foe) = pet_fixture();
@@ -1737,6 +1845,24 @@ mod tests {
         s.recalculate_buffs(nid);
         let b = &s.entity.npcs[&nid].mob.buffs.stats;
         assert_eq!((b.ac, b.str), (40, 25));
+    }
+
+    /// An NPC's AE duration spell (a rain) is cast from a beacon, not once.
+    #[tokio::test]
+    async fn an_npc_rain_makes_a_beacon() {
+        let (mut s, _client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let mut rain = nuke(900);
+        rain.formula.target_type = crate::spell_targets::st::AE_TARGET;
+        rain.aoe_range = 100.0;
+        rain.extra.ints.ae_duration = 7500;
+        s.spells.insert_for_test(rain);
+        s.process_npc_spells().await;
+        for _ in 0..4 {
+            crate::timer::set_for_test(crate::timer::current_time() + 1000);
+            s.process_npc_spells().await;
+        }
+        assert_eq!(s.beacons.len(), 1, "one cast, one beacon");
     }
 
     #[tokio::test]

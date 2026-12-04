@@ -8,9 +8,9 @@
 //! Opcodes upstream has no handler for (OP_CharInventory, OP_Unknown, OP_WorldObjectsSent after
 //! the zone-in, ...) are not logged as unhandled any more (`upstream_opcodes.rs`). OP_FloatListThing
 //! goes to upstream's cheat manager (`ProcessMovementHistory`), which is not ported: it is ignored.
-//! Not ported: applying the chat and combat filters where upstream calls `FilteredMessage*` (the
-//! filter table is kept and the three checks of `MessageString` run), tribute itself (only the
-//! lists are sent), a boat that is controlled by a client, blocked buffs refusing a buff, mercenaries.
+//! Not ported: mercenaries. Elsewhere: the chat and combat filters where upstream calls `FilteredMessage*`
+//! (filtered_msgs.rs, with the three checks of `MessageString`), tribute itself (tribute.rs), a boat that is
+//! controlled by a client (client_process.rs), blocked buffs refusing a buff (`is_blocked_buff`).
 
 use eq_db_repos::tables::{tribute_levels::TributeLevels, tributes::Tributes};
 use eq_rof2::ops::*;
@@ -97,11 +97,14 @@ impl crate::client::Client {
     }
 }
 
-/// MessageString's own filter checks: a hidden spell damage, melee crit or spell crit message is dropped.
+/// MessageString's own filter checks: a hidden spell damage, melee crit, spell crit, damage shield
+/// or focus effect message is dropped.
 pub(crate) fn message_filtered(filters: &[u8; FILTER_COUNT], typ: u32) -> bool {
     (filters[13] == HIDE && typ == chat::NON_MELEE)
         || (filters[12] == HIDE && typ == chat::MELEE_CRIT)
         || (filters[11] == HIDE && typ == chat::SPELL_CRIT)
+        || (filters[18] == HIDE && typ == chat::DAMAGE_SHIELD)
+        || (filters[22] == HIDE && typ == chat::FOCUS_EFFECT)
 }
 
 impl Server {
@@ -372,7 +375,7 @@ impl Server {
     }
 
     /// Client::SendTributes: one OP_TributeInfo per tribute that is not a guild tribute (the numbers
-    /// are in network byte order, as the C++ sends them; tribute itself is not ported).
+    /// are in network byte order, as the C++ sends them; tribute itself is tribute.rs).
     pub async fn send_tributes(&mut self, id: u16) {
         let packets: Vec<Vec<u8>> = self
             .tribute_list()
@@ -517,6 +520,15 @@ mod tests {
         // a hidden spell damage message is dropped by MessageString
         assert!(message_filtered(&t, chat::NON_MELEE));
         assert!(!message_filtered(&t, chat::WHITE));
+        let mut hidden = [SHOW; FILTER_COUNT];
+        hidden[18] = HIDE;
+        hidden[22] = HIDE;
+        assert!(message_filtered(&hidden, chat::DAMAGE_SHIELD));
+        assert!(message_filtered(&hidden, chat::FOCUS_EFFECT));
+        assert!(!message_filtered(
+            &[SHOW; FILTER_COUNT],
+            chat::DAMAGE_SHIELD
+        ));
         // a wrong size changes nothing
         s.handle_set_server_filter(a, &[0; 8]);
         assert_eq!(s.entity.clients[&a].filters, t);

@@ -34,7 +34,7 @@ By default nothing is registered.
 
 ## How it is tested
 
-- `tests/oracle.rs`: 3,646 vectors (2,476 encode, 1,170 decode, 193 opcodes). The C++ oracle in `harness/`
+- `tests/oracle.rs`: 3,875 vectors (2,476 encode, 1,170 decode, 229 opcodes). The C++ oracle in `harness/`
   recorded them by running upstream's real rof2.cpp on generated inputs. The Rust output is byte-for-byte
   the same. The vectors include evolving items (every packet type, with and without a cached
   `required_amount`) and OP_MercenaryDataUpdate with several mercenaries and stances.

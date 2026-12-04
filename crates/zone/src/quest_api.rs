@@ -532,6 +532,31 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::Guild {
+                client,
+                create,
+                guild_id,
+                rank,
+                name,
+                leader,
+            } => {
+                if create {
+                    self.quest_create_guild(client as u16, &name, &leader).await;
+                } else {
+                    self.quest_set_guild(client as u16, guild_id, rank).await;
+                }
+            }
+            HostAction::DzLockoutOp {
+                character,
+                kind,
+                expedition,
+                event,
+                seconds,
+                uuid,
+            } => {
+                self.quest_dz_lockout_op(character, kind, &expedition, &event, seconds, &uuid)
+                    .await
+            }
             HostAction::ExpModifierSet {
                 character,
                 zone,
@@ -550,6 +575,61 @@ impl Server {
                     }
                 }
                 "instance_timer" => self.set_instance_timer(value.max(0) as u32),
+                "instance_time_remaining" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        z.instance_time_remaining = value as u32;
+                    }
+                }
+                "signal" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        z.zone_signals.push_back(value as i32);
+                    }
+                }
+                // Zone::DisableRespawnTimers: every spawn point waits for ever
+                "disable_respawn_timers" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        for s in &mut z.spawns.spawn2_list {
+                            s.respawn_time = u32::MAX;
+                        }
+                    }
+                }
+                // Zone::ClearSpawnTimers: the saved respawn rows of this instance
+                "clear_spawn_timers" => {
+                    let ids: Vec<u32> = self
+                        .zone
+                        .as_ref()
+                        .map(|z| z.spawns.spawn2_list.iter().map(|s| s.spawn2_id).collect())
+                        .unwrap_or_default();
+                    for id in ids {
+                        self.update_respawn_time(id, 0).await;
+                    }
+                }
+                // QuestManager::rain / snow / setsky (QueueClients(.., ignore_sender = false): every client)
+                "rain" | "snow" | "sky" => {
+                    let w = value as u32;
+                    if key == "sky" {
+                        if let Some(z) = self.zone.as_mut() {
+                            z.newzone_data.sky = w as u8;
+                            let p = crate::pod::to_vec(&z.newzone_data);
+                            self.entity
+                                .queue_clients(None, false, eq_rof2::ops::OP_NewZone, &p);
+                        }
+                    } else {
+                        let snow = key == "snow";
+                        if let Some(z) = self.zone.as_mut() {
+                            z.zone_weather = if snow {
+                                (w as u8).wrapping_add(1)
+                            } else {
+                                w as u8
+                            };
+                        }
+                        let mut p = [0u8; 8];
+                        p[0] = u8::from(snow);
+                        p[4..8].copy_from_slice(&w.to_le_bytes());
+                        self.entity
+                            .queue_clients(None, false, eq_rof2::ops::OP_Weather, &p);
+                    }
+                }
                 _ => {}
             },
             HostAction::ToggleSpawnEvent {
@@ -809,6 +889,8 @@ impl Server {
                     && let Some(n) = self.entity.npcs.get_mut(&(npc as u16))
                 {
                     crate::loot::npc_add_item(n, &item, charges, equip, augments);
+                    // NPC::AddLootDrop: EVENT_LOOT_ADDED
+                    self.quest_event_loot_added(npc as u16, item_id, charges, augments);
                 }
             }
             HostAction::NpcAddLootTable { npc, table } => {
@@ -975,6 +1057,26 @@ impl Server {
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
+            HostAction::CorpseOp {
+                id,
+                op: eq_quest_lua::CorpseOp::Bury,
+            } => self.depop_player_corpse_cmd(id as u16, true).await,
+            HostAction::CorpseOp {
+                id,
+                op:
+                    eq_quest_lua::CorpseOp::Summon {
+                        client,
+                        spell,
+                        check_distance,
+                    },
+            } => {
+                if spell {
+                    self.summon_corpse_by_spell(client as u16, id as u16).await;
+                } else {
+                    self.summon_corpse(client as u16, id as u16, check_distance)
+                        .await;
+                }
+            }
             HostAction::CorpseOp { id, op } => self.quest_corpse_op(id as u16, op),
             HostAction::ObjectOp { id, op } => self.quest_object_op(id as u16, op).await,
             HostAction::MerchantSetItem {
@@ -1023,25 +1125,8 @@ impl Server {
                 max_level,
                 ignore_mods,
             } => {
-                // Client::AddLevelBasedExp: percent of the experience of the level (capped at the
-                // client's level) as quest experience. shortcut: goes through client_add_exp
-                // (kill-experience path), and the LevelBasedEXPMods table is not applied
-                let _ = ignore_mods;
-                let award = self.entity.clients.get(&(client as u16)).map(|c| {
-                    let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-                    let (f, r) = (self.rules.f(), self.rules.formula_rules());
-                    let max = if max_level == 0 || u16::from(c.level) < u16::from(max_level) {
-                        u16::from(c.level)
-                    } else {
-                        u16::from(max_level)
-                    };
-                    let (hi, lo) = (f.exp_for_level(&m, r, max + 1), f.exp_for_level(&m, r, max));
-                    u64::from(hi.wrapping_sub(lo)) * u64::from(percent.min(100)) / 100
-                });
-                if let Some(a) = award {
-                    self.client_add_exp(client as u16, a.min(u64::from(u32::MAX)) as u32)
-                        .await;
-                }
+                self.client_add_level_based_exp(client as u16, percent, max_level, ignore_mods)
+                    .await;
             }
             HostAction::TaskActivity {
                 client,
@@ -1159,6 +1244,100 @@ impl Server {
                 self.summon_bagged_items(client as u16, bag_id, &items)
                     .await;
             }
+            HostAction::SendMail {
+                to,
+                from,
+                subject,
+                message,
+            } => {
+                let p = ucs_mail_packet(&to, &from, &subject, &message);
+                self.world.send(crate::servertalk::OP_UCS_MAIL_MESSAGE, &p);
+            }
+            HostAction::DecreaseByID {
+                client,
+                item_id,
+                quantity,
+            } => {
+                self.decrease_by_id(client as u16, item_id, quantity).await;
+            }
+            HostAction::PutItemInInventory {
+                client,
+                slot,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                // Client::PutItemInInventory(slot, inst): the instance of the item is put in the slot as it is
+                let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .await
+                else {
+                    return;
+                };
+                self.put_item_in_inventory(client as u16, slot, inst, true)
+                    .await;
+            }
+            HostAction::DropItem { client, slot } => {
+                self.drop_item(client as u16, slot, true).await;
+            }
+            // the raw InventoryProfile calls of `Lua_Inventory`: the in-memory profile only
+            HostAction::InvPut {
+                client,
+                slot,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                if let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .await
+                    && let Some(c) = self.cl(client as u16)
+                {
+                    c.items.inv.put_item(slot, inst);
+                }
+            }
+            HostAction::InvPushCursor {
+                client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                if let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .await
+                    && let Some(c) = self.cl(client as u16)
+                {
+                    c.items.inv.push_cursor(inst);
+                }
+            }
+            HostAction::InvPop { client, slot } => {
+                if let Some(c) = self.cl(client as u16) {
+                    let _ = c.items.inv.pop_item(slot);
+                }
+            }
+            HostAction::InvSwap {
+                client,
+                source,
+                dest,
+            } => {
+                if let Some(c) = self.cl(client as u16) {
+                    c.items.inv.swap_item(source, dest, 0, 0, 0, 0);
+                }
+            }
+            HostAction::RemoveItem {
+                client,
+                item_id,
+                quantity,
+            } => {
+                self.remove_item_by_id(client as u16, item_id, quantity)
+                    .await;
+            }
+            HostAction::ParcelDelivery { slot, to } => {
+                self.send_parcel_delivery_to_world(slot, &to);
+            }
             HostAction::SummonItemIntoInventory {
                 client,
                 item_id,
@@ -1217,6 +1396,42 @@ impl Server {
                         &mut o,
                     );
                     self.add_object(o, true);
+                }
+            }
+            HostAction::CreateModelObject {
+                entity_id,
+                model,
+                pos,
+                kind,
+                decay_ms,
+            } => {
+                let id = entity_id as u16;
+                if id != 0 {
+                    self.entity.take_reserved(id);
+                    let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+                    let mut o =
+                        crate::doors::Object::from_model(&model, pos, kind, decay_ms, zone_id);
+                    crate::doors::fix_object_z(
+                        self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
+                        &mut o,
+                    );
+                    self.add_object_with_id(o, id, true);
+                }
+            }
+            HostAction::CreateNpc { spec, pos } => {
+                self.quest_create_npc(&spec, pos);
+            }
+            HostAction::CreateDoor {
+                entity_id,
+                model,
+                pos,
+                open_type,
+                size,
+            } => {
+                let id = entity_id as u16;
+                if id != 0 {
+                    self.create_door(&model, pos, open_type, size, Some(id))
+                        .await;
                 }
             }
             HostAction::ZoneEmote { color, msg } => {
@@ -1413,7 +1628,7 @@ impl Server {
                     return;
                 };
                 if c.take_money_from_pp(copper, update_client) {
-                    // SaveCurrency (RecalcWeight: weight is not ported)
+                    // SaveCurrency (RecalcWeight: RoF2 coin has no weight)
                     let (cid, loaded, pp) = (c.character_id, c.currency_loaded, c.pp.clone());
                     if loaded {
                         crate::writer::save_currency(&self.writer, cid, &pp).await;
@@ -1516,7 +1731,8 @@ impl Server {
             HostAction::GroupOp(op) => match op {
                 eq_quest_lua::GroupOp::Disband(gid) => self.disband_group(gid, true).await,
                 eq_quest_lua::GroupOp::Message { sender, msg } => {
-                    self.send_group_chat(sender as u16, msg.as_bytes());
+                    self.send_group_chat(sender as u16, 0, 100, msg.as_bytes())
+                        .await;
                 }
                 eq_quest_lua::GroupOp::SplitMoney { splitter, coin } => {
                     self.quest_group_split_money(splitter as u16, coin).await;
@@ -1777,5 +1993,415 @@ impl Server {
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         Some(self.add_npc_as(npc, reserved))
+    }
+}
+
+impl Server {
+    /// An item instance as a script describes it (item, charges, the six augments, attuned); None for an unknown item.
+    async fn quest_item_instance(
+        &mut self,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    ) -> Option<crate::item_instance::ItemInstance> {
+        self.load_items(std::iter::once(item_id).chain(augments).collect())
+            .await;
+        let data = self.get_item(item_id)?;
+        let mut inst = crate::item_instance::ItemInstance::create_base(
+            data,
+            charges as i16,
+            &mut self.items.serials,
+        );
+        for (i, a) in augments.iter().enumerate().filter(|(_, a)| **a != 0) {
+            if let Some(ad) = self.get_item(*a) {
+                let aug =
+                    crate::item_instance::ItemInstance::create_base(ad, 0, &mut self.items.serials);
+                inst.put_augment(i as u8, aug);
+            }
+        }
+        inst.attuned = attuned;
+        Some(inst)
+    }
+}
+
+/// `QuestManager::SendMail`: ServerMailMessageHeader_Struct {from[64], to[64], subject[128], message[]} (the message
+/// ends with its terminator).
+pub(crate) fn ucs_mail_packet(to: &str, from: &str, subject: &str, message: &str) -> Vec<u8> {
+    let mut p = vec![0u8; 256];
+    for (at, len, s) in [(0, 64, from), (64, 64, to), (128, 128, subject)] {
+        let b = eq_db_repos::latin1_encode(s);
+        let n = b.len().min(len - 1);
+        p[at..at + n].copy_from_slice(&b[..n]);
+    }
+    p.extend(eq_db_repos::latin1_encode(message));
+    p.push(0);
+    p
+}
+
+#[cfg(test)]
+mod mutator_tests {
+    use super::*;
+    use crate::item_instance::{ItemInstance, Serials};
+    use eq_quest_lua::HostAction;
+    use std::sync::Arc;
+
+    #[test]
+    fn the_mail_packet_has_from_to_subject_and_the_message() {
+        let p = ucs_mail_packet("Bob", "Alice", "Hi", "Body text");
+        assert_eq!(p.len(), 256 + "Body text".len() + 1);
+        assert_eq!(&p[..6], b"Alice ");
+        assert_eq!(&p[64..68], b"Bob ");
+        assert_eq!(&p[128..131], b"Hi ");
+        assert_eq!(&p[256..], b"Body text ");
+        // a field that is too long is cut to leave its terminator
+        let long = "x".repeat(100);
+        let p = ucs_mail_packet(&long, "A", "S", "m");
+        assert_eq!(p[64 + 62], b'x');
+        assert_eq!(p[64 + 63], 0);
+    }
+
+    fn stack(s: &mut crate::Server, client: u16, slot: i16, id: u32, charges: i16) {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                slot,
+                ItemInstance::new(Arc::new(d), charges, &mut Serials::default()),
+            );
+    }
+
+    fn held(s: &crate::Server, client: u16, slot: i16) -> Option<i32> {
+        s.entity.clients[&client]
+            .items
+            .inv
+            .get(slot)
+            .map(|i| i32::from(i.charges))
+    }
+
+    /// `Client::DecreaseByID`: false when the possessions and bags hold too few (nothing is taken); otherwise the
+    /// stack gives the quantity; the bank is not looked in.
+    #[tokio::test]
+    async fn decrease_by_id_takes_from_the_possessions_and_refuses_when_short() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        stack(&mut s, client, 23, 7001, 5);
+        // the bank (slot 2000) is not counted
+        stack(&mut s, client, 2000, 7001, 9);
+        assert!(
+            !s.decrease_by_id(client, 7001, 6).await,
+            "5 in the bags, the bank does not count"
+        );
+        assert_eq!(held(&s, client, 23), Some(5), "nothing was taken");
+        assert!(s.decrease_by_id(client, 7001, 3).await);
+        assert_eq!(held(&s, client, 23), Some(2));
+        assert_eq!(held(&s, client, 2000), Some(9), "the bank is left alone");
+        assert!(!s.decrease_by_id(client, 7002, 1).await, "no such item");
+    }
+
+    /// The raw `Inventory` calls act on the in-memory profile only: a put, a swap, a cursor push and a pop leave
+    /// the database and the client's packets alone (the C++ `InventoryProfile` does the same).
+    #[tokio::test]
+    async fn the_raw_inventory_calls_change_the_profile_in_memory_only() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let row = eq_db_repos::tables::items::Items {
+            id: 7101,
+            Name: "Thing".into(),
+            ..Default::default()
+        };
+        s.items.source.absorb(&[row], &s.rules.clone());
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let c = u32::from(client);
+        let id_at = |s: &crate::Server, slot: i16| {
+            s.entity.clients[&client]
+                .items
+                .inv
+                .get(slot)
+                .map(|i| i.id())
+        };
+        s.quest_do(HostAction::InvPut {
+            client: c,
+            slot: 23,
+            item_id: 7101,
+            charges: 1,
+            augments: [0; 6],
+            attuned: false,
+        })
+        .await;
+        assert_eq!(id_at(&s, 23), Some(7101));
+        s.quest_do(HostAction::InvSwap {
+            client: c,
+            source: 23,
+            dest: 24,
+        })
+        .await;
+        assert_eq!((id_at(&s, 23), id_at(&s, 24)), (None, Some(7101)));
+        s.quest_do(HostAction::InvPushCursor {
+            client: c,
+            item_id: 7101,
+            charges: 1,
+            augments: [0; 6],
+            attuned: false,
+        })
+        .await;
+        assert_eq!(
+            s.entity.clients[&client]
+                .items
+                .inv
+                .cursor_item()
+                .map(|i| i.id()),
+            Some(7101)
+        );
+        s.quest_do(HostAction::InvPop {
+            client: c,
+            slot: 24,
+        })
+        .await;
+        assert_eq!(id_at(&s, 24), None);
+        assert!(
+            s.entity.clients[&client].outbox.is_empty(),
+            "nothing was sent to the client"
+        );
+        // what the script asks the zone first: PutItem's slot answer, SwapItem's verdict on a copy
+        assert_eq!(s.quest_inv_get(client, "PutSlot", [23.0, 0.0]), Some(23.0));
+        // (a slot outside every range the profile knows is not refused: the C++ falls through the same way)
+        assert_eq!(
+            s.quest_inv_get(client, "PutSlot", [9999.0, 0.0]),
+            Some(9999.0)
+        );
+        assert_eq!(s.quest_inv_get(client, "SwapItem", [23.0, 24.0]), Some(1.0));
+        assert_eq!(id_at(&s, 24), None, "asking does not swap");
+    }
+
+    /// `Object:DeleteItem(index)`: a container object loses the item at that bag index; a plain object is left alone.
+    #[tokio::test]
+    async fn object_delete_item_takes_one_item_out_of_a_container_object() {
+        use eq_quest_lua::ObjectOp;
+        let (mut s, _client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7201;
+        d.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+        d.BagSlots = 10;
+        let mut bag = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        for (idx, id) in [(1u8, 7202u32), (3, 7203)] {
+            let mut c: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            c.ID = id;
+            bag.contents.insert(
+                idx,
+                ItemInstance::new(Arc::new(c), 1, &mut Serials::default()),
+            );
+        }
+        let mut data: eq_rof2::structs::emu::Object_Struct = eq_rof2::pod::zeroed();
+        data.x = 1.0;
+        let mut o = crate::doors::Object::from_struct(0, 2, 3, data);
+        o.item = Some(bag);
+        let id = s.add_object(o, false);
+        s.quest_object_op(id, ObjectOp::DeleteItem(3)).await;
+        let held: Vec<u8> = s.entity.objects[&id]
+            .item
+            .as_ref()
+            .unwrap()
+            .contents
+            .keys()
+            .copied()
+            .collect();
+        assert_eq!(
+            held,
+            vec![1],
+            "the item at index 3 is gone, the other stays"
+        );
+        // an object without a bag is not touched
+        let mut o2 = crate::doors::Object::from_struct(0, 2, 3, data);
+        let mut plain: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        plain.ID = 7204;
+        o2.item = Some(ItemInstance::new(
+            Arc::new(plain),
+            1,
+            &mut Serials::default(),
+        ));
+        let id2 = s.add_object(o2, false);
+        s.quest_object_op(id2, ObjectOp::DeleteItem(0)).await;
+        assert!(s.entity.objects[&id2].item.is_some());
+    }
+
+    /// `HostAction::RemoveItem` is `Client::RemoveItem`: the quantity from the stack.
+    #[tokio::test]
+    async fn remove_item_and_put_item_in_inventory_act_on_the_inventory() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        stack(&mut s, client, 23, 7001, 5);
+        s.quest_do(HostAction::RemoveItem {
+            client: u32::from(client),
+            item_id: 7001,
+            quantity: 2,
+        })
+        .await;
+        assert_eq!(held(&s, client, 23), Some(3));
+    }
+}
+
+#[cfg(test)]
+mod weather_tests {
+    use eq_quest_lua::HostAction;
+
+    /// QuestManager::rain / snow / setsky: the zone's weather, its sky and the packets to every client
+    #[tokio::test]
+    async fn rain_snow_and_sky_change_the_zone_and_tell_the_clients() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let a = s.entity.add_client(c);
+        let sent = |s: &mut crate::Server, op| {
+            let c = s.entity.clients.get_mut(&a).unwrap();
+            let v: Vec<Vec<u8>> = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == op)
+                .map(|(_, b)| b.clone())
+                .collect();
+            c.outbox.clear();
+            v
+        };
+        s.quest_do(HostAction::ZoneSet {
+            key: "rain",
+            value: 2,
+        })
+        .await;
+        assert_eq!(s.zone.as_ref().unwrap().zone_weather, 2);
+        let p = sent(&mut s, eq_rof2::ops::OP_Weather);
+        assert_eq!((p[0][0], p[0][4]), (0, 2));
+        s.quest_do(HostAction::ZoneSet {
+            key: "snow",
+            value: 1,
+        })
+        .await;
+        assert_eq!(
+            s.zone.as_ref().unwrap().zone_weather,
+            2,
+            "snow stores weather + 1"
+        );
+        let p = sent(&mut s, eq_rof2::ops::OP_Weather);
+        assert_eq!((p[0][0], p[0][4]), (1, 1));
+        s.quest_do(HostAction::ZoneSet {
+            key: "sky",
+            value: 7,
+        })
+        .await;
+        assert_eq!(s.zone.as_ref().unwrap().newzone_data.sky, 7);
+        assert_eq!(sent(&mut s, eq_rof2::ops::OP_NewZone).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod create_tests {
+    use eq_quest_lua::HostAction;
+
+    /// eq.create_door / create_ground_object_from_model: the reserved entity id becomes the door's and the object's
+    #[tokio::test]
+    async fn a_door_and_a_model_object_take_the_reserved_ids() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let id = match s.entity.reserve_spawn(u32::MAX, false) {
+            Some(eq_quest_lua::SpawnSlot::Reserved(id)) => id as u16,
+            other => panic!("{other:?}"),
+        };
+        s.quest_do(HostAction::CreateModelObject {
+            entity_id: u32::from(id),
+            model: "BOX".into(),
+            pos: [1.0, 2.0, 3.0, 4.0],
+            kind: 2,
+            decay_ms: 0,
+        })
+        .await;
+        let o = &s.entity.objects[&id];
+        assert_eq!((o.kind, o.entity_id), (2, id));
+        assert_eq!(crate::pod::cstr(&o.data.object_name), b"BOX".to_vec());
+        let did = match s.entity.reserve_spawn(u32::MAX, false) {
+            Some(eq_quest_lua::SpawnSlot::Reserved(id)) => id as u16,
+            other => panic!("{other:?}"),
+        };
+        assert_ne!(did, id);
+        s.quest_do(HostAction::CreateDoor {
+            entity_id: u32::from(did),
+            model: "DOOR1".into(),
+            pos: [1.0, 2.0, 3.0, 4.0],
+            open_type: 58,
+            size: 100,
+        })
+        .await;
+        let d = &s.entity.doors[&did];
+        assert_eq!((d.entity_id, d.row.opentype, d.row.size), (did, 58, 100));
+    }
+}
+
+#[cfg(test)]
+mod zone_set_tests {
+    use eq_quest_lua::HostAction;
+
+    /// Zones:Signal queues, SetInstanceTimeRemaining stores (the getter reads it), DisableRespawnTimers sets every spawn point to forever
+    #[tokio::test]
+    async fn zone_signals_instance_time_and_respawn_timers() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        for (key, v) in [
+            ("signal", 5),
+            ("signal", 9),
+            ("instance_time_remaining", 123),
+        ] {
+            s.quest_do(HostAction::ZoneSet { key, value: v }).await;
+        }
+        let z = s.zone.as_ref().unwrap();
+        assert_eq!(
+            z.zone_signals.iter().copied().collect::<Vec<_>>(),
+            vec![5, 9]
+        );
+        assert_eq!(z.instance_time_remaining, 123);
+        assert_eq!(
+            crate::quest_zone_fields::zone_field(z, None, "GetInstanceTimeRemaining"),
+            Some(eq_quest_lua::ItemVal::Int(123))
+        );
+        s.quest_do(HostAction::ZoneSet {
+            key: "disable_respawn_timers",
+            value: 0,
+        })
+        .await;
+        s.quest_do(HostAction::ZoneSet {
+            key: "clear_spawn_timers",
+            value: 0,
+        })
+        .await;
+        assert!(
+            s.zone
+                .as_ref()
+                .unwrap()
+                .spawns
+                .spawn2_list
+                .iter()
+                .all(|p| p.respawn_time == u32::MAX)
+        );
     }
 }

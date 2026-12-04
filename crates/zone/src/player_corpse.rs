@@ -8,9 +8,10 @@
 //!
 //! Looting a player corpse goes through corpse.rs (the loot packets are shared with NPC corpses).
 //!
-//! Not ported: PVP loot (PlayerKillItem), the graveyard (this zone has none), GM corpse commands,
-//! SummonAllCharacterCorpses and the corpse depop messages to other zones, Become-NPC corpses,
-//! Zone:LevelBasedEXPMods, the corpse light, quest/Lua corpse events, player event logs.
+//! Not ported: Become-NPC corpses, the corpse light, the quest events of a player's death. Elsewhere or
+//! below: PVP loot (PlayerKillItem, corpse.rs), the graveyard timer, GM corpse commands (#corpse),
+//! SummonAllCharacterCorpses and the corpse depop messages to other zones (`summon_all_corpses`),
+//! Zone:LevelBasedEXPMods, the player event logs (`pe_rez`, `pe_death`).
 //! Without a world link, consent and resurrection requests are applied in this zone directly
 //! (the C++ sends them through world and gets them back).
 
@@ -49,12 +50,12 @@ pub const CORPSEDRAG_STOP: u32 = 4066;
 /// Chat::SpellWornOff
 const CHAT_SPELL_WORN_OFF: u32 = 284;
 
-/// KilledByTypes
+/// `KilledByTypes` (zone/common.h), stored in `character_corpses.killed_by`: a death without a killer
+/// is `Killed_NPC`, the default of `Client::Death`
 pub mod killed_by {
-    pub const NONE: u8 = 0;
-    pub const NPC: u8 = 1;
+    pub const NPC: u8 = 0;
+    pub const DUEL: u8 = 1;
     pub const PVP: u8 = 2;
-    pub const DUEL: u8 = 3;
 }
 
 /// EQ::consent
@@ -117,7 +118,7 @@ impl PlayerCorpseData {
             rezzed_exp: 0,
             gm_exp: 0,
             remaining_rez_time: 0,
-            killed_by: killed_by::NONE,
+            killed_by: killed_by::NPC,
             consent_names: vec![],
             consent_guild: 0,
             consent_group: 0,
@@ -217,6 +218,7 @@ pub fn death_exp_loss(
     exp_for_level: u32,
     rules: &Rules,
     killed_by_client: bool,
+    level_exp_mod: Option<f32>,
 ) -> i32 {
     let mut loss = if rules.b("Character:UseDeathExpLossMult") {
         const LOSSES: [f32; 11] = [
@@ -228,6 +230,11 @@ pub fn death_exp_loss(
     } else {
         (f64::from(level) * (f64::from(level) / 18.0) * 12000.0) as i32
     };
+    // Zone:LevelBasedEXPMods: the loss scales with the level's ExpMod (a level with no entry
+    // reads 0: kept C++ quirk, `level_exp_mod[GetLevel()]` default-constructs a zero entry)
+    if let Some(m) = level_exp_mod {
+        loss = (loss as f32 * m) as i32;
+    }
     if loss > 0 && rules.b("Character:DeathKeepLevel") {
         let level_exp = (exp as i32).wrapping_sub(exp_for_level as i32);
         if loss > level_exp {
@@ -794,18 +801,37 @@ impl Server {
         }
         let db = self.db.clone();
         let mut conn = db.conn().await.ok()?;
-        let rows = crate::db::ok(
-            db.repo::<CharacterCorpseItems>()
-                .get_where(&mut conn, &format!("`corpse_id` = {}", cc.id))
-                .await,
-            "LoadCharacterCorpse items",
-        );
-        let decay_secs = crate::db::ok(
-            db.repo::<CharacterCorpses>()
-                .get_decay_timer(&mut conn, cc.id)
-                .await,
-            "GetCharacterCorpseDecayTimer",
-        );
+        // Fixed vs C++: a corpse whose items or age could not be read is not made (its rows stay, it
+        // comes with the next load). Made without its items it is an empty corpse, which is deleted
+        // with its stored items when its loot window closes; made without its age it decays in 2 s.
+        let failed = |what: &str, e: &mysql_async::Error| {
+            crate::db::note_err(e);
+            log!(
+                Error,
+                "MySQL query failed ({what}): {e}; corpse [{}] of [{}] is not loaded",
+                cc.id,
+                cc.charname
+            );
+        };
+        let rows = match db
+            .repo::<CharacterCorpseItems>()
+            .get_where(&mut conn, &format!("`corpse_id` = {}", cc.id))
+            .await
+        {
+            Ok(r) => r,
+            // no items table: no corpse has stored items
+            Err(e) if crate::db::is_missing_table(&e) => vec![],
+            Err(e) => {
+                failed("LoadCharacterCorpse items", &e);
+                return None;
+            }
+        };
+        let decay_secs = db
+            .repo::<CharacterCorpses>()
+            .get_decay_timer(&mut conn, cc.id)
+            .await
+            .inspect_err(|e| failed("GetCharacterCorpseDecayTimer", e))
+            .ok()?;
         drop(conn);
         let ids: Vec<u32> = rows
             .iter()
@@ -1544,14 +1570,21 @@ impl Server {
         } else if op == OP_RezzComplete.0 {
             // the answer came back to the zone the corpse is in: the corpse is the one the offer
             // named (database id), never a name a client typed
-            if let Some(p) = self
-                .entity
-                .corpses
-                .values_mut()
-                .filter_map(|c| c.player.as_mut())
-                .find(|p| p.db_id == dbid && dbid != 0)
+            // a spell that only summons the player to the corpse (SE_SummonToCorpse) leaves the corpse
+            // open to a resurrection
+            let summon_only = self.spells.get(r.spellid as u16).is_some_and(|e| {
+                e.formula
+                    .effect_id
+                    .contains(&crate::spell_corpse::SE_SUMMON_TO_CORPSE)
+            });
+            if !summon_only
+                && let Some(p) = self
+                    .entity
+                    .corpses
+                    .values_mut()
+                    .filter_map(|c| c.player.as_mut())
+                    .find(|p| p.db_id == dbid && dbid != 0)
             {
-                // spells that summon to a corpse are not ported: every rez completes it
                 p.rezzed = true;
                 p.complete_resurrection(false);
             }
@@ -1745,13 +1778,36 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let old_level = c.level;
+        let (old_level, old_exp) = (c.level, c.pp.exp);
         let xp = u64::from(c.pp.exp) + restored.max(0) as u64;
+        // SetEXP's gain message before the level is recomputed: the resurrection forms
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let (f, r) = (self.rules.f(), &self.rules.formula);
+        let span = f
+            .exp_for_level(&m, r, u16::from(old_level) + 1)
+            .saturating_sub(f.exp_for_level(&m, r, u16::from(old_level)));
+        let gained = xp.saturating_sub(u64::from(c.pp.exp));
         crate::death::set_exp(c, &self.combat_data, &self.rules, xp);
-        let new_level = c.level;
-        if new_level != old_level {
-            self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
+        if gained > 0 {
+            const REZ_REGAIN: u32 = 289;
+            let show = self.rules.i("Character:ShowExpValues");
+            let (amount, percent) = crate::quest::exp_amount_texts(
+                show,
+                gained,
+                0,
+                gained as f32 / span.max(1) as f32 * 100.0,
+                0.0,
+            );
+            if show > 0 {
+                c.message(
+                    334,
+                    &format!("You regain {amount} experience from resurrection. {percent}"),
+                );
+            } else {
+                c.message_string(334, REZ_REGAIN);
+            }
         }
+        self.client_exp_changed(id, old_level, old_exp);
         self.client_save_character_data(id).await;
     }
 }
@@ -1780,15 +1836,32 @@ mod tests {
     }
 
     #[test]
+    fn level_exp_mod_scales_the_death_loss_and_a_missing_entry_zeroes_it() {
+        let r = rules();
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.5)),
+            133_333
+        );
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 0, &r, false, Some(2.0)),
+            533_332
+        );
+        assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.0)), 0);
+    }
+
+    #[test]
     fn level_based_loss_is_level_times_level_over_18_times_12000() {
         // level 20: 20 * (20 / 18.0) * 12000 = 266666
-        assert_eq!(death_exp_loss(20, 5_000_000, 0, &rules(), false), 266_666);
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 0, &rules(), false, None),
+            266_666
+        );
     }
 
     #[test]
     fn no_loss_below_the_level_rule_or_when_a_client_killed_you() {
-        assert_eq!(death_exp_loss(9, 1_000, 0, &rules(), false), 0);
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &rules(), true), 0);
+        assert_eq!(death_exp_loss(9, 1_000, 0, &rules(), false, None), 0);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &rules(), true, None), 0);
     }
 
     #[test]
@@ -1796,19 +1869,22 @@ mod tests {
         let mut r = rules();
         r.set("Character:UseDeathExpLossMult", "true");
         // multiplier 3 = 3.5%
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 35_000);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false, None), 35_000);
         r.set("Character:DeathExpLossMultiplier", "11");
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 35_000);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false, None), 35_000);
         r.set("Character:DeathExpLossMultiplier", "10");
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 110_000);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false, None), 110_000);
     }
 
     #[test]
     fn keep_level_stops_the_loss_at_the_level_floor() {
         let mut r = rules();
         r.set("Character:DeathKeepLevel", "true");
-        assert_eq!(death_exp_loss(20, 5_000_000, 4_999_000, &r, false), 1_000);
-        assert_eq!(death_exp_loss(20, 5_000_000, 5_000_000, &r, false), 0);
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 4_999_000, &r, false, None),
+            1_000
+        );
+        assert_eq!(death_exp_loss(20, 5_000_000, 5_000_000, &r, false, None), 0);
     }
 
     #[test]
@@ -1852,6 +1928,8 @@ mod tests {
         assert!(p.rez_timer.enabled());
         assert_eq!(p.remaining_rez_time, 10_800_000);
         // a duel death gets the short window
+        // the numbers character_corpses.killed_by holds
+        assert_eq!((killed_by::NPC, killed_by::DUEL, killed_by::PVP), (0, 1, 2));
         p.killed_by = killed_by::DUEL;
         p.set_rez_timer(600_000, 10_800_000, true);
         assert_eq!(p.remaining_rez_time, 600_000);

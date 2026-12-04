@@ -1,7 +1,6 @@
 //! `database:dump` (`DatabaseDumpService`, common/database/database_dump_service.cpp): runs
 //! `mysqldump` over the table groups of `DatabaseSchema` into `backups/<db>-<date><groups>.sql`.
-//! Not ported: the bot and merc table groups (empty here), the tar / 7z compression (`--compress`
-//! logs that no compression binary is used and leaves the .sql). The credentials file
+//! Not ported: the bot and merc table groups (empty here). `--compress` packs with GNU tar or 7-Zip. The credentials file
 //! (`login.my.cnf`) is written to the current folder and removed afterwards, as upstream does.
 
 use crate::config::Config;
@@ -222,9 +221,61 @@ pub async fn dump(cfg: &Config, dir: &Path, args: &[String]) -> i32 {
     }
     eq_log::info!("Database dump created at [{file}]");
     if o.compress {
-        eq_log::warn!("Compression requested but binary not found... Skipping...");
+        compress(&path, &file_name);
     }
     0
+}
+
+/// `Process::execute(cmd)` with output: stdout and stderr together
+fn run_output(program: &str, args: &[&str]) -> String {
+    std::process::Command::new(program)
+        .args(args)
+        .output()
+        .map(|o| {
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            )
+        })
+        .unwrap_or_default()
+}
+
+/// The `--compress` step: GNU tar (a `.tar.gz`), else 7-Zip (the C++ names a 7z archive `.zip`), else a warning.
+/// The `.sql` is removed once it is packed.
+fn compress(path: &str, file_name: &str) {
+    let full = format!("{path}{file_name}");
+    let sql = format!("{full}.sql");
+    let tar = run_output("tar", &["--version"]).contains("GNU tar");
+    if !tar && !run_output("7z", &["--help"]).contains("7-Zip") {
+        eq_log::warn!("Compression requested but binary not found... Skipping...");
+        return;
+    }
+    eq_log::info!("Compression requested. Compressing dump [{sql}]");
+    let (ok, out) = if tar {
+        let out = format!("{full}.tar.gz");
+        (
+            std::process::Command::new("tar")
+                .args(["-zcf", &out, "-C", path, &format!("{file_name}.sql")])
+                .status(),
+            out,
+        )
+    } else {
+        let out = format!("{full}.zip");
+        (
+            std::process::Command::new("7z")
+                .args(["a", "-t7z", &out, &sql])
+                .status(),
+            out,
+        )
+    };
+    // the C++ removes the .sql whatever the tool said; a failed pack keeps it here (data loss)
+    if ok.is_ok_and(|s| s.success()) {
+        eq_log::info!("Compressed dump created at [{out}]");
+        let _ = std::fs::remove_file(&sql);
+    } else {
+        eq_log::error!("Compression failed, the dump stays at [{sql}]");
+    }
 }
 
 #[cfg(test)]
@@ -233,6 +284,19 @@ mod tests {
 
     fn o(a: &[&str]) -> Options {
         Options::parse(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    /// `--compress` never loses the dump: it is packed (tar or 7z found) or it stays as it was
+    #[test]
+    fn compress_packs_or_keeps_the_sql() {
+        let dir = std::env::temp_dir().join(format!("zz_dump_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = format!("{}/", dir.display());
+        std::fs::write(dir.join("db-1.sql"), "select 1;").unwrap();
+        compress(&path, "db-1");
+        let packed = dir.join("db-1.tar.gz").exists() || dir.join("db-1.zip").exists();
+        assert!(packed != dir.join("db-1.sql").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

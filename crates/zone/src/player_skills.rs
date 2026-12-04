@@ -2,9 +2,9 @@
 //! SenseTraps, SafeFallSuccess, SafePoint, UnderWorld, RandomReq, Track, TrackTarget,
 //! TrackUnknown, Begging; client_process.cpp: DoTracking; entity.cpp: MakeTrackPacket).
 //!
-//! Not ported: the quest event
-//! `EVENT_USE_SKILL`, the exempt flags of the movement cheat manager, `GetSkillReuseTime`
-//! bonuses (the reuse is the plain 9 seconds of sense traps), `Mob::Attack` of a begging
+//! The quest event
+//! `EVENT_USE_SKILL` (`check_increase_skill`), the `Assist` exempt flag of the cheat manager and the `GetSkillReuseTime`
+//! bonuses (`skill_reuse_time`) are ported. Not ported: `Mob::Attack` of a begging
 //! target (it is put on the beggar's hate list: it attacks on its next turn).
 
 use eq_formulas::combat::DamageHitInfo;
@@ -1409,12 +1409,9 @@ impl Server {
         let left = u64::from(c.pp.exp) - exploss as u64;
         {
             let c = self.entity.clients.get_mut(&id).unwrap();
-            let old = c.level;
+            let (old_level, old_exp) = (c.level, c.pp.exp);
             crate::death::set_exp(c, &self.combat_data, &self.rules, left);
-            let new = c.level;
-            if new != old {
-                self.send_appearance(id, 22, u32::from(new), false);
-            }
+            self.client_exp_changed(id, old_level, old_exp);
         }
         let c = self.entity.clients.get_mut(&id).unwrap();
         c.send_logout_packets();
@@ -1447,6 +1444,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.pp.mem_spells = [0xFFFF_FFFF; 12];
         }
+        self.quest_clear_all_proximities(id);
         // the corpse takes the old id
         let mut id = id;
         if self.rules.b("Character:LeaveCorpses") {
@@ -1455,7 +1453,7 @@ impl Server {
                 id = new_id;
                 self.clear_combat_target(old);
                 if let Some(corpse) = self
-                    .make_player_corpse(id, old, 0, crate::player_corpse::killed_by::NONE)
+                    .make_player_corpse(id, old, 0, crate::player_corpse::killed_by::NPC)
                     .await
                 {
                     self.add_player_corpse(corpse, Some(old));

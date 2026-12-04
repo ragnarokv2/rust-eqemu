@@ -1315,6 +1315,7 @@ impl GuildManager {
 }
 
 impl crate::Server {
+    /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
         match op {
@@ -1388,6 +1389,7 @@ impl crate::Server {
                         }
                     }
                     self.send_appearance(id, APPEARANCE_GUILD_ID, gid, true);
+                    self.client_update_who(id, 0);
                 }
                 if let Some(id) = hall_bank {
                     self.send_guild_bank(id).await;
@@ -1562,8 +1564,26 @@ impl crate::Server {
                     c.queue(OP_GuildsList, list.clone());
                 }
             }
+            // EntityList::SendGuildMemberLevel: GuildMemberLevel_Struct {guild_id, player_name[64], level}
+            // to the guild's clients here
+            OP_GUILD_MEMBER_LEVEL_UPDATE => {
+                let Some(s) = pod::read::<ServerOP_GuildMessage_Struct>(d) else {
+                    return;
+                };
+                let (gid, level) = (s.guild_id, s.player_level);
+                let mut b = gid.to_le_bytes().to_vec();
+                let mut name = [0u8; 64];
+                let n = pod::cstr(&s.player_name);
+                name[..n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
+                b.extend(name);
+                b.extend(level.to_le_bytes());
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.queue(OP_GuildMemberLevel, b.clone());
+                    }
+                }
+            }
             OP_GUILD_MEMBERS_LIST
-            | OP_GUILD_MEMBER_LEVEL_UPDATE
             | OP_GUILD_MEMBER_PUBLIC_NOTE
             | OP_GUILD_MEMBER_REMOVE
             | OP_GUILD_MEMBER_ADD
@@ -1572,11 +1592,31 @@ impl crate::Server {
                 let gid = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
                 self.send_guild_members_list_to_guild(gid).await;
             }
+            crate::lfg::OP_LFGUILD_UPDATE => self.world_lfguild_update(d),
             0x0070 | 0x0072 | 0x0073 | 0x0074 | 0x0075 | 0x0076 | 0x0077 => {
                 self.world_guild_tribute_message(op, d).await;
             }
             _ => {}
         }
+    }
+
+    /// ZoneGuildManager::SendToWorldMemberLevelUpdate for a client in a guild (Client::SetLevel): world
+    /// passes it to every zone with members of the guild.
+    pub(crate) fn guild_member_level_update(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if !c.is_in_a_guild() {
+            return;
+        }
+        let mut s: ServerOP_GuildMessage_Struct = pod::zeroed();
+        s.guild_id = c.guild_id;
+        s.player_level = u32::from(c.level);
+        strcpy(&mut s.player_name, &crate::npc::remove_numbers(&c.name));
+        self.world.send(
+            crate::servertalk::OP_GUILD_MEMBER_LEVEL_UPDATE,
+            pod::bytes(&s),
+        );
     }
 
     pub fn send_guild_motd_to_guild(&mut self, guild_id: u32) {
@@ -1617,6 +1657,7 @@ impl crate::Server {
             self.send_appearance(id, APPEARANCE_GUILD_ID, guild_id, true);
             self.send_appearance(id, APPEARANCE_GUILD_RANK, rank as u32, true);
             self.send_appearance(id, APPEARANCE_GUILD_SHOW, display, true);
+            self.client_update_who(id, 0);
         }
     }
 
@@ -1687,6 +1728,67 @@ impl crate::Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A guild a client joins or leaves reaches world's who list (`SendGuildSpawnAppearance` ends with
+    /// `UpdateWho`): world picks the zones of a guild message by the guild ids of that list, so without it
+    /// a new member's zone got no guild chat from elsewhere until the member zoned.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_guild_change_reaches_world_s_who_list() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::servertalk::{LinkEvent, OP_CLIENT_LIST, OP_GUILD_CHAR_REFRESH};
+        use crate::structs::emu::ServerClientList_Struct;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = b"Joiner".to_vec();
+        c.account_id = 7;
+        c.character_id = 9;
+        c.guild_id = GUILD_NONE;
+        c.data_loaded = true;
+        let id = s.entity.add_client(c);
+        // the guild ids world was told for the client, in order
+        let mut told = |s: &mut crate::Server| -> Vec<u32> {
+            let _ = s;
+            let mut out = vec![];
+            while let Ok(f) = rx.try_recv() {
+                if let Some((op, d)) = eq_servertalk::parse_message(&f[5..])
+                    && op == OP_CLIENT_LIST
+                {
+                    let who: ServerClientList_Struct = pod::read(d).unwrap();
+                    out.push({ who.guild_id });
+                }
+            }
+            out
+        };
+        // ServerOP_GuildCharRefresh: the character is in guild 5 now, then in none
+        let refresh = |guild_id: u32, old_guild_id: u32| {
+            pod::to_vec(&ServerGuildCharRefresh_Struct {
+                guild_id,
+                old_guild_id,
+                char_id: 9,
+            })
+        };
+        s.world_handle_guild_message(OP_GUILD_CHAR_REFRESH, &refresh(5, GUILD_NONE))
+            .await;
+        assert_eq!(s.entity.clients[&id].guild_id, 5);
+        assert_eq!(told(&mut s), [5]);
+        // a permission change that shows or hides the guild's name, a rank change of the guild
+        s.send_guild_spawn_appearance_for_guild(5);
+        assert_eq!(told(&mut s), [5]);
+        s.world_handle_guild_message(OP_GUILD_CHAR_REFRESH, &refresh(GUILD_NONE, 5))
+            .await;
+        assert_eq!(told(&mut s), [GUILD_NONE]);
+    }
 
     #[test]
     fn permission_bit_checks_all_ranks() {

@@ -8,8 +8,8 @@
 //!
 //! Fixed vs C++ (operational): the ghost detector (`MQGhost`, a client that does not send `OP_MovementHistoryList`
 //! for 70 s) is not armed: the RoF2 client's opcode table has no such opcode, so upstream would log a possible hack
-//! on every position update of every RoF2 player after the first minute. Not ported: the `Assist` and `Sense`
-//! exemptions (they only gate the targeting check of `Handle_OP_TargetCommand`, which is not ported), the
+//! on every position update of every RoF2 player after the first minute. Not ported: the `Sense`
+//! exemption of the targeting check of `Handle_OP_TargetCommand` (`target_hack_check`, with the `Assist` one), the
 //! `OP_UnderWorld` and boat movement checks.
 
 use crate::Server;

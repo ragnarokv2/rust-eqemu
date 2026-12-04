@@ -4,8 +4,8 @@
 //! Fixed vs C++ (memory safety): upstream's `czmove` writes `std::string` members into a raw packet buffer that
 //! never constructed them; here the packet is the fixed layout of `czww.rs`, so the command works.
 //! `api`: get_zone_list, get_server_counts, lock_status, get_reload_types, reload, get_client_list (also `full`),
-//! get_database_schema and get_guild_details are ported (the JSON is pretty printed with three spaces as jsoncpp does,
-//! but not byte for byte; get_guild_details has only what world keeps of a guild: its name, tribute and online
+//! get_database_schema and get_guild_details are ported (the JSON is written as jsoncpp does (`jsoncpp.rs`: tab indent, byte for byte;
+//! the telnet line ends are SendLine's); get_guild_details has only what world keeps of a guild: its name, tribute and online
 //! members).
 
 use crate::console_cmds::CZ_UPDATE_TYPES;
@@ -463,17 +463,8 @@ impl World {
             format!("{:.6}", started.elapsed().as_secs_f64()).into(),
         );
         let v = Value::Object(root);
-        // jsoncpp indents by three spaces
-        let text: String = serde_json::to_string_pretty(&v)
-            .unwrap_or_default()
-            .lines()
-            .map(|l| {
-                let n = l.len() - l.trim_start().len();
-                format!("{}{}", " ".repeat(n / 2 * 3), l.trim_start())
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        self.cline(id, &text.replace('\n', "\r\n"));
+        // `payload << root` (tab indent, a final newline) and then the line end of SendLine
+        self.cline(id, &crate::jsoncpp::styled(&v));
     }
 
     /// `ClientList::GetClientList` row

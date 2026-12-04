@@ -492,7 +492,7 @@ pub enum CondAction {
     DepopRepop,
     /// depop the NPC (if any); when enabled, Repop if no respawn time is left
     DepopRepopIfReady(bool),
-    /// SignalNPC(id): quests are not ported
+    /// SignalNPC(id): EVENT_SIGNAL of the spawn point's NPC
     Signal(u8),
 }
 

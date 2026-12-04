@@ -18,7 +18,7 @@ const DUEL_CONSIDERING: u32 = 1385;
 const DUEL_INPROGRESS: u32 = 13251;
 /// `Chat::NPCQuestSay`, `Chat::LightBlue`
 const NPC_QUEST_SAY: u32 = 10;
-const LIGHT_BLUE: u32 = 18;
+const LIGHT_BLUE: u32 = 4;
 /// `EQ::invtype::typeBank`, `typeSharedBank`
 const TYPE_BANK: i16 = 1;
 const TYPE_SHARED_BANK: i16 = 2;

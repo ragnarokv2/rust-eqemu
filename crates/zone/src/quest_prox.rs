@@ -3,9 +3,9 @@
 //! (EntityList::ProcessProximitySay), and the other quest actions of this slice (`eq.set_anim`,
 //! `Mob:SetRunning`, `NPC:ModifyNPCStat`).
 //!
-//! Not ported: the area list (EVENT_ENTER_AREA / LEAVE_AREA), the task proximities of
-//! Client::ProcessTaskProximities, `eq.set_proximity_range`. `ModifyNPCStat` only records the
-//! `modify_stat_<name>` entity variable: applying the stats waits for the combat state refactor.
+//! The area list (EVENT_ENTER_AREA / LEAVE_AREA) is below; the task proximities of
+//! Client::ProcessTaskProximities are `handle_task_explore`, and `eq.set_proximity_range` sets the box.
+//! `ModifyNPCStat` records the `modify_stat_<name>` entity variable and applies the stat (`modify_stat`; the combat state refactor is done).
 
 use std::collections::HashMap;
 
@@ -203,6 +203,14 @@ impl Server {
         }
     }
 
+    /// `Client::ClearAllProximities`: a move to nowhere, so that every proximity the client stood in gets its
+    /// EVENT_EXIT and every area its EVENT_LEAVE_AREA (at a death, a sacrifice and a disconnect).
+    pub(crate) fn quest_clear_all_proximities(&mut self, id: u16) {
+        let nowhere = [f32::MAX; 3];
+        self.quest_process_move(id, nowhere);
+        self.quest_prox.last.insert(id, nowhere);
+    }
+
     /// EntityList::ProcessProximitySay
     pub(crate) fn quest_proximity_say(&mut self, id: u16, message: &str, language: u8) {
         if !self.quest_prox.say_in_use {
@@ -239,6 +247,33 @@ impl Server {
         self.quest_prox.last.remove(&id);
         self.quest_prox.timers.remove(&id);
         self.quest_prox.npc_vars.retain(|(n, _), _| *n != id);
+    }
+
+    /// A client got a new entity id (its corpse keeps the old one): what is kept for it by id follows it.
+    /// In the C++ these are members of the `Client` (its entity variables, `m_Proximity`, the proximity
+    /// timer), so its death does not touch them, and the corpse starts with none.
+    pub(crate) fn quest_prox_rekey(&mut self, old: u16, new: u16) {
+        let p = &mut self.quest_prox;
+        if let Some(v) = p.last.remove(&old) {
+            p.last.insert(new, v);
+        }
+        if let Some(v) = p.timers.remove(&old) {
+            p.timers.insert(new, v);
+        }
+        if let Some(v) = p.group_state.remove(&old) {
+            p.group_state.insert(new, v);
+        }
+        let names: Vec<String> = p
+            .npc_vars
+            .keys()
+            .filter(|(id, _)| *id == old)
+            .map(|(_, name)| name.clone())
+            .collect();
+        for name in names {
+            if let Some(v) = p.npc_vars.remove(&(old, name.clone())) {
+                p.npc_vars.insert((new, name), v);
+            }
+        }
     }
 
     /// Mob:SetAppearance(eaX): the animation to everyone, the client included. A client's sitting
@@ -490,6 +525,13 @@ mod tests {
         s.quest_process_move(id, [500.0, 500.0, 0.0]);
         s.quest_flush().await;
         assert_eq!(var(&s, id, "out").as_deref(), Some("7:3"));
+        // ClearAllProximities (a death, a disconnect): a client inside the area leaves it
+        s.quest_prox.npc_vars.remove(&(id, "out".to_string()));
+        s.quest_prox.last.insert(id, [50.0, 50.0, 0.0]);
+        s.quest_clear_all_proximities(id);
+        s.quest_flush().await;
+        assert_eq!(var(&s, id, "out").as_deref(), Some("7:3"));
+        assert_eq!(s.quest_prox.last[&id], [f32::MAX; 3]);
         // the NPC: the first sighting is the baseline, the next one inside is an enter, the last one a leave
         s.quest_npc_area_move(nid, [500.0, 500.0, 0.0]);
         s.quest_npc_area_move(nid, [10.0, 10.0, 0.0]);

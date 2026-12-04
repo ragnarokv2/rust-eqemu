@@ -7,8 +7,9 @@
 //! #instance and #dz are in gmcmd_dz.rs, more commands in gmcmd_more.rs.
 //!
 //! Not ported (the command answers that it is not ported yet): every other command, set/show/find
-//! sub command, #goto and #summon of a player in another zone (they go through the world server),
-//! #show zone_status (world), #worldshutdown (the Rust world has no shutdown order). Messages that carry a saylink are plain text here.
+//! sub command that no other gmcmd file handles. #goto and #summon of a player in another zone go through the world
+//! server (`client_goto_player`, `summon_offline_player`); #show zone_status and #worldshutdown are in
+//! gmcmd_rest33.rs and gmcmd_rest16.rs (the shutdown order goes to world). Messages that carry a saylink are plain text here.
 
 use std::sync::Arc;
 
@@ -694,8 +695,8 @@ impl Server {
             && o != cl
             && msg.len() - o > BODY
         {
-            let body = eq_db_repos::latin1_decode(&msg[o + 1..o + 1 + BODY]);
-            let hex = |from: usize| u32::from_str_radix(&body[from..from + 5], 16).unwrap_or(0);
+            let body = &msg[o + 1..o + 1 + BODY];
+            let hex = |from: usize| link_hex(&body[from..from + 5]);
             item_id = hex(1);
             for (i, a) in augs.iter_mut().enumerate() {
                 *a = hex(6 + i * 5);
@@ -1109,6 +1110,7 @@ impl Server {
                 &(new_level - old_level).to_string(),
             );
         }
+        self.guild_member_level_update(i);
         self.client_update_who(i, 0);
         self.client_save_character_data(i).await;
     }
@@ -1135,8 +1137,8 @@ impl Server {
                 if flag { "now" } else { "no longer" }
             ),
         );
-        // AppearanceType::GM = 14
-        self.send_appearance(t, 14, u32::from(flag), true);
+        // AppearanceType::GM = 20
+        self.send_appearance(t, 20, u32::from(flag), true);
         if t != id {
             let d = self.target_desc(id, Tgt::Client(t), false);
             self.gm_msg(
@@ -1380,6 +1382,9 @@ impl Server {
         if max_level <= 1 {
             max_level = self.rules.i("Character:MaxLevel") as u8 as u16 + 1;
         }
+        if c.client_max_level != 0 {
+            max_level = u16::from(c.client_max_level) + 1;
+        }
         if check > max_level {
             check = max_level;
             set_exp = exp_for(max_level);
@@ -1388,28 +1393,8 @@ impl Server {
         if u16::from(c.level) != check && check < max_level {
             c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
         }
-        let (new_exp, new_level) = (c.pp.exp, c.level);
-        // EVENT_EXP_GAIN (the change of the experience), EVENT_LEVEL_UP / EVENT_LEVEL_DOWN
-        if new_exp != old_exp {
-            self.quest_event_player(
-                crate::quest::Event::ExpGain,
-                t,
-                &new_exp.wrapping_sub(old_exp).to_string(),
-            );
-        }
-        if new_level > old_level {
-            self.quest_event_player(
-                crate::quest::Event::LevelUp,
-                t,
-                &(new_level - old_level).to_string(),
-            );
-        } else if new_level < old_level {
-            self.quest_event_player(
-                crate::quest::Event::LevelDown,
-                t,
-                &(old_level - new_level).to_string(),
-            );
-        }
+        // EVENT_LEVEL_UP / EVENT_LEVEL_DOWN, EVENT_EXP_GAIN; the new level to the zone, the guild and world
+        self.client_exp_changed(t, old_level, old_exp);
     }
 
     fn set_time_cmd(&mut self, id: u16, sep: &Sep) {
@@ -1673,6 +1658,11 @@ impl Server {
                 return;
             }
             Tgt::Client(i) => {
+                // Mob::ShowStats of a player: the stats window (or its chat form)
+                if self.entity.clients.contains_key(&i) {
+                    self.show_client_stats(id, i);
+                    return;
+                }
                 let Some(c) = self.entity.clients.get(&i) else {
                     return;
                 };
@@ -1792,6 +1782,16 @@ impl Server {
             self.queue_clients_time_of_day(&t);
         }
     }
+}
+
+/// A hex field of a say link body (`std::stoul(.., 16)` over the field): 0 when it is not hex. The
+/// field is read as the bytes the client sent. Fixed: it was cut out of the decoded text by byte
+/// position, and a body with a byte over 0x7f (two bytes once decoded) cut a character in half.
+pub(crate) fn link_hex(field: &[u8]) -> u32 {
+    std::str::from_utf8(field)
+        .ok()
+        .and_then(|t| u32::from_str_radix(t, 16).ok())
+        .unwrap_or(0)
 }
 
 /// Strings::ZoneTime(hour, minute)
@@ -2066,8 +2066,8 @@ impl Server {
         }
     }
 
-    /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells. The
-    /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default) are not ported.
+    /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells, including the
+    /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default).
     pub(crate) async fn client_scribe_spells(
         &mut self,
         t: u16,
@@ -2133,6 +2133,15 @@ impl Server {
                 ids.push(sid);
             }
         }
+        // Spells:EnableSpellGlobals / EnableSpellBuckets
+        let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
+        let mut allowed = Vec::with_capacity(ids.len());
+        for sid in ids {
+            if self.spell_learnable(sid, cid).await {
+                allowed.push(sid);
+            }
+        }
+        let ids = allowed;
         let mut slot = (0..crate::zonedb::SPELLBOOK_SIZE).find(|&i| !self.spells.is_valid(book[i]));
         let mut scribed = 0u16;
         for sid in ids {

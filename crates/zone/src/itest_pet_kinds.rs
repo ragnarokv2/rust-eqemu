@@ -125,6 +125,20 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
         (myself, target),
         "the target is charmed to the caster"
     );
+    // the pet appearance (AppearanceType::Pet 25): the NPC's owner is the caster
+    loop {
+        let (_, p) = client.wait_for(ops::OP_SpawnAppearance).await;
+        if u16::from_le_bytes([p[2], p[3]]) == 25 {
+            assert_eq!(
+                (
+                    u32::from(u16::from_le_bytes([p[0], p[1]])),
+                    u32::from_le_bytes(p[4..8].try_into().unwrap())
+                ),
+                (target, myself)
+            );
+            break;
+        }
+    }
     loop {
         let (_, p) = client.wait_for(ops::OP_Charm).await;
         if u32::from_le_bytes(p[8..12].try_into().unwrap()) == 0 {

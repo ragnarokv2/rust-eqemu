@@ -1,0 +1,32 @@
+# Documentation index
+
+Every document of the repository, grouped by what it is for. Links are relative to this folder.
+
+## Project
+
+- [README.md](../README.md): A port of the EQEmu server to Rust, one program at a time; each Rust binary is a drop-in for one C++ exe.
+- [CONTRIBUTING.md](../CONTRIBUTING.md): This project ports the EQEmu server to Rust one program at a time, and the C++ is the spec.
+- [CLAUDE.md](../CLAUDE.md): The four commands CI runs and fails on before every push, and the rules for the generated ledger and the bot scenarios.
+
+## Porting plan and status
+
+- [PORTING_STATUS.md](../PORTING_STATUS.md): What is ported, what is not, and the limits of what is.
+- [replacement-plan.md](replacement-plan.md): When rust-eqemu is a 100% replacement for the C++ server; the reference is upstream EQEmu 1d9cb5c, and every number is counted with the method named next to it.
+- [ledger/README.md](ledger/README.md): The generated replacement ledger, one row per upstream unit in one file per inventory, written by `cargo run -p eq-ledger -- write`.
+
+## Extending
+
+- [forking.md](forking.md): How a custom server keeps its own rules, formulas, packet extensions and hooks in a separate Cargo workspace, without forking rust-eqemu.
+
+## Per crate
+
+- [crates/eq-bot/README.md](../crates/eq-bot/README.md): A headless RoF2 client for testing EQEmu servers: the Rust ports in this repo, and the vanilla upstream C++ servers for differential parity tests.
+- [crates/eq-bot/DIFF.md](../crates/eq-bot/DIFF.md): The differential harness, which runs one bot scenario against the vanilla upstream C++ servers and the Rust servers and compares what the bot received and the database rows written.
+- [crates/eq-quest-lua/README.md](../crates/eq-quest-lua/README.md): The Lua quest engine of EQEmu's zone (upstream 1d9cb5c) on mlua with a vendored LuaJIT; Lua is the only quest interface.
+- [crates/eq-rof2/README.md](../crates/eq-rof2/README.md): A port of EQEmu's RoF2 client patch layer, which converts the server's internal packet structs to the RoF2 wire format and back.
+- [crates/loginserver/README.md](../crates/loginserver/README.md): A port of EQEmu's loginserver (`rust-login`) to Rust, with the C++ source as the spec.
+- [crates/queryserv/README.md](../crates/queryserv/README.md): A port of EQEmu's `queryserv.exe` (`rust-queryserv`) to Rust, specified by the C++ in EQEmu `main` (2026-11-17).
+- [crates/server/README.md](../crates/server/README.md): The whole server in one process: world, every zone, the chat server (ucs), QueryServ and, when the server folder has a `login.json`, the loginserver.
+- [crates/ucs/README.md](../crates/ucs/README.md): A port of EQEmu's UCS (chat channels and mail for EverQuest clients) to Rust, a drop-in for `ucs.exe`.
+- [crates/world/README.md](../crates/world/README.md): A drop-in for EQEmu's `world.exe` (upstream 1d9cb5c); what is ported and what is not is in the world section of PORTING_STATUS.md.
+- [crates/zone/README.md](../crates/zone/README.md): A port of EQEmu's `zone.exe` (vanilla upstream 1d9cb5c, RoF2 clients only).

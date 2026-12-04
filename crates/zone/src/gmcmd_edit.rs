@@ -1,7 +1,7 @@
 //! The spawn and grid editors of the GM (zone/gm_commands/spawnfix.cpp, wp.cpp, wpadd.cpp,
 //! grid.cpp): they write `spawn2`, `grid` and `grid_entries`.
 //!
-//! Not ported: `#grid show` and `#grid hide` (they spawn and despawn the node NPCs).
+//! `#grid show` and `#grid hide` (they spawn and despawn the node NPCs) are `grid_nodes_cmd`.
 
 use crate::Server;
 use crate::db::cell;

@@ -9,10 +9,10 @@
 //! and SE_DefensiveProc (323), read off the buffs when the proc is tried (the C++ keeps proc lists that the
 //! buffs fill and empty).
 //!
-//! Not ported: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
+//! Ported below: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
 //! AA procs (`aabonuses.*Proc`), NPC innate procs (`PermaProcs`), the `ProcChanceSPA` / `SpellProcChance`
-//! bonuses, `NumHits` of procs, twinproc, the level override of buff procs,
-//! the quest event `EVENT_WEAPON_PROC` and the skill procs (`TrySkillProc`).
+//! bonuses, `NumHits` of procs, the quest event `EVENT_WEAPON_PROC`; the skill procs (`TrySkillProc`) are
+//! `try_skill_proc`. Not ported: twinproc, the level override of buff procs.
 
 use std::sync::Arc;
 
@@ -212,6 +212,36 @@ impl Server {
         out
     }
 
+    /// `Mob::HasProcs`: a melee proc of the buffs or AAs (`SpellProcs`, `aabonuses.SpellProc`) or an innate one (`PermaProcs`)
+    pub(crate) fn has_procs(&self, id: u16) -> bool {
+        let kinds = [WEAPON_PROC, ADD_MELEE_PROC];
+        !self.buff_procs(id, &kinds).is_empty()
+            || !self.aa_procs(id, &kinds).is_empty()
+            || self
+                .entity
+                .npcs
+                .get(&id)
+                .is_some_and(|n| n.innate_procs.melee.is_some())
+    }
+
+    /// `Mob::IsCombatProc`: `spell` is one of the proc spells the mob holds (weapon, ranged and defensive procs of its
+    /// buffs and AAs, and an NPC's innate ones); false while `Spells:FocusCombatProcs` is set.
+    pub(crate) fn is_combat_proc(&self, id: u16, spell: u16) -> bool {
+        if self.rules.b("Spells:FocusCombatProcs") {
+            return false;
+        }
+        let kinds = [WEAPON_PROC, ADD_MELEE_PROC, RANGED_PROC, DEFENSIVE_PROC];
+        let innate = self.entity.npcs.get(&id).map(|n| n.innate_procs);
+        self.buff_procs(id, &kinds).iter().any(|p| p.spell == spell)
+            || self.aa_procs(id, &kinds).iter().any(|p| p.spell == spell)
+            || innate.is_some_and(|i| {
+                [i.melee, i.ranged, i.defensive]
+                    .iter()
+                    .flatten()
+                    .any(|&(s, _)| s == spell)
+            })
+    }
+
     fn combat_of(&mut self, id: u16) -> Option<&mut crate::combat::Combat> {
         if self.entity.clients.contains_key(&id) {
             return self.entity.clients.get_mut(&id).map(|c| &mut c.combat);
@@ -300,16 +330,17 @@ impl Server {
 
     /// `GetWeaponSpeedbyHand` in ms: the attack timer of the hand, at least `Combat:MinHastedDelay`.
     pub(crate) fn weapon_speed(&self, id: u16, hand: i32) -> u32 {
-        let timers = if let Some(c) = self.entity.clients.get(&id) {
-            &c.combat.timers
+        let (timers, ranged_ms) = if let Some(c) = self.entity.clients.get(&id) {
+            (&c.combat.timers, c.combat.ranged_ms)
         } else if let Some(n) = self.entity.npcs.get(&id) {
-            &n.combat.timers
+            (&n.combat.timers, n.combat.ranged_ms)
         } else {
             return 0;
         };
         let speed = match hand {
             SLOT_PRIMARY => timers.primary.duration(),
             SLOT_SECONDARY => timers.secondary.duration(),
+            SLOT_RANGE => ranged_ms,
             _ => 0,
         };
         speed.max(self.rules.i("Combat:MinHastedDelay").max(0) as u32)
@@ -354,17 +385,62 @@ impl Server {
     /// `Mob::ExecWeaponProc`: a beneficial proc spell lands on the one who procs, anything else on `on`
     /// (not on a dead client).
     pub async fn exec_weapon_proc(&mut self, caster: u16, spell: u16, on: u16) {
+        self.exec_weapon_proc_item(caster, spell, on, None).await;
+    }
+
+    /// `NPC::GetInnateProcSpellID() == spell`: with `Spells:NPCInnateProcOverride` the melee proc of the NPC's spell list
+    /// is its innate proc (`innate_proc_spell_id`), which always goes to the target.
+    pub(crate) fn is_innate_proc_override(&self, npc: u16, spell: u16) -> bool {
+        self.rules.b("Spells:NPCInnateProcOverride")
+            && self
+                .entity
+                .npcs
+                .get(&npc)
+                .and_then(|n| n.innate_procs.melee)
+                .is_some_and(|(s, _)| s == spell)
+    }
+
+    /// [`exec_weapon_proc`](Self::exec_weapon_proc) for the proc of an item (`inst`: the weapon or its augment):
+    /// a client's item script gets `EVENT_WEAPON_PROC` first and a non-zero answer stops the proc.
+    pub async fn exec_weapon_proc_item(
+        &mut self,
+        caster: u16,
+        spell: u16,
+        on: u16,
+        inst: Option<&ItemInstance>,
+    ) {
         let Some(entry) = self.spells.get(spell).cloned() else {
             return;
         };
         if !entry.formula.valid {
             return;
         }
-        // ST_TargetsTarget (13) beneficial procs are cast at the target
-        if !entry.formula.detrimental && entry.formula.target_type != 13 {
-            Box::pin(self.spell_finished(caster, caster, &entry)).await;
+        if let Some(inst) = inst
+            && self.entity.clients.contains_key(&caster)
+            && self.quest_item_has_sub(inst, crate::quest::Event::WeaponProc)
+            && self
+                .quest_event_item_with(
+                    caster,
+                    inst,
+                    crate::quest::Event::WeaponProc,
+                    "",
+                    u32::from(spell),
+                    self.mob_entref(on),
+                )
+                .0
+                != 0
+        {
+            return;
+        }
+        // Mob::ExecWeaponProc: a beneficial proc is cast on the caster, but not an NPC's innate melee proc with
+        // Spells:NPCInnateProcOverride (innate_proc_spell_id) and not a ST_TargetsTarget (46) one
+        if !entry.formula.detrimental
+            && entry.formula.target_type != 46
+            && !self.is_innate_proc_override(caster, spell)
+        {
+            Box::pin(self.spell_finished_ex(caster, caster, &entry, true)).await;
         } else if !self.entity.clients.get(&on).is_some_and(|c| c.combat.dead) {
-            Box::pin(self.spell_finished(caster, on, &entry)).await;
+            Box::pin(self.spell_finished_ex(caster, on, &entry, true)).await;
         }
     }
 
@@ -485,6 +561,44 @@ impl Server {
         Box::pin(self.try_skill_proc(id, on, skill, 0, true, hand)).await;
     }
 
+    /// `Mob::HasDied` as the proc code asks it of a target: gone from the zone or without hit points.
+    pub(crate) fn has_died(&self, who: u16) -> bool {
+        self.entity.mob_ref(who).is_none()
+            || self
+                .entity
+                .npcs
+                .get(&who)
+                .is_some_and(|n| n.current_hp <= 0)
+            || self.entity.clients.get(&who).is_some_and(|c| c.combat.dead)
+    }
+
+    /// `Mob::TryCombatProcs` for the ranged slot: the bow or the thrown item (`inst`), or, when the last of
+    /// a thrown stack is gone by the time it lands, its item data (`last`).
+    pub(crate) async fn ranged_combat_procs(
+        &mut self,
+        id: u16,
+        on: u16,
+        inst: Option<ItemInstance>,
+        last: Option<Arc<ItemData>>,
+    ) {
+        if !self.attack_allowed(id, on) || self.has_buff_effect(id, DIVINE_AURA) {
+            return;
+        }
+        match (inst, last) {
+            (None, Some(d)) => {
+                Box::pin(self.try_weapon_proc(id, on, SLOT_RANGE, None, &d)).await;
+                Box::pin(self.try_spell_proc(id, on, SLOT_RANGE, Some(&d))).await;
+            }
+            (Some(i), _) if !i.is_class_bag() => {
+                let item = i.item.clone();
+                Box::pin(self.try_weapon_proc(id, on, SLOT_RANGE, Some(&i), &item)).await;
+                Box::pin(self.try_spell_proc(id, on, SLOT_RANGE, Some(&item))).await;
+            }
+            // TrySpellProc(nullptr, nullptr, on): the hand is the default one, the primary
+            _ => Box::pin(self.try_spell_proc(id, on, SLOT_PRIMARY, None)).await,
+        }
+    }
+
     /// Whether a buff on `id` has `effect`. Also asked before a buff walk that needs the formulas'
     /// `Mob` (about 9 KB, with every skill cap): most of the time no buff has the effect.
     pub(crate) fn has_buff_effect(&self, id: u16, effect: i32) -> bool {
@@ -575,7 +689,7 @@ impl Server {
                 if level2 > level {
                     too_low(self);
                 } else {
-                    Box::pin(self.exec_weapon_proc(id, effect as u16, on)).await;
+                    Box::pin(self.exec_weapon_proc_item(id, effect as u16, on, inst)).await;
                     proced = true;
                 }
             }
@@ -606,7 +720,8 @@ impl Server {
                     if level2 > level {
                         too_low(self);
                     } else {
-                        Box::pin(self.exec_weapon_proc(id, effect as u16, on)).await;
+                        Box::pin(self.exec_weapon_proc_item(id, effect as u16, on, Some(aug)))
+                            .await;
                         fired = true;
                         if one {
                             break;
@@ -664,6 +779,7 @@ impl Server {
                 && entry.formula.valid
                 && self.roll_int(1, 1000) <= chance
             {
+                // (SkillAttackProc: SpellFinished without isproc)
                 Box::pin(self.spell_finished(id, on, &entry)).await;
             }
         }
@@ -1122,6 +1238,41 @@ mod tests {
         assert_eq!(skill_limits(&lim, ADD_MELEE_PROC), Some(vec![7]));
     }
 
+    /// A client's attack tick: the target's defensive proc kills the attacker before its swing. The death
+    /// leaves a corpse with the client's entity id (the client has a new one); the tick ends there instead of
+    /// stopping the zone at the id that is gone.
+    #[tokio::test]
+    async fn a_defensive_proc_that_kills_the_attacker_ends_its_attack_tick() {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        s.spells.insert_for_test(nuke(801, 400));
+        s.entity.npcs.get_mut(&npc).unwrap().innate_procs = InnateProcs {
+            melee: None,
+            ranged: None,
+            defensive: Some((801, 200)),
+        };
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.name = b"Attacker".to_vec();
+            c.character_id = 7;
+            c.pp.binds[0].zone_id = 2;
+            c.position = [1.0, 5.0, 0.0, 256.0];
+            c.set_combat_hp(10);
+            c.combat.target = Some(npc);
+            c.combat.auto_attack = true;
+        }
+        s.refresh_client_attack_timers(client);
+        let delay = s.entity.clients[&client].combat.timers.primary.duration();
+        crate::timer::set_for_test(10_000 + delay + 1);
+        s.client_melee_tick(client).await;
+        assert!(
+            s.entity.corpses.contains_key(&client),
+            "the proc killed the attacker: its corpse has the id"
+        );
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000, "no swing after it");
+    }
+
     /// An NPC spell list's own melee, ranged and defensive procs, the parent's when it has none.
     #[tokio::test]
     async fn npc_innate_procs_fire() {
@@ -1168,5 +1319,46 @@ mod tests {
         s.try_skill_proc(client, npc, 28, 60000, true, SLOT_PRIMARY)
             .await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 960);
+    }
+
+    /// EVENT_WEAPON_PROC of the weapon's item script: the target and the proc's spell; a non-zero answer
+    /// stops the proc.
+    #[tokio::test]
+    async fn the_weapon_proc_event_can_stop_the_proc() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 30));
+        s.spells.records = 1000;
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/items/7000.lua",
+                "function event_weapon_proc(e)\n\
+                   e.owner:SetEntityVariable('proc', e.target:GetID() .. ':' .. e.spell:ID())\n\
+                   if e.owner:GetEntityVariable('block') == '1' then return 1 end\n\
+                   return 0\n\
+                 end\n",
+            )],
+        );
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+            .await;
+        s.quest_flush().await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "the answer 0 lets it land"
+        );
+        assert_eq!(
+            crate::quest_events_raised::var(&s, client, "proc"),
+            Some(format!("{npc}:800"))
+        );
+        s.quest_prox
+            .npc_vars
+            .insert((client, "block".into()), "1".into());
+        s.try_combat_procs(client, npc, SLOT_PRIMARY, Some(weapon(800, 0, 0)))
+            .await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "a non-zero answer stops it"
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

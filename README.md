@@ -11,6 +11,25 @@ the loginserver) in one process (see
 What is ported, what is not, and every known limit and difference from the C++ is in
 [PORTING_STATUS.md](PORTING_STATUS.md). Start there before picking something to work on.
 
+## Contents
+
+- [Status](#status)
+- [Build and test](#build-and-test)
+- [Run in place of the C++ programs](#run-in-place-of-the-c-programs)
+- [One process for world and zones (`rust-server`)](#one-process-for-world-and-zones-rust-server)
+- [Metrics](#metrics)
+- [Event feed](#event-feed)
+- [Bazaar pages](#bazaar-pages)
+- [Hot reload](#hot-reload)
+- [Extension model for forks](#extension-model-for-forks)
+- [Contributing](#contributing)
+- [What was deduplicated](#what-was-deduplicated)
+- [What stayed separate, and why](#what-stayed-separate-and-why)
+- [Differences found between the copies](#differences-found-between-the-copies)
+- [Dependencies](#dependencies)
+- [Tests per crate](#tests-per-crate)
+- [Lines of code (non-blank, test code excluded)](#lines-of-code-non-blank-test-code-excluded)
+
 ## Status
 
 | C++ program | Rust | State |
@@ -29,7 +48,7 @@ What is ported, what is not, and every known limit and difference from the C++ i
 | zone game formulas (combat, spells, experience, faction, stats) | `crates/eq-formulas` | Partly ported (117 trait methods); exact on 19,000 C++ oracle cases; the zone computes through it |
 | `common/database/database_update`, `database_dump_service` | `crates/eq-db-update` | Ported: the 298 + 1 database update entries (written from upstream's manifests by `eqdb-gen --update-manifest`), the code that checks and applies them, and the `mysqldump` backup before they run; world runs it at boot and as `rust-world database:updates`, zone does not boot while updates are pending. No bot manifest |
 | `common/eqemu_logsys` | `crates/eq-log` | Ported: categories, levels per console/file/gmsay/discord, `logs/` files, reload; used by every program. The Discord log sink is a hook nothing registers; the player event webhooks are ported in UCS |
-| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone. The bound API covers every name a large server quest set (3,998 files) calls except one single-use `eq.*` function (`eq.resume`), and 80% of the upstream names (3,678 of 4,577 in scope, `docs/ledger/lua-api.tsv`); see its README |
+| Lua quest engine (`lua_parser*`, `lua_*` bindings) | `crates/eq-quest-lua` | Ported in part, Lua only (mlua with vendored LuaJIT); used by the zone. The bound API covers every name a large server quest set (3,998 files) calls, and 91% of the upstream names (4,186 of 4,577 in scope, `docs/ledger/lua-api.tsv`); see its README |
 | developer tools (`utils/`) | `crates/eq-devtools` (`eq-devtools`) | 10 of the 17 tools in scope, one sub command each: `conf-to-oplist`, `oplist-to-conf` (`utils/scripts/opcode_scripts`), `struct-fields`, `export-spells`, `import-spells`, `parse-crashes`, `import-showeq`, `import-13th-floor` (`utils/scripts`), `xmltojson` (`utils/xmltojson`), `combat-sim` (`utils/combat-sim`). Tested against what the original Perl, sed, Go and JavaScript programs wrote for the same files, and on a real database. Two more are elsewhere: the repository generator (`crates/eqdb-gen`) and the quest example `SpawnManipulation` (`crates/eq-quest-lua/quest-examples`). The other 5 are `missing` in `docs/ledger/dev-tools.tsv` |
 | (test tooling, no upstream program) | `crates/eq-bot` (`eq-bot-run`) | Headless RoF2 bot SDK, scenario runner, C++ differential harness and multi-bot soak harness for testing the servers; see its README |
 | (test tooling, no upstream program) | `crates/eq-ledger` (`eq-ledger`) | The replacement ledger: one row per upstream unit (opcodes, GM commands, quest events, the Lua API, spell effect ids, rules, functions, tables, database updates, developer tools) and whether the Rust source has it. `eq-ledger write` writes `docs/ledger/`; `eq-ledger check` runs in CI and fails when the committed ledger is stale or a count of missing units got worse; see `docs/ledger/README.md` |
@@ -57,17 +76,18 @@ on its own thread.
 
 ### What is not ported yet
 
-- **Zone:** the seven mercenary client opcodes, the spell and focus effect types the PORTING_STATUS spell
-  sections list as not ported (mostly bonuses nothing in the port reads; `docs/ledger/spell-effects.tsv` lists
-  the ids the scan finds no use of), `#gearup` and the model download of
-  `#door` and `#object` (the GM command table is otherwise complete), and about a fifth of the upstream Lua names
-  (none of them called by the 3,998 quest files of a large server, apart from `eq.resume`).
+- **Zone:** the eight mercenary client opcodes, `#gearup` and the model download of
+  `#door` and `#object` (the GM command table is otherwise complete), 106 server rules nothing reads yet
+  (`docs/ledger/rules.tsv`), 22 quest events that are never raised, and 9% of the upstream Lua names
+  (391, none of them called by the 3,998 quest files of a large server). Every spell effect id has a handler or
+  a stated reason (`docs/ledger/spell-effects.tsv`: 0 missing). The ledger counts names, not behaviour:
+  `gap_audit_20261204.md` of the work notes lists what is left by player impact.
 - **Bots and mercenaries:** not ported at all.
 - **Quests:** Lua only. Perl quests are not supported and are not planned.
 - **Other:** the EQW web interface, other client versions (RoF2 only; the loginserver
   still accepts Titanium and Larion logins), macOS. Linux is built and tested by CI (the `linux` job) and has a `Dockerfile`, but it is developed on Windows x64 and not yet run against a live client on Linux.
 - Live-tested with a real client on 2026-12-03: player to player trades (complete, cancel by either side), duels, charm and temporary pets,
-  a NPC healer pair, the key ring, an aura cast, bind and gate arrivals (also a point without floor), mail, a task, a raid, an instance,
+  an NPC healer pair, the key ring, an aura cast, bind and gate arrivals (also a point without floor), mail, a task, a raid, an instance,
   NPC emotes, the hunger decay, a non-GM death (the corpse stays in the zone), blocked spells, and the windows of a world forge, the tribute master,
   the LDoN recruiter and a parcel merchant (the combine, tribute and parcel steps themselves could not be driven). Not live-tested yet: shared tasks and expeditions, doors,
   a resurrection, the bazaar, barter, sending and retrieving a parcel, PvP flags, the LDoN adventure itself, evolving items (the Evolution tab is built by the client) and the player skills. They have fake-client tests and, where a C++ oracle exists, oracle tests.
@@ -209,6 +229,105 @@ scrape_configs:
 The code is `crates/eq-metrics` (atomics and fixed buckets; the page uses axum, already a dependency of the
 loginserver). `SOAK_METRICS=1` runs the eq-bot soak with the zones' metrics on.
 
+## Event feed
+
+Not in the C++, and nothing in the game changes with it: world can publish every player event it receives
+from the zones (the same events upstream writes to `player_event_logs`) as a live feed over HTTP, so that a
+tool outside the server can react while it happens. It is **off by default**; with no port configured nothing
+listens. It is set in the server config file (the same port serves the [bazaar pages](#bazaar-pages)):
+
+```json
+{ "server": { "api": { "port": 9200 } } }
+```
+
+| Route | Answer |
+|---|---|
+| `GET /events` | server-sent events: one `id:` (the event's number) and one `data:` (a JSON object) per event, as they happen |
+| `GET /events/recent` | a JSON array of the events world still holds, oldest first (`limit=` keeps the newest N, 100 without it) |
+| `GET /events/info` | `{"stream", "next_seq", "held", "capacity", "listeners"}` |
+
+Filters, on `/events` and `/events/recent`: `type=` (names or numbers, comma separated: `type=LOOT_ITEM,31`),
+`character=` and `zone=` (short name), without regard to case. `since=N` on `/events` first sends the held
+events after number N; a reader that reconnects with the `Last-Event-ID` header (a browser's `EventSource`
+does) gets what it missed the same way. World holds the last 10,000 events in memory; numbers start at 1
+when world starts, and `stream` (world's start time) tells a reader that they started again.
+
+One event:
+
+```json
+{"seq":7,"time":1796350489,"type":"LOOT_ITEM","type_id":14,"type_name":"Loot Item","account_id":3,
+ "account":"someaccount","character_id":12,"character":"Soandso","guild_id":0,"guild":"","zone_id":45,
+ "zone":"qcat","zone_name":"The Qeynos Aqueduct System","instance_id":0,"x":-371.0,"y":329.0,"z":-38.2,
+ "heading":0.0,"data":{"item_id":1001,"item_name":"Cloth Cap","charges":1,"npc_id":45001,"corpse_name":"a_rat"}}
+```
+
+`data` is the body the zone made for that type, the one upstream stores in `player_event_logs.event_data`.
+`type` is `type_name` in capitals with `_` between the words.
+
+```sh
+curl -N 'http://127.0.0.1:9200/events?type=LOOT_ITEM,DEATH'
+```
+
+Three limits:
+
+- Only event types that are switched on reach the feed, as with the log: of the 58 types, 16 start off
+  (among them `Say` 29, `Skill Up` 23 and `Killed NPC` 44; `Killed Named NPC` 45 and `Killed Raid NPC` 46
+  start on). The switch is `event_enabled` in `player_event_log_settings`.
+- With the rule `Logging:PlayerEventsQSProcess` on (off by default) the zones send their events to queryserv
+  and not to world, and the feed stays empty.
+- The feed is bound to 127.0.0.1 only and has no authentication: it carries account names and, when `Say`
+  is on, what players say. A tool on another machine needs a reverse proxy that adds the access control.
+
+The code is `crates/eq-events` (a ring of the last events and a broadcast channel; axum, as the metrics
+page) and `World::player_event` in `crates/world/src/player_events.rs`.
+
+## Bazaar pages
+
+Not in the C++, and read-only: what the traders have listed, what the buyers want and what was sold, as JSON,
+on the same port as the event feed (`server.api.port`, bound to 127.0.0.1 only). Every route is a `SELECT` on
+tables the game already keeps; nothing is written and the game is the same with the pages on or off. Prices
+are in copper, as the tables hold them (1 platinum = 1000).
+
+| Route | Answer |
+|---|---|
+| `GET /bazaar/listings` | `{"total", "listings": [...]}`: one entry per item a trader has up for sale, cheapest first |
+| `GET /bazaar/items` | `{"items": [...]}`: the listings by item (`listings`, `sellers`, `low`, `high`), by name |
+| `GET /bazaar/items/{id}` | one item: its `listings`, its `buy_lines`, `sold` (what it sold for) and its last 20 `recent_sales` |
+| `GET /bazaar/buylines` | `{"total", "buy_lines": [...]}`: the buy lines of the buyers, the best offer first, with what a buyer gives besides coin (`trade_items`) |
+| `GET /bazaar/sales` | `{"days", "scanned", "sales": [...]}`: the sales the server logged, newest first |
+
+Filters: `item=` (part of the name), `item_id=`, `seller=`, `buyer=`, `min_price=`, `max_price=`; on the
+sales also `character=` (buyer or seller) and `days=` (7 without it). `limit=` (100 without it, 1,000 at
+most) and `offset=` page through; `sort=` is `price`, `-price`, `newest` or `name` on the listings,
+`price`, `-price` or `listings` on the items, `price` or `name` on the buy lines.
+
+```sh
+curl 'http://127.0.0.1:9200/bazaar/listings?item=dagger&max_price=5000'
+```
+
+```json
+{"total":1,"listings":[{"id":1,"item_id":9001,"item_name":"Rusty Dagger","icon":592,"charges":1,
+ "price":4000,"seller_id":12,"seller":"Soandso","zone_id":151,"instance_id":0,"augments":[],
+ "listed":1796350489,"busy":false}]}
+```
+
+`sold` of `/bazaar/items/{id}` is `{"days", "sales", "quantity", "low", "high", "average", "last_price",
+"last_time"}`; `average` is the coin paid by the number sold. A sale is `{"time", "kind", "item_id",
+"item_name", "quantity", "price", "total", "buyer", "seller", "zone_id"}` with `kind` `trader` (bought from
+a trader) or `barter` (sold to a buyer).
+
+Three limits of the sales:
+
+- They are read from `player_event_logs` (player events 38 `Trader Purchase` and 53 `Barter Transaction`,
+  both on by default), so they go back as far as that table does: `retention_days` of the two types in
+  `player_event_log_settings`, 7 days by default.
+- A sale shows after world has written its batch of events (rule
+  `Logging:BatchPlayerEventProcessIntervalSeconds`); for the moment it happens, read `/events`.
+- One request reads the newest 20,000 rows of the two types in its span of days (`scanned` says how many it
+  read).
+
+The code is `crates/world/src/bazaar_api.rs`.
+
 ## Hot reload
 
 Not in the C++. Nothing reloads unless asked. For a GM or a modder: `#reload quests` loads the quest scripts again in the
@@ -236,7 +355,7 @@ guide, rule table setup, testing workflow, and a worked example.
   `world_message`, plus `class_mask` (the classes a character can use AA ranks of, stock `1 << class`) and
   `send_extra_aa` (whether AA ranks past the emu profile's array go into the RoF2 profile's extra entries;
   stock sends zeros), and `aa_instant_cast` (true casts an AA at once, like a bard's instant AA; stock false).
-  `NpcHooks` (`src/npc_hooks.rs`) the spawn data (instance version, each
+  `NpcHooks` (`src/npc_hooks.rs`) covers the spawn data (instance version, each
   spawn2 row, after the zone populates), and `rules` is the zone rule table. A fork calls
   `rust_zone::run(args, cfg_path, hooks)`; `Hooks::vanilla()` is the default. Item loading and swapping has a
   separate `ItemHooks` (`src/item_data.rs`) registered once with `item_data::register_hooks`.

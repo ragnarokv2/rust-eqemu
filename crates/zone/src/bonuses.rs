@@ -1,5 +1,5 @@
 //! zone/bonuses.cpp: Mob::CalcItemBonuses / AddItemBonuses (the item stats; the worn and focus spell
-//! effects need the spell system, which is not ported) and Mob::CalcHeroicBonuses. Only what the
+//! effects are collected here for `refresh_worn_fx`) and Mob::CalcHeroicBonuses. Only what the
 //! vitals (max HP/mana/endurance, regen) and the stats need is kept in [`ItemBonuses`]; the combat
 //! snapshot takes the same numbers through [`ItemBonuses::to_stat_bonuses`].
 
@@ -39,8 +39,10 @@ pub struct ItemBonuses {
     pub resist_cap_mod: [i32; 6],
     /// `SkillDamageAmount[skill]` of the item extra damage (ExtraDmgSkill / ExtraDmgAmt)
     pub skill_damage_amount: std::collections::BTreeMap<usize, i32>,
-    /// `skillmod[SkillModType]`: the strongest item skill modifier per skill (no consumer upstream either)
+    /// `skillmod[SkillModType]`: the strongest item skill modifier per skill (read by `modded_skill`)
     pub skillmod: std::collections::BTreeMap<usize, i32>,
+    /// `item_faction_bonuses`: the best raise or cut per faction id of the worn items (`AddItemFactionBonus`)
+    pub faction: std::collections::BTreeMap<u32, i32>,
     pub hp_regen: i32,
     pub mana_regen: i32,
     pub end_regen: i32,
@@ -67,6 +69,8 @@ pub struct ItemBonuses {
     pub heroic_end_regen: i64,
     pub heroic_str_shield_ac: i32,
     pub heroic_agi_avoidance: i32,
+    pub heroic_str_melee_damage: i32,
+    pub heroic_dex_ranged_damage: i32,
 }
 
 /// Mob::CalcRecommendedLevelBonus
@@ -94,6 +98,108 @@ fn max_req_level(inst: &ItemInstance) -> i32 {
         .fold(i32::from(inst.item.ReqLevel), i32::max)
 }
 
+/// The items `Client::CalcEdibleBonuses` counts: the first food and the first drink in the general slots,
+/// then in the general bags.
+fn edible_items(c: &Client) -> Vec<&ItemInstance> {
+    let (mut food, mut drink) = (false, false);
+    let mut out = vec![];
+    for inst in c.items.inv.general_items() {
+        if food && drink {
+            break;
+        }
+        if !inst.item.is_class_common() {
+            continue;
+        }
+        match inst.item.ItemType {
+            14 if !food => food = true,
+            15 if !drink => drink = true,
+            _ => continue,
+        }
+        out.push(inst);
+    }
+    out
+}
+
+/// `Mob::GetItemFactionBonus(faction_id)` of a client: what `Client::CalcItemBonuses` leaves in
+/// `item_faction_bonuses` for the faction. The items are those whose bonuses count (worn and able to be
+/// worn, the required level met, their augments, the tribute items, the food and drink); of the four
+/// `FactionMod` / `FactionAmt` pairs of an item the one for the faction counts, and among the items the
+/// largest raise, or the largest cut (`Mob::AddItemFactionBonus`).
+pub fn item_faction_bonus(c: &Client, faction_id: i32) -> i32 {
+    fn add(
+        c: &Client,
+        inst: &ItemInstance,
+        is_augment: bool,
+        is_tribute: bool,
+        f: i32,
+        cur: &mut i32,
+    ) {
+        let item = &inst.item;
+        if !item.is_class_common() || (item.AugType == 0 && is_augment) {
+            return;
+        }
+        if !is_tribute
+            && !item.is_equipable(c.pp.race as u16, u16::from(c.class_))
+            && item.ItemType != 14
+            && item.ItemType != 15
+        {
+            return;
+        }
+        if i32::from(c.level) < max_req_level(inst) {
+            return;
+        }
+        for (m, amt) in [
+            (item.FactionMod1, item.FactionAmt1),
+            (item.FactionMod2, item.FactionAmt2),
+            (item.FactionMod3, item.FactionAmt3),
+            (item.FactionMod4, item.FactionAmt4),
+        ] {
+            if m != 0 && m == f && ((amt > 0 && amt > *cur) || (amt < 0 && amt < *cur)) {
+                *cur = amt;
+            }
+        }
+        if !is_augment {
+            for i in 0..6 {
+                if let Some(aug) = inst.augment(i) {
+                    add(c, aug, true, false, f, cur);
+                }
+            }
+        }
+    }
+    use crate::inventory_profile::invslot;
+    let mut cur = 0;
+    for slot in 0..=BONUS_END {
+        if slot == SLOT_AMMO {
+            continue;
+        }
+        if let Some(inst) = c.items.inv.get(slot) {
+            add(c, inst, false, false, faction_id, &mut cur);
+        }
+    }
+    for (slot, inst) in &c.bonus_items {
+        if c.items.inv.get(*slot).is_none() {
+            add(c, inst, false, false, faction_id, &mut cur);
+        }
+    }
+    let tribute = if c.pp.tribute_active != 0 {
+        invslot::TRIBUTE_BEGIN..=invslot::TRIBUTE_END
+    } else {
+        #[allow(clippy::reversed_empty_ranges)]
+        {
+            1..=0
+        }
+    };
+    for slot in (invslot::GUILD_TRIBUTE_BEGIN..=invslot::GUILD_TRIBUTE_END).chain(tribute) {
+        if let Some(inst) = c.items.inv.get(slot) {
+            add(c, inst, false, true, faction_id, &mut cur);
+        }
+    }
+    for inst in edible_items(c) {
+        add(c, inst, false, false, faction_id, &mut cur);
+    }
+    cur
+}
+
 struct Ctx<'a> {
     level: u8,
     race: u16,
@@ -101,6 +207,12 @@ struct Ctx<'a> {
     rules: &'a Rules,
     /// itembonuses.ItemATKCap + the spell and AA parts
     atk_cap_extra: i32,
+    /// a client (the equip and level checks and the caps of `CalcCappedItemBonus` apply) or an NPC
+    is_client: bool,
+    /// `Items:NPCUseRecommendedLevels`
+    npc_recommended: bool,
+    /// `Spells:NPC_UseFocusFromItems`
+    npc_focus: bool,
 }
 
 /// Mob::AddItemBonuses for a client. `recommended_override` is the parent's level for augments.
@@ -117,7 +229,8 @@ fn add_item(
         return;
     }
     // IsClient && !IsEquipable(base race, class): food and drink still count
-    if !is_tribute
+    if cx.is_client
+        && !is_tribute
         && !item.is_equipable(cx.race, u16::from(cx.class))
         && item.ItemType != 14 /* food */
         && item.ItemType != 15
@@ -126,7 +239,7 @@ fn add_item(
         return;
     }
     let level = i32::from(cx.level);
-    if level < max_req_level(inst) {
+    if cx.is_client && level < max_req_level(inst) {
         return;
     }
     let recommended = if is_augment {
@@ -134,7 +247,7 @@ fn add_item(
     } else {
         max_rec_level(inst)
     };
-    let meets = level >= recommended;
+    let meets = (!cx.is_client && !cx.npc_recommended) || level >= recommended;
     let bonus = |v: i32| -> i32 {
         if meets {
             v
@@ -142,7 +255,14 @@ fn add_item(
             recommended_level_bonus(cx.level, recommended, v)
         }
     };
-    let capped = |cur: i32, v: i32, cap: i32| -> i32 { cap.min(cur + bonus(v)) };
+    // CalcCappedItemBonus: only a client, bot or merc is capped
+    let capped = |cur: i32, v: i32, cap: i32| -> i32 {
+        if cx.is_client {
+            cap.min(cur + bonus(v))
+        } else {
+            cur + bonus(v)
+        }
+    };
 
     b.hp += i64::from(bonus(item.HP));
     b.mana += i64::from(bonus(item.Mana));
@@ -210,6 +330,21 @@ fn add_item(
             *cur = item.SkillModValue;
         }
     }
+    // FactionMod1..4 / FactionAmt1..4: `AddItemFactionBonus` keeps the largest raise and the largest cut per faction
+    for (m, a) in [
+        (item.FactionMod1, item.FactionAmt1),
+        (item.FactionMod2, item.FactionAmt2),
+        (item.FactionMod3, item.FactionAmt3),
+        (item.FactionMod4, item.FactionAmt4),
+    ] {
+        if m == 0 {
+            continue;
+        }
+        let cur = b.faction.get(&(m as u32)).copied().unwrap_or(0);
+        if (a > 0 && a > cur) || (a < 0 && a < cur) {
+            b.faction.insert(m as u32, a);
+        }
+    }
     // the worn effect (`ItemEffectWorn`) is a spell whose effects join the item bonuses
     // Spells:AdditiveBonusWornType: that worn type (2 = every worn effect) stacks its effects
     let additive_type = cx.rules.i("Spells:AdditiveBonusWornType");
@@ -219,7 +354,7 @@ fn add_item(
             .push((item.Worn.Effect as u16, item.Worn.Level, additive));
     }
     // a focus effect item (`ItemEffectFocus`, 6): its spell goes through ApplySpellsBonuses with no worn type
-    if item.Focus.Effect > 0 && item.Focus.Type == 6 {
+    if item.Focus.Effect > 0 && item.Focus.Type == 6 && (cx.is_client || cx.npc_focus) {
         b.focus_effects
             .push((item.Focus.Effect as u16, item.Focus.Level));
     }
@@ -308,8 +443,7 @@ fn add_item(
     if b.haste < item.Haste {
         b.haste = item.Haste;
     }
-    // worn/focus effects (ApplySpellsBonuses), bard instrument mods, skill mods and item faction
-    // bonuses: not ported here (no spell system); the faction bonus is combat's own
+    // the item faction bonuses are `item_faction_bonus`, asked per faction
     if !is_augment {
         for i in 0..6 {
             if let Some(aug) = inst.augment(i) {
@@ -340,8 +474,49 @@ impl Client {
 }
 
 impl ItemBonuses {
-    /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses (tribute items are not
-    /// ported: tribute is not).
+    /// `Client::GetSkill`: the skill raised by the percent of the item skill modifier. A modifier below zero
+    /// changes nothing, and there is no cap (upstream reads `skillmodmax` and never sets it).
+    pub fn modded_skill(&self, skill: usize, raw: u32) -> u32 {
+        match self.skillmod.get(&skill) {
+            Some(&pct) if pct > 0 => raw.saturating_mul(100 + pct as u32) / 100,
+            _ => raw,
+        }
+    }
+
+    /// `Mob::CalcItemBonuses` for an NPC (`NPC::CalcBonuses`: a pet, or any NPC with
+    /// `NPC:UseItemBonusesForNonPets`): the stats and effects of what it wears, without the equip, level
+    /// and cap checks of a client. The worn effects are collected in `worn_effects`, a focus item's
+    /// effect in `focus_effects` only with `Spells:NPC_UseFocusFromItems`.
+    pub fn calc_npc(
+        level: u8,
+        equipment: &[Option<std::sync::Arc<crate::item_data::ItemData>>],
+        rules: &Rules,
+    ) -> ItemBonuses {
+        let cx = Ctx {
+            level,
+            race: 0,
+            class: 0,
+            rules,
+            atk_cap_extra: 0,
+            is_client: false,
+            npc_recommended: rules.b("Items:NPCUseRecommendedLevels"),
+            npc_focus: rules.b("Spells:NPC_UseFocusFromItems"),
+        };
+        let mut b = ItemBonuses::default();
+        let mut serials = crate::item_instance::Serials::default();
+        for (slot, item) in equipment.iter().enumerate() {
+            if slot as i16 == SLOT_AMMO {
+                continue;
+            }
+            if let Some(item) = item {
+                let inst = ItemInstance::new(item.clone(), 0, &mut serials);
+                add_item(&cx, &mut b, &inst, false, 0, false);
+            }
+        }
+        b
+    }
+
+    /// Client::CalcItemBonuses + CalcHeroicBonuses + CalcEdibleBonuses, with the tribute items.
     pub fn calc(c: &Client, rules: &Rules) -> ItemBonuses {
         let cx = Ctx {
             level: c.level,
@@ -349,6 +524,9 @@ impl ItemBonuses {
             class: c.class_,
             rules,
             atk_cap_extra: atk_cap_extra(c),
+            is_client: true,
+            npc_recommended: false,
+            npc_focus: false,
         };
         let mut b = ItemBonuses::default();
         for slot in 0..=BONUS_END {
@@ -383,7 +561,7 @@ impl ItemBonuses {
                 }
             }
         }
-        b.calc_heroic(c.class_, rules);
+        b.calc_heroic(c.class_, rules, &c.heroic_buckets);
         // CalcEdibleBonuses runs after CalcHeroicBonuses: the heroic scaling does not see them
         b.calc_edible(&cx, c);
         b
@@ -392,28 +570,43 @@ impl ItemBonuses {
     /// Client::CalcEdibleBonuses: the first food and the first drink in the general slots, then
     /// in the general bags, count like worn items.
     fn calc_edible(&mut self, cx: &Ctx, c: &Client) {
-        let (mut food, mut drink) = (false, false);
-        for inst in c.items.inv.general_items() {
-            if food && drink {
-                break;
-            }
-            if !inst.item.is_class_common() {
-                continue;
-            }
-            match inst.item.ItemType {
-                14 if !food => food = true,
-                15 if !drink => drink = true,
-                _ => continue,
-            }
+        for inst in edible_items(c) {
             add_item(cx, self, inst, false, 0, false);
         }
     }
 
-    /// Mob::CalcHeroicBonuses (the data-bucket scaling rule is off by default and not ported)
-    fn calc_heroic(&mut self, class: u8, rules: &Rules) {
+    /// Mob::CalcHeroicBonuses. `buckets` holds the character's data buckets of the heroic scaling
+    /// (`Character:HeroicStatsUseDataBucketsToScale`, `CheckHeroicBonusesDataBuckets`): the bucket's value, 0 when it has none.
+    pub(crate) fn calc_heroic(
+        &mut self,
+        class: u8,
+        rules: &Rules,
+        buckets: &std::collections::HashMap<String, f32>,
+    ) {
         let [h_str, h_sta, _h_dex, _h_agi, h_int, h_wis, _] = self.heroic;
         let [_, _, h_dex, h_agi, ..] = self.heroic;
         let f = |v: i32| v as f32;
+        let scale = rules.b("Character:HeroicStatsUseDataBucketsToScale");
+        let bucket = |name: &str| {
+            if scale {
+                buckets.get(name).copied().unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        };
+        // the bucket part of every stat is added after the rule's part, as in the C++
+        let (wis_buckets, int_buckets) = (
+            [
+                bucket("HWIS-MaxMana"),
+                bucket("HWIS-ManaRegen"),
+                bucket("HWIS-HealAmt"),
+            ],
+            [
+                bucket("HINT-MaxMana"),
+                bucket("HINT-ManaRegen"),
+                bucket("HINT-SpellDmg"),
+            ],
+        );
         if h_wis != 0 {
             let m = rules.r("Character:HeroicWisdomMultiplier");
             let caster = matches!(class, 2 | 3 | 4 | 6 | 10 | 15);
@@ -423,6 +616,13 @@ impl ItemBonuses {
             }
             self.heal_amt +=
                 (f(h_wis) * rules.r("Character:HeroicWisdomIncreaseHealAmtMultiplier")) as i32;
+            if scale {
+                if caster {
+                    self.heroic_max_mana += (f(h_wis) * wis_buckets[0] * 10.0) as i64;
+                    self.heroic_mana_regen += (f(h_wis) * wis_buckets[1] / 25.0) as i64;
+                }
+                self.heal_amt += (f(h_wis) * wis_buckets[2]) as i32;
+            }
         }
         if h_int != 0 {
             let m = rules.r("Character:HeroicIntelligenceMultiplier");
@@ -433,17 +633,31 @@ impl ItemBonuses {
             self.spell_dmg += (f(h_int)
                 * rules.r("Character:HeroicIntelligenceIncreaseSpellDmgMultiplier"))
                 as i32;
+            if scale {
+                if matches!(class, 5 | 11 | 12 | 13 | 14) {
+                    self.heroic_max_mana += (f(h_int) * int_buckets[0] * 10.0) as i64;
+                    self.heroic_mana_regen += (f(h_int) * int_buckets[1] / 25.0) as i64;
+                }
+                self.spell_dmg += (f(h_int) * int_buckets[2]) as i32;
+            }
         }
         if h_dex != 0 {
             let m = rules.r("Character:HeroicDexterityMultiplier");
+            self.heroic_dex_ranged_damage += (f(h_dex) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_dex) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_dex) * m / 4.0 / 50.0) as i64;
+            self.heroic_dex_ranged_damage += (f(h_dex) * bucket("HDEX-RangedDamage") / 10.0) as i32;
+            self.heroic_max_end += (f(h_dex) * bucket("HDEX-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_dex) * bucket("HDEX-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_agi != 0 {
             let m = rules.r("Character:HeroicAgilityMultiplier");
             self.heroic_agi_avoidance += (f(h_agi) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_agi) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_agi) * m / 4.0 / 50.0) as i64;
+            self.heroic_agi_avoidance += (f(h_agi) * bucket("HAGI-Avoidance") / 10.0) as i32;
+            self.heroic_max_end += (f(h_agi) * bucket("HAGI-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_agi) * bucket("HAGI-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_sta != 0 {
             let m = rules.r("Character:HeroicStaminaMultiplier");
@@ -451,12 +665,21 @@ impl ItemBonuses {
             self.heroic_hp_regen += (f(h_sta) * m / 20.0) as i64;
             self.heroic_max_end += (f(h_sta) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_sta) * m / 4.0 / 50.0) as i64;
+            self.heroic_max_hp += (f(h_sta) * bucket("HSTA-MaxHP") * 10.0) as i64;
+            self.heroic_hp_regen += (f(h_sta) * bucket("HSTA-HPRegen") / 20.0) as i64;
+            self.heroic_max_end += (f(h_sta) * bucket("HSTA-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_sta) * bucket("HSTA-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_str != 0 {
             let m = rules.r("Character:HeroicStrengthMultiplier");
             self.heroic_str_shield_ac += (f(h_str) * m / 10.0) as i32;
+            self.heroic_str_melee_damage += (f(h_str) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_str) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_str) * m / 4.0 / 50.0) as i64;
+            self.heroic_str_shield_ac += (f(h_str) * bucket("HSTR-ShieldAC") / 10.0) as i32;
+            self.heroic_str_melee_damage += (f(h_str) * bucket("HSTR-MeleeDamage") / 10.0) as i32;
+            self.heroic_max_end += (f(h_str) * bucket("HSTR-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_str) * bucket("HSTR-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
     }
 
@@ -495,6 +718,8 @@ impl ItemBonuses {
             heroic_max_end: self.heroic_max_end,
             heroic_str_shield_ac: self.heroic_str_shield_ac,
             heroic_agi_avoidance: self.heroic_agi_avoidance,
+            heroic_str_melee_damage: self.heroic_str_melee_damage,
+            heroic_dex_ranged_damage: self.heroic_dex_ranged_damage,
             haste: self.haste,
             hit_chance: self.hit_chance,
             avoid_melee_chance: self.avoid_melee_chance,
@@ -561,5 +786,38 @@ mod tests {
         assert_eq!(recommended_level_bonus(10, 20, -11), -6);
         assert_eq!(recommended_level_bonus(20, 20, 11), 0);
         assert_eq!(recommended_level_bonus(10, 0, 11), 0);
+    }
+
+    /// The faction modifier of a worn item counts for its faction: the largest raise among the items, not
+    /// an item the class cannot wear, and the faction check reads it (`Mob::GetItemFactionBonus`).
+    #[test]
+    fn a_worn_item_raises_the_standing_with_its_faction() {
+        let rules = Rules::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.level = 20;
+        c.class_ = 1;
+        c.pp.race = 1;
+        let mut serials = crate::item_instance::Serials::default();
+        let mut wear = |c: &mut Client, slot: i16, classes: u32, pairs: [(i32, i32); 2]| {
+            let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            d.ID = 5000 + slot as u32;
+            d.Slots = 0xffff_ffff;
+            d.Races = 0xffff;
+            d.Classes = classes;
+            (d.FactionMod1, d.FactionAmt1) = pairs[0];
+            (d.FactionMod2, d.FactionAmt2) = pairs[1];
+            let inst = ItemInstance::create_base(std::sync::Arc::new(d), 1, &mut serials);
+            c.items.inv.put_item(slot, inst);
+        };
+        assert_eq!(item_faction_bonus(&c, 291), 0);
+        wear(&mut c, 1, 0xffff, [(291, 50), (300, -20)]);
+        wear(&mut c, 2, 0xffff, [(291, 30), (0, 0)]);
+        // class 2 only: a warrior gets nothing from it
+        wear(&mut c, 3, 0b10, [(291, 500), (0, 0)]);
+        assert_eq!(item_faction_bonus(&c, 291), 50);
+        assert_eq!(item_faction_bonus(&c, 300), -20);
+        assert_eq!(item_faction_bonus(&c, 301), 0);
+        let m = crate::faction::client_faction_mob(&c, 291, false);
+        assert_eq!(m.item_faction_bonus, 50);
     }
 }

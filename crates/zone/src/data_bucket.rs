@@ -320,6 +320,94 @@ async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expire
     }
 }
 
+/// The account calls of a script for account `id` (`name`: the flag, "flag" and "value" joined by a unit separator, or the character name).
+/// Flags are read from the table each time: the C++ keeps them in step with a per-client map.
+async fn account_lookup(db: &Db, what: &str, account: u32, name: &str) -> Option<String> {
+    let flags = db.t("account_flags");
+    let one = |r: Vec<Vec<Option<Vec<u8>>>>| r.first().and_then(|r| cell(r, 0));
+    match what {
+        "acct_flag_get" => Some(
+            one(db
+                .raw(&format!(
+                    "SELECT p_value FROM {flags} WHERE p_accid = {account} AND p_flag = '{}'",
+                    esc(name)
+                ))
+                .await)
+            .unwrap_or_default(),
+        ),
+        // the flag names, in the order of the map the C++ keeps (sorted by name)
+        "acct_flags" => Some(
+            db.raw(&format!(
+                "SELECT p_flag FROM {flags} WHERE p_accid = {account} ORDER BY p_flag"
+            ))
+            .await
+            .iter()
+            .filter_map(|r| cell(r, 0))
+            .collect::<Vec<_>>()
+            .join("\u{1f}"),
+        ),
+        "acct_flag_set" => {
+            let (flag, value) = name.split_once('\u{1f}')?;
+            db.raw(&format!(
+                "REPLACE INTO {flags} (p_accid, p_flag, p_value) VALUES ({account}, '{}', '{}')",
+                esc(flag),
+                esc(value)
+            ))
+            .await;
+            None
+        }
+        "acct_flag_clear" => {
+            db.raw(&format!(
+                "DELETE FROM {flags} WHERE p_accid = {account} AND p_flag = '{}'",
+                esc(name)
+            ))
+            .await;
+            None
+        }
+        // time(nullptr) - GetAccountCreation()
+        "acct_age" => {
+            let created = one(db
+                .raw(&format!(
+                    "SELECT time_creation FROM {} WHERE id = {account}",
+                    db.t("account")
+                ))
+                .await)
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0);
+            Some((crate::unix_now() - created).to_string())
+        }
+        "acct_auto_login_get" => Some(
+            one(db
+                .raw(&format!(
+                    "SELECT auto_login_charname FROM {} WHERE id = {account}",
+                    db.t("account")
+                ))
+                .await)
+            .unwrap_or_default(),
+        ),
+        // SetAutoLoginCharacterNameByAccountID: false for an account that does not exist
+        "acct_auto_login_set" => {
+            let found = !db
+                .raw(&format!(
+                    "SELECT id FROM {} WHERE id = {account}",
+                    db.t("account")
+                ))
+                .await
+                .is_empty();
+            if found {
+                db.raw(&format!(
+                    "UPDATE {} SET auto_login_charname = '{}' WHERE id = {account}",
+                    db.t("account"),
+                    esc(name)
+                ))
+                .await;
+            }
+            Some(u8::from(found).to_string())
+        }
+        _ => None,
+    }
+}
+
 /// The PEQ zone flag calls of a script for character `id` (`name`: the zone id): the database is the
 /// state, as the C++ keeps it in step with its per-client set.
 async fn peq_flag_lookup(db: &Db, what: &str, character: u32, name: &str) -> Option<String> {
@@ -461,8 +549,101 @@ async fn recipe_lookup(db: &Db, what: &str, recipe: u32, name: &str) -> Option<S
 }
 
 /// Answers one call of the scripts.
+/// `lua_send_parcel`: the parcel row for a character named or numbered, in the next free slot of the mailbox. The
+/// answer is "slot", a tab and "name" (what world is told), nothing when the call is refused.
+#[allow(clippy::too_many_arguments)]
+async fn parcel_insert(
+    db: &Db,
+    name: &str,
+    character_id: u32,
+    item_id: u32,
+    quantity: i32,
+    augments: [u32; 6],
+    from_name: String,
+    note: String,
+    max_items: i32,
+) -> Option<String> {
+    use eq_db_repos::tables::character_parcels::CharacterParcels;
+    let table = db.t("character_data");
+    let (id, name) = if character_id != 0 {
+        let rows = db
+            .raw(&format!(
+                "SELECT name FROM {table} WHERE id = {character_id} LIMIT 1"
+            ))
+            .await;
+        (character_id, rows.first().and_then(|r| cell(r, 0))?)
+    } else {
+        let rows = db
+            .raw(&format!(
+                "SELECT id, name FROM {table} WHERE name = '{}' LIMIT 1",
+                esc(name)
+            ))
+            .await;
+        let r = rows.first()?;
+        (cell(r, 0)?.parse().ok()?, cell(r, 1)?)
+    };
+    if id == 0 || name.is_empty() {
+        return None;
+    }
+    let mut conn = db.conn().await;
+    let c = conn.as_mut().ok()?;
+    let slot = db
+        .repo::<CharacterParcels>()
+        .get_next_free_parcel_slot(c, id, max_items.max(0) as u32)
+        .await
+        .ok()?;
+    if slot < 0 {
+        return None;
+    }
+    let row = CharacterParcels {
+        char_id: id,
+        item_id,
+        aug_slot_1: augments[0],
+        aug_slot_2: augments[1],
+        aug_slot_3: augments[2],
+        aug_slot_4: augments[3],
+        aug_slot_5: augments[4],
+        aug_slot_6: augments[5],
+        slot_id: slot as u32,
+        quantity: quantity as u32,
+        from_name,
+        note,
+        sent_date: crate::trader::unix_now(),
+        ..Default::default()
+    };
+    let out = db
+        .repo::<CharacterParcels>()
+        .insert_one(c, row)
+        .await
+        .ok()?;
+    (out.id != 0).then(|| format!("{slot}	{name}"))
+}
+
 pub async fn run(db: &Db, call: DataCall) -> Option<String> {
     match call {
+        DataCall::ParcelInsert {
+            name,
+            character_id,
+            item_id,
+            quantity,
+            augments,
+            from_name,
+            note,
+            max_items,
+        } => {
+            parcel_insert(
+                db,
+                &name,
+                character_id,
+                item_id,
+                quantity,
+                augments,
+                from_name,
+                note,
+                max_items,
+            )
+            .await
+        }
         DataCall::BucketGet { scope, key } => Some(bucket_get(db, &scope, &key).await),
         DataCall::BucketExpires { scope, key } => {
             Some(bucket_expiry(db, &scope, &key, false).await)
@@ -627,6 +808,29 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             .collect::<Vec<_>>()
             .join(","),
         ),
+        DataCall::DzLockouts { char_id } => {
+            let now = crate::unix_now();
+            Some(
+                db.dz_character_lockouts(char_id)
+                    .await
+                    .iter()
+                    .filter(|l| !l.is_expired(now))
+                    .map(|l| {
+                        format!(
+                            "{}	{}	{}	{}",
+                            l.expedition,
+                            l.event,
+                            (l.expire_time - now).max(0),
+                            l.uuid
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(
+                        "
+",
+                    ),
+            )
+        }
         DataCall::KeyRingClear { char_id } => {
             db.raw(&format!(
                 "DELETE FROM {} WHERE char_id = {char_id}",
@@ -691,6 +895,122 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
         DataCall::NameLookup { what, id, name } => {
             if what.starts_with("recipe_") {
                 return recipe_lookup(db, what, id, &name).await;
+            }
+            // Client account flags, the account's age and its auto login character (`account_flags`, `account`)
+            if what.starts_with("acct_") {
+                return account_lookup(db, what, id, &name).await;
+            }
+            // ZoneStore::GetZoneIDByLongName / GetZoneShortNameByLongName: the first row with that long name
+            if let Some(col) = what.strip_prefix("zone_by_long_name_") {
+                let col = if col == "id" {
+                    "zoneidnumber"
+                } else {
+                    "short_name"
+                };
+                return Some(
+                    db.raw(&format!(
+                        "SELECT {col} FROM {} WHERE long_name = '{}' ORDER BY id LIMIT 1",
+                        db.t("zone"),
+                        esc(&name)
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0))
+                    .unwrap_or_default(),
+                );
+            }
+            // ZoneDatabase::CountCharacterCorpsesByZoneID
+            if what == "corpse_count_zone" {
+                return db
+                    .raw(&format!(
+                        "SELECT COUNT(*) FROM {} WHERE `charid` = {id} AND `zone_id` = {}",
+                        db.t("character_corpses"),
+                        name.parse::<u32>().unwrap_or(0)
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0));
+            }
+            // Zone::GetCurrencyID / GetCurrencyItemID (the first alternate_currency row that matches)
+            if what == "currency_id" || what == "currency_item_id" {
+                if id == 0 {
+                    return Some("0".into());
+                }
+                let (col, key) = if what == "currency_id" {
+                    ("id", "item_id")
+                } else {
+                    ("item_id", "id")
+                };
+                return Some(
+                    db.raw(&format!(
+                        "SELECT {col} FROM {} WHERE {key} = {id} ORDER BY id LIMIT 1",
+                        db.t("alternate_currency")
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0))
+                    .unwrap_or_else(|| "0".into()),
+                );
+            }
+            // the zone's graveyard row (`Zone::Init` reads it): "zone_id,x,y,z,heading", "0,0,0,0,0" without one
+            if what == "graveyard" {
+                let row = if id == 0 {
+                    vec![]
+                } else {
+                    db.raw(&format!(
+                        "SELECT zone_id, x, y, z, heading FROM {} WHERE id = {id}",
+                        db.t("graveyard")
+                    ))
+                    .await
+                };
+                return Some(match row.first() {
+                    Some(r) => (0..5)
+                        .map(|i| cell(r, i).unwrap_or_else(|| "0".into()))
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    None => "0,0,0,0,0".into(),
+                });
+            }
+            // QuestManager::GetInstanceIDs(zone name, character): the character's instances in that zone
+            if what == "instance_ids" {
+                let zone_id: u32 = db
+                    .raw(&format!(
+                        "SELECT zoneidnumber FROM {} WHERE short_name = '{}' ORDER BY id LIMIT 1",
+                        db.t("zone"),
+                        esc(&name)
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                return Some(
+                    db.get_instance_ids(zone_id, id)
+                        .await
+                        .iter()
+                        .map(u16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
+            }
+            // ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
+            if what == "corpse_count" || what == "corpse_nth" {
+                let t = db.t("character_corpses");
+                let sql = if what == "corpse_count" {
+                    format!("SELECT COUNT(*) FROM {t} WHERE `charid` = {id}")
+                } else {
+                    format!(
+                        "SELECT id FROM {t} WHERE `charid` = {id} LIMIT {}, 1",
+                        name.parse::<u8>().unwrap_or(0)
+                    )
+                };
+                return Some(
+                    db.raw(&sql)
+                        .await
+                        .first()
+                        .and_then(|r| cell(r, 0))
+                        .unwrap_or_else(|| "0".into()),
+                );
             }
             // Client::HasPEQZoneFlag / GetPEQZoneFlags / SetPEQZoneFlag / ClearPEQZoneFlag (`character_peqzone_flags`)
             if what.starts_with("peq_flag") {
@@ -1287,6 +1607,175 @@ mod db_tests {
     }
 
     #[tokio::test]
+    async fn corpse_count_and_nth_corpse_of_a_character() {
+        crate::itest::with_scratch(&[("character_corpses", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, charid, zone_id) VALUES (31, 9, 2), (32, 9, 3), (33, 8, 2)",
+                db.t("character_corpses")
+            ))
+            .await;
+            let get = |what: &'static str, id: u32, name: &str| {
+                run(
+                    &db,
+                    DataCall::NameLookup {
+                        what,
+                        id,
+                        name: name.to_string(),
+                    },
+                )
+            };
+            assert_eq!(get("corpse_count", 9, "").await.as_deref(), Some("2"));
+            assert_eq!(get("corpse_count", 7, "").await.as_deref(), Some("0"));
+            assert_eq!(get("corpse_nth", 9, "0").await.as_deref(), Some("31"));
+            assert_eq!(get("corpse_nth", 9, "1").await.as_deref(), Some("32"));
+            assert_eq!(get("corpse_nth", 9, "2").await.as_deref(), Some("0"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn instance_ids_of_a_character_in_a_zone() {
+        crate::itest::with_scratch(
+            &[("zone", ""), ("instance_list", ""), ("instance_list_player", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, zoneidnumber, short_name, long_name) VALUES (1, 2, 'qeynos2', 'North Qeynos')",
+                    db.t("zone")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, zone, version, start_time, duration) VALUES (11, 2, 0, 0, 0), (12, 2, 0, 0, 0), (13, 3, 0, 0, 0)",
+                    db.t("instance_list")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, charid) VALUES (11, 9), (12, 9), (13, 9), (12, 8)",
+                    db.t("instance_list_player")
+                ))
+                .await;
+                let get = |id: u32, zone: &str| {
+                    run(&db, DataCall::NameLookup { what: "instance_ids", id, name: zone.to_string() })
+                };
+                assert_eq!(get(9, "qeynos2").await.as_deref(), Some("11,12"));
+                assert_eq!(get(8, "qeynos2").await.as_deref(), Some("12"));
+                assert_eq!(get(9, "nowhere").await.as_deref(), Some(""));
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn graveyard_rows() {
+        crate::itest::with_scratch(&[("graveyard", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, zone_id, x, y, z, heading) VALUES (3, 12, 1.5, 2.5, 3.5, 90)",
+                db.t("graveyard")
+            ))
+            .await;
+            let get = |id: u32| {
+                run(
+                    &db,
+                    DataCall::NameLookup {
+                        what: "graveyard",
+                        id,
+                        name: String::new(),
+                    },
+                )
+            };
+            assert_eq!(get(3).await.as_deref(), Some("12,1.5,2.5,3.5,90"));
+            assert_eq!(get(4).await.as_deref(), Some("0,0,0,0,0"));
+            assert_eq!(get(0).await.as_deref(), Some("0,0,0,0,0"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn account_flags_age_and_auto_login_name() {
+        crate::itest::with_scratch(&[("account_flags", ""), ("account", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, name, time_creation) VALUES (5, 'zzacct', 1000)",
+                db.t("account")
+            ))
+            .await;
+            let get = |what: &'static str, id: u32, name: &str| {
+                run(
+                    &db,
+                    DataCall::NameLookup {
+                        what,
+                        id,
+                        name: name.to_string(),
+                    },
+                )
+            };
+            assert_eq!(get("acct_flag_get", 5, "vip").await.as_deref(), Some(""));
+            get("acct_flag_set", 5, "vip\u{1f}gold").await;
+            get("acct_flag_set", 5, "alpha\u{1f}1").await;
+            get("acct_flag_set", 5, "vip\u{1f}silver").await;
+            assert_eq!(
+                get("acct_flag_get", 5, "vip").await.as_deref(),
+                Some("silver")
+            );
+            assert_eq!(
+                get("acct_flags", 5, "").await.as_deref(),
+                Some("alpha\u{1f}vip")
+            );
+            get("acct_flag_clear", 5, "alpha").await;
+            assert_eq!(get("acct_flags", 5, "").await.as_deref(), Some("vip"));
+            let age: i64 = get("acct_age", 5, "").await.unwrap().parse().unwrap();
+            assert!(age > 1_000_000, "{age}");
+            assert_eq!(
+                get("acct_auto_login_set", 5, "Bob").await.as_deref(),
+                Some("1")
+            );
+            assert_eq!(
+                get("acct_auto_login_get", 5, "").await.as_deref(),
+                Some("Bob")
+            );
+            assert_eq!(
+                get("acct_auto_login_set", 6, "Bob").await.as_deref(),
+                Some("0")
+            );
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn zone_long_names_currencies_and_corpse_counts() {
+        crate::itest::with_scratch(
+            &[("zone", ""), ("alternate_currency", ""), ("character_corpses", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, zoneidnumber, short_name, long_name) VALUES (1, 2, 'qeynos2', 'North Qeynos'), (2, 3, 'qeynos3', 'North Qeynos')",
+                    db.t("zone")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, item_id) VALUES (4, 900)",
+                    db.t("alternate_currency")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, charid, zone_id) VALUES (1, 9, 2), (2, 9, 2), (3, 9, 5)",
+                    db.t("character_corpses")
+                ))
+                .await;
+                let get = |what: &'static str, id: u32, name: &str| {
+                    run(&db, DataCall::NameLookup { what, id, name: name.to_string() })
+                };
+                assert_eq!(get("zone_by_long_name_id", 0, "North Qeynos").await.as_deref(), Some("2"));
+                assert_eq!(get("zone_by_long_name_short", 0, "North Qeynos").await.as_deref(), Some("qeynos2"));
+                assert_eq!(get("zone_by_long_name_id", 0, "Nowhere").await.as_deref(), Some(""));
+                assert_eq!(get("currency_id", 900, "").await.as_deref(), Some("4"));
+                assert_eq!(get("currency_item_id", 4, "").await.as_deref(), Some("900"));
+                assert_eq!(get("currency_id", 0, "").await.as_deref(), Some("0"));
+                assert_eq!(get("currency_item_id", 5, "").await.as_deref(), Some("0"));
+                assert_eq!(get("corpse_count_zone", 9, "2").await.as_deref(), Some("2"));
+            },
+        )
+        .await;
+    }
+
+    #[tokio::test]
     async fn peq_zone_flags_are_set_once_listed_and_cleared() {
         crate::itest::with_scratch(&[("character_peqzone_flags", "")], |db| async move {
             let call = |what: &'static str, zone: &str| {
@@ -1620,6 +2109,66 @@ mod db_tests {
             assert_eq!(name.as_deref(), Some("Test Blade"));
             assert_eq!(run(&db, DataCall::ItemName { item_id: 1 }).await, None);
         })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod parcel_tests {
+    use super::*;
+
+    /// `eq.send_parcel` (lua_send_parcel): a row for a character by name or by id in the next free slot, nothing for
+    /// a name nobody has or a full mailbox; the answer is "slot", a tab and the name.
+    #[tokio::test]
+    async fn a_parcel_row_is_written_for_a_named_or_numbered_character() {
+        crate::itest::with_scratch(
+            &[
+                (
+                    "character_data",
+                    "id IN (SELECT m FROM (SELECT MIN(id) AS m FROM character_data WHERE name <> '') t)",
+                ),
+                ("character_parcels", "id < 0"),
+            ],
+            |db| async move {
+                let rows = db
+                    .raw(&format!("SELECT id, name FROM {}", db.t("character_data")))
+                    .await;
+                let Some(r) = rows.first() else {
+                    eprintln!("the test database has no character: skipped");
+                    return;
+                };
+                let (id, name) = (cell(r, 0).unwrap().parse::<u32>().unwrap(), cell(r, 1).unwrap());
+                let send = |who: &str, char_id: u32| {
+                    run(
+                        &db,
+                        DataCall::ParcelInsert {
+                            name: who.into(),
+                            character_id: char_id,
+                            item_id: 1425,
+                            quantity: 3,
+                            augments: [0, 7, 0, 0, 0, 0],
+                            from_name: "Sender".into(),
+                            note: "a note".into(),
+                            max_items: 2,
+                        },
+                    )
+                };
+                assert_eq!(send(&name, 0).await, Some(format!("1\t{name}")));
+                assert_eq!(send("", id).await, Some(format!("2\t{name}")), "by id");
+                assert_eq!(send(&name, 0).await, None, "the mailbox holds 2");
+                assert_eq!(send("Nobodyhere", 0).await, None, "no such character");
+                assert_eq!(send("", 4_000_000_000).await, None, "no such id");
+                let row = db
+                    .raw(&format!(
+                        "SELECT item_id, quantity, aug_slot_2, from_name, note, slot_id FROM {} ORDER BY slot_id LIMIT 1",
+                        db.t("character_parcels")
+                    ))
+                    .await;
+                let row = &row[0];
+                let cells: Vec<String> = (0..6).map(|i| cell(row, i).unwrap_or_default()).collect();
+                assert_eq!(cells, ["1425", "3", "7", "Sender", "a note", "1"]);
+            },
+        )
         .await;
     }
 }

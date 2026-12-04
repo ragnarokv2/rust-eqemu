@@ -368,6 +368,8 @@ version = "0.1.0"
 dependencies = [
  "des",
  "eq-db-repos",
+ "eq-events",
+ "eq-log",
  "eq-rof2",
  "eq-servertalk",
  "eq-stream",
@@ -407,6 +409,17 @@ dependencies = [
  "mysql_async",
  "rand 0.9.5",
  "regex",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "eq-events"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -1421,8 +1434,10 @@ dependencies = [
 name = "rust-world"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "eq-db-repos",
  "eq-db-update",
+ "eq-events",
  "eq-log",
  "eq-metrics",
  "eq-rof2",
@@ -1431,6 +1446,7 @@ dependencies = [
  "mysql_async",
  "rand 0.9.5",
  "rust-queryserv",
+ "serde",
  "serde_json",
  "tokio",
 ]

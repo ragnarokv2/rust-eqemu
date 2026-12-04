@@ -27,5 +27,7 @@ serde_json = "1"
 eq-servertalk = { path = "../eq-servertalk" }
 eq-db-repos = { path = "../eq-db-repos" }
 rust-world = { path = "../world" }
+eq-events = { path = "../eq-events" }
+eq-log = { path = "../eq-log" }
 rust-zone = { path = "../zone", features = ["test-support"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }

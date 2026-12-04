@@ -3,7 +3,7 @@
 //! Kept C++ quirks: the animated corpse is made from the closest corpse of ANY kind within 250 units (a
 //! player's too) and the corpse is not consumed; a doppelganger keeps the target's hate list entry plus 100.
 //! Not ported: the stamina, charisma and heroic stats of the doppelganger (an NPC type has no such column), the
-//! `Spells:` pet focus durations (upstream has none for these either), the doppelganger's armor tint table.
+//! `Spells:` pet focus durations (upstream has none for these either). The doppelganger's armor tint is copied.
 
 use crate::Server;
 use crate::npc_types::NpcType;

@@ -7,8 +7,8 @@
 //! close, close timers, locks with key items or a GM, guild doors, trigger doors, teleport doors
 //! through OP_RequestClientZoneChange), ground spawns with their respawn timers and pickup to the
 //! cursor, dropped items (temporary objects that decay after 5 minutes), and tradeskill containers as objects (opening and
-//! closing them; the items and the combine are in world_containers.rs). Not ported: lockpicking skill-ups and the pick timer, the
-//! key ring, LDoN doors and dynamic zone switches (no adventures or dynamic zones here), quest
+//! closing them; the items and the combine are in world_containers.rs). Not ported:
+//! LDoN doors and dynamic zone switches (no adventures or dynamic zones here), quest
 //! events, player event logs and object saving. Dropping the cursor item on the ground
 //! (Handle_OP_CreateObject, Client::DropItem, Object::Object(Client*, item)) is ported.
 
@@ -44,6 +44,7 @@ const LIGHT_BLUE: u32 = 4;
 const DOORS_LOCKED: u32 = 130;
 const DOORS_CANT_PICK: u32 = 131;
 const DOORS_INSUFFICIENT_SKILL: u32 = 132;
+const SKILL_PICK_LOCK: usize = 35;
 const DOORS_GM: u32 = 133;
 const DOORS_SUCCESSFUL_PICK: u32 = 1457;
 const DOORS_NO_PICK: u32 = 7564;
@@ -286,6 +287,38 @@ impl Object {
         o
     }
 
+    /// Object::Object(model, x, y, z, heading, type, decay_time): a world container with no item; no decay timer
+    /// for 0; the name IT64_ACTORDEF without a model
+    pub fn from_model(
+        model: &str,
+        position: [f32; 4],
+        kind: u32,
+        decay_ms: u32,
+        zone_id: u32,
+    ) -> Object {
+        let mut data: Object_Struct = zeroed();
+        data.heading = position[3];
+        data.x = position[0];
+        data.y = position[1];
+        data.z = position[2];
+        data.zone_id = zone_id as u16;
+        data.unknown024 = 0x7f001194;
+        data.unknown076 = 0x0000d5fe;
+        data.unknown084 = 0xFFFF_FFFF;
+        let mut o = Object::blank(data, kind);
+        if decay_ms > 0 {
+            o.decay_timer.start(decay_ms);
+        } else {
+            o.decay_timer.disable();
+        }
+        o.set_name(if model.is_empty() {
+            "IT64_ACTORDEF"
+        } else {
+            model
+        });
+        o
+    }
+
     /// Object::CreateSpawnPacket: the OP_GroundSpawn body (the emu struct)
     pub fn spawn_packet(&self) -> Vec<u8> {
         bytes(&self.data).to_vec()
@@ -425,8 +458,13 @@ impl Server {
     }
 
     /// EntityList::AddObject
-    pub fn add_object(&mut self, mut o: Object, send_spawn_packet: bool) -> u16 {
+    pub fn add_object(&mut self, o: Object, send_spawn_packet: bool) -> u16 {
         let id = self.entity.get_free_id();
+        self.add_object_with_id(o, id, send_spawn_packet)
+    }
+
+    /// `add_object` with the entity id given (a reserved one)
+    pub fn add_object_with_id(&mut self, mut o: Object, id: u16, send_spawn_packet: bool) -> u16 {
         o.entity_id = id;
         o.data.drop_id = u32::from(id);
         if send_spawn_packet {
@@ -438,8 +476,13 @@ impl Server {
     }
 
     /// EntityList::AddDoor
-    pub fn add_door(&mut self, mut d: Door) -> u16 {
+    pub fn add_door(&mut self, d: Door) -> u16 {
         let id = self.entity.get_free_id();
+        self.add_door_with_id(d, id)
+    }
+
+    /// `add_door` with the entity id given (a reserved one)
+    pub fn add_door_with_id(&mut self, mut d: Door, id: u16) -> u16 {
         d.entity_id = id;
         self.entity.doors.insert(id, d);
         id
@@ -872,7 +915,7 @@ impl Server {
         let required_key = row.keyitem.max(0) as u32;
         let guild = row.guild as u32;
 
-        // LDoN doors: world takes the player into the adventure (dynamic zone switches are not ported)
+        // LDoN doors: world takes the player into the adventure
         if row.is_ldon_door != 0 {
             self.adventure_door_click(sender, row.id as u32).await;
             return;
@@ -897,7 +940,7 @@ impl Server {
             c.items.inv.has_item(required_key, 1, 0xFF) != -1
         };
         let mut player_key = if player_has_key { required_key } else { 0 };
-        let pick_skill = c.pp.skills[35] as i32; // SkillPickLock
+        let pick_skill = c.pp.skills[SKILL_PICK_LOCK] as i32;
 
         // KeyRingCheck is asked only when nothing is held to open the door with
         let on_ring = !player_has_key
@@ -946,6 +989,7 @@ impl Server {
 
         let sender_guild = self.entity.clients.get(&sender).map_or(0, |c| c.guild_id);
         let is_guild_door = guild > 0 && guild == sender_guild;
+        let mut picked = false;
         let not_locked = required_key == 0 && row.lockpick == 0 && guild == 0;
         let open_and_openable = is_open && open_type == 58;
         if action.is_none() {
@@ -975,8 +1019,14 @@ impl Server {
                 } else if cursor_id.is_some() {
                     if pick_skill > 0 {
                         if cursor_is_pick {
+                            // "Stop full scale mad spamming": one pick a second
+                            if !c.pick_lock_timer.check() {
+                                return;
+                            }
                             if i32::from(row.lockpick) <= pick_skill {
+                                c.pick_lock_timer.start(1000);
                                 if !is_open {
+                                    picked = true;
                                     action = Some(open_action);
                                     c.message_string(LIGHT_BLUE, DOORS_SUCCESSFUL_PICK);
                                 } else {
@@ -1003,6 +1053,9 @@ impl Server {
                     return;
                 }
             }
+        }
+        if picked {
+            self.check_increase_skill(sender, SKILL_PICK_LOCK, None, 1);
         }
         if got_it {
             if !no_key_ring {
@@ -1169,7 +1222,7 @@ impl Server {
 
     /// Client::DropItem: the item leaves the slot and becomes a temporary object at the client's
     /// feet that decays after 5 minutes. A no-drop item is deleted (not saved, no packet), as
-    /// upstream does for a hacked client. Not ported: the DROPPED_ITEM / POSSIBLE_HACK player
+    /// upstream does for a hacked client, with the DROPPED_ITEM / POSSIBLE_HACK player
     /// events and EVENT_DROP_ITEM(_CLIENT) (a quest that handles the drop).
     pub async fn drop_item(&mut self, id: u16, slot: i16, recurse: bool) {
         let Some(cl) = self.entity.clients.get(&id) else {
@@ -1852,6 +1905,50 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().position = [1.0, 2.0, 3.0, 0.0];
         s.handle_click_object(id, &click).await;
         assert!(!s.entity.objects.contains_key(&oid));
+    }
+
+    /// `Doors::HandleClick`: a lock pick opens a door its holder's skill reaches, the first open
+    /// rolls for a Pick Lock skill-up, and the pick timer drops a second click inside the second.
+    #[tokio::test]
+    async fn picking_a_lock_trains_pick_lock_and_waits_a_second() {
+        let (mut s, id) = zone_server();
+        crate::timer::set_for_test(5000);
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[0.0]));
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 13010;
+        d.ItemType = 12;
+        let pick = ItemInstance::create_base(std::sync::Arc::new(d), 0, &mut s.items.serials);
+        {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.class_ = 9;
+            c.level = 20;
+            c.pp.skills[35] = 50;
+            c.items.inv.cursor.push_back(pick);
+        }
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((9, 20, 35), 105);
+        s.add_door(Door::new(row(|r| r.lockpick = 60)));
+        s.handle_click_door(id, &click(7)).await;
+        assert!(sent(&mut s, id, OP_MoveDoor).is_empty(), "skill 50 < 60");
+        assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 50);
+        s.entity.doors.values_mut().next().unwrap().row.lockpick = 40;
+        crate::timer::set_for_test(7000);
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+        assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 51, "the skill-up");
+        // the same second: the click is dropped
+        crate::timer::set_for_test(7500);
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor).len(), 1);
+        // a second later the pick closes the door, without another roll
+        crate::timer::set_for_test(8100);
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(
+            sent(&mut s, id, OP_MoveDoor).last().unwrap(),
+            &vec![7, CLOSE_DOOR]
+        );
+        assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 51);
     }
 
     #[tokio::test]

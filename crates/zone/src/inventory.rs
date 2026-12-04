@@ -641,7 +641,7 @@ impl Server {
                 front.id()
             );
             cl.message_string(chat_color::LOOT, 290);
-            // quest EVENT_DESTROY_ITEM: quests are not ported
+            self.quest_destroy_item(id, &front);
             self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
                 .await;
         }
@@ -1149,8 +1149,8 @@ impl Server {
             return;
         };
         self.reset_afk_timer(id);
-        // The casting check (move while casting a non-bard
-        // spell kicks): spells are not ported, nobody casts.
+        // not ported: the kick of a client that moves an item while it casts a spell that is no bard song
+        // ("Inventory desync", with a POSSIBLE_HACK player event); the move is made
         self.begin_transaction(id).await;
         let ok = self.swap_item(id, &mut mi).await;
         let equipment = invslot::EQUIPMENT_BEGIN as u32..=invslot::EQUIPMENT_END as u32;
@@ -1387,7 +1387,13 @@ impl Server {
                     "Client destroyed item from cursor slot [{}]",
                     mi.from_slot
                 );
-                // player event ITEM_DESTROY and quest EVENT_DESTROY_ITEM: not ported
+                // player event ITEM_DESTROY: not ported
+                if let Some(inst) = self
+                    .cl(id)
+                    .and_then(|c| c.items.inv.get(invslot::slotCursor).cloned())
+                {
+                    self.quest_destroy_item(id, &inst);
+                }
                 self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
                     .await;
                 self.send_cursor_buffer(id).await;
@@ -1402,7 +1408,7 @@ impl Server {
             }
             return true;
         }
-        // auto attack timers: combat is not ported
+        // auto attack timers: `handle_move_item` sets them after the swap (`refresh_client_attack_timers`)
         let src = mi.from_slot as i16;
         let dst = mi.to_slot as i16;
         if is_bank_slot(src as i32 as u32)

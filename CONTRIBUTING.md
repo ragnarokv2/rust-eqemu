@@ -33,21 +33,15 @@ behave exactly like the program it replaces, so it can be swapped in on a real s
 
 ## Checks
 
-Run these before opening a pull request; CI runs the same:
-
-```
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
+Run the `fmt`, `clippy` and `test` commands from [Build and test](README.md#build-and-test) before opening a
+pull request; CI runs the same.
 
 Building the zone needs the MSVC build tools (its Lua engine compiles a vendored LuaJIT); see "Build and
 test" in the README.
 
 Tests bind and connect to 127.0.0.1 only (a test that binds 0.0.0.0 triggers a Windows Firewall prompt
-for every rebuilt binary). Every program has one optional bind address, default all interfaces as in C++
-(loginserver `general.bind_address`, world `server.world.bind_address`, zone `server.zones.bind_address`,
-ucs `server.ucs.bind_address`, queryserv `server.queryserver.bind_address`). A test that starts a
+for every rebuilt binary). Every program has one optional bind address, default all interfaces as in C++ (the config keys are listed
+under [Build and test](README.md#build-and-test)). A test that starts a
 program, or a config one reads (eqlaunch-started zones read the same file), sets it to `127.0.0.1`.
 
 If you have an EQEmu server, also run the tests with `EQEMU_SERVER_DIR` set, and live-test your port
@@ -77,4 +71,5 @@ keeps every existing caller's behavior.
 
 ## Licence
 
-EQEmu is GPL-3.0, and this is a port of its code, so contributions are GPL-3.0-or-later.
+Contributions are GPL-3.0-or-later, the same as EQEmu (see [Contributing](README.md#contributing) in the
+README and [LICENSE.md](LICENSE.md)).

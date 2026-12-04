@@ -4,8 +4,8 @@
 //!
 //! The raid lives in `Server::raids` and is written through to `raid_members`/`raid_details`; the
 //! other zones learn about a change from a ServerOP_Raid* message and reload the raid from the
-//! database, the way `Raid::LearnMembers` does. Not ported: bots, the raid-wide money split
-//! (the raid leadership AAs are in leadership.rs).
+//! database, the way `Raid::LearnMembers` does. Not ported: bots. The raid-wide money split is
+//! `raid_split_money` (titles.rs); the raid leadership AAs are in leadership.rs.
 
 use std::collections::HashMap;
 
@@ -19,7 +19,6 @@ use eq_rof2::structs::emu::*;
 
 use crate::chat::CHAN_RAID;
 use crate::pod::{self, Pod, cstr, strcpy, to_vec};
-use crate::structs::emu::SpawnHPUpdate_Struct;
 use crate::worldserver::chat;
 use crate::{Server, log};
 
@@ -1103,7 +1102,8 @@ impl Server {
         };
         if self.raid_id_of(invitee).is_some() {
             if let Some(c) = self.cl(inviter_id) {
-                c.message(chat::WHITE, &format!("{invitee} is already in a raid."));
+                // Chat::Red
+                c.message(13, &format!("{invitee} is already in a raid."));
             }
             return;
         }
@@ -1259,50 +1259,11 @@ impl Server {
 
     // ---- hp ----
 
-    fn client_hp_pair(&mut self, id: u16) -> SpawnHPUpdate_Struct {
-        let cur = self
-            .cl(id)
-            .map(|c| c.current_hp)
-            .unwrap_or_else(|| self.client_max_hp(id) as i64);
-        SpawnHPUpdate_Struct {
-            cur_hp: cur as u32,
-            max_hp: self.client_max_hp(id),
-            spawn_id: id as i16,
-        }
-    }
-
-    /// Raid::SendHPManaEndPacketsTo + From: the client sees every other raid member's HP and
-    /// they see its
-    pub fn send_raid_hp_to(&mut self, rid: u32, id: u16) {
-        let others: Vec<u16> = self
-            .raid_local_ids(rid)
-            .into_iter()
-            .filter(|&o| o != id)
-            .collect();
-        let mine = self.client_hp_pair(id);
-        for o in others {
-            let theirs = self.client_hp_pair(o);
-            self.raid_queue_to(id, OP_HPUpdate, to_vec(&theirs));
-            self.raid_queue_to(o, OP_HPUpdate, to_vec(&mine));
-        }
-    }
-
-    /// the raid half of Mob::SendHPUpdate for a client: everybody else in the raid
-    pub fn send_raid_hp_update(&mut self, source: u16, cur_hp: u32, max_hp: i32) {
-        let name = self.name_of(source);
-        let Some(rid) = self.raid_id_of(&name) else {
-            return;
-        };
-        let pkt = to_vec(&SpawnHPUpdate_Struct {
-            cur_hp,
-            max_hp,
-            spawn_id: source as i16,
-        });
-        for o in self.raid_local_ids(rid) {
-            if o != source {
-                self.raid_queue_to(o, OP_HPUpdate, pkt.clone());
-            }
-        }
+    /// Raid::SendHPManaEndPacketsTo + From: the client sees the health, mana and endurance percent of
+    /// the members of its raid group and they see its
+    pub fn send_raid_hp_to(&mut self, _rid: u32, id: u16) {
+        self.send_hp_mana_end_packets_to(id);
+        self.send_hp_packets_from(id);
     }
 
     // ---- chat ----
@@ -1352,17 +1313,24 @@ impl Server {
         );
     }
 
-    fn raid_deliver_say(&mut self, op: u16, d: &[u8]) {
+    /// ServerOP_RaidSay / ServerOP_RaidGroupSay: the members here hear it unless they hide group chat.
+    /// The return is the language lessons of a raid group say, for `Server::language_lesson`.
+    fn raid_deliver_say(
+        &mut self,
+        op: u16,
+        d: &[u8],
+    ) -> Vec<(u16, Option<crate::chat::LanguageLesson>)> {
+        let mut lessons = vec![];
         let hdr = core::mem::size_of::<ServerRaidMessage_Struct>();
         let Some(m) = pod::read::<ServerRaidMessage_Struct>(d) else {
-            return;
+            return lessons;
         };
         let from = String::from_utf8_lossy(&cstr(&m.from)).to_string();
         let text = d.get(hdr..).map(pod::cstr_u8).unwrap_or_default();
         let (rid, gid, language, lang_skill) = ({ m.rid }, { m.gid }, m.language, m.lang_skill);
         let group_say = op == OP_RAID_GROUP_SAY;
         let Some(r) = self.raids.raids.get(&rid) else {
-            return;
+            return lessons;
         };
         let to: Vec<String> = r
             .members
@@ -1376,8 +1344,12 @@ impl Server {
             CHAN_RAID
         };
         for n in to {
-            if let Some(i) = self.entity.by_name(n.as_bytes()) {
-                if let Some(c) = self.cl(i) {
+            if let Some(i) = self.entity.by_name(n.as_bytes())
+                && let Some(c) = self.cl(i)
+                && c.filters[crate::groups::FILTER_GROUP_CHAT] != crate::live_opcodes::HIDE
+            {
+                lessons.push((
+                    i,
                     c.channel_message_send(
                         Some(from.as_bytes()),
                         Some(n.as_bytes()),
@@ -1385,10 +1357,11 @@ impl Server {
                         language,
                         lang_skill,
                         &text,
-                    );
-                }
+                    ),
+                ));
             }
         }
+        lessons
     }
 
     // ---- kills ----
@@ -1489,11 +1462,15 @@ impl Server {
             if diff >= max_diff {
                 let cap = (lvl as u64 + 3) * (lvl as u64 + 3) * 75 * 35 / 10;
                 let share = exp / modifier + 1;
+                let before = (c.level, c.pp.exp);
                 if crate::death::apply_exp(
                     c,
                     &self.combat_data,
                     &self.rules,
-                    &z,
+                    &self
+                        .zone
+                        .as_ref()
+                        .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     cap.min(share),
                     consider as u8,
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
@@ -1501,11 +1478,12 @@ impl Server {
                         .find(|b| b.0 == cid)
                         .map_or_else(Default::default, |b| b.1),
                 ) {
-                    saved.push(cid);
+                    saved.push((cid, before));
                 }
             }
         }
-        for cid in saved {
+        for (cid, (old_level, old_exp)) in saved {
+            self.client_exp_changed(cid, old_level, old_exp);
             self.process_evolve_exp(cid, Some(npc)).await;
             self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);
@@ -1522,7 +1500,12 @@ impl Server {
 
     async fn world_handle_raid_message_inner(&mut self, op: u16, d: &[u8]) {
         match op {
-            OP_RAID_SAY | OP_RAID_GROUP_SAY => return self.raid_deliver_say(op, d),
+            OP_RAID_SAY | OP_RAID_GROUP_SAY => {
+                for (member, lesson) in self.raid_deliver_say(op, d) {
+                    self.language_lesson(member, lesson).await;
+                }
+                return;
+            }
             OP_RAID_GROUP_ADD | OP_RAID_GROUP_REMOVE => {
                 let Some(g) = pod::read::<ServerRaidGroupAction_Struct>(d) else {
                     return;

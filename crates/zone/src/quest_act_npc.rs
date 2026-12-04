@@ -51,8 +51,8 @@ impl Server {
                 override_special_abilities,
             } => {
                 // NPC::ScaleNPC: a new level reloads the spell list; the scaling is then applied again.
-                // shortcut: RecalculateSkills is not ported (the skills stay), ResetNPCScaling is not needed
-                // (the scale manager here does not leave `modify_stat_` variables)
+                // shortcut: RecalculateSkills is not needed (`npc_mob` takes the skills from the class and the level
+                // each time), nor is ResetNPCScaling (the scale manager here does not leave `modify_stat_` variables)
                 let Some(mut n) = self.entity.npcs.remove(&id) else {
                     return;
                 };

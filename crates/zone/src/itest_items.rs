@@ -190,12 +190,16 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
         ] {
             c.query_drop(q).await.unwrap();
         }
-        // offline for an hour: no-rent items go at zone-in (NoRentExpired)
+        // offline for an hour: no-rent items go at zone-in (NoRentExpired); a bard (the plate
+        // below is a warrior's) and a GM (the camp at the end is at once), whatever the character copied is
         c.query_drop(format!(
-            "UPDATE {P}character_data SET x = 1, y = 2, z = 3, heading = 0, last_login = UNIX_TIMESTAMP() - 3600"
+            "UPDATE {P}character_data SET x = 1, y = 2, z = 3, heading = 0, class = 8, gm = 1, last_login = UNIX_TIMESTAMP() - 3600"
         ))
         .await
         .unwrap();
+        c.query_drop(format!("UPDATE {P}account SET status = 255"))
+            .await
+            .unwrap();
     }
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let wport = l.local_addr().unwrap().port();
@@ -363,7 +367,7 @@ async fn run(db: Db, name: String, cid: u32, aid: u32) {
     now = kept;
     wait_rows(&db, cid, &mut a, &now, "pickup").await;
 
-    // ---- camp (instant in the Bazaar) and log out
+    // ---- camp (at once for a GM) and log out
     a.send(ops::OP_Camp, &[]);
     a.pump(400).await;
     a.send(ops::OP_Logout, &[]);

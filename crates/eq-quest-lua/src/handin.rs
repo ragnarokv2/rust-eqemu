@@ -443,6 +443,15 @@ pub(crate) fn forget(lua: &Lua, npc: u32) {
     });
 }
 
+/// The client has a new entity id: what is noted for it goes there.
+pub(crate) fn rekey(lua: &Lua, old: u32, new: u32) {
+    with(lua, |h| {
+        if let Some(e) = h.external.remove(&old) {
+            h.external.insert(new, e);
+        }
+    });
+}
+
 /// `m_external_handin_items_returned.emplace_back(id)` (Client::SummonItem).
 pub(crate) fn note_summoned(lua: &Lua, client: u32, item_id: u32) {
     with(lua, |h| {

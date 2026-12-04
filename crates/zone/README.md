@@ -36,7 +36,6 @@ quest engine has its own thread. Options in `eqemu_config.json`: `server.zones.b
 interfaces) and the usual `server.zones.ports` range. Lua quests are read from
 `server.directories.quests` (default `quests/`).
 
-
 ## Run
 
 From the server folder (it reads `eqemu_config.json` and `assets/patches/patch_RoF2.conf` there),
@@ -53,7 +52,7 @@ World assigns the UDP port from `server.zones.ports` when none is given (ServerO
 
 ## Live test next to the C++ zones
 
-1. `cargo build --release -p rust-zone` (needs the MSVC build tools for LuaJIT, see the README), then from
+1. `cargo build --release -p rust-zone` (needs the MSVC build tools for LuaJIT, see the [main README](../../README.md#build-and-test)), then from
    the server folder: `<repository folder>\target\release\rust-zone.exe dynamic_rust`
    (world, login and the C++ zones keep running; this is one more zone process).
 2. World only picks a sleeping zone that connected earlier, so either boot a zone nobody is in on it

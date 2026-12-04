@@ -14,9 +14,10 @@ use eq_rof2::ops::*;
 use eq_rof2::structs::emu::*;
 
 use crate::chat::CHAN_GROUP;
+/// `FilterGroupChat` (eq_constants.h): the client's filter of group chat, 0 hides it
+pub(crate) const FILTER_GROUP_CHAT: usize = 3;
 use crate::pod::{self, Pod, cstr, strcpy, to_vec};
 use crate::servertalk::*;
-use crate::structs::emu::SpawnHPUpdate_Struct;
 use crate::worldserver::chat;
 use crate::{Server, log};
 
@@ -546,82 +547,6 @@ impl Server {
         }
     }
 
-    pub fn send_group_hp_update(&mut self, source_id: u16, cur_hp: u32, max_hp: i32) {
-        self.send_raid_hp_update(source_id, cur_hp, max_hp);
-        let source_name = self.name_of(source_id);
-        if let Some(gid) = self
-            .groups
-            .get_group_by_client_name(&source_name)
-            .map(|g| g.id)
-        {
-            let other_ids: Vec<u16> = if let Some(group) = self.groups.get_group(gid) {
-                group
-                    .members
-                    .iter()
-                    .filter(|m| !m.name.eq_ignore_ascii_case(&source_name))
-                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
-                    .collect()
-            } else {
-                vec![]
-            };
-            let packet = SpawnHPUpdate_Struct {
-                cur_hp,
-                max_hp,
-                spawn_id: source_id as i16,
-            };
-            let bytes = to_vec(&packet);
-            for other_id in other_ids {
-                if let Some(other) = self.cl(other_id) {
-                    other.queue(OP_HPUpdate, bytes.clone());
-                }
-            }
-        }
-    }
-
-    pub fn send_hp_mana_end_packets_to(&mut self, target_id: u16, gid: u32) {
-        let Some(group) = self.groups.get_group(gid).cloned() else {
-            return;
-        };
-        let target_name = self.name_of(target_id);
-        let target_cur_hp = self
-            .cl(target_id)
-            .map(|c| c.current_hp)
-            .unwrap_or_else(|| self.client_max_hp(target_id) as i64);
-        let target_max_hp = self.client_max_hp(target_id);
-
-        for m in &group.members {
-            if !m.name.eq_ignore_ascii_case(&target_name) {
-                if let Some(other_id) = self.entity.by_name(m.name.as_bytes()) {
-                    let other_cur_hp = self
-                        .cl(other_id)
-                        .map(|c| c.current_hp)
-                        .unwrap_or_else(|| self.client_max_hp(other_id) as i64);
-                    let other_max_hp = self.client_max_hp(other_id);
-
-                    // Send other's HP to target
-                    let other_pkt = SpawnHPUpdate_Struct {
-                        cur_hp: other_cur_hp as u32,
-                        max_hp: other_max_hp,
-                        spawn_id: other_id as i16,
-                    };
-                    if let Some(target) = self.cl(target_id) {
-                        target.queue(OP_HPUpdate, to_vec(&other_pkt));
-                    }
-
-                    // Send target's HP to other
-                    let target_pkt = SpawnHPUpdate_Struct {
-                        cur_hp: target_cur_hp as u32,
-                        max_hp: target_max_hp,
-                        spawn_id: target_id as i16,
-                    };
-                    if let Some(other) = self.cl(other_id) {
-                        other.queue(OP_HPUpdate, to_vec(&target_pkt));
-                    }
-                }
-            }
-        }
-    }
-
     pub async fn handle_group_invite(&mut self, id: u16, _op: EmuOp, d: &[u8]) {
         let Some(gg) = pod::read::<GroupGeneric_Struct>(d) else {
             return;
@@ -779,10 +704,14 @@ impl Server {
                 }
             }
             // Send HP updates
-            self.send_hp_mana_end_packets_to(id, gid);
+            // Group::AddMember / the zone-in: both ways
+            self.send_hp_mana_end_packets_to(id);
+            self.send_hp_packets_from(id);
             // Group::AddMember: the marks, the roles
             self.group_member_joined(gid, id);
             self.group_aas_changed(gid).await;
+            // an inviter who is looking for players tells world the group as it is now
+            self.update_lfp(inviter_id).await;
             // Inform world about the join
             let (zid, inst) = self
                 .zone
@@ -919,6 +848,10 @@ impl Server {
             };
             self.world.send(OP_DISBAND_GROUP, pod::bytes(&sd));
             self.q_clear_group(gid).await;
+            // Group::DisbandGroup: a leader who is looking for players is listed alone from here
+            if let Some(leader) = self.entity.by_name(group.leader_name.as_bytes()) {
+                self.update_lfp(leader).await;
+            }
         }
         self.refresh_lead_bonuses();
     }
@@ -1087,7 +1020,9 @@ impl Server {
             if let Some(c) = self.cl(id) {
                 send_group_update_packet(c, &group);
             }
-            self.send_hp_mana_end_packets_to(id, gid);
+            // Group::AddMember / the zone-in: both ways
+            self.send_hp_mana_end_packets_to(id);
+            self.send_hp_packets_from(id);
             // a leader zoning in tells the group in this zone (it may have bought one out of zone)
             if group.is_leader(&name) {
                 self.group_aas_changed(gid).await;
@@ -1097,7 +1032,9 @@ impl Server {
         }
     }
 
-    pub fn send_group_chat(&mut self, id: u16, message: &[u8]) {
+    /// `Group::GroupMessage`: the members in this zone hear it in the speaker's language (and may learn
+    /// the language from it, the speaker too), unless they hide group chat; the other zones get it by world.
+    pub async fn send_group_chat(&mut self, id: u16, language: u8, lang_skill: u8, message: &[u8]) {
         let sender_name = self.name_of(id);
         let Some(gid) = self
             .groups
@@ -1112,18 +1049,23 @@ impl Server {
         let Some(group) = self.groups.get_group(gid).cloned() else {
             return;
         };
+        let mut lessons = vec![];
         for m in &group.members {
-            if let Some(member_id) = self.entity.by_name(m.name.as_bytes()) {
-                if let Some(member) = self.cl(member_id) {
+            if let Some(member_id) = self.entity.by_name(m.name.as_bytes())
+                && let Some(member) = self.cl(member_id)
+                && member.filters[FILTER_GROUP_CHAT] != crate::live_opcodes::HIDE
+            {
+                lessons.push((
+                    member_id,
                     member.channel_message_send(
                         Some(sender_name.as_bytes()),
                         Some(m.name.as_bytes()),
                         CHAN_GROUP,
-                        0,
-                        100,
+                        language,
+                        lang_skill,
                         message,
-                    );
-                }
+                    ),
+                ));
             }
         }
         let (zone_id, instance_id) = self
@@ -1139,9 +1081,13 @@ impl Server {
         data.extend_from_slice(message);
         data.push(0);
         self.world.send(OP_OOZ_GROUP_MESSAGE, &data);
+        for (member, lesson) in lessons {
+            self.language_lesson(member, lesson).await;
+        }
     }
 
-    pub fn handle_remote_ooz_group_message(&mut self, d: &[u8]) {
+    /// `EntityList::GroupMessage`: a group message from another zone, which arrives in Common Tongue.
+    pub async fn handle_remote_ooz_group_message(&mut self, d: &[u8]) {
         if d.len() < core::mem::size_of::<ServerGroupChannelMessage_Struct>() {
             return;
         }
@@ -1151,10 +1097,14 @@ impl Server {
         let from = String::from_utf8_lossy(&cstr(&msg.from)).to_string();
         let message_bytes = &d[core::mem::size_of::<ServerGroupChannelMessage_Struct>()..];
         let message = pod::cstr_u8(message_bytes);
+        let mut lessons = vec![];
         if let Some(group) = self.groups.get_group(msg.groupid).cloned() {
             for m in &group.members {
-                if let Some(member_id) = self.entity.by_name(m.name.as_bytes()) {
-                    if let Some(member) = self.cl(member_id) {
+                if let Some(member_id) = self.entity.by_name(m.name.as_bytes())
+                    && let Some(member) = self.cl(member_id)
+                {
+                    lessons.push((
+                        member_id,
                         member.channel_message_send(
                             Some(from.as_bytes()),
                             Some(m.name.as_bytes()),
@@ -1162,10 +1112,13 @@ impl Server {
                             0,
                             100,
                             &message,
-                        );
-                    }
+                        ),
+                    ));
                 }
             }
+        }
+        for (member, lesson) in lessons {
+            self.language_lesson(member, lesson).await;
         }
     }
 
@@ -1267,11 +1220,15 @@ impl Server {
                 let tmp2 = group_experience / member_count as u64;
                 let award = tmp.min(tmp2);
                 paid_ids.push(cid);
+                let before = (c.level, c.pp.exp);
                 if crate::death::apply_exp(
                     c,
                     &self.combat_data,
                     &self.rules,
-                    &z,
+                    &self
+                        .zone
+                        .as_ref()
+                        .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     award,
                     consider as u8,
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
@@ -1279,12 +1236,13 @@ impl Server {
                         .find(|b| b.0 == cid)
                         .map_or_else(Default::default, |b| b.1),
                 ) {
-                    saved_ids.push(cid);
+                    saved_ids.push((cid, before));
                 }
             }
         }
 
-        for cid in saved_ids {
+        for (cid, (old_level, old_exp)) in saved_ids {
+            self.client_exp_changed(cid, old_level, old_exp);
             self.process_evolve_exp(cid, Some(npc)).await;
             self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);
@@ -1327,6 +1285,14 @@ impl Server {
                             send_group_leave_packet(c, &member_name);
                         }
                     }
+                }
+                // EntityList::SendGroupLeave: a leader who is looking for players lists the group again
+                let leader = self
+                    .groups
+                    .get_group(gl.gid)
+                    .and_then(|g| self.entity.by_name(g.leader_name.as_bytes()));
+                if let Some(leader) = leader {
+                    self.update_lfp(leader).await;
                 }
                 self.refresh_lead_bonuses();
             }
@@ -1372,7 +1338,7 @@ impl Server {
                         return;
                     }
                 }
-                self.handle_remote_ooz_group_message(d);
+                self.handle_remote_ooz_group_message(d).await;
             }
             OP_DISBAND_GROUP => {
                 let Some(dg) = pod::read::<ServerDisbandGroup_Struct>(d) else {
@@ -1437,6 +1403,7 @@ impl Server {
                             send_group_update_packet(inviter, group);
                         }
                     }
+                    self.update_lfp(inviter_id).await;
 
                     let mut sj: ServerGroupJoin_Struct = pod::zeroed();
                     sj.zoneid = zid;
@@ -1542,6 +1509,119 @@ mod invite_tests {
     use super::*;
     use crate::client::{Client, ClientState, ConnState};
     use crate::{Server, itest};
+
+    /// Group chat in the zone goes out in the speaker's language (before: always Common Tongue), a member
+    /// who hides group chat gets none, and a member who knows the language less well than the speaker may
+    /// learn from it (`CheckLanguageSkillIncrease`): the speaker too, by `Skills:SelfLanguageLearning`.
+    #[tokio::test(flavor = "current_thread")]
+    async fn group_chat_keeps_its_language_and_teaches_it() {
+        use eq_rof2::ops::{OP_ChannelMessage, OP_SimpleMessage, OP_SkillUpdate};
+        // Language::DarkElvish
+        const DARK_ELVISH: u8 = 4;
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for (name, skill) in [("Speaker", 60u8), ("Pupil", 30), ("Deaf", 30)] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.character_id = ids.len() as u32 + 1;
+            c.max_hp = 100;
+            c.set_combat_hp(100);
+            c.pp.languages[usize::from(DARK_ELVISH)] = skill;
+            c.pp.languages[0] = 100;
+            c.data_loaded = true;
+            ids.push(s.entity.add_client(c));
+        }
+        let (speaker, pupil, deaf) = (ids[0], ids[1], ids[2]);
+        s.cl(deaf).unwrap().filters[FILTER_GROUP_CHAT] = crate::live_opcodes::HIDE;
+        let mut g = Group::new(1, "Speaker".into());
+        for (i, n) in ["Speaker", "Pupil", "Deaf"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        // (language, skill in the language) of the group message a client got, and its skill updates
+        type Heard = (Vec<(u32, u32)>, Vec<(u32, u32)>, usize);
+        let heard = |s: &mut Server, who: u16| -> Heard {
+            let le =
+                |d: &[u8], at: usize| u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]);
+            let out = std::mem::take(&mut s.cl(who).unwrap().outbox);
+            (
+                out.iter()
+                    .filter(|(op, _)| *op == OP_ChannelMessage)
+                    .map(|(_, d)| (le(d, 128), le(d, 144)))
+                    .collect(),
+                out.iter()
+                    .filter(|(op, _)| *op == OP_SkillUpdate)
+                    .map(|(_, d)| (le(d, 0), le(d, 4)))
+                    .collect(),
+                out.iter()
+                    .filter(|(op, d)| *op == OP_SimpleMessage && le(d, 0) == 449)
+                    .count(),
+            )
+        };
+        let skill =
+            |s: &Server, who: u16| s.entity.clients[&who].pp.languages[usize::from(DARK_ELVISH)];
+
+        // no chance at all: the message, in Dark Elvish at the lower of the two skills, and nothing learned
+        s.rules.set("Character:SkillUpModifier", "0");
+        s.send_group_chat(speaker, DARK_ELVISH, 60, b"mae govannen")
+            .await;
+        assert_eq!(heard(&mut s, speaker), (vec![(4, 60)], vec![], 0));
+        assert_eq!(heard(&mut s, pupil), (vec![(4, 30)], vec![], 0));
+        assert_eq!(
+            heard(&mut s, deaf),
+            (vec![], vec![], 0),
+            "group chat hidden"
+        );
+
+        // a certain chance: the pupil and the speaker learn, the member who hides group chat does not
+        s.rules.set("Character:SkillUpModifier", "100000");
+        s.send_group_chat(speaker, DARK_ELVISH, 60, b"mae govannen")
+            .await;
+        assert_eq!(heard(&mut s, pupil), (vec![(4, 30)], vec![(104, 31)], 1));
+        assert_eq!(heard(&mut s, speaker), (vec![(4, 60)], vec![(104, 61)], 1));
+        assert_eq!(
+            (skill(&s, pupil), skill(&s, speaker), skill(&s, deaf)),
+            (31, 61, 30)
+        );
+
+        // without the rule the speaker's own words teach the speaker nothing
+        s.rules.set("Skills:SelfLanguageLearning", "false");
+        s.send_group_chat(speaker, DARK_ELVISH, 61, b"mae govannen")
+            .await;
+        assert_eq!((skill(&s, pupil), skill(&s, speaker)), (32, 61));
+
+        // a listener who knows the language better than the speaker learns nothing, nor do the dead
+        s.cl(pupil).unwrap().pp.languages[usize::from(DARK_ELVISH)] = 90;
+        s.send_group_chat(speaker, DARK_ELVISH, 61, b"mae govannen")
+            .await;
+        assert_eq!(skill(&s, pupil), 90);
+        s.cl(pupil).unwrap().pp.languages[usize::from(DARK_ELVISH)] = 10;
+        s.cl(pupil).unwrap().combat.dead = true;
+        s.send_group_chat(speaker, DARK_ELVISH, 61, b"mae govannen")
+            .await;
+        assert_eq!(skill(&s, pupil), 10);
+
+        // a group message from another zone arrives in Common Tongue
+        s.cl(pupil).unwrap().combat.dead = false;
+        heard(&mut s, pupil);
+        let mut m: ServerGroupChannelMessage_Struct = pod::zeroed();
+        (m.zoneid, m.groupid) = (99, 1);
+        strcpy(&mut m.from, b"Faraway");
+        let mut d = to_vec(&m);
+        d.extend_from_slice(b"hail\0");
+        s.handle_remote_ooz_group_message(&d).await;
+        assert_eq!(heard(&mut s, pupil).0, [(0, 100)]);
+    }
 
     fn add(s: &mut Server, name: &[u8]) -> u16 {
         let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);

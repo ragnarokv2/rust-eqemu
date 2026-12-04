@@ -642,11 +642,12 @@ impl World {
             let id = self.db.character_id(&pp.name).await;
             h.after_create(self, cid, id, &cc).await;
         }
-        eq_log::error!(
-            "[create] Character creation {} for [{}]",
-            if ok { "succeeded" } else { "failed" },
-            pp.name
-        );
+        // LogInfo in the C++ for both; a creation that could not be stored is an error here
+        if ok {
+            eq_log::info!("[create] Character creation succeeded for [{}]", pp.name);
+        } else {
+            eq_log::error!("[create] Character creation failed for [{}]", pp.name);
+        }
         ok
     }
 

@@ -27,6 +27,7 @@ pub const F_PET_HITS: usize = 20;
 pub const F_PET_MISSES: usize = 21;
 pub const F_HEAL_OVER_TIME: usize = 24;
 pub const F_STUNS: usize = 27;
+pub const F_STRIKETHROUGH: usize = 26;
 
 /// `Chat::NonMelee`, `Chat::DotDamage`
 pub const CHAT_NON_MELEE: u32 = 283;
@@ -52,6 +53,84 @@ impl Server {
             .filter(|c| dist_squared((*c).into(), from) <= range * range)
             .map(|c| c.id)
             .collect()
+    }
+
+    /// The lines `Mob::DoAttack` and `Mob::TryCriticalHit` send for a swing: "You strike through
+    /// your opponent's defenses!", the critical hit, slay undead, deadly strike, crippling blow
+    /// (with the defender's "staggers") and finishing blow lines (`Range:CriticalDamage`, the melee
+    /// crit filter).
+    pub(crate) fn melee_hit_messages(
+        &mut self,
+        source: u16,
+        target: u16,
+        hit: &eq_formulas::combat::DamageHitInfo,
+        staggered: bool,
+    ) {
+        use eq_formulas::combat::*;
+        const STRIKETHROUGH_STRING: u32 = 9078;
+        const STAGGERS: u32 = 1022;
+        const CHAT_STRIKETHROUGH: u32 = 339;
+        const CHAT_MELEE_CRIT: u32 = 301;
+        if hit.strike_through {
+            self.filtered_message_string(
+                source,
+                Some(source),
+                CHAT_STRIKETHROUGH,
+                F_STRIKETHROUGH,
+                STRIKETHROUGH_STRING,
+                &[],
+            );
+        }
+        let id = hit.critical_type;
+        if id == 0 || hit.damage_done <= 0 {
+            return;
+        }
+        let name = self.clean_name(source);
+        // slay undead tells the damage before the flat minimum is added, the others after
+        let shown = if matches!(id, MALE_SLAY_UNDEAD_MSG | FEMALE_SLAY_UNDEAD_MSG) {
+            hit.damage_done - hit.min_damage
+        } else {
+            hit.damage_done
+        };
+        let amount = shown.to_string();
+        let range = self.rules.i("Range:CriticalDamage") as f32;
+        let args: &[&[u8]] = if id == FINISHING_BLOW_MSG {
+            &[&name]
+        } else {
+            &[&name, amount.as_bytes()]
+        };
+        self.filtered_message_close_string(
+            source,
+            false,
+            range,
+            CHAT_MELEE_CRIT,
+            F_MELEE_CRITS,
+            id as u32,
+            None,
+            args,
+        );
+        if id == CRIPPLING_STRIKE_MSG
+            && staggered
+            && let Some(from) = self.combat_body(target)
+        {
+            // GetName(): the raw name, with its numbers
+            let name: Vec<u8> = self
+                .entity
+                .clients
+                .get(&source)
+                .map(|c| c.name.to_vec())
+                .or_else(|| self.entity.npcs.get(&source).map(|n| n.name.to_vec()))
+                .unwrap_or_default()
+                .into_iter()
+                .take_while(|&b| b != 0)
+                .collect();
+            let range = self.rules.i("Range:Emote") as f32;
+            for c in self.entity.clients.values_mut() {
+                if c.id != target && dist_squared((&*c).into(), from) <= range * range {
+                    c.message_string_args(crate::worldserver::chat::EMOTE, STAGGERS, &[&name]);
+                }
+            }
+        }
     }
 
     /// `Client::FilteredMessageCheck(sender, filter)`: should client `to` see it?
@@ -181,9 +260,11 @@ impl Server {
     }
 
     /// `EntityList::QueueCloseClients(sender, app, ignore_sender, dist, skipped, ack, filter)`
-    fn queue_close_filtered(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn queue_close_filtered(
         &mut self,
         sender: u16,
+        op: eq_rof2::EmuOp,
         packet: &[u8],
         ignore_sender: bool,
         range: f32,
@@ -195,7 +276,7 @@ impl Server {
         };
         for c in self.clients_near(from, range) {
             if !(ignore_sender && c == sender) && Some(c) != skipped {
-                self.queue_filtered(c, eq_rof2::ops::OP_Damage, packet, filter);
+                self.queue_filtered(c, op, packet, filter);
             }
         }
     }
@@ -212,6 +293,7 @@ impl Server {
         packet: &[u8],
         damage: i64,
         spell: Option<u16>,
+        skill: usize,
     ) {
         let spell_range = self.rules.i("Range:SpellMessages") as f32;
         let hit_range = self.rules.i("Range:DamageMessages") as f32;
@@ -237,7 +319,15 @@ impl Server {
                 } else {
                     F_PET_MISSES
                 };
-                self.queue_close_filtered(a, packet, false, range, None, filter);
+                self.queue_close_filtered(
+                    a,
+                    eq_rof2::ops::OP_Damage,
+                    packet,
+                    false,
+                    range,
+                    None,
+                    filter,
+                );
             }
             skip = Some(o);
         } else if let Some(a) = attacker.filter(|a| self.entity.clients.contains_key(a)) {
@@ -276,10 +366,21 @@ impl Server {
         } else {
             F_OTHERS_MISS
         };
-        let disc_spell = spell.is_some_and(|s| self.is_damage_discipline(s));
+        // an innate spell hit: the Tiger Claw skill or a damage discipline
+        let disc_spell = spell.is_some()
+            && (skill as i32 == crate::gmcmd_cmds::SKILL_TIGER_CLAW
+                || spell.is_some_and(|s| self.is_damage_discipline(s)));
         if disc_spell {
             // an innate spell that is a discipline: told as a spell to everybody, the target too
-            self.queue_close_filtered(target, packet, false, range, None, filter);
+            self.queue_close_filtered(
+                target,
+                eq_rof2::ops::OP_Damage,
+                packet,
+                false,
+                range,
+                None,
+                filter,
+            );
             return;
         }
         if self.entity.clients.contains_key(&target) {
@@ -287,14 +388,21 @@ impl Server {
         }
         let owner_is_client = owner.is_some_and(|o| self.entity.clients.contains_key(&o));
         if !owner_is_client {
-            // a spell is also sent to the attacker (nobody is skipped); the Tiger Claw skill is not told apart here
+            // a spell is also sent to the attacker (nobody is skipped)
             let skipped = if spell.is_some() { None } else { skip };
-            self.queue_close_filtered(target, packet, true, range, skipped, filter);
+            self.queue_close_filtered(
+                target,
+                eq_rof2::ops::OP_Damage,
+                packet,
+                true,
+                range,
+                skipped,
+                filter,
+            );
         }
     }
 
-    /// `IsDamageSpell(spell) && IsDiscipline(spell)` (the Tiger Claw skill is not told apart: a spell
-    /// hit carries no skill here)
+    /// `IsDamageSpell(spell) && IsDiscipline(spell)`
     fn is_damage_discipline(&self, spell: u16) -> bool {
         let Some(s) = self.spells.get(spell) else {
             return false;
@@ -501,18 +609,36 @@ mod tests {
                 [SHOW; crate::live_opcodes::FILTER_COUNT];
         }
         let p = [0u8; 30];
-        s.send_damage_packet(Some(att), tgt, &p, 10, None);
+        s.send_damage_packet(Some(att), tgt, &p, 10, None, 0);
         assert_eq!(count(&mut s, att, OP_Damage), 1);
         assert_eq!(count(&mut s, tgt, OP_Damage), 1);
         assert_eq!(count(&mut s, obs, OP_Damage), 1);
         // the observer hides others' hits; a miss is another filter
         s.entity.clients.get_mut(&obs).unwrap().filters[F_OTHERS_HIT] = HIDE;
-        s.send_damage_packet(Some(att), tgt, &p, 10, None);
+        s.send_damage_packet(Some(att), tgt, &p, 10, None, 0);
         assert_eq!(count(&mut s, obs, OP_Damage), 0);
         assert_eq!(count(&mut s, tgt, OP_Damage), 1);
-        s.send_damage_packet(Some(att), tgt, &p, 0, None);
+        s.send_damage_packet(Some(att), tgt, &p, 0, None, 0);
         // a miss is under the others-miss filter, still shown
         assert_eq!(count(&mut s, obs, OP_Damage), 1);
+    }
+
+    /// A spell hit of the Tiger Claw skill is told as a spell to everybody, the target too (so the
+    /// target's spell damage filter applies); another skill's spell hit reaches the target unfiltered.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_tiger_claw_spell_hit_goes_through_the_spell_damage_filter() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (att, tgt) = (client(&mut s, "Att"), client(&mut s, "Tgt"));
+        for id in [att, tgt] {
+            s.entity.clients.get_mut(&id).unwrap().filters =
+                [SHOW; crate::live_opcodes::FILTER_COUNT];
+        }
+        s.entity.clients.get_mut(&tgt).unwrap().filters[F_SPELL_DAMAGE] = HIDE;
+        let p = [0u8; 30];
+        s.send_damage_packet(Some(att), tgt, &p, 10, Some(500), 0);
+        assert_eq!(count(&mut s, tgt, OP_Damage), 1);
+        s.send_damage_packet(Some(att), tgt, &p, 10, Some(500), 52);
+        assert_eq!(count(&mut s, tgt, OP_Damage), 0);
     }
 
     #[tokio::test(flavor = "current_thread")]

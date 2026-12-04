@@ -2,7 +2,7 @@
 //! the settings table (`IsEventEnabled`), the cereal `ServerOP_PlayerEvent` packet built from a client and an
 //! event body, and its delivery to world (default) or queryserv (`Logging:PlayerEventsQSProcess`).
 //! The batch, ETL and retention half is `rust-queryserv`'s `events` module, run by world or queryserv.
-//! Not ported: the Discord side (UCS) and the event types whose zone code is not ported (see PORTING_STATUS.md).
+//! The Discord side is UCS (crates/ucs/src/discord.rs).
 
 use crate::Server;
 use crate::servertalk::OP_PLAYER_EVENT;

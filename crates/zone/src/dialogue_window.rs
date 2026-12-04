@@ -7,7 +7,7 @@
 //! wintype/popupid/secondresponseid values end at the next space.
 //! Different from the C++: saylinks in the markdown stay plain `[text]` here, and a `]`
 //! before a `[` (which makes the C++ loop forever) ends the bracket search.
-//! The response to the popup (OP_PopupResponse) is not ported, so the buttons only close it.
+//! The response to the popup (OP_PopupResponse) is `handle_popup_response` (ops_b.rs): a button says its stored response.
 
 use crate::Server;
 use crate::dialogue_tables::{ANIMATIONS, HTML_COLORS};

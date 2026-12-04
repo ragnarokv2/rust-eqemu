@@ -10,6 +10,26 @@ use crate::structs::emu::*;
 use crate::{Server, log, unix_now};
 
 impl Server {
+    /// `KarmaUpdateTimer` of `Client::Process`: every `Chat:KarmaUpdateIntervalMS` the account's karma
+    /// grows by one and is saved.
+    pub(crate) async fn karma_tick(&mut self, id: u16) {
+        let interval = self.rules.i("Chat:KarmaUpdateIntervalMS").max(1) as u32;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if !c.karma_timer.check() {
+            return;
+        }
+        c.karma_timer.start(interval);
+        c.total_karma = c.total_karma.wrapping_add(1);
+        let (account, karma) = (c.account_id, c.total_karma);
+        let sql = format!(
+            "UPDATE `{}` SET `karma` = {karma} WHERE `id` = {account}",
+            self.db.t("account")
+        );
+        self.db.raw(&sql).await;
+    }
+
     /// The frenzy of `Client::Process`: a living Warrior or Berserker goes berserk below
     /// `Combat:BerserkerFrenzyStart` percent hit points and stops above `Combat:BerserkerFrenzyEnd`;
     /// both say so (BERSERK_START / BERSERK_END) to everyone within 200.
@@ -346,7 +366,8 @@ impl Server {
             && self.rules.b("Skills:TrackingAutoRefreshSkillUps")
             && self.roll_real(0.0, 100.0) < 70.0
         {
-            self.check_increase_skill(id, 53, None, -20);
+            const SKILL_TRACKING: usize = 53;
+            self.check_increase_skill(id, SKILL_TRACKING, None, -20);
         }
         // Character:EnableAutoAFK: standing still makes the client idle, then AFK
         self.check_auto_idle_afk(id, [cx, cy, cz, new_heading]);
@@ -359,7 +380,8 @@ impl Server {
                     .is_some_and(|w| w.in_liquid(&eq_map::Vec3::new(cx, cy, cz)))
             });
         if swimming {
-            self.check_increase_skill(id, 52, None, -17);
+            const SKILL_SWIMMING: usize = 50;
+            self.check_increase_skill(id, SKILL_SWIMMING, None, -17);
             if self.rules.b("Character:DismountWater")
                 && self.cl(id).is_some_and(|c| c.horse_id != 0)
             {
@@ -402,6 +424,39 @@ impl Server {
             }
         }
         self.check_region_type_changes(id);
+        self.check_virtual_zone_lines(id);
+    }
+
+    /// Client::CheckVirtualZoneLines: a zone point with `is_virtual` is a box (its width around x and y,
+    /// from 10 below z up to its height) that sends whoever stands in it to its target.
+    pub(crate) fn check_virtual_zone_lines(&mut self, id: u16) {
+        let (Some(z), Some(c)) = (self.zone.as_ref(), self.entity.clients.get(&id)) else {
+            return;
+        };
+        let [x, y, cz, _] = c.position;
+        let hits: Vec<(u32, u32, [f32; 4])> = z
+            .virtual_zone_point_list
+            .iter()
+            .filter(|p| {
+                let half = p.width as f32 / 2.0;
+                x > p.x - half
+                    && x < p.x + half
+                    && y > p.y - half
+                    && y < p.y + half
+                    && cz >= p.z - 10.0
+                    && cz < p.z + p.height as f32
+            })
+            .map(|p| {
+                (
+                    p.target_zone_id,
+                    p.target_instance,
+                    [p.target_x, p.target_y, p.target_z, p.target_heading],
+                )
+            })
+            .collect();
+        for (zone_id, instance, to) in hits {
+            self.move_pc(id, zone_id, instance, to);
+        }
     }
 
     /// Handle_OP_Camp
@@ -410,6 +465,7 @@ impl Server {
         if self.parcel_blocks_camp(id) {
             return;
         }
+        self.stop_lfp(id);
         let fast_gm = self.rules.b("Character:EnableHackedFastCampForGM");
         let hook_delay = self.hooks.camp_delay_ms(self, id);
         let Some(c) = self.cl(id) else { return };
@@ -433,8 +489,9 @@ impl Server {
             self.client_leave_group(id).await;
         }
         self.remove_all_auras(id).await;
-        // proximities, raids, mercs: not in this port
+        // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
         self.trade_cancel_for(id, false).await;
+        self.quest_clear_all_proximities(id);
         self.writer
             .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
             .await;
@@ -470,6 +527,8 @@ impl Server {
     pub(crate) fn send_health_to_targeters(&mut self, id: u16, health: Option<Vec<u8>>) {
         let Some(h) = health else { return };
         self.queue_mob_health(id, &h);
+        // the group and raid half of Mob::SendHPUpdate
+        self.send_hp_packets_from(id);
     }
 
     /// Client::Process. False = remove the client (the caller then runs ~Client).
@@ -535,10 +594,12 @@ impl Server {
             // Warrior and Berserker frenzy: below Combat:BerserkerFrenzyStart percent of the hit points
             // until above Combat:BerserkerFrenzyEnd
             self.berserk_check(id);
+            self.karma_tick(id).await;
             // auto attack counts as activity for the AFK timer
             if self.cl(id).is_some_and(|c| c.combat.auto_attack) {
                 self.reset_afk_timer(id);
             }
+            self.refresh_hott(id);
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {
@@ -556,6 +617,12 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             if c.mana_timer.check() {
                 c.check_mana_end_update();
+            }
+            if let Some(c) = self.cl(id)
+                && c.vitals.others_due != 0
+            {
+                let due = std::mem::take(&mut c.vitals.others_due);
+                self.send_mana_end_to_others(id, due);
             }
             if let Some(c) = self.cl(id)
                 && c.vitals.stats_sent != 0
@@ -590,6 +657,7 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
                 self.sync_consume_timer(id);
+                self.meditate_skill_check(id);
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let health = {
                     let (data, rules) = (&self.combat_data, &self.rules);
@@ -609,6 +677,10 @@ impl Server {
                 Box::pin(self.inv_snapshot_if_due(id)).await;
                 self.phase("client inventory snapshot check", t);
                 let Some(c) = self.cl(id) else { return false };
+                // the drink wears off: a point each tic (not while dead)
+                if !c.combat.dead && c.pp.intoxication > 0 {
+                    c.pp.intoxication -= 1;
+                }
                 if c.clear_wearchange_cache_timer.check() {
                     c.last_seen_wearchange.clear();
                 }
@@ -869,6 +941,34 @@ impl Server {
 mod tests {
     use super::*;
     use crate::itest::{dead_db, server};
+
+    /// Client::Process, the 6 s tic: intoxication goes down by one (not while dead). (Before: nothing
+    /// lowered it, so a drunk character stayed drunk until the next zone.)
+    #[tokio::test]
+    async fn intoxication_wears_off_a_point_each_tic() {
+        crate::timer::set_for_test(1000);
+        let (mut s, _rx) = server(0, dead_db(), vec![crate::itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let id = s.client_new("127.0.0.1:1".parse().unwrap());
+        {
+            let c = s.cl(id).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.pp.intoxication = 2;
+        }
+        s.client_process(id).await;
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 2, "no tic yet");
+        crate::timer::set_for_test(1000 + 6001);
+        s.client_process(id).await;
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 1);
+        // a dead character stays as drunk as it died
+        s.cl(id).unwrap().combat.dead = true;
+        crate::timer::set_for_test(1000 + 12_002);
+        s.client_process(id).await;
+        assert_eq!({ s.entity.clients[&id].pp.intoxication }, 1);
+    }
 
     /// Handle_OP_ClientUpdate (upstream #4975): the broadcast follows the position and delta, a
     /// new animation alone is not an update, and a non-zero delta always is.
@@ -1245,5 +1345,73 @@ mod handoff_tests {
         assert!(!arrives(&b).await);
         drop(a);
         assert!(arrives(&b).await);
+    }
+}
+
+#[cfg(test)]
+mod virtual_zone_line_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use eq_db_repos::tables::zone_points::ZonePoints;
+    use eq_rof2::ops::OP_RequestClientZoneChange;
+
+    /// Client::CheckVirtualZoneLines: a client inside the box of a virtual zone point is sent to its
+    /// target; outside the square, more than 10 below or at the height and above, nothing. Before, the
+    /// virtual zone points were loaded and never looked at.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_virtual_zone_line_sends_who_stands_in_its_box() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().virtual_zone_point_list = vec![ZonePoints {
+            x: 100.0,
+            y: 100.0,
+            z: 0.0,
+            width: 20,
+            height: 30,
+            is_virtual: 1,
+            target_zone_id: 4,
+            target_instance: 0,
+            target_x: 1.0,
+            target_y: 2.0,
+            target_z: 3.0,
+            target_heading: 64.0,
+            ..Default::default()
+        }];
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let mut sent_from = |at: [f32; 3]| -> Vec<Vec<u8>> {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.position = [at[0], at[1], at[2], 0.0];
+            c.outbox.clear();
+            s.check_virtual_zone_lines(id);
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_RequestClientZoneChange)
+                .map(|(_, d)| d.clone())
+                .collect()
+        };
+        for outside in [
+            [111.0, 100.0, 0.0],
+            [100.0, 89.0, 0.0],
+            [100.0, 100.0, -11.0],
+            [100.0, 100.0, 30.0],
+        ] {
+            assert!(sent_from(outside).is_empty(), "{outside:?}");
+        }
+        let sent = sent_from([109.0, 91.0, -10.0]);
+        assert_eq!(sent.len(), 1);
+        // RequestClientZoneChange_Struct {zone_id u16, instance_id u16, y, x, z, heading, type}
+        let d = &sent[0];
+        assert_eq!(u16::from_le_bytes([d[0], d[1]]), 4);
+        let f = |at: usize| f32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]);
+        assert_eq!((f(4), f(8), f(12), f(16)), (2.0, 1.0, 3.0, 64.0));
     }
 }

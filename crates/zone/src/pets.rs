@@ -186,6 +186,8 @@ pub struct PetState {
     pub hott_target: Option<u16>,
     /// what the owner's AAs and buffs give the pet (`GetPetACBonusFromOwner` and friends)
     pub owner_bonus: PetOwnerBonus,
+    /// the owner is an NPC (an NPC caster's pet): fights as a plain NPC, IsPetOwnerClient false
+    pub owner_npc: bool,
 }
 
 /// The owner's bonuses a pet fights with: `PetMeleeMitigation`, `PetAvoidance` and `PetCriticalHit` (plus
@@ -226,6 +228,7 @@ impl PetState {
             target_lock: 0,
             hott_target: None,
             owner_bonus: PetOwnerBonus::default(),
+            owner_npc: false,
         }
     }
 
@@ -1004,7 +1007,9 @@ impl Server {
         if self.pet_of(owner).is_some() {
             return None;
         }
-        let owner_name = self.entity.clients.get(&owner)?.name.clone();
+        // the owner is a client or an NPC caster (`Mob::MakePoweredPet`)
+        self.combat_body(owner)?;
+        let owner_name = self.clean_name(owner);
         // petpower -1: the pet power of the owner's foci (focusPetPower)
         let act_power: i16 = if petpower == -1 {
             match self.spells.get(spell_id).cloned() {
@@ -1113,7 +1118,10 @@ impl Server {
         t.name = eq_db_repos::latin1_decode(&pet_name_bytes);
         // Beastlord pets
         if record.petnaming == 2 {
-            let race = self.entity.clients.get(&owner)?.pp.race;
+            let race = match self.entity.clients.get(&owner) {
+                Some(c) => c.pp.race,
+                None => u32::from(self.entity.npcs.get(&owner)?.race),
+            };
             let d = async {
                 let mut conn = self.db.conn().await.ok()?;
                 self.db
@@ -1157,7 +1165,7 @@ impl Server {
                  55, 67, 71, 72, 73, 77, 78, 81, 90, 92, 93, 94, 106, 112, 114, 127, 128, \
                  130, 139, 141, 183, 236, 237, 238, 239, 254, 266, 329, 330, 378, 379, \
                  380, 381, 382, 383, 404, 522) ORDER BY RAND() LIMIT 1",
-                zone_short.replace('\'', "''"),
+                eq_db_repos::escape(&zone_short),
                 se = self.db.t("spawnentry"),
                 s2 = self.db.t("spawn2"),
                 nt = self.db.t("npc_types"),
@@ -1194,16 +1202,19 @@ impl Server {
         }
 
         // Pet::Pet: next to the owner (+2, +2), a pet of the record's control type
-        let opos = self.entity.clients.get(&owner)?.position;
+        let opos = self.combat_body(owner)?.pos;
         let pos = [opos[0] + 2.0, opos[1] + 2.0, opos[2], opos[3]];
         let mut npc = Npc::new(Arc::new(t), 0, pos, None);
-        npc.pet = Some(PetState::new(
-            owner,
-            owner_name.clone(),
-            record.petcontrol as u8,
-            spell_id,
-            record.petpower as i16,
-        ));
+        npc.pet = Some(PetState {
+            owner_npc: !self.entity.clients.contains_key(&owner),
+            ..PetState::new(
+                owner,
+                owner_name.clone(),
+                record.petcontrol as u8,
+                spell_id,
+                record.petpower as i16,
+            )
+        });
         {
             let sp = &self.zone.as_ref()?.spawns;
             movement::send_to(
@@ -1269,6 +1280,8 @@ impl Server {
                     let rampage = p.rampage_ability();
                     p.combat.add_hate(t, 1, 0, rampage);
                     p.combat.target = Some(t);
+                    // nobody else gets on its hate list (SpecialAbility::AggroImmunity)
+                    p.ai.special[crate::special_attacks::spec::AGGRO_IMMUNITY] = 1;
                     if let Some(ps) = p.pet.as_mut() {
                         ps.target_lock = t;
                     }
@@ -1298,10 +1311,6 @@ impl Server {
         owner: u16,
         spell: &crate::spell_data::SpellData,
     ) {
-        if !self.entity.clients.contains_key(&owner) {
-            // NPC owners are not ported
-            return;
-        }
         if self.pet_of(owner).is_some() {
             if let Some(c) = self.entity.clients.get_mut(&owner) {
                 c.message_string(chat_shout(), sid::ONLY_ONE_PET);
@@ -1699,6 +1708,15 @@ impl Server {
     /// Each pass before the NPCs move: a pet whose owner is gone or dead depops (SetOwnerID(0) on
     /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
     pub(crate) fn pets_tick(&mut self) {
+        self.npc_owned_pets_share_hate();
+        // an NPC owner that is alive (NPC::Death's SetPet(0) depops the pet of a dead one)
+        let npc_owners: std::collections::HashSet<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| !n.p_depop && n.current_hp > 0)
+            .map(|(&id, _)| id)
+            .collect();
         let clients = &self.entity.clients;
         // NPC::SetTarget of a pet: the owner hears of its pet's new target (OP_PetHoTT) and the
         // MyPetTarget XTarget slots follow (Mob::SetTarget)
@@ -1708,9 +1726,10 @@ impl Server {
             let Some(p) = n.pet.as_mut() else { continue };
             // (a camping owner stays until ~Client has saved the pet: client_destroy)
             // (a swarm pet outlives its owner's death: DestroyTempPets runs when the owner is destroyed)
-            let gone = clients
-                .get(&p.owner)
-                .is_none_or(|c| c.combat.dead && p.pet_type != pet_type::SWARM);
+            let gone = match clients.get(&p.owner) {
+                Some(c) => c.combat.dead && p.pet_type != pet_type::SWARM,
+                None => !npc_owners.contains(&p.owner),
+            };
             let hold = p.stop || p.regroup || p.feigned;
             let target = if hold { None } else { target };
             if p.hott_target != target {
@@ -1735,6 +1754,39 @@ impl Server {
                 u32::from(target.unwrap_or(0)).to_le_bytes().to_vec(),
             );
             self.update_xtarget_type(owner, crate::xtargets::kind::MY_PET_TARGET, target, None);
+        }
+    }
+
+    /// `Mob::AddToHateList` between an NPC and its pet: who gets on the hate list of the one gets on the other's.
+    /// shortcut: shared once per pass, not at the moment of the hit; fine at the AI's speed.
+    fn npc_owned_pets_share_hate(&mut self) {
+        let pairs: Vec<(u16, u16)> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| !n.p_depop)
+            .filter_map(|(&id, n)| n.pet.as_ref().map(|p| (id, p.owner)))
+            .filter(|(_, o)| self.entity.npcs.contains_key(o))
+            .collect();
+        for (pet, owner) in pairs {
+            for (from, to) in [(owner, pet), (pet, owner)] {
+                let Some(top) = self
+                    .entity
+                    .npcs
+                    .get(&from)
+                    .and_then(|n| n.combat.hate.target())
+                else {
+                    continue;
+                };
+                if top == pet || top == owner {
+                    continue;
+                }
+                if let Some(n) = self.entity.npcs.get_mut(&to)
+                    && !n.combat.hate.contains(top)
+                {
+                    n.combat.hate.add(top, 1, 0);
+                }
+            }
         }
     }
 
@@ -1896,6 +1948,7 @@ impl Server {
         if cid == 0 || !c.data_loaded {
             return;
         }
+        let keep_suspended_rows = c.suspended_pet_unread && c.suspended_pet.is_none();
         let saved = [self.pet_to_save(owner), c.suspended_pet.clone()];
         let saved = std::sync::Arc::new(saved);
         self.writer
@@ -1909,6 +1962,9 @@ impl Server {
                         opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
                         let mut tx = conn.start_transaction(opts).await?;
                         for (which, saved) in [(0i32, current), (1, suspended)] {
+                            if which == 1 && keep_suspended_rows {
+                                continue;
+                            }
                             let filter = format!("`char_id` = {cid} AND `pet` = {which}");
                             db.repo::<CharacterPetInfo>()
                                 .delete_where(&mut tx, &filter)
@@ -1991,8 +2047,13 @@ impl Server {
 
     /// Handle_Connect_OP_ZoneEntry's "Load Pet": MakePoweredPet from the saved row, then
     /// SetPetState (buffs, items), SetHP, and the taunting flag.
-    pub(crate) async fn restore_pet(&mut self, owner: u16, pre: Option<Option<SavedPet>>) {
-        self.load_suspended_minion(owner).await;
+    pub(crate) async fn restore_pet(
+        &mut self,
+        owner: u16,
+        pre: Option<Option<SavedPet>>,
+        suspended: Option<Result<Option<SavedPet>, ()>>,
+    ) {
+        self.load_suspended_minion(owner, suspended).await;
         if !self.rules.b("Character:PetZoneWithOwner") {
             return;
         }
@@ -2043,15 +2104,26 @@ impl Server {
     /// `LoadPetInfo(Suspended)`, then the "Moved here so it's after where we load the pet data"
     /// check: the minion is dropped unless an AA or buff has SE_ZoneSuspendMinion (308; the item
     /// bonuses are not computed).
-    async fn load_suspended_minion(&mut self, owner: u16) {
+    /// `pre`: the rows as the zone entry reads have them; None reads them here.
+    async fn load_suspended_minion(
+        &mut self,
+        owner: u16,
+        pre: Option<Result<Option<SavedPet>, ()>>,
+    ) {
         let Some(cid) = self.entity.clients.get(&owner).map(|c| c.character_id) else {
             return;
         };
-        let saved = load_pet_row(&self.db, cid, 1).await;
+        let saved = match pre {
+            Some(p) => p,
+            None => load_pet_row(&self.db, cid, 1).await,
+        };
         let keep = self.aa_effect_sum(owner, SE_ZONE_SUSPEND_MINION) != 0
             || self.buff_effect_sum(owner, SE_ZONE_SUSPEND_MINION).0 != 0;
         if let Some(c) = self.entity.clients.get_mut(&owner) {
-            c.suspended_pet = saved.filter(|p| keep && p.spell_id != 0);
+            // Fixed vs C++: a read that failed leaves the minion's rows alone at the saves of this
+            // stay (the C++ takes it as no minion and deletes them)
+            c.suspended_pet_unread = saved.is_err();
+            c.suspended_pet = saved.unwrap_or(None).filter(|p| keep && p.spell_id != 0);
         }
     }
 
@@ -2240,12 +2312,7 @@ impl Server {
             .npcs
             .values()
             .filter_map(|n| n.pet.as_ref())
-            .filter_map(|p| {
-                self.entity
-                    .clients
-                    .get(&p.owner)
-                    .map(|c| (p.owner, c.position))
-            })
+            .filter_map(|p| self.combat_body(p.owner).map(|b| (p.owner, b.pos)))
             .collect()
     }
 }
@@ -2260,20 +2327,28 @@ fn chat_shout() -> u32 {
 
 /// ZoneDatabase::LoadPetInfo for the current pet.
 pub(crate) async fn load_pet_info_of(db: &crate::db::Db, cid: u32) -> Option<SavedPet> {
-    load_pet_row(db, cid, 0).await
+    load_pet_row(db, cid, 0).await.unwrap_or(None)
 }
 
-/// ZoneDatabase::LoadPetInfo: the `pet` rows `which` (0 current, 1 suspended minion).
-pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Option<SavedPet> {
-    let mut conn = db.conn().await.ok()?;
+/// ZoneDatabase::LoadPetInfo: the `pet` rows `which` (0 current, 1 suspended minion). `Err`: a query
+/// failed (counted on the thread, see `db::query_fails`), which is not "no pet": the rows are still there.
+pub(crate) async fn load_pet_row(
+    db: &crate::db::Db,
+    cid: u32,
+    which: u8,
+) -> Result<Option<SavedPet>, ()> {
+    let mut conn = db.conn().await.map_err(|_| ())?;
     let filter = format!("`char_id` = {cid} AND `pet` = {which}");
     let info = db
         .repo::<CharacterPetInfo>()
         .get_where(&mut conn, &filter)
         .await
-        .ok()?
+        .map_err(|e| crate::db::note_err(&e))?
         .into_iter()
-        .next()?;
+        .next();
+    let Some(info) = info else {
+        return Ok(None);
+    };
     let mut p = SavedPet {
         name: info.petname,
         power: info.petpower as i16,
@@ -2288,7 +2363,7 @@ pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Opt
         .repo::<CharacterPetBuffs>()
         .get_where(&mut conn, &filter)
         .await
-        .ok()?
+        .map_err(|e| crate::db::note_err(&e))?
     {
         if (0..30).contains(&b.slot) {
             p.buffs.push((
@@ -2305,13 +2380,13 @@ pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Opt
         .repo::<CharacterPetInventory>()
         .get_where(&mut conn, &filter)
         .await
-        .ok()?
+        .map_err(|e| crate::db::note_err(&e))?
     {
         if (0..EQUIPMENT_COUNT as i32).contains(&i.slot) {
             p.items.push((i.slot as u8, i.item_id as u32));
         }
     }
-    Some(p)
+    Ok(Some(p))
 }
 
 #[cfg(test)]
@@ -2617,6 +2692,43 @@ mod tests {
         (s, owner, other, pet)
     }
 
+    /// A suspended minion whose rows could not be read is not "no minion": the read is an error, the
+    /// client remembers it, and its saves leave those rows as they are.
+    #[tokio::test]
+    async fn a_suspended_minion_that_could_not_be_read_is_remembered() {
+        let (mut s, owner, _other, _pet) = fixture();
+        s.cl(owner).unwrap().character_id = 9;
+        let fails = crate::db::query_fails();
+        assert!(load_pet_row(&s.db, 9, 1).await.is_err());
+        assert!(crate::db::query_fails() > fails, "the failure is counted");
+        assert!(load_pet_info_of(&s.db, 9).await.is_none());
+        s.load_suspended_minion(owner, None).await;
+        let c = s.cl(owner).unwrap();
+        assert!(c.suspended_pet_unread && c.suspended_pet.is_none());
+    }
+
+    /// The rows the zone entry reads bring are taken as they are (no query on the zone thread): a failed
+    /// read is remembered, and a minion without SE_ZoneSuspendMinion on its owner is dropped.
+    #[tokio::test]
+    async fn the_suspended_minion_of_the_zone_entry_reads_is_used_without_a_query() {
+        let (mut s, owner, _other, _pet) = fixture();
+        s.cl(owner).unwrap().character_id = 9;
+        let fails = crate::db::query_fails();
+        s.load_suspended_minion(owner, Some(Err(()))).await;
+        let c = s.cl(owner).unwrap();
+        assert!(c.suspended_pet_unread && c.suspended_pet.is_none());
+        let minion = SavedPet {
+            name: "Jonartik".into(),
+            spell_id: 5,
+            ..Default::default()
+        };
+        s.load_suspended_minion(owner, Some(Ok(Some(minion)))).await;
+        let c = s.cl(owner).unwrap();
+        assert!(!c.suspended_pet_unread && c.suspended_pet.is_none());
+        // (the fixture's database is dead: a query would have failed and been counted)
+        assert_eq!(crate::db::query_fails(), fails);
+    }
+
     /// SE_AddPetCommand (base nonzero, limit = the command) and SE_FeignedMinion (base = the chance)
     /// ranks of a client's AAs give `aabonuses.PetCommands` / `FeignedMinionChance`.
     #[test]
@@ -2813,6 +2925,119 @@ mod tests {
         crate::timer::set_for_test(12002);
         s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
+    }
+
+    /// An NPC caster's pet: the pet and its owner share their foes (each joins the other's top hate),
+    /// it fights as a plain NPC (IsPetOwnerClient false), and it depops when its owner dies. Before,
+    /// an NPC caster summoned no pet.
+    #[test]
+    fn an_npc_owned_pet_shares_hate_and_leaves_with_its_owner() {
+        let (mut s, _owner, other, _pet) = fixture();
+        let mut owner = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        owner.current_hp = 100;
+        let owner = s.add_npc(owner);
+        let mut pet = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        pet.current_hp = 100;
+        pet.pet = Some(PetState {
+            owner_npc: true,
+            ..PetState::new(owner, vec![], pet_type::NORMAL, 5, 0)
+        });
+        let pet = s.add_npc(pet);
+        s.entity
+            .npcs
+            .get_mut(&owner)
+            .unwrap()
+            .combat
+            .hate
+            .add(other, 10, 0);
+        s.pets_tick();
+        assert!(s.entity.npcs[&pet].combat.hate.contains(other));
+        assert!(!s.entity.npcs[&pet].p_depop);
+        let m = crate::combat::npc_mob(&s.entity.npcs[&pet], &s.combat_data, &s.rules);
+        assert!(m.is_pet && !m.pet_owner_client);
+        s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
+        s.pets_tick();
+        assert!(s.entity.npcs[&pet].p_depop);
+    }
+
+    /// NPC::TryDepopTargetLockedPets: a pet of type 5 and a swarm pet that was locked to a target leave
+    /// when that target is gone; a normal pet only loses the lock. Before, all three stayed.
+    #[test]
+    fn a_pet_locked_to_a_target_leaves_with_it() {
+        let (mut s, owner, _other, _pet) = fixture();
+        let foe = s.add_npc(Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None));
+        let mut add = |ty: u8, swarm: bool| {
+            let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+            if swarm {
+                n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                    owner,
+                    duration: crate::timer::Timer::new(60_000),
+                    target: foe,
+                });
+            } else {
+                let mut p = PetState::new(owner, vec![], ty, 5, 0);
+                p.target_lock = foe;
+                n.pet = Some(p);
+            }
+            s.add_npc(n)
+        };
+        let (locked, normal, swarm) = (
+            add(pet_type::TARGET_LOCK, false),
+            add(pet_type::NORMAL, false),
+            add(0, true),
+        );
+        s.clear_combat_target(foe);
+        assert!(s.entity.npcs[&locked].p_depop, "the pet of type 5");
+        assert!(s.entity.npcs[&swarm].p_depop, "the locked swarm pet");
+        let n = &s.entity.npcs[&normal];
+        assert!(!n.p_depop);
+        assert_eq!(n.pet.as_ref().unwrap().target_lock, 0);
+    }
+
+    /// `NPC::Process`: the per second regen (`hp_regen_per_second`) heals without a health update (`SetHP` sends nothing); the
+    /// targeting client hears of the health at the 6 s tic's `SendHPUpdate`, hurt or not.
+    #[test]
+    fn the_per_second_regen_sends_no_health_update_and_the_tic_does() {
+        use crate::client::{ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, owner, _other, pet) = fixture();
+        {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.combat.target = Some(pet);
+            c.outbox.clear();
+        }
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.max_hp = 100;
+            n.current_hp = 50;
+            std::sync::Arc::make_mut(&mut n.npc_type)
+                .combat
+                .hp_regen_per_second = 4;
+        }
+        let health = |s: &Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count()
+        };
+        crate::timer::set_for_test(1001);
+        s.npc_regen_tick();
+        assert_eq!(
+            s.entity.npcs[&pet].current_hp, 54,
+            "the per second regen healed"
+        );
+        assert_eq!(health(&s), 0, "and told nobody");
+        crate::timer::set_for_test(6001);
+        s.npc_regen_tick();
+        assert_eq!(health(&s), 1, "the tic's SendHPUpdate");
+        // at full health the tic still sends it
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 100;
+        crate::timer::set_for_test(12002);
+        s.npc_regen_tick();
+        assert_eq!(health(&s), 2);
     }
 
     #[test]

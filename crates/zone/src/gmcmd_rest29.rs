@@ -3,8 +3,10 @@
 //! saves it into `doors`. The door a GM works on is kept per client (`Server::gm_tools`, the C++
 //! `Client::GetDoorToolEntityId`).
 //! Not ported: the `tool_game_objects` model table download of `#door` (the table must exist; the model lists
-//! read it), the line of sight test `Doors::IsDoorBetween` of `drawbox` beyond drawing the box corners, and the
-//! `LoadZoneDoors` reload `EntityList::CreateDoor` does (the new door is added to the doors in memory).
+//! read it), and the
+//! `LoadZoneDoors` reload `EntityList::CreateDoor` does (the new door is added to the doors in memory). The line of
+//! sight test `Doors::IsDoorBetween` is `is_door_between` (los_cheat.rs); `drawbox` only draws the box corners, and
+//! upstream's `drawbox` drops the test's answer too.
 
 use std::collections::HashMap;
 
@@ -22,6 +24,25 @@ pub struct GmTools {
     pub object: HashMap<u16, u16>,
     /// the marker NPCs of `#grid show` and the grid each belongs to (the C++ entity variable `grid_id`)
     pub grid_nodes: HashMap<u16, i32>,
+}
+
+impl GmTools {
+    /// The client is gone from the zone: its selections go with it (they are members of the `Client` in the
+    /// C++). The entity id is given out again, and the next client on it would edit what this one selected.
+    pub(crate) fn forget(&mut self, id: u16) {
+        self.door.remove(&id);
+        self.object.remove(&id);
+    }
+
+    /// The client got a new entity id (its corpse keeps the old one): the selections follow the client.
+    pub(crate) fn rekey(&mut self, old: u16, new: u16) {
+        if let Some(e) = self.door.remove(&old) {
+            self.door.insert(new, e);
+        }
+        if let Some(e) = self.object.remove(&old) {
+            self.object.insert(new, e);
+        }
+    }
 }
 
 fn link(cmd: &str, label: &str) -> String {
@@ -92,7 +113,7 @@ impl Server {
         if arg1 == "create" {
             let model = arg2.to_uppercase();
             let pos = self.gm_position(crate::gmcmd_cmds::Tgt::Client(id));
-            let new_eid = self.create_door(&model, pos, 58, 100).await;
+            let new_eid = self.create_door(&model, pos, 58, 100, None).await;
             self.gm_msg(
                 id,
                 &format!("Creating door entity_id [{new_eid}] with model [{model}]"),
@@ -453,7 +474,14 @@ impl Server {
     }
 
     /// EntityList::CreateDoor(model, position, opentype, size)
-    async fn create_door(&mut self, model: &str, pos: [f32; 4], opentype: i16, size: u16) -> u16 {
+    pub(crate) async fn create_door(
+        &mut self,
+        model: &str,
+        pos: [f32; 4],
+        opentype: i16,
+        size: u16,
+        entity_id: Option<u16>,
+    ) -> u16 {
         let doors = self.db.t("doors");
         let (zone, version) = self
             .zone
@@ -486,7 +514,13 @@ impl Server {
             close_timer_ms: 5000,
             ..DoorRow::default()
         };
-        let eid = self.add_door(Door::new(row));
+        let eid = match entity_id {
+            Some(id) => {
+                self.entity.take_reserved(id);
+                self.add_door_with_id(Door::new(row), id)
+            }
+            None => self.add_door(Door::new(row)),
+        };
         self.respawn_all_doors();
         eid
     }
@@ -1212,6 +1246,23 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
+
+    /// The door and object selections belong to the client: they follow it to the entity id its death
+    /// gives it and are gone when it leaves the zone.
+    #[tokio::test]
+    async fn the_tool_selections_follow_the_client_and_leave_with_it() {
+        let (mut s, a, _b) = gm();
+        run(&mut s, a, "#door create it78").await;
+        let door = s.gm_tools.door[&a];
+        s.gm_tools.object.insert(a, 77);
+        let new = s.entity.rekey_client(a).unwrap();
+        s.gm_tools.rekey(a, new);
+        assert_eq!(s.gm_tools.door.get(&new), Some(&door));
+        assert_eq!(s.gm_tools.object.get(&new), Some(&77));
+        assert!(!s.gm_tools.door.contains_key(&a) && !s.gm_tools.object.contains_key(&a));
+        assert!(s.remove_entity(new, None).client.is_some());
+        assert!(s.gm_tools.door.is_empty() && s.gm_tools.object.is_empty());
+    }
 
     #[tokio::test]
     async fn door_menus_and_edits() {

@@ -562,10 +562,13 @@ end
         let start = Instant::now();
         loop {
             assert!(start.elapsed() < Duration::from_secs(50), "NPC did not die");
-            let (_, (op, _)) = client
+            let (_, (op, body)) = client
                 .wait_for_any(&[ops::OP_Damage, ops::OP_HPUpdate, ops::OP_Death])
                 .await;
             if op == ops::OP_Death {
+                // Death_Struct: the spawn id of who died comes first
+                let dead = u32::from_le_bytes(body[..4].try_into().unwrap());
+                assert_eq!(dead, target, "the NPC is the one that died (the player is {myself})");
                 break;
             }
         }
@@ -577,11 +580,15 @@ end
         {
             client.pump(100).await;
         }
+        let lines = std::fs::read_to_string(&log).unwrap_or_default();
+        // what the script logged and what did arrive tell a handler that never ran from a message that
+        // was lost
+        let seen: Vec<_> = client.got.iter().map(|(o, _)| *o).collect();
         assert!(
             has(&client.got, ops::OP_SpecialMesg, "You slew Combat_Test_NPC000"),
-            "the killer got the message from event_death_complete"
+            "the killer got the message from event_death_complete; the script logged {lines:?}; the {} packets after the death: {seen:?}",
+            seen.len()
         );
-        let lines = std::fs::read_to_string(&log).unwrap_or_default();
         let want_death = format!("death killer={myself} other={name} damage>0=true");
         let want_complete = format!("complete killer={myself} entity={target} corpse={target}");
         assert!(lines.contains(&want_death), "event_death: {lines:?}");

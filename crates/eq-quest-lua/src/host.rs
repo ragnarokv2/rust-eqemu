@@ -389,11 +389,101 @@ pub enum HostAction {
         augments: [u32; 6],
         attuned: bool,
     },
+    /// `eq.send_mail(to, from, subject, message)`: ServerOP_UCSMailMessage to world (and UCS)
+    SendMail {
+        to: String,
+        from: String,
+        subject: String,
+        message: String,
+    },
+    /// `Client:DropItem(slot)`: `Client::DropItem(slot, recurse = true)`: the item leaves the slot as a ground object
+    DropItem {
+        client: u32,
+        slot: i16,
+    },
+    /// `Inventory:PutItem(slot, inst)`: `InventoryProfile::PutItem` of a copy of the instance, in memory only (no
+    /// database row, no packet: what the C++ does)
+    InvPut {
+        client: u32,
+        slot: i16,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `Inventory:PushCursor(inst)`: `InventoryProfile::PushCursor`, in memory only
+    InvPushCursor {
+        client: u32,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `Inventory:PopItem(slot)`: `InventoryProfile::PopItem`, in memory only (the instance is dropped)
+    InvPop {
+        client: u32,
+        slot: i16,
+    },
+    /// `Inventory:SwapItem(source, destination)`: `InventoryProfile::SwapItem` (no race, class, deity or level
+    /// checks, as the Lua call passes none), in memory only
+    InvSwap {
+        client: u32,
+        source: i16,
+        dest: i16,
+    },
+    /// `Client:DecreaseByID(item_id, quantity)`
+    DecreaseByID {
+        client: u32,
+        item_id: u32,
+        quantity: i16,
+    },
+    /// `Client:PutItemInInventory(slot, inst)`: the instance's item, charges, augments and attuned flag, put into the slot
+    PutItemInInventory {
+        client: u32,
+        slot: i16,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `eq.remove_item(item_id, quantity)`: `Client::RemoveItem` of the initiator
+    RemoveItem {
+        client: u32,
+        item_id: u32,
+        quantity: u32,
+    },
+    /// `eq.send_parcel` once its row is written: ServerOP_ParcelDelivery tells the recipient (`slot`, `to`)
+    ParcelDelivery {
+        slot: u32,
+        to: String,
+    },
     /// `eq.create_ground_object(item, x, y, z, heading, decay_ms)` (the entity id is not returned)
     CreateGroundObject {
         item: u32,
         pos: [f32; 4],
         decay_ms: u32,
+    },
+    /// `eq.create_ground_object_from_model(model, x, y, z, heading[, type[, decay_ms]])` (`entity_id` was reserved
+    /// by [`QuestHost::reserve_entity_id`])
+    CreateModelObject {
+        entity_id: u32,
+        model: String,
+        pos: [f32; 4],
+        kind: u32,
+        decay_ms: u32,
+    },
+    /// `eq.create_npc(table, x, y, z, heading)`: the parsed type and where it goes
+    CreateNpc {
+        spec: crate::create_npc_api::NpcSpec,
+        pos: [f32; 4],
+    },
+    /// `eq.create_door(model, x, y, z, heading[, open_type[, size]])`
+    CreateDoor {
+        entity_id: u32,
+        model: String,
+        pos: [f32; 4],
+        open_type: i16,
+        size: u16,
     },
     /// `eq.set_next_hp_event(percent)` / `set_next_inc_hp_event` for the running NPC
     SetNextHpEvent {
@@ -836,6 +926,26 @@ pub enum HostAction {
         key: &'static str,
         value: i64,
     },
+    /// `eq.create_guild(name, leader)` (`create`) / `eq.set_guild(guild_id, rank)` of the initiator
+    Guild {
+        client: u32,
+        create: bool,
+        guild_id: u32,
+        rank: u8,
+        name: String,
+        leader: String,
+    },
+    /// A write of the expedition lockouts of a character (`character`; 0: every client in the zone):
+    /// `kind` 0 add `seconds` (a new lockout), 1 add `seconds` to the lockout (a negative number shortens it),
+    /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name)
+    DzLockoutOp {
+        character: u32,
+        kind: u8,
+        expedition: String,
+        event: String,
+        seconds: i32,
+        uuid: String,
+    },
     /// A write of `character_exp_modifiers` (`aa`: the AA modifier, else the exp one)
     ExpModifierSet {
         character: u32,
@@ -1093,6 +1203,14 @@ pub enum CorpseOp {
         quantity: u32,
     },
     ResetLooter,
+    /// `Corpse:Bury()`: a player corpse's row is buried and the corpse goes
+    Bury,
+    /// `Corpse:Summon(client, spell, check_distance)`
+    Summon {
+        client: u32,
+        spell: bool,
+        check_distance: bool,
+    },
     /// `AddLooter` (a character into the first free slot) / `AllowMobLoot(mob, slot)`
     AddLooter(u32),
     AllowLooter {
@@ -1130,6 +1248,8 @@ pub enum ObjectOp {
     SetModel(String),
     /// `SetItemID` (0 empties the object)
     SetItemId(u32),
+    /// `DeleteItem(index)`: the item at that bag index leaves a container object (and its contents are saved)
+    DeleteItem(u8),
     ClearUser,
     /// `Close`: the user's container closes
     Close,
@@ -1303,6 +1423,13 @@ pub enum MobOp {
     },
     /// `Mob:SetDisableMelee(on)`
     SetDisableMelee(bool),
+    /// `Mob:MessageString(type, string_id[, distance])` (`Message_StringID`): the string to a client, or to the
+    /// clients within `distance` of it
+    MessageString {
+        typ: u32,
+        string_id: u32,
+        distance: u32,
+    },
     /// `Mob:AddNimbusEffect(effect)` / `RemoveNimbusEffect(effect)` (`add` false) / `RemoveAllNimbusEffects` (effect 0)
     Nimbus {
         effect: i32,
@@ -1723,6 +1850,19 @@ pub enum DataCall {
         id: u32,
         name: String,
     },
+    /// `eq.send_parcel(table)`: the parcel row of `lua_send_parcel`. Answers "slot", a tab and "name" (the new row's slot and the
+    /// recipient's name) when the row was written, nothing when the call was refused (no such character, a full
+    /// mailbox of `max_items`).
+    ParcelInsert {
+        name: String,
+        character_id: u32,
+        item_id: u32,
+        quantity: i32,
+        augments: [u32; 6],
+        from_name: String,
+        note: String,
+        max_items: i32,
+    },
     /// `Client:LearnRecipe(recipe_id)`: the recipe's name when it was learned now (None = unknown
     /// recipe or known already)
     LearnRecipe { char_id: u32, recipe_id: u32 },
@@ -1773,6 +1913,9 @@ pub enum DataCall {
     KeyRingAdd { char_id: u32, item_id: u32 },
     /// `Client::KeyRingLoad` / `GetKeyRing`: the item ids, ascending, comma separated
     KeyRingList { char_id: u32 },
+    /// `Client:GetExpeditionLockouts` / `GetLockoutExpeditionUUID` / `eq.get_expedition_lockout*_by_char_id`: the
+    /// character's unexpired lockouts, one per line: expedition, event, seconds left and uuid, tab separated
+    DzLockouts { char_id: u32 },
     /// `Client:KeyRingClear()`: "1" when the delete ran
     KeyRingClear { char_id: u32 },
     /// `Client:KeyRingRemove(item_id)`: "1" when the delete ran
@@ -2059,6 +2202,10 @@ pub trait QuestHost {
     fn spawn_slot(&self, _npc_type: u32, _unique: bool) -> Option<SpawnSlot> {
         None
     }
+    /// An entity id for a door or object a script creates (made when the actions are applied); 0: none
+    fn reserve_entity_id(&self) -> u32 {
+        0
+    }
     /// `content_db.LoadNPCTypesData(id)->name`; `None` when the npc_types row does not exist.
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String>;
     /// `npc->GetNPCTypeID()` for a spawned NPC entity (0 for anything else).
@@ -2183,6 +2330,11 @@ pub trait QuestHost {
         (0, 0, String::new())
     }
     /// Where script errors go (C++ `LogQuests` + `LogQuestErrors`). Default: stderr.
+    /// `eq.log` / `log_combat` / `log_spells`: a line of the log category (`"quests"` for the others)
+    fn log_line(&self, category: &str, msg: &str) {
+        let _ = category;
+        self.log_quest_error(msg);
+    }
     fn log_quest_error(&self, msg: &str) {
         eprintln!("[quests] {}", msg.trim());
     }

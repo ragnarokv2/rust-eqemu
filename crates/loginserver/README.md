@@ -16,10 +16,11 @@ cargo build --release -p rust-login
 target\release\rust-login.exe <server folder>
 ```
 
-This crate is part of the `rust-eqemu` workspace: the reliable-UDP stream (`proto.rs` below) is now the
+This crate is part of the `rust-eqemu` workspace: the reliable-UDP stream (`eq-stream`, below) is now the
 shared `eq-stream` crate and the servertalk framing is `eq-servertalk` (see the workspace README).
 
-The only argument is the server folder. It defaults to the current folder. The binary reads
+The first argument is the server folder. It defaults to the current folder. `rust-login [dir] <group:command> [args]`
+runs one account command (`src/cli.rs`, `loginserver_command_handler.cpp`) and exits; `--help` lists them. The binary reads
 `login.json`, `login_opcodes.conf`, `login_opcodes_sod.conf` and `login_opcodes_larion.conf` from
 that folder. It binds the same ports as the C++ server:
 
@@ -48,7 +49,7 @@ the writes:
 
 ## Implemented
 
-- **Reliable UDP** (`proto.rs`, from `reliable_stream_connection.cpp`):
+- **Reliable UDP** (`eq-stream`, imported as `proto` in `src/lib.rs`, from `reliable_stream_connection.cpp`):
   - session request/response, and `OutOfSession` for unknown peers
   - keyed CRC32 (2 bytes)
   - `OP_Packet` with sequences, acks and out-of-order acks, plus the out-of-order queue
@@ -98,7 +99,6 @@ the writes:
 
 - **LSPX / external loginserver**: `CheckExternalLoginserverUserCredentials`.
   `/v1/account/credentials/validate/external` always answers "Credentials invalid!".
-- **Command-handler CLI** (`loginserver_command_handler.cpp`).
 - **Legacy servertalk protocol** (`legacy: 1` worlds). Your world uses `legacy: 0`.
 - **XOR and compression encode passes**: the loginserver does not use them.
 - **Writing default opcode files** when one is missing: this port refuses to start instead of

@@ -76,6 +76,15 @@ pub struct Client {
     pub wid: u32,
     pub account_id: u32,
     pub character_id: u32,
+    /// `Client::client_max_level`: the character's own maximum level (Character:PerCharacterBucketMaxLevel), 0 = the rules'
+    pub client_max_level: u8,
+    /// the character's heroic scaling buckets (`HSTR-ShieldAC` ...) read at zone entry with
+    /// `Character:HeroicStatsUseDataBucketsToScale`
+    pub heroic_buckets: std::collections::HashMap<String, f32>,
+    /// `Character:MarqueeHPUpdates` when the client came in
+    pub marquee_hp_updates: bool,
+    /// the GM's one notice that the GM flag shows the targets' buffs (the `SEE_BUFFS_FLAG` entity variable)
+    pub see_buffs_flag: bool,
     pub admin: i16,
     pub lskey: Vec<u8>,
     pub tellsoff: bool,
@@ -187,6 +196,10 @@ pub struct Client {
     pub is_afk: bool,
     /// idle with `Character:AutoIdleFilterPackets`: position updates are not queued (afk.rs)
     pub afk_idle: bool,
+    /// `KarmaUpdateTimer` (`Chat:KarmaUpdateIntervalMS`): the account karma grows by one each time it runs out
+    pub karma_timer: Timer,
+    /// `task_request_timer` (`TaskSystem:RequestCooldownTimerSeconds`): no new task selector while it runs
+    pub task_request_timer: Timer,
     // Mob
     pub animation: i32,
     pub rewind: [f32; 3],
@@ -208,6 +221,9 @@ pub struct Client {
     pub data_loaded: bool,
     /// `Zone::GetEXPModifier` / `GetAAEXPModifier` of this character (`character_exp_modifiers`, loaded at zone-in)
     pub exp_mod: (f32, f32),
+    /// `Client::environment_damage_modifier` (a percent added to the damage of OP_EnvDamage) and
+    /// `invulnerable_environment_damage` (script set)
+    pub env_damage_mod: (i32, bool),
     pub currency_loaded: bool,
     pub binds_loaded: bool,
     pub spawned: bool,
@@ -228,6 +244,8 @@ pub struct Client {
     pub pet_blocked_buffs: std::collections::BTreeSet<u32>,
     /// `m_suspendedminion`: the pet SE_SuspendPet put away (written as the `pet = 1` rows)
     pub suspended_pet: Option<crate::pets::SavedPet>,
+    /// the suspended minion could not be read at zone-in: its rows are not written at a save
+    pub suspended_pet_unread: bool,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
     /// the LDoN adventure state (adventure.rs)
@@ -243,6 +261,7 @@ pub struct Client {
     pub camp_timer: Timer,
     pub autosave_timer: Timer,
     pub linkdead_timer: Timer,
+    pub dz_removal_timer: Timer,
     pub zoneinpacket_timer: Timer,
     pub position_update_timer: Timer,
     pub tic_timer: Timer,
@@ -303,6 +322,13 @@ pub struct Client {
     pub pending_rezz_loc: (u32, u32, [f32; 3]),
     /// consent_throttle_timer (2000 ms)
     pub consent_throttle_timer: Timer,
+    /// anon_toggle_timer and helm_toggle_timer (250 ms): /anon and the helm toggle at most four times a second
+    pub anon_toggle_timer: Timer,
+    /// pick_lock_timer (1 s): `Doors::HandleClick` ignores a lock pick click while it runs
+    pub pick_lock_timer: Timer,
+    /// what the client was last told its target targets (`Client::SetHoTT`)
+    pub hott: Option<u16>,
+    pub helm_toggle_timer: Timer,
     /// extended targets (xtargets.rs)
     pub xt: crate::xtargets::XTargets,
     /// Mob::aa_ranks: the purchased alternate advancement ranks (aa.rs)
@@ -333,6 +359,7 @@ impl Client {
                 invisible: 0,
                 invisible_undead: 0,
                 invisible_animals: 0,
+                allow_beneficial: false,
                 see_invis: 0,
                 innate_see_invis: 0,
                 see_invis_undead: 0,
@@ -361,6 +388,10 @@ impl Client {
             wid: 0,
             account_id: 0,
             character_id: 0,
+            client_max_level: 0,
+            heroic_buckets: Default::default(),
+            marquee_hp_updates: rules.b("Character:MarqueeHPUpdates"),
+            see_buffs_flag: false,
             admin: 0,
             lskey: vec![],
             tellsoff: false,
@@ -431,6 +462,8 @@ impl Client {
             ingame: false,
             is_afk: false,
             afk_idle: false,
+            karma_timer: Timer::new(rules.i("Chat:KarmaUpdateIntervalMS").max(1) as u32),
+            task_request_timer: Timer::disabled(),
             animation: 0,
             rewind: [0.0; 3],
             // Mob::Mob with in_runspeed 0.7: runspeed 0.7, walkspeed 0.3
@@ -449,6 +482,7 @@ impl Client {
             client_data_loaded: false,
             data_loaded: false,
             exp_mod: (1.0, 1.0),
+            env_damage_mod: (0, false),
             currency_loaded: false,
             binds_loaded: false,
             spawned: false,
@@ -466,6 +500,7 @@ impl Client {
             pending_events: Vec::new(),
             evolve_exp_gain: None,
             suspended_pet: None,
+            suspended_pet_unread: false,
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),
@@ -476,6 +511,7 @@ impl Client {
                 (rules.i("Character:AutosaveIntervalS") as u32).wrapping_mul(1000),
             ),
             linkdead_timer: Timer::new(rules.i("Zone:ClientLinkdeadMS") as u32),
+            dz_removal_timer: Timer::disabled(),
             zoneinpacket_timer: Timer::new(1000),
             position_update_timer: Timer::new(10000),
             tic_timer: Timer::new(6000),
@@ -509,6 +545,10 @@ impl Client {
             lead_sent: None,
             lead_mentor_out: None,
             consent_throttle_timer: Timer::new(2000),
+            anon_toggle_timer: Timer::new(250),
+            pick_lock_timer: Timer::new(1000),
+            hott: None,
+            helm_toggle_timer: Timer::new(250),
             xt: Default::default(),
             aa: Default::default(),
             tasks: crate::tasks::ClientTaskState::default(),
@@ -694,7 +734,14 @@ impl Client {
         s.hairstyle = self.pp.hairstyle;
         s.face = self.pp.face;
         s.beard = self.pp.beard;
-        s.StandState = ANIM_STAND;
+        // GetAppearanceValue(_appearance): sitting 110, lying (feigning death) 115, else standing
+        s.StandState = if self.combat.sitting {
+            110
+        } else if self.combat.feigned {
+            115
+        } else {
+            ANIM_STAND
+        };
         s.drakkin_heritage = self.pp.drakkin_heritage;
         s.drakkin_tattoo = self.pp.drakkin_tattoo;
         s.drakkin_details = self.pp.drakkin_details;

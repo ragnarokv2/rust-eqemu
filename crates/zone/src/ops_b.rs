@@ -7,8 +7,9 @@
 //! (`character_inspect_messages`). A popup answer says what the zone stored for the popup's buttons, not what
 //! the client sends: the client only names the popup id.
 //!
-//! Not ported: `MemorizeSpellFromItem` and the stats window of the engine's own popup ids (they only end),
-//! the zone's `event_popup_response`, the ornamentation augment's icon of an inspected item (the instance's
+//! Not ported: `MemorizeSpellFromItem` of the engine's own replace-spell popup id (it only ends; the stats window
+//! popup and the zone's `event_popup_response` are in `handle_popup_response`),
+//! the ornamentation augment's icon of an inspected item (the instance's
 //! own ornament icon is used), the chest-name message of an inspect event with no script (the host cannot
 //! say that a script has no handler).
 
@@ -315,7 +316,19 @@ impl Server {
         }
         let popup = le(d, 4);
         match popup {
-            POPUPID_REPLACE_SPELLWINDOW | POPUPID_UPDATE_SHOWSTATSWINDOW => return,
+            POPUPID_REPLACE_SPELLWINDOW => return,
+            // the Update button of the stats window: the target's stats if it is a player, else the own
+            POPUPID_UPDATE_SHOWSTATSWINDOW => {
+                let who = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .and_then(|c| c.combat.target)
+                    .filter(|t| self.entity.clients.contains_key(t))
+                    .unwrap_or(id);
+                self.send_stats_window(id, who, true);
+                return;
+            }
             POPUPID_DIAWIND_ONE | POPUPID_DIAWIND_TWO => {
                 if let Some(response) = self.popup_response_text(id, popup) {
                     let bytes = eq_db_repos::latin1_encode(&response);

@@ -95,7 +95,7 @@ impl AiState {
         }
     }
 
-    /// `Mob::IsFeared` (spell fear is not ported): fleeing at low HP counts
+    /// `Mob::IsFeared` for the flee at low HP; the fear of a spell is `buffs.feared` (spell_fear.rs)
     pub fn is_feared(&self) -> bool {
         self.flee_mode
     }
@@ -618,11 +618,21 @@ impl Server {
     }
 
     /// `Mob::AI_Event_NoLongerEngaged`
-    fn ai_event_no_longer_engaged(&mut self, id: u16) {
+    pub(crate) fn ai_event_no_longer_engaged(&mut self, id: u16) {
         let (min, max) = (
             self.rules.i("NPC:LastFightingDelayMovingMin"),
             self.rules.i("NPC:LastFightingDelayMovingMax"),
         );
+        let (min, max) = if self
+            .entity
+            .npcs
+            .get(&id)
+            .is_some_and(|n| n.last_fighting_delay_zero)
+        {
+            (0, 0)
+        } else {
+            (min, max)
+        };
         let Some(z) = self.zone.as_mut() else { return };
         let rng = z.spawns.random.as_mut();
         let walking = movement::random_timer(rng, 3000, 20000);

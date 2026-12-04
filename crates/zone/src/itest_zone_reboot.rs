@@ -50,7 +50,17 @@ async fn boot_a_sleep_boot_b_shows_only_b() {
     let types_f = format!("id IN (SELECT npcID FROM spawnentry WHERE spawngroupID IN ({groups}))");
     let mut tables: Vec<(&str, &str)> = BOOT_TABLES
         .iter()
-        .filter(|(t, _)| !["spawn2", "spawngroup", "spawnentry", "npc_types"].contains(t))
+        .filter(|(t, _)| {
+            ![
+                "spawn2",
+                "spawngroup",
+                "spawnentry",
+                "npc_types",
+                "spawn_conditions",
+                "spawn_condition_values",
+            ]
+            .contains(t)
+        })
         .copied()
         .collect();
     tables.extend([
@@ -58,6 +68,9 @@ async fn boot_a_sleep_boot_b_shows_only_b() {
         ("spawngroup", groups_f.as_str()),
         ("spawnentry", entries_f.as_str()),
         ("npc_types", types_f.as_str()),
+        // every spawn point of sleeper has a spawn condition
+        ("spawn_conditions", zones.as_str()),
+        ("spawn_condition_values", zones.as_str()),
         ("base_data", "level = 60 AND class = 1"),
         ("npc_faction", ""),
         ("faction_list", ""),
@@ -74,17 +87,40 @@ async fn boot_a_sleep_boot_b_shows_only_b() {
         let (a, b_after_a) = (&both[0], &both[1]);
         assert!(
             !a.0.is_empty() && !alone[0].0.is_empty(),
-            "the zones have NPCs"
+            "the zones have NPCs (A {}, B alone {})",
+            a.1,
+            alone[0].1
         );
+        // a spawn group picks one of its NPCs at random: the two boots of B have as many NPCs, each
+        // one of the NPCs a spawn group of B can give
         assert_eq!(
-            b_after_a, &alone[0],
-            "B booted after A is B booted alone ({} vs {} NPCs)",
-            b_after_a.1, alone[0].1
+            b_after_a.1, alone[0].1,
+            "B booted after A has as many NPCs as B booted alone"
         );
+        let of_b: BTreeSet<String> = db
+            .raw(&format!(
+                "SELECT name FROM {} WHERE id IN (SELECT npcID FROM {} WHERE spawngroupID IN \
+                 (SELECT spawngroupID FROM {} WHERE zone = '{}'))",
+                db.t("npc_types"),
+                db.t("spawnentry"),
+                db.t("spawn2"),
+                B.1
+            ))
+            .await
+            .iter()
+            .filter_map(|r| crate::db::cell(r, 0))
+            .collect();
+        for names in [&b_after_a.0, &alone[0].0] {
+            // the zone controller is an NPC of every zone and of no spawn group
+            let other: Vec<&String> = names
+                .difference(&of_b)
+                .filter(|n| n.as_str() != "zone_controller")
+                .collect();
+            assert!(other.is_empty(), "NPCs in B that are not of B: {other:?}");
+        }
         assert!(
-            a.0.difference(&alone[0].0)
-                .all(|n| !b_after_a.0.contains(n)),
-            "an NPC only A has is in B"
+            a.0.iter().any(|n| !of_b.contains(n)),
+            "A has NPCs that B does not have"
         );
     })
     .await;

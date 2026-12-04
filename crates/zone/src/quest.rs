@@ -66,7 +66,8 @@ pub enum Action {
         task_id: u32,
         enforce_level_requirement: bool,
     },
-    SpeakWith(u32, u32),
+    /// a say to an NPC: (client, NPC type, NPC entity) for the task speak-with activities
+    SpeakWith(u32, u32, u16),
     /// a write to the zone's entity or zone variables
     Var(VarWrite),
 }
@@ -93,7 +94,7 @@ impl Action {
     /// A queued action that works on this client (it must not outlive the client's entity id).
     pub fn names_client(&self, id: u32) -> bool {
         match self {
-            Action::AddExp(c, _) | Action::Summon(c, _) | Action::SpeakWith(c, _) => *c == id,
+            Action::AddExp(c, _) | Action::Summon(c, _) | Action::SpeakWith(c, ..) => *c == id,
             Action::TaskSelector { client_id, .. } | Action::AssignTask { client_id, .. } => {
                 *client_id == id
             }
@@ -115,6 +116,22 @@ enum Back {
 }
 
 enum Req {
+    NpcLootZone {
+        npc: u32,
+        init: Option<EntRef>,
+        data: String,
+        item: eq_quest_lua::ItemInfo,
+        corpse: EntRef,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
+    NpcLoot {
+        npc: u32,
+        item: eq_quest_lua::ItemInfo,
+        augments: [u32; 6],
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     Npc {
         event: Event,
         npc: u32,
@@ -133,6 +150,8 @@ enum Req {
         extra_data: u32,
         item: Option<ItemInfo>,
         other: Option<EntRef>,
+        /// the item and the augment of an augment event
+        extra_items: Vec<ItemInfo>,
         snap: Snapshot,
         reply: Sender<Back>,
     },
@@ -178,11 +197,15 @@ enum Req {
         extra_data: u32,
         exp: u32,
         mob: Option<EntRef>,
+        /// the other item of an augment event
+        extra_items: Vec<ItemInfo>,
         exp_out: std::sync::Arc<std::sync::atomic::AtomicU32>,
         snap: Snapshot,
         reply: Sender<Back>,
     },
     StopTimers(u32),
+    /// a client's old and new entity id (its death)
+    RekeyClient(u32, u32),
     /// load the scripts of these NPC types; the load errors come back
     Check(Vec<u32>, Sender<Vec<String>>),
     /// Hot reload: a fresh Lua state (timers kept unless `reset_timers`); the load errors come back
@@ -212,7 +235,7 @@ pub struct Quests {
     dead: AtomicBool,
     /// `HasQuestSub(npc_type, EVENT_TICK)` per NPC type, asked once per engine (a reload makes a
     /// new engine)
-    tick_subs: Mutex<HashMap<u32, bool>>,
+    tick_subs: Mutex<HashMap<(u32, i32), bool>>,
     /// `ZoneHasQuestSub` by event id (a reload forgets them)
     zone_subs: Mutex<HashMap<i32, bool>>,
     /// the script directories, and per event name whether some script mentions it (see `event_mentioned`)
@@ -222,6 +245,15 @@ pub struct Quests {
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
 /// writes are queued as `Action`s.
+/// The gated list of a script's `GetLearnableDisciplines` / `GetScribeableSpells`: the entity, the packed
+/// levels and kind, when it was made, the ids.
+struct LearnCache {
+    id: u32,
+    packed: u32,
+    at: Instant,
+    ids: Vec<u16>,
+}
+
 struct ThreadHost {
     zone: String,
     version: u32,
@@ -238,6 +270,8 @@ struct ThreadHost {
     overlay: RefCell<VarOverlay>,
     zone_ids: (u32, u32, String),
     instances: crate::quest_instances::InstanceBackend,
+    /// the last gated learn list (script id, packed levels, when, ids)
+    learn_cache: RefCell<Option<LearnCache>>,
     /// `Mob::SetEntityVariable` values by (entity id, name); dropped with the mob
     pub(crate) doors: Arc<Mutex<HashMap<u32, eq_quest_lua::DoorInfo>>>,
     clock: Arc<std::sync::atomic::AtomicU32>,
@@ -328,6 +362,15 @@ impl QuestHost for ThreadHost {
     fn zone_loaded(&self) -> bool {
         true
     }
+    fn reserve_entity_id(&self) -> u32 {
+        match self
+            .ask(|s| s.entity.reserve_spawn(u32::MAX, false))
+            .flatten()
+        {
+            Some(eq_quest_lua::SpawnSlot::Reserved(id)) => id,
+            _ => 0,
+        }
+    }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
         self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten()
@@ -408,6 +451,12 @@ impl QuestHost for ThreadHost {
     fn zone_field(&self, name: &str) -> Option<eq_quest_lua::ItemVal> {
         let name = name.to_string();
         self.ask(move |s| {
+            // WorldContentService::IsContentFlagEnabled
+            if let Some(flag) = name.strip_prefix("ContentFlag:") {
+                return Some(eq_quest_lua::ItemVal::Bool(
+                    s.content.is_content_flag_enabled(flag),
+                ));
+            }
             let z = s.zone.as_ref()?;
             let row =
                 s.store
@@ -461,6 +510,36 @@ impl QuestHost for ThreadHost {
         .flatten()
     }
     fn mob_get(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<f64> {
+        if matches!(key, "LearnListCount" | "LearnListAt") && self.instances.learn_gates_active() {
+            // the lists of `Client:GetLearnableDisciplines` / `GetScribeableSpells`, through the globals and
+            // buckets gates (the answers of one script call share a cache for a moment)
+            let packed = args[0] as u32;
+            let fresh = |c: &Option<LearnCache>| {
+                c.as_ref().is_some_and(|c| {
+                    c.id == id
+                        && c.packed == packed
+                        && c.at.elapsed() < std::time::Duration::from_secs(2)
+                })
+            };
+            if !fresh(&self.learn_cache.borrow()) {
+                let (ids, cid) = self
+                    .ask(move |s| s.quest_learn_ids(id as u16, packed))
+                    .flatten()?;
+                let ids = self.instances.filter_learnable(ids, cid);
+                *self.learn_cache.borrow_mut() = Some(LearnCache {
+                    id,
+                    packed,
+                    at: Instant::now(),
+                    ids,
+                });
+            }
+            let cache = self.learn_cache.borrow();
+            let list = &cache.as_ref()?.ids;
+            return Some(match key {
+                "LearnListCount" => list.len() as f64,
+                _ => f64::from(*list.get(args[1] as usize)?),
+            });
+        }
         self.ask(move |s| s.quest_mob_get(id as u16, key, args))
             .flatten()
     }
@@ -694,6 +773,13 @@ impl QuestHost for ThreadHost {
     }
     fn log_quest_error(&self, msg: &str) {
         log!(Quests, "{}", msg.trim());
+    }
+    fn log_line(&self, category: &str, msg: &str) {
+        match category {
+            "combat" => log!(Combat, "{}", msg.trim()),
+            "spells" => log!(Spells, "{}", msg.trim()),
+            _ => log!(Quests, "{}", msg.trim()),
+        }
     }
     fn timing_on(&self) -> bool {
         self.metrics.is_some()
@@ -1107,6 +1193,30 @@ fn engine_thread(
                     eq_log::info!("[quests] script watcher on");
                 }
             }
+            Req::NpcLootZone {
+                npc,
+                init,
+                data,
+                item,
+                corpse,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_npc_loot_zone(npc, init, &data, &item, corpse),
+                reply,
+            ),
+            Req::NpcLoot {
+                npc,
+                item,
+                augments,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|e| e.event_npc_loot_added(npc, &item, augments),
+                reply,
+            ),
             Req::Npc {
                 event,
                 npc,
@@ -1134,11 +1244,18 @@ fn engine_thread(
                 extra_data,
                 item,
                 other,
+                extra_items,
                 snap,
                 reply,
             } => run(
                 snap,
-                &|e| e.event_player_ex(event, client, &data, extra_data, item.as_ref(), other),
+                &|e| {
+                    e.set_extra_items(extra_items.clone());
+                    let r =
+                        e.event_player_ex(event, client, &data, extra_data, item.as_ref(), other);
+                    e.set_extra_items(vec![]);
+                    r
+                },
                 reply,
             ),
             Req::Timers { snap, reply } => run(
@@ -1182,12 +1299,14 @@ fn engine_thread(
                 extra_data,
                 exp,
                 mob,
+                extra_items,
                 exp_out,
                 snap,
                 reply,
             } => run(
                 snap,
                 &|e| {
+                    e.set_extra_items(extra_items.clone());
                     let (ret, exp) = e.event_item(
                         event,
                         Some(client),
@@ -1198,6 +1317,7 @@ fn engine_thread(
                         exp,
                         mob,
                     );
+                    e.set_extra_items(vec![]);
                     exp_out.store(exp, Ordering::Relaxed);
                     ret
                 },
@@ -1228,6 +1348,7 @@ fn engine_thread(
                 engine.stop_mob_timers(id);
                 note_timers(&engine);
             }
+            Req::RekeyClient(old, new) => engine.rekey_client(old, new),
         }
     }
 }
@@ -1422,6 +1543,7 @@ impl Quests {
                     overlay: RefCell::new(VarOverlay::default()),
                     zone_ids,
                     instances: crate::quest_instances::InstanceBackend::new(thread_slot),
+                    learn_cache: RefCell::new(None),
                     doors: thread_doors,
                     clock: thread_clock,
                     back: RefCell::new(None),
@@ -1508,6 +1630,16 @@ impl Quests {
 
     /// `parse->HasQuestSub(npc_type_id, EVENT_TICK)`, remembered per NPC type.
     pub(crate) fn npc_has_tick(&self, npc_type_id: u32, snap: impl FnOnce() -> Snapshot) -> bool {
+        self.npc_has_sub_cached(npc_type_id, Event::Tick, snap)
+    }
+
+    /// `HasQuestSub(npc_type_id, event)`, remembered per NPC type and event
+    pub(crate) fn npc_has_sub_cached(
+        &self,
+        npc_type_id: u32,
+        event: Event,
+        snap: impl FnOnce() -> Snapshot,
+    ) -> bool {
         if self.dead.load(Ordering::Relaxed) {
             return false;
         }
@@ -1515,7 +1647,7 @@ impl Quests {
             .tick_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .get(&npc_type_id)
+            .get(&(npc_type_id, event.id()))
         {
             return b;
         }
@@ -1524,7 +1656,7 @@ impl Quests {
             .tx
             .lock()
             .map(|t| {
-                t.send(Req::NpcHasSub(npc_type_id, Event::Tick, snap(), tx))
+                t.send(Req::NpcHasSub(npc_type_id, event, snap(), tx))
                     .is_ok()
             })
             .unwrap_or(false);
@@ -1532,7 +1664,7 @@ impl Quests {
         self.tick_subs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(npc_type_id, b);
+            .insert((npc_type_id, event.id()), b);
         b
     }
 
@@ -1627,6 +1759,7 @@ impl Quests {
         extra_data: u32,
         exp: u32,
         mob: Option<EntRef>,
+        extra_items: Vec<ItemInfo>,
     ) -> (Reply, u32) {
         let exp_out = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(exp));
         let o = exp_out.clone();
@@ -1639,6 +1772,7 @@ impl Quests {
             extra_data,
             exp,
             mob,
+            extra_items,
             exp_out: o,
             snap,
             reply,
@@ -1782,6 +1916,79 @@ impl Server {
         r.ret
     }
 
+    /// EVENT_LOOT_ZONE of the zone controller NPC `npc`: `looter` takes `item` from `corpse`.
+    pub(crate) fn quest_event_npc_loot_zone(
+        &mut self,
+        npc: u16,
+        looter: u16,
+        data: &str,
+        item: eq_quest_lua::ItemInfo,
+        corpse: EntRef,
+    ) -> i32 {
+        let Some(q) = self.quests.as_ref() else {
+            return 0;
+        };
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(npc));
+        self.snap_add(&mut snap, u32::from(looter));
+        self.snap_add(&mut snap, corpse.id);
+        let init = Some(EntRef::client(u32::from(looter)));
+        let data = data.to_string();
+        let r = q.call_on(Some(&*self), |reply| Req::NpcLootZone {
+            npc: u32::from(npc),
+            init,
+            data,
+            item,
+            corpse,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        r.ret
+    }
+
+    /// EVENT_LOOT_ADDED: `NPC::AddLootDrop` put an item on the NPC (already in the NPC list)
+    pub(crate) fn quest_event_loot_added(
+        &mut self,
+        npc: u16,
+        item_id: u32,
+        charges: u16,
+        augs: [u32; 6],
+    ) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let type_id = self.entity.npcs.get(&npc).map_or(0, |n| n.npc_type.npc_id);
+        let has = q.npc_has_sub_cached(type_id, Event::LootAdded, || {
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            snap
+        });
+        if !has {
+            return;
+        }
+        let Some(data) = self.get_item(item_id) else {
+            return;
+        };
+        let item = eq_quest_lua::ItemInfo {
+            id: item_id,
+            charges: i32::from(charges),
+            name: crate::item_data::ItemDataExt::name(&*data),
+            stackable: data.Stackable != 0,
+            ext: None,
+        };
+        let mut snap = self.snap_begin();
+        self.snap_add(&mut snap, u32::from(npc));
+        let r = q.call_on(Some(&*self), |reply| Req::NpcLoot {
+            npc: u32::from(npc),
+            item,
+            augments: augs,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+    }
+
     /// EVENT_TRADE: `from` handed `trade` to the NPC.
     pub fn quest_event_trade(&mut self, npc: u16, from: u16, trade: TradeData) -> i32 {
         let Some(q) = self.quests.as_ref() else {
@@ -1809,7 +2016,6 @@ impl Server {
     /// The quest events a client function queued (AA points and AA experience gained)
     /// The experience gain message of `Client::SetEXP`: with `Character:ShowExpValues` the amounts
     /// (1) and the percent of the level (2), else the stock string (party, raid, hot zone bonus).
-    /// Not ported: the resurrection message and the loss message.
     pub(crate) fn send_exp_message(&mut self, id: u16) {
         const GAIN_XP: u32 = 138;
         const GAIN_GROUPXP: u32 = 139;
@@ -1842,28 +2048,7 @@ impl Server {
             .saturating_sub(f.exp_for_level(&m, r, u16::from(c.level)));
         let exp_percent = exp as f32 / level_exp.max(1) as f32 * 100.0;
         let aa_percent = aa as f32 / self.rules.i("AA:ExpPerPoint").max(1) as f32 * 100.0;
-        let amount = if show >= 1 {
-            if exp > 0 && aa > 0 {
-                format!("({exp}) ({aa})")
-            } else if exp > 0 {
-                format!("({exp})")
-            } else {
-                format!("({aa}) AA")
-            }
-        } else {
-            String::new()
-        };
-        let percent = if show >= 2 {
-            if exp > 0 && aa > 0 {
-                format!("({exp_percent:.3}%, {aa_percent:.3}%AA)")
-            } else if exp > 0 {
-                format!("({exp_percent:.3}%)")
-            } else {
-                format!("({aa_percent:.3}%AA)")
-            }
-        } else {
-            String::new()
-        };
+        let (amount, percent) = exp_amount_texts(show, exp, aa, exp_percent, aa_percent);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -1895,8 +2080,33 @@ impl Server {
         }
     }
 
+    /// `Client::SetEXP` when the experience goes down: the lose message (`Character:ShowExpValues`
+    /// 1 adds the amount, 2 the percent of the level too). `span` is the experience of the level.
+    pub(crate) fn send_exp_lost_message(&mut self, id: u16, lost: u64, span: u64) {
+        const CHAT_YELLOW: u32 = 15;
+        let show = self.rules.i("Character:ShowExpValues");
+        let pct = lost as f32 / span.max(1) as f32 * 100.0;
+        let text = if show == 1 && lost > 0 {
+            format!("You have lost {lost} experience.")
+        } else if show == 2 && lost > 0 {
+            format!("You have lost {lost} experience. ({pct:.3}%)")
+        } else {
+            "You have lost experience.".to_string()
+        };
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.message(CHAT_YELLOW, &text);
+        }
+    }
+
     pub(crate) fn flush_client_events(&mut self, client: u16) {
         self.send_exp_message(client);
+        if let Some(c) = self.entity.clients.get_mut(&client) {
+            let points = std::mem::take(&mut c.combat.aa_points_gained);
+            if points > 0 && self.rules.b("QueryServ:PlayerLogAARate") {
+                let q = aa_rate_query(c.character_id, points);
+                self.qs_send_query(&q);
+            }
+        }
         let events = self
             .entity
             .clients
@@ -1934,6 +2144,21 @@ impl Server {
         item: Option<ItemInfo>,
         other: Option<EntRef>,
     ) -> i32 {
+        self.quest_event_player_items(event, client, data, extra_data, item, other, vec![])
+    }
+
+    /// [`quest_event_player_ex`](Self::quest_event_player_ex) with the further items of an augment event.
+    #[allow(clippy::too_many_arguments)]
+    pub fn quest_event_player_items(
+        &mut self,
+        event: Event,
+        client: u16,
+        data: &str,
+        extra_data: u32,
+        item: Option<ItemInfo>,
+        other: Option<EntRef>,
+        extra_items: Vec<ItemInfo>,
+    ) -> i32 {
         let Some(q) = self.quests.as_ref() else {
             return 0;
         };
@@ -1950,6 +2175,7 @@ impl Server {
             extra_data,
             item,
             other,
+            extra_items,
             snap,
             reply,
         });
@@ -2091,6 +2317,17 @@ impl Server {
         }
     }
 
+    /// A client got a new entity id (its death; the corpse keeps the old one): what the quest side keeps
+    /// for it by id follows it.
+    pub(crate) fn quest_client_rekeyed(&mut self, old: u16, new: u16) {
+        self.quest_prox_rekey(old, new);
+        if let Some(q) = self.quests.as_ref()
+            && let Ok(t) = q.tx.lock()
+        {
+            let _ = t.send(Req::RekeyClient(u32::from(old), u32::from(new)));
+        }
+    }
+
     /// Does what a script asked for. Chat lines go out now; items need the database, so they wait
     /// for `quest_flush` (the events fire from synchronous code too, e.g. NPC spawn).
     pub(crate) fn quest_apply(&mut self, actions: Vec<Action>) {
@@ -2115,7 +2352,13 @@ impl Server {
                     }
                     VarWrite::ZoneClear => self.quest_prox.zone_vars.clear(),
                 },
-                Action::Say(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1032, &msg),
+                Action::Say(id, msg) => {
+                    if self.rules.b("Chat:QuestDialogueUsesDialogueWindow") {
+                        self.say_in_dialogue_windows(id as u16, &msg);
+                    } else {
+                        self.mob_message_close(id as u16, 200.0, 10, 1032, &msg);
+                    }
+                }
                 Action::Emote(id, msg) => self.mob_message_close(id as u16, 200.0, 10, 1036, &msg),
                 Action::Shout(id, msg) => {
                     let name = self.mob_clean_name(id as u16);
@@ -2126,7 +2369,12 @@ impl Server {
                     }
                 }
                 Action::Message(id, ty, msg) => {
-                    if let Some(c) = self.entity.clients.get_mut(&(id as u16)) {
+                    // Mob::Message of a client with Chat:QuestDialogueUsesDialogueWindow: a dialogue window
+                    if self.rules.b("Chat:QuestDialogueUsesDialogueWindow")
+                        && self.entity.clients.contains_key(&(id as u16))
+                    {
+                        self.dialogue_window(id as u16, &msg);
+                    } else if let Some(c) = self.entity.clients.get_mut(&(id as u16)) {
                         c.message(ty, &msg);
                     }
                 }
@@ -2157,6 +2405,36 @@ impl Server {
             clean_mob_name(&String::from_utf8_lossy(&c.name))
         } else {
             String::new()
+        }
+    }
+
+    /// `Mob::Say` with `Chat:QuestDialogueUsesDialogueWindow`: every client within 200 units that targets the
+    /// speaker gets the text as a dialogue window, nobody else hears it.
+    pub(crate) fn say_in_dialogue_windows(&mut self, talker: u16, msg: &str) {
+        let Some(pos) = self
+            .entity
+            .npcs
+            .get(&talker)
+            .map(|n| n.position)
+            .or_else(|| self.entity.clients.get(&talker).map(|c| c.position))
+        else {
+            return;
+        };
+        let listeners: Vec<u16> = self
+            .entity
+            .clients
+            .iter()
+            .filter(|(_, c)| {
+                c.combat.target == Some(talker)
+                    && (0..3)
+                        .map(|k| (c.position[k] - pos[k]).powi(2))
+                        .sum::<f32>()
+                        <= 200.0 * 200.0
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        for id in listeners {
+            self.dialogue_window(id, msg);
         }
     }
 
@@ -2191,9 +2469,56 @@ impl Server {
         }
     }
 
+    /// Client::AddLevelBasedExp: percent of the experience of the level (capped at `max_level`, 0 = the client's
+    /// level) as quest experience, times the zone's `level_exp_mod` of the client's level with
+    /// `Zone:LevelBasedEXPMods` unless `ignore_mods` (`TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods` for a task
+    /// reward).
+    pub(crate) async fn client_add_level_based_exp(
+        &mut self,
+        id: u16,
+        percent: u8,
+        max_level: u8,
+        ignore_mods: bool,
+    ) {
+        let mod_of = |s: &Self, level: u8| {
+            if s.rules.b("Zone:LevelBasedEXPMods") && !ignore_mods {
+                s.zone
+                    .as_ref()
+                    .and_then(|z| z.level_exp_mod.get(&level))
+                    .map(|e| f64::from(e.0))
+                    .filter(|m| *m != 0.0)
+            } else {
+                None
+            }
+        };
+        let award = self.entity.clients.get(&id).map(|c| {
+            let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+            let (f, r) = (self.rules.f(), self.rules.formula_rules());
+            let max = if max_level == 0 || c.level < max_level {
+                u16::from(c.level)
+            } else {
+                u16::from(max_level)
+            };
+            let (hi, lo) = (f.exp_for_level(&m, r, max + 1), f.exp_for_level(&m, r, max));
+            let award = u64::from(hi.wrapping_sub(lo)) * u64::from(percent.min(100)) / 100;
+            (award, c.level)
+        });
+        if let Some((mut a, level)) = award {
+            if let Some(m) = mod_of(self, level) {
+                a = (a as f64 * m) as u64;
+            }
+            let fin = f64::from(self.rules.r("Character:FinalExpMultiplier"));
+            if fin >= 0.0 {
+                a = (a as f64 * fin) as u64;
+            }
+            // SetEXP(exp + award): the quest experience skips the kill formulas
+            let total = u64::from(self.entity.clients.get(&id).map_or(0, |c| c.pp.exp)) + a;
+            self.client_set_exp(id, total.min(u64::from(u32::MAX)) as u32);
+        }
+    }
+
     /// Client::AddEXP(ExpSource::Quest, exp): the same path as kill experience (con 0xFF = none),
-    /// then SetEXP's GAIN_XP message. shortcut: level-ups, group/raid shares, evolving items and the
-    /// lose-experience message are not ported (as for kills).
+    /// then SetEXP's GAIN_XP message, the level-ups (`apply_exp`) and the evolving items (`process_evolve_exp`).
     pub(crate) async fn client_add_exp(&mut self, id: u16, exp: u32) {
         let Some(zone) = &self.zone else { return };
         let z = eq_formulas::exp::ExpZone {
@@ -2214,16 +2539,18 @@ impl Server {
             );
             return;
         };
+        let (old_level, old_exp) = (c.level, c.pp.exp);
         if crate::death::apply_exp(
             c,
             &self.combat_data,
             &self.rules,
-            &z,
+            &zone.exp_zone(&z, c.level),
             exp as u64,
             0xFF,
             0,
             Default::default(),
         ) {
+            self.client_exp_changed(id, old_level, old_exp);
             self.process_evolve_exp(id, None).await;
             self.flush_client_events(id);
             self.client_save_character_data(id).await;
@@ -2282,9 +2609,12 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
-            } else if let Action::SpeakWith(client_id, npc_type_id) = a {
-                self.handle_task_speak_with(client_id as u16, npc_type_id)
-                    .await;
+            } else if let Action::SpeakWith(client_id, npc_type_id, npc) = a
+                && self
+                    .handle_task_speak_with(client_id as u16, npc_type_id)
+                    .await
+            {
+                self.npc_do_quest_pause(npc, client_id as u16);
             }
         }
     }
@@ -2311,11 +2641,22 @@ impl Server {
         if (dx * dx + dy * dy).sqrt() > range {
             return;
         }
-        // EVENT_AGGRO_SAY for an engaged NPC is not ported (no combat state yet)
+        let npc_type_id = t.npc_type.npc_id;
+        // an engaged NPC gets EVENT_AGGRO_SAY instead of EVENT_SAY, and nothing of the hail follow-ups
         if t.is_engaged() {
+            // the handler of `EVENT_AGGRO_SAY` is `handle_npc_event_say`: it pauses the NPC too
+            self.quest_say_pause(target, id, npc_type_id, Event::AggroSay);
+            self.quest_event_npc(
+                Event::AggroSay,
+                target,
+                Some(EntRef::client(id as u32)),
+                &msg,
+                language as u32,
+                &[],
+            );
             return;
         }
-        let npc_type_id = t.npc_type.npc_id;
+        self.quest_say_pause(target, id, npc_type_id, Event::Say);
         self.quest_event_npc(
             Event::Say,
             target,
@@ -2325,7 +2666,23 @@ impl Server {
             &[],
         );
         self.quest_pending
-            .push(Action::SpeakWith(id as u32, npc_type_id));
+            .push(Action::SpeakWith(id as u32, npc_type_id, target));
+    }
+
+    /// `handle_npc_event_say`: the NPC pauses for the speaker only when a script of it (or the global NPC
+    /// script) handles the say; the task speak-with update pauses it on its own.
+    fn quest_say_pause(&mut self, npc: u16, speaker: u16, npc_type_id: u32, event: Event) {
+        let Some(q) = self.quests.as_ref() else {
+            return;
+        };
+        let has = q.npc_has_sub_cached(npc_type_id, event, || {
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            snap
+        });
+        if has {
+            self.npc_do_quest_pause(npc, speaker);
+        }
     }
 
     fn killer_ref(&self, killer: Option<u16>) -> Option<EntRef> {
@@ -2438,6 +2795,8 @@ impl Server {
         ];
         let init = self.killer_ref(killer);
         self.quest_event_npc_with(Event::DeathComplete, n.id, Some(n), init, &data, 0, &extra);
+        // EVENT_DEATH_ZONE for the zone controller NPC
+        self.dispatch_zone_controller_event(Event::DeathZone, init, &data, &extra);
         // EVENT_DEATH_ZONE: the same data for the zone script
         self.quest_event_zone_with(
             Event::DeathZone,
@@ -2454,6 +2813,47 @@ impl Server {
         // timers a script set on the dying NPC end with it (its id goes back to the pool)
         self.quest_mob_removed(n.id);
     }
+}
+
+/// The `qs_player_aa_rate_hourly` upsert of `Client::SetEXP` (`QueryServ:PlayerLogAARate`).
+fn aa_rate_query(character_id: u32, points: u32) -> String {
+    format!(
+        "INSERT INTO `qs_player_aa_rate_hourly` (char_id, aa_count, hour_time) VALUES ({character_id}, {points}, UNIX_TIMESTAMP() - MOD(UNIX_TIMESTAMP(), 3600)) ON DUPLICATE KEY UPDATE `aa_count` = `aa_count` + {points}"
+    )
+}
+
+/// The amount and percent parts of a `Client::SetEXP` gain message (`Character:ShowExpValues`
+/// 1 and 2); empty below those levels.
+pub(crate) fn exp_amount_texts(
+    show: i32,
+    exp: u64,
+    aa: u64,
+    exp_percent: f32,
+    aa_percent: f32,
+) -> (String, String) {
+    let amount = if show >= 1 {
+        if exp > 0 && aa > 0 {
+            format!("({exp}) ({aa})")
+        } else if exp > 0 {
+            format!("({exp})")
+        } else {
+            format!("({aa}) AA")
+        }
+    } else {
+        String::new()
+    };
+    let percent = if show >= 2 {
+        if exp > 0 && aa > 0 {
+            format!("({exp_percent:.3}%, {aa_percent:.3}%AA)")
+        } else if exp > 0 {
+            format!("({exp_percent:.3}%)")
+        } else {
+            format!("({aa_percent:.3}%AA)")
+        }
+    } else {
+        String::new()
+    };
+    (amount, percent)
 }
 
 #[cfg(test)]
@@ -2784,6 +3184,7 @@ function event_trade(e) error('boom') end",
             extra_data: 0,
             item: None,
             other: None,
+            extra_items: vec![],
             snap: [client(20)].into_iter().collect(),
             reply,
         });

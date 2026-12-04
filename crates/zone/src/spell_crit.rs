@@ -17,8 +17,7 @@
 //! extra damage (`Spells:DOTsScaleWithSpellDmg`, `Spells:DOTBonusDamageSplitOverDuration`) on a critical tick and a
 //! plain one alike.
 //!
-//! Not ported: the NPC `spell_focus_dmg`, the item side of the critical chances
-//! (the worn effects of 294 / 170 are not item bonuses here).
+//! The critical chances and ratios count the caster's worn and focus item effects (`crit_bonus_sum`).
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -74,6 +73,26 @@ impl Server {
     /// The effect `effect` over the caster's buffs and AAs (`spellbonuses.* + aabonuses.*`).
     pub(crate) fn bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
         self.buff_effect_sum(id, effect).0 + self.aa_effect_sum(id, effect)
+    }
+
+    /// [`bonus_sum`](Self::bonus_sum) plus `itembonuses`: a client's worn and focus item effects (the C++
+    /// `itembonuses.Critical*` terms; Frenzied Devastation counts its limit value).
+    fn crit_bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
+        let item: i64 = self.entity.clients.get(&id).map_or(0, |c| {
+            c.vitals
+                .worn_fx
+                .iter()
+                .filter(|f| f.id == effect)
+                .map(|f| {
+                    i64::from(if effect == FRENZIED_DEVASTATION {
+                        f.limit
+                    } else {
+                        f.value
+                    })
+                })
+                .sum()
+        });
+        self.bonus_sum(id, effect) + item
     }
 
     /// `Mob::GetDecayEffectValue`: the crit chance of the caster's buffs with `effect` (SE 433 to 435: base value
@@ -155,11 +174,32 @@ impl Server {
     }
 
     /// The start of `GetActSpellDamage` / `GetActDoTDamage` / `GetActSpellHealing`'s sibling: an NPC caster's
-    /// `spellscale` scales the value (its `spell_focus_dmg` is not ported).
-    fn npc_spell_scale(&self, caster: u16, value: i64) -> i64 {
+    /// `spellscale` scales the value .
+    pub(crate) fn npc_spell_scale(&self, caster: u16, value: i64) -> i64 {
         match self.entity.npcs.get(&caster) {
-            Some(n) if n.npc_type.combat.spell_scale != 0.0 => {
-                (value as f32 * n.npc_type.combat.spell_scale / 100.0) as i64
+            Some(n) => {
+                // SpellFocusDMG first, then the spell scale
+                let value = value + value * i64::from(n.spell_focus.0) / 100;
+                if n.npc_type.combat.spell_scale != 0.0 {
+                    (value as f32 * n.npc_type.combat.spell_scale / 100.0) as i64
+                } else {
+                    value
+                }
+            }
+            _ => value,
+        }
+    }
+
+    /// The start of `GetActSpellHealing` for an NPC caster: `SpellFocusHeal`, then `healscale` (an `int` in the C++)
+    pub(crate) fn npc_heal_scale(&self, caster: u16, value: i64) -> i64 {
+        match self.entity.npcs.get(&caster) {
+            Some(n) => {
+                let value = value + value * i64::from(n.spell_focus.1) / 100;
+                if n.npc_type.combat.heal_scale != 0.0 {
+                    i64::from((value as f32 * n.npc_type.combat.heal_scale / 100.0) as i32)
+                } else {
+                    value
+                }
             }
             _ => value,
         }
@@ -346,9 +386,9 @@ impl Server {
         let manaburn_cap = i64::from(self.rules.i("Spells:LegacyManaburnCap"));
         let legacy_manaburn = self.rules.b("Spells:LegacyManaburn") && spell.id == SPELL_MANA_BURN;
         let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
-        chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
-        chance += self.bonus_sum(caster, SPELL_CRIT_CHANCE);
-        chance += self.bonus_sum(caster, FRENZIED_DEVASTATION);
+        chance += self.crit_bonus_sum(caster, CRITICAL_SPELL_CHANCE);
+        chance += self.crit_bonus_sum(caster, SPELL_CRIT_CHANCE);
+        chance += self.crit_bonus_sum(caster, FRENZIED_DEVASTATION);
         let wizard = client_class.is_some_and(|(is_wizard, level)| {
             is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
@@ -371,7 +411,7 @@ impl Server {
             let mut critical = false;
             if self.roll_percent(chance) {
                 critical = true;
-                ratio += self.bonus_sum(caster, SPELL_CRIT_DMG_INCREASE);
+                ratio += self.crit_bonus_sum(caster, SPELL_CRIT_DMG_INCREASE);
                 ratio += self.bonus_limit_max(caster, CRITICAL_SPELL_CHANCE);
             } else if wizard && self.roll_percent(i64::from(self.rules.i("Spells:WizCritChance"))) {
                 // the Wizard innate critical: a random ratio, not a set one
@@ -461,7 +501,7 @@ impl Server {
         let base = value;
         let focus = i64::from(self.focus_effect_ex(caster, FocusKind::Damage, spell, true));
         let fc = self.fc_damage(caster, target, spell, true);
-        let mut chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE)
+        let mut chance = self.crit_bonus_sum(caster, CRITICAL_DOT_CHANCE)
             + self.decay_effect_value(caster, spell, 433);
         if spell.override_crit_chance > 0 && chance > i64::from(spell.override_crit_chance) {
             chance = i64::from(spell.override_crit_chance);
@@ -469,7 +509,7 @@ impl Server {
         let critical = spell.formula.detrimental && chance > 0 && self.roll_percent(chance);
         // the crit ratio of the extra amounts (the plain tick counts them once)
         let ratio = if critical {
-            200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE)
+            200 + self.crit_bonus_sum(caster, DOT_CRIT_DMG_INCREASE)
         } else {
             100
         };
@@ -513,13 +553,14 @@ impl Server {
         value: i64,
         target: u16,
     ) -> i64 {
+        let value = self.npc_heal_scale(caster, value);
         let base = value;
         let instant = spell.formula.buff_duration < 1;
         let chance = if instant {
-            self.bonus_sum(caster, CRITICAL_HEAL_CHANCE)
+            self.crit_bonus_sum(caster, CRITICAL_HEAL_CHANCE)
                 + self.decay_effect_value(caster, spell, 434)
         } else {
-            self.bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
+            self.crit_bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
                 + self.decay_effect_value(caster, spell, 435)
         };
         let critical = chance > 0 && self.roll_percent(chance);
@@ -585,12 +626,31 @@ impl Server {
                 Some(caster),
             ));
         } else {
+            let mut extra = 0;
             if self.rules.b("Spells:HOTsScaleWithHealAmt")
                 && heal_amt > 0
                 && self.item_amt_applies(caster, spell)
             {
-                value += self.extra_spell_amt(spell, heal_amt, base);
+                extra = self.extra_spell_amt(spell, heal_amt, base);
             }
+            // Spells:HOTBonusHealingSplitOverDuration: the extra healing of the whole HoT is split over its ticks
+            if extra != 0 && self.rules.b("Spells:HOTBonusHealingSplitOverDuration") {
+                let duration = match (self.spell_mob(caster), self.spell_mob(target)) {
+                    (Some(c), Some(t)) => self.rules.f().calc_buff_duration(
+                        &self.rules.formula,
+                        spell.id,
+                        &spell.formula,
+                        &c,
+                        &t,
+                        0,
+                    ),
+                    _ => 0,
+                };
+                if duration > 0 {
+                    extra /= i64::from(duration);
+                }
+            }
+            value += extra;
             value *= modifier;
         }
         if critical && instant {
@@ -710,6 +770,22 @@ mod tests {
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -100);
         bonus_buff(&mut s, client, SPELL_CRIT_CHANCE, 100, 0);
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -150);
+    }
+
+    /// `itembonuses.CriticalSpellChance` and `SpellCritDmgIncrease`: worn item effects make a critical and
+    /// raise its ratio like buffs. Before, items did nothing for spell crits.
+    #[test]
+    fn worn_items_add_to_the_spell_critical_chance_and_ratio() {
+        let (mut s, client, _npc) = world(5);
+        let nuke = spell(10, true, 0);
+        let fx = |id: i32, value: i32| crate::spell_bonuses::Fx {
+            id,
+            value,
+            ..Default::default()
+        };
+        s.entity.clients.get_mut(&client).unwrap().vitals.worn_fx =
+            vec![fx(SPELL_CRIT_CHANCE, 100), fx(SPELL_CRIT_DMG_INCREASE, 30)];
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -130);
     }
 
     /// A critical blast: the ratio is the base plus SE_SpellCritDmgIncrease and the limit value of
@@ -990,6 +1066,45 @@ mod tests {
             .set("Spells:DOTBonusDamageSplitOverDuration", "true");
         // the 30 extra over 10 ticks
         assert_eq!(s.act_dot_damage(client, &dot, -10, npc), -13);
+    }
+
+    /// A HoT tick's item heal amount counts on the plain tick and, with
+    /// `Spells:HOTBonusHealingSplitOverDuration`, is split over the HoT's ticks.
+    #[test]
+    fn a_hot_tick_carries_its_extra_healing_split_over_the_duration() {
+        let (mut s, client, _npc) = world(5);
+        s.entity.clients.get_mut(&client).unwrap().pp.race = 1;
+        let mut hot = spell(21, false, 10);
+        hot.formula.buff_duration_formula = 15;
+        hot.formula.valid = true;
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1;
+        d.HealAmt = 30;
+        d.Slots = 0x7f_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let inst = crate::item_instance::ItemInstance::new(
+            Arc::new(d),
+            0,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(17, inst);
+        s.rules.set("Spells:HOTsScaleWithHealAmt", "true");
+        s.rules.set("Spells:IgnoreSpellDmgLvlRestriction", "true");
+        s.rules.set("Spells:FlatItemExtraSpellAmt", "true");
+        s.rules
+            .set("Spells:HOTBonusHealingSplitOverDuration", "false");
+        assert_eq!(s.act_spell_healing(client, &hot, 10, client), 40);
+        s.rules
+            .set("Spells:HOTBonusHealingSplitOverDuration", "true");
+        // the 30 extra over 10 ticks
+        assert_eq!(s.act_spell_healing(client, &hot, 10, client), 13);
     }
 
     /// An NPC caster's `spellscale` scales the spell damage.

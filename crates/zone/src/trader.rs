@@ -8,10 +8,10 @@
 //! packets, buys one (`OP_TraderBuy`: the coin moves, the item goes to the customer and is taken
 //! from the trader, both inventories and the table are saved).
 //!
-//! Not ported: parcel delivery of a bazaar purchase (the parcel system), direct-to-inventory
-//! delivery (upstream answers "not implemented" too), the barter / buyer system, player event
-//! logs, `Bazaar:UseAlternateBazaarSearch` (the shard trader ids), the bazaar search itself
-//! (bazaar.rs).
+//! Parcel delivery of a bazaar purchase is `buy_trader_item_outside_bazaar`; direct-to-inventory
+//! delivery answers "not implemented", as upstream does. The barter / buyer system is barter.rs, the
+//! player event logs are `pe_trader_sale` and `pe_trader_parcel_purchase`, the bazaar search itself
+//! (with the shard trader ids of `Bazaar:UseAlternateBazaarSearch`) is bazaar.rs.
 
 use crate::transfer_check::Transfer;
 use eq_db_repos::tables::character_parcels::CharacterParcels;
@@ -1417,6 +1417,23 @@ impl Server {
         let Some(mut tb) = exact::<TraderBuy_Struct>(d) else {
             return;
         };
+        // Bazaar:UseAlternateBazaarSearch: a shard's pseudo trader id becomes the character that has the item
+        if self.rules.b("Bazaar:UseAlternateBazaarSearch")
+            && tb.trader_id >= crate::bazaar::TRADER_CONVERT_ID
+        {
+            let instance = tb.trader_id - crate::bazaar::TRADER_CONVERT_ID;
+            let Some((cid, name)) = self.trader_of_shard_item(instance, serial_of(&tb)).await
+            else {
+                log!(
+                    Trading,
+                    "Unable to convert trader id for {instance} and serial number {}.  Trader Buy aborted.",
+                    serial_of(&tb)
+                );
+                return;
+            };
+            tb.trader_id = cid;
+            pod::strn0cpy(&mut tb.seller_name, name.as_bytes());
+        }
         let trader = tb.trader_id as u16;
         match tb.method {
             BAZAAR_BY_VENDOR => {
@@ -1489,6 +1506,7 @@ impl Server {
             .zone
             .as_ref()
             .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        let alt = self.rules.b("Bazaar:UseAlternateBazaarSearch");
         let mut out: BecomeTrader_Struct = pod::zeroed();
         out.entity_id = entity_id;
         out.zone_id = zone_id as u16;
@@ -1499,17 +1517,19 @@ impl Server {
         for cid in ids {
             // RoF2 clients only
             let Some(c) = self.cl(cid) else { continue };
+            // Bazaar:UseAlternateBazaarSearch: only the traders of this shard reach a window
+            let shows = !alt || (zone_id == BAZAAR_ZONE_ID && instance_id == my_instance);
             match action {
                 act::TRADER_ON => {
                     out.action = act::ADD_TRADER_TO_BAZAAR_WINDOW;
-                    if c.bazaar.trader_count < BAZAAR_TRADER_LIMIT {
+                    if c.bazaar.trader_count < BAZAAR_TRADER_LIMIT && shows {
                         c.bazaar.trader_count += 1;
                         c.queue_connected(OP_BecomeTrader, pod::to_vec(&out));
                     }
                 }
                 act::TRADER_OFF => {
                     out.action = act::REMOVE_TRADER_FROM_BAZAAR_WINDOW;
-                    if c.bazaar.trader_count <= BAZAAR_TRADER_LIMIT {
+                    if c.bazaar.trader_count <= BAZAAR_TRADER_LIMIT && shows {
                         c.bazaar.trader_count = c.bazaar.trader_count.saturating_sub(1);
                         c.queue_connected(OP_BecomeTrader, pod::to_vec(&out));
                     }

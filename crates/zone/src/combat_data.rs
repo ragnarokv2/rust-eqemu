@@ -42,6 +42,9 @@ impl std::hash::Hasher for CapHasher {
 pub struct CombatData {
     pub base: Vec<BaseData>,
     pub caps: CapTable,
+    /// `skill_max_level` of common/skill_caps.cpp by (class, skill): the last level the table has a row
+    /// for, held to [`SKILL_CAP_MAX_LEVEL`] (empty in a hand built table: no clamp)
+    pub cap_max_level: HashMap<(u8, u8), u8>,
     pub npc_factions: HashMap<i32, i32>,
     pub factions: HashMap<i32, Faction>,
     /// `faction_list.name` (`GetFactionName`)
@@ -55,6 +58,36 @@ pub struct CombatData {
     /// the formulas that have the last word on a skill cap (`Formulas::skill_cap`); the zone sets it
     /// at boot, upstream's until then
     pub formulas: crate::rules::FormulaHandle,
+}
+
+/// `skill_cap_max_level` of common/skill_caps.cpp. C++ reads `Character:SkillCapMaxLevel` in the initializer of
+/// a global, before the rules are loaded, so it is always the rule's default (75) whatever the rule table says
+/// (kept; a server that sets the rule, to -1 for "MaxLevel" for one, gets 75 all the same).
+pub const SKILL_CAP_MAX_LEVEL: u8 = 75;
+
+/// `SkillCaps::LoadSkillCaps`: per (class, skill) the highest level of the table, which a second row (and
+/// every later one) holds to [`SKILL_CAP_MAX_LEVEL`]; a lone row keeps its own level.
+pub(crate) fn cap_max_levels(
+    rows: &[eq_db_repos::tables::skill_caps::SkillCaps],
+) -> HashMap<(u8, u8), u8> {
+    let mut m: HashMap<(u8, u8), (u8, u32)> = HashMap::new();
+    for r in rows {
+        let e = m.entry((r.class_id, r.skill_id)).or_insert((0, 0));
+        e.0 = e.0.max(r.level);
+        e.1 += 1;
+    }
+    m.into_iter()
+        .map(|(k, (level, n))| {
+            (
+                k,
+                if n > 1 {
+                    level.min(SKILL_CAP_MAX_LEVEL)
+                } else {
+                    level
+                },
+            )
+        })
+        .collect()
 }
 
 /// `MIN_PERSONAL_FACTION` / `MAX_PERSONAL_FACTION` (common/features.h)
@@ -165,6 +198,7 @@ impl CombatData {
                     end_fac: row.end_fac,
                 })
                 .collect(),
+            cap_max_level: cap_max_levels(&caps),
             caps: caps
                 .into_iter()
                 .map(|row| ((row.class_id, row.level, row.skill_id), row.cap as u16))
@@ -193,6 +227,11 @@ impl CombatData {
     }
 
     pub fn cap(&self, class: u8, level: u8, skill: usize) -> u16 {
+        // SkillCaps::GetSkillCap: a level above the class's last row takes that row
+        let level = match self.cap_max_level.get(&(class, skill as u8)) {
+            Some(&max) if level > max => max,
+            _ => level,
+        };
         let db_cap = self
             .caps
             .get(&(class, level, skill as u8))
@@ -215,10 +254,18 @@ impl CombatData {
     }
 }
 
+/// The character's faction values at zone-in: `ZoneDatabase::RemoveTempFactions` (the values a
+/// temporary faction hit left are gone with the zone), then `LoadCharacterFactionValues`.
 pub async fn character_factions(db: &Db, id: u32) -> HashMap<i32, i32> {
     let Ok(mut conn) = db.conn().await else {
         return HashMap::new();
     };
+    ok(
+        db.repo::<FactionValues>()
+            .remove_temp_factions(&mut conn, id)
+            .await,
+        "RemoveTempFactions",
+    );
     ok(
         db.repo::<FactionValues>()
             .get_where(&mut conn, &format!("char_id = {id}"))

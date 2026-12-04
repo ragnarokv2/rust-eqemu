@@ -2,9 +2,9 @@
 //! `ZoneDatabase::LoadFishing` / `LoadForage`) with `Handle_OP_Fishing` and `Handle_OP_Forage`
 //! (client_packet.cpp) and the fishing timer of `Client::Process`.
 //!
-//! Not ported: the player events and the quest events (EVENT_FISH_START / SUCCESS / FAILURE,
-//! EVENT_FORAGE_*), `CheckItemDiscoverability`, new tradeskill titles, the forage mastery bonus
-//! (`ForageAdditionalItems`, bonuses are not computed), the skill bonus of the worn bait (the item
+//! The player events and the quest events (EVENT_FISH_START / SUCCESS / FAILURE,
+//! EVENT_FORAGE_*), `CheckItemDiscoverability` and the forage mastery bonus
+//! (`ForageAdditionalItems`, SPA 313) are below. Not ported: new tradeskill titles, the skill bonus of the worn bait (the item
 //! skill modifier is added only for bait outside the worn slots, as upstream) and the NPC that
 //! rises from the water is a plain NPC (no water gravity behaviour).
 
@@ -52,7 +52,7 @@ const SKILL_FORAGE: usize = 27;
 const SKILL_FISHING: usize = 55;
 /// FishingReuseTime and ForagingReuseTime (seconds, the timer is started 1 s short)
 const FISHING_REUSE_MS: i32 = 10_000;
-const FORAGING_REUSE_MS: i32 = 49_000;
+const FORAGING_REUSE_SECONDS: u32 = 49;
 const ITEM_LIMIT: usize = 50;
 /// the junk a fishing line brings up when the zone has no table (more entries, more likely)
 const COMMON_FISH: [u32; 9] = [1038, 1038, 1038, 13019, 13076, 13076, 7007, 7007, 7007];
@@ -262,7 +262,9 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if c.combat.forage_reuse.active() {
+        // pTimerForaging (`ForagingReuseTime - 1`), a persistent timer
+        let now = crate::unix_now() as u32;
+        if !c.ptimers.expired(crate::ptimer::FORAGING, false, now) {
             c.message(13, "Ability recovery time not yet met.");
             return;
         }
@@ -278,7 +280,8 @@ impl Server {
             return;
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.combat.forage_reuse.start(FORAGING_REUSE_MS);
+            c.ptimers
+                .start(crate::ptimer::FORAGING, FORAGING_REUSE_SECONDS, now);
         }
         self.forage_item(id, false).await;
     }
@@ -305,7 +308,7 @@ impl Server {
         let inst = ItemInstance::create_base(item, 1, &mut self.items.serials);
         self.push_item_on_cursor(id, inst.clone(), false).await;
         self.send_item_packet(id, invslot::slotCursor, &inst, packet_type::LIMBO);
-        self.update_tasks_for_item(id, task, item_id).await;
+        self.update_tasks_for_item(id, task, item_id, 1).await;
         // EVENT_FISH_SUCCESS / EVENT_FORAGE_SUCCESS with the item on the cursor
         let info = crate::item_scripts::item_info(&inst);
         let event = if task == TaskActivityType::Fish {
@@ -338,7 +341,9 @@ impl Server {
             };
             (
                 self.zone.as_ref().map_or(0, |z| z.zone_id),
-                c.pp.skills[SKILL_FISHING],
+                // GetSkill: with the skill modifier of the worn items
+                crate::bonuses::ItemBonuses::calc(c, &self.rules)
+                    .modded_skill(SKILL_FISHING, c.pp.skills[SKILL_FISHING]),
             )
         };
         let bslot = self.entity.clients[&id].items.inv.has_item_by_use(
@@ -451,7 +456,9 @@ impl Server {
             };
             (
                 self.zone.as_ref().map_or(0, |z| z.zone_id),
-                c.pp.skills[SKILL_FORAGE],
+                // GetSkill: with the skill modifier of the worn items
+                crate::bonuses::ItemBonuses::calc(c, &self.rules)
+                    .modded_skill(SKILL_FORAGE, c.pp.skills[SKILL_FORAGE]),
             )
         };
         // these may need to be fine tuned, I am just guessing here (upstream)
@@ -696,7 +703,12 @@ mod tests {
             "the reuse message"
         );
         // not on a horse when the rule says so
-        s.entity.clients.get_mut(&id).unwrap().combat.forage_reuse = Default::default();
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .ptimers
+            .clear(crate::ptimer::FORAGING);
         s.rules.set("Character:NoSkillsOnHorse", "true");
         s.entity.clients.get_mut(&id).unwrap().horse_id = 9;
         s.handle_forage(id).await;

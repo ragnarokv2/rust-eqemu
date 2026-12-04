@@ -7,16 +7,16 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 
 | Inventory | File | Upstream units | Excluded | In scope | Present | Missing | Unknown | In scope and not named by eq-bot |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 229 |
+| Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 228 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
-| Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
-| `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
-| Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4158 | 419 | 0 | 4537 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 419 | 65 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 726 | 120 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1982 | 0 | 5051 | not counted |
+| Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 381 | 4 | 0 | not counted |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 113 |
+| `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 131 |
+| Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 113 |
+| Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4331 | 237 | 0 | 4508 |
+| Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 198 | 805 | 805 | 0 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2134 | 0 | 4899 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -53,7 +53,7 @@ the text is the reason. An entry applies only to a row the scan left `missing` o
 
 Unit: an opcode of `ConnectedOpcodes` / `ConnectingOpcodes` in `zone/client_packet.cpp`. Present: `OP_x` is in the pattern of a `match` arm in `crates/zone/src`. Bot: an eq-bot file names `OP_x`. The note says which table has the opcode and what upstream gives for sending it: its number in `utils/patches/patch_RoF2.conf` (without one a RoF2 client cannot send it), whether the RoF2 patch decodes it (`common/patches/rof2_ops.h`: the client's layout differs from the server's), and the first test of the packet's size in upstream's handler, or that the handler reads nothing from the packet.
 
-Of the 229 rows in scope that no eq-bot file names, 201 have a RoF2 number and 28 have none. Of the 201 with a number: 39 are decoded by the RoF2 patch, the upstream handler of 137 tests the packet's size and that of 46 reads nothing from the packet.
+Of the 228 rows in scope that no eq-bot file names, 200 have a RoF2 number and 28 have none. Of the 200 with a number: 38 are decoded by the RoF2 patch, the upstream handler of 137 tests the packet's size and that of 46 reads nothing from the packet.
 
 Excluded: S2 mercenaries: 8.
 
@@ -67,7 +67,7 @@ Of the 5 rows in scope that no eq-bot file names, 0 have a RoF2 number and 5 hav
 
 Unit: a program and a `ServerOP_x` it has a `case` label or an `OnMessage` registration for. Present: the crate that replaces the program has a `match` on `op` or `opcode` with an arm whose pattern holds the opcode's number, as a literal, inside a range, or as a constant of that crate with that value. What a program sends is not counted.
 
-Missing (6): `world ServerOP_WebInterfaceCall`, `zone ServerOP_ChangeSharedMem`, `zone ServerOP_LFGuildUpdate`, `zone ServerOP_Petition`, `zone ServerOP_QGlobalDelete`, `zone ServerOP_QGlobalUpdate`.
+Missing (4): `world ServerOP_WebInterfaceCall`, `zone ServerOP_ChangeSharedMem`, `zone ServerOP_QGlobalDelete`, `zone ServerOP_QGlobalUpdate`.
 
 ### GM commands (`gm-commands.tsv`)
 
@@ -87,33 +87,27 @@ Excluded: S1 bots: 1.
 
 Unit: an event code of `zone/event_codes.h`. Present: `crates/eq-quest-lua` maps a variant of its `Event` enum to the event's Lua function name (`Event::Say => "event_say"`), and a file of `crates/zone/src` or `crates/eq-quest-lua/src` uses that variant as a value, that is outside the pattern of a `match` arm and outside an array (which is how an event is fired). Bot: a string in an eq-bot file holds `function event_x`.
 
-Excluded: S1 bots: 6.
-
-Missing (23): `EVENT_ATTACK`, `EVENT_AGGRO_SAY`, `EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT`, `EVENT_SPELL_EFFECT_BUFF_TIC_NPC`, `EVENT_ITEM_TICK`, `EVENT_DESTROY_ITEM`, `EVENT_WEAPON_PROC`, `EVENT_AUGMENT_ITEM`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_AUGMENT_REMOVE`, `EVENT_ALT_CURRENCY_MERCHANT_BUY`, `EVENT_ALT_CURRENCY_MERCHANT_SELL`, `EVENT_MERCHANT_BUY`, `EVENT_MERCHANT_SELL`, `EVENT_MERCHANT_PRESELL`, `EVENT_AUGMENT_INSERT_CLIENT`, `EVENT_AUGMENT_REMOVE_CLIENT`, `EVENT_ITEM_CLICK_CLIENT`, `EVENT_ITEM_CLICK_CAST_CLIENT`, `EVENT_DESTROY_ITEM_CLIENT`, `EVENT_LOOT_ADDED`, `EVENT_PET_COMMAND`.
+Excluded: S1 bots: 6; upstream 1d9cb5c has the Lua handler but no call site raises it: 1; upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack"): 1.
 
 ### Lua API (`lua-api.tsv`)
 
 Unit: a name a quest script can use, from the luabind registrations of `zone/lua_*.cpp`: a method or property of a class, a function of a namespace (`eq.x`), a constant (`Slot.x`). Overloads of one name are one unit. Present: the Rust bindings register that name: for a method or property, `eq_quest_lua::api_list` lists it for the class (it records what each binding's own registration code adds; `Entity`, `Mob`, `Client`, `NPC` and `Corpse` share one Rust type, so a name registered there counts for all five); for a function or constant, a fresh Lua state has it in the global table of that name. Bot: a string in an eq-bot file holds `:Name`, `.name` or `Table.name`.
 
-Excluded: S1 bots: 74; S2 mercenaries: 29.
+Excluded: S1 bots: 74; S1 bots: a call about the bots of a hate list or an area: 9; S2 mercenaries: 29.
 
-Missing (419), by the first word of the unit: Client 115, eq 109, Mob 90, EntityList 21, Zones 15, NPC 12, Inventory 11, ItemInst 6, Object 6, Random 5, Expedition 4, Event 3, Spawn 3, Corpse 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (237), by the first word of the unit: Client 68, eq 56, Mob 43, EntityList 17, ItemInst 6, NPC 6, Object 5, Random 5, Expedition 4, Event 3, Spawn 3, Zones 3, Entity 2, HateEntry 2, Raid 2, Spell 2, Door 1, Group 1, Inventory 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
 Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of `zone/`, `world/` or `common/` names the id (nothing to port), or only bot and mercenary files do. Present: a file of `crates/zone/src` uses the id's number (a literal, or a constant of the crate with that value) in one of these forms: the pattern of a `match` arm or a `matches!`, `== N` / `!= N`, `[..].contains(..)`, each on an expression that names `effect`, `effect_id`, `effectid` or `spa` (or is `fx.id`, `e.id` or `e` in a file whose name starts with `spell`, or in `aa_bonuses.rs`); an argument passed to a function parameter with one of those four names (`buff_effect_sum(id, 59)`); or any use, outside its definition, of a constant named `SE_x` or of a constant that carries the id's upstream name (`DAMAGE_SHIELD` for `DamageShield`, case and underscores ignored). An id handled in a form the scan does not know reads as missing until `evidence.tsv` names the place. The note of a missing row lists the upstream files that name the id.
 
-Excluded: no upstream code names it: 43.
-
-Missing: 65 rows, listed in the file.
+Excluded: BandolierSlots (the effect) is stored and nothing reads it: 1; Display: only the spdat tables name it: 1; FactionModPct is stored and nothing reads it (the switch only breaks): 1; NimbleEvasion is stored and nothing reads it: 1; PetDiscipline is stored and nothing reads it: 1; PotionBeltSlots (the effect) is stored and nothing reads it: 1; ReduceApplyPoisonTime is stored and nothing reads it: 1; SetBreathLevel is stored and nothing reads it: 1; SpellSlotIncrease is stored and nothing reads it: 1; SympatheticProc: the C++ cannot fire it (kept as upstream, see PORTING_STATUS): 1; TwoHandBash is stored by bonuses.cpp and nothing reads it: 1; a dead bonus: ReduceSkill is stored and nothing reads it: 1; handled by the client (the SpellEffect switch only breaks): 2; no upstream code names it: 43; only a bot reads it (spells.cpp keeps a break): 1; the SpellEffect switch only breaks (handled by the client): 1; the SpellEffect switch only breaks (the client does it): 6.
 
 ### Rules (`rules.tsv`)
 
 Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a string literal in a Rust file that is not a test and not the generated list `rule_defaults.rs`. A rule that is not present is loaded and can be set, and nothing reads it.
 
-Excluded: S1 bots: 142; S2 mercenaries: 15.
-
-Missing (120), by the first word of the unit: Character 27, Spells 21, QueryServ 19, Combat 6, NPC 6, Zone 4, Aggro 3, DynamicZone 3, HotReload 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Pets 2, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
+Excluded: S1 bots: 142; S1 bots: read only by Client::SendBotCommandHelpWindow: 1; S1 bots: read only for bot pets: 1; S1 bots: the cross zone spell packets that name a bot: 1; S2 mercenaries: 15; S2 mercenaries: the cross zone spell packets that name a merc: 1; S4 client versions other than RoF2: the Titanium projectile item id: 1; S4 client versions other than RoF2: where a Titanium client starts: 1; developer visual debug: an appearance effect on every z correction: 1; developer visual debug: appearance effects on every position update: 1; developer visual debug: marker NPCs along a path: 1; no upstream reader at 1d9cb5c (declared in ruletypes.h, never read): 24; read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots): 1; read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2): 1; the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++): 1; the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++, the RoF2 client has no OP_MovementHistoryList): 1; uploads the crash dumps of the C++ programs to the EQEmu analytics server; the Rust programs have no such reporter: 1; upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c: 1; upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp): 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -143,6 +137,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 85; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 81; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

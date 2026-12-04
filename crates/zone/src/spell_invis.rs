@@ -4,9 +4,8 @@
 //! buff tic of `DoBuffTic`, `CommonBreakInvisibleFromCombat`, and `Client::DoEnduranceUpkeep` (SE_Stamina's
 //! `EnduranceReduction` is read there).
 //!
-//! Not ported: sneak (`BehindMob`) and improved hide (Shroud of Stealth) in `IsInvisible`,
-//! the item and AA parts of `SeeInvis`, the GM invisibility spawn flag, and
-//! the invisible Lua / GM command hooks that set `nobuff_invisible` (`#invis` is not ported either).
+//! Not ported: the GM invisibility spawn flag, and the invisible
+//! Lua / GM command hooks that set `nobuff_invisible` (`#invis` is not ported either).
 
 use crate::Server;
 use crate::mob::MobState;
@@ -57,7 +56,12 @@ pub(crate) fn is_invisible(
     hidden: bool,
     other: &MobState,
     other_sees_hide: bool,
+    sneaking_behind: bool,
 ) -> bool {
+    // "handle sneaking": who sneaks behind the other is not seen by it
+    if sneaking_behind {
+        return true;
+    }
     if me.invisible != 0 && me.invisible > other.see_invis {
         return true;
     }
@@ -99,12 +103,39 @@ impl Server {
                 n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0
             }
         });
-        is_invisible(a, hidden, b, sees_hide)
+        let sneaking = self
+            .entity
+            .clients
+            .get(&me)
+            .map(|c| c.combat.sneaking)
+            .or_else(|| self.entity.npcs.get(&me).map(|n| n.combat.sneaking))
+            .unwrap_or(false);
+        let behind = sneaking
+            && self
+                .combat_body(me)
+                .zip(self.combat_body(other))
+                .is_some_and(|(m, o)| crate::combat::behind(m, o));
+        is_invisible(a, hidden, b, sees_hide, behind)
     }
 
     /// `Mob::CalcInvisibleLevel` and `CalcSeeInvisibleLevel` (a part of `CalcBonuses`): the levels follow
     /// the buffs, and a change of the invisibility level is sent as the invisibility appearance.
     pub(crate) fn calc_invisible_levels(&mut self, id: u16) {
+        // the item and AA parts of SeeInvis: a client's worn effects and AAs, an NPC's equipment
+        let gear = if let Some(c) = self.entity.clients.get(&id) {
+            let mut item = eq_formulas::StatBonuses::default();
+            let worn = crate::spell_bonuses::BonusMob::default();
+            for fx in c.vitals.worn_fx.iter().filter(|f| f.id == 13) {
+                crate::spell_bonuses::apply_spell_bonus(&mut item, &worn, fx);
+            }
+            item.see_invis.max(c.aa.bonuses.see_invis)
+        } else {
+            self.entity
+                .npcs
+                .get(&id)
+                .and_then(|n| n.item_bonuses.as_ref())
+                .map_or(0, |b| b.see_invis)
+        };
         let Some(m) = self.entity.mob_mut(id) else {
             return;
         };
@@ -116,7 +147,11 @@ impl Server {
             .clamp(0, 255) as u8;
         let undead = s.invisibility_verse_undead.clamp(0, 255) as u8;
         let animals = s.invisibility_verse_animal.clamp(0, 255) as u8;
-        let see = s.see_invis.max(i32::from(m.innate_see_invis)).clamp(0, 255) as u8;
+        let see = s
+            .see_invis
+            .max(gear)
+            .max(i32::from(m.innate_see_invis))
+            .clamp(0, 255) as u8;
         m.invisible = invisible;
         m.invisible_undead = undead;
         m.invisible_animals = animals;
@@ -361,6 +396,53 @@ mod tests {
         assert_eq!(see_invis_level(25499, &mut never), 254);
     }
 
+    /// `Mob::IsInvisible`'s "handle sneaking": a sneaker behind the other mob is invisible to it, in front
+    /// of it or without sneaking it is seen.
+    #[tokio::test]
+    async fn a_sneaker_behind_a_mob_is_not_seen_by_it() {
+        let (mut s, me, other) = zone_fixture();
+        // the NPC at the origin looks along heading 0; the client stands behind it, then in front
+        s.entity.npcs.get_mut(&other).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let (back, front) = {
+            let n: crate::combat::Body = (&s.entity.npcs[&other]).into();
+            let at = |y: f32| {
+                let mut b = n;
+                b.pos = [0.0, y, 0.0, 0.0];
+                b
+            };
+            if crate::combat::behind(at(-10.0), n) {
+                (-10.0, 10.0)
+            } else {
+                (10.0, -10.0)
+            }
+        };
+        s.entity.clients.get_mut(&me).unwrap().position = [0.0, back, 0.0, 0.0];
+        assert!(!s.is_invisible_to(me, other), "not sneaking");
+        s.entity.clients.get_mut(&me).unwrap().combat.sneaking = true;
+        assert!(s.is_invisible_to(me, other), "sneaking behind it");
+        s.entity.clients.get_mut(&me).unwrap().position = [0.0, front, 0.0, 0.0];
+        assert!(!s.is_invisible_to(me, other), "sneaking in front of it");
+    }
+
+    /// `Mob::CalcSeeInvisibleLevel`: the best of the buffs, the worn item effects, the AAs and the innate
+    /// level. Before, a client's see-invisible gear and AAs did nothing.
+    #[tokio::test]
+    async fn worn_see_invisible_and_the_aa_raise_the_see_level() {
+        let (mut s, me, _other) = zone_fixture();
+        s.calc_invisible_levels(me);
+        assert_eq!(s.entity.clients[&me].mob.see_invis, 0);
+        s.entity.clients.get_mut(&me).unwrap().vitals.worn_fx = vec![crate::spell_bonuses::Fx {
+            id: 13,
+            value: 1,
+            ..Default::default()
+        }];
+        s.calc_invisible_levels(me);
+        assert_eq!(s.entity.clients[&me].mob.see_invis, 1);
+        s.entity.clients.get_mut(&me).unwrap().aa.bonuses.see_invis = 2;
+        s.calc_invisible_levels(me);
+        assert_eq!(s.entity.clients[&me].mob.see_invis, 2);
+    }
+
     #[tokio::test]
     async fn invisible_versus_the_see_levels_of_the_other() {
         let (mut s, me, other) = zone_fixture();
@@ -377,6 +459,7 @@ mod tests {
                 hidden,
                 &s.entity.npcs[&other].mob,
                 sees_hide,
+                false,
             )
         };
         set(&mut s, &|c, n| {

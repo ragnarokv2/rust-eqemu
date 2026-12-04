@@ -6,7 +6,7 @@
 //! zone/worldserver.cpp - upstream 1d9cb5c. World keeps the timers and the favor (`crates/world/src/guilds.rs`).
 //!
 //! The two guild tribute items sit in the slots 450 and 451 and count for the bonuses like worn items without the
-//! equip check. Not ported: the player event log lines of the donations.
+//! equip check. The player event log lines of the donations are `pe_guild_tribute_item` / `pe_guild_tribute_plat`.
 
 use crate::transfer_check::Transfer;
 use eq_rof2::ops::*;

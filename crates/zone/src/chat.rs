@@ -14,6 +14,9 @@ use crate::{Server, log};
 
 pub const CHAN_GUILD: u8 = 0;
 pub const CHAN_GROUP: u8 = 2;
+/// What `Client::channel_message_send` found to learn from: the language, the speaker's skill in it, and
+/// whether the listener is the speaker (`Skills:SelfLanguageLearning`).
+pub(crate) type LanguageLesson = (u8, u8, bool);
 pub const CHAN_SHOUT: u8 = 3;
 pub const CHAN_AUCTION: u8 = 4;
 pub const CHAN_OOC: u8 = 5;
@@ -57,6 +60,9 @@ pub fn clean_mob_name(n: &[u8]) -> Vec<u8> {
 
 impl Client {
     /// Client::ChannelMessageSend: the OP_ChannelMessage this client sees.
+    /// `Client::ChannelMessageSend`. The return is the language lesson of a group message
+    /// (`Server::language_lesson` rolls for it): the language is one the listener has not mastered and
+    /// the speaker knows at least as well.
     pub fn channel_message_send(
         &mut self,
         from: Option<&[u8]>,
@@ -65,11 +71,11 @@ impl Client {
         language: u8,
         language_skill: u8,
         msg: &[u8],
-    ) {
+    ) -> Option<LanguageLesson> {
         if (channel == CHAN_PETITION && self.admin < STATUS_QUEST_TROUPE)
             || (channel == CHAN_GMSAY && !self.get_gm())
         {
-            return;
+            return None;
         }
         let mut m = msg.to_vec();
         m.truncate(4095);
@@ -102,12 +108,20 @@ impl Client {
         b.truncate(core::mem::offset_of!(ChannelMessage_Struct, message));
         b.extend_from_slice(&m);
         b.push(0);
-        // language skill-ups on group chat: not ported
         self.queue(OP_ChannelMessage, b);
+        let own = pod::cstr(&cm.sender) == self.name;
+        (channel == CHAN_GROUP
+            && language <= LANG_UNKNOWN27
+            && listener_skill < LANG_MAX
+            && listener_skill <= language_skill)
+            .then_some((language, language_skill, own))
     }
 
     /// Client::MessageString(type, string_id, args...): OP_FormattedMessage (no args: SimpleMessage).
     pub fn message_string_args(&mut self, mut typ: u32, string_id: u32, args: &[&[u8]]) {
+        if crate::live_opcodes::message_filtered(&self.filters, typ) {
+            return;
+        }
         if typ == chat::EMOTE {
             typ = 4;
         }
@@ -285,7 +299,8 @@ impl Server {
                 if self.raid_id_of(&name).is_some() {
                     self.send_raid_chat(id, true, language, lang_skill, &message);
                 } else {
-                    self.send_group_chat(id, &message);
+                    self.send_group_chat(id, language, lang_skill, &message)
+                        .await;
                 }
             }
             CHAN_RAID => self.send_raid_chat(id, false, language, lang_skill, &message),
@@ -396,7 +411,7 @@ impl Server {
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }
-                // EVENT_SAY and the NPC hail; proximity say, LDoN/emote hails and task speak-with: not ported
+                // EVENT_SAY, proximity say and task speak-with (`quest_say`), then the emote and LDoN hails
                 self.quest_say(id, &message, language);
                 self.emote_hail_on_say(id, &message);
                 self.quest_flush().await;
@@ -420,8 +435,16 @@ impl Server {
                 b.extend_from_slice(&m);
                 b.push(0);
                 let range = self.rules.i("Range:Emote") as f32;
-                self.entity
-                    .queue_close_clients(id, true, range, OP_Emote, &b);
+                // QueueCloseClients(.., FilterSocials)
+                self.queue_close_filtered(
+                    id,
+                    OP_Emote,
+                    &b,
+                    true,
+                    range,
+                    None,
+                    crate::filtered_msgs::F_SOCIALS,
+                );
             }
             other => {
                 if let Some(c) = self.cl(id) {
@@ -786,6 +809,9 @@ impl Server {
             }
             OP_KICK_PLAYER => self.world_kick_player(d),
             OP_SHUTDOWN_ALL => {}
+            // ServerOP_Petition: the C++ zone reads its copy of the petition list again; here the
+            // table is the list (petitions.rs), so there is nothing to read
+            OP_PETITION => {}
             _ => log!(Info, "Unhandled world opcode {op:#06x} ({} bytes)", d.len()),
         }
     }
@@ -844,14 +870,16 @@ impl Server {
                 }
                 3 => c.message_string_args(chat::ECHO_TELL, TOLD_NOT_ONLINE, &[&to]),
                 // a tell echo is shown in the common tongue
-                _ => c.channel_message_send(
-                    Some(&from),
-                    Some(&to),
-                    chan,
-                    LANG_COMMON,
-                    LANG_MAX,
-                    &msg,
-                ),
+                _ => {
+                    c.channel_message_send(
+                        Some(&from),
+                        Some(&to),
+                        chan,
+                        LANG_COMMON,
+                        LANG_MAX,
+                        &msg,
+                    );
+                }
             }
         } else if chan == CHAN_TELL {
             c.channel_message_send(
@@ -1111,6 +1139,7 @@ impl Server {
                                 1,
                                 true,
                             );
+                            self.client_update_who(lid, 0);
                             self.send_guild_zone_in_packets(lid).await;
                         }
                     }
@@ -1251,6 +1280,7 @@ impl Server {
                             true,
                         );
                         self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_RANK, 0, true);
+                        self.client_update_who(tid, 0);
                     }
                     crate::guilds::GuildManager::send_char_refresh(
                         &self.world,
@@ -1284,6 +1314,7 @@ impl Server {
                             crate::guilds::GUILD_MEMBER as u32,
                             true,
                         );
+                        self.client_update_who(tid, 0);
                         self.send_guild_zone_in_packets(tid).await;
                     }
                     crate::guilds::GuildManager::send_char_refresh(

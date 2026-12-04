@@ -8,15 +8,13 @@ pub const MAXCHOOSERENTRIES: usize = 40;
 pub const TASKSLOTTASK: usize = 0;
 pub const TASKSLOTSHAREDTASK: usize = 0;
 
-pub const TASK_UPDATED: u16 = 478;
-pub const YOU_ASSIGNED_TASK: u16 = 8016;
-pub const TASK_COMPLETED: u16 = 8018;
-pub const TASK_FAILED: u16 = 8019;
-pub const TASK_STAGE_COMPLETED: u16 = 8020;
-pub const MAX_ACTIVE_TASKS: u16 = 8021;
-pub const TASK_NOT_RIGHT_LEVEL: u16 = 8022;
-pub const NO_TASK_OFFERS: u16 = 8023;
-pub const YOU_HAVE_BEEN_GIVEN: u16 = 8024;
+/// string ids (zone/string_ids.h)
+pub const TASK_UPDATED: u16 = 3471;
+pub const YOU_ASSIGNED_TASK: u16 = 3472;
+pub const MAX_ACTIVE_TASKS: u16 = 6010;
+pub const TASK_NOT_RIGHT_LEVEL: u16 = 615;
+pub const NO_TASK_OFFERS: u16 = 6009;
+pub const YOU_HAVE_BEEN_GIVEN: u16 = 8994;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 #[repr(u32)]

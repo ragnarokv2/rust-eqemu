@@ -109,6 +109,7 @@ pub fn load_geometry(
     maps_dir: &Path,
     map_name: &str,
     limits: ZoneLimits,
+    max_navmesh_nodes: i32,
 ) -> (
     Option<Map>,
     Option<WaterMap>,
@@ -127,7 +128,10 @@ pub fn load_geometry(
     let water = WaterMap::load_water_map_file(maps_dir, map_name).ok();
     let nav = maps_dir.join("nav").join(format!("{map_name}.nav"));
     let pathing: Box<dyn Pathfinder + Send + Sync> = if std::fs::metadata(&nav).is_ok() {
-        Box::new(PathfinderNavmesh::new(&nav))
+        let mut p = PathfinderNavmesh::new(&nav);
+        // dtNavMeshQuery::init(RuleI(Pathing, MaxNavmeshNodes))
+        p.max_navmesh_nodes = max_navmesh_nodes;
+        Box::new(p)
     } else {
         Box::new(PathfinderNull)
     };
@@ -162,6 +166,7 @@ impl Server {
             self.load_zone_variables_state().await;
         }
         self.quests_start();
+        self.load_level_exp_mods().await;
         #[cfg(any(test, feature = "test-support"))]
         if self.skip_npc_load {
             return true;
@@ -187,6 +192,30 @@ impl Server {
             z.spawns.save_state = true;
         }
         true
+    }
+
+    /// Zone::LoadLevelEXPMods (only read with `Zone:LevelBasedEXPMods`, as at upstream's boot)
+    pub(crate) async fn load_level_exp_mods(&mut self) {
+        if !self.rules.b("Zone:LevelBasedEXPMods") {
+            return;
+        }
+        let db = self.db.clone();
+        let rows: Vec<eq_db_repos::tables::level_exp_mods::LevelExpMods> = ok(
+            async {
+                let mut c = db.conn().await?;
+                db.repo::<eq_db_repos::tables::level_exp_mods::LevelExpMods>()
+                    .all(&mut c)
+                    .await
+            }
+            .await,
+            "LoadLevelEXPMods",
+        );
+        if let Some(z) = self.zone.as_mut() {
+            z.level_exp_mod = rows
+                .iter()
+                .map(|e| (e.level as u8, (e.exp_mod, e.aa_exp_mod)))
+                .collect();
+        }
     }
 
     /// Zone::LoadGrids
@@ -334,7 +363,7 @@ impl Server {
     }
 
     /// Zone::SpawnConditionChanged: every spawn point on the condition reacts.
-    async fn spawn_condition_changed(&mut self, ch: crate::spawn2::ConditionChange) {
+    pub(crate) async fn spawn_condition_changed(&mut self, ch: crate::spawn2::ConditionChange) {
         let n = self.zone.as_ref().map_or(0, |z| z.spawns.spawn2_list.len());
         for i in 0..n {
             let Some(z) = self.zone.as_mut() else { return };
@@ -348,10 +377,18 @@ impl Server {
             match act {
                 CondAction::None => {}
                 CondAction::Signal(sig) => {
-                    log!(
-                        Spawns,
-                        "Spawn2 [{id}]: signal [{sig}] to our mob (quests are not ported)"
-                    );
+                    log!(Spawns, "Spawn2 [{id}]: signaling our mob with [{sig}]");
+                    // NPC::SignalNPC: EVENT_SIGNAL of the spawn point's NPC
+                    if let Some(nid) = npc {
+                        self.quest_event_npc(
+                            crate::quest::Event::Signal,
+                            nid,
+                            None,
+                            &sig.to_string(),
+                            0,
+                            &[],
+                        );
+                    }
                 }
                 CondAction::DepopReset | CondAction::DepopRepop => {
                     if let Some(nid) = npc {
@@ -504,7 +541,8 @@ impl Server {
             times.iter().map(|e| (e.id, e.start, e.duration)).collect();
         let spawn_times = crate::spawn2::spawn_times(&rows, unix_now());
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());
-        // NPC::SpawnZoneController (Zone:UseZoneController): not ported (see PORTING_STATUS.md)
+        // NPC::SpawnZoneController
+        self.spawn_zone_controller();
         if self.rules.b("Zone:StateSavingOnShutdown")
             && self.load_zone_state(&spawn_times, &disabled).await
         {
@@ -707,12 +745,19 @@ impl Server {
             Some(t) => std::sync::Arc::new(t),
             None => tmp,
         };
+        let new_scaling = self.rules.b("NPC:NewLevelScaling");
         let Some(z) = self.zone.as_mut() else {
             return true;
         };
         let sp = &mut z.spawns;
         let level_roll = (tmp.maxlevel > tmp.level)
             .then(|| sp.random.int(tmp.level as i32, tmp.maxlevel as i32) as u8);
+        // NPC::LevelScale: the stats of the rolled level
+        let tmp = match level_roll {
+            Some(r) => std::sync::Arc::new(tmp.level_scaled(r, new_scaling, z.zone_id)),
+            None => tmp,
+        };
+        let sp = &mut z.spawns;
         let mut npc = Npc::new(tmp, id, loc, level_roll);
         let resumed = std::mem::take(&mut sp.spawn2_list[idx].resumed);
         npc.resumed_from_suspend = resumed;
@@ -895,6 +940,12 @@ impl Server {
         // EVENT_DESPAWN (the NPC's script) and EVENT_DESPAWN_ZONE
         let npc_ref = eq_quest_lua::EntRef::npc(u32::from(nid));
         self.quest_event_npc(crate::quest::Event::Despawn, nid, None, "", 0, &[]);
+        self.dispatch_zone_controller_event(
+            crate::quest::Event::DespawnZone,
+            Some(npc_ref),
+            "",
+            &[],
+        );
         self.quest_event_zone(
             crate::quest::Event::DespawnZone,
             "",
@@ -1014,7 +1065,30 @@ impl Server {
             return id;
         }
         self.roll_ldon_trap(id);
+        // NPC::AddLootDrop's EVENT_LOOT_ADDED for what the NPC was made with (the C++ raises it while
+        // the loot is rolled, before the NPC is in the list: here once it has its entity id)
+        let loot: Vec<_> = self
+            .entity
+            .npcs
+            .get(&id)
+            .map(|n| {
+                n.loot_items
+                    .iter()
+                    .map(|l| (l.item_id, l.charges, l.augs))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (item_id, charges, augs) in loot {
+            self.quest_event_loot_added(id, item_id, charges, augs);
+        }
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
+        // the zone controller hears of every spawn but its own
+        self.dispatch_zone_controller_event(
+            crate::quest::Event::SpawnZone,
+            Some(eq_quest_lua::EntRef::npc(u32::from(id))),
+            "",
+            &[],
+        );
         // EVENT_SPAWN_ZONE (the zone script hears of every spawn)
         self.quest_event_zone(
             crate::quest::Event::SpawnZone,
@@ -1132,6 +1206,58 @@ impl Server {
         self.detach_entity(id).npc
     }
 
+    /// `NPC::CalcBonuses` for the NPCs whose equipment (or level, or pet state) changed since the last
+    /// pass: what they wear gives item bonuses, and its worn effects (and focus effects with
+    /// `Spells:NPC_UseFocusFromItems`) join them. Only a pet, or any NPC with
+    /// `NPC:UseItemBonusesForNonPets`, takes its items' bonuses.
+    pub(crate) fn refresh_npc_item_bonuses(&mut self) {
+        let non_pets = self.rules.b("NPC:UseItemBonusesForNonPets");
+        let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
+        for id in ids {
+            let Some(n) = self.entity.npcs.get(&id) else {
+                continue;
+            };
+            let is_pet = n.pet.is_some();
+            let mut key = (u64::from(n.level) ^ (u64::from(is_pet || non_pets) << 8)) | (1 << 9);
+            for (i, it) in n.equipment.iter().enumerate() {
+                if let Some(it) = it {
+                    key = key.rotate_left(7) ^ (u64::from(it.ID) + (i as u64 + 1) * 0x9E37_79B9);
+                }
+            }
+            if key == n.item_key {
+                continue;
+            }
+            let wears = n.equipment.iter().any(Option::is_some);
+            let level = n.level;
+            let equipment = n.equipment.clone();
+            let bonuses = if wears && (is_pet || non_pets) {
+                let ib = crate::bonuses::ItemBonuses::calc_npc(level, &equipment, &self.rules);
+                let mut stat = ib.to_stat_bonuses();
+                let mut worn = ib.worn_effects.clone();
+                worn.extend(ib.focus_effects.iter().map(|&(s, l)| (s, l, false)));
+                if !worn.is_empty()
+                    && let Some(mob) = self.spell_mob(id)
+                {
+                    let (fx, _) = self.worn_fx_list(&mob, &worn);
+                    let bm = crate::spell_bonuses::BonusMob {
+                        level: i32::from(level),
+                        ..Default::default()
+                    };
+                    for f in &fx {
+                        crate::spell_bonuses::apply_spell_bonus(&mut stat, &bm, f);
+                    }
+                }
+                Some(Box::new(stat))
+            } else {
+                None
+            };
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.item_key = key;
+                n.item_bonuses = bonuses;
+            }
+        }
+    }
+
     /// EntityList::MobProcess for the NPCs (clients are processed in process_clients), with
     /// the idle-zone rule: an empty zone stops processing NPCs after Zone::SecondsBeforeIdle
     /// unless their spawn point paths while idle.
@@ -1141,6 +1267,7 @@ impl Server {
         self.auras_tick().await;
         self.refresh_pet_owner_bonuses();
         self.npc_regen_tick();
+        self.refresh_npc_item_bonuses();
         self.scan_npc_aggro();
         self.npc_to_npc_aggro_scan();
         self.sync_aggro();
@@ -1418,7 +1545,8 @@ impl Server {
             self.quest_npc_area_move(u.mob_id, [u.position[0], u.position[1], u.position[2]]);
             let b = pod::to_vec(&u.packet);
             for c in self.entity.clients.values_mut() {
-                // c->IsIdle(): the idle/AFK state is not ported (never idle)
+                // c->IsIdle(): not tested here; `queue` drops the update of an idle client (afk.rs,
+                // Character:AutoIdleFilterPackets)
                 if !movement::range_matches(&u, &c.position, short, long) {
                     continue;
                 }
@@ -1518,7 +1646,14 @@ impl Server {
     pub async fn zone_depop(&mut self, start_spawn_timer: bool) {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
-            // EntityList::Depop: player pets and horses are kept (none here)
+            // EntityList::Depop: the pets of a player and the horses are kept
+            if self.entity.npcs.get(&id).is_some_and(|n| n.is_horse)
+                || self
+                    .pet_owner_of(id)
+                    .is_some_and(|o| self.entity.clients.contains_key(&o))
+            {
+                continue;
+            }
             self.npcs.limits.remove(&id);
             if let Some(n) = self.entity.npcs.get(&id) {
                 let p = findable_packet(n, true);
@@ -1664,7 +1799,6 @@ impl Server {
                 anim,
             });
         }
-        // corpses on force: not ported
         for u in updates {
             if movement::update_wanted(
                 &u,
@@ -1810,7 +1944,8 @@ fn npc_process(
         }
         return true;
     }
-    // hp/mana regen ticks, emotes, enrage, signals, swarm timers: not ported
+    // the regen ticks (`npc_regen_tick`), swarm timers (`swarm_pets_tick`), enrage (`process_enrage`), signals
+    // (`quest_process`) and emotes (npc_emotes.rs) are run by the server, not here
     if let Some(o) = movement::ai_process(ctx, n, rng, appearance) {
         outcomes.push((n.id, Some(o)));
     }

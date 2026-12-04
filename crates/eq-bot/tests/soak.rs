@@ -138,6 +138,8 @@ const FULL_TABLES: &[&str] = &[
     "tradeskill_recipe_entries",
     "tributes",
     "titles",
+    // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set)
+    "level_exp_mods",
 ];
 
 const EMPTY_TABLES: &[&str] = &[

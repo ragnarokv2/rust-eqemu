@@ -6,9 +6,9 @@
 //! invulnerability, the tutorial and loading zones, and (beyond upstream) no more than one report of a kind
 //! every 250 ms, so a script cannot replay the damage of one fall. A report that is refused never heals.
 //!
-//! Not ported: the character's environment damage modifier and invulnerable-environment flag (Lua only),
+//! Ported too: the character's environment damage modifier and invulnerable-environment flag (Lua only),
 //! the fall damage reduction of spell, item and AA bonuses (`ReduceFallDamage`), breaking the invisibility
-//! spells on a trap (hiding is cancelled), and the social filter of the emote's receivers.
+//! spells on a trap (`common_break_invisible`).
 
 use eq_formulas::combat::DamageHitInfo;
 use eq_rof2::ops::*;
@@ -65,8 +65,18 @@ impl Server {
             crate::log!(Debug, "OP_EnvDamage of an unknown type [{kind}] ignored");
             return;
         }
+        let modifier = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(0, |c| c.env_damage_mod.0);
         // a damage that wrapped negative (the C++ `damage < 0`) is the fixed 31337
         let mut damage = i64::from(raw as i32);
+        // GetEnvironmentDamageModifier: a percent more (or less), in int32 math
+        if modifier != 0 {
+            let d = raw as i32;
+            damage = i64::from(d.wrapping_add(d.wrapping_mul(modifier) / 100));
+        }
         if damage < 0 {
             damage = 31337;
         }
@@ -122,6 +132,19 @@ impl Server {
             c.set_combat_hp(hp - 1);
             return;
         }
+        // GetInvulnerableEnvironmentDamage: a point off for the acknowledgement, nothing more
+        if self
+            .entity
+            .clients
+            .get(&id)
+            .is_some_and(|c| c.env_damage_mod.1)
+        {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                let hp = c.combat_hp();
+                c.set_combat_hp(hp - 1);
+            }
+            return;
+        }
         if no_env_damage_zone(zone_id) {
             return;
         }
@@ -153,17 +176,9 @@ impl Server {
             self.client_melee_death(id, 0, &hit, None).await;
             return;
         }
-        let (health, cur, max) = {
-            let Some(c) = self.cl(id) else { return };
-            let h = c.send_hp_update(false);
-            (
-                h,
-                c.combat_hp().saturating_sub(c.vitals.item_hp) as u32,
-                (c.max_hp - c.vitals.item_hp) as i32,
-            )
-        };
+        let Some(c) = self.cl(id) else { return };
+        let health = c.send_hp_update(false);
         self.send_health_to_targeters(id, health);
-        self.send_group_hp_update(id, cur, max);
     }
 
     /// `Handle_OP_Emote`: Emote_Struct {type, message[1024]}; the text goes to the clients within
@@ -192,8 +207,16 @@ impl Server {
         p.extend_from_slice(&msg);
         p.push(0);
         let range = self.rules.i("Range:Emote") as f32;
-        self.entity
-            .queue_close_clients(id, true, range, OP_Emote, &p);
+        // QueueCloseClients(.., FilterSocials)
+        self.queue_close_filtered(
+            id,
+            OP_Emote,
+            &p,
+            true,
+            range,
+            None,
+            crate::filtered_msgs::F_SOCIALS,
+        );
     }
 }
 
@@ -254,6 +277,25 @@ mod tests {
                 .iter()
                 .any(|(o, _)| *o == OP_HPUpdate)
         );
+    }
+
+    /// The script's environment damage modifier (a percent more) and the invulnerable flag (a point, nothing more)
+    #[tokio::test]
+    async fn the_environment_damage_modifier_and_invulnerable_flag_of_a_script() {
+        let (mut s, a, _, _) = world();
+        s.quest_mob_set(a, "SetEnvironmentDamageModifier", [50.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s.cl(a).unwrap().env_damage_mod.0, 50);
+        s.handle_env_damage(a, &env(100, LAVA)).await;
+        assert_eq!(hp(&mut s, a), 850);
+        s.quest_mob_set(a, "SetEnvironmentDamageModifier", [-50.0, 0.0, 0.0, 0.0]);
+        crate::timer::set_for_test(11_000);
+        s.handle_env_damage(a, &env(100, LAVA)).await;
+        assert_eq!(hp(&mut s, a), 800);
+        s.quest_mob_set(a, "SetInvulnerableEnvironmentDamage", [1.0, 0.0, 0.0, 0.0]);
+        assert!(s.cl(a).unwrap().env_damage_mod.1);
+        crate::timer::set_for_test(12_000);
+        s.handle_env_damage(a, &env(100, LAVA)).await;
+        assert_eq!(hp(&mut s, a), 799);
     }
 
     /// ReduceFallDamage (SE 228) takes that percent off a fall.
@@ -353,6 +395,12 @@ mod tests {
             s.cl(a).unwrap().outbox.iter().all(|(o, _)| *o != OP_Emote),
             "not to oneself"
         );
+        // a receiver that hides socials gets no emote
+        let before = s.cl(b).unwrap().outbox.len();
+        s.cl(b).unwrap().filters[crate::filtered_msgs::F_SOCIALS] = crate::live_opcodes::HIDE;
+        s.handle_emote(a, &d);
+        assert_eq!(s.cl(b).unwrap().outbox.len(), before);
+        s.cl(b).unwrap().filters[crate::filtered_msgs::F_SOCIALS] = crate::live_opcodes::SHOW;
         // a long one is cut
         d[4..1027].fill(b'x');
         s.handle_emote(a, &d);

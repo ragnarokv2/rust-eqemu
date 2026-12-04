@@ -111,7 +111,7 @@ async fn seed_common(db: &Db, id: u32, decay_ms: Option<u32>) {
             "UPDATE {character} SET level = 20, class = 1, race = 1, gm = 0, exp = 9000000, e_percent_to_aa = 0, exp_enabled = 1, cur_hp = 20, zone_id = {ZONE_ID}, x = 1, y = 2, z = 3, heading = 0 WHERE id = {id}"
         ),
         format!(
-            "UPDATE {bind} SET zone_id = {ZONE_ID}, x = 5, y = 6, z = 3, heading = 0 WHERE id = {id} AND slot = 0"
+            "REPLACE INTO {bind} (id, slot, zone_id, instance_id, x, y, z, heading) VALUES ({id}, 0, {ZONE_ID}, 0, 5, 6, 3, 0)"
         ),
         format!("DELETE FROM {rules} WHERE rule_name = 'Aggro:ClientAggroCheckIdleInterval'"),
         format!(
@@ -141,6 +141,8 @@ async fn seed_common(db: &Db, id: u32, decay_ms: Option<u32>) {
         ("NPC:CorpseUnlockTimer", "150000".into()),
         ("Spells:BuffsFadeOnDeath", "true".into()),
         ("Character:CheckCursorEmptyWhenLooting", "true".into()),
+        // on in the PEQ rule set: the loss would scale with a level_exp_mods row this scratch has not
+        ("Zone:LevelBasedEXPMods", "false".into()),
     ];
     for (name, value) in wanted.drain(..) {
         statements.push(format!("DELETE FROM {rules} WHERE rule_name = '{name}'"));
@@ -593,6 +595,64 @@ async fn a_stored_corpse_loads_at_boot_and_decays_into_a_buried_row() {
         .unwrap();
         drop(conn);
         decay_run(db, id, name, account).await;
+    })
+    .await;
+}
+
+/// The items of a stored corpse cannot be read (here: a column is gone). The corpse is not made: made
+/// without its items it would be an empty corpse, deleted with its stored items when its loot window
+/// closes. Its rows stay as they are, for the next load.
+#[tokio::test]
+async fn a_stored_corpse_whose_items_cannot_be_read_is_left_alone() {
+    let Some((id, name, account)) = character().await else {
+        return;
+    };
+    let t = tables(id, account);
+    let t: Vec<(&str, &str)> = t.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    with_scratch_at(Scratch("zz_"), &t, move |db| async move {
+        seed_common(&db, id, Some(3000)).await;
+        let mut conn = db.conn().await.unwrap();
+        conn.query_drop(format!(
+            "INSERT INTO {} (id, charid, charname, zone_id, instance_id, x, y, z, heading, time_of_death, is_rezzed, is_buried, exp, size, level, race, gender, class, deity, texture, helm_texture, copper, silver, gold, platinum, rezzable, rez_time) VALUES (7001, 4000000, 'Zzcorpseowner', {ZONE_ID}, 0, 3, 4, 3, 0, NOW(), 0, 0, 1000, 6, 20, 1, 0, 1, 396, 255, 255, 0, 0, 0, 0, 1, 600000)",
+            db.t("character_corpses")
+        ))
+        .await
+        .unwrap();
+        conn.query_drop(format!(
+            "INSERT INTO {} (corpse_id, equip_slot, item_id, charges, aug_1, aug_2, aug_3, aug_4, aug_5, aug_6, attuned, custom_data, ornamenticon, ornamentidfile, ornament_hero_model) VALUES (7001, 13, {BLADE}, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, 0, 0)",
+            db.t("character_corpse_items")
+        ))
+        .await
+        .unwrap();
+        conn.query_drop(format!(
+            "ALTER TABLE {} DROP COLUMN attuned",
+            db.t("character_corpse_items")
+        ))
+        .await
+        .unwrap();
+        drop(conn);
+        let (task, mut world, port) = boot(&db).await;
+        let (_client, _, others) = login(&mut world, port, id, &name, account).await;
+        assert!(
+            !others
+                .iter()
+                .any(|(_, b)| contains(b, b"Zzcorpseowner's corpse")),
+            "the corpse was made without its items"
+        );
+        // longer than the 2 s decay of a corpse made without its age
+        tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
+        let mut conn = db.conn().await.unwrap();
+        let stored: Vec<(i8, i64)> = conn
+            .query(format!(
+                "SELECT c.is_buried, (SELECT COUNT(*) FROM {} i WHERE i.corpse_id = c.id) FROM {} c WHERE c.id = 7001",
+                db.t("character_corpse_items"),
+                db.t("character_corpses")
+            ))
+            .await
+            .unwrap();
+        assert_eq!(stored, [(0, 1)], "the corpse row and its item are as stored");
+        task.abort();
+        let _ = task.await;
     })
     .await;
 }

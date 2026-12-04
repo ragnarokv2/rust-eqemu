@@ -100,6 +100,26 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
         o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
             .unwrap_or_else(null)
     };
+    // ClearFeignAggro(who) / OpenDoorsNear(opener): the mob's own op, a null or wrong kind does nothing
+    for (name, kind) in [
+        ("ClearFeignAggro", EntKind::Client),
+        ("OpenDoorsNear", EntKind::Npc),
+    ] {
+        m.add_method(name, move |_, l, who: Option<AnyUserData>| {
+            let w = mob(who);
+            // Mob::ClearFeignAggro of EntityList takes any mob; only a player can feign
+            if w.kind != EntKind::Null && (w.kind == kind || name == "ClearFeignAggro") {
+                l.host.act(HostAction::MobOp {
+                    id: w.id,
+                    op: crate::MobOp::Set {
+                        key: name,
+                        args: [0.0; 4],
+                    },
+                });
+            }
+            Ok(())
+        });
+    }
     // Message(guild_id, type, message): every client (of that guild when the id is not 0) gets the line
     m.add_method("Message", |_, l, (guild, typ, msg): (u32, u32, String)| {
         for c in l.host.entities(EntKind::Client) {
@@ -284,6 +304,32 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             l.list(lua, v)
         });
     }
+    // GetDoorsByID(entity_id): the door with that entity id (a null door when there is none)
+    m.add_method("GetDoorsByID", |lua, l, id: i32| {
+        let found = u32::try_from(id)
+            .ok()
+            .filter(|&d| l.host.door_info(d).is_some());
+        crate::data_api::door_object(lua, &l.host, found.unwrap_or(0))
+    });
+    // GetGroupByLeaderName(name): the group whose leader has that name (case sensitive, as strcmp)
+    m.add_method("GetGroupByLeaderName", |lua, l, name: String| {
+        let found = l
+            .host
+            .entities(EntKind::Client)
+            .into_iter()
+            .filter_map(|r| l.host.mob(r.id))
+            .filter(|i| i.group_id != 0)
+            .find(|i| {
+                l.host
+                    .mob_get_str(0, "Group:GetLeaderName", [f64::from(i.group_id), 0.0])
+                    .is_some_and(|n| n == name)
+            });
+        lua.create_userdata(crate::api::Group {
+            host: l.host.clone(),
+            id: found.as_ref().map_or(0, |i| i.group_id),
+            members: found.map_or(vec![], |i| i.group_members.clone()),
+        })
+    });
     m.add_method("GetDoorsByDBID", |lua, l, db_id: u32| {
         let found = l
             .host

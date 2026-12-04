@@ -20,6 +20,7 @@ pub mod ai;
 pub mod bard;
 pub mod barter;
 pub mod bash_stun;
+pub mod beacons;
 pub mod bind_effects;
 pub mod blocked_buffs;
 pub mod bonus_consumers;
@@ -58,6 +59,8 @@ pub mod food;
 pub mod forced_movement;
 #[cfg(test)]
 mod fuzz;
+#[cfg(test)]
+mod fuzz_battle;
 #[cfg(test)]
 mod fuzz_lua_zone;
 #[cfg(test)]
@@ -114,6 +117,7 @@ mod gmcmd_set2;
 mod gmcmd_show2;
 mod gmcmd_sub_gap;
 mod gmcmd_table;
+mod gravity;
 pub mod group_roles;
 pub mod groups;
 pub mod guild_hall;
@@ -170,6 +174,7 @@ pub mod leadership;
 mod leadership_tests;
 pub mod lfg;
 pub mod live_opcodes;
+pub mod log_relay;
 pub mod loop_stats;
 pub mod loot;
 pub mod merchant;
@@ -190,6 +195,7 @@ mod npcedit_table;
 pub mod ops_b;
 #[cfg(test)]
 mod oracle_tests;
+mod party_health;
 pub mod petitions;
 pub mod player_corpse;
 pub mod player_events;
@@ -211,6 +217,7 @@ pub mod spell_data;
 pub mod spell_dispel;
 pub mod spell_effects;
 pub mod spell_fear;
+pub mod spell_gates;
 pub mod spell_hate;
 pub mod spell_illusion;
 pub mod spell_immunity;
@@ -251,6 +258,9 @@ pub mod guild_bank;
 pub mod guild_ops;
 pub mod guild_tribute;
 pub mod items_small;
+#[cfg(test)]
+mod le_tests;
+mod linked_reuse;
 pub mod mend;
 pub mod ops_ad;
 pub mod ops_items;
@@ -273,10 +283,18 @@ mod quest_api;
 mod quest_client_reads;
 mod quest_cooldowns;
 mod quest_corpses;
+mod quest_create_npc;
+mod quest_dz_lockouts;
+#[cfg(test)]
+mod quest_events_raised;
 mod quest_group;
+mod quest_guild;
 pub mod quest_instances;
 mod quest_item_fields;
+mod quest_learn;
+mod quest_lookup;
 mod quest_mob_get;
+mod quest_mob_more;
 mod quest_mob_ops;
 mod quest_mob_query;
 mod quest_objects;
@@ -320,9 +338,14 @@ pub mod blocked_spells;
 mod blocked_spells_tests;
 mod item_scroll;
 mod los_cheat;
+#[cfg(test)]
+mod nondefault_rules_tests;
+mod quest_mob_reads;
 pub mod raids;
 mod spell_projectile;
 mod stats_record;
+mod stats_window;
+mod target_buffs;
 pub mod task_manager;
 pub mod tasks;
 pub mod timer;
@@ -338,6 +361,7 @@ pub mod worldserver;
 pub mod xtargets;
 pub mod zone;
 pub mod zone_boot;
+pub mod zone_controller;
 pub mod zone_entry;
 pub mod zone_npcs;
 pub mod zone_state;
@@ -426,6 +450,8 @@ pub struct Server {
     pub store: ZoneStore,
     pub content: WorldContent,
     pub world: Link,
+    /// the AE duration spells casting their waves (`beacons.rs`)
+    pub(crate) beacons: Vec<crate::beacons::Beacon>,
     /// WorldServer::m_launcherName / m_launchedName
     pub launcher_name: String,
     pub launched_name: String,
@@ -446,11 +472,16 @@ pub struct Server {
     pub entity: EntityList,
     /// the EQStreamManager, opened once the zone port is known
     pub net: Option<Net>,
+    /// set when the zone port could not be bound: the next try is not before this
+    pub net_retry_at: Option<Instant>,
     pub spells: Spells,
     /// casts a used-up rune queued for the next spell pass (spell_cures.rs)
     pub fade_casts: Vec<(u16, u16)>,
     /// the spell bolts in the air by caster (spell_projectile.rs)
     pub spell_projectiles: HashMap<u16, Vec<spell_projectile::SpellProjectile>>,
+    /// `SpellOnTarget`'s `isproc` while a proc (or a landing projectile) is being applied: the hate it adds is capped by
+    /// `Aggro:MaxScalingProcAggro`
+    pub cast_is_proc: bool,
     /// hot reload: bumped when rules, spells or items were swapped
     pub content_gen: u64,
     /// ZoneEventScheduler (scheduler.rs)
@@ -458,6 +489,9 @@ pub struct Server {
     pub scheduler_loaded: bool,
     /// hot reload: spells and items being read off the loop
     pub reload_jobs: Vec<hot_reload::ReloadJob>,
+    /// Zone::IsQuestHotReloadQueued and `hot_reload_timer` (1 s)
+    pub quest_hot_reload_queued: bool,
+    pub hot_reload_timer: timer::Timer,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
     /// `EQ::ProfanityManager` list (lower case words, profanity.rs)
@@ -582,6 +616,9 @@ pub struct Server {
     pub hosted: Option<host::Hosted>,
 }
 
+/// how long the zone waits before it tries to bind a newly assigned port after a failed bind
+const NET_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
+
 impl Server {
     pub fn new(cfg: Config, db: Db, events: Events) -> Server {
         // The test binaries log to the real stdout/stderr (libtest does not capture those writes) from many threads
@@ -602,6 +639,7 @@ impl Server {
         Server {
             fade_casts: Vec::new(),
             spell_projectiles: HashMap::new(),
+            cast_is_proc: false,
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),
@@ -624,6 +662,7 @@ impl Server {
             store: ZoneStore::default(),
             content: WorldContent::default(),
             world: Link::default(),
+            beacons: Vec::new(),
             launcher_name: String::new(),
             launched_name: String::new(),
             qs: Link::default(),
@@ -639,11 +678,14 @@ impl Server {
             bazaar_pending: HashMap::new(),
             entity: EntityList::default(),
             net: None,
+            net_retry_at: None,
             spells: Spells::default(),
             content_gen: 0,
             scheduler: eq_db_repos::scheduler::Scheduler::new(),
             scheduler_loaded: false,
             reload_jobs: vec![],
+            quest_hot_reload_queued: false,
+            hot_reload_timer: timer::Timer::new(1000),
             ooc_muted: false,
             profanity: vec![],
             alt_currency_list: None,
@@ -757,6 +799,14 @@ impl Server {
         }
     }
 
+    /// QueryServ::SendQuery: ServerOP_QSSendQuery to world, `uint32 length` then the text.
+    pub fn qs_send_query(&self, query: &str) {
+        let mut p = (query.len() as u32).to_le_bytes().to_vec();
+        p.extend(query.as_bytes());
+        p.push(0);
+        self.world.send(0x5000, &p);
+    }
+
     /// QueryServ::HandleMessage
     pub fn qs_handle_message(&mut self, op: u16, d: &[u8]) {
         match op {
@@ -787,6 +837,11 @@ impl Server {
 
     pub fn on_link_event(&mut self, name: &str, e: LinkEvent) {
         match name {
+            "log_gmsay" | "log_discord" => {
+                if let LinkEvent::Message(_, d) = e {
+                    self.log_relay_event(name, &d);
+                }
+            }
             "late_packet" => {
                 if let LinkEvent::Message(_, d) = e {
                     self.late_packet_event(&d);
@@ -916,15 +971,19 @@ impl Server {
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
             self.poll_reload_jobs();
+            Box::pin(self.process_quest_hot_reload()).await;
             Box::pin(self.process_client_spells()).await;
+            Box::pin(self.process_beacons()).await;
             Box::pin(self.process_spell_projectiles()).await;
             Box::pin(self.process_bard_songs()).await;
+            self.process_gravity();
             self.process_xtargets();
             self.process_aggro_meters();
             Box::pin(self.process_npc_spells()).await;
             self.phase("phase: client spells", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.process_clients()).await;
+            self.process_dz_removal_timers();
             self.phase("phase: process_clients", t);
             let t = self.timed().then(Instant::now);
             Box::pin(self.npc_process_all()).await;
@@ -991,9 +1050,13 @@ impl Server {
         }
     }
 
-    /// The EQStreamManager is created on the first loop pass that has a zone port.
+    /// The EQStreamManager is created on the first loop pass that has a zone port. A port that cannot be
+    /// bound is given back: world assigns another one and the bind is tried again after `NET_RETRY`.
     pub async fn open_net(&mut self) {
         if self.net.is_some() || self.cfg.zone_port == 0 {
+            return;
+        }
+        if self.net_retry_at.is_some_and(|at| Instant::now() < at) {
             return;
         }
         self.start_metrics_server().await;
@@ -1008,12 +1071,16 @@ impl Server {
             {
                 Ok(s) => s,
                 Err(e) => {
+                    // The zone would stay up without a socket while world sends clients to the port.
+                    // A connect info without a port makes world hand out the next port of its range.
                     log!(
                         Error,
-                        "Unable to bind UDP port [{}]: {e}",
+                        "Unable to bind UDP port [{}]: {e}, asking world for another port",
                         self.cfg.zone_port
                     );
                     self.cfg.zone_port = 0;
+                    self.net_retry_at = Some(Instant::now() + NET_RETRY);
+                    self.send_connect_info();
                     return;
                 }
             };
@@ -1215,6 +1282,8 @@ async fn run_with(
         }
     }
     let (tx, rx) = unbounded_channel();
+    // main.cpp SetGMSayHandler, and the Discord handler of the zone's port assignment
+    log_relay::register(&tx, hosted.is_some());
     let mut s = Server::new(cfg, db, tx);
     if let Some(content) = hosted.as_ref().and_then(|h| h.content.as_ref()) {
         s.items.source = Box::new(item_data::PooledItems::new(content.items.clone()));

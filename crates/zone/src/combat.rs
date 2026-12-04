@@ -25,6 +25,10 @@ use crate::timer::Timer;
 use eq_rof2::pod;
 
 const PROXIMITY_AGGRO: usize = 45;
+/// `SpecialAbility::IgnoreRootAggroRules`
+const IGNORE_ROOT_AGGRO_RULES: usize = 42;
+/// `SpecialAbility::AllowedToTank`
+const ALLOWED_TO_TANK: usize = 41;
 pub(crate) const DISABLE_MELEE: usize = 39;
 
 pub struct AttackTimers {
@@ -57,6 +61,8 @@ pub struct Combat {
     pub berserk: bool,
     /// what the last `apply_exp` gave: (experience, AA experience), for the message of `SetEXP`
     pub exp_gain: Option<(u64, u64)>,
+    /// AA points a `SetEXP` just gave, for the `QueryServ:PlayerLogAARate` query
+    pub aa_points_gained: u32,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -75,8 +81,10 @@ pub struct Combat {
     pub(crate) sneak: TimerState,
     /// pTimerFishing and pTimerForaging
     pub(crate) fishing_reuse: TimerState,
-    pub(crate) forage_reuse: TimerState,
     pub(crate) ranged: TimerState,
+    /// what the ranged timer was last started with (`ranged_timer.GetDuration()`, for the proc chance
+    /// of a shot that lands after the timer ran out)
+    pub(crate) ranged_ms: u32,
     pub(crate) hidden: bool,
     /// `HasProjectIllusion` (SE 202 IllusionOther): the next illusion spell goes to the grouped target
     pub(crate) project_illusion: bool,
@@ -91,11 +99,8 @@ pub struct Combat {
     /// what an NPC remembers (entity ids of players who feigned: scrubbed with the other ids)
     pub(crate) feigned: bool,
     pub(crate) feign: TimerState,
-    /// `pTimerMend`
-    pub(crate) mend: TimerState,
-    /// `pTimerLayHands` and `pTimerHarmTouch` (4300 s) and an NPC knight's `knightattack_timer`
-    pub(crate) lay_hands: TimerState,
-    pub(crate) harm_touch: TimerState,
+    /// an NPC knight's `knightattack_timer` is `knightattack` below; a player's `pTimerMend`, `pTimerLayHands`
+    /// and `pTimerHarmTouch` are persistent timers (`crate::ptimer`)
     /// `aa_timers[aaTimerRampage]` (SE_AEMelee)
     pub(crate) aa_rampage: TimerState,
     /// `bind_sight_target` (SE_BindSight)
@@ -201,6 +206,7 @@ impl Default for Combat {
             dead: false,
             berserk: false,
             exp_gain: None,
+            aa_points_gained: 0,
             death_timer: None,
             sitting: false,
             aggro_scan: None,
@@ -215,8 +221,8 @@ impl Default for Combat {
             hide: TimerState::default(),
             sneak: TimerState::default(),
             fishing_reuse: TimerState::default(),
-            forage_reuse: TimerState::default(),
             ranged: TimerState::default(),
+            ranged_ms: 0,
             hidden: false,
             project_illusion: false,
             weapon_stance: Default::default(),
@@ -225,9 +231,6 @@ impl Default for Combat {
             sneaking: false,
             feigned: false,
             feign: TimerState::default(),
-            mend: TimerState::default(),
-            lay_hands: TimerState::default(),
-            harm_touch: TimerState::default(),
             aa_rampage: TimerState::default(),
             bind_sight: None,
             mgb: false,
@@ -279,6 +282,18 @@ pub(crate) struct Body {
     flying: bool,
     /// `currently_fleeing && !IsBlind()`: CombatRange triples the reach to a runner
     fleeing: bool,
+}
+impl Body {
+    /// A point in the zone (a beacon): no size, no race.
+    pub(crate) fn at(pos: [f32; 4]) -> Self {
+        Self {
+            pos,
+            size: 0.0,
+            race: 0,
+            flying: false,
+            fleeing: false,
+        }
+    }
 }
 impl From<&Client> for Body {
     fn from(c: &Client) -> Self {
@@ -463,6 +478,14 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
         m.has_skill[i] = v != 0 || db.client_cap(c.class_, c.class_mask, c.level, i) != 0;
     }
     let ib = crate::bonuses::ItemBonuses::calc(c, rules);
+    // Client::GetSkill: the item skill modifiers
+    for &s in ib.skillmod.keys() {
+        if s <= HIGHEST_SKILL {
+            m.skill[s] = ib
+                .modded_skill(s, u32::from(m.skill[s]))
+                .min(u32::from(u16::MAX)) as u16;
+        }
+    }
     let f = rules.f();
     let r = &rules.formula;
     // the bonuses the formulas see are what a fork's adjustments leave
@@ -562,7 +585,7 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         merchant_type: n.npc_type.merchanttype,
         enraged: n.combat.enraged,
         is_pet: n.pet.is_some(),
-        pet_owner_client: n.pet.is_some(),
+        pet_owner_client: n.pet.as_ref().is_some_and(|p| !p.owner_npc),
         pet_ac_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.ac),
         pet_atk_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.atk),
         pet_avoidance_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.avoidance),
@@ -589,6 +612,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     m.skill[skill::DOUBLE_ATTACK] = u16::from(n.level).min(50) * 5;
     if n.level > 3 {
         m.skill[skill::DUAL_WIELD] = m.skill[skill::DOUBLE_ATTACK];
+    }
+    // what its equipment gives (`NPC::CalcBonuses`, cached by `refresh_npc_item_bonuses`)
+    if let Some(b) = &n.item_bonuses {
+        let mut item = (**b).clone();
+        rules.f().adjust_item_bonuses(&m, &rules.formula, &mut item);
+        m.itembonuses = item;
     }
     // an NPC's buff bonuses pass through the same adjustment as a client's
     let mut spell = std::mem::take(&mut m.spellbonuses);
@@ -642,20 +671,36 @@ pub(crate) fn npc_damage_values(n: &Npc) -> (i64, i64, (u32, u32)) {
 
 fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     let epic = c.items.inv.get(12).is_some_and(|i| i.item.ID == 10652);
+    fist_of(
+        (c.class_, c.level, c.race),
+        c.pp.skills[skill::HAND_TO_HAND] as i32,
+        epic,
+        rules,
+    )
+}
+
+/// `Mob::GetHandToHandDamage` and `GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
+/// whether it wears the monk epic (item 10652 in the hands slot): (damage, delay).
+pub(crate) fn fist_of(
+    (class_, level_, race): (u8, u8, u16),
+    hth_skill: i32,
+    epic: bool,
+    rules: &Rules,
+) -> (i64, i32) {
     if rules.b("Combat:UseRevampHandToHand") {
-        let skill = c.pp.skills[skill::HAND_TO_HAND] as i32;
-        let epic = if epic && c.level > 46 { 280 } else { 0 };
-        let iksar = i32::from(epic == 0 && c.race == 128);
+        let skill = hth_skill;
+        let epic = if epic && level_ > 46 { 280 } else { 0 };
+        let iksar = i32::from(epic == 0 && race == 128);
         return (
             i64::from(skill.max(epic) / 15 + 3),
             iksar - epic.min(skill) / 21 + 38,
         );
     }
-    let level = usize::from(c.level);
-    match c.class_ {
-        class::MONK if epic && c.level > 50 => (9, 16),
+    let level = usize::from(level_);
+    match class_ {
+        class::MONK if epic && level_ > 50 => (9, 16),
         class::MONK => {
-            let delay = if c.race == 128 {
+            let delay = if race == 128 {
                 MNK_IKS_DELAY.get(level).copied().unwrap_or(21)
             } else {
                 MNK_HUM_DELAY.get(level).copied().unwrap_or(20)
@@ -719,6 +764,32 @@ pub(crate) fn resolve_with(
     resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0)
 }
 
+/// `Combat:RogueBackstabHasteCorrection` (`Mob::RogueBackstab`): haste shortens the backstab timer by at most 2 s
+/// (spell haste 1 s, worn haste 1 s) but the button's own cooldown follows spell haste only, so the accuracy is
+/// scaled by the ratio of the two cooldowns.
+pub(crate) fn backstab_haste_accuracy(
+    f: &eq_formulas::DynFormulas,
+    a: &Mob,
+    r: &eq_formulas::Rules,
+    tohit: i32,
+) -> i32 {
+    if f.haste(a, r, None) <= 100 {
+        return tohit;
+    }
+    let sb = &a.spellbonuses;
+    let haste_spell = sb.haste - sb.inhibitmelee + sb.hastetype2 + sb.hastetype3;
+    let haste_worn = a.itembonuses.haste;
+    let reduction_spell = haste_spell.min(100);
+    let reduction_worn = (2.5 * f64::from(haste_worn.min(40))) as i32;
+    let intended = i32::from((1000 - reduction_spell - reduction_worn) as i16);
+    if intended == 0 || haste_spell == -100 {
+        return tohit;
+    }
+    let actual = 100_000 / (100 + haste_spell);
+    let adjust = actual * 1000 / intended;
+    tohit * adjust / 1000
+}
+
 /// `resolve_with` with the `chance_mod` of `GetTotalToHit(skill, chance_mod)` (`DoMeleeSkillAttackDmg`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_chance(
@@ -738,11 +809,23 @@ pub(crate) fn resolve_chance(
     }
     hit.offense = f.offense(a, r, hit.skill);
     hit.tohit = f.total_to_hit(a, r, hit.skill, chance_mod);
+    if a.backstab_haste_correction && hit.skill == skill::BACKSTAB {
+        hit.tohit = backstab_haste_accuracy(f, a, r, hit.tohit);
+    }
     hit.damage_done = 1;
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))
     {
-        return (hit, None);
+        // DoAttack: a strike through bonus turns the avoided swing into one that still rolls to hit
+        let strike_through = a.itembonuses.strike_through
+            + a.spellbonuses.strike_through
+            + a.aabonuses.strike_through;
+        if hit.main_attack && strike_through != 0 && rng.roll(strike_through) {
+            hit.strike_through = true;
+            hit.damage_done = 1;
+        } else {
+            return (hit, None);
+        }
     }
     if !f.check_hit_chance(d, r, a, &hit, rng) {
         hit.damage_done = 0;
@@ -772,6 +855,14 @@ pub(crate) fn resolve_chance(
     // a client's pet goes through TryPetCriticalHit inside try_critical_hit
     let stun = f.try_critical_hit(a, r, d, &mut hit, rng);
     hit.damage_done += hit.min_damage;
+    // heroic STR (melee) and DEX (ranged, thrown) damage of a client's worn items
+    if a.is_client {
+        hit.damage_done += i64::from(if matches!(skill, skill::THROWING | skill::ARCHERY) {
+            a.itembonuses.heroic_dex_ranged_damage
+        } else {
+            a.itembonuses.heroic_str_melee_damage
+        });
+    }
     (hit, stun)
 }
 
@@ -798,6 +889,16 @@ pub(crate) fn damage_type(s: usize) -> u8 {
     }
 }
 
+/// `AppearanceType` (common/eq_constants.h), the types the client sends of itself
+pub(crate) const APPEARANCE_INVISIBILITY: u16 = 3;
+pub(crate) const APPEARANCE_SNEAK: u16 = 15;
+pub(crate) const APPEARANCE_ANONYMOUS: u16 = 21;
+pub(crate) const APPEARANCE_SPLIT: u16 = 28;
+pub(crate) const APPEARANCE_SIZE: u16 = 29;
+pub(crate) const APPEARANCE_GROUP_AUTO_CONSENT: u16 = 40;
+pub(crate) const APPEARANCE_RAID_AUTO_CONSENT: u16 = 41;
+pub(crate) const APPEARANCE_GUILD_AUTO_CONSENT: u16 = 42;
+pub(crate) const APPEARANCE_SHOW_HELM: u16 = 43;
 impl Server {
     pub(crate) fn melee_los(&self, a: Body, b: Body) -> bool {
         self.zone
@@ -863,6 +964,13 @@ impl Server {
         }
         self.target_hack_check(id);
         self.client_target_changed(id);
+        // Handle_OP_TargetMouse: the target's buffs, for a client that may see them
+        if op == OP_TargetMouse
+            && !self.client_ai_controlled(id)
+            && let Some(t) = self.entity.clients[&id].combat.target
+        {
+            self.send_target_buffs(id, t);
+        }
         // Mob::SetTarget: EVENT_TARGET_CHANGE when the target is another one (the script gets the new one, or nobody)
         let now = self.entity.clients[&id].combat.target;
         if now != before
@@ -937,67 +1045,169 @@ impl Server {
         }
     }
 
-    pub(crate) fn handle_melee_appearance(&mut self, id: u16, body: &[u8]) {
-        if self.client_ai_controlled(id) {
+    /// `Client::Handle_OP_SpawnAppearance`: what the client says of its own appearance (stand, sit, /anon,
+    /// /afk, /autosplit, the helm, the corpse consents, an invisibility or a sneak it dropped).
+    pub(crate) fn handle_spawn_appearance(&mut self, id: u16, body: &[u8]) {
+        use crate::structs::emu::SpawnAppearance_Struct;
+        if body.len() != size_of::<SpawnAppearance_Struct>() {
             return;
         }
-        use crate::structs::emu::SpawnAppearance_Struct;
         let Some(a) = crate::pod::read::<SpawnAppearance_Struct>(body) else {
             return;
         };
-        if body.len() == size_of::<SpawnAppearance_Struct>()
-            && a.spawn_id == id
-            && a.r#type == crate::afk::APPEARANCE_AFK
-        {
-            self.afk_appearance(id, a.parameter);
+        let (ty, parameter) = ({ a.r#type }, { a.parameter });
+        // cheat_manager.ProcessSpawnApperance comes before the look at the spawn id
+        if let Some(c) = self.cl(id) {
+            c.cheat
+                .process_spawn_appearance(ty, parameter, crate::timer::current_time());
+        }
+        if a.spawn_id != id {
             return;
         }
-        // AppearanceType::Sneak (15) with a parameter and no Sneak skill, and ::Size (29), are possible hacks
-        if body.len() == size_of::<SpawnAppearance_Struct>() && a.spawn_id == id {
-            if a.r#type == 29 {
-                self.pe_possible_hack(
-                    id,
-                    &format!(
-                        "Player sent OP_SpawnAppearance with AppearanceType::Size [{}]",
-                        { a.parameter }
-                    ),
-                );
-            } else if a.r#type == 15 && a.parameter != 0 && !self.has_skill(id, 8) {
-                self.pe_possible_hack(
-                    id,
-                    &format!(
-                        "Player sent OP_SpawnAppearance with AppearanceType::Sneak [{}]",
-                        { a.parameter }
-                    ),
-                );
+        let relay = |s: &mut Self| {
+            s.entity
+                .queue_clients(Some(id), true, OP_SpawnAppearance, body);
+        };
+        match ty {
+            // the client dropped its invisibility or its hide (a parameter other than 0 is the server's to
+            // say)
+            APPEARANCE_INVISIBILITY => {
+                if parameter != 0 {
+                    return;
+                }
+                if let Some(m) = self.entity.mob_mut(id) {
+                    (m.invisible, m.nobuff_invisible) = (0, 0); // ZeroInvisibleVars(T_INVISIBLE)
+                }
+                if let Some(c) = self.cl(id) {
+                    c.combat.hidden = false;
+                    c.combat.improved_hidden = false;
+                }
+                relay(self);
             }
+            crate::npc::APPEARANCE_ANIMATION => self.animation_appearance(id, parameter, body),
+            APPEARANCE_ANONYMOUS => {
+                let Some(c) = self.cl(id) else { return };
+                if !c.anon_toggle_timer.check() {
+                    return;
+                }
+                c.pp.anon = match parameter {
+                    0 => 0,
+                    1 => 1,
+                    2 | 3 => 2, // roleplay, or anonymous and roleplay
+                    _ => return,
+                };
+                relay(self);
+                self.client_update_who(id, 0);
+            }
+            crate::afk::APPEARANCE_AFK => self.afk_appearance(id, parameter),
+            APPEARANCE_SPLIT => {
+                if let Some(c) = self.cl(id) {
+                    c.pp.autosplit = u32::from(parameter == 1);
+                }
+            }
+            APPEARANCE_SNEAK => {
+                if !self.cl(id).is_some_and(|c| c.combat.sneaking) {
+                    return;
+                }
+                if parameter != 0 {
+                    const SKILL_SNEAK: usize = 42;
+                    if !self.has_skill(id, SKILL_SNEAK) {
+                        self.pe_possible_hack(
+                            id,
+                            &format!(
+                                "Player sent OP_SpawnAppearance with AppearanceType::Sneak [{parameter}]"
+                            ),
+                        );
+                    }
+                    return;
+                }
+                if let Some(c) = self.cl(id) {
+                    c.combat.sneaking = false;
+                }
+                relay(self);
+            }
+            APPEARANCE_SIZE => self.pe_possible_hack(
+                id,
+                &format!("Player sent OP_SpawnAppearance with AppearanceType::Size [{parameter}]"),
+            ),
+            APPEARANCE_SHOW_HELM => {
+                let Some(c) = self.cl(id) else { return };
+                if c.helm_toggle_timer.check() {
+                    c.pp.showhelm = u32::from(parameter == 1);
+                    relay(self);
+                }
+            }
+            APPEARANCE_GROUP_AUTO_CONSENT
+            | APPEARANCE_RAID_AUTO_CONSENT
+            | APPEARANCE_GUILD_AUTO_CONSENT => {
+                let Some(c) = self.cl(id) else { return };
+                let on = u8::from(parameter == 1);
+                let grant = match ty {
+                    APPEARANCE_GROUP_AUTO_CONSENT => {
+                        c.pp.groupAutoconsent = on;
+                        "Group"
+                    }
+                    APPEARANCE_RAID_AUTO_CONSENT => {
+                        c.pp.raidAutoconsent = on;
+                        "Raid"
+                    }
+                    _ => {
+                        c.pp.guildAutoconsent = on;
+                        "Guild"
+                    }
+                };
+                self.consent_corpses(id, grant, parameter != 1);
+            }
+            // light, fly mode, health: the server tells these, the client does not
+            _ => {}
         }
-        if body.len() != size_of::<SpawnAppearance_Struct>()
-            || a.spawn_id != id
-            || a.r#type != crate::npc::APPEARANCE_ANIMATION
-            || !matches!(a.parameter, 100 | 110 | 111 | 115 | 105)
-        {
+    }
+
+    /// The animation case of `Handle_OP_SpawnAppearance`: stand (100), loot (105), sit (110), crouch (111),
+    /// lie (115, a feign death too).
+    fn animation_appearance(&mut self, id: u16, parameter: u32, body: &[u8]) {
+        if self.client_ai_controlled(id) || !matches!(parameter, 100 | 105 | 110 | 111 | 115) {
             return;
         }
-        let c = self.entity.clients.get_mut(&id).unwrap();
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         if c.combat.dead {
             return;
         }
-        if a.parameter == 110 {
+        if parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
-            c.cheat
-                .process_spawn_appearance(14, 110, crate::timer::current_time());
         }
-        c.combat.sitting = a.parameter == 110;
-        if a.parameter == 100 {
+        c.combat.sitting = parameter == 110;
+        if parameter == 100 {
             c.camp_timer.disable();
         }
-        if matches!(a.parameter, 100 | 110) {
+        // sitting down or crouching breaks a cast that is not a bard's song (UseBardSpellLogic), lying down
+        // breaks any; with no cast in the air a pulsing song ends without a word (InterruptSpell in song mode)
+        if matches!(parameter, 110 | 111 | 115) {
+            let bard_cast = parameter != 115
+                && c.class_ == 8
+                && c.casting
+                    .active
+                    .as_ref()
+                    .is_some_and(|a| a.slot <= 12 && crate::bard::is_bard_song(&a.spell));
+            if c.casting.active.is_some() {
+                if !bard_cast {
+                    self.interrupt_active_spell(id);
+                }
+            } else {
+                self.end_song(id, false);
+            }
+        }
+        if matches!(parameter, 100 | 110) {
             self.bind_wound_cancel(id);
         }
         // standing, sitting, crouching or looting ends a feign (lying, 115, is the feign itself)
-        if a.parameter != 115 {
+        if parameter != 115 {
             self.set_feigned(id, false);
+        }
+        if parameter == 110 {
+            self.fade_sit_modifier_buffs(id);
         }
         self.entity
             .queue_clients(Some(id), true, OP_SpawnAppearance, body);
@@ -1065,7 +1275,11 @@ impl Server {
         if self.combat_body(target).is_none() {
             return;
         }
-        let c = &self.entity.clients[&id];
+        // a defensive proc may have killed the attacker: no swing from the dead, and after a death that
+        // leaves a corpse the client is no longer under this id (the corpse has it)
+        let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) else {
+            return;
+        };
         // boxed: it lives across the swings, and this future is made for every client on every pass
         let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {
@@ -1100,7 +1314,7 @@ impl Server {
     }
 
     /// `Client::DoAttackRounds` for the primary hand (the double attack, the triple attack and flurry): one
-    /// swing, then the extra ones the skills and bonuses give. Not ported: the extra attack chance bonuses.
+    /// swing, then the extra ones the skills and bonuses give, the extra attack chance bonuses included.
     pub(crate) async fn client_attack_rounds(&mut self, id: u16, target: u16, m: &Mob) {
         Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
         if self.client_double_attack(m) {
@@ -1306,6 +1520,7 @@ impl Server {
     pub(crate) async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
         let first = (source, target, hand);
         let mut pending = Vec::new();
+        let mut skill_ripostes = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
             let Some(swing) = self.single_swing(source, target, hand, depth != 0) else {
@@ -1329,6 +1544,12 @@ impl Server {
                         pending.push((source, target, swing));
                     }
                 }
+                // a skill attack with the riposte (the Return Kick AAs), done once the swings are dealt
+                if let Some((chance, skill)) = self.skill_riposte(source)
+                    && self.roll(chance)
+                {
+                    skill_ripostes.push((source, target, skill));
+                }
             }
             if !counter {
                 break;
@@ -1343,6 +1564,11 @@ impl Server {
             self.melee_life_tap(source, damage).await;
             // Client::Attack / NPC::Attack: CommonBreakInvisibleFromCombat
             self.common_break_invisible_from_combat(source);
+        }
+        for (source, target, skill) in skill_ripostes.into_iter().rev() {
+            if !self.has_died(source) && !self.has_died(target) {
+                Box::pin(self.riposte_skill_attack(source, target, skill)).await;
+            }
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit
@@ -1460,6 +1686,8 @@ impl Server {
                         .map(|c| (client_mob(c, &self.combat_data, &self.rules), Body::from(c)))
                 })
         };
+        // a client's weapon: (its damage before bane and elemental, level, class, the weapon)
+        let mut client_weapon = None;
         let (mut a, d, from, to, mut base, min, mut hate, s, magical) =
             if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
                 if c.combat_hp() < 0 {
@@ -1493,13 +1721,20 @@ impl Server {
                         damage
                     },
                 );
+                client_weapon = w.map(|w| {
+                    let view = crate::special_attacks::view_of(w, c.pp.race as u16, c.class_);
+                    (raw, c.level, c.class_, view)
+                });
                 let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
-                let magical = w.is_some_and(|w| w.item.Magic != 0)
-                    || (w.is_none()
-                        && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
-                            || (c.level >= 30
-                                && matches!(c.class_, class::MONK | class::BEASTLORD))));
                 let m = client_mob(c, &self.combat_data, &self.rules);
+                // SE_MagicWeapon (117): a spell or worn effect makes the weapon count as magical
+                let magical = w.is_some_and(|w| {
+                    w.item.Magic != 0
+                        || m.spellbonuses.more.magic_weapon
+                        || m.itembonuses.more.magic_weapon
+                }) || (w.is_none()
+                    && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
+                        || (c.level >= 30 && matches!(c.class_, class::MONK | class::BEASTLORD))));
                 let bonus = if hand == SLOT_PRIMARY
                     && c.level >= 28
                     && self.rules.f().is_warrior_class(&m, &self.rules.formula)
@@ -1557,6 +1792,47 @@ impl Server {
                 let high = t.min_damage.max(t.max_damage);
                 let base = (f64::from(high - low) / 1.9).round() as i64;
                 let min = i64::from(low) - (base as f64 / 10.0).round() as i64;
+                // NPC:UseBaneDamage: the weapon's bane damage against the target's body type and race
+                // (NPC::Attack's eleBane); only a pet, or any NPC with NPC:UseItemBonusesForNonPets
+                let weapon_item = usize::try_from(hand)
+                    .ok()
+                    .and_then(|h| n.equipment.get(h))
+                    .and_then(|w| w.as_ref());
+                let ele_bane = match weapon_item {
+                    Some(w) if n.pet.is_some() || self.rules.b("NPC:UseItemBonusesForNonPets") => {
+                        let mut bane = 0i64;
+                        if self.rules.b("NPC:UseBaneDamage") {
+                            if w.BaneDmgBody == u32::from(d.bodytype) {
+                                bane += i64::from(w.BaneDmgAmt);
+                            }
+                            if w.BaneDmgRace == u32::from(d.race) {
+                                bane += i64::from(w.BaneDmgRaceAmt);
+                            }
+                        }
+                        // the weapon's elemental damage, scaled by the target's resist
+                        // (ResistSpell(ElemDmgType, 0, this))
+                        if w.ElemDmgAmt != 0 {
+                            let me = npc_mob(n, &self.combat_data, &self.rules);
+                            let mut rng =
+                                FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+                            let eff = self.rules.f().resist_spell(
+                                &d,
+                                &self.rules.formula,
+                                w.ElemDmgType,
+                                0,
+                                &eq_formulas::spells::Spell::default(),
+                                Some(&me),
+                                None,
+                                Default::default(),
+                                &mut rng,
+                            );
+                            bane += (f64::from(w.ElemDmgAmt) * f64::from(eff) / 100.0) as i64;
+                        }
+                        bane
+                    }
+                    _ => 0,
+                };
+                let base = base + ele_bane;
                 let (texture, skill) = if hand == SLOT_SECONDARY {
                     (n.d_melee_texture2, t.secondary_skill)
                 } else {
@@ -1587,7 +1863,24 @@ impl Server {
         {
             return None;
         }
-        if d.special[19] != 0 || d.special[22] != 0 || (d.special[23] != 0 && !magical) {
+        // Client::Attack: `GetWeaponDamage` adds the weapon's bane damage against the target and its elemental
+        // damage, scaled by the target's resists, before the damage cap; the bane damage is hate too
+        let mut bane = 0;
+        if let Some((raw, level, class, w)) = client_weapon
+            && raw > 0
+        {
+            bane = Self::bane_damage(&w, &d);
+            let extra = bane + self.weapon_elemental_damage(&d, &w);
+            if extra > 0 {
+                base = damage_cap(level, class, raw + extra, &self.rules);
+                hate += bane;
+            }
+        }
+        // a target that only a bane weapon hurts takes the hit of one
+        if d.special[19] != 0
+            || (d.special[22] != 0 && bane == 0)
+            || (d.special[23] != 0 && !magical)
+        {
             base = -1;
         }
         if self.entity.clients.contains_key(&source) {
@@ -1613,6 +1906,7 @@ impl Server {
             min_damage: min,
             skill: s,
             hand,
+            main_attack: true,
             ..Default::default()
         };
         let mut action = match s {
@@ -1656,6 +1950,7 @@ impl Server {
             &mut FormulaRandom(rng),
             &mut ups,
         );
+        self.melee_hit_messages(source, target, &hit, stun.is_some());
         // the defender's riposte, block, parry and dodge skill-ups (a client only)
         for up in ups {
             self.check_increase_skill(target, up, Some(source), -10);
@@ -1823,6 +2118,7 @@ impl Server {
             pod::bytes(&packet),
             hit.damage_done,
             None,
+            hit.skill,
         );
     }
 
@@ -1842,6 +2138,10 @@ impl Server {
         let mut charmed = vec![];
         for n in self.entity.npcs.values_mut() {
             n.mob.detach_entity(id);
+            // NPC::TryDepopTargetLockedPets: a swarm pet that was locked to this target leaves with it
+            if n.swarm.as_ref().is_some_and(|s| s.target == id) {
+                n.p_depop = true;
+            }
             // pets: the owner is gone (SetPet(0) depops a normal pet), the target lock is void
             if let Some(p) = n.pet.as_mut() {
                 if p.owner == id && p.pet_type == crate::pets::pet_type::CHARMED {
@@ -1852,6 +2152,10 @@ impl Server {
                     n.pet = None;
                 } else if p.target_lock == id {
                     p.target_lock = 0;
+                    // a pet of type 5 fights its locked target only and unsummons itself without it
+                    if p.pet_type == crate::pets::pet_type::TARGET_LOCK {
+                        n.p_depop = true;
+                    }
                 }
             }
         }
@@ -1894,18 +2198,39 @@ impl Server {
                 timer.check().then_some(c.id)
             })
             .collect();
-        // NPCs that can be on a hate list (a pet's fight): only looked up when a pet exists
-        let alive: std::collections::HashSet<u16> =
-            if self.entity.npcs.values().any(|n| n.pet.is_some()) {
-                self.entity
-                    .npcs
-                    .iter()
-                    .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
-                    .map(|(&id, _)| id)
-                    .collect()
-            } else {
-                Default::default()
-            };
+        // NPCs that can be on a hate list (a pet's fight, an NPC that fights NPCs): only looked up when an NPC is
+        // a pet or has one on its list. With where each stands (a rooted NPC takes the closest one), whether it is
+        // critically wounded and whether it has `SpecialAbility::AllowedToTank`.
+        struct Hated {
+            body: Body,
+            wounded: bool,
+            may_tank: bool,
+        }
+        let npc_fights = self.entity.npcs.values().any(|n| {
+            n.pet.is_some()
+                || n.combat
+                    .hate
+                    .ids()
+                    .any(|h| !self.entity.clients.contains_key(&h))
+        });
+        let alive: std::collections::HashMap<u16, Hated> = if npc_fights {
+            self.entity
+                .npcs
+                .iter()
+                .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
+                .map(|(&id, n)| {
+                    let hated = Hated {
+                        body: n.into(),
+                        // GetHP() * 100 / GetMaxHP() < 20
+                        wounded: n.max_hp != 0 && n.current_hp * 100 / n.max_hp < 20,
+                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0,
+                    };
+                    (id, hated)
+                })
+                .collect()
+        } else {
+            Default::default()
+        };
         let mut taunt_fades: Vec<(u16, i32)> = vec![];
         // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
         let hp_ratios = std::cell::RefCell::new(std::collections::HashMap::<u16, f32>::new());
@@ -1942,7 +2267,7 @@ impl Server {
                         .clients
                         .get(&t)
                         .map(Body::from)
-                        .or_else(|| alive.contains(&t).then(|| Body::from(&*n)))
+                        .or_else(|| alive.get(&t).map(|o| o.body))
                 });
                 let w = crate::aggro::WillAggro {
                     victim_client: true,
@@ -1956,6 +2281,7 @@ impl Server {
                             } else {
                                 n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0
                             },
+                            c.combat.sneaking && behind(b, a),
                         ),
                     npc_owned: n.pet.is_some(),
                     victim_pet_exempt: false,
@@ -2019,21 +2345,64 @@ impl Server {
                 }
             }
             let owner = n.pet.as_ref().map(|p| p.owner);
+            // `Mob::AI_Process`: a rooted NPC (without `SpecialAbility::IgnoreRootAggroRules`) or a blind one
+            // fights the closest entity of its hate list (`HateList::GetClosestEntOnHateList`: the distance
+            // without z; of two at the same distance the later entry), whatever the hate
+            if (n.buffs.rooted && n.ai.special[IGNORE_ROOT_AGGRO_RULES] == 0)
+                || n.mob.buffs.stats.more.is_blind
+            {
+                let mut closest: Option<(u16, f32)> = None;
+                for h in n.combat.hate.ids() {
+                    let at = match self.entity.clients.get(&h) {
+                        Some(c) if c.connected() && !c.zoning && !c.combat.dead => {
+                            Body::from(c).pos
+                        }
+                        Some(_) => continue,
+                        None => match alive.get(&h) {
+                            Some(o) if owner != Some(h) => o.body.pos,
+                            _ => continue,
+                        },
+                    };
+                    let d = (at[0] - a.pos[0]).powi(2) + (at[1] - a.pos[1]).powi(2);
+                    if closest.is_none_or(|(_, best)| d <= best) {
+                        closest = Some((h, d));
+                    }
+                }
+                n.combat.target = closest.map(|(h, _)| h);
+                continue;
+            }
             // Mob::ImprovedTaunt() (before the hate top is taken): lock on the caster of the taunt buff; a caster
             // that is gone fades the buff
             if let Some(caster) = crate::npc::improved_taunt_caster(n) {
                 if let Some(t) =
-                    caster.filter(|t| self.entity.clients.contains_key(t) || alive.contains(t))
+                    caster.filter(|t| self.entity.clients.contains_key(t) || alive.contains_key(t))
                 {
                     n.combat.target = Some(t);
                     continue;
                 }
                 taunt_fades.push((n.id, n.buffs.stats.more.improved_taunt[2]));
             }
-            n.combat.target = n.combat.hate.target_by(|id, hate| {
+            let smart = r.b("Aggro:SmartAggroList");
+            let melee_range_mod = r.i("Aggro:MeleeRangeAggroMod");
+            let hitbox = r.r("Combat:HitBoxMod");
+            let top = n.combat.hate.target_by(|id, hate| {
                 if !self.entity.clients.contains_key(&id) {
                     // another NPC (a pet or what fights one): alive, not our own owner
-                    return alive.contains(&id).then_some(hate);
+                    let o = alive.get(&id)?;
+                    if !smart {
+                        return Some(hate);
+                    }
+                    let mut bonus = 0;
+                    if n.combat.target == Some(id) {
+                        bonus += r.i("Aggro:CurrentTargetAggroMod");
+                    }
+                    if melee_range_mod != 0 && in_range(a, o.body, hitbox, true) {
+                        bonus += melee_range_mod;
+                    }
+                    if o.wounded {
+                        bonus += r.i("Aggro:CriticallyWoundedAggroMod");
+                    }
+                    return Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100));
                 }
                 if owner == Some(id) {
                     return None;
@@ -2051,7 +2420,7 @@ impl Server {
                 if c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared {
                     return Some(0);
                 }
-                if !r.b("Aggro:SmartAggroList") {
+                if !smart {
                     return Some(hate);
                 }
                 let mut bonus = 0;
@@ -2061,8 +2430,8 @@ impl Server {
                 if n.combat.target == Some(id) {
                     bonus += r.i("Aggro:CurrentTargetAggroMod");
                 }
-                if in_range(a, c.into(), r.r("Combat:HitBoxMod"), true) {
-                    bonus += r.i("Aggro:MeleeRangeAggroMod");
+                if melee_range_mod != 0 && in_range(a, c.into(), hitbox, true) {
+                    bonus += melee_range_mod;
                 }
                 let hp_ratio = *hp_ratios
                     .borrow_mut()
@@ -2073,6 +2442,35 @@ impl Server {
                 }
                 Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100))
             });
+            // HateList::GetMobWithMostHateOnList: an NPC (a pet) at the top does not hold the mob while a player
+            // stands in its melee range, unless it has `SpecialAbility::AllowedToTank`: the mob takes the player
+            // in range with the most hate (before the modifiers)
+            let pet_on_top = smart
+                && melee_range_mod != 0
+                && top.is_some_and(|t| alive.get(&t).is_some_and(|o| !o.may_tank));
+            n.combat.target = if pet_on_top {
+                let mut in_reach: Option<(u16, i64)> = None;
+                for (id, _, hate) in n.combat.hate.entries() {
+                    let Some(c) = self.entity.clients.get(&id).filter(|c| {
+                        owner != Some(id)
+                            && c.connected()
+                            && !c.zoning
+                            && !c.combat.dead
+                            && !c.buffs.stats.more.sanctuary
+                            && !(c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared)
+                    }) else {
+                        continue;
+                    };
+                    if in_range(a, c.into(), hitbox, true)
+                        && in_reach.is_none_or(|(_, best)| hate > best)
+                    {
+                        in_reach = Some((id, hate));
+                    }
+                }
+                in_reach.map(|(id, _)| id).or(top)
+            } else {
+                top
+            };
         }
         for (id, slot) in taunt_fades {
             if let Ok(slot) = usize::try_from(slot) {
@@ -2180,6 +2578,161 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 mod tests {
     use super::*;
     use crate::random::Scripted;
+
+    /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and
+    /// /roleplay (world's who list hears of it), /autosplit, the helm, the corpse consents, a sneak it ended,
+    /// and a cast that sitting down breaks. Before, all but stand, sit and /afk were dropped: a player who
+    /// came out of hiding stayed hidden for the NPCs.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_client_s_own_appearance_packets_reach_the_zone_state() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::servertalk::{LinkEvent, OP_CLIENT_LIST};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let mut ids = vec![];
+        for name in ["Hider", "Watcher"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.class_ = 9;
+            c.account_id = 7;
+            c.data_loaded = true;
+            ids.push(s.entity.add_client(c));
+        }
+        let (id, watcher) = (ids[0], ids[1]);
+        let packet = |who: u16, ty: u16, parameter: u32| {
+            let mut b = who.to_le_bytes().to_vec();
+            b.extend(ty.to_le_bytes());
+            b.extend(parameter.to_le_bytes());
+            b
+        };
+        // what the watcher was sent of the hider, and nothing goes back to the hider
+        let seen = |s: &mut Server| -> Vec<(u16, u32)> {
+            assert!(
+                !s.entity.clients[&id]
+                    .outbox
+                    .iter()
+                    .any(|(op, _)| *op == OP_SpawnAppearance),
+                "the sender is not told its own appearance"
+            );
+            s.entity
+                .clients
+                .get_mut(&watcher)
+                .unwrap()
+                .outbox
+                .drain(..)
+                .filter(|(op, d)| *op == OP_SpawnAppearance && d[..2] == id.to_le_bytes())
+                .map(|(_, d)| {
+                    (
+                        u16::from_le_bytes([d[2], d[3]]),
+                        u32::from_le_bytes([d[4], d[5], d[6], d[7]]),
+                    )
+                })
+                .collect()
+        };
+        let mut now = 0;
+        let mut later = |ms: u32| {
+            now += ms;
+            crate::timer::set_for_test(now);
+        };
+
+        // hidden and invisible without a buff: parameter 1 is not the client's to say, 0 ends both
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.combat.hidden, c.combat.improved_hidden) = (true, true);
+        (c.mob.invisible, c.mob.nobuff_invisible) = (1, 1);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_INVISIBILITY, 1));
+        assert!(s.entity.clients[&id].combat.hidden);
+        assert_eq!(seen(&mut s), []);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_INVISIBILITY, 0));
+        let c = &s.entity.clients[&id];
+        assert!(!c.combat.hidden && !c.combat.improved_hidden);
+        assert_eq!((c.mob.invisible, c.mob.nobuff_invisible), (0, 0));
+        assert_eq!(seen(&mut s), [(APPEARANCE_INVISIBILITY, 0)]);
+
+        // /anon inside the 250 ms of the toggle timer is dropped; after it the flag, the relay and world
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_ANONYMOUS, 1));
+        assert_eq!({ s.entity.clients[&id].pp.anon }, 0);
+        while rx.try_recv().is_ok() {}
+        for (parameter, anon) in [(1, 1), (2, 2), (3, 2), (0, 0)] {
+            later(300);
+            s.handle_spawn_appearance(id, &packet(id, APPEARANCE_ANONYMOUS, parameter));
+            assert_eq!({ s.entity.clients[&id].pp.anon }, anon);
+            assert_eq!(seen(&mut s), [(APPEARANCE_ANONYMOUS, parameter)]);
+            let mut told = 0;
+            while let Ok(f) = rx.try_recv() {
+                told += usize::from(
+                    eq_servertalk::parse_message(&f[5..])
+                        .is_some_and(|(op, _)| op == OP_CLIENT_LIST),
+                );
+            }
+            assert_eq!(told, 1, "world's who list hears of /anon {parameter}");
+        }
+        later(300);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_ANONYMOUS, 9));
+        assert_eq!(seen(&mut s), []);
+
+        // /autosplit is the client's own business
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SPLIT, 1));
+        assert_eq!({ s.entity.clients[&id].pp.autosplit }, 1);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SPLIT, 0));
+        assert_eq!({ s.entity.clients[&id].pp.autosplit }, 0);
+        assert_eq!(seen(&mut s), []);
+
+        // the helm
+        later(300);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SHOW_HELM, 1));
+        assert_eq!({ s.entity.clients[&id].pp.showhelm }, 1);
+        assert_eq!(seen(&mut s), [(APPEARANCE_SHOW_HELM, 1)]);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SHOW_HELM, 0));
+        assert_eq!(
+            { s.entity.clients[&id].pp.showhelm },
+            1,
+            "a second toggle inside 250 ms is dropped"
+        );
+
+        // the three corpse consents
+        for (ty, read) in [
+            (APPEARANCE_GROUP_AUTO_CONSENT, 0),
+            (APPEARANCE_RAID_AUTO_CONSENT, 1),
+            (APPEARANCE_GUILD_AUTO_CONSENT, 2),
+        ] {
+            let flags = |s: &Server| {
+                let pp = &s.entity.clients[&id].pp;
+                [pp.groupAutoconsent, pp.raidAutoconsent, pp.guildAutoconsent][read]
+            };
+            s.handle_spawn_appearance(id, &packet(id, ty, 1));
+            assert_eq!(flags(&s), 1);
+            s.handle_spawn_appearance(id, &packet(id, ty, 0));
+            assert_eq!(flags(&s), 0);
+        }
+        assert_eq!(seen(&mut s), []);
+
+        // a sneak the client ends; a sneak it claims to start is not taken
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SNEAK, 0));
+        assert_eq!(seen(&mut s), [], "not sneaking: nothing to end");
+        s.entity.clients.get_mut(&id).unwrap().combat.sneaking = true;
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SNEAK, 1));
+        assert!(s.entity.clients[&id].combat.sneaking);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SNEAK, 0));
+        assert!(!s.entity.clients[&id].combat.sneaking);
+        assert_eq!(seen(&mut s), [(APPEARANCE_SNEAK, 0)]);
+
+        // a packet about another spawn changes nothing
+        later(300);
+        s.handle_spawn_appearance(id, &packet(watcher, APPEARANCE_ANONYMOUS, 1));
+        assert_eq!({ s.entity.clients[&watcher].pp.anon }, 0);
+        assert_eq!({ s.entity.clients[&id].pp.anon }, 0);
+    }
 
     /// Sinister Strikes (SE 249): the offhand bonus of a one hand weapon, both formulas.
     #[test]
@@ -2522,6 +3075,89 @@ mod tests {
             .filter(|p| p.source == npc && p.target == id)
             .count();
         assert_eq!(counters, 2);
+    }
+
+    /// GiveDoubleRiposte with a skill (SE 224, limit value 30: the Return Kick line of AAs) on the riposting
+    /// client: a kick after the counter. Without the AA the counter alone.
+    #[tokio::test]
+    async fn a_riposte_adds_the_skill_attack_of_the_aa() {
+        use crate::aa::AaData;
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use eq_db_repos::tables::{
+            aa_ability::AaAbility, aa_rank_effects::AaRankEffects, aa_ranks::AaRanks,
+        };
+        use std::sync::Arc;
+
+        for with_aa in [false, true] {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.spawns.random = Box::new(Scripted::default());
+            z.aa = Arc::new(AaData::from_rows(
+                vec![AaAbility {
+                    id: 10,
+                    first_rank_id: 100,
+                    ..Default::default()
+                }],
+                vec![AaRanks {
+                    id: 100,
+                    cost: 1,
+                    next_id: -1,
+                    ..Default::default()
+                }],
+                vec![AaRankEffects {
+                    rank_id: 100,
+                    slot: 1,
+                    effect_id: 224,
+                    base1: 100,
+                    base2: crate::special_attacks::sk::KICK as i32,
+                }],
+                vec![],
+            ));
+            s.zone = Some(z);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.class_ = 1;
+            c.level = 1;
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.1, 6.0, 3.0, 256.0];
+            c.current_hp = 500;
+            if with_aa {
+                c.aa.ranks.insert(10, (1, 0));
+            }
+            let id = s.entity.add_client(c);
+            let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+            caps.insert((1, 1, skill::RIPOSTE as u8), 10);
+            caps.insert((1, 1, crate::special_attacks::sk::KICK as u8), 10);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.pp.skills[skill::RIPOSTE] = 10;
+            c.pp.skills[crate::special_attacks::sk::KICK] = 10;
+            let mut t = NpcType {
+                class_: 1,
+                level: 1,
+                max_hp: 1000,
+                current_hp: 1000,
+                ..Default::default()
+            };
+            t.combat.min_damage = 1;
+            t.combat.max_damage = 2;
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+            s.melee_swing(npc, id, SLOT_PRIMARY).await;
+            let hits: Vec<u8> = s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_Damage)
+                .filter_map(|(_, p)| pod::read::<CombatDamage_Struct>(p).ok())
+                .filter(|p| p.source == id && p.target == npc)
+                .map(|p| p.r#type)
+                .collect();
+            assert_eq!(hits.len(), 1 + usize::from(with_aa), "{with_aa}: {hits:?}");
+        }
     }
 
     #[tokio::test]

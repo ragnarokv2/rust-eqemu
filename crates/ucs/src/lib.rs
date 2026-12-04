@@ -67,7 +67,17 @@ impl Opcodes {
 struct Peer {
     conn: Connection,
     cid: Option<u64>,
+    /// when the session was opened (`LOGIN_WAIT`)
+    born: Instant,
 }
+
+/// Fixed vs C++ (where a session that never logs in stays for the 10 minutes of the stale
+/// connection timeout, and any number of them can be open): a session has this long to send its
+/// login, as world gives a stream 30 s to identify itself (STREAM_IDENT_WAIT_MS), and no more than
+/// `MAX_SESSIONS` are open at once. Every session costs work at each tick, so a flood of session
+/// requests could otherwise stop the chat for everyone.
+const LOGIN_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+const MAX_SESSIONS: usize = 4096;
 
 /// EQStreamManager: reliable-UDP sessions keyed by peer address, each bound to a ucs Client.
 pub struct Net {
@@ -95,6 +105,9 @@ impl Net {
         if let Some(p) = self.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
+            if self.peers.len() >= MAX_SESSIONS {
+                return;
+            }
             let Some(mut conn) = Connection::new_server(data, rand::random(), now, self.opts)
             else {
                 return;
@@ -111,6 +124,7 @@ impl Net {
                 Peer {
                     conn,
                     cid: Some(cid),
+                    born: now,
                 },
             );
             self.by_cid.insert(cid, addr);
@@ -143,9 +157,10 @@ impl Net {
     /// Close streams whose Client is gone, then move every outbox onto its stream.
     fn pump(&mut self, ucs: &mut Ucs) {
         let now = Instant::now();
+        let live: std::collections::HashSet<u64> = ucs.clients.iter().map(|c| c.id).collect();
         for p in self.peers.values_mut() {
             if let Some(id) = p.cid
-                && ucs.client(id).is_none()
+                && !live.contains(&id)
             {
                 p.conn.close(now);
                 p.cid = None;
@@ -209,8 +224,21 @@ async fn process_clients(ucs: &mut Ucs, net: &mut Net) {
             );
             ucs.delete_client(id).await;
         }
-        net.pump(ucs);
+        // no login in time (`LOGIN_WAIT`)
+        if ucs.client(id).is_some_and(|c| c.chars.is_empty())
+            && net
+                .peers
+                .get(&addr)
+                .is_some_and(|p| p.born.elapsed() >= LOGIN_WAIT)
+        {
+            eq_log::info!("[client] No login from [{addr}] in time, closing connection.");
+            ucs.delete_client(id).await;
+        }
     }
+    // once for all clients: what one client's packets put into the outboxes of the others goes out
+    // in the same order either way, and a pump after each client made the tick's work grow with the
+    // square of the sessions
+    net.pump(ucs);
 }
 
 async fn on_world(ucs: &mut Ucs, op: u16, d: &[u8]) {
@@ -559,6 +587,62 @@ mod tests {
             got.push(d);
         }
         assert_eq!(got, vec![vec![0, 0], vec![0, 1]]);
+    }
+
+    /// A session that does not log in within `LOGIN_WAIT` loses its client and is closed; one that
+    /// just opened stays. At `MAX_SESSIONS` open sessions a session request opens no further one.
+    #[tokio::test]
+    async fn a_session_without_a_login_is_closed_and_the_sessions_are_capped() {
+        let sock = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let mut net = Net {
+            sock,
+            peers: HashMap::new(),
+            by_cid: HashMap::new(),
+            opts: proto::Opts::default(),
+            ops: Opcodes::parse("OP_MailLogin=0x01\nOP_Mail=0x02\n"),
+        };
+        let mut ucs = Ucs::new(Rules::default(), crate::db::Db::none(), b"nmsdev");
+        // OP_SessionRequest: protocol version 2, connect code, max packet size 512
+        let request = [
+            0,
+            proto::OP_SESSION_REQUEST,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0,
+            2,
+            0,
+        ];
+        let addr = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
+        net.on_udp(&mut ucs, addr(4001), &request);
+        net.on_udp(&mut ucs, addr(4002), &request);
+        assert_eq!((net.peers.len(), ucs.clients.len()), (2, 2));
+        // the first has been open for longer than the wait
+        let long_ago = Instant::now().checked_sub(LOGIN_WAIT).unwrap();
+        net.peers.get_mut(&addr(4001)).unwrap().born = long_ago;
+        process_clients(&mut ucs, &mut net).await;
+        assert_eq!(
+            ucs.clients.len(),
+            1,
+            "the session without a login lost its client"
+        );
+        assert!(net.peers[&addr(4001)].cid.is_none());
+        assert!(net.peers[&addr(4002)].cid.is_some());
+
+        for port in 5000..5000 + MAX_SESSIONS as u16 {
+            net.on_udp(&mut ucs, addr(port), &request);
+        }
+        assert_eq!(net.peers.len(), MAX_SESSIONS);
+        assert!(
+            !net.peers
+                .contains_key(&addr(5000 + MAX_SESSIONS as u16 - 1))
+        );
     }
 
     #[test]

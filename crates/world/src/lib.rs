@@ -11,6 +11,7 @@
 //! `rule_defaults.rs` (tools/gen_rules.py).
 
 pub mod adventure;
+pub mod bazaar_api;
 pub mod charcreate;
 pub mod charsel;
 pub mod cle;
@@ -30,8 +31,10 @@ pub mod dz_process;
 pub mod eqtime;
 pub mod guilds;
 pub mod hooks;
+pub mod jsoncpp;
 pub mod launchers;
 pub mod lfp;
+pub mod log_relay;
 pub mod login;
 pub mod metrics;
 pub mod ops;
@@ -229,6 +232,7 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let metrics_port = cfg.metrics_port;
+    let api_port = cfg.api_port;
     let tcp_port = cfg.world_tcp_port;
     let bind = cfg.bind_address.clone();
     let key = cfg.shared_key.clone();
@@ -246,6 +250,18 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
             Err(e) => eq_log::warn!("[main] Unable to bind metrics port [{metrics_port}]: {e}"),
         }
         w.metrics = Some(m);
+    }
+    if api_port != 0 {
+        let hub = eq_events::Hub::new(player_events::FEED_HELD);
+        let app = eq_events::router(hub.clone())
+            .merge(bazaar_api::router(bazaar_api::Api::new(w.db.clone())));
+        match eq_events::serve_router(api_port, app).await {
+            Ok((addr, _)) => eq_log::info!(
+                "[main] Event feed on http://{addr}/events, bazaar pages on http://{addr}/bazaar/listings"
+            ),
+            Err(e) => eq_log::warn!("[main] Unable to bind API port [{api_port}]: {e}"),
+        }
+        w.events = Some(hub);
     }
     if let Err(e) = boot(&mut w).await {
         die(&e);
@@ -334,6 +350,8 @@ pub async fn boot(w: &mut World) -> Result<(), String> {
     drop(c);
     eq_log::instance()
         .set_print_file_function_and_line(w.rules.b("Logging:PrintFileFunctionAndLine"));
+    // SetDiscordHandler, and SetGMSayHandler when the rule is on
+    log_relay::register(&w.ev_tx, w.rules.b("Logging:WorldGMSayLogging"));
     w.pe_batch_timer = timer::Timer::new(
         (w.rules
             .i("Logging:BatchPlayerEventProcessIntervalSeconds")

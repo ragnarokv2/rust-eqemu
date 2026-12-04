@@ -5,8 +5,9 @@
 //! and zone/client.cpp (AddMoneyToPP).
 //!
 //! The coin is taken when the corpse is opened (OP_MoneyOnCorpse is only a server reply on
-//! current clients). Not ported: player corpses, group/raid loot permission and coin split,
-//! consent, GM lock, PVP loot, quest/zone loot events, tasks, player event logs, adventure,
+//! current clients). Player corpses, group/raid loot permission (`corpse_group_raid_looters`), consent
+//! (player_corpse.rs), GM lock, PVP loot, quest/zone loot events, tasks, player event logs and adventure are
+//! handled below, and an auto-split looter's group shares the coin. Not ported:
 //! dynamic zones, `CalcBonuses` and wear changes after taking a worn item.
 
 use eq_rof2::ops::*;
@@ -31,6 +32,8 @@ pub const CORPSE_END: i16 = 56;
 /// string_ids.h
 const LOOT_LORE_ERROR: u32 = 371;
 const LOOTED_MESSAGE: u32 = 467;
+/// --%1 has looted a %2--
+const OTHER_LOOTED_MESSAGE: u32 = 466;
 /// The default of Corpse::SendLootReqErrorPacket
 const NOT_AT_THIS_TIME: u8 = 2;
 
@@ -446,18 +449,31 @@ impl Server {
             i.lootslot = loot_slot as u16;
             loot_slot += 1;
         }
+        // an NPC corpse opened by a grouped looter with /autosplit on: the group shares the coin
+        let split = !peek
+            && !player_corpse
+            && self.entity.clients.get(&id).is_some_and(|c| {
+                c.pp.autosplit != 0
+                    && self
+                        .groups
+                        .get_group_by_client_name(&String::from_utf8_lossy(&c.name))
+                        .is_some()
+            });
         if let Some(c) = self.cl(id) {
             for (t, m) in messages {
                 c.message(t, &m);
             }
-            let packet = if peek {
+            let packet = if peek || split {
                 money_packet(Coin::default(), 0x42, 0xef)
             } else {
                 money_packet(coin, 0x42, 0xef)
             };
             c.queue(OP_MoneyOnCorpse, packet);
         }
-        if !peek && !coin.is_empty() {
+        if split {
+            let c = [coin.copper, coin.silver, coin.gold, coin.platinum];
+            self.quest_group_split_money(id, c).await;
+        } else if !peek && !coin.is_empty() {
             self.add_money_to_pp(id, coin).await;
         }
         if kind == LootRequestType::AllowedPvpDefined {
@@ -683,6 +699,8 @@ impl Server {
         let loot_data = format!("{} {} {corpse_name} {lootee}", inst.id(), inst.charges);
         let info = crate::item_scripts::item_info(&inst);
         let corpse_ref = eq_quest_lua::EntRef::corpse(u32::from(lootee));
+        // EVENT_LOOT_ZONE of the zone controller NPC first, then the player's EVENT_LOOT
+        let controller_stops = self.zone_controller_loot(id, &loot_data, info.clone(), corpse_ref);
         let mut prevent_loot = self.quest_event_player_ex(
             crate::quest::Event::Loot,
             id,
@@ -690,7 +708,8 @@ impl Server {
             0,
             Some(info),
             Some(corpse_ref),
-        ) != 0;
+        ) != 0
+            || controller_stops;
         // EVENT_LOOT_ZONE: the zone script
         if self.quest_event_zone(
             crate::quest::Event::LootZone,
@@ -809,9 +828,36 @@ impl Server {
             c.message_string_args(crate::inventory::chat_color::LOOT, LOOTED_MESSAGE, &[&link]);
         }
         if player_db_id.is_none() {
+            self.tell_party_of_loot(id, &link);
             self.handle_task_loot(id, li.item_id).await;
         }
-        // SendItemLink (OP_ItemLinkText) has no RoF2 opcode; group/raid messages: not ported
+        // SendItemLink (OP_ItemLinkText) has no RoF2 opcode
+    }
+
+    /// The end of `Corpse::LootCorpseItem` for an NPC's corpse: `Group::GroupMessageString`, else
+    /// `Raid::RaidMessageString`: the looter's group, else its raid, in the zone reads
+    /// "--<name> has looted a <item>--".
+    pub(crate) fn tell_party_of_loot(&mut self, id: u16, link: &[u8]) {
+        let name = self.name_of(id);
+        let others: Vec<u16> = {
+            let in_zone = |n: &str| self.entity.by_name(n.as_bytes()).filter(|&m| m != id);
+            if let Some(g) = self.groups.get_group_by_client_name(&name) {
+                g.members.iter().filter_map(|m| in_zone(&m.name)).collect()
+            } else if let Some(r) = self.raids.by_member(&name) {
+                r.members.iter().filter_map(|m| in_zone(&m.name)).collect()
+            } else {
+                vec![]
+            }
+        };
+        for other in others {
+            if let Some(c) = self.cl(other) {
+                c.message_string_args(
+                    crate::inventory::chat_color::LOOT,
+                    OTHER_LOOTED_MESSAGE,
+                    &[name.as_bytes(), link],
+                );
+            }
+        }
     }
 
     /// Client::Handle_OP_EndLootRequest -> Corpse::EndLoot
@@ -894,7 +940,7 @@ impl Server {
             }
             c.queue(OP_MoneyUpdate, b);
         }
-        // RecalcWeight: weight is not ported
+        // RecalcWeight: nothing to do, RoF2 coin has no weight (`current_weight`)
         let (cid, loaded) = (c.character_id, c.currency_loaded);
         let pp = c.pp.clone();
         if loaded {
@@ -1167,6 +1213,72 @@ mod tests {
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
         assert_eq!(decay_times(&vars), [(1, 25, 30), (26, 100, 86_400)]);
+    }
+
+    /// The others of the looter's group in the zone read who looted what (before: nobody); a raid
+    /// reads it when the looter has no group; the looter and a stranger do not.
+    #[test]
+    fn the_group_or_the_raid_reads_who_looted_what() {
+        use crate::client::{Client, ClientState, ConnState};
+        use eq_rof2::ops::OP_FormattedMessage;
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut ids = vec![];
+        for name in ["Aay", "Bee", "Cee"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.character_id = ids.len() as u32 + 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let (a, b, c) = (ids[0], ids[1], ids[2]);
+        // (string id, colour) of the formatted messages a client got
+        let told = |s: &mut Server, id: u16| -> Vec<(u32, u32)> {
+            std::mem::take(&mut s.cl(id).unwrap().outbox)
+                .iter()
+                .filter(|(op, _)| *op == OP_FormattedMessage)
+                .map(|(_, d)| {
+                    (
+                        u32::from_le_bytes(d[4..8].try_into().unwrap()),
+                        u32::from_le_bytes(d[8..12].try_into().unwrap()),
+                    )
+                })
+                .collect()
+        };
+        s.tell_party_of_loot(a, b"a rusty dagger");
+        assert!(told(&mut s, b).is_empty(), "no group, no raid");
+        let mut g = crate::groups::Group::new(1, "Aay".into());
+        for (i, n) in ["Aay", "Bee", "Away"].iter().enumerate() {
+            g.members.push(crate::groups::GroupMember {
+                name: (*n).into(),
+                character_id: i as u32 + 1,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        s.tell_party_of_loot(a, b"a rusty dagger");
+        let loot = crate::inventory::chat_color::LOOT;
+        assert_eq!(told(&mut s, b), vec![(OTHER_LOOTED_MESSAGE, loot)]);
+        assert!(told(&mut s, a).is_empty() && told(&mut s, c).is_empty());
+        // a raid without a group: everybody else of the raid in the zone
+        s.groups.groups.clear();
+        let mut r = crate::raids::Raid::new(2, "Aay");
+        for (n, group) in [("Aay", 0), ("Cee", 1)] {
+            r.members.push(crate::raids::RaidMember {
+                name: n.into(),
+                group,
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(2, r);
+        s.tell_party_of_loot(a, b"a rusty dagger");
+        assert_eq!(told(&mut s, c), vec![(OTHER_LOOTED_MESSAGE, loot)]);
+        assert!(told(&mut s, b).is_empty());
     }
 
     #[test]

@@ -453,6 +453,83 @@ async fn improved_taunt_locks_the_npc_on_the_caster() {
     assert_eq!(s.entity.npcs[&npc].combat.target, Some(strong));
 }
 
+/// `Mob::AI_Process`: a rooted NPC fights the closest entity of its hate list whatever the hate, unless it has
+/// `SpecialAbility::IgnoreRootAggroRules` (42); a blind one does too.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rooted_or_blind_npc_fights_the_closest_hater() {
+    let (mut s, _, _) = populated_with("function event_say(e) end", 1, 2);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    let (far, near) = (clients[0], clients[1]);
+    for c in s.entity.clients.values_mut() {
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        c.mob.current_hp = c.max_hp;
+    }
+    s.entity.clients.get_mut(&far).unwrap().position = [60.0, 5.0, 0.0, 0.0];
+    // z is not counted: this one is the closest on the ground
+    s.entity.clients.get_mut(&near).unwrap().position = [4.0, 5.0, 30.0, 0.0];
+    let npc = *s.entity.npcs.keys().next().unwrap();
+    let n = s.entity.npcs.get_mut(&npc).unwrap();
+    n.spawned = true;
+    n.position = [2.0, 5.0, 0.0, 0.0];
+    s.npc_add_to_hate_list(npc, far, 1000, false);
+    s.npc_add_to_hate_list(npc, near, 10, false);
+    let target = |s: &mut Server, rooted: bool, blind: bool, ignores: i32| {
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.buffs.rooted = rooted;
+        n.mob.buffs.stats.more.is_blind = blind;
+        n.ai.special[42] = ignores;
+        s.scan_npc_aggro();
+        s.entity.npcs[&npc].combat.target
+    };
+    assert_eq!(target(&mut s, false, false, 0), Some(far), "the hate top");
+    assert_eq!(target(&mut s, true, false, 0), Some(near), "rooted");
+    assert_eq!(target(&mut s, true, false, 1), Some(far), "ability 42");
+    assert_eq!(target(&mut s, false, true, 1), Some(near), "blind");
+    // the closest one is gone: the other
+    s.entity.clients.get_mut(&near).unwrap().combat.dead = true;
+    assert_eq!(target(&mut s, true, false, 0), Some(far));
+}
+
+/// `HateList::GetMobWithMostHateOnList`: an NPC at the hate top (a pet) does not hold the mob while a player on
+/// the list stands in the mob's melee range, unless it has `SpecialAbility::AllowedToTank` (41) or
+/// `Aggro:MeleeRangeAggroMod` is 0. No NPC of the zone is a pet: an NPC on a hate list is fought all the same.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pet_does_not_hold_the_mob_while_a_player_is_in_melee_range() {
+    let (mut s, _, _) = populated_with("function event_say(e) end", 2, 1);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let player = *s.entity.clients.keys().next().unwrap();
+    let c = s.entity.clients.get_mut(&player).unwrap();
+    c.calc_bonuses(&s.combat_data, &s.rules);
+    c.mob.current_hp = c.max_hp;
+    let (npc, pet) = (1000, 1001);
+    for (id, x) in [(npc, 2.0), (pet, 3.0)] {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.spawned = true;
+        n.position = [x, 5.0, 0.0, 0.0];
+    }
+    s.npc_add_to_hate_list(npc, pet, 1000, false);
+    s.npc_add_to_hate_list(npc, player, 10, false);
+    let target = |s: &mut Server, player_x: f32, may_tank: i32| {
+        s.entity.clients.get_mut(&player).unwrap().position = [player_x, 5.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&pet).unwrap().ai.special[41] = may_tank;
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = None;
+        s.scan_npc_aggro();
+        s.entity.npcs[&npc].combat.target
+    };
+    assert_eq!(target(&mut s, 300.0, 0), Some(pet), "the player is away");
+    assert_eq!(target(&mut s, 4.0, 0), Some(player), "in melee range");
+    assert_eq!(target(&mut s, 4.0, 1), Some(pet), "the pet may tank");
+    s.rules.set("Aggro:MeleeRangeAggroMod", "0");
+    assert_eq!(target(&mut s, 4.0, 0), Some(pet), "no melee range rule");
+}
+
 /// Timing of the zone loop pass with NPCs in melee with the clients (each client fought by `PER`
 /// NPCs standing on it). `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
 #[tokio::test(flavor = "current_thread")]
@@ -535,4 +612,50 @@ async fn tick_bench_fighting_zone() {
         t.elapsed().as_secs_f64() * 1e6 / f64::from(ticks)
     );
     assert!(engaged >= clients.len() * PER / 2, "{engaged}");
+}
+
+/// EVENT_LOOT_ADDED reaches the NPC's script with the item and its augments (`quest_event_loot_added`
+/// is what NPC AddItem and the spawn of an NPC with loot call); an NPC without the handler costs no event.
+#[tokio::test(flavor = "current_thread")]
+async fn loot_added_reaches_the_npcs_script() {
+    use crate::item_data::{Fut, ItemData, ItemSource};
+    struct One(Arc<ItemData>);
+    impl ItemSource for One {
+        fn get_item(&self, id: u32) -> Option<Arc<ItemData>> {
+            (id == self.0.ID).then(|| self.0.clone())
+        }
+        fn load<'a>(
+            &'a mut self,
+            _: &'a crate::db::Db,
+            _: &'a crate::rules::Rules,
+            _: Vec<u32>,
+        ) -> Fut<'a> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    let (mut s, cid, nid) = populated_with(
+        r#"function event_loot_added(e)
+  for c in eq.get_entity_list():GetClientList().entries do
+    c:Message(15, "loot " .. e.item_id .. " " .. e.item_name .. " x" .. e.item_charges .. " aug " .. e.augment_two)
+  end
+end"#,
+        3,
+        1,
+    );
+    let mut d: ItemData = eq_rof2::pod::zeroed();
+    d.ID = 1001;
+    for (i, b) in "Rusty Sword".bytes().enumerate() {
+        d.Name[i] = b as i8;
+    }
+    s.items.source = Box::new(One(Arc::new(d)));
+    s.quest_event_loot_added(nid, 1001, 2, [0, 77, 0, 0, 0, 0]);
+    // the unscripted NPC raises nothing
+    s.quest_event_loot_added(nid + 1, 1001, 2, [0; 6]);
+    s.quest_flush().await;
+    let text = said(&mut s, cid);
+    assert_eq!(
+        text.matches("loot 1001 Rusty Sword x2 aug 77").count(),
+        1,
+        "{text}"
+    );
 }

@@ -31,10 +31,10 @@
 //!
 //! Kept C++ behavior: no distance check between the two players (the client enforces it), the
 //! trade coin lives only in memory (a zone crash while a window is open loses it, as in the C++),
-//! `inst->TransferOwnership` (evolving items) is not ported.
+//! an evolving item's row goes to the receiver (`inst->TransferOwnership`: `evolve_transfer_ownership`).
 //!
-//! Not ported: the QueryServ / player event rows of `PlayerTradeEventLog` (the hook
-//! `ZoneHooks::player_trade` is called instead), bot trades.
+//! The player event of a finished trade is `pe_trade`; the hook `ZoneHooks::player_trade` is called beside it.
+//! Not ported: bot trades.
 
 use eq_rof2::ops::{
     OP_CancelTrade, OP_FinishTrade, OP_TradeAcceptClick, OP_TradeBusy, OP_TradeCoins,
@@ -749,6 +749,7 @@ impl Server {
                 .put_item_in_inventory(with, free, inst.clone(), true)
                 .await;
         if placed {
+            self.evolve_transfer_ownership(&inst, with).await;
             log!(
                 Trading,
                 "{} [{}] ([{}]) successfully transferred, deleting from trade slot",

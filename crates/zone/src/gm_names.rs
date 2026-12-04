@@ -83,6 +83,58 @@ pub const SKILL_NAMES: &[(u8, &str)] = &[
     (77, "2H Piercing"),
 ];
 
+/// A `const SKILL_<NAME>` anywhere in this crate carries the id `SKILL_NAMES` gives that name: a wrong id
+/// reads and trains another skill (Disarm Traps stood at 37, Riposte, and Swimming at 52, Tiger Claw).
+#[cfg(test)]
+mod skill_id_guard {
+    fn norm(s: &str) -> String {
+        s.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    }
+
+    #[test]
+    fn every_skill_constant_of_the_crate_has_its_upstream_id() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut checked = 0;
+        let mut wrong = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|e| e != "rs") {
+                continue;
+            }
+            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            for (n, line) in text.lines().enumerate() {
+                let Some(at) = line.find("const SKILL_") else {
+                    continue;
+                };
+                let rest = &line[at + "const SKILL_".len()..];
+                let Some((name, tail)) = rest.split_once(':') else {
+                    continue;
+                };
+                let Some(value) = tail
+                    .split_once('=')
+                    .and_then(|(_, v)| v.trim().trim_end_matches(';').parse::<u8>().ok())
+                else {
+                    continue;
+                };
+                // "Specialize Abjuration" is SKILL_SPECIALIZE_ABJURE upstream
+                let name = norm(name).replace("abjure", "abjuration");
+                let Some((id, _)) = super::SKILL_NAMES.iter().find(|(_, s)| norm(s) == name) else {
+                    continue;
+                };
+                checked += 1;
+                if *id != value {
+                    wrong.push(format!("{}:{}: {}", path.display(), n + 1, line.trim()));
+                }
+            }
+        }
+        assert!(checked >= 40, "the scan found {checked} constants");
+        assert!(wrong.is_empty(), "wrong skill ids:\n{}", wrong.join("\n"));
+    }
+}
+
 pub const LANGUAGE_NAMES: &[&str] = &[
     "Common Tongue",
     "Barbarian",

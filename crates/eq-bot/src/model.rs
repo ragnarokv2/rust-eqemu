@@ -53,6 +53,8 @@ pub struct Model {
     pub messages: Vec<u32>,
     /// OP_SpecialMesg texts seen
     pub texts: Vec<String>,
+    /// OP_Damage seen (RoF2 CombatDamage_Struct): (target, source, spell id, damage)
+    pub damage_seen: Vec<(u16, u16, u32, i32)>,
     /// the extended target slots the zone sent: (spawn id, name), 0 = empty
     pub xtargets: Vec<(u32, String)>,
     /// the raid we are in: member name -> raid group (0xFFFFFFFF = ungrouped)
@@ -130,6 +132,8 @@ pub enum Event {
     Message(u32),
     /// OP_SpecialMesg: a server text message (color type, text), e.g. the answer to a GM command
     Text(u32, String),
+    /// OP_OnLevelMessage: a popup window (title, text), e.g. the window of `#show stats`
+    Window(String, String),
     Inventory {
         count: u32,
     },
@@ -276,6 +280,14 @@ impl Model {
                     ev.push(Event::Hp { id });
                 }
             }
+            ops::OP_Damage if d.len() >= 13 => {
+                self.damage_seen.push((
+                    u16::from_le_bytes([d[0], d[1]]),
+                    u16::from_le_bytes([d[2], d[3]]),
+                    u32::from_le_bytes([d[5], d[6], d[7], d[8]]),
+                    i32::from_le_bytes([d[9], d[10], d[11], d[12]]),
+                ));
+            }
             ops::OP_MobHealth => {
                 if let Some((id, pct)) = wire::mob_health(d) {
                     if let Some(s) = self.spawns.get_mut(&id) {
@@ -383,6 +395,11 @@ impl Model {
                 if let Some((typ, text)) = wire::special_mesg(d) {
                     self.texts.push(text.clone());
                     ev.push(Event::Text(typ, text));
+                }
+            }
+            ops::OP_OnLevelMessage => {
+                if let Some((title, text)) = wire::popup_window(d) {
+                    ev.push(Event::Window(title, text));
                 }
             }
             ops::OP_SimpleMessage | ops::OP_FormattedMessage => {

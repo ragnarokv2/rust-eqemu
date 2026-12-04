@@ -14,6 +14,9 @@ use crate::pod;
 use crate::structs::emu::{ExpUpdate_Struct, NewSpawn_Struct};
 use crate::timer::Timer;
 
+/// `SpecialAbility::RangedAttackImmunity`
+const RANGED_ATTACK_IMMUNITY: usize = 46;
+
 /// A corpse in the zone: an NPC's (loot from the NPC) or a player's (`player`, player_corpse.rs).
 pub struct Corpse {
     pub position: [f32; 4],
@@ -74,6 +77,41 @@ fn rename_packet(n: &Npc) -> Vec<u8> {
 }
 
 impl Server {
+    /// The members in the zone of the raid of client `id`, or of its group: the party whose damage
+    /// counts as one for the kill (`GetRaidByClient` before `GetGroupByMob`).
+    fn kill_credit_party(&self, id: u16) -> Option<Vec<u16>> {
+        let name = eq_db_repos::latin1_decode(&self.entity.clients.get(&id)?.name);
+        let in_zone = |n: &str| self.entity.by_name(n.as_bytes());
+        if let Some(r) = self.raids.by_member(&name) {
+            return Some(r.members.iter().filter_map(|m| in_zone(&m.name)).collect());
+        }
+        self.groups
+            .get_group_by_client_name(&name)
+            .map(|g| g.members.iter().filter_map(|m| in_zone(&m.name)).collect())
+    }
+
+    /// `HateList::GetDamageTopOnHateList` with `Raid::GetTotalRaidDamage` and
+    /// `Group::GetTotalGroupDamage`: who the kill belongs to. A raid's or a group's members on the list
+    /// count with their summed damage, anybody else (a pet too) with their own; of equals the later
+    /// entry wins.
+    pub(crate) fn hate_damage_top(&self, hate: &crate::hate_list::HateList) -> Option<u16> {
+        let damage: std::collections::HashMap<u16, u64> = hate
+            .entries()
+            .map(|(id, d, _)| (id, d.max(0) as u64))
+            .collect();
+        let (mut best, mut top) = (None, 0u64);
+        for (id, _, _) in hate.entries() {
+            let total = match self.kill_credit_party(id) {
+                Some(party) => party.iter().filter_map(|m| damage.get(m)).sum(),
+                None => damage[&id],
+            };
+            if total >= top {
+                (best, top) = (Some(id), total);
+            }
+        }
+        best
+    }
+
     pub(crate) async fn apply_melee_damage(
         &mut self,
         source: u16,
@@ -207,6 +245,20 @@ impl Server {
             }
             None => hit,
         };
+        // NPC::Damage: EVENT_ATTACK when 12 seconds passed without a hit (the timer restarts with every one)
+        if let Some(n) = self.entity.npcs.get_mut(&target) {
+            let first = n.attacked_timer.check();
+            n.attacked_timer.start(12000);
+            if first
+                && self
+                    .quests
+                    .as_ref()
+                    .is_some_and(|q| q.event_mentioned("event_attack"))
+            {
+                let init = self.mob_entref(source);
+                self.quest_event_npc(crate::quest::Event::Attack, target, init, "", 0, &[]);
+            }
+        }
         // Mob::GetInvul: an invulnerable NPC takes nothing (a script's SetInvul)
         if self
             .entity
@@ -225,6 +277,24 @@ impl Server {
         {
             return;
         }
+        // `SpecialAbility::RangedAttackImmunity` (Mob::CommonDamage): an arrow or a thrown weapon does nothing
+        // to the mob, the hit goes on as an invulnerable one
+        let ranged_immune;
+        let hit = if matches!(hit.skill, 7 | 51)
+            && self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.ai.special[RANGED_ATTACK_IMMUNITY] != 0)
+        {
+            ranged_immune = DamageHitInfo {
+                damage_done: eq_formulas::combat::DMG_INVULNERABLE,
+                ..hit.clone()
+            };
+            &ranged_immune
+        } else {
+            hit
+        };
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
         if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
             return;
@@ -336,7 +406,6 @@ impl Server {
             self.check_increase_skill(target, eq_formulas::mob::skill::DEFENSE, Some(source), -15);
         }
         let death_spell = spell.map(|(spell, _)| spell);
-        let mut group_hp_update = None;
         let mut targeter_health = None;
         let mut npc_hit = false;
         let mut npc_health: Option<Vec<u8>> = None;
@@ -374,8 +443,10 @@ impl Server {
                 } else {
                     // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
                     Box::pin(self.try_spell_on_death(target)).await;
-                    if self.entity.npcs.contains_key(&source) {
-                        let level = self.entity.clients[&target].level;
+                    // (read again: the spell on death ran in between)
+                    if self.entity.npcs.contains_key(&source)
+                        && let Some(level) = self.entity.clients.get(&target).map(|c| c.level)
+                    {
                         Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
                     }
                     let target =
@@ -419,9 +490,6 @@ impl Server {
             if current != previous {
                 // Mob::SendHPUpdate: our own OP_HPUpdate, and OP_MobHealth for whoever targets us
                 targeter_health = c.send_hp_update(false);
-                let cur = current.saturating_sub(c.vitals.item_hp) as u32;
-                let max = (c.max_hp - c.vitals.item_hp) as i32;
-                group_hp_update = Some((cur, max));
             }
         }
         if let Some(p) = npc_health {
@@ -438,9 +506,6 @@ impl Server {
         }
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
-        }
-        if let Some((cur, max)) = group_hp_update {
-            self.send_group_hp_update(target, cur, max);
         }
         // Mob::Damage: the buffs that wait for a requirement (SE 442 / 443) are tried after a hit
         if hit.damage_done > 0 {
@@ -469,6 +534,7 @@ impl Server {
                     eq_rof2::pod::bytes(&packet),
                     hit.damage_done,
                     Some(spell),
+                    hit.skill,
                 );
             }
             if dot {
@@ -505,12 +571,14 @@ impl Server {
         if let Some(level) = self.entity.npcs.get(&target).map(|n| n.level) {
             Box::pin(self.try_spell_on_kill(source, level, spell)).await;
         }
-        // a pet dies without a corpse, quest events or XP (pets.rs)
+        // a client's pet dies without a corpse, quest events or XP (pets.rs); an NPC caster's pet
+        // dies as an NPC, with no corpse (NPC::Death: `!HasOwner()`)
         if self
             .entity
             .npcs
             .get(&target)
-            .is_some_and(|n| n.pet.is_some())
+            .and_then(|n| n.pet.as_ref())
+            .is_some_and(|p| !p.owner_npc)
         {
             self.pet_death(target, source, hit, spell);
             return;
@@ -594,7 +662,9 @@ impl Server {
                 .queue_clients(None, false, OP_Animation, eq_rof2::pod::bytes(&a));
         }
         // a pet's damage and kills belong to its owner (GetUltimateOwner)
-        let credited = n.combat.hate.damage_top().map(|id| self.ultimate_owner(id));
+        let credited = self
+            .hate_damage_top(&n.combat.hate)
+            .map(|id| self.ultimate_owner(id));
         let source_owner = self.ultimate_owner(source);
         self.entity.queue_clients(
             None,
@@ -648,7 +718,7 @@ impl Server {
             }
             Box::pin(self.handle_task_kill(winner, n.npc_type.npc_id)).await;
             self.adventure_npc_killed(n.npc_type.npc_id);
-            if !merchant || self.rules.b("Merchant:AllowCorpse") {
+            if (!merchant || self.rules.b("Merchant:AllowCorpse")) && n.pet.is_none() {
                 let mut spawn = n.create_spawn_packet(&self.rules);
                 spawn.spawn.NPC = 2;
                 spawn.spawn.max_hp = 120;
@@ -770,27 +840,9 @@ impl Server {
             ..ExpZone::default()
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
+        let z = zone.exp_zone(&z, c.level);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct, mods) {
-            let new_level = c.level;
-            let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
-            if gained != old_exp {
-                // EVENT_EXP_GAIN
-                self.quest_event_player(
-                    crate::quest::Event::ExpGain,
-                    id,
-                    &gained.wrapping_sub(old_exp).to_string(),
-                );
-            }
-            if new_level != old_level {
-                self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
-            }
-            if new_level > old_level {
-                self.quest_event_player(
-                    crate::quest::Event::LevelUp,
-                    id,
-                    &(new_level - old_level).to_string(),
-                );
-            }
+            self.client_exp_changed(id, old_level, old_exp);
             self.process_evolve_exp(id, Some(n)).await;
             self.flush_client_events(id);
             Box::pin(self.client_save_character_data(id)).await;
@@ -868,7 +920,7 @@ impl Server {
         c.combat.dead = true;
         // a Paladin's Lay on Hands is ready again after dying
         if c.class_ == 3 {
-            c.combat.lay_hands = Default::default();
+            c.ptimers.clear(PTIMER_LAY_HANDS);
         }
         c.combat.death_timer = Some(Timer::new(5000));
         c.combat.auto_attack = false;
@@ -906,10 +958,8 @@ impl Server {
             crate::player_corpse::killed_by::DUEL
         } else if by_client {
             crate::player_corpse::killed_by::PVP
-        } else if self.entity.npcs.contains_key(&source) {
-            crate::player_corpse::killed_by::NPC
         } else {
-            crate::player_corpse::killed_by::NONE
+            crate::player_corpse::killed_by::NPC
         };
         self.interrupt_active_spell(target);
         if self
@@ -920,6 +970,8 @@ impl Server {
         {
             return target;
         }
+        // remove ourself from all proximities
+        self.quest_clear_all_proximities(target);
         // experience loss, buffs and the corpse: not for a GM
         let mut exp_loss = 0;
         let mut leave_corpse = false;
@@ -935,20 +987,32 @@ impl Server {
                 exp_for_level,
                 &self.rules,
                 by_client,
+                self.rules.b("Zone:LevelBasedEXPMods").then(|| {
+                    self.zone
+                        .as_ref()
+                        .and_then(|z| z.level_exp_mod.get(&c.level))
+                        .map_or(0.0, |e| e.0)
+                }),
             );
             if exp_loss > 0 {
                 let c = self.entity.clients.get_mut(&target).unwrap();
-                let old_level = c.level;
+                let (old_level, old_exp) = (c.level, c.pp.exp);
                 let left = if exp_loss as u32 > c.pp.exp {
                     1
                 } else {
                     c.pp.exp - exp_loss as u32
                 };
+                let span = self
+                    .rules
+                    .f()
+                    .exp_for_level(&m, &self.rules.formula, u16::from(old_level) + 1)
+                    .saturating_sub(exp_for_level);
+                let lost = u64::from(c.pp.exp.saturating_sub(left));
                 set_exp(c, &self.combat_data, &self.rules, u64::from(left));
-                let new_level = c.level;
-                if new_level != old_level {
-                    self.send_appearance(target, 22, u32::from(new_level), false);
+                if lost > 0 {
+                    self.send_exp_lost_message(target, lost, u64::from(span));
                 }
+                self.client_exp_changed(target, old_level, old_exp);
             }
             if self.rules.b("Spells:BuffsFadeOnDeath") {
                 self.fade_non_persist_buffs(target);
@@ -976,6 +1040,9 @@ impl Server {
             // AddCorpse(corpse, GetID()), SetID(0): the corpse takes the old id
             if let Some(new_id) = self.entity.rekey_client(target) {
                 id = new_id;
+                self.afk_rekey(target, new_id);
+                self.quest_client_rekeyed(target, new_id);
+                self.gm_tools.rekey(target, new_id);
                 self.clear_combat_target(target);
                 if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)
@@ -1205,6 +1272,7 @@ pub(crate) fn apply_exp(
             }
             c.queue(eq_rof2::ops::OP_Sound, x);
         }
+        c.combat.aa_points_gained = gained;
         c.pending_events
             .push((crate::quest::Event::AaGain, gained.to_string()));
         c.player_event(
@@ -1279,6 +1347,9 @@ fn finish_set_exp(
     if max_level <= 1 {
         max_level = rules.i("Character:MaxLevel") as u8 as u16 + 1;
     }
+    if c.client_max_level != 0 {
+        max_level = u16::from(c.client_max_level) + 1;
+    }
     if check_level > max_level {
         check_level = max_level;
         set_exp = if rules.b("Character:KeepLevelOverMax") {
@@ -1342,6 +1413,95 @@ mod tests {
         assert_eq!(fields, [32, 55, 32, 2, u32::MAX, 36, 17, 0]);
     }
 
+    /// `SpecialAbility::RangedAttackImmunity` (46): an arrow or a thrown weapon takes nothing from the NPC and
+    /// the damage packet says invulnerable (-5); a sword and an NPC without the ability are as before.
+    #[tokio::test]
+    async fn an_npc_immune_to_ranged_attacks_takes_nothing_from_an_arrow() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let hp = |s: &Server| s.entity.npcs[&npc].current_hp;
+        let full = hp(&s);
+        let hit = |skill| DamageHitInfo {
+            damage_done: 10,
+            skill,
+            ..Default::default()
+        };
+        s.apply_damage(client, npc, &hit(7), None, false).await;
+        assert_eq!(hp(&s), full - 10, "an arrow without the ability");
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[46] = 1;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        for skill in [7, 51] {
+            s.apply_damage(client, npc, &hit(skill), None, false).await;
+        }
+        assert_eq!(hp(&s), full - 10, "archery and throwing");
+        // CombatDamage_Struct: target u16, source u16, type u8, spell u16, damage i32
+        let shown: Vec<i32> = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Damage)
+            .map(|(_, b)| i32::from_le_bytes([b[7], b[8], b[9], b[10]]))
+            .collect();
+        assert_eq!(shown, [-5, -5]);
+        s.apply_damage(client, npc, &hit(1), None, false).await;
+        assert_eq!(hp(&s), full - 20, "a sword");
+    }
+
+    /// The kill belongs to the party with the most damage together: two grouped players with 30 each
+    /// beat a lone player with 40 (before: the lone player, the single highest entry), and a raid's
+    /// members count together the same way.
+    #[test]
+    fn the_kill_belongs_to_the_party_with_the_most_damage_together() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::groups::{Group, GroupMember};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut ids = vec![];
+        for name in ["Lone", "Bee", "Cee", "Dee"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.character_id = ids.len() as u32 + 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let (lone, bee, cee, dee) = (ids[0], ids[1], ids[2], ids[3]);
+        let mut hate = crate::hate_list::HateList::default();
+        hate.add(bee, 1, 30);
+        hate.add(lone, 1, 40);
+        hate.add(cee, 1, 30);
+        // nobody grouped: the highest entry
+        assert_eq!(s.hate_damage_top(&hate), Some(lone));
+        let mut g = Group::new(1, "Bee".into());
+        for (i, n) in ["Bee", "Cee", "Away"].iter().enumerate() {
+            g.members.push(GroupMember {
+                name: (*n).into(),
+                character_id: i as u32 + 2,
+                is_merc: false,
+                roles: 0,
+            });
+        }
+        s.groups.groups.insert(1, g);
+        // 60 together: the later of the two entries (>=)
+        assert_eq!(s.hate_damage_top(&hate), Some(cee));
+        // the lone player out-damages the group
+        hate.add(lone, 0, 21);
+        assert_eq!(s.hate_damage_top(&hate), Some(lone));
+        // in a raid with a member who did 1 more: 62 against 60
+        let mut r = crate::raids::Raid::new(7, "Lone");
+        for n in ["Lone", "Dee"] {
+            r.members.push(crate::raids::RaidMember {
+                name: n.into(),
+                ..Default::default()
+            });
+        }
+        s.raids.raids.insert(7, r);
+        hate.add(lone, 0, -21);
+        hate.add(dee, 1, 22);
+        assert_eq!(s.hate_damage_top(&hate), Some(dee));
+    }
+
     #[tokio::test]
     async fn client_death_stops_combat_and_sends_bind_transfer() {
         use crate::client::{Client, ClientState, ConnState};
@@ -1393,6 +1553,69 @@ mod tests {
         let (_, body) = c.outbox.last().unwrap();
         assert_eq!(body[4..8], 10.0f32.to_le_bytes());
         assert_eq!(body[8..12], 0.0f32.to_le_bytes());
+    }
+
+    /// A death that leaves a corpse gives the client a new entity id (the corpse keeps the old one). What
+    /// the zone keeps for the client by id goes with it: its quest entity variables, its last proximity
+    /// place and its AFK state.
+    #[tokio::test]
+    async fn what_is_kept_by_entity_id_follows_a_client_through_its_death() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        s.rules.set("Character:EnableAutoAFK", "true");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = 9;
+        c.current_hp = 1;
+        let old = s.entity.add_client(c);
+        let mut npc = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+        npc.id = 900;
+        s.entity.npcs.insert(900, npc);
+        s.quest_prox
+            .npc_vars
+            .insert((old, "flag".into()), "set".into());
+        s.quest_prox
+            .npc_vars
+            .insert((900, "flag".into()), "npc".into());
+        s.quest_proximity_update(old, [1.0, 2.0, 3.0]);
+        // (the /afk toggle is throttled to one in 250 ms from the first sight of the client)
+        crate::timer::set_for_test(10_000);
+        s.reset_afk_timer(old);
+        crate::timer::set_for_test(11_000);
+        s.afk_appearance(old, 1);
+        assert!(s.entity.clients[&old].is_afk);
+
+        let hit = DamageHitInfo {
+            damage_done: 5000,
+            ..Default::default()
+        };
+        s.apply_melee_damage(900, old, &hit).await;
+        assert!(
+            !s.entity.clients.contains_key(&old),
+            "the corpse keeps the id"
+        );
+        let new = *s.entity.clients.keys().next().unwrap();
+        assert!(s.entity.clients[&new].combat.dead);
+        let var = |s: &Server, id: u16| {
+            s.quest_prox
+                .npc_vars
+                .get(&(id, "flag".to_string()))
+                .cloned()
+        };
+        assert_eq!(var(&s, new).as_deref(), Some("set"));
+        assert_eq!(var(&s, old), None, "the corpse starts with no variables");
+        assert_eq!(var(&s, 900).as_deref(), Some("npc"));
+        assert!(s.afk.states.contains_key(&new) && !s.afk.states.contains_key(&old));
+        // the /afk toggle of the client still finds its state: off again
+        crate::timer::set_for_test(12_000);
+        s.afk_appearance(new, 0);
+        assert!(!s.entity.clients[&new].is_afk);
     }
 
     #[tokio::test]

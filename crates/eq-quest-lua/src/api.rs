@@ -510,6 +510,94 @@ impl UserData for Inventory {
                 None => ItemInst::default(),
             })
         });
+        // PutItem(slot, inst) / PushCursor(inst) / PopItem(slot) / SwapItem(source, destination): the raw
+        // InventoryProfile calls: the live inventory changes in memory (once the event is over) and nothing is saved or
+        // sent, as in the C++. The answers are those of the inventory as the event found it (a PutItem or a SwapItem
+        // after an earlier one of the same event does not see it); an instance that is null answers 0.
+        let inst_of = |inst: &AnyUserData| -> Option<(u32, i32, [u32; 6], bool)> {
+            let i = inst.borrow::<ItemInst>().ok()?;
+            let info = i.info.as_ref()?;
+            Some((
+                info.id,
+                info.charges,
+                std::array::from_fn(|n| i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)),
+                info.ext.as_ref().is_some_and(|x| x.attuned),
+            ))
+        };
+        m.add_method("PutItem", move |_, i, (slot, inst): (i32, AnyUserData)| {
+            let Some((item_id, charges, augments, attuned)) =
+                (i.client != 0).then(|| inst_of(&inst)).flatten()
+            else {
+                return Ok(0i32);
+            };
+            // InventoryProfile::PutItem answers the slot, or SLOT_INVALID for a slot this client has not got
+            let answer = i
+                .host
+                .mob_get(i.client, "Inv:PutSlot", [f64::from(slot), 0.0])
+                .map_or(-1, |v| v as i32);
+            i.host.act(HostAction::InvPut {
+                client: i.client,
+                slot: slot as i16,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            });
+            Ok(answer)
+        });
+        m.add_method("PushCursor", move |_, i, inst: AnyUserData| {
+            let Some((item_id, charges, augments, attuned)) =
+                (i.client != 0).then(|| inst_of(&inst)).flatten()
+            else {
+                return Ok(0i32);
+            };
+            i.host.act(HostAction::InvPushCursor {
+                client: i.client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            });
+            // invslot::slotCursor
+            Ok(33)
+        });
+        m.add_method("PopItem", |lua, i, slot: i64| {
+            let got = (i.client != 0)
+                .then(|| i.host.client_item_at(i.client, slot as i16, None))
+                .flatten();
+            if got.is_some() {
+                i.host.act(HostAction::InvPop {
+                    client: i.client,
+                    slot: slot as i16,
+                });
+            }
+            lua.create_userdata(match got {
+                Some(s) => ItemInst {
+                    info: Some(s.item),
+                    augments: s.augments,
+                    ..Default::default()
+                },
+                None => ItemInst::default(),
+            })
+        });
+        m.add_method("SwapItem", |_, i, (source, dest): (i32, i32)| {
+            if i.client == 0 {
+                return Ok(false);
+            }
+            let ok = i.host.mob_get(
+                i.client,
+                "Inv:SwapItem",
+                [f64::from(source), f64::from(dest)],
+            ) == Some(1.0);
+            if ok {
+                i.host.act(HostAction::InvSwap {
+                    client: i.client,
+                    source: source as i16,
+                    dest: dest as i16,
+                });
+            }
+            Ok(ok)
+        });
         // DeleteItem(slot[, quantity]): the item (or `quantity` of its stack) leaves the slot, the client is told
         m.add_method(
             "DeleteItem",
@@ -523,6 +611,82 @@ impl UserData for Inventory {
                     quantity: quantity.unwrap_or(0),
                 });
                 Ok(true)
+            },
+        );
+        // the read calls of the profile, answered by the zone from the client's inventory; a null inventory
+        // (Lua_Safe_Call) answers 0 / false
+        for (name, key) in [
+            ("CheckNoDrop", "Inv:CheckNoDrop"),
+            ("SupportsContainers", "Inv:SupportsContainers"),
+        ] {
+            m.add_method(name, move |_, i, slot: i32| {
+                Ok(i.client != 0
+                    && i.host.mob_get(i.client, key, [f64::from(slot), 0.0]) == Some(1.0))
+            });
+        }
+        // FindFreeSlot(for_bag, try_cursor[, min_size[, is_arrow]]): the slot, -1 (SLOT_INVALID) for none
+        m.add_method(
+            "FindFreeSlot",
+            |_, i, (bag, cursor, min, arrow): (bool, bool, Option<u8>, Option<bool>)| {
+                let flags =
+                    u8::from(bag) | u8::from(cursor) << 1 | u8::from(arrow.unwrap_or(false)) << 2;
+                Ok(if i.client == 0 {
+                    0
+                } else {
+                    i.host
+                        .mob_get(
+                            i.client,
+                            "Inv:FindFreeSlot",
+                            [f64::from(flags), f64::from(min.unwrap_or(0))],
+                        )
+                        .map_or(0, |v| v as i32)
+                })
+            },
+        );
+        // HasItemByUse(use[, quantity[, where]]): the slot, -1 for none (defaults quantity 0, where 0xFF)
+        m.add_method(
+            "HasItemByUse",
+            |_, i, (use_, qty, wh): (i64, Option<u8>, Option<u8>)| {
+                let b = u32::from(qty.unwrap_or(0)) << 8 | u32::from(wh.unwrap_or(0xFF));
+                Ok(if i.client == 0 {
+                    0
+                } else {
+                    i.host
+                        .mob_get(i.client, "Inv:HasItemByUse", [use_ as f64, f64::from(b)])
+                        .map_or(0, |v| v as i32)
+                })
+            },
+        );
+        // HasSpaceForItem(item, quantity) / CanItemFitInContainer(item, container): the Lua_Item arguments
+        m.add_method(
+            "HasSpaceForItem",
+            |_, i, (item, qty): (mlua::AnyUserData, i32)| {
+                let Ok(it) = item.borrow::<crate::item_api::Item>() else {
+                    return Ok(false);
+                };
+                Ok(i.client != 0
+                    && i.host.mob_get(
+                        i.client,
+                        "Inv:HasSpaceForItem",
+                        [f64::from(it.id), f64::from(qty)],
+                    ) == Some(1.0))
+            },
+        );
+        m.add_method(
+            "CanItemFitInContainer",
+            |_, i, (item, bag): (mlua::AnyUserData, mlua::AnyUserData)| {
+                let (Ok(it), Ok(b)) = (
+                    item.borrow::<crate::item_api::Item>(),
+                    bag.borrow::<crate::item_api::Item>(),
+                ) else {
+                    return Ok(false);
+                };
+                Ok(i.client != 0
+                    && i.host.mob_get(
+                        i.client,
+                        "Inv:CanItemFitInContainer",
+                        [f64::from(it.id), f64::from(b.id)],
+                    ) == Some(1.0))
             },
         );
         // HasItemByLoreGroup(loregroup[, where]): the slot holding an item of the lore group, -1 for none
@@ -1377,6 +1541,35 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // MessageString(type, string_id[, distance]) and its alias Message_StringID
+    for name in ["MessageString", "Message_StringID"] {
+        m.add_method(
+            name,
+            move |_, e, (typ, string_id, distance): (u32, u32, Option<u32>)| {
+                op(
+                    e,
+                    MobOp::MessageString {
+                        typ,
+                        string_id,
+                        distance: distance.unwrap_or(0),
+                    },
+                );
+                Ok(())
+            },
+        );
+    }
+    // SetFlurryChance(value) is SetSpecialAbilityParam(Flurry, 0, value)
+    m.add_method("SetFlurryChance", move |_, e, value: i32| {
+        op(
+            e,
+            MobOp::SetSpecialAbilityParam {
+                ability: 5,
+                param: 0,
+                value,
+            },
+        );
+        Ok(())
+    });
     m.add_method(
         "ModSkillDmgTaken",
         move |_, e, (skill, value): (i32, i32)| {
@@ -1774,6 +1967,54 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
         }))
     });
+    // DropItem(slot): Client::DropItem(slot) (recurse = true): the item becomes a ground object at the client's feet
+    m.add_method("DropItem", |_, e, slot: i32| {
+        client_only(e, "DropItem")?;
+        e.host.act(HostAction::DropItem {
+            client: e.r.id,
+            slot: slot as i16,
+        });
+        Ok(())
+    });
+    // DecreaseByID(item_id, quantity): true when the possessions hold that many (Client::DecreaseByID); the count is
+    // the client's own (the bank counts here, the deletion leaves the bank alone, as the C++ does)
+    m.add_method("DecreaseByID", |_, e, (item_id, quantity): (u32, i32)| {
+        client_only(e, "DecreaseByID")?;
+        let have = e.host.client_count_item(e.r.id, item_id);
+        if i64::from(have) < i64::from(quantity) {
+            return Ok(false);
+        }
+        e.host.act(HostAction::DecreaseByID {
+            client: e.r.id,
+            item_id,
+            quantity: quantity as i16,
+        });
+        Ok(true)
+    });
+    // PutItemInInventory(slot, inst): the instance's item goes into the slot
+    m.add_method(
+        "PutItemInInventory",
+        |_, e, (slot, inst): (i32, mlua::AnyUserData)| {
+            client_only(e, "PutItemInInventory")?;
+            let Ok(i) = inst.borrow::<ItemInst>() else {
+                return Ok(false);
+            };
+            let Some(info) = i.info.as_ref() else {
+                return Ok(false);
+            };
+            e.host.act(HostAction::PutItemInInventory {
+                client: e.r.id,
+                slot: slot as i16,
+                item_id: info.id,
+                charges: info.charges,
+                augments: std::array::from_fn(|n| {
+                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
+                }),
+                attuned: info.ext.as_ref().is_some_and(|x| x.attuned),
+            });
+            Ok(true)
+        },
+    );
     // DeleteItemInInventory(slot[, quantity[, update_client]])
     m.add_method(
         "DeleteItemInInventory",
@@ -2005,6 +2246,34 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // the worn items (slots 0 to 22) as the Inventory calls read them
+    fn worn_of(e: &Ent) -> Vec<(i16, u32, [u32; 6])> {
+        info(e)
+            .map(|m| {
+                m.slot_items
+                    .iter()
+                    .filter(|s| (0..=22).contains(&s.0))
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    m.add_method("CountItemEquippedByID", |_, e, id: u32| {
+        client_only(e, "CountItemEquippedByID")?;
+        Ok(worn_of(e).iter().filter(|s| s.1 == id).count() as u32)
+    });
+    m.add_method("CountAugmentEquippedByID", |_, e, id: u32| {
+        client_only(e, "CountAugmentEquippedByID")?;
+        Ok(worn_of(e)
+            .iter()
+            .flat_map(|s| s.2)
+            .filter(|&a| a == id && id != 0)
+            .count() as u32)
+    });
+    m.add_method("HasAugmentEquippedByID", |_, e, id: u32| {
+        client_only(e, "HasAugmentEquippedByID")?;
+        Ok(id != 0 && worn_of(e).iter().any(|s| s.2.contains(&id)))
+    });
     m.add_method("HasItemEquippedByID", |_, e, item: u32| {
         client_only(e, "HasItemEquippedByID")?;
         Ok(info(e).is_some_and(|i| i.equipped.contains(&item)))
@@ -2362,6 +2631,53 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         let cid = info(e).map_or(0, |i| i.character_id);
         Ok(crate::recipe_api::char_recipe(&*e.host, "recipe_learned", cid, id) != 0)
     });
+    // the account's flags, age and auto login character name (`account_flags`, `account`)
+    fn acct(e: &Ent, what: &'static str, name: String) -> Option<String> {
+        e.host.data_call(DataCall::NameLookup {
+            what,
+            id: info(e).map_or(0, |i| i.account_id),
+            name,
+        })
+    }
+    m.add_method("GetAccountFlag", |_, e, flag: String| {
+        client_only(e, "GetAccountFlag")?;
+        Ok(acct(e, "acct_flag_get", flag).unwrap_or_default())
+    });
+    m.add_method("GetAccountFlags", |lua, e, ()| {
+        client_only(e, "GetAccountFlags")?;
+        let v = acct(e, "acct_flags", String::new()).unwrap_or_default();
+        lua.create_sequence_from(
+            v.split('\u{1f}')
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
+        )
+    });
+    m.add_method("SetAccountFlag", |_, e, (flag, value): (String, String)| {
+        client_only(e, "SetAccountFlag")?;
+        acct(e, "acct_flag_set", format!("{flag}\u{1f}{value}"));
+        Ok(())
+    });
+    m.add_method("ClearAccountFlag", |_, e, flag: String| {
+        client_only(e, "ClearAccountFlag")?;
+        acct(e, "acct_flag_clear", flag);
+        Ok(())
+    });
+    m.add_method("GetAccountAge", |_, e, ()| {
+        client_only(e, "GetAccountAge")?;
+        Ok(acct(e, "acct_age", String::new())
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0) as i32)
+    });
+    m.add_method("GetAutoLoginCharacterName", |_, e, ()| {
+        client_only(e, "GetAutoLoginCharacterName")?;
+        Ok(acct(e, "acct_auto_login_get", String::new()).unwrap_or_default())
+    });
+    // SetAutoLoginCharacterName([name]): this character's clean name by default
+    m.add_method("SetAutoLoginCharacterName", |_, e, name: Option<String>| {
+        client_only(e, "SetAutoLoginCharacterName")?;
+        let name = name.unwrap_or_else(|| info(e).map_or(String::new(), |i| clean_name(&i.name)));
+        Ok(acct(e, "acct_auto_login_set", name).as_deref() == Some("1"))
+    });
     // the PEQ zone flags (`character_peqzone_flags`): the database is the state
     fn peq(e: &Ent, what: &'static str, zone: u32) -> Option<String> {
         e.host.data_call(DataCall::NameLookup {
@@ -2411,6 +2727,90 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // the zone reads the flags from the database each time: nothing to reload
     m.add_method("LoadPEQZoneFlags", |_, e, ()| {
         client_only(e, "LoadPEQZoneFlags")
+    });
+    // RemoveAAPoints(points): false when the client has fewer
+    m.add_method("RemoveAAPoints", |_, e, points: u32| {
+        client_only(e, "RemoveAAPoints")?;
+        let have = e
+            .host
+            .mob_get(e.r.id, "GetAAPoints", [0.0; 2])
+            .unwrap_or(0.0) as u32;
+        if have < points {
+            return Ok(false);
+        }
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::Set {
+                key: "RemoveAAPoints",
+                args: [f64::from(points), 0.0, 0.0, 0.0],
+            },
+        });
+        Ok(true)
+    });
+    // TakePlatinum(platinum[, update_client]): false when the client carries less
+    m.add_method(
+        "TakePlatinum",
+        |_, e, (platinum, update): (u32, Option<bool>)| {
+            client_only(e, "TakePlatinum")?;
+            let carried = e
+                .host
+                .mob_get(e.r.id, "GetCarriedPlatinum", [0.0; 2])
+                .unwrap_or(0.0) as u32;
+            if carried < platinum {
+                return Ok(false);
+            }
+            Ok(e.host.client_take_money(
+                e.r.id,
+                u64::from(platinum) * 1000,
+                update.unwrap_or(false),
+            ))
+        },
+    );
+    // GetLearnableDisciplines / GetScribeableSpells([min_level[, max_level]]): the spell ids, ascending
+    for (name, kind) in [
+        ("GetLearnableDisciplines", 1u32),
+        ("GetScribeableSpells", 0),
+    ] {
+        m.add_method(name, move |lua, e, (min, max): (Option<u8>, Option<u8>)| {
+            client_only(e, name)?;
+            let packed = f64::from(
+                kind * 65536 + u32::from(min.unwrap_or(0)) * 256 + u32::from(max.unwrap_or(0)),
+            );
+            let n = e
+                .host
+                .mob_get(e.r.id, "LearnListCount", [packed, 0.0])
+                .unwrap_or(0.0) as usize;
+            let t = lua.create_table()?;
+            for i in 0..n.min(100_000) {
+                if let Some(v) = e.host.mob_get(e.r.id, "LearnListAt", [packed, i as f64]) {
+                    t.set(i + 1, v as u32)?;
+                }
+            }
+            Ok(t)
+        });
+    }
+    // GetCorpseCount() / GetCorpseID(nth): the character corpse rows (GetCorpseItemAt is not ported)
+    m.add_method("GetCorpseCount", |_, e, ()| {
+        client_only(e, "GetCorpseCount")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_count",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: String::new(),
+            })
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0))
+    });
+    m.add_method("GetCorpseID", |_, e, nth: i32| {
+        client_only(e, "GetCorpseID")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_nth",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: nth.to_string(),
+            })
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0))
     });
     // Client::KeyRingLoad order: the item ids ascending
     fn key_ring(e: &Ent) -> Vec<u32> {
@@ -3739,6 +4139,12 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::task_api::install(lua, eq, me.clone())?;
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
+    crate::eq_lookup_api::install(lua, eq, me.clone())?;
+    crate::mail_api::install(lua, eq, me.clone())?;
+    crate::create_npc_api::install(lua, eq, me.clone())?;
+    crate::eq_lookup_api::install_popup(lua, eq, me.clone())?;
+    crate::eq_world_api::install(lua, eq, me.clone())?;
+    crate::lockout_api::install(lua, eq, me.clone())?;
     crate::exp_mod_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install_initiator(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
@@ -4512,6 +4918,54 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         // the entity id is not known until the zone has made the object
         Ok(0u32)
+    });
+    // create_ground_object_from_model(model, x, y, z, heading[, type[, decay_time]]) -> the entity id
+    def!("create_ground_object_from_model", |_l,
+                                             inn,
+                                             a: (
+        String,
+        f32,
+        f32,
+        f32,
+        f32,
+        Option<u8>,
+        Option<u32>
+    )| {
+        let id = inn.host.reserve_entity_id();
+        if id != 0 {
+            inn.host.act(HostAction::CreateModelObject {
+                entity_id: id,
+                model: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+                kind: u32::from(a.5.unwrap_or(0)),
+                decay_ms: a.6.unwrap_or(0),
+            });
+        }
+        Ok(id)
+    });
+    // create_door(model, x, y, z, heading[, open_type[, size]]) -> the entity id (type 58, size 100 by default)
+    def!("create_door", |_l,
+                         inn,
+                         a: (
+        String,
+        f32,
+        f32,
+        f32,
+        f32,
+        Option<u8>,
+        Option<u16>
+    )| {
+        let id = inn.host.reserve_entity_id();
+        if id != 0 {
+            inn.host.act(HostAction::CreateDoor {
+                entity_id: id,
+                model: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+                open_type: i16::from(a.5.unwrap_or(58)),
+                size: a.6.unwrap_or(100),
+            });
+        }
+        Ok(id)
     });
     def!("zone_emote", |_l, inn, a: (u32, String)| {
         inn.host.act(HostAction::ZoneEmote {

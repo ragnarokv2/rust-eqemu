@@ -7,8 +7,8 @@ Live-tested with a real RoF2 client (2026-11-29) through rust-login: character s
 character delete and entering a C++ zone and rust-zone, next to rust-ucs, rust-queryserv and eqlaunch.
 Besides the servertalk hub it handles guilds (with the guild tribute timers), the who/LFG relays for the
 zone, shared tasks (`shared_tasks.rs`: requests, members, invites, leader changes) and the LDoN adventure
-manager (`adventure.rs`: requests, instances, kill counts, win and loss, the leaderboards). Not ported: the
-telnet console and the web interface. The option `server.world.bind_address` (default all
+manager (`adventure.rs`: requests, instances, kill counts, win and loss, the leaderboards). The telnet
+console (`console.rs`) opens when `server.world.telnet.enabled` is true. Not ported: the web interface. The option `server.world.bind_address` (default all
 interfaces) sets the address of the servertalk TCP listener and the client UDP socket.
 
 ## Run
@@ -26,7 +26,7 @@ It reads `eqemu_config.json` there and uses the same ports as world.exe:
 - UDP 9000: RoF2 clients
 - TCP to each `server.world.loginserverN`
 
-The telnet console (9001) is not ported and not opened. Zones, ucs, queryserv and eqlaunch are
+The telnet console (`server.world.telnet.port`, default 9001) is opened only when `server.world.telnet.enabled` is true. Zones, ucs, queryserv and eqlaunch are
 servertalk clients that retry the world port on their own, so they reconnect when rust-world comes
 up (rust-ucs/queryserv/eqlaunch: verified in their ports; the C++ zones: expected, not live-tested).
 Restart the zones with world anyway for a first live test, so every zone re-registers cleanly.

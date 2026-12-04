@@ -8,10 +8,10 @@
 //!
 //! Trades between two players are in `trade_pc.rs`; this file keeps the `TradeState` both use.
 //!
-//! Not ported: bot trades, pets taking items, `eq.handin` /
-//! multiquest, task hand-ins (`UpdateTasksOnDeliver`), the trade logs and the NPC_HANDIN player
-//! event, and `OP_MoveCoin` between different coin types (only the same type from the inventory
-//! to the trade window, and back out on cancel).
+//! Not ported: bot trades. A pet equips what it is handed (`pet_takes_items`). `eq.handin` /
+//! multiquest is eq-quest-lua's, task hand-ins are `update_tasks_on_deliver` (`UpdateTasksOnDeliver`), the trade
+//! logs and the NPC_HANDIN player event are `pe_handin`, and `OP_MoveCoin` converts between different coin types, from the
+//! inventory too (`handle_move_coin`).
 
 use eq_rof2::ops::{
     OP_CancelTrade, OP_FinishTrade, OP_FinishWindow, OP_FinishWindow2, OP_MoneyUpdate,
@@ -110,8 +110,9 @@ impl Server {
 
     /// Handle_OP_MoveCoin / `Client::OPMoveCoin`: MoveCoin_Struct {from_slot, to_slot, cointype1,
     /// cointype2, amount}; slots -1 destroy, 0 cursor, 1 inventory, 2 bank, 3 trade window (or the parcel
-    /// window with no trade partner), 4 shared bank (not ported). The RoF2 client takes coin onto the
-    /// cursor first (1 -> 0) and drops it on the NPC from there (0 -> 3).
+    /// window with no trade partner), 4 shared bank (platinum only; with `Character:SharedBankPlat` it is the
+    /// account's, without the rule the player is warned that it is destroyed). The RoF2 client takes coin onto
+    /// the cursor first (1 -> 0) and drops it on the NPC from there (0 -> 3).
     pub async fn handle_move_coin(&mut self, id: u16, d: &[u8]) {
         if d.len() != 20 {
             log!(
@@ -135,7 +136,7 @@ impl Server {
             self.save_coin(id).await;
             return;
         }
-        if (from == 2 || to == 2)
+        if (from == 2 || to == 2 || from == 4 || to == 4)
             && !self
                 .closest_banker(id)
                 .is_some_and(|(_, dist)| dist <= crate::inventory::USE_NPC_RANGE2)
@@ -153,8 +154,9 @@ impl Server {
         let add = take * value[t1] / value[t2];
         let take = add * value[t2] / value[t1];
         coin_set(&mut c.pp, from, t1, have - take as i32);
+        let (cid, account) = (c.character_id, c.account_id);
         match to {
-            0..=2 => {
+            0..=2 | 4 => {
                 if let Some(cur) = coin_get(&c.pp, to, t2)
                     && let Some(sum) = cur.checked_add(add as i32)
                     && add as i32 >= 0
@@ -169,6 +171,39 @@ impl Server {
                 self.trade_coin_added(id, t2, add as u32);
             }
             _ => {}
+        }
+        // the shared bank: with Character:SharedBankPlat the account's platinum changes by what left or came
+        // (only when the move had a destination, as upstream); without the rule the player is warned
+        let has_bucket =
+            matches!(to, 0..=2) || (to == 3 && trader.is_some()) || (to == 4 && t2 == 3);
+        if has_bucket && (from == 4 || to == 4) {
+            if self.rules.b("Character:SharedBankPlat") {
+                let change = match (from == 4, to == 4) {
+                    (true, true) => 0,
+                    (true, false) => -(take as i64),
+                    _ => add as i64,
+                };
+                if change != 0 {
+                    self.writer
+                        .submit(cid, move |db| async move {
+                            db.add_shared_platinum(account, change).await
+                        })
+                        .await;
+                }
+            } else {
+                const WARNING: &str = "SHARED BANK IS DISABLED AND YOUR PLATINUM WILL BE DESTROYED IF YOU PUT IT HERE!";
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        crate::inventory::chat_color::RED,
+                        &format!("::: WARNING! ::: {WARNING}"),
+                    );
+                }
+                self.send_popup(
+                    id,
+                    "Shared Bank Warning",
+                    &format!("<c \"#F62217\">::: WARNING! :::<br>{WARNING}</c>"),
+                );
+            }
         }
         // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
         self.save_coin(id).await;
@@ -228,6 +263,7 @@ impl Server {
         };
         self.update_tasks_on_deliver(id, npc, &mut trade, &mut insts)
             .await;
+        self.pet_takes_items(id, npc, &mut trade, &mut insts);
         // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
         let given: Vec<crate::player_events_more::HandinItem> = insts
             .iter()
@@ -255,6 +291,111 @@ impl Server {
             .collect();
         let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
         self.pe_handin(id, npc, &given, &returned, coin, back);
+    }
+
+    /// FinishTrade to a client's or a charmed pet without EVENT_TRADE: the pet equips what
+    /// `NPC::CanPetTakeItem` allows, a bag's contents one by one; the rest goes back with the hand-in.
+    /// Unlike the C++, a bag whose contents the pet refuses is kept (the C++ gives the bag and loses them).
+    fn pet_takes_items(
+        &mut self,
+        owner: u16,
+        npc: u16,
+        trade: &mut TradeData,
+        insts: &mut Vec<(u8, ItemInstance)>,
+    ) {
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let is_pet = n
+            .pet
+            .as_ref()
+            .is_some_and(|p| !p.owner_npc || p.pet_type == crate::pets::pet_type::CHARMED);
+        if !is_pet {
+            return;
+        }
+        if let Some(q) = self.quests.as_ref() {
+            let type_id = n.npc_type.npc_id;
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            self.snap_add(&mut snap, u32::from(owner));
+            if q.npc_has_trade(type_id, snap) {
+                return;
+            }
+        }
+        let no_drop_ok = self.rules.b("Pets:CanTakeNoDrop");
+        let mut said: Vec<&str> = vec![];
+        let mut can_take = |inst: &ItemInstance| {
+            let it = &inst.item;
+            // IsPetUsable (its misc test compares ItemClass with ItemTypeMisc, 11, as the C++ does)
+            let usable = it.ItemClass == crate::item_data::item::ITEM_CLASS_BAG
+                || (it.ItemClass == 11 && it.Slots != 0)
+                || matches!(it.ItemType, 0..=4 | 8 | 10 | 29 | 45);
+            let refusal = if inst.attuned {
+                "I cannot equip attuned items, master."
+            } else if !(no_drop_ok || it.NoDrop != 0 || it.NoRent == 0) {
+                "I cannot equip no-drop items, master."
+            } else if it.QuestItemFlag != 0 {
+                "I cannot equip quest items, master."
+            } else if !usable {
+                "I cannot equip that item, master."
+            } else {
+                return true;
+            };
+            said.push(refusal);
+            false
+        };
+        let mut given: Vec<ItemInstance> = vec![];
+        let mut i = 0;
+        while i < insts.len() {
+            let inst = &mut insts[i].1;
+            if !can_take(inst) {
+                i += 1;
+                continue;
+            }
+            if inst.is_class_bag() && inst.item.BagSlots > 0 {
+                let mut keep_bag = false;
+                let slots: Vec<u8> = inst.contents.keys().copied().collect();
+                for b in slots.into_iter().filter(|&b| b < inst.item.BagSlots) {
+                    if can_take(&inst.contents[&b]) {
+                        given.extend(inst.contents.remove(&b));
+                    } else {
+                        keep_bag = true;
+                    }
+                }
+                if keep_bag {
+                    i += 1;
+                    continue;
+                }
+            }
+            let (slot, inst) = insts.remove(i);
+            trade.items[usize::from(slot)] = None;
+            given.push(inst);
+        }
+        let name = String::from_utf8_lossy(&self.clean_name(npc)).to_string();
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            for m in said {
+                c.message(crate::pets::PET_RESPONSE, &format!("{name} says '{m}'"));
+            }
+        }
+        for inst in given {
+            let augs: [u32; 6] = std::array::from_fn(|a| {
+                if inst.is_class_common() {
+                    inst.contents.get(&(a as u8)).map_or(0, |x| x.id())
+                } else {
+                    0
+                }
+            });
+            let Some(n) = self.entity.npcs.get_mut(&npc) else {
+                return;
+            };
+            crate::loot::npc_add_item(n, &inst.item, inst.charges.max(0) as u16, true, augs);
+            let slot = n.loot_items.last().map_or(-1, |l| l.equip_slot);
+            let material =
+                crate::inventory_profile::InventoryProfile::calc_material_from_slot(slot);
+            if material != 255 {
+                self.send_mob_wear_change(npc, material, None);
+            }
+        }
     }
 
     /// `ClientTaskState::UpdateTasksOnDeliver` (before EVENT_TRADE): the coin counts for the GiveCash
@@ -530,6 +671,8 @@ fn coin_get(pp: &crate::structs::emu::PlayerProfile_Struct, slot: i32, t: usize)
         (2, 1) => pp.silver_bank,
         (2, 2) => pp.gold_bank,
         (2, 3) => pp.platinum_bank,
+        // "there's only platinum here"
+        (4, 3) => pp.platinum_shared,
         _ => return None,
     })
 }
@@ -548,6 +691,7 @@ fn coin_set(pp: &mut crate::structs::emu::PlayerProfile_Struct, slot: i32, t: us
         (2, 1) => pp.silver_bank = v,
         (2, 2) => pp.gold_bank = v,
         (2, 3) => pp.platinum_bank = v,
+        (4, 3) => pp.platinum_shared = v,
         _ => {}
     }
 }
@@ -900,6 +1044,51 @@ end"#,
         assert!(s.entity.clients[&cid].items.inv.cursor_item().is_none());
     }
 
+    /// FinishTrade to a pet (NPC::CanPetTakeItem): a weapon is equipped, a quest item and a misc item are
+    /// refused with the pet's words and come back. Before, a pet took nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pet_equips_a_weapon_and_refuses_a_quest_item() {
+        let (mut s, cid, nid) = setup("");
+        s.quests = None;
+        s.entity.npcs.get_mut(&nid).unwrap().pet =
+            Some(crate::pets::PetState::new(cid, Vec::new(), 0, 0, 0));
+        let made = |id: u32, f: &dyn Fn(&mut eq_rof2::structs::emu::ItemData)| {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.NoDrop = 1;
+            f(&mut d);
+            ItemInstance::new(Arc::new(d), 0, &mut Serials::default())
+        };
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let inv = &mut s.cl(cid).unwrap().items.inv;
+        inv.put_item(3000, made(11, &|d| d.Slots = 1 << 13));
+        inv.put_item(3001, made(12, &|d| d.QuestItemFlag = 1));
+        inv.put_item(3002, made(13, &|d| d.ItemType = 11));
+        s.handle_trade_accept_click(cid, &[]).await;
+        let n = &s.entity.npcs[&nid];
+        let loot: Vec<(u32, i16)> = n
+            .loot_items
+            .iter()
+            .map(|l| (l.item_id, l.equip_slot))
+            .collect();
+        assert_eq!(loot, vec![(11, 13)]);
+        let c = &s.entity.clients[&cid];
+        let mut back: Vec<u32> = c.items.inv.cursor.iter().map(|i| i.id()).collect();
+        back.sort();
+        assert_eq!(back, vec![12, 13]);
+        let t = texts(&mut s, cid);
+        assert!(
+            t.contains("says 'I cannot equip quest items, master.'"),
+            "{t}"
+        );
+        assert!(
+            t.contains("says 'I cannot equip that item, master.'"),
+            "{t}"
+        );
+    }
+
     // A RoF2 client asks again for each item dropped on the NPC: the window stays as it is
     // (Trade::Start keeps the items of the trade slots), and each request is acked to the asker from
     // the NPC. Reported from a live server: items could not be given to NPCs.
@@ -959,6 +1148,92 @@ end"#,
         s.handle_cancel_trade(cid, &[0; 8]).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         assert_eq!(s.entity.clients[&cid].trade, TradeState::default());
+    }
+
+    fn move_coin(from: i32, to: i32, amount: i32) -> Vec<u8> {
+        [from, to, 3, 3, amount]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    }
+
+    /// OP_MoveCoin slot 4, the shared bank (platinum only), next to a banker. Without `Character:SharedBankPlat`
+    /// the platinum is in the bucket for this session and the player is warned by a message and a window;
+    /// before, a deposit took the platinum and put it nowhere, with no word, and a withdrawal did nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn shared_bank_platinum_goes_in_and_out_with_a_warning() {
+        let (mut s, cid, nid) = setup("function event_say(e) end");
+        s.entity.clients.get_mut(&cid).unwrap().pp.platinum_cursor = 5;
+        let coins = |s: &Server| {
+            let pp = &s.entity.clients[&cid].pp;
+            ({ pp.platinum_cursor }, { pp.platinum_shared })
+        };
+        // no banker: nothing moves
+        s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+        assert_eq!(coins(&s), (5, 0));
+        s.entity.npcs.get_mut(&nid).unwrap().class_ = 40;
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+        assert_eq!(coins(&s), (0, 5));
+        let c = &s.entity.clients[&cid];
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
+            "the warning window"
+        );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(23).any(|w| w == b"SHARED BANK IS DISABLED")),
+            "the warning"
+        );
+        s.handle_move_coin(cid, &move_coin(4, 0, 2)).await;
+        assert_eq!(coins(&s), (2, 3));
+        // not more than is there
+        s.handle_move_coin(cid, &move_coin(4, 0, 9)).await;
+        assert_eq!(coins(&s), (5, 0));
+    }
+
+    /// With `Character:SharedBankPlat` the account's `sharedplat` follows each move.
+    #[tokio::test]
+    async fn shared_bank_platinum_is_written_to_the_account() {
+        crate::itest::with_scratch(&[("account", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
+                db.t("account")
+            ))
+            .await;
+            let (mut s, _) = itest::server(0, db.clone(), vec![]);
+            s.rules.set("Character:SharedBankPlat", "true");
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.character_id = 77;
+            c.account_id = 5;
+            c.pp.platinum_cursor = 5;
+            c.pp.platinum_shared = 10;
+            let cid = s.entity.add_client(c);
+            let mut banker = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            banker.class_ = 40;
+            s.add_npc(banker);
+            s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+            s.writer.flush(77).await;
+            assert_eq!(db.shared_platinum(5).await, 15);
+            s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
+            s.writer.flush(77).await;
+            assert_eq!(db.shared_platinum(5).await, 3);
+            let pp = &s.entity.clients[&cid].pp;
+            assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));
+            assert!(
+                !s.entity.clients[&cid]
+                    .outbox
+                    .iter()
+                    .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
+                "no warning under the rule"
+            );
+        })
+        .await;
     }
 
     /// F-TRD-1: coin in the trade window comes back when the player leaves with it open.
@@ -1176,6 +1451,35 @@ function event_signal(e) e.self:Say("signal " .. e.signal .. " from " .. e.self:
         let t = texts(&mut s, cid);
         assert!(t.contains("signal 3 from 501"), "{t}");
         assert!(s.signal_timers.is_empty());
+    }
+
+    /// `Spawn2::SpawnConditionChanged` with an on-change action from `DoSignalMin` (10) up: the NPC of the
+    /// spawn point gets EVENT_SIGNAL with the action less 10.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_spawn_condition_signal_reaches_the_script_of_the_spawn_point_s_npc() {
+        let (mut s, cid, nid) =
+            setup(r#"function event_signal(e) e.self:Say("condition signal " .. e.signal) end"#);
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        let mut r = crate::random::Scripted::new(&[]);
+        let mut sp =
+            crate::spawn2::Spawn2::new(1, 2, [0.0; 4], 10, 0, 1, 0, false, 0, 0, true, 0, &mut r);
+        sp.condition_id = 4;
+        sp.condition_min_value = 1;
+        sp.npc = Some(nid);
+        z.spawns.spawn2_list.push(sp);
+        s.zone = Some(z);
+        s.spawn_condition_changed(crate::spawn2::ConditionChange {
+            cond: crate::spawn2::SpawnCondition {
+                condition_id: 4,
+                value: 1,
+                on_change: 17,
+            },
+            old_value: 0,
+        })
+        .await;
+        s.quest_flush().await;
+        let t = texts(&mut s, cid);
+        assert!(t.contains("condition signal 7"), "{t}");
     }
 
     #[tokio::test(flavor = "current_thread")]

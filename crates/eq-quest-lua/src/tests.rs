@@ -94,6 +94,10 @@ impl QuestHost for Fake {
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
     }
+    fn client_count_item(&self, _client: u32, item_id: u32) -> u32 {
+        // the initiator holds 5 of item 31337
+        if item_id == 31337 { 5 } else { 0 }
+    }
     fn zone_short_name(&self) -> String {
         "testzone".into()
     }
@@ -146,6 +150,9 @@ impl QuestHost for Fake {
     }
     fn mob_emote(&self, id: u32, msg: &str) {
         self.rec(format!("emote {id} {msg}"));
+    }
+    fn reserve_entity_id(&self) -> u32 {
+        900
     }
     fn mob_message(&self, id: u32, ty: u32, msg: &str) {
         self.rec(format!("message {id} {ty} {msg}"));
@@ -381,6 +388,11 @@ impl QuestHost for Fake {
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::KeyRingList { .. } => Some("7,11".into()),
+            crate::DataCall::DzLockouts { char_id } => Some(format!(
+                "Exp	Boss	300	u{char_id}
+Exp	Add	60	
+Two	X	5	"
+            )),
             crate::DataCall::KeyRingClear { .. } | crate::DataCall::KeyRingRemove { .. } => {
                 Some("1".into())
             }
@@ -407,6 +419,8 @@ impl QuestHost for Fake {
             crate::DataCall::BuryFirstCorpse { char_id } => {
                 Some(if char_id == 4 { "55" } else { "0" }.into())
             }
+            // the parcel of a character that exists: slot 4 in Bob's mailbox
+            crate::DataCall::ParcelInsert { name, .. } => (name == "Bob").then(|| "4	Bob".into()),
             crate::DataCall::LearnRecipe { recipe_id, .. } => {
                 (recipe_id == 5).then(|| "Tea".into())
             }
@@ -536,6 +550,16 @@ impl QuestHost for Fake {
         if id == CLIENT && key == "GetIP" {
             // 10.1.2.3 as in_addr.s_addr
             return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
+        }
+        // the profile reads of the raw Inventory mutators: slot 23 exists, 23 and 24 swap
+        if id == CLIENT {
+            match key {
+                "Inv:PutSlot" => return Some(if args[0] == 23.0 { 23.0 } else { -1.0 }),
+                "Inv:SwapItem" => {
+                    return Some(f64::from(u8::from(args[0] == 23.0 && args[1] == 24.0)));
+                }
+                _ => {}
+            }
         }
         (id == NPC).then_some(())?;
         match key {
@@ -966,6 +990,47 @@ function event_say(e) e.self:AddEXP(1) end"#,
     q.reload_quests(false);
     q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
     assert!(q.errors().iter().any(|e| e.contains("AddEXP")));
+}
+
+/// A client's death gives it a new entity id (the corpse keeps the old one). Its timers, the running one
+/// and the paused one, go with it: they fire for the new id and none is left on the old one.
+#[test]
+fn a_clients_timers_follow_it_to_its_new_entity_id() {
+    let d = Dir::new();
+    d.put(
+        "testzone/player.lua",
+        r#"function event_enter_zone(e)
+  eq.set_timer("run", 100)
+  eq.set_timer("held", 100)
+  eq.pause_timer("held")
+end
+function event_say(e) eq.resume_timer("held") end
+function event_timer(e) e.self:Message(1, e.timer) end"#,
+    );
+    let (q, h) = engine(&d);
+    q.event_player(Event::EnterZone, CLIENT, "", 0);
+    assert_eq!(q.mob_timers(CLIENT), vec!["run"]);
+    // an NPC timer on another id is not touched
+    d.put(
+        "testzone/Guard-Bob.lua",
+        "function event_spawn(e) eq.set_timer('npc', 5000) end",
+    );
+    q.event_npc(Event::Spawn, NPC, None, "", 0, &[]);
+
+    const NEW: u32 = 9;
+    q.rekey_client(CLIENT, NEW);
+    assert!(q.mob_timers(CLIENT).is_empty());
+    assert_eq!(q.mob_timers(NEW), vec!["run"]);
+    assert_eq!(q.mob_timers(NPC), vec!["npc"]);
+
+    h.calls.borrow_mut().clear();
+    h.now.set(100);
+    q.process_timers();
+    assert_eq!(h.calls(), vec!["message 9 1 run"]);
+
+    // the paused one is the new id's too: resumed there, it runs again
+    q.event_player(Event::Say, NEW, "go", 0);
+    assert_eq!(q.mob_timers(NEW), vec!["run", "held"]);
 }
 
 #[test]
@@ -3917,6 +3982,346 @@ end"#,
 }
 
 #[test]
+fn zone_graveyard_calls_ask_the_graveyard_row() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  e.self:Say(tostring(z:HasGraveyard()) .. z:GetGraveyardZoneID() .. "," .. z:GetGraveyardX() .. z:GetGraveyardHeading())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.data_log
+            .borrow()
+            .iter()
+            .any(|l| l.contains("graveyard"))
+    );
+    assert!(
+        host.calls().join("|").contains("false0,00"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn expedition_lockout_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:AddExpeditionLockoutDuration("Exp", "Boss", 30, "uu")
+  c:RemoveExpeditionLockout("Exp", "Add")
+  c:RemoveAllExpeditionLockouts()
+  c:RemoveAllExpeditionLockouts("Two")
+  eq.add_expedition_lockout_by_char_id(9, "Exp", "Boss", 100, "u")
+  eq.add_expedition_lockout_all_clients("Exp", "Boss", 50)
+  eq.remove_expedition_lockout_by_char_id(9, "Exp", "Boss")
+  eq.remove_all_expedition_lockouts_by_char_id(9)
+  eq.remove_all_expedition_lockouts_by_char_id(9, "Two")
+  local all, one = c:GetExpeditionLockouts(), c:GetExpeditionLockouts("Exp")
+  local by = eq.get_expedition_lockout_by_char_id(9, "Exp", "Boss")
+  local many = eq.get_expedition_lockouts_by_char_id(9)
+  local ex = eq.get_expedition_lockouts_by_char_id(9, "Two")
+  e.self:Say(all.Exp.Boss .. "," .. one.Add .. "," .. c:GetLockoutExpeditionUUID("Exp", "Boss") .. "," ..
+    by.remaining .. by.uuid .. "," .. many.Two.X.remaining .. many.Exp.Boss.uuid .. "," .. ex.X.remaining)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let ops: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::DzLockoutOp {
+                character,
+                kind,
+                expedition,
+                event,
+                seconds,
+                uuid,
+            } => Some((character, kind, expedition, event, seconds, uuid)),
+            _ => None,
+        })
+        .collect();
+    let s = |x: &str| x.to_string();
+    assert_eq!(
+        ops,
+        vec![
+            (3, 1, s("Exp"), s("Boss"), 30, s("uu")),
+            (3, 2, s("Exp"), s("Add"), 0, s("")),
+            (3, 3, s(""), s(""), 0, s("")),
+            (3, 3, s("Two"), s(""), 0, s("")),
+            (9, 0, s("Exp"), s("Boss"), 100, s("u")),
+            (0, 0, s("Exp"), s("Boss"), 50, s("")),
+            (9, 2, s("Exp"), s("Boss"), 0, s("")),
+            (9, 3, s(""), s(""), 0, s("")),
+            (9, 3, s("Two"), s(""), 0, s("")),
+        ]
+    );
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("say 7 300,60,u3,300u9,5u9,5"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn client_ldon_aa_and_platinum_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:AddLDoNWin(1) c:AddLDoNLoss(2) c:RemoveLDoNWin(3) c:RemoveLDoNLoss(4) c:SetLDoNPoints(5, 60)
+  c:SetAAEXPPercentage(30)
+  e.self:Say(tostring(c:RemoveAAPoints(4)) .. tostring(c:TakePlatinum(5)) .. c:GetAAEXPPercentage())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("AddLDoNWin", 1, 0),
+            ("AddLDoNLoss", 2, 0),
+            ("RemoveLDoNWin", 3, 0),
+            ("RemoveLDoNLoss", 4, 0),
+            ("SetLDoNPoints", 5, 60),
+            ("SetAAEXPPercentage", 30, 0),
+        ]
+    );
+    // the fake host has no AA points and no platinum: both are refused
+    assert!(
+        host.calls().join("|").contains("falsefalse0"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn eq_world_calls_of_the_initiator_and_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.marquee(4, "Hi")
+  eq.marquee(5, 600, 1, 2, 3, "Long")
+  eq.zone("qeynos2")
+  eq.zone_group("qeynos")
+  eq.zone_raid("qeynos3")
+  eq.whisper("psst")
+  eq.rain(2)
+  eq.snow(1)
+  eq.set_sky(7)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let marquees: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Marquee {
+                typ,
+                priority,
+                fade_in,
+                fade_out,
+                duration,
+                text,
+                ..
+            } => Some((
+                *typ,
+                *priority,
+                *fade_in,
+                *fade_out,
+                *duration,
+                text.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        marquees,
+        vec![
+            (4, 510, 0, 3000, 3000, "Hi".to_string()),
+            (5, 600, 1, 2, 3, "Long".to_string())
+        ]
+    );
+    let scopes: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Act {
+                id,
+                op: crate::ActOp::MoveZone { zone, scope, .. },
+            } => Some((*id, zone.clone(), *scope)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        scopes,
+        vec![
+            (CLIENT, "qeynos2".to_string(), 0),
+            (CLIENT, "qeynos".to_string(), 1),
+            (CLIENT, "qeynos3".to_string(), 2)
+        ]
+    );
+    let zone_sets: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::ZoneSet { key, value } => Some((*key, *value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(zone_sets, vec![("rain", 2), ("snow", 1), ("sky", 7)]);
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains(&format!("message {CLIENT} 315 Guard Bob whispers, 'psst'"))),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn mob_wear_tint_haste_and_pet_state_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local m = e.self
+  m:SetExtraHaste(5)
+  m:SetExtraHaste(6, false)
+  m:SendWearChange(2)
+  m:SetSlotTint(1, 2, 3, 4)
+  m:SetPetOrder(1)
+  m:SetPetType(5)
+  m:Say(m:GetRunspeed() .. "," .. m:GetWalkspeed() .. tostring(m:IsBerserk()) .. tostring(m:IsTargeted()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args.map(|a| a as i64))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("SetExtraHaste", [5, 1, 0, 0]),
+            ("SetExtraHaste", [6, 0, 0, 0]),
+            ("SendWearChange", [2, 0, 0, 0]),
+            ("SetSlotTint", [1, 2, 3, 4]),
+            ("SetPetOrder", [1, 0, 0, 0]),
+            ("SetPetType", [5, 0, 0, 0]),
+        ]
+    );
+}
+
+#[test]
+fn loot_added_event_gets_the_item_and_its_augments() {
+    let (q, host, _d) = setup(
+        r#"function event_loot_added(e)
+  e.self:Say(e.item_id .. "," .. e.item_name .. "," .. e.item_charges .. "," .. e.augment_one .. e.augment_six .. "," .. e.item:Name())
+end"#,
+    );
+    let it = ItemInfo {
+        id: 1001,
+        charges: 3,
+        name: "Rusty Sword".into(),
+        stackable: false,
+        ext: None,
+    };
+    q.event_npc_loot_added(NPC, &it, [11, 0, 0, 0, 0, 66]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.contains("1001,Rusty Sword,3,1166,Item1001")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn eq_small_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.convert_money_to_string({platinum = 1500, gold = 2, copper = 3}) .. "|" ..
+    eq.convert_money_to_string({silver = 5}) .. "|" .. eq.convert_money_to_string({}) .. "|" ..
+    eq.convert_money_to_string({platinum = 1, gold = 1}) .. "|" .. eq.get_item_comment(5) .. "|" ..
+    eq.get_item_lore(5) .. "|" .. eq.get_zone_id_by_long_name("North Qeynos") .. "|" ..
+    eq.get_zone_short_name_by_long_name("North Qeynos") .. "|" .. eq.get_currency_id(7) .. "|" ..
+    eq.get_player_corpse_count_by_zone_id(3, 2) .. tostring(eq.is_content_flag_enabled("x")) ..
+    tostring(eq.is_disc_tome(1)) .. eq.get_zone_uptime() .. eq.count_item(9) .. tostring(eq.is_summon_pet_spell(1)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls().join("|");
+    assert!(
+        c.contains("1,500 platinum, 2 gold, and 3 copper|5 silver||1 platinum and 1 gold|INVALID ITEM ID IN GETITEMCOMMENT|INVALID ITEM ID IN GETITEMLORE|"),
+        "{c}"
+    );
+}
+
+#[test]
+fn account_calls_go_through_the_database() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetAccountFlag("vip", "gold")
+  c:ClearAccountFlag("old")
+  e.self:Say(c:GetAccountFlag("vip") .. "|" .. #c:GetAccountFlags() .. "|" .. c:GetAccountAge() .. "|" ..
+    c:GetAutoLoginCharacterName() .. tostring(c:SetAutoLoginCharacterName()) ..
+    tostring(eq.set_auto_login_character_name_by_account_id(5, "Bo")) .. eq.get_auto_login_character_name_by_account_id(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            account_id: 5,
+            name: "Zed".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let d = host.data_log.borrow().join("|");
+    assert!(
+        d.contains("acct_flag_set") && d.contains("vip") && d.contains("acct_flag_clear"),
+        "{d}"
+    );
+    // the default character name is this character's clean name
+    assert!(
+        d.contains("acct_auto_login_set") && d.contains("name: \"Zed\""),
+        "{d}"
+    );
+}
+
+#[test]
 fn peq_zone_flag_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -5803,6 +6208,482 @@ end"#,
     assert_eq!(
         host.calls().last().unwrap(),
         &format!("say 7 2 {mobs} true true false true false None")
+    );
+}
+
+#[test]
+fn create_and_set_guild_go_to_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.create_guild("Name", "Bob")
+  eq.set_guild(5, 2)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let g: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::Guild {
+                client,
+                create,
+                guild_id,
+                rank,
+                name,
+                leader,
+            } => Some((client, create, guild_id, rank, name, leader)),
+            _ => None,
+        })
+        .collect();
+    let s = |x: &str| x.to_string();
+    assert_eq!(
+        g,
+        vec![
+            (CLIENT, true, 0, 0, s("Name"), s("Bob")),
+            (CLIENT, false, 5, 2, s(""), s(""))
+        ]
+    );
+}
+
+#[test]
+fn create_door_and_ground_object_from_model_return_the_reserved_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local a = eq.create_door("DOOR1", 1, 2, 3, 4)
+  local b = eq.create_door("DOOR2", 1, 2, 3, 4, 5, 60)
+  local c = eq.create_ground_object_from_model("BOX", 5, 6, 7, 8, 2, 1000)
+  e.self:Say(a .. "," .. b .. "," .. c)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let doors: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::CreateDoor {
+                entity_id,
+                model,
+                pos,
+                open_type,
+                size,
+            } => Some((*entity_id, model.clone(), pos[3] as i32, *open_type, *size)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        doors,
+        vec![
+            (900, "DOOR1".to_string(), 4, 58, 100),
+            (900, "DOOR2".to_string(), 4, 5, 60)
+        ]
+    );
+    assert!(acts.iter().any(|a| matches!(a, HostAction::CreateModelObject { model, kind: 2, decay_ms: 1000, .. } if model == "BOX")));
+    assert!(
+        host.calls().join("|").contains("say 7 900,900,900"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// The spec `eq.create_npc` hands to the zone for a script's table
+fn created_npc_spec(table: &str) -> crate::NpcSpec {
+    let (q, host, _d) = setup(&format!(
+        "function event_say(e)
+  eq.create_npc({table}, 1, 2, 3, 4)
+end"
+    ));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    host.actions()
+        .into_iter()
+        .find_map(|a| match a {
+            HostAction::CreateNpc { spec, pos } => {
+                assert_eq!(pos, [1.0, 2.0, 3.0, 4.0]);
+                Some(spec)
+            }
+            _ => None,
+        })
+        .expect("create_npc")
+}
+
+/// Kept C++ quirk of `LuaCreateNPCParse`: a missing numeric field writes its default into `size`, not into itself
+#[test]
+fn afk_feigned_max_level_consumption_and_exp_enabled_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetAFK(1) c:SetFeigned(true) c:SetClientMaxLevel(70) c:SetConsumption(1000, 2000) c:SetEXPEnabled(false)
+  e.self:Say(c:GetClientMaxLevel())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("SetAFK", 1, 0),
+            ("SetFeigned", 1, 0),
+            ("SetClientMaxLevel", 70, 0),
+            ("SetConsumption", 1000, 2000),
+            ("SetEXPEnabled", 0, 0),
+        ]
+    );
+}
+
+#[test]
+fn entity_list_door_by_entity_id_and_group_by_leader_name() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local d, none = l:GetDoorsByID(15), l:GetDoorsByID(99)
+  e.self:Say(tostring(d.valid) .. tostring(none.null) .. tostring(l:GetGroupByLeaderName("Nobody").valid))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("say 7 truetruefalse"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn client_worn_counts_train_disc_and_special_bind_location() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:TrainDisc(1234)
+  local weight = c:CalcCurrentWeight()
+  local z = eq.get_zone()
+  e.self:Say(c:CountItemEquippedByID(1001) .. "," .. c:CountAugmentEquippedByID(77) .. "," .. tostring(c:HasAugmentEquippedByID(77)) ..
+    tostring(c:HasAugmentEquippedByID(0)) .. "," .. tostring(z:IsSpecialBindLocation(1, 2, 3, 4)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            slot_items: vec![
+                (2, 1001, [77, 0, 0, 0, 0, 0]),
+                (5, 1001, [77, 77, 0, 0, 0, 0]),
+                (30, 1001, [77, 0, 0, 0, 0, 0]),
+            ],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // slot 30 is not a worn slot
+    assert!(
+        host.calls().join("|").contains("say 7 2,3,truefalse,false"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().iter().any(|a| matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key: "TrainDisc", args }, .. } if args[0] == 1234.0)));
+}
+
+#[test]
+fn bind_skill_class_and_corpse_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetBindPoint() c:SetBindPoint(13) c:SetBindPoint(13, 5, 10, 20, 30)
+  c:SetSkillPoints(9) c:IncreaseSkill(5) c:IncreaseSkill(5, 3) c:SetBaseClass(4)
+  e.self:Say(c:GetCorpseCount() .. "," .. c:GetCorpseID(1))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64, args[3] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("SetBindPoint", 0, 0, 0),
+            ("SetBindPoint", 14 << 16, 0, 0),
+            ("SetBindPoint", 14 << 16 | 5, 10, 30),
+            ("SetSkillPoints", 9, 0, 0),
+            ("IncreaseSkill", 5, 1, 0),
+            ("IncreaseSkill", 5, 3, 0),
+            ("SetBaseClass", 4, 0, 0),
+        ]
+    );
+}
+
+#[test]
+fn zone_signal_instance_time_and_spawn_timer_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  z:Signal(7)
+  z:SetInstanceTimeRemaining(300)
+  z:ClearSpawnTimers()
+  z:DisableRespawnTimers()
+  eq.clear_spawn_timers()
+  e.self:Say(z:GetInstanceTimeRemaining())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::ZoneSet { key, value } => Some((key, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("signal", 7),
+            ("instance_time_remaining", 300),
+            ("clear_spawn_timers", 0),
+            ("disable_respawn_timers", 0),
+            ("clear_spawn_timers", 0),
+        ]
+    );
+}
+
+#[test]
+fn log_calls_instance_ids_and_spawned_npc_counts() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.log(1, "a") eq.log_combat("b") eq.log_spells("c")
+  local mine, other = eq.get_instance_ids("qeynos2"), eq.get_instance_ids_by_char_id("qeynos2", 5)
+  e.self:Say(#mine .. "," .. #other .. "," .. eq.count_spawned_npcs({100, 101}) .. "," .. eq.count_spawned_npcs({}) .. "," ..
+    eq.count_spawned_npcs(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let d = host.data_log.borrow().join("|");
+    assert!(d.contains("instance_ids") && d.contains("qeynos2"), "{d}");
+    assert!(
+        host.calls().join("|").contains("say 7 0,0,1,0,0"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn create_npc_missing_fields_put_their_defaults_into_size() {
+    let num =
+        |s: &crate::NpcSpec, k: &str| s.numbers.iter().find(|(n, _)| *n == k).map(|(_, v)| *v);
+    // only a few fields: they are set, the rest stays out (0 in the type), size is raid_target's default 0
+    let s = created_npc_spec(r#"{name = "Bob", level = 5, max_hp = 100, size = 9}"#);
+    assert_eq!(num(&s, "level"), Some(5.0));
+    assert_eq!(num(&s, "max_hp"), Some(100.0));
+    assert_eq!(
+        num(&s, "current_hp"),
+        None,
+        "30 is not applied to the field"
+    );
+    assert_eq!(num(&s, "runspeed"), None);
+    assert_eq!(
+        num(&s, "size"),
+        Some(0.0),
+        "the table's size 9 is overwritten by the later missing fields"
+    );
+    assert!(s.strings.contains(&("name", "Bob".to_string())));
+    assert!(s.strings.contains(&("lastname", String::new())));
+    // every field after attack_delay given: the last missing one is attack_delay, whose default is 30
+    let rest = "accuracy_rating = 1, avoidance_rating = 1, findable = true, trackable = true, slow_mitigation = 1,         maxlevel = 1, scalerate = 1, private_corpse = true, unique_spawn_by_name = true, underwater = true,         emoteid = 1, spellscale = 1, healscale = 1, no_target_hotkey = true, raid_target = true";
+    let s = created_npc_spec(&format!("{{name = \"Z\", {rest}}}"));
+    assert_eq!(num(&s, "size"), Some(30.0));
+    // wrong types count as missing; a string field takes only a string
+    let s = created_npc_spec(&format!(
+        "{{name = 5, level = \"high\", findable = 1, special_abilities = \"1,1\", {rest}}}"
+    ));
+    assert_eq!(num(&s, "level"), None);
+    assert!(
+        s.strings.contains(&("name", "_".to_string())),
+        "the default text of a non-string name"
+    );
+    assert!(
+        s.strings
+            .contains(&("special_abilities", "1,1".to_string()))
+    );
+    // a number is cast to the field's width: 300 in a uint8
+    let s = created_npc_spec(r#"{gender = 300}"#);
+    assert_eq!(num(&s, "gender"), Some(44.0));
+}
+
+#[test]
+fn inventory_read_calls_of_a_null_and_a_real_inventory() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  e.self:Say(table.concat({tostring(inv:CheckNoDrop(23)), tostring(inv:SupportsContainers(23)), inv:FindFreeSlot(false, true),
+    inv:FindFreeSlot(true, false, 3, true), inv:HasItemByUse(5), inv:HasItemByUse(5, 2, 1),
+    tostring(inv:HasSpaceForItem(e.self, 1))}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("say 7 false,false,0,0,0,0,false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn environment_damage_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SetEnvironmentDamageModifier(25)
+  e.other:SetInvulnerableEnvironmentDamage(true)
+  e.self:Say(e.other:GetEnvironmentDamageModifier() .. tostring(e.other:GetInvulnerableEnvironmentDamage()))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let n = host
+        .actions()
+        .iter()
+        .filter(|a| matches!(a, HostAction::MobOp { op: crate::MobOp::Set { key, .. }, .. } if key.ends_with("EnvironmentDamage") || key.ends_with("EnvironmentDamageModifier")))
+        .count();
+    assert_eq!(n, 2);
+}
+
+#[test]
+fn learnable_and_scribeable_lists_are_tables() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(#c:GetLearnableDisciplines() .. #c:GetLearnableDisciplines(5) .. #c:GetScribeableSpells(1, 60))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("say 7 000"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn popup_html_helpers() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = eq.popup_center_message("<b>abc</b>")
+  local _, nb = string.gsub(c, "&nbsp;", "")
+  e.self:Say(table.concat({eq.popup_break(), eq.popup_break(2), #eq.popup_indent(), eq.popup_link("a"), eq.popup_link("a", "b"),
+    eq.popup_table("x"), eq.popup_table(""), eq.popup_table_cell(), eq.popup_table_cell("y"), eq.popup_table_row("z"),
+    eq.popup_color_message("", "m"), eq.popup_color_message("red", "m"), eq.popup_color_message("red", ""), nb}, "|"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let expect = "<br>|<br><br>|48|<a href=\"a\">a</a>|<a href=\"a\">b</a>|<table>x</table>||<td></td>|<td>y</td>|<tr>z</tr>|m|<c \"hex_color-0\">m</c>||51";
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.ends_with(&format!("{expect} None"))),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn corpse_bury_summon_and_entity_list_feign_and_doors() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local c = l:GetCorpseByID(20)
+  c:Bury()
+  e.self:Say(tostring(c:Summon(e.other, true, false)) .. tostring(c:Summon(e.self)))
+  l:ClearFeignAggro(e.other)
+  l:OpenDoorsNear(e.self)
+  l:OpenDoorsNear(e.other)
+end"#,
+    );
+    host.add_mob(20, EntKind::Corpse, "Bob's corpse", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let corpse_ops: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::CorpseOp { id, op } => Some((*id, op.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        corpse_ops,
+        vec![
+            (20, crate::CorpseOp::Bury),
+            (
+                20,
+                crate::CorpseOp::Summon {
+                    client: CLIENT,
+                    spell: true,
+                    check_distance: false
+                }
+            ),
+        ]
+    );
+    let sets: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                id,
+                op: crate::MobOp::Set { key, .. },
+            } => Some((*id, *key)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![(CLIENT, "ClearFeignAggro"), (NPC, "OpenDoorsNear")]
+    );
+    assert!(
+        host.calls().join("|").contains("truefalse"),
+        "{:?}",
+        host.calls()
     );
 }
 
@@ -8933,4 +9814,306 @@ end"#
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert_eq!(host.calls(), vec!["say 7 paid None"]);
     assert!(host.actions().is_empty(), "{:?}", host.actions());
+}
+
+/// The player events of the item clicks, the merchants and the augments hand a script the fields of the
+/// C++ `handle_player_*` (`handle_player_item_click`, `_merchant`, `_merchant_presell`,
+/// `_alt_currency_merchant`, `_augment_insert`, `_augment_remove`), and the item events those of
+/// `handle_item_augment*` and `handle_item_proc`.
+#[test]
+fn item_click_merchant_and_augment_events_fill_their_tables() {
+    let d = Dir::new();
+    d.put(
+        "global/player.lua",
+        r#"function event_item_click_client(e)
+  e.self:Message(1, "click " .. e.slot_id .. " " .. e.item_id .. " " .. e.item_name .. " " .. e.spell_id .. " " .. e.item:GetID())
+end
+function event_item_click_cast_client(e) e.self:Message(2, "cast " .. e.slot_id .. " " .. e.item_id) return 5 end
+function event_merchant_buy(e)
+  e.self:Message(3, "buy " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_quantity .. " " .. e.item_cost)
+end
+function event_merchant_sell(e)
+  e.self:Message(4, "sell " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_quantity .. " " .. e.item_cost)
+end
+function event_merchant_presell(e)
+  e.self:Message(5, "presell " .. e.slot_id .. " " .. e.item_id .. " " .. e.item_type .. " " .. e.other:GetID() .. " " .. e.item:GetID())
+  return -1
+end
+function event_alt_currency_merchant_buy(e)
+  e.self:Message(6, "abuy " .. e.currency_id .. " " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_cost)
+end
+function event_alt_currency_merchant_sell(e)
+  e.self:Message(7, "asell " .. e.currency_id .. " " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_cost)
+end
+function event_augment_insert_client(e)
+  e.self:Message(8, "ins " .. e.item_id .. " " .. e.item_slot .. " " .. e.augment_id .. " " .. e.augment_slot .. " " .. e.item:GetID() .. " " .. e.augment:GetID())
+end
+function event_augment_remove_client(e)
+  e.self:Message(9, "rem " .. e.item_id .. " " .. e.item_slot .. " " .. e.augment_id .. " " .. e.augment_slot .. " " .. tostring(e.destroyed) .. " " .. e.item:GetID() .. " " .. e.augment:GetID())
+end"#,
+    );
+    d.put(
+        "global/items/5001.lua",
+        r#"function event_augment_item(e) e.owner:Message(10, "augmented " .. e.self:GetID() .. " " .. e.aug:GetID() .. " " .. e.slot_id) end
+function event_unaugment_item(e) e.owner:Message(11, "unaugmented " .. e.aug:GetID() .. " " .. e.slot_id) end
+function event_weapon_proc(e) e.owner:Message(12, "proc " .. e.target:GetID() .. " " .. tostring(e.spell.valid) .. " " .. e.spell:ID()) return 1 end"#,
+    );
+    d.put(
+        "global/items/5002.lua",
+        r#"function event_augment_insert(e) e.owner:Message(13, "inserted " .. e.self:GetID() .. " " .. e.item:GetID() .. " " .. e.slot_id) end
+function event_augment_remove(e) e.owner:Message(14, "removed " .. e.item:GetID() .. " " .. e.slot_id .. " " .. tostring(e.destroyed)) end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    let it = |id: u32, name: &str| ItemInfo {
+        id,
+        name: name.into(),
+        ..Default::default()
+    };
+    let (sword, aug) = (it(5001, "Sword"), it(5002, "Gem"));
+    q.event_player_ex(Event::ItemClickClient, CLIENT, "23", 0, Some(&sword), None);
+    let r = q.event_player_ex(
+        Event::ItemClickCastClient,
+        CLIENT,
+        "24",
+        0,
+        Some(&sword),
+        None,
+    );
+    assert_eq!(r, 5);
+    q.event_player(Event::MerchantBuy, CLIENT, "11 22 33 2 400", 0);
+    q.event_player(Event::MerchantSell, CLIENT, "11 22 34 1 50", 0);
+    let r = q.event_player_ex(
+        Event::MerchantPresell,
+        CLIENT,
+        "30 5001 2",
+        0,
+        Some(&sword),
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r, -1);
+    q.event_player(Event::AltCurrencyMerchantBuy, CLIENT, "5 11 22 33 70", 0);
+    q.event_player(Event::AltCurrencyMerchantSell, CLIENT, "5 11 22 33 9", 0);
+    q.set_extra_items(vec![sword.clone(), aug.clone()]);
+    q.event_player(Event::AugmentInsertClient, CLIENT, "5001 -1 5002 0", 0);
+    q.event_player(Event::AugmentRemoveClient, CLIENT, "5001 23 5002 0 1", 0);
+    q.set_extra_items(vec![aug.clone()]);
+    let c = Some(EntRef::client(CLIENT));
+    q.event_item(Event::AugmentItem, c, &sword, "5001", "", 0, 0, None);
+    q.event_item(Event::UnaugmentItem, c, &sword, "5001", "", 2, 0, None);
+    q.set_extra_items(vec![sword.clone()]);
+    q.event_item(Event::AugmentInsert, c, &aug, "5002", "", 0, 0, None);
+    q.event_item(Event::AugmentRemove, c, &aug, "5002", "1", 3, 0, None);
+    q.set_extra_items(vec![]);
+    let r = q.event_item(
+        Event::WeaponProc,
+        c,
+        &sword,
+        "5001",
+        "",
+        2000,
+        0,
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r.0, 1);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    let m = |n: u32, t: &str| format!("message {CLIENT} {n} {t}");
+    for want in [
+        m(1, "click 23 5001 Sword 0 5001"),
+        m(2, "cast 24 5001"),
+        m(3, "buy 11 22 33 2 400"),
+        m(4, "sell 11 22 34 1 50"),
+        m(5, &format!("presell 30 5001 2 {NPC} 5001")),
+        m(6, "abuy 5 11 22 33 70"),
+        m(7, "asell 5 11 22 33 9"),
+        m(8, "ins 5001 -1 5002 0 5001 5002"),
+        m(9, "rem 5001 23 5002 0 true 5001 5002"),
+        m(10, "augmented 5001 5002 0"),
+        m(11, "unaugmented 5002 2"),
+        m(13, "inserted 5002 5001 0"),
+        m(14, "removed 5001 3 true"),
+    ] {
+        assert!(calls.contains(&want), "{want} missing from {calls:?}");
+    }
+    // the weapon proc: the target, and the proc's spell
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.as_str() == m(12, &format!("proc {NPC} true 2000"))),
+        "{calls:?}"
+    );
+}
+
+/// `eq.send_mail`, `eq.remove_item` and `eq.send_parcel` (lua_general.cpp): the mail, the removal and the delivery
+/// are zone actions, the parcel's row is a data call, a refused parcel (or a table without a recipient, an item or a
+/// quantity, or no table at all) answers false.
+#[test]
+fn mail_remove_item_and_parcel_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.send_mail("Bob", "Alice", "Hello", "The body")
+  eq.remove_item(1001)
+  eq.remove_item(1002, 3)
+  local a = eq.send_parcel({name = "Bob", item_id = 5, quantity = 2, from_name = "Alice", note = "n", augment_two = 9})
+  local b = eq.send_parcel({name = "Nobody", item_id = 5, quantity = 1})
+  local c = eq.send_parcel({item_id = 5, quantity = 1})
+  local d = eq.send_parcel({name = "Bob", item_id = 5})
+  local f = eq.send_parcel(5)
+  e.self:Say(tostring(a) .. tostring(b) .. tostring(c) .. tostring(d) .. tostring(f))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "go", 0, &[]);
+    assert_eq!(host.calls(), vec!["say 7 truefalsefalsefalsefalse None"]);
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SendMail {
+                to: "Bob".into(),
+                from: "Alice".into(),
+                subject: "Hello".into(),
+                message: "The body".into(),
+            },
+            HostAction::RemoveItem {
+                client: CLIENT,
+                item_id: 1001,
+                quantity: 1,
+            },
+            HostAction::RemoveItem {
+                client: CLIENT,
+                item_id: 1002,
+                quantity: 3,
+            },
+            HostAction::ParcelDelivery {
+                slot: 4,
+                to: "Bob".into(),
+            },
+        ]
+    );
+    let log = host.data_log.borrow().join(
+        "
+",
+    );
+    assert!(log.contains("ParcelInsert { name: \"Bob\", character_id: 0, item_id: 5, quantity: 2, augments: [0, 9, 0, 0, 0, 0], from_name: \"Alice\", note: \"n\", max_items: 50 }"), "{log}");
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// `Client:PutItemInInventory(slot, inst)` and `Client:DecreaseByID(item, quantity)`: the put goes to the zone with the
+/// instance's item, the decrease answers false when the client holds fewer and acts otherwise.
+#[test]
+fn put_item_in_inventory_and_decrease_by_id_act() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local inst = c:GetInventory():GetItem(13)
+  e.self:Say(tostring(c:PutItemInInventory(23, inst)) .. tostring(c:DecreaseByID(31337, 3)) .. tostring(c:DecreaseByID(31337, 9)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec!["item_at 3 13 None", "say 7 truetruefalse None"]
+    );
+    let acts = host.actions();
+    assert!(
+        matches!(
+            acts.as_slice(),
+            [
+                HostAction::PutItemInInventory {
+                    client: CLIENT,
+                    slot: 23,
+                    ..
+                },
+                HostAction::DecreaseByID {
+                    client: CLIENT,
+                    item_id: 31337,
+                    quantity: 3
+                }
+            ]
+        ),
+        "{acts:?}"
+    );
+}
+
+/// `Inventory:PutItem` / `PushCursor` / `PopItem` / `SwapItem` (the raw profile calls, in memory only), `Client:DropItem`
+/// and `Object:DeleteItem`: the answers come from the inventory as the event found it, the changes go out as actions,
+/// a null instance, an empty slot and a swap that cannot be done do nothing.
+#[test]
+fn raw_inventory_mutators_drop_item_and_object_delete_item_act() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local inv = c:GetInventory()
+  local inst = inv:GetItem(13)
+  local none = inv:GetItem(99)
+  local out = {}
+  table.insert(out, inv:PutItem(23, inst))
+  table.insert(out, inv:PutItem(5, inst))
+  table.insert(out, inv:PutItem(23, none))
+  table.insert(out, inv:PushCursor(inst))
+  table.insert(out, inv:PushCursor(none))
+  table.insert(out, inv:PopItem(13):GetID())
+  table.insert(out, inv:PopItem(14):GetID())
+  table.insert(out, tostring(inv:SwapItem(23, 24)))
+  table.insert(out, tostring(inv:SwapItem(1, 2)))
+  c:DropItem(33)
+  eq.get_entity_list():GetObjectByID(20):DeleteItem(3)
+  e.self:Say(table.concat(out, " "))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls().last().unwrap(),
+        "say 7 23 -1 0 33 0 100 0 true false None"
+    );
+    use crate::{HostAction as A, ObjectOp};
+    let augments = [0, 300, 0, 0, 0, 0];
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::InvPut {
+                client: CLIENT,
+                slot: 23,
+                item_id: 100,
+                charges: 1,
+                augments,
+                attuned: false
+            },
+            A::InvPut {
+                client: CLIENT,
+                slot: 5,
+                item_id: 100,
+                charges: 1,
+                augments,
+                attuned: false
+            },
+            A::InvPushCursor {
+                client: CLIENT,
+                item_id: 100,
+                charges: 1,
+                augments,
+                attuned: false
+            },
+            A::InvPop {
+                client: CLIENT,
+                slot: 13
+            },
+            A::InvSwap {
+                client: CLIENT,
+                source: 23,
+                dest: 24
+            },
+            A::DropItem {
+                client: CLIENT,
+                slot: 33
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::DeleteItem(3)
+            },
+        ]
+    );
 }

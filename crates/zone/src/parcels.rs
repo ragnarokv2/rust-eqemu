@@ -8,9 +8,9 @@
 //! The window gets one `OP_ItemPacket` per parcel (a cereal archive the RoF2 encoder turns into
 //! the parcel item packet); a client sends coin by moving it into the trade slot (`OP_MoveCoin`).
 //!
-//! Not ported: the player event logs (`PARCEL_SEND`, `PARCEL_RETRIEVE`), evolving item amounts
+//! Not ported: evolving item amounts
 //! beyond the instance field, the parcel timer's phase (it starts at the first use, not at
-//! the client's creation).
+//! the client's creation). The player event logs (`PARCEL_SEND`, `PARCEL_RETRIEVE`) are `pe_parcel`.
 
 use crate::transfer_check::Transfer;
 use std::collections::BTreeMap;

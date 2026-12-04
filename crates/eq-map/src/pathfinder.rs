@@ -27,7 +27,7 @@ pub const PATHING_ALL: i32 = 65535;
 pub const PATHING_NOT_DISABLED: i32 = PATHING_ALL ^ PATHING_DISABLED;
 
 /// RuleI(Pathing, MaxNavmeshNodes) default.
-pub const DEFAULT_MAX_NAVMESH_NODES: i32 = 1024;
+pub const DEFAULT_MAX_NAVMESH_NODES: i32 = 4092;
 /// RuleR(Pathing, NavmeshStepSize) default (what `#path show` uses).
 pub const DEFAULT_NAVMESH_STEP_SIZE: f32 = 100.0;
 

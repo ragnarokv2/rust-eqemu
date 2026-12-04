@@ -2,8 +2,8 @@
 //! Mob::SetSpecialAbility / SetSpecialAbilityParam / ModSkillDmgTaken / TempName / SetBodyType /
 //! ChangeSize, NPC::SaveGuardSpot.
 //!
-//! Not ported: the respawn of the spawn packet when a body type change needs one (types 11 and
-//! 65+), and the item/spell bonuses of GetSkillDmgTaken (only the script's modifier is applied).
+//! Not ported: the item/spell bonuses of GetSkillDmgTaken (only the script's modifier is applied). The respawn of
+//! the spawn packet when a body type change needs one (types 11 and 65+) is `set_body_type`.
 
 use eq_formulas::mob::special as sp;
 use eq_quest_lua::MobOp;
@@ -37,7 +37,43 @@ pub(crate) fn encode_abilities(
 /// `SkillDmgTaken_Mod` has `HIGHEST_SKILL + 2` slots; the last is "all skills"
 const SLOTS: usize = eq_formulas::mob::ALL_SKILLS + 1;
 
+/// `NPC::FacesTarget`: an NPC turns to face somebody unless its base race is in
+/// `NPC:ExcludedFaceTargetRaces` (a comma separated list of race ids).
+pub(crate) fn faces_target(excluded_races: &str, race: u16) -> bool {
+    excluded_races.is_empty() || !excluded_races.split(',').any(|r| r == race.to_string())
+}
+
 impl Server {
+    /// `NPC::DoQuestPause(m)` (run before the say event of the script): a walking NPC that does not hate
+    /// `m` stops for `NPC:SayPauseTimeInSec` seconds and faces `m`; a standing one that is not sitting or
+    /// dead faces `m`; nobody faces a sneaking client or an excluded race.
+    pub(crate) fn npc_do_quest_pause(&mut self, npc: u16, m: u16) {
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let (moving, hates, appearance, race) = (
+            n.moving,
+            n.combat.hate.contains(m),
+            n.appearance,
+            n.npc_type.race,
+        );
+        let sneaking = self
+            .entity
+            .clients
+            .get(&m)
+            .is_some_and(|c| c.combat.sneaking);
+        let faces = faces_target(self.rules.s("NPC:ExcludedFaceTargetRaces"), race);
+        if moving && !hates {
+            let secs = self.rules.i("NPC:SayPauseTimeInSec");
+            self.quest_mob_op(npc, MobOp::PauseWandering(secs as _));
+            if faces && !sneaking {
+                self.quest_mob_op(npc, MobOp::FaceTarget(Some(m as _)));
+            }
+        } else if !moving && faces && !sneaking && appearance != 1 && appearance != 3 {
+            self.quest_mob_op(npc, MobOp::FaceTarget(Some(m as _)));
+        }
+    }
+
     /// `NPC::AddSpellToNPCList`: an invalid spell is ignored, the entry goes to the end of the list
     /// (upstream does not sort it), and a list that was empty starts its cast timer at a random
     /// 0 to 300 ms.
@@ -470,8 +506,8 @@ impl Server {
                             if on { "now" } else { "no longer" }
                         ),
                     );
-                    // AppearanceType::GM
-                    self.send_appearance(id, 14, u32::from(on), true);
+                    // AppearanceType::GM = 20
+                    self.send_appearance(id, 20, u32::from(on), true);
                     self.client_update_who(id, 0);
                 }
             }
@@ -574,6 +610,29 @@ impl Server {
                     };
                     if hit {
                         self.fade_spell_buff(id, slot);
+                    }
+                }
+            }
+            // Client::MessageString(type, string_id, distance): to the client, or to the clients near it
+            MobOp::MessageString {
+                typ,
+                string_id,
+                distance,
+            } => {
+                if self.entity.clients.contains_key(&id) {
+                    if distance > 0 {
+                        let mut b = string_id.to_le_bytes().to_vec();
+                        b.extend(typ.to_le_bytes());
+                        b.extend(0u32.to_le_bytes());
+                        self.entity.queue_close_clients(
+                            id,
+                            false,
+                            distance as f32,
+                            eq_rof2::ops::OP_SimpleMessage,
+                            &b,
+                        );
+                    } else if let Some(c) = self.entity.clients.get_mut(&id) {
+                        c.message_string(typ, string_id);
                     }
                 }
             }

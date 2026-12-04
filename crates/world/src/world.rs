@@ -73,6 +73,16 @@ pub enum Ev {
         addr: SocketAddr,
         data: Vec<u8>,
     },
+    /// a log line for the GMs of every zone (log_relay.rs)
+    LogGmsay {
+        color: u32,
+        lines: Vec<String>,
+    },
+    /// a log message for a Discord webhook (log_relay.rs)
+    LogDiscord {
+        webhook_id: u32,
+        text: String,
+    },
     Shutdown,
 }
 
@@ -136,6 +146,8 @@ pub struct World {
     pub hooks: std::sync::Arc<dyn crate::hooks::WorldHooks>,
     /// optional metrics (`server.metrics.port`; None = off)
     pub metrics: Option<std::sync::Arc<crate::metrics::WorldMetrics>>,
+    /// optional live feed of the player events (`server.api.port`; None = off)
+    pub events: Option<std::sync::Arc<eq_events::Hub>>,
     pub char_create: crate::client::CharCreateData,
     /// content_flags rows (flag_name, enabled) for ContentFilterCriteria
     pub content_flags: Vec<(String, bool)>,
@@ -165,6 +177,8 @@ pub struct World {
 impl World {
     pub fn new(cfg: Config, rules: Rules, db: Db, ev_tx: UnboundedSender<Ev>) -> World {
         let ports_free = (cfg.zone_port_low..=cfg.zone_port_high).collect();
+        // DynamicZoneManager::m_process_throttle_timer
+        let dz_rate = rules.i("DynamicZone:WorldProcessRate") as u32;
         World {
             ls: cfg.logins.iter().map(LoginServer::new).collect(),
             cfg,
@@ -206,6 +220,7 @@ impl World {
             net: None,
             hooks: std::sync::Arc::new(crate::hooks::Vanilla),
             metrics: None,
+            events: None,
             char_create: Default::default(),
             content_flags: vec![],
             clients_pending_enter: vec![],
@@ -215,7 +230,7 @@ impl World {
             console: HashMap::new(),
             pe_retention_timer: Timer::new(3600000),
             purge_instance_timer: Timer::new(450000),
-            dz_process_timer: Timer::new(6000),
+            dz_process_timer: Timer::new(dz_rate),
             dz_proc: HashMap::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),
@@ -447,6 +462,8 @@ impl World {
             Ev::LsMsg { idx, op, data } => Box::pin(self.ls_message(idx, op, &data)).await,
             Ev::LsDown { idx } => self.ls_down(idx),
             Ev::Udp { addr, data } => self.udp_in(addr, &data),
+            Ev::LogGmsay { color, lines } => self.log_gmsay(color, &lines),
+            Ev::LogDiscord { webhook_id, text } => self.log_discord(webhook_id, &text),
             Ev::Shutdown => {
                 eq_log::info!("[world] Caught signal");
                 self.run = false;
@@ -508,6 +525,8 @@ pub async fn servertalk_server(listener: TcpListener, key: Vec<u8>, ev: Unbounde
     let mut next: ConnId = 1;
     loop {
         let Ok((s, peer)) = listener.accept().await else {
+            // an error that stays (no file descriptor left) is not tried again without a pause
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             continue;
         };
         let id = next;

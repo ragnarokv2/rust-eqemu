@@ -4,8 +4,9 @@
 //! `trap_template`), zone.cpp `LoadLDoNTraps` / `LoadLDoNTrapEntries`, attack.cpp (a chest that is hit) -
 //! upstream 1d9cb5c.
 //!
-//! Not ported: EVENT_LDON_POINTS_GAIN/LOSS, EVENT_INSPECT, the group and raid split of the chest experience
-//! (the opener gets it), the target being an aura (auras are not NPCs here).
+//! Not ported: the group and raid split of the chest experience
+//! (the opener gets it), the target being an aura (an aura NPC is not refused). EVENT_LDON_POINTS_GAIN/LOSS is
+//! raised by `update_ldon_points`, EVENT_INSPECT by ops_b.rs.
 
 use std::collections::HashMap;
 
@@ -18,16 +19,16 @@ use crate::inventory::chat_color;
 pub const CLASS_LDON_TREASURE: u8 = 62;
 /// `SpecialAbility::OpenImmunity`
 const OPEN_IMMUNITY: usize = 53;
-/// `LDoNChestTypes`: 1 mechanical, 2 cursed, 3 magical (the trap kinds the skills can take apart)
+/// `LDoNChestTypes`: 1 mechanical, 2 magical, 3 cursed (`ldon_trap_templates.type`)
 /// `ST_LDoNChest_Cursed`
 const LDON_CHEST_CURSED: i32 = 34;
-pub const LDON_TYPE_CURSED: u8 = 2;
-pub const LDON_TYPE_MAGICAL: u8 = 3;
+pub const LDON_TYPE_CURSED: u8 = 3;
+pub const LDON_TYPE_MAGICAL: u8 = 2;
 pub const LDON_TYPE_MECHANICAL: u8 = 1;
 /// the skill ids
 const SKILL_SENSE_TRAPS: usize = 62;
-const SKILL_DISARM_TRAPS: usize = 63;
-const SKILL_PICK_LOCK: usize = 71;
+const SKILL_DISARM_TRAPS: usize = 17;
+const SKILL_PICK_LOCK: usize = 35;
 /// the string ids
 const LDON_DONT_KNOW_TRAPPED: u32 = 7552;
 const LDON_HAVE_DISARMED: u32 = 7553;
@@ -306,6 +307,10 @@ impl Server {
         if self.entity.npcs[&chest].ldon.trapped {
             if self.entity.npcs[&chest].ldon.spell_id != 0 {
                 self.ldon_trap_goes_off(id, chest).await;
+                // the trap's spell ran: the chest may be gone (a reflected spell can kill it)
+                if !self.is_chest(chest) {
+                    return;
+                }
             } else if let Some(n) = self.entity.npcs.get_mut(&chest) {
                 n.ldon.spell_id = 0;
                 n.ldon.trapped = false;
@@ -471,6 +476,9 @@ impl Server {
         }
         if self.entity.npcs[&chest].ldon.trapped {
             self.ldon_trap_goes_off(id, chest).await;
+            if !self.is_chest(chest) {
+                return;
+            }
         }
         let ldon = self.entity.npcs[&chest].ldon.clone();
         if !ldon.locked {
@@ -957,7 +965,7 @@ mod tests {
         chest(&mut s, npc, false, true, 1);
         s.handle_ldon_pick_lock(id).await;
         assert!(s.entity.npcs[&npc].ldon.locked, "no skill");
-        skill(&mut s, id, 71, 200);
+        skill(&mut s, id, SKILL_PICK_LOCK, 200);
         s.handle_ldon_pick_lock(id).await;
         assert!(!s.entity.npcs[&npc].ldon.locked);
         // a cursed lock cannot be picked
@@ -976,6 +984,11 @@ mod tests {
     #[tokio::test]
     async fn ldon_spells_follow_the_chest_kind() {
         use crate::spell_effects::tests::spell;
+        // the numbers of ldon_trap_templates.type (LDoNChestTypes)
+        assert_eq!(
+            (LDON_TYPE_MECHANICAL, LDON_TYPE_MAGICAL, LDON_TYPE_CURSED),
+            (1, 2, 3)
+        );
         let (mut s, id, npc) = world();
         let mut sense = spell(900, 164, 0, 0, false);
         sense.formula.max_value[0] = 200;
@@ -1010,8 +1023,8 @@ mod tests {
         chest(&mut s, npc, true, false, 1);
         s.handle_ldon_sense_traps(id);
         assert!(!s.entity.npcs[&npc].ldon.detected, "no skill");
-        skill(&mut s, id, 62, 200);
-        skill(&mut s, id, 63, 200);
+        skill(&mut s, id, SKILL_SENSE_TRAPS, 200);
+        skill(&mut s, id, SKILL_DISARM_TRAPS, 200);
         s.handle_ldon_sense_traps(id);
         assert!(s.entity.npcs[&npc].ldon.detected);
         s.handle_ldon_disarm_traps(id).await;

@@ -291,6 +291,8 @@ impl Server {
         self.zone_in_no_rent.remove(&id);
         self.zone_in_tasks.remove(&id);
         self.zone_in_connect.remove(&id);
+        self.afk_forget(id);
+        self.gm_tools.forget(id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),
@@ -497,8 +499,7 @@ impl Server {
         self.world.send(OP_CLIENT_LIST, pod::bytes(&s));
     }
 
-    /// EntityList::MessageStatus: every client with status >= min_status (guild filter unported:
-    /// guilds are not loaded, so a guild-only message reaches no one).
+    /// EntityList::MessageStatus: every client with status >= min_status, of that guild when one is given.
     pub fn message_status(&mut self, guild: u32, min_status: i16, typ: u32, msg: &[u8]) {
         let text = eq_db_repos::latin1_decode(msg);
         for c in self.entity.clients.values_mut() {

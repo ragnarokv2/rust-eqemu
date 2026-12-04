@@ -18,11 +18,12 @@ pub(crate) const SE_CHARM: i32 = 22;
 /// SE_CharmBreakChance (Total Domination)
 const SE_CHARM_BREAK_CHANCE: i32 = 243;
 /// `AppearanceType::Pet`
-const APPEARANCE_PET: u16 = 14;
+/// AppearanceType::Pet: the entity id of the owner, 0 for none (14 is the animation)
+const APPEARANCE_PET: u16 = 25;
 const CANNOT_CHARM: u32 = 267;
 const CANNOT_CHARM_YET: u32 = 248;
 const TARGET_RESISTED: u32 = 425;
-const CANNOT_AFFECT_PC: u32 = 1204;
+const CANNOT_AFFECT_PC: u32 = 210;
 /// `SpecialAbility::CharmImmunity`
 const CHARM_IMMUNITY: usize = 14;
 
@@ -267,16 +268,9 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !remove && n.charm_saved.is_none() {
-            n.charm_saved = Some(Box::new(crate::npc::CharmSaved {
-                combat: n.npc_type.combat.clone(),
-                special_abilities: n.npc_type.special_abilities.clone(),
-            }));
-        }
-        let Some(saved) = n.charm_saved.clone() else {
-            return;
-        };
-        let own = &saved.combat;
+        // default_ac, default_attack_delay ... as the constructor took them
+        let spawn = n.spawn_type.clone();
+        let own = &spawn.combat;
         let mut c = n.npc_type.combat.clone();
         let pick = |charm: i64, default: i64| if remove { default } else { charm };
         let ac = pick(i64::from(c.charm_ac), i64::from(own.ac));
@@ -311,7 +305,7 @@ impl Server {
         std::sync::Arc::make_mut(&mut n.npc_type).combat = c;
         if clear {
             if remove {
-                let (special, param) = crate::combat_data::abilities(&saved.special_abilities);
+                let (special, param) = crate::combat_data::abilities(&spawn.special_abilities);
                 n.ai.special = special;
                 n.ai.special_param = param;
             } else {
@@ -320,9 +314,6 @@ impl Server {
                     eq_formulas::mob::special::MAX];
             }
             n.sync_special_abilities();
-        }
-        if remove {
-            n.charm_saved = None;
         }
     }
 
@@ -647,6 +638,10 @@ impl Server {
             duration: Timer::new(secs.saturating_mul(1000)),
             target: 0,
         });
+        // Pets:UnTargetableSwarmPet: the spawn goes out as body type NoTarget (the old clients cannot target it)
+        if self.rules.b("Pets:UnTargetableSwarmPet") {
+            npc.bodytype = 11;
+        }
         if let Some(name) = &owner_name {
             let mut p = PetState::new(owner, name.clone(), pet_type::SWARM, 0, 0);
             if !followme {
@@ -749,8 +744,8 @@ impl Server {
     /// The hit point regeneration of `NPC::Process`: `hp_regen_per_second` every second, and on the 6 s
     /// tick `hp_regen` (plus the buff `HPRegen`) with the sitting bonus of 3 and `NPC:OOCRegen` (a percent
     /// of the maximum, used when larger) while not engaged; a pet out of combat gets level / 5 on top of
-    /// the plain regen unless the rule is on. Engaged NPCs keep only the plain regen. Not ported: item
-    /// `HPRegen` bonuses of NPCs and the meditate mana term.
+    /// the plain regen unless the rule is on. Engaged NPCs keep only the plain regen. The plain regen
+    /// includes the `HPRegen` of what the NPC wears.
     pub(crate) fn npc_regen_tick(&mut self) {
         let ooc = i64::from(self.rules.i("NPC:OOCRegen"));
         let mut hurt = vec![];
@@ -762,14 +757,21 @@ impl Server {
                 n.npc_type.combat.hp_regen,
                 n.npc_type.combat.hp_regen_per_second,
             );
+            // (`SetHP` of the per second regen sends nothing: the targeters see it at the next tic's SendHPUpdate)
             if per_second > 0 && n.regen_sec.check() && n.current_hp < n.max_hp {
                 n.current_hp = (n.current_hp + per_second).clamp(0, n.max_hp);
-                hurt.push((n.id, n.current_hp, n.max_hp));
             }
-            if !n.regen_tic.check() || n.current_hp >= n.max_hp {
+            if !n.regen_tic.check() {
                 continue;
             }
-            let plain = base_regen + n.buffs.stats.hp_regen;
+            // SendHPUpdate at every tic, hurt or not
+            if n.current_hp >= n.max_hp {
+                hurt.push((n.id, n.current_hp, n.max_hp));
+                continue;
+            }
+            // GetNPCHPRegen: hp_regen + itembonuses.HPRegen + spellbonuses.HPRegen
+            let item_regen = n.item_bonuses.as_ref().map_or(0, |b| b.hp_regen);
+            let plain = base_regen + item_regen + n.buffs.stats.hp_regen;
             let sitting = if n.appearance == 1 { 3 } else { 0 };
             let ooc_calc = if ooc > 0 { n.max_hp * ooc / 100 } else { 0 };
             let engaged = !n.combat.hate.is_empty();

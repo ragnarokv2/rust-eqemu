@@ -2,8 +2,8 @@
 //! the Seperator argument parser of common/seperator.h and the command_settings /
 //! command_subsettings status levels and aliases. The commands themselves are in gmcmd_cmds.rs.
 //!
-//! Not ported: saylinks in messages (plain text instead), the EVENT_COMMAND / EVENT_GM_COMMAND quest
-//! events, GM command player event logs, bot commands (Bots are off).
+//! Not ported: saylinks in messages (plain text instead), bot commands (Bots are off). The EVENT_COMMAND /
+//! EVENT_GM_COMMAND quest events and the GM command player event logs (`pe_gm_command`) are raised below.
 
 use std::collections::HashMap;
 
@@ -271,7 +271,7 @@ impl Server {
         if !orphans.is_empty() {
             let list = orphans
                 .iter()
-                .map(|c| format!("'{}'", c.replace('\'', "''")))
+                .map(|c| format!("'{}'", eq_db_repos::escape(c)))
                 .collect::<Vec<_>>()
                 .join(",");
             log!(
@@ -307,7 +307,7 @@ impl Server {
         if !injected.is_empty() {
             let values = injected
                 .iter()
-                .map(|(c, a)| format!("('{}', {a})", c.replace('\'', "''")))
+                .map(|(c, a)| format!("('{}', {a})", eq_db_repos::escape(c)))
                 .collect::<Vec<_>>()
                 .join(",");
             let _ = self
@@ -447,8 +447,8 @@ impl Server {
     }
 }
 
-/// COMMANDS_LOGGING_MIN_STATUS
-const COMMANDS_LOGGING_MIN_STATUS: i16 = 150;
+/// `COMMANDS_LOGGING_MIN_STATUS` (common/features.h): a command anybody may use is not logged
+const COMMANDS_LOGGING_MIN_STATUS: i16 = 1;
 
 #[cfg(test)]
 mod tests {
@@ -521,6 +521,25 @@ mod tests {
                     .into_owned()
             })
             .collect()
+    }
+
+    /// `#summonitem` with a link whose body holds bytes over 0x7f: the hex fields are read from the
+    /// bytes (it took them out of the decoded text by byte position and cut a character in half,
+    /// a panic of the zone).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_link_with_high_bytes_does_not_crash_summonitem() {
+        let (mut s, id) = gm(250);
+        let mut cmd = b"#summonitem \x12".to_vec();
+        // 56 body bytes: every second one is over 0x7f
+        cmd.extend((0..56).map(|i| if i % 2 == 0 { 0xe9 } else { b'1' }));
+        cmd.extend(b"Sword\x12");
+        s.command_dispatch(id, &cmd, false).await;
+        assert_eq!(crate::gmcmd_cmds::link_hex(b"0001F"), 31);
+        assert_eq!(
+            crate::gmcmd_cmds::link_hex(&[b'1', 0xe9, b'1', b'1', b'1']),
+            0
+        );
+        assert_eq!(crate::gmcmd_cmds::link_hex(b"zzzzz"), 0);
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -727,6 +746,47 @@ mod tests {
                 "Cast Test Bolt (10) on Bobscorpse ({corpse}) instantly."
             )]
         );
+    }
+
+    /// The level, the GM flag and the anonymous flag a GM sets reach the zone under their own appearance
+    /// types (AppearanceType::WhoLevel 1, GM 20, Anonymous 21): type 22 is the guild's id, 14 the animation.
+    #[tokio::test(flavor = "current_thread")]
+    async fn set_level_gm_and_anon_go_out_under_their_own_appearance_types() {
+        let (mut s, id) = gm(255);
+        let mut w = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        w.client_state = ClientState::Connected;
+        w.conn_state = ConnState::ClientConnectFinished;
+        w.name = b"Watcher".to_vec();
+        let watcher = s.entity.add_client(w);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.level = 5;
+        c.pp.level = 5;
+        // SpawnAppearance_Struct {spawn_id, type, parameter} of the GM as the watcher got them
+        let seen = |s: &mut Server| -> Vec<(u16, u32)> {
+            s.entity
+                .clients
+                .get_mut(&watcher)
+                .unwrap()
+                .outbox
+                .drain(..)
+                .filter(|(op, d)| {
+                    *op == eq_rof2::ops::OP_SpawnAppearance && d[..2] == id.to_le_bytes()
+                })
+                .map(|(_, d)| {
+                    (
+                        u16::from_le_bytes([d[2], d[3]]),
+                        u32::from_le_bytes([d[4], d[5], d[6], d[7]]),
+                    )
+                })
+                .collect()
+        };
+        s.command_dispatch(id, b"#set level 12", false).await;
+        assert_eq!(seen(&mut s), [(1, 12)]);
+        s.command_dispatch(id, b"#set gm on", false).await;
+        assert_eq!(seen(&mut s), [(20, 1)]);
+        s.command_dispatch(id, b"#set anon 1", false).await;
+        assert_eq!(seen(&mut s), [(21, 1)]);
     }
 
     #[tokio::test(flavor = "current_thread")]

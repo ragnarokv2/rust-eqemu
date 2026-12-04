@@ -274,6 +274,41 @@ impl Server {
         Box::pin(self.land_spell_with(caster, target, m, entry, None)).await;
     }
 
+    /// SpellOnTarget's "prevent double invising": not for the pulse of the caster's own bard song; the target hears
+    /// ALREADY_INVIS (423) with the caster's name.
+    pub(crate) fn double_invis_refused(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &SpellData,
+    ) -> bool {
+        let song = self
+            .entity
+            .clients
+            .get(&caster)
+            .and_then(|c| c.casting.song.as_ref())
+            .is_some_and(|s| s.spell.id == entry.id);
+        if song {
+            return false;
+        }
+        let ids = &entry.formula.effect_id;
+        let Some(m) = self.entity.mob_ref(target) else {
+            return false;
+        };
+        // SE_Invisibility 12, SE_InvisVsUndead 28, SE_InvisVsAnimals 29
+        let already = (ids.contains(&12) && m.invisible != 0)
+            || (ids.contains(&28) && m.invisible_undead != 0)
+            || (ids.contains(&29) && m.invisible_animals != 0);
+        if already {
+            let name = self.clean_name(caster);
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                // Chat::SpellFailure (289), ALREADY_INVIS
+                c.message_string_args(289, 423, &[&name]);
+            }
+        }
+        already
+    }
+
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
     pub(crate) async fn land_spell_with(
         &mut self,
@@ -303,6 +338,10 @@ impl Server {
             Box::pin(self.corpse_land(caster, target, entry)).await;
             return;
         }
+        // "cannot hurt untargetable mobs"
+        if self.untargetable(target) {
+            return;
+        }
         let Some(mut defender) = self.spell_mob(target) else {
             return;
         };
@@ -310,6 +349,12 @@ impl Server {
         defender.focus[eq_formulas::spells::focus::FC_RESIST_INCOMING] = i64::from(
             self.focus_effect(target, crate::spell_mods::FocusKind::ResistIncoming, entry),
         );
+        // Spells:AllowDoubleInvis off: an invisibility spell on a target that already has that kind refuses, and says so
+        if !self.rules.b("Spells:AllowDoubleInvis")
+            && self.double_invis_refused(caster, target, entry)
+        {
+            return;
+        }
         // a blocked buff of the target (or of its owner, for a pet) does not land
         if self.is_blocked_buff(target, entry.id) {
             return;
@@ -342,7 +387,7 @@ impl Server {
             if s.detrimental {
                 let name = self.clean_name(caster);
                 if let Some(c) = self.entity.clients.get_mut(&target) {
-                    c.message_string_args(13, 424, &[&name]); // YOU_ARE_PROTECTED
+                    c.message_string_args(289, 424, &[&name]); // Chat::SpellFailure, YOU_ARE_PROTECTED
                 }
             } else if let Some(c) = self.entity.clients.get_mut(&caster) {
                 c.message_string(13, 263); // SPELL_NO_HOLD
@@ -350,6 +395,15 @@ impl Server {
             return;
         }
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
+            return;
+        }
+        // SpellOnTarget's `IsAttackAllowed`: a detrimental spell does not take hold on an NPC that may not be
+        // harmed (HarmFromClientImmunity, ClientDamageImmunity, NPCDamageImmunity); bind sight passes
+        if s.detrimental
+            && caster != target
+            && !s.effect_id.contains(&73)
+            && self.harm_immune(caster, target)
+        {
             return;
         }
         // Harmony of a client needs a target within its level (SpellOnTarget)
@@ -1349,6 +1403,31 @@ impl Server {
         }
     }
 
+    /// The cast part of `Mob::Stun`: an interruptible spell breaks unless `PersistantCasting` (SE 229, percent)
+    /// holds it (`random.Int(0, 99) > persistent_casting`).
+    fn stun_interrupts_cast(&mut self, id: u16, mob: &eq_formulas::mob::Mob) {
+        let casting = match self.entity.clients.get(&id) {
+            Some(c) => c.casting.casting_spell_id(),
+            None => self
+                .entity
+                .npcs
+                .get(&id)
+                .and_then(|n| n.mob.casting.casting_spell_id()),
+        };
+        let Some(spell) = casting else { return };
+        if self.spells.get(spell).is_some_and(|s| s.uninterruptible) {
+            return;
+        }
+        let persistent = i64::from(
+            mob.spellbonuses.more.persistant_casting
+                + mob.itembonuses.more.persistant_casting
+                + mob.aabonuses.more.persistant_casting,
+        );
+        if i64::from(self.roll_int(0, 99)) > persistent {
+            self.interrupt_active_spell(id);
+        }
+    }
+
     pub(crate) fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
         let Some(mob) = self.spell_mob(id) else {
             return;
@@ -1365,7 +1444,7 @@ impl Server {
         if duration == 0 {
             return;
         }
-        self.interrupt_active_spell(id);
+        self.stun_interrupts_cast(id, &mob);
         if let Some(m) = self.mob_mut(id) {
             m.combat.stun.start(duration);
         }
@@ -1732,7 +1811,7 @@ impl Server {
                     .as_ref()
                     .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
                 if matches!(entry.formula.buff_duration_formula, 50 | 51)
-                    || buff.row.ticsremaining == -1000
+                    || buff.row.ticsremaining == crate::quest_act::PERMANENT_BUFF_DURATION
                     || (suspended && entry.suspendable)
                 {
                     continue;
@@ -1904,6 +1983,8 @@ pub(crate) mod tests {
             t.special_abilities = "1,1".into();
             n.ai.special = crate::combat_data::abilities("1,1").0;
             n.npc_type = Arc::new(t);
+            // the NPC as it spawned (`default_*` of the constructor)
+            n.spawn_type = n.npc_type.clone();
         }
         s.rules.set("Spells:CharmDisablesSpecialAbilities", "true");
         let sp = charm_spell(310, 20);
@@ -1918,7 +1999,26 @@ pub(crate) mod tests {
         let c = &n.npc_type.combat;
         assert_eq!((c.ac, c.atk, c.min_damage, c.max_damage), (100, 50, 5, 20));
         assert_eq!(n.ai.special[1], 1);
-        assert!(n.charm_saved.is_none());
+    }
+
+    /// `NPC::ModifyStatsOnCharm` puts back the `default_*` stats of the constructor: a change made to the NPC after it
+    /// spawned (here its AC) does not come back when the charm ends.
+    #[tokio::test]
+    async fn a_charm_break_restores_the_stats_the_npc_spawned_with() {
+        let (mut s, caster, npc) = zone_fixture();
+        let spawn_ac = 50;
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            std::sync::Arc::make_mut(&mut n.spawn_type).combat.ac = spawn_ac;
+            std::sync::Arc::make_mut(&mut n.npc_type).combat.ac = spawn_ac + 77;
+        }
+        s.modify_stats_on_charm(npc, false);
+        s.modify_stats_on_charm(npc, true);
+        assert_eq!(
+            s.entity.npcs[&npc].npc_type.combat.ac, spawn_ac,
+            "the spawn value is restored, not the value at the charm"
+        );
+        let _ = caster;
     }
 
     /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the
@@ -1978,6 +2078,41 @@ pub(crate) mod tests {
         assert!(s.entity.npcs[&npc].buffs.slots[0].is_none());
     }
 
+    /// EVENT_SPELL_EFFECT_BUFF_TIC_NPC of the buff's spell script: the caster, the tics left, the caster's
+    /// level and the buff slot; a non-zero answer skips the tic's effects.
+    #[tokio::test]
+    async fn the_buff_tic_event_reaches_the_spell_script_and_can_skip_the_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        let dot = spell(100, se::CURRENT_HP, -7, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/spells/100.lua",
+                "function event_spell_buff_tic(e)
+                   e.target:SetEntityVariable('tic', e.caster_id .. ':' .. e.tics_remaining .. ':' .. e.caster_level .. ':' .. e.buff_slot)
+                   return 1
+                 end
+",
+            )],
+        );
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &dot).await;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        s.quest_flush().await;
+        let tic = crate::quest_events_raised::var(&s, npc, "tic").unwrap();
+        assert!(
+            tic.starts_with(&format!("{caster}:")) && tic.ends_with(":10:0"),
+            "{tic}"
+        );
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 100,
+            "the answer skipped the DoT"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn dot_credits_hate_and_damage_through_the_zero_tick() {
         let (mut s, caster, npc) = zone_fixture();
@@ -1997,6 +2132,38 @@ pub(crate) mod tests {
                 ticks
             );
         }
+    }
+
+    /// A buff a script made permanent (`ApplySpellBuff` with -1) holds `PERMANENT_BUFF_DURATION`, the number
+    /// the C++ zone stores and sends, and no tick counts it down.
+    #[tokio::test]
+    async fn a_permanent_buff_is_never_counted_down() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let buff = spell(101, 1, 5, 10, false);
+        s.spells.insert_for_test(buff.clone());
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 101,
+                duration: -1,
+            },
+        )
+        .await;
+        let left = |s: &Server| {
+            s.entity.clients[&caster]
+                .buffs
+                .slots
+                .iter()
+                .flatten()
+                .next()
+                .map(|b| b.row.ticsremaining)
+        };
+        assert_eq!(left(&s), Some(-1000));
+        for time in [6001, 12002, 18003] {
+            crate::timer::set_for_test(time);
+            s.process_spell_ticks().await;
+        }
+        assert_eq!(left(&s), Some(-1000));
     }
 
     /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes
@@ -2067,6 +2234,59 @@ pub(crate) mod tests {
         s.spells.insert_for_test(nuke.clone());
         s.land_spell(caster, npc, &mob, &nuke).await;
         assert_eq!(s.entity.clients[&caster].combat_hp(), 150);
+    }
+
+    /// SpellOnTarget's `IsAttackAllowed`: a detrimental spell does nothing to an NPC with `HarmFromClientImmunity`
+    /// (35) whoever casts it, nothing from a client to one with `ClientDamageImmunity` (47), nothing from an NPC
+    /// to one with `NPCDamageImmunity` (48); a beneficial spell lands.
+    #[tokio::test]
+    async fn a_harmful_spell_does_not_land_on_an_npc_that_may_not_be_harmed() {
+        let (mut s, caster, npc) = zone_fixture();
+        let other = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        ));
+        let nuke = spell(351, se::CURRENT_HP, -10, 0, true);
+        let heal = spell(352, se::CURRENT_HP, 5, 0, false);
+        s.spells.insert_for_test(nuke.clone());
+        s.spells.insert_for_test(heal.clone());
+        let by_client = s.spell_mob(caster).unwrap();
+        let by_npc = s.spell_mob(other).unwrap();
+        let hp = |s: &Server| s.entity.npcs[&npc].current_hp;
+        // (ability, the client's spell lands, the NPC's spell lands)
+        for (ability, client_lands, npc_lands) in [
+            (35, false, false),
+            (47, false, true),
+            (48, true, false),
+            (0, true, true),
+        ] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.ai.special[35] = 0;
+            n.ai.special[47] = 0;
+            n.ai.special[48] = 0;
+            n.ai.special[ability] = 1;
+            n.current_hp = 100;
+            assert_eq!(s.attack_allowed(caster, npc), client_lands, "{ability}");
+            assert_eq!(s.attack_allowed(other, npc), npc_lands, "{ability}");
+            s.land_spell(caster, npc, &by_client, &nuke).await;
+            assert_eq!(hp(&s) < 100, client_lands, "a client's nuke, {ability}");
+            s.entity.npcs.get_mut(&npc).unwrap().current_hp = 100;
+            s.land_spell(other, npc, &by_npc, &nuke).await;
+            assert_eq!(hp(&s) < 100, npc_lands, "an NPC's nuke, {ability}");
+        }
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.ai.special[35] = 1;
+        n.current_hp = 50;
+        s.land_spell(caster, npc, &by_client, &heal).await;
+        assert_eq!(hp(&s), 55, "a heal lands");
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the
@@ -2737,6 +2957,10 @@ end"#,
         assert!(fly(&s, 2));
         s.fade_spell_buff(caster, 0);
         assert!(fly(&s, 0));
+        // a limit value of 1 is GravityBehavior::LevitateWhileRunning, 5 (3 is Water)
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.levitate_effect(caster, 1);
+        assert!(fly(&s, 5) && !fly(&s, 3));
         // shrink (SE 89 at 50 percent) on an NPC of size 6
         s.entity.npcs.get_mut(&npc).unwrap().size = 6.0;
         s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new({

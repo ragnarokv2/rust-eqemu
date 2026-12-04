@@ -325,6 +325,8 @@ async fn accept_zones(listener: TcpListener, key: String, tx: UnboundedSender<Ev
     let mut next_id = 0u64;
     loop {
         let Ok((s, peer)) = listener.accept().await else {
+            // an error that stays (no file descriptor left) is not tried again without a pause
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             continue;
         };
         next_id += 1;

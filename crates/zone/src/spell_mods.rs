@@ -313,8 +313,11 @@ pub struct FocusWho {
     pub buff_caster: u16,
     /// SE 511 `Ff_FocusTimerMin`: (the mob that owns the timer, the focus spell id, or the negative AA rank id)
     pub timer: Option<(u16, i32)>,
+    /// (`IsCombatSkill`, `IsCombatProc`) of the target spell, for SE 311 `LimitCombatSkills`
+    pub combat: (bool, bool),
 }
 
+const LIMIT_COMBAT_SKILLS: i32 = 311;
 const LIMIT_MANA_MIN: i32 = 348;
 const LIMIT_SPELL_GROUP: i32 = 385;
 const LIMIT_MANA_MAX: i32 = 391;
@@ -426,6 +429,15 @@ pub fn focus_limits(effs: &[FocusEff], target: &SpellData, who: &FocusWho) -> Op
                     }
                 } else {
                     include(4, base == target.spell_group);
+                }
+            }
+            // SE_LimitCombatSkills: 0 keeps disciplines and procs out, 1 keeps everything else out (the C++ tests
+            // `!IsCombatSkill || !IsCombatProc` for it, so a 1 only lets a spell through that is both)
+            LIMIT_COMBAT_SKILLS => {
+                if (base == 0 && (who.combat.0 || who.combat.1))
+                    || (base == 1 && (!who.combat.0 || !who.combat.1))
+                {
+                    return None;
                 }
             }
             LIMIT_CASTING_SKILL => {
@@ -541,6 +553,11 @@ pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
         spell_caster: None,
         buff_caster: 0,
         timer: None,
+        combat: (
+            target.formula.mana == 0
+                && (target.formula.endurance_cost != 0 || target.formula.endurance_upkeep != 0),
+            false,
+        ),
     };
     // class / race limits need the caster: tests of the other limits pass none
     let effs: Vec<FocusEff> = spell_effs(focus)
@@ -1011,6 +1028,11 @@ impl Server {
             spell_caster: None,
             buff_caster: 0,
             timer: None,
+            combat: (
+                spell.formula.mana == 0
+                    && (spell.formula.endurance_cost != 0 || spell.formula.endurance_upkeep != 0),
+                self.is_combat_proc(caster, spell.id),
+            ),
         })
     }
 
@@ -1154,10 +1176,12 @@ impl Server {
                 return;
             };
             if !lockout {
-                c.casting.clear_recast(mem.id);
+                c.clear_spell_recast(mem.id);
             } else if casting != Some(mem.id) {
-                c.casting
-                    .start_recast(mem.id, (value / 1000).max(0) as u32 * 1000);
+                c.start_spell_recast(mem.id, (value / 1000).max(0) as u32 * 1000, true);
+            }
+            if !lockout {
+                self.clear_linked_spell_reuse(id, mem.id, false);
             }
         }
         self.send_spell_mana(id, 0, -1, true);
@@ -1773,7 +1797,6 @@ impl Server {
                 .await;
             // the damage shield packet to everybody near the shield
             if let Some(from) = self.combat_body(defender) {
-                let name = self.clean_name(defender);
                 let kind = self.damage_shield_type(spell);
                 let packet = eq_rof2::structs::emu::CombatDamage_Struct {
                     target: attacker,
@@ -1795,12 +1818,20 @@ impl Server {
                         );
                     }
                 }
-                // "<defender> was hit by non-melee for N points of damage."
-                if let Some(c) = self.entity.clients.get_mut(&attacker) {
+                // CommonDamage: "<the mob hit> was hit by non-melee for N points of damage." goes to
+                // the shield's owner (a pet's owner, under the spell damage filter), a client's own
+                // under the damage shield filter (`Client::MessageString` drops a hidden one)
+                let hit_name = self.clean_name(attacker);
+                let amount = (-ds).to_string();
+                let (to, kind) = match self.pet_owner_of(defender) {
+                    Some(owner) => (owner, crate::worldserver::chat::NON_MELEE),
+                    None => (defender, DAMAGE_SHIELD_COLOR),
+                };
+                if let Some(c) = self.entity.clients.get_mut(&to) {
                     c.message_string_args(
-                        DAMAGE_SHIELD_COLOR,
+                        kind,
                         OTHER_HIT_NONMELEE,
-                        &[&name, (-ds).to_string().as_bytes()],
+                        &[&hit_name, amount.as_bytes()],
                     );
                 }
             }
@@ -2204,6 +2235,43 @@ mod tests {
         // the formulas read them from the caster's Mob
         let m = s.spell_mob_for(client, &nuke).unwrap();
         assert_eq!(m.focus[focus::MANA_COST], 10);
+    }
+
+    /// The real Burning Affliction II (2367): +100 % damage (limit 100), max level 44 (5 percent less per level
+    /// over), detrimental only: a level 32 nuke of the caster's class gets the full 100.
+    #[test]
+    fn a_worn_damage_focus_with_a_level_limit_applies_to_a_nuke_of_the_casters_class() {
+        let (mut s, client, _npc) = world();
+        let class = s.entity.clients[&client].class_;
+        let mut focus = sp(2367);
+        focus.formula.effect_id[0] = IMPROVED_DAMAGE;
+        focus.formula.base_value[0] = 100;
+        focus.limit_value[0] = 100;
+        focus.formula.effect_id[1] = 134;
+        focus.formula.base_value[1] = 44;
+        focus.limit_value[1] = 5;
+        focus.formula.effect_id[2] = 138;
+        focus.formula.base_value[2] = 0;
+        s.spells.insert_for_test(focus);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1501;
+        d.Slots = 4;
+        d.Focus.Effect = 2367;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                2,
+                ItemInstance::new(Arc::new(d), 0, &mut Serials::default()),
+            );
+        let mut nuke = sp(71);
+        nuke.formula.detrimental = true;
+        nuke.formula.classes = [255; 16];
+        nuke.formula.classes[usize::from(class) - 1] = 32;
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke), 100);
     }
 
     fn worn(s: &mut Server, client: u16, slot: i16, id: u32, focus: i32, aug_focus: i32) {
@@ -2813,6 +2881,7 @@ mod tests {
             spell_caster: None,
             buff_caster: 0,
             timer: None,
+            combat: (false, false),
         };
         let eff = |id, base| FocusEff { id, base, limit: 0 };
         assert!(focus_limits(&[eff(422, 4)], &spell, &who).is_some());
@@ -2950,6 +3019,7 @@ mod tests {
             spell_caster: None,
             buff_caster: 0,
             timer: None,
+            combat: (false, false),
         };
         let effs = [FocusEff {
             id: 415,
@@ -2975,11 +3045,27 @@ mod tests {
         }];
         assert!(focus_limits(&ex, &n, &click).is_none());
         assert!(focus_limits(&ex, &n, &who).is_some());
+        // SE 311 LimitCombatSkills: 0 keeps disciplines and procs out; 1 (as the C++ tests it) needs both
+        let combat = |base| {
+            [FocusEff {
+                id: 311,
+                base,
+                limit: 0,
+            }]
+        };
+        let with = |combat: (bool, bool)| FocusWho { combat, ..who };
+        assert!(focus_limits(&combat(0), &n, &with((false, false))).is_some());
+        assert!(focus_limits(&combat(0), &n, &with((true, false))).is_none());
+        assert!(focus_limits(&combat(0), &n, &with((false, true))).is_none());
+        assert!(focus_limits(&combat(1), &n, &with((false, false))).is_none());
+        assert!(focus_limits(&combat(1), &n, &with((true, false))).is_none());
+        assert!(focus_limits(&combat(1), &n, &with((true, true))).is_some());
         // same caster (486): 0 fails when the buff was cast by the spell's caster
         let same = FocusWho {
             spell_caster: Some((7, 1)),
             buff_caster: 7,
             timer: None,
+            combat: (false, false),
             ..who
         };
         let e0 = [FocusEff {

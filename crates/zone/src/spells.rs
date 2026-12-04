@@ -12,7 +12,7 @@ use eq_rof2::{
 
 use crate::Server;
 use crate::combat::{Body, FormulaRandom};
-use crate::inventory_profile::{INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN};
+use crate::inventory_profile::{INV_WHERE_PERSONAL, INV_WHERE_WORN};
 use crate::spell_data::SpellData;
 use crate::timer::Timer;
 
@@ -22,13 +22,17 @@ const TARGET_NO_MANA: u32 = 191;
 const INSUFFICIENT_MANA: u32 = 199;
 /// `CastingSlot::Ability` (Lay on Hands, Harm Touch)
 const ABILITY_SLOT: u32 = 20;
+/// `CastingSlot::Discipline`, `CastingSlot::MaxGems`
+const DISCIPLINE_SLOT: u32 = 23;
+const MAX_GEMS: u32 = 12;
+/// `pTimerDisciplineReuseStart`
+const DISCIPLINE_REUSE_START: u32 = 14;
 pub(crate) const SPELL_LAY_ON_HANDS: u16 = 87;
 pub(crate) const SPELL_HARM_TOUCH: u16 = 88;
 pub(crate) const SPELL_HARM_TOUCH2: u16 = 2821;
 /// `HarmTouchReuseTime` and `LayOnHandsReuseTime`
 pub(crate) const KNIGHT_REUSE_SECONDS: i32 = 4300;
 const FIZZLE: u32 = 173;
-const WHERE: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL | INV_WHERE_CURSOR;
 
 #[derive(Default)]
 pub struct CastingState {
@@ -41,13 +45,16 @@ pub struct CastingState {
     pub(crate) song: Option<crate::bard::Song>,
     /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
     pub(crate) item_cast_slot: Option<i16>,
+    /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
+    /// lands there); an NPC keeps the zero vector
+    pub(crate) target_ring: [f32; 3],
 }
 
 /// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
 pub(crate) struct Cast {
     pub(crate) spell: Arc<SpellData>,
     pub(crate) target: Option<u16>,
-    slot: u32,
+    pub(crate) slot: u32,
     origin: [f32; 4],
     attacks: u8,
     pub(crate) mana: u32,
@@ -93,13 +100,78 @@ impl Cast {
     }
 }
 
-impl CastingState {
+impl crate::client::Client {
+    /// `GetPTimers().Start(pTimerSpellStart + spell, seconds)`: the spell cannot be cast for `ms`. The
+    /// zone's own timer holds the milliseconds; `persist` also starts the persistent timer, which follows
+    /// the character through a zone change and a camp (upstream: a reuse time over one second of a spell
+    /// that is no discipline).
+    pub(crate) fn start_spell_recast(&mut self, spell: u16, ms: u32, persist: bool) {
+        self.casting.start_recast(spell, ms);
+        if persist && ms >= 1000 {
+            let now = crate::unix_now() as u32;
+            self.ptimers.start(
+                crate::ptimer::SPELL_START + u32::from(spell),
+                ms / 1000,
+                now,
+            );
+        }
+    }
+
     /// `GetPTimers().Clear(pTimerSpellStart + spell)`: the spell can be cast again.
+    pub(crate) fn clear_spell_recast(&mut self, spell: u16) {
+        self.casting.clear_recast(spell);
+        self.ptimers
+            .clear(crate::ptimer::SPELL_START + u32::from(spell));
+    }
+
+    /// The zone-in (`Handle_Connect_OP_ZoneEntry`, "Load Spell Slot Refresh from Currently Memoried
+    /// Spells"): the profile's gems show the reuse time that is left, and the spell reuse timers the
+    /// character came with hold in this zone too.
+    pub(crate) fn restore_spell_recasts(&mut self, now: u32) {
+        use crate::ptimer::SPELL_START;
+        let mem = self.pp.mem_spells;
+        let mut refresh = self.pp.spellSlotRefresh;
+        for (slot, &spell) in refresh.iter_mut().zip(mem.iter()) {
+            // IsValidSpell
+            if spell > 1 && spell < 65536 {
+                *slot = self
+                    .ptimers
+                    .remaining(SPELL_START + spell, now)
+                    .wrapping_mul(1000);
+            }
+        }
+        self.pp.spellSlotRefresh = refresh;
+        // "Ability slot refresh send SK/PAL": what is left of Harm Touch or Lay on Hands
+        if matches!(self.pp.class_, 3 | 5) {
+            let timer = if self.pp.class_ == 5 {
+                crate::ptimer::HARM_TOUCH
+            } else {
+                crate::ptimer::LAY_HANDS
+            };
+            let left = self.ptimers.remaining(timer, now);
+            self.pp.abilitySlotRefresh = if left > 0 && left < 15300 {
+                left * 1000
+            } else {
+                0
+            };
+        }
+        for (ty, _) in self.ptimers.range(SPELL_START, SPELL_START + 65535) {
+            let left = self.ptimers.remaining(ty, now);
+            if left != 0 && left != u32::MAX {
+                self.casting
+                    .start_recast((ty - SPELL_START) as u16, left.saturating_mul(1000));
+            }
+        }
+    }
+}
+
+impl CastingState {
+    /// the zone's part of `GetPTimers().Clear(pTimerSpellStart + spell)` (see `clear_spell_recast`)
     pub(crate) fn clear_recast(&mut self, spell: u16) {
         self.recast.remove(&spell);
     }
 
-    /// `GetPTimers().Start(pTimerSpellStart + spell, ms)`
+    /// the zone's part of `GetPTimers().Start(pTimerSpellStart + spell, ms)` (see `start_spell_recast`)
     pub(crate) fn start_recast(&mut self, spell: u16, ms: u32) {
         self.recast.insert(spell, Timer::new(ms));
     }
@@ -145,16 +217,25 @@ fn passes_fizzle(
         return true;
     }
     let spell = &entry.formula;
+    // `spells[spell_id].classes[GetClass() - 1]`; a class id that is no player class (0, or over 16 as
+    // `#set class_permanent` allows) has no level in the spell: 255, as for a class that never gets it
+    let level = usize::from(mob.class)
+        .checked_sub(1)
+        .and_then(|i| spell.classes.get(i))
+        .map_or(255, |&l| i32::from(l));
     // Mastery of the Past: spells of a lower class level never fizzle
-    if i32::from(spell.classes[usize::from(mob.class - 1)]) < i32::from(no_fizzle_level) {
+    if level < i32::from(no_fizzle_level) {
         return true;
     }
-    let level = i32::from(spell.classes[usize::from(mob.class - 1)]);
     let skill = usize::try_from(spell.skill)
         .ok()
         .and_then(|i| mob.skill.get(i))
         .copied()
         .unwrap_or(0);
+    // SE_CastingLevel (112), `adjusted_casting_skill` of the item, spell and AA bonuses
+    let casting = mob.itembonuses.more.adjusted_casting_skill
+        + mob.spellbonuses.more.adjusted_casting_skill
+        + mob.aabonuses.more.adjusted_casting_skill;
     let spec = f32::from(rules.f().specialize_skill_value(mob, spell));
     let int = rules.f().is_intelligence_caster_class(mob, &rules.formula);
     let wis = rules.f().is_wisdom_caster_class(mob, &rules.formula);
@@ -171,7 +252,9 @@ fn passes_fizzle(
             0
         };
         let adjustment = (entry.difficulty as f32 - (spec - 50.0).max(0.0) / 10.0).max(0.0);
-        (difficulty as f32 + adjustment - f32::from(skill.min(255)) - stat as f32 / 10.0)
+        (difficulty as f32 + adjustment
+            - (i32::from(skill) + casting * 5).min(255) as f32
+            - stat as f32 / 10.0)
             .clamp(2.0, 95.0)
     } else {
         let spec = if spec > 0.0 && f64::from(spec / 6.0 + 15.0) < rng.real(0.0, 100.0) {
@@ -190,10 +273,25 @@ fn passes_fizzle(
         };
         let diff = (level * 5 - 10).min(235) + level + entry.difficulty
             - i32::from(skill)
-            - i32::from(mob.level);
+            - i32::from(mob.level)
+            - casting;
         (10.0 - spec + (diff as f32 - stat as f32 / 20.0) / 5.0).clamp(1.0, 95.0)
     };
     rng.real(0.0, 100.0) > f64::from(chance)
+}
+
+/// `Client::CheckSpecializeIncrease`: the specialization skill of a casting skill (Abjuration 4,
+/// Alteration 5, Conjuration 14, Divination 18, Evocation 24); `None` for any other skill, which
+/// is also what `IsCastingSkill` says.
+fn casting_specialize_skill(skill: i32) -> Option<usize> {
+    match skill {
+        4 => Some(43),
+        5 => Some(44),
+        14 => Some(45),
+        18 => Some(46),
+        24 => Some(47),
+        _ => None,
+    }
 }
 
 fn interrupt_chance(
@@ -268,6 +366,30 @@ impl Server {
         target: u16,
         entry: &Arc<SpellData>,
     ) {
+        Box::pin(self.spell_finished_ex(caster, target, entry, false)).await;
+    }
+
+    /// `Mob::SpellFinished` with its `isproc` argument: a proc (`ExecWeaponProc`, the defensive procs) lands the spell
+    /// at once with `SpellOnTarget`, where a normal cast of a target optional spell sends a projectile.
+    pub(crate) async fn spell_finished_ex(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
+        let before = std::mem::replace(&mut self.cast_is_proc, is_proc);
+        Box::pin(self.spell_finished_body(caster, target, entry, is_proc)).await;
+        self.cast_is_proc = before;
+    }
+
+    async fn spell_finished_body(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
         let Some(mob) = self.spell_mob_for(caster, entry) else {
             return;
         };
@@ -297,7 +419,7 @@ impl Server {
             self.quest_event_npc(event, caster, None, &data, 0, &[]);
         }
         // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives
-        if entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
+        if !is_proc && entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
             Box::pin(self.try_spell_projectile(caster, center, entry, 1.5)).await;
             return;
         }
@@ -336,6 +458,9 @@ impl Server {
         if self.cast_begin_cancels(caster, target, entry.id, level) {
             return;
         }
+        if self.invis_requires_group_fails(caster, target, entry) {
+            return;
+        }
         // DoCastingChecksOnCaster for the item slot
         if self.caster_requirement_fails(caster, entry) {
             return;
@@ -343,6 +468,8 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&caster) else {
             return;
         };
+        // an item click stops the bard's pulsing song (ZeroBardPulseVars; the client is not told)
+        c.casting.song = None;
         let cast = Cast {
             spell: entry.clone(),
             target: Some(target),
@@ -357,6 +484,18 @@ impl Server {
             aa_rank: 0,
             recast: None,
         };
+        // Spells:UseItemCastMessage: "Your %1 begins to glow." (BEGINS_TO_GLOW, Chat::FocusEffect)
+        if item_slot != -1 && self.rules.b("Spells:UseItemCastMessage") {
+            let name = self
+                .entity
+                .clients
+                .get(&caster)
+                .and_then(|c| c.items.inv.get(item_slot))
+                .map(|i| crate::item_data::ItemDataExt::name(&*i.item));
+            if let (Some(name), Some(c)) = (name, self.entity.clients.get_mut(&caster)) {
+                c.message_string_args(333, 422, &[name.as_bytes()]);
+            }
+        }
         let begin = BeginCast_Struct {
             caster_id: caster,
             spell_id: entry.id,
@@ -376,6 +515,15 @@ impl Server {
         }
     }
 
+    /// Spells:CazicTouchTargetsPetOwner: Cazic Touch and Touch of Vinitras aimed at a pet go to its owner
+    /// (`SPELL_CAZIC_TOUCH` 982, `SPELL_TOUCH_OF_VINITRAS` 2859)
+    pub(crate) fn cazic_touch_target(&self, target: u16, spell_id: u16) -> u16 {
+        if matches!(spell_id, 982 | 2859) && self.rules.b("Spells:CazicTouchTargetsPetOwner") {
+            return self.pet_owner_of(target).unwrap_or(target);
+        }
+        target
+    }
+
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
         if self.client_ai_controlled(id) {
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -388,6 +536,10 @@ impl Server {
         };
         if packet.len() != size_of::<CastSpell_Struct>() {
             return;
+        }
+        // Handle_OP_CastSpell: m_TargetRing, kept before anything is checked
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.target_ring = [request.x_pos, request.y_pos, request.z_pos];
         }
         let Ok(mut spell_id) = u16::try_from(request.spell_id) else {
             return;
@@ -414,6 +566,18 @@ impl Server {
                 }
             }
         }
+        // the Discipline slot: Client::UseDiscipline, then the cast with the reuse timer it found
+        let discipline = request.slot == DISCIPLINE_SLOT;
+        let mut disc_reuse = None;
+        if discipline {
+            match self.use_discipline(id, spell_id) {
+                Ok(reuse) => disc_reuse = reuse,
+                Err(()) => {
+                    self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+                    return;
+                }
+            }
+        }
         let Some(entry) = self.spells.get(spell_id).cloned() else {
             return;
         };
@@ -425,6 +589,49 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        // Client::UseDiscipline: a bard's discipline without a cast time in the middle of a song is finished
+        // beside the song, which goes on (`DoCastingChecksOnCaster`, then `SpellFinished`). The client is sent
+        // the reuse time whether the checks pass or not, as in the C++.
+        if discipline
+            && c.class_ == crate::bard::BARD
+            && c.casting.is_casting()
+            && entry.formula.cast_time == 0
+        {
+            let may = !(((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
+                || c.buffs.feared
+                || c.combat.dead);
+            let origin = c.position;
+            let target = if self.entity.mob_ref(requested_target).is_some() {
+                requested_target
+            } else {
+                id
+            };
+            let cast = Cast {
+                mana: 0,
+                spell: entry,
+                target: Some(target),
+                slot: DISCIPLINE_SLOT,
+                origin,
+                attacks: 0,
+                timer: Timer::new(0),
+                ai_index: 0,
+                resist_adjust: 0,
+                item_slot: -1,
+                aa_rank: 0,
+                recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
+            };
+            if may
+                && self.finish_client_spell_inner(id, &cast, false).await
+                && let Some((timer, seconds)) = cast.recast
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.ptimers.start(timer, seconds, crate::unix_now() as u32);
+            }
+            if let Some((timer_id, _, seconds)) = disc_reuse {
+                self.send_discipline_timer(id, timer_id, seconds);
+            }
+            return;
+        }
         let gems = c.pp.mem_spells;
         let slot = request.slot;
         c.casting.recast.retain(|_, timer| !timer.check());
@@ -433,14 +640,33 @@ impl Server {
             .recovery
             .as_mut()
             .is_some_and(|timer| !timer.check());
-        if !c.in_zone()
-            || c.zoning
-            || c.combat_hp() < 0
-            || c.casting.is_casting()
-            || recovering
-            || (c.combat.stun.active() || c.buffs.mezzed)
-            || c.casting.recast.contains_key(&spell_id)
+        if !c.in_zone() || c.zoning || c.combat_hp() < 0 || c.casting.is_casting() || recovering {
+            return;
+        }
+        // DoCastingChecksOnCaster: no cast while stunned or mezzed (a spell that needs no standing aside)
+        // or feared. StopCastSpell frees the client's spell bar.
+        if ((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
+            || c.buffs.feared
         {
+            self.send_spell_bar_enable(id, i32::from(spell_id));
+            return;
+        }
+        // CastSpell: the spell's reuse timer runs. "Spell recast time not yet met." (SPELL_RECAST) and
+        // StopCasting, which frees the client's cast bar
+        if c.casting.recast.contains_key(&spell_id) {
+            c.message_string(13, 236);
+            let gem = if slot < MAX_GEMS { slot as i32 } else { -1 };
+            self.send_spell_mana(id, spell_id, gem, false);
+            return;
+        }
+        // CheckCastingReq: a linked reuse timer (spells that share a timer id) that is not ready
+        let linked = entry.extra.ints.endur_timer_index as u32;
+        if linked > 0
+            && slot < crate::linked_reuse::MAX_GEMS
+            && !self.linked_spell_reuse_ready(id, linked)
+        {
+            // StopCastSpell: the cast bar is free again
+            self.send_spell_bar_enable(id, i32::from(spell_id));
             return;
         }
         // Handle_OP_CastSpell: BreakInvisibleSpells
@@ -474,10 +700,11 @@ impl Server {
             self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
             return;
         }
-        if (!ability && gems.get(slot as usize) != Some(&u32::from(spell_id)))
-            || (!ability && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
+        let gem = !ability && !discipline;
+        if (gem && gems.get(slot as usize) != Some(&u32::from(spell_id)))
+            || (gem && slot >= 8 && self.rules.b("Spells:RequireMnemonicRetention"))
             || level.is_none_or(|level| level == 255 || mob.level < level)
-            || f.endurance_cost != 0
+            || (!discipline && f.endurance_cost != 0)
             || (self.rules.f().is_bard_instrument_skill(f.skill) && mob.class != crate::bard::BARD)
             || (f.detrimental && !self.zone.as_ref().is_some_and(|z| z.can_combat))
         {
@@ -496,7 +723,17 @@ impl Server {
                 }
             }
         }
-        let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
+        requested = self.cazic_touch_target(requested, entry.id);
+        if self.invis_requires_group_fails(id, requested, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
+        }
+        let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
+            if let Some(m) = self.body_target_refusal(id, requested, &entry)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.message_string(crate::inventory::chat_color::RED, m);
+            }
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         };
@@ -556,7 +793,8 @@ impl Server {
             return;
         };
         let mut rng = FormulaRandom(zone.spawns.random.as_mut());
-        if !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
+        // DoCastSpell: only a spell cast from a gem can fizzle (`slot < CastingSlot::MaxGems`)
+        if slot < MAX_GEMS && !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.mana = (c.mana - i64::from(f.mana.max(0) / 4)).max(0);
             let msg = if crate::bard::is_bard_song(&entry) {
@@ -577,13 +815,16 @@ impl Server {
             spell_id,
             cast_time: f.cast_time,
         };
-        self.entity.queue_close_clients(
-            id,
-            false,
-            self.rules.i("Range:BeginCast") as f32,
-            OP_BeginCast,
-            pod::bytes(&begin),
-        );
+        // DoCastSpell: everybody near sees the cast begin, a discipline aside
+        if !discipline {
+            self.entity.queue_close_clients(
+                id,
+                false,
+                self.rules.i("Range:BeginCast") as f32,
+                OP_BeginCast,
+                pod::bytes(&begin),
+            );
+        }
         self.start_song(id, &entry, slot, target);
         let cast = Cast {
             spell: entry,
@@ -597,13 +838,122 @@ impl Server {
             resist_adjust: 0,
             item_slot: -1,
             aa_rank: 0,
-            recast: None,
+            recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
         };
         if duration == 0 {
             self.finish_client_spell(id, cast).await;
         } else {
             self.entity.clients.get_mut(&id).unwrap().casting.active = Some(cast);
         }
+        // UseDiscipline: the cast began, so the client shows the reuse time
+        if let Some((timer_id, _, seconds)) = disc_reuse {
+            self.send_discipline_timer(id, timer_id, seconds);
+        }
+    }
+
+    /// `Client::UseDiscipline` up to its `CastSpell`: may the client use the discipline now? Err: it may
+    /// not (the caller interrupts the cast). Ok: the reuse timer the finished cast starts, as (discipline
+    /// timer id, persistent timer, seconds), or None for a discipline without a reuse time.
+    /// (A bard's instant discipline in the middle of a song is finished beside the song by the caller.)
+    fn use_discipline(&mut self, id: u16, spell_id: u16) -> Result<Option<(u32, u32, u32)>, ()> {
+        const MELEE_SILENCE: u32 = 5806;
+        const SNEAK_RESTRICT: u32 = 9240;
+        const DISC_LEVEL_USE_ERROR: u32 = 13004;
+        const CHAT_SPELL_FAILURE: u32 = 289;
+        const ST_SELF: i32 = 6;
+        let entry = self.spells.get(spell_id).cloned();
+        let now_ms = crate::timer::current_time();
+        let now = crate::unix_now() as u32;
+        // HasDiscBuff: a discipline that is a buff on oneself (`IsDisciplineBuff`) runs already
+        let has_disc_buff = self.entity.clients.get(&id).is_some_and(|c| {
+            c.buffs.slots.iter().flatten().any(|b| {
+                self.spells.get(b.row.spell_id).is_some_and(|s| {
+                    s.extra.ints.is_discipline != 0 && s.formula.target_type == ST_SELF
+                })
+            })
+        });
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return Err(());
+        };
+        let not_standing = entry.as_ref().is_some_and(|e| e.cast_not_standing);
+        // don't let the client waste a reuse timer when it cannot use the discipline
+        if ((c.combat.stun.active() || c.buffs.mezzed) && !not_standing)
+            || c.buffs.feared
+            || c.buffs.amnesiac
+        {
+            if c.buffs.amnesiac {
+                c.message_string(13, MELEE_SILENCE);
+            }
+            return Err(());
+        }
+        let learned = c.pp.disciplines.values;
+        if spell_id == 0 || !learned.contains(&u32::from(spell_id)) {
+            return Err(());
+        }
+        let Some(entry) = entry else {
+            c.message(13, "This tome Contains invalid knowledge.");
+            return Err(());
+        };
+        if c.buffs.divine_aura && !entry.cast_not_standing {
+            return Err(());
+        }
+        let level_to_use = usize::from(c.class_)
+            .checked_sub(1)
+            .and_then(|i| entry.formula.classes.get(i))
+            .copied()
+            .unwrap_or(255);
+        if level_to_use == 255 {
+            c.message(13, "Your class cannot learn from this tome.");
+            return Err(());
+        }
+        if level_to_use > c.level {
+            c.message_string(13, DISC_LEVEL_USE_ERROR);
+            return Err(());
+        }
+        if c.endurance < i64::from(entry.formula.endurance_cost) {
+            c.message(11, "You are too fatigued to use this skill right now.");
+            return Err(());
+        }
+        // a sneak attack discipline needs four seconds of hiding first
+        if entry.sneak && (!c.combat.hidden || now_ms.wrapping_sub(c.combat.tm_hidden) < 4000) {
+            c.message_string(CHAT_SPELL_FAILURE, SNEAK_RESTRICT);
+            return Err(());
+        }
+        if entry.formula.buff_duration_formula != 0
+            && entry.formula.target_type == ST_SELF
+            && has_disc_buff
+        {
+            return Err(());
+        }
+        let timer_id = entry.extra.ints.endur_timer_index as u32;
+        let timer = DISCIPLINE_REUSE_START.wrapping_add(timer_id);
+        if !c.ptimers.expired(timer, false, now) {
+            let left = c.ptimers.remaining(timer, now);
+            c.message(
+                0,
+                &format!(
+                    "You can use this discipline in {}.",
+                    crate::strings::seconds_to_time(i64::from(left))
+                ),
+            );
+            return Err(());
+        }
+        if entry.formula.recast_time == 0 {
+            return Ok(None);
+        }
+        // the reuse time less the focus (SE 310), compared the way upstream does (unsigned): a focus
+        // past it leaves none and clears the timer
+        let reuse = entry.formula.recast_time / 1000;
+        let focus =
+            self.focus_effect(id, crate::spell_mods::FocusKind::ReduceRecast, &entry) as u32;
+        if focus > reuse {
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.ptimers.clear(timer);
+            }
+            return Ok(None);
+        }
+        let reuse = reuse - focus;
+        Ok((reuse > 0).then_some((timer_id, timer, reuse)))
     }
 
     /// The `CastingSlot::Ability` branch of `Handle_OP_CastSpell`: Lay on Hands for a Paladin, Harm Touch (the
@@ -614,11 +964,12 @@ impl Server {
             return Ok(None);
         };
         let level = c.level;
+        // persistent timers: a zone change or a camp does not make the ability ready
         let (timer, pick) = if spell == SPELL_LAY_ON_HANDS && c.has_class(3) {
-            (&mut c.combat.lay_hands, SPELL_LAY_ON_HANDS)
+            (crate::ptimer::LAY_HANDS, SPELL_LAY_ON_HANDS)
         } else if matches!(spell, SPELL_HARM_TOUCH | SPELL_HARM_TOUCH2) && c.has_class(5) {
             (
-                &mut c.combat.harm_touch,
+                crate::ptimer::HARM_TOUCH,
                 if level < 40 {
                     SPELL_HARM_TOUCH
                 } else {
@@ -628,11 +979,12 @@ impl Server {
         } else {
             return Ok(None);
         };
-        if timer.active() {
+        let now = crate::unix_now() as u32;
+        if !c.ptimers.expired(timer, false, now) {
             c.message(13, "Ability recovery time not yet met.");
             return Err(());
         }
-        timer.start(KNIGHT_REUSE_SECONDS * 1000);
+        c.ptimers.start(timer, KNIGHT_REUSE_SECONDS as u32, now);
         Ok(Some(pick))
     }
 
@@ -675,9 +1027,10 @@ impl Server {
         requested: u16,
         spell: &SpellData,
         mob: &Mob,
+        item: bool,
     ) -> Option<u16> {
         use crate::spell_targets::{CastAction, cast_action};
-        let aim = self.spell_aim(caster, requested, spell)?;
+        let aim = self.spell_aim_slot(caster, requested, spell, item)?;
         // a revive spell aimed at a player corpse in range
         if self.rez_target(aim, spell) {
             let (c, p) = (
@@ -706,13 +1059,17 @@ impl Server {
     pub(crate) async fn process_client_spells(&mut self) {
         let ids: Vec<_> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            let c = self.entity.clients.get_mut(&id).unwrap();
+            // a cast that ended earlier in this pass may have taken the client out of the list: it left
+            // the zone, or it died and its corpse keeps the id (the client has a new one)
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
             if c.casting
                 .active
                 .as_mut()
                 .is_some_and(|cast| cast.timer.check())
+                && let Some(cast) = c.casting.active.take()
             {
-                let cast = c.casting.active.take().unwrap();
                 // boxed here, where a cast ends: the pass itself stays a small future
                 Box::pin(self.finish_client_spell(id, cast)).await;
             }
@@ -728,6 +1085,13 @@ impl Server {
         let ok = self.finish_client_spell_inner(id, &cast, true).await;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.casting.item_cast_slot = None;
+            // SpellFinished: "handles AA and Discipline recast timers" (the AA one is below)
+            if ok
+                && cast.slot == DISCIPLINE_SLOT
+                && let Some((timer, seconds)) = cast.recast
+            {
+                c.ptimers.start(timer, seconds, crate::unix_now() as u32);
+            }
         }
         if cast.aa_rank != 0 {
             if ok {
@@ -740,6 +1104,145 @@ impl Server {
 
     /// CastedSpellFinished + SpellFinished; `casted` false is SpellFinished alone (an instant AA):
     /// no interruption, mana or reagent checks and no interrupt packet when the target fails.
+    /// `Mob::CastedSpellFinished`, "Check for consumables and Reagent focus items". False when the cast was
+    /// interrupted for a missing component or instrument.
+    ///
+    /// A bard's song from a gem needs an instrument type, not an item: `NoexpendReagent1` names the Hand
+    /// Drum (13000), Wooden Flute (13001), Lute (13011) or Horn (13012), and the bard needs a percussion,
+    /// wind, stringed or brass modifier from an item (SONG_NEEDS_DRUM 405 .. SONG_NEEDS_BRASS 408).
+    /// Any other cast needs each component in the worn and personal slots (the count may be spread over
+    /// stacks) and reads MISSING_SPELL_COMP (272) and MISSING_SPELL_COMP_ITEM (433) per missing item;
+    /// the components whose `NoexpendReagent` differs are then deleted one at a time. Nothing is asked
+    /// of an instant click item, after a lucky reagent focus roll (SE 131), of a pet summon with
+    /// Character:PetsUseReagents off, or of a bard song from an item. A GM finishes the cast anyway.
+    async fn spell_components(&mut self, id: u16, cast: &Cast, mob: &Mob) -> bool {
+        const WORN_PERSONAL: u8 = INV_WHERE_WORN | INV_WHERE_PERSONAL;
+        let entry = &cast.spell;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let instant_click = cast.item_slot >= 0
+            && c.items
+                .inv
+                .get(cast.item_slot)
+                .is_some_and(|i| i.item.CastTime == 0);
+        if instant_click {
+            return true;
+        }
+        let keep = self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
+        if keep > 0 && self.roll_percent(i64::from(keep)) {
+            return true;
+        }
+        let gm = mob.gm != 0;
+        let is_song = crate::bard::is_bard_song(entry);
+        let song_mode = mob.class == crate::bard::BARD
+            && is_song
+            && cast.slot < MAX_GEMS
+            && entry.formula.buff_duration != 0xFFFF;
+        let no_pet_reagents = !self.rules.b("Character:PetsUseReagents")
+            && entry.formula.effect_id.iter().any(|&e| e == 33 || e == 71);
+        let components: Vec<(i32, i32, i32)> = (0..4)
+            .map(|i| {
+                (
+                    entry.components[i],
+                    entry.component_counts[i],
+                    entry.no_expend[i],
+                )
+            })
+            .filter(|&(item, count, _)| item > 0 && count > 0)
+            .collect();
+        if song_mode {
+            let b = &mob.itembonuses;
+            let (modifier, string) = match entry.no_expend[0] {
+                13000 => (b.percussion_mod, 405),
+                13001 => (b.wind_mod, 406),
+                13011 => (b.stringed_mod, 407),
+                13012 => (b.brass_mod, 408),
+                _ => return true,
+            };
+            if modifier != 0 {
+                return true;
+            }
+            // upstream says it once for each component of the song
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return false;
+            };
+            for _ in &components {
+                c.message_string(13, string);
+                if gm {
+                    c.message(
+                        0,
+                        "Your GM flag allows you to finish casting even though you're missing a required instrument.",
+                    );
+                } else {
+                    self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                    return false;
+                }
+            }
+            return true;
+        }
+        if no_pet_reagents || (is_song && cast.item_slot >= 0) {
+            return true;
+        }
+        let Some(c) = self.entity.clients.get(&id) else {
+            return false;
+        };
+        let missing: Vec<u32> = components
+            .iter()
+            .filter(|&&(item, count, _)| {
+                c.items
+                    .inv
+                    .has_item(item as u32, count.min(255) as u8, WORN_PERSONAL)
+                    < 0
+            })
+            .map(|&(item, _, _)| item as u32)
+            .collect();
+        if !missing.is_empty() {
+            self.load_items(missing.clone()).await;
+            let names: Vec<_> = missing.iter().map(|&i| self.get_item(i)).collect();
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                return false;
+            };
+            c.message_string(13, 272);
+            for item in names.iter().flatten() {
+                c.message_string_args(
+                    13,
+                    433,
+                    &[crate::item_data::ItemDataExt::name(&**item).as_bytes()],
+                );
+            }
+            if !gm {
+                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
+                return false;
+            }
+            c.message(
+                0,
+                "Your GM flag allows you to finish casting even though you're missing required components.",
+            );
+            return true;
+        }
+        for (item, count, no_expend) in components {
+            if no_expend == item {
+                continue;
+            }
+            for _ in 0..count {
+                let slot = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(-1, |c| c.items.inv.has_item(item as u32, 1, WORN_PERSONAL));
+                if slot < 0 {
+                    if let Some(c) = self.entity.clients.get_mut(&id) {
+                        c.message(13, "ERROR: reagent item disappeared while processing?");
+                    }
+                    continue;
+                }
+                self.delete_item_in_inventory(id, slot, 1, true, true).await;
+            }
+        }
+        true
+    }
+
     async fn finish_client_spell_inner(&mut self, id: u16, cast: &Cast, casted: bool) -> bool {
         // ChannelChanceItems (SE 344) for an item click, ChannelChanceSpells (SE 235) otherwise
         let channel_bonus =
@@ -751,19 +1254,23 @@ impl Server {
         if c.combat.dead || !c.in_zone() || c.zoning {
             return false;
         }
+        // the regain concentration check (a bard moves and is hit freely)
+        let regain = if casted && c.class_ != crate::bard::BARD {
+            interrupt_chance(
+                cast.origin,
+                c.position,
+                c.pp.skills[eq_formulas::mob::skill::CHANNELING],
+                cast.attacks,
+                channel_bonus,
+            )
+        } else {
+            None
+        };
         let interrupted = casted
             && ((c.combat.stun.active() || c.buffs.mezzed)
                 || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
-                    && c.class_ != crate::bard::BARD
-                    && interrupt_chance(
-                        cast.origin,
-                        c.position,
-                        c.pp.skills[eq_formulas::mob::skill::CHANNELING],
-                        cast.attacks,
-                        channel_bonus,
-                    )
-                    .is_some_and(|chance| {
+                    && regain.is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
                             > f64::from(chance)
                     })));
@@ -771,12 +1278,33 @@ impl Server {
             self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
             return false;
         }
+        // "You regain your concentration and continue your casting." and the others' line
+        let regain_conc = regain.is_some();
+        if regain_conc {
+            const REGAIN_AND_CONTINUE: u32 = 270;
+            const OTHER_REGAIN_CAST: u32 = 1033;
+            const CHAT_SPELLS: u32 = 264;
+            if let Some(c) = self.entity.clients.get_mut(&id) {
+                c.message_string(CHAT_SPELLS, REGAIN_AND_CONTINUE);
+            }
+            let name = self.clean_name(id);
+            if let Some(from) = self.combat_body(id) {
+                let range = self.rules.i("Range:SpellMessages") as f32;
+                for c in self.entity.clients.values_mut() {
+                    if c.id != id
+                        && crate::combat::dist_squared((&*c).into(), from) <= range * range
+                    {
+                        c.message_string_args(CHAT_SPELLS, OTHER_REGAIN_CAST, &[&name]);
+                    }
+                }
+            }
+        }
         let Some(mob) = self.spell_mob_for(id, entry) else {
             return false;
         };
         let Some(center) = cast
             .target
-            .and_then(|target| self.cast_center(id, target, entry, &mob))
+            .and_then(|target| self.cast_center(id, target, entry, &mob, cast.slot == 22))
         else {
             if casted {
                 self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
@@ -792,8 +1320,12 @@ impl Server {
             && self.entity.clients.get(&id).is_some_and(|c| c.combat.mgb)
             && crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
                 == crate::spell_targets::CastAction::Group;
+        // an AE duration spell is aimed at a beacon that casts the waves (`beacons.rs`)
+        let ae_duration = crate::beacons::is_ae_duration_spell(entry);
         let targets = if mgb {
             self.mass_group_buff_targets(id, entry)
+        } else if ae_duration {
+            Vec::new()
         } else {
             self.spell_target_list(id, center, entry)
         };
@@ -803,51 +1335,8 @@ impl Server {
             }
             return false;
         }
-        // Character:PetsUseReagents off: a pet summon (SE_SummonPet 33, SE_NecPet 71) needs none
-        let pets_skip_reagents = !self.rules.b("Character:PetsUseReagents")
-            && entry.formula.effect_id.iter().any(|&e| e == 33 || e == 71);
-        let c = &self.entity.clients[&id];
-        let mut reagents = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-        for ((item, count), no_expend) in entry
-            .components
-            .into_iter()
-            .zip(entry.component_counts)
-            .zip(entry.no_expend)
-            .filter(|_| casted && !pets_skip_reagents)
-        {
-            if item <= 0 || count <= 0 {
-                continue;
-            }
-            let slot = c
-                .items
-                .inv
-                .has_item(item as u32, count.min(255) as u8, WHERE);
-            // The simple reagent path consumes one inventory stack per component.
-            if !seen.insert(item)
-                || slot < 0
-                || count > i32::from(i16::MAX)
-                || c.items
-                    .inv
-                    .get(slot)
-                    .is_none_or(|i| count > i32::from(i.charges.max(1)))
-            {
-                self.send_cast_interrupt(id, entry.id, cast.slot, INTERRUPTED);
-                return false;
-            }
-            if no_expend != item {
-                reagents.push((slot, count as i16));
-            }
-        }
-        // the reagent focus (SE 131): a chance to keep the reagents
-        let keep = i32::from(!reagents.is_empty())
-            * self.focus_effect(id, crate::spell_mods::FocusKind::ReagentCost, entry);
-        if keep > 0 && self.roll_percent(i64::from(keep)) {
-            reagents.clear();
-        }
-        for (slot, count) in reagents {
-            self.delete_item_in_inventory(id, slot, count, true, true)
-                .await;
+        if casted && !self.spell_components(id, cast, &mob).await {
+            return false;
         }
         // SE_ReduceReuseTimer: a long recast of a spell (not an item click, whose focus needs SE 415) is shorter
         let recast_ms = if entry.formula.recast_time > 1000
@@ -884,19 +1373,80 @@ impl Server {
         if !paid_in_hp {
             c.mana = (c.mana - i64::from(cost)).max(0);
         }
+        // SpellFinished: the endurance cost, a discipline's or not (twice for an MGB), never more
+        // than there is
+        let end_cost =
+            i64::from(entry.formula.endurance_cost.max(0)) * if mgb_cost { 2 } else { 1 };
+        if end_cost > 0 {
+            let end = c.endurance;
+            c.set_endurance(end - end_cost.min(end));
+        }
         if entry.formula.recovery_time != 0 {
             c.casting.recovery = Some(Timer::new(entry.formula.recovery_time));
         }
-        if recast_ms != 0 {
-            c.casting.recast.insert(entry.id, Timer::new(recast_ms));
+        // a discipline's reuse is its persistent timer, not the gem's
+        if recast_ms != 0 && cast.slot != DISCIPLINE_SLOT {
+            // SpellFinished: "Setting long reuse timer", kept through a zone change
+            let persist = entry.formula.recast_time > 1000 && entry.extra.ints.is_discipline == 0;
+            c.start_spell_recast(entry.id, recast_ms, persist);
         }
-        if cost > 0 && !paid_in_hp {
+        // a gem cast starts the linked reuse timer: the recast time less what the focus took off
+        let linked = entry.extra.ints.endur_timer_index as u32;
+        if linked > 0 && cast.slot < crate::linked_reuse::MAX_GEMS {
+            let adjust = entry.formula.recast_time.saturating_sub(recast_ms);
+            let secs = (entry.formula.recast_time / 1000).wrapping_sub(adjust / 1000);
+            self.set_linked_spell_reuse_timer(id, linked, secs);
+        }
+        if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
         for &target in &targets {
             self.land_spell(id, target, &mob, entry).await;
         }
+        if ae_duration {
+            // the beacon sits at the target (a point blank spell: at the caster); the heading
+            // stays north unless Spells:FixBeaconHeading, which nothing reads here
+            let at = if entry.formula.target_type == crate::spell_targets::st::AE_CASTER {
+                None
+            } else {
+                cast.target
+            };
+            // a ring spell: the beacon sits at the ring location
+            let ring = (entry.formula.target_type == crate::spell_targets::st::RING)
+                .then(|| self.target_ring_pos(id));
+            if let Some(mut pos) = ring.or_else(|| {
+                at.and_then(|t| self.mob_pos(t))
+                    .or_else(|| self.mob_pos(id))
+            }) {
+                pos[3] = 0.0;
+                self.add_beacon(pos, id, &cast.spell, cast.resist_adjust);
+            }
+        }
         Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
+        // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
+        // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time
+        // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with
+        // Character:EnableBardMelody (upstream writes `RuleB(Spells, EnableBardMelody)`; the macro ignores
+        // the category).
+        let refresh_gem = casted
+            && cast.slot < MAX_GEMS
+            && cast.aa_rank == 0
+            && cast.item_slot < 0
+            && (!(mob.class == crate::bard::BARD && crate::bard::is_bard_song(entry))
+                || self.rules.b("Character:EnableBardMelody"));
+        if refresh_gem && let Some(c) = self.entity.clients.get_mut(&id) {
+            let mut p = cast.slot.to_le_bytes().to_vec();
+            p.extend(u32::from(entry.id).to_le_bytes());
+            p.extend(3u32.to_le_bytes());
+            p.extend(
+                entry
+                    .formula
+                    .recast_time
+                    .saturating_sub(recast_ms)
+                    .to_le_bytes(),
+            );
+            c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
+        }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
         if cast.item_slot >= 0 {
@@ -922,11 +1472,21 @@ impl Server {
         // Character:SkillUpFromItems
         if casted
             && !crate::bard::is_bard_song(entry)
-            && matches!(entry.formula.skill, 14 | 15 | 17 | 18 | 19)
+            && casting_specialize_skill(entry.formula.skill).is_some()
             && (cast.item_slot < 0 || self.rules.b("Character:SkillUpFromItems"))
         {
             self.check_increase_skill(id, entry.formula.skill as usize, None, 0);
-            self.check_increase_skill(id, eq_formulas::mob::skill::CHANNELING, None, 0);
+            // a regained concentration makes the Channeling skill up more likely
+            self.check_increase_skill(
+                id,
+                eq_formulas::mob::skill::CHANNELING,
+                None,
+                if regain_conc { 5 } else { 0 },
+            );
+            // CheckSpecializeIncrease
+            if let Some(spec) = casting_specialize_skill(entry.formula.skill) {
+                self.check_increase_skill(id, spec, None, 0);
+            }
         }
         true
     }
@@ -1001,7 +1561,7 @@ impl Server {
         }
         let f = &entry.formula;
         let slot = 0xFF;
-        let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
+        let Some(target) = self.cast_center(id, requested, &entry, &mob, false) else {
             self.send_cast_interrupt(id, entry.id, slot, INTERRUPTED);
             return false;
         };
@@ -1080,7 +1640,7 @@ impl Server {
             });
         let beneficial = spell.is_beneficial();
         if (beneficial && !player_side) || (!beneficial && player_side) {
-            if self.cast_center(caster, next, spell, mob).is_some()
+            if self.cast_center(caster, next, spell, mob, false).is_some()
                 && !self.target_restriction_fails(caster, next, spell)
             {
                 Some(next)
@@ -1217,6 +1777,33 @@ mod tests {
 
     /// Mastery of the Past (SE 265): a spell of a lower class level than the bonus never fizzles.
     #[test]
+    fn a_casting_level_bonus_lowers_the_fizzle_chance() {
+        use crate::random::Scripted;
+        let rules = crate::rules::Rules::default();
+        let mut mob = Mob {
+            class: 6,
+            level: 1,
+            ..Default::default()
+        };
+        let mut entry = SpellData::from_row(Default::default(), 1);
+        entry.formula.classes = [60; 16];
+        entry.difficulty = 255;
+        // the chance to fizzle is 95 % (a roll of 50 fizzles) until SE_CastingLevel (112) takes it to 1 %
+        let roll = |mob: &Mob| {
+            passes_fizzle(
+                mob,
+                &entry,
+                &rules,
+                &mut FormulaRandom(&mut Scripted::new(&[50.0])),
+                0,
+            )
+        };
+        assert!(!roll(&mob));
+        mob.spellbonuses.more.adjusted_casting_skill = 1000;
+        assert!(roll(&mob));
+    }
+
+    #[test]
     fn mastery_of_the_past_stops_fizzles() {
         use crate::random::Scripted;
         let rules = crate::rules::Rules::default();
@@ -1241,6 +1828,21 @@ mod tests {
         assert!(!roll(0));
         assert!(!roll(60));
         assert!(roll(61));
+        // a class id that is no player class has no level in the spell: the check runs with 255
+        for class in [0u8, 17, 41, 255] {
+            let odd = Mob {
+                class,
+                level: 1,
+                ..Default::default()
+            };
+            assert!(!passes_fizzle(
+                &odd,
+                &entry,
+                &rules,
+                &mut FormulaRandom(&mut Scripted::new(&[0.0, 0.0])),
+                61,
+            ));
+        }
     }
 
     #[test]
@@ -1366,7 +1968,14 @@ mod knight_tests {
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
         // after 4300 s it works again
-        crate::timer::set_for_test(10_000 + 4_301_000);
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(crate::ptimer::HARM_TOUCH, now), 4300);
+        // the next zone shows the ability with the time that is left
+        c.pp.class_ = 5;
+        c.restore_spell_recasts(now + 300);
+        assert_eq!({ c.pp.abilitySlotRefresh }, 4_000_000);
+        c.ptimers.start(crate::ptimer::HARM_TOUCH, 4300, now - 4301);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 200);
         // not the class's ability
@@ -1375,6 +1984,333 @@ mod knight_tests {
         let p = ability_cast(&mut s, 88, npc);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    fn gem_cast(gem: u32, spell: u16, target: u16) -> Vec<u8> {
+        let mut r: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        r.slot = gem;
+        r.spell_id = u32::from(spell);
+        r.inventoryslot = 0xFFFF;
+        r.target_id = u32::from(target);
+        eq_rof2::pod::to_vec(&r)
+    }
+
+    /// A spell's reuse time of more than a second is a persistent timer (`pTimerSpellStart + spell`): it
+    /// is stored with the character, and the next zone shows the gem with the time that is left and
+    /// refuses the cast. (Before: the timer lived in the zone only, so a zone change made the spell ready.)
+    /// Spells that share a reuse timer (`EndurTimerIndex`) wait together: the client is told with
+    /// OP_LinkedReuse, and the other spell's cast is refused.
+    #[tokio::test]
+    async fn a_spell_reuse_timer_follows_the_character_and_linked_spells_wait_together() {
+        use crate::ptimer::{LINKED_SPELL_REUSE_START, SPELL_START};
+        let (mut s, client, npc) = world(5);
+        for id in [700, 701] {
+            let mut sp = spell(id, -100, 5, true);
+            sp.formula.recast_time = 60_000;
+            sp.extra.ints.endur_timer_index = 3;
+            s.spells.insert_for_test(sp);
+        }
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.mem_spells[0] = 700;
+            c.pp.mem_spells[1] = 701;
+        }
+        s.handle_cast_spell(client, &gem_cast(0, 700, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 60);
+        assert_eq!(c.ptimers.remaining(LINKED_SPELL_REUSE_START + 3, now), 60);
+        let start = crate::timer::current_time() / 1000;
+        let linked: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
+            .map(|(_, b)| b.to_vec())
+            .collect();
+        assert_eq!(
+            linked,
+            vec![
+                [
+                    3u32.to_le_bytes(),
+                    (start + 60).to_le_bytes(),
+                    start.to_le_bytes()
+                ]
+                .concat()
+            ],
+            "timer 3, its end, its start"
+        );
+        // the gem's refresh: slot 0, the spell, memSpellSpellbar, no reduction
+        let bar: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_MemorizeSpell)
+            .map(|(_, b)| b.to_vec())
+            .collect();
+        assert_eq!(
+            bar,
+            vec![
+                [
+                    0u32.to_le_bytes(),
+                    700u32.to_le_bytes(),
+                    3u32.to_le_bytes(),
+                    0u32.to_le_bytes()
+                ]
+                .concat()
+            ]
+        );
+        // the spell that shares the timer waits too, and the cast bar is free again (StopCastSpell)
+        c.casting.recovery = None;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(1, 701, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange)
+        );
+        // the next zone: the timers came with the character
+        let ptimers = s.entity.clients[&client].ptimers.clone();
+        let mut next = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        next.pp.mem_spells[0] = 700;
+        next.pp.mem_spells[1] = 701;
+        next.pp.mem_spells[2] = u32::MAX;
+        next.ptimers = ptimers;
+        next.restore_spell_recasts(now + 20);
+        // a feared caster casts nothing, and its spell bar is freed
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[2] = 702;
+        c.buffs.feared = true;
+        c.outbox.clear();
+        s.spells.insert_for_test(spell(702, -100, 5, true));
+        s.handle_cast_spell(client, &gem_cast(2, 702, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange)
+        );
+        c.buffs.feared = false;
+        // a cast of the spell itself is refused with "Spell recast time not yet met." and the cast bar is freed
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 700, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let out = &s.entity.clients[&client].outbox;
+        assert!(
+            out.iter()
+                .any(|(op, b)| *op == eq_rof2::ops::OP_SimpleMessage
+                    && b[..4] == 236u32.to_le_bytes())
+        );
+        assert!(out.iter().any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange));
+        assert_eq!({ next.pp.spellSlotRefresh }[..3], [40_000, 0, 0]);
+        assert_eq!(next.casting.recast[&700].remaining(), 40_000);
+        assert!(!next.casting.recast.contains_key(&701));
+        // a script's reset of the cast bar clears both and tells the client the linked timer is over
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.outbox.clear();
+        s.quest_cooldown_set(client, "ResetAllCastbarCooldowns", [0.0; 4])
+            .await;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 0);
+        assert!(s.linked_spell_reuse_ready(client, 3));
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
+        );
+    }
+
+    fn discipline_cast(spell: u16, target: u16) -> Vec<u8> {
+        let mut r: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        r.slot = DISCIPLINE_SLOT;
+        r.spell_id = u32::from(spell);
+        r.inventoryslot = 0xFFFF;
+        r.target_id = u32::from(target);
+        eq_rof2::pod::to_vec(&r)
+    }
+
+    /// `Client::UseDiscipline`: a discipline the character has learned is cast through the Discipline slot.
+    /// It costs its endurance, the client is told the reuse time, and until that time is over a second use
+    /// is refused with the time left. One that is not learned is interrupted. (Before: every cast through
+    /// this slot was interrupted, and no spell took endurance.)
+    #[tokio::test]
+    async fn a_learned_discipline_costs_endurance_and_starts_its_reuse_timer() {
+        let (mut s, client, npc) = world(1);
+        let mut d = spell(4500, -100, 5, true);
+        d.formula.endurance_cost = 50;
+        d.formula.recast_time = 60_000;
+        d.extra.ints.endur_timer_index = 2;
+        d.extra.ints.is_discipline = 1;
+        s.spells.insert_for_test(d);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.max_end = 200;
+            c.endurance = 200;
+        }
+        let p = discipline_cast(4500, npc);
+        // not learned: interrupted, nothing spent
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+        assert_eq!(s.entity.clients[&client].endurance, 200);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast)
+        );
+        // learned
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.disciplines.values[3] = 4500;
+            c.outbox.clear();
+        }
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.endurance, 150, "the endurance cost");
+        let timer: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_DisciplineTimer)
+            .map(|(_, b)| b.to_vec())
+            .collect();
+        assert_eq!(
+            timer,
+            vec![[2u32.to_le_bytes(), 60u32.to_le_bytes()].concat()],
+            "timer 2, 60 seconds"
+        );
+        let now = crate::unix_now() as u32;
+        assert_eq!(c.ptimers.remaining(DISCIPLINE_REUSE_START + 2, now), 60);
+        assert!(
+            !c.outbox.iter().any(|(op, _)| *op == OP_BeginCast),
+            "no cast bar for the others"
+        );
+        // again while the timer runs: refused with the time left, nothing spent
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.endurance, 150);
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("You can use this discipline in"))
+        );
+        // too tired
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.ptimers.clear(DISCIPLINE_REUSE_START + 2);
+        c.endurance = 49;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &p).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("too fatigued"))
+        );
+    }
+
+    /// `Client::UseDiscipline`: a bard in the middle of a song uses a discipline without a cast time. It lands
+    /// at once, its reuse timer starts and the song goes on. Any other class that is casting uses nothing.
+    #[tokio::test]
+    async fn a_bard_uses_an_instant_discipline_in_the_middle_of_a_song() {
+        for class in [crate::bard::BARD, 1] {
+            let (mut s, client, npc) = world(class);
+            let mut d = spell(4500, -100, 5, true);
+            d.formula.recast_time = 60_000;
+            d.extra.ints.endur_timer_index = 2;
+            d.extra.ints.is_discipline = 1;
+            s.spells.insert_for_test(d);
+            let song = std::sync::Arc::new(spell(700, -1, 5, true));
+            {
+                let c = s.entity.clients.get_mut(&client).unwrap();
+                c.pp.disciplines.values[3] = 4500;
+                c.casting.active = Some(Cast::npc(song, npc, 3000, 0, 0));
+            }
+            s.handle_cast_spell(client, &discipline_cast(4500, npc))
+                .await;
+            let bard = class == crate::bard::BARD;
+            assert_eq!(
+                s.entity.npcs[&npc].current_hp,
+                10_000 - if bard { 100 } else { 0 },
+                "class {class}"
+            );
+            let c = &s.entity.clients[&client];
+            assert_eq!(c.casting.active.as_ref().map(|a| a.spell.id), Some(700));
+            let now = crate::unix_now() as u32;
+            assert_eq!(
+                c.ptimers.remaining(DISCIPLINE_REUSE_START + 2, now),
+                if bard { 60 } else { 0 }
+            );
+            assert_eq!(
+                c.outbox
+                    .iter()
+                    .filter(|(op, _)| *op == eq_rof2::ops::OP_DisciplineTimer)
+                    .count(),
+                usize::from(bard)
+            );
+        }
+    }
+
+    /// The pass over the clients' running casts: a cast that ends kills another player, whose death (it leaves a
+    /// corpse, which keeps the entity id) gives it a new id. The pass goes on with the clients that are still
+    /// there instead of stopping the zone at the id that is gone.
+    #[tokio::test]
+    async fn a_cast_that_kills_a_later_client_does_not_stop_the_pass() {
+        let (mut s, caster, _npc) = world(5);
+        let mut v = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        v.client_state = ClientState::Connected;
+        v.conn_state = ConnState::ClientConnectFinished;
+        v.name = b"Victim".to_vec();
+        v.character_id = 7;
+        v.level = 45;
+        v.max_hp = 100;
+        v.set_combat_hp(100);
+        v.position = [1.0, 1.0, 0.0, 0.0];
+        v.pp.binds[0].zone_id = 2;
+        let victim = s.entity.add_client(v);
+        assert!(victim > caster, "the victim comes later in the pass");
+        for (me, other) in [(caster, victim), (victim, caster)] {
+            let c = s.entity.clients.get_mut(&me).unwrap();
+            c.dueling = true;
+            c.duel_target = other;
+        }
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        crate::timer::set_for_test(10_000);
+        let nuke = Arc::new(spell(9000, -5_000, 5, true));
+        let origin = s.entity.clients[&caster].position;
+        s.entity.clients.get_mut(&caster).unwrap().casting.active = Some(Cast {
+            spell: nuke,
+            target: Some(victim),
+            slot: 0,
+            origin,
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(1_000),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: 0,
+            recast: None,
+        });
+        crate::timer::set_for_test(12_000);
+        s.process_client_spells().await;
+        assert!(
+            !s.entity.clients.contains_key(&victim) && s.entity.corpses.contains_key(&victim),
+            "the corpse has the victim's id"
+        );
+        let now = s
+            .entity
+            .clients
+            .values()
+            .find(|c| c.name == b"Victim")
+            .expect("the victim is still a client");
+        assert!(now.combat.dead && now.id != victim);
     }
 
     /// Lay on Hands heals through the same slot with its own timer, which dying clears; the AA heals it all.
@@ -1390,17 +2326,11 @@ mod knight_tests {
         let p = ability_cast(&mut s, 87, client);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 400);
-        assert!(
-            s.entity
-                .clients
-                .get_mut(&client)
-                .unwrap()
-                .combat
-                .lay_hands
-                .active()
-        );
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(!c.ptimers.expired(crate::ptimer::LAY_HANDS, false, now));
         // the Improved Lay on Hands AA: all the hit points
-        s.entity.clients.get_mut(&client).unwrap().combat.lay_hands = Default::default();
+        c.ptimers.clear(crate::ptimer::LAY_HANDS);
         s.entity
             .clients
             .get_mut(&client)
@@ -1440,12 +2370,216 @@ mod knight_tests {
             aa_rank: 0,
             recast: None,
         };
-        // the reagent is missing: the rule on interrupts, off summons anyway
+        // the reagent is missing: the rule on interrupts (a GM would finish the cast), off summons anyway
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
         let c = cast(-1);
         assert!(!s.finish_client_spell_inner(client, &c, true).await);
         s.rules.set("Character:PetsUseReagents", "false");
         let c = cast(-1);
         assert!(s.finish_client_spell_inner(client, &c, true).await);
+    }
+
+    use eq_rof2::structs::emu::ItemData;
+
+    fn reagent_item(id: u32, name: &str, f: impl FnOnce(&mut ItemData)) -> ItemData {
+        let mut d: ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        for (to, from) in d.Name.iter_mut().zip(name.bytes()) {
+            *to = from as i8;
+        }
+        d.Slots = 0xff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        d.ItemClass = 0;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        f(&mut d);
+        d
+    }
+
+    fn give(s: &mut Server, id: u16, slot: i16, d: &ItemData, charges: i16) {
+        let mut inst = crate::item_instance::ItemInstance::create_base(
+            Arc::new(*d),
+            charges,
+            &mut s.items.serials,
+        );
+        inst.charges = charges;
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .items
+            .inv
+            .put_item(slot, inst);
+    }
+
+    fn reagent_cast(s: &Server, client: u16, sp: &Arc<SpellData>, item_slot: i16) -> Cast {
+        Cast {
+            mana: 0,
+            spell: sp.clone(),
+            target: Some(client),
+            slot: if item_slot >= 0 { 22 } else { 0 },
+            origin: s.entity.clients[&client].position,
+            attacks: 0,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot,
+            aa_rank: 0,
+            recast: None,
+        }
+    }
+
+    /// `Mob::CastedSpellFinished`, the reagents of a cast: a count that is spread over two stacks is found
+    /// and used up one at a time, a component named by `NoexpendReagent` stays. A missing component is
+    /// named to the caster ("You are missing some required spell components." 272, "You are missing %1."
+    /// 433) and the cast is interrupted; a GM is told and finishes the cast. An instant click item needs
+    /// none. (Before: a count over two stacks interrupted the cast, and nothing was said.)
+    #[tokio::test]
+    async fn reagents_come_from_several_stacks_and_a_missing_one_is_named() {
+        use eq_rof2::ops::{OP_FormattedMessage, OP_SimpleMessage};
+        let (mut s, client, _npc) = world(11);
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
+        let chips = reagent_item(5000, "Bone Chips", |_| {});
+        let pearl = reagent_item(5001, "Pearl", |_| {});
+        let mut src = crate::item_data::DbItems::default();
+        src.insert(chips);
+        src.insert(pearl);
+        s.items.source = Box::new(src);
+        let mut sp = spell(910, 10, 6, false);
+        sp.formula.classes = [255; 16];
+        sp.formula.classes[10] = 1;
+        sp.components[..2].copy_from_slice(&[5000, 5001]);
+        sp.component_counts[..2].copy_from_slice(&[3, 1]);
+        sp.no_expend = [-1, 5001, -1, -1];
+        let sp = Arc::new(sp);
+        let have = |s: &Server, item: u32, n: u8| {
+            s.entity.clients[&client].items.inv.has_item(item, n, 3) >= 0
+        };
+        give(&mut s, client, 23, &chips, 2);
+        give(&mut s, client, 24, &chips, 2);
+        // the pearl is missing
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let c = reagent_cast(&s, client, &sp, -1);
+        assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        let out = &s.entity.clients[&client].outbox;
+        assert!(out.iter().any(|(o, b)| *o == OP_SimpleMessage
+            && b[..4] == 272u32.to_le_bytes()
+            && b[4..8] == 13u32.to_le_bytes()));
+        let named: Vec<_> = out
+            .iter()
+            .filter(|(o, b)| *o == OP_FormattedMessage && b[4..8] == 433u32.to_le_bytes())
+            .collect();
+        assert_eq!(named.len(), 1);
+        assert!(named[0].1.windows(5).any(|w| w == b"Pearl"));
+        assert!(have(&s, 5000, 4), "nothing was used");
+        // a GM finishes the cast, and nothing is used
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 1;
+        let c = reagent_cast(&s, client, &sp, -1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(have(&s, 5000, 4));
+        s.entity.clients.get_mut(&client).unwrap().pp.gm = 0;
+        // an instant click item asks for nothing
+        let wand = reagent_item(5002, "Wand", |d| d.Stackable = 0);
+        give(&mut s, client, 25, &wand, 0);
+        let c = reagent_cast(&s, client, &sp, 25);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(have(&s, 5000, 4));
+        // with the pearl: three bone chips go (two stacks), the pearl stays
+        give(&mut s, client, 26, &pearl, 1);
+        let c = reagent_cast(&s, client, &sp, -1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(
+            have(&s, 5000, 1) && !have(&s, 5000, 2),
+            "one of four is left"
+        );
+        assert!(have(&s, 5001, 1));
+    }
+
+    /// A bard's song from a gem asks for an instrument type, not for the item its row names: a song with
+    /// the Wooden Flute (13001) in `NoexpendReagent1` is sung with any item that gives a wind modifier,
+    /// and without one the bard reads SONG_NEEDS_WIND (406) and the song stops. (Before: the bard needed
+    /// the Wooden Flute itself in a bag.)
+    #[tokio::test]
+    async fn a_song_needs_its_instrument_type_not_the_item_of_its_row() {
+        use eq_rof2::ops::OP_SimpleMessage;
+        let (mut s, client, _npc) = world(8);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.gm = 0;
+            c.pp.race = 1;
+        }
+        let mut song = spell(920, 10, 6, false);
+        song.formula.buff_duration = 3;
+        song.components[0] = 13001;
+        song.component_counts[0] = 1;
+        song.no_expend[0] = 13001;
+        let song = Arc::new(song);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let c = reagent_cast(&s, client, &song, -1);
+        assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(o, b)| *o == OP_SimpleMessage
+                    && b[..4] == 406u32.to_le_bytes()
+                    && b[4..8] == 13u32.to_le_bytes())
+        );
+        // a wind instrument that is not the Wooden Flute, in the secondary slot
+        let pipes = reagent_item(5003, "Pipes", |d| {
+            d.Stackable = 0;
+            d.BardType = 23;
+            d.BardValue = 18;
+        });
+        give(&mut s, client, 14, &pipes, 0);
+        let c = reagent_cast(&s, client, &song, -1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        assert!(
+            s.entity.clients[&client].items.inv.get(14).is_some(),
+            "the instrument stays"
+        );
+    }
+
+    /// The casting skills train the right skills (not Defense or Dodge), a regained concentration
+    /// says so, and `CheckSpecializeIncrease` maps each school to its specialization skill.
+    #[tokio::test]
+    async fn regained_concentration_speaks_and_specialization_maps_the_schools() {
+        assert_eq!(casting_specialize_skill(24), Some(47));
+        assert_eq!(casting_specialize_skill(4), Some(43));
+        assert_eq!(
+            casting_specialize_skill(15),
+            None,
+            "Defense is no casting skill"
+        );
+        let (mut s, client, _npc) = world(11);
+        let mut sp = spell(901, 10, 5, false);
+        sp.uninterruptible = true;
+        sp.formula.skill = 24;
+        let sp = Arc::new(sp);
+        let origin = s.entity.clients[&client].position;
+        let c = Cast {
+            mana: 0,
+            spell: sp,
+            target: Some(client),
+            slot: 0,
+            origin,
+            attacks: 3,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: 0,
+            recast: None,
+        };
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
+        let said = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(o, b)| *o == eq_rof2::ops::OP_SimpleMessage && b[..4] == 270u32.to_le_bytes())
+            .count();
+        assert_eq!(said, 1);
     }
 
     /// A Harm Touch criticals harder (Spells:HarmTouchCritRatio 200 on top of 100), another nuke does not.

@@ -135,14 +135,15 @@ pub async fn verify_and_update_login_hash(
     a: &Account,
 ) -> bool {
     let _ = user; // C++ hashes with the stored account_name, not the typed one
-    if crypto::verify(&a.account_name, pass, &a.account_password, o.mode) {
+    let name = a.account_name.as_bytes();
+    if crypto::verify_bg(name, pass, &a.account_password, o.mode).await {
         return true;
     }
     let mode = o.mode.max(MODE_ARGON2);
     let mut insecure = 0;
     if let Some(r) = legacy_range(a.account_password.len()) {
         for i in r {
-            if i != mode && crypto::verify(&a.account_name, pass, &a.account_password, i) {
+            if i != mode && crypto::verify_bg(name, pass, &a.account_password, i).await {
                 insecure = i;
             }
         }
@@ -162,7 +163,7 @@ pub async fn verify_and_update_login_hash(
 
 /// LoginAccountsRepository::UpdateAccountPassword (EncryptPasswordFromContext defaults to SCrypt whatever the config says)
 pub async fn update_account_password(db: &Db, mut a: Account, pass: &[u8]) -> Option<Account> {
-    a.account_password = crypto::hash(&a.account_name, pass, MODE_SCRYPT);
+    a.account_password = crypto::hash_bg(a.account_name.as_bytes(), pass, MODE_SCRYPT).await;
     let n = log_err("password update", db.update_account(&a).await)?;
     (n > 0).then_some(a)
 }
@@ -177,7 +178,7 @@ pub async fn create_account_from_context(
     login_account_id: u32,
 ) -> Option<Account> {
     let mut a = Account::new_entity();
-    a.account_password = crypto::hash(user, pass, MODE_SCRYPT);
+    a.account_password = crypto::hash_bg(user.as_bytes(), pass, MODE_SCRYPT).await;
     a.id = if login_account_id > 0 {
         login_account_id
     } else {
@@ -204,8 +205,15 @@ pub async fn create_account_from_context(
         // Fixed vs C++: the C++ runs synchronously; here a concurrent login for the same new name
         // can win the insert. Only the row in the database counts, and only with this password,
         // so the caller never writes this request's hash over another one's account.
-        return check
-            .filter(|c| crypto::verify(&c.account_name, pass, &c.account_password, MODE_SCRYPT));
+        let c = check?;
+        let same = crypto::verify_bg(
+            c.account_name.as_bytes(),
+            pass,
+            &c.account_password,
+            MODE_SCRYPT,
+        )
+        .await;
+        return same.then_some(c);
     }
     check.is_some().then(|| {
         log!(
@@ -248,7 +256,14 @@ pub async fn check_credentials(db: &Db, o: &Opts, user: &str, pass: &str) -> u32
     .flatten() else {
         return 0;
     };
-    if crypto::verify(user, pass, &a.account_password, o.mode) {
+    if crypto::verify_bg(
+        user.as_bytes(),
+        pass.as_bytes(),
+        &a.account_password,
+        o.mode,
+    )
+    .await
+    {
         a.id
     } else {
         0
@@ -271,14 +286,15 @@ pub async fn update_credentials(db: &Db, user: &str, pass: &str, ls: &str) -> bo
 
 /// WorldServer::ValidateWorldServerAdminLogin
 pub async fn validate_admin(db: &Db, o: &Opts, user: &str, pass: &str, admin: &Admin) -> bool {
-    if crypto::verify(user, pass, &admin.account_password, o.mode) {
+    let (user_b, pass_b) = (user.as_bytes(), pass.as_bytes());
+    if crypto::verify_bg(user_b, pass_b, &admin.account_password, o.mode).await {
         return true;
     }
     let mode = o.mode.max(MODE_ARGON2);
     let mut insecure = 0;
     if let Some(r) = legacy_range(admin.account_password.len()) {
         for i in r {
-            if i != mode && crypto::verify(user, pass, &admin.account_password, i) {
+            if i != mode && crypto::verify_bg(user_b, pass_b, &admin.account_password, i).await {
                 insecure = i;
             }
         }
@@ -287,7 +303,7 @@ pub async fn validate_admin(db: &Db, o: &Opts, user: &str, pass: &str, admin: &A
         return false;
     }
     let mut a = admin.clone();
-    a.account_password = crypto::hash(user, pass, mode);
+    a.account_password = crypto::hash_bg(user_b, pass_b, mode).await;
     log_err("admin password update", db.update_admin(&a).await);
     true
 }

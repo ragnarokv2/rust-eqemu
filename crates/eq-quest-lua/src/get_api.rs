@@ -32,6 +32,32 @@ use Who::*;
 
 /// (Lua name, class, how the script sees the answer)
 const GETTERS: &[(&str, Who, Ty)] = &[
+    ("CheckNPCFactionAlly", Npc, Int),
+    ("GetReverseFactionCon", Mob, Int),
+    ("IsEliteMaterialItem", Mob, Int),
+    ("GetHerosForgeModel", Mob, Int),
+    ("GetSkillDmgAmt", Mob, Int),
+    ("GetMeleeDamageMod_SE", Mob, Int),
+    ("GetMeleeMinDamageMod_SE", Mob, Int),
+    ("GetSkillDmgTaken", Mob, Int),
+    ("GetModSkillDmgTaken", Mob, Int),
+    ("GetCasterLevel", Mob, Int),
+    ("GetSpecializeSkillValue", Mob, Int),
+    ("GetHandToHandDamage", Mob, Int),
+    ("GetHandToHandDelay", Mob, Int),
+    ("GetItemHPBonuses", Mob, Int),
+    ("GetSpellHPBonuses", Mob, Int),
+    ("IsAlwaysAggro", Mob, Bool),
+    ("IsControllableBoat", Mob, Bool),
+    ("IsHorse", Mob, Bool),
+    ("IsPetOwnerNPC", Mob, Bool),
+    ("IsPetOwnerOfClientBot", Mob, Bool),
+    ("HasSpellEffect", Mob, Bool),
+    ("HasProcs", Mob, Bool),
+    ("CanThisClassDualWield", Mob, Bool),
+    ("CanClassEquipItem", Mob, Bool),
+    ("CanRaceEquipItem", Mob, Bool),
+    ("GetAllowBeneficial", Mob, Bool),
     ("GetNPCFactionID", Npc, Int),
     ("GetPetOrder", Mob, Int),
     ("GetActSpellDuration", Mob, Int),
@@ -56,6 +82,18 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("HasAISpellEffect", Npc, Bool),
     ("HasSpecialAbilities", Npc, Bool),
     ("GetSpellScale", Npc, Float),
+    ("GetSpellFocusDMG", Npc, Int),
+    ("GetRunspeed", Mob, Float),
+    ("GetClientMaxLevel", Client, Int),
+    ("CalcCurrentWeight", Client, Int),
+    ("GetEnvironmentDamageModifier", Client, Int),
+    ("GetInvulnerableEnvironmentDamage", Client, Bool),
+    ("GetAAEXPPercentage", Client, Int),
+    ("GetWalkspeed", Mob, Float),
+    ("IsBerserk", Mob, Bool),
+    ("IsTargeted", Mob, Bool),
+    ("GetSpellFocusHeal", Npc, Int),
+    ("GetScore", Npc, Int),
     ("GetHealScale", Npc, Float),
     // ---- NPC state the zone keeps ----
     ("GetAccuracyRating", Npc, Int),
@@ -212,13 +250,36 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
 const SETTERS: &[(&str, Who)] = &[
+    ("SetAllowBeneficial", Mob),
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
+    ("SetSpellFocusDMG", Npc),
+    ("SetSpellFocusHeal", Npc),
     ("GoFish", Client),
     ("LeaveGroup", Client),
     ("SetItemCooldown", Client),
     ("ResetItemCooldown", Client),
     ("LoadZoneFlags", Client),
+    ("SendWearChange", Mob),
+    ("SetAFK", Client),
+    ("SetSkillPoints", Client),
+    ("TrainDisc", Client),
+    ("SetBaseClass", Client),
+    ("SetFeigned", Client),
+    ("SetClientMaxLevel", Client),
+    ("SetConsumption", Client),
+    ("SetEXPEnabled", Client),
+    ("SetEnvironmentDamageModifier", Client),
+    ("SetInvulnerableEnvironmentDamage", Client),
+    ("AddLDoNLoss", Client),
+    ("AddLDoNWin", Client),
+    ("RemoveLDoNLoss", Client),
+    ("RemoveLDoNWin", Client),
+    ("SetLDoNPoints", Client),
+    ("SetAAEXPPercentage", Client),
+    ("SetSlotTint", Mob),
+    ("SetPetOrder", Mob),
+    ("SetPetType", Mob),
     ("ResetDisciplineTimer", Client),
     ("ResetAllDisciplineTimers", Client),
     ("ResetCastbarCooldownBySlot", Client),
@@ -351,6 +412,7 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
 
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     crate::exp_mod_api::add_client_methods(m);
+    crate::lockout_api::add_client_methods(m);
     for &(name, who, ty) in GETTERS {
         m.add_method(name, move |lua, e, args: Variadic<Value>| {
             let a = nums(&args);
@@ -408,6 +470,66 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(v.map_or(-1, |v| v as i32))
         },
     );
+    // SetExtraHaste(haste[, need_to_save]): saved by default
+    m.add_method(
+        "SetExtraHaste",
+        |_, e, (haste, save): (i32, Option<bool>)| {
+            if allowed(e, Mob, "SetExtraHaste")? {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "SetExtraHaste",
+                        args: [
+                            f64::from(haste),
+                            f64::from(u8::from(save.unwrap_or(true))),
+                            0.0,
+                            0.0,
+                        ],
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // IncreaseSkill(skill[, value = 1])
+    m.add_method(
+        "IncreaseSkill",
+        |_, e, (skill, value): (i32, Option<i32>)| {
+            if allowed(e, Client, "IncreaseSkill")? {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "IncreaseSkill",
+                        args: [f64::from(skill), f64::from(value.unwrap_or(1)), 0.0, 0.0],
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]]): the current zone and position without arguments
+    m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {
+        if allowed(e, Client, "SetBindPoint")? {
+            let n = |i: usize| match a.get(i) {
+                Some(Value::Integer(v)) => *v as f64,
+                Some(Value::Number(v)) => *v,
+                _ => 0.0,
+            };
+            let packed = if a.is_empty() {
+                0.0
+            } else {
+                ((n(0) as i64 + 1) << 16 | (n(1) as i64 & 0xFFFF)) as f64
+            };
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "SetBindPoint",
+                    args: [packed, n(2), n(3), n(4)],
+                },
+            });
+        }
+        Ok(())
+    });
     for &(name, who) in SETTERS {
         m.add_method(name, move |_, e, args: Variadic<Value>| {
             if allowed(e, who, name)? {

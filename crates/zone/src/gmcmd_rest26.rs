@@ -1,6 +1,6 @@
 //! #show npc_type and the full NPC form of #show stats / #show npc_stats (`Mob::ShowStats` of a NPC,
 //! zone/mob.cpp, upstream 1d9cb5c; the print order and formats are the C++ ones).
-//! Not ported (the line prints the C++ default): mana regen of a NPC, the charmed stats
+//! Not ported (the line prints the C++ default): the charmed stats
 //! block (skipped), proximity (skipped), quest globals (Disabled), the ammo model name (IT10), the NPC's own pet.
 //! Kept C++ quirk: the `Spawn | Raid` line passes a third argument that fmt ignores.
 
@@ -951,12 +951,13 @@ impl Server {
         self.gm_msg(id, "------------------------------------------------");
     }
 
-    /// #show proximity: clears the old marker NPCs; a NPC's proximity box is not ported (nothing is drawn)
+    /// #show proximity: clears the old marker NPCs, drops a marker on each corner of the target's proximity box
+    /// (`set_proximity` of the quest layer) and draws the box as a path
     pub(crate) async fn show_proximity(&mut self, id: u16) {
-        if !matches!(self.gm_target(id), Some(Tgt::Npc(_))) {
+        let Some(Tgt::Npc(t)) = self.gm_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
-        }
+        };
         let ids: Vec<u16> = self
             .entity
             .npcs
@@ -967,6 +968,32 @@ impl Server {
         for i in ids {
             self.npc_depop(i, false).await;
         }
+        let (Some(p), Some(pos)) = (
+            self.quest_prox.npcs.get(&t).copied(),
+            self.entity.npcs.get(&t).map(|n| n.position),
+        ) else {
+            return;
+        };
+        let (lo, hi) = (p.min, p.max);
+        // the C++ order of the markers: (min, min), (min, max), (max, min), (max, max)
+        for (x, y) in [
+            (lo[0], lo[1]),
+            (lo[0], hi[1]),
+            (hi[0], lo[1]),
+            (hi[0], hi[1]),
+        ] {
+            self.spawn_node_npc("Proximity", "", [x, y, pos[2], pos[3]], false);
+        }
+        // the path: (min, min), (min, max), (max, max), (max, min), (min, min)
+        let z = pos[2];
+        let path = vec![
+            [lo[0], lo[1], z],
+            [lo[0], hi[1], z],
+            [hi[0], hi[1], z],
+            [hi[0], lo[1], z],
+            [lo[0], lo[1], z],
+        ];
+        self.send_path_packet(id, path);
     }
 
     /// #set name: Client::ChangeFirstName(name, gm name). Not ported: SendRename (the world's character list keeps
@@ -3591,9 +3618,10 @@ const AUGMENT_RESTRICTED_STRING: u32 = 5480;
 
 impl Server {
     /// `Object::HandleAugmentation(user, AugmentItem_Struct, worldo)`: the augmentation sealer (a world container, or a
-    /// sealer bag of the inventory) with the item to augment and the augment or solvent in it. Not ported: the item
-    /// quest events (`EVENT_AUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_REMOVE`),
-    /// which the RoF2 augment path does not fire either.
+    /// sealer bag of the inventory) with the item to augment and the augment or solvent in it. Raises the item
+    /// quest events (`EVENT_AUGMENT_ITEM`, `EVENT_AUGMENT_INSERT`, `EVENT_UNAUGMENT_ITEM`, `EVENT_AUGMENT_REMOVE`) and
+    /// `EVENT_AUGMENT_INSERT_CLIENT` (item slot -1); a removal has no player event there and its slot is the C++ `slot`
+    /// that stays -1.
     pub(crate) async fn handle_augmentation(
         &mut self,
         id: u16,
@@ -3687,6 +3715,9 @@ impl Server {
             let slot = tobe.available_augment_slot(with.item.AugType as i32, allow_invisible);
             if slot != -1 && tobe.available_wear_slot(with.item.Slots) {
                 tobe.put_augment(slot as u8, with.clone());
+                if let Some(aug) = tobe.augment(slot as u8).cloned() {
+                    self.quest_augment_insert(id, &tobe, &aug, slot as u32, -1);
+                }
                 push.push(tobe.clone());
             } else {
                 red(self, "Error: No available slot for augment.");
@@ -3719,6 +3750,9 @@ impl Server {
                     "Error: Wrong augmentation distiller for safely removing this augment.",
                 );
                 return;
+            }
+            if let Some(aug) = tobe.augment(idx).cloned() {
+                self.quest_augment_remove(id, &tobe, &aug, u32::MAX, -1, is_solvent, false);
             }
             let old = tobe.remove_augment(idx);
             push.push(tobe.clone());
@@ -3852,6 +3886,47 @@ mod tests {
         assert_eq!(s.entity.npcs[&n].race, 2254);
         run(&mut s, a, "#show zone_points").await;
         assert!(s.entity.npcs[&n].p_depop);
+    }
+
+    /// #show proximity marks the four corners of the target's box with node NPCs, and a second run replaces them
+    #[tokio::test]
+    async fn show_proximity_marks_the_box_corners() {
+        let (mut s, a, _b) = gm();
+        let n = s.spawn_node_npc("Guard", "", [10.0, 20.0, 3.0, 64.0], false);
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(n);
+        // no box set: nothing is drawn
+        run(&mut s, a, "#show proximity").await;
+        let markers = |s: &crate::Server| {
+            s.entity
+                .npcs
+                .values()
+                .filter(|m| m.name.starts_with(b"Proximity") && !m.p_depop)
+                .map(|m| (m.position[0], m.position[1], m.position[2]))
+                .collect::<Vec<_>>()
+        };
+        assert!(markers(&s).is_empty());
+        s.quest_prox.npcs.insert(
+            n,
+            crate::quest_prox::Prox {
+                min: [0.0, 5.0, -1.0],
+                max: [30.0, 40.0, 9.0],
+                say: false,
+            },
+        );
+        for _ in 0..2 {
+            run(&mut s, a, "#show proximity").await;
+            let mut m = markers(&s);
+            m.sort_by(|p, q| p.partial_cmp(q).unwrap());
+            assert_eq!(
+                m,
+                [
+                    (0.0, 5.0, 3.0),
+                    (0.0, 40.0, 3.0),
+                    (30.0, 5.0, 3.0),
+                    (30.0, 40.0, 3.0)
+                ]
+            );
+        }
     }
 
     #[tokio::test]

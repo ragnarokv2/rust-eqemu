@@ -44,6 +44,9 @@ const FULL: &[&str] = &[
     "command_settings",
     "command_subsettings",
     "base_data",
+    // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set); an
+    // empty copy would zero every experience gain
+    "level_exp_mods",
 ];
 /// empty copies: what the flows write or look up
 const EMPTY: &[&str] = &[
@@ -126,6 +129,7 @@ const EMPTY: &[&str] = &[
     "character_alternate_abilities",
     "character_tribute",
     "character_pet_info",
+    "character_stats_record",
     "character_pet_buffs",
     "character_pet_inventory",
     "timers",
@@ -163,6 +167,8 @@ const EMPTY: &[&str] = &[
     "trader_audit",
     "dynamic_zone_templates",
     "character_stats_record",
+    // the experience modifiers of a character: read at zone-in, written when it leaves
+    "character_exp_modifiers",
 ];
 
 struct Child_(Child);
@@ -315,6 +321,8 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
         ("Character:FinalRaidExpMultiplier", "1.0"),
         ("Character:RaidExpMultiplier", "0.2"),
         ("Zone:KillProcessOnDynamicShutdown", "false"),
+        // a removed expedition member inside the instance is sent out after this long (default 60 s)
+        ("DynamicZone:ClientRemovalDelayMS", "3000"),
     ] {
         c.query_drop(format!(
             "REPLACE INTO {prefix}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, '{rule}', '{v}')"
@@ -444,9 +452,11 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .unwrap();
     }
 
-    // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
+    // no NPC of the zone ignores aggro (the cast below makes its target hate the caster), and none
+    // hits for more than 1: the rows of this zone go up to maxdmg 449, and the caster (518 hit
+    // points, three casts to the kill) died first when such an NPC was the nearest
     c.query_drop(format!(
-        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, hp_regen_rate = 0, hp_regen_per_second = 0, level = 18, mindmg = 1, maxdmg = 1, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
     ))
     .await
     .unwrap();
@@ -599,14 +609,23 @@ end
     assert!(s.startup().await, "zone startup");
     // the zone's timers use a per-thread clock (the server runs on one thread): give it its own
     // current-thread runtime instead of the shared multi-thread one
-    let _zone_thread = std::thread::Builder::new()
+    // the zone threads end with the scenario (`stop` sent): a zone left running would save the characters it
+    // still holds into tables that are dropped by then
+    let (stop, stopped) = tokio::sync::watch::channel(());
+    let mut stopped1 = stopped.clone();
+    let zone_thread = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s, zrx, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s, zrx, ".".into(), 0) => {}
+                        _ = stopped1.changed() => {}
+                    }
+                })
         })
         .unwrap();
     // a second idle zone process: world boots the expedition's instance on it
@@ -622,14 +641,20 @@ end
     s2.rules.set("Logging:PlayerEventsQSProcess", "false");
     s2.rules.set("Zone:KillProcessOnDynamicShutdown", "false");
     assert!(s2.startup().await, "second zone startup");
-    let _zone_thread2 = std::thread::Builder::new()
+    let mut stopped2 = stopped;
+    let zone_thread2 = std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(move || {
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap()
-                .block_on(rust_zone::serve(s2, zrx2, ".".into(), 0))
+                .block_on(async {
+                    tokio::select! {
+                        _ = rust_zone::serve(s2, zrx2, ".".into(), 0) => {}
+                        _ = stopped2.changed() => {}
+                    }
+                })
         })
         .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
@@ -707,7 +732,7 @@ end
         .with_model(|m| {
             m.spawns
                 .values()
-                .find(|s| s.info.is_npc)
+                .find(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
         })
         .unwrap();
@@ -1014,7 +1039,12 @@ end
         .await
         .expect("NPC spawns");
         let npc = bot
-            .with_model(|m| m.spawns.values().find(|s| s.info.is_npc).map(|s| s.info.id))
+            .with_model(|m| {
+                m.spawns
+                    .values()
+                    .find(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
+                    .map(|s| s.info.id)
+            })
             .unwrap() as u16;
         let me = bot.with_model(|m| m.me.id);
         bot.target_id(npc);
@@ -1293,8 +1323,10 @@ end
             }
             let npc_dead = bots[3].with_model(|m| m.dead.contains_key(&npc));
             let hp = bots[3].with_model(|m| m.spawns.get(&npc).map(|s| s.info.hp_pct));
+            let (caster_hp, caster_dead) =
+                bots[3].with_model(|m| (m.me.hp_pct, m.dead.contains_key(&m.me.id)));
             panic!(
-                "the kill's experience was split over the whole raid: exp per member {exps:?}, the NPC {npc} dead: {npc_dead}, hp {hp:?}, caster texts {:?} messages {:?}",
+                "the kill's experience was split over the whole raid: exp per member {exps:?}, the NPC {npc} dead: {npc_dead}, hp {hp:?}, the caster {caster_hp}% hit points, dead {caster_dead}, caster texts {:?} messages {:?}",
                 bots[3].with_model(|m| m.texts.clone()),
                 bots[3].with_model(|m| m.messages.clone())
             );
@@ -1520,13 +1552,43 @@ end
             .unwrap();
         assert_eq!(n, Some(2), "a Boss lockout per member");
 
-        // the instance expires: both are sent to their bind point, the expedition is gone
+        // the leader removes the second member (OP_DzRemovePlayer: the member list loses them at once, and
+        // after DynamicZone:ClientRemovalDelayMS the removed one inside the instance is sent out while the
+        // leader stays)
+        let mut rm = vec![0u8; 72];
+        rm[8..8 + names[1].len()].copy_from_slice(names[1].as_bytes());
+        bots[0].send_raw(ops::OP_DzRemovePlayer, rm);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let members_now: Option<u32> = c
+            .query_first(format!("SELECT COUNT(*) FROM {prefix}dynamic_zone_members"))
+            .await
+            .unwrap();
+        assert_eq!(
+            members_now,
+            Some(1),
+            "the removed member is out of the expedition"
+        );
+        assert_ne!(
+            bots[1].with_model(|m| m.me.instance),
+            0,
+            "still inside before the delay is over"
+        );
+        bots[1]
+            .wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
+            .await
+            .expect("the removed member is sent out of the instance after the delay");
+        assert_ne!(
+            bots[0].with_model(|m| m.me.instance),
+            0,
+            "the leader stays in the instance"
+        );
+
+        // the instance expires: the leader is sent to the bind point, the expedition is gone
         bots[0].say("expire");
-        for (i, bot) in bots.iter().enumerate() {
-            bot.wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
-                .await
-                .unwrap_or_else(|_| panic!("{} left the instance", names[i]));
-        }
+        bots[0]
+            .wait_until(|m| m.me.instance == 0, Duration::from_secs(60))
+            .await
+            .expect("the leader left the instance");
         let left: Option<u32> = c
             .query_first(format!("SELECT COUNT(*) FROM {prefix}dynamic_zone_members"))
             .await
@@ -1961,5 +2023,20 @@ end
     }
 
     let _ = std::fs::remove_dir_all(&qdir);
+    // the servers are gone before the caller drops the tables
     world_task.abort();
+    let _ = tokio::time::timeout(Duration::from_secs(10), world_task).await;
+    let _ = stop.send(());
+    let _ = tokio::task::spawn_blocking(move || {
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        for t in [zone_thread, zone_thread2] {
+            while !t.is_finished() && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if t.is_finished() {
+                let _ = t.join();
+            }
+        }
+    })
+    .await;
 }

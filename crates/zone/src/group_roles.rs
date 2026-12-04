@@ -700,8 +700,7 @@ impl Server {
         }
     }
 
-    /// Handle_OP_DoGroupLeadershipAbility: the mark ability (the buff inspection and the raid
-    /// abilities are not ported).
+    /// Handle_OP_DoGroupLeadershipAbility: the group mark, the buff inspection and the raid mark.
     pub(crate) async fn handle_do_group_leadership_ability(&mut self, id: u16, d: &[u8]) {
         let Some(dg) = pod::read::<DoGroupLeadershipAbility_Struct>(d)
             .filter(|_| d.len() == size_of::<DoGroupLeadershipAbility_Struct>())
@@ -724,11 +723,35 @@ impl Server {
         }
     }
 
+    /// `Client::SetHoTT`: the client is told what its target targets (OP_TargetHoTT, the window of the
+    /// target's target), 0 for nothing.
+    pub(crate) fn set_hott(&mut self, id: u16, tt: Option<u16>) {
+        if let Some(c) = self.cl(id) {
+            c.hott = tt;
+            c.queue(
+                eq_rof2::ops::OP_TargetHoTT,
+                u32::from(tt.unwrap_or(0)).to_le_bytes().to_vec(),
+            );
+        }
+    }
+
+    /// `EntityList::UpdateHoTT` (`Mob::SetTarget`) from the side of the client that watches: what the
+    /// target of client `id` targets is not what the client was last told, so it is told, and its
+    /// TargetsTarget extended target slots follow.
+    pub(crate) fn refresh_hott(&mut self, id: u16) {
+        let tt = self.mob_target(id).and_then(|t| self.mob_target(t));
+        if self.entity.clients.get(&id).is_some_and(|c| c.hott != tt) {
+            self.set_hott(id, tt);
+            self.update_xtarget_type(id, kind::TARGETS_TARGET, tt, None);
+        }
+    }
+
     /// The client's target changed (Handle_OP_TargetMouse): the target's target for the
     /// TargetsTarget slots, and the group role targets the client carries.
     pub(crate) fn client_target_changed(&mut self, id: u16) {
         let target = self.mob_target(id);
         let tt = target.and_then(|t| self.mob_target(t));
+        self.set_hott(id, tt);
         self.update_xtarget_type(id, kind::TARGETS_TARGET, tt, None);
         self.raid_target_changed(id);
         let Some(gid) = self.group_id_of_client(id) else {
@@ -816,6 +839,42 @@ mod tests {
             .find(|x| x.kind == ty)
             .unwrap()
             .id
+    }
+
+    /// The window of the target's target: a client is told what its target targets when it picks the
+    /// target and whenever the target turns to somebody else (before: never, OP_TargetHoTT had no
+    /// sender), once per change.
+    #[test]
+    fn a_client_is_told_what_its_target_targets() {
+        use eq_rof2::ops::OP_TargetHoTT;
+        let (mut s, [tank, healer, _], npc) = fixture();
+        let told = |s: &mut Server, id: u16| -> Vec<u32> {
+            let got = out(s, id, OP_TargetHoTT)
+                .iter()
+                .map(|d| u32::from_le_bytes(d[..4].try_into().unwrap()))
+                .collect();
+            s.cl(id).unwrap().outbox.clear();
+            got
+        };
+        // the healer picks the NPC, which fights nobody yet
+        s.cl(healer).unwrap().combat.target = Some(npc);
+        s.client_target_changed(healer);
+        assert_eq!(told(&mut s, healer), vec![0]);
+        s.refresh_hott(healer);
+        assert!(told(&mut s, healer).is_empty(), "nothing changed");
+        // the NPC turns to the tank
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(tank);
+        s.refresh_hott(healer);
+        assert_eq!(told(&mut s, healer), vec![u32::from(tank)]);
+        s.refresh_hott(healer);
+        assert!(told(&mut s, healer).is_empty());
+        // and loses its target
+        s.entity.npcs.get_mut(&npc).unwrap().combat.target = None;
+        s.refresh_hott(healer);
+        assert_eq!(told(&mut s, healer), vec![0]);
+        // the tank, who watches nobody, was told nothing
+        s.refresh_hott(tank);
+        assert!(told(&mut s, tank).is_empty());
     }
 
     #[tokio::test]

@@ -198,6 +198,12 @@ impl Server {
             return "Spells not reloaded: the load came back empty (kept the running spells)"
                 .into();
         }
+        if new.failed_reads != 0 {
+            return format!(
+                "Spells not reloaded: {} reads failed (kept the running spells)",
+                new.failed_reads
+            );
+        }
         let (old, now) = (self.spells.records, new.records);
         self.spells = new;
         self.content_changed();
@@ -348,6 +354,24 @@ mod tests {
         let msg = s.apply_spells(crate::zonedb::Spells::default());
         assert!(msg.contains("kept the running spells"));
         assert_eq!(s.content_gen, 0);
+    }
+
+    /// A load that lacks a block of spells (a read of it failed for good) does not take the place of
+    /// the running table, and the dead database's load says that its read failed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_spell_load_with_failed_reads_keeps_the_running_spells() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let before = s.spells.records;
+        let mut partial = crate::zonedb::Spells::default();
+        (partial.records, partial.failed_reads) = (40_000, 2);
+        let msg = s.apply_spells(partial);
+        assert_eq!(
+            msg,
+            "Spells not reloaded: 2 reads failed (kept the running spells)"
+        );
+        assert_eq!((s.spells.records, s.content_gen), (before, 0));
+        let dead = crate::zonedb::Spells::load(&crate::itest::dead_db()).await;
+        assert_eq!((dead.records, dead.failed_reads), (0, 1));
     }
 
     #[tokio::test(flavor = "current_thread")]

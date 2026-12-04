@@ -41,7 +41,7 @@ impl Server {
 
     /// `Group::CastGroupSpell(caster, spell)` / `Raid::CastGroupSpell(caster, spell, group)`: the spell lands on
     /// the caster and on every member of the caster's group within the spell's area range (the group's
-    /// own range test; the C++ range also adds a bard song bonus and `GetActSpellRange`, not ported).
+    /// own range test; `caster_aoe_range` adds the bard song bonus and `GetActSpellRange`).
     /// GROUP_BUFF_PETS is not defined upstream: no pets.
     pub(crate) async fn quest_cast_group_spell(
         &mut self,
@@ -87,13 +87,7 @@ impl Server {
         if !caster_in {
             return;
         }
-        let mut range = entry.aoe_range;
-        if range == 0.0 {
-            range = entry.range;
-        }
-        if range == 0.0 {
-            range = 10.0;
-        }
+        let range = self.caster_aoe_range(caster, &entry);
         let min2 = if raid {
             0.0
         } else {

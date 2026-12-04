@@ -4,10 +4,10 @@
 //! client_packet.cpp (OP_TradeSkillCombine, OP_RecipeAutoCombine, OP_RecipesFavorite,
 //! OP_RecipesSearch, OP_RecipeDetails).
 //!
-//! Not ported (they need systems this crate does not have yet): the quest events (EVENT_COMBINE,
-//! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, EVENT_SKILL_UP), the player event log,
-//! group messages (`has successfully fashioned`), task updates, item discovery
-//! (CheckItemDiscoverability), the skill-up titles, and the item bonuses
+//! The quest events EVENT_COMBINE,
+//! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, the player event log (`pe_combine`) and item discovery
+//! (CheckItemDiscoverability) are below. Not ported: EVENT_SKILL_UP of a tradeskill,
+//! group messages (`has successfully fashioned`), task updates, the skill-up titles, and the item bonuses
 //! (item `skillmod`, and the item part of `ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`;
 //! the AA and buff parts are read by `bonus_consumers.rs`). The augmentation sealer (Object::HandleAugmentation) belongs
 //! to OP_AugmentItem. World containers are supplied by the objects code through
@@ -304,6 +304,8 @@ pub fn max_skill<S: std::hash::BuildHasher>(
         .map(|k| k.1)
         .max()
         .unwrap_or(0);
+    // SkillCaps::GetSkillCapMaxLevel holds the table's last level to skill_cap_max_level
+    let max_level = max_level.min(crate::combat_data::SKILL_CAP_MAX_LEVEL);
     caps.get(&(class, level.min(max_level), s))
         .copied()
         .unwrap_or(0)
@@ -842,10 +844,14 @@ impl Server {
         let clamp = self.rules.i("Skills:TradeSkillClamp");
         let trivial_no_fail = self.rules.b("Skills:TrivialTradeskillCombinesNoFail");
         let skillup_mod = skillup_modifier(ts, &self.rules);
+        let rules = self.rules.clone();
         let Some(c) = self.cl(id) else { return false };
-        // GetSkill: the item skillmod bonus is not ported
+        // GetRawSkill tells whether the recipe is trivial; GetSkill, with the skill modifier of the worn items
+        // (a trophy), gives the chance
         let raw = skill_of(c, ts) as u16;
-        let mut user_skill = raw;
+        let mut user_skill = crate::bonuses::ItemBonuses::calc(c, &rules)
+            .modded_skill(ts, u32::from(raw))
+            .min(u32::from(u16::MAX)) as u16;
         if clamp != 0 && i32::from(user_skill) > clamp {
             user_skill = clamp as u16;
         }
@@ -915,7 +921,14 @@ impl Server {
                             ch.chance
                         );
                     }
-                    // UpdateTasksForItem: tasks are not ported
+                    // a task step that asks for this item to be made
+                    self.update_tasks_for_item(
+                        id,
+                        crate::tasks::TaskActivityType::TradeSkill,
+                        item_id,
+                        i32::from(qty),
+                    )
+                    .await;
                 }
             }
             return true;

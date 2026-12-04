@@ -25,3 +25,133 @@ dev-tools	utils/xmltojson	present	crates/eq-devtools/src/main.rs	"xmltojson" =>
 dev-tools	utils/scripts/Examples/SpawnManipulation.pl	present	crates/eq-quest-lua/quest-examples/SpawnManipulation.lua	eq.spawn_from_spawn2(10842)
 dev-tools	utils/scripts/import_13th_floor.pl	present	crates/eq-devtools/src/main.rs	"import-13th-floor" =>
 dev-tools	utils/combat-sim	present	crates/eq-devtools/src/main.rs	"combat-sim" =>
+spell-effects	167 PetPowerIncrease	present	crates/zone/src/spell_mods.rs	FocusKind::PetPower => &[167]
+spell-effects	398 SwarmPetDuration	present	crates/zone/src/spell_mods.rs	FocusKind::SwarmPetDuration => &[398]
+spell-effects	286 FcDamageAmt	present	crates/zone/src/spell_mods.rs	FocusKind::FcDamageAmt => &[286]
+spell-effects	462 FcDamageAmt2	present	crates/zone/src/spell_mods.rs	FocusKind::FcDamageAmt2 => &[462]
+spell-effects	508 Fc_Amplify_Amt	present	crates/zone/src/spell_mods.rs	FocusKind::FcAmplifyAmt => &[508]
+spell-effects	507 Fc_Amplify_Mod	present	crates/zone/src/spell_mods.rs	FocusKind::FcAmplifyMod => &[507]
+spell-effects	302 FcDamagePctCrit	present	crates/zone/src/spell_mods.rs	FocusKind::FcDamagePctCrit => &[302]
+spell-effects	303 FcDamageAmtCrit	present	crates/zone/src/spell_mods.rs	FocusKind::FcDamageAmtCrit => &[303]
+spell-effects	296 FcSpellVulnerability	present	crates/zone/src/spell_mods.rs	FocusKind::Vulnerability => &[296]
+spell-effects	483 Fc_Spell_Damage_Pct_IncomingPC	present	crates/zone/src/spell_mods.rs	FocusKind::DamagePctIncomingPc => &[483]
+spell-effects	297 FcDamageAmtIncoming	present	crates/zone/src/spell_mods.rs	FocusKind::DamageAmtIncoming => &[297]
+spell-effects	484 Fc_Spell_Damage_Amt_IncomingPC	present	crates/zone/src/spell_mods.rs	FocusKind::DamageAmtIncomingPc => &[484]
+spell-effects	392 FcHealAmt	present	crates/zone/src/spell_mods.rs	FocusKind::FcHealAmt => &[392]
+spell-effects	393 FcHealPctIncoming	present	crates/zone/src/spell_mods.rs	FocusKind::HealPctIncoming => &[393]
+spell-effects	394 FcHealAmtIncoming	present	crates/zone/src/spell_mods.rs	FocusKind::HealAmtIncoming => &[394]
+spell-effects	395 FcHealPctCritIncoming	present	crates/zone/src/spell_mods.rs	FocusKind::HealPctCritIncoming => &[395]
+spell-effects	396 FcHealAmtCrit	present	crates/zone/src/spell_mods.rs	FocusKind::FcHealAmtCrit => &[396]
+spell-effects	399 FcTwincast	present	crates/zone/src/spell_mods.rs	FocusKind::Twincast => &[399]
+spell-effects	357 FcMute	present	crates/zone/src/spell_mods.rs	FocusKind::Mute => &[357]
+spell-effects	131 ReduceReagentCost	present	crates/zone/src/spell_mods.rs	FocusKind::ReagentCost => &[131]
+spell-effects	287 SpellDurationIncByTic	present	crates/zone/src/spell_mods.rs	FocusKind::DurByTic => &[287]
+spell-effects	500 Fc_CastTimeMod2	present	crates/zone/src/spell_mods.rs	FocusKind::CastTimeMod2 => &[500]
+spell-effects	501 Fc_CastTimeAmt	present	crates/zone/src/spell_mods.rs	FocusKind::CastTimeAmt => &[501]
+spell-effects	126 SpellResistReduction	present	crates/zone/src/spell_mods.rs	FocusKind::ResistRate => &[126]
+spell-effects	510 Fc_ResistIncoming	present	crates/zone/src/spell_mods.rs	FocusKind::ResistIncoming => &[510]
+spell-effects	413 FcBaseEffects	present	crates/zone/src/spell_mods.rs	FocusKind::BaseEffects => &[413]
+spell-effects	310 ReduceReuseTimer	present	crates/zone/src/spell_mods.rs	FocusKind::ReduceRecast => &[310]
+spell-effects	133 FcStunTimeMod	present	crates/zone/src/spell_mods.rs	FocusKind::StunTime => &[133]
+spell-effects	481 Fc_Cast_Spell_On_Land	present	crates/zone/src/spell_mods.rs	FocusKind::CastSpellOnLand => &[481]
+spell-effects	420 FcLimitUse	present	crates/zone/src/spell_mods.rs	FocusKind::LimitUse => &[420]
+spell-effects	421 FcIncreaseNumHits	present	crates/zone/src/spell_mods.rs	FocusKind::IncreaseNumHits => &[421]
+spell-effects	311 LimitCombatSkills	present	crates/zone/src/spell_mods.rs	LIMIT_COMBAT_SKILLS =>
+spell-effects	148 StackingCommand_Block	present	crates/zone/src/buffs.rs	se::STACKING_COMMAND_BLOCK
+spell-effects	149 StackingCommand_Overwrite	present	crates/zone/src/buffs.rs	se::STACKING_COMMAND_OVERWRITE
+spell-effects	39 TwinCastBlocker	present	crates/zone/src/spell_mods.rs	effect_id.contains(&39)
+spell-effects	183 MeleeSkillCheck	present	crates/zone/src/spell_hate.rs	86, 112, 168, 169, 172, 173, 174, 175, 176, 177, 183
+spell-effects	14 WaterBreathing	excluded		only a bot reads it (spells.cpp keeps a break)
+spell-effects	44 Lycanthropy	excluded		the SpellEffect switch only breaks (handled by the client)
+spell-effects	56 TrueNorth	excluded		the SpellEffect switch only breaks (the client does it)
+spell-effects	61 Identify	excluded		the SpellEffect switch only breaks (the client does it)
+spell-effects	65 InfraVision	excluded		the SpellEffect switch only breaks (the client does it)
+spell-effects	66 UltraVision	excluded		the SpellEffect switch only breaks (the client does it)
+spell-effects	87 MagnifyVision	excluded		the SpellEffect switch only breaks (the client does it)
+spell-effects	122 ReduceSkill	excluded		a dead bonus: ReduceSkill is stored and nothing reads it
+spell-effects	160 MakeDrunk	excluded		the SpellEffect switch only breaks (the client does it)
+spell-effects	226 TwoHandBash	excluded		TwoHandBash is stored by bonuses.cpp and nothing reads it
+spell-effects	234 ReduceApplyPoisonTime	excluded		ReduceApplyPoisonTime is stored and nothing reads it
+spell-effects	246 SetBreathLevel	excluded		SetBreathLevel is stored and nothing reads it
+spell-effects	257 PetDiscipline	excluded		PetDiscipline is stored and nothing reads it
+spell-effects	285 NimbleEvasion	excluded		NimbleEvasion is stored and nothing reads it
+spell-effects	326 SpellSlotIncrease	excluded		SpellSlotIncrease is stored and nothing reads it
+spell-effects	362 PotionBeltSlots	excluded		PotionBeltSlots (the effect) is stored and nothing reads it
+spell-effects	363 BandolierSlots	excluded		BandolierSlots (the effect) is stored and nothing reads it
+spell-effects	379 ShadowStepDirectional	excluded		handled by the client (the SpellEffect switch only breaks)
+spell-effects	380 Knockdown	excluded		handled by the client (the SpellEffect switch only breaks)
+spell-effects	425 Display	excluded		Display: only the spdat tables name it
+spell-effects	458 FactionModPct	excluded		FactionModPct is stored and nothing reads it (the switch only breaks)
+spell-effects	383 SympatheticProc	excluded		SympatheticProc: the C++ cannot fire it (kept as upstream, see PORTING_STATUS)
+spell-effects	372 ForageSkill	present	crates/zone/src/gm_training.rs	self.aa_effects(id, 372)
+quest-events	EVENT_ITEM_TICK	excluded		upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")
+quest-events	EVENT_PET_COMMAND	excluded		upstream 1d9cb5c has the Lua handler but no call site raises it
+rules	Character:WarriorTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	1 => "Warrior",
+rules	Character:ClericTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	2 => "Cleric",
+rules	Character:PaladinTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	3 => "Paladin",
+rules	Character:RangerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	4 => "Ranger",
+rules	Character:ShadowKnightTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	5 => "ShadowKnight",
+rules	Character:DruidTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	6 => "Druid",
+rules	Character:MonkTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	7 => "Monk",
+rules	Character:BardTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	8 => "Bard",
+rules	Character:RogueTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	9 => "Rogue",
+rules	Character:ShamanTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	10 => "Shaman",
+rules	Character:NecromancerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	11 => "Necromancer",
+rules	Character:WizardTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	12 => "Wizard",
+rules	Character:MagicianTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	13 => "Magician",
+rules	Character:EnchanterTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	14 => "Enchanter",
+rules	Character:BeastlordTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	15 => "Beastlord",
+rules	Character:BerserkerTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	16 => "Berserker",
+rules	Character:EmptyCorpseDecayTime	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Character:EnableBardMelody	excluded		upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c
+rules	Skills:SelfLanguageLearning	excluded		upstream reads Client:SelfLanguageLearning (client.cpp) instead; this name is never read at 1d9cb5c
+rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c
+rules	Combat:UseIntervalAC	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Combat:MaximumLevelStunsCripplingBlow	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
+rules	EventLog:RecordSellToMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	EventLog:RecordBuyFromMerchant	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Console:SessionTimeOut	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogChat	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogTrades	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerDropItems	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogHandins	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogNPCKills	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogDeletes	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogMoves	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogMerchantTransactions	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogZone	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogDeaths	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogConnectDisconnect	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogLevels	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogQGlobalUpdate	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogTaskUpdates	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogAAPurchases	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogTradeSkillEvents	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogIssuedCommandes	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	QueryServ:PlayerLogAlternateCurrencyTransactions	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
+rules	Character:SkillCapMaxLevel	present	crates/zone/src/combat_data.rs	pub const SKILL_CAP_MAX_LEVEL
+rules	Bazaar:MaxSearchResults	excluded		read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2)
+rules	Aggro:AggroBotPets	excluded		S1 bots: read only for bot pets
+rules	Zone:AllowCrossZoneSpellsOnBots	excluded		S1 bots: the cross zone spell packets that name a bot
+rules	Zone:AllowCrossZoneSpellsOnMercs	excluded		S2 mercenaries: the cross zone spell packets that name a merc
+rules	Spells:FRProjectileItem_Titanium	excluded		S4 client versions other than RoF2: the Titanium projectile item id
+rules	World:TitaniumStartZoneID	excluded		S4 client versions other than RoF2: where a Titanium client starts
+rules	Command:MaxHelpLineLength	excluded		S1 bots: read only by Client::SendBotCommandHelpWindow
+rules	GM:MinStatusToSummonItem	excluded		upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp)
+rules	Analytics:CrashReporting	excluded		uploads the crash dumps of the C++ programs to the EQEmu analytics server; the Rust programs have no such reporter
+rules	Range:SpellParticles	excluded		read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots)
+rules	Cheat:EnableMQGhostDetector	excluded		the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++, the RoF2 client has no OP_MovementHistoryList)
+rules	Cheat:MQGhostExemptStatus	excluded		the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++)
+rules	Map:MobZVisualDebug	excluded		developer visual debug: an appearance effect on every z correction
+rules	Map:MobPathingVisualDebug	excluded		developer visual debug: marker NPCs along a path
+rules	Character:OPClientUpdateVisualDebug	excluded		developer visual debug: appearance effects on every position update
+lua-api	Mob:DamageAreaBots	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:DamageAreaBotsPercentage	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:DamageHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:DamageHateListBotsPercentage	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateClosestBot	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateListBotCount	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateListBots	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateRandomBot	excluded		S1 bots: a call about the bots of a hate list or an area
+lua-api	Mob:GetHateTopBot	excluded		S1 bots: a call about the bots of a hate list or an area

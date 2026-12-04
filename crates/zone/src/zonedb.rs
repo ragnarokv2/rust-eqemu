@@ -166,6 +166,16 @@ impl Db {
             .map_or(0, |v| strings::to_int(&v))
     }
 
+    /// SharedDatabase::AddSharedPlatinum: the account's shared bank platinum changes by `amount` (in one
+    /// statement: two characters of the account in two zones do not overwrite each other)
+    pub async fn add_shared_platinum(&self, account_id: u32, amount: i64) {
+        self.raw(&format!(
+            "UPDATE {} SET sharedplat = sharedplat + ({amount}) WHERE id = {account_id}",
+            self.t("account")
+        ))
+        .await;
+    }
+
     /// SharedDatabase::GetMailKey: (mail_key, mail_key_full). The C++ substr(8) throws on a key
     /// shorter than 8; that gives an empty short key here.
     pub async fn mail_key(&self, cid: u32) -> (String, String) {
@@ -243,6 +253,25 @@ impl Db {
             ))
             .await;
         rows.first().and_then(|r| cell(r, 0)).unwrap_or_default()
+    }
+
+    /// The character's data buckets of these keys as (key, value) (`DataBucket::GetData` for each, unexpired ones only).
+    pub async fn character_buckets(&self, cid: u32, keys: &[&str]) -> Vec<(String, String)> {
+        let list: Vec<String> = keys
+            .iter()
+            .map(|k| format!("'{}'", eq_db_repos::escape(k)))
+            .collect();
+        let rows = self
+            .raw(&format!(
+                "SELECT `key`, `value` FROM {} WHERE `character_id` = {cid} AND `key` IN ({}) AND (`expires` = 0 OR `expires` > {})",
+                self.t("data_buckets"),
+                list.join(","),
+                now()
+            ))
+            .await;
+        rows.iter()
+            .filter_map(|r| Some((cell(r, 0)?, cell(r, 1).unwrap_or_default())))
+            .collect()
     }
 
     /// ZoneDatabase::LoadCharacterData. False when there is no such character.

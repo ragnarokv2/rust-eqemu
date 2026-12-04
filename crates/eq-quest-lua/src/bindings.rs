@@ -161,9 +161,14 @@ impl UserData for Ent {
         m.add_method("Say", |_, e, (msg, lang): (String, Option<u8>)| {
             if e.live() {
                 // Lua_Mob::Say(msg) is Mob::Say (injects); with a language it is a channel message (does not)
+                // (with Chat:QuestDialogueUsesDialogueWindow the text goes to a dialogue window as it is)
+                let window = e
+                    .host
+                    .rule("Chat:QuestDialogueUsesDialogueWindow")
+                    .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
                 let msg = match lang {
-                    None => inject_if(&*e.host, "Chat:AutoInjectSaylinksToSay", msg),
-                    Some(_) => msg,
+                    None if !window => inject_if(&*e.host, "Chat:AutoInjectSaylinksToSay", msg),
+                    _ => msg,
                 };
                 e.host.mob_say(e.r.id, &msg, lang);
             }
@@ -183,7 +188,15 @@ impl UserData for Ent {
         });
         m.add_method("Message", |_, e, (ty, msg): (u32, String)| {
             if e.live() {
-                let msg = inject_if(&*e.host, "Chat:AutoInjectSaylinksToClientMessage", msg);
+                let window = e.r.kind == EntKind::Client
+                    && e.host
+                        .rule("Chat:QuestDialogueUsesDialogueWindow")
+                        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+                let msg = if window {
+                    msg
+                } else {
+                    inject_if(&*e.host, "Chat:AutoInjectSaylinksToClientMessage", msg)
+                };
                 e.host.mob_message(e.r.id, ty, &msg);
             }
             Ok(())

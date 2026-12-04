@@ -259,6 +259,65 @@ fn tunnel_vision_and_the_pet_initial_aggro_bonus() {
     );
 }
 
+/// The AFK state belongs to the client, not to its entity id: it is gone when the client leaves the zone,
+/// and it follows the client to the new id its death gives it (moving still ends the AFK).
+#[test]
+fn the_afk_state_leaves_with_the_client_and_follows_it_through_death() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    s.rules.set("Character:EnableAutoAFK", "true");
+    s.rules.set("Character:SecondsBeforeIdleNonCombatZone", "5");
+    s.rules.set("Character:SecondsBeforeAFKNonCombatZone", "10");
+    let here = [1.0, 2.0, 3.0, 4.0];
+    let client = |s: &crate::Server| {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = 5;
+        c.position = here;
+        c
+    };
+    let stand = |s: &mut crate::Server, id: u16, from: u32| {
+        for (i, ms) in [0u32, 6_000, 11_000].into_iter().enumerate() {
+            crate::timer::set_for_test(from + ms);
+            if i == 0 {
+                s.reset_afk_timer(id);
+            }
+            s.check_auto_idle_afk(id, here);
+        }
+    };
+    crate::timer::set_for_test(1_000_000);
+    let c = client(&s);
+    let id = s.entity.add_client(c);
+    stand(&mut s, id, 1_000_000);
+    assert!(s.entity.clients[&id].is_afk);
+
+    // the client leaves: nothing of it stays under its entity id (ids are given out again, and the same
+    // character back on that id would find its old flags and its old time of the last move)
+    assert!(s.remove_entity(id, None).client.is_some());
+    assert!(!s.afk.states.contains_key(&id));
+    crate::timer::set_for_test(1_600_000);
+    let c = client(&s);
+    let back = s.entity.add_client(c);
+    s.check_auto_idle_afk(back, here);
+    assert!(
+        !s.entity.clients[&back].is_afk && !s.entity.clients[&back].afk_idle,
+        "a fresh client is neither idle nor AFK"
+    );
+
+    // AFK again, then the death: the corpse keeps the id, the client gets a new one
+    stand(&mut s, back, 1_600_000);
+    assert!(s.entity.clients[&back].is_afk);
+    let new = s.entity.rekey_client(back).unwrap();
+    s.afk_rekey(back, new);
+    assert!(!s.afk.states.contains_key(&back));
+    s.check_auto_idle_afk(new, [9.0, 2.0, 3.0, 4.0]);
+    assert!(
+        !s.entity.clients[&new].is_afk,
+        "moving ends the AFK after the death too"
+    );
+}
+
 /// `Character:EnableAutoAFK` and the idle/AFK seconds: a client that stands still turns idle, then AFK;
 /// moving ends both; `AutoIdleFilterPackets` stops position updates reaching the idle client.
 #[test]
@@ -418,4 +477,641 @@ fn quiver_haste_follows_the_bag_weight_reduction() {
         crate::special_attacks::quiver_haste(&s.entity.clients[&id], 2000),
         400
     );
+}
+
+/// Mobs of body type NoTarget cannot be attacked; `Pets:UnTargetableSwarmPet` lets a swarm pet be (it is
+/// untargetable by body type instead).
+#[test]
+fn untargetable_mobs_and_swarm_pets() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 20, "");
+    assert!(s.attack_allowed(me, foe), "an ordinary mob");
+    s.entity.npcs.get_mut(&foe).unwrap().bodytype = 11;
+    assert!(s.untargetable(foe));
+    assert!(!s.attack_allowed(me, foe));
+    s.entity.npcs.get_mut(&foe).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+        owner: me,
+        duration: crate::timer::Timer::new(1000),
+        target: 0,
+    });
+    assert!(!s.attack_allowed(me, foe), "a swarm pet without the rule");
+    s.rules.set("Pets:UnTargetableSwarmPet", "true");
+    assert!(!s.untargetable(foe));
+}
+
+/// `Pets:PetTauntRange`: a taunting pet tells its owner it taunts only a target within the range.
+#[tokio::test]
+async fn pet_taunt_follows_the_range_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let owner = s.entity.add_client(c);
+    let pet = npc(&mut s, 20, "");
+    let foe = npc(&mut s, 20, "");
+    let mut p = crate::pets::PetState::new(
+        owner,
+        b"Owner".to_vec(),
+        crate::pets::pet_type::NORMAL,
+        0,
+        0,
+    );
+    p.taunting = true;
+    s.entity.npcs.get_mut(&pet).unwrap().pet = Some(p);
+    s.entity.npcs.get_mut(&foe).unwrap().position = [200.0, 0.0, 0.0, 0.0];
+    let told = |s: &mut Server| {
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        let n = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_SimpleMessage)
+            .count();
+        c.outbox.clear();
+        n
+    };
+    told(&mut s);
+    s.pet_taunt(pet, foe).await;
+    assert_eq!(told(&mut s), 0, "200 away, the range is 150");
+    s.rules.set("Pets:PetTauntRange", "300");
+    s.pet_taunt(pet, foe).await;
+    assert_eq!(told(&mut s), 1, "within 300");
+}
+
+/// `NPC::CalcBonuses` and `Mob::AddItemBonuses` for an NPC: what it wears counts without the equip and
+/// level checks and caps of a client; `Items:NPCUseRecommendedLevels` scales a too-high recommended level
+/// down, `Spells:NPC_UseFocusFromItems` lets its focus items work.
+#[test]
+fn npc_item_bonuses_follow_the_npc_rules() {
+    let mut s = fixture();
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 8000;
+    d.AC = 100;
+    d.RecLevel = 50;
+    d.ReqLevel = 60;
+    d.Classes = 1;
+    d.Races = 1;
+    d.Focus.Effect = 1234;
+    d.Focus.Type = 6;
+    let d = Arc::new(d);
+    let mut equipment: Vec<Option<Arc<crate::item_data::ItemData>>> = vec![None; 23];
+    equipment[1] = Some(d);
+    // no class or race check, no required level, no recommended level scaling by default
+    let b = crate::bonuses::ItemBonuses::calc_npc(10, &equipment, &s.rules);
+    assert_eq!(b.ac, 100);
+    assert!(b.focus_effects.is_empty(), "NPC_UseFocusFromItems is off");
+    s.rules.set("Spells:NPC_UseFocusFromItems", "true");
+    s.rules.set("Items:NPCUseRecommendedLevels", "true");
+    let b = crate::bonuses::ItemBonuses::calc_npc(10, &equipment, &s.rules);
+    assert!(b.ac < 100, "scaled down for a level 10 NPC: {}", b.ac);
+    assert_eq!(b.focus_effects, vec![(1234, 0)]);
+
+    // the cached bonuses: a non-pet only with NPC:UseItemBonusesForNonPets
+    s.rules.set("Items:NPCUseRecommendedLevels", "false");
+    let id = npc(&mut s, 10, "");
+    s.entity.npcs.get_mut(&id).unwrap().equipment[1] = Some(equipment[1].clone().unwrap());
+    s.rules.set("NPC:UseItemBonusesForNonPets", "false");
+    s.refresh_npc_item_bonuses();
+    assert!(s.entity.npcs[&id].item_bonuses.is_none());
+    s.rules.set("NPC:UseItemBonusesForNonPets", "true");
+    s.refresh_npc_item_bonuses();
+    let ac = s.entity.npcs[&id].item_bonuses.as_ref().map(|b| b.ac);
+    assert_eq!(ac, Some(100));
+}
+
+/// `Combat:BackstabIgnoresBane`: a piercer's bane damage joins the backstab base against the right
+/// body type, unless the rule says to ignore it.
+#[test]
+fn backstab_adds_bane_damage_unless_ignored() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 9;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 50, "");
+    s.entity.npcs.get_mut(&foe).unwrap().bodytype = 3;
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 9000;
+    d.ItemType = 2;
+    d.Damage = 10;
+    d.Delay = 20;
+    d.BackstabDmg = 20;
+    d.BaneDmgBody = 3;
+    d.BaneDmgAmt = 15;
+    d.Slots = 0xffff_ffff;
+    d.Races = 0xffff;
+    d.Classes = 0xffff;
+    let inst =
+        crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+    s.entity
+        .clients
+        .get_mut(&me)
+        .unwrap()
+        .items
+        .inv
+        .put_item(13, inst);
+    let with = s.base_skill_damage_vs(me, crate::special_attacks::sk::BACKSTAB, foe);
+    s.rules.set("Combat:BackstabIgnoresBane", "true");
+    let without = s.base_skill_damage_vs(me, crate::special_attacks::sk::BACKSTAB, foe);
+    assert!(with > without, "{with} vs {without}");
+}
+
+/// `Client::Attack`'s `GetWeaponDamage`: a player's swing adds the weapon's bane damage against the target's
+/// body type and its elemental damage (nothing of it against a magic immune target), and a bane weapon hurts
+/// a target that only bane weapons hurt. Before, the swing had the weapon's plain damage only and such a
+/// target took nothing from any weapon.
+#[test]
+fn a_players_swing_adds_the_bane_and_elemental_damage_of_the_weapon() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    // no damage cap: the numbers are the weapon's
+    s.rules.set("Combat:LevelToStopDamageCaps", "1");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 9;
+    c.pp.race = 1;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 50, "");
+    let wield = |s: &mut Server, bane: i32, elem: u8| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9000;
+        d.ItemType = 2;
+        d.Damage = 10;
+        d.Delay = 20;
+        d.BaneDmgBody = 3;
+        d.BaneDmgAmt = bane;
+        // magic damage; the test NPC resists nothing of a roll above its resist
+        d.ElemDmgType = 1;
+        d.ElemDmgAmt = elem;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let inst =
+            crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+        let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+        inv.pop_item(13);
+        inv.put_item(13, inst);
+    };
+    let base = |s: &mut Server| {
+        s.single_swing(me, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    wield(&mut s, 0, 0);
+    let plain = base(&mut s);
+    assert!(plain > 0);
+    // bane against another body type: nothing
+    wield(&mut s, 15, 0);
+    assert_eq!(base(&mut s), plain);
+    s.entity.npcs.get_mut(&foe).unwrap().bodytype = 3;
+    assert_eq!(base(&mut s), plain + 15, "bane damage");
+    // elemental: each swing adds between nothing and the whole amount
+    wield(&mut s, 0, 40);
+    let rolls: Vec<i64> = (0..200).map(|_| base(&mut s)).collect();
+    assert!(rolls.iter().all(|b| (plain..=plain + 40).contains(b)));
+    assert!(rolls.iter().any(|&b| b > plain), "elemental damage");
+    let immune = |specials: &str| {
+        Arc::new(NpcType {
+            class_: 1,
+            level: 50,
+            max_hp: 100,
+            current_hp: 100,
+            special_abilities: specials.into(),
+            ..Default::default()
+        })
+    };
+    s.entity.npcs.get_mut(&foe).unwrap().npc_type = immune("20,1");
+    assert!((0..40).all(|_| base(&mut s) == plain), "magic immune");
+    // only a bane weapon hurts this one
+    s.entity.npcs.get_mut(&foe).unwrap().npc_type = immune("22,1");
+    assert_eq!(base(&mut s), -1, "no bane damage");
+    wield(&mut s, 15, 0);
+    assert_eq!(base(&mut s), plain + 15, "a bane weapon");
+}
+
+/// `Client::GetSkill`: a worn item's skill modifier raises the skill by its percent (combat reads it through
+/// the fighter's skills; fishing, forage and a tradeskill combine through `modded_skill`); a modifier below
+/// zero changes nothing. Before, the modifiers were collected and read by nothing.
+#[test]
+fn a_worn_skill_modifier_raises_the_skill() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 9;
+    c.pp.race = 1;
+    c.pp.skills[8] = 200;
+    c.pp.skills[60] = 100;
+    let me = s.entity.add_client(c);
+    let wear = |s: &mut Server, skill: u8, pct: i32| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9000;
+        d.ItemType = 2;
+        d.Damage = 10;
+        d.Delay = 20;
+        d.SkillModType = skill.into();
+        d.SkillModValue = pct;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let inst =
+            crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+        let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+        inv.pop_item(13);
+        inv.put_item(13, inst);
+    };
+    let skill = |s: &Server, id: usize| s.fighter(me).unwrap().get_skill(id);
+    assert_eq!((skill(&s, 8), skill(&s, 60)), (200, 100));
+    wear(&mut s, 8, 25);
+    assert_eq!((skill(&s, 8), skill(&s, 60)), (250, 100), "backstab +25%");
+    wear(&mut s, 8, -25);
+    assert_eq!(skill(&s, 8), 200, "a cut changes nothing");
+    wear(&mut s, 60, 15);
+    let b = crate::bonuses::ItemBonuses::calc(&s.entity.clients[&me], &s.rules);
+    assert_eq!(b.modded_skill(60, 100), 115, "a baking trophy");
+    assert_eq!(b.modded_skill(61, 100), 100);
+}
+
+/// `Aggro:NPCAggroMaxDistanceEnabled` and `Aggro:AllowTickPulling`: an NPC forgets a hater that stays out of
+/// range for two checks (every 6 s); when the list empties the NPC's assist cap resets unless tick pulling
+/// is allowed; with the rule off nobody is forgotten.
+#[test]
+fn hate_list_ageing_and_the_assist_cap_follow_the_rules() {
+    use crate::client::{Client, ClientState, ConnState};
+    let run = |ageing: bool, tick_pulling: bool| -> (bool, i32) {
+        let mut s = fixture();
+        s.zone.as_mut().unwrap().newzone_data.npc_aggro_max_dist = 100;
+        s.rules.set(
+            "Aggro:NPCAggroMaxDistanceEnabled",
+            if ageing { "true" } else { "false" },
+        );
+        s.rules.set(
+            "Aggro:AllowTickPulling",
+            if tick_pulling { "true" } else { "false" },
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1000.0, 0.0, 0.0, 0.0];
+        let hater = s.entity.add_client(c);
+        let id = npc(&mut s, 20, "");
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.combat.hate.add(hater, 100, 0);
+            n.ai.assist_cap = 3;
+        }
+        for t in [6001, 12002] {
+            crate::timer::set_for_test(t);
+            s.npc_engaged_upkeep(id);
+        }
+        let n = &s.entity.npcs[&id];
+        (n.combat.hate.is_empty(), n.ai.assist_cap)
+    };
+    assert_eq!(run(true, false), (true, 0));
+    assert_eq!(run(true, true), (true, 3));
+    assert_eq!(run(false, false), (false, 3));
+}
+
+/// `NPC:ExcludedFaceTargetRaces` and `NPC:SayPauseTimeInSec`: a walking NPC stops for the rule's seconds
+/// when spoken to (not when it hates the speaker); an excluded race never turns.
+#[test]
+fn quest_pause_and_the_faces_target_races() {
+    use crate::quest_mob_ops::faces_target;
+    assert!(faces_target("", 52));
+    assert!(!faces_target("52,72", 72));
+    assert!(faces_target("52,72", 1));
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    let speaker = 9;
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.wp.grid = 5;
+        n.moving = true;
+    }
+    s.rules.set("NPC:SayPauseTimeInSec", "7");
+    s.npc_do_quest_pause(id, speaker);
+    let n = &s.entity.npcs[&id];
+    assert!(n.wp.distracted_from_grid && !n.moving, "it stopped");
+    // one that hates the speaker keeps walking
+    let n = s.entity.npcs.get_mut(&id).unwrap();
+    n.wp.distracted_from_grid = false;
+    n.moving = true;
+    n.combat.hate.add(speaker, 1, 0);
+    s.npc_do_quest_pause(id, speaker);
+    assert!(!s.entity.npcs[&id].wp.distracted_from_grid);
+}
+
+/// `Chat:KarmaUpdateIntervalMS`: the account karma grows by one every interval (a rule change takes
+/// effect from the next run).
+#[tokio::test]
+async fn karma_grows_every_interval() {
+    use crate::client::{Client, ClientState, ConnState};
+    crate::timer::set_for_test(0);
+    let mut s = fixture();
+    s.rules.set("Chat:KarmaUpdateIntervalMS", "1000");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.total_karma = 5;
+    let id = s.entity.add_client(c);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 5, "not yet");
+    crate::timer::set_for_test(1001);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 6);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 6, "once per interval");
+    crate::timer::set_for_test(2003);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 7);
+}
+
+/// `TaskSystem:RequestCooldownTimerSeconds`: a task request starts the cooldown (and tells the client),
+/// a new task selector is refused while it runs unless the script ignores the cooldown.
+#[test]
+fn the_task_request_cooldown_follows_the_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    crate::timer::set_for_test(0);
+    let mut s = fixture();
+    s.rules.set("TaskSystem:EnableTaskSystem", "true");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    assert!(!s.has_task_request_cooldown(id));
+    s.rules.set("TaskSystem:RequestCooldownTimerSeconds", "20");
+    s.start_task_request_cooldown(id);
+    let timer = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .find(|(o, _)| *o == eq_rof2::ops::OP_TaskRequestTimer)
+        .map(|(_, b)| u32::from_le_bytes(b[..4].try_into().unwrap()));
+    assert_eq!(timer, Some(20_000));
+    assert!(s.has_task_request_cooldown(id));
+    // the selector says no (the 6011 string) while it runs, and goes on when told to ignore it
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.handle_task_quest_set_selector(id, 1, &[], false);
+    let refused = s.entity.clients[&id]
+        .outbox
+        .iter()
+        .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage);
+    assert!(refused);
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.handle_task_quest_set_selector(id, 1, &[], true);
+    assert!(
+        !s.entity.clients[&id]
+            .outbox
+            .iter()
+            .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage)
+    );
+    crate::timer::set_for_test(20_001);
+    assert!(!s.has_task_request_cooldown(id));
+}
+
+/// `NPC:NewLevelScaling` (`NPC::LevelScale`): a spawn that rolled a higher level gets hit points and
+/// damage per level (a low max level or a scale rate of 0), else its stats scale with the level ratio;
+/// with the rule off the old scaling softens the stats at low levels.
+#[test]
+fn level_scaling_follows_the_new_level_scaling_rule() {
+    let mut t = crate::npc_types::NpcType {
+        level: 10,
+        maxlevel: 20,
+        scalerate: 100,
+        max_hp: 1000,
+        current_hp: 1000,
+        ..Default::default()
+    };
+    t.combat.min_damage = 10;
+    t.combat.max_damage = 50;
+    t.combat.strength = 100;
+    t.combat.ac = 80;
+    // new scaling, max level 25 or less: 20 hp and 2 damage per level
+    let a = t.level_scaled(15, true, 100);
+    assert_eq!(
+        (a.max_hp, a.combat.max_damage, a.combat.strength),
+        (1100, 60, 100)
+    );
+    // a higher max level scales by the ratio: roll 20 of level 10 doubles it
+    t.maxlevel = 40;
+    let b = t.level_scaled(20, true, 100);
+    assert_eq!(
+        (b.max_hp, b.combat.max_damage, b.combat.strength),
+        (2000, 100, 200)
+    );
+    assert_eq!(b.combat.ac, 80, "AC is not scaled by the new scaling");
+    // the old scaling: stats softened for level 10 (/5), AC and hit points in full
+    let c = t.level_scaled(20, false, 100);
+    assert_eq!((c.max_hp, c.combat.strength, c.combat.ac), (2000, 120, 160));
+}
+
+/// `NPC:SmartLastFightingDelayMoving`: an NPC that starts to go home while it still has feigned death hate
+/// on it does not wait the last fighting delay again when it next loses its aggro.
+#[test]
+fn smart_last_fighting_delay_moving_skips_the_second_wait() {
+    let mut s = fixture();
+    s.rules.set("NPC:LastFightingDelayMovingMin", "10000");
+    s.rules.set("NPC:LastFightingDelayMovingMax", "10000");
+    let id = npc(&mut s, 20, "");
+    crate::timer::set_for_test(1000);
+    s.ai_event_no_longer_engaged(id);
+    assert_eq!(s.entity.npcs[&id].time_until_can_move, 11_000);
+    s.entity.npcs.get_mut(&id).unwrap().last_fighting_delay_zero = true;
+    s.ai_event_no_longer_engaged(id);
+    assert_eq!(s.entity.npcs[&id].time_until_can_move, 1_000);
+}
+
+/// `Mob::ResistElementalWeaponDmg`: each elemental amount rolls 0..=200 against the resist.
+#[test]
+fn elemental_weapon_damage_rolls_against_the_resists() {
+    use crate::special_attacks::{ElemResists, resist_elemental_weapon_dmg};
+    let none = ElemResists::default();
+    // fire 100: roll 150 against no resist: full; roll 40: 40 percent; roll 30 against 50: nothing
+    let fire = [0, 100, 0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(resist_elemental_weapon_dmg(fire, none, &mut || 150), 100);
+    assert_eq!(resist_elemental_weapon_dmg(fire, none, &mut || 40), 40);
+    let r = ElemResists { fr: 50, ..none };
+    assert_eq!(resist_elemental_weapon_dmg(fire, r, &mut || 30), 0);
+    let r = ElemResists { fr: 201, ..none };
+    assert_eq!(resist_elemental_weapon_dmg(fire, r, &mut || 200), 0);
+    // chromatic uses the lowest resist, prismatic the average
+    let r = ElemResists {
+        mr: 10,
+        fr: 100,
+        cr: 100,
+        pr: 100,
+        dr: 100,
+        ..none
+    };
+    let chromatic = [0, 0, 0, 0, 0, 80, 0, 0, 0];
+    assert_eq!(resist_elemental_weapon_dmg(chromatic, r, &mut || 60), 40);
+    let prismatic = [0, 0, 0, 0, 0, 0, 80, 0, 0];
+    assert_eq!(resist_elemental_weapon_dmg(prismatic, r, &mut || 130), 38);
+}
+
+/// The getters of the scripts (`Client:GetLearnableDisciplines` / `GetScribeableSpells`) go through the same
+/// globals and buckets gates as the GM commands: nothing is asked with both rules off, and a failed query
+/// denies with the globals rule on.
+#[test]
+fn the_script_getters_use_the_same_gates() {
+    use crate::quest_instances::{InstanceBackend, InstanceCfg};
+    use std::sync::Mutex;
+    let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let slot = Arc::new(Mutex::new(Some(InstanceCfg {
+        db: s.db.clone(),
+        rules: s.rules.clone(),
+        zones: Default::default(),
+    })));
+    let b = InstanceBackend::new(slot.clone());
+    assert!(!b.learn_gates_active());
+    assert_eq!(b.filter_learnable(vec![1, 2, 3], 7), vec![1, 2, 3]);
+    slot.lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .rules
+        .set("Spells:EnableSpellGlobals", "true");
+    assert!(b.learn_gates_active());
+    assert!(b.filter_learnable(vec![1, 2, 3], 7).is_empty());
+}
+
+/// `NPC::GetNPCHPRegen` adds the `HPRegen` of what the NPC wears.
+#[test]
+fn npc_item_hp_regen_counts_in_the_tick() {
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.max_hp = 100;
+        n.current_hp = 50;
+        let b = eq_formulas::StatBonuses {
+            hp_regen: 5,
+            ..Default::default()
+        };
+        n.item_bonuses = Some(Box::new(b));
+    }
+    crate::timer::set_for_test(6001);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 55);
+}
+
+/// `NPC::Process` mana: the sitting bonus of 3, or with `NPC:UseMeditateBasedManaRegen` 2 (engaged, or
+/// no meditate skill) instead.
+#[test]
+fn npc_mana_regen_follows_the_meditate_rule_and_the_sitting_bonus() {
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    let mana = |s: &Server| s.entity.npcs[&id].mob.mana;
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.mob.max_mana = 100;
+        n.mob.mana = 10;
+        n.appearance = 1;
+    }
+    s.npc_mana_regen(id);
+    assert_eq!(mana(&s), 13, "sitting");
+    s.rules.set("NPC:UseMeditateBasedManaRegen", "true");
+    s.npc_mana_regen(id);
+    assert_eq!(mana(&s), 15, "no meditate skill in the test data: 2");
+}
+
+/// `NPC::Attack`'s `ElemDmgAmt * ResistSpell(ElemDmgType) / 100`: an NPC wielding an elemental weapon (a
+/// pet, or `NPC:UseItemBonusesForNonPets`) adds it to its base damage; a magic immune target takes none.
+#[test]
+fn npc_elemental_weapon_damage_adds_to_the_base_damage() {
+    let mut s = fixture();
+    let a = npc(&mut s, 20, "");
+    let t = npc(&mut s, 20, "");
+    let mut w: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    w.ID = 8001;
+    w.ElemDmgAmt = 100;
+    w.ElemDmgType = 1;
+    {
+        let n = s.entity.npcs.get_mut(&a).unwrap();
+        let ty = Arc::make_mut(&mut n.npc_type);
+        ty.combat.min_damage = 10;
+        ty.combat.max_damage = 10;
+        n.equipment[13] = Some(Arc::new(w));
+    }
+    let base = |s: &mut Server| {
+        s.single_swing(a, t, 13, false)
+            .map_or(-1, |(h, _)| h.base_damage)
+    };
+    // a plain non-pet NPC does not use its items
+    s.rules.set("NPC:UseItemBonusesForNonPets", "false");
+    let plain = base(&mut s);
+    s.rules.set("NPC:UseItemBonusesForNonPets", "true");
+    assert_eq!(
+        base(&mut s),
+        plain + 100,
+        "the weapon's elemental damage is added"
+    );
+    s.entity.npcs.get_mut(&t).unwrap().npc_type = Arc::new(NpcType {
+        class_: 1,
+        level: 20,
+        max_hp: 100,
+        current_hp: 100,
+        special_abilities: "20,1".into(),
+        ..Default::default()
+    });
+    assert!((0..40).all(|_| base(&mut s) == plain), "magic immune");
+}
+
+/// `handle_npc_event_say`: a say to a walking NPC stops it only when a script handles the say (here the
+/// global NPC script); without one it keeps walking.
+#[tokio::test]
+async fn a_say_pauses_an_npc_only_when_a_script_handles_it() {
+    use crate::client::{Client, ClientState, ConnState};
+    for scripted in [false, true] {
+        let mut s = fixture();
+        let id = npc(&mut s, 20, "");
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.combat.target = Some(id);
+        c.position = s.entity.npcs[&id].position;
+        let speaker = s.entity.add_client(c);
+        {
+            let n = s.entity.npcs.get_mut(&id).unwrap();
+            n.wp.grid = 5;
+            n.moving = true;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("zz_say_pause_{}_{scripted}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        if scripted {
+            std::fs::write(
+                dir.join("global/global_npc.lua"),
+                "function event_say(e) end",
+            )
+            .unwrap();
+        }
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_say(speaker, b"hail", 0);
+        assert_eq!(
+            s.entity.npcs[&id].wp.distracted_from_grid, scripted,
+            "scripted {scripted}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

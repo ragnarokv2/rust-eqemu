@@ -446,6 +446,48 @@ impl Server {
     /// The two restriction checks of `CastSpell` (`DoCastingChecksOnCaster` for `caster_requirement_id`,
     /// `DoCastingChecksOnTarget` for `cast_restriction`): `true` when the cast is stopped. Only a client is
     /// told why (`SendCastRestrictionMessage`).
+    /// Spells:InvisRequiresGroup: an invisibility spell aimed at another player works only on a member of the
+    /// caster's group (or one of the same raid group); else TARGET_GROUP_MEMBER (196). True when the cast stops.
+    pub(crate) fn invis_requires_group_fails(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        // IsInvisibleSpell: SE_Invisibility, InvisVsUndead, InvisVsAnimals and their 314 .. 316 forms
+        let invisible = entry
+            .formula
+            .effect_id
+            .iter()
+            .any(|e| matches!(e, 12 | 28 | 29 | 314 | 315 | 316));
+        if !self.rules.b("Spells:InvisRequiresGroup")
+            || entry.formula.target_type == 6
+            || target == caster
+            || !invisible
+            || !self.entity.clients.contains_key(&caster)
+            || !self.entity.clients.contains_key(&target)
+        {
+            return false;
+        }
+        let (me, them) = (self.name_of(caster), self.name_of(target));
+        let allowed = if let Some(g) = self.groups.get_group_by_client_name(&them) {
+            self.groups
+                .get_group_by_client_name(&me)
+                .is_some_and(|m| m.id == g.id)
+        } else if let Some(theirs) = self.raids.by_member(&them) {
+            self.raids
+                .by_member(&me)
+                .is_some_and(|mine| theirs.group_of(&them) == mine.group_of(&me))
+        } else {
+            false
+        };
+        if !allowed && let Some(c) = self.entity.clients.get_mut(&caster) {
+            // Chat::Red, TARGET_GROUP_MEMBER
+            c.message_string(13, 196);
+        }
+        !allowed
+    }
+
     pub(crate) fn caster_requirement_fails(
         &mut self,
         caster: u16,
@@ -464,13 +506,79 @@ impl Server {
         if entry.caster_requirement == 0
             || self.pass_cast_restriction(caster, entry.caster_requirement)
         {
-            return false;
+            return self.combat_state_stops(caster, entry);
         }
         let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
         if let Some(c) = self.entity.clients.get_mut(&caster) {
             c.message(
                 13,
                 &cast_restriction_message(entry.caster_requirement, false, disc),
+            );
+        }
+        true
+    }
+
+    /// `DoCastingChecksOnTarget`, the same two fields for a detrimental spell: the state of the target
+    /// counts. "Your target looks unaffected." (SPELL_NO_EFFECT 268)
+    fn target_combat_state_stops(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        let in_combat = entry.extra.ints.in_combat != 0;
+        let out_of_combat = entry.extra.ints.out_of_combat != 0;
+        if in_combat == out_of_combat || entry.is_beneficial() {
+            return false;
+        }
+        let fighting = match self.entity.clients.get(&target) {
+            Some(c) => c.vitals.aggro_count > 0,
+            None => match self.entity.npcs.get(&target) {
+                Some(n) => n.is_engaged(),
+                None => return false,
+            },
+        };
+        if fighting == in_combat {
+            return false;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message_string(13, 268);
+        }
+        true
+    }
+
+    /// `DoCastingChecksOnCaster`, the fields `can_cast_in_combat` and `can_cast_out_of_combat`
+    /// (`spells_new.InCombat`, `OutofCombat`): a beneficial spell that has only one of them is stopped
+    /// in the other state. A player is in combat while an NPC hates it (`GetAggroCount`), an NPC while it
+    /// is engaged. The caster is told (NO_CAST_IN_COMBAT 9190, NO_CAST_OUT_OF_COMBAT 9191, for a
+    /// discipline NO_ABILITY_IN_COMBAT 9192, NO_ABILITY_OUT_OF_COMBAT 9194).
+    fn combat_state_stops(&mut self, caster: u16, entry: &crate::spell_data::SpellData) -> bool {
+        let in_combat = entry.extra.ints.in_combat != 0;
+        let out_of_combat = entry.extra.ints.out_of_combat != 0;
+        if in_combat == out_of_combat || !entry.is_beneficial() {
+            return false;
+        }
+        let fighting = match self.entity.clients.get(&caster) {
+            Some(c) => c.vitals.aggro_count > 0,
+            None => match self.entity.npcs.get(&caster) {
+                Some(n) => n.is_engaged(),
+                None => return false,
+            },
+        };
+        // only out of combat and fighting, or only in combat and not fighting
+        if fighting == in_combat {
+            return false;
+        }
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message_string(
+                13,
+                match (fighting, disc) {
+                    (true, false) => 9190,
+                    (false, false) => 9191,
+                    (true, true) => 9192,
+                    (false, true) => 9194,
+                },
             );
         }
         true
@@ -489,13 +597,14 @@ impl Server {
         // SE_Shield_Target cannot be cast on oneself
         if caster == target && entry.formula.effect_id.contains(&463) {
             if let Some(c) = self.entity.clients.get_mut(&caster) {
-                c.message(13, "You cannot shield yourself.");
+                // Chat::SpellFailure
+                c.message(289, "You cannot shield yourself.");
             }
             return true;
         }
         if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
         {
-            return false;
+            return self.target_combat_state_stops(caster, target, entry);
         }
         let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
         if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -1760,6 +1869,58 @@ mod tests {
         s.cast_spell_from_item_slot(client, npc_id, &std::sync::Arc::new(it), -1, 3000)
             .await;
         assert!(!s.entity.clients[&client].casting.is_casting());
+        // a beneficial spell for out of combat only is stopped while an NPC hates the caster, and one for
+        // combat only while none does (`can_cast_in_combat`, `can_cast_out_of_combat`)
+        let mut rest = spell(974, 0, 20, 0, false);
+        rest.formula.target_type = 6;
+        rest.formula.good_effect = 1;
+        (rest.extra.ints.in_combat, rest.extra.ints.out_of_combat) = (0, 1);
+        assert!(rest.is_beneficial());
+        assert!(!s.caster_requirement_fails(client, &rest));
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .vitals
+            .aggro_count = 1;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.caster_requirement_fails(client, &rest));
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.len() >= 4 && b[..4] == 9190u32.to_le_bytes()),
+            "You can not cast this spell while in combat."
+        );
+        (rest.extra.ints.in_combat, rest.extra.ints.out_of_combat) = (1, 0);
+        assert!(!s.caster_requirement_fails(client, &rest));
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .vitals
+            .aggro_count = 0;
+        assert!(s.caster_requirement_fails(client, &rest));
+        // both or neither: no limit
+        (rest.extra.ints.in_combat, rest.extra.ints.out_of_combat) = (1, 1);
+        assert!(!s.caster_requirement_fails(client, &rest));
+        // a detrimental one looks at the target: out of combat only, and the NPC is not engaged
+        let mut pull = spell(975, 0, -20, 0, true);
+        pull.formula.target_type = 5;
+        (pull.extra.ints.in_combat, pull.extra.ints.out_of_combat) = (0, 1);
+        assert!(!pull.is_beneficial());
+        assert!(!s.entity.npcs[&npc_id].is_engaged());
+        assert!(!s.target_restriction_fails(client, npc_id, &pull));
+        (pull.extra.ints.in_combat, pull.extra.ints.out_of_combat) = (1, 0);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.target_restriction_fails(client, npc_id, &pull));
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.len() >= 4 && b[..4] == 268u32.to_le_bytes()),
+            "Your target looks unaffected."
+        );
         // a client caster is told why
         let mut sp = spell(972, 0, -20, 0, true);
         sp.caster_requirement = 101;

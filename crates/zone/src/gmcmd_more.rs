@@ -103,7 +103,7 @@ impl Server {
     }
 
     /// GetInventorySlots: possessions, general bags, cursor bags, bank, bank bags, shared bank and its bags
-    fn inventory_slots() -> Vec<i16> {
+    pub(crate) fn inventory_slots() -> Vec<i16> {
         use crate::inventory_profile::{invbag, invslot};
         [
             (invslot::POSSESSIONS_BEGIN, invslot::POSSESSIONS_END),
@@ -246,8 +246,57 @@ impl Server {
         }
     }
 
+    /// Client::DecreaseByID(item_id, quantity): false when the possessions, the general bags and the bags on the cursor
+    /// hold fewer than `quantity` (a stack counts by its charges). The deletion walks the same slots as the C++ does,
+    /// including its way of handing the *rest* of the quantity to `DeleteItemInInventory` after a stack that was too
+    /// small (it deletes that rest from the stack, not the stack: kept as it is). An empty slot is skipped (the C++
+    /// reads through a null instance there).
+    pub(crate) async fn decrease_by_id(&mut self, t: u16, item_id: u32, mut quantity: i16) -> bool {
+        use crate::inventory_profile::{invbag, invslot};
+        let slots: Vec<i16> = (invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END)
+            .chain(invbag::CURSOR_BAG_BEGIN..=invbag::CURSOR_BAG_END)
+            .collect();
+        let charges_of = |s: &Self, slot: i16| -> Option<i32> {
+            s.entity
+                .clients
+                .get(&t)
+                .and_then(|c| c.items.inv.get(slot))
+                .filter(|i| i.id() == item_id)
+                .map(|i| i32::from(i.charges))
+        };
+        let mut num = 0i32;
+        for &slot in &slots {
+            if num >= i32::from(quantity) {
+                break;
+            }
+            num += charges_of(self, slot).unwrap_or(0);
+        }
+        if num < i32::from(quantity) {
+            return false;
+        }
+        for &slot in &slots {
+            if quantity < 1 {
+                break;
+            }
+            let Some(charges) = charges_of(self, slot) else {
+                continue;
+            };
+            if charges < i32::from(quantity) {
+                quantity -= charges as i16;
+                self.delete_item_in_inventory(t, slot, quantity, true, true)
+                    .await;
+            } else {
+                self.delete_item_in_inventory(t, slot, quantity, true, true)
+                    .await;
+                quantity = 0;
+            }
+        }
+        true
+    }
+
     /// Client::RemoveItem(item_id, quantity)
-    async fn remove_item_by_id(&mut self, t: u16, item_id: u32, quantity: u32) {
+    pub(crate) async fn remove_item_by_id(&mut self, t: u16, item_id: u32, quantity: u32) {
         let mut removed = 0u32;
         for slot in Self::inventory_slots() {
             if removed == quantity {
@@ -1670,8 +1719,11 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.pp.anon = flag;
             }
-            // AppearanceType::Anonymous = 1
-            self.send_appearance(id, 1, u32::from(flag), true);
+            // AppearanceType::Anonymous = 21
+            self.send_appearance(id, 21, u32::from(flag), true);
+            // Client::SetAnon: Save, UpdateWho
+            self.client_save_character_data(id).await;
+            self.client_update_who(id, 0);
             let d = self.target_desc(id, Tgt::Client(t), true);
             self.gm_msg(
                 id,

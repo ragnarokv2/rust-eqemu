@@ -10,8 +10,8 @@ use crate::worldserver::chat::{RED, YELLOW};
 use eq_db_repos::repo::query_affected;
 
 /// `TaskTimerType`
-pub const TIMER_REPLAY: i32 = 1;
-pub const TIMER_REQUEST: i32 = 2;
+pub const TIMER_REPLAY: i32 = 0;
+pub const TIMER_REQUEST: i32 = 1;
 /// TaskStr::ASSIGN_REPLAY_TIMER and REPLAY_TIMER_REMAINING, NO_REPLAY_TIMERS
 const ASSIGN_REPLAY_TIMER: u32 = 8017;
 const REPLAY_TIMER_REMAINING: u32 = 8987;

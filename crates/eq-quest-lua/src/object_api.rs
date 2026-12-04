@@ -98,6 +98,11 @@ impl UserData for Object {
             o.op(ObjectOp::SetModel(v));
             Ok(())
         });
+        // DeleteItem(index): a container object loses the item at that bag index (and saves its contents)
+        m.add_method("DeleteItem", |_, o, index: i64| {
+            o.op(ObjectOp::DeleteItem(index as u8));
+            Ok(())
+        });
         m.add_method("SetItemID", |_, o, v: u32| {
             o.op(ObjectOp::SetItemId(v));
             Ok(())

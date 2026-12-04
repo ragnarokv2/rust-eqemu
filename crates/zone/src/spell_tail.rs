@@ -2,7 +2,7 @@
 //! SE_EndDrainWithDmg 402, SE_ManaBurn 350, SE_HealGroupFromMana 400, SE_BalanceHP 153, SE_BalanceMana 187.
 //! Kept C++ quirks: the drain effects hand a negative number to `Damage`, which raises the target's hit points by
 //! it (`SetHP(GetHP() - damage)`); an NPC has no mana here (the drain, the burn and the balance only see
-//! clients). Not ported: the raid forms of the group effects (a raid member acts as if ungrouped).
+//! clients). A raid member's group effects go to its raid group.
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -23,6 +23,18 @@ impl Server {
     /// The members of a client's group that are in this zone (None when ungrouped).
     fn spell_group_ids(&self, id: u16) -> Option<Vec<u16>> {
         let name = String::from_utf8_lossy(&self.entity.clients.get(&id)?.name).to_string();
+        // the raid form first: the raid group of the caster (the C++ tests `gid < 11`, so the twelfth
+        // group gets nothing)
+        if let Some(r) = self.raids.by_member(&name) {
+            let gid = r.group_of(&name);
+            return (gid < 11).then(|| {
+                r.members
+                    .iter()
+                    .filter(|m| m.group == gid)
+                    .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                    .collect()
+            });
+        }
         let g = self.groups.get_group_by_client_name(&name)?;
         Some(
             g.members

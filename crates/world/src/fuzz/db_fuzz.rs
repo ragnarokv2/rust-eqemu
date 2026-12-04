@@ -1,4 +1,4 @@
-//! The world servertalk fuzz again with a scratch database behind world, full of rows with extreme
+//! The world servertalk and client opcode fuzzes again with a scratch database behind world, full of rows with extreme
 //! values (needs EQEMU_SERVER_DIR; skips without). Scratch copies `zz_rustworldfuzz<pid>_<table>` of the
 //! tables the handlers read are filled with rows whose ids match the fake players and zones and whose
 //! numbers sit at the ends of their column types.
@@ -54,6 +54,21 @@ const DB_TABLES: &[&str] = &[
     "name_filter",
     "player_titlesets",
     "player_event_logs",
+    // what the client handlers read (character select, creation, deletion, entering the world)
+    "char_create_combinations",
+    "char_create_point_allocations",
+    "start_zones",
+    "starting_items",
+    "skill_caps",
+    "account_ip",
+    "account_flags",
+    "banned_ips",
+    "gm_ips",
+    "ip_exemptions",
+    "character_material",
+    "character_currency",
+    "character_languages",
+    "character_instance_safereturns",
 ];
 
 fn extreme_value(r: &mut Rng, name: &str, ty: &str) -> Option<String> {
@@ -213,6 +228,8 @@ fn world_handlers_survive_extreme_rows() {
             make_scratch(&pool, &mut r, &prefix).await;
             let db = Db::with_scratch_prefix(pool.clone(), &prefix);
             one_seed(seed, iters, db, &mut found).await;
+            let db = Db::with_scratch_prefix(pool.clone(), &prefix);
+            one_client_seed(seed, iters, db, &mut found).await;
             drop_scratch(&pool, &prefix).await;
         }
         pool.disconnect().await.ok();
@@ -224,5 +241,64 @@ fn world_handlers_survive_extreme_rows() {
             "{} distinct panics (see FUZZ PANIC lines)",
             found.len()
         );
+    });
+}
+
+/// A `name_filter` row that matches every name (an empty one) does not hold world for ever when a client
+/// asks for a random name: the generator gives up after its tries and answers (needs EQEMU_SERVER_DIR).
+#[test]
+fn a_name_filter_that_matches_everything_does_not_hang_the_random_name() {
+    let Ok(dir) = std::env::var("EQEMU_SERVER_DIR") else {
+        eprintln!("EQEMU_SERVER_DIR not set, skipping");
+        return;
+    };
+    let Ok(opts) = eq_db_repos::conn::opts_from_eqemu_config(&format!("{dir}/eqemu_config.json"))
+    else {
+        eprintln!("no eqemu_config.json, skipping");
+        return;
+    };
+    crate::run_big_stack(async move {
+        let pool = mysql_async::Pool::new(opts);
+        let Ok(mut c) = pool.get_conn().await else {
+            eprintln!("database not reachable, skipping");
+            return;
+        };
+        let prefix = format!("zz_rustworldname{}_", std::process::id());
+        for t in ["name_filter", "character_data"] {
+            let _ = c
+                .query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                .await;
+            c.query_drop(format!("CREATE TABLE {prefix}{t} LIKE {t}"))
+                .await
+                .unwrap();
+        }
+        c.query_drop(format!(
+            "INSERT INTO {prefix}name_filter (name) VALUES ('')"
+        ))
+        .await
+        .unwrap();
+        let mut w = world(Db::with_scratch_prefix(pool.clone(), &prefix));
+        let sock = std::sync::Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        w.attach_client_socket(sock);
+        let id = w.add_test_client(1, 1);
+        let kept = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            w.client_handle_packet(id, eq_rof2::ops::OP_RandomNameGenerator, vec![0; 72]),
+        )
+        .await;
+        for t in ["name_filter", "character_data"] {
+            let _ = c
+                .query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
+                .await;
+        }
+        drop(c);
+        pool.disconnect().await.ok();
+        assert_eq!(kept.ok(), Some(true), "the handler did not come back");
+        let named = w.client(id).is_some_and(|c| {
+            c.outbox
+                .iter()
+                .any(|(o, d)| *o == eq_rof2::ops::OP_RandomNameGenerator && d[0] != 0)
+        });
+        assert!(named, "no name was sent");
     });
 }

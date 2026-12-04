@@ -18,6 +18,7 @@ use crate::combat::{
 use crate::inventory_profile::{INV_WHERE_PERSONAL, InventoryProfile, invslot};
 use crate::item_instance::ItemInstance;
 use crate::rules::Rules;
+use crate::spell_projectile::ShotItems;
 
 /// Skill ids of the abilities (`EQ::skills`).
 pub(crate) mod sk {
@@ -154,6 +155,9 @@ pub(crate) struct ItemView {
     pub charges: i16,
     pub delay: i32,
     pub weapon_type: bool,
+    /// the elemental damage of the item and its augments by type: magic, fire, cold, poison, disease,
+    /// chromatic, prismatic, physical, corruption (`GetItemElementalDamage`)
+    pub elem: [i32; 9],
 }
 
 pub(crate) fn item_view(c: &Client, slot: i16) -> Option<ItemView> {
@@ -161,7 +165,7 @@ pub(crate) fn item_view(c: &Client, slot: i16) -> Option<ItemView> {
     Some(view_of(i, c.pp.race as u16, c.class_))
 }
 
-fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
+pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
     let aug = |f: fn(&ItemInstance) -> i64| (0..6).filter_map(|n| i.augment(n)).map(f).sum::<i64>();
     ItemView {
         id: i.id(),
@@ -189,7 +193,75 @@ fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
         charges: i.charges,
         delay: i32::from(i.item.Delay),
         weapon_type: i.is_weapon(),
+        elem: {
+            let mut e = [0i32; 9];
+            for x in std::iter::once(i).chain((0..6).filter_map(|n| i.augment(n))) {
+                if (1..=9).contains(&x.item.ElemDmgType) {
+                    e[usize::from(x.item.ElemDmgType) - 1] += i32::from(x.item.ElemDmgAmt);
+                }
+            }
+            e
+        },
     }
+}
+
+/// The resists `ResistElementalWeaponDmg` reads off the defender.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ElemResists {
+    pub mr: i32,
+    pub fr: i32,
+    pub cr: i32,
+    pub pr: i32,
+    pub dr: i32,
+    pub corrup: i32,
+    pub phr: i32,
+}
+
+/// `Mob::ResistElementalWeaponDmg`: each elemental amount (magic, fire, cold, poison, disease, chromatic,
+/// prismatic, physical, corruption) rolls `Int(0, 200)` against the defender's resist: no more than the
+/// resist is nothing, under 100 it is that percent. Chromatic uses the lowest of the five, prismatic their
+/// average. `roll` gives the `Int(0, 200)`.
+pub(crate) fn resist_elemental_weapon_dmg(
+    elem: [i32; 9],
+    r: ElemResists,
+    roll: &mut dyn FnMut() -> i32,
+) -> i32 {
+    let mut one = |amount: i32, resist: i32| -> i32 {
+        if amount == 0 || resist >= 201 {
+            return 0;
+        }
+        let v = roll() - resist;
+        if v < 1 {
+            0
+        } else if v < 100 {
+            amount * v / 100
+        } else {
+            amount
+        }
+    };
+    let [
+        magic,
+        fire,
+        cold,
+        poison,
+        disease,
+        chromatic,
+        prismatic,
+        physical,
+        corruption,
+    ] = elem;
+    let lowest = r.fr.min(r.cr).min(r.mr).min(r.dr).min(r.pr);
+    let average = (r.fr + r.cr + r.mr + r.dr + r.pr) / 5;
+    // the C++ rolls in this order
+    one(magic, r.mr)
+        + one(fire, r.fr)
+        + one(cold, r.cr)
+        + one(poison, r.pr)
+        + one(disease, r.dr)
+        + one(corruption, r.corrup)
+        + one(chromatic, lowest)
+        + one(prismatic, average)
+        + one(physical, r.phr)
 }
 
 /// What `GetBaseSkillDamage` needs to know about the attacker.
@@ -457,9 +529,41 @@ impl Server {
 
     /// `Mob::IsAttackAllowed`: a living client or NPC other than the attacker. Pets count as their
     /// owner; two players may fight when both carry the PVP flag or duel each other. (The zone's
-    /// `CanDoCombat`, the special abilities and PVP regions are checked elsewhere or not ported.)
+    /// `CanDoCombat` is checked elsewhere or not ported; a PVP region counts through `get_pvp`.)
+    /// A mob of body type NoTarget (11) or NoTarget2 (60) can be neither attacked nor cast on, except a swarm
+    /// pet when `Pets:UnTargetableSwarmPet` makes the pets untargetable by body type (`IsAttackAllowed`,
+    /// `SpellOnTarget`).
+    pub(crate) fn untargetable(&self, target: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&target) else {
+            return false;
+        };
+        matches!(n.bodytype, 11 | 60)
+            && !(self.rules.b("Pets:UnTargetableSwarmPet") && n.swarm.is_some())
+    }
+
+    /// The special abilities of `Mob::IsAttackAllowed`: nobody may harm an NPC with `HarmFromClientImmunity` (35),
+    /// no client one with `ClientDamageImmunity` (47), no NPC one with `NPCDamageImmunity` (48).
+    pub(crate) fn harm_immune(&self, source: u16, target: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&target) else {
+            return false;
+        };
+        n.ai.special[35] != 0
+            || (n.ai.special[47] != 0 && self.entity.clients.contains_key(&source))
+            || (n.ai.special[48] != 0 && self.entity.npcs.contains_key(&source))
+    }
+
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
         if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
+            return false;
+        }
+        if self.harm_immune(source, target) {
+            return false;
+        }
+        if self.untargetable(target) {
+            return false;
+        }
+        // a mount cannot be attacked
+        if self.entity.npcs.get(&target).is_some_and(|n| n.is_horse) {
             return false;
         }
         let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
@@ -624,9 +728,67 @@ impl Server {
         }
     }
 
+    /// The bane damage of a weapon against a target (`Mob::CheckBaneDamage`, the item's own amounts).
+    pub(crate) fn bane_damage(w: &ItemView, against: &Mob) -> i64 {
+        let mut bane = 0;
+        if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
+            bane += w.bane_amt;
+        }
+        if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
+            bane += w.bane_race_amt;
+        }
+        bane
+    }
+
+    /// The elemental part of `Mob::GetWeaponDamage`: the elemental damage of the weapon and its augments,
+    /// each amount rolled against the target's resist (`ResistElementalWeaponDmg`); nothing against a target
+    /// with `SpecialAbility::MagicImmunity`.
+    pub(crate) fn weapon_elemental_damage(&mut self, against: &Mob, w: &ItemView) -> i64 {
+        if against.special[eq_formulas::mob::special::MAGIC_IMMUNITY] != 0
+            || w.elem.iter().all(|&e| e == 0)
+        {
+            return 0;
+        }
+        let resists = ElemResists {
+            mr: against.mr,
+            fr: against.fr,
+            cr: against.cr,
+            pr: against.pr,
+            dr: against.dr,
+            corrup: against.corrup,
+            phr: against.phr,
+        };
+        i64::from(resist_elemental_weapon_dmg(w.elem, resists, &mut || {
+            self.roll_int(0, 200)
+        }))
+    }
+
+    /// `Mob::GetWeaponDamage` with its elemental part, for the damage of a hit (`weapon_damage_against` alone
+    /// tells whether the weapon can hurt the target): the elemental damage joins a weapon that can.
+    pub(crate) fn weapon_damage_rolled(
+        &mut self,
+        attacker: u16,
+        against: &Mob,
+        item: Option<&ItemView>,
+        gm_invul: bool,
+    ) -> i64 {
+        let dmg = self.weapon_damage_against(attacker, against, item, gm_invul);
+        let Some(w) = item else {
+            return dmg;
+        };
+        // the 0 or 1 against a target that only a bane weapon hurts comes back as it is
+        if dmg <= 0
+            || (against.special[spec::MELEE_IMMUNITY_EXCEPT_BANE] != 0
+                && Self::bane_damage(w, against) == 0)
+        {
+            return dmg;
+        }
+        dmg + self.weapon_elemental_damage(against, w)
+    }
+
     /// `Mob::GetWeaponDamage(against, ItemInstance*)` for a client's or an NPC's attack: 0 when
-    /// the weapon cannot hurt the target, else the damage (a missing weapon is a fist). Elemental
-    /// damage is not ported.
+    /// the weapon cannot hurt the target, else the damage (a missing weapon is a fist), without the
+    /// elemental part (`weapon_damage_rolled` adds it).
     pub(crate) fn weapon_damage_against(
         &self,
         attacker: u16,
@@ -673,7 +835,9 @@ impl Server {
             {
                 dmg = 1;
             } else if let Some(w) = item {
-                if !w.magic {
+                // SE_MagicWeapon (117) makes any weapon count
+                if !(w.magic || a.spellbonuses.more.magic_weapon || a.itembonuses.more.magic_weapon)
+                {
                     return 0;
                 }
                 dmg = level_adjusted(w);
@@ -709,15 +873,7 @@ impl Server {
         } else {
             dmg = fist(self);
         }
-        let mut bane = 0;
-        if let Some(w) = item {
-            if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
-                bane += w.bane_amt;
-            }
-            if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
-                bane += w.bane_race_amt;
-            }
-        }
+        let bane = item.map_or(0, |w| Self::bane_damage(w, against));
         if against.special[spec::MELEE_IMMUNITY_EXCEPT_BANE] != 0 {
             if bane == 0 {
                 return i64::from(a.special[spec::BANE_ATTACK] != 0);
@@ -778,6 +934,48 @@ impl Server {
             npc_damage: dmg,
             ..Default::default()
         }
+    }
+
+    /// `GetBaseSkillDamage(skill, target)`: a client's backstab with a one handed piercer also adds the
+    /// weapon's bane damage against the target (`CheckBaneDamage`), unless `Combat:BackstabIgnoresBane`.
+    /// The elemental part (`ResistElementalWeaponDmg`) joins the same way unless `Combat:BackstabIgnoresElemental`.
+    pub(crate) fn base_skill_damage_vs(&mut self, id: u16, s: usize, target: u16) -> i64 {
+        let mut d = self.damage_source(id, s);
+        if s == sk::BACKSTAB
+            && let Some(base) = d.backstab_base
+            && let Some(w) = self
+                .entity
+                .clients
+                .get(&id)
+                .and_then(|c| item_view(c, invslot::slotPrimary))
+            && let Some(t) = self.fighter(target)
+        {
+            let mut extra = 0;
+            if !self.rules.b("Combat:BackstabIgnoresBane") {
+                if w.bane_body != 0 && w.bane_body == u32::from(t.bodytype) {
+                    extra += w.bane_amt;
+                }
+                if w.bane_race != 0 && w.bane_race == u32::from(t.race) {
+                    extra += w.bane_race_amt;
+                }
+            }
+            if !self.rules.b("Combat:BackstabIgnoresElemental") && w.elem.iter().any(|&e| e != 0) {
+                let resists = ElemResists {
+                    mr: t.mr,
+                    fr: t.fr,
+                    cr: t.cr,
+                    pr: t.pr,
+                    dr: t.dr,
+                    corrup: t.corrup,
+                    phr: t.phr,
+                };
+                extra += i64::from(resist_elemental_weapon_dmg(w.elem, resists, &mut || {
+                    self.roll_int(0, 200)
+                }));
+            }
+            d.backstab_base = Some(base + extra);
+        }
+        base_skill_damage(&self.rules, s, &d)
     }
 
     pub(crate) fn base_skill_damage_of(&self, id: u16, s: usize) -> i64 {
@@ -965,6 +1163,7 @@ impl Server {
             d.rooted = m.buffs.rooted;
         }
         a.chaotic_stab = self.chaotic_stab;
+        a.backstab_haste_correction = self.rules.b("Combat:RogueBackstabHasteCorrection");
         let Some(z) = self.zone.as_mut() else { return };
         let (hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),
@@ -992,6 +1191,7 @@ impl Server {
                 self.message_close_string(from, 200.0, CHAT_MELEE_CRIT, string, &[&name]);
             }
         }
+        self.melee_hit_messages(source, target, &hit, stun.is_some());
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.combat.stun.start(ms);
@@ -1043,6 +1243,7 @@ impl Server {
         // spellend_timer, fear, stun, mez, divine aura, dead
         if (c.casting.is_casting() && c.class_ != class::BARD)
             || (c.combat.stun.active() || c.buffs.mezzed)
+            || (c.buffs.feared || c.buffs.divine_aura)
             || c.combat.dead
         {
             return;
@@ -1175,7 +1376,8 @@ impl Server {
         let can_kick = matches!(
             class_id,
             class::WARRIOR | class::RANGER | class::MONK | class::BEASTLORD | class::BERSERKER
-        ) || (class_id >= 1 && allowed_kick & (1 << (class_id - 1)) != 0);
+        ) || (class_id >= 1
+            && allowed_kick & 1u32.checked_shl(u32::from(class_id) - 1).unwrap_or(0) != 0);
         let mut found = false;
         reuse = 0;
         if class_id == class::MONK {
@@ -1245,6 +1447,78 @@ impl Server {
         }
         reuse = (reuse * haste_modifier / 100).max(0);
         self.start_ability_timer(id, timer_two, reuse);
+        Box::pin(self.flush_skill_saves()).await;
+    }
+
+    /// The skill attack of a riposte (`Mob::DoRiposte`, the Return Kick line of AAs): a monk does its
+    /// `Mob::MonkSpecialAttack`, any other client the `Client::DoClassAttacks` of a riposte, which neither
+    /// checks nor starts the combat ability timer. (`Client::DoClassAttacks` calls `MonkSpecialAttack` twice
+    /// for a monk skill, once for the reuse time it then drops on a riposte: one attack here. No stock AA
+    /// gives a class other than the monk such a skill.)
+    pub(crate) async fn riposte_skill_attack(&mut self, id: u16, target: u16, skill: usize) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.class_ == class::MONK {
+            Box::pin(self.monk_special_attack(id, target, skill)).await;
+            return;
+        }
+        if c.casting.is_casting()
+            || (c.buffs.feared || c.buffs.mezzed || c.buffs.divine_aura)
+            || (c.combat.stun.active() || c.combat.dead)
+            || target == id
+            || !self.attack_allowed(id, target)
+        {
+            return;
+        }
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let los = self.melee_los(a, b);
+        if !self.melee_range(a, b, los) {
+            return;
+        }
+        match skill {
+            sk::BASH => {
+                self.do_anim(id, ANIM_TAIL_RAKE);
+                let blocked = self.slot_weapon_damage(id, target, Some(invslot::slotSecondary))
+                    <= 0
+                    && self.slot_weapon_damage(id, target, Some(6)) <= 0;
+                let damage = if blocked {
+                    DMG_INVULNERABLE
+                } else {
+                    self.base_skill_damage_of(id, sk::BASH)
+                };
+                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, damage))
+                    .await;
+            }
+            sk::FRENZY => {
+                self.check_increase_skill(id, sk::FRENZY, Some(target), 10);
+                self.do_anim(id, ANIM_1H_WEAPON);
+                let damage = self.base_skill_damage_of(id, sk::FRENZY);
+                Box::pin(self.do_special_attack_damage(id, target, sk::FRENZY, damage, 0, damage))
+                    .await;
+            }
+            sk::KICK => {
+                self.do_anim(id, ANIM_KICK);
+                let damage = if self.slot_weapon_damage(id, target, Some(invslot::slotFeet)) <= 0 {
+                    DMG_INVULNERABLE
+                } else {
+                    self.base_skill_damage_of(id, sk::KICK)
+                };
+                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, damage))
+                    .await;
+            }
+            sk::FLYING_KICK
+            | sk::DRAGON_PUNCH
+            | sk::EAGLE_STRIKE
+            | sk::TIGER_CLAW
+            | sk::ROUND_KICK => {
+                Box::pin(self.monk_special_attack(id, target, skill)).await;
+            }
+            sk::BACKSTAB => Box::pin(self.try_backstab(id, target)).await,
+            _ => {}
+        }
         Box::pin(self.flush_skill_saves()).await;
     }
 
@@ -1414,7 +1688,7 @@ impl Server {
         if self.slot_weapon_damage(source, target, wpn) == 0 {
             return;
         }
-        let base = self.base_skill_damage_of(source, sk::BACKSTAB);
+        let base = self.base_skill_damage_vs(source, sk::BACKSTAB, target);
         Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base)).await;
         self.do_anim(source, ANIM_1H_PIERCING);
     }
@@ -1569,9 +1843,9 @@ impl Server {
         self.taunt(id, target, false, 0, false, 0);
     }
 
-    /// `Handle_OP_Hide` and `Handle_OP_Sneak` (basic: the skill roll, the reuse timer, the
-    /// appearance and the rogue messages; rogue evade, shroud of stealth and breaking stealth
-    /// from combat are not ported).
+    /// `Handle_OP_Hide` and `Handle_OP_Sneak` (`handle_hide_sneak`: the skill roll, the reuse timer, the
+    /// appearance, the rogue messages, rogue evade and shroud of stealth; combat breaks stealth in
+    /// `common_break_invisible_from_combat`).
     /// `Mob::RogueEvade`: the NPC keeps 40 to 70 percent of its hate for the rogue, at least 100.
     pub(crate) fn rogue_evade(&mut self, id: u16, target: u16) {
         let percent = i64::from(self.roll_int(40, 70));
@@ -1789,6 +2063,7 @@ impl Server {
         let ms = ms.max(min).max(1) as u32;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.combat.ranged.start(ms as i32);
+            c.combat.ranged_ms = ms;
         }
     }
 
@@ -1815,9 +2090,7 @@ impl Server {
         }
     }
 
-    /// `Client::RangedAttack` (archery). The projectile and item animation, procs and the double
-    /// ranged attack bonus are not ported (damage lands at once, as with
-    /// `Combat:ProjectileDmgOnImpact` off).
+    /// `Client::RangedAttack` (archery).
     pub(crate) async fn ranged_attack(&mut self, id: u16, target: u16, second: bool) -> bool {
         if id == target {
             return false;
@@ -1861,7 +2134,7 @@ impl Server {
             return false;
         }
         self.start_ranged_timer(id, bow.delay);
-        Box::pin(self.do_archery_attack_damage(id, target, &bow, &used)).await;
+        Box::pin(self.do_archery_attack_damage(id, target, &bow, &used, ammo_slot)).await;
         // Endless Quiver (ConsumeProjectile, 100 = never uses an arrow); a bow of expendable arrows always does
         let avoid = self.bonus_sum(id, 251) as i32;
         if self.rules.b("Combat:ArcheryConsumesAmmo")
@@ -1884,17 +2157,88 @@ impl Server {
         target: u16,
         bow: &ItemView,
         ammo: &ItemView,
+        ammo_slot: i16,
     ) {
         let (Some(a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
             return;
+        };
+        let shot = ShotItems {
+            range_id: bow.id,
+            ammo_id: ammo.id,
+            ammo_slot,
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
         if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
             return;
         }
-        let w = self.weapon_damage_against(source, &d, Some(bow), gm);
-        let am = self.weapon_damage_against(source, &d, Some(ammo), gm);
+        let w = self.weapon_damage_rolled(source, &d, Some(bow), gm);
+        let am = self.weapon_damage_rolled(source, &d, Some(ammo), gm);
+        // Combat:ProjectileDmgOnImpact: the arrow flies and the damage of bow and arrow is done when it arrives (a
+        // shooter with all its shots in the air shoots nothing, as upstream)
+        if self.rules.b("Combat:ProjectileDmgOnImpact") {
+            if self
+                .try_projectile_attack(source, target, sk::ARCHERY, w + am, ammo.id, 4.0)
+                .await
+            {
+                self.set_shot_items(source, shot);
+            }
+            return;
+        }
         Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (w, am))).await;
+        Box::pin(self.ranged_procs(source, target, sk::ARCHERY, shot)).await;
+    }
+
+    /// The procs of a client's ranged hit, the tails of `Mob::DoArcheryAttackDmg` and
+    /// `Mob::DoThrowingAttackDmg`: the bow's (or the thrown item's) own proc and the ranged buff procs, the
+    /// arrow's proc, then the skill procs. The items are the ones in the inventory when the shot lands, if
+    /// they are still those of the shot; of an arrow or a thrown item that is used up, its item data.
+    async fn ranged_procs(&mut self, source: u16, target: u16, skill: usize, shot: ShotItems) {
+        let Some(c) = self.entity.clients.get(&source) else {
+            return;
+        };
+        let held = |slot: i16, id: u32| {
+            c.items
+                .inv
+                .get(slot)
+                .filter(|i| id != 0 && i.id() == id)
+                .cloned()
+        };
+        if skill == sk::ARCHERY {
+            let bow = held(invslot::slotRange, shot.range_id);
+            let ammo = held(shot.ammo_slot, shot.ammo_id);
+            if bow.is_some() && !self.has_died(target) {
+                Box::pin(self.ranged_combat_procs(source, target, bow, None)).await;
+            }
+            // the arrow: its weapon proc only, no spell procs
+            match ammo {
+                Some(a) => {
+                    if !self.has_died(target) {
+                        let item = a.item.clone();
+                        Box::pin(self.try_weapon_proc(source, target, SLOT_RANGE, Some(&a), &item))
+                            .await;
+                    }
+                }
+                None => {
+                    if let Some(d) = self.get_item(shot.ammo_id) {
+                        Box::pin(self.try_weapon_proc(source, target, SLOT_RANGE, None, &d)).await;
+                    }
+                }
+            }
+        } else {
+            let thrown = held(shot.ammo_slot, shot.range_id);
+            let last = if thrown.is_none() {
+                self.get_item(shot.range_id)
+            } else {
+                None
+            };
+            if !self.has_died(target) {
+                Box::pin(self.ranged_combat_procs(source, target, thrown, last)).await;
+            }
+            Box::pin(self.try_cast_on_skill_use(source, target, skill as i32)).await;
+        }
+        // the skill procs try after a hit or a miss
+        Box::pin(self.try_skill_proc(source, target, skill as i32, 0, false, SLOT_RANGE)).await;
+        Box::pin(self.try_skill_proc(source, target, skill as i32, 0, true, SLOT_RANGE)).await;
     }
 
     async fn ranged_hit(
@@ -1937,6 +2281,60 @@ impl Server {
         // a feigning client adds no hate; feign death is not ported, so no one is feigned
         Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
+    }
+
+    /// `Mob::ProjectileAttack` when a ranged shot arrives: `DoArcheryAttackDmg` / `DoThrowingAttackDmg` of the
+    /// client with the damage the shot carried, or `NPC::DoRangedAttackDmg`.
+    pub(crate) async fn land_ranged_projectile(
+        &mut self,
+        source: u16,
+        target: u16,
+        skill: usize,
+        damage: i64,
+        shot: ShotItems,
+    ) {
+        if self.entity.mob_ref(target).is_none() || !self.attack_allowed(source, target) {
+            return;
+        }
+        if self.entity.npcs.contains_key(&source) {
+            Box::pin(self.npc_ranged_damage(source, target)).await;
+            return;
+        }
+        let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+            return;
+        }
+        if skill == sk::THROWING {
+            let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target))
+            else {
+                return;
+            };
+            a.behind = behind(from, to);
+            let hit = DamageHitInfo {
+                base_damage: if damage > 0 { damage } else { -1 },
+                skill: sk::THROWING,
+                hand: SLOT_RANGE,
+                ..Default::default()
+            };
+            Box::pin(self.finish_special_hit(
+                source,
+                target,
+                a,
+                d,
+                hit,
+                damage.max(0),
+                from,
+                to,
+                0,
+            ))
+            .await;
+        } else {
+            Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (damage, 0))).await;
+        }
+        Box::pin(self.ranged_procs(source, target, skill, shot)).await;
     }
 
     /// `Client::ThrowingAttack`
@@ -1985,20 +2383,38 @@ impl Server {
             return;
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        let shot = ShotItems {
+            range_id: item.id,
+            ammo_id: 0,
+            ammo_slot: slot,
+        };
         if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
-            let w = self.weapon_damage_against(id, &d, Some(&used), gm);
-            // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
-            let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target)) else {
-                return;
-            };
-            a.behind = behind(from, to);
-            let hit = DamageHitInfo {
-                base_damage: if w > 0 { w } else { -1 },
-                skill: sk::THROWING,
-                hand: SLOT_RANGE,
-                ..Default::default()
-            };
-            Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0)).await;
+            let w = self.weapon_damage_rolled(id, &d, Some(&used), gm);
+            if self.rules.b("Combat:ProjectileDmgOnImpact") {
+                // the thrown item flies and its damage is done when it arrives
+                if self
+                    .try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)
+                    .await
+                {
+                    self.set_shot_items(id, shot);
+                }
+            } else {
+                // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
+                let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target))
+                else {
+                    return;
+                };
+                a.behind = behind(from, to);
+                let hit = DamageHitInfo {
+                    base_damage: if w > 0 { w } else { -1 },
+                    skill: sk::THROWING,
+                    hand: SLOT_RANGE,
+                    ..Default::default()
+                };
+                Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0))
+                    .await;
+                Box::pin(self.ranged_procs(id, target, sk::THROWING, shot)).await;
+            }
         }
         if self.rules.b("Combat:ThrowingConsumesAmmo") {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
@@ -2016,7 +2432,6 @@ impl Server {
         if n.combat.ranged.active() {
             return;
         }
-        let (base_d, min_d, _) = crate::combat::npc_damage_values(n);
         let delay = n.npc_type.combat.attack_delay as i32;
         let Some(m) = self.fighter(id) else { return };
         if m.special[spec::RANGED_ATTACK] == 0 {
@@ -2039,6 +2454,7 @@ impl Server {
         let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
+            n.combat.ranged_ms = ms;
         }
         for _ in 0..attacks {
             let dist = dist_squared(a, b);
@@ -2048,41 +2464,68 @@ impl Server {
             if !self.attack_allowed(id, target) {
                 return;
             }
-            let (Some(mut am), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+            let Some(d) = self.fighter(target) else {
                 return;
             };
             let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
             if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
                 return;
             }
-            // NPC::DoRangedAttackDmg
-            let mult = f64::from(self.rules.r("Combat:ArcheryNPCMultiplier"));
-            let (base, min) = ((base_d as f64 * mult) as i64, (min_d as f64 * mult) as i64);
-            am.behind = behind(a, b);
-            let hit = DamageHitInfo {
-                base_damage: base,
-                min_damage: min,
-                skill: sk::ARCHERY,
-                hand: SLOT_RANGE,
-                ..Default::default()
-            };
-            let (hit, _) = resolve(
-                self.rules.f(),
-                &mut am,
-                &d,
-                &self.rules.formula,
-                hit,
-                false,
-                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
-            );
-            let mut hit = hit;
-            let mut hate = 0;
-            if hit.damage_done > 0 {
-                hit.damage_done += hit.damage_done * i64::from(p[3]) / 100;
-                hate = hit.damage_done;
+            // Combat:ProjectileDmgOnImpact (NPC::DoRangedAttackDmg with Launch): the shot flies, the damage is
+            // done when it arrives; the picture is the NPC's ammo model ("IT10")
+            if self.rules.b("Combat:ProjectileDmgOnImpact") {
+                self.try_projectile_attack(id, target, sk::ARCHERY, 0, 0, 4.0)
+                    .await;
+                continue;
             }
-            Box::pin(self.deliver_hit(id, target, hit, Some(hate))).await;
+            Box::pin(self.npc_ranged_damage(id, target)).await;
         }
+    }
+
+    /// `NPC::DoRangedAttackDmg` (the damage part): one shot of the ranged attack ability at `target`.
+    async fn npc_ranged_damage(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let (base_d, min_d, _) = crate::combat::npc_damage_values(n);
+        let Some(m) = self.fighter(id) else { return };
+        let p = m.special_param[spec::RANGED_ATTACK];
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let (Some(mut am), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+            return;
+        }
+        let mult = f64::from(self.rules.r("Combat:ArcheryNPCMultiplier"));
+        let (base, min) = ((base_d as f64 * mult) as i64, (min_d as f64 * mult) as i64);
+        am.behind = behind(a, b);
+        let hit = DamageHitInfo {
+            base_damage: base,
+            min_damage: min,
+            skill: sk::ARCHERY,
+            hand: SLOT_RANGE,
+            ..Default::default()
+        };
+        let (hit, _) = resolve(
+            self.rules.f(),
+            &mut am,
+            &d,
+            &self.rules.formula,
+            hit,
+            false,
+            &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+        );
+        let mut hit = hit;
+        let mut hate = 0;
+        if hit.damage_done > 0 {
+            hit.damage_done += hit.damage_done * i64::from(p[3]) / 100;
+            hate = hit.damage_done;
+        }
+        Box::pin(self.deliver_hit(id, target, hit, Some(hate))).await;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -2570,7 +3013,7 @@ impl Server {
     }
 
     /// `NPC::DoClassAttacks`: kick, bash, backstab, frenzy and the monk specials for an NPC of that
-    /// class. Harm touch and lay on hands (spell casts) and the pet taunt are not ported.
+    /// class. Harm touch and lay on hands are `npc_knight_attack`, the pet taunt is `pet_taunt`.
     /// The `ka_time` part of `NPC::DoClassAttacks`: a Shadow Knight casts Harm Touch at its target, a Paladin
     /// below 20 percent casts Lay on Hands on itself; the knight timer then waits the spell's reuse time
     /// (4300 s), a minute at least a second, a Paladin that is healthy looks again in two seconds.
@@ -2606,7 +3049,47 @@ impl Server {
         }
     }
 
+    /// The pet taunt of `NPC::DoClassAttacks`: a taunting pet (not a target lock one) with an owner taunts a
+    /// non-undead NPC within `Pets:PetTauntRange`, and tells its owner so.
+    pub(crate) async fn pet_taunt(&mut self, id: u16, target: u16) {
+        let Some((owner, pet_type)) = self.entity.npcs.get(&id).and_then(|n| {
+            n.pet
+                .as_ref()
+                .filter(|p| p.taunting)
+                .map(|p| (p.owner, p.pet_type))
+        }) else {
+            return;
+        };
+        let Some(t) = self.entity.npcs.get(&target) else {
+            return;
+        };
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let range = self.rules.i("Pets:PetTauntRange") as f32;
+        // BodyType::Undead 3; PetType::TargetLock, 5
+        if t.bodytype == 3
+            || pet_type == crate::pets::pet_type::FAMILIAR
+            || pet_type == crate::pets::pet_type::TARGET_LOCK
+            || dist_squared(a, b) > range * range
+        {
+            return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.message_string(crate::pets::PET_RESPONSE, 438);
+        }
+        self.taunt(id, target, false, 0, false, 0);
+    }
+
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        // taunt_timer.Check(): the pet's taunt comes round whether or not the class attack does
+        let taunt_time = n.pet_taunt.check();
+        if taunt_time && self.attack_allowed(id, target) {
+            self.pet_taunt(id, target).await;
+        }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
@@ -2748,10 +3231,13 @@ impl Server {
             .zone
             .as_ref()
             .map_or(0.0, |z| z.newzone_data.npc_aggro_max_dist as f32);
+        // Aggro:NPCAggroMaxDistanceEnabled off disables the hate list ageing (`hate_list_cleanup_timer`)
+        let ageing = self.rules.b("Aggro:NPCAggroMaxDistanceEnabled");
+        let tick_pulling = self.rules.b("Aggro:AllowTickPulling");
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if n.combat.hate_cleanup.check() {
+        if ageing && n.combat.hate_cleanup.check() {
             let at = n.position;
             let positions: std::collections::HashMap<u16, [f32; 2]> = n
                 .combat
@@ -2780,6 +3266,10 @@ impl Server {
                 });
             if n.combat.hate.is_empty() {
                 n.combat.target = None;
+                // an NPC that forgot everybody takes no assist cap along, unless tick pulling is allowed
+                if !tick_pulling {
+                    n.ai.assist_cap = 0;
+                }
                 return;
             }
         }
@@ -2955,6 +3445,8 @@ mod tests {
         z.can_combat = true;
         z.spawns.random = Box::new(Scripted::new(values));
         s.zone = Some(z);
+        // the tests below see the damage at once; the shot that flies has its own test
+        s.rules.set("Combat:ProjectileDmgOnImpact", "false");
         crate::timer::set_for_test(10_000);
         s
     }
@@ -3278,6 +3770,48 @@ mod tests {
             .iter()
             .any(|(_, b)| String::from_utf8_lossy(b).contains("spirit of Master Wu fills you"));
         assert!(said);
+    }
+
+    /// `Client::DoManaRegen`: below full mana, sitting or on a horse that stands still (not attacking)
+    /// trains Meditate. Before, nothing raised Meditate.
+    #[tokio::test]
+    async fn meditating_below_full_mana_trains_meditate() {
+        const MEDITATE: usize = 31;
+        let mut s = server_with_zone(&[0.0; 8]);
+        let c = add_client(&mut s, class::WIZARD, 20, NEAR);
+        give_skill(&mut s, c, MEDITATE, 5, 100);
+        let set = |s: &mut Server, f: &dyn Fn(&mut Client)| f(s.cl(c).unwrap());
+        set(&mut s, &|c| (c.max_mana, c.mana) = (500, 100));
+        // standing
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 5);
+        // sitting at full mana
+        set(&mut s, &|c| (c.combat.sitting, c.mana) = (true, 500));
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 5);
+        // sitting below full mana
+        set(&mut s, &|c| c.mana = 100);
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 6);
+        // on a horse: standing still, then walking, then attacking
+        set(&mut s, &|c| (c.combat.sitting, c.horse_id) = (false, 9));
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 7);
+        set(&mut s, &|c| c.delta = [1.0, 0.0, 0.0, 0.0]);
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 7);
+        set(&mut s, &|c| {
+            (c.delta, c.combat.auto_attack) = ([0.0; 4], true)
+        });
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 7);
+        // a class without the skill learns nothing
+        set(&mut s, &|c| {
+            (c.combat.auto_attack, c.combat.sitting) = (false, true)
+        });
+        s.cl(c).unwrap().pp.skills[MEDITATE] = 0;
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 0);
     }
 
     #[tokio::test]
@@ -3619,6 +4153,103 @@ mod tests {
                 .charges,
             18
         );
+    }
+
+    /// `Combat:ProjectileDmgOnImpact` (upstream's default): the arrow leaves at once (and is used up), the damage
+    /// comes when it arrives.
+    #[tokio::test]
+    async fn archery_with_projectile_damage_on_impact_hurts_when_the_arrow_arrives() {
+        let mut s = server_with_zone(&[]);
+        s.rules.set("Combat:ProjectileDmgOnImpact", "true");
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty(), "nothing yet");
+        assert_eq!(s.spell_projectiles[&c].len(), 1);
+        let ammo = |s: &Server| {
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges
+        };
+        assert_eq!(ammo(&s), 19, "the arrow is spent when it leaves");
+        s.zone.as_mut().unwrap().spawns.frame_time = 10.0;
+        s.process_spell_projectiles().await;
+        s.process_spell_projectiles().await;
+        assert!(s.spell_projectiles.is_empty());
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the arrow")
+                .r#type,
+            7
+        );
+        assert!(s.entity.npcs[&n].combat.hate.contains(c));
+    }
+
+    /// The combat proc of a bow fires when the arrow hits: at once, or when the arrow that flies arrives
+    /// (the tail of `Mob::DoArcheryAttackDmg`). A thrown item's proc fires too (`Mob::DoThrowingAttackDmg`).
+    #[tokio::test]
+    async fn a_bow_and_a_thrown_item_proc_when_the_shot_lands() {
+        fn nuke(id: u16, damage: i32) -> crate::spell_data::SpellData {
+            let mut n = crate::spell_data::SpellData::from_row(Default::default(), id);
+            n.formula.effect_id = [254; 12];
+            // SE_CurrentHPOnce: direct damage
+            n.formula.effect_id[0] = 79;
+            n.formula.formula[0] = 100;
+            n.formula.base_value[0] = -damage;
+            n.formula.target_type = 5;
+            n.formula.detrimental = true;
+            n.formula.classes = [255; 16];
+            n
+        }
+        for (flies, thrown) in [(false, false), (true, false), (false, true), (true, true)] {
+            let mut s = server_with_zone(&[]);
+            s.rules.set(
+                "Combat:ProjectileDmgOnImpact",
+                if flies { "true" } else { "false" },
+            );
+            s.spells.insert_for_test(nuke(800, 5000));
+            let c = archer(&mut s);
+            if thrown {
+                give_skill(&mut s, c, sk::THROWING, 100, 200);
+                give_item(&mut s, c, invslot::slotRange, 20, |d| {
+                    d.ItemType = ITEM_SMALL_THROWING;
+                    d.Range = 100;
+                    d.Delay = 30;
+                    d.Damage = 20;
+                    d.Proc.Effect = 800;
+                });
+            } else {
+                give_item(&mut s, c, invslot::slotRange, 1, |d| {
+                    d.ItemType = ITEM_BOW;
+                    d.Range = 100;
+                    d.Delay = 30;
+                    d.Damage = 20;
+                    d.Proc.Effect = 800;
+                });
+            }
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+            target(&mut s, c, n);
+            let skill = if thrown { sk::THROWING } else { sk::ARCHERY };
+            s.op_combat_ability(c, u32::from(n), RANGED, skill).await;
+            if flies {
+                assert_eq!(s.entity.npcs[&n].current_hp, 100_000, "still in the air");
+                s.zone.as_mut().unwrap().spawns.frame_time = 10.0;
+                s.process_spell_projectiles().await;
+                s.process_spell_projectiles().await;
+            }
+            let hp = s.entity.npcs[&n].current_hp;
+            assert!(
+                hp <= 95_000,
+                "the proc of 5000 hit (flies {flies}, thrown {thrown}): {hp}"
+            );
+        }
     }
 
     /// Double Ranged Attack (SE 347, 100 percent): one command looses two arrows, the second one past the

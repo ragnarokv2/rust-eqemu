@@ -260,3 +260,29 @@ async fn an_incompatible_transfer_changes_nothing() {
     })
     .await;
 }
+
+/// `ItemInstance::TransferOwnership` after a trade: the item's row moves to the receiver's
+/// character id (and is undeleted); a plain item changes nothing.
+#[tokio::test]
+async fn a_traded_evolving_item_changes_its_owner_row() {
+    with_scratch_at(P, &TABLES, |db| async move {
+        let (mut s, id) = fixture(&db).await;
+        put(&mut s, id, 9100001, 23, 10).await;
+        let mut c = crate::client::Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        c.character_id = CID + 1;
+        let other = s.entity.add_client(c);
+        let inst = s.cl(id).unwrap().items.inv.get(23).unwrap().clone();
+        assert_ne!(inst.evolving.id, 0);
+        s.evolve_transfer_ownership(&inst, other).await;
+        let mut conn = db.conn().await.unwrap();
+        let owners: Vec<u32> = conn
+            .query(format!(
+                "SELECT character_id FROM {P}character_evolving_items WHERE id = {}",
+                inst.evolving.id
+            ))
+            .await
+            .unwrap();
+        assert_eq!(owners, vec![CID + 1]);
+    })
+    .await;
+}

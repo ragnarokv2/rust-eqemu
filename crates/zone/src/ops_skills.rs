@@ -3,10 +3,11 @@
 //! `Handle_OP_SetStartCity`; client_process.cpp: the auto fire part of `Client::Process`;
 //! client.cpp: `SetStartZone`).
 //!
-//! Not ported: the double
-//! ranged attack of auto fire (`CheckDoubleRangedAttack`, the shot itself has no such bonus yet),
+//! The double
+//! ranged attack of auto fire is `CheckDoubleRangedAttack` in special_attacks.rs, and the `GetSkillReuseTime`
+//! bonuses are `skill_reuse_time`. Not ported:
 //! the possible-hack player event of a control boat against a non-boat, the instance id a start
-//! city keeps for a persistent instance, and `GetSkillReuseTime` bonuses (the plain 9 seconds).
+//! city keeps for a persistent instance.
 
 use eq_db_repos::tables::start_zones::StartZones;
 use eq_rof2::ops::*;
@@ -22,7 +23,7 @@ const CHAT_TOO_FAR_AWAY: u32 = 303;
 const TRY_ATTACKING_SOMEONE: u32 = 12696;
 const IN_USE: u32 = 1406;
 const SONG_ENDS_OTHER: u32 = 12688;
-const SKILL_DISARM_TRAPS: usize = 37;
+const SKILL_DISARM_TRAPS: usize = 17;
 const PTIMER_DISARM_TRAPS: u32 = 13;
 /// DisarmTrapsReuseTime
 const DISARM_TRAPS_REUSE_TIME: i32 = 9;

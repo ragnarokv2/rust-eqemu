@@ -138,7 +138,16 @@ impl FakeClient {
                 let before: Vec<EmuOp> = self.got.drain(..i).map(|(o, _)| o).collect();
                 return (before, self.got.remove(0));
             }
-            assert!(t0.elapsed() < Duration::from_secs(30), "none of {ops:?}");
+            if t0.elapsed() >= Duration::from_secs(30) {
+                // what did arrive tells a fight that never started from one that never ended
+                let tail = self.got.len().saturating_sub(40);
+                let seen: Vec<EmuOp> = self.got[tail..].iter().map(|(o, _)| *o).collect();
+                panic!(
+                    "none of {ops:?} in 30 s; the last {} of {} packets that came: {seen:?}",
+                    seen.len(),
+                    self.got.len()
+                );
+            }
             self.pump(30).await;
         }
     }
@@ -277,8 +286,21 @@ async fn run_zone_in(
         ))
         .await
         .unwrap();
+        // the first is a GM, whatever the characters copied are: a GM camps at once (Handle_OP_Camp),
+        // which keeps the test short
+        c.query_drop(format!(
+            "UPDATE {PREFIX}character_data SET gm = 1 WHERE id = {}",
+            cids[0]
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "UPDATE {PREFIX}account SET status = 255 WHERE id = {}",
+            aids[0]
+        ))
+        .await
+        .unwrap();
     }
-    // the Bazaar camps instantly (Handle_OP_Camp), which keeps the test short
     let zone_id = 151u32;
     assert!(
         s.store.zone_name(zone_id).is_some(),
@@ -426,12 +448,17 @@ async fn run_zone_in(
     b.wait_for(ops::OP_SpawnAppearance).await;
     b.send(ops::OP_ClientReady, &[]);
     b.pump(200).await;
-    // OP_NewSpawn is encoded like OP_ZoneSpawns: a RoF2 OP_ZoneEntry
-    let (_, ns) = a.wait_for(ops::OP_ZoneEntry).await;
-    assert!(
-        ns.windows(names[1].len()).any(|w| w == names[1].as_bytes()),
-        "A gets B's spawn"
-    );
+    // OP_NewSpawn is encoded like OP_ZoneSpawns: a RoF2 OP_ZoneEntry. A's zone spawns (the zone controller)
+    // are RoF2 OP_ZoneEntry packets too and come first.
+    let mut seen = vec![];
+    loop {
+        let (_, ns) = a.wait_for(ops::OP_ZoneEntry).await;
+        if ns.windows(names[1].len()).any(|w| w == names[1].as_bytes()) {
+            break;
+        }
+        seen.push(String::from_utf8_lossy(&ns[..ns.len().min(24)]).into_owned());
+        assert!(seen.len() < 8, "A gets B's spawn (got {seen:?})");
+    }
     tokio::time::sleep(Duration::from_millis(100)).await;
 
     // ---- movement: A moves; B (within Range:ClientPositionUpdates) gets the update
@@ -504,7 +531,7 @@ async fn run_zone_in(
     let (_, sm) = a.wait_for(ops::OP_SimpleMessage).await;
     assert_eq!(&sm[..4], &5029u32.to_le_bytes(), "WHOALL_NO_RESULTS");
 
-    // ---- camp (instant in the Bazaar), then logout: who-list removal, despawn, saved position
+    // ---- camp (at once for a GM), then logout: who-list removal, despawn, saved position
     a.send(ops::OP_Camp, &[]);
     a.pump(400).await;
     a.send(ops::OP_Logout, &[]);

@@ -641,17 +641,17 @@ impl Server {
     /// #picklock, #disarmtrap, #sensetrap: the checks of the command, then the chest handler that the
     /// client opcodes use (its own skill and range checks pass here)
     async fn cmd_ldon_chest(&mut self, id: u16, which: &str) {
-        const SENSE: usize = 62;
-        const DISARM: usize = 63;
-        const PICK: usize = 71;
+        const SKILL_SENSE_TRAPS: usize = 62;
+        const SKILL_DISARM_TRAPS: usize = 17;
+        const SKILL_PICK_LOCK: usize = 35;
         let Some(Tgt::Npc(n)) = self.gm_target(id) else {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };
         let (skill, none) = match which {
-            "picklock" => (PICK, "You do not have the Pick Lock skill."),
-            "disarmtrap" => (DISARM, "You do not have the Disarm Trap skill."),
-            _ => (SENSE, "You do not have the Sense Traps skill."),
+            "picklock" => (SKILL_PICK_LOCK, "You do not have the Pick Lock skill."),
+            "disarmtrap" => (SKILL_DISARM_TRAPS, "You do not have the Disarm Trap skill."),
+            _ => (SKILL_SENSE_TRAPS, "You do not have the Sense Traps skill."),
         };
         let Some(c) = self.entity.clients.get(&id) else {
             return;

@@ -21,6 +21,10 @@ use crate::tasks::*;
 #[derive(Clone, Debug, Default)]
 pub struct TaskManager {
     pub tasks: HashMap<u32, TaskInformation>,
+    /// The last load of the task definitions failed and none are held from an earlier one: which
+    /// tasks exist is not known. A character's task is then not taken for one that "no longer
+    /// exists" (whose rows are deleted at zone-in), and the load is tried again at the next zone-in.
+    pub unread: bool,
     /// TaskManager::m_task_sets (set id 1..MAXTASKSETS, task ids ascending)
     pub task_sets: HashMap<u32, Vec<i32>>,
 }
@@ -40,6 +44,7 @@ impl TaskManager {
     pub fn new() -> Self {
         Self {
             tasks: HashMap::new(),
+            unread: false,
             task_sets: HashMap::new(),
         }
     }
@@ -129,8 +134,17 @@ impl TaskManager {
     }
 
     pub async fn load_tasks(&mut self, db: &crate::db::Db) -> Result<(), String> {
-        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
-        self.load_tasks_conn(&mut conn, db).await
+        let r = async {
+            let mut conn = db.conn().await.map_err(|e| e.to_string())?;
+            self.load_tasks_conn(&mut conn, db).await
+        }
+        .await;
+        // a failed load leaves the definitions of the load before it in place (`load_tasks_conn`)
+        self.unread = r.is_err() && self.tasks.is_empty();
+        if let Err(e) = &r {
+            crate::log!(Error, "The task definitions could not be loaded: {e}");
+        }
+        r
     }
 
     pub async fn load_tasks_conn(
@@ -472,6 +486,11 @@ impl TaskManager {
 
         cts.has_explore_task = has_explore_task_check(cts, self);
 
+        // Fixed vs C++: when the definitions could not be loaded, which tasks exist is not known and
+        // no row is deleted for a task that "no longer exists"
+        if self.unread {
+            remove.clear();
+        }
         remove
     }
 
@@ -519,41 +538,6 @@ impl TaskManager {
         let raw = Self::read_client_state_raw(conn, db, character_id, record_completed).await?;
         let remove = self.build_client_state(raw, cts);
         Self::delete_client_tasks(conn, db, character_id, &remove).await;
-        Ok(())
-    }
-
-    pub async fn save_client_state(
-        &self,
-        db: &crate::db::Db,
-        character_id: u32,
-        cts: &mut ClientTaskState,
-        record_completed: bool,
-        record_optional: bool,
-    ) -> Result<(), String> {
-        let mut conn = db.conn().await.map_err(|e| e.to_string())?;
-        self.save_client_state_conn(
-            &mut conn,
-            db,
-            character_id,
-            cts,
-            record_completed,
-            record_optional,
-        )
-        .await
-    }
-
-    pub async fn save_client_state_conn(
-        &self,
-        conn: &mut impl Queryable,
-        db: &crate::db::Db,
-        character_id: u32,
-        cts: &mut ClientTaskState,
-        record_completed: bool,
-        record_optional: bool,
-    ) -> Result<(), String> {
-        for sql in self.client_state_sql(db, character_id, cts, record_completed, record_optional) {
-            let _ = query_affected(conn, &sql).await;
-        }
         Ok(())
     }
 
@@ -993,14 +977,75 @@ impl Server {
         self.tasks.load_tasks(&self.db).await
     }
 
+    /// `Client::HasTaskRequestCooldownTimer`: a GM never has one (and is told so).
+    pub(crate) fn has_task_request_cooldown(&mut self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        if c.task_request_timer.check() {
+            c.task_request_timer.disable();
+        }
+        if c.get_gm() {
+            c.message(
+                crate::worldserver::chat::WHITE,
+                "Your GM flag prevents you from having a task request cooldown.",
+            );
+        }
+        !c.get_gm() && c.task_request_timer.enabled()
+    }
+
+    /// `Client::SendTaskRequestCooldownTimerMessage`: "you can't request another task for N minutes and
+    /// S seconds".
+    pub(crate) fn send_task_request_cooldown_message(&mut self, id: u16) {
+        const TASK_REQUEST_COOLDOWN_TIMER: u32 = 6011;
+        if !self.has_task_request_cooldown(id) {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let seconds = c.task_request_timer.remaining() / 1000;
+        let name = c.name.clone();
+        c.message_string_args(
+            crate::worldserver::chat::YELLOW,
+            TASK_REQUEST_COOLDOWN_TIMER,
+            &[
+                b".",
+                b".",
+                &name,
+                (seconds / 60).to_string().as_bytes(),
+                (seconds % 60).to_string().as_bytes(),
+            ],
+        );
+    }
+
+    /// `Client::StartTaskRequestCooldownTimer`: `TaskSystem:RequestCooldownTimerSeconds`, and the client is told
+    /// (`OP_TaskRequestTimer`, milliseconds).
+    pub(crate) fn start_task_request_cooldown(&mut self, id: u16) {
+        let ms = (self
+            .rules
+            .i("TaskSystem:RequestCooldownTimerSeconds")
+            .max(0) as u32)
+            .saturating_mul(1000);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.task_request_timer.start(ms.max(1));
+        c.queue(OP_TaskRequestTimer, ms.to_le_bytes().to_vec());
+    }
+
     pub fn handle_task_quest_set_selector(
         &mut self,
         client_id: u16,
         mob_id: u16,
         tasks: &[u32],
-        _ignore_cooldown: bool,
+        ignore_cooldown: bool,
     ) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        if !ignore_cooldown && self.has_task_request_cooldown(client_id) {
+            self.send_task_request_cooldown_message(client_id);
             return;
         }
         // any shared task in the list sends the whole list to the shared task selector
@@ -1190,6 +1235,9 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
             self.tasks
                 .send_single_active_task_to_client(c, &task_snapshot, false);
+        }
+        self.start_task_request_cooldown(client_id);
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
             c.message(
                 crate::worldserver::chat::DEFAULT_TEXT,
                 &format!("You have been assigned the task '{}'.", task.title),
@@ -1472,6 +1520,17 @@ impl Server {
             if task.experience_reward > 0 {
                 self.client_add_exp(client_id, task.experience_reward as u32)
                     .await;
+            } else if task.experience_reward < 0 {
+                // a negative reward: the percent of a level's experience, held to a level: -(level * 100 + percent),
+                // 101..25699 (the minimum, 101, is 1 percent at level 1)
+                let pos = task.experience_reward.unsigned_abs();
+                if pos > 100 && pos < 25700 {
+                    let max_level = (pos / 100) as u8;
+                    let percent = (pos - u32::from(max_level) * 100) as u8;
+                    let ignore = self.rules.b("TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods");
+                    self.client_add_level_based_exp(client_id, percent, max_level, ignore)
+                        .await;
+                }
             }
             // Items
             if task.reward_method != TaskMethodType::Quest && !task.reward_id_list.is_empty() {
@@ -1612,16 +1671,17 @@ impl Server {
     }
 
     pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
-        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id)
+        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id, 1)
             .await;
     }
 
-    /// Client::UpdateTasksForItem(type, item): the Loot, Fish and Forage activities
+    /// Client::UpdateTasksForItem(type, item, count): the Loot, Fish, Forage and TradeSkill activities
     pub async fn update_tasks_for_item(
         &mut self,
         client_id: u16,
         activity_type: TaskActivityType,
         item_id: u32,
+        count: i32,
     ) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
             return;
@@ -1655,19 +1715,20 @@ impl Server {
             to_update
         };
         for (task_id, act_id) in self.one_per_task(updates) {
-            self.update_task_activity(client_id, task_id, act_id, 1)
+            self.update_task_activity(client_id, task_id, act_id, count)
                 .await;
         }
     }
 
-    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc_type_id: u32) {
+    /// True when an activity was updated (the NPC then pauses for the speaker).
+    pub async fn handle_task_speak_with(&mut self, client_id: u16, npc_type_id: u32) -> bool {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
-            return;
+            return false;
         }
         let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
         let updates = {
             let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
+                return false;
             };
             let mut to_update = Vec::new();
             let all_tasks = c.tasks.all_active_tasks();
@@ -1695,10 +1756,13 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
+        let updates = self.one_per_task(updates);
+        let updated = !updates.is_empty();
+        for (task_id, act_id) in updates {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
+        updated
     }
 
     /// Client::UpdateTasksOnTouchSwitch: the Touch activities of the door's dynamic zone switch
@@ -2030,6 +2094,43 @@ impl Server {
 }
 
 #[cfg(test)]
+mod unread_tests {
+    use super::*;
+
+    fn one_task() -> TaskRaw {
+        TaskRaw {
+            tasks: vec![CharacterTasks {
+                charid: 9,
+                taskid: 500,
+                ..Default::default()
+            }],
+            enabled: vec![],
+            activities: vec![],
+            completed: None,
+        }
+    }
+
+    /// A task the definitions do not hold is removed from the character, as the C++ does, but not
+    /// when the definitions could not be loaded: then every task would be "gone" and deleted.
+    #[tokio::test]
+    async fn no_task_is_removed_while_the_definitions_are_unread() {
+        let mut tm = TaskManager::new();
+        let mut cts = ClientTaskState::new();
+        assert_eq!(tm.build_client_state(one_task(), &mut cts), vec![500]);
+        // the load at boot fails: nothing is held, which tasks exist is not known
+        assert!(tm.load_tasks(&crate::itest::dead_db()).await.is_err());
+        assert!(tm.unread);
+        assert!(tm.build_client_state(one_task(), &mut cts).is_empty());
+        // a reload that fails with definitions held keeps them: they are still what is known
+        tm.unread = false;
+        tm.tasks.insert(7, TaskInformation::default());
+        assert!(tm.load_tasks(&crate::itest::dead_db()).await.is_err());
+        assert!(!tm.unread && tm.tasks.contains_key(&7));
+        assert_eq!(tm.build_client_state(one_task(), &mut cts), vec![500]);
+    }
+}
+
+#[cfg(test)]
 mod accept_tests {
     use std::sync::Arc;
 
@@ -2136,6 +2237,33 @@ mod accept_tests {
         assert!(s.entity.clients[&id].tasks.last_offers.is_empty());
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert_eq!(s.entity.clients[&id].tasks.active_task_count, 1);
+    }
+
+    /// `Client::UpdateTasksForItem(TaskActivityType::TradeSkill, item, count)`: a step that asks for an item to be
+    /// made counts what a combine made (before, a combine told the tasks nothing); another item counts nothing.
+    #[tokio::test]
+    async fn a_made_item_counts_for_a_tradeskill_step() {
+        let task = quest(|t| {
+            t.activities.push(crate::tasks::ActivityInformation {
+                activity_type: TaskActivityType::TradeSkill,
+                item_id_list: "2004".into(),
+                goal_count: 5,
+                ..Default::default()
+            });
+        });
+        let (mut s, id) = setup(task);
+        s.accept_task(id, TASK, NPC, false).await;
+        let done =
+            |s: &Server| s.entity.clients[&id].tasks.get_task(TASK).unwrap().activity[0].done_count;
+        s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2005, 2)
+            .await;
+        assert_eq!(done(&s), 0);
+        s.update_tasks_for_item(id, TaskActivityType::Forage, 2004, 1)
+            .await;
+        assert_eq!(done(&s), 0);
+        s.update_tasks_for_item(id, TaskActivityType::TradeSkill, 2004, 2)
+            .await;
+        assert_eq!(done(&s), 2);
     }
 
     /// CZ/WW task updates: enable and disable keep the sorted list, fail removes the task with the

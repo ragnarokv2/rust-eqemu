@@ -3,11 +3,11 @@
 //! SetEndurance with their packets (OP_HPUpdate, OP_ManaChange, OP_ManaUpdate, OP_EnduranceUpdate,
 //! OP_RestState) and Client::SetLevel's effects. zone/client_mods.cpp, client_process.cpp,
 //! mob.cpp (SendHPUpdate), client.cpp and exp.cpp. Spell and AA bonuses, buffs, the tribute and
-//! group leadership parts are not ported (their sources are not), so they count as zero.
+//! group leadership parts are counted in (the tribute items in bonuses.rs, the group bonuses in leadership.rs).
 
 use eq_rof2::ops::{
-    OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_MobHealth,
-    OP_RestState,
+    OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_Marquee,
+    OP_MobHealth, OP_RestState,
 };
 
 use crate::bonuses::ItemBonuses;
@@ -42,6 +42,9 @@ pub struct Vitals {
     pub last_reported_end: i64,
     pub last_reported_mana_percent: u8,
     pub last_reported_end_percent: u8,
+    /// the mana (`PARTY_MANA`) or endurance (`PARTY_END`) percent changed since the party and the
+    /// extended targeters were told: `Server::send_mana_end_to_others` takes it
+    pub others_due: u8,
     /// Timer::GetCurrentTime() when the client sat down (tmSitting)
     pub tm_sitting: u32,
     pub rest_timer: Timer,
@@ -52,6 +55,9 @@ pub struct Vitals {
     /// the seven stats after CalcSTR..CalcCHA: STR STA DEX AGI INT WIS CHA
     pub stats: [i32; 7],
 }
+
+/// AppearanceType::WhoLevel: the level a spawn shows in the zone's /who and to a consider (22 is the guild)
+pub(crate) const APPEARANCE_WHO_LEVEL: u16 = 1;
 
 impl Default for Vitals {
     fn default() -> Self {
@@ -68,6 +74,7 @@ impl Default for Vitals {
             last_reported_end: 0,
             last_reported_mana_percent: 0,
             last_reported_end_percent: 0,
+            others_due: 0,
             tm_sitting: 0,
             rest_timer: Timer::new(1),
             ooc_regen: false,
@@ -79,7 +86,7 @@ impl Default for Vitals {
 }
 
 /// SkillMeditate
-const MEDITATE: usize = 31;
+pub(crate) const MEDITATE: usize = 31;
 
 /// Client::CalcCurrentWeight (RoF2 coin has no weight)
 pub fn current_weight(c: &Client) -> i32 {
@@ -126,13 +133,17 @@ pub fn current_weight(c: &Client) -> i32 {
     total
 }
 
-fn percent(cur: i64, max: i64) -> u8 {
+pub(crate) fn percent(cur: i64, max: i64) -> u8 {
     if max <= 0 {
         0
     } else {
         ((cur as f32 / max as f32) * 100.0) as u8
     }
 }
+
+/// `Vitals::others_due` bits
+pub const PARTY_MANA: u8 = 1;
+pub const PARTY_END: u8 = 2;
 
 /// `Vitals::stats_sent` bits
 pub const STATS_HP: u8 = 1;
@@ -146,6 +157,20 @@ impl Client {
 
     pub fn is_sitting(&self) -> bool {
         self.combat.sitting
+    }
+
+    /// Client::CanMedOnHorse: on a horse that stands still, and not attacking.
+    pub fn can_med_on_horse(&self) -> bool {
+        self.horse_id != 0
+            && !self.combat.auto_attack
+            && self.animation == 0
+            && self.delta[0] == 0.0
+            && self.delta[1] == 0.0
+    }
+
+    /// `IsSitting() || CanMedOnHorse()`: what the meditation and the resting regens ask for.
+    pub fn is_medding(&self) -> bool {
+        self.is_sitting() || self.can_med_on_horse()
     }
 
     /// Mob::SetHP (the HP can go negative)
@@ -214,11 +239,13 @@ impl Client {
         if mp != self.vitals.last_reported_mana_percent {
             self.queue(OP_ManaUpdate, upd(mana, max_mana));
             self.vitals.last_reported_mana_percent = mp;
+            self.vitals.others_due |= PARTY_MANA;
         }
         let ep = percent(end, max_end);
         if ep != self.vitals.last_reported_end_percent {
             self.queue(OP_EnduranceUpdate, upd(end, max_end));
             self.vitals.last_reported_end_percent = ep;
+            self.vitals.others_due |= PARTY_END;
         }
         self.vitals.last_reported_mana = mana;
         self.vitals.last_reported_end = end;
@@ -328,7 +355,7 @@ impl Client {
         base += i64::from(self.lead_bonus.regen);
         // AreaHPRegen is 1.0
         base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
-        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+        if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_hp / 180);
             if base < fast {
                 base = fast;
@@ -396,7 +423,7 @@ impl Client {
         let old = rules.b("Character:OldMinMana");
         if self.is_starved(rules) {
             // no sitting or meditation regen
-        } else if self.is_sitting() {
+        } else if self.is_medding() {
             if self.class_ != 8 {
                 let skill = i64::from(self.pp.skills[MEDITATE]);
                 if skill > 0 {
@@ -427,7 +454,7 @@ impl Client {
             regen = 65;
         }
         regen = (regen as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
-        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+        if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             // fast_regen_mana of the zone (newzone_data): 180 unless the zone says otherwise
             let fast = 6 * (self.max_mana / 180);
             if regen < fast {
@@ -440,6 +467,17 @@ impl Client {
         rules
             .f()
             .adjust_mana_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
+    }
+
+    /// `Client::CalcBaseManaRegen`: sitting (or mounted) with the meditate skill is worth more than 2
+    pub fn calc_base_mana_regen(&self) -> i64 {
+        let level = i64::from(self.level);
+        let skill = i64::from(self.pp.skills[MEDITATE]);
+        if (self.is_sitting() || self.horse_id != 0) && skill > 0 {
+            ((skill / 10 + (level - level / 4)) / 4) + 4
+        } else {
+            2
+        }
     }
 
     pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
@@ -494,7 +532,7 @@ impl Client {
             + self.vitals.item.heroic_end_regen;
         base = (base as f64 * 1.0 + 0.5) as i64;
         let mut aa_regen: i64 = 0;
-        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+        if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_end / 180);
             if aa_regen < fast {
                 aa_regen = fast;
@@ -515,7 +553,7 @@ impl Client {
             return;
         }
         self.vitals.ooc_regen = false;
-        if self.vitals.aggro_count != 0 || !self.is_sitting() {
+        if self.vitals.aggro_count != 0 || !self.is_medding() {
             return;
         }
         if !self.vitals.rest_timer.check_reset(false) {
@@ -588,6 +626,22 @@ impl Client {
             return None;
         }
         self.vitals.last_hp_percent = pct;
+        // Character:MarqueeHPUpdates: Client::SendHPUpdateMarquee (C++ keeps the "%%" fmt left in the text)
+        if self.marquee_hp_updates && cur > 0 && max > 0 {
+            let health = (cur * 100 / max) as u8;
+            if health < 100
+                && let Some(b) = crate::czww::marquee_packet(
+                    15,
+                    510,
+                    0,
+                    3000,
+                    3000,
+                    &format!("Health: {health}%%"),
+                )
+            {
+                self.queue(OP_Marquee, b);
+            }
+        }
         Some(mob_health(self.id, cur, max))
     }
 
@@ -603,8 +657,8 @@ impl Client {
         let regen = self.calc_hp_regen(data, rules, false);
         self.set_hp(self.combat_hp() + regen);
         let health = self.send_hp_update(false);
-        // DoManaRegen
-        if !(self.mana >= self.max_mana) {
+        // DoManaRegen: at full mana only a buff that drains mana still counts
+        if !(self.mana >= self.max_mana && self.buffs.mana_regen >= 0) {
             let r = self.calc_mana_regen(rules, false);
             self.set_mana(self.mana + r);
         }
@@ -681,7 +735,7 @@ impl Client {
         lu.extend(lu_exp.to_le_bytes());
         self.queue(OP_LevelUpdate, lu);
         // SendAppearancePacket(WhoLevel, level)
-        out.push((22, sl.to_le_bytes().to_vec()));
+        out.push((APPEARANCE_WHO_LEVEL, sl.to_le_bytes().to_vec()));
         self.calc_bonuses(data, rules);
         if !rules.b("Character:HealOnLevel") {
             let max = self.max_hp;
@@ -706,6 +760,53 @@ impl Client {
 }
 
 impl crate::Server {
+    /// What Client::SetEXP and Client::SetLevel do once the experience of a client is set, whatever set it
+    /// (a kill alone, in a group or a raid, a script, a death, a resurrection): for a new level
+    /// `client_level_changed` and EVENT_LEVEL_UP / EVENT_LEVEL_DOWN with the number of levels, then
+    /// EVENT_EXP_GAIN with the change (the C++ subtracts two unsigned 64 bit numbers: a loss wraps).
+    pub(crate) fn client_exp_changed(&mut self, id: u16, old_level: u8, old_exp: u32) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (level, exp) = (c.level, c.pp.exp);
+        if level != old_level {
+            self.client_level_changed(id);
+            let (event, by) = if level > old_level {
+                (crate::quest::Event::LevelUp, level - old_level)
+            } else {
+                (crate::quest::Event::LevelDown, old_level - level)
+            };
+            self.quest_event_player(event, id, &by.to_string());
+        }
+        if exp != old_exp {
+            let change = u64::from(exp).wrapping_sub(u64::from(old_exp));
+            self.quest_event_player(crate::quest::Event::ExpGain, id, &change.to_string());
+        }
+    }
+
+    /// The start of `Client::DoManaRegen`: sitting, or on a horse that stands still, below full mana trains
+    /// Meditate.
+    pub(crate) fn meditate_skill_check(&mut self, id: u16) {
+        let meditating = self
+            .cl(id)
+            .is_some_and(|c| !c.combat.dead && c.mana < c.max_mana && c.is_medding());
+        if meditating && self.has_skill(id, MEDITATE) {
+            self.check_increase_skill(id, MEDITATE, None, -5);
+        }
+    }
+
+    /// The part of Client::SetLevel that needs the zone and world: the who-level appearance to the zone,
+    /// the member's level to the guild in every zone (ServerOP_GuildMemberLevelUpdate), world's who list.
+    pub(crate) fn client_level_changed(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let level = u32::from(c.level);
+        self.send_appearance(id, APPEARANCE_WHO_LEVEL, level, true);
+        self.guild_member_level_update(id);
+        self.client_update_who(id, 0);
+    }
+
     /// Client::IncrementAggroCount / DecrementAggroCount for every client: the count of NPCs whose
     /// hate list holds it, brought in line once per NPC process cycle (the C++ calls them as each
     /// hate list entry comes and goes).

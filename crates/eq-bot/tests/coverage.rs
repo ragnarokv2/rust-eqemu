@@ -341,12 +341,21 @@ fn group2_guild_and_bazaar() {
                 }
             }
             assert!(gid != 0, "the guild was created");
-            let rank: Option<u32> = c
-                .query_first(format!(
-                    "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{lead}')"
-                ))
-                .await
-                .unwrap();
+            // (the member row is a write of its own, after the guild's: on a slow runner the guild row was
+            // there and the leader's was not yet)
+            let mut rank: Option<u32> = None;
+            for _ in 0..20 {
+                rank = c
+                    .query_first(format!(
+                        "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{lead}')"
+                    ))
+                    .await
+                    .unwrap();
+                if rank.is_some() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
             assert_eq!(rank, Some(1), "the creator is the leader");
 
             // invite: the member is asked, accepts and joins as a member
@@ -483,6 +492,35 @@ fn group2_bazaar_trader_buy() {
         assert_eq!(listed.len(), 1, "the trader's list is stored: {listed:?}");
         assert_eq!((listed[0].0, listed[0].1), (1425, 500));
         let serial = listed[0].2.to_string();
+        // the bazaar pages show the listing: who sells what, for how much
+        let started = eq_db_repos::now() - 2;
+        let v = st
+            .api_get(&format!("/bazaar/listings?seller={seller}"))
+            .await;
+        assert_eq!(v["total"], 1, "{v}");
+        let l = &v["listings"][0];
+        assert_eq!(
+            (
+                l["item_id"].as_u64(),
+                l["price"].as_u64(),
+                l["charges"].as_u64(),
+                l["seller"].as_str()
+            ),
+            (Some(1425), Some(500), Some(5), Some(seller)),
+            "{v}"
+        );
+        assert_eq!(l["item_name"], "Tundrabear Sandwich", "{v}");
+        assert_eq!(l["zone_id"].as_u64(), Some(u64::from(st.zid)), "{v}");
+        let v = st.api_get("/bazaar/items?item=sandwich").await;
+        assert_eq!(
+            (
+                v["items"][0]["item_id"].as_u64(),
+                v["items"][0]["low"].as_u64(),
+                v["items"][0]["sellers"].as_u64()
+            ),
+            (Some(1425), Some(500), Some(1)),
+            "{v}"
+        );
 
         // the buyer clicks the trader, then buys: a wrong price is refused, the listed one goes through
         let trader_id = u32::from(s.with_model(|m| m.me.id));
@@ -521,6 +559,30 @@ fn group2_bazaar_trader_buy() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(answers(&b) > before, "the purchase is answered");
         tokio::time::sleep(Duration::from_secs(1)).await;
+        // four are left on the listing, and the sale is in the bazaar pages once world has logged it
+        let v = st
+            .api_get(&format!("/bazaar/listings?seller={seller}"))
+            .await;
+        assert_eq!(v["listings"][0]["charges"], 4, "{v}");
+        let sale = st
+            .logged_sale(&format!("buyer={buyer}&seller={seller}"), started)
+            .await;
+        assert_eq!(
+            (
+                sale["kind"].as_str(),
+                sale["item_id"].as_u64(),
+                sale["quantity"].as_u64(),
+                sale["price"].as_u64()
+            ),
+            (Some("trader"), Some(1425), Some(1), Some(500)),
+            "{sale}"
+        );
+        let v = st.api_get("/bazaar/items/1425?days=1").await;
+        assert!(
+            v["sold"]["sales"].as_u64() >= Some(1)
+                && v["sold"]["last_time"].as_i64() >= Some(started),
+            "{v}"
+        );
         b.camp(Duration::from_millis(300)).await.expect("camp");
         s.camp(Duration::from_millis(300)).await.expect("camp");
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -823,7 +885,8 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         let a_mobs: std::collections::HashSet<String> = bot.with_model(|m| {
             m.spawns
                 .values()
-                .filter(|s| s.info.is_npc)
+                // every zone has its own zone controller NPC of the same name: not a mob of the zone
+                .filter(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
                 .collect()
         });
@@ -851,11 +914,16 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
         let seen: Vec<String> = bot.with_model(|m| {
             m.spawns
                 .values()
-                .filter(|s| s.info.is_npc)
+                // every zone has its own zone controller NPC of the same name: not a mob of the zone
+                .filter(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
                 .collect()
         });
-        let leaked: Vec<&String> = seen.iter().filter(|n| a_mobs.contains(*n)).collect();
+        // the zone controller is an NPC of every zone, under the same name
+        let leaked: Vec<&String> = seen
+            .iter()
+            .filter(|n| a_mobs.contains(*n) && !n.starts_with("zone_controller"))
+            .collect();
         assert!(leaked.is_empty(), "no mob of zone A in zone C: {leaked:?}");
         let short = bot.with_model(|m| m.zone_short.clone());
         assert_ne!(short, st.short, "the model follows the new zone");
@@ -1111,6 +1179,39 @@ fn group3_a_summoned_npcs_corpse_can_be_looted() {
         .await
         .expect("the looter dies");
         tokio::time::sleep(Duration::from_millis(500)).await;
+        // both commands went zone -> world -> the event feed, in order, with who and where
+        let (f, ..) = eq_events::parse_query("type=GM_COMMAND&character=zumbot");
+        let seen = st.events.after(0, &f);
+        let v: Vec<serde_json::Value> = seen
+            .iter()
+            .map(|e| serde_json::from_str(&e.json).unwrap())
+            .collect();
+        let said: Vec<&str> = v
+            .iter()
+            .filter_map(|v| v["data"]["message"].as_str())
+            .collect();
+        assert_eq!(said, ["#summon", "#damage 99999"], "the feed: {v:?}");
+        assert!(seen[0].seq < seen[1].seq);
+        assert_eq!(
+            (
+                v[1]["type_id"].as_i64(),
+                v[1]["character"].as_str(),
+                v[1]["zone"].as_str()
+            ),
+            (Some(1), Some(name), Some(st.short.as_str()))
+        );
+        assert!(
+            v[1]["time"].as_i64().is_some_and(|t| t > 1_700_000_000),
+            "{}",
+            v[1]
+        );
+        assert!(
+            v[1]["data"]["target"]
+                .as_str()
+                .is_some_and(|t| t.contains("Looter")),
+            "the target of the command: {}",
+            v[1]
+        );
         let items0 = bot.op_count(ops::OP_ItemPacket);
         bot.loot_request(u32::from(npc));
         assert!(
@@ -1920,6 +2021,21 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
             }
         }
         assert_eq!(line, vec![(1425, 3, 500)], "the buy line is stored");
+        // the bazaar pages show the buy line
+        let started = eq_db_repos::now() - 2;
+        let v = st.api_get(&format!("/bazaar/buylines?buyer={buyer}")).await;
+        assert_eq!(v["total"], 1, "{v}");
+        let l = &v["buy_lines"][0];
+        assert_eq!(
+            (
+                l["item_id"].as_u64(),
+                l["quantity"].as_u64(),
+                l["price"].as_u64(),
+                l["item_name"].as_str()
+            ),
+            (Some(1425), Some(3), Some(500), Some("Tundrabear Sandwich")),
+            "{v}"
+        );
 
         // the seller opens the buyer (OP_Barter inspect begin, RoF2 action 11)
         let mut open = Vec::new();
@@ -1971,6 +2087,23 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
             "the sale is answered"
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
+        // one is left on the buy line, and the sale is in the bazaar pages once world has logged it
+        let v = st.api_get(&format!("/bazaar/buylines?buyer={buyer}")).await;
+        assert_eq!(v["buy_lines"][0]["quantity"], 1, "{v}");
+        let sale = st
+            .logged_sale(&format!("buyer={buyer}&seller={seller}"), started)
+            .await;
+        assert_eq!(
+            (
+                sale["kind"].as_str(),
+                sale["item_id"].as_u64(),
+                sale["quantity"].as_u64(),
+                sale["price"].as_u64(),
+                sale["total"].as_u64()
+            ),
+            (Some("barter"), Some(1425), Some(2), Some(500), Some(1000)),
+            "{sale}"
+        );
         a.camp(Duration::from_millis(300)).await.expect("camp");
         s.camp(Duration::from_millis(300)).await.expect("camp");
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -3101,6 +3234,9 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
     let tweaks = vec![
         "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Zone:AutoShutdownDelay', '2000'), (1, 'Zone:StateSavingOnShutdown', 'true')"
             .to_string(),
+        // the zone row's shutdowndelay replaces the rule's (Zone::StartShutdownTimer): a row of the
+        // database says how long the emptied zone stays up, so the scenario sets it too
+        "UPDATE {p}zone SET shutdowndelay = 2000".to_string(),
     ];
     run_with(tweaks, |st| async move {
         let name = "Stategm";

@@ -203,17 +203,28 @@ pub struct Npc {
     pub guard_point: [f32; 4],
     /// `NPC::taunting` (`SetTaunting`)
     pub taunting: bool,
+    /// `NPC::SpellFocusDMG` / `SpellFocusHeal` (`SetSpellFocusDMG`): a percent added to the NPC's spell damage / heals
+    pub spell_focus: (i32, i32),
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// `Mob::IsHorse`: a rider's mount (horse.rs): never attackable, kept by a zone depop
+    pub is_horse: bool,
     /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
     pub regen_tic: crate::timer::Timer,
+    /// `NPC::taunt_timer` (`TauntReuseTime`): how often a taunting pet taunts
+    pub pet_taunt: crate::timer::Timer,
+    /// `itembonuses` of what the NPC wears (`NPC::CalcBonuses`), refreshed when `item_key` changes
+    pub item_bonuses: Option<Box<eq_formulas::StatBonuses>>,
+    pub item_key: u64,
     pub regen_sec: crate::timer::Timer,
     /// the aura state of an `Aura` mob (aura.rs)
     pub aura: Option<Box<crate::aura::AuraState>>,
     /// m_GuardPointSaved (SaveGuardSpotCharm)
     pub guard_point_charm: [f32; 4],
-    /// the `default_*` stats and special abilities `NPC::ModifyStatsOnCharm` puts back, kept while charmed
-    pub charm_saved: Option<Box<CharmSaved>>,
+    /// the type as the NPC was made from it: the `default_*` stats and special abilities (`default_ac`,
+    /// `default_special_abilities` ...) that `NPC::ModifyStatsOnCharm` puts back when a charm ends. The C++ captures
+    /// them in the constructor, so a change made to the NPC afterwards does not come back.
+    pub spawn_type: Arc<NpcType>,
     pub base_runspeed: i32,
     pub base_walkspeed: i32,
     pub texture: u8,
@@ -270,6 +281,8 @@ pub struct Npc {
     pub is_running: bool,
     /// NPC::Process `tic_timer` (6 s) for EVENT_TICK
     pub quest_tic: crate::timer::Timer,
+    /// `attacked_timer` (`CombatEventTimer_expire`, 12 s): EVENT_ATTACK fires when it has run out since the last hit
+    pub attacked_timer: crate::timer::Timer,
     pub roambox: Roambox,
     pub wp: Waypoints,
     pub mv: Movement,
@@ -279,6 +292,9 @@ pub struct Npc {
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
     pub time_until_can_move: u32,
+    /// `minLastFightingDelayMoving = maxLastFightingDelayMoving = 0`: `NPC:SmartLastFightingDelayMoving` found
+    /// feigned death hate on it when it started to go home, so it does not wait again next time
+    pub last_fighting_delay_zero: bool,
     /// m_loot_items (loot.rs)
     pub loot_items: Vec<crate::loot::LootItem>,
     /// m_loot_copper/silver/gold/platinum
@@ -339,13 +355,6 @@ pub(crate) fn improved_taunt_hate(n: &Npc, other: u16, hate: i64) -> i64 {
         return hate;
     }
     hate * i64::from(modifier) / 100
-}
-
-/// What `NPC::ModifyStatsOnCharm` restores when the charm ends.
-#[derive(Clone)]
-pub struct CharmSaved {
-    pub combat: crate::combat_data::NpcCombatData,
-    pub special_abilities: String,
 }
 
 impl Npc {
@@ -436,7 +445,7 @@ impl Npc {
         if let Some(r) = level_roll
             && t.maxlevel > t.level
         {
-            // LevelScale: only the level is ported (its HP/damage/stat scaling is not)
+            // LevelScale: the scaled stats come with the type (`NpcType::level_scaled`)
             level = r;
         }
         let mut name = eq_db_repos::latin1_encode(&t.name);
@@ -462,6 +471,7 @@ impl Npc {
                 invisible: 0,
                 invisible_undead: 0,
                 invisible_animals: 0,
+                allow_beneficial: false,
                 see_invis: 0,
                 innate_see_invis: 0,
                 see_invis_undead: 0,
@@ -484,12 +494,17 @@ impl Npc {
             spawn_point: position,
             guard_point: [-1.0, -1.0, -1.0, 0.0],
             taunting: false,
+            spell_focus: (0, 0),
             swarm: None,
+            is_horse: false,
             regen_tic: crate::timer::Timer::new(6000),
+            pet_taunt: crate::timer::Timer::new(5000),
+            item_bonuses: None,
+            item_key: 0,
             regen_sec: crate::timer::Timer::new(1000),
             aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
-            charm_saved: None,
+            spawn_type: t.clone(),
             base_runspeed,
             base_walkspeed,
             texture: t.texture,
@@ -535,6 +550,7 @@ impl Npc {
             turning: false,
             is_running: false,
             quest_tic: crate::timer::Timer::new(6000),
+            attacked_timer: crate::timer::Timer::new(12000),
             // NPC::AI_Init (after the constructor's -2 defaults)
             roambox: Roambox {
                 delay: 2500,
@@ -549,6 +565,7 @@ impl Npc {
             ai_movement_timer: Timer::new(100),
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,
+            last_fighting_delay_zero: false,
             loot_items: vec![],
             loot_coin: Default::default(),
             equipment: Default::default(),
@@ -587,7 +604,7 @@ impl Npc {
         (0.2 * s as f64 * z_offset_factor(self.get_model()) as f64) as f32
     }
 
-    /// Mob::GetWalkspeed / GetRunspeed without buffs (the speed modifiers are not ported).
+    /// Mob::GetWalkspeed / GetRunspeed without buffs (movement.rs adds the buffs' speed modifier).
     pub fn walkspeed_int(&self) -> i32 {
         if self.base_walkspeed < 1 {
             0
@@ -701,7 +718,11 @@ impl Npc {
         s.npc_tint_id = self.npc_type.m_npc_tint_id;
         s.light = self.light;
         s.showhelm = (self.helmtexture != 0xFF) as u8;
-        s.invis = u8::from(self.invisible != 0);
+        s.invis = if self.npc_type.npc_id == crate::zone_controller::ZONE_CONTROLLER_NPC_ID {
+            255 // gm invis
+        } else {
+            u8::from(self.invisible != 0)
+        };
         s.NPC = 1;
         s.IsMercenary = 0;
         s.targetable_with_hotkey = if self.no_target_hotkey { 0 } else { 1 };

@@ -91,6 +91,33 @@ impl UserData for Zone {
             crate::bindings::class_lookup(lua, &["Zone"], key)
         });
         crate::exp_mod_api::add_zone_methods(m);
+        // IsSpecialBindLocation(x, y, z, heading): the boxes of the zones that allow a bind outside a city
+        m.add_method(
+            "IsSpecialBindLocation",
+            |_, z, (x, y, _z, _h): (f64, f64, Option<f64>, Option<f64>)| {
+                Ok(z.host.mob_get(0, "IsSpecialBindLocation", [x, y]) == Some(1.0))
+            },
+        );
+        // Signal(id) queues a zone signal; Set/GetInstanceTimeRemaining; the spawn timer calls
+        for (name, key) in [
+            ("Signal", "signal"),
+            ("SetInstanceTimeRemaining", "instance_time_remaining"),
+        ] {
+            m.add_method(name, move |_, z, v: i64| {
+                z.host.act(HostAction::ZoneSet { key, value: v });
+                Ok(())
+            });
+        }
+        for (name, key) in [
+            ("ClearSpawnTimers", "clear_spawn_timers"),
+            ("DisableRespawnTimers", "disable_respawn_timers"),
+        ] {
+            m.add_method(name, move |_, z, ()| {
+                z.host.act(HostAction::ZoneSet { key, value: 0 });
+                Ok(())
+            });
+        }
+        crate::eq_lookup_api::add_zone_methods(m);
         // Zone::Depop(start_spawn_timer) / Repop(is_forced) / SetIsHotzone / SetInstanceTimer
         m.add_method("Depop", |_, z, start: Option<bool>| {
             z.host.act(HostAction::DepopZone {

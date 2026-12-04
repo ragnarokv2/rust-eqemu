@@ -311,7 +311,7 @@ zone ServerOP_KeepAlive	present	crates/zone/src/worldserver.rs	-	0x0001 zone/wor
 zone ServerOP_KickPlayer	present	crates/zone/src/chat.rs	-	0x000d zone/worldserver.cpp
 zone ServerOP_KillPlayer	present	crates/zone/src/worldserver.rs	-	0x001f zone/worldserver.cpp
 zone ServerOP_LFGMatches	present	crates/zone/src/worldserver.rs	-	0x0212 zone/worldserver.cpp
-zone ServerOP_LFGuildUpdate	missing		-	0x0017 zone/guild_mgr.cpp zone/worldserver.cpp
+zone ServerOP_LFGuildUpdate	present	crates/zone/src/guilds.rs	-	0x0017 zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_LFPMatches	present	crates/zone/src/worldserver.rs	-	0x0214 zone/worldserver.cpp
 zone ServerOP_Motd	present	crates/zone/src/chat.rs	-	0x001c zone/worldserver.cpp
 zone ServerOP_MultiLineMsg	present	crates/zone/src/chat.rs	-	0x001a zone/worldserver.cpp
@@ -320,7 +320,7 @@ zone ServerOP_OOZGroupMessage	present	crates/zone/src/groups.rs	-	0x003c zone/wo
 zone ServerOP_OnlineGuildMembersResponse	present	crates/zone/src/guilds.rs	-	0x0016 zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_ParcelDelivery	present	crates/zone/src/worldserver.rs	-	0x0090 zone/worldserver.cpp
 zone ServerOP_ParcelPrune	present	crates/zone/src/worldserver.rs	-	0x0091 zone/worldserver.cpp
-zone ServerOP_Petition	missing		-	0x001e zone/worldserver.cpp
+zone ServerOP_Petition	present	crates/zone/src/chat.rs	-	0x001e zone/worldserver.cpp
 zone ServerOP_QGlobalDelete	missing		-	0x0062 zone/worldserver.cpp
 zone ServerOP_QGlobalUpdate	missing		-	0x0061 zone/worldserver.cpp
 zone ServerOP_QueryServGeneric	present	crates/zone/src/worldserver.rs	-	0x4002 zone/worldserver.cpp

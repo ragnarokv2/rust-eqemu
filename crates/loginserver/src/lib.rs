@@ -11,8 +11,12 @@ macro_rules! elog {
 }
 
 mod auth;
+mod cli;
 mod crypto;
 mod db;
+mod default_opcodes;
+#[cfg(test)]
+mod fuzz;
 mod login;
 mod lspx;
 use eq_stream as proto;
@@ -174,6 +178,15 @@ impl Server {
         if let Some(c) = self.clients.get_mut(&key) {
             c.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == proto::OP_SESSION_REQUEST {
+            if self.clients.len() >= MAX_SESSIONS {
+                let n = SESSIONS_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                if n.is_power_of_two() {
+                    log!(
+                        "[client] {MAX_SESSIONS} sessions are open: {n} session requests refused so far"
+                    );
+                }
+                return;
+            }
             let Some(mut conn) =
                 Connection::new_server(data, rand::random(), now, proto::Opts::default())
             else {
@@ -720,6 +733,17 @@ impl Server {
     }
 }
 
+/// Fixed vs C++ (any number of sessions): the sessions open at once. Each costs work at every tick
+/// of the stream manager, and a session needs no login to be opened, so a flood of session requests
+/// could slow the process for everyone. A request over the limit is not answered; the count of
+/// those is logged at 1, 2, 4, 8, ... of them.
+const MAX_SESSIONS: usize = 8192;
+static SESSIONS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The wait after an accept that failed: an error that stays (no file descriptor left) would
+/// otherwise be tried again without a pause.
+const ACCEPT_RETRY: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The C++ TCPConnection disconnects on EOF, a read error or a failed write (uv_write callback);
 /// all three end this connection and remove the world.
 async fn tcp_world(
@@ -756,6 +780,14 @@ async fn tcp_world(
 
 /// The loginserver as a program of its own: `dir` holds login.json and the opcode files. Returns the
 /// exit code when it cannot start; once started it runs until the process ends.
+/// Whether an argument starts the account command handler (`cli.rs`)
+pub use cli::is_command;
+
+/// `LoginserverCommandHandler::CommandHandler`: one account command, then the exit code
+pub async fn run_command(dir: &str, args: &[String]) -> i32 {
+    cli::run(dir, args).await
+}
+
 pub async fn run(dir: &str) -> i32 {
     run_with(dir, false).await
 }
@@ -765,6 +797,34 @@ pub async fn run(dir: &str) -> i32 {
 /// the process already loaded, and never ends the process. Dropping the future (and its runtime) stops it.
 pub async fn run_hosted(dir: &str) -> i32 {
     run_with(dir, true).await
+}
+
+fn db_of(cfg: &Config) -> db::Db {
+    db::Db::connect(
+        &cfg.str("database", "host", "localhost"),
+        cfg.int("database", "port", 3306) as u16,
+        &cfg.str("database", "user", "root"),
+        &cfg.str("database", "password", ""),
+        &cfg.str("database", "db", "peq"),
+        db::Tables::configured(),
+    )
+}
+
+fn opts_of(cfg: &Config) -> Opts {
+    Opts {
+        mode: cfg.int("security", "mode", 13) as i32,
+        auto_create: cfg.bool("account", "auto_create_accounts", true),
+        unregistered_allowed: cfg.bool("worldservers", "unregistered_allowed", true),
+        dev_test_bottom: cfg.bool("worldservers", "dev_test_servers_list_bottom", false),
+        special_bottom: cfg.bool("worldservers", "special_character_start_list_bottom", false),
+        lspx: std::env::var_os("LSPX").map(|_| {
+            cfg.str(
+                "general",
+                "eqemu_loginserver_address",
+                "login.eqemulator.net:5999",
+            )
+        }),
+    }
 }
 
 async fn run_with(dir: &str, hosted: bool) -> i32 {
@@ -781,14 +841,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
             return 1;
         }
     };
-    let db = db::Db::connect(
-        &cfg.str("database", "host", "localhost"),
-        cfg.int("database", "port", 3306) as u16,
-        &cfg.str("database", "user", "root"),
-        &cfg.str("database", "password", ""),
-        &cfg.str("database", "db", "peq"),
-        db::Tables::configured(),
-    );
+    let db = db_of(&cfg);
     // main.cpp: SetLogPath("logs")->LoadLogDatabaseSettings()->StartFileLogs()
     match db.pool.get_conn().await {
         // hosted: the process loaded the settings; this thread only opens its own log file
@@ -804,20 +857,7 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         }
         Err(e) => elog!("[db] log settings not loaded, no database connection: {e}"),
     }
-    let opts = Opts {
-        mode: cfg.int("security", "mode", 13) as i32,
-        auto_create: cfg.bool("account", "auto_create_accounts", true),
-        unregistered_allowed: cfg.bool("worldservers", "unregistered_allowed", true),
-        dev_test_bottom: cfg.bool("worldservers", "dev_test_servers_list_bottom", false),
-        special_bottom: cfg.bool("worldservers", "special_character_start_list_bottom", false),
-        lspx: std::env::var_os("LSPX").map(|_| {
-            cfg.str(
-                "general",
-                "eqemu_loginserver_address",
-                "login.eqemulator.net:5999",
-            )
-        }),
-    };
+    let opts = opts_of(&cfg);
     log!(
         "[config] security mode [{}] auto create [{}] unregistered allowed [{}] token login [{}]",
         opts.mode,
@@ -848,7 +888,11 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
         ),
     ];
     for (i, (version, port, file)) in specs.iter().enumerate() {
-        // C++ writes a default opcode file when one is missing; we only read
+        // a missing opcode file is written with the defaults (`Check*OpcodeFile`), as the C++ does
+        let path = std::path::Path::new(dir).join(file);
+        if !path.exists() {
+            let _ = std::fs::write(&path, default_opcodes::DEFAULTS[i]);
+        }
         let Ok(text) = read(file) else {
             elog!("cannot load opcodes {dir}/{file}");
             return 1;
@@ -889,9 +933,19 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
     let tx = ev_tx.clone();
     tokio::spawn(async move {
         let mut next = 1u64;
-        while let Ok((s, peer)) = listener.accept().await {
-            tcp_world(next, s, peer, tx.clone()).await;
-            next += 1;
+        // Fixed: the loop ended at the first accept that failed (no file descriptor left, a
+        // connection reset before it was taken), and no world server could connect after that.
+        loop {
+            match listener.accept().await {
+                Ok((s, peer)) => {
+                    tcp_world(next, s, peer, tx.clone()).await;
+                    next += 1;
+                }
+                Err(e) => {
+                    elog!("[world] accept failed on TCP {listen_port}: {e}");
+                    tokio::time::sleep(ACCEPT_RETRY).await;
+                }
+            }
         }
     });
 

@@ -49,6 +49,8 @@ pub struct Config {
     pub opcodes_dir: String,
     /// server.metrics.port (Rust-only, 0 or absent = metrics off)
     pub metrics_port: u16,
+    /// server.api.port (Rust-only, 0 or absent = no event feed and no bazaar pages)
+    pub api_port: u16,
 }
 
 /// `json.get(key, default).asString()`: strings as-is, numbers/bools as their text, null -> default.
@@ -101,6 +103,7 @@ impl Config {
             update_stats: true,
             opcodes_dir: g(&["server", "directories", "opcodes"], "./"),
             metrics_port: to_uint(&g(&["server", "metrics", "port"], "0")) as u16,
+            api_port: to_uint(&g(&["server", "api", "port"], "0")) as u16,
             logins: vec![],
         };
         let world = &j["server"]["world"];
@@ -160,5 +163,9 @@ mod tests {
         assert_eq!(c.metrics_port, 0);
         let c = Config::parse(r#"{"server":{"metrics":{"port":9100}}}"#).unwrap();
         assert_eq!(c.metrics_port, 9100);
+        // and so are the event feed and the bazaar pages, with server.api.port
+        assert_eq!(c.api_port, 0);
+        let c = Config::parse(r#"{"server":{"api":{"port":"9101"}}}"#).unwrap();
+        assert_eq!((c.api_port, c.metrics_port), (9101, 0));
     }
 }

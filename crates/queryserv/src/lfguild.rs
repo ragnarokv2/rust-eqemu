@@ -451,6 +451,70 @@ mod tests {
             .collect()
     }
 
+    /// Every LFGuild message type with bodies of random bytes and lengths, on a list that grows: no
+    /// panic, and every statement the handler builds keeps its text inside the quotes.
+    #[test]
+    fn hostile_messages_never_panic() {
+        let mut r: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            r ^= r << 13;
+            r ^= r >> 7;
+            r ^= r << 17;
+            r
+        };
+        let mut m = LfGuild::new(Tables::REAL);
+        for i in 0..200_000u32 {
+            let n = (next() % 120) as usize;
+            let mut rest: Vec<u8> = (0..n)
+                .map(|_| match next() % 4 {
+                    0 => 0,
+                    1 => b'\'',
+                    2 => b'A' + (next() % 26) as u8,
+                    _ => next() as u8,
+                })
+                .collect();
+            // some bodies are well formed: three numbers, a text, two numbers
+            if next() % 3 == 0 {
+                rest = [
+                    u32s(&[next() as u32, next() as u32, next() as u32]),
+                    b"it's a \\ \" text\0".to_vec(),
+                    u32s(&[next() as u32 % 2, next() as u32]),
+                ]
+                .concat();
+            }
+            let from: &[u8] = [&b"Bob"[..], b"O'Brien", b"", b"\xff\\"][(next() % 4) as usize];
+            let sub = if next() % 8 == 0 {
+                next() as u32
+            } else {
+                next() as u32 % 8
+            };
+            let p = if next() % 10 == 0 {
+                rest.clone()
+            } else {
+                generic(next() as u32 % 3, 0, from, sub, &rest)
+            };
+            if let Some((sql, _)) = m.handle(&p, i) {
+                for st in sql {
+                    // outside of escaped characters the quotes pair up
+                    let mut quotes = 0;
+                    let mut k = 0;
+                    while k < st.len() {
+                        match st[k] {
+                            b'\\' => k += 1,
+                            b'\'' => quotes += 1,
+                            _ => {}
+                        }
+                        k += 1;
+                    }
+                    assert_eq!(quotes % 2, 0, "{}", st.escape_ascii());
+                }
+            }
+            if m.players.len() + m.guilds.len() > 500 {
+                m = LfGuild::new(Tables::REAL);
+            }
+        }
+    }
+
     #[test]
     fn update_player_info_writes_row_and_replies() {
         let mut m = LfGuild::new(Tables::REAL);

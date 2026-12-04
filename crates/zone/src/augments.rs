@@ -5,7 +5,7 @@
 //!
 //! The item is changed on a copy and the copy takes the place of the original only when every check has
 //! passed, so a refused action leaves the inventory as it was. A stackable augment goes in as one piece (the
-//! C++ copies its whole stack into the socket). Not ported: the augment quest events, the wear change after an
+//! C++ copies its whole stack into the socket). The augment quest events are raised below. Not ported: the wear change after an
 //! augment on a worn item (ornamentation), the older tradeskill object augmentation of the pre-RoF clients.
 
 use eq_rof2::ops::*;
@@ -160,6 +160,7 @@ impl Server {
         let allow_invisible = self.rules.b("Items:AugmentItemAllowInvisibleAugments");
         let allow_multiple = self.rules.b("Inventory:AllowMultipleOfSameAugment");
         let mut result = tobe_auged.clone();
+        let orig = tobe_auged.clone();
         match action {
             AUG_INSERT | AUG_SWAP => {
                 let Some(new_aug) = inv.get(invslot::slotCursor) else {
@@ -192,8 +193,19 @@ impl Server {
                 }
                 let new_aug_stackable = new_aug.is_stackable();
                 let old_aug = result.remove_augment(aug_index);
+                if let Some(o) = &old_aug {
+                    self.quest_augment_remove(
+                        id,
+                        &result,
+                        o,
+                        u32::from(aug_index),
+                        item_slot.into(),
+                        false,
+                        true,
+                    );
+                }
                 result.put_augment(aug_index, aug);
-                if result.augment(aug_index).is_none() {
+                let Some(socketed) = result.augment(aug_index).cloned() else {
                     self.aug_error(
                         id,
                         &format!(
@@ -201,7 +213,14 @@ impl Server {
                         ),
                     );
                     return;
-                }
+                };
+                self.quest_augment_insert(
+                    id,
+                    &result,
+                    &socketed,
+                    u32::from(aug_index),
+                    item_slot.into(),
+                );
                 // out with the old item, the augment and the solvent, then in with the new
                 self.delete_item_in_inventory(id, item_slot, 0, true, true)
                     .await;
@@ -250,6 +269,16 @@ impl Server {
                     );
                     return;
                 };
+                // the events run before the C++ takes the augment out: the item still holds it
+                self.quest_augment_remove(
+                    id,
+                    &orig,
+                    &old,
+                    u32::from(aug_index),
+                    item_slot.into(),
+                    false,
+                    true,
+                );
                 if let Some(s) = solvent_slot.filter(|_| solvent_type.is_some()) {
                     self.delete_item_in_inventory(id, s, i16::from(solvent_stackable), true, true)
                         .await;
@@ -290,7 +319,17 @@ impl Server {
                     );
                     return;
                 }
-                let _ = result.remove_augment(aug_index);
+                if let Some(old) = result.remove_augment(aug_index) {
+                    self.quest_augment_remove(
+                        id,
+                        &orig,
+                        &old,
+                        u32::from(aug_index),
+                        item_slot.into(),
+                        true,
+                        true,
+                    );
+                }
                 self.delete_item_in_inventory(id, item_slot, 0, true, true)
                     .await;
                 if !self
@@ -779,5 +818,67 @@ mod tests {
         assert_eq!({ cur.item.ID }, SWORD);
         assert_eq!(cur.augment(0).map(|a| a.item.ID), Some(AUG));
         assert!(s.world_inst(id).unwrap().contents.is_empty());
+    }
+
+    /// The augment events of the RoF2 path: an insert raises EVENT_AUGMENT_ITEM (on the item),
+    /// EVENT_AUGMENT_INSERT (on the augment) and the player's _CLIENT event; a safe removal and a destroy
+    /// raise EVENT_UNAUGMENT_ITEM, EVENT_AUGMENT_REMOVE (`destroyed` set for the destroy) and the player's
+    /// _CLIENT event, all before the augment leaves the item.
+    #[tokio::test]
+    async fn the_augment_events_reach_their_scripts() {
+        let (mut s, id) = world();
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[
+                (
+                    "global/items/7001.lua",
+                    "function event_augment_item(e) e.owner:SetEntityVariable('aug_item', e.self:GetID() .. ':' .. e.aug:GetID() .. ':' .. e.slot_id) end\n\
+                     function event_unaugment_item(e) e.owner:SetEntityVariable('unaug_item', e.self:GetID() .. ':' .. e.aug:GetID() .. ':' .. e.slot_id) end\n",
+                ),
+                (
+                    "global/items/7002.lua",
+                    "function event_augment_insert(e) e.owner:SetEntityVariable('insert', e.self:GetID() .. ':' .. e.item:GetID() .. ':' .. e.slot_id) end\n\
+                     function event_augment_remove(e) e.owner:SetEntityVariable('remove', e.item:GetID() .. ':' .. e.slot_id .. ':' .. tostring(e.destroyed)) end\n",
+                ),
+                (
+                    "global/player.lua",
+                    "function event_augment_insert_client(e) e.self:SetEntityVariable('c_insert', e.item_id .. ':' .. e.item_slot .. ':' .. e.augment_id .. ':' .. e.augment_slot .. ':' .. e.item:GetID() .. ':' .. e.augment:GetID()) end\n\
+                     function event_augment_remove_client(e) e.self:SetEntityVariable('c_remove', e.item_id .. ':' .. e.item_slot .. ':' .. e.augment_id .. ':' .. e.augment_slot .. ':' .. tostring(e.destroyed) .. ':' .. e.augment:GetID()) end\n",
+                ),
+            ],
+        );
+        let v = |s: &Server, k: &str| crate::quest_events_raised::var(s, id, k);
+        put(&mut s, id, 23, SWORD, 1);
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        s.quest_flush().await;
+        assert_eq!(v(&s, "aug_item").as_deref(), Some("7001:7002:0"));
+        assert_eq!(v(&s, "insert").as_deref(), Some("7002:7001:0"));
+        assert_eq!(
+            v(&s, "c_insert").as_deref(),
+            Some("7001:23:7002:0:7001:7002")
+        );
+        // a destroy: the augment is still in the item for the scripts
+        s.handle_augment_item(id, &act(23, 0, -1, 3)).await;
+        s.quest_flush().await;
+        assert_eq!(v(&s, "unaug_item").as_deref(), Some("7001:7002:0"));
+        assert_eq!(v(&s, "remove").as_deref(), Some("7001:0:true"));
+        assert_eq!(
+            v(&s, "c_remove").as_deref(),
+            Some("7001:23:7002:0:true:7002")
+        );
+        // a safe removal with the augment's distiller
+        put(&mut s, id, invslot::slotCursor, AUG, 1);
+        s.handle_augment_item(id, &act(23, 0, -1, 0)).await;
+        put(&mut s, id, 25, DIST, 1);
+        s.handle_augment_item(id, &act(23, 0, 25, 1)).await;
+        s.quest_flush().await;
+        assert_eq!(v(&s, "remove").as_deref(), Some("7001:0:false"));
+        assert_eq!(
+            v(&s, "c_remove").as_deref(),
+            Some("7001:23:7002:0:false:7002")
+        );
+        assert_eq!(in_sword(&mut s, id, 23), None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

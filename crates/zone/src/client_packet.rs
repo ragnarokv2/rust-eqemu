@@ -426,7 +426,7 @@ impl Server {
             OP_Sneak => Box::pin(self.handle_hide_sneak(id, true, d)).await,
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
-            OP_SpawnAppearance => self.handle_melee_appearance(id, d),
+            OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),
             OP_Camp => Box::pin(self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),
@@ -766,17 +766,35 @@ impl Server {
             tables,
             aa_rows,
             pet,
+            suspended_pet,
             inventory,
             item_rows,
             no_rent_expired,
             guild,
             tasks: task_raw,
+            client_max_level,
+            heroic_buckets,
             connect,
+            refused,
         } = r;
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
-        // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
+        // Fixed vs C++ (which plays on with what a failed query left empty and saves that over the
+        // tables): the client is sent away before anything of it is taken in. Nothing of it is saved:
+        // `client_data_loaded` stays false.
+        if let Some(why) = refused {
+            if let Some(c) = self.cl(id) {
+                log!(
+                    Error,
+                    "Character [{cid}] ({}) is refused entry: {why}",
+                    String::from_utf8_lossy(&c.name)
+                );
+                c.kick("zone entry reads failed");
+            }
+            return;
+        }
+        // database.RemoveTempFactions / LoadCharacterFactionValues: `combat_data::character_factions`
         if let Some(c) = self.cl(id)
             && a.found
         {
@@ -859,12 +877,32 @@ impl Server {
         {
             self.guilds.insert_guild(g, guild);
         }
+        let client_max_level = if self.rules.b("Character:PerCharacterQglobalMaxLevel") {
+            let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+            crate::zone_entry::char_max_level_from_qglobal(&self.db, cid, zone_id).await
+        } else {
+            client_max_level
+        };
+        if let Some(c) = self.cl(id) {
+            c.client_max_level = client_max_level;
+            c.heroic_buckets = heroic_buckets
+                .into_iter()
+                .filter_map(|(k, v)| Some((k, v.trim().parse::<f32>().ok()?)))
+                .collect();
+        }
         // LoadClientTaskState (Handle_Connect_OP_ZoneEntry): before the zone-in events can assign tasks
         // what complete_connect reads (zone flags, disciplines, group, guild tribute), read on the same task
         if let Some(c) = connect {
             self.zone_in_connect.insert(id, c);
         }
         if let Some(Ok(raw)) = task_raw {
+            // Fixed vs C++: when the task definitions could not be loaded at boot, every task of the
+            // character would be one that "no longer exists" and its rows deleted. The load is tried
+            // again; while it fails the character has no tasks in this zone and its rows stay
+            // (`build_client_state`).
+            if self.tasks.unread {
+                let _ = self.load_tasks().await;
+            }
             let mut cts = crate::tasks::ClientTaskState::new();
             let remove = self.tasks.build_client_state(raw, &mut cts);
             if let Some(c) = self.cl(id) {
@@ -983,7 +1021,8 @@ impl Server {
         let (aa_state, _) = self
             .load_alternate_advancement(id, &mut pp, admin, Some(aa_rows))
             .await;
-        // bot settings, key ring and group are not ported.
+        // bot settings are out of scope; the key ring is read when asked (items_small.rs), the group
+        // in `client_connect_group`.
         if spell_records > 0 {
             let mut gems = pp.mem_spells;
             for g in gems.iter_mut().take(SPELL_GEM_COUNT) {
@@ -1038,6 +1077,7 @@ impl Server {
             c.pp.gm = 0;
         }
         c.current_hp = i64::from(c.pp.cur_hp);
+        c.restore_spell_recasts(unix_now() as u32);
         c.epp = epp;
         c.combat.factions = factions;
         c.extra_aa = extra_aa;
@@ -1073,9 +1113,9 @@ impl Server {
         c.set_endurance(saved_end);
         c.queue(OP_PlayerProfile, ppb);
         self.recalculate_buffs(id);
-        // Load Pet (NPC:PetZoneWithOwner); familiars and suspended minions are not ported
+        // Load Pet (NPC:PetZoneWithOwner) and the suspended minion: `restore_pet`
         tm.step("profile, buffs, bonuses");
-        self.restore_pet(id, pet).await;
+        self.restore_pet(id, pet, Some(suspended_pet)).await;
         tm.step("restore pet");
         let Some(c) = self.cl(id) else { return };
         // OP_ZoneEntry: our spawn, hp 1, NPC 0, z lifted by 6 (EQ19 units)
@@ -1101,7 +1141,7 @@ impl Server {
         Box::pin(self.alt_currency_zone_in(id)).await;
         Box::pin(self.adventure_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
-        // SetGMInventory(pp.gm) for CalcBonuses (stats are not ported), then the inventory
+        // SetGMInventory(pp.gm) (CalcBonuses ran above), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
         let gm = c.get_gm();
         c.items.inv.set_gm_inventory(gm);
@@ -1111,10 +1151,20 @@ impl Server {
             Box::pin(self.apply_weapons_stance(id)).await;
             tm.step("inventory packets");
         }
+        // the safe return of this zone's dynamic zone is kept for the character; any other zone clears it
+        let safe = self.dz_safe_return_here();
+        let here = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        self.writer
+            .submit(cid, move |db| async move {
+                db.set_instance_safe_return(cid, here, safe).await
+            })
+            .await;
         let max = self.wanted_max_xtargets(id);
         let Some(c) = self.cl(id) else { return };
         c.xt.max = max;
-        // dynamic zone safe returns: not ported (instances)
         // OP_XTargetResponse (UF and later): max xtargets, then 0
         let mut x = u32::from(max).to_le_bytes().to_vec();
         x.extend(0u32.to_le_bytes());
@@ -1217,7 +1267,7 @@ impl Server {
             // SendAppearancePacket(AppearanceType::PVP, 1) to everyone
             self.send_appearance(id, 4, 1, true);
         }
-        // AA stats; OP_ExpUpdate (needs the exp table) and the AA timers are not ported
+        // AA stats, OP_ExpUpdate and the AA timers
         if self.cl(id).is_some_and(|c| c.level >= 51) {
             self.send_aa_stats(id);
         }
@@ -1231,7 +1281,7 @@ impl Server {
         strcpy(&mut zsn.name2, &pod::cstr(&c.pp.name));
         zsn.unknown0 = 0x0A;
         c.queue(OP_RaidUpdate, pod::to_vec(&zsn));
-        // guild members/URL/channel/LFGuild and SendGuildMOTD: guilds are not ported
+        // guild members/URL/channel/LFGuild and SendGuildMOTD: `send_guild_zone_in_packets`, from `complete_connect`
     }
 
     /// EntityList::SendZoneSpawnsBulk: every spawned mob (clients and NPCs, in entity id order),
@@ -1338,9 +1388,25 @@ impl Server {
 
     /// Mob::MakeBuffsPacket(for_target = false) for a client: OP_BuffCreate with every buff
     pub(crate) fn send_buffs_packet(&mut self, id: u16) {
-        let Some(m) = self.entity.mob_ref(id) else {
-            return;
-        };
+        if let Some(b) = self.make_buffs_packet(id)
+            && let Some(c) = self.cl(id)
+        {
+            c.queue(OP_BuffCreate, b);
+        }
+    }
+
+    /// Mob::SendBuffsToClient: the buff list of `mob` (any mob) to the client `to`
+    pub(crate) fn send_mob_buffs_to(&mut self, mob: u16, to: u16) {
+        if let Some(b) = self.make_buffs_packet(mob)
+            && let Some(c) = self.cl(to)
+        {
+            c.queue(OP_BuffCreate, b);
+        }
+    }
+
+    /// Mob::MakeBuffsPacket(for_target = false): the body of OP_BuffCreate for a client or an NPC
+    pub(crate) fn make_buffs_packet(&self, id: u16) -> Option<Vec<u8>> {
+        let m = self.entity.mob_ref(id)?;
         let names: Vec<Vec<u8>> = self
             .entity
             .clients
@@ -1384,9 +1450,7 @@ impl Server {
         for e in &entries {
             b.extend_from_slice(eq_rof2::pod::bytes(e));
         }
-        if let Some(c) = self.cl(id) {
-            c.queue(OP_BuffCreate, b);
-        }
+        Some(b)
     }
 
     /// ZoneDatabase::LoadCharacterDisciplines: the learned disciplines, then OP_DisciplineUpdate
@@ -1450,7 +1514,8 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.entering_messages(id).await;
         self.phase("cc: entering messages", t);
-        // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
+        self.send_discipline_timers(id);
+        // EVENT_ENTER_ZONE of the player scripts
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
         // EVENT_ENTER_ZONE of the zone script
         self.quest_event_zone(
@@ -1501,7 +1566,78 @@ impl Server {
         let t = self.loop_stats.is_some().then(std::time::Instant::now);
         self.send_guild_zone_in_packets(id).await;
         self.phase("cc: guild", t);
-        // raids, buffs, zone appearances, nimbus/illusion effects, wear change: not ported
+        // EntityList::SendZoneAppearance: who sits or lies is in the spawn packet (StandState).
+        // EntityList::SendNimbusEffects: the particle effects (up to 3) of every other mob that has some
+        let nimbus: Vec<(u16, [u32; 3])> = self
+            .entity
+            .npcs
+            .iter()
+            .map(|(&i, n)| (i, n.combat.nimbus))
+            .chain(
+                self.entity
+                    .clients
+                    .iter()
+                    .map(|(&i, c)| (i, c.combat.nimbus)),
+            )
+            .filter(|&(i, n)| i != id && n != [0; 3])
+            .collect();
+        if let Some(c) = self.cl(id) {
+            for (mob, effects) in nimbus {
+                for (slot, effect) in effects.into_iter().enumerate() {
+                    if effect == 0 {
+                        continue;
+                    }
+                    // SendSpellEffect(effect, 1000 / 2000 / 3000, 0, 1, 3000, false, c)
+                    let mut b = Vec::with_capacity(28);
+                    for v in [
+                        effect,
+                        u32::from(mob),
+                        u32::from(mob),
+                        1000 * (slot as u32 + 1),
+                        0,
+                        3000,
+                    ] {
+                        b.extend(v.to_le_bytes());
+                    }
+                    b.extend([1, 1, 0, 0]);
+                    c.queue_connected(OP_SpellEffect, b);
+                }
+            }
+        }
+        // EntityList::SendAppearanceEffects: the saved appearance effects of every other mob, five to a
+        // packet (Mob::SendSavedAppearanceEffects). Fixed vs C++: the effects are not saved a second time
+        // (upstream's SendAppearanceEffect adds them to the mob's list again for every client that zones in)
+        let saved: Vec<(u16, [(i32, i32); 20])> = self
+            .entity
+            .npcs
+            .iter()
+            .map(|(&i, n)| (i, n.mob.appearance_effects))
+            .chain(
+                self.entity
+                    .clients
+                    .iter()
+                    .map(|(&i, c)| (i, c.mob.appearance_effects)),
+            )
+            .filter(|&(i, e)| i != id && e[0].0 != 0)
+            .collect();
+        if let Some(c) = self.cl(id) {
+            for (mob, effects) in saved {
+                for group in effects.chunks(5).filter(|g| g[0].0 != 0) {
+                    // LevelAppearance_Struct: spawn_id, then (parm, slot, ground) five times
+                    let mut p = [0u32; 16];
+                    p[0] = u32::from(mob);
+                    for (k, &(effect, slot)) in group.iter().enumerate() {
+                        p[1 + 3 * k] = effect as u32;
+                        p[2 + 3 * k] = slot as u32;
+                    }
+                    c.queue(
+                        OP_LevelAppearance,
+                        p.iter().flat_map(|v| v.to_le_bytes()).collect(),
+                    );
+                }
+            }
+        }
+        self.send_illusion_wear_changes(id);
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }
@@ -1608,7 +1744,7 @@ impl Server {
         self.phase("cc: disciplines", t);
         // the last reader of the prefetched reads
         self.zone_in_connect.remove(&id);
-        // alternate currency, guilds, dynamic zones, adventures, bazaar: not ported
+        // alternate currency and adventures went out in `finish_zone_entry`, guilds and dynamic zones above
         // worldserver.RequestTellQueue(GetName())
         let mut rq = [0i8; 64];
         if let Some(c) = self.cl(id) {
@@ -1629,7 +1765,7 @@ impl Server {
                 "Kicking character [{}] from zone, not allowed here (missing requirements)",
                 self.name_of(id)
             );
-            // GoToBind: zoning to the bind point is not ported
+            self.go_to_bind(id);
         }
     }
 
@@ -1802,6 +1938,7 @@ impl Server {
             }
             self.guild_tribute_zone_in(id).await;
         }
+        self.send_lfguild_status(id);
     }
 
     pub fn handle_get_guilds_list(&mut self, id: u16) {
@@ -2028,6 +2165,7 @@ impl Server {
                     true,
                 );
                 self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_SHOW, 1, true);
+                self.client_update_who(id, 0);
                 crate::guilds::GuildManager::send_guild_refresh(
                     &self.world,
                     new_id,
@@ -2168,6 +2306,7 @@ impl Server {
         self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_ID, gid, true);
         self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_RANK, rank as u32, true);
         self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_SHOW, 1, true);
+        self.client_update_who(id, 0);
 
         // Notify world server of new member
         crate::guilds::GuildManager::send_char_refresh(&self.world, 0, gid, char_id);
@@ -2433,6 +2572,7 @@ impl Server {
                 true,
             );
             self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_SHOW, 0, true);
+            self.client_update_who(tid, 0);
         }
         crate::guilds::GuildManager::send_char_refresh(
             &self.world,
@@ -2852,6 +2992,113 @@ mod exp_bar_tests {
         assert!(
             (164..=166).contains(&steps),
             "half way is about 165 of 330: {steps}"
+        );
+    }
+
+    /// CompleteConnect: a client that zones in is sent the particle effects of the mobs that have some
+    /// (EntityList::SendNimbusEffects), and a sitting or feigning player is spawned so (StandState).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_that_zones_in_sees_the_nimbus_effects_and_who_sits() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for _ in 0..2 {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ReceivedZoneEntry;
+            c.level = 10;
+            c.class_ = 1;
+            ids.push(s.entity.add_client(c));
+        }
+        let other = s.entity.clients.get_mut(&ids[1]).unwrap();
+        other.combat.nimbus = [0, 77, 0];
+        other.mob.appearance_effects[0] = (12, 4);
+        other.combat.sitting = true;
+        assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 110);
+        other.combat.sitting = false;
+        other.combat.feigned = true;
+        assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 115);
+        other.combat.feigned = false;
+        assert_eq!({ other.fill_spawn_struct(false).spawn.StandState }, 100);
+        // the other client is under an illusion (SE_Illusion in a buff)
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(580, 58, 1, 100, false));
+        let row = eq_db_repos::tables::character_buffs::CharacterBuffs {
+            spell_id: 580,
+            caster_level: 10,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        let b = s.buffs_mut(ids[1]).unwrap();
+        b.slots.resize_with(4, || None);
+        b.slots[0] = Some(crate::buffs::Buff { row, caster: 0 });
+        s.complete_connect(ids[0]).await;
+        // its look, one wear change for each of the 7 tintable slots
+        let wear: Vec<u16> = s.entity.clients[&ids[0]]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_WearChange)
+            .map(|(_, b)| u16::from_le_bytes([b[0], b[1]]))
+            .collect();
+        assert_eq!(wear, vec![ids[1]; 7]);
+        let effects: Vec<Vec<u8>> = s.entity.clients[&ids[0]]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_SpellEffect)
+            .map(|(_, b)| b.clone())
+            .collect();
+        assert_eq!(effects.len(), 1);
+        let word = |i: usize| u32::from_le_bytes(effects[0][i * 4..i * 4 + 4].try_into().unwrap());
+        // effect 77 on the other client, the second slot: 2000 ms
+        assert_eq!(
+            (word(0), word(1), word(2), word(3), word(5)),
+            (77, u32::from(ids[1]), u32::from(ids[1]), 2000, 3000)
+        );
+        // the saved appearance effect of the other client: effect 12 in slot 4
+        let looks: Vec<&Vec<u8>> = s.entity.clients[&ids[0]]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_LevelAppearance)
+            .map(|(_, b)| b)
+            .collect();
+        assert_eq!(looks.len(), 1);
+        let word = |i: usize| u32::from_le_bytes(looks[0][i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!((word(0), word(1), word(2)), (u32::from(ids[1]), 12, 4));
+    }
+
+    /// CompleteConnect: a character that may not be in the zone (here: under its minimum level) is sent
+    /// to its bind point; one that may be stays.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_character_not_allowed_in_the_zone_goes_to_its_bind_point() {
+        let mut row = itest::test_zone_row();
+        row.min_level = 50;
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![row]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut ids = vec![];
+        for level in [10u8, 50] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ReceivedZoneEntry;
+            c.level = level;
+            c.class_ = 1;
+            c.pp.binds[0].zone_id = 1;
+            ids.push(s.entity.add_client(c));
+        }
+        for &id in &ids {
+            s.complete_connect(id).await;
+        }
+        assert_eq!(
+            s.entity.clients[&ids[0]].zone_mode,
+            crate::client::ZoneMode::GateToBindPoint,
+            "level 10 in a zone for level 50 and up"
+        );
+        assert_ne!(
+            s.entity.clients[&ids[1]].zone_mode,
+            crate::client::ZoneMode::GateToBindPoint
         );
     }
 

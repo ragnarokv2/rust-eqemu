@@ -1,4 +1,4 @@
-//! The client and world fuzzes again with a scratch database behind the zone, full of rows with extreme
+//! The client, world and GM command fuzzes again with a scratch database behind the zone, full of rows with extreme
 //! values (needs EQEMU_SERVER_DIR; skips without). Scratch copies `zz_rustzone_fuzz<pid>_<table>` of the
 //! tables the DB-backed handlers read (merchant, guild bank, parcels, trader, ...) are filled with rows
 //! whose ids match the fuzzing clients and the merchant and whose numbers sit at the ends of their column
@@ -55,6 +55,59 @@ const DB_TABLES: &[&str] = &[
     "friends",
     "quest_globals",
     "data_buckets",
+    // what the GM commands read
+    "npc_types",
+    "spawn2",
+    "spawngroup",
+    "spawnentry",
+    "grid",
+    "grid_entries",
+    "doors",
+    "object",
+    "ground_spawns",
+    "traps",
+    "zone",
+    "zone_points",
+    "zone_flags",
+    "graveyard",
+    "rule_values",
+    "variables",
+    "command_settings",
+    "command_subsettings",
+    "account_ip",
+    "account_flags",
+    "banned_ips",
+    "petitions",
+    "bug_reports",
+    "loottable",
+    "loottable_entries",
+    "lootdrop",
+    "lootdrop_entries",
+    "npc_faction",
+    "faction_list",
+    "instance_list",
+    "instance_list_player",
+    "character_instance_safereturns",
+    "task_activities",
+    "npc_spells",
+    "npc_spells_entries",
+    "aa_ability",
+    "aa_ranks",
+    "skill_caps",
+    "level_exp_mods",
+    "character_exp_modifiers",
+    "raid_details",
+    "raid_members",
+    "group_id",
+    "group_leaders",
+    "saylink",
+    "name_filter",
+    "character_disciplines",
+    "character_inspect_messages",
+    "spell_buckets",
+    "spell_globals",
+    "zone_state_spawns",
+    "respawn_times",
 ];
 
 fn extreme_value(r: &mut Rng, name: &str, ty: &str) -> Option<String> {
@@ -195,6 +248,10 @@ fn the_database_handlers_survive_extreme_rows() {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(4);
+    let gm_rounds: usize = std::env::var("FUZZ_GM_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -211,7 +268,8 @@ fn the_database_handlers_survive_extreme_rows() {
             make_scratch(&pool, &mut r, &prefix).await;
             let db = crate::db::Db::with_prefix(pool.clone(), &prefix);
             one_seed(seed, iters, db.clone(), &mut found).await;
-            one_world_seed(seed, iters, db, &mut found).await;
+            one_world_seed(seed, iters, db.clone(), &mut found).await;
+            one_gm_seed(seed, gm_rounds, db, &mut found).await;
             drop_scratch(&pool, &prefix).await;
         }
         pool.disconnect().await.ok();

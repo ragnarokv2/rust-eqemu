@@ -60,8 +60,11 @@ struct Geo {
 
 impl Geo {
     /// The zone's own map and navmesh, and walkable points around its safe point (read from the
-    /// real zone table, read only). None when the database is not configured.
+    /// real zone table, read only). None when the database is not configured or the map file is not there.
     async fn load() -> Option<Geo> {
+        if !crate::itest::has_map(ZONE_NAME) {
+            return None;
+        }
         let pool = db_pool().await?;
         let safe: Option<(f32, f32, f32)> = pool
             .get_conn()

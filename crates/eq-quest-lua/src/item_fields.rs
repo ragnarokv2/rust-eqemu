@@ -33,6 +33,7 @@ pub(crate) const ZONE_FIELDS: &[&str] = &[
     "GetSafeHeading",
     "GetZoneType",
     "GetGraveyardID",
+    "GetInstanceTimeRemaining",
     "IsCity",
     "IsHotzone",
     "IsIdleWhenEmpty",

@@ -434,8 +434,10 @@ impl World {
                 .iter()
                 .filter(|i| i.character_id == e.id && ![3, 4, 5, 6, 8, 15, 16].contains(&i.slot_id))
                 .collect();
-            if inv.is_empty() {
-                eq_log::error!("Error loading inventory for {}", e.name);
+            // GetCharSelInventory is false when the account's characters wear nothing at all (not when this
+            // one is naked), and the C++ says so with a printf: nothing failed, so it is no error line
+            if inventories.is_empty() {
+                eq_log::info!("Error loading inventory for {}", e.name);
             } else {
                 for m in 0..9 {
                     let slot = slot_from_material(m);

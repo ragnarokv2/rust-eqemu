@@ -56,12 +56,18 @@ impl Server {
         if skill == 0 {
             return;
         }
-        if c.combat.mend.active() {
+        // pTimerMend: a persistent timer, so a zone change does not make Mend ready
+        let now = crate::unix_now() as u32;
+        if !c.ptimers.expired(crate::ptimer::MEND, false, now) {
             c.message(CHAT_RED, "Ability recovery time not yet met.");
             return;
         }
         // no floor upstream (a negative time wraps): kept at 0 here
-        c.combat.mend.start((MEND_REUSE - reduction).max(0) * 1000);
+        c.ptimers.start(
+            crate::ptimer::MEND,
+            (MEND_REUSE - reduction).max(0) as u32,
+            now,
+        );
         let max = c.max_hp;
         let current = c.combat_hp();
         let mendhp = max / 4;
@@ -420,7 +426,29 @@ mod tests {
         assert!(told(&s, client, MEND_SUCCESS));
         s.handle_mend(client);
         assert_eq!(hp(&s, client), 200, "the timer holds it");
-        crate::timer::set_for_test(10_000 + 361_000);
+        // the timer is one of the character's stored timers: a zone change keeps it
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(crate::ptimer::MEND, now), 360);
+        assert!(
+            c.ptimers
+                .take_store(1, now)
+                .1
+                .iter()
+                .any(|r| r.r#type == crate::ptimer::MEND),
+            "it is written with the character"
+        );
+        // six minutes later
+        c.ptimers.start(crate::ptimer::MEND, 360, now - 361);
+        c.set_combat_hp(100);
+        s.handle_mend(client);
+        assert_eq!(hp(&s, client), 200, "ready again");
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .ptimers
+            .clear(crate::ptimer::MEND);
         s.entity.clients.get_mut(&client).unwrap().pp.skills[SKILL_MEND] = 0;
         s.handle_mend(client);
         assert_eq!(hp(&s, client), 200, "no skill: nothing");
@@ -433,7 +461,12 @@ mod tests {
         s.entity.clients.get_mut(&client).unwrap().pp.skills[SKILL_MEND] = 10;
         let mut worsened = false;
         for _ in 0..400u32 {
-            s.entity.clients.get_mut(&client).unwrap().combat.mend = Default::default();
+            s.entity
+                .clients
+                .get_mut(&client)
+                .unwrap()
+                .ptimers
+                .clear(crate::ptimer::MEND);
             s.entity
                 .clients
                 .get_mut(&client)

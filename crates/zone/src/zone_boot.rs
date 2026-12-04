@@ -377,7 +377,12 @@ impl Server {
                 find_best_z_height_adjust: self.rules.i("Map:FindBestZHeightAdjust"),
             };
             let dir = self.cfg.dir.join(&self.cfg.map_dir);
-            let (m, w, p) = crate::zone_npcs::load_geometry(&dir, &name, limits);
+            let (m, w, p) = crate::zone_npcs::load_geometry(
+                &dir,
+                &name,
+                limits,
+                self.rules.i("Pathing:MaxNavmeshNodes"),
+            );
             z.spawns.map = m;
             z.spawns.water = w;
             z.spawns.pathing = p;
@@ -430,6 +435,7 @@ impl Server {
         self.load_npc_scale_data().await;
         self.load_character_corpses().await;
         if self.rules.b("TaskSystem:EnableTaskSystem") {
+            // an error is logged and remembered there (`TaskManager::unread`)
             let _ = self.tasks.load_tasks(&self.db).await;
         }
         let Some(z) = self.zone.as_mut() else {
@@ -610,6 +616,15 @@ impl Server {
         }
         if let Some(z) = self.zone.as_mut() {
             z.process_auth();
+        }
+        // Zone::Process: one queued Zones:Signal a pass is EVENT_SIGNAL of the zone script
+        if let Some(sig) = self.zone.as_mut().and_then(|z| z.zone_signals.pop_front()) {
+            self.quest_event_zone(
+                crate::quest::Event::Signal,
+                &sig.to_string(),
+                0,
+                Default::default(),
+            );
         }
         // spawn_conditions.Process, the spawn2 pass, delayed grids; MobMovementManager last
         self.zone_spawn_process().await;

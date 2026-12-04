@@ -1,0 +1,17 @@
+[package]
+name = "eq-events"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Optional live event feed of the Rust servers (not in the C++): what the zones report of their players, kept in a ring and served as JSON and as server-sent events on a localhost HTTP port"
+publish = false
+
+[dependencies]
+axum = "0.8"
+futures-util = { version = "0.3", default-features = false }
+serde = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["net", "rt", "sync"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

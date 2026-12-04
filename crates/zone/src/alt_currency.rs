@@ -5,8 +5,8 @@
 //!
 //! The values live in `character_alt_currency` (`Client::alt_currency`, read when the client zones in and
 //! written on every change); the currencies in `alternate_currency` are read when needed.
-//! Not ported: `EVENT_ALT_CURRENCY_*` quest events, the merchant buy and sell player event logs, the trader
-//! and buyer mode ending of a reclaim.
+//! Not ported: the merchant buy and sell player event logs, the trader
+//! and buyer mode ending of a reclaim. The `EVENT_ALT_CURRENCY_*` quest events are raised below.
 
 use crate::transfer_check::Transfer;
 use eq_db_repos::tables::{
@@ -20,6 +20,7 @@ use crate::inventory_profile::{
     INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN, invbag, invslot,
 };
 use crate::item_instance::ItemInstance;
+use crate::log;
 
 /// `Class::AlternateCurrencyMerchant`
 const CLASS_ALT_CURRENCY_MERCHANT: u8 = 70;
@@ -77,35 +78,41 @@ impl Server {
             .unwrap_or(0)
     }
 
-    /// `database.LoadAltCurrencyValues`, once
-    async fn ensure_alt_currency(&mut self, id: u16) {
+    /// `database.LoadAltCurrencyValues`, once. False: the balances are not known (the read failed and
+    /// is tried again at the next use). Fixed vs C++: a balance is then not changed, where a change
+    /// would start from 0 and write that over the stored balance.
+    async fn ensure_alt_currency(&mut self, id: u16) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
-            return;
+            return false;
         };
         if c.alt_currency_loaded {
-            return;
+            return true;
         }
         let cid = c.character_id;
-        let mut values = std::collections::HashMap::new();
-        if let Ok(mut conn) = self.db.conn().await {
-            let rows: Vec<CharacterAltCurrency> = crate::db::ok(
-                self.db
-                    .repo::<CharacterAltCurrency>()
-                    .get_where(&mut conn, &format!("char_id = {cid}"))
-                    .await,
-                "LoadAltCurrencyValues",
-            );
-            for r in rows {
-                values.insert(r.currency_id, r.amount);
-            }
+        let rows = async {
+            let mut conn = self.db.conn().await?;
+            self.db
+                .repo::<CharacterAltCurrency>()
+                .get_where(&mut conn, &format!("char_id = {cid}"))
+                .await
         }
+        .await;
+        let rows = match rows {
+            Ok(r) => r,
+            Err(e) => {
+                crate::db::note_err(&e);
+                log!(Error, "MySQL query failed (LoadAltCurrencyValues): {e}");
+                return false;
+            }
+        };
         if let Some(c) = self.cl(id) {
             // a value changed before the load keeps its place
-            for (k, v) in values {
-                c.alt_currency.entry(k).or_insert(v);
+            for r in rows {
+                c.alt_currency.entry(r.currency_id).or_insert(r.amount);
             }
             c.alt_currency_loaded = true;
         }
+        true
     }
 
     /// `ZoneDatabase::UpdateAltCurrencyValue`
@@ -113,17 +120,10 @@ impl Server {
         let Ok(mut conn) = self.db.conn().await else {
             return;
         };
+        // `ReplaceOne`: one statement, so a balance is never left deleted and not written
         let repo = self.db.repo::<CharacterAltCurrency>();
         crate::db::ok(
-            repo.delete_where(
-                &mut conn,
-                &format!("char_id = {cid} AND currency_id = {currency_id}"),
-            )
-            .await,
-            "UpdateAltCurrencyValue",
-        );
-        crate::db::ok(
-            repo.insert_many(
+            repo.replace_many(
                 &mut conn,
                 &[CharacterAltCurrency {
                     char_id: cid,
@@ -164,7 +164,9 @@ impl Server {
         {
             return 0;
         }
-        self.ensure_alt_currency(id).await;
+        if !self.ensure_alt_currency(id).await {
+            return 0;
+        }
         let Some(c) = self.cl(id) else { return 0 };
         let cur = i64::from(c.alt_currency.get(&currency_id).copied().unwrap_or(0));
         let new_value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
@@ -186,6 +188,9 @@ impl Server {
     /// `Client::SetAlternateCurrencyValue`
     pub(crate) async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
         let cur = self.alt_currency_value(id, currency_id).await;
+        if !self.cl(id).is_some_and(|c| c.alt_currency_loaded) {
+            return;
+        }
         if cur == value
             || !self
                 .alt_currencies()
@@ -257,6 +262,29 @@ impl Server {
             n.npc_type.merchanttype,
             self.primary_faction_of(npc),
         ))
+    }
+
+    /// `EVENT_ALT_CURRENCY_MERCHANT_BUY` / `_SELL`: "currency, npc type, merchant type, item, cost"
+    fn alt_merchant_event(
+        &mut self,
+        id: u16,
+        event: crate::quest::Event,
+        npc: u16,
+        currency: u32,
+        item: u32,
+        cost: u32,
+    ) {
+        if !self.quest_player_has_sub(event) {
+            return;
+        }
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let data = format!(
+            "{currency} {} {} {item} {cost}",
+            n.npc_type.npc_id, n.npc_type.merchanttype
+        );
+        self.quest_event_player(event, id, &data);
     }
 
     /// Makes the merchant's list and its items known before `alt_merchant_entries` reads them: the
@@ -361,7 +389,7 @@ impl Server {
         if d.len() != 12 {
             return;
         }
-        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+        let Some((npc, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
         if self
@@ -406,6 +434,14 @@ impl Server {
             }
             return;
         }
+        self.alt_merchant_event(
+            id,
+            crate::quest::Event::AltCurrencyMerchantBuy,
+            npc,
+            currency,
+            item.ID,
+            cost,
+        );
         self.add_alt_currency(id, currency, -i64::from(cost)).await;
         let charges = if item.MaxCharges != 0 {
             item.MaxCharges
@@ -573,7 +609,7 @@ impl Server {
         if d.len() != 16 {
             return;
         }
-        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+        let Some((npc, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
         if self
@@ -624,6 +660,14 @@ impl Server {
                 .await;
             cost = cost.saturating_mul(charges);
         }
+        self.alt_merchant_event(
+            id,
+            crate::quest::Event::AltCurrencyMerchantSell,
+            npc,
+            currency,
+            item.ID,
+            cost,
+        );
         let mut reply = d.to_vec();
         reply[8..12].copy_from_slice(&charges.to_le_bytes());
         reply[12..16].copy_from_slice(&cost.to_le_bytes());
@@ -680,6 +724,7 @@ mod tests {
                 max_hp: 10,
                 current_hp: 10,
                 level: 30,
+                npc_id: 4242,
                 merchanttype: 77,
                 alt_currency_type: CURRENCY,
                 ..Default::default()
@@ -767,6 +812,23 @@ mod tests {
         // a currency that does not exist
         assert_eq!(s.add_alt_currency(id, 99, 5).await, 0);
         assert_eq!(s.alt_currency_value(id, 99).await, 0);
+    }
+
+    /// Balances that could not be read are not known: nothing is added to or set over them (a change
+    /// would start from 0 and be written over the stored balance), and the read is tried again.
+    #[tokio::test]
+    async fn a_balance_that_could_not_be_read_is_not_changed() {
+        let (mut s, id, _npc) = world();
+        s.cl(id).unwrap().alt_currency_loaded = false;
+        assert_eq!(s.add_alt_currency(id, CURRENCY, 25).await, 0);
+        s.set_alt_currency(id, CURRENCY, 7).await;
+        let c = s.cl(id).unwrap();
+        assert!(c.alt_currency.is_empty(), "{:?}", c.alt_currency);
+        assert!(!c.alt_currency_loaded, "the read is tried again");
+        assert!(
+            !c.outbox.iter().any(|(o, _)| *o == OP_AltCurrency),
+            "no balance was sent"
+        );
     }
 
     /// The item source holds only what was loaded: a merchant list whose items nobody read yet must
@@ -963,5 +1025,42 @@ mod tests {
         s.handle_alt_currency_sell(id, &le(&[m, 25, 1, 0])).await;
         assert_eq!(count_of(&mut s, id, WARES), 1);
         assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+    }
+
+    /// EVENT_ALT_CURRENCY_MERCHANT_BUY and _SELL reach the player script with the currency, the merchant's
+    /// NPC type and merchant list, the item and the cost.
+    #[tokio::test]
+    async fn the_merchant_events_reach_the_player_script() {
+        let (mut s, id, npc) = world();
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/player.lua",
+                "function event_alt_currency_merchant_buy(e)\n\
+                   e.self:SetEntityVariable('buy', e.currency_id .. ':' .. e.npc_id .. ':' .. e.merchant_id .. ':' .. e.item_id .. ':' .. e.item_cost)\n\
+                 end\n\
+                 function event_alt_currency_merchant_sell(e)\n\
+                   e.self:SetEntityVariable('sell', e.currency_id .. ':' .. e.npc_id .. ':' .. e.merchant_id .. ':' .. e.item_id .. ':' .. e.item_cost)\n\
+                 end\n",
+            )],
+        );
+        let m = u32::from(npc);
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 250);
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES, 1]))
+            .await;
+        s.quest_flush().await;
+        assert_eq!(
+            crate::quest_events_raised::var(&s, id, "buy").as_deref(),
+            Some("5:4242:77:9100:100")
+        );
+        let again = ItemInstance::create_base(s.get_item(WARES).unwrap(), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(23, again);
+        s.handle_alt_currency_sell(id, &le(&[m, 23, 1, 0])).await;
+        s.quest_flush().await;
+        assert_eq!(
+            crate::quest_events_raised::var(&s, id, "sell").as_deref(),
+            Some("5:4242:77:9100:50")
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

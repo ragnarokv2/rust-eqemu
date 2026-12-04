@@ -66,6 +66,7 @@ pub(crate) fn zone_field(z: &Zone, row: Option<&ZoneRow>, name: &str) -> Option<
             Bool(false),
         ),
         "GetZoneType" => int(i64::from(z.zone_type)),
+        "GetInstanceTimeRemaining" => int(i64::from(z.instance_time_remaining)),
         "GetGraveyardID" => int(z.graveyard_id as i64),
         "IsCity" => Bool(z.is_city),
         "IsHotzone" => Bool(z.is_hotzone),

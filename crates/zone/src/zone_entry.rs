@@ -48,6 +48,8 @@ pub struct ZoneEntryReads {
     pub aa_rows: Vec<CharacterAlternateAbilities>,
     /// None: the rule is off, nothing was read
     pub pet: Option<Option<SavedPet>>,
+    /// the suspended minion's rows (`Err`: the read failed, which is not "no minion")
+    pub suspended_pet: Result<Option<SavedPet>, ()>,
     /// the inventory rows, or why they could not be read
     pub inventory: Result<InventoryRaw, String>,
     /// the `items` rows the inventory and the shared bank name
@@ -59,8 +61,52 @@ pub struct ZoneEntryReads {
     pub guild: Option<(u32, Option<crate::guilds::Guild>)>,
     /// what LoadClientTaskState reads (None: the task system is off)
     pub tasks: Option<Result<crate::task_manager::TaskRaw, String>>,
+    /// `GetCharMaxLevelFromBucket` when `Character:PerCharacterBucketMaxLevel` is on, else 0
+    pub client_max_level: u8,
+    /// the heroic scaling buckets of the character (`HeroicBonusBucket`), when the rule is on
+    pub heroic_buckets: Vec<(String, String)>,
     /// what `complete_connect` reads (None: it reads for itself, as the tests that run the writer inline do)
     pub connect: Option<ConnectReads>,
+    /// Why the client is not let in with these reads (None: they are what the tables hold). A query
+    /// that failed reads as "no rows": a client that played on with them would have its empty spell
+    /// book, pets, skills or coin written over what the tables hold at its next save.
+    pub refused: Option<String>,
+}
+
+impl ZoneEntryReads {
+    /// Why these reads cannot be trusted: `failed` of their queries failed (`db::ENTRY_FAILS` of the
+    /// task that ran them), a read gave an error, or the character row is not there.
+    pub fn why_refused(&self, failed: u32) -> Option<String> {
+        if failed != 0 {
+            return Some(format!(
+                "{failed} database queries failed during the zone entry reads"
+            ));
+        }
+        // a table that does not exist holds nothing, and nothing can be saved over it
+        let lost = |e: &&String| !crate::db::is_missing_table_text(e);
+        if let Some(e) = self.inventory.as_ref().err().filter(lost) {
+            return Some(format!("the inventory could not be read: {e}"));
+        }
+        if let Some(e) = self
+            .tasks
+            .as_ref()
+            .and_then(|t| t.as_ref().err())
+            .filter(lost)
+        {
+            return Some(format!("the tasks could not be read: {e}"));
+        }
+        let disciplines = self
+            .connect
+            .as_ref()
+            .and_then(|c| c.disciplines.as_ref().err());
+        if let Some(e) = disciplines.filter(lost) {
+            return Some(format!("the disciplines could not be read: {e}"));
+        }
+        if !self.loaded {
+            return Some("the character row was not found".into());
+        }
+        None
+    }
 }
 
 /// The group rows of a character: the `group_id` id, its members and the `group_leaders` row.
@@ -149,6 +195,7 @@ pub async fn read_connect(
                     &format!("name = '{}' LIMIT 1", eq_db_repos::escape(name)),
                 )
                 .await
+                .inspect_err(crate::db::note_err)
                 .ok()
                 .and_then(|r| r.first().map(|m| m.raidid as u32)),
             Err(_) => None,
@@ -230,6 +277,10 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
     let share = rules.b("Character:SharedBankPlat");
     let pet_rule = rules.b("Character:PetZoneWithOwner");
     let task_rule = rules.b("TaskSystem:EnableTaskSystem");
+    // Character:PerCharacterQglobalMaxLevel wins over the bucket rule (it is read in finish_zone_entry)
+    let heroic_scale = rules.b("Character:HeroicStatsUseDataBucketsToScale");
+    let bucket_max_level = rules.b("Character:PerCharacterBucketMaxLevel")
+        && !rules.b("Character:PerCharacterQglobalMaxLevel");
     let record_tasks = rules.b("TaskSystem:RecordCompletedTasks");
     let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
     pp.m_player_profile_version = crate::client::CLIENT_VERSION_ROF2 as u32;
@@ -257,17 +308,30 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         .iter()
         .find_map(|r| r.guild.map(|g| g.0))
         .filter(|g| *g != 0);
-    let ((inventory, item_rows), mail_key, entitled, aa_rows, pet, no_rent_expired, guild, tasks) = tokio::join!(
+    let (
+        (inventory, item_rows),
+        mail_key,
+        entitled,
+        aa_rows,
+        pet,
+        no_rent_expired,
+        guild,
+        tasks,
+        client_max_level,
+        heroic_buckets,
+    ) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
         db.total_time_played(accid),
         crate::aa::load_aa_rows(&db, cid),
         async {
-            if pet_rule {
+            let pet = if pet_rule {
                 Some(crate::pets::load_pet_info_of(&db, cid).await)
             } else {
                 None
-            }
+            };
+            // (read here and not on the zone thread, which stood still for the query at every zone entry)
+            (pet, crate::pets::load_pet_row(&db, cid, 1).await)
         },
         db.no_rent_expired(&name),
         async {
@@ -293,7 +357,22 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
                 Err(e) => Err(e.to_string()),
             })
         },
+        async {
+            if bucket_max_level {
+                char_max_level_from_bucket(&db, cid).await
+            } else {
+                0
+            }
+        },
+        async {
+            if heroic_scale {
+                db.character_buckets(cid, &HEROIC_BUCKETS).await
+            } else {
+                vec![]
+            }
+        },
     );
+    let (pet, suspended_pet) = pet;
     ZoneEntryReads {
         account,
         entry_rows,
@@ -309,13 +388,64 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         tables,
         aa_rows,
         pet,
+        suspended_pet,
         inventory,
         item_rows,
         no_rent_expired,
         guild,
         tasks,
+        client_max_level,
+        heroic_buckets,
         connect: None,
+        refused: None,
     }
+}
+
+/// `Client::GetCharMaxLevelFromBucket`: the numeric value of the character's `CharMaxLevel` bucket, else 0.
+/// (`Character:PerCharacterQglobalMaxLevel`, the same from the qglobal `CharMaxLevel`, is `char_max_level_from_qglobal`.)
+pub async fn char_max_level_from_bucket(db: &Db, cid: u32) -> u8 {
+    let v = db.character_bucket(cid, "CharMaxLevel").await;
+    // Strings::IsNumber then ToUnsignedInt cast to uint8
+    v.trim().parse::<u64>().map_or(0, |n| n as u8)
+}
+
+/// `HeroicBonusBucket` (common/emu_constants.h): the data buckets that scale the heroic stats
+pub const HEROIC_BUCKETS: [&str; 20] = [
+    "HWIS-MaxMana",
+    "HWIS-ManaRegen",
+    "HWIS-HealAmt",
+    "HINT-MaxMana",
+    "HINT-ManaRegen",
+    "HINT-SpellDmg",
+    "HSTR-MeleeDamage",
+    "HSTR-ShieldAC",
+    "HSTR-MaxEndurance",
+    "HSTR-EnduranceRegen",
+    "HSTA-MaxHP",
+    "HSTA-HPRegen",
+    "HSTA-MaxEndurance",
+    "HSTA-EnduranceRegen",
+    "HAGI-Avoidance",
+    "HAGI-MaxEndurance",
+    "HAGI-EnduranceRegen",
+    "HDEX-RangedDamage",
+    "HDEX-MaxEndurance",
+    "HDEX-EnduranceRegen",
+];
+
+/// `Client::GetCharMaxLevelFromQGlobal`: the numeric quest global `CharMaxLevel` that applies to the character in
+/// the zone (the character's own, or one for everyone), else 0.
+pub async fn char_max_level_from_qglobal(db: &Db, cid: u32, zone_id: u32) -> u8 {
+    let rows = db
+        .raw(&format!(
+            "SELECT `value` FROM {} WHERE name = 'CharMaxLevel' AND npcid = 0 AND (charid = 0 OR charid = {cid})              AND (zoneid = 0 OR zoneid = {zone_id}) AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP())              ORDER BY charid DESC, zoneid DESC",
+            db.t("quest_globals")
+        ))
+        .await;
+    rows.iter()
+        .filter_map(|r| r.first().and_then(|c| c.as_deref()))
+        .find_map(|c| String::from_utf8_lossy(c).trim().parse::<u64>().ok())
+        .map_or(0, |n| n as u8)
 }
 
 /// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.
@@ -452,19 +582,28 @@ impl Server {
             if flush_first {
                 writer.flush_at(cid, "zone_entry").await;
             }
-            let mut reads = read_zone_entry(job).await;
-            reads.connect = Some(
-                read_connect(
-                    &db,
-                    &writer,
-                    cid,
-                    &name,
-                    reads.guild.is_some(),
-                    seqs,
-                    task_system,
-                )
-                .await,
-            );
+            // the task's own count of failed queries says whether a read came back empty because its
+            // query failed
+            let (mut reads, failed) = crate::db::ENTRY_FAILS
+                .scope(std::cell::Cell::new(0), async {
+                    let mut reads = read_zone_entry(job).await;
+                    reads.connect = Some(
+                        read_connect(
+                            &db,
+                            &writer,
+                            cid,
+                            &name,
+                            reads.guild.is_some(),
+                            seqs,
+                            task_system,
+                        )
+                        .await,
+                    );
+                    let failed = crate::db::ENTRY_FAILS.with(std::cell::Cell::get);
+                    (reads, failed)
+                })
+                .await;
+            reads.refused = reads.why_refused(failed);
             mailbox
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -588,6 +727,113 @@ mod tests {
             "the new client was not finished with another character's reads"
         );
         assert!(s.zone_entry_mailbox.lock().unwrap().is_empty());
+    }
+
+    /// Reads whose queries failed are not what the tables hold: the task counts its own failed queries
+    /// (and no one else's), and a client with such reads is sent away before anything of it is taken in,
+    /// so that no later save writes the empty reads over the character.
+    #[tokio::test]
+    async fn a_client_whose_reads_failed_is_refused_and_nothing_of_it_is_saved() {
+        let (mut s, id, _) = waiting_client().await;
+        let job = ZoneEntryJob {
+            db: s.db.clone(),
+            rules: s.rules.clone(),
+            spells: s.spells.clone(),
+            cid: 7,
+            accid: 1,
+            name: "Late".into(),
+        };
+        // a query that fails outside the task's scope is not counted for it
+        crate::db::note_fail();
+        let (mut reads, failed) = crate::db::ENTRY_FAILS
+            .scope(std::cell::Cell::new(0), async {
+                let before = crate::db::ENTRY_FAILS.with(std::cell::Cell::get);
+                assert_eq!(before, 0, "the count starts with the task");
+                let reads = read_zone_entry(job).await;
+                (reads, crate::db::ENTRY_FAILS.with(std::cell::Cell::get))
+            })
+            .await;
+        assert!(failed > 0, "the dead database failed the reads");
+        reads.refused = reads.why_refused(failed);
+        let why = reads.refused.clone().expect("refused");
+        assert!(why.contains("database queries failed"), "{why}");
+        s.cl(id).unwrap().character_id = 7;
+        Box::pin(s.finish_zone_entry(id, reads)).await;
+        let c = s.cl(id).unwrap();
+        assert_eq!(c.client_state, crate::client::ClientState::Kicked);
+        assert!(!c.client_data_loaded && !c.data_loaded && !c.currency_loaded);
+        assert_eq!(
+            c.conn_state,
+            ConnState::ReceivedZoneEntry,
+            "it got no further"
+        );
+        assert!(c.outbox.is_empty(), "nothing was sent to it");
+    }
+
+    /// What `why_refused` goes by, one cause at a time.
+    #[tokio::test]
+    async fn the_refusal_names_its_cause() {
+        let (s, _id, _) = waiting_client().await;
+        let job = ZoneEntryJob {
+            db: s.db.clone(),
+            rules: s.rules.clone(),
+            spells: s.spells.clone(),
+            cid: 7,
+            accid: 1,
+            name: "Late".into(),
+        };
+        let mut r = read_zone_entry(job).await;
+        r.inventory = Ok(Default::default());
+        r.tasks = None;
+        r.connect = None;
+        r.loaded = true;
+        assert_eq!(
+            r.why_refused(0),
+            None,
+            "reads that are what the tables hold"
+        );
+        assert!(r.why_refused(3).unwrap().starts_with("3 database queries"));
+        r.loaded = false;
+        assert_eq!(
+            r.why_refused(0).as_deref(),
+            Some("the character row was not found")
+        );
+        r.loaded = true;
+        r.tasks = Some(Err("gone".into()));
+        assert_eq!(
+            r.why_refused(0).as_deref(),
+            Some("the tasks could not be read: gone")
+        );
+        r.inventory = Err("away".into());
+        assert_eq!(
+            r.why_refused(0).as_deref(),
+            Some("the inventory could not be read: away")
+        );
+        // a table that does not exist holds nothing and takes no save: not a reason
+        let gone = "Server error: `ERROR 1146 (42S02): Table 'peq.character_tasks' doesn't exist'";
+        r.inventory = Ok(Default::default());
+        r.tasks = Some(Err(gone.into()));
+        assert_eq!(r.why_refused(0), None);
+        let e = mysql_async::Error::Server(mysql_async::ServerError {
+            code: 1146,
+            message: "Table 'peq.character_tasks' doesn't exist".into(),
+            state: "42S02".into(),
+        });
+        assert!(crate::db::is_missing_table(&e));
+        assert!(crate::db::is_missing_table_text(&format!("{e}")), "{e}");
+        let counted = crate::db::ENTRY_FAILS
+            .scope(std::cell::Cell::new(0), async {
+                crate::db::note_err(&e);
+                let missing = crate::db::ENTRY_FAILS.with(std::cell::Cell::get);
+                crate::db::note_err(&mysql_async::Error::Server(mysql_async::ServerError {
+                    code: 1213,
+                    message: "Deadlock found".into(),
+                    state: "40001".into(),
+                }));
+                (missing, crate::db::ENTRY_FAILS.with(std::cell::Cell::get))
+            })
+            .await;
+        assert_eq!(counted, (0, 1), "only the query that lost data is counted");
     }
 
     /// Prefetched reads that found nothing (no group, no raid, no shared task, no lockouts).

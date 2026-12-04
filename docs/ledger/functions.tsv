@@ -1065,7 +1065,7 @@ zone/client.cpp Client::GetStartZone	unknown		-
 zone/client.cpp Client::GetTotalATK	unknown		-	
 zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_zone.rs	-	
 zone/client.cpp Client::GotoPlayer	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/client.cpp Client::GotoPlayerGroup	unknown		-	
+zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-	
 zone/client.cpp Client::GotoPlayerRaid	unknown		-	
 zone/client.cpp Client::GrantNameChange	unknown		-	
 zone/client.cpp Client::GrantPetNameChange	present	crates/zone/src/pet_rename.rs	-	
@@ -1959,9 +1959,9 @@ zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_ge
 zone/effects.cpp Client::TrainDiscipline	unknown		-	
 zone/effects.cpp Client::UseDiscipline	unknown		-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
-zone/effects.cpp EntityList::AESpell	unknown		-	
+zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	
 zone/effects.cpp EntityList::AETaunt	present	crates/zone/src/spell_tail.rs	-	
-zone/effects.cpp EntityList::MassGroupBuff	present	crates/zone/src/spell_melee.rs	-	
+zone/effects.cpp EntityList::MassGroupBuff	present	crates/zone/src/quest_act.rs	-	
 zone/effects.cpp Mob::GetActDoTDamage	present	crates/zone/src/spell_crit.rs	-	
 zone/effects.cpp Mob::GetActReflectedSpellDamage	present	crates/zone/src/spell_rest.rs	-	
 zone/effects.cpp Mob::GetActSpellCost	present	crates/eq-formulas/src/formulas.rs	-	
@@ -10883,7 +10883,7 @@ zone/spells.cpp Mob::DrawDebugCoordinateNode	unknown		-
 zone/spells.cpp Mob::FindBuff	unknown		-	
 zone/spells.cpp Mob::FindBuffBySlot	unknown		-	
 zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-	
-zone/spells.cpp Mob::GetAOERange	unknown		-	
+zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::GetBuffSlotFromType	unknown		-	
 zone/spells.cpp Mob::GetBuffSpellIDs	unknown		-	
 zone/spells.cpp Mob::GetCasterLevel	unknown		-	

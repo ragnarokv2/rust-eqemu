@@ -1124,7 +1124,12 @@ pub enum GroupOp {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClientOp {
     /// `Client:TeleportToPlayerByName` / `ByCharID` (`char_id` != 0)
-    GotoPlayer { name: String, char_id: u32 },
+    /// `scope`: 0 the client, 1 its group (`TeleportGroupToPlayerBy*`), 2 its raid
+    GotoPlayer {
+        name: String,
+        char_id: u32,
+        scope: u8,
+    },
     /// `Client:SetAATitle` / `SetTitleSuffix`
     Title { text: String, suffix: bool },
     /// `Client:ChangeLastName`, `NPC:ChangeLastName` / `ClearLastName`

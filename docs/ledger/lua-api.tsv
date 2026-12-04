@@ -202,7 +202,7 @@ Client:ApplySpell	missing			method, 5 overloads
 Client:ApplySpellGroup	missing			method, 5 overloads
 Client:ApplySpellRaid	missing			method, 6 overloads
 Client:AreTasksCompleted	missing			method
-Client:AreaTaunt	missing			method, 3 overloads
+Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	missing			method
 Client:AutoSplitEnabled	missing			method
@@ -584,10 +584,10 @@ Client:TGB	missing			method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua		method, 2 overloads
 Client:TakePlatinum	missing			method, 2 overloads
 Client:TaskSelector	present	crates/eq-quest-lua		method, 2 overloads
-Client:TeleportGroupToPlayerByCharID	missing			method
-Client:TeleportGroupToPlayerByName	missing			method
-Client:TeleportRaidToPlayerByCharID	missing			method
-Client:TeleportRaidToPlayerByName	missing			method
+Client:TeleportGroupToPlayerByCharID	present	crates/eq-quest-lua		method
+Client:TeleportGroupToPlayerByName	present	crates/eq-quest-lua		method
+Client:TeleportRaidToPlayerByCharID	present	crates/eq-quest-lua		method
+Client:TeleportRaidToPlayerByName	present	crates/eq-quest-lua		method
 Client:TeleportToPlayerByCharID	present	crates/eq-quest-lua		method
 Client:TeleportToPlayerByName	present	crates/eq-quest-lua		method
 Client:Thirsty	present	crates/eq-quest-lua		method
@@ -744,9 +744,9 @@ Entity:IsPlayerCorpse	present	crates/eq-quest-lua		method
 Entity:IsTrap	present	crates/eq-quest-lua		method
 Entity.null (property)	present	crates/eq-quest-lua		property
 Entity.valid (property)	present	crates/eq-quest-lua		property
-EntityList:AreaAttack	missing			method, 5 overloads
-EntityList:AreaSpell	missing			method, 4 overloads
-EntityList:AreaTaunt	missing			method, 3 overloads
+EntityList:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
+EntityList:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
+EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:CanAddHateForMob	present	crates/eq-quest-lua		method
 EntityList:ChannelMessage	missing			method
 EntityList:ClearClientPetitionQueue	missing			method
@@ -809,7 +809,7 @@ EntityList:HalveAggro	present	crates/eq-quest-lua		method
 EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua		method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
 EntityList:Marquee	missing			method, 3 overloads
-EntityList:MassGroupBuff	missing			method, 2 overloads
+EntityList:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:Message	missing		tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
@@ -1536,7 +1536,7 @@ Mob:AddNimbusEffect	present	crates/eq-quest-lua		method
 Mob:AddToHateList	present	crates/eq-quest-lua		method, 6 overloads
 Mob:ApplySpellBuff	present	crates/eq-quest-lua		method, 3 overloads
 Mob:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
-Mob:AreaSpell	missing			method, 4 overloads
+Mob:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 Mob:Attack	present	crates/eq-quest-lua		method, 6 overloads
 Mob:AttackAnimation	missing			method
 Mob:BehindMob	present	crates/eq-quest-lua		method, 4 overloads
@@ -1868,7 +1868,7 @@ Mob:IsTrackable	present	crates/eq-quest-lua		method
 Mob:IsWarriorClass	present	crates/eq-quest-lua		method
 Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
 Mob:Kill	present	crates/eq-quest-lua		method
-Mob:MassGroupBuff	missing			method, 2 overloads
+Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
 Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method
 Mob:MessageString	missing			method

@@ -1,4 +1,4 @@
-//! `Client:TeleportToPlayerBy*`, the title setters and the last name calls. The zone runs
+//! `Client:TeleportToPlayerBy*` (and the Group and Raid forms), the title setters and the last name calls. The zone runs
 //! them as one `HostAction::ClientOp` each (they zone a client, read the database or send packets).
 
 use mlua::UserDataMethods;
@@ -10,25 +10,34 @@ use crate::host::{ClientOp, EntKind, HostAction};
 pub(crate) fn add_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     // TeleportToPlayerByName / ByCharID: the lookup runs after the script, so the call answers true.
     // shortcut: upstream answers whether the player was found.
-    m.add_method("TeleportToPlayerByName", |_, e, name: String| {
-        client_only(e, "TeleportToPlayerByName")?;
-        e.host.act(HostAction::ClientOp {
-            id: e.r.id,
-            op: ClientOp::GotoPlayer { name, char_id: 0 },
+    for (suffix, scope) in [("", 0u8), ("Group", 1), ("Raid", 2)] {
+        let by_name = format!("Teleport{suffix}ToPlayerByName");
+        m.add_method(by_name.clone(), move |_, e, name: String| {
+            client_only(e, "TeleportToPlayerByName")?;
+            e.host.act(HostAction::ClientOp {
+                id: e.r.id,
+                op: ClientOp::GotoPlayer {
+                    name,
+                    char_id: 0,
+                    scope,
+                },
+            });
+            Ok(true)
         });
-        Ok(true)
-    });
-    m.add_method("TeleportToPlayerByCharID", |_, e, char_id: u32| {
-        client_only(e, "TeleportToPlayerByCharID")?;
-        e.host.act(HostAction::ClientOp {
-            id: e.r.id,
-            op: ClientOp::GotoPlayer {
-                name: String::new(),
-                char_id,
-            },
+        let by_id = format!("Teleport{suffix}ToPlayerByCharID");
+        m.add_method(by_id, move |_, e, char_id: u32| {
+            client_only(e, "TeleportToPlayerByCharID")?;
+            e.host.act(HostAction::ClientOp {
+                id: e.r.id,
+                op: ClientOp::GotoPlayer {
+                    name: String::new(),
+                    char_id,
+                    scope,
+                },
+            });
+            Ok(true)
         });
-        Ok(true)
-    });
+    }
     // SetAATitle(title[, save_to_database]): shortcut: the title is set for the session, a new title row is not made
     m.add_method(
         "SetAATitle",

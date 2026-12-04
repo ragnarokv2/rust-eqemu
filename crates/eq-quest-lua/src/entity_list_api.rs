@@ -87,6 +87,99 @@ type RandomArgs = (
 );
 
 pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
+    use crate::act_api::{ActOp, AreaSpellRest, area_op, area_spell_op};
+    type AreaAttackArgs = (
+        Option<AnyUserData>,
+        f32,
+        Option<i32>,
+        Option<i32>,
+        Option<bool>,
+        Option<i32>,
+    );
+    let mob = |o: Option<AnyUserData>| {
+        o.and_then(|o| o.borrow::<Ent>().ok().map(|t| t.r))
+            .unwrap_or_else(null)
+    };
+    // AreaAttack(attacker, distance[, slot[, count[, is_from_spell[, rounds]]]])
+    m.add_method(
+        "AreaAttack",
+        move |_, l, (a, distance, slot, count, from_spell, rounds): AreaAttackArgs| {
+            area_op(
+                &l.host,
+                mob(a),
+                ActOp::AreaAttack {
+                    distance,
+                    slot: slot.unwrap_or(13),
+                    count: count.unwrap_or(0),
+                    from_spell: from_spell.unwrap_or(false),
+                    rounds: rounds.unwrap_or(1),
+                },
+            );
+            Ok(())
+        },
+    );
+    // AreaSpell(caster, center, spell[, affect_caster[, resist_adjust[, max_targets]]])
+    m.add_method(
+        "AreaSpell",
+        move |_,
+              l,
+              (c, center, spell, rest): (
+            Option<AnyUserData>,
+            Option<AnyUserData>,
+            u32,
+            AreaSpellRest,
+        )| {
+            let center = mob(center);
+            if center.kind != EntKind::Null {
+                area_op(&l.host, mob(c), area_spell_op(center, spell, rest));
+            }
+            Ok(())
+        },
+    );
+    // MassGroupBuff(caster, center, spell[, affect_caster])
+    m.add_method(
+        "MassGroupBuff",
+        move |_,
+              l,
+              (c, center, spell, affect): (
+            Option<AnyUserData>,
+            Option<AnyUserData>,
+            u32,
+            Option<bool>,
+        )| {
+            let center = mob(center);
+            if center.kind != EntKind::Null {
+                area_op(
+                    &l.host,
+                    mob(c),
+                    ActOp::MassGroupBuff {
+                        center: center.id,
+                        spell,
+                        affect_caster: affect.unwrap_or(true),
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
+    // AreaTaunt(client[, range[, bonus_hate]])
+    m.add_method(
+        "AreaTaunt",
+        move |_, l, (c, range, bonus): (Option<AnyUserData>, Option<f32>, Option<i64>)| {
+            let who = mob(c);
+            if who.kind == EntKind::Client {
+                area_op(
+                    &l.host,
+                    who,
+                    ActOp::AreaTaunt {
+                        range: range.unwrap_or(0.0),
+                        bonus_hate: bonus.unwrap_or(0),
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
     m.add_method("GetClientByAccID", |lua, l, acct: u32| {
         let r = l
             .host

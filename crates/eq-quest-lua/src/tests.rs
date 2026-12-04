@@ -7691,6 +7691,8 @@ fn w4e_titles_last_names_and_teleport_emit_client_ops() {
   e.self:ClearLastName()
   e.other:ClearLastName()
   e.self:Say(tostring(e.other:TeleportToPlayerByName("Bob")))
+  e.other:TeleportGroupToPlayerByCharID(7)
+  e.other:TeleportRaidToPlayerByName("Cy")
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -7742,7 +7744,24 @@ end"#,
                 CLIENT,
                 ClientOp::GotoPlayer {
                     name: "Bob".into(),
-                    char_id: 0
+                    char_id: 0,
+                    scope: 0
+                }
+            ),
+            (
+                CLIENT,
+                ClientOp::GotoPlayer {
+                    name: String::new(),
+                    char_id: 7,
+                    scope: 1
+                }
+            ),
+            (
+                CLIENT,
+                ClientOp::GotoPlayer {
+                    name: "Cy".into(),
+                    char_id: 0,
+                    scope: 2
                 }
             ),
         ]

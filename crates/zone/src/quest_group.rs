@@ -179,13 +179,37 @@ impl Server {
     pub(crate) async fn quest_client_op(&mut self, id: u16, op: eq_quest_lua::ClientOp) {
         use eq_quest_lua::ClientOp;
         match op {
-            ClientOp::GotoPlayer { name, char_id } => {
+            ClientOp::GotoPlayer {
+                name,
+                char_id,
+                scope,
+            } => {
                 let name = if char_id != 0 {
                     self.char_name_by_id(char_id).await
                 } else {
                     name
                 };
-                self.client_goto_player(id, &name).await;
+                // Client::GotoPlayerGroup / GotoPlayerRaid: every member in this zone goes; the first one that
+                // cannot stops the rest (no group or raid: the client alone)
+                let mut who = vec![id];
+                let members = match scope {
+                    1 => self
+                        .group_id_of_client(id)
+                        .map(|g| self.group_zone_clients(g)),
+                    2 => self.raid_of_client(id).map(|r| self.raid_zone_clients(r)),
+                    _ => None,
+                };
+                if let Some(m) = members {
+                    who = m
+                        .into_iter()
+                        .filter(|c| self.entity.clients.contains_key(c))
+                        .collect();
+                }
+                for c in who {
+                    if !self.client_goto_player(c, &name).await {
+                        break;
+                    }
+                }
             }
             ClientOp::Title { text, suffix } => self.set_title(id, &text, suffix),
             ClientOp::LastName { text } => {

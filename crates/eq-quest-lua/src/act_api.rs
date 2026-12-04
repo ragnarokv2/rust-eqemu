@@ -91,6 +91,25 @@ pub enum ActOp {
     },
     /// `eq.remove_area(id)`
     RemoveArea(i32),
+    /// `Mob:AreaSpell(center, spell[, affect_caster[, resist_adjust[, max_targets]]])`
+    AreaSpell {
+        center: u32,
+        spell: u32,
+        affect_caster: bool,
+        resist_adjust: i32,
+        max_targets: i32,
+    },
+    /// `Mob:MassGroupBuff(center, spell[, affect_caster])`
+    MassGroupBuff {
+        center: u32,
+        spell: u32,
+        affect_caster: bool,
+    },
+    /// `Client:AreaTaunt([range[, bonus_hate]])`
+    AreaTaunt {
+        range: f32,
+        bonus_hate: i64,
+    },
     /// `eq.clear_areas()`
     ClearAreas,
 }
@@ -145,7 +164,70 @@ fn at(args: &[f32]) -> [f32; 4] {
     p
 }
 
+/// The area calls of `Lua_EntityList` and of `Lua_Mob` / `Lua_Client` share their ops: `who` runs it
+pub(crate) fn area_op(host: &std::rc::Rc<dyn crate::host::QuestHost>, who: EntRef, op: ActOp) {
+    if who.kind != EntKind::Null {
+        host.act(HostAction::Act { id: who.id, op });
+    }
+}
+
+/// `(affect_caster, resist_adjust, max_targets)` of an `AreaSpell` call
+pub(crate) type AreaSpellRest = (Option<bool>, Option<i32>, Option<i32>);
+
+pub(crate) fn area_spell_op(center: EntRef, spell: u32, rest: AreaSpellRest) -> ActOp {
+    ActOp::AreaSpell {
+        center: center.id,
+        spell,
+        affect_caster: rest.0.unwrap_or(true),
+        resist_adjust: rest.1.unwrap_or(0),
+        max_targets: rest.2.unwrap_or(0),
+    }
+}
+
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    m.add_method(
+        "AreaSpell",
+        |_, e, (c, spell, rest): (Option<AnyUserData>, u32, AreaSpellRest)| {
+            let center = other(c);
+            if center.kind != EntKind::Null {
+                area_op(&e.host, e.r, area_spell_op(center, spell, rest));
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "MassGroupBuff",
+        |_, e, (c, spell, affect): (Option<AnyUserData>, u32, Option<bool>)| {
+            let center = other(c);
+            if center.kind != EntKind::Null {
+                area_op(
+                    &e.host,
+                    e.r,
+                    ActOp::MassGroupBuff {
+                        center: center.id,
+                        spell,
+                        affect_caster: affect.unwrap_or(true),
+                    },
+                );
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "AreaTaunt",
+        |_, e, (range, bonus): (Option<f32>, Option<i64>)| {
+            client_only(e, "AreaTaunt")?;
+            area_op(
+                &e.host,
+                e.r,
+                ActOp::AreaTaunt {
+                    range: range.unwrap_or(0.0),
+                    bonus_hate: bonus.unwrap_or(0),
+                },
+            );
+            Ok(())
+        },
+    );
     // MoveZone(short_name[, x, y, z[, heading]]) and the group / raid forms
     for (name, scope) in [("MoveZone", 0u8), ("MoveZoneGroup", 1), ("MoveZoneRaid", 2)] {
         m.add_method(name, move |_, e, (zone, rest): (String, Variadic<f32>)| {

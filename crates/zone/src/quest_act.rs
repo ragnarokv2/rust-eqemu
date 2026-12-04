@@ -155,6 +155,25 @@ impl Server {
             ActOp::AddArea { id, kind, bounds } => self.quest_add_area(id, kind, bounds),
             ActOp::RemoveArea(area) => self.quest_prox.areas.retain(|a| a.id != area),
             ActOp::ClearAreas => self.quest_prox.areas.clear(),
+            ActOp::AreaTaunt { range, bonus_hate } => self.ae_taunt(id, range, bonus_hate),
+            ActOp::AreaSpell {
+                center,
+                spell,
+                affect_caster,
+                max_targets,
+                ..
+            } => {
+                self.quest_area_spell(id, center as u16, spell, affect_caster, max_targets)
+                    .await
+            }
+            ActOp::MassGroupBuff {
+                center,
+                spell,
+                affect_caster,
+            } => {
+                self.quest_mass_group_buff(id, center as u16, spell, affect_caster)
+                    .await
+            }
             ActOp::Mesmerize => {
                 // Mob::Mesmerize: mezzed (until the buffs are summed again), the cast breaks, the path stops
                 if let Some(b) = self.buffs_mut(id) {
@@ -174,6 +193,90 @@ impl Server {
                     }
                 }
             }
+        }
+    }
+
+    /// `EntityList::AESpell` for a script (`is_scripted`): the spell lands, as an area spell, on the mobs around
+    /// `center` whatever its own target type. Shortcut: `resist_adjust` is not applied (the spell's own resist
+    /// check runs), the targets are those `spell_target_list` finds for an area spell of this spell's data.
+    async fn quest_area_spell(
+        &mut self,
+        caster: u16,
+        center: u16,
+        spell: u32,
+        affect_caster: bool,
+        max_targets: i32,
+    ) {
+        let Some(entry) = u16::try_from(spell)
+            .ok()
+            .and_then(|s| self.spells.get(s).cloned())
+        else {
+            return;
+        };
+        let mut entry = (*entry).clone();
+        entry.formula.target_type = crate::spell_targets::st::AE_TARGET;
+        let mut targets = self.spell_target_list(caster, center, &entry);
+        if !affect_caster {
+            targets.retain(|&t| t != caster);
+        }
+        if max_targets > 0 {
+            targets.truncate(max_targets as usize);
+        }
+        for t in targets {
+            self.spell_on_target(caster, t, entry.id).await;
+        }
+    }
+
+    /// `EntityList::MassGroupBuff`: the clients and the pets of clients within the spell's area range of `center`
+    /// (the center itself is skipped, the caster only with `affect_caster`) get a beneficial spell
+    async fn quest_mass_group_buff(
+        &mut self,
+        caster: u16,
+        center: u16,
+        spell: u32,
+        affect_caster: bool,
+    ) {
+        let Some(entry) = u16::try_from(spell)
+            .ok()
+            .and_then(|s| self.spells.get(s).cloned())
+        else {
+            return;
+        };
+        if entry.formula.detrimental {
+            return;
+        }
+        // Mob::GetAOERange: the area range, else the range, else 10
+        let mut range = entry.aoe_range;
+        if range == 0.0 {
+            range = entry.range;
+        }
+        if range == 0.0 {
+            range = 10.0;
+        }
+        let Some(mid) = self.combat_body(center) else {
+            return;
+        };
+        let mut ids: Vec<u16> = self
+            .entity
+            .clients
+            .keys()
+            .chain(self.entity.npcs.iter().filter_map(|(id, n)| {
+                n.pet
+                    .as_ref()
+                    .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
+                    .then_some(id)
+            }))
+            .copied()
+            .filter(|&m| m != center && (affect_caster || m != caster))
+            .filter(|&m| {
+                self.combat_body(m).is_some_and(|b| {
+                    (0..3).map(|k| (mid.pos[k] - b.pos[k]).powi(2)).sum::<f32>() <= range * range
+                })
+            })
+            .collect();
+        ids.sort_unstable();
+        for t in ids {
+            self.spell_on_target(caster, t, entry.id).await;
         }
     }
 
@@ -739,6 +842,111 @@ mod tests {
         s.quest_spell_blocked(nid, cid, 5, 9);
         s.quest_flush().await;
         assert!(var(&s, cid, "blk").is_some_and(|v| v.starts_with("5:9:")));
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// `AreaSpell` and `MassGroupBuff` land a spell on the mobs around the center; `AreaTaunt` and the
+    /// `EntityList` forms are bound
+    #[tokio::test]
+    async fn area_spell_mass_group_buff_and_area_taunt_calls() {
+        use crate::spell_effects::tests::{spell, zone_fixture};
+        let (mut s, caster, npc) = zone_fixture();
+        // a heal of 5 with a 50 unit area
+        let mut heal = spell(960, 0, 5, 0, false);
+        heal.aoe_range = 50.0;
+        s.spells.insert_for_test(heal);
+        s.entity.clients.get_mut(&caster).unwrap().max_hp = 100;
+        let hp = |s: &crate::Server| s.entity.clients[&caster].current_hp;
+        let before = hp(&s);
+        // the caster is not hit when affect_caster is false
+        s.quest_act(
+            caster,
+            ActOp::AreaSpell {
+                center: u32::from(caster),
+                spell: 960,
+                affect_caster: false,
+                resist_adjust: 0,
+                max_targets: 0,
+            },
+        )
+        .await;
+        assert_eq!(hp(&s), before);
+        s.quest_act(
+            caster,
+            ActOp::AreaSpell {
+                center: u32::from(caster),
+                spell: 960,
+                affect_caster: true,
+                resist_adjust: 0,
+                max_targets: 0,
+            },
+        )
+        .await;
+        assert!(
+            hp(&s) > before,
+            "the caster is healed by its own area spell"
+        );
+        // MassGroupBuff skips the center
+        let before = hp(&s);
+        s.quest_act(
+            caster,
+            ActOp::MassGroupBuff {
+                center: u32::from(caster),
+                spell: 960,
+                affect_caster: true,
+            },
+        )
+        .await;
+        assert_eq!(hp(&s), before, "the center is skipped");
+        s.quest_act(
+            caster,
+            ActOp::MassGroupBuff {
+                center: u32::from(npc),
+                spell: 960,
+                affect_caster: true,
+            },
+        )
+        .await;
+        assert!(hp(&s) > before, "a client in range of the center is buffed");
+        // the Lua forms are bound (an unknown spell lands nothing)
+        let dir = std::env::temp_dir().join(format!("zz_w4g_area_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/player.lua"),
+            "function event_say(e)
+               local n = eq.get_entity_list():GetNPCByID(tonumber(e.message))
+               e.self:AreaTaunt(30, 5)
+               e.self:AreaSpell(n, 60000)
+               e.self:MassGroupBuff(n, 60000, true)
+               local l = eq.get_entity_list()
+               l:AreaTaunt(e.self)
+               l:AreaAttack(e.self, 10)
+               l:AreaSpell(e.self, n, 60000)
+               l:MassGroupBuff(e.self, n, 60000)
+               e.self:SetEntityVariable('done', '1')
+             end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.quest_event_player(crate::quest::Event::Say, caster, &npc.to_string());
+        s.quest_flush().await;
+        assert_eq!(
+            s.quest_prox
+                .npc_vars
+                .get(&(caster, "done".to_string()))
+                .map(String::as_str),
+            Some("1")
+        );
         s.quests = None;
         let _ = std::fs::remove_dir_all(&dir);
     }

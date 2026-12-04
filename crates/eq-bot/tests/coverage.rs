@@ -3159,7 +3159,8 @@ fn group6_zone_state_is_restored_after_the_zone_slept() {
         // ---- the emptied zone shuts down and writes its state
         let mut c = st.conn().await;
         let mut rows = 0u32;
-        for _ in 0..120 {
+        // (the zone goes idle 60 s after its last player and a slow runner needs longer)
+        for _ in 0..300 {
             rows = c
                 .query_first(format!(
                     "SELECT COUNT(*) FROM {}zone_state_spawns",

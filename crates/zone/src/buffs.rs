@@ -202,6 +202,11 @@ pub(crate) fn compare(
     let mut result = Stack::Coexist;
     for i in 0..a.effect_id.len() {
         if a.effect_id != b.effect_id {
+            // SE_Screech (123): with a Screech 1 buff, a Screech -1 spell is refused (the message is not sent)
+            if mob.spellbonuses.more.screech == 1 && b.effect_id[i] == 123 && b.base_value[i] == -1
+            {
+                return Stack::Reject;
+            }
             if stacker_blocks(mob, old, existing, b.effect_id[i]) {
                 return Stack::Reject;
             }
@@ -376,6 +381,18 @@ impl Server {
             }
         }
         if let Some(blocking) = blocked {
+            // SCREECH_BUFF_BLOCK: the Screech 1 buff of the target says it protected it
+            if mob.spellbonuses.more.screech == 1
+                && spell
+                    .formula
+                    .effect_id
+                    .iter()
+                    .zip(&spell.formula.base_value)
+                    .any(|(&e, &b)| e == 123 && b == -1)
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.message_string_args(289, 12448, &[spell.name.as_bytes()]);
+            }
             self.quest_spell_blocked(id, buff.caster, blocking, spell.id);
             return None;
         }
@@ -671,6 +688,28 @@ mod tests {
         assert_eq!(decide(&dot, 2, false), Stack::Replace);
         dot.dot_exempt = true;
         assert_eq!(decide(&dot, 2, true), Stack::Replace);
+    }
+
+    #[test]
+    fn a_screech_buff_refuses_a_screech_minus_one_spell() {
+        let old = spell(100, 4, 15);
+        let mut screech = spell(101, 123, -1);
+        screech.formula.detrimental = false;
+        let mut mob = Mob::default();
+        let decide = |mob: &Mob| {
+            compare(
+                &eq_formulas::Vanilla,
+                (&old, &buff(1, 10)),
+                (&screech, &buff(1, 10)),
+                false,
+                mob,
+                &[],
+                &mut NoRoll,
+            )
+        };
+        assert_eq!(decide(&mob), Stack::Coexist);
+        mob.spellbonuses.more.screech = 1;
+        assert_eq!(decide(&mob), Stack::Reject);
     }
 
     #[test]

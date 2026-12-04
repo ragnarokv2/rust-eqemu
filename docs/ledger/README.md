@@ -14,9 +14,9 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4181 | 396 | 0 | 4537 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 419 | 65 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 735 | 111 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1991 | 0 | 5042 | not counted |
+| Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 740 | 106 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1996 | 0 | 5037 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -103,9 +103,7 @@ Missing (396), by the first word of the unit: Client 108, eq 93, Mob 90, EntityL
 
 Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of `zone/`, `world/` or `common/` names the id (nothing to port), or only bot and mercenary files do. Present: a file of `crates/zone/src` uses the id's number (a literal, or a constant of the crate with that value) in one of these forms: the pattern of a `match` arm or a `matches!`, `== N` / `!= N`, `[..].contains(..)`, each on an expression that names `effect`, `effect_id`, `effectid` or `spa` (or is `fx.id`, `e.id` or `e` in a file whose name starts with `spell`, or in `aa_bonuses.rs`); an argument passed to a function parameter with one of those four names (`buff_effect_sum(id, 59)`); or any use, outside its definition, of a constant named `SE_x` or of a constant that carries the id's upstream name (`DAMAGE_SHIELD` for `DamageShield`, case and underscores ignored). An id handled in a form the scan does not know reads as missing until `evidence.tsv` names the place. The note of a missing row lists the upstream files that name the id.
 
-Excluded: no upstream code names it: 43.
-
-Missing: 65 rows, listed in the file.
+Excluded: BandolierSlots (the effect) is stored and nothing reads it: 1; Display: only the spdat tables name it: 1; FactionModPct is stored and nothing reads it (the switch only breaks): 1; NimbleEvasion is stored and nothing reads it: 1; PetDiscipline is stored and nothing reads it: 1; PotionBeltSlots (the effect) is stored and nothing reads it: 1; ReduceApplyPoisonTime is stored and nothing reads it: 1; SetBreathLevel is stored and nothing reads it: 1; SpellSlotIncrease is stored and nothing reads it: 1; SympatheticProc: the C++ cannot fire it (kept as upstream, see PORTING_STATUS): 1; TwoHandBash is stored by bonuses.cpp and nothing reads it: 1; a dead bonus: ReduceSkill is stored and nothing reads it: 1; handled by the client (the SpellEffect switch only breaks): 2; no upstream code names it: 43; only a bot reads it (spells.cpp keeps a break): 1; the SpellEffect switch only breaks (handled by the client): 1; the SpellEffect switch only breaks (the client does it): 6.
 
 ### Rules (`rules.tsv`)
 
@@ -113,7 +111,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (111), by the first word of the unit: Character 27, Spells 20, QueryServ 19, Combat 6, NPC 4, Zone 4, Aggro 3, HotReload 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Analytics 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
+Missing (106), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, NPC 4, Zone 4, Aggro 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Analytics 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 
@@ -143,6 +141,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 86; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 87; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

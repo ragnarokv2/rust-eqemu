@@ -87,13 +87,7 @@ impl Server {
         if !caster_in {
             return;
         }
-        let mut range = entry.aoe_range;
-        if range == 0.0 {
-            range = entry.range;
-        }
-        if range == 0.0 {
-            range = 10.0;
-        }
+        let range = self.caster_aoe_range(caster, &entry);
         let min2 = if raid {
             0.0
         } else {

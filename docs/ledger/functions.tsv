@@ -10794,7 +10794,7 @@ zone/spell_effects.cpp Mob::VirusEffectProcess	unknown		-
 zone/spell_effects.cpp NPC::GetFocusEffect	unknown		-	
 zone/spells.cpp CalcBuffDuration_formula	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Client::CheckFizzle	unknown		-	
-zone/spells.cpp Client::CheckSongSkillIncrease	unknown		-	
+zone/spells.cpp Client::CheckSongSkillIncrease	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Client::CheckSpecializeIncrease	unknown		-	
 zone/spells.cpp Client::DeleteItemRecastTimer	unknown		-	
 zone/spells.cpp Client::FindEmptyMemSlot	unknown		-	
@@ -10899,7 +10899,7 @@ zone/spells.cpp Mob::HasDiscBuff	unknown		-
 zone/spells.cpp Mob::InterruptSpell	present	crates/zone/src/aa.rs	-	2 definitions
 zone/spells.cpp Mob::IsActiveBardSong	unknown		-	
 zone/spells.cpp Mob::IsAffectedByBuffByGlobalGroup	unknown		-	
-zone/spells.cpp Mob::IsCombatProc	unknown		-	
+zone/spells.cpp Mob::IsCombatProc	present	crates/zone/src/procs.rs	-	
 zone/spells.cpp Mob::IsFromTriggeredSpell	unknown		-	
 zone/spells.cpp Mob::IsImmuneToSpell	present	crates/zone/src/spell_effects.rs	-	
 zone/spells.cpp Mob::MakeBuffsPacket	present	crates/zone/src/client_packet.rs	-	
@@ -11366,7 +11366,7 @@ zone/zone.cpp Zone::Init	present	crates/zone/src/lib.rs	-
 zone/zone.cpp Zone::IsIdleWhenEmpty	unknown		-	
 zone/zone.cpp Zone::IsLoaded	unknown		-	
 zone/zone.cpp Zone::IsPausedTimer	unknown		-	
-zone/zone.cpp Zone::IsQuestHotReloadQueued	unknown		-	
+zone/zone.cpp Zone::IsQuestHotReloadQueued	present	crates/zone/src/lib.rs	-	
 zone/zone.cpp Zone::IsSpecialBindLocation	present	crates/zone/src/bind_effects.rs	-	
 zone/zone.cpp Zone::IsSpellBlocked	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::IsWaterZone	present	crates/eq-quest-lua/src/data_api.rs	-	
@@ -11466,7 +11466,7 @@ zone/zone_npc_factions.cpp Zone::LoadNPCFactionAssociations	unknown		-
 zone/zone_npc_factions.cpp Zone::LoadNPCFactions	unknown		-	
 zone/zone_npc_factions.cpp Zone::ReloadFactionAssociations	unknown		-	
 zone/zone_npc_factions.cpp Zone::ReloadNPCFactions	unknown		-	
-zone/zone_reload.cpp ZoneReload::HotReloadQuests	unknown		-	
+zone/zone_reload.cpp ZoneReload::HotReloadQuests	present	crates/zone/src/misc_ops.rs	-	
 zone/zone_save_state.cpp GetLootSerialized	present	crates/zone/src/zone_state.rs	-	2 definitions
 zone/zone_save_state.cpp GetLootdropIds	unknown		-	
 zone/zone_save_state.cpp GetVariablesDeserialized	present	crates/zone/src/zone_state.rs	-	
@@ -14470,7 +14470,7 @@ common/spdat.cpp IsCastRestrictedSpell	present	crates/zone/src/quest_spell_preds
 common/spdat.cpp IsCastTimeReductionSpell	unknown		-	
 common/spdat.cpp IsCastWhileInvisibleSpell	unknown		-	
 common/spdat.cpp IsCharmSpell	present	crates/zone/src/pet_kinds.rs	-	
-common/spdat.cpp IsCombatSkill	unknown		-	
+common/spdat.cpp IsCombatSkill	present	crates/zone/src/spell_mods.rs	-	
 common/spdat.cpp IsCompleteHealDurationSpell	unknown		-	
 common/spdat.cpp IsCompleteHealSpell	unknown		-	
 common/spdat.cpp IsCureSpell	unknown		-	

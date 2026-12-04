@@ -394,7 +394,7 @@ Spells:FRProjectileItem_Titanium	missing		-	int
 Spells:FRProjectileItem_SOF	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:FRProjectileItem_NPC	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:UseLiveSpellProjectileGFX	present	crates/zone/src/spell_projectile.rs	-	bool
-Spells:FocusCombatProcs	missing		-	bool
+Spells:FocusCombatProcs	present	crates/zone/src/procs.rs	-	bool
 Spells:PreNerfBardAEDoT	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AI_SpellCastFinishedFailRecast	present	crates/zone/src/npc_spells.rs	-	int
 Spells:AI_EngagedNoSpellMinRecast	present	crates/zone/src/npc_spells.rs	-	int
@@ -554,7 +554,7 @@ Combat:AssassinateLevelRequirement	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:HeadshotOnlyHumanoids	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:EnableWarriorShielding	present	crates/zone/src/player_skills.rs	-	bool
 Combat:BackstabIgnoresElemental	missing		-	bool
-Combat:BackstabIgnoresBane	missing		-	bool
+Combat:BackstabIgnoresBane	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:DoubleBackstabLevelRequirement	present	crates/zone/src/special_attacks.rs	-	int
 Combat:SummonMeleeRange	present	crates/zone/src/spell_last.rs	-	bool
 Combat:ArcheryHitPenalty	present	crates/eq-formulas/src/rules.rs	-	real
@@ -942,9 +942,9 @@ Logging:PlayerEventsQSProcess	present	crates/world/src/player_events.rs	-	bool
 Logging:PlayerEventsIgnoreGMCommands	present	crates/zone/src/player_events.rs	-	string
 Logging:BatchPlayerEventProcessIntervalSeconds	present	crates/world/src/lib.rs	-	int
 Logging:BatchPlayerEventProcessChunkSize	present	crates/world/src/player_events.rs	-	int
-HotReload:QuestsRepopWithReload	missing		-	bool
-HotReload:QuestsRepopWhenPlayersNotInCombat	missing		-	bool
-HotReload:QuestsResetTimersWithReload	missing		-	bool
+HotReload:QuestsRepopWithReload	present	crates/zone/src/misc_ops.rs	-	bool
+HotReload:QuestsRepopWhenPlayersNotInCombat	present	crates/zone/src/misc_ops.rs	-	bool
+HotReload:QuestsResetTimersWithReload	present	crates/zone/src/misc_ops.rs	-	bool
 HotReload:QuestsAutoReloadGlobalScripts	present	crates/zone/src/misc_ops.rs	-	bool
 Expansion:CurrentExpansion	present	crates/eq-quest-lua/src/eq_misc.rs	-	int
 Expansion:UseCurrentExpansionAAOnly	present	crates/zone/src/aa.rs	-	bool

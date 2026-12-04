@@ -198,15 +198,63 @@ impl Server {
             }
         }
         if pets {
-            let pet_ids: Vec<u16> = ids.iter().filter_map(|&o| self.pet_of(o)).collect();
+            // GROUP_BUFF_PETS: only the pet of a member with Pet Affinity (SE 237) that is not charmed
+            let pet_ids: Vec<u16> = ids
+                .iter()
+                .filter(|&&o| {
+                    self.spell_mob(o).is_some_and(|m| {
+                        m.aabonuses.more.give_pet_group_target
+                            || m.spellbonuses.more.give_pet_group_target
+                            || m.itembonuses.more.give_pet_group_target
+                    })
+                })
+                .filter_map(|&o| self.pet_of(o))
+                .filter(|p| {
+                    !self
+                        .entity
+                        .npcs
+                        .get(p)
+                        .and_then(|n| n.pet.as_ref())
+                        .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+                })
+                .collect();
             ids.extend(pet_ids);
         }
         ids
     }
 
+    /// `Mob::GetAOERange`: the area range, else the range, else 10; a beneficial bard song grows by the caster's
+    /// `SongRange` (SE 270, percent). `GetActSpellRange` then applies the range focus.
+    pub(crate) fn caster_aoe_range(&mut self, caster: u16, spell: &SpellData) -> f32 {
+        let mut range = spell.aoe_range;
+        if range == 0.0 {
+            range = spell.range;
+        }
+        if range == 0.0 {
+            range = 10.0;
+        }
+        if crate::bard::is_bard_song(spell)
+            && spell.is_beneficial()
+            && let Some(m) = self.spell_mob(caster)
+        {
+            let bonus = m.aabonuses.more.song_range
+                + m.spellbonuses.more.song_range
+                + m.itembonuses.more.song_range;
+            range += range * bonus as f32 / 100.0;
+        }
+        // GetActSpellRange: the caster's range focus
+        let focus = self.focus_effect(caster, crate::spell_mods::FocusKind::Range, spell);
+        range * (100.0 + focus as f32) / 100.0
+    }
+
     /// Everything a spell touches: the entities in `targets`, in the order `SpellOnTarget` runs.
     /// `aim` is `spell_aim`'s answer.
-    pub(crate) fn spell_target_list(&self, caster: u16, aim: u16, spell: &SpellData) -> Vec<u16> {
+    pub(crate) fn spell_target_list(
+        &mut self,
+        caster: u16,
+        aim: u16,
+        spell: &SpellData,
+    ) -> Vec<u16> {
         use st::*;
         let f = &spell.formula;
         if self.rez_target(aim, spell) {
@@ -260,7 +308,8 @@ impl Server {
                 } else {
                     (aim, apos)
                 };
-                let r2 = spell.aoe_range * spell.aoe_range;
+                let aoe = self.caster_aoe_range(caster, spell);
+                let r2 = aoe * aoe;
                 let min2 = spell.min_range * spell.min_range;
                 let mut v: Vec<(f32, u16)> = self
                     .entity
@@ -575,6 +624,19 @@ mod tests {
         );
         pet.pet = Some(crate::pets::PetState::new(b, b"Bob".to_vec(), 0, 1, 0));
         let pid = s.add_npc(pet);
+        // ... only when its owner has Pet Affinity (SE 237, here from a worn effect)
+        assert!(!s.spell_target_list(a, a, &sp).contains(&pid));
+        s.entity
+            .clients
+            .get_mut(&b)
+            .unwrap()
+            .vitals
+            .worn_fx
+            .push(crate::spell_bonuses::Fx {
+                id: 237,
+                value: 1,
+                ..Default::default()
+            });
         assert!(s.spell_target_list(a, a, &sp).contains(&pid));
         let mut no_pets = sp.clone();
         no_pets.formula.target_type = st::GROUP_NO_PETS;
@@ -582,6 +644,35 @@ mod tests {
         // a heal never reaches a hostile NPC
         let foe = npc(&mut s, [3.0, 0.0, 0.0, 0.0]);
         assert!(!s.spell_target_list(a, a, &sp).contains(&foe));
+    }
+
+    #[test]
+    fn song_range_widens_a_beneficial_bard_songs_area() {
+        let mut s = world();
+        let a = client(&mut s, "Ann", [0.0; 4]);
+        let mut song = spell(st::AE_BARD, false);
+        song.formula.classes = [255; 16];
+        song.formula.classes[7] = 10;
+        song.aoe_range = 0.0;
+        song.range = 0.0;
+        // no area and no range: 10
+        assert_eq!(s.caster_aoe_range(a, &song), 10.0);
+        song.aoe_range = 100.0;
+        s.entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .vitals
+            .worn_fx
+            .push(crate::spell_bonuses::Fx {
+                id: 270,
+                value: 50,
+                ..Default::default()
+            });
+        assert_eq!(s.caster_aoe_range(a, &song), 150.0);
+        // a spell that is no bard song is not widened
+        song.formula.classes[7] = 255;
+        assert_eq!(s.caster_aoe_range(a, &song), 100.0);
     }
 
     #[test]

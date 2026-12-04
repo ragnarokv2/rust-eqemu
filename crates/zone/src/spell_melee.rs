@@ -196,17 +196,11 @@ impl Server {
 
     /// `EntityList::MassGroupBuff` with the caster as the center: the clients and the pets of clients within the
     /// spell's area range of the caster (a detrimental spell reaches nobody).
-    pub(crate) fn mass_group_buff_targets(&self, caster: u16, spell: &SpellData) -> Vec<u16> {
+    pub(crate) fn mass_group_buff_targets(&mut self, caster: u16, spell: &SpellData) -> Vec<u16> {
         if spell.formula.detrimental {
             return vec![caster];
         }
-        let mut range = spell.aoe_range;
-        if range == 0.0 {
-            range = spell.range;
-        }
-        if range == 0.0 {
-            range = 10.0;
-        }
+        let range = self.caster_aoe_range(caster, spell);
         let Some(me) = self.combat_body(caster) else {
             return vec![caster];
         };

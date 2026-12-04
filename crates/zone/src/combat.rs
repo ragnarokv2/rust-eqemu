@@ -1504,12 +1504,15 @@ impl Server {
                     },
                 );
                 let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
-                let magical = w.is_some_and(|w| w.item.Magic != 0)
-                    || (w.is_none()
-                        && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
-                            || (c.level >= 30
-                                && matches!(c.class_, class::MONK | class::BEASTLORD))));
                 let m = client_mob(c, &self.combat_data, &self.rules);
+                // SE_MagicWeapon (117): a spell or worn effect makes the weapon count as magical
+                let magical = w.is_some_and(|w| {
+                    w.item.Magic != 0
+                        || m.spellbonuses.more.magic_weapon
+                        || m.itembonuses.more.magic_weapon
+                }) || (w.is_none()
+                    && (c.items.inv.get(12).is_some_and(|i| i.item.Magic != 0)
+                        || (c.level >= 30 && matches!(c.class_, class::MONK | class::BEASTLORD))));
                 let bonus = if hand == SLOT_PRIMARY
                     && c.level >= 28
                     && self.rules.f().is_warrior_class(&m, &self.rules.formula)

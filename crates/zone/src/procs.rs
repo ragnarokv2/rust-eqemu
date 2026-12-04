@@ -212,6 +212,24 @@ impl Server {
         out
     }
 
+    /// `Mob::IsCombatProc`: `spell` is one of the proc spells the mob holds (weapon, ranged and defensive procs of its
+    /// buffs and AAs, and an NPC's innate ones); false while `Spells:FocusCombatProcs` is set.
+    pub(crate) fn is_combat_proc(&self, id: u16, spell: u16) -> bool {
+        if self.rules.b("Spells:FocusCombatProcs") {
+            return false;
+        }
+        let kinds = [WEAPON_PROC, ADD_MELEE_PROC, RANGED_PROC, DEFENSIVE_PROC];
+        let innate = self.entity.npcs.get(&id).map(|n| n.innate_procs);
+        self.buff_procs(id, &kinds).iter().any(|p| p.spell == spell)
+            || self.aa_procs(id, &kinds).iter().any(|p| p.spell == spell)
+            || innate.is_some_and(|i| {
+                [i.melee, i.ranged, i.defensive]
+                    .iter()
+                    .flatten()
+                    .any(|&(s, _)| s == spell)
+            })
+    }
+
     fn combat_of(&mut self, id: u16) -> Option<&mut crate::combat::Combat> {
         if self.entity.clients.contains_key(&id) {
             return self.entity.clients.get_mut(&id).map(|c| &mut c.combat);

@@ -583,3 +583,43 @@ fn npc_item_bonuses_follow_the_npc_rules() {
     let ac = s.entity.npcs[&id].item_bonuses.as_ref().map(|b| b.ac);
     assert_eq!(ac, Some(100));
 }
+
+/// `Combat:BackstabIgnoresBane`: a piercer's bane damage joins the backstab base against the right
+/// body type, unless the rule says to ignore it.
+#[test]
+fn backstab_adds_bane_damage_unless_ignored() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 9;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 50, "");
+    s.entity.npcs.get_mut(&foe).unwrap().bodytype = 3;
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 9000;
+    d.ItemType = 2;
+    d.Damage = 10;
+    d.Delay = 20;
+    d.BackstabDmg = 20;
+    d.BaneDmgBody = 3;
+    d.BaneDmgAmt = 15;
+    d.Slots = 0xffff_ffff;
+    d.Races = 0xffff;
+    d.Classes = 0xffff;
+    let inst =
+        crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+    s.entity
+        .clients
+        .get_mut(&me)
+        .unwrap()
+        .items
+        .inv
+        .put_item(13, inst);
+    let with = s.base_skill_damage_vs(me, crate::special_attacks::sk::BACKSTAB, foe);
+    s.rules.set("Combat:BackstabIgnoresBane", "true");
+    let without = s.base_skill_damage_vs(me, crate::special_attacks::sk::BACKSTAB, foe);
+    assert!(with > without, "{with} vs {without}");
+}

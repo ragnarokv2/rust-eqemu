@@ -160,6 +160,10 @@ fn passes_fizzle(
         .and_then(|i| mob.skill.get(i))
         .copied()
         .unwrap_or(0);
+    // SE_CastingLevel (112), `adjusted_casting_skill` of the item, spell and AA bonuses
+    let casting = mob.itembonuses.more.adjusted_casting_skill
+        + mob.spellbonuses.more.adjusted_casting_skill
+        + mob.aabonuses.more.adjusted_casting_skill;
     let spec = f32::from(rules.f().specialize_skill_value(mob, spell));
     let int = rules.f().is_intelligence_caster_class(mob, &rules.formula);
     let wis = rules.f().is_wisdom_caster_class(mob, &rules.formula);
@@ -176,7 +180,9 @@ fn passes_fizzle(
             0
         };
         let adjustment = (entry.difficulty as f32 - (spec - 50.0).max(0.0) / 10.0).max(0.0);
-        (difficulty as f32 + adjustment - f32::from(skill.min(255)) - stat as f32 / 10.0)
+        (difficulty as f32 + adjustment
+            - (i32::from(skill) + casting * 5).min(255) as f32
+            - stat as f32 / 10.0)
             .clamp(2.0, 95.0)
     } else {
         let spec = if spec > 0.0 && f64::from(spec / 6.0 + 15.0) < rng.real(0.0, 100.0) {
@@ -195,7 +201,8 @@ fn passes_fizzle(
         };
         let diff = (level * 5 - 10).min(235) + level + entry.difficulty
             - i32::from(skill)
-            - i32::from(mob.level);
+            - i32::from(mob.level)
+            - casting;
         (10.0 - spec + (diff as f32 - stat as f32 / 20.0) / 5.0).clamp(1.0, 95.0)
     };
     rng.real(0.0, 100.0) > f64::from(chance)
@@ -1225,6 +1232,33 @@ mod tests {
     }
 
     /// Mastery of the Past (SE 265): a spell of a lower class level than the bonus never fizzles.
+    #[test]
+    fn a_casting_level_bonus_lowers_the_fizzle_chance() {
+        use crate::random::Scripted;
+        let rules = crate::rules::Rules::default();
+        let mut mob = Mob {
+            class: 6,
+            level: 1,
+            ..Default::default()
+        };
+        let mut entry = SpellData::from_row(Default::default(), 1);
+        entry.formula.classes = [60; 16];
+        entry.difficulty = 255;
+        // the chance to fizzle is 95 % (a roll of 50 fizzles) until SE_CastingLevel (112) takes it to 1 %
+        let roll = |mob: &Mob| {
+            passes_fizzle(
+                mob,
+                &entry,
+                &rules,
+                &mut FormulaRandom(&mut Scripted::new(&[50.0])),
+                0,
+            )
+        };
+        assert!(!roll(&mob));
+        mob.spellbonuses.more.adjusted_casting_skill = 1000;
+        assert!(roll(&mob));
+    }
+
     #[test]
     fn mastery_of_the_past_stops_fizzles() {
         use crate::random::Scripted;

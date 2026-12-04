@@ -8,7 +8,7 @@
 //! the effect values (`Action_Struct::instrument_mod`, the buff's `instrument_mod`).
 //!
 //! Not ported: spell and AA instrument bonuses (SPA 179, 260, 118 Amplification, 261, 413 focus; only the
-//! item `BardType`/`BardValue` mods), song skill increases, divine aura and fear checks of a pulse, charm
+//! item `BardType`/`BardValue` mods), divine aura and fear checks of a pulse, charm
 //! songs that keep a charm, and song resists of instruments.
 
 use std::sync::Arc;
@@ -21,6 +21,33 @@ use crate::timer::Timer;
 
 /// Class::Bard
 pub const BARD: u8 = 8;
+/// NO_INSTRUMENT_SKILL
+const NO_INSTRUMENT_SKILL: u32 = 269;
+
+/// What `CheckSongSkillIncrease` does for a song of `skill` (41 singing, 70 percussion, 69 stringed, 54
+/// wind, 12 brass): `instrument_mod` is the worn instrument mod of that kind, `raw` the bard's skill in it.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum SongSkill {
+    Train(usize),
+    NoInstrumentSkill,
+    Nothing,
+}
+
+pub(crate) fn song_skill_plan(skill: i32, instrument_mod: i32, raw: u16) -> SongSkill {
+    match skill {
+        41 => SongSkill::Train(41),
+        70 | 69 | 54 | 12 if instrument_mod > 0 => {
+            if raw > 0 {
+                SongSkill::Train(skill as usize)
+            } else {
+                SongSkill::NoInstrumentSkill
+            }
+        }
+        70 | 69 | 54 | 12 => SongSkill::Train(41),
+        _ => SongSkill::Nothing,
+    }
+}
+
 /// SONG_ENDS_ABRUPTLY
 const SONG_ENDS_ABRUPTLY: u32 = 12686;
 /// MISS_NOTE
@@ -132,6 +159,39 @@ impl Server {
         e as u32
     }
 
+    /// `Client::CheckSongSkillIncrease`: the instrument of the song trains when the bard wears an
+    /// instrument that raises it and is trained in it, else Singing does; an instrument it cannot play
+    /// says so.
+    fn song_skill_increase(&mut self, id: u16, spell: &SpellData) {
+        let Some(m) = self.spell_mob(id) else { return };
+        let mods = (
+            m.itembonuses.percussion_mod,
+            m.itembonuses.stringed_mod,
+            m.itembonuses.wind_mod,
+            m.itembonuses.brass_mod,
+        );
+        let skills = self.entity.clients.get(&id).map(|c| c.pp.skills);
+        let raw = skills.map_or(0, |sk| sk[spell.formula.skill as usize % sk.len()]);
+        let instrument_mod = match spell.formula.skill {
+            70 => mods.0,
+            69 => mods.1,
+            54 => mods.2,
+            12 => mods.3,
+            _ => 0,
+        };
+        match song_skill_plan(spell.formula.skill, instrument_mod, raw as u16) {
+            SongSkill::Train(skill) => {
+                self.check_increase_skill(id, skill, None, -15);
+            }
+            SongSkill::NoInstrumentSkill => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.message_string(crate::worldserver::chat::RED, NO_INSTRUMENT_SKILL);
+                }
+            }
+            SongSkill::Nothing => {}
+        }
+    }
+
     /// CastSpell's bard branch: remember a pulsing song, ending the one before it.
     pub(crate) fn start_song(&mut self, id: u16, spell: &Arc<SpellData>, slot: u32, target: u16) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -140,6 +200,13 @@ impl Server {
         if c.class_ != BARD || !is_bard_song(spell) {
             return;
         }
+        // CastedSpellFinished calls CheckSongSkillIncrease twice for a song that is not an item click
+        // (kept C++ quirk)
+        self.song_skill_increase(id, spell);
+        self.song_skill_increase(id, spell);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         // a new song kills the old one (the client is not told)
         c.casting.song = None;
         if is_pulsing_song(spell) {
@@ -219,6 +286,16 @@ mod tests {
         s.formula.skill = skill;
         s.formula.buff_duration = 3;
         s
+    }
+
+    #[test]
+    fn song_skill_ups_follow_the_instrument() {
+        assert_eq!(song_skill_plan(41, 0, 0), SongSkill::Train(41));
+        // a trained instrument with a raising item trains itself, an untrained one is told, none sings
+        assert_eq!(song_skill_plan(70, 12, 40), SongSkill::Train(70));
+        assert_eq!(song_skill_plan(70, 12, 0), SongSkill::NoInstrumentSkill);
+        assert_eq!(song_skill_plan(54, 0, 100), SongSkill::Train(41));
+        assert_eq!(song_skill_plan(14, 5, 5), SongSkill::Nothing);
     }
 
     #[test]

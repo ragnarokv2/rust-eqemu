@@ -1096,25 +1096,8 @@ impl Server {
                 max_level,
                 ignore_mods,
             } => {
-                // Client::AddLevelBasedExp: percent of the experience of the level (capped at the
-                // client's level) as quest experience. shortcut: goes through client_add_exp
-                // (kill-experience path), and the LevelBasedEXPMods table is not applied
-                let _ = ignore_mods;
-                let award = self.entity.clients.get(&(client as u16)).map(|c| {
-                    let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
-                    let (f, r) = (self.rules.f(), self.rules.formula_rules());
-                    let max = if max_level == 0 || u16::from(c.level) < u16::from(max_level) {
-                        u16::from(c.level)
-                    } else {
-                        u16::from(max_level)
-                    };
-                    let (hi, lo) = (f.exp_for_level(&m, r, max + 1), f.exp_for_level(&m, r, max));
-                    u64::from(hi.wrapping_sub(lo)) * u64::from(percent.min(100)) / 100
-                });
-                if let Some(a) = award {
-                    self.client_add_exp(client as u16, a.min(u64::from(u32::MAX)) as u32)
-                        .await;
-                }
+                self.client_add_level_based_exp(client as u16, percent, max_level, ignore_mods)
+                    .await;
             }
             HostAction::TaskActivity {
                 client,

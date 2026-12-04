@@ -502,6 +502,8 @@ input_struct! {
         "rooted" rooted: bool = false,
         /// `IsSpecialAttack(ChaoticStab)`
         "chaotic_stab" chaotic_stab: bool = false,
+        /// `Combat:RogueBackstabHasteCorrection`
+        "backstab_haste_correction" backstab_haste_correction: bool = false,
         "currently_fleeing" currently_fleeing: bool = false,
         "has_shield_item" has_shield_item: bool = false,
         "shield_item" shield_item: ShieldItem = ShieldItem::default(),

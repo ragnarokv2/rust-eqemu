@@ -6,8 +6,8 @@
 //! group leadership parts are not ported (their sources are not), so they count as zero.
 
 use eq_rof2::ops::{
-    OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_MobHealth,
-    OP_RestState,
+    OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_Marquee,
+    OP_MobHealth, OP_RestState,
 };
 
 use crate::bonuses::ItemBonuses;
@@ -588,6 +588,22 @@ impl Client {
             return None;
         }
         self.vitals.last_hp_percent = pct;
+        // Character:MarqueeHPUpdates: Client::SendHPUpdateMarquee (C++ keeps the "%%" fmt left in the text)
+        if self.marquee_hp_updates && cur > 0 && max > 0 {
+            let health = (cur * 100 / max) as u8;
+            if health < 100
+                && let Some(b) = crate::czww::marquee_packet(
+                    15,
+                    510,
+                    0,
+                    3000,
+                    3000,
+                    &format!("Health: {health}%%"),
+                )
+            {
+                self.queue(OP_Marquee, b);
+            }
+        }
         Some(mob_health(self.id, cur, max))
     }
 

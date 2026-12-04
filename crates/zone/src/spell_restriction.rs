@@ -446,6 +446,48 @@ impl Server {
     /// The two restriction checks of `CastSpell` (`DoCastingChecksOnCaster` for `caster_requirement_id`,
     /// `DoCastingChecksOnTarget` for `cast_restriction`): `true` when the cast is stopped. Only a client is
     /// told why (`SendCastRestrictionMessage`).
+    /// Spells:InvisRequiresGroup: an invisibility spell aimed at another player works only on a member of the
+    /// caster's group (or one of the same raid group); else TARGET_GROUP_MEMBER (196). True when the cast stops.
+    pub(crate) fn invis_requires_group_fails(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        // IsInvisibleSpell: SE_Invisibility, InvisVsUndead, InvisVsAnimals and their 314 .. 316 forms
+        let invisible = entry
+            .formula
+            .effect_id
+            .iter()
+            .any(|e| matches!(e, 12 | 28 | 29 | 314 | 315 | 316));
+        if !self.rules.b("Spells:InvisRequiresGroup")
+            || entry.formula.target_type == 6
+            || target == caster
+            || !invisible
+            || !self.entity.clients.contains_key(&caster)
+            || !self.entity.clients.contains_key(&target)
+        {
+            return false;
+        }
+        let (me, them) = (self.name_of(caster), self.name_of(target));
+        let allowed = if let Some(g) = self.groups.get_group_by_client_name(&them) {
+            self.groups
+                .get_group_by_client_name(&me)
+                .is_some_and(|m| m.id == g.id)
+        } else if let Some(theirs) = self.raids.by_member(&them) {
+            self.raids
+                .by_member(&me)
+                .is_some_and(|mine| theirs.group_of(&them) == mine.group_of(&me))
+        } else {
+            false
+        };
+        if !allowed && let Some(c) = self.entity.clients.get_mut(&caster) {
+            // Chat::Red, TARGET_GROUP_MEMBER
+            c.message_string(13, 196);
+        }
+        !allowed
+    }
+
     pub(crate) fn caster_requirement_fails(
         &mut self,
         caster: u16,

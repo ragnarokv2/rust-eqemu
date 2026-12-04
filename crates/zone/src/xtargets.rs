@@ -17,7 +17,6 @@
 use eq_rof2::ops::{OP_MobHealth, OP_XTargetOpenResponse, OP_XTargetResponse};
 
 use crate::Server;
-use crate::client::Client;
 use crate::timer::Timer;
 
 /// XTARGET_HARDCAP
@@ -133,10 +132,10 @@ fn slot_packet(max: u8, slot: usize, s: &Slot, name: &[u8], found: bool) -> Vec<
     b
 }
 
-impl Client {
+impl Server {
+    /// `Client::XTargettingAvailable`: UF and later (RoF2 is the only client here) and `Character:EnableXTargetting`
     fn xtarget_available(&self) -> bool {
-        // UF and later: RoF2 is the only client here
-        true
+        self.rules.b("Character:EnableXTargetting")
     }
 }
 
@@ -153,7 +152,7 @@ impl Server {
         let Some(c) = self.entity.clients.get(&client) else {
             return;
         };
-        if !c.xtarget_available() || slot >= HARDCAP {
+        if !self.xtarget_available() || slot >= HARDCAP {
             return;
         }
         let s = c.xt.slots[slot].clone();
@@ -252,10 +251,11 @@ impl Server {
     /// empty slots with new haters; the client hears about the slots that changed.
     pub(crate) fn process_xtarget_auto_haters(&mut self, client: u16) {
         let haters = self.xtarget_haters(client);
+        let enabled = self.xtarget_available();
         let Some(c) = self.entity.clients.get_mut(&client) else {
             return;
         };
-        if !c.xtarget_available() {
+        if !enabled {
             return;
         }
         let max = usize::from(c.xt.max);
@@ -380,7 +380,7 @@ impl Server {
 
     /// Handle_OP_XTargetRequest
     pub(crate) fn handle_xtarget_request(&mut self, id: u16, d: &[u8]) {
-        if d.len() < 12 {
+        if !self.xtarget_available() || d.len() < 12 {
             return;
         }
         let w = |i: usize| u32::from_le_bytes([d[i], d[i + 1], d[i + 2], d[i + 3]]);
@@ -563,7 +563,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::client::{ClientState, ConnState};
+    use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
 

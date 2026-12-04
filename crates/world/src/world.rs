@@ -175,6 +175,8 @@ pub struct World {
 impl World {
     pub fn new(cfg: Config, rules: Rules, db: Db, ev_tx: UnboundedSender<Ev>) -> World {
         let ports_free = (cfg.zone_port_low..=cfg.zone_port_high).collect();
+        // DynamicZoneManager::m_process_throttle_timer
+        let dz_rate = rules.i("DynamicZone:WorldProcessRate") as u32;
         World {
             ls: cfg.logins.iter().map(LoginServer::new).collect(),
             cfg,
@@ -225,7 +227,7 @@ impl World {
             console: HashMap::new(),
             pe_retention_timer: Timer::new(3600000),
             purge_instance_timer: Timer::new(450000),
-            dz_process_timer: Timer::new(6000),
+            dz_process_timer: Timer::new(dz_rate),
             dz_proc: HashMap::new(),
             eqtime_timer: Timer::new(600000),
             parcel_prune_timer: Timer::new(86400000),

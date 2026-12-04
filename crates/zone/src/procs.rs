@@ -375,6 +375,18 @@ impl Server {
         self.exec_weapon_proc_item(caster, spell, on, None).await;
     }
 
+    /// `NPC::GetInnateProcSpellID() == spell`: with `Spells:NPCInnateProcOverride` the melee proc of the NPC's spell list
+    /// is its innate proc (`innate_proc_spell_id`), which always goes to the target.
+    pub(crate) fn is_innate_proc_override(&self, npc: u16, spell: u16) -> bool {
+        self.rules.b("Spells:NPCInnateProcOverride")
+            && self
+                .entity
+                .npcs
+                .get(&npc)
+                .and_then(|n| n.innate_procs.melee)
+                .is_some_and(|(s, _)| s == spell)
+    }
+
     /// [`exec_weapon_proc`](Self::exec_weapon_proc) for the proc of an item (`inst`: the weapon or its augment):
     /// a client's item script gets `EVENT_WEAPON_PROC` first and a non-zero answer stops the proc.
     pub async fn exec_weapon_proc_item(
@@ -407,8 +419,12 @@ impl Server {
         {
             return;
         }
-        // ST_TargetsTarget (13) beneficial procs are cast at the target
-        if !entry.formula.detrimental && entry.formula.target_type != 13 {
+        // Mob::ExecWeaponProc: a beneficial proc is cast on the caster, but not an NPC's innate melee proc with
+        // Spells:NPCInnateProcOverride (innate_proc_spell_id) and not a ST_TargetsTarget (46) one
+        if !entry.formula.detrimental
+            && entry.formula.target_type != 46
+            && !self.is_innate_proc_override(caster, spell)
+        {
             Box::pin(self.spell_finished(caster, caster, &entry)).await;
         } else if !self.entity.clients.get(&on).is_some_and(|c| c.combat.dead) {
             Box::pin(self.spell_finished(caster, on, &entry)).await;

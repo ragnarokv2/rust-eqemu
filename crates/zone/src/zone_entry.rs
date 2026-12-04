@@ -232,7 +232,9 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
     let share = rules.b("Character:SharedBankPlat");
     let pet_rule = rules.b("Character:PetZoneWithOwner");
     let task_rule = rules.b("TaskSystem:EnableTaskSystem");
-    let bucket_max_level = rules.b("Character:PerCharacterBucketMaxLevel");
+    // Character:PerCharacterQglobalMaxLevel wins over the bucket rule (it is read in finish_zone_entry)
+    let bucket_max_level = rules.b("Character:PerCharacterBucketMaxLevel")
+        && !rules.b("Character:PerCharacterQglobalMaxLevel");
     let record_tasks = rules.b("TaskSystem:RecordCompletedTasks");
     let mut pp: Box<PlayerProfile_Struct> = Box::new(pod::zeroed());
     pp.m_player_profile_version = crate::client::CLIENT_VERSION_ROF2 as u32;
@@ -345,6 +347,21 @@ pub async fn char_max_level_from_bucket(db: &Db, cid: u32) -> u8 {
     let v = db.character_bucket(cid, "CharMaxLevel").await;
     // Strings::IsNumber then ToUnsignedInt cast to uint8
     v.trim().parse::<u64>().map_or(0, |n| n as u8)
+}
+
+/// `Client::GetCharMaxLevelFromQGlobal`: the numeric quest global `CharMaxLevel` that applies to the character in
+/// the zone (the character's own, or one for everyone), else 0.
+pub async fn char_max_level_from_qglobal(db: &Db, cid: u32, zone_id: u32) -> u8 {
+    let rows = db
+        .raw(&format!(
+            "SELECT `value` FROM {} WHERE name = 'CharMaxLevel' AND npcid = 0 AND (charid = 0 OR charid = {cid})              AND (zoneid = 0 OR zoneid = {zone_id}) AND (expdate IS NULL OR expdate > UNIX_TIMESTAMP())              ORDER BY charid DESC, zoneid DESC",
+            db.t("quest_globals")
+        ))
+        .await;
+    rows.iter()
+        .filter_map(|r| r.first().and_then(|c| c.as_deref()))
+        .find_map(|c| String::from_utf8_lossy(c).trim().parse::<u64>().ok())
+        .map_or(0, |n| n as u8)
 }
 
 /// ClearOldRecastTimestamps, the inventory rows, and the item rows they name.

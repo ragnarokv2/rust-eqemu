@@ -78,6 +78,8 @@ pub struct Client {
     pub character_id: u32,
     /// `Client::client_max_level`: the character's own maximum level (Character:PerCharacterBucketMaxLevel), 0 = the rules'
     pub client_max_level: u8,
+    /// `Character:MarqueeHPUpdates` when the client came in
+    pub marquee_hp_updates: bool,
     /// the GM's one notice that the GM flag shows the targets' buffs (the `SEE_BUFFS_FLAG` entity variable)
     pub see_buffs_flag: bool,
     pub admin: i16,
@@ -374,6 +376,7 @@ impl Client {
             account_id: 0,
             character_id: 0,
             client_max_level: 0,
+            marquee_hp_updates: rules.b("Character:MarqueeHPUpdates"),
             see_buffs_flag: false,
             admin: 0,
             lskey: vec![],

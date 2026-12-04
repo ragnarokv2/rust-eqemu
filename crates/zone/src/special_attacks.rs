@@ -1098,6 +1098,7 @@ impl Server {
             d.rooted = m.buffs.rooted;
         }
         a.chaotic_stab = self.chaotic_stab;
+        a.backstab_haste_correction = self.rules.b("Combat:RogueBackstabHasteCorrection");
         let Some(z) = self.zone.as_mut() else { return };
         let (hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),

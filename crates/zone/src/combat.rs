@@ -740,6 +740,32 @@ pub(crate) fn resolve_with(
     resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0)
 }
 
+/// `Combat:RogueBackstabHasteCorrection` (`Mob::RogueBackstab`): haste shortens the backstab timer by at most 2 s
+/// (spell haste 1 s, worn haste 1 s) but the button's own cooldown follows spell haste only, so the accuracy is
+/// scaled by the ratio of the two cooldowns.
+pub(crate) fn backstab_haste_accuracy(
+    f: &eq_formulas::DynFormulas,
+    a: &Mob,
+    r: &eq_formulas::Rules,
+    tohit: i32,
+) -> i32 {
+    if f.haste(a, r, None) <= 100 {
+        return tohit;
+    }
+    let sb = &a.spellbonuses;
+    let haste_spell = sb.haste - sb.inhibitmelee + sb.hastetype2 + sb.hastetype3;
+    let haste_worn = a.itembonuses.haste;
+    let reduction_spell = haste_spell.min(100);
+    let reduction_worn = (2.5 * f64::from(haste_worn.min(40))) as i32;
+    let intended = i32::from((1000 - reduction_spell - reduction_worn) as i16);
+    if intended == 0 || haste_spell == -100 {
+        return tohit;
+    }
+    let actual = 100_000 / (100 + haste_spell);
+    let adjust = actual * 1000 / intended;
+    tohit * adjust / 1000
+}
+
 /// `resolve_with` with the `chance_mod` of `GetTotalToHit(skill, chance_mod)` (`DoMeleeSkillAttackDmg`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn resolve_chance(
@@ -759,6 +785,9 @@ pub(crate) fn resolve_chance(
     }
     hit.offense = f.offense(a, r, hit.skill);
     hit.tohit = f.total_to_hit(a, r, hit.skill, chance_mod);
+    if a.backstab_haste_correction && hit.skill == skill::BACKSTAB {
+        hit.tohit = backstab_haste_accuracy(f, a, r, hit.tohit);
+    }
     hit.damage_done = 1;
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))

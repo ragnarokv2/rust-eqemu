@@ -3329,6 +3329,27 @@ The 14 rules the target server sets to a non-default value that nothing read (`g
   still not ported (needs a design decision: size L).
 - `Character:EmptyCorpseDecayTime`: no upstream reader (dead rule).
 
+### The rest of the unread rules (WP-L2 part 3, 2026-12-04)
+The ledger lists 53 rules `missing` at the start of this part; the ports, the exclusions and what is left:
+- Ported with tests (`nondefault_rules_tests.rs`): `Character:PerCharacterQglobalMaxLevel` (the quest global `CharMaxLevel`, wins over the bucket rule),
+  `Character:EnableXTargetting` (off: no extended target slots), `Character:MarqueeHPUpdates` ("Health: n%%" marquee on an HP change; the C++ leaves the
+  doubled percent sign in the text: kept), `Spells:CazicTouchTargetsPetOwner` (spells 982 and 2859 aimed at a pet go to its owner),
+  `Spells:TargetsTargetRequiresCombatRange`, `Spells:AllowDoubleInvis` (off: ALREADY_INVIS to the target), `Spells:InvisRequiresGroup`
+  (TARGET_GROUP_MEMBER), `Spells:ResurrectionEffectBlock` (default 2: a buff does not stack-fight the resurrection sickness, 1: it is refused),
+  `Spells:NPCInnateProcOverride` (an NPC's innate melee proc goes to the target; the beneficial-proc test used target type 13 for
+  ST_TargetsTarget, upstream's is 46: fixed), `Combat:RogueBackstabHasteCorrection`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods` (with the negative
+  task experience reward, a percent of a level: `AddLevelBasedExp`, now through `SetEXP` with the zone's `level_exp_mod` and `FinalExpMultiplier`),
+  `DynamicZone:WorldProcessRate` (the world's dynamic zone timer).
+- Excluded in the ledger with a reason: bots and mercenaries (`Aggro:AggroBotPets`, `Zone:AllowCrossZoneSpellsOnBots`, `...OnMercs`,
+  `Command:MaxHelpLineLength`), other client versions (`Spells:FRProjectileItem_Titanium`, `World:TitaniumStartZoneID`), the three developer visual debug rules,
+  the MQGhost detector rules (not armed, see `cheat_manager.rs`), `Analytics:CrashReporting`, `GM:MinStatusToSummonItem` (commented-out upstream code),
+  `Range:SpellParticles` (no client caller), `Character:BaseHPRegenBonusRaces` (only `LevelRegen`, shown by the web API and the stats window).
+- Still not ported, each a feature of its own: `Combat:ProjectileDmgOnImpact` (arrows fly and damage on impact; Rust lands the shot at once as with the rule
+  off, upstream's default is on), `Spells:OldRainTargets` and `Spells:FixBeaconHeading` (rains and beacons), `Spells:AllowItemTGB` (target group buff casts),
+  `Chat:QuestDialogueUsesDialogueWindow` (`DialogueWindow::Render`), `Character:HeroicStatsUseDataBucketsToScale` (needs a data bucket cache in the stat
+  calculation), `Character:UseNewStatsWindow` (`Mob::SendStatsWindow`), `Zone:UseZoneController` and `Zone:EnableZoneControllerGlobals` (the controller NPC and
+  its event dispatch).
+
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
 
 - Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),

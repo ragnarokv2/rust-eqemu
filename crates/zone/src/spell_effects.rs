@@ -274,6 +274,41 @@ impl Server {
         Box::pin(self.land_spell_with(caster, target, m, entry, None)).await;
     }
 
+    /// SpellOnTarget's "prevent double invising": not for the pulse of the caster's own bard song; the target hears
+    /// ALREADY_INVIS (423) with the caster's name.
+    pub(crate) fn double_invis_refused(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &SpellData,
+    ) -> bool {
+        let song = self
+            .entity
+            .clients
+            .get(&caster)
+            .and_then(|c| c.casting.song.as_ref())
+            .is_some_and(|s| s.spell.id == entry.id);
+        if song {
+            return false;
+        }
+        let ids = &entry.formula.effect_id;
+        let Some(m) = self.entity.mob_ref(target) else {
+            return false;
+        };
+        // SE_Invisibility 12, SE_InvisVsUndead 28, SE_InvisVsAnimals 29
+        let already = (ids.contains(&12) && m.invisible != 0)
+            || (ids.contains(&28) && m.invisible_undead != 0)
+            || (ids.contains(&29) && m.invisible_animals != 0);
+        if already {
+            let name = self.clean_name(caster);
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                // Chat::SpellFailure (289), ALREADY_INVIS
+                c.message_string_args(289, 423, &[&name]);
+            }
+        }
+        already
+    }
+
     /// SpellOnTarget with the resist adjustment an NPC spell list entry carries.
     pub(crate) async fn land_spell_with(
         &mut self,
@@ -314,6 +349,12 @@ impl Server {
         defender.focus[eq_formulas::spells::focus::FC_RESIST_INCOMING] = i64::from(
             self.focus_effect(target, crate::spell_mods::FocusKind::ResistIncoming, entry),
         );
+        // Spells:AllowDoubleInvis off: an invisibility spell on a target that already has that kind refuses, and says so
+        if !self.rules.b("Spells:AllowDoubleInvis")
+            && self.double_invis_refused(caster, target, entry)
+        {
+            return;
+        }
         // a blocked buff of the target (or of its owner, for a pet) does not land
         if self.is_blocked_buff(target, entry.id) {
             return;

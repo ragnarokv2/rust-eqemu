@@ -61,8 +61,9 @@ World messages: `ServerOP_UCSMessage` (`;` channel chat, `[` directed command), 
 
 ## Not ported
 
-- `ServerOP_PlayerEvent` and `ServerOP_DiscordWebhookMessage` (Discord webhooks: needs cereal decoding of
-  player events, the 1,374-line `player_event_discord_formatter.cpp` and an HTTPS client). Logged and dropped.
+`ServerOP_PlayerEvent` and `ServerOP_DiscordWebhookMessage` are handled: `src/discord.rs` formats the player
+events and sends the queued webhook messages (through the system `curl`).
+
 - The EQEmu log system is ported (`crates/eq-log`); `ServerOP_ServerReloadRequest` (type Logs) reloads it.
 - "Tells": the C++ ucs has no tell path (tells go through world and zone), so there is nothing to port.
 

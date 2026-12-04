@@ -16,6 +16,7 @@ pub mod api_list;
 mod bindings;
 mod buff_api;
 mod constants;
+mod create_npc_api;
 pub mod cz_api;
 mod data_api;
 mod database_api;
@@ -50,6 +51,7 @@ mod task_api;
 mod zone_events;
 
 pub use act_api::{ActOp, NpcOp};
+pub use create_npc_api::NpcSpec;
 pub use host::ExpModScope;
 pub use host::{BagItem, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use host::{

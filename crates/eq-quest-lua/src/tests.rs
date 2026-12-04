@@ -6236,6 +6236,71 @@ end"#,
     );
 }
 
+/// The spec `eq.create_npc` hands to the zone for a script's table
+fn created_npc_spec(table: &str) -> crate::NpcSpec {
+    let (q, host, _d) = setup(&format!(
+        "function event_say(e)
+  eq.create_npc({table}, 1, 2, 3, 4)
+end"
+    ));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    host.actions()
+        .into_iter()
+        .find_map(|a| match a {
+            HostAction::CreateNpc { spec, pos } => {
+                assert_eq!(pos, [1.0, 2.0, 3.0, 4.0]);
+                Some(spec)
+            }
+            _ => None,
+        })
+        .expect("create_npc")
+}
+
+/// Kept C++ quirk of `LuaCreateNPCParse`: a missing numeric field writes its default into `size`, not into itself
+#[test]
+fn create_npc_missing_fields_put_their_defaults_into_size() {
+    let num =
+        |s: &crate::NpcSpec, k: &str| s.numbers.iter().find(|(n, _)| *n == k).map(|(_, v)| *v);
+    // only a few fields: they are set, the rest stays out (0 in the type), size is raid_target's default 0
+    let s = created_npc_spec(r#"{name = "Bob", level = 5, max_hp = 100, size = 9}"#);
+    assert_eq!(num(&s, "level"), Some(5.0));
+    assert_eq!(num(&s, "max_hp"), Some(100.0));
+    assert_eq!(
+        num(&s, "current_hp"),
+        None,
+        "30 is not applied to the field"
+    );
+    assert_eq!(num(&s, "runspeed"), None);
+    assert_eq!(
+        num(&s, "size"),
+        Some(0.0),
+        "the table's size 9 is overwritten by the later missing fields"
+    );
+    assert!(s.strings.contains(&("name", "Bob".to_string())));
+    assert!(s.strings.contains(&("lastname", String::new())));
+    // every field after attack_delay given: the last missing one is attack_delay, whose default is 30
+    let rest = "accuracy_rating = 1, avoidance_rating = 1, findable = true, trackable = true, slow_mitigation = 1,         maxlevel = 1, scalerate = 1, private_corpse = true, unique_spawn_by_name = true, underwater = true,         emoteid = 1, spellscale = 1, healscale = 1, no_target_hotkey = true, raid_target = true";
+    let s = created_npc_spec(&format!("{{name = \"Z\", {rest}}}"));
+    assert_eq!(num(&s, "size"), Some(30.0));
+    // wrong types count as missing; a string field takes only a string
+    let s = created_npc_spec(&format!(
+        "{{name = 5, level = \"high\", findable = 1, special_abilities = \"1,1\", {rest}}}"
+    ));
+    assert_eq!(num(&s, "level"), None);
+    assert!(
+        s.strings.contains(&("name", "_".to_string())),
+        "the default text of a non-string name"
+    );
+    assert!(
+        s.strings
+            .contains(&("special_abilities", "1,1".to_string()))
+    );
+    // a number is cast to the field's width: 300 in a uint8
+    let s = created_npc_spec(r#"{gender = 300}"#);
+    assert_eq!(num(&s, "gender"), Some(44.0));
+}
+
 #[test]
 fn inventory_read_calls_of_a_null_and_a_real_inventory() {
     let (q, host, _d) = setup(

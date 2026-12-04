@@ -437,6 +437,11 @@ pub enum HostAction {
         kind: u32,
         decay_ms: u32,
     },
+    /// `eq.create_npc(table, x, y, z, heading)`: the parsed type and where it goes
+    CreateNpc {
+        spec: crate::create_npc_api::NpcSpec,
+        pos: [f32; 4],
+    },
     /// `eq.create_door(model, x, y, z, heading[, open_type[, size]])`
     CreateDoor {
         entity_id: u32,

@@ -1355,6 +1355,9 @@ impl Server {
                     self.add_object_with_id(o, id, true);
                 }
             }
+            HostAction::CreateNpc { spec, pos } => {
+                self.quest_create_npc(&spec, pos);
+            }
             HostAction::CreateDoor {
                 entity_id,
                 model,

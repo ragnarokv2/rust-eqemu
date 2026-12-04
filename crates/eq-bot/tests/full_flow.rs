@@ -445,9 +445,11 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
             .unwrap();
     }
 
-    // no NPC of the zone ignores aggro (the cast below makes its target hate the caster)
+    // no NPC of the zone ignores aggro (the cast below makes its target hate the caster), and none
+    // hits for more than 1: the rows of this zone go up to maxdmg 449, and the caster (518 hit
+    // points, three casts to the kill) died first when such an NPC was the nearest
     c.query_drop(format!(
-        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, mindmg = 1, maxdmg = 1, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
     ))
     .await
     .unwrap();
@@ -1286,7 +1288,18 @@ end
             seen_hater,
             "the hater of a raid member shows in another member's extended targets"
         );
-        assert!(paid, "the kill's experience was split over the whole raid");
+        let (hp, caster_dead, npc_dead) = bots[3].with_model(|m| {
+            (
+                m.me.hp_pct,
+                m.dead.contains_key(&m.me.id),
+                m.dead.contains_key(&npc),
+            )
+        });
+        assert!(
+            paid,
+            "the kill's experience was split over the whole raid (the caster: {hp}% hit points, dead \
+             {caster_dead}; the NPC dead {npc_dead})"
+        );
     }
 
     // ---- a duel: two bots in melee reach; the first hits the second for nothing until the duel is asked

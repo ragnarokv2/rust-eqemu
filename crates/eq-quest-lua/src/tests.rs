@@ -381,6 +381,11 @@ impl QuestHost for Fake {
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::KeyRingList { .. } => Some("7,11".into()),
+            crate::DataCall::DzLockouts { char_id } => Some(format!(
+                "Exp	Boss	300	u{char_id}
+Exp	Add	60	
+Two	X	5	"
+            )),
             crate::DataCall::KeyRingClear { .. } | crate::DataCall::KeyRingRemove { .. } => {
                 Some("1".into())
             }
@@ -3913,6 +3918,119 @@ end"#,
         c.iter()
             .any(|l| l.contains("I am unable to locate NPC type 999")),
         "{c:?}"
+    );
+}
+
+#[test]
+fn expedition_lockout_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:AddExpeditionLockoutDuration("Exp", "Boss", 30, "uu")
+  c:RemoveExpeditionLockout("Exp", "Add")
+  c:RemoveAllExpeditionLockouts()
+  c:RemoveAllExpeditionLockouts("Two")
+  eq.add_expedition_lockout_by_char_id(9, "Exp", "Boss", 100, "u")
+  eq.add_expedition_lockout_all_clients("Exp", "Boss", 50)
+  eq.remove_expedition_lockout_by_char_id(9, "Exp", "Boss")
+  eq.remove_all_expedition_lockouts_by_char_id(9)
+  eq.remove_all_expedition_lockouts_by_char_id(9, "Two")
+  local all, one = c:GetExpeditionLockouts(), c:GetExpeditionLockouts("Exp")
+  local by = eq.get_expedition_lockout_by_char_id(9, "Exp", "Boss")
+  local many = eq.get_expedition_lockouts_by_char_id(9)
+  local ex = eq.get_expedition_lockouts_by_char_id(9, "Two")
+  e.self:Say(all.Exp.Boss .. "," .. one.Add .. "," .. c:GetLockoutExpeditionUUID("Exp", "Boss") .. "," ..
+    by.remaining .. by.uuid .. "," .. many.Two.X.remaining .. many.Exp.Boss.uuid .. "," .. ex.X.remaining)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let ops: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::DzLockoutOp {
+                character,
+                kind,
+                expedition,
+                event,
+                seconds,
+                uuid,
+            } => Some((character, kind, expedition, event, seconds, uuid)),
+            _ => None,
+        })
+        .collect();
+    let s = |x: &str| x.to_string();
+    assert_eq!(
+        ops,
+        vec![
+            (3, 1, s("Exp"), s("Boss"), 30, s("uu")),
+            (3, 2, s("Exp"), s("Add"), 0, s("")),
+            (3, 3, s(""), s(""), 0, s("")),
+            (3, 3, s("Two"), s(""), 0, s("")),
+            (9, 0, s("Exp"), s("Boss"), 100, s("u")),
+            (0, 0, s("Exp"), s("Boss"), 50, s("")),
+            (9, 2, s("Exp"), s("Boss"), 0, s("")),
+            (9, 3, s(""), s(""), 0, s("")),
+            (9, 3, s("Two"), s(""), 0, s("")),
+        ]
+    );
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("say 7 300,60,u3,300u9,5u9,5"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn client_ldon_aa_and_platinum_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:AddLDoNWin(1) c:AddLDoNLoss(2) c:RemoveLDoNWin(3) c:RemoveLDoNLoss(4) c:SetLDoNPoints(5, 60)
+  c:SetAAEXPPercentage(30)
+  e.self:Say(tostring(c:RemoveAAPoints(4)) .. tostring(c:TakePlatinum(5)) .. c:GetAAEXPPercentage())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("AddLDoNWin", 1, 0),
+            ("AddLDoNLoss", 2, 0),
+            ("RemoveLDoNWin", 3, 0),
+            ("RemoveLDoNLoss", 4, 0),
+            ("SetLDoNPoints", 5, 60),
+            ("SetAAEXPPercentage", 30, 0),
+        ]
+    );
+    // the fake host has no AA points and no platinum: both are refused
+    assert!(
+        host.calls().join("|").contains("falsefalse0"),
+        "{:?}",
+        host.calls()
     );
 }
 

@@ -1002,7 +1002,7 @@ zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-
 zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::GarbleMessage	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::GetAAEXPModifier	unknown		-	
-zone/client.cpp Client::GetAAEXPPercentage	unknown		-	
+zone/client.cpp Client::GetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::GetATKRating	unknown		-	
 zone/client.cpp Client::GetAccountAge	unknown		-	
 zone/client.cpp Client::GetAccountBucket	unknown		-	
@@ -1140,7 +1140,7 @@ zone/client.cpp Client::ReadBookByName	unknown		-
 zone/client.cpp Client::ReconnectUCS	unknown		-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	unknown		-	
-zone/client.cpp Client::RemoveAAPoints	unknown		-	
+zone/client.cpp Client::RemoveAAPoints	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::RemoveAlternateCurrencyValue	unknown		-	
 zone/client.cpp Client::RemoveAutoXTargets	unknown		-	
 zone/client.cpp Client::RemoveDynamicZoneID	unknown		-	
@@ -1222,7 +1222,7 @@ zone/client.cpp Client::SendZoneInPackets	present	crates/zone/src/client_packet.
 zone/client.cpp Client::SendZonePoints	present	crates/zone/src/zone.rs	-	
 zone/client.cpp Client::ServerFilter	present	crates/zone/src/live_opcodes.rs	-	
 zone/client.cpp Client::SetAAEXPModifier	unknown		-	
-zone/client.cpp Client::SetAAEXPPercentage	unknown		-	
+zone/client.cpp Client::SetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetAAPoints	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SetAFK	present	crates/zone/src/afk.rs	-	
 zone/client.cpp Client::SetAccountBucket	unknown		-	

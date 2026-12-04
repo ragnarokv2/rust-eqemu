@@ -16,6 +16,17 @@ impl Server {
                 Some(n) => f64::from(n.runspeed_int()),
                 None => f64::from(self.client_run_speed(id)?),
             },
+            // Client::GetAAEXPPercentage
+            "GetAAEXPPercentage" => {
+                let c = self.entity.clients.get(&id)?;
+                let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+                let required = self
+                    .rules
+                    .f()
+                    .required_aa_experience(&m, &self.rules.formula);
+                let scaled = (330.0 * c.pp.expAA as f32 / required as f32) as i32;
+                (f64::from(scaled) * 100.0 / 330.0).round()
+            }
             "GetWalkspeed" => f64::from(self.entity.npcs.get(&id)?.walkspeed_int()),
             "IsBerserk" => f64::from(u8::from(self.entity.clients.get(&id)?.combat.berserk)),
             "IsTargeted" => f64::from(u8::from(
@@ -90,6 +101,71 @@ impl Server {
                         p.previous_order = p.order;
                     }
                     p.order = order;
+                }
+            }
+            // Client::UpdateLDoNWinLoss(theme[, win[, remove]])
+            "AddLDoNLoss" | "AddLDoNWin" | "RemoveLDoNLoss" | "RemoveLDoNWin" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.update_ldon_win_loss(
+                        id,
+                        a[0] as i64 as u32,
+                        key.ends_with("Win"),
+                        key.starts_with("Remove"),
+                    )
+                    .await;
+                }
+            }
+            // Client::SetLDoNPoints(theme, points): the theme's points, the total, the update packet
+            "SetLDoNPoints" => {
+                use crate::ldon::theme;
+                let points = a[1] as i64 as u32 as i32;
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    match a[0] as i64 as u32 {
+                        theme::GUK => c.pp.ldon_points_guk = points,
+                        theme::MIR => c.pp.ldon_points_mir = points,
+                        theme::MMC => c.pp.ldon_points_mmc = points,
+                        theme::RUJ => c.pp.ldon_points_ruj = points,
+                        theme::TAK => c.pp.ldon_points_tak = points,
+                        _ => {}
+                    }
+                    c.pp.ldon_points_available = [
+                        c.pp.ldon_points_guk,
+                        c.pp.ldon_points_mir,
+                        c.pp.ldon_points_mmc,
+                        c.pp.ldon_points_ruj,
+                        c.pp.ldon_points_tak,
+                    ]
+                    .iter()
+                    .fold(0i32, |t, p| t.wrapping_add(*p));
+                    self.send_ldon_points(id);
+                }
+            }
+            // Client::SetAAEXPPercentage: AA_ON / AA_OFF when it switches, the percent clamped to 0..100
+            "SetAAEXPPercentage" => {
+                let percent = (a[0] as i64 as u8).min(100);
+                if let Some(c) = self.cl(id) {
+                    let before = c.epp.perAA;
+                    if before > 0 && percent == 0 {
+                        c.message_string(0, 119);
+                    } else if before == 0 && percent > 0 {
+                        c.message_string(0, 121);
+                    }
+                    c.epp.perAA = u32::from(percent);
+                    self.send_aa_stats(id);
+                    self.send_aa_table(id);
+                }
+            }
+            // Client::RemoveAAPoints(points) after the check of the caller: EVENT_AA_LOSS, the stats
+            "RemoveAAPoints" => {
+                let points = a[0] as i64 as u32;
+                if let Some(c) = self.cl(id)
+                    && c.pp.aapoints >= points
+                {
+                    c.pp.aapoints -= points;
+                    c.pending_events
+                        .push((crate::quest::Event::AaLoss, points.to_string()));
+                    self.send_aa_stats(id);
+                    self.flush_client_events(id);
                 }
             }
             "SetPetType" => {
@@ -235,5 +311,56 @@ mod tests {
             (p.order, p.previous_order, p.pet_type),
             (PetOrder::Guard, PetOrder::Follow, 5)
         );
+    }
+
+    #[tokio::test]
+    async fn ldon_points_aa_percent_and_aa_points() {
+        let (mut s, _id, cid) = server_with_npc();
+        // LDoN: wins and losses of a theme, removal goes down, the points set the total
+        s.quest_mob_more_set(cid, "AddLDoNWin", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "AddLDoNWin", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "RemoveLDoNWin", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "AddLDoNLoss", [3.0, 0.0, 0.0, 0.0])
+            .await;
+        let pp = &s.entity.clients[&cid].pp;
+        assert_eq!(
+            (pp.ldon_wins_guk, pp.ldon_losses_mmc, pp.ldon_losses_guk),
+            (1, 1, 0)
+        );
+        s.quest_mob_more_set(cid, "SetLDoNPoints", [2.0, 40.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "SetLDoNPoints", [5.0, 2.0, 0.0, 0.0])
+            .await;
+        let pp = &s.entity.clients[&cid].pp;
+        assert_eq!(
+            (
+                pp.ldon_points_mir,
+                pp.ldon_points_tak,
+                pp.ldon_points_available
+            ),
+            (40, 2, 42)
+        );
+        // the AA exp percent switches with a message and clamps at 100
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.quest_mob_more_set(cid, "SetAAEXPPercentage", [50.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].epp.perAA }, 50);
+        s.quest_mob_more_set(cid, "SetAAEXPPercentage", [200.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].epp.perAA }, 100);
+        // AA points: the removal needs them (the Lua call checks), raises EVENT_AA_LOSS
+        s.entity.clients.get_mut(&cid).unwrap().pp.aapoints = 10;
+        s.quest_mob_more_set(cid, "RemoveAAPoints", [4.0, 0.0, 0.0, 0.0])
+            .await;
+        let points = { s.entity.clients[&cid].pp.aapoints };
+        assert_eq!(points, 6);
+        s.quest_mob_more_set(cid, "RemoveAAPoints", [40.0, 0.0, 0.0, 0.0])
+            .await;
+        let points = { s.entity.clients[&cid].pp.aapoints };
+        assert_eq!(points, 6, "not enough points: nothing");
+        assert_eq!(s.quest_mob_more_get(cid, "GetAAEXPPercentage"), Some(0.0));
     }
 }

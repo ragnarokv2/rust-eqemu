@@ -58,6 +58,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetSpellScale", Npc, Float),
     ("GetSpellFocusDMG", Npc, Int),
     ("GetRunspeed", Mob, Float),
+    ("GetAAEXPPercentage", Client, Int),
     ("GetWalkspeed", Mob, Float),
     ("IsBerserk", Mob, Bool),
     ("IsTargeted", Mob, Bool),
@@ -229,6 +230,12 @@ const SETTERS: &[(&str, Who)] = &[
     ("ResetItemCooldown", Client),
     ("LoadZoneFlags", Client),
     ("SendWearChange", Mob),
+    ("AddLDoNLoss", Client),
+    ("AddLDoNWin", Client),
+    ("RemoveLDoNLoss", Client),
+    ("RemoveLDoNWin", Client),
+    ("SetLDoNPoints", Client),
+    ("SetAAEXPPercentage", Client),
     ("SetSlotTint", Mob),
     ("SetPetOrder", Mob),
     ("SetPetType", Mob),
@@ -364,6 +371,7 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
 
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     crate::exp_mod_api::add_client_methods(m);
+    crate::lockout_api::add_client_methods(m);
     for &(name, who, ty) in GETTERS {
         m.add_method(name, move |lua, e, args: Variadic<Value>| {
             let a = nums(&args);

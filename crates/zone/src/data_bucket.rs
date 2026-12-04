@@ -715,6 +715,29 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             .collect::<Vec<_>>()
             .join(","),
         ),
+        DataCall::DzLockouts { char_id } => {
+            let now = crate::unix_now();
+            Some(
+                db.dz_character_lockouts(char_id)
+                    .await
+                    .iter()
+                    .filter(|l| !l.is_expired(now))
+                    .map(|l| {
+                        format!(
+                            "{}	{}	{}	{}",
+                            l.expedition,
+                            l.event,
+                            (l.expire_time - now).max(0),
+                            l.uuid
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(
+                        "
+",
+                    ),
+            )
+        }
         DataCall::KeyRingClear { char_id } => {
             db.raw(&format!(
                 "DELETE FROM {} WHERE char_id = {char_id}",

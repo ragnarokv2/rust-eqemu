@@ -809,6 +809,8 @@ impl Server {
                     && let Some(n) = self.entity.npcs.get_mut(&(npc as u16))
                 {
                     crate::loot::npc_add_item(n, &item, charges, equip, augments);
+                    // NPC::AddLootDrop: EVENT_LOOT_ADDED
+                    self.quest_event_loot_added(npc as u16, item_id, charges, augments);
                 }
             }
             HostAction::NpcAddLootTable { npc, table } => {

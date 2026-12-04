@@ -2033,7 +2033,7 @@ NPC:GetPlatinum	present	crates/eq-quest-lua		method
 NPC:GetPrimSkill	present	crates/eq-quest-lua		method
 NPC:GetPrimaryFaction	present	crates/eq-quest-lua		method
 NPC:GetRawAC	present	crates/eq-quest-lua		method
-NPC:GetScore	missing			method
+NPC:GetScore	present	crates/eq-quest-lua		method
 NPC:GetSecSkill	present	crates/eq-quest-lua		method
 NPC:GetSilver	present	crates/eq-quest-lua		method
 NPC:GetSlowMitigation	present	crates/eq-quest-lua		method
@@ -2045,8 +2045,8 @@ NPC:GetSpawnPointID	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointX	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointY	present	crates/eq-quest-lua		method
 NPC:GetSpawnPointZ	present	crates/eq-quest-lua		method
-NPC:GetSpellFocusDMG	missing			method
-NPC:GetSpellFocusHeal	missing			method
+NPC:GetSpellFocusDMG	present	crates/eq-quest-lua		method
+NPC:GetSpellFocusHeal	present	crates/eq-quest-lua		method
 NPC:GetSpellScale	present	crates/eq-quest-lua		method
 NPC:GetSwarmOwner	present	crates/eq-quest-lua		method
 NPC:GetSwarmTarget	present	crates/eq-quest-lua		method
@@ -2110,8 +2110,8 @@ NPC:SetSecSkill	present	crates/eq-quest-lua		method
 NPC:SetSilver	present	crates/eq-quest-lua		method
 NPC:SetSimpleRoamBox	present	crates/eq-quest-lua		method, 3 overloads
 NPC:SetSp2	present	crates/eq-quest-lua		method
-NPC:SetSpellFocusDMG	missing			method
-NPC:SetSpellFocusHeal	missing			method
+NPC:SetSpellFocusDMG	present	crates/eq-quest-lua		method
+NPC:SetSpellFocusHeal	present	crates/eq-quest-lua		method
 NPC:SetSwarmTarget	present	crates/eq-quest-lua		method
 NPC:SetTaunting	present	crates/eq-quest-lua		method
 NPC:SetWaypointPause	present	crates/eq-quest-lua		method

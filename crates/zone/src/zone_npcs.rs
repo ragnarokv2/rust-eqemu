@@ -1014,6 +1014,22 @@ impl Server {
             return id;
         }
         self.roll_ldon_trap(id);
+        // NPC::AddLootDrop's EVENT_LOOT_ADDED for what the NPC was made with (the C++ raises it while
+        // the loot is rolled, before the NPC is in the list: here once it has its entity id)
+        let loot: Vec<_> = self
+            .entity
+            .npcs
+            .get(&id)
+            .map(|n| {
+                n.loot_items
+                    .iter()
+                    .map(|l| (l.item_id, l.charges, l.augs))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (item_id, charges, augs) in loot {
+            self.quest_event_loot_added(id, item_id, charges, augs);
+        }
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
         // EVENT_SPAWN_ZONE (the zone script hears of every spawn)
         self.quest_event_zone(

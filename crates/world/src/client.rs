@@ -86,6 +86,9 @@ pub struct Client {
     pub close: bool,
 }
 
+/// how many names OP_RandomNameGenerator tries against the name filter and the taken names
+const RANDOM_NAME_TRIES: u32 = 100;
+
 /// RoF2 OP_SendLoginInfo signature: sizeof(structs::LoginInfo_Struct)
 const LOGIN_INFO_SIZE: usize = 464;
 /// STREAM_IDENT_WAIT_MS
@@ -422,7 +425,7 @@ impl World {
     }
 
     /// ~Client
-    async fn client_remove(&mut self, id: u64) {
+    pub(crate) async fn client_remove(&mut self, id: u64) {
         if self.client(id).is_none() {
             return;
         }
@@ -488,7 +491,7 @@ impl World {
     }
 
     /// Client::HandlePacket
-    async fn client_handle_packet(&mut self, id: u64, o: EmuOp, d: Vec<u8>) -> bool {
+    pub(crate) async fn client_handle_packet(&mut self, id: u64, o: EmuOp, d: Vec<u8>) -> bool {
         if !self.client_established(id) {
             eq_log::info!("[client] Client disconnected (net inactive on send)");
             return false;
@@ -839,7 +842,9 @@ impl World {
             b"a", b"e", b"i", b"o", b"u", b"os", b"as", b"us", b"is", b"y", b"an", b"en", b"in",
             b"on", b"un",
         ];
+        let mut tries = 0;
         let name = loop {
+            tries += 1;
             let n = {
                 let mut r = rand::rng();
                 let mut n: Vec<u8> = vec![];
@@ -884,6 +889,14 @@ impl World {
                 break n;
             }
             if self.db.pool.is_none() {
+                break n;
+            }
+            // Fixed vs C++ (it tries for ever): a name_filter row that matches every name, such as
+            // an empty one, kept this loop and with it the whole of world from ever going on.
+            if tries >= RANDOM_NAME_TRIES {
+                eq_log::error!(
+                    "[client] No random name passed the name filter in {tries} tries: check name_filter for a row that matches every name"
+                );
                 break n;
             }
         };
@@ -1456,6 +1469,66 @@ impl World {
             self.cle_set_online(cid, Status::Offline);
             self.cle_remove(cid);
         }
+    }
+}
+
+#[cfg(test)]
+impl World {
+    /// A client with an established session for the tests (after `attach_client_socket`): on port
+    /// `40000 + n` of 127.0.0.1, logged in to `account`, or not logged in yet with account 0.
+    pub(crate) fn add_test_client(&mut self, n: u16, account: u32) -> u64 {
+        let addr: SocketAddr = ([127, 0, 0, 1], 40000 + n).into();
+        let mut req = vec![0u8; 14];
+        req[1] = eq_stream::OP_SESSION_REQUEST;
+        req[10..14].copy_from_slice(&512u32.to_be_bytes());
+        let id = self.next_client_id;
+        self.next_client_id += 1;
+        let net = self.net.as_mut().expect("attach_client_socket first");
+        let conn = Connection::new_server(&req, 1, Instant::now(), net.opts).expect("a request");
+        net.peers.insert(
+            addr,
+            Peer {
+                conn,
+                client: Some(id),
+                ident: None,
+            },
+        );
+        let cle = (account != 0).then(|| {
+            let cle_id = 9000 + u32::from(n);
+            self.cles.retain(|c| c.id != cle_id);
+            let mut c = crate::cle::Cle::blank(cle_id);
+            c.account_id = account;
+            c.ls_id = account;
+            c.account_name = format!("fuzz{account}").into_bytes();
+            c.online = Status::CharSelect;
+            self.cles.push(c);
+            cle_id
+        });
+        let t = Timer::disabled(self.rules.i("World:ZoneAutobootTimeoutMS") as u32);
+        self.clients.insert(
+            0,
+            Client {
+                id,
+                addr,
+                ip: cpp_ip(&addr),
+                port: addr.port(),
+                cle,
+                char_name: vec![],
+                charid: 0,
+                zone_id: 0,
+                instance_id: 0,
+                is_player_zoning: false,
+                zone_waiting_for_bootup: 0,
+                enter_world_triggered: false,
+                seen_character_select: false,
+                start_in_tutorial: false,
+                autobootup_timeout: t,
+                outbox: vec![],
+                close: false,
+            },
+        );
+        self.numclients += 1;
+        id
     }
 }
 

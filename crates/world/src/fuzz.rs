@@ -341,4 +341,208 @@ fn world_servertalk_survives_hostile_input() {
     });
 }
 
+/// the client opcodes world handles
+const CLIENT_OPS: [eq_rof2::EmuOp; 15] = {
+    use eq_rof2::ops::*;
+    [
+        OP_SendLoginInfo,
+        OP_ApproveName,
+        OP_RandomNameGenerator,
+        OP_CharacterCreateRequest,
+        OP_CharacterCreate,
+        OP_EnterWorld,
+        OP_DeleteCharacter,
+        OP_WorldComplete,
+        OP_WorldLogout,
+        OP_ZoneChange,
+        OP_World_Client_CRC1,
+        OP_World_Client_CRC2,
+        OP_World_Client_CRC3,
+        OP_WorldClientReady,
+        OP_AckPacket,
+    ]
+};
+
+/// Text a client can put where world expects a name: valid names, the names of the fake players, names
+/// that are too long or empty, bytes over 0x7f, quotes and SQL wildcards.
+fn hostile_name(r: &mut Rng) -> Vec<u8> {
+    const NAMES: [&[u8]; 14] = [
+        b"Fuzza",
+        b"Fuzzb",
+        b"Newname",
+        b"",
+        b"A",
+        b"Abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz",
+        b"fuzz7",
+        b"7",
+        b"4294967295",
+        b"Bad Name",
+        b"O'Brien",
+        b"%_\\\"",
+        b"\xff\xfe\xe9",
+        b"Xx\xc3\xa9xx",
+    ];
+    NAMES[r.below(NAMES.len() as u64) as usize].to_vec()
+}
+
+async fn one_client_seed(
+    seed: u64,
+    iters: usize,
+    db: Db,
+    found: &mut BTreeMap<String, (u32, String)>,
+) {
+    install_watchdog();
+    struct Idle;
+    impl Drop for Idle {
+        fn drop(&mut self) {
+            HEARTBEAT.store(0, Ordering::Relaxed);
+        }
+    }
+    let _idle = Idle;
+    let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let mut w = world(db);
+    let sock = std::sync::Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    w.attach_client_socket(sock);
+    // a booted zone, a zone that boots and a sleeping one, so entering the world finds each case
+    let mut rxs = vec![];
+    for id in 1..=3u64 {
+        rxs.push(connect(&mut w, id, b"Zone").await);
+    }
+    if w.zs.len() >= 3 {
+        w.zs[0].zone_id = 2;
+        w.zs[1].zone_id = 1;
+        w.zs[1].is_booting_up = true;
+    }
+    // slot 0 has not logged in; the others have, as accounts 1 to 3 (the ids the scratch rows use)
+    let accounts = [0u32, 1, 2, 3];
+    let mut ids: Vec<u64> = accounts
+        .iter()
+        .enumerate()
+        .map(|(n, a)| w.add_test_client(n as u16, *a))
+        .collect();
+    let ops_n = eq_rof2::ops::NAMES.len() as u64;
+    let (mut sent, mut dropped) = (0u64, 0u64);
+    for _ in 0..iters {
+        let slot = r.below(ids.len() as u64) as usize;
+        let op = if r.below(5) == 0 {
+            eq_rof2::EmuOp(r.below(ops_n) as u16)
+        } else {
+            CLIENT_OPS[r.below(CLIENT_OPS.len() as u64) as usize]
+        };
+        let n = match r.below(6) {
+            0 => r.below(40) as usize,
+            // LoginInfo, NameApproval, CharCreate, EnterWorld, ZoneChange and the sizes near them
+            1..=3 => {
+                let base = [464usize, 72, 76, 80, 92, 96, 64, 88, 4, 8, 2056][r.below(11) as usize];
+                match r.below(6) {
+                    0 => base.saturating_sub(1 + r.below(4) as usize),
+                    1 => base + 1 + r.below(8) as usize,
+                    _ => base,
+                }
+            }
+            4 => r.below(600) as usize,
+            _ => r.below(3000) as usize,
+        };
+        let mut d: Vec<u8> = if r.below(3) == 0 {
+            (0..n).map(|_| r.next() as u8).collect()
+        } else {
+            vec![0; n]
+        };
+        extreme_fill(&mut r, &mut d, &[1, 2, 3, 1000, 1001]);
+        // a name at the start, and for the login info "account id\0key\0"
+        match r.below(4) {
+            0 => {}
+            1 => {
+                let mut t = accounts[r.below(4) as usize].to_string().into_bytes();
+                t.push(0);
+                t.extend(hostile_name(&mut r));
+                t.push(0);
+                let k = t.len().min(d.len());
+                d[..k].copy_from_slice(&t[..k]);
+            }
+            _ => {
+                let t = hostile_name(&mut r);
+                let k = t.len().min(d.len());
+                d[..k].copy_from_slice(&t[..k]);
+                if r.below(2) == 0 && k < d.len() {
+                    d[k] = 0;
+                }
+            }
+        }
+        let desc = format!(
+            "client slot {slot} op {} len {} data {}",
+            eq_rof2::ops::NAMES
+                .get(op.0 as usize)
+                .copied()
+                .unwrap_or("?"),
+            d.len(),
+            d.iter()
+                .take(96)
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        HEARTBEAT.fetch_add(1, Ordering::Relaxed);
+        sent += 1;
+        let id = ids[slot];
+        let keep = match Catch(Box::pin(w.client_handle_packet(id, op, d))).await {
+            Ok(keep) => keep,
+            Err(()) => {
+                let at = WHERE.with(|x| x.borrow().clone());
+                found.entry(at).or_insert((0, desc.clone())).0 += 1;
+                false
+            }
+        };
+        // a handler that answers false drops the client, as Client::Process does; another takes its slot
+        let closed = w.client(id).is_none_or(|c| c.close);
+        if !keep || closed {
+            dropped += 1;
+            if Catch(Box::pin(w.client_remove(id))).await.is_err() {
+                let at = WHERE.with(|x| x.borrow().clone());
+                found
+                    .entry(at)
+                    .or_insert((0, format!("removal after {desc}")))
+                    .0 += 1;
+            }
+            w.clients.retain(|c| c.id != id);
+            ids[slot] = w.add_test_client(slot as u16, accounts[slot]);
+        }
+        for c in &mut w.clients {
+            c.outbox.clear();
+        }
+        for rx in &mut rxs {
+            while rx.try_recv().is_ok() {}
+        }
+    }
+    eprintln!("seed {seed}: {sent} client packets sent, {dropped} clients dropped");
+}
+
+/// World's client opcodes (login info, name approval, character creation and deletion, entering the
+/// world) with hostile input, from a client that has not logged in and from three that have: nothing may
+/// panic or hang. `WFUZZ_ITERS` (default 6000) and `WFUZZ_SEEDS` (default 6) size the run.
+#[test]
+fn world_client_opcodes_survive_hostile_input() {
+    let iters: usize = std::env::var("WFUZZ_ITERS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6000);
+    let seeds: u64 = std::env::var("WFUZZ_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6);
+    crate::run_big_stack(async move {
+        let mut found: BTreeMap<String, (u32, String)> = BTreeMap::new();
+        for seed in 1..=seeds {
+            one_client_seed(seed, iters, Db::offline(), &mut found).await;
+        }
+        for (at, (n, desc)) in &found {
+            eprintln!("FUZZ PANIC x{n} at {at}\n    first input: {desc}");
+        }
+        assert!(
+            found.is_empty(),
+            "{} distinct panics (see FUZZ PANIC lines)",
+            found.len()
+        );
+    });
+}
+
 mod db_fuzz;

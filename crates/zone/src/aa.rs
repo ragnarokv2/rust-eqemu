@@ -778,10 +778,25 @@ impl Server {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.calc_bonuses(&self.combat_data, &self.rules);
                 }
+                if !ignore_cost && rank.cost != 0 {
+                    self.notify_new_aa_title(id).await;
+                }
                 self.save_aa(id).await;
             }
         }
         granted
+    }
+
+    /// FinishAlternateAdvancementPurchase: a purchase that cost points may reach an AA title
+    async fn notify_new_aa_title(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let u = crate::titles::TitleUnlock::Aa {
+            spent: c.pp.aapoints_spent as i32,
+            class: c.class_,
+        };
+        self.notify_new_title(id, u).await;
     }
 
     /// EVENT_AA_BUY of FinishAlternateAdvancementPurchase: cost, rank id, previous and next rank
@@ -1553,6 +1568,9 @@ impl Server {
             };
             // CalcBonuses: the new rank's bonuses reach the vitals
             c.calc_bonuses(&self.combat_data, &self.rules);
+            if rank.cost != 0 {
+                self.notify_new_aa_title(id).await;
+            }
             self.save_aa(id).await;
         }
     }

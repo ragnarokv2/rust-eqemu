@@ -11055,7 +11055,7 @@ zone/titles.cpp TitleManager::GetPrefix	unknown		-
 zone/titles.cpp TitleManager::GetSuffix	unknown		-	
 zone/titles.cpp TitleManager::HasTitle	unknown		-	
 zone/titles.cpp TitleManager::IsNewAATitleAvailable	unknown		-	
-zone/titles.cpp TitleManager::IsNewTradeSkillTitleAvailable	unknown		-	
+zone/titles.cpp TitleManager::IsNewTradeSkillTitleAvailable	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::LoadTitles	unknown		-	
 zone/titles.cpp TitleManager::MakeTitlesPacket	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::TitleManager	unknown		-	

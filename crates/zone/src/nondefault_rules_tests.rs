@@ -646,6 +646,8 @@ async fn the_zone_controller_npc() {
     let spawn = s.entity.npcs[&id].create_spawn_packet(&s.rules);
     let invis = spawn.spawn.invis;
     assert_eq!(invis, 255, "gm invisible");
+    let flymode = spawn.spawn.flymode;
+    assert_eq!(flymode, 0, "ground, as the C++ sends it");
     // no script: its events return nothing, and its own are not dispatched to it
     assert_eq!(
         s.dispatch_zone_controller_event(

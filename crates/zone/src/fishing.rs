@@ -439,7 +439,16 @@ impl Server {
             self.delete_item_in_inventory(id, invslot::slotPrimary, 0, true, true)
                 .await;
         }
-        self.check_increase_skill(id, SKILL_FISHING, None, 5);
+        if self.check_increase_skill(id, SKILL_FISHING, None, 5)
+            && let Some(c) = self.entity.clients.get(&id)
+        {
+            let value = c.pp.skills[SKILL_FISHING] as i32;
+            let u = crate::titles::TitleUnlock::Skill {
+                skill: SKILL_FISHING,
+                value,
+            };
+            self.notify_new_title(id, u).await;
+        }
         self.flush_skill_saves().await;
     }
 

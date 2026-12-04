@@ -48,14 +48,14 @@ impl Server {
             findable: false,
             trackable: false,
             untargetable: true,
-            flymode: 1,
+            // the memset type's flymode 0 overrides the constructor's GravityBehavior::Flying
+            flymode: 0,
             special_abilities: ABILITIES.into(),
             ..Default::default()
         };
         // prim_melee_type / sec_melee_type 28: the weapon models are not used
         t.combat.hp_regen = 100_000_000;
-        let mut n = Npc::new(Arc::new(t), 0, [30000.0, 10000.0, -10000.0, 0.0], None);
-        n.flymode = 1;
+        let n = Npc::new(Arc::new(t), 0, [30000.0, 10000.0, -10000.0, 0.0], None);
         self.add_npc(n);
         true
     }

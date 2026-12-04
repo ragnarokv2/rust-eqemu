@@ -34,7 +34,42 @@ const MONEY_SPLIT: u32 = 285;
 /// every place `HasItem` looks
 const INV_WHERE_ALL: u8 = 0x3F;
 
+/// What may have unlocked a title: a skill reaching a value, or AA points spent by a class.
+#[derive(Clone, Copy)]
+pub(crate) enum TitleUnlock {
+    Skill { skill: usize, value: i32 },
+    Aa { spent: i32, class: u8 },
+}
+
+/// `TitleManager::IsNewTradeSkillTitleAvailable` / `IsNewAATitleAvailable`
+fn new_title_available(all: &[Titles], u: TitleUnlock) -> bool {
+    all.iter().any(|t| match u {
+        TitleUnlock::Skill { skill, value } => {
+            i64::from(t.skill_id) == skill as i64 && t.min_skill_value == value
+        }
+        TitleUnlock::Aa { spent, class } => {
+            (t.class_ == -1 || i64::from(t.class_) == i64::from(class)) && t.min_aa_points == spent
+        }
+    })
+}
+
 impl Server {
+    /// `NotifyNewTitlesAvailable` when `u` reaches a title's threshold (OP_NewTitlesAvailable, no body)
+    pub(crate) async fn notify_new_title(&mut self, id: u16, u: TitleUnlock) {
+        let Ok(mut conn) = self.db.conn().await else {
+            return;
+        };
+        let all: Vec<Titles> = crate::db::ok(
+            self.db.repo::<Titles>().get_where(&mut conn, "TRUE").await,
+            "LoadTitles",
+        );
+        if new_title_available(&all, u)
+            && let Some(c) = self.cl(id)
+        {
+            c.queue(OP_NewTitlesAvailable, vec![]);
+        }
+    }
+
     /// `TitleManager::GetEligibleTitles`
     async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
         let Some(c) = self.entity.clients.get(&id) else {
@@ -529,6 +564,37 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_title_unlocks_at_its_exact_threshold() {
+        use super::{TitleUnlock, new_title_available};
+        let t = |skill_id, min_skill_value, min_aa_points, class_| super::Titles {
+            skill_id,
+            min_skill_value,
+            min_aa_points,
+            class_,
+            id: 0,
+            max_skill_value: 0,
+            max_aa_points: 0,
+            gender: -1,
+            char_id: -1,
+            status: -1,
+            item_id: -1,
+            prefix: String::new(),
+            suffix: String::new(),
+            title_set: 0,
+        };
+        let all = [t(60, 200, 0, -1), t(-1, 0, 100, 3), t(-1, 0, 50, -1)];
+        let skill = |skill, value| new_title_available(&all, TitleUnlock::Skill { skill, value });
+        let aa = |spent, class| new_title_available(&all, TitleUnlock::Aa { spent, class });
+        assert!(skill(60, 200));
+        assert!(!skill(60, 201));
+        assert!(!skill(61, 200));
+        assert!(aa(100, 3));
+        assert!(!aa(100, 4));
+        assert!(aa(50, 9));
+        assert!(!aa(51, 9));
+    }
+
     use super::*;
     use crate::client::{Client, ClientState};
     use crate::groups::{Group, GroupMember};

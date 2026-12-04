@@ -6,8 +6,8 @@
 //!
 //! The quest events EVENT_COMBINE,
 //! EVENT_COMBINE_VALIDATE, EVENT_COMBINE_SUCCESS/FAILURE, the player event log (`pe_combine`) and item discovery
-//! (CheckItemDiscoverability) are below. Not ported: EVENT_SKILL_UP of a tradeskill,
-//! group messages (`has successfully fashioned`), task updates, the skill-up titles, and the item bonuses
+//! (CheckItemDiscoverability), EVENT_SKILL_UP and the skill-up titles are below. Not ported:
+//! group messages (`has successfully fashioned`), and the item bonuses
 //! (item `skillmod`, and the item part of `ReduceTradeskillFail`, `SalvageChance`, `TradeSkillMastery`;
 //! the AA and buff parts are read by `bonus_consumers.rs`). The augmentation sealer (Object::HandleAugmentation) belongs
 //! to OP_AugmentItem. World containers are supplied by the objects code through
@@ -833,8 +833,19 @@ impl Server {
             stage2 = skillup_stage2(raw_now, min);
         }
         if f64::from(stage2) > self.ts_real(0.0, 99.0) {
-            // EVENT_SKILL_UP and the new tradeskill title check are not ported
             self.set_skill(id, tradeskill, raw_now + 1).await;
+            let value = raw_now + 1;
+            // EVENT_SKILL_UP: "skill, new value, maximum, is a tradeskill (1)"
+            self.quest_event_player(
+                crate::quest::Event::SkillUp,
+                id,
+                &format!("{tradeskill} {value} {maxskill} 1"),
+            );
+            let u = crate::titles::TitleUnlock::Skill {
+                skill: tradeskill,
+                value: i32::from(value),
+            };
+            self.notify_new_title(id, u).await;
         }
     }
 

@@ -622,10 +622,10 @@ async fn one_world_seed(
     let _idle = Idle;
     let mut r = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
     crate::timer::set_for_test(10_000);
-    let (mut s, _) = crate::itest::server(0, db, vec![crate::itest::test_zone_row()]);
-    let (tx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
+    let (mut s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+    let (wtx, mut wrx) = tokio::sync::mpsc::unbounded_channel();
     s.world
-        .on_event(&crate::servertalk::LinkEvent::Connected(tx));
+        .on_event(&crate::servertalk::LinkEvent::Connected(wtx.clone()));
     let mut src = DbItems::default();
     for (id, name, stack, bag, nodrop) in ITEMS {
         src.insert(item(id, name, stack, bag, nodrop));
@@ -637,18 +637,27 @@ async fn one_world_seed(
         ));
         s.running = true;
     };
-    boot(&mut s);
-    let me = add_client(&mut s, "Fuzzer", 1);
-    let other = add_client(&mut s, "Victim", 2);
-    let npc = s.add_npc(crate::npc::Npc::new(
-        std::sync::Arc::new(crate::npc_types::NpcType {
-            name: "Fuzz_Guard".into(),
-            ..Default::default()
-        }),
-        0,
-        [1.0, 2.0, 3.0, 4.0],
-        None,
-    ));
+    // every fourth seed: a zone process that sleeps (no zone, nobody in it), which gets the messages
+    // world sends to every zone server
+    let asleep = seed.is_multiple_of(4);
+    let (me, other, npc) = if asleep {
+        s.running = true;
+        (1, 2, 3)
+    } else {
+        boot(&mut s);
+        let me = add_client(&mut s, "Fuzzer", 1);
+        let other = add_client(&mut s, "Victim", 2);
+        let npc = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(crate::npc_types::NpcType {
+                name: "Fuzz_Guard".into(),
+                ..Default::default()
+            }),
+            0,
+            [1.0, 2.0, 3.0, 4.0],
+            None,
+        ));
+        (me, other, npc)
+    };
     let ops = world_ops();
     let sizes = struct_sizes();
     let mut sent = 0u64;
@@ -700,6 +709,16 @@ async fn one_world_seed(
             c.outbox.clear();
         }
         while wrx.try_recv().is_ok() {}
+        if asleep {
+            // a boot request woke it: a new sleeping process takes its place
+            if s.zone.is_some() || !s.running {
+                (s, _) = crate::itest::server(0, db.clone(), vec![crate::itest::test_zone_row()]);
+                s.world
+                    .on_event(&crate::servertalk::LinkEvent::Connected(wtx.clone()));
+                s.running = true;
+            }
+            continue;
+        }
         // a shutdown or zone boot request ends the zone: the next message finds a fresh one
         if s.zone.is_none() || !s.running {
             boot(&mut s);

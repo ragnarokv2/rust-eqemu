@@ -218,6 +218,63 @@ impl Rules {
 mod tests {
     use super::*;
 
+    /// The rule reads of this crate's sources: (file, accessor, rule name).
+    fn rule_reads(dir: &std::path::Path, out: &mut Vec<(String, char, String)>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            if path.is_dir() {
+                rule_reads(&path, out);
+                continue;
+            }
+            let bytes = std::fs::read(&path).unwrap_or_default();
+            let text = String::from_utf8_lossy(&bytes);
+            for (at, _) in text.match_indices('"') {
+                let rest = &text[at + 1..];
+                let Some(name) = rest.find('"').map(|end| &rest[..end]) else {
+                    continue;
+                };
+                let is_name = name.contains(':')
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == ':');
+                let Some(call) = text[..at].trim_end().strip_suffix('(') else {
+                    continue;
+                };
+                let call = call.trim_end();
+                for k in ['i', 'r', 'b', 's'] {
+                    if is_name && call.ends_with(&format!(".{k}")) {
+                        out.push((path.display().to_string(), k, name.to_string()));
+                    }
+                }
+            }
+        }
+    }
+
+    /// A read of a rule that is not in the table, or with the accessor of another kind, is a panic at
+    /// the moment that line runs: every read in the sources names a rule of its kind.
+    #[test]
+    fn every_rule_read_names_a_rule_of_its_kind() {
+        let mut reads = Vec::new();
+        let src = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+        rule_reads(std::path::Path::new(src), &mut reads);
+        assert!(reads.len() >= 50, "{} rule reads found", reads.len());
+        let bad: Vec<_> = reads
+            .iter()
+            .filter(|(_, k, name)| {
+                let want = match k {
+                    'i' => Kind::Int,
+                    'r' => Kind::Real,
+                    'b' => Kind::Bool,
+                    _ => Kind::Str,
+                };
+                !crate::rule_defaults::DEFAULTS
+                    .iter()
+                    .any(|(n, kind, _)| n == name && *kind == want)
+            })
+            .collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
     #[test]
     fn defaults_and_set() {
         let mut r = Rules::default();

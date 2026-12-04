@@ -720,6 +720,10 @@ impl Server {
     }
 }
 
+/// The wait after an accept that failed: an error that stays (no file descriptor left) would
+/// otherwise be tried again without a pause.
+const ACCEPT_RETRY: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The C++ TCPConnection disconnects on EOF, a read error or a failed write (uv_write callback);
 /// all three end this connection and remove the world.
 async fn tcp_world(
@@ -889,9 +893,19 @@ async fn run_with(dir: &str, hosted: bool) -> i32 {
     let tx = ev_tx.clone();
     tokio::spawn(async move {
         let mut next = 1u64;
-        while let Ok((s, peer)) = listener.accept().await {
-            tcp_world(next, s, peer, tx.clone()).await;
-            next += 1;
+        // Fixed: the loop ended at the first accept that failed (no file descriptor left, a
+        // connection reset before it was taken), and no world server could connect after that.
+        loop {
+            match listener.accept().await {
+                Ok((s, peer)) => {
+                    tcp_world(next, s, peer, tx.clone()).await;
+                    next += 1;
+                }
+                Err(e) => {
+                    elog!("[world] accept failed on TCP {listen_port}: {e}");
+                    tokio::time::sleep(ACCEPT_RETRY).await;
+                }
+            }
         }
     });
 

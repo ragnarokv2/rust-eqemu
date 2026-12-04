@@ -154,6 +154,9 @@ pub(crate) struct ItemView {
     pub charges: i16,
     pub delay: i32,
     pub weapon_type: bool,
+    /// the elemental damage of the item and its augments by type: magic, fire, cold, poison, disease,
+    /// chromatic, prismatic, physical, corruption (`GetItemElementalDamage`)
+    pub elem: [i32; 9],
 }
 
 pub(crate) fn item_view(c: &Client, slot: i16) -> Option<ItemView> {
@@ -189,7 +192,75 @@ fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
         charges: i.charges,
         delay: i32::from(i.item.Delay),
         weapon_type: i.is_weapon(),
+        elem: {
+            let mut e = [0i32; 9];
+            for x in std::iter::once(i).chain((0..6).filter_map(|n| i.augment(n))) {
+                if (1..=9).contains(&x.item.ElemDmgType) {
+                    e[usize::from(x.item.ElemDmgType) - 1] += i32::from(x.item.ElemDmgAmt);
+                }
+            }
+            e
+        },
     }
+}
+
+/// The resists `ResistElementalWeaponDmg` reads off the defender.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ElemResists {
+    pub mr: i32,
+    pub fr: i32,
+    pub cr: i32,
+    pub pr: i32,
+    pub dr: i32,
+    pub corrup: i32,
+    pub phr: i32,
+}
+
+/// `Mob::ResistElementalWeaponDmg`: each elemental amount (magic, fire, cold, poison, disease, chromatic,
+/// prismatic, physical, corruption) rolls `Int(0, 200)` against the defender's resist: no more than the
+/// resist is nothing, under 100 it is that percent. Chromatic uses the lowest of the five, prismatic their
+/// average. `roll` gives the `Int(0, 200)`.
+pub(crate) fn resist_elemental_weapon_dmg(
+    elem: [i32; 9],
+    r: ElemResists,
+    roll: &mut dyn FnMut() -> i32,
+) -> i32 {
+    let mut one = |amount: i32, resist: i32| -> i32 {
+        if amount == 0 || resist >= 201 {
+            return 0;
+        }
+        let v = roll() - resist;
+        if v < 1 {
+            0
+        } else if v < 100 {
+            amount * v / 100
+        } else {
+            amount
+        }
+    };
+    let [
+        magic,
+        fire,
+        cold,
+        poison,
+        disease,
+        chromatic,
+        prismatic,
+        physical,
+        corruption,
+    ] = elem;
+    let lowest = r.fr.min(r.cr).min(r.mr).min(r.dr).min(r.pr);
+    let average = (r.fr + r.cr + r.mr + r.dr + r.pr) / 5;
+    // the C++ rolls in this order
+    one(magic, r.mr)
+        + one(fire, r.fr)
+        + one(cold, r.cr)
+        + one(poison, r.pr)
+        + one(disease, r.dr)
+        + one(corruption, r.corrup)
+        + one(chromatic, lowest)
+        + one(prismatic, average)
+        + one(physical, r.phr)
 }
 
 /// What `GetBaseSkillDamage` needs to know about the attacker.
@@ -798,11 +869,10 @@ impl Server {
 
     /// `GetBaseSkillDamage(skill, target)`: a client's backstab with a one handed piercer also adds the
     /// weapon's bane damage against the target (`CheckBaneDamage`), unless `Combat:BackstabIgnoresBane`.
-    /// Not ported: the elemental part (`Combat:BackstabIgnoresElemental`, `ResistElementalWeaponDmg`).
-    pub(crate) fn base_skill_damage_vs(&self, id: u16, s: usize, target: u16) -> i64 {
+    /// The elemental part (`ResistElementalWeaponDmg`) joins the same way unless `Combat:BackstabIgnoresElemental`.
+    pub(crate) fn base_skill_damage_vs(&mut self, id: u16, s: usize, target: u16) -> i64 {
         let mut d = self.damage_source(id, s);
         if s == sk::BACKSTAB
-            && !self.rules.b("Combat:BackstabIgnoresBane")
             && let Some(base) = d.backstab_base
             && let Some(w) = self
                 .entity
@@ -811,14 +881,30 @@ impl Server {
                 .and_then(|c| item_view(c, invslot::slotPrimary))
             && let Some(t) = self.fighter(target)
         {
-            let mut bane = 0;
-            if w.bane_body != 0 && w.bane_body == u32::from(t.bodytype) {
-                bane += w.bane_amt;
+            let mut extra = 0;
+            if !self.rules.b("Combat:BackstabIgnoresBane") {
+                if w.bane_body != 0 && w.bane_body == u32::from(t.bodytype) {
+                    extra += w.bane_amt;
+                }
+                if w.bane_race != 0 && w.bane_race == u32::from(t.race) {
+                    extra += w.bane_race_amt;
+                }
             }
-            if w.bane_race != 0 && w.bane_race == u32::from(t.race) {
-                bane += w.bane_race_amt;
+            if !self.rules.b("Combat:BackstabIgnoresElemental") && w.elem.iter().any(|&e| e != 0) {
+                let resists = ElemResists {
+                    mr: t.mr,
+                    fr: t.fr,
+                    cr: t.cr,
+                    pr: t.pr,
+                    dr: t.dr,
+                    corrup: t.corrup,
+                    phr: t.phr,
+                };
+                extra += i64::from(resist_elemental_weapon_dmg(w.elem, resists, &mut || {
+                    self.roll_int(0, 200)
+                }));
             }
-            d.backstab_base = Some(base + bane);
+            d.backstab_base = Some(base + extra);
         }
         base_skill_damage(&self.rules, s, &d)
     }

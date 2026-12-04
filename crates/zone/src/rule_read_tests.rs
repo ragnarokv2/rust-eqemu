@@ -752,3 +752,31 @@ fn smart_last_fighting_delay_moving_skips_the_second_wait() {
     s.ai_event_no_longer_engaged(id);
     assert_eq!(s.entity.npcs[&id].time_until_can_move, 1_000);
 }
+
+/// `Mob::ResistElementalWeaponDmg`: each elemental amount rolls 0..=200 against the resist.
+#[test]
+fn elemental_weapon_damage_rolls_against_the_resists() {
+    use crate::special_attacks::{ElemResists, resist_elemental_weapon_dmg};
+    let none = ElemResists::default();
+    // fire 100: roll 150 against no resist: full; roll 40: 40 percent; roll 30 against 50: nothing
+    let fire = [0, 100, 0, 0, 0, 0, 0, 0, 0];
+    assert_eq!(resist_elemental_weapon_dmg(fire, none, &mut || 150), 100);
+    assert_eq!(resist_elemental_weapon_dmg(fire, none, &mut || 40), 40);
+    let r = ElemResists { fr: 50, ..none };
+    assert_eq!(resist_elemental_weapon_dmg(fire, r, &mut || 30), 0);
+    let r = ElemResists { fr: 201, ..none };
+    assert_eq!(resist_elemental_weapon_dmg(fire, r, &mut || 200), 0);
+    // chromatic uses the lowest resist, prismatic the average
+    let r = ElemResists {
+        mr: 10,
+        fr: 100,
+        cr: 100,
+        pr: 100,
+        dr: 100,
+        ..none
+    };
+    let chromatic = [0, 0, 0, 0, 0, 80, 0, 0, 0];
+    assert_eq!(resist_elemental_weapon_dmg(chromatic, r, &mut || 60), 40);
+    let prismatic = [0, 0, 0, 0, 0, 0, 80, 0, 0];
+    assert_eq!(resist_elemental_weapon_dmg(prismatic, r, &mut || 130), 38);
+}

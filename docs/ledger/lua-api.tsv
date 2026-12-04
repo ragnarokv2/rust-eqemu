@@ -1084,25 +1084,25 @@ Inventory:CalcBagIdx	present	crates/eq-quest-lua		method
 Inventory:CalcMaterialFromSlot	present	crates/eq-quest-lua		method
 Inventory:CalcSlotFromMaterial	present	crates/eq-quest-lua		method
 Inventory:CalcSlotId	present	crates/eq-quest-lua		method, 2 overloads
-Inventory:CanItemFitInContainer	missing			method
-Inventory:CheckNoDrop	missing			method
+Inventory:CanItemFitInContainer	present	crates/eq-quest-lua		method
+Inventory:CheckNoDrop	present	crates/eq-quest-lua		method
 Inventory:CountAugmentEquippedByID	present	crates/eq-quest-lua		method
 Inventory:CountItemEquippedByID	present	crates/eq-quest-lua		method
 Inventory:DeleteItem	present	crates/eq-quest-lua		method, 2 overloads
-Inventory:FindFreeSlot	missing			method, 3 overloads
+Inventory:FindFreeSlot	present	crates/eq-quest-lua		method, 3 overloads
 Inventory:GetAugmentIDsBySlotID	present	crates/eq-quest-lua		method
 Inventory:GetItem	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:GetSlotByItemInst	missing			method
 Inventory:HasAugmentEquippedByID	present	crates/eq-quest-lua		method
 Inventory:HasItem	present	crates/eq-quest-lua		method, 3 overloads
 Inventory:HasItemByLoreGroup	present	crates/eq-quest-lua		method, 2 overloads
-Inventory:HasItemByUse	missing			method, 3 overloads
+Inventory:HasItemByUse	present	crates/eq-quest-lua		method, 3 overloads
 Inventory:HasItemEquippedByID	present	crates/eq-quest-lua		method
-Inventory:HasSpaceForItem	missing			method
+Inventory:HasSpaceForItem	present	crates/eq-quest-lua		method
 Inventory:PopItem	missing			method
 Inventory:PushCursor	missing			method
 Inventory:PutItem	missing			method
-Inventory:SupportsContainers	missing			method
+Inventory:SupportsContainers	present	crates/eq-quest-lua		method
 Inventory:SwapItem	missing			method
 InventoryWhere.Bank	present	crates/eq-quest-lua		constant
 InventoryWhere.Cursor	present	crates/eq-quest-lua		constant
@@ -4023,9 +4023,9 @@ eq.completed_tasks_in_set	present	crates/eq-quest-lua		function
 eq.convert_money_to_string	present	crates/eq-quest-lua		function
 eq.count_item	present	crates/eq-quest-lua		function
 eq.count_spawned_npcs	missing			function
-eq.create_door	missing			function, 3 overloads
+eq.create_door	present	crates/eq-quest-lua		function, 3 overloads
 eq.create_ground_object	present	crates/eq-quest-lua		function, 2 overloads
-eq.create_ground_object_from_model	missing			function, 3 overloads
+eq.create_ground_object_from_model	present	crates/eq-quest-lua		function, 3 overloads
 eq.create_guild	present	crates/eq-quest-lua		function
 eq.create_instance	present	crates/eq-quest-lua		function
 eq.create_npc	missing			function

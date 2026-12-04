@@ -117,6 +117,22 @@ multi-thread runtime a timer could fire at once), which had made ground spawns r
 - The C++ zone is only started after it registered with world (`Auto zone port configuration` in world's log); before that
   world answers `OP_ZoneUnavail`.
 
+## Linux run (2026-12-04)
+
+The C++ servers also build and run on Linux (Ninja, system packages instead of vcpkg); the harness starts them by their
+platform name. Four fixes made the session run end to end there: the Rust copy now holds `banned_ips` (a failed query
+counts as banned, so the Rust world refused the bot) and the other tables world and zone read at boot; a table the dump
+lacks is skipped; the bot takes a ground spawn named `IT35_ACTORDEF`; and the zone's ground spawn is moved 10 units from
+the start point (the stock qcat Rod lies in shark water, where the bot died and never camped).
+
+Found and fixed in the zone: NPC corpse names lacked the entity id (``a_rat`s_corpse16``), and the zone controller was
+flying (flymode 1) where the C++ sends 0. Masks added: positions (`OP_ClientUpdate`), the buff tic timer, the find list's
+entity ids (compared as a set, equal entries matched first), corpse name ids.
+
+Left after the masks, per run: the fight (which NPC, how many: `OP_MobRename`, `OP_AggroMeterTargetInfo`,
+`OP_XTargetResponse` and the combat counts), and the zone controller's z (C++ -9999.875, Rust -10000). Four runs in a
+row passed.
+
 ## Next
 
 Seed the C++ and Rust RNG identically (the C++ `Random` is an mt19937 seeded from `std::random_device`, so a second small

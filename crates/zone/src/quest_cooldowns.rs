@@ -108,11 +108,19 @@ impl Server {
                 };
                 for i in gems {
                     let spell = mem[i];
+                    let linked = self
+                        .spells
+                        .get(spell as u16)
+                        .map_or(0, |s| s.extra.ints.endur_timer_index);
                     if let Some(c) = self.entity.clients.get_mut(&id) {
                         let mut refresh = c.pp.spellSlotRefresh;
                         refresh[i] = 1;
                         c.pp.spellSlotRefresh = refresh;
-                        c.casting.clear_recast(spell as u16);
+                        c.clear_spell_and_linked_recast(spell as u16, linked);
+                        // MAX_DISCIPLINE_TIMERS
+                        if linked > 0 && linked < 20 {
+                            c.set_linked_spell_reuse_timer(linked as u32, 0);
+                        }
                     }
                     self.send_spell_bar_enable(id, spell as i32);
                 }

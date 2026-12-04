@@ -98,13 +98,108 @@ impl Cast {
     }
 }
 
-impl CastingState {
+impl crate::client::Client {
+    /// `GetPTimers().Start(pTimerSpellStart + spell, seconds)`: the spell cannot be cast for `ms`. The
+    /// zone's own timer holds the milliseconds; `persist` also starts the persistent timer, which follows
+    /// the character through a zone change and a camp (upstream: a reuse time over one second of a spell
+    /// that is no discipline).
+    pub(crate) fn start_spell_recast(&mut self, spell: u16, ms: u32, persist: bool) {
+        self.casting.start_recast(spell, ms);
+        if persist && ms >= 1000 {
+            let now = crate::unix_now() as u32;
+            self.ptimers.start(
+                crate::ptimer::SPELL_START + u32::from(spell),
+                ms / 1000,
+                now,
+            );
+        }
+    }
+
     /// `GetPTimers().Clear(pTimerSpellStart + spell)`: the spell can be cast again.
+    pub(crate) fn clear_spell_recast(&mut self, spell: u16) {
+        self.casting.clear_recast(spell);
+        self.ptimers
+            .clear(crate::ptimer::SPELL_START + u32::from(spell));
+    }
+
+    /// The zone-in (`Handle_Connect_OP_ZoneEntry`, "Load Spell Slot Refresh from Currently Memoried
+    /// Spells"): the profile's gems show the reuse time that is left, and the spell reuse timers the
+    /// character came with hold in this zone too.
+    pub(crate) fn restore_spell_recasts(&mut self, now: u32) {
+        use crate::ptimer::SPELL_START;
+        let mem = self.pp.mem_spells;
+        let mut refresh = self.pp.spellSlotRefresh;
+        for (slot, &spell) in refresh.iter_mut().zip(mem.iter()) {
+            // IsValidSpell
+            if spell > 1 && spell < 65536 {
+                *slot = self
+                    .ptimers
+                    .remaining(SPELL_START + spell, now)
+                    .wrapping_mul(1000);
+            }
+        }
+        self.pp.spellSlotRefresh = refresh;
+        for (ty, _) in self.ptimers.range(SPELL_START, SPELL_START + 65535) {
+            let left = self.ptimers.remaining(ty, now);
+            if left != 0 && left != u32::MAX {
+                self.casting
+                    .start_recast((ty - SPELL_START) as u16, left.saturating_mul(1000));
+            }
+        }
+    }
+
+    /// `Client::SetLinkedSpellReuseTimer` (seconds): the spells of one reuse timer wait together; the
+    /// client greys their gems with OP_LinkedReuse.
+    pub(crate) fn set_linked_spell_reuse_timer(&mut self, timer_id: u32, duration: u32) {
+        if timer_id > 19 {
+            return;
+        }
+        let now = crate::unix_now() as u32;
+        self.ptimers.start(
+            crate::ptimer::LINKED_SPELL_REUSE_START + timer_id,
+            duration,
+            now,
+        );
+        // LinkedSpellReuseTimer_Struct: timer_id, end_time, start_time
+        let start = crate::timer::current_time() / 1000;
+        let mut p = timer_id.to_le_bytes().to_vec();
+        p.extend(start.wrapping_add(duration).to_le_bytes());
+        p.extend(start.to_le_bytes());
+        self.queue(eq_rof2::ops::OP_LinkedReuse, p);
+    }
+
+    /// `Client::IsLinkedSpellReuseTimerReady`
+    pub(crate) fn linked_spell_reuse_ready(&mut self, timer_id: u32) -> bool {
+        if timer_id > 19 {
+            return true;
+        }
+        let now = crate::unix_now() as u32;
+        self.ptimers.expired(
+            crate::ptimer::LINKED_SPELL_REUSE_START + timer_id,
+            false,
+            now,
+        )
+    }
+
+    /// The reset of a gem's reuse (`ResetCastbarCooldownBySlot` and the like, SE_FcTimerRefresh): the
+    /// spell's own timer and the linked one it shares.
+    pub(crate) fn clear_spell_and_linked_recast(&mut self, spell: u16, timer_id: i32) {
+        self.clear_spell_recast(spell);
+        let timer_id = timer_id as u32;
+        if !self.linked_spell_reuse_ready(timer_id) {
+            self.ptimers
+                .clear(crate::ptimer::LINKED_SPELL_REUSE_START + timer_id);
+        }
+    }
+}
+
+impl CastingState {
+    /// the zone's part of `GetPTimers().Clear(pTimerSpellStart + spell)` (see `clear_spell_recast`)
     pub(crate) fn clear_recast(&mut self, spell: u16) {
         self.recast.remove(&spell);
     }
 
-    /// `GetPTimers().Start(pTimerSpellStart + spell, ms)`
+    /// the zone's part of `GetPTimers().Start(pTimerSpellStart + spell, ms)` (see `start_spell_recast`)
     pub(crate) fn start_recast(&mut self, spell: u16, ms: u32) {
         self.recast.insert(spell, Timer::new(ms));
     }
@@ -527,6 +622,19 @@ impl Server {
                 c.message_string(13, 207);
             }
             self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
+            return;
+        }
+        // DoCastingChecksOnCaster: "Linked Reused Timers that are not ready"
+        let linked = entry.extra.ints.endur_timer_index;
+        if linked > 0
+            && slot < MAX_GEMS
+            && !self
+                .entity
+                .clients
+                .get_mut(&id)
+                .is_some_and(|c| c.linked_spell_reuse_ready(linked as u32))
+        {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
         let gem = !ability && !discipline;
@@ -1106,7 +1214,20 @@ impl Server {
         }
         // a discipline's reuse is its persistent timer, not the gem's
         if recast_ms != 0 && cast.slot != DISCIPLINE_SLOT {
-            c.casting.recast.insert(entry.id, Timer::new(recast_ms));
+            // SpellFinished: "Setting long reuse timer", kept through a zone change
+            let persist = entry.formula.recast_time > 1000 && entry.extra.ints.is_discipline == 0;
+            c.start_spell_recast(entry.id, recast_ms, persist);
+        }
+        // CastedSpellFinished: the spells that share the gem's reuse timer wait with it
+        if casted
+            && entry.extra.ints.endur_timer_index > 0
+            && cast.slot < MAX_GEMS
+            && cast.aa_rank == 0
+        {
+            c.set_linked_spell_reuse_timer(
+                entry.extra.ints.endur_timer_index as u32,
+                recast_ms / 1000,
+            );
         }
         if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
@@ -1661,6 +1782,97 @@ mod knight_tests {
         let p = ability_cast(&mut s, 88, npc);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    fn gem_cast(gem: u32, spell: u16, target: u16) -> Vec<u8> {
+        let mut r: eq_rof2::structs::emu::CastSpell_Struct = eq_rof2::pod::zeroed();
+        r.slot = gem;
+        r.spell_id = u32::from(spell);
+        r.inventoryslot = 0xFFFF;
+        r.target_id = u32::from(target);
+        eq_rof2::pod::to_vec(&r)
+    }
+
+    /// A spell's reuse time of more than a second is a persistent timer (`pTimerSpellStart + spell`): it
+    /// is stored with the character, and the next zone shows the gem with the time that is left and
+    /// refuses the cast. (Before: the timer lived in the zone only, so a zone change made the spell ready.)
+    /// Spells that share a reuse timer (`EndurTimerIndex`) wait together: the client is told with
+    /// OP_LinkedReuse, and the other spell's cast is refused.
+    #[tokio::test]
+    async fn a_spell_reuse_timer_follows_the_character_and_linked_spells_wait_together() {
+        use crate::ptimer::{LINKED_SPELL_REUSE_START, SPELL_START};
+        let (mut s, client, npc) = world(5);
+        for id in [700, 701] {
+            let mut sp = spell(id, -100, 5, true);
+            sp.formula.recast_time = 60_000;
+            sp.extra.ints.endur_timer_index = 3;
+            s.spells.insert_for_test(sp);
+        }
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.pp.mem_spells[0] = 700;
+            c.pp.mem_spells[1] = 701;
+        }
+        s.handle_cast_spell(client, &gem_cast(0, 700, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 60);
+        assert_eq!(c.ptimers.remaining(LINKED_SPELL_REUSE_START + 3, now), 60);
+        let start = crate::timer::current_time() / 1000;
+        let linked: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
+            .map(|(_, b)| b.to_vec())
+            .collect();
+        assert_eq!(
+            linked,
+            vec![
+                [
+                    3u32.to_le_bytes(),
+                    (start + 60).to_le_bytes(),
+                    start.to_le_bytes()
+                ]
+                .concat()
+            ],
+            "timer 3, its end, its start"
+        );
+        // the spell that shares the timer waits too
+        c.casting.recovery = None;
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(1, 701, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast)
+        );
+        // the next zone: the timers came with the character
+        let ptimers = s.entity.clients[&client].ptimers.clone();
+        let mut next = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        next.pp.mem_spells[0] = 700;
+        next.pp.mem_spells[1] = 701;
+        next.pp.mem_spells[2] = u32::MAX;
+        next.ptimers = ptimers;
+        next.restore_spell_recasts(now + 20);
+        assert_eq!({ next.pp.spellSlotRefresh }[..3], [40_000, 0, 0]);
+        assert_eq!(next.casting.recast[&700].remaining(), 40_000);
+        assert!(!next.casting.recast.contains_key(&701));
+        // a script's reset of the cast bar clears both and tells the client the linked timer is over
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.outbox.clear();
+        s.quest_cooldown_set(client, "ResetAllCastbarCooldowns", [0.0; 4])
+            .await;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 0);
+        assert!(c.linked_spell_reuse_ready(3));
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_LinkedReuse)
+        );
     }
 
     fn discipline_cast(spell: u16, target: u16) -> Vec<u8> {

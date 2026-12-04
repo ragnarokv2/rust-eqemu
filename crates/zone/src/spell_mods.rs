@@ -1176,10 +1176,9 @@ impl Server {
                 return;
             };
             if !lockout {
-                c.casting.clear_recast(mem.id);
+                c.clear_spell_and_linked_recast(mem.id, mem.extra.ints.endur_timer_index);
             } else if casting != Some(mem.id) {
-                c.casting
-                    .start_recast(mem.id, (value / 1000).max(0) as u32 * 1000);
+                c.start_spell_recast(mem.id, (value / 1000).max(0) as u32 * 1000, true);
             }
         }
         self.send_spell_mana(id, 0, -1, true);

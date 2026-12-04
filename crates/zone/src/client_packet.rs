@@ -1065,6 +1065,7 @@ impl Server {
             c.pp.gm = 0;
         }
         c.current_hp = i64::from(c.pp.cur_hp);
+        c.restore_spell_recasts(unix_now() as u32);
         c.epp = epp;
         c.combat.factions = factions;
         c.extra_aa = extra_aa;

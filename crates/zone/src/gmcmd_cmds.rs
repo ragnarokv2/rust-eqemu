@@ -694,8 +694,8 @@ impl Server {
             && o != cl
             && msg.len() - o > BODY
         {
-            let body = eq_db_repos::latin1_decode(&msg[o + 1..o + 1 + BODY]);
-            let hex = |from: usize| u32::from_str_radix(&body[from..from + 5], 16).unwrap_or(0);
+            let body = &msg[o + 1..o + 1 + BODY];
+            let hex = |from: usize| link_hex(&body[from..from + 5]);
             item_id = hex(1);
             for (i, a) in augs.iter_mut().enumerate() {
                 *a = hex(6 + i * 5);
@@ -1792,6 +1792,16 @@ impl Server {
             self.queue_clients_time_of_day(&t);
         }
     }
+}
+
+/// A hex field of a say link body (`std::stoul(.., 16)` over the field): 0 when it is not hex. The
+/// field is read as the bytes the client sent. Fixed: it was cut out of the decoded text by byte
+/// position, and a body with a byte over 0x7f (two bytes once decoded) cut a character in half.
+pub(crate) fn link_hex(field: &[u8]) -> u32 {
+    std::str::from_utf8(field)
+        .ok()
+        .and_then(|t| u32::from_str_radix(t, 16).ok())
+        .unwrap_or(0)
 }
 
 /// Strings::ZoneTime(hour, minute)

@@ -523,6 +523,25 @@ mod tests {
             .collect()
     }
 
+    /// `#summonitem` with a link whose body holds bytes over 0x7f: the hex fields are read from the
+    /// bytes (it took them out of the decoded text by byte position and cut a character in half,
+    /// a panic of the zone).
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_link_with_high_bytes_does_not_crash_summonitem() {
+        let (mut s, id) = gm(250);
+        let mut cmd = b"#summonitem \x12".to_vec();
+        // 56 body bytes: every second one is over 0x7f
+        cmd.extend((0..56).map(|i| if i % 2 == 0 { 0xe9 } else { b'1' }));
+        cmd.extend(b"Sword\x12");
+        s.command_dispatch(id, &cmd, false).await;
+        assert_eq!(crate::gmcmd_cmds::link_hex(b"0001F"), 31);
+        assert_eq!(
+            crate::gmcmd_cmds::link_hex(&[b'1', 0xe9, b'1', b'1', b'1']),
+            0
+        );
+        assert_eq!(crate::gmcmd_cmds::link_hex(b"zzzzz"), 0);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn status_below_the_command_is_refused_like_upstream() {
         let (mut s, id) = gm(0);

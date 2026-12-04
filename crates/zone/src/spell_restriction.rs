@@ -518,6 +518,35 @@ impl Server {
         true
     }
 
+    /// `DoCastingChecksOnTarget`, the same two fields for a detrimental spell: the state of the target
+    /// counts. "Your target looks unaffected." (SPELL_NO_EFFECT 268)
+    fn target_combat_state_stops(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &crate::spell_data::SpellData,
+    ) -> bool {
+        let in_combat = entry.extra.ints.in_combat != 0;
+        let out_of_combat = entry.extra.ints.out_of_combat != 0;
+        if in_combat == out_of_combat || entry.is_beneficial() {
+            return false;
+        }
+        let fighting = match self.entity.clients.get(&target) {
+            Some(c) => c.vitals.aggro_count > 0,
+            None => match self.entity.npcs.get(&target) {
+                Some(n) => n.is_engaged(),
+                None => return false,
+            },
+        };
+        if fighting == in_combat {
+            return false;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&caster) {
+            c.message_string(13, 268);
+        }
+        true
+    }
+
     /// `DoCastingChecksOnCaster`, the fields `can_cast_in_combat` and `can_cast_out_of_combat`
     /// (`spells_new.InCombat`, `OutofCombat`): a beneficial spell that has only one of them is stopped
     /// in the other state. A player is in combat while an NPC hates it (`GetAggroCount`), an NPC while it
@@ -574,7 +603,7 @@ impl Server {
         }
         if entry.cast_restriction == 0 || self.pass_cast_restriction(target, entry.cast_restriction)
         {
-            return false;
+            return self.target_combat_state_stops(caster, target, entry);
         }
         let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
         if let Some(c) = self.entity.clients.get_mut(&caster) {
@@ -1874,6 +1903,23 @@ mod tests {
         // both or neither: no limit
         (rest.extra.ints.in_combat, rest.extra.ints.out_of_combat) = (1, 1);
         assert!(!s.caster_requirement_fails(client, &rest));
+        // a detrimental one looks at the target: out of combat only, and the NPC is not engaged
+        let mut pull = spell(975, 0, -20, 0, true);
+        pull.formula.target_type = 5;
+        (pull.extra.ints.in_combat, pull.extra.ints.out_of_combat) = (0, 1);
+        assert!(!pull.is_beneficial());
+        assert!(!s.entity.npcs[&npc_id].is_engaged());
+        assert!(!s.target_restriction_fails(client, npc_id, &pull));
+        (pull.extra.ints.in_combat, pull.extra.ints.out_of_combat) = (1, 0);
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        assert!(s.target_restriction_fails(client, npc_id, &pull));
+        assert!(
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.len() >= 4 && b[..4] == 268u32.to_le_bytes()),
+            "Your target looks unaffected."
+        );
         // a client caster is told why
         let mut sp = spell(972, 0, -20, 0, true);
         sp.caster_requirement = 101;

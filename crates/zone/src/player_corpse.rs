@@ -217,6 +217,7 @@ pub fn death_exp_loss(
     exp_for_level: u32,
     rules: &Rules,
     killed_by_client: bool,
+    level_exp_mod: Option<f32>,
 ) -> i32 {
     let mut loss = if rules.b("Character:UseDeathExpLossMult") {
         const LOSSES: [f32; 11] = [
@@ -228,6 +229,11 @@ pub fn death_exp_loss(
     } else {
         (f64::from(level) * (f64::from(level) / 18.0) * 12000.0) as i32
     };
+    // Zone:LevelBasedEXPMods: the loss scales with the level's ExpMod (a level with no entry
+    // reads 0: kept C++ quirk, `level_exp_mod[GetLevel()]` default-constructs a zero entry)
+    if let Some(m) = level_exp_mod {
+        loss = (loss as f32 * m) as i32;
+    }
     if loss > 0 && rules.b("Character:DeathKeepLevel") {
         let level_exp = (exp as i32).wrapping_sub(exp_for_level as i32);
         if loss > level_exp {
@@ -1780,15 +1786,23 @@ mod tests {
     }
 
     #[test]
+    fn level_exp_mod_scales_the_death_loss_and_a_missing_entry_zeroes_it() {
+        let r = rules();
+        assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.5)), 133_333);
+        assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(2.0)), 533_332);
+        assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.0)), 0);
+    }
+
+    #[test]
     fn level_based_loss_is_level_times_level_over_18_times_12000() {
         // level 20: 20 * (20 / 18.0) * 12000 = 266666
-        assert_eq!(death_exp_loss(20, 5_000_000, 0, &rules(), false), 266_666);
+        assert_eq!(death_exp_loss(20, 5_000_000, 0, &rules(), false, None), 266_666);
     }
 
     #[test]
     fn no_loss_below_the_level_rule_or_when_a_client_killed_you() {
-        assert_eq!(death_exp_loss(9, 1_000, 0, &rules(), false), 0);
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &rules(), true), 0);
+        assert_eq!(death_exp_loss(9, 1_000, 0, &rules(), false, None), 0);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &rules(), true, None), 0);
     }
 
     #[test]
@@ -1796,19 +1810,19 @@ mod tests {
         let mut r = rules();
         r.set("Character:UseDeathExpLossMult", "true");
         // multiplier 3 = 3.5%
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 35_000);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false, None), 35_000);
         r.set("Character:DeathExpLossMultiplier", "11");
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 35_000);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false, None), 35_000);
         r.set("Character:DeathExpLossMultiplier", "10");
-        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false), 110_000);
+        assert_eq!(death_exp_loss(30, 1_000_000, 0, &r, false, None), 110_000);
     }
 
     #[test]
     fn keep_level_stops_the_loss_at_the_level_floor() {
         let mut r = rules();
         r.set("Character:DeathKeepLevel", "true");
-        assert_eq!(death_exp_loss(20, 5_000_000, 4_999_000, &r, false), 1_000);
-        assert_eq!(death_exp_loss(20, 5_000_000, 5_000_000, &r, false), 0);
+        assert_eq!(death_exp_loss(20, 5_000_000, 4_999_000, &r, false, None), 1_000);
+        assert_eq!(death_exp_loss(20, 5_000_000, 5_000_000, &r, false, None), 0);
     }
 
     #[test]

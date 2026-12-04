@@ -784,6 +784,7 @@ impl Server {
             ..ExpZone::default()
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
+        let z = zone.exp_zone(&z, c.level);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct, mods) {
             let new_level = c.level;
             let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
@@ -949,6 +950,12 @@ impl Server {
                 exp_for_level,
                 &self.rules,
                 by_client,
+                self.rules.b("Zone:LevelBasedEXPMods").then(|| {
+                    self.zone
+                        .as_ref()
+                        .and_then(|z| z.level_exp_mod.get(&c.level))
+                        .map_or(0.0, |e| e.0)
+                }),
             );
             if exp_loss > 0 {
                 let c = self.entity.clients.get_mut(&target).unwrap();

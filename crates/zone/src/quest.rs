@@ -2326,7 +2326,7 @@ impl Server {
             c,
             &self.combat_data,
             &self.rules,
-            &z,
+            &zone.exp_zone(&z, c.level),
             exp as u64,
             0xFF,
             0,

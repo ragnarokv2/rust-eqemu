@@ -95,6 +95,11 @@ pub trait ZoneHooks: Send + Sync {
     ) -> Fut<'a, ()> {
         Box::pin(async {})
     }
+    /// Client::AddEXP(ExpSource::Kill) for a solo, group or raid kill (`consider`: the con level it is
+    /// paid at): how a fork changes this client's experience for it. Stock: nothing.
+    fn kill_exp_mods(&self, z: &Server, client: u16, consider: u8) -> KillExpMods {
+        KillExpMods::default()
+    }
     /// Z4: the client is gone (`~Client`)
     fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
         Box::pin(async {})
@@ -277,6 +282,26 @@ pub trait ZoneHooks: Send + Sync {
     /// Z9: a servertalk message from world, before the stock HandleMessage; true = handled
     fn world_message(&self, z: &mut Server, op: u16, d: &[u8]) -> bool {
         false
+    }
+}
+
+/// A fork's change to one client's experience for a kill ([`ZoneHooks::kill_exp_mods`])
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KillExpMods {
+    /// Times this kill's experience gain (kept within `Character:ExperiencePercentCapPerKill` of the
+    /// level) and AA experience gain, before the AA cap and the modern AA scaling; 1 = stock
+    pub multiplier: f64,
+    /// Replaces the stock AA cap (`AA:MaxAAEXPPerKill`, after the modern AA scaling) with this one,
+    /// applied before the scaling and raised by `multiplier` too; a negative cap caps nothing
+    pub aa_cap: Option<i64>,
+}
+
+impl Default for KillExpMods {
+    fn default() -> Self {
+        Self {
+            multiplier: 1.0,
+            aa_cap: None,
+        }
     }
 }
 

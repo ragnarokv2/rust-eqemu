@@ -206,6 +206,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetHunger", Client, Int),
     ("GetThirst", Client, Int),
     ("GetIntoxication", Client, Int),
+    ("GetItemCooldown", Client, Int),
+    ("GetDisciplineTimer", Client, Int),
 ];
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
@@ -214,6 +216,14 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetPetSpellID", Npc),
     ("GoFish", Client),
     ("LeaveGroup", Client),
+    ("SetItemCooldown", Client),
+    ("ResetItemCooldown", Client),
+    ("LoadZoneFlags", Client),
+    ("ResetDisciplineTimer", Client),
+    ("ResetAllDisciplineTimers", Client),
+    ("ResetCastbarCooldownBySlot", Client),
+    ("ResetAllCastbarCooldowns", Client),
+    ("ResetCastbarCooldownBySpellID", Client),
     ("ForageItem", Client),
     ("Kick", Client),
     ("WorldKick", Client),
@@ -340,6 +350,7 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
 }
 
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    crate::exp_mod_api::add_client_methods(m);
     for &(name, who, ty) in GETTERS {
         m.add_method(name, move |lua, e, args: Variadic<Value>| {
             let a = nums(&args);

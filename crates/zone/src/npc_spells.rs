@@ -1239,7 +1239,7 @@ mod tests {
         s.formula.formula[0] = 100;
         s.formula.base_value[0] = -50;
         s.formula.detrimental = true;
-        s.formula.target_type = 1;
+        s.formula.target_type = 5; // ST_Target (type 1 is a projectile bolt)
         s.formula.buff_duration_formula = 0;
         s.formula.buff_duration = 0;
         s.formula.cast_time = 1000;

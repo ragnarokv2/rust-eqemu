@@ -500,6 +500,14 @@ pub fn client_mob(c: &Client, db: &CombatData, rules: &Rules) -> Mob {
             ac: i.item.AC,
             rec_level: i32::from(i.item.RecLevel),
         };
+    } else if weapon(c, SLOT_SECONDARY).is_none()
+        && c.bonus_items
+            .iter()
+            .any(|(slot, i)| i32::from(*slot) == SLOT_SECONDARY && i.item.ItemType == 8)
+    {
+        // a fork's virtual shield standing in for the empty secondary slot: the shield flag
+        // (SetShieldEquipped, the passive block) but not the equipped shield's AC
+        m.shield = true;
     }
     let r = &rules.formula;
     // Client::CalcBonuses: XPRate = 100 + spellbonuses.XPRateMod

@@ -18,6 +18,12 @@ pub(crate) struct Zone {
 }
 
 impl Zone {
+    pub(crate) fn host(&self) -> Rc<dyn QuestHost> {
+        self.host.clone()
+    }
+}
+
+impl Zone {
     pub(crate) fn new(host: Rc<dyn QuestHost>) -> Self {
         Self { host }
     }
@@ -84,6 +90,7 @@ impl UserData for Zone {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["Zone"], key)
         });
+        crate::exp_mod_api::add_zone_methods(m);
         // Zone::Depop(start_spawn_timer) / Repop(is_forced) / SetIsHotzone / SetInstanceTimer
         m.add_method("Depop", |_, z, start: Option<bool>| {
             z.host.act(HostAction::DepopZone {

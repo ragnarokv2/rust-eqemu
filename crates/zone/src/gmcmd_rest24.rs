@@ -23,6 +23,11 @@ impl Server {
 
     async fn show_peqzone_flags(&mut self, id: u16) {
         let t = self.client_target_or_self(id);
+        self.send_peq_zone_flag_info(t, id).await;
+    }
+
+    /// Client::SendPEQZoneFlagInfo: the PEQ zone flags of client `t`, told to client `id`
+    pub(crate) async fn send_peq_zone_flag_info(&mut self, t: u16, id: u16) {
         let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
         let (who, have) = if t == id {
             ("You".to_string(), "have")

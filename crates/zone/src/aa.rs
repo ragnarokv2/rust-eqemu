@@ -1717,6 +1717,87 @@ impl Server {
         self.reset_aa(id).await;
     }
 
+    /// Refunds every purchased rank the client can no longer use (its `class_mask` changed: a fork's
+    /// class removal; NMS `Client::RefundUnusuableAA`). Grant-only abilities and charged abilities
+    /// with no charge left stay. The refunded rows leave the database too (the C++ SaveAA only
+    /// replaces rows, so they came back at the next login). Returns the points refunded.
+    pub async fn refund_unusable_aa(&mut self, id: u16) -> i32 {
+        let Some((data, rules, required)) = self.aa_parts(id) else {
+            return 0;
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return 0;
+        };
+        let env = Env {
+            data: &data,
+            rules,
+            who: Subject::of(c),
+            required_exp: required,
+        };
+        let mut refunded = 0i32;
+        let mut gone = vec![];
+        let ids: Vec<i32> = c.aa.ranks.keys().copied().collect();
+        for aa in ids {
+            let (value, charges) = c.aa.ranks[&aa];
+            let Some((ability, rank)) = data.ability_and_rank(aa, value as i32) else {
+                continue;
+            };
+            if (ability.charges > 0 && charges < 1) || ability.grant_only || env.can_use(Some(rank))
+            {
+                continue;
+            }
+            refunded = refunded.wrapping_add(rank.total_cost);
+            c.aa.ranks.remove(&aa);
+            gone.push(aa);
+        }
+        if refunded > 0 {
+            c.pp.aapoints = c.pp.aapoints.wrapping_add(refunded as u32);
+        }
+        if !gone.is_empty() {
+            for e in c.pp.aa_array.iter_mut() {
+                *e = crate::pod::zeroed();
+            }
+            let mut slot = 0;
+            for (&aa, &(value, charges)) in &c.aa.ranks {
+                if data.ability_and_rank(aa, value as i32).is_none() || slot >= MAX_PP_AA_ARRAY {
+                    continue;
+                }
+                c.pp.aa_array[slot].AA = aa as u32;
+                c.pp.aa_array[slot].value = value;
+                c.pp.aa_array[slot].charges = charges;
+                slot += 1;
+            }
+            c.aa.bonuses = env.calc_bonuses(&c.aa);
+            c.calc_bonuses(&self.combat_data, &self.rules);
+        }
+        let cid = c.character_id;
+        c.queue(OP_ClearAA, vec![]);
+        c.send_aa_table(&env);
+        c.send_aa_points(&env);
+        c.send_aa_stats(required);
+        if !gone.is_empty() {
+            self.save_aa(id).await;
+            self.client_save(id, 0).await;
+            let list = gone
+                .iter()
+                .map(i32::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            let db = self.db.clone();
+            ok(
+                async {
+                    let mut conn = db.conn().await?;
+                    db.repo::<CharacterAlternateAbilities>()
+                        .delete_where(&mut conn, &format!("`id` = {cid} AND `aa_id` IN ({list})"))
+                        .await
+                }
+                .await,
+                "RefundUnusuableAA",
+            );
+        }
+        refunded
+    }
+
     /// Client::ResetAA and RefundAA (`#resetaa aa` runs it on its target without the status check of the opcode)
     pub(crate) async fn reset_aa(&mut self, id: u16) {
         let Some((data, rules, required)) = self.aa_parts(id) else {

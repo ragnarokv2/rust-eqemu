@@ -443,6 +443,24 @@ fn shield_in_secondary_adds_shield_ac_cpp() {
 }
 
 #[test]
+fn a_virtual_shield_sets_the_shield_flag_but_not_the_shield_item() {
+    // a fork's stand-in shield for the empty secondary slot (NMS Proc Locker: SetShieldEquipped)
+    let (mut c, s) = client(60, 1);
+    c.bonus_items.push((
+        14,
+        item(|d| {
+            d.ItemType = 8;
+            d.AC = 40;
+        }),
+    ));
+    let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
+    assert!(m.shield && !m.has_shield_item);
+    // a weapon in the secondary slot hides it
+    c.items.inv.put_item(14, item(|d| d.ItemType = 0));
+    assert!(!crate::combat::client_mob(&c, &s.combat_data, &s.rules).shield);
+}
+
+#[test]
 fn item_regen_is_capped_and_the_aa_cap_raises_it() {
     // Mob::ProcessItemCaps: itembonuses.HPRegen <= CalcHPRegenCap (rule 30 + SE 317 of AA, buffs, worn effects)
     let (mut c, mut s) = client(20, 1);

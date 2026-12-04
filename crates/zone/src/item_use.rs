@@ -162,7 +162,7 @@ impl Server {
 
     /// Client::SendItemRecastTimer: OP_ItemRecastDelay {seconds, type, ignore_casting_requirement}
     /// (nothing for an unlinked item); `delay` 0 sends the time left on the timer.
-    fn send_item_recast_timer(
+    pub(crate) fn send_item_recast_timer(
         &mut self,
         id: u16,
         recast_type: i32,

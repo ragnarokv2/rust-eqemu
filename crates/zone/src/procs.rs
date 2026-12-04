@@ -11,7 +11,7 @@
 //!
 //! Not ported: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
 //! AA procs (`aabonuses.*Proc`), NPC innate procs (`PermaProcs`), the `ProcChanceSPA` / `SpellProcChance`
-//! bonuses, `NumHits` of procs, twinproc, the level override of buff procs, poison procs,
+//! bonuses, `NumHits` of procs, twinproc, the level override of buff procs,
 //! the quest event `EVENT_WEAPON_PROC` and the skill procs (`TrySkillProc`).
 
 use std::sync::Arc;
@@ -21,6 +21,8 @@ use crate::item_data::ItemData;
 use crate::item_instance::ItemInstance;
 use crate::spell_data::SpellData;
 
+/// ItemType1HPiercing
+const ITEM_1H_PIERCING: u8 = 2;
 const WEAPON_PROC: i32 = 85;
 const RANGED_PROC: i32 = 201;
 const DEFENSIVE_PROC: i32 = 323;
@@ -36,6 +38,13 @@ const RED: u32 = 13;
 pub(crate) const SLOT_PRIMARY: i32 = 13;
 pub(crate) const SLOT_SECONDARY: i32 = 14;
 pub(crate) const SLOT_RANGE: i32 = 11;
+
+/// `Combat:MaxProcs` (the hard cap is `MAX_PROCS`, 11): how many spell procs a mob holds; an applied poison
+/// takes one of the slots.
+pub(crate) fn cap_spell_procs(procs: &mut Vec<SpellProc>, max_procs: i32, poison: bool) {
+    let max = max_procs.clamp(0, 11) as usize;
+    procs.truncate(max.saturating_sub(usize::from(poison)));
+}
 
 /// What kind of proc: they have their own limit timers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -700,6 +709,17 @@ impl Server {
             .map(|n| n.innate_procs)
             .unwrap_or_default();
         let mut procs = self.buff_procs(id, effects);
+        // Combat:MaxProcs (hard cap MAX_PROCS, 11): the spell proc slots; an applied poison takes one
+        let poison = if ranged {
+            None
+        } else {
+            self.entity.clients.get(&id).and_then(|c| c.poison_proc)
+        };
+        cap_spell_procs(
+            &mut procs,
+            self.rules.i("Combat:MaxProcs"),
+            poison.is_some(),
+        );
         // an NPC's list proc: a plain percent chance, no proc chance scaling
         if !ranged
             && let Some((spell, pct)) = innate.melee
@@ -725,6 +745,24 @@ impl Server {
             if self.proc_roll(c) {
                 Box::pin(self.exec_weapon_proc(id, p.spell, on)).await;
                 self.proc_fired(id, &p, kind);
+            }
+        }
+        // the applied poison goes last, and only off a one handed piercer (`Combat:UseExtendedPoisonProcs`
+        // keeps it and rolls its chance, else it fires once for sure and is used up)
+        if let Some(pp) = poison
+            && weapon.is_some_and(|w| w.ItemType == ITEM_1H_PIERCING)
+        {
+            let one_shot = !self.rules.b("Combat:UseExtendedPoisonProcs");
+            let c = if one_shot {
+                1.0
+            } else {
+                chance * (pp.chance as f32 / 100.0)
+            };
+            if self.proc_roll(c) {
+                Box::pin(self.exec_weapon_proc(id, pp.spell, on)).await;
+                if one_shot && let Some(cl) = self.entity.clients.get_mut(&id) {
+                    cl.poison_proc = None;
+                }
             }
         }
         // the AA procs

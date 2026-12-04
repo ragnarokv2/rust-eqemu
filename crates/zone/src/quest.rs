@@ -2228,7 +2228,16 @@ impl Server {
             );
             return;
         };
-        if crate::death::apply_exp(c, &self.combat_data, &self.rules, &z, exp as u64, 0xFF, 0) {
+        if crate::death::apply_exp(
+            c,
+            &self.combat_data,
+            &self.rules,
+            &z,
+            exp as u64,
+            0xFF,
+            0,
+            Default::default(),
+        ) {
             self.process_evolve_exp(id, None).await;
             self.flush_client_events(id);
             self.client_save_character_data(id).await;

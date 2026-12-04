@@ -206,6 +206,8 @@ pub struct Client {
     pub client_data_loaded: bool,
     /// which saved tables loaded at zone-in: Save never writes one whose load failed (data loss)
     pub data_loaded: bool,
+    /// `Zone::GetEXPModifier` / `GetAAEXPModifier` of this character (`character_exp_modifiers`, loaded at zone-in)
+    pub exp_mod: (f32, f32),
     pub currency_loaded: bool,
     pub binds_loaded: bool,
     pub spawned: bool,
@@ -448,6 +450,7 @@ impl Client {
             logout_saved: false,
             client_data_loaded: false,
             data_loaded: false,
+            exp_mod: (1.0, 1.0),
             currency_loaded: false,
             binds_loaded: false,
             spawned: false,

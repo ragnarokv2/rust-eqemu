@@ -756,19 +756,23 @@ impl Server {
             Box::pin(self.split_group_exp(gid, n, raw)).await;
             return;
         }
-        let Some(zone) = &self.zone else { return };
         let npc = npc_mob(n, &self.combat_data, &self.rules);
+        let consider = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, c.level, npc.level);
+        let mods = self.hooks.kill_exp_mods(self, id, consider as u8);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let Some(zone) = &self.zone else { return };
         let z = ExpZone {
             zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
             hotzone: zone.is_hotzone,
             ..ExpZone::default()
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
-        let consider = self
-            .rules
-            .f()
-            .level_con(&self.rules.formula, c.level, npc.level);
-        if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct) {
+        if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct, mods) {
             let new_level = c.level;
             let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
             if gained != old_exp {
@@ -1053,6 +1057,7 @@ fn apply_kill_exp(
     z: &ExpZone,
     npc: &eq_formulas::Mob,
     bonus_pct: u32,
+    mods: crate::hooks::KillExpMods,
 ) -> bool {
     let m = client_mob(c, data, rules);
     let consider = rules.f().level_con(&rules.formula, m.level, npc.level);
@@ -1060,11 +1065,12 @@ fn apply_kill_exp(
         return false;
     }
     let raw = rules.f().experience_for_kill(Some(npc));
-    apply_exp(c, data, rules, z, raw, consider as u8, bonus_pct)
+    apply_exp(c, data, rules, z, raw, consider as u8, bonus_pct, mods)
 }
 
 /// The body of Client::AddEXP (ExpSource::Kill and ExpSource::Quest both come here): `raw` is
 /// the experience to add and `consider` the con level (0xFF = none, a quest's default).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply_exp(
     c: &mut crate::client::Client,
     data: &crate::combat_data::CombatData,
@@ -1073,6 +1079,7 @@ pub(crate) fn apply_exp(
     raw: u64,
     consider: u8,
     bonus_pct: u32,
+    mods: crate::hooks::KillExpMods,
 ) -> bool {
     let r = &rules.formula;
     let (exp_before, aa_before) = (c.pp.exp, (c.pp.aapoints, c.pp.expAA));
@@ -1094,11 +1101,26 @@ pub(crate) fn apply_exp(
     });
     let mut lead_zone = z.clone();
     lead_zone.leadership_on = lead.is_some();
+    // Zone::GetEXPModifier(client), Zone::GetAAEXPModifier(client)
+    (lead_zone.exp_modifier, lead_zone.aa_exp_modifier) = (c.exp_mod.1, c.exp_mod.0);
     let (mut xp, aa) = rules
         .f()
         .calculate_exp(&m, r, &lead_zone, raw, consider, false);
     if let Some(ctx) = lead {
         crate::leadership::calculate_leadership_exp(c, rules, ctx);
+    }
+    // a fork's multiplier scales this kill's gain only, still within the per-kill percent cap
+    let had = u64::from(c.pp.exp);
+    if mods.multiplier != 1.0 && xp > had {
+        let mut gain = ((xp - had) as f64 * mods.multiplier) as u64;
+        let cap_pct = rules.i("Character:ExperiencePercentCapPerKill");
+        if cap_pct >= 0 {
+            let lvl = u16::from(m.level);
+            let per_level = u64::from(rules.f().exp_for_level(&m, r, lvl + 1))
+                .saturating_sub(u64::from(rules.f().exp_for_level(&m, r, lvl)));
+            gain = gain.min((per_level as f64 * (f64::from(cap_pct) / 100.0)).floor() as u64);
+        }
+        xp = had + gain;
     }
     // the extra experience a hook asks for is a share of this kill's gain (SetEXP's bonus)
     if bonus_pct > 0 && xp > u64::from(c.pp.exp) {
@@ -1111,8 +1133,17 @@ pub(crate) fn apply_exp(
     } else {
         rules
             .f()
-            .calculate_standard_aa_exp(&m, r, z, aa, consider, false)
+            .calculate_standard_aa_exp(&m, r, &lead_zone, aa, consider, false)
     };
+    if mods.multiplier != 1.0 {
+        aa = (aa as f64 * mods.multiplier) as u64;
+    }
+    if let Some(cap) = mods.aa_cap {
+        let cap = (cap as f64 * mods.multiplier) as i64;
+        if cap >= 0 {
+            aa = aa.min(cap as u64);
+        }
+    }
     if aa > 0 && rules.b("AA:ModernAAScalingEnabled") {
         let earned =
             c.pp.aapoints_spent
@@ -1123,7 +1154,7 @@ pub(crate) fn apply_exp(
             .scale_aa_xp_based_on_current_aa_total(&m, r, earned as i32, aa);
     }
     let per_kill = rules.i("AA:MaxAAEXPPerKill");
-    if per_kill >= 0 {
+    if per_kill >= 0 && mods.aa_cap.is_none() {
         aa = aa.min(per_kill as u64);
     }
     if bonus_pct > 0 {
@@ -1621,7 +1652,8 @@ mod tests {
             &s.rules,
             &ExpZone::default(),
             &npc,
-            0
+            0,
+            Default::default(),
         ));
         assert!(c.pp.exp >= threshold);
         // SetLevel applies: the level, the profile and the points follow (5 per level)
@@ -1659,11 +1691,107 @@ mod tests {
                 &s.rules,
                 &z,
                 &npc,
-                pct
+                pct,
+                Default::default()
             ));
             gains.push(c.pp.exp);
         }
         assert!(gains[0] > 0 && gains[1] > gains[0], "{gains:?}");
+    }
+
+    /// Character:EnableCharacterEXPMods: the character's modifier scales the kill experience
+    #[test]
+    fn the_character_exp_modifier_scales_kill_exp() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        s.rules.set("Character:EnableCharacterEXPMods", "true");
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 1,
+            ..Default::default()
+        };
+        let mut gains = vec![];
+        for m in [1.0, 2.0] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            (c.level, c.class_, c.race, c.pp.race) = (1, 1, 1, 1);
+            (c.pp.level, c.pp.level2) = (1, 1);
+            c.exp_mod = (1.0, m);
+            let z = ExpZone::default();
+            assert!(apply_kill_exp(
+                &mut c,
+                &s.combat_data,
+                &s.rules,
+                &z,
+                &npc,
+                0,
+                Default::default()
+            ));
+            gains.push(c.pp.exp);
+        }
+        assert_eq!(gains[1], gains[0] * 2, "{gains:?}");
+    }
+
+    #[test]
+    fn kill_exp_mods_scale_the_gain_within_the_percent_cap_and_replace_the_aa_cap() {
+        use crate::client::Client;
+        use crate::hooks::KillExpMods;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        s.rules.set("AA:ExpPerPoint", "1000000");
+        s.rules.set("AA:ModernAAScalingEnabled", "false");
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 51,
+            ..Default::default()
+        };
+        let kill = |s: &crate::Server, mods: KillExpMods| {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.class_ = 1;
+            c.race = 1;
+            c.pp.race = 1;
+            c.level = 51;
+            c.pp.level = 51;
+            c.epp.perAA = 50;
+            let m = client_mob(&c, &s.combat_data, &s.rules);
+            let base = Vanilla.exp_for_level(&m, &s.rules.formula, 51);
+            c.pp.exp = base;
+            assert!(apply_kill_exp(
+                &mut c,
+                &s.combat_data,
+                &s.rules,
+                &ExpZone::default(),
+                &npc,
+                0,
+                mods,
+            ));
+            (u64::from(c.pp.exp - base), u64::from(c.pp.expAA))
+        };
+        let (xp, aa) = kill(&s, KillExpMods::default());
+        assert!(xp > 0 && aa > 0, "{xp} {aa}");
+        let triple = KillExpMods {
+            multiplier: 3.0,
+            aa_cap: None,
+        };
+        let (xp3, aa3) = kill(&s, triple);
+        assert!(xp3 >= 3 * xp - 1 && xp3 <= 3 * xp + 1, "{xp} {xp3}");
+        assert!(aa3 >= 3 * aa - 1 && aa3 <= 3 * aa + 1, "{aa} {aa3}");
+        // the fork's cap replaces AA:MaxAAEXPPerKill and is raised by the multiplier
+        s.rules.set("AA:MaxAAEXPPerKill", "1");
+        let capped = KillExpMods {
+            multiplier: 3.0,
+            aa_cap: Some(10),
+        };
+        assert_eq!(kill(&s, capped).1, 30);
+        // a negative cap caps nothing
+        let uncapped = KillExpMods {
+            multiplier: 1.0,
+            aa_cap: Some(-5),
+        };
+        assert_eq!(kill(&s, uncapped).1, aa);
+        // the multiplied gain stays within the percent cap of a level
+        s.rules.set("Character:ExperiencePercentCapPerKill", "0");
+        assert_eq!(kill(&s, triple).0, 0);
     }
 
     #[test]
@@ -1693,7 +1821,8 @@ mod tests {
             &s.rules,
             &ExpZone::default(),
             &npc,
-            0
+            0,
+            Default::default(),
         ));
         let (points, xp) = (c.pp.aapoints, c.pp.expAA);
         assert_eq!((points, xp), (1, 5));
@@ -1722,7 +1851,8 @@ mod tests {
             &s.rules,
             &ExpZone::default(),
             &npc,
-            0
+            0,
+            Default::default(),
         ));
         let (points, xp, percent) = (c.pp.aapoints, c.pp.expAA, c.epp.perAA);
         assert_eq!((points, xp, percent), (1, 0, 0));

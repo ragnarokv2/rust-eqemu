@@ -1052,10 +1052,10 @@ zone/client.cpp Client::GetObjectToolEntityId	unknown		-
 zone/client.cpp Client::GetPartyMembers	unknown		-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
 zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
-zone/client.cpp Client::GetQuiverHaste	unknown		-	
+zone/client.cpp Client::GetQuiverHaste	present	crates/zone/src/special_attacks.rs	-	
 zone/client.cpp Client::GetRaidAAs	unknown		-	
 zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest.rs	-	
-zone/client.cpp Client::GetRecipeMadeCount	unknown		-	
+zone/client.cpp Client::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	-	
 zone/client.cpp Client::GetReverseFactionCon	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::GetScribeableSpells	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/client.cpp Client::GetScribedSpells	unknown		-	
@@ -1103,7 +1103,7 @@ zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
 zone/client.cpp Client::KeyRingClear	unknown		-	
 zone/client.cpp Client::KeyRingList	unknown		-	
-zone/client.cpp Client::KeyRingLoad	unknown		-	
+zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::KeyRingRemove	unknown		-	
 zone/client.cpp Client::Kick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::LDoNChest_SkillCheck	present	crates/zone/src/ldon.rs	-	
@@ -1290,7 +1290,7 @@ zone/client.cpp Client::Tell_StringID	unknown		-
 zone/client.cpp Client::TryItemTimer	unknown		-	
 zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
-zone/client.cpp Client::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	
+zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
@@ -10270,7 +10270,7 @@ zone/questmgr.cpp QuestManager::GetPausedTimers	unknown		-
 zone/questmgr.cpp QuestManager::GetQuestItem	unknown		-	
 zone/questmgr.cpp QuestManager::GetQuestSpell	unknown		-	
 zone/questmgr.cpp QuestManager::GetRecipeMadeCount	unknown		-	
-zone/questmgr.cpp QuestManager::GetRecipeName	unknown		-	
+zone/questmgr.cpp QuestManager::GetRecipeName	present	crates/zone/src/data_bucket.rs	-	
 zone/questmgr.cpp QuestManager::GetTimers	unknown		-	
 zone/questmgr.cpp QuestManager::GetZoneID	unknown		-	
 zone/questmgr.cpp QuestManager::GetZoneLongName	unknown		-	
@@ -10366,7 +10366,7 @@ zone/questmgr.cpp QuestManager::enabletitle	unknown		-
 zone/questmgr.cpp QuestManager::exp	unknown		-	
 zone/questmgr.cpp QuestManager::faction	unknown		-	
 zone/questmgr.cpp QuestManager::failtask	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/questmgr.cpp QuestManager::firsttaskinset	unknown		-	
+zone/questmgr.cpp QuestManager::firsttaskinset	present	crates/zone/src/quest_tasks.rs	-	
 zone/questmgr.cpp QuestManager::follow	unknown		-	
 zone/questmgr.cpp QuestManager::forcedoorclose	unknown		-	
 zone/questmgr.cpp QuestManager::forcedooropen	unknown		-	
@@ -10719,8 +10719,8 @@ zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills.rs	-	
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::ProjectileAnimation	unknown		-	
-zone/special_attacks.cpp Mob::ProjectileAttack	unknown		-	
+zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/zone/src/spell_projectile.rs	-	
+zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
@@ -10786,7 +10786,7 @@ zone/spell_effects.cpp Mob::TryDeathSave	present	crates/zone/src/death.rs	-
 zone/spell_effects.cpp Mob::TryDispel	present	crates/zone/src/spell_dispel.rs	-	
 zone/spell_effects.cpp Mob::TryDivineSave	present	crates/zone/src/death.rs	-	
 zone/spell_effects.cpp Mob::TrySpellEffectResist	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spell_effects.cpp Mob::TrySpellProjectile	unknown		-	
+zone/spell_effects.cpp Mob::TrySpellProjectile	present	crates/zone/src/spell_projectile.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerOnCastFocusEffect	unknown		-	
 zone/spell_effects.cpp Mob::TryTriggerOnCastProc	unknown		-	
 zone/spell_effects.cpp Mob::TryTriggerThreshHold	present	crates/zone/src/spell_triggers.rs	-	
@@ -10936,7 +10936,7 @@ zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	unknown		-
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	unknown		-	
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
-zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	unknown		-	
+zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	unknown		-	
 zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
@@ -10948,7 +10948,7 @@ zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	unknown		-	
 zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	unknown		-	
+zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::FailTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::FindTask	unknown		-	
@@ -10985,7 +10985,7 @@ zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
 zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	unknown		-	
 zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	unknown		-	
-zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	unknown		-	
+zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
@@ -11003,7 +11003,7 @@ zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
-zone/task_manager.cpp TaskManager::FirstTaskInSet	unknown		-	
+zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	unknown		-	
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	unknown		-	
 zone/task_manager.cpp TaskManager::GetTaskName	present	crates/zone/src/quest_tasks.rs	-	
@@ -11011,11 +11011,11 @@ zone/task_manager.cpp TaskManager::GetTaskType	unknown		-
 zone/task_manager.cpp TaskManager::HandleUpdateTasksOnKill	unknown		-	
 zone/task_manager.cpp TaskManager::IsActiveTaskComplete	unknown		-	
 zone/task_manager.cpp TaskManager::IsTaskRepeatable	unknown		-	
-zone/task_manager.cpp TaskManager::LastTaskInSet	unknown		-	
+zone/task_manager.cpp TaskManager::LastTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::LoadClientState	unknown		-	
-zone/task_manager.cpp TaskManager::LoadTaskSets	unknown		-	
+zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::LoadTasks	unknown		-	
-zone/task_manager.cpp TaskManager::NextTaskInSet	unknown		-	
+zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::SaveClientState	unknown		-	
 zone/task_manager.cpp TaskManager::SendActiveTaskDescription	unknown		-	
 zone/task_manager.cpp TaskManager::SendActiveTaskToClient	unknown		-	
@@ -11032,7 +11032,7 @@ zone/task_manager.cpp TaskManager::SyncClientSharedTaskState	unknown		-
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	unknown		-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskWithPersistedState	unknown		-	
 zone/task_manager.cpp TaskManager::TaskQuestSetSelector	unknown		-	
-zone/task_manager.cpp TaskManager::TaskSetSelector	unknown		-	
+zone/task_manager.cpp TaskManager::TaskSetSelector	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_manager.cpp TaskManager::ValidateLevel	unknown		-	
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	unknown		-	
 zone/tasks.cpp Client::LoadClientTaskState	unknown		-	
@@ -11073,7 +11073,7 @@ zone/tradeskills.cpp Object::HandleCombine	present	crates/zone/src/tradeskills.r
 zone/tradeskills.cpp ZoneDatabase::DisableRecipe	unknown		-	
 zone/tradeskills.cpp ZoneDatabase::EnableRecipe	present	crates/zone/src/gmcmd_rest5.rs	-	
 zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	unknown		-	
-zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentItemIDs	unknown		-	
+zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentItemIDs	present	crates/zone/src/data_bucket.rs	-	
 zone/tradeskills.cpp ZoneDatabase::GetTradeRecipe	present	crates/zone/src/tradeskills.rs	-	2 definitions
 zone/tradeskills.cpp ZoneDatabase::UpdateRecipeMadecount	present	crates/zone/src/tradeskills.rs	-	
 zone/trading.cpp BazaarAuditTrail	present	crates/zone/src/trader.rs	-	
@@ -11331,7 +11331,7 @@ zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureCountIncrease	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoesAlternateCurrencyExist	unknown		-	
-zone/zone.cpp Zone::GetAAEXPModifier	unknown		-	
+zone/zone.cpp Zone::GetAAEXPModifier	present	crates/zone/src/death.rs	-	
 zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	unknown		-	
 zone/zone.cpp Zone::GetAAName	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/zone.cpp Zone::GetAuth	unknown		-	
@@ -11343,7 +11343,7 @@ zone/zone.cpp Zone::GetClosestZonePointWithoutZone	present	crates/zone/src/zonin
 zone/zone.cpp Zone::GetCurrencyID	unknown		-	
 zone/zone.cpp Zone::GetCurrencyItemID	present	crates/zone/src/alt_currency.rs	-	
 zone/zone.cpp Zone::GetDynamicZone	present	crates/zone/src/dz.rs	-	
-zone/zone.cpp Zone::GetEXPModifier	unknown		-	
+zone/zone.cpp Zone::GetEXPModifier	present	crates/zone/src/client.rs	-	
 zone/zone.cpp Zone::GetEXPModifierByCharacterID	unknown		-	
 zone/zone.cpp Zone::GetInitgridsTimer	unknown		-	
 zone/zone.cpp Zone::GetInstanceTimeRemaining	unknown		-	
@@ -11534,7 +11534,7 @@ zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpses	present	crates/zone/src/playe
 zone/zonedb.cpp ZoneDatabase::LoadCharacterCurrency	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterData	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterDisciplines	present	crates/zone/src/client_packet.rs	-	
-zone/zonedb.cpp ZoneDatabase::LoadCharacterEXPModifier	unknown		-	
+zone/zonedb.cpp ZoneDatabase::LoadCharacterEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterFactionValues	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterLanguages	unknown		-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterLeadershipAbilities	unknown		-	
@@ -11570,7 +11570,7 @@ zone/zonedb.cpp ZoneDatabase::SaveCharacterCorpse	unknown		-
 zone/zonedb.cpp ZoneDatabase::SaveCharacterCurrency	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterData	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	unknown		-	
-zone/zonedb.cpp ZoneDatabase::SaveCharacterEXPModifier	unknown		-	
+zone/zonedb.cpp ZoneDatabase::SaveCharacterEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterInvSnapshot	present	crates/zone/src/inventory_db.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterLanguage	unknown		-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterLeadershipAbilities	present	crates/zone/src/leadership.rs	-	
@@ -11621,10 +11621,10 @@ zone/zoning.cpp Client::GoToBind	present	crates/zone/src/bind_effects.rs	-
 zone/zoning.cpp Client::GoToDeath	unknown		-	
 zone/zoning.cpp Client::GoToSafeCoords	unknown		-	
 zone/zoning.cpp Client::Handle_OP_ZoneChange	unknown		-	
-zone/zoning.cpp Client::HasPEQZoneFlag	unknown		-	
+zone/zoning.cpp Client::HasPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	
 zone/zoning.cpp Client::HasZoneFlag	unknown		-	
 zone/zoning.cpp Client::LoadPEQZoneFlags	present	crates/zone/src/gmcmd_rest5.rs	-	
-zone/zoning.cpp Client::LoadZoneFlags	present	crates/zone/src/zonedb.rs	-	
+zone/zoning.cpp Client::LoadZoneFlags	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::MovePC	present	crates/zone/src/doors.rs	-	4 definitions
 zone/zoning.cpp Client::MoveZone	present	crates/zone/src/czww.rs	-	
 zone/zoning.cpp Client::MoveZoneGroup	unknown		-	
@@ -11633,7 +11633,7 @@ zone/zoning.cpp Client::MoveZoneInstanceGroup	unknown		-
 zone/zoning.cpp Client::MoveZoneInstanceRaid	unknown		-	
 zone/zoning.cpp Client::MoveZoneRaid	unknown		-	
 zone/zoning.cpp Client::ProcessMovePC	present	crates/zone/src/zone_shard.rs	-	
-zone/zoning.cpp Client::SendPEQZoneFlagInfo	unknown		-	
+zone/zoning.cpp Client::SendPEQZoneFlagInfo	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/zoning.cpp Client::SendZoneCancel	present	crates/zone/src/zoning.rs	-	
 zone/zoning.cpp Client::SendZoneError	present	crates/zone/src/zoning.rs	-	
 zone/zoning.cpp Client::SendZoneFlagInfo	present	crates/zone/src/gmcmd_rest3.rs	-	

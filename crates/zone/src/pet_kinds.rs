@@ -647,6 +647,10 @@ impl Server {
             duration: Timer::new(secs.saturating_mul(1000)),
             target: 0,
         });
+        // Pets:UnTargetableSwarmPet: the spawn goes out as body type NoTarget (the old clients cannot target it)
+        if self.rules.b("Pets:UnTargetableSwarmPet") {
+            npc.bodytype = 11;
+        }
         if let Some(name) = &owner_name {
             let mut p = PetState::new(owner, name.clone(), pet_type::SWARM, 0, 0);
             if !followme {

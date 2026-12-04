@@ -9,6 +9,7 @@ use eq_db_repos::tables::character_tasks::CharacterTasks;
 use eq_db_repos::tables::completed_tasks::CompletedTasks;
 use eq_db_repos::tables::task_activities::TaskActivities;
 use eq_db_repos::tables::tasks::Tasks;
+use eq_db_repos::tables::tasksets::Tasksets;
 use eq_db_repos::{Cells, Entity};
 use eq_rof2::ops::*;
 use mysql_async::prelude::Queryable;
@@ -24,7 +25,12 @@ pub struct TaskManager {
     /// tasks exist is not known. A character's task is then not taken for one that "no longer
     /// exists" (whose rows are deleted at zone-in), and the load is tried again at the next zone-in.
     pub unread: bool,
+    /// TaskManager::m_task_sets (set id 1..MAXTASKSETS, task ids ascending)
+    pub task_sets: HashMap<u32, Vec<i32>>,
 }
+
+/// MAXTASKSETS
+pub const MAXTASKSETS: i32 = 1000;
 
 /// What LoadClientState reads, before any task data is looked at.
 pub struct TaskRaw {
@@ -39,7 +45,64 @@ impl TaskManager {
         Self {
             tasks: HashMap::new(),
             unread: false,
+            task_sets: HashMap::new(),
         }
+    }
+
+    /// `TaskManager::LoadTaskSets`
+    pub async fn load_task_sets(&mut self, conn: &mut impl Queryable, db: &crate::db::Db) {
+        self.task_sets.clear();
+        let rows = db
+            .repo::<Tasksets>()
+            .get_where(
+                conn,
+                &format!("`id` > 0 AND `id` < {MAXTASKSETS} AND `taskid` >= 0 ORDER BY `id`, `taskid` ASC"),
+            )
+            .await
+            .unwrap_or_default();
+        for r in rows {
+            self.task_sets
+                .entry(r.id)
+                .or_default()
+                .push(r.taskid as i32);
+        }
+    }
+
+    /// The set as `m_task_sets[set]` (empty for an id outside 1..MAXTASKSETS: the callers check the range)
+    pub fn task_set(&self, set: i32) -> &[i32] {
+        self.task_sets.get(&(set as u32)).map_or(&[], Vec::as_slice)
+    }
+
+    /// `TaskManager::FirstTaskInSet`
+    pub fn first_task_in_set(&self, set: i32) -> i32 {
+        if set <= 0 || set >= MAXTASKSETS {
+            return 0;
+        }
+        self.task_set(set)
+            .iter()
+            .copied()
+            .find(|&t| t > 0)
+            .unwrap_or(0)
+    }
+
+    /// `TaskManager::LastTaskInSet`
+    pub fn last_task_in_set(&self, set: i32) -> i32 {
+        if set <= 0 || set >= MAXTASKSETS {
+            return 0;
+        }
+        self.task_set(set).last().copied().unwrap_or(0)
+    }
+
+    /// `TaskManager::NextTaskInSet`
+    pub fn next_task_in_set(&self, set: i32, task_id: i32) -> i32 {
+        if set <= 0 || set >= MAXTASKSETS {
+            return 0;
+        }
+        self.task_set(set)
+            .iter()
+            .copied()
+            .find(|&t| t > task_id)
+            .unwrap_or(0)
     }
 
     pub fn get_task(&self, task_id: u32) -> Option<&TaskInformation> {
@@ -207,6 +270,7 @@ impl TaskManager {
             self.tasks.insert(dt.id, info);
         }
 
+        self.load_task_sets(conn, db).await;
         Ok(())
     }
 
@@ -2188,6 +2252,58 @@ mod accept_tests {
             1 << 20,
             an_offered_task_is_accepted_with_the_upstream_checks,
         );
+    }
+
+    /// The task-set calls: lookups over the set, counts for the client, the selector offers the enabled
+    /// tasks of the set (a leading 0 enables all)
+    #[tokio::test]
+    async fn task_sets_answer_the_set_calls() {
+        let (mut s, id) = setup(quest(|_| {}));
+        s.tasks.task_sets.insert(3, vec![0, 500, 510, 520]);
+        s.tasks.task_sets.insert(4, vec![500, 510]);
+        let get = |s: &Server, k: &str, a: [f64; 2]| s.quest_task_set_get(id, k, a);
+        assert_eq!(get(&s, "FirstTaskInSet", [3.0, 0.0]), 500.0);
+        assert_eq!(get(&s, "LastTaskInSet", [3.0, 0.0]), 520.0);
+        assert_eq!(get(&s, "NextTaskInSet", [3.0, 500.0]), 510.0);
+        assert_eq!(get(&s, "NextTaskInSet", [3.0, 520.0]), 0.0);
+        assert_eq!(get(&s, "FirstTaskInSet", [0.0, 0.0]), 0.0);
+        assert_eq!(get(&s, "FirstTaskInSet", [9.0, 0.0]), 0.0);
+        assert_eq!(get(&s, "ActiveTasksInSet", [1000.0, 0.0]), -1.0);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.tasks.enable_task(500);
+        c.tasks
+            .completed_tasks
+            .push(crate::tasks::CompletedTaskInformation {
+                task_id: 520,
+                completed_time: 1,
+                activity_done: [false; crate::tasks::MAXACTIVITIESPERTASK],
+            });
+        assert_eq!(get(&s, "EnabledTaskCount", [4.0, 0.0]), 1.0);
+        assert_eq!(get(&s, "CompletedTasksInSet", [3.0, 0.0]), 1.0);
+        assert_eq!(get(&s, "ActiveTasksInSet", [3.0, 0.0]), 0.0);
+        // the selector offers only the enabled task of set 4 (set 3 starts with 0: all of it)
+        s.task_set_selector(id, NPC, 4, false);
+        assert_eq!(s.entity.clients[&id].tasks.last_offers.len(), 1);
+        assert_eq!(s.entity.clients[&id].tasks.last_offers[0].task_id, 500);
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .tasks
+            .last_offers
+            .clear();
+        s.task_set_selector(id, NPC, 3, false);
+        let offers: Vec<u32> = s.entity.clients[&id]
+            .tasks
+            .last_offers
+            .iter()
+            .map(|o| o.task_id)
+            .collect();
+        // 510 and 520 have no task row: only 500 is offered
+        assert_eq!(offers, vec![500]);
+        // without the task system everything is -1
+        s.rules.set("TaskSystem:EnableTaskSystem", "false");
+        assert_eq!(get(&s, "FirstTaskInSet", [3.0, 0.0]), -1.0);
     }
 }
 

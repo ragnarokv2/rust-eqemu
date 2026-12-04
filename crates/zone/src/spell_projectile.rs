@@ -1,0 +1,269 @@
+//! Spell projectiles (the mage bolt line and other `ST_TargetOptional` spells): `Mob::TrySpellProjectile`
+//! (spell_effects.cpp:9621) fires a visible bolt and `Mob::ProjectileAttack` (special_attacks.cpp:1250) lands the spell
+//! when the bolt has flown for the time predicted from its speed and the distance (recalculated while the target
+//! moves). `Mob::ProjectileAnimation` is the bolt's `OP_SomeItemPacketMaybe` picture: the spell file's graphic
+//! (`Spells:UseLiveSpellProjectileGFX`), a fire item for fire spells (`Spells:FRProjectileItem_NPC` for an NPC, the
+//! SoF one for a player) or an arrow.
+//!
+//! Not ported: the archery and throwing projectile attacks of a player (`ProjectileAtk` skill 7 and 51 use the ranged
+//! attacks) and the casting animation override of `DoAnim`.
+
+use eq_rof2::ops::OP_SomeItemPacketMaybe;
+
+use crate::Server;
+use crate::spell_data::SpellData;
+use eq_rof2::structs::emu::Arrow_Struct;
+
+/// MAX_SPELL_PROJECTILE: the bolts one mob can have in the air
+const MAX_SPELL_PROJECTILE: usize = 10;
+/// the arrow item of `ProjectileAnimation` without an item
+const ARROW_ITEM: u32 = 8005;
+const RESIST_FIRE: i32 = 2;
+/// the 3.14 the C++ uses for the arc length (not pi)
+#[allow(clippy::approx_constant)]
+const ARC_PI: f32 = 3.14;
+
+/// One bolt in flight (`tProjatk` for a spell).
+#[derive(Clone, Debug)]
+pub struct SpellProjectile {
+    pub target: u16,
+    pub spell: u16,
+    /// ms flown so far
+    pub increment: u32,
+    /// ms the flight takes (`hit_increment`)
+    pub hit_increment: u16,
+    pub origin: [f32; 3],
+    pub tlast: [f32; 2],
+    pub speed: f32,
+}
+
+/// The flight time of a bolt over `distance` (`TrySpellProjectile` / `ProjectileAttack`): the distance is
+/// adjusted for the speed up to 125, an arc length up to 200 and a tightened arc over that. Returns
+/// (hit time in ms, arc angle).
+fn flight(mut distance: f32, speed: f32) -> (f32, f32) {
+    let mut arc = 0.0f32;
+    if distance <= 125.0 {
+        let distance_mod = (speed - 4.0) * -20.0;
+        distance += distance * distance_mod / 100.0;
+    } else if distance <= 200.0 {
+        distance = ARC_PI * (distance / 2.0);
+    } else {
+        arc = (50.0 - ((distance - 200.0) * 0.266)).max(20.0);
+        distance *= 1.30;
+        distance = ARC_PI * (distance / 2.0);
+    }
+    (1200.0 + (10.0 * distance / speed), arc)
+}
+
+fn distance3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+impl Server {
+    /// `Mob::ProjectileAnimation(to, item_id, is_arrow, speed, angle, tilt, arc, idfile)` for a spell bolt: the
+    /// picture of a bolt flying from `from` to `to`, shown to the clients near.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn projectile_animation(
+        &mut self,
+        from: u16,
+        to: u16,
+        item_id: u32,
+        is_arrow: bool,
+        speed: f32,
+        arc: f32,
+        id_file: Option<&str>,
+    ) {
+        let (Some(src), Some(dst)) = (self.combat_body(from), self.combat_body(to)) else {
+            return;
+        };
+        let wanted = if item_id == 0 { ARROW_ITEM } else { item_id };
+        self.load_items(vec![wanted]).await;
+        let Some(item) = self.get_item(wanted) else {
+            return;
+        };
+        let item_type = if is_arrow { 27 } else { item.ItemType };
+        let speed = if speed == 0.0 { 4.0 } else { speed };
+        // CalculateHeadingToTarget
+        let angle = eq_map::position::calculate_heading_angle_between_positions(
+            src.pos[0], src.pos[1], dst.pos[0], dst.pos[1],
+        );
+        let mut p: Arrow_Struct = eq_rof2::pod::zeroed();
+        p.r#type = 1;
+        // the packet carries y before x
+        (p.src_y, p.src_x, p.src_z) = (src.pos[1], src.pos[0], src.pos[2]);
+        p.source_id = u32::from(from);
+        p.target_id = u32::from(to);
+        p.item_id = item.ID;
+        p.item_type = item_type;
+        p.velocity = speed;
+        p.launch_angle = angle;
+        p.tilt = 125.0;
+        p.arc = if arc == 0.0 { 50.0 } else { arc };
+        p.unknown088 = 125;
+        p.unknown092 = 16;
+        // the item's model, or the spell's when it is an item model ("IT...")
+        let model = id_file.filter(|f| f.starts_with("IT")).map_or_else(
+            || eq_db_repos::latin1_decode(&crate::pod::cstr(&item.IDFile)),
+            str::to_string,
+        );
+        crate::pod::strn0cpy(&mut p.model_name, model.as_bytes());
+        self.entity.queue_close_clients(
+            from,
+            false,
+            200.0,
+            OP_SomeItemPacketMaybe,
+            eq_rof2::pod::bytes(&p),
+        );
+    }
+
+    /// `Mob::TrySpellProjectile(spell_target, spell_id, speed)`: a bolt of the spell flies at the target. False when
+    /// the mob has all its bolts in the air.
+    pub(crate) async fn try_spell_projectile(
+        &mut self,
+        caster: u16,
+        target: u16,
+        spell: &SpellData,
+        speed: f32,
+    ) -> bool {
+        let (Some(src), Some(dst)) = (self.combat_body(caster), self.combat_body(target)) else {
+            return false;
+        };
+        let slots = self.spell_projectiles.entry(caster).or_default();
+        if slots.len() >= MAX_SPELL_PROJECTILE {
+            return false;
+        }
+        let from = [src.pos[0], src.pos[1], src.pos[2]];
+        let mut arc = 0.0;
+        // no line of sight check: a bolt without one simply goes into whatever barrier is there, and the mana is lost
+        if self.melee_los(src, dst) {
+            let (hit, a) = flight(distance3(from, [dst.pos[0], dst.pos[1], dst.pos[2]]), speed);
+            arc = a;
+            self.spell_projectiles
+                .entry(caster)
+                .or_default()
+                .push(SpellProjectile {
+                    target,
+                    spell: spell.id,
+                    increment: 1,
+                    hit_increment: hit as u16,
+                    origin: from,
+                    tlast: [0.0, 0.0],
+                    speed,
+                });
+        }
+        // the graphic: the spell file's (Spells:UseLiveSpellProjectileGFX), a fire bolt, or an arrow
+        if self.rules.b("Spells:UseLiveSpellProjectileGFX") {
+            let file = spell.extra.player_1.clone();
+            Box::pin(self.projectile_animation(caster, target, 0, false, speed, arc, Some(&file)))
+                .await;
+        } else if spell.formula.resist_type == RESIST_FIRE {
+            let rule = if self.entity.clients.contains_key(&caster) {
+                "Spells:FRProjectileItem_SOF"
+            } else {
+                "Spells:FRProjectileItem_NPC"
+            };
+            let item = self.rules.i(rule).max(0) as u32;
+            Box::pin(self.projectile_animation(caster, target, item, false, speed, arc, None))
+                .await;
+        } else {
+            Box::pin(self.projectile_animation(caster, target, 0, true, speed, arc, None)).await;
+        }
+        true
+    }
+
+    /// `Mob::ProjectileAttack` for every caster with bolts in the air: a bolt's time is recalculated while the
+    /// target moves, and a bolt that has flown its time lands the spell.
+    pub(crate) async fn process_spell_projectiles(&mut self) {
+        if self.spell_projectiles.is_empty() {
+            return;
+        }
+        let frame_ms = self
+            .zone
+            .as_ref()
+            .map_or(0.0, |z| z.spawns.frame_time * 1000.0);
+        let casters: Vec<u16> = self.spell_projectiles.keys().copied().collect();
+        for caster in casters {
+            let Some(mut slots) = self.spell_projectiles.remove(&caster) else {
+                continue;
+            };
+            let mut landed: Vec<(u16, u16)> = vec![];
+            slots.retain_mut(|p| {
+                if let Some(t) = self.combat_body(p.target)
+                    && self.entity.mob_ref(p.target).is_some_and(|m| m.moving)
+                    && (p.tlast[0] != t.pos[0] || p.tlast[1] != t.pos[1])
+                {
+                    p.tlast = [t.pos[0], t.pos[1]];
+                    let d = distance3([t.pos[0], t.pos[1], t.pos[2]], p.origin);
+                    // the same distance rules as the cast (without the arc angle)
+                    let (hit, _) = flight(d, p.speed);
+                    p.hit_increment = hit as u16;
+                }
+                if p.hit_increment <= p.increment as u16 {
+                    landed.push((p.target, p.spell));
+                    false
+                } else {
+                    p.increment += frame_ms as u32;
+                    true
+                }
+            });
+            if !slots.is_empty() {
+                self.spell_projectiles
+                    .entry(caster)
+                    .or_default()
+                    .extend(slots);
+            }
+            for (target, spell) in landed {
+                let Some(entry) = self.spells.get(spell).cloned() else {
+                    continue;
+                };
+                if self.entity.mob_ref(target).is_none() {
+                    continue;
+                }
+                if let Some(mob) = self.spell_mob_for(caster, &entry) {
+                    Box::pin(self.land_spell(caster, target, &mob, &entry)).await;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+
+    /// The flight time: 1200 ms plus 10 * distance / speed, the distance changed by the speed up to 125 (a speed of 4 is
+    /// the baseline), and an arc beyond.
+    #[test]
+    fn the_flight_time_follows_the_distance_and_speed() {
+        // speed 4: no change under 125
+        assert_eq!(flight(100.0, 4.0).0, 1200.0 + 10.0 * 100.0 / 4.0);
+        // slower than 4 stretches a short distance: (1.5 - 4) * -20 = +50 percent
+        assert_eq!(flight(100.0, 1.5).0, 1200.0 + 10.0 * 150.0 / 1.5);
+        // 150: the arc of half the circumference
+        assert_eq!(flight(150.0, 4.0).0, 1200.0 + 10.0 * (ARC_PI * 75.0) / 4.0);
+        // over 200 the arc angle falls (never under 20) and the distance grows by 30 percent first
+        let (hit, arc) = flight(300.0, 4.0);
+        assert!((20.0..50.0).contains(&arc));
+        assert_eq!(hit, 1200.0 + 10.0 * (ARC_PI * (300.0 * 1.30 / 2.0)) / 4.0);
+    }
+
+    /// A target optional spell is not landed at once: the bolt takes its time, and the spell lands when it arrives.
+    #[tokio::test]
+    async fn a_bolt_lands_its_spell_when_it_has_flown_its_time() {
+        let (mut s, caster, npc) = zone_fixture();
+        let bolt = spell(900, 0, -30, 0, true);
+        s.spells.insert_for_test(bolt.clone());
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        assert!(s.try_spell_projectile(caster, npc, &bolt, 1.5).await);
+        assert_eq!(s.entity.npcs[&npc].current_hp, 100, "nothing yet");
+        assert_eq!(s.spell_projectiles[&caster].len(), 1);
+        // a long frame: the flight is over
+        s.zone.as_mut().unwrap().spawns.frame_time = 10.0;
+        s.process_spell_projectiles().await;
+        s.process_spell_projectiles().await;
+        assert!(s.spell_projectiles.is_empty());
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+}

@@ -303,6 +303,10 @@ impl Server {
             Box::pin(self.corpse_land(caster, target, entry)).await;
             return;
         }
+        // "cannot hurt untargetable mobs"
+        if self.untargetable(target) {
+            return;
+        }
         let Some(mut defender) = self.spell_mob(target) else {
             return;
         };

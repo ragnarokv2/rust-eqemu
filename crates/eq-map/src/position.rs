@@ -139,7 +139,9 @@ pub fn calculate_heading_angle_between_positions(x1: f32, y1: f32, x2: f32, y2: 
     if (y_diff as f64) < 0.0000009999999974752427 {
         y_diff = 0.0000009999999974752427f64 as f32;
     }
-    let angle = x_diff.atan2(y_diff) * 180.0 * 0.318_309_9_f32 /* C++: 0.3183099014828645f */;
+    // atan2 in double, rounded once: the correctly rounded atan2f the C++ vectors hold. The
+    // platform's own atan2f (glibc picks an implementation by CPU feature) can be a bit off.
+    let angle = (f64::from(x_diff).atan2(f64::from(y_diff)) as f32) * 180.0 * 0.318_309_9_f32 /* C++: 0.3183099014828645f */;
     if y1 >= y2 {
         if x2 >= x1 {
             return (90.0 - angle + 90.0) * 511.5 * 0.0027777778;

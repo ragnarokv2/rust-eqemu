@@ -2347,6 +2347,130 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
+    m.add_method("GetRecipeMadeCount", |_, e, id: u32| {
+        client_only(e, "GetRecipeMadeCount")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(crate::recipe_api::char_recipe(
+            &*e.host,
+            "recipe_made",
+            cid,
+            id,
+        ))
+    });
+    m.add_method("HasRecipeLearned", |_, e, id: u32| {
+        client_only(e, "HasRecipeLearned")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(crate::recipe_api::char_recipe(&*e.host, "recipe_learned", cid, id) != 0)
+    });
+    // the PEQ zone flags (`character_peqzone_flags`): the database is the state
+    fn peq(e: &Ent, what: &'static str, zone: u32) -> Option<String> {
+        e.host.data_call(DataCall::NameLookup {
+            what,
+            id: info(e).map_or(0, |i| i.character_id),
+            name: zone.to_string(),
+        })
+    }
+    m.add_method("HasPEQZoneFlag", |_, e, zone: u32| {
+        client_only(e, "HasPEQZoneFlag")?;
+        Ok(peq(e, "peq_flag_has", zone).as_deref() == Some("1"))
+    });
+    m.add_method("GetPEQZoneFlags", |lua, e, ()| {
+        client_only(e, "GetPEQZoneFlags")?;
+        let v = peq(e, "peq_flags", 0).unwrap_or_default();
+        lua.create_sequence_from(v.split(',').filter_map(|s| s.parse::<u32>().ok()))
+    });
+    m.add_method("SetPEQZoneFlag", |_, e, zone: u32| {
+        client_only(e, "SetPEQZoneFlag")?;
+        peq(e, "peq_flag_set", zone);
+        Ok(())
+    });
+    m.add_method("ClearPEQZoneFlag", |_, e, zone: u32| {
+        client_only(e, "ClearPEQZoneFlag")?;
+        peq(e, "peq_flag_clear", zone);
+        Ok(())
+    });
+    // SendZoneFlagInfo(to) / SendPEQZoneFlagInfo(to): the flags of this client, told to `to`
+    for name in ["SendZoneFlagInfo", "SendPEQZoneFlagInfo"] {
+        m.add_method(name, move |_, e, to: AnyUserData| {
+            client_only(e, name)?;
+            let Ok(to) = to.borrow::<Ent>() else {
+                return Ok(());
+            };
+            if to.r.kind == EntKind::Client {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: name,
+                        args: [f64::from(to.r.id), 0.0, 0.0, 0.0],
+                    },
+                });
+            }
+            Ok(())
+        });
+    }
+    // the zone reads the flags from the database each time: nothing to reload
+    m.add_method("LoadPEQZoneFlags", |_, e, ()| {
+        client_only(e, "LoadPEQZoneFlags")
+    });
+    // Client::KeyRingLoad order: the item ids ascending
+    fn key_ring(e: &Ent) -> Vec<u32> {
+        let cid = info(e).map_or(0, |i| i.character_id);
+        e.host
+            .data_call(DataCall::KeyRingList { char_id: cid })
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|s| s.parse().ok())
+            .collect()
+    }
+    m.add_method("GetKeyRing", |lua, e, ()| {
+        client_only(e, "GetKeyRing")?;
+        lua.create_sequence_from(key_ring(e))
+    });
+    m.add_method("KeyRingClear", |_, e, ()| {
+        client_only(e, "KeyRingClear")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::KeyRingClear { char_id: cid })
+            .is_some())
+    });
+    m.add_method("KeyRingRemove", |_, e, item: u32| {
+        client_only(e, "KeyRingRemove")?;
+        let cid = info(e).map_or(0, |i| i.character_id);
+        Ok(e.host
+            .data_call(DataCall::KeyRingRemove {
+                char_id: cid,
+                item_id: item,
+            })
+            .is_some())
+    });
+    // KeyRingList([client]): the keys to the target (default: self), an item that does not exist is skipped
+    m.add_method("KeyRingList", |_, e, to: Option<mlua::AnyUserData>| {
+        client_only(e, "KeyRingList")?;
+        let to = match to {
+            Some(u) => match u.borrow::<Ent>() {
+                Ok(t) if t.r.kind == EntKind::Client => t.r.id,
+                _ => return Ok(()),
+            },
+            None => e.r.id,
+        };
+        let mut head = "Keys on Keyring:".to_string();
+        if to != e.r.id {
+            head = format!(
+                "Keys on Keyring for {}:",
+                info(e).map_or(String::new(), |i| clean_name(&i.name))
+            );
+        }
+        e.host.mob_message(to, 4, &head);
+        let links = e.host.rule("World:UseItemLinksForKeyRing").as_deref() == Some("true");
+        for id in key_ring(e) {
+            let Some(ItemVal::Str(name)) = e.host.item_field(id, "Name") else {
+                continue;
+            };
+            e.host
+                .mob_message(to, 4, &if links { e.host.item_link(id) } else { name });
+        }
+        Ok(())
+    });
     m.add_method("KeyRingAdd", |_, e, item: u32| {
         client_only(e, "KeyRingAdd")?;
         let cid = info(e).map_or(0, |i| i.character_id);
@@ -3614,6 +3738,9 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::mob_misc_api::install(lua, eq)?;
     crate::task_api::install(lua, eq, me.clone())?;
     crate::name_lookup_api::install(lua, eq, me.clone())?;
+    crate::recipe_api::install(lua, eq, me.clone())?;
+    crate::exp_mod_api::install(lua, eq, me.clone())?;
+    crate::recipe_api::install_initiator(lua, eq, me.clone())?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))

@@ -1243,6 +1243,10 @@ impl Server {
             .iter()
             .map(|&i| (i, self.hooks.exp_bonus_percent(self, i)))
             .collect();
+        let mods: Vec<(u16, crate::hooks::KillExpMods)> = in_zone_ids
+            .iter()
+            .map(|&i| (i, self.hooks.kill_exp_mods(self, i, consider as u8)))
+            .collect();
         for cid in in_zone_ids {
             let Some(c) = self
                 .entity
@@ -1271,6 +1275,9 @@ impl Server {
                     award,
                     consider as u8,
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),
+                    mods.iter()
+                        .find(|b| b.0 == cid)
+                        .map_or_else(Default::default, |b| b.1),
                 ) {
                     saved_ids.push(cid);
                 }

@@ -66,6 +66,11 @@ impl Server {
     /// Client::SendZoneFlagInfo(to)
     fn show_flags(&mut self, id: u16) {
         let t = self.show_client_target(id);
+        self.send_zone_flag_info(t, id);
+    }
+
+    /// Client::SendZoneFlagInfo: the flags of client `t`, told to client `id`
+    pub(crate) fn send_zone_flag_info(&mut self, t: u16, id: u16) {
         let mut flags: Vec<u32> = self
             .entity
             .clients

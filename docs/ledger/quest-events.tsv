@@ -20,7 +20,7 @@ EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_en
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs		event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs		event_loot
 EVENT_ZONE	present	crates/zone/src/zoning.rs		event_zone
-EVENT_LEVEL_UP	present	crates/zone/src/death.rs		event_level_up
+EVENT_LEVEL_UP	present	crates/zone/src/gmcmd_cmds.rs		event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs		event_killed_merit
 EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs		event_cast_on
 EVENT_TASK_ACCEPTED	present	crates/zone/src/task_manager.rs		event_task_accepted
@@ -107,9 +107,9 @@ EVENT_TASK_BEFORE_UPDATE	present	crates/zone/src/task_manager.rs		event_task_bef
 EVENT_AA_BUY	present	crates/zone/src/aa.rs		event_aa_buy
 EVENT_AA_GAIN	present	crates/zone/src/death.rs		event_aa_gain
 EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs		event_aa_exp_gain
-EVENT_EXP_GAIN	present	crates/zone/src/death.rs		event_exp_gain
+EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs		event_exp_gain
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
-EVENT_LEVEL_DOWN	present	crates/zone/src/gmcmd_cmds.rs		event_level_down
+EVENT_LEVEL_DOWN	present	crates/zone/src/vitals.rs		event_level_down
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs		event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs		event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_despawn_zone

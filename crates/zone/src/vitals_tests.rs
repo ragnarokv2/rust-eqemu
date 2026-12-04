@@ -508,3 +508,129 @@ fn own_hp_update_flags_the_stat_hook() {
     c.send_hp_update(false);
     assert_eq!(c.vitals.stats_sent, crate::vitals::STATS_HP);
 }
+
+/// Experience that takes a client to a new level, here from a script (Client::AddEXP; the same step
+/// follows a kill alone, in a group or in a raid, a death and a resurrection): the scripts hear
+/// EVENT_LEVEL_UP and EVENT_EXP_GAIN, the zone gets the who-level appearance (the client too), the guild
+/// its member's level, world the who list entry with the new level. A guild member in the zone is shown
+/// the level world passes on.
+#[tokio::test]
+async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() {
+    use crate::servertalk::{LinkEvent, OP_CLIENT_LIST, OP_GUILD_MEMBER_LEVEL_UPDATE};
+    use eq_rof2::ops::{OP_GuildMemberLevel, OP_SpawnAppearance};
+    crate::timer::set_for_test(0);
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    s.world.on_event(&LinkEvent::Connected(tx));
+    let mut ids = vec![];
+    for (n, name) in ["Leveler", "Guildmate"].iter().enumerate() {
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.name = name.as_bytes().to_vec();
+        c.account_id = 7 + n as u32;
+        c.character_id = 9 + n as u32;
+        c.guild_id = 5;
+        c.class_ = 1;
+        c.level = 1;
+        c.pp.level = 1;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        ids.push(s.entity.add_client(c));
+    }
+    let (id, mate) = (ids[0], ids[1]);
+    let dir = std::env::temp_dir().join(format!("zz_level_events_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("global")).unwrap();
+    std::fs::write(
+        dir.join("global/global_player.lua"),
+        "function event_level_up(e) e.self:Message(15, 'up ' .. e.levels_gained) end
+         function event_exp_gain(e) e.self:Message(15, 'exp ' .. e.exp_gained) end",
+    )
+    .unwrap();
+    s.quests = Some(crate::quest::Quests::start(
+        vec![dir.clone()],
+        vec![],
+        "qeynos2",
+        0,
+        s.spells.valid(),
+        std::collections::HashMap::new(),
+        (2, 0, "North Qeynos".into()),
+        None,
+    ));
+    // the test zone row has no experience multiplier
+    s.zone.as_mut().unwrap().newzone_data.zone_exp_multiplier = 1.0;
+    s.client_add_exp(id, 200_000).await;
+    s.quest_flush().await;
+    let level = s.entity.clients[&id].level;
+    assert!(level > 1, "the experience was enough for a level");
+    let exp = { s.entity.clients[&id].pp.exp };
+    let text = |s: &crate::Server, who: u16, text: &str| {
+        s.entity.clients[&who]
+            .outbox
+            .iter()
+            .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+    };
+    assert!(text(&s, id, &format!("up {}", level - 1)), "EVENT_LEVEL_UP");
+    assert!(text(&s, id, &format!("exp {exp}")), "EVENT_EXP_GAIN");
+    // SpawnAppearance_Struct {spawn_id, type 22 (who level), parameter}: to the zone and to the client
+    let mut sa = id.to_le_bytes().to_vec();
+    sa.extend(22u16.to_le_bytes());
+    sa.extend(u32::from(level).to_le_bytes());
+    for who in [id, mate] {
+        assert!(
+            s.entity.clients[&who]
+                .outbox
+                .iter()
+                .any(|(op, b)| *op == OP_SpawnAppearance && *b == sa),
+            "the who-level appearance"
+        );
+    }
+    let mut sent = vec![];
+    while let Ok(f) = rx.try_recv() {
+        if let Some((op, d)) = eq_servertalk::parse_message(&f[5..]) {
+            sent.push((op, d.to_vec()));
+        }
+    }
+    let who: crate::structs::emu::ServerClientList_Struct = crate::pod::read(
+        &sent
+            .iter()
+            .find(|(op, _)| *op == OP_CLIENT_LIST)
+            .expect("the who list entry")
+            .1,
+    )
+    .unwrap();
+    assert_eq!((who.level, { who.guild_id }), (level, 5));
+    let guild = &sent
+        .iter()
+        .find(|(op, _)| *op == OP_GUILD_MEMBER_LEVEL_UPDATE)
+        .expect("the guild's member level")
+        .1;
+    assert_eq!(guild.len(), 4565);
+    assert_eq!(&guild[..4], &5u32.to_le_bytes());
+    assert_eq!(&guild[4..12], b"Leveler\0");
+    assert_eq!(&guild[68..72], &u32::from(level).to_le_bytes());
+    // world passes it to the zones with members of the guild: they are shown the level
+    let guild = guild.clone();
+    s.world_handle_guild_message(OP_GUILD_MEMBER_LEVEL_UPDATE, &guild)
+        .await;
+    let mut shown = 5u32.to_le_bytes().to_vec();
+    shown.extend(b"Leveler");
+    shown.resize(68, 0);
+    shown.extend(u32::from(level).to_le_bytes());
+    assert!(
+        s.entity.clients[&mate]
+            .outbox
+            .iter()
+            .any(|(op, b)| *op == OP_GuildMemberLevel && *b == shown)
+    );
+    s.quests = None;
+    let _ = std::fs::remove_dir_all(dir);
+}

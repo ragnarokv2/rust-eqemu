@@ -773,26 +773,7 @@ impl Server {
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct, mods) {
-            let new_level = c.level;
-            let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
-            if gained != old_exp {
-                // EVENT_EXP_GAIN
-                self.quest_event_player(
-                    crate::quest::Event::ExpGain,
-                    id,
-                    &gained.wrapping_sub(old_exp).to_string(),
-                );
-            }
-            if new_level != old_level {
-                self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
-            }
-            if new_level > old_level {
-                self.quest_event_player(
-                    crate::quest::Event::LevelUp,
-                    id,
-                    &(new_level - old_level).to_string(),
-                );
-            }
+            self.client_exp_changed(id, old_level, old_exp);
             self.process_evolve_exp(id, Some(n)).await;
             self.flush_client_events(id);
             Box::pin(self.client_save_character_data(id)).await;
@@ -940,17 +921,14 @@ impl Server {
             );
             if exp_loss > 0 {
                 let c = self.entity.clients.get_mut(&target).unwrap();
-                let old_level = c.level;
+                let (old_level, old_exp) = (c.level, c.pp.exp);
                 let left = if exp_loss as u32 > c.pp.exp {
                     1
                 } else {
                     c.pp.exp - exp_loss as u32
                 };
                 set_exp(c, &self.combat_data, &self.rules, u64::from(left));
-                let new_level = c.level;
-                if new_level != old_level {
-                    self.send_appearance(target, 22, u32::from(new_level), false);
-                }
+                self.client_exp_changed(target, old_level, old_exp);
             }
             if self.rules.b("Spells:BuffsFadeOnDeath") {
                 self.fade_non_persist_buffs(target);

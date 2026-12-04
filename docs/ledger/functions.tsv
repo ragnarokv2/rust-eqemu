@@ -3527,7 +3527,7 @@ zone/guild.cpp EntityList::SendGuildList	unknown		-
 zone/guild.cpp EntityList::SendGuildMOTD	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberAdd	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberDetails	unknown		-	
-zone/guild.cpp EntityList::SendGuildMemberLevel	unknown		-	
+zone/guild.cpp EntityList::SendGuildMemberLevel	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberPublicNote	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
@@ -3576,7 +3576,7 @@ zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	unknown		-
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildChannel	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldGuildURL	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	unknown		-	
-zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberLevelUpdate	present	crates/zone/src/guilds.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberPublicNote	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	

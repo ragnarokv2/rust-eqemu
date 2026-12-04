@@ -1273,6 +1273,7 @@ impl Server {
                 let tmp2 = group_experience / member_count as u64;
                 let award = tmp.min(tmp2);
                 paid_ids.push(cid);
+                let before = (c.level, c.pp.exp);
                 if crate::death::apply_exp(
                     c,
                     &self.combat_data,
@@ -1285,12 +1286,13 @@ impl Server {
                         .find(|b| b.0 == cid)
                         .map_or_else(Default::default, |b| b.1),
                 ) {
-                    saved_ids.push(cid);
+                    saved_ids.push((cid, before));
                 }
             }
         }
 
-        for cid in saved_ids {
+        for (cid, (old_level, old_exp)) in saved_ids {
+            self.client_exp_changed(cid, old_level, old_exp);
             self.process_evolve_exp(cid, Some(npc)).await;
             self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);

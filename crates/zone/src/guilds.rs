@@ -1562,8 +1562,26 @@ impl crate::Server {
                     c.queue(OP_GuildsList, list.clone());
                 }
             }
+            // EntityList::SendGuildMemberLevel: GuildMemberLevel_Struct {guild_id, player_name[64], level}
+            // to the guild's clients here
+            OP_GUILD_MEMBER_LEVEL_UPDATE => {
+                let Some(s) = pod::read::<ServerOP_GuildMessage_Struct>(d) else {
+                    return;
+                };
+                let (gid, level) = (s.guild_id, s.player_level);
+                let mut b = gid.to_le_bytes().to_vec();
+                let mut name = [0u8; 64];
+                let n = pod::cstr(&s.player_name);
+                name[..n.len().min(63)].copy_from_slice(&n[..n.len().min(63)]);
+                b.extend(name);
+                b.extend(level.to_le_bytes());
+                for c in self.entity.clients.values_mut() {
+                    if c.guild_id == gid {
+                        c.queue(OP_GuildMemberLevel, b.clone());
+                    }
+                }
+            }
             OP_GUILD_MEMBERS_LIST
-            | OP_GUILD_MEMBER_LEVEL_UPDATE
             | OP_GUILD_MEMBER_PUBLIC_NOTE
             | OP_GUILD_MEMBER_REMOVE
             | OP_GUILD_MEMBER_ADD
@@ -1577,6 +1595,25 @@ impl crate::Server {
             }
             _ => {}
         }
+    }
+
+    /// ZoneGuildManager::SendToWorldMemberLevelUpdate for a client in a guild (Client::SetLevel): world
+    /// passes it to every zone with members of the guild.
+    pub(crate) fn guild_member_level_update(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        if !c.is_in_a_guild() {
+            return;
+        }
+        let mut s: ServerOP_GuildMessage_Struct = pod::zeroed();
+        s.guild_id = c.guild_id;
+        s.player_level = u32::from(c.level);
+        strcpy(&mut s.player_name, &crate::npc::remove_numbers(&c.name));
+        self.world.send(
+            crate::servertalk::OP_GUILD_MEMBER_LEVEL_UPDATE,
+            pod::bytes(&s),
+        );
     }
 
     pub fn send_guild_motd_to_guild(&mut self, guild_id: u32) {

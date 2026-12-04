@@ -1409,12 +1409,9 @@ impl Server {
         let left = u64::from(c.pp.exp) - exploss as u64;
         {
             let c = self.entity.clients.get_mut(&id).unwrap();
-            let old = c.level;
+            let (old_level, old_exp) = (c.level, c.pp.exp);
             crate::death::set_exp(c, &self.combat_data, &self.rules, left);
-            let new = c.level;
-            if new != old {
-                self.send_appearance(id, 22, u32::from(new), false);
-            }
+            self.client_exp_changed(id, old_level, old_exp);
         }
         let c = self.entity.clients.get_mut(&id).unwrap();
         c.send_logout_packets();

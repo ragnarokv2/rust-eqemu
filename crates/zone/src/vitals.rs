@@ -706,6 +706,43 @@ impl Client {
 }
 
 impl crate::Server {
+    /// What Client::SetEXP and Client::SetLevel do once the experience of a client is set, whatever set it
+    /// (a kill alone, in a group or a raid, a script, a death, a resurrection): for a new level
+    /// `client_level_changed` and EVENT_LEVEL_UP / EVENT_LEVEL_DOWN with the number of levels, then
+    /// EVENT_EXP_GAIN with the change (the C++ subtracts two unsigned 64 bit numbers: a loss wraps).
+    pub(crate) fn client_exp_changed(&mut self, id: u16, old_level: u8, old_exp: u32) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let (level, exp) = (c.level, c.pp.exp);
+        if level != old_level {
+            self.client_level_changed(id);
+            let (event, by) = if level > old_level {
+                (crate::quest::Event::LevelUp, level - old_level)
+            } else {
+                (crate::quest::Event::LevelDown, old_level - level)
+            };
+            self.quest_event_player(event, id, &by.to_string());
+        }
+        if exp != old_exp {
+            let change = u64::from(exp).wrapping_sub(u64::from(old_exp));
+            self.quest_event_player(crate::quest::Event::ExpGain, id, &change.to_string());
+        }
+    }
+
+    /// The part of Client::SetLevel that needs the zone and world: the who-level appearance to the zone,
+    /// the member's level to the guild in every zone (ServerOP_GuildMemberLevelUpdate), world's who list.
+    pub(crate) fn client_level_changed(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let level = u32::from(c.level);
+        // AppearanceType::WhoLevel
+        self.send_appearance(id, 22, level, true);
+        self.guild_member_level_update(id);
+        self.client_update_who(id, 0);
+    }
+
     /// Client::IncrementAggroCount / DecrementAggroCount for every client: the count of NPCs whose
     /// hate list holds it, brought in line once per NPC process cycle (the C++ calls them as each
     /// hate list entry comes and goes).

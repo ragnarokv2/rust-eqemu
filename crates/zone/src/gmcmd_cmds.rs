@@ -1109,6 +1109,7 @@ impl Server {
                 &(new_level - old_level).to_string(),
             );
         }
+        self.guild_member_level_update(i);
         self.client_update_who(i, 0);
         self.client_save_character_data(i).await;
     }
@@ -1388,28 +1389,8 @@ impl Server {
         if u16::from(c.level) != check && check < max_level {
             c.set_level(check as u8, false, exp_for, &self.combat_data, &self.rules);
         }
-        let (new_exp, new_level) = (c.pp.exp, c.level);
-        // EVENT_EXP_GAIN (the change of the experience), EVENT_LEVEL_UP / EVENT_LEVEL_DOWN
-        if new_exp != old_exp {
-            self.quest_event_player(
-                crate::quest::Event::ExpGain,
-                t,
-                &new_exp.wrapping_sub(old_exp).to_string(),
-            );
-        }
-        if new_level > old_level {
-            self.quest_event_player(
-                crate::quest::Event::LevelUp,
-                t,
-                &(new_level - old_level).to_string(),
-            );
-        } else if new_level < old_level {
-            self.quest_event_player(
-                crate::quest::Event::LevelDown,
-                t,
-                &(old_level - new_level).to_string(),
-            );
-        }
+        // EVENT_LEVEL_UP / EVENT_LEVEL_DOWN, EVENT_EXP_GAIN; the new level to the zone, the guild and world
+        self.client_exp_changed(t, old_level, old_exp);
     }
 
     fn set_time_cmd(&mut self, id: u16, sep: &Sep) {

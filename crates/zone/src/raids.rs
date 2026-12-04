@@ -1489,6 +1489,7 @@ impl Server {
             if diff >= max_diff {
                 let cap = (lvl as u64 + 3) * (lvl as u64 + 3) * 75 * 35 / 10;
                 let share = exp / modifier + 1;
+                let before = (c.level, c.pp.exp);
                 if crate::death::apply_exp(
                     c,
                     &self.combat_data,
@@ -1501,11 +1502,12 @@ impl Server {
                         .find(|b| b.0 == cid)
                         .map_or_else(Default::default, |b| b.1),
                 ) {
-                    saved.push(cid);
+                    saved.push((cid, before));
                 }
             }
         }
-        for cid in saved {
+        for (cid, (old_level, old_exp)) in saved {
+            self.client_exp_changed(cid, old_level, old_exp);
             self.process_evolve_exp(cid, Some(npc)).await;
             self.pay_leadership_mentor(cid);
             self.flush_client_events(cid);

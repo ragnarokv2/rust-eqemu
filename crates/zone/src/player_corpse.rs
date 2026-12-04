@@ -1764,13 +1764,10 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        let old_level = c.level;
+        let (old_level, old_exp) = (c.level, c.pp.exp);
         let xp = u64::from(c.pp.exp) + restored.max(0) as u64;
         crate::death::set_exp(c, &self.combat_data, &self.rules, xp);
-        let new_level = c.level;
-        if new_level != old_level {
-            self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
-        }
+        self.client_exp_changed(id, old_level, old_exp);
         self.client_save_character_data(id).await;
     }
 }

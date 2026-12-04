@@ -2304,6 +2304,7 @@ impl Server {
             );
             return;
         };
+        let (old_level, old_exp) = (c.level, c.pp.exp);
         if crate::death::apply_exp(
             c,
             &self.combat_data,
@@ -2314,6 +2315,7 @@ impl Server {
             0,
             Default::default(),
         ) {
+            self.client_exp_changed(id, old_level, old_exp);
             self.process_evolve_exp(id, None).await;
             self.flush_client_events(id);
             self.client_save_character_data(id).await;

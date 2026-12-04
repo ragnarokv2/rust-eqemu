@@ -341,12 +341,21 @@ fn group2_guild_and_bazaar() {
                 }
             }
             assert!(gid != 0, "the guild was created");
-            let rank: Option<u32> = c
-                .query_first(format!(
-                    "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{lead}')"
-                ))
-                .await
-                .unwrap();
+            // (the member row is a write of its own, after the guild's: on a slow runner the guild row was
+            // there and the leader's was not yet)
+            let mut rank: Option<u32> = None;
+            for _ in 0..20 {
+                rank = c
+                    .query_first(format!(
+                        "SELECT rank FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{lead}')"
+                    ))
+                    .await
+                    .unwrap();
+                if rank.is_some() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
             assert_eq!(rank, Some(1), "the creator is the leader");
 
             // invite: the member is asked, accepts and joins as a member

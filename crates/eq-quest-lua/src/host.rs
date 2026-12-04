@@ -395,6 +395,23 @@ pub enum HostAction {
         pos: [f32; 4],
         decay_ms: u32,
     },
+    /// `eq.create_ground_object_from_model(model, x, y, z, heading[, type[, decay_ms]])` (`entity_id` was reserved
+    /// by [`QuestHost::reserve_entity_id`])
+    CreateModelObject {
+        entity_id: u32,
+        model: String,
+        pos: [f32; 4],
+        kind: u32,
+        decay_ms: u32,
+    },
+    /// `eq.create_door(model, x, y, z, heading[, open_type[, size]])`
+    CreateDoor {
+        entity_id: u32,
+        model: String,
+        pos: [f32; 4],
+        open_type: i16,
+        size: u16,
+    },
     /// `eq.set_next_hp_event(percent)` / `set_next_inc_hp_event` for the running NPC
     SetNextHpEvent {
         npc: u32,
@@ -2089,6 +2106,10 @@ pub trait QuestHost {
     /// type that exists or is already on its way. None: no id (the script gets a null NPC).
     fn spawn_slot(&self, _npc_type: u32, _unique: bool) -> Option<SpawnSlot> {
         None
+    }
+    /// An entity id for a door or object a script creates (made when the actions are applied); 0: none
+    fn reserve_entity_id(&self) -> u32 {
+        0
     }
     /// `content_db.LoadNPCTypesData(id)->name`; `None` when the npc_types row does not exist.
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String>;

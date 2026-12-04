@@ -147,6 +147,9 @@ impl QuestHost for Fake {
     fn mob_emote(&self, id: u32, msg: &str) {
         self.rec(format!("emote {id} {msg}"));
     }
+    fn reserve_entity_id(&self) -> u32 {
+        900
+    }
     fn mob_message(&self, id: u32, ty: u32, msg: &str) {
         self.rec(format!("message {id} {ty} {msg}"));
     }
@@ -6183,6 +6186,68 @@ end"#,
             (CLIENT, true, 0, 0, s("Name"), s("Bob")),
             (CLIENT, false, 5, 2, s(""), s(""))
         ]
+    );
+}
+
+#[test]
+fn create_door_and_ground_object_from_model_return_the_reserved_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local a = eq.create_door("DOOR1", 1, 2, 3, 4)
+  local b = eq.create_door("DOOR2", 1, 2, 3, 4, 5, 60)
+  local c = eq.create_ground_object_from_model("BOX", 5, 6, 7, 8, 2, 1000)
+  e.self:Say(a .. "," .. b .. "," .. c)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let doors: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::CreateDoor {
+                entity_id,
+                model,
+                pos,
+                open_type,
+                size,
+            } => Some((*entity_id, model.clone(), pos[3] as i32, *open_type, *size)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        doors,
+        vec![
+            (900, "DOOR1".to_string(), 4, 58, 100),
+            (900, "DOOR2".to_string(), 4, 5, 60)
+        ]
+    );
+    assert!(acts.iter().any(|a| matches!(a, HostAction::CreateModelObject { model, kind: 2, decay_ms: 1000, .. } if model == "BOX")));
+    assert!(
+        host.calls().join("|").contains("say 7 900,900,900"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn inventory_read_calls_of_a_null_and_a_real_inventory() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  e.self:Say(table.concat({tostring(inv:CheckNoDrop(23)), tostring(inv:SupportsContainers(23)), inv:FindFreeSlot(false, true),
+    inv:FindFreeSlot(true, false, 3, true), inv:HasItemByUse(5), inv:HasItemByUse(5, 2, 1),
+    tostring(inv:HasSpaceForItem(e.self, 1))}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("say 7 false,false,0,0,0,0,false"),
+        "{:?}",
+        host.calls()
     );
 }
 

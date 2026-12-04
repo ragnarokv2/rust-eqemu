@@ -1292,6 +1292,39 @@ impl Server {
                     self.add_object(o, true);
                 }
             }
+            HostAction::CreateModelObject {
+                entity_id,
+                model,
+                pos,
+                kind,
+                decay_ms,
+            } => {
+                let id = entity_id as u16;
+                if id != 0 {
+                    self.entity.take_reserved(id);
+                    let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+                    let mut o =
+                        crate::doors::Object::from_model(&model, pos, kind, decay_ms, zone_id);
+                    crate::doors::fix_object_z(
+                        self.zone.as_ref().and_then(|z| z.spawns.map.as_ref()),
+                        &mut o,
+                    );
+                    self.add_object_with_id(o, id, true);
+                }
+            }
+            HostAction::CreateDoor {
+                entity_id,
+                model,
+                pos,
+                open_type,
+                size,
+            } => {
+                let id = entity_id as u16;
+                if id != 0 {
+                    self.create_door(&model, pos, open_type, size, Some(id))
+                        .await;
+                }
+            }
             HostAction::ZoneEmote { color, msg } => {
                 for c in self.entity.clients.values_mut() {
                     c.message(color, &msg);
@@ -1909,5 +1942,53 @@ mod weather_tests {
         .await;
         assert_eq!(s.zone.as_ref().unwrap().newzone_data.sky, 7);
         assert_eq!(sent(&mut s, eq_rof2::ops::OP_NewZone).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod create_tests {
+    use eq_quest_lua::HostAction;
+
+    /// eq.create_door / create_ground_object_from_model: the reserved entity id becomes the door's and the object's
+    #[tokio::test]
+    async fn a_door_and_a_model_object_take_the_reserved_ids() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let id = match s.entity.reserve_spawn(u32::MAX, false) {
+            Some(eq_quest_lua::SpawnSlot::Reserved(id)) => id as u16,
+            other => panic!("{other:?}"),
+        };
+        s.quest_do(HostAction::CreateModelObject {
+            entity_id: u32::from(id),
+            model: "BOX".into(),
+            pos: [1.0, 2.0, 3.0, 4.0],
+            kind: 2,
+            decay_ms: 0,
+        })
+        .await;
+        let o = &s.entity.objects[&id];
+        assert_eq!((o.kind, o.entity_id), (2, id));
+        assert_eq!(crate::pod::cstr(&o.data.object_name), b"BOX".to_vec());
+        let did = match s.entity.reserve_spawn(u32::MAX, false) {
+            Some(eq_quest_lua::SpawnSlot::Reserved(id)) => id as u16,
+            other => panic!("{other:?}"),
+        };
+        assert_ne!(did, id);
+        s.quest_do(HostAction::CreateDoor {
+            entity_id: u32::from(did),
+            model: "DOOR1".into(),
+            pos: [1.0, 2.0, 3.0, 4.0],
+            open_type: 58,
+            size: 100,
+        })
+        .await;
+        let d = &s.entity.doors[&did];
+        assert_eq!((d.entity_id, d.row.opentype, d.row.size), (did, 58, 100));
     }
 }

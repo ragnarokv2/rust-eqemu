@@ -92,7 +92,7 @@ impl Server {
         if arg1 == "create" {
             let model = arg2.to_uppercase();
             let pos = self.gm_position(crate::gmcmd_cmds::Tgt::Client(id));
-            let new_eid = self.create_door(&model, pos, 58, 100).await;
+            let new_eid = self.create_door(&model, pos, 58, 100, None).await;
             self.gm_msg(
                 id,
                 &format!("Creating door entity_id [{new_eid}] with model [{model}]"),
@@ -453,7 +453,14 @@ impl Server {
     }
 
     /// EntityList::CreateDoor(model, position, opentype, size)
-    async fn create_door(&mut self, model: &str, pos: [f32; 4], opentype: i16, size: u16) -> u16 {
+    pub(crate) async fn create_door(
+        &mut self,
+        model: &str,
+        pos: [f32; 4],
+        opentype: i16,
+        size: u16,
+        entity_id: Option<u16>,
+    ) -> u16 {
         let doors = self.db.t("doors");
         let (zone, version) = self
             .zone
@@ -486,7 +493,13 @@ impl Server {
             close_timer_ms: 5000,
             ..DoorRow::default()
         };
-        let eid = self.add_door(Door::new(row));
+        let eid = match entity_id {
+            Some(id) => {
+                self.entity.take_reserved(id);
+                self.add_door_with_id(Door::new(row), id)
+            }
+            None => self.add_door(Door::new(row)),
+        };
         self.respawn_all_doors();
         eid
     }

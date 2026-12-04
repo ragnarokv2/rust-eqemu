@@ -119,6 +119,9 @@ impl Server {
                 f64::from(u8::from(c.env_damage_mod.1))
             });
         }
+        if let Some(k) = key.strip_prefix("Inv:") {
+            return self.quest_inv_get(id, k, args);
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));

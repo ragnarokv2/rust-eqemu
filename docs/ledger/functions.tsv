@@ -10873,7 +10873,7 @@ zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
 zone/spells.cpp Mob::ConeDirectional	unknown		-	
 zone/spells.cpp Mob::DetermineSpellTargets	unknown		-	
-zone/spells.cpp Mob::DoBardCastingFromItemClick	unknown		-	
+zone/spells.cpp Mob::DoBardCastingFromItemClick	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Mob::DoCastSpell	unknown		-	
 zone/spells.cpp Mob::DoCastingChecksOnCaster	unknown		-	
 zone/spells.cpp Mob::DoCastingChecksOnTarget	unknown		-	

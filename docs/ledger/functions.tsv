@@ -126,8 +126,8 @@ zone/attack.cpp Mob::GetBestMeleeSkill	present	crates/eq-formulas/src/formulas.r
 zone/attack.cpp Mob::GetClassRaceACBonus	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::GetDefensiveProcChances	present	crates/zone/src/procs.rs	-	
-zone/attack.cpp Mob::GetEnduranceRegen	unknown		-	
-zone/attack.cpp Mob::GetHPRegen	unknown		-	
+zone/attack.cpp Mob::GetEnduranceRegen	present	crates/zone/src/stats_record.rs	-	
+zone/attack.cpp Mob::GetHPRegen	present	crates/zone/src/stats_record.rs	-	
 zone/attack.cpp Mob::GetHPRegenPerSecond	unknown		-	
 zone/attack.cpp Mob::GetHandToHandDamage	unknown		-	
 zone/attack.cpp Mob::GetHandToHandDelay	unknown		-	

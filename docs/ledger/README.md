@@ -16,7 +16,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3918 | 659 | 0 | 4537 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 394 | 90 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 157 | 846 | 664 | 182 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1902 | 0 | 5131 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1904 | 0 | 5129 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |

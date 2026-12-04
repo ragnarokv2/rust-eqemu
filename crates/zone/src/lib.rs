@@ -244,6 +244,7 @@ pub mod bandolier;
 pub mod bazaar;
 mod data_bucket;
 pub mod disarm;
+mod exp_modifiers;
 pub mod feign;
 pub mod find_person;
 pub mod guild_bank;

@@ -532,6 +532,17 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::ExpModifierSet {
+                character,
+                zone,
+                version,
+                value,
+                aa,
+                scope,
+            } => {
+                self.set_exp_modifier(character, zone, version, value, aa, scope)
+                    .await
+            }
             HostAction::ZoneSet { key, value } => match key {
                 "hotzone" => {
                     if let Some(z) = self.zone.as_mut() {

@@ -1097,6 +1097,8 @@ pub(crate) fn apply_exp(
     });
     let mut lead_zone = z.clone();
     lead_zone.leadership_on = lead.is_some();
+    // Zone::GetEXPModifier(client), Zone::GetAAEXPModifier(client)
+    (lead_zone.exp_modifier, lead_zone.aa_exp_modifier) = (c.exp_mod.1, c.exp_mod.0);
     let (mut xp, aa) = rules
         .f()
         .calculate_exp(&m, r, &lead_zone, raw, consider, false);
@@ -1127,7 +1129,7 @@ pub(crate) fn apply_exp(
     } else {
         rules
             .f()
-            .calculate_standard_aa_exp(&m, r, z, aa, consider, false)
+            .calculate_standard_aa_exp(&m, r, &lead_zone, aa, consider, false)
     };
     if mods.multiplier != 1.0 {
         aa = (aa as f64 * mods.multiplier) as u64;
@@ -1628,6 +1630,39 @@ mod tests {
             gains.push(c.pp.exp);
         }
         assert!(gains[0] > 0 && gains[1] > gains[0], "{gains:?}");
+    }
+
+    /// Character:EnableCharacterEXPMods: the character's modifier scales the kill experience
+    #[test]
+    fn the_character_exp_modifier_scales_kill_exp() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.rules.set("Character:ExperiencePercentCapPerKill", "-1");
+        s.rules.set("Character:EnableCharacterEXPMods", "true");
+        let npc = eq_formulas::Mob {
+            is_npc: true,
+            level: 1,
+            ..Default::default()
+        };
+        let mut gains = vec![];
+        for m in [1.0, 2.0] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            (c.level, c.class_, c.race, c.pp.race) = (1, 1, 1, 1);
+            (c.pp.level, c.pp.level2) = (1, 1);
+            c.exp_mod = (1.0, m);
+            let z = ExpZone::default();
+            assert!(apply_kill_exp(
+                &mut c,
+                &s.combat_data,
+                &s.rules,
+                &z,
+                &npc,
+                0,
+                Default::default()
+            ));
+            gains.push(c.pp.exp);
+        }
+        assert_eq!(gains[1], gains[0] * 2, "{gains:?}");
     }
 
     #[test]

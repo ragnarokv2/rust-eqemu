@@ -320,6 +320,146 @@ async fn bucket_set(db: &Db, scope: &BucketScope, key: &str, value: &str, expire
     }
 }
 
+/// The PEQ zone flag calls of a script for character `id` (`name`: the zone id): the database is the
+/// state, as the C++ keeps it in step with its per-client set.
+async fn peq_flag_lookup(db: &Db, what: &str, character: u32, name: &str) -> Option<String> {
+    let table = db.t("character_peqzone_flags");
+    let zone: u32 = name.parse().unwrap_or(0);
+    let has = async {
+        !db.raw(&format!(
+            "SELECT 1 FROM {table} WHERE id = {character} AND zone_id = {zone} LIMIT 1"
+        ))
+        .await
+        .is_empty()
+    };
+    match what {
+        "peq_flag_has" => Some(u8::from(has.await).to_string()),
+        "peq_flags" => Some(
+            db.raw(&format!(
+                "SELECT DISTINCT zone_id FROM {table} WHERE id = {character} ORDER BY zone_id"
+            ))
+            .await
+            .iter()
+            .filter_map(|r| cell(r, 0))
+            .collect::<Vec<_>>()
+            .join(","),
+        ),
+        "peq_flag_set" => {
+            if !has.await {
+                db.raw(&format!(
+                    "INSERT INTO {table} (id, zone_id) VALUES ({character}, {zone})"
+                ))
+                .await;
+            }
+            None
+        }
+        "peq_flag_clear" => {
+            db.raw(&format!(
+                "DELETE FROM {table} WHERE id = {character} AND zone_id = {zone}"
+            ))
+            .await;
+            None
+        }
+        _ => None,
+    }
+}
+
+/// The recipe calls of a script (`QuestManager::GetRecipeName` / `HasRecipeLearned` / `GetRecipeMadeCount` /
+/// `EnableRecipe` / `DisableRecipe`, `ZoneDatabase::GetRecipeComponentItemIDs` / `GetRecipeComponentCount`).
+/// `name` carries the second argument: the item id, or the character id.
+async fn recipe_lookup(db: &Db, what: &str, recipe: u32, name: &str) -> Option<String> {
+    let col = |kind: &str| match kind {
+        "success" => Some("successcount"),
+        "fail" => Some("failcount"),
+        "component" => Some("componentcount"),
+        "salvage" => Some("salvagecount"),
+        "container" => Some("iscontainer"),
+        _ => None,
+    };
+    let exists = async {
+        !db.raw(&format!(
+            "SELECT id FROM {} WHERE id = {recipe}",
+            db.t("tradeskill_recipe")
+        ))
+        .await
+        .is_empty()
+    };
+    let num = |v: &str| v.parse::<i64>().unwrap_or(0);
+    match what {
+        "recipe_name" => Some(
+            db.raw(&format!(
+                "SELECT name FROM {} WHERE id = {recipe}",
+                db.t("tradeskill_recipe")
+            ))
+            .await
+            .first()
+            .and_then(|r| cell(r, 0))
+            .unwrap_or_default(),
+        ),
+        "recipe_learned" | "recipe_made" => {
+            let rows = db
+                .raw(&format!(
+                    "SELECT madecount FROM {} WHERE char_id = {} AND recipe_id = {recipe}",
+                    db.t("char_recipe_list"),
+                    num(name)
+                ))
+                .await;
+            let made = rows.first().and_then(|r| cell(r, 0));
+            Some(if what == "recipe_learned" {
+                u8::from(made.is_some()).to_string()
+            } else {
+                made.unwrap_or_else(|| "0".into())
+            })
+        }
+        // EnableRecipe / DisableRecipe change the row and answer false: the C++ returns false after a
+        // successful query (an `if (!Success())` guards its `return RowsAffected() > 0`)
+        "recipe_enable" | "recipe_disable" => {
+            if recipe > 0 {
+                db.raw(&format!(
+                    "UPDATE {} SET enabled = {} WHERE id = {recipe}",
+                    db.t("tradeskill_recipe"),
+                    u8::from(what == "recipe_enable")
+                ))
+                .await;
+            }
+            Some("0".into())
+        }
+        w => {
+            if let Some(c) = w.strip_prefix("recipe_items_").and_then(col) {
+                if !exists.await {
+                    return Some(String::new());
+                }
+                return Some(
+                    db.raw(&format!(
+                        "SELECT item_id FROM {} WHERE recipe_id = {recipe} AND {c} >= 1 ORDER BY id ASC",
+                        db.t("tradeskill_recipe_entries")
+                    ))
+                    .await
+                    .iter()
+                    .filter_map(|r| cell(r, 0))
+                    .collect::<Vec<_>>()
+                    .join(","),
+                );
+            }
+            let c = w.strip_prefix("recipe_count_").and_then(col)?;
+            if !exists.await {
+                return Some("-1".into());
+            }
+            let v = db
+                .raw(&format!(
+                    "SELECT {c} FROM {} WHERE recipe_id = {recipe} AND item_id = {} ORDER BY id ASC LIMIT 1",
+                    db.t("tradeskill_recipe_entries"),
+                    num(name)
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0));
+            // the C++ answers an int8
+            Some(v.map_or(-1, |v| i64::from(num(&v) as i8)).to_string())
+        }
+    }
+}
+
 /// Answers one call of the scripts.
 pub async fn run(db: &Db, call: DataCall) -> Option<String> {
     match call {
@@ -549,6 +689,25 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
         DataCall::NameLookup { what, id, name } => {
+            if what.starts_with("recipe_") {
+                return recipe_lookup(db, what, id, &name).await;
+            }
+            // Client::HasPEQZoneFlag / GetPEQZoneFlags / SetPEQZoneFlag / ClearPEQZoneFlag (`character_peqzone_flags`)
+            if what.starts_with("peq_flag") {
+                return peq_flag_lookup(db, what, id, &name).await;
+            }
+            // ZoneDatabase::Get(AA)EXPModifierByCharID: "aa,exp" of the character for "zone,version"
+            if what == "exp_modifier" {
+                let (zone, version) = name.split_once(',')?;
+                let (aa, exp) = crate::exp_modifiers::read_row(
+                    db,
+                    id,
+                    zone.parse().ok()?,
+                    version.parse().ok()?,
+                )
+                .await;
+                return Some(format!("{aa},{exp}"));
+            }
             // the names of the constant tables need no database
             match what {
                 "skill_name" => {
@@ -1124,6 +1283,88 @@ mod db_tests {
                 .await;
             assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn peq_zone_flags_are_set_once_listed_and_cleared() {
+        crate::itest::with_scratch(&[("character_peqzone_flags", "")], |db| async move {
+            let call = |what: &'static str, zone: &str| {
+                run(
+                    &db,
+                    DataCall::NameLookup {
+                        what,
+                        id: 9,
+                        name: zone.to_string(),
+                    },
+                )
+            };
+            assert_eq!(call("peq_flag_has", "5").await.as_deref(), Some("0"));
+            call("peq_flag_set", "5").await;
+            call("peq_flag_set", "5").await;
+            call("peq_flag_set", "3").await;
+            assert_eq!(call("peq_flag_has", "5").await.as_deref(), Some("1"));
+            assert_eq!(call("peq_flags", "0").await.as_deref(), Some("3,5"));
+            call("peq_flag_clear", "5").await;
+            assert_eq!(call("peq_flags", "0").await.as_deref(), Some("3"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn recipe_lookups_read_the_tradeskill_tables() {
+        crate::itest::with_scratch(
+            &[
+                ("tradeskill_recipe", ""),
+                ("tradeskill_recipe_entries", ""),
+                ("char_recipe_list", ""),
+            ],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, must_learn, quest, enabled)                      VALUES (5, 'Tea', 1, 1, 1, 0, 0, '', 0, 0, 0)",
+                    db.t("tradeskill_recipe")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, recipe_id, item_id, successcount, failcount, componentcount, salvagecount, iscontainer) VALUES                      (1, 5, 11, 0, 0, 2, 0, 0), (2, 5, 12, 1, 0, 0, 0, 0), (3, 5, 13, 0, 3, 0, 1, 0), (4, 5, 14, 0, 0, 0, 0, 1)",
+                    db.t("tradeskill_recipe_entries")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (char_id, recipe_id, madecount) VALUES (9, 5, 7)",
+                    db.t("char_recipe_list")
+                ))
+                .await;
+                let get = |what: &'static str, id: u32, name: &str| {
+                    run(&db, DataCall::NameLookup { what, id, name: name.to_string() })
+                };
+                assert_eq!(get("recipe_name", 5, "").await.as_deref(), Some("Tea"));
+                assert_eq!(get("recipe_name", 6, "").await.as_deref(), Some(""));
+                assert_eq!(get("recipe_items_component", 5, "").await.as_deref(), Some("11"));
+                assert_eq!(get("recipe_items_success", 5, "").await.as_deref(), Some("12"));
+                assert_eq!(get("recipe_items_container", 5, "").await.as_deref(), Some("14"));
+                assert_eq!(get("recipe_items_fail", 6, "").await.as_deref(), Some(""));
+                assert_eq!(get("recipe_count_fail", 5, "13").await.as_deref(), Some("3"));
+                assert_eq!(get("recipe_count_salvage", 5, "13").await.as_deref(), Some("1"));
+                assert_eq!(get("recipe_count_fail", 5, "99").await.as_deref(), Some("-1"), "no entry");
+                assert_eq!(get("recipe_count_fail", 6, "13").await.as_deref(), Some("-1"), "no recipe");
+                assert_eq!(get("recipe_made", 5, "9").await.as_deref(), Some("7"));
+                assert_eq!(get("recipe_made", 5, "8").await.as_deref(), Some("0"));
+                assert_eq!(get("recipe_learned", 5, "9").await.as_deref(), Some("1"));
+                assert_eq!(get("recipe_learned", 5, "8").await.as_deref(), Some("0"));
+                // the change is made and the answer is false, as upstream
+                assert_eq!(get("recipe_enable", 5, "").await.as_deref(), Some("0"));
+                let en = db
+                    .raw(&format!("SELECT enabled FROM {} WHERE id = 5", db.t("tradeskill_recipe")))
+                    .await;
+                assert_eq!(cell(&en[0], 0).as_deref(), Some("1"));
+                get("recipe_disable", 5, "").await;
+                let en = db
+                    .raw(&format!("SELECT enabled FROM {} WHERE id = 5", db.t("tradeskill_recipe")))
+                    .await;
+                assert_eq!(cell(&en[0], 0).as_deref(), Some("0"));
+            },
+        )
         .await;
     }
 

@@ -22,6 +22,7 @@ mod database_api;
 mod entity_list_api;
 mod eq_misc;
 mod eq_spell_api;
+mod exp_mod_api;
 mod expedition_api;
 mod get_api;
 mod group_api;
@@ -38,12 +39,14 @@ mod move_api;
 mod name_lookup_api;
 mod object_api;
 mod packet_api;
+mod recipe_api;
 mod saylink_inject;
 mod stat_bonuses_api;
 mod task_api;
 mod zone_events;
 
 pub use act_api::{ActOp, NpcOp};
+pub use host::ExpModScope;
 pub use host::{BagItem, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use host::{
     BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,

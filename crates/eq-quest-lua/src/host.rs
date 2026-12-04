@@ -295,6 +295,16 @@ pub struct TradeData {
     pub copper: u32,
 }
 
+/// Which of the script calls writes a character's experience modifier: `Zone::Set*EXPModifier*` (the loaded
+/// value, this zone), `Client::Set*EXPModifier(zone, ..)` (the row, then the loaded value is read again) or
+/// `QuestManager::Set*EXPModifierByCharID` (the row only).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExpModScope {
+    Loaded,
+    Client,
+    Row,
+}
+
 /// What a script asks the zone to do besides the chat and item calls above. Applied after the
 /// event returns.
 #[derive(Clone, Debug, PartialEq)]
@@ -825,6 +835,15 @@ pub enum HostAction {
     ZoneSet {
         key: &'static str,
         value: i64,
+    },
+    /// A write of `character_exp_modifiers` (`aa`: the AA modifier, else the exp one)
+    ExpModifierSet {
+        character: u32,
+        zone: u32,
+        version: i32,
+        value: f32,
+        aa: bool,
+        scope: ExpModScope,
     },
     /// `eq.repop_zone([forced])`: Zone::Repop
     RepopZone {

@@ -7202,7 +7202,7 @@ zone/mob.cpp Mob::AddFactionBonus	unknown		-
 zone/mob.cpp Mob::AddItemFactionBonus	unknown		-	
 zone/mob.cpp Mob::AddNimbusEffect	unknown		-	
 zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
-zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	unknown		-	
+zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	unknown		-	
 zone/mob.cpp Mob::CalcMaxMana	unknown		-	
@@ -7595,7 +7595,7 @@ zone/npc.cpp NPC::IsProximitySet	unknown		-
 zone/npc.cpp NPC::IsRecordLootStats	unknown		-	
 zone/npc.cpp NPC::LevelScale	unknown		-	
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
-zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/pet_kinds.rs	-	
+zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	
 zone/npc.cpp NPC::NPCSlotTexture	unknown		-	
 zone/npc.cpp NPC::PetOnSpawn	unknown		-	

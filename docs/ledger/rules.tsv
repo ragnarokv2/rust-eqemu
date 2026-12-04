@@ -243,7 +243,7 @@ Skills:MaximumTauntDistance	present	crates/zone/src/special_attacks.rs	-	int
 Pets:AttackCommandRange	present	crates/zone/src/pets.rs	-	real
 Pets:UnTargetableSwarmPet	missing		-	bool
 Pets:PetPowerLevelCap	present	crates/zone/src/pets.rs	-	real
-Pets:LivelikeBreakCharmOnInvis	missing		-	bool
+Pets:LivelikeBreakCharmOnInvis	present	crates/zone/src/spell_invis.rs	-	bool
 Pets:ClientPetsUseOwnerNameInLastName	present	crates/zone/src/pet_kinds.rs	-	bool
 Pets:CanTakeNoDrop	present	crates/zone/src/pets.rs	-	bool
 Pets:PetTauntRange	missing		-	int
@@ -380,7 +380,7 @@ Spells:CharismaEffectiveness	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaEffectivenessCap	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:CharismaCharmDuration	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:CharmBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
-Spells:CharmDisablesSpecialAbilities	missing		-	bool
+Spells:CharmDisablesSpecialAbilities	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:RootBreakFromSpells	present	crates/zone/src/spell_effects.rs	-	int
 Spells:DeathSaveCharismaMod	present	crates/zone/src/spell_rest.rs	-	int
 Spells:DivineInterventionHeal	present	crates/zone/src/spell_rest.rs	-	int
@@ -431,7 +431,7 @@ Spells:CallOfTheHeroAggroClearDist	present	crates/zone/src/spell_last.rs	-	real
 Spells:NPCSpellPush	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:July242002PetResists	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:CazicTouchTargetsPetOwner	missing		-	bool
-Spells:PreventFactionWarOnCharmBreak	missing		-	bool
+Spells:PreventFactionWarOnCharmBreak	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:AllowDoubleInvis	missing		-	bool
 Spells:AllowSpellMemorizeFromItem	missing		-	bool
 Spells:InvisRequiresGroup	missing		-	bool

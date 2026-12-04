@@ -1880,6 +1880,56 @@ pub(crate) mod tests {
         assert!(n.buffs.slots.iter().flatten().next().is_none());
     }
 
+    /// `NPC::ModifyStatsOnCharm`: the charm stats replace the NPC's while charmed (0 keeps the normal value) and
+    /// come back with the charm; `Spells:CharmDisablesSpecialAbilities` clears the special abilities meanwhile.
+    #[tokio::test]
+    async fn a_charmed_npc_fights_with_its_charm_stats_and_gets_its_own_back() {
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.ac = 100;
+            t.combat.atk = 50;
+            t.combat.min_damage = 5;
+            t.combat.max_damage = 20;
+            t.combat.charm_ac = 300;
+            t.combat.charm_min_dmg = 40;
+            t.combat.charm_max_dmg = 90;
+            t.special_abilities = "1,1".into();
+            n.ai.special = crate::combat_data::abilities("1,1").0;
+            n.npc_type = Arc::new(t);
+        }
+        s.rules.set("Spells:CharmDisablesSpecialAbilities", "true");
+        let sp = charm_spell(310, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        let c = &s.entity.npcs[&npc].npc_type.combat;
+        assert_eq!((c.ac, c.atk, c.min_damage, c.max_damage), (300, 50, 40, 90));
+        assert!(s.entity.npcs[&npc].ai.special.iter().all(|&v| v == 0));
+        assert!(s.entity.npcs[&npc].npc_type.special_abilities.is_empty());
+        s.depop_pet_of(caster);
+        let n = &s.entity.npcs[&npc];
+        let c = &n.npc_type.combat;
+        assert_eq!((c.ac, c.atk, c.min_damage, c.max_damage), (100, 50, 5, 20));
+        assert_eq!(n.ai.special[1], 1);
+        assert!(n.charm_saved.is_none());
+    }
+
+    /// `Pets:LivelikeBreakCharmOnInvis`: the owner going invisible costs the charmed pet at once; without the
+    /// rule only a pet that could not see the owner either loses the charm.
+    #[tokio::test]
+    async fn an_invisible_owner_loses_the_charmed_pet_under_the_rule() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = charm_spell(311, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.pet_of(caster), Some(npc));
+        s.entity.mob_mut(caster).unwrap().nobuff_invisible = 1;
+        s.rules.set("Pets:LivelikeBreakCharmOnInvis", "true");
+        s.calc_invisible_levels(caster);
+        assert_eq!(s.pet_of(caster), None, "the charm broke");
+    }
+
     fn sp_mob(s: &Server, id: u16) -> eq_formulas::mob::Mob {
         s.spell_mob(id).unwrap()
     }

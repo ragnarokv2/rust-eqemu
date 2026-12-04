@@ -489,9 +489,9 @@ impl Server {
             self.client_leave_group(id).await;
         }
         self.remove_all_auras(id).await;
-        // ClearAllProximities (EVENT_EXIT of the proximities the client stands in) is not ported; a raid
-        // holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+        // a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
         self.trade_cancel_for(id, false).await;
+        self.quest_clear_all_proximities(id);
         self.writer
             .submit(cid, move |db| async move { db.set_ingame(cid, 0).await })
             .await;

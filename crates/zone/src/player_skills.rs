@@ -1444,6 +1444,7 @@ impl Server {
         if let Some(c) = self.cl(id) {
             c.pp.mem_spells = [0xFFFF_FFFF; 12];
         }
+        self.quest_clear_all_proximities(id);
         // the corpse takes the old id
         let mut id = id;
         if self.rules.b("Character:LeaveCorpses") {

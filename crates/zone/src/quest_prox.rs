@@ -203,6 +203,14 @@ impl Server {
         }
     }
 
+    /// `Client::ClearAllProximities`: a move to nowhere, so that every proximity the client stood in gets its
+    /// EVENT_EXIT and every area its EVENT_LEAVE_AREA (at a death, a sacrifice and a disconnect).
+    pub(crate) fn quest_clear_all_proximities(&mut self, id: u16) {
+        let nowhere = [f32::MAX; 3];
+        self.quest_process_move(id, nowhere);
+        self.quest_prox.last.insert(id, nowhere);
+    }
+
     /// EntityList::ProcessProximitySay
     pub(crate) fn quest_proximity_say(&mut self, id: u16, message: &str, language: u8) {
         if !self.quest_prox.say_in_use {
@@ -517,6 +525,13 @@ mod tests {
         s.quest_process_move(id, [500.0, 500.0, 0.0]);
         s.quest_flush().await;
         assert_eq!(var(&s, id, "out").as_deref(), Some("7:3"));
+        // ClearAllProximities (a death, a disconnect): a client inside the area leaves it
+        s.quest_prox.npc_vars.remove(&(id, "out".to_string()));
+        s.quest_prox.last.insert(id, [50.0, 50.0, 0.0]);
+        s.quest_clear_all_proximities(id);
+        s.quest_flush().await;
+        assert_eq!(var(&s, id, "out").as_deref(), Some("7:3"));
+        assert_eq!(s.quest_prox.last[&id], [f32::MAX; 3]);
         // the NPC: the first sighting is the baseline, the next one inside is an enter, the last one a leave
         s.quest_npc_area_move(nid, [500.0, 500.0, 0.0]);
         s.quest_npc_area_move(nid, [10.0, 10.0, 0.0]);

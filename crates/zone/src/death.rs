@@ -968,6 +968,8 @@ impl Server {
         {
             return target;
         }
+        // remove ourself from all proximities
+        self.quest_clear_all_proximities(target);
         // experience loss, buffs and the corpse: not for a GM
         let mut exp_loss = 0;
         let mut leave_corpse = false;

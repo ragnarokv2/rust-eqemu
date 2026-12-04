@@ -4453,7 +4453,7 @@ eq.is_harmony_spell	present	crates/eq-quest-lua		function
 eq.is_haste_spell	present	crates/eq-quest-lua		function
 eq.is_heal_over_time_spell	present	crates/eq-quest-lua		function
 eq.is_health_spell	present	crates/eq-quest-lua		function
-eq.is_hotzone	missing			function
+eq.is_hotzone	present	crates/eq-quest-lua		function
 eq.is_house_of_thule_enabled	present	crates/eq-quest-lua		function
 eq.is_illusion_spell	present	crates/eq-quest-lua		function
 eq.is_improved_damage_spell	present	crates/eq-quest-lua		function
@@ -4485,7 +4485,7 @@ eq.is_prophecy_of_ro_enabled	present	crates/eq-quest-lua		function
 eq.is_pulsing_bard_song	present	crates/eq-quest-lua		function
 eq.is_pure_nuke_spell	present	crates/eq-quest-lua		function
 eq.is_rain_of_fear_enabled	present	crates/eq-quest-lua		function
-eq.is_raining	missing			function
+eq.is_raining	present	crates/eq-quest-lua		function
 eq.is_regular_group_heal_spell	present	crates/eq-quest-lua		function
 eq.is_regular_single_target_heal_spell	present	crates/eq-quest-lua		function
 eq.is_resist_debuff_spell	present	crates/eq-quest-lua		function
@@ -4500,7 +4500,7 @@ eq.is_seeds_of_destruction_enabled	present	crates/eq-quest-lua		function
 eq.is_self_conversion_spell	present	crates/eq-quest-lua		function
 eq.is_shadow_step_spell	present	crates/eq-quest-lua		function
 eq.is_short_duration_buff	present	crates/eq-quest-lua		function
-eq.is_snowing	missing			function
+eq.is_snowing	present	crates/eq-quest-lua		function
 eq.is_spell_usable_in_this_zone_type	present	crates/eq-quest-lua		function, 2 overloads
 eq.is_stackable_dot	present	crates/eq-quest-lua		function
 eq.is_stun_spell	present	crates/eq-quest-lua		function
@@ -4590,7 +4590,7 @@ eq.resume_timer	present	crates/eq-quest-lua		function
 eq.safe_move	missing			function
 eq.say_link	present	crates/eq-quest-lua		function, 3 overloads
 eq.scribe_spells	missing			function, 2 overloads
-eq.seconds_to_time	missing			function
+eq.seconds_to_time	present	crates/eq-quest-lua		function
 eq.self_cast	present	crates/eq-quest-lua		function
 eq.send_channel_message	missing			function, 3 overloads
 eq.send_mail	missing			function
@@ -4604,7 +4604,7 @@ eq.set_data	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_exp_modifier_by_char_id	missing			function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	missing			function
-eq.set_hotzone	missing			function
+eq.set_hotzone	present	crates/eq-quest-lua		function
 eq.set_next_hp_event	present	crates/eq-quest-lua		function
 eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function
 eq.set_proximity	present	crates/eq-quest-lua		function, 3 overloads
@@ -4632,7 +4632,7 @@ eq.target_global	present	crates/eq-quest-lua		function
 eq.task_selector	present	crates/eq-quest-lua		function, 2 overloads
 eq.task_set_selector	missing			function, 2 overloads
 eq.task_time_left	missing			function
-eq.time_to_seconds	missing			function
+eq.time_to_seconds	present	crates/eq-quest-lua		function
 eq.toggle_spawn_event	present	crates/eq-quest-lua		function
 eq.track_npc	missing			function
 eq.train_discs	missing			function, 2 overloads

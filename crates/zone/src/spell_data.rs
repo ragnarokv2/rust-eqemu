@@ -166,7 +166,7 @@ impl SpellData {
         const SAI_DISPELL_SIGHT: i32 = 14;
         const SAI_MEMORY_BLUR: i32 = 27;
         const SAI_CALM_SONG: i32 = 43;
-        const SKILL_DIVINATION: i32 = 31;
+        const SKILL_DIVINATION: i32 = 18;
         const RESIST_MAGIC: i32 = 1;
         let f = &self.formula;
         let has = |e: i32| f.effect_id.contains(&e);

@@ -1018,7 +1018,8 @@ impl Server {
                     return;
                 }
                 if parameter != 0 {
-                    if !self.has_skill(id, 42) {
+                    const SKILL_SNEAK: usize = 42;
+                    if !self.has_skill(id, SKILL_SNEAK) {
                         self.pe_possible_hack(
                             id,
                             &format!(

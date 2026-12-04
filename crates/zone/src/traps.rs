@@ -37,7 +37,7 @@ const DISARMED_TRAP: u32 = 305;
 const TRAP_TOO_FAR: u32 = 368;
 const FAIL_DISARM_DETECTED_TRAP: u32 = 370;
 const LDON_SENSE_TRAP2: u32 = 367;
-const SKILL_DISARM_TRAPS: usize = 37;
+const SKILL_DISARM_TRAPS: usize = 17;
 const SKILL_SENSE_TRAPS: usize = 62;
 
 /// One trap (`class Trap`)

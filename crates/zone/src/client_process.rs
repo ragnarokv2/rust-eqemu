@@ -366,7 +366,8 @@ impl Server {
             && self.rules.b("Skills:TrackingAutoRefreshSkillUps")
             && self.roll_real(0.0, 100.0) < 70.0
         {
-            self.check_increase_skill(id, 53, None, -20);
+            const SKILL_TRACKING: usize = 53;
+            self.check_increase_skill(id, SKILL_TRACKING, None, -20);
         }
         // Character:EnableAutoAFK: standing still makes the client idle, then AFK
         self.check_auto_idle_afk(id, [cx, cy, cz, new_heading]);
@@ -379,7 +380,8 @@ impl Server {
                     .is_some_and(|w| w.in_liquid(&eq_map::Vec3::new(cx, cy, cz)))
             });
         if swimming {
-            self.check_increase_skill(id, 52, None, -17);
+            const SKILL_SWIMMING: usize = 50;
+            self.check_increase_skill(id, SKILL_SWIMMING, None, -17);
             if self.rules.b("Character:DismountWater")
                 && self.cl(id).is_some_and(|c| c.horse_id != 0)
             {

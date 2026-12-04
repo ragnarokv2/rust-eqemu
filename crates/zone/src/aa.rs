@@ -732,7 +732,7 @@ impl Server {
     /// `ApplyAABonuses` SE_GrantForage (372): an AA that grants Forage gives a client without the skill a point
     /// of it (`SetSkill(SkillForage, 1)` when the raw skill is 0).
     pub(crate) async fn grant_forage_skill(&mut self, id: u16) {
-        const FORAGE: usize = 55;
+        const SKILL_FORAGE: usize = 27;
         if self.aa_effects(id, 372).is_empty() {
             return;
         }
@@ -740,9 +740,9 @@ impl Server {
             .entity
             .clients
             .get(&id)
-            .is_some_and(|c| c.pp.skills[FORAGE] == 0)
+            .is_some_and(|c| c.pp.skills[SKILL_FORAGE] == 0)
         {
-            self.set_skill(id, FORAGE, 1).await;
+            self.set_skill(id, SKILL_FORAGE, 1).await;
         }
     }
 

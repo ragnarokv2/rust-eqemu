@@ -22,7 +22,7 @@ const CHAT_TOO_FAR_AWAY: u32 = 303;
 const TRY_ATTACKING_SOMEONE: u32 = 12696;
 const IN_USE: u32 = 1406;
 const SONG_ENDS_OTHER: u32 = 12688;
-const SKILL_DISARM_TRAPS: usize = 37;
+const SKILL_DISARM_TRAPS: usize = 17;
 const PTIMER_DISARM_TRAPS: u32 = 13;
 /// DisarmTrapsReuseTime
 const DISARM_TRAPS_REUSE_TIME: i32 = 9;

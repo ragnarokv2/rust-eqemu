@@ -26,8 +26,8 @@ pub const LDON_TYPE_MAGICAL: u8 = 3;
 pub const LDON_TYPE_MECHANICAL: u8 = 1;
 /// the skill ids
 const SKILL_SENSE_TRAPS: usize = 62;
-const SKILL_DISARM_TRAPS: usize = 63;
-const SKILL_PICK_LOCK: usize = 71;
+const SKILL_DISARM_TRAPS: usize = 17;
+const SKILL_PICK_LOCK: usize = 35;
 /// the string ids
 const LDON_DONT_KNOW_TRAPPED: u32 = 7552;
 const LDON_HAVE_DISARMED: u32 = 7553;
@@ -964,7 +964,7 @@ mod tests {
         chest(&mut s, npc, false, true, 1);
         s.handle_ldon_pick_lock(id).await;
         assert!(s.entity.npcs[&npc].ldon.locked, "no skill");
-        skill(&mut s, id, 71, 200);
+        skill(&mut s, id, SKILL_PICK_LOCK, 200);
         s.handle_ldon_pick_lock(id).await;
         assert!(!s.entity.npcs[&npc].ldon.locked);
         // a cursed lock cannot be picked
@@ -1017,8 +1017,8 @@ mod tests {
         chest(&mut s, npc, true, false, 1);
         s.handle_ldon_sense_traps(id);
         assert!(!s.entity.npcs[&npc].ldon.detected, "no skill");
-        skill(&mut s, id, 62, 200);
-        skill(&mut s, id, 63, 200);
+        skill(&mut s, id, SKILL_SENSE_TRAPS, 200);
+        skill(&mut s, id, SKILL_DISARM_TRAPS, 200);
         s.handle_ldon_sense_traps(id);
         assert!(s.entity.npcs[&npc].ldon.detected);
         s.handle_ldon_disarm_traps(id).await;

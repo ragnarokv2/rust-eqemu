@@ -139,6 +139,20 @@ impl crate::client::Client {
             }
         }
         self.pp.spellSlotRefresh = refresh;
+        // "Ability slot refresh send SK/PAL": what is left of Harm Touch or Lay on Hands
+        if matches!(self.pp.class_, 3 | 5) {
+            let timer = if self.pp.class_ == 5 {
+                crate::ptimer::HARM_TOUCH
+            } else {
+                crate::ptimer::LAY_HANDS
+            };
+            let left = self.ptimers.remaining(timer, now);
+            self.pp.abilitySlotRefresh = if left > 0 && left < 15300 {
+                left * 1000
+            } else {
+                0
+            };
+        }
         for (ty, _) in self.ptimers.range(SPELL_START, SPELL_START + 65535) {
             let left = self.ptimers.remaining(ty, now);
             if left != 0 && left != u32::MAX {
@@ -891,11 +905,12 @@ impl Server {
             return Ok(None);
         };
         let level = c.level;
+        // persistent timers: a zone change or a camp does not make the ability ready
         let (timer, pick) = if spell == SPELL_LAY_ON_HANDS && c.has_class(3) {
-            (&mut c.combat.lay_hands, SPELL_LAY_ON_HANDS)
+            (crate::ptimer::LAY_HANDS, SPELL_LAY_ON_HANDS)
         } else if matches!(spell, SPELL_HARM_TOUCH | SPELL_HARM_TOUCH2) && c.has_class(5) {
             (
-                &mut c.combat.harm_touch,
+                crate::ptimer::HARM_TOUCH,
                 if level < 40 {
                     SPELL_HARM_TOUCH
                 } else {
@@ -905,11 +920,12 @@ impl Server {
         } else {
             return Ok(None);
         };
-        if timer.active() {
+        let now = crate::unix_now() as u32;
+        if !c.ptimers.expired(timer, false, now) {
             c.message(13, "Ability recovery time not yet met.");
             return Err(());
         }
-        timer.start(KNIGHT_REUSE_SECONDS * 1000);
+        c.ptimers.start(timer, KNIGHT_REUSE_SECONDS as u32, now);
         Ok(Some(pick))
     }
 
@@ -1773,7 +1789,14 @@ mod knight_tests {
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
         // after 4300 s it works again
-        crate::timer::set_for_test(10_000 + 4_301_000);
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert_eq!(c.ptimers.remaining(crate::ptimer::HARM_TOUCH, now), 4300);
+        // the next zone shows the ability with the time that is left
+        c.pp.class_ = 5;
+        c.restore_spell_recasts(now + 300);
+        assert_eq!({ c.pp.abilitySlotRefresh }, 4_000_000);
+        c.ptimers.start(crate::ptimer::HARM_TOUCH, 4300, now - 4301);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 200);
         // not the class's ability
@@ -2035,17 +2058,11 @@ mod knight_tests {
         let p = ability_cast(&mut s, 87, client);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.clients[&client].combat_hp(), 400);
-        assert!(
-            s.entity
-                .clients
-                .get_mut(&client)
-                .unwrap()
-                .combat
-                .lay_hands
-                .active()
-        );
+        let now = crate::unix_now() as u32;
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        assert!(!c.ptimers.expired(crate::ptimer::LAY_HANDS, false, now));
         // the Improved Lay on Hands AA: all the hit points
-        s.entity.clients.get_mut(&client).unwrap().combat.lay_hands = Default::default();
+        c.ptimers.clear(crate::ptimer::LAY_HANDS);
         s.entity
             .clients
             .get_mut(&client)

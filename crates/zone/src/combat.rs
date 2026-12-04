@@ -77,7 +77,6 @@ pub struct Combat {
     pub(crate) sneak: TimerState,
     /// pTimerFishing and pTimerForaging
     pub(crate) fishing_reuse: TimerState,
-    pub(crate) forage_reuse: TimerState,
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
     /// `HasProjectIllusion` (SE 202 IllusionOther): the next illusion spell goes to the grouped target
@@ -93,11 +92,8 @@ pub struct Combat {
     /// what an NPC remembers (entity ids of players who feigned: scrubbed with the other ids)
     pub(crate) feigned: bool,
     pub(crate) feign: TimerState,
-    /// `pTimerMend`
-    pub(crate) mend: TimerState,
-    /// `pTimerLayHands` and `pTimerHarmTouch` (4300 s) and an NPC knight's `knightattack_timer`
-    pub(crate) lay_hands: TimerState,
-    pub(crate) harm_touch: TimerState,
+    /// an NPC knight's `knightattack_timer` is `knightattack` below; a player's `pTimerMend`, `pTimerLayHands`
+    /// and `pTimerHarmTouch` are persistent timers (`crate::ptimer`)
     /// `aa_timers[aaTimerRampage]` (SE_AEMelee)
     pub(crate) aa_rampage: TimerState,
     /// `bind_sight_target` (SE_BindSight)
@@ -218,7 +214,6 @@ impl Default for Combat {
             hide: TimerState::default(),
             sneak: TimerState::default(),
             fishing_reuse: TimerState::default(),
-            forage_reuse: TimerState::default(),
             ranged: TimerState::default(),
             hidden: false,
             project_illusion: false,
@@ -228,9 +223,6 @@ impl Default for Combat {
             sneaking: false,
             feigned: false,
             feign: TimerState::default(),
-            mend: TimerState::default(),
-            lay_hands: TimerState::default(),
-            harm_touch: TimerState::default(),
             aa_rampage: TimerState::default(),
             bind_sight: None,
             mgb: false,

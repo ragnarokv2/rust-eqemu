@@ -25,6 +25,12 @@ pub fn item_timer_id(recast_type: i32, item_id: u32) -> u32 {
     }
 }
 
+/// pTimerForaging, pTimerMend, pTimerLayHands, pTimerHarmTouch (the last two are the client's numbers too)
+pub const FORAGING: u32 = 9;
+pub const MEND: u32 = 10;
+pub const LAY_HANDS: u32 = 87;
+pub const HARM_TOUCH: u32 = 89;
+
 /// pTimerLinkedSpellReuseStart: the reuse timers spells share (`spells_new.EndurTimerIndex`, 1 to 19)
 pub const LINKED_SPELL_REUSE_START: u32 = 28;
 /// pTimerSpellStart: the reuse timer of a spell is `SPELL_START + spell id`

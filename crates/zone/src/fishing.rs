@@ -52,7 +52,7 @@ const SKILL_FORAGE: usize = 27;
 const SKILL_FISHING: usize = 55;
 /// FishingReuseTime and ForagingReuseTime (seconds, the timer is started 1 s short)
 const FISHING_REUSE_MS: i32 = 10_000;
-const FORAGING_REUSE_MS: i32 = 49_000;
+const FORAGING_REUSE_SECONDS: u32 = 49;
 const ITEM_LIMIT: usize = 50;
 /// the junk a fishing line brings up when the zone has no table (more entries, more likely)
 const COMMON_FISH: [u32; 9] = [1038, 1038, 1038, 13019, 13076, 13076, 7007, 7007, 7007];
@@ -262,7 +262,9 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
-        if c.combat.forage_reuse.active() {
+        // pTimerForaging (`ForagingReuseTime - 1`), a persistent timer
+        let now = crate::unix_now() as u32;
+        if !c.ptimers.expired(crate::ptimer::FORAGING, false, now) {
             c.message(13, "Ability recovery time not yet met.");
             return;
         }
@@ -278,7 +280,8 @@ impl Server {
             return;
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
-            c.combat.forage_reuse.start(FORAGING_REUSE_MS);
+            c.ptimers
+                .start(crate::ptimer::FORAGING, FORAGING_REUSE_SECONDS, now);
         }
         self.forage_item(id, false).await;
     }
@@ -696,7 +699,12 @@ mod tests {
             "the reuse message"
         );
         // not on a horse when the rule says so
-        s.entity.clients.get_mut(&id).unwrap().combat.forage_reuse = Default::default();
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .ptimers
+            .clear(crate::ptimer::FORAGING);
         s.rules.set("Character:NoSkillsOnHorse", "true");
         s.entity.clients.get_mut(&id).unwrap().horse_id = 9;
         s.handle_forage(id).await;

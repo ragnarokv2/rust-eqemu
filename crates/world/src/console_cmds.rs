@@ -742,9 +742,13 @@ mod tests {
         ))
         .await;
         let t = text(&mut rx);
-        assert!(t.contains("\"error\": \"No method specified\""), "{t}");
-        assert!(t.contains("   \"locked\": false"), "{t}");
-        assert!(t.contains("\"zone_count\": 0"));
+        assert!(t.contains("\"error\" : \"No method specified\""), "{t}");
+        // jsoncpp's own layout: a tab per level, and an object value starts on the line after its key
+        assert!(
+            t.contains("\"data\" : \n\t{\n\t\t\"locked\" : false\n\t},"),
+            "{t}"
+        );
+        assert!(t.contains("\"zone_count\" : 0"));
     }
 
     #[tokio::test]
@@ -771,13 +775,13 @@ mod tests {
         ))
         .await;
         let t = text(&mut rx);
-        assert!(t.contains("\"name\": \"Bob\""), "{t}");
+        assert!(t.contains("\"name\" : \"Bob\""), "{t}");
         assert!(
             t.contains("\"lfg_to_level\""),
             "full list carries the lfg fields"
         );
         assert!(t.contains("\"character_table_columns\""));
-        assert!(t.contains("\"guild_name\": \"Rats\""));
+        assert!(t.contains("\"guild_name\" : \"Rats\""));
         assert!(t.contains("\"id1_tier\""));
     }
 }

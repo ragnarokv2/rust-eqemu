@@ -1960,7 +1960,7 @@ Mob:TryFinishingBlow	missing			method
 Mob:TryMoveAlong	present	crates/eq-quest-lua		method, 2 overloads
 Mob:UnStun	present	crates/eq-quest-lua		method
 Mob:WalkTo	missing			method
-Mob:WearChange	missing			method, 3 overloads
+Mob:WearChange	present	crates/eq-quest-lua		method, 3 overloads
 Mob:WipeHateList	present	crates/eq-quest-lua		method
 MobList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 MySQLPreparedStmt:close	missing			method
@@ -4548,7 +4548,7 @@ eq.map_opcodes	missing			function
 eq.marquee	missing			function, 3 overloads
 eq.merchant_count_item	missing			function
 eq.merchant_set_item	present	crates/eq-quest-lua		function, 2 overloads
-eq.message	missing			function
+eq.message	present	crates/eq-quest-lua		function
 eq.modify_npc_stat	present	crates/eq-quest-lua		function
 eq.move_to	present	crates/eq-quest-lua		function, 3 overloads
 eq.next_task_in_set	missing			function
@@ -4584,8 +4584,8 @@ eq.remove_title	missing			function
 eq.rename	missing			function
 eq.repop_zone	present	crates/eq-quest-lua		function, 2 overloads
 eq.reset_task_activity	missing			function
-eq.respawn	missing			function
-eq.resume	missing			function
+eq.respawn	present	crates/eq-quest-lua		function
+eq.resume	present	crates/eq-quest-lua		function
 eq.resume_timer	present	crates/eq-quest-lua		function
 eq.safe_move	missing			function
 eq.say_link	present	crates/eq-quest-lua		function, 3 overloads
@@ -4649,7 +4649,7 @@ eq.update_spawn_timer	present	crates/eq-quest-lua		function
 eq.update_task_activity	present	crates/eq-quest-lua		function
 eq.update_zone_header	missing			function
 eq.voice_tell	missing			function
-eq.wear_change	missing			function
+eq.wear_change	present	crates/eq-quest-lua		function
 eq.whisper	missing			function
 eq.world_emote	present	crates/eq-quest-lua		function
 eq.world_wide_add_ldon_loss	missing			function, 3 overloads

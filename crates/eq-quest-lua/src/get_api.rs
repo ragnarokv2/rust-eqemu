@@ -191,6 +191,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("RemoveAISpellEffect", Npc),
     ("SetSp2", Npc),
     ("SetFollowDistance", Mob),
+    ("WearChange", Mob),
     ("SetFollowCanRun", Mob),
     ("SetKeepsSoldItems", Mob),
     ("SetPrimSkill", Npc),

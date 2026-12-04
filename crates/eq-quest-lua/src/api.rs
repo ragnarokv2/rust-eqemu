@@ -4160,6 +4160,23 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // eq.wear_change(slot, texture[, hero_forge_model[, elite_material]]): QuestManager::wearchange, the
+    // owner's Mob::WearChange and, for an NPC, NPC::NPCSlotTexture (the weapon model of slot 7 / 8)
+    def!(
+        "wear_change",
+        |_l, inn, a: (f64, f64, Option<f64>, Option<f64>)| {
+            if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
+                inn.host.act(HostAction::MobOp {
+                    id: o.id,
+                    op: MobOp::Set {
+                        key: "wear_change",
+                        args: [a.0, a.1, a.2.unwrap_or(0.0), a.3.unwrap_or(0.0)],
+                    },
+                });
+            }
+            Ok(())
+        }
+    );
     // eq.follow(entity_id[, distance]) / eq.stop_follow(): the NPC the running quest belongs to
     def!("follow", |_l, inn, a: (u32, Option<i32>)| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)

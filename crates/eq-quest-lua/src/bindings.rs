@@ -810,6 +810,24 @@ function Client:ApplySpellGroup(spell_id, duration)
         if m.valid then m:ApplySpellBuff(spell_id, duration or 0) end
     end
 end
+-- eq.message(color, text): QuestManager::message, a message to the initiator (a client)
+function eq.message(color, text)
+    local c = eq.get_initiator()
+    if c.valid then c:Message(color, text) end
+end
+-- eq.resume(): QuestManager::resume, the owner NPC walks its grid again
+function eq.resume()
+    local o = eq.get_owner()
+    if o.valid and o:IsNPC() then o:CastToNPC():ResumeWandering() end
+end
+-- eq.respawn(npc_type_id, grid): QuestManager::respawn, the owner is depopped (no spawn timer) and an NPC
+-- of that type takes its place, on the grid when it is above 0
+function eq.respawn(npc_type_id, grid)
+    local o = eq.get_owner()
+    if not o.valid or not o:IsNPC() then return end
+    eq.spawn2(npc_type_id, grid or 0, 0, o:GetX(), o:GetY(), o:GetZ(), o:GetHeading())
+    eq.depop()
+end
 -- set_proximity_range(x_range, y_range[, z_range[, enable_say]]): a box around the owner
 -- shortcut: with no z_range the box has no z bound
 function eq.set_proximity_range(x_range, y_range, z_range, enable_say)

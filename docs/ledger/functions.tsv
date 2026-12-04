@@ -7499,7 +7499,7 @@ zone/mob_appearance.cpp Mob::SendTextureWC	present	crates/zone/src/gmcmd_rest25.
 zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob_appearance.cpp Mob::SetSlotTint	unknown		-	
-zone/mob_appearance.cpp Mob::WearChange	unknown		-	
+zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	unknown		-	
 zone/mob_info.cpp GetMobAttributeByString	unknown		-	
 zone/mob_info.cpp Mob::DisplayInfo	unknown		-	
@@ -7597,7 +7597,7 @@ zone/npc.cpp NPC::LevelScale	unknown		-
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/pet_kinds.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	
-zone/npc.cpp NPC::NPCSlotTexture	unknown		-	
+zone/npc.cpp NPC::NPCSlotTexture	present	crates/eq-quest-lua/src/api.rs	-	
 zone/npc.cpp NPC::PetOnSpawn	unknown		-	
 zone/npc.cpp NPC::PickPocket	present	crates/zone/src/player_skills.rs	-	
 zone/npc.cpp NPC::Process	present	crates/eq-quest-lua/src/lib.rs	-	
@@ -10429,7 +10429,7 @@ zone/questmgr.cpp QuestManager::lasttaskinset	unknown		-
 zone/questmgr.cpp QuestManager::level	unknown		-	
 zone/questmgr.cpp QuestManager::marquee	unknown		-	2 definitions
 zone/questmgr.cpp QuestManager::me	unknown		-	
-zone/questmgr.cpp QuestManager::message	unknown		-	
+zone/questmgr.cpp QuestManager::message	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::movegrp	unknown		-	
 zone/questmgr.cpp QuestManager::movepc	unknown		-	
 zone/questmgr.cpp QuestManager::moveto	unknown		-	
@@ -10461,8 +10461,8 @@ zone/questmgr.cpp QuestManager::removetitle	unknown		-
 zone/questmgr.cpp QuestManager::rename	unknown		-	
 zone/questmgr.cpp QuestManager::repopzone	unknown		-	
 zone/questmgr.cpp QuestManager::resettaskactivity	unknown		-	
-zone/questmgr.cpp QuestManager::respawn	unknown		-	
-zone/questmgr.cpp QuestManager::resume	unknown		-	
+zone/questmgr.cpp QuestManager::respawn	present	crates/eq-quest-lua/src/bindings.rs	-	
+zone/questmgr.cpp QuestManager::resume	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::resumetimer	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/questmgr.cpp QuestManager::rewardfaction	unknown		-	
 zone/questmgr.cpp QuestManager::safemove	unknown		-	
@@ -10522,7 +10522,7 @@ zone/questmgr.cpp QuestManager::updatetaskactivity	unknown		-
 zone/questmgr.cpp QuestManager::varlink	unknown		-	2 definitions
 zone/questmgr.cpp QuestManager::voicetell	unknown		-	
 zone/questmgr.cpp QuestManager::we	unknown		-	
-zone/questmgr.cpp QuestManager::wearchange	unknown		-	
+zone/questmgr.cpp QuestManager::wearchange	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::whisper	unknown		-	
 zone/questmgr.cpp QuestManager::write	unknown		-	
 zone/questmgr.cpp QuestManager::ze	unknown		-	

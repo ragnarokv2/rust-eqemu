@@ -8273,3 +8273,60 @@ end"#,
         .collect();
     assert_eq!(buffs.len(), 2, "{acts:?}");
 }
+
+#[test]
+fn message_resume_respawn_and_wear_change() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.message(15, "familiar")
+  eq.resume()
+  eq.wear_change(7, 20)
+  e.self:WearChange(8, 21, 3)
+  eq.respawn(4142, 5)
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().contains(&"message 3 15 familiar".to_string()),
+        "{:?}",
+        host.calls()
+    );
+    let acts = host.actions();
+    assert!(acts.contains(&HostAction::MobOp {
+        id: 7,
+        op: MobOp::ResumeWandering
+    }));
+    assert!(acts.contains(&HostAction::MobOp {
+        id: 7,
+        op: MobOp::Set {
+            key: "wear_change",
+            args: [7.0, 20.0, 0.0, 0.0]
+        }
+    }));
+    assert!(acts.contains(&HostAction::MobOp {
+        id: 7,
+        op: MobOp::Set {
+            key: "WearChange",
+            args: [8.0, 21.0, 3.0, 0.0]
+        }
+    }));
+    // respawn: the replacement spawns where the owner stands, then the owner leaves without a timer
+    let spawn = acts.iter().position(|a| {
+        matches!(
+            a,
+            HostAction::Spawn {
+                npc_type: 4142,
+                grid: 5,
+                ..
+            }
+        )
+    });
+    let depop = acts.iter().position(|a| {
+        *a == HostAction::Depop {
+            id: 7,
+            start_timer: false,
+        }
+    });
+    assert!(spawn.is_some() && spawn < depop, "{acts:?}");
+}

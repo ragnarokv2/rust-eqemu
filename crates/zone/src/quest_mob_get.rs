@@ -947,6 +947,49 @@ impl Server {
                 }
                 return;
             }
+            // Mob::WearChange(slot, texture[, color[, hero_forge_model]]): OP_WearChange to everybody but the mob;
+            // eq.wear_change(slot, texture[, hero_forge_model[, elite]]) also sets an NPC's weapon model
+            // (NPC::NPCSlotTexture). shortcut: the color is not kept as the mob's armor tint
+            "WearChange" | "wear_change" => {
+                let Ok(slot) = u8::try_from(a[0] as i64) else {
+                    return;
+                };
+                if slot > 8 {
+                    return;
+                }
+                let texture = a[1] as i64 as u32;
+                let (color, hero_forge, elite) = if key == "WearChange" {
+                    (a[2] as i64 as u32, a[3] as i64 as u32, 0)
+                } else {
+                    (0, a[2] as i64 as u32, a[3] as i64 as u32)
+                };
+                if key == "wear_change"
+                    && let Some(n) = self.entity.npcs.get_mut(&id)
+                {
+                    match slot {
+                        7 => n.d_melee_texture1 = texture,
+                        8 => n.d_melee_texture2 = texture,
+                        _ => {}
+                    }
+                }
+                if self.mob_mut(id).is_none() {
+                    return;
+                }
+                let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
+                w.spawn_id = id;
+                w.material = texture;
+                w.elite_material = elite;
+                w.hero_forge_model = hero_forge;
+                w.color.Color = color;
+                w.wear_slot_id = slot;
+                self.entity.queue_clients(
+                    Some(id),
+                    true,
+                    eq_rof2::ops::OP_WearChange,
+                    eq_rof2::pod::bytes(&w),
+                );
+                return;
+            }
             // Mob::RestoreHealth (SetMaxHP + SendHPUpdate) / RestoreMana / RestoreEndurance
             "RestoreHealth" => {
                 if let Some((_, max)) = self.mob_hp(id) {
@@ -1228,6 +1271,33 @@ mod tests {
             .add(77, 40, 0);
         assert_eq!(get(&s, "GetNPCHate", 77.0), Some(40.0));
         assert_eq!(get(&s, "GetNPCHate", 78.0), Some(0.0));
+    }
+
+    /// eq.wear_change sets an NPC's weapon model and shows it; Mob:WearChange only shows it
+    #[test]
+    fn wear_change_shows_the_new_look_and_sets_an_npcs_weapon_model() {
+        let (mut s, npc) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let watcher = s.entity.add_client(c);
+        let sent = |s: &mut Server| {
+            s.cl(watcher)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_WearChange)
+                .count()
+        };
+        s.quest_mob_set(npc, "wear_change", [7.0, 20.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&npc].d_melee_texture1, 20);
+        assert_eq!(s.entity.npcs[&npc].equipment_material(7), 20);
+        assert_eq!(sent(&mut s), 1);
+        s.quest_mob_set(npc, "WearChange", [8.0, 21.0, 0.0, 0.0]);
+        assert_eq!(s.entity.npcs[&npc].d_melee_texture2, 0, "the look only");
+        assert_eq!(sent(&mut s), 2);
+        // a slot past the weapons does nothing
+        s.quest_mob_set(npc, "wear_change", [9.0, 1.0, 0.0, 0.0]);
+        assert_eq!(sent(&mut s), 2);
     }
 
     #[test]

@@ -227,9 +227,9 @@ Client:ClearXTargets	missing			method
 Client:ClearZoneFlag	present	crates/eq-quest-lua		method
 Client:CompleteTask	present	crates/eq-quest-lua		method
 Client:Connected	present	crates/eq-quest-lua		method
-Client:CountAugmentEquippedByID	missing			method
+Client:CountAugmentEquippedByID	present	crates/eq-quest-lua		method
 Client:CountItem	present	crates/eq-quest-lua		method
-Client:CountItemEquippedByID	missing			method
+Client:CountItemEquippedByID	present	crates/eq-quest-lua		method
 Client:CreateExpedition	present	crates/eq-quest-lua		method, 3 overloads
 Client:CreateExpeditionFromTemplate	missing			method
 Client:CreateTaskDynamicZone	present	crates/eq-quest-lua		method
@@ -405,7 +405,7 @@ Client:GrantNameChange	present	crates/eq-quest-lua		method
 Client:GrantPetNameChange	present	crates/eq-quest-lua		method
 Client:GuildID	present	crates/eq-quest-lua		method
 Client:GuildRank	present	crates/eq-quest-lua		method
-Client:HasAugmentEquippedByID	missing			method
+Client:HasAugmentEquippedByID	present	crates/eq-quest-lua		method
 Client:HasDisciplineLearned	present	crates/eq-quest-lua		method
 Client:HasExpeditionLockout	present	crates/eq-quest-lua		method
 Client:HasItemEquippedByID	present	crates/eq-quest-lua		method
@@ -591,7 +591,7 @@ Client:TeleportRaidToPlayerByName	present	crates/eq-quest-lua		method
 Client:TeleportToPlayerByCharID	present	crates/eq-quest-lua		method
 Client:TeleportToPlayerByName	present	crates/eq-quest-lua		method
 Client:Thirsty	present	crates/eq-quest-lua		method
-Client:TrainDisc	missing			method
+Client:TrainDisc	present	crates/eq-quest-lua		method
 Client:TrainDiscBySpellID	present	crates/eq-quest-lua		method
 Client:UnFreeze	present	crates/eq-quest-lua		method
 Client:UncompleteTask	present	crates/eq-quest-lua		method
@@ -3957,7 +3957,7 @@ Zones:IsPVPZone	present	crates/eq-quest-lua		method
 Zones:IsPausedTimer	present	crates/eq-quest-lua		method
 Zones:IsRaining	present	crates/eq-quest-lua		method
 Zones:IsSnowing	present	crates/eq-quest-lua		method
-Zones:IsSpecialBindLocation	missing			method
+Zones:IsSpecialBindLocation	present	crates/eq-quest-lua		method
 Zones:IsSpellBlocked	present	crates/eq-quest-lua		method
 Zones:IsStaticZone	present	crates/eq-quest-lua		method
 Zones:IsUCSServerAvailable	present	crates/eq-quest-lua		method

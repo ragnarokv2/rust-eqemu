@@ -145,6 +145,7 @@ impl Server {
             0,
             &[],
         );
+        self.modify_stats_on_charm(target, false);
         for (b, s) in [
             (crate::pets::button::SIT, 0),
             (crate::pets::button::FOLLOW, 1),
@@ -221,10 +222,16 @@ impl Server {
             0,
             &[],
         );
+        self.modify_stats_on_charm(id, true);
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.guard_point = n.guard_point_charm;
             // SetOwnerID(0), SetPetType(None), SetHeld(false) ...: the whole pet state
             n.pet = None;
+        }
+        // Spells:PreventFactionWarOnCharmBreak: the damage over time the pet put on its enemies, and theirs on it,
+        // ends with the charm, and both stop casting
+        if self.rules.b("Spells:PreventFactionWarOnCharmBreak") {
+            self.prevent_faction_war_on_charm_break(id);
         }
         self.send_appearance(id, APPEARANCE_PET, 0, true);
         let owner_alive = self.entity.clients.contains_key(&owner);
@@ -248,6 +255,130 @@ impl Server {
         self.npc_appearance_packet(id, crate::npc::EA_STANDING, false);
         if owner_alive {
             self.send_charm_packet(owner, id, 0);
+        }
+    }
+
+    /// `NPC::ModifyStatsOnCharm(remove_charm, charmer)` without the event: the charm stats (AC, attack delay,
+    /// accuracy and avoidance ratings, ATK, damage; 0 keeps the normal one) replace the NPC's own while it is
+    /// charmed, and they come back with the charm; with `Spells:CharmDisablesSpecialAbilities` the special
+    /// abilities are cleared for the charm and come back.
+    pub(crate) fn modify_stats_on_charm(&mut self, id: u16, remove: bool) {
+        let clear = self.rules.b("Spells:CharmDisablesSpecialAbilities");
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if !remove && n.charm_saved.is_none() {
+            n.charm_saved = Some(Box::new(crate::npc::CharmSaved {
+                combat: n.npc_type.combat.clone(),
+                special_abilities: n.npc_type.special_abilities.clone(),
+            }));
+        }
+        let Some(saved) = n.charm_saved.clone() else {
+            return;
+        };
+        let own = &saved.combat;
+        let mut c = n.npc_type.combat.clone();
+        let pick = |charm: i64, default: i64| if remove { default } else { charm };
+        let ac = pick(i64::from(c.charm_ac), i64::from(own.ac));
+        let delay = pick(i64::from(c.charm_attack_delay), i64::from(own.attack_delay));
+        let accuracy = pick(i64::from(c.charm_accuracy_rating), i64::from(own.accuracy));
+        let avoidance = pick(
+            i64::from(c.charm_avoidance_rating),
+            i64::from(own.avoidance),
+        );
+        let atk = pick(i64::from(c.charm_atk), i64::from(own.atk));
+        let min = pick(i64::from(c.charm_min_dmg), i64::from(own.min_damage));
+        let max = pick(i64::from(c.charm_max_dmg), i64::from(own.max_damage));
+        if ac != 0 {
+            c.ac = ac as i32;
+        }
+        if delay != 0 {
+            c.attack_delay = delay as u32;
+        }
+        if accuracy != 0 {
+            c.accuracy = accuracy as i32;
+        }
+        if avoidance != 0 {
+            c.avoidance = avoidance as i32;
+        }
+        if atk != 0 {
+            c.atk = atk as i32;
+        }
+        if min != 0 || max != 0 {
+            c.min_damage = min as u32;
+            c.max_damage = max as u32;
+        }
+        std::sync::Arc::make_mut(&mut n.npc_type).combat = c;
+        if clear {
+            if remove {
+                let (special, param) = crate::combat_data::abilities(&saved.special_abilities);
+                n.ai.special = special;
+                n.ai.special_param = param;
+            } else {
+                n.ai.special = [0; eq_formulas::mob::special::MAX];
+                n.ai.special_param = [[0; eq_formulas::mob::special::MAX_PARAMETERS];
+                    eq_formulas::mob::special::MAX];
+            }
+            n.sync_special_abilities();
+        }
+        if remove {
+            n.charm_saved = None;
+        }
+    }
+
+    /// `Mob::BuffFadeBySlot` (SE_Charm) with `Spells:PreventFactionWarOnCharmBreak`: whoever was on the NPC's hate
+    /// list stops casting, and loses the damage over time buffs the NPC cast; the NPC stops casting and loses its own.
+    fn prevent_faction_war_on_charm_break(&mut self, id: u16) {
+        let hated: Vec<u16> = self
+            .entity
+            .npcs
+            .get(&id)
+            .map(|n| n.combat.hate.ids().collect())
+            .unwrap_or_default();
+        for tar in hated {
+            if self
+                .entity
+                .mob_ref(tar)
+                .is_some_and(|m| m.casting.is_casting())
+            {
+                self.interrupt_active_spell(tar);
+            }
+            self.fade_damage_buffs(tar, Some(id));
+        }
+        if self
+            .entity
+            .mob_ref(id)
+            .is_some_and(|m| m.casting.is_casting())
+        {
+            self.interrupt_active_spell(id);
+        }
+        self.fade_damage_buffs(id, None);
+    }
+
+    /// The detrimental SE_CurrentHP buffs of `id` fade, those of one caster only when `caster` is given.
+    fn fade_damage_buffs(&mut self, id: u16, caster: Option<u16>) {
+        let slots: Vec<usize> = self
+            .entity
+            .mob_ref(id)
+            .map(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| {
+                        b.as_ref().is_some_and(|b| {
+                            caster.is_none_or(|c| b.caster == c)
+                                && self.spells.get(b.row.spell_id).is_some_and(|s| {
+                                    s.formula.good_effect == 0 && s.formula.effect_id.contains(&0)
+                                })
+                        })
+                    })
+                    .map(|(i, _)| i)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for slot in slots {
+            self.fade_spell_buff(id, slot);
         }
     }
 

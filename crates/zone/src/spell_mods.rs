@@ -2857,6 +2857,29 @@ mod tests {
         assert_eq!(c.casting.recast[&10].remaining(), 12_000);
     }
 
+    /// The same two effects through `land_spell` (the dispatch list of the ids it walks names them).
+    #[tokio::test]
+    async fn timer_effects_run_when_a_spell_lands() {
+        let (mut s, client, _) = world();
+        s.spells.insert_for_test(nuke());
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells = [u32::MAX; 12];
+        c.pp.mem_spells[0] = 10;
+        c.casting.start_recast(10, 60_000);
+        let mob = s.spell_mob(client).unwrap();
+        let refresh = focus_of(600, 389, 1, 0);
+        s.spells.insert_for_test(refresh.clone());
+        s.land_spell(client, client, &mob, &refresh).await;
+        assert!(!s.entity.clients[&client].casting.recast.contains_key(&10));
+        let lock = focus_of(601, 390, 12_000, 0);
+        s.spells.insert_for_test(lock.clone());
+        s.land_spell(client, client, &mob, &lock).await;
+        assert_eq!(
+            s.entity.clients.get_mut(&client).unwrap().casting.recast[&10].remaining(),
+            12_000
+        );
+    }
+
     /// `CheckHealAggroAmount`: 2/3 of the heal that is needed, a flat 9 for a buff, the hate focus on top.
     #[test]
     fn heal_aggro_follows_the_heal_and_the_hate_focus() {

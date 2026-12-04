@@ -220,6 +220,8 @@ pub fn registered() -> Vec<Registered> {
     record::<crate::buff_api::Buff>(&["Buff"], &mut out);
     record::<crate::data_api::Zone>(&["Zones"], &mut out);
     record::<crate::data_api::Door>(&["Door"], &mut out);
+    record::<crate::database_api::Database>(&["Database"], &mut out);
+    record::<crate::database_api::Stmt>(&["MySQLPreparedStmt"], &mut out);
     record::<crate::expedition_api::Expedition>(&["Expedition"], &mut out);
     record::<crate::item_api::Item>(&["Item"], &mut out);
     record::<crate::object_api::Object>(&["Object"], &mut out);
@@ -283,5 +285,8 @@ mod tests {
         assert!(!has("Client", "NoSuchMethod", "method"));
         // the zone timers sit in the Zone class table and answer for a Lua_Zone
         assert!(has("Zones", "SetTimer", "method"));
+        // the database objects
+        assert!(has("Database", "prepare", "method"));
+        assert!(has("MySQLPreparedStmt", "fetch_hash", "method"));
     }
 }

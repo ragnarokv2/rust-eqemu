@@ -203,6 +203,20 @@ pub(crate) fn is_friend(faction: i32) -> bool {
     faction <= value::AMIABLY
 }
 
+/// `Mob::AddToHateList`'s bonus for hate off the list: `Aggro:InitialPetAggroBonus` for a charmed NPC,
+/// `Aggro:InitialAggroBonus` for any other.
+pub(crate) fn initial_aggro_bonus(rules: &crate::rules::Rules, n: &crate::npc::Npc) -> i64 {
+    let charmed = n
+        .pet
+        .as_ref()
+        .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED);
+    i64::from(rules.i(if charmed {
+        "Aggro:InitialPetAggroBonus"
+    } else {
+        "Aggro:InitialAggroBonus"
+    }))
+}
+
 /// `SpecialAbility::TunnelVision` in `Mob::AddToHateList`: hate for anyone but the current target is
 /// scaled by the ability's percent, else by `Aggro:TunnelVisionAggroMod`.
 pub(crate) fn tunnel_vision_hate(

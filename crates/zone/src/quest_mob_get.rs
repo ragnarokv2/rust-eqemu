@@ -704,6 +704,8 @@ impl Server {
             "EnableTask" | "DisableTask" | "ResetTaskActivity" => {
                 Box::pin(self.quest_task_set(id, key, a)).await
             }
+            // Client::LeaveGroup: a group of two (or its leader leaving) disbands, else the member is removed
+            "LeaveGroup" => Box::pin(self.client_leave_group(id)).await,
             // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)
             // boxed: their futures are big and this one is awaited from a small stack
             "GoFish" => Box::pin(self.go_fish(id, false, true)).await,
@@ -1733,6 +1735,21 @@ mod tests {
         s.quest_mob_set(id, "SetSp2", [77.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&id].spawn_group_id, 77);
         assert_eq!(s.quest_mob_get(id, "GetSpellScale", [0.0; 2]), Some(0.0));
+    }
+
+    #[tokio::test]
+    async fn leave_group_disbands_a_pair() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Tester".to_vec();
+        let id = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(9, "Tester".into());
+        g.add_member("Tester".into(), 1, false);
+        g.add_member("Other".into(), 1, false);
+        s.groups.groups.insert(9, g);
+        assert!(s.groups.get_group(9).is_some());
+        s.quest_mob_set_async(id, "LeaveGroup", [0.0; 4]).await;
+        assert!(s.groups.get_group(9).is_none());
     }
 
     #[tokio::test]

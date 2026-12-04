@@ -2896,7 +2896,9 @@ fn name_and_id_lookups_go_to_the_database() {
   e.self:Say(table.concat({eq.get_char_name_by_id(5), eq.get_char_id_by_name("Bob"), eq.get_guild_id_by_char_id(7),
     eq.get_guild_name_by_id(2), eq.get_group_id_by_char_id(9), eq.get_raid_id_by_char_id(1),
     eq.get_npc_name_by_id(3), eq.get_clean_npc_name_by_id(4), eq.get_skill_name(1), eq.get_language_name(2),
-    eq.get_body_type_name(3), eq.get_faction_name(4), eq.get_ldon_theme_name(5), eq.get_hex_color_code("red")}, ","))
+    eq.get_body_type_name(3), eq.get_faction_name(4), eq.get_ldon_theme_name(5), eq.get_hex_color_code("red"),
+    eq.seconds_to_time(5), eq.time_to_seconds("1m"), tostring(eq.is_hotzone())}, ","))
+  eq.set_hotzone(true)
 end"#,
     );
     q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
@@ -2904,10 +2906,14 @@ end"#,
     assert!(
         host.calls()
             .join("|")
-            .contains("char_name-5,3,8,guild_name-2,10,2,npc_name-3,clean_npc_name-4,skill_name-1,language_name-2,body_type_name-3,faction_name-4,ldon_theme_name-5,hex_color-0"),
+            .contains("char_name-5,3,8,guild_name-2,10,2,npc_name-3,clean_npc_name-4,skill_name-1,language_name-2,body_type_name-3,faction_name-4,ldon_theme_name-5,hex_color-0,seconds_to_time-5,0,false"),
         "{:?}",
         host.calls()
     );
+    assert!(host.actions().contains(&HostAction::ZoneSet {
+        key: "hotzone",
+        value: 1
+    }));
 }
 
 #[test]
@@ -2951,6 +2957,35 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
         host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn constant_tables_of_exp_source_inventory_where_and_lock_messages() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local d = eq.get_entity_list():FindDoor(12)
+  e.self:Say(tostring(eq.get_entity_list().valid) .. tostring(eq.get_entity_list().null) .. tostring(d.valid) ..
+    tostring(eq.get_entity_list():FindDoor(999).null))
+  e.self:Say(table.concat({ExpSource.Quest, ExpSource.Sacrifice, ExpSource.Task, InventoryWhere.Personal,
+    InventoryWhere.Cursor, ExpeditionLockMessage.None, ExpeditionLockMessage.Begin, Event.aa_gained,
+    Event.aa_exp_gained, Event.read, Event.aa_gain}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "0,7,6,2,32,0,2,{},{},{},{}",
+        Event::AaGain.id(),
+        Event::AaExpGain.id(),
+        Event::ReadItem.id(),
+        Event::AaGain.id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+    assert!(
+        host.calls().join("|").contains("truefalsetruetrue"),
         "{:?}",
         host.calls()
     );

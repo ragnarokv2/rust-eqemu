@@ -4,8 +4,8 @@
 //! buff tic of `DoBuffTic`, `CommonBreakInvisibleFromCombat`, and `Client::DoEnduranceUpkeep` (SE_Stamina's
 //! `EnduranceReduction` is read there).
 //!
-//! Not ported: sneak (`BehindMob`) and improved hide (Shroud of Stealth) in `IsInvisible`, the charm break of
-//! `BreakCharmPetIfConditionsMet`, the item and AA parts of `SeeInvis`, the GM invisibility spawn flag, and
+//! Not ported: sneak (`BehindMob`) and improved hide (Shroud of Stealth) in `IsInvisible`,
+//! the item and AA parts of `SeeInvis`, the GM invisibility spawn flag, and
 //! the invisible Lua / GM command hooks that set `nobuff_invisible` (`#invis` is not ported either).
 
 use crate::Server;
@@ -123,6 +123,33 @@ impl Server {
         m.see_invis = see;
         if was != invisible {
             self.send_appearance(id, AT_INVISIBILITY, u32::from(invisible), true);
+        }
+        self.break_charm_pet_if_conditions_met(id);
+    }
+
+    /// `Mob::BreakCharmPetIfConditionsMet`: while the owner has any invisibility effect the charmed pet is lost
+    /// when it could not see the owner either (`Pets:LivelikeBreakCharmOnInvis`: always).
+    fn break_charm_pet_if_conditions_met(&mut self, id: u16) {
+        let Some(pet) = self.pet_of(id).filter(|p| {
+            self.entity
+                .npcs
+                .get(p)
+                .and_then(|n| n.pet.as_ref())
+                .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+        }) else {
+            return;
+        };
+        let (hidden, improved) = self.entity.clients.get(&id).map_or((false, false), |c| {
+            (c.combat.hidden, c.combat.improved_hidden)
+        });
+        let invisible = self.entity.mob_ref(id).is_some_and(|m| {
+            m.invisible != 0 || m.invisible_animals != 0 || m.invisible_undead != 0
+        }) || hidden
+            || improved;
+        if invisible
+            && (self.rules.b("Pets:LivelikeBreakCharmOnInvis") || self.is_invisible_to(id, pet))
+        {
+            self.buff_fade_charm(pet);
         }
     }
 

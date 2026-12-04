@@ -3409,7 +3409,7 @@ zone/gm_commands/zonebootup.cpp command_zonebootup	excluded	counted in gm-comman
 zone/gm_commands/zoneshutdown.cpp command_zoneshutdown	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/zonevariable.cpp command_zonevariable	excluded	counted in gm-commands and gm-sub-commands	-	
 zone/gm_commands/zsave.cpp command_zsave	excluded	counted in gm-commands and gm-sub-commands	-	
-zone/groups.cpp Client::LeaveGroup	unknown		-	
+zone/groups.cpp Client::LeaveGroup	present	crates/zone/src/quest_mob_get.rs	-	
 zone/groups.cpp Group::AddMember	present	crates/zone/src/group_roles.rs	-	2 definitions
 zone/groups.cpp Group::AddToGroup	unknown		-	2 definitions
 zone/groups.cpp Group::AmIMainAssist	unknown		-	
@@ -7202,7 +7202,7 @@ zone/mob.cpp Mob::AddFactionBonus	unknown		-
 zone/mob.cpp Mob::AddItemFactionBonus	unknown		-	
 zone/mob.cpp Mob::AddNimbusEffect	unknown		-	
 zone/mob.cpp Mob::ApplyHealthTransferDamage	present	crates/zone/src/spell_rest.rs	-	
-zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	unknown		-	
+zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	unknown		-	
 zone/mob.cpp Mob::CalcMaxMana	unknown		-	
@@ -7339,7 +7339,7 @@ zone/mob.cpp Mob::IsInGroupOrRaid	unknown		-
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	unknown		-	
-zone/mob.cpp Mob::IsPureMeleeClass	unknown		-	
+zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spells.rs	-	
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
@@ -7595,7 +7595,7 @@ zone/npc.cpp NPC::IsProximitySet	unknown		-
 zone/npc.cpp NPC::IsRecordLootStats	unknown		-	
 zone/npc.cpp NPC::LevelScale	unknown		-	
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
-zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/pet_kinds.rs	-	
+zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	
 zone/npc.cpp NPC::NPCSlotTexture	unknown		-	
 zone/npc.cpp NPC::PetOnSpawn	unknown		-	
@@ -11415,7 +11415,7 @@ zone/zone.cpp Zone::SetEXPModifierByCharacterID	unknown		-
 zone/zone.cpp Zone::SetIdleWhenEmpty	unknown		-	
 zone/zone.cpp Zone::SetInstanceTimeRemaining	unknown		-	
 zone/zone.cpp Zone::SetInstanceTimer	present	crates/zone/src/instance_zone.rs	-	
-zone/zone.cpp Zone::SetIsHotzone	unknown		-	
+zone/zone.cpp Zone::SetIsHotzone	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	
 zone/zone.cpp Zone::SetQuestHotReloadQueued	unknown		-	
 zone/zone.cpp Zone::SetSecondsBeforeIdle	unknown		-	
 zone/zone.cpp Zone::SetTime	present	crates/zone/src/gmcmd_cmds.rs	-	

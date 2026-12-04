@@ -47,6 +47,69 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             })?,
         )?;
     }
+    // seconds_to_time(seconds) / time_to_seconds("2h")
+    let m = me.clone();
+    eq.set(
+        "seconds_to_time",
+        lua.create_function(move |_, seconds: i32| {
+            Ok(m.upgrade()
+                .and_then(|i| {
+                    i.host.data_call(DataCall::NameLookup {
+                        what: "seconds_to_time",
+                        id: seconds as u32,
+                        name: String::new(),
+                    })
+                })
+                .unwrap_or_default())
+        })?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "time_to_seconds",
+        lua.create_function(move |_, text: String| {
+            Ok(m.upgrade()
+                .and_then(|i| {
+                    i.host.data_call(DataCall::NameLookup {
+                        what: "time_to_seconds",
+                        id: 0,
+                        name: text,
+                    })
+                })
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0))
+        })?,
+    )?;
+    // is_hotzone / is_raining / is_snowing: the running zone's state (false without a zone)
+    for (name, field) in [
+        ("is_hotzone", "IsHotzone"),
+        ("is_raining", "IsRaining"),
+        ("is_snowing", "IsSnowing"),
+    ] {
+        let m = me.clone();
+        eq.set(
+            name,
+            lua.create_function(move |_, ()| {
+                Ok(matches!(
+                    m.upgrade().and_then(|i| i.host.zone_field(field)),
+                    Some(crate::ItemVal::Bool(true))
+                ))
+            })?,
+        )?;
+    }
+    // set_hotzone(bool): Zone::SetIsHotzone
+    let m = me.clone();
+    eq.set(
+        "set_hotzone",
+        lua.create_function(move |_, on: bool| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(crate::host::HostAction::ZoneSet {
+                    key: "hotzone",
+                    value: i64::from(on),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
     let m = me.clone();
     eq.set(
         "get_hex_color_code",

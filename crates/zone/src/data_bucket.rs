@@ -551,6 +551,11 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                             .to_string(),
                     );
                 }
+                // Strings::SecondsToTime(int) / Strings::TimeToSeconds(string): the seconds go through as a u32
+                "seconds_to_time" => {
+                    return Some(crate::strings::seconds_to_time(i64::from(id as i32)));
+                }
+                "time_to_seconds" => return Some((time_to_seconds(&name) as u32).to_string()),
                 "hex_color" => {
                     return Some(
                         crate::dialogue_tables::HTML_COLORS
@@ -880,6 +885,19 @@ mod name_table_tests {
             Some("#000000")
         );
         assert_eq!(get("hex_color", 0, "nope").await.as_deref(), Some(""));
+        assert_eq!(
+            get("seconds_to_time", 3723, "").await.as_deref(),
+            Some("1 Hour, 2 Minutes, and 3 Seconds")
+        );
+        assert_eq!(
+            get("seconds_to_time", (-5i32) as u32, "").await.as_deref(),
+            Some("Unknown")
+        );
+        assert_eq!(
+            get("time_to_seconds", 0, "2h").await.as_deref(),
+            Some("7200")
+        );
+        assert_eq!(get("time_to_seconds", 0, "").await.as_deref(), Some("0"));
         assert_eq!(
             get("ldon_theme_name", 3, "").await.as_deref(),
             Some("Mistmoore Catacombs")

@@ -3126,6 +3126,11 @@ impl EntityList {
 }
 
 impl UserData for EntityList {
+    // Lua_Ptr's `valid` / `null`: the entity list always exists
+    fn add_fields<F: mlua::UserDataFields<Self>>(f: &mut F) {
+        f.add_field_method_get("valid", |_, _| Ok(true));
+        f.add_field_method_get("null", |_, _| Ok(false));
+    }
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         m.add_meta_method(mlua::MetaMethod::Index, |lua, _, key: Value| {
             crate::bindings::class_lookup(lua, &["EntityList"], key)

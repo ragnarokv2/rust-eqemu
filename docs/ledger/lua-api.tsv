@@ -219,7 +219,7 @@ Client:ChangeLastName	present	crates/eq-quest-lua		method
 Client:CharacterID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Client:CheckIncreaseSkill	missing			method, 2 overloads
 Client:CheckSpecializeIncrease	missing			method
-Client:ClearAccountFlag	missing			method
+Client:ClearAccountFlag	present	crates/eq-quest-lua		method
 Client:ClearCompassMark	present	crates/eq-quest-lua		method
 Client:ClearNameChange	present	crates/eq-quest-lua		method
 Client:ClearPEQZoneFlag	present	crates/eq-quest-lua		method
@@ -270,19 +270,19 @@ Client:GetAAExp	present	crates/eq-quest-lua		method
 Client:GetAAPercent	present	crates/eq-quest-lua		method
 Client:GetAAPoints	present	crates/eq-quest-lua		method
 Client:GetAFK	present	crates/eq-quest-lua		method
-Client:GetAccountAge	missing			method
+Client:GetAccountAge	present	crates/eq-quest-lua		method
 Client:GetAccountBucket	present	crates/eq-quest-lua		method
 Client:GetAccountBucketExpires	present	crates/eq-quest-lua		method
 Client:GetAccountBucketRemaining	present	crates/eq-quest-lua		method
-Client:GetAccountFlag	missing			method
-Client:GetAccountFlags	missing			method
+Client:GetAccountFlag	present	crates/eq-quest-lua		method
+Client:GetAccountFlags	present	crates/eq-quest-lua		method
 Client:GetAggroCount	missing			method
 Client:GetAllMoney	present	crates/eq-quest-lua		method
 Client:GetAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:GetAnon	present	crates/eq-quest-lua		method
 Client:GetAugmentIDAt	present	crates/eq-quest-lua		method
 Client:GetAugmentIDsBySlotID	missing			method
-Client:GetAutoLoginCharacterName	missing			method
+Client:GetAutoLoginCharacterName	present	crates/eq-quest-lua		method
 Client:GetBandolierItemID	present	crates/eq-quest-lua		method
 Client:GetBandolierItemIcon	present	crates/eq-quest-lua		method
 Client:GetBandolierItemName	present	crates/eq-quest-lua		method
@@ -520,10 +520,10 @@ Client:SetAAPoints	present	crates/eq-quest-lua		method
 Client:SetAATitle	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetAFK	missing			method
 Client:SetAccountBucket	present	crates/eq-quest-lua		method, 2 overloads
-Client:SetAccountFlag	missing			method
+Client:SetAccountFlag	present	crates/eq-quest-lua		method
 Client:SetAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:SetAnon	present	crates/eq-quest-lua		method
-Client:SetAutoLoginCharacterName	missing			method, 2 overloads
+Client:SetAutoLoginCharacterName	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetBaseClass	missing			method
 Client:SetBaseGender	present	crates/eq-quest-lua		method
 Client:SetBaseRace	present	crates/eq-quest-lua		method
@@ -4020,8 +4020,8 @@ eq.collect_items	missing			function
 eq.commify	present	crates/eq-quest-lua		function
 eq.complete_task	present	crates/eq-quest-lua		function
 eq.completed_tasks_in_set	present	crates/eq-quest-lua		function
-eq.convert_money_to_string	missing			function
-eq.count_item	missing			function
+eq.convert_money_to_string	present	crates/eq-quest-lua		function
+eq.count_item	present	crates/eq-quest-lua		function
 eq.count_spawned_npcs	missing			function
 eq.create_door	missing			function, 3 overloads
 eq.create_ground_object	present	crates/eq-quest-lua		function, 2 overloads
@@ -4189,7 +4189,7 @@ eq.fly_mode	missing			function
 eq.follow	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_aa_name	missing			function
-eq.get_auto_login_character_name_by_account_id	missing			function
+eq.get_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.get_body_type_name	present	crates/eq-quest-lua		function
 eq.get_bot_class_by_id	missing			function
 eq.get_bot_gender_by_id	missing			function
@@ -4204,8 +4204,8 @@ eq.get_class_bitmask	present	crates/eq-quest-lua		function
 eq.get_class_name	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_clean_npc_name_by_id	present	crates/eq-quest-lua		function
 eq.get_consider_level_name	present	crates/eq-quest-lua		function
-eq.get_currency_id	missing			function
-eq.get_currency_item_id	missing			function
+eq.get_currency_id	present	crates/eq-quest-lua		function
+eq.get_currency_item_id	present	crates/eq-quest-lua		function
 eq.get_data	present	crates/eq-quest-lua		function
 eq.get_data_expires	present	crates/eq-quest-lua		function
 eq.get_data_remaining	present	crates/eq-quest-lua		function
@@ -4237,9 +4237,9 @@ eq.get_instance_timer	present	crates/eq-quest-lua		function
 eq.get_instance_timer_by_id	present	crates/eq-quest-lua		function
 eq.get_instance_version_by_id	present	crates/eq-quest-lua		function
 eq.get_instance_zone_id_by_id	present	crates/eq-quest-lua		function
-eq.get_inventory_slot_name	missing			function
-eq.get_item_comment	missing			function
-eq.get_item_lore	missing			function
+eq.get_inventory_slot_name	present	crates/eq-quest-lua		function
+eq.get_item_comment	present	crates/eq-quest-lua		function
+eq.get_item_lore	present	crates/eq-quest-lua		function
 eq.get_item_name	present	crates/eq-quest-lua		function
 eq.get_item_stat	missing			function
 eq.get_language_name	present	crates/eq-quest-lua		function
@@ -4252,7 +4252,7 @@ eq.get_pet_command_name	present	crates/eq-quest-lua		function
 eq.get_pet_type_name	present	crates/eq-quest-lua		function
 eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count	present	crates/eq-quest-lua		function
-eq.get_player_corpse_count_by_zone_id	missing			function
+eq.get_player_corpse_count_by_zone_id	present	crates/eq-quest-lua		function
 eq.get_qglobals	present	crates/eq-quest-lua		function, 4 overloads
 eq.get_quest_item	missing			function
 eq.get_quest_spell	missing			function
@@ -4323,7 +4323,7 @@ eq.get_zone_graveyard_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_gravity	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_hotzone	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_id	present	crates/eq-quest-lua		function
-eq.get_zone_id_by_long_name	missing			function
+eq.get_zone_id_by_long_name	present	crates/eq-quest-lua		function
 eq.get_zone_id_by_name	present	crates/eq-quest-lua		function
 eq.get_zone_idle_when_empty	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_instance_id	present	crates/eq-quest-lua		function
@@ -4355,7 +4355,7 @@ eq.get_zone_safe_z	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_seconds_before_idle	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_short_name	present	crates/eq-quest-lua		function
 eq.get_zone_short_name_by_id	present	crates/eq-quest-lua		function
-eq.get_zone_short_name_by_long_name	missing			function
+eq.get_zone_short_name_by_long_name	present	crates/eq-quest-lua		function
 eq.get_zone_shutdown_delay	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_sky	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_sky_lock	present	crates/eq-quest-lua		function, 2 overloads
@@ -4368,7 +4368,7 @@ eq.get_zone_time_zone	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_type	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_underworld	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_underworld_teleport_index	present	crates/eq-quest-lua		function, 2 overloads
-eq.get_zone_uptime	missing			function
+eq.get_zone_uptime	present	crates/eq-quest-lua		function
 eq.get_zone_walk_speed	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_weather	present	crates/eq-quest-lua		function
 eq.get_zone_ztype	present	crates/eq-quest-lua		function, 2 overloads
@@ -4396,7 +4396,7 @@ eq.is_classic_enabled	present	crates/eq-quest-lua		function
 eq.is_combat_skill	present	crates/eq-quest-lua		function
 eq.is_complete_heal_duration_spell	present	crates/eq-quest-lua		function
 eq.is_complete_heal_spell	present	crates/eq-quest-lua		function
-eq.is_content_flag_enabled	missing			function
+eq.is_content_flag_enabled	present	crates/eq-quest-lua		function
 eq.is_cure_spell	present	crates/eq-quest-lua		function
 eq.is_current_expansion_call_of_the_forsaken	present	crates/eq-quest-lua		function
 eq.is_current_expansion_classic	present	crates/eq-quest-lua		function
@@ -4430,7 +4430,7 @@ eq.is_death_save_spell	present	crates/eq-quest-lua		function
 eq.is_debuff_spell	present	crates/eq-quest-lua		function
 eq.is_depths_of_darkhollow_enabled	present	crates/eq-quest-lua		function
 eq.is_detrimental_spell	present	crates/eq-quest-lua		function
-eq.is_disc_tome	missing			function
+eq.is_disc_tome	present	crates/eq-quest-lua		function
 eq.is_discipline	present	crates/eq-quest-lua		function
 eq.is_discipline_buff	present	crates/eq-quest-lua		function
 eq.is_disease_counter_spell	present	crates/eq-quest-lua		function
@@ -4507,7 +4507,7 @@ eq.is_stun_spell	present	crates/eq-quest-lua		function
 eq.is_succor_spell	present	crates/eq-quest-lua		function
 eq.is_summon_item_spell	present	crates/eq-quest-lua		function
 eq.is_summon_pc_spell	present	crates/eq-quest-lua		function
-eq.is_summon_pet_spell	missing			function
+eq.is_summon_pet_spell	present	crates/eq-quest-lua		function
 eq.is_summon_skeleton_spell	present	crates/eq-quest-lua		function
 eq.is_summon_spell	present	crates/eq-quest-lua		function
 eq.is_suspendable_spell	present	crates/eq-quest-lua		function
@@ -4598,7 +4598,7 @@ eq.send_parcel	missing			function
 eq.send_player_handin_event	missing			function
 eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_anim	present	crates/eq-quest-lua		function
-eq.set_auto_login_character_name_by_account_id	missing			function
+eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	missing			function
 eq.set_data	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads

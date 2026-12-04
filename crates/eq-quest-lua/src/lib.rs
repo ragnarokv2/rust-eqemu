@@ -20,6 +20,7 @@ pub mod cz_api;
 mod data_api;
 mod database_api;
 mod entity_list_api;
+mod eq_lookup_api;
 mod eq_misc;
 mod eq_spell_api;
 mod exp_mod_api;

@@ -276,6 +276,7 @@ mod quest_corpses;
 mod quest_group;
 pub mod quest_instances;
 mod quest_item_fields;
+mod quest_lookup;
 mod quest_mob_get;
 mod quest_mob_ops;
 mod quest_mob_query;

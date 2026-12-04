@@ -10343,7 +10343,7 @@ zone/questmgr.cpp QuestManager::collectitems	unknown		-
 zone/questmgr.cpp QuestManager::collectitems_processSlot	unknown		-	
 zone/questmgr.cpp QuestManager::completedtasksinset	unknown		-	
 zone/questmgr.cpp QuestManager::completetask	present	crates/eq-quest-lua/src/task_api.rs	-	
-zone/questmgr.cpp QuestManager::countitem	unknown		-	
+zone/questmgr.cpp QuestManager::countitem	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/questmgr.cpp QuestManager::createBot	unknown		-	
 zone/questmgr.cpp QuestManager::createbotcount	unknown		-	
 zone/questmgr.cpp QuestManager::delglobal	unknown		-	
@@ -11340,7 +11340,7 @@ zone/zone.cpp Zone::GetBucketExpires	unknown		-
 zone/zone.cpp Zone::GetBucketRemaining	unknown		-	
 zone/zone.cpp Zone::GetClosestZonePoint	present	crates/zone/src/zoning.rs	-	2 definitions
 zone/zone.cpp Zone::GetClosestZonePointWithoutZone	present	crates/zone/src/zoning.rs	-	
-zone/zone.cpp Zone::GetCurrencyID	unknown		-	
+zone/zone.cpp Zone::GetCurrencyID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/zone.cpp Zone::GetCurrencyItemID	present	crates/zone/src/alt_currency.rs	-	
 zone/zone.cpp Zone::GetDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/zone.cpp Zone::GetEXPModifier	present	crates/zone/src/client.rs	-	
@@ -11488,7 +11488,7 @@ zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	unknown		-
 zone/zonedb.cpp ZoneDatabase::BuryCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	unknown		-	
 zone/zonedb.cpp ZoneDatabase::CountCharacterCorpses	present	crates/zone/src/data_bucket.rs	-	
-zone/zonedb.cpp ZoneDatabase::CountCharacterCorpsesByZoneID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::CountCharacterCorpsesByZoneID	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::CountCharacterInvSnapshots	unknown		-	
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	unknown		-	
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	unknown		-	
@@ -14483,7 +14483,7 @@ common/spdat.cpp IsDebuffSpell	unknown		-
 common/spdat.cpp IsDetrimentalSpell	present	crates/eq-formulas/src/spells.rs	-	
 common/spdat.cpp IsDiscipline	present	crates/eq-db-repos/src/tables/spells_new.rs	-	
 common/spdat.cpp IsDisciplineBuff	unknown		-	
-common/spdat.cpp IsDisciplineTome	unknown		-	
+common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsDistanceModifierSpell	unknown		-	
@@ -14591,7 +14591,7 @@ common/spdat_bot.cpp IsPetBotSpellType	unknown		-
 common/spdat_bot.cpp IsPullingBotSpellType	unknown		-	
 common/spdat_bot.cpp RequiresStackCheck	unknown		-	
 common/strings.cpp Strings::BeginsWith	unknown		-	
-common/strings.cpp Strings::Commify	present	crates/zone/src/corpse.rs	-	
+common/strings.cpp Strings::Commify	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 common/strings.cpp Strings::Contains	unknown		-	2 definitions
 common/strings.cpp Strings::ContainsLower	unknown		-	
 common/strings.cpp Strings::ConvertToDigit	unknown		-	
@@ -14605,7 +14605,7 @@ common/strings.cpp Strings::IsValidJson	present	crates/queryserv/src/etl.rs	-
 common/strings.cpp Strings::Join	unknown		-	2 definitions
 common/strings.cpp Strings::LTrim	unknown		-	
 common/strings.cpp Strings::MillisecondsToTime	present	crates/zone/src/worldserver.rs	-	
-common/strings.cpp Strings::Money	present	crates/ucs/src/discord.rs	-	
+common/strings.cpp Strings::Money	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 common/strings.cpp Strings::MoneyShort	unknown		-	
 common/strings.cpp Strings::NumberToWords	present	crates/zone/src/gmcmd_rest33.rs	-	
 common/strings.cpp Strings::RTrim	unknown		-	
@@ -14720,7 +14720,7 @@ common/zone_store.cpp ZoneStore::GetZoneGraveyardID	unknown		-
 common/zone_store.cpp ZoneStore::GetZoneGravity	unknown		-	
 common/zone_store.cpp ZoneStore::GetZoneHotzone	unknown		-	
 common/zone_store.cpp ZoneStore::GetZoneID	unknown		-	2 definitions
-common/zone_store.cpp ZoneStore::GetZoneIDByLongName	unknown		-	
+common/zone_store.cpp ZoneStore::GetZoneIDByLongName	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 common/zone_store.cpp ZoneStore::GetZoneIdleWhenEmpty	unknown		-	
 common/zone_store.cpp ZoneStore::GetZoneInstanceType	unknown		-	
 common/zone_store.cpp ZoneStore::GetZoneLavaDamage	unknown		-	

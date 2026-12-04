@@ -10798,7 +10798,7 @@ zone/spells.cpp Client::CheckSongSkillIncrease	unknown		-
 zone/spells.cpp Client::CheckSpecializeIncrease	unknown		-	
 zone/spells.cpp Client::DeleteItemRecastTimer	unknown		-	
 zone/spells.cpp Client::FindEmptyMemSlot	unknown		-	
-zone/spells.cpp Client::FindMemmedSpellBySlot	unknown		-	
+zone/spells.cpp Client::FindMemmedSpellBySlot	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
 zone/spells.cpp Client::FindMemmedSpellBySpellID	unknown		-	
 zone/spells.cpp Client::FindSpellBookSlotBySpellID	unknown		-	
 zone/spells.cpp Client::GetCurrentBuffSlots	present	crates/zone/src/buffs.rs	-	

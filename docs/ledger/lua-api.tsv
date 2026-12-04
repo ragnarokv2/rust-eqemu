@@ -205,7 +205,7 @@ Client:AreTasksCompleted	missing			method
 Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	missing			method
-Client:AutoSplitEnabled	missing			method
+Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
 Client:BreakInvis	missing			method
 Client:CalcATK	missing			method
 Client:CalcCurrentWeight	missing			method
@@ -257,9 +257,9 @@ Client:EndSharedTask	missing			method, 2 overloads
 Client:Escape	missing			method
 Client:FailTask	present	crates/eq-quest-lua		method
 Client:FilteredMessage	missing			method
-Client:FindEmptyMemSlot	missing			method
-Client:FindMemmedSpellBySlot	missing			method
-Client:FindMemmedSpellBySpellID	missing			method
+Client:FindEmptyMemSlot	present	crates/eq-quest-lua		method
+Client:FindMemmedSpellBySlot	present	crates/eq-quest-lua		method
+Client:FindMemmedSpellBySpellID	present	crates/eq-quest-lua		method
 Client:FindSpellBookSlotBySpellID	present	crates/eq-quest-lua		method
 Client:Fling	missing			method, 6 overloads
 Client:ForageItem	present	crates/eq-quest-lua		method, 2 overloads
@@ -284,9 +284,9 @@ Client:GetAugmentIDAt	present	crates/eq-quest-lua		method
 Client:GetAugmentIDsBySlotID	missing			method
 Client:GetAutoLoginCharacterName	missing			method
 Client:GetBandolierItemID	present	crates/eq-quest-lua		method
-Client:GetBandolierItemIcon	missing			method
-Client:GetBandolierItemName	missing			method
-Client:GetBandolierName	missing			method
+Client:GetBandolierItemIcon	present	crates/eq-quest-lua		method
+Client:GetBandolierItemName	present	crates/eq-quest-lua		method
+Client:GetBandolierName	present	crates/eq-quest-lua		method
 Client:GetBaseAGI	present	crates/eq-quest-lua		method
 Client:GetBaseCHA	present	crates/eq-quest-lua		method
 Client:GetBaseDEX	present	crates/eq-quest-lua		method
@@ -318,7 +318,7 @@ Client:GetCorpseCount	missing			method
 Client:GetCorpseID	missing			method
 Client:GetCorpseItemAt	missing			method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
-Client:GetDiscSlotBySpellID	missing			method
+Client:GetDiscSlotBySpellID	present	crates/eq-quest-lua		method
 Client:GetDisciplineTimer	missing			method
 Client:GetDuelTarget	present	crates/eq-quest-lua		method
 Client:GetEXP	present	crates/eq-quest-lua		method
@@ -366,14 +366,14 @@ Client:GetMaxEndurance	present	crates/eq-quest-lua		method
 Client:GetMemmedSpells	present	crates/eq-quest-lua		method
 Client:GetModCharacterFactionLevel	present	crates/eq-quest-lua		method
 Client:GetMoney	present	crates/eq-quest-lua		method
-Client:GetNextAvailableDisciplineSlot	missing			method, 2 overloads
+Client:GetNextAvailableDisciplineSlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetNextAvailableSpellBookSlot	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetPEQZoneFlags	missing			method
 Client:GetPVP	present	crates/eq-quest-lua		method
 Client:GetPVPPoints	present	crates/eq-quest-lua		method
 Client:GetPotionBeltItemID	present	crates/eq-quest-lua		method
-Client:GetPotionBeltItemIcon	missing			method
-Client:GetPotionBeltItemName	missing			method
+Client:GetPotionBeltItemIcon	present	crates/eq-quest-lua		method
+Client:GetPotionBeltItemName	present	crates/eq-quest-lua		method
 Client:GetRaceAbbreviation	present	crates/eq-quest-lua		method
 Client:GetRaceBitmask	present	crates/eq-quest-lua		method
 Client:GetRadiantCrystals	present	crates/eq-quest-lua		method
@@ -4029,24 +4029,24 @@ eq.create_ground_object_from_model	missing			function, 3 overloads
 eq.create_guild	missing			function
 eq.create_instance	present	crates/eq-quest-lua		function
 eq.create_npc	missing			function
-eq.cross_zone_add_ldon_loss_by_char_id	missing			function
-eq.cross_zone_add_ldon_loss_by_client_name	missing			function
-eq.cross_zone_add_ldon_loss_by_expedition_id	missing			function
-eq.cross_zone_add_ldon_loss_by_group_id	missing			function
-eq.cross_zone_add_ldon_loss_by_guild_id	missing			function
-eq.cross_zone_add_ldon_loss_by_raid_id	missing			function
-eq.cross_zone_add_ldon_points_by_char_id	missing			function
-eq.cross_zone_add_ldon_points_by_client_name	missing			function
-eq.cross_zone_add_ldon_points_by_expedition_id	missing			function
-eq.cross_zone_add_ldon_points_by_group_id	missing			function
-eq.cross_zone_add_ldon_points_by_guild_id	missing			function
-eq.cross_zone_add_ldon_points_by_raid_id	missing			function
-eq.cross_zone_add_ldon_win_by_char_id	missing			function
-eq.cross_zone_add_ldon_win_by_client_name	missing			function
-eq.cross_zone_add_ldon_win_by_expedition_id	missing			function
-eq.cross_zone_add_ldon_win_by_group_id	missing			function
-eq.cross_zone_add_ldon_win_by_guild_id	missing			function
-eq.cross_zone_add_ldon_win_by_raid_id	missing			function
+eq.cross_zone_add_ldon_loss_by_char_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_loss_by_client_name	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_loss_by_expedition_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_loss_by_group_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_loss_by_guild_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_loss_by_raid_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_points_by_char_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_points_by_client_name	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_points_by_expedition_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_points_by_group_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_points_by_guild_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_points_by_raid_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_win_by_char_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_win_by_client_name	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_win_by_expedition_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_win_by_group_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_win_by_guild_id	present	crates/eq-quest-lua		function
+eq.cross_zone_add_ldon_win_by_raid_id	present	crates/eq-quest-lua		function
 eq.cross_zone_assign_task_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.cross_zone_assign_task_by_client_name	present	crates/eq-quest-lua		function, 2 overloads
 eq.cross_zone_assign_task_by_expedition_id	present	crates/eq-quest-lua		function, 2 overloads
@@ -4107,18 +4107,18 @@ eq.cross_zone_move_player_by_expedition_id	present	crates/eq-quest-lua		function
 eq.cross_zone_move_player_by_group_id	present	crates/eq-quest-lua		function, 3 overloads
 eq.cross_zone_move_player_by_guild_id	present	crates/eq-quest-lua		function, 3 overloads
 eq.cross_zone_move_player_by_raid_id	present	crates/eq-quest-lua		function, 3 overloads
-eq.cross_zone_remove_ldon_loss_by_char_id	missing			function
-eq.cross_zone_remove_ldon_loss_by_client_name	missing			function
-eq.cross_zone_remove_ldon_loss_by_expedition_id	missing			function
-eq.cross_zone_remove_ldon_loss_by_group_id	missing			function
-eq.cross_zone_remove_ldon_loss_by_guild_id	missing			function
-eq.cross_zone_remove_ldon_loss_by_raid_id	missing			function
-eq.cross_zone_remove_ldon_win_by_char_id	missing			function
-eq.cross_zone_remove_ldon_win_by_client_name	missing			function
-eq.cross_zone_remove_ldon_win_by_expedition_id	missing			function
-eq.cross_zone_remove_ldon_win_by_group_id	missing			function
-eq.cross_zone_remove_ldon_win_by_guild_id	missing			function
-eq.cross_zone_remove_ldon_win_by_raid_id	missing			function
+eq.cross_zone_remove_ldon_loss_by_char_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_loss_by_client_name	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_loss_by_expedition_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_loss_by_group_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_loss_by_guild_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_loss_by_raid_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_win_by_char_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_win_by_client_name	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_win_by_expedition_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_win_by_group_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_win_by_guild_id	present	crates/eq-quest-lua		function
+eq.cross_zone_remove_ldon_win_by_raid_id	present	crates/eq-quest-lua		function
 eq.cross_zone_remove_spell_by_char_id	present	crates/eq-quest-lua		function
 eq.cross_zone_remove_spell_by_client_name	present	crates/eq-quest-lua		function
 eq.cross_zone_remove_spell_by_expedition_id	present	crates/eq-quest-lua		function
@@ -4652,9 +4652,9 @@ eq.voice_tell	missing			function
 eq.wear_change	missing			function
 eq.whisper	missing			function
 eq.world_emote	present	crates/eq-quest-lua		function
-eq.world_wide_add_ldon_loss	missing			function, 3 overloads
-eq.world_wide_add_ldon_points	missing			function, 3 overloads
-eq.world_wide_add_ldon_win	missing			function, 3 overloads
+eq.world_wide_add_ldon_loss	present	crates/eq-quest-lua		function, 3 overloads
+eq.world_wide_add_ldon_points	present	crates/eq-quest-lua		function, 3 overloads
+eq.world_wide_add_ldon_win	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_assign_task	present	crates/eq-quest-lua		function, 4 overloads
 eq.world_wide_cast_spell	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_dialogue_window	present	crates/eq-quest-lua		function, 3 overloads
@@ -4665,8 +4665,8 @@ eq.world_wide_marquee	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_message	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_move	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_move_instance	present	crates/eq-quest-lua		function, 3 overloads
-eq.world_wide_remove_ldon_loss	missing			function, 3 overloads
-eq.world_wide_remove_ldon_win	missing			function, 3 overloads
+eq.world_wide_remove_ldon_loss	present	crates/eq-quest-lua		function, 3 overloads
+eq.world_wide_remove_ldon_win	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_remove_spell	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_remove_task	present	crates/eq-quest-lua		function, 3 overloads
 eq.world_wide_reset_activity	present	crates/eq-quest-lua		function, 3 overloads

@@ -93,6 +93,9 @@ impl Server {
         ) {
             return self.quest_task_get(id, key, args);
         }
+        if matches!(key, "GetBandolierItemIcon" | "GetPotionBeltItemIcon") {
+            return self.quest_client_num(id, key, args);
+        }
         let npc = self.entity.npcs.get(&id);
         let t = npc.map(|n| &*n.npc_type);
         let c = self.entity.clients.get(&id);
@@ -176,6 +179,7 @@ impl Server {
             "GetPetSpellID" => b(npc?.pet.as_ref().map_or(0, |p| p.spell_id)),
             "IsAutoFireEnabled" => b(c?.combat.auto_fire),
             "GetDuelTarget" => b(c?.duel_target),
+            "AutoSplitEnabled" => b({ c?.pp.autosplit } != 0),
             "IsMob" => b(ms.is_some()),
             "IsAura" => b(npc?.aura.is_some()),
             // beacons, doors, encounters, objects and traps are not mobs here
@@ -563,6 +567,12 @@ impl Server {
                 ),
                 _ => None,
             };
+        }
+        if matches!(
+            key,
+            "GetBandolierName" | "GetBandolierItemName" | "GetPotionBeltItemName"
+        ) {
+            return self.quest_client_str(id, key, args);
         }
         let m = self.entity.mob_ref(id)?;
         if key == "Buff:GetCasterName" {

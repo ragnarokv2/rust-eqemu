@@ -34,6 +34,12 @@ use Who::*;
 const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetNPCFactionID", Npc, Int),
     ("GetPetOrder", Mob, Int),
+    ("AutoSplitEnabled", Client, Bool),
+    ("GetBandolierName", Client, Str),
+    ("GetBandolierItemName", Client, Str),
+    ("GetBandolierItemIcon", Client, Int),
+    ("GetPotionBeltItemName", Client, Str),
+    ("GetPotionBeltItemIcon", Client, Int),
     ("IsTargetLockPet", Mob, Bool),
     ("IsAnimation", Mob, Bool),
     ("IsTemporaryPet", Mob, Bool),

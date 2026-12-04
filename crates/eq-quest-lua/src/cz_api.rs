@@ -80,8 +80,15 @@ pub enum CzWhat {
         enforce_level: bool,
     },
     Dialogue(String),
-    /// received only: the LDoN update is not bound to a sender
+    /// received only: the LDoN update is the adventure code's (see `LdonUpdate` for the sender)
     Ldon,
+    /// `cross_zone_*_ldon_*` / `world_wide_*_ldon_*`: subtype 0 add loss, 1 add points, 2 add win,
+    /// 3 remove loss, 4 remove win (`CZLDoNUpdateSubtype`); `points` is 1 outside the points subtype
+    LdonUpdate {
+        subtype: u8,
+        theme_id: u32,
+        points: i32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,6 +157,27 @@ fn cz_what(action: &str, a: &[Value]) -> Option<CzWhat> {
         "disable_task" => {
             need(1)?;
             task(TASK_DISABLE, -1, 1, false)
+        }
+        "add_ldon_loss" | "add_ldon_win" | "remove_ldon_loss" | "remove_ldon_win" => {
+            need(1)?;
+            CzWhat::LdonUpdate {
+                subtype: match action {
+                    "add_ldon_loss" => 0,
+                    "add_ldon_win" => 2,
+                    "remove_ldon_loss" => 3,
+                    _ => 4,
+                },
+                theme_id: int(g(0)) as u32,
+                points: 1,
+            }
+        }
+        "add_ldon_points" => {
+            need(2)?;
+            CzWhat::LdonUpdate {
+                subtype: 1,
+                theme_id: int(g(0)) as u32,
+                points: int(g(1)) as i32,
+            }
         }
         "enable_task" => {
             need(1)?;
@@ -238,7 +266,12 @@ fn cz_who(suffix: &str, v: Option<&Value>) -> Option<CzWho> {
     })
 }
 
-const CZ_ACTIONS: [&str; 15] = [
+const CZ_ACTIONS: [&str; 20] = [
+    "add_ldon_loss",
+    "add_ldon_points",
+    "add_ldon_win",
+    "remove_ldon_loss",
+    "remove_ldon_win",
     "assign_task",
     "cast_spell",
     "dialogue_window",
@@ -264,7 +297,12 @@ const CZ_TARGETS: [&str; 6] = [
     "raid_id",
 ];
 /// WW actions and the number of arguments before the optional status range
-const WW_ACTIONS: [(&str, usize); 18] = [
+const WW_ACTIONS: [(&str, usize); 23] = [
+    ("add_ldon_loss", 1),
+    ("add_ldon_points", 2),
+    ("add_ldon_win", 1),
+    ("remove_ldon_loss", 1),
+    ("remove_ldon_win", 1),
     ("assign_task", 1),
     ("cast_spell", 1),
     ("dialogue_window", 1),
@@ -413,6 +451,31 @@ mod tests {
             .unwrap()
             .into_iter()
             .collect()
+    }
+
+    #[test]
+    fn ldon_updates_carry_the_subtype_theme_and_points() {
+        let lua = Lua::new();
+        let ldon = |what: Option<CzWhat>| match what {
+            Some(CzWhat::LdonUpdate {
+                subtype,
+                theme_id,
+                points,
+            }) => Some((subtype, theme_id, points)),
+            _ => None,
+        };
+        let a = vals(&lua, "3");
+        assert_eq!(ldon(cz_what("add_ldon_loss", &a)), Some((0, 3, 1)));
+        assert_eq!(ldon(cz_what("add_ldon_win", &a)), Some((2, 3, 1)));
+        assert_eq!(ldon(cz_what("remove_ldon_loss", &a)), Some((3, 3, 1)));
+        assert_eq!(ldon(cz_what("remove_ldon_win", &a)), Some((4, 3, 1)));
+        // points need the points argument
+        assert_eq!(ldon(cz_what("add_ldon_points", &a)), None);
+        let a = vals(&lua, "3, -5");
+        assert_eq!(ldon(cz_what("add_ldon_points", &a)), Some((1, 3, -5)));
+        let m = ww_msg("add_ldon_points", 2, &vals(&lua, "4, 9, 10, 80")).unwrap();
+        assert_eq!(m.who, CzWho::Status { min: 10, max: 80 });
+        assert_eq!(ldon(Some(m.what)), Some((1, 4, 9)));
     }
 
     #[test]

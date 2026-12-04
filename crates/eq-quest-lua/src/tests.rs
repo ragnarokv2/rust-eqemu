@@ -2936,6 +2936,26 @@ end"#,
 }
 
 #[test]
+fn memmed_spell_and_discipline_slot_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(table.concat({c:FindMemmedSpellBySlot(0), c:FindMemmedSpellBySlot(1), c:FindMemmedSpellBySlot(99),
+    c:FindMemmedSpellBySpellID(202), c:FindMemmedSpellBySpellID(5), c:FindEmptyMemSlot(),
+    c:GetDiscSlotBySpellID(5000), c:GetDiscSlotBySpellID(1), c:GetNextAvailableDisciplineSlot()}, ","))
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn pet_names_and_max_stats_of_an_npc() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

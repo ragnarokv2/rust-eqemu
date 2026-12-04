@@ -6,8 +6,8 @@
 //! `min_status..=max_status` (a max of 0 means no upper bound). The parsed packet is one
 //! `Msg` (who + what); applying it is the same for every target kind.
 //!
-//! Not ported: the LDoN updates (the adventure stats table; logged and dropped) and bots and
-//! mercenaries. The CZ move packet carries `std::string` members that the C++ copies as raw bytes
+//! The LDoN updates are the adventure code's (`ldon.rs` receives them; `What::LdonUpdate` is the sender's
+//! form and `encode` writes the packed structs it reads). Not ported: bots and mercenaries. The CZ move packet carries `std::string` members that the C++ copies as raw bytes
 //! (undefined behavior between processes); here it has the fixed layout `CZ_MOVE_SIZE`.
 //! `encode` is the inverse of `parse`: the Lua senders (`eq.cross_zone_*`, `eq.world_wide_*`,
 //! eq-quest-lua `cz_api`) hand a `Msg` to `Server::send_cz_ww`.
@@ -334,6 +334,18 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
                 put_str(&mut b, 0, 4096, text);
                 (OP_WW_DIALOGUE_WINDOW, with_status(b, 4096, min, max))
             }
+            // WWLDoNUpdate_Struct, packed: subtype, theme id, points, min and max status
+            What::LdonUpdate {
+                subtype,
+                theme_id,
+                points,
+            } => {
+                let mut b = vec![0u8; 11];
+                b[0] = *subtype;
+                put_u32(&mut b, 1, *theme_id);
+                put_u32(&mut b, 5, *points as u32);
+                (OP_WW_LDON_UPDATE, with_status(b, 9, min, max))
+            }
             What::Ldon => return None,
         });
     }
@@ -466,6 +478,21 @@ pub fn encode(m: &Msg) -> Option<(u16, Vec<u8>)> {
             }
             put_str(&mut b, 24, 64, &name);
             (OP_CZ_MOVE, b)
+        }
+        // CZLDoNUpdate_Struct, packed: kind, subtype, identifier, theme id, points, client name
+        What::LdonUpdate {
+            subtype,
+            theme_id,
+            points,
+        } => {
+            let mut b = vec![0u8; 78];
+            b[0] = kind;
+            b[1] = *subtype;
+            put_u32(&mut b, 2, id as u32);
+            put_u32(&mut b, 6, *theme_id);
+            put_u32(&mut b, 10, *points as u32);
+            put_str(&mut b, 14, 64, &name);
+            (OP_CZ_LDON_UPDATE, b)
         }
         What::Ldon => return None,
     })
@@ -701,7 +728,7 @@ impl Server {
             }
             What::Dialogue(text) => self.dialogue_window(id, text),
             // routed to the adventure code in world_cz_ww before the packet is parsed
-            What::Ldon => {}
+            What::Ldon | What::LdonUpdate { .. } => {}
         }
     }
 
@@ -823,6 +850,43 @@ mod tests {
         put(&mut b, 12, text);
         put(&mut b, 524, name);
         b
+    }
+
+    #[test]
+    fn ldon_updates_encode_as_the_packed_adventure_structs() {
+        let what = What::LdonUpdate {
+            subtype: 1,
+            theme_id: 2,
+            points: -7,
+        };
+        let (op, b) = encode(&Msg {
+            who: Who::Name("Bob".into()),
+            what: what.clone(),
+        })
+        .unwrap();
+        assert_eq!((op, b.len()), (OP_CZ_LDON_UPDATE, 78));
+        assert_eq!((b[0], b[1]), (5, 1));
+        assert_eq!(&b[2..6], &0u32.to_le_bytes());
+        assert_eq!(&b[6..10], &2u32.to_le_bytes());
+        assert_eq!(&b[10..14], &(-7i32).to_le_bytes());
+        assert_eq!(&b[14..17], b"Bob");
+        // a group by id
+        let (_, b) = encode(&Msg {
+            who: Who::Group(31),
+            what: what.clone(),
+        })
+        .unwrap();
+        assert_eq!((b[0], &b[2..6]), (1, &31u32.to_le_bytes()[..]));
+        // the world wide one: subtype, theme, points, min and max status
+        let (op, b) = encode(&Msg {
+            who: Who::Status { min: 3, max: 9 },
+            what,
+        })
+        .unwrap();
+        assert_eq!((op, b.len()), (OP_WW_LDON_UPDATE, 11));
+        assert_eq!((b[0], b[9], b[10]), (1, 3, 9));
+        assert_eq!(&b[1..5], &2u32.to_le_bytes());
+        assert_eq!(&b[5..9], &(-7i32).to_le_bytes());
     }
 
     #[test]

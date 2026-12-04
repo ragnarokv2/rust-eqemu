@@ -1623,7 +1623,14 @@ impl Server {
     pub async fn zone_depop(&mut self, start_spawn_timer: bool) {
         let ids: Vec<u16> = self.entity.npcs.keys().copied().collect();
         for id in ids {
-            // EntityList::Depop: player pets and horses are kept (none here)
+            // EntityList::Depop: the pets of a player and the horses are kept
+            if self.entity.npcs.get(&id).is_some_and(|n| n.is_horse)
+                || self
+                    .pet_owner_of(id)
+                    .is_some_and(|o| self.entity.clients.contains_key(&o))
+            {
+                continue;
+            }
             self.npcs.limits.remove(&id);
             if let Some(n) = self.entity.npcs.get(&id) {
                 let p = findable_packet(n, true);

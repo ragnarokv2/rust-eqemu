@@ -257,6 +257,27 @@ pub struct KillInfo {
 }
 
 impl Server {
+    /// `ItemInstance::TransferOwnership`: the evolving item's row goes to the character that
+    /// received it in a trade. The receiver's copy keeps the old character id in memory, as the
+    /// C++ changes the giver's instance only.
+    pub(crate) async fn evolve_transfer_ownership(&mut self, inst: &ItemInstance, to: u16) {
+        let to_char = self.cl(to).map_or(0, |c| c.character_id);
+        if to_char == 0 || !inst.is_evolving() {
+            return;
+        }
+        let (db, uid) = (self.db.clone(), inst.evolving.id);
+        let r = async {
+            let mut c = db.conn().await?;
+            db.repo::<CharacterEvolvingItems>()
+                .update_char_id(&mut c, uid, to_char)
+                .await
+        }
+        .await;
+        if let Err(err) = r {
+            log!(Error, "Evolving item row {uid} not handed over: {err}");
+        }
+    }
+
     /// `DoLootChecks`: the equipped flag and the item's `character_evolving_items` row.
     pub(crate) async fn evolve_loot_checks(&mut self, id: u16, slot: i16, inst: &mut ItemInstance) {
         inst.set_evolve_equipped(false);

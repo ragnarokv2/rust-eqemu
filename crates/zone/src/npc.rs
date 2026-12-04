@@ -207,6 +207,8 @@ pub struct Npc {
     pub spell_focus: (i32, i32),
     /// the swarm owner link of a temporary pet (pet_kinds.rs)
     pub swarm: Option<crate::pet_kinds::SwarmInfo>,
+    /// `Mob::IsHorse`: a rider's mount (horse.rs): never attackable, kept by a zone depop
+    pub is_horse: bool,
     /// `NPC::tic_timer` (6 s) and `hp_regen_per_second_timer` (1 s): the hit point regeneration
     pub regen_tic: crate::timer::Timer,
     /// `NPC::taunt_timer` (`TauntReuseTime`): how often a taunting pet taunts
@@ -498,6 +500,7 @@ impl Npc {
             taunting: false,
             spell_focus: (0, 0),
             swarm: None,
+            is_horse: false,
             regen_tic: crate::timer::Timer::new(6000),
             pet_taunt: crate::timer::Timer::new(5000),
             item_bonuses: None,

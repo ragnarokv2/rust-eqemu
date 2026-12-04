@@ -1902,7 +1902,7 @@ still sees the whole hand-in (`RemoveTaskDeliveredItems` is not exposed to scrip
 (an empty merchant list otherwise: the item source holds only what was read).
 Kept C++ behavior: no distance check between the two players (the client enforces it), the coin in the window lives only in memory (a zone crash with
 a window open loses it) and the items of a crash come back at the next login (`BulkSendInventoryItems`), a no drop item inside a bag is only caught
-at accept, `TransferOwnership` of evolving items is not ported, lore is checked for the top item and the bag slots only (not augments).
+at accept, the `TransferOwnership` of an evolving item moves its `character_evolving_items` row to the receiver (the receiver's in-memory copy keeps the old character id, as the C++ changes the giver's instance only), lore is checked for the top item and the bag slots only (not augments).
 Not ported: the QueryServ / player event rows of `PlayerTradeEventLog`, bot trades, quest events for player trades (upstream has none).
 
 ### Lua spell scripts (`crates/eq-quest-lua`: lib.rs, api.rs, bindings.rs; `crates/zone`: quest.rs, spell_effects.rs, buffs.rs) - upstream 1d9cb5c, unit-tested, not live-tested
@@ -3346,7 +3346,7 @@ The 14 rules the target server sets to a non-default value that nothing read (`g
 
 - Mounts (`horse.rs`): a mount buff restored at zone-in (`Client::CompleteConnect`) summons its horse again unless `Character:PreventMountsFromZoning` is on or the
   zone is indoors (then the buff fades); a rider that moves through water dismounts with `Character:DismountWater` (and the moving swimmer trains Swimming at
-  -17, the C++ call). Not ported: the horse being a pet of its rider.
+  -17, the C++ call). The horse is no pet of its rider (the C++ `Horse::owner` has no reader); `Mob::IsHorse` is kept: a mount is never a valid attack target (`IsAttackAllowed`, so no AE or melee hits it) and a zone depop or `#repop` skips it, as `EntityList::Depop`, which also skips the pets of players.
 - A feared client (`client_fear.rs`) keeps its proximity events with `Character:ProcessFearedProximity`.
 - `Skills:TrackingAutoRefreshSkillUps` also trains while moving: see above.
 - Experience messages (`Client::SetEXP`): every gain (kills, group and raid shares, quest `AddEXP`) now sends its message: the stock "You gain experience!",
@@ -3427,3 +3427,5 @@ Not raised, because upstream raises none: `EVENT_ITEM_TICK` ("Unused" in `event_
 - Nothing to port for: NPC poison procs (only `OP_ApplyPoison` carries `POISON_PROC`), the bard / rogue / ranger parts of `DoubleSpecialAttack` (`bot.cpp` only), shared task update messages (none per step upstream). Needs a design decision: the Tiger Claw damage filter case (a spell hit carries no skill here), the elemental weapon damage of NPC weapon items and NPC item `HPRegen` / meditate mana (an NPC carries no item instances), `GetEnvironmentDamageModifier` (Lua only, belongs to the Lua worker).
 
 - The scripts' `Client:GetLearnableDisciplines` / `GetScribeableSpells` go through the same `Spells:EnableSpellGlobals` / `EnableSpellBuckets` gates as the GM commands (`spell_gates::learnable`, applied on the quest engine thread with its own database handle; the answers of one script call share a two second cache while a gate is on).
+
+- Evolving items: a trade hands the row over (`evolve_transfer_ownership`, tested against the scratch tables). Left for a design decision: the recast stamp of item copies and the linked spell reuse timers (`pTimerLinkedSpellReuseStart`) that the Lua castbar resets would clear: the zone keeps no linked reuse timers at all.

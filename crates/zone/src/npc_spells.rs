@@ -1021,7 +1021,11 @@ impl Server {
             }
             // a stunned NPC loses its cast
             let (done, stunned) = {
-                let n = self.entity.npcs.get_mut(&id).unwrap();
+                // a cast that ended earlier in this pass may have killed this NPC: it is out of the list
+                // at once (its corpse has the id)
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    continue;
+                };
                 let stunned = n.combat.stun.active() || n.buffs.mezzed;
                 let casting = n.mob.casting.active.as_mut();
                 (
@@ -1044,7 +1048,9 @@ impl Server {
                 continue;
             }
             let (due, engaged, target, idle_vars) = {
-                let n = self.entity.npcs.get_mut(&id).unwrap();
+                let Some(n) = self.entity.npcs.get_mut(&id) else {
+                    continue;
+                };
                 // IsPetStop: the pet does nothing; IsPetRegroup: not engaged, it idles
                 let (stopped, regroup) = n
                     .pet
@@ -1650,6 +1656,42 @@ mod tests {
         let pid = s.add_npc(pet);
         give_spell(&mut s, pid, NUKE, 0, -1);
         (s, client, pid, foe)
+    }
+
+    /// The pass over the casting NPCs: a cast that ends kills an NPC that comes later in the same pass (a
+    /// player's caster pet here). The dead NPC is out of the list at once (its corpse has the id); the pass
+    /// goes on without it instead of stopping the zone.
+    #[tokio::test]
+    async fn a_cast_that_kills_a_later_npc_does_not_stop_the_pass() {
+        let (mut s, client, nid) = fixture();
+        let mut pet = Npc::new(
+            Arc::new(NpcType {
+                class_: 12,
+                level: 5,
+                max_hp: 1,
+                current_hp: 1,
+                ..Default::default()
+            }),
+            0,
+            [3.0, 3.0, 0.0, 0.0],
+            None,
+        );
+        pet.pet = Some(crate::pets::PetState::new(client, vec![], 0, 0, 0));
+        let pid = s.add_npc(pet);
+        assert!(pid > nid, "the pet comes later in the pass");
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        give_spell(&mut s, pid, NUKE, 0, -1);
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.combat.hate.add(pid, 1_000, 0);
+            n.combat.target = Some(pid);
+        }
+        s.process_npc_spells().await;
+        assert!(s.entity.npcs[&nid].casting.is_casting());
+        crate::timer::set_for_test(11001);
+        s.process_npc_spells().await;
+        assert!(!s.entity.npcs.contains_key(&pid), "the nuke killed the pet");
+        assert!(s.entity.npcs.contains_key(&nid));
     }
 
     #[tokio::test]

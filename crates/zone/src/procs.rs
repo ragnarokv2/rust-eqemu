@@ -1084,6 +1084,41 @@ mod tests {
         assert_eq!(skill_limits(&lim, ADD_MELEE_PROC), Some(vec![7]));
     }
 
+    /// A client's attack tick: the target's defensive proc kills the attacker before its swing. The death
+    /// leaves a corpse with the client's entity id (the client has a new one); the tick ends there instead of
+    /// stopping the zone at the id that is gone.
+    #[tokio::test]
+    async fn a_defensive_proc_that_kills_the_attacker_ends_its_attack_tick() {
+        let (mut s, client, npc) = world();
+        s.zone.as_mut().unwrap().can_combat = true;
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        s.spells.insert_for_test(nuke(801, 400));
+        s.entity.npcs.get_mut(&npc).unwrap().innate_procs = InnateProcs {
+            melee: None,
+            ranged: None,
+            defensive: Some((801, 200)),
+        };
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.name = b"Attacker".to_vec();
+            c.character_id = 7;
+            c.pp.binds[0].zone_id = 2;
+            c.position = [1.0, 5.0, 0.0, 256.0];
+            c.set_combat_hp(10);
+            c.combat.target = Some(npc);
+            c.combat.auto_attack = true;
+        }
+        s.refresh_client_attack_timers(client);
+        let delay = s.entity.clients[&client].combat.timers.primary.duration();
+        crate::timer::set_for_test(10_000 + delay + 1);
+        s.client_melee_tick(client).await;
+        assert!(
+            s.entity.corpses.contains_key(&client),
+            "the proc killed the attacker: its corpse has the id"
+        );
+        assert_eq!(s.entity.npcs[&npc].current_hp, 1000, "no swing after it");
+    }
+
     /// An NPC spell list's own melee, ranged and defensive procs, the parent's when it has none.
     #[tokio::test]
     async fn npc_innate_procs_fire() {

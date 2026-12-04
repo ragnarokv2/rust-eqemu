@@ -374,8 +374,10 @@ impl Server {
                 } else {
                     // Mob::TrySpellOnDeath, then the killing NPC's TrySpellOnKill
                     Box::pin(self.try_spell_on_death(target)).await;
-                    if self.entity.npcs.contains_key(&source) {
-                        let level = self.entity.clients[&target].level;
+                    // (read again: the spell on death ran in between)
+                    if self.entity.npcs.contains_key(&source)
+                        && let Some(level) = self.entity.clients.get(&target).map(|c| c.level)
+                    {
                         Box::pin(self.try_spell_on_kill(source, level, death_spell)).await;
                     }
                     let target =

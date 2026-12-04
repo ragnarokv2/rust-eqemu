@@ -306,6 +306,10 @@ impl Server {
         if self.entity.npcs[&chest].ldon.trapped {
             if self.entity.npcs[&chest].ldon.spell_id != 0 {
                 self.ldon_trap_goes_off(id, chest).await;
+                // the trap's spell ran: the chest may be gone (a reflected spell can kill it)
+                if !self.is_chest(chest) {
+                    return;
+                }
             } else if let Some(n) = self.entity.npcs.get_mut(&chest) {
                 n.ldon.spell_id = 0;
                 n.ldon.trapped = false;
@@ -471,6 +475,9 @@ impl Server {
         }
         if self.entity.npcs[&chest].ldon.trapped {
             self.ldon_trap_goes_off(id, chest).await;
+            if !self.is_chest(chest) {
+                return;
+            }
         }
         let ldon = self.entity.npcs[&chest].ldon.clone();
         if !ldon.locked {

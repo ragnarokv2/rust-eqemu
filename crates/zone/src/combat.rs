@@ -1057,7 +1057,11 @@ impl Server {
         if self.combat_body(target).is_none() {
             return;
         }
-        let c = &self.entity.clients[&id];
+        // a defensive proc may have killed the attacker: no swing from the dead, and after a death that
+        // leaves a corpse the client is no longer under this id (the corpse has it)
+        let Some(c) = self.entity.clients.get(&id).filter(|c| !c.combat.dead) else {
+            return;
+        };
         // boxed: it lives across the swings, and this future is made for every client on every pass
         let m = Box::new(client_mob(c, &self.combat_data, &self.rules));
         if main {

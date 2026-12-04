@@ -706,13 +706,17 @@ impl Server {
     pub(crate) async fn process_client_spells(&mut self) {
         let ids: Vec<_> = self.entity.clients.keys().copied().collect();
         for id in ids {
-            let c = self.entity.clients.get_mut(&id).unwrap();
+            // a cast that ended earlier in this pass may have taken the client out of the list: it left
+            // the zone, or it died and its corpse keeps the id (the client has a new one)
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
             if c.casting
                 .active
                 .as_mut()
                 .is_some_and(|cast| cast.timer.check())
+                && let Some(cast) = c.casting.active.take()
             {
-                let cast = c.casting.active.take().unwrap();
                 // boxed here, where a cast ends: the pass itself stays a small future
                 Box::pin(self.finish_client_spell(id, cast)).await;
             }
@@ -1377,6 +1381,62 @@ mod knight_tests {
         let p = ability_cast(&mut s, 88, npc);
         s.handle_cast_spell(client, &p).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+    }
+
+    /// The pass over the clients' running casts: a cast that ends kills another player, whose death (it leaves a
+    /// corpse, which keeps the entity id) gives it a new id. The pass goes on with the clients that are still
+    /// there instead of stopping the zone at the id that is gone.
+    #[tokio::test]
+    async fn a_cast_that_kills_a_later_client_does_not_stop_the_pass() {
+        let (mut s, caster, _npc) = world(5);
+        let mut v = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        v.client_state = ClientState::Connected;
+        v.conn_state = ConnState::ClientConnectFinished;
+        v.name = b"Victim".to_vec();
+        v.character_id = 7;
+        v.level = 45;
+        v.max_hp = 100;
+        v.set_combat_hp(100);
+        v.position = [1.0, 1.0, 0.0, 0.0];
+        v.pp.binds[0].zone_id = 2;
+        let victim = s.entity.add_client(v);
+        assert!(victim > caster, "the victim comes later in the pass");
+        for (me, other) in [(caster, victim), (victim, caster)] {
+            let c = s.entity.clients.get_mut(&me).unwrap();
+            c.dueling = true;
+            c.duel_target = other;
+        }
+        s.rules.set("Character:LeaveNakedCorpses", "true");
+        crate::timer::set_for_test(10_000);
+        let nuke = Arc::new(spell(9000, -5_000, 5, true));
+        let origin = s.entity.clients[&caster].position;
+        s.entity.clients.get_mut(&caster).unwrap().casting.active = Some(Cast {
+            spell: nuke,
+            target: Some(victim),
+            slot: 0,
+            origin,
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(1_000),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: 0,
+            recast: None,
+        });
+        crate::timer::set_for_test(12_000);
+        s.process_client_spells().await;
+        assert!(
+            !s.entity.clients.contains_key(&victim) && s.entity.corpses.contains_key(&victim),
+            "the corpse has the victim's id"
+        );
+        let now = s
+            .entity
+            .clients
+            .values()
+            .find(|c| c.name == b"Victim")
+            .expect("the victim is still a client");
+        assert!(now.combat.dead && now.id != victim);
     }
 
     /// Lay on Hands heals through the same slot with its own timer, which dying clears; the AA heals it all.

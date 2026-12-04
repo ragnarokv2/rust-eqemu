@@ -424,7 +424,7 @@ unit	state	rust	eq-bot	note
 421 FcIncreaseNumHits	present	crates/zone/src/spell_mods.rs	-	evidence.tsv
 422 LimitUseMin	present	crates/zone/src/spell_mods.rs	-	match arm
 423 LimitUseType	present	crates/zone/src/spell_mods.rs	-	match arm
-424 GravityEffect	present	crates/zone/src/quest_spell_preds.rs	-	named constant
+424 GravityEffect	present	crates/zone/src/gravity.rs	-	comparison
 425 Display	excluded	Display: only the spdat tables name it	-	evidence.tsv
 426 IncreaseExtTargetWindow	present	crates/zone/src/bonus_consumers.rs	-	argument
 427 SkillProcAttempt	present	crates/zone/src/spell_bonuses.rs	-	match arm

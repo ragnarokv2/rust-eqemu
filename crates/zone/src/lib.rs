@@ -117,6 +117,7 @@ mod gmcmd_set2;
 mod gmcmd_show2;
 mod gmcmd_sub_gap;
 mod gmcmd_table;
+mod gravity;
 pub mod group_roles;
 pub mod groups;
 pub mod guild_hall;
@@ -972,6 +973,7 @@ impl Server {
             Box::pin(self.process_beacons()).await;
             Box::pin(self.process_spell_projectiles()).await;
             Box::pin(self.process_bard_songs()).await;
+            self.process_gravity();
             self.process_xtargets();
             self.process_aggro_meters();
             Box::pin(self.process_npc_spells()).await;

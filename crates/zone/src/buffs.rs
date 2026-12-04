@@ -39,6 +39,8 @@ pub struct Buffs {
     /// `endupkeep_timer` (1 s) and `endur_upkeep`: a buff with an endurance upkeep is up
     pub(crate) endupkeep: Timer,
     pub(crate) endur_upkeep: bool,
+    /// `gravity_timer` (1 s): the step of an SE_GravityEffect buff (`gravity.rs`)
+    pub(crate) gravity: Timer,
     loaded: bool,
     dirty: bool,
 }
@@ -61,6 +63,7 @@ impl Default for Buffs {
             tick: Timer::new(6000),
             endupkeep: Timer::new(1000),
             endur_upkeep: false,
+            gravity: Timer::new(1000),
             loaded: false,
             dirty: false,
         }

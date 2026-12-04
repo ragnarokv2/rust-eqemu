@@ -7245,7 +7245,7 @@ zone/mob.cpp Mob::DeleteBucket	unknown		-
 zone/mob.cpp Mob::DeleteEntityVariable	unknown		-	
 zone/mob.cpp Mob::DispatchZoneControllerEvent	unknown		-	
 zone/mob.cpp Mob::DoAnim	present	crates/zone/src/special_attacks.rs	-	
-zone/mob.cpp Mob::DoGravityEffect	unknown		-	
+zone/mob.cpp Mob::DoGravityEffect	present	crates/zone/src/gravity.rs	-	
 zone/mob.cpp Mob::DoKnockback	present	crates/zone/src/quest_act.rs	-	
 zone/mob.cpp Mob::DoLosChecks	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::Emote	unknown		-	

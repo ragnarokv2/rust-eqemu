@@ -202,7 +202,7 @@ unit	state	rust	eq-bot	note
 199 Taunt	present	crates/zone/src/spell_effects.rs	-	match arm
 200 ProcChance	present	crates/zone/src/aa_bonuses.rs	-	match arm
 201 RangedProc	present	crates/zone/src/procs.rs	-	named constant
-202 IllusionOther	missing		-	zone/spell_effects.cpp
+202 IllusionOther	present	crates/zone/src/spell_effects.rs	-	match arm
 203 MassGroupBuff	present	crates/zone/src/spell_effects.rs	-	match arm
 204 GroupFearImmunity	present	crates/zone/src/spell_effects.rs	-	match arm
 205 Rampage	present	crates/zone/src/spell_effects.rs	-	match arm
@@ -476,7 +476,7 @@ unit	state	rust	eq-bot	note
 473 Double_Backstab_Front	present	crates/zone/src/special_attacks.rs	-	argument
 474 Pet_Crit_Melee_Damage_Pct_Owner	present	crates/zone/src/aa_bonuses.rs	-	match arm
 475 Trigger_Spell_Non_Item	present	crates/zone/src/quest_spell_preds.rs	-	match arm
-476 Weapon_Stance	missing		-	common/spdat.cpp zone/aa.cpp zone/bonuses.cpp zone/spell_effects.cpp
+476 Weapon_Stance	present	crates/zone/src/aa.rs	-	comparison
 477 Hatelist_To_Top_Index	present	crates/zone/src/spell_effects.rs	-	match arm
 478 Hatelist_To_Tail_Index	present	crates/zone/src/spell_effects.rs	-	match arm
 479 Ff_Value_Min	present	crates/zone/src/spell_mods.rs	-	match arm

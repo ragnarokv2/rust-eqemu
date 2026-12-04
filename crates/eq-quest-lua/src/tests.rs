@@ -2895,7 +2895,8 @@ fn name_and_id_lookups_go_to_the_database() {
         r#"function event_say(e)
   e.self:Say(table.concat({eq.get_char_name_by_id(5), eq.get_char_id_by_name("Bob"), eq.get_guild_id_by_char_id(7),
     eq.get_guild_name_by_id(2), eq.get_group_id_by_char_id(9), eq.get_raid_id_by_char_id(1),
-    eq.get_npc_name_by_id(3), eq.get_clean_npc_name_by_id(4)}, ","))
+    eq.get_npc_name_by_id(3), eq.get_clean_npc_name_by_id(4), eq.get_skill_name(1), eq.get_language_name(2),
+    eq.get_body_type_name(3), eq.get_faction_name(4), eq.get_ldon_theme_name(5), eq.get_hex_color_code("red")}, ","))
 end"#,
     );
     q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
@@ -2903,7 +2904,7 @@ end"#,
     assert!(
         host.calls()
             .join("|")
-            .contains("char_name-5,3,8,guild_name-2,10,2,npc_name-3,clean_npc_name-4"),
+            .contains("char_name-5,3,8,guild_name-2,10,2,npc_name-3,clean_npc_name-4,skill_name-1,language_name-2,body_type_name-3,faction_name-4,ldon_theme_name-5,hex_color-0"),
         "{:?}",
         host.calls()
     );
@@ -2933,6 +2934,26 @@ end"#,
         a,
         HostAction::Marquee { client: CLIENT, typ: 10, priority: 510, duration: 3000, text, .. } if text == "big news"
     )));
+}
+
+#[test]
+fn memmed_spell_and_discipline_slot_lookups() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(table.concat({c:FindMemmedSpellBySlot(0), c:FindMemmedSpellBySlot(1), c:FindMemmedSpellBySlot(99),
+    c:FindMemmedSpellBySpellID(202), c:FindMemmedSpellBySpellID(5), c:FindEmptyMemSlot(),
+    c:GetDiscSlotBySpellID(5000), c:GetDiscSlotBySpellID(1), c:GetNextAvailableDisciplineSlot()}, ","))
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("200,0,0,2,-1,1,0,-1,1"),
+        "{:?}",
+        host.calls()
+    );
 }
 
 #[test]

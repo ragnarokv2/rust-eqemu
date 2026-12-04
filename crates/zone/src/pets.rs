@@ -1547,7 +1547,8 @@ impl Server {
         let Some(pbody) = self.combat_body(pet) else {
             return;
         };
-        if self.rules.b("Pets:PetsRequireLoS") && !self.melee_los(pbody, tbody) {
+        // Mob::DoLosChecks of the client (the owner), not of the pet
+        if self.rules.b("Pets:PetsRequireLoS") && !self.do_los_checks(owner, target) {
             self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
             return;
         }

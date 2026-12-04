@@ -105,7 +105,7 @@ Character:BaseInstrumentSoftCap	present	crates/zone/src/bard.rs	-	int
 Character:UseSpellFileSongCap	present	crates/zone/src/bard.rs	-	bool
 Character:BaseRunSpeedCap	present	crates/zone/src/run_speed.rs	-	int
 Character:EnvironmentDamageMulipliter	present	crates/zone/src/env_emote.rs	-	real
-Character:UnmemSpellsOnDeath	missing		-	bool
+Character:UnmemSpellsOnDeath	present	crates/zone/src/death.rs	-	bool
 Character:TradeskillUpAlchemy	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpBaking	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpBlacksmithing	present	crates/zone/src/tradeskills.rs	-	real
@@ -337,10 +337,10 @@ Map:MobZVisualDebug	missing		-	bool
 Map:MobPathingVisualDebug	missing		-	bool
 Map:FixPathingZMaxDeltaSendTo	present	crates/zone/src/movement.rs	-	real
 Map:FindBestZHeightAdjust	present	crates/zone/src/gmcmd_rest32.rs	-	int
-Map:CheckForDoorLoSCheat	missing		-	bool
-Map:EnableLoSCheatExemptions	missing		-	bool
-Map:RangeCheckForDoorLoSCheat	missing		-	real
-Map:ZonesToCheckDoorCheat	missing		-	string
+Map:CheckForDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	bool
+Map:EnableLoSCheatExemptions	present	crates/zone/src/los_cheat.rs	-	bool
+Map:RangeCheckForDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	real
+Map:ZonesToCheckDoorCheat	present	crates/zone/src/los_cheat.rs	-	string
 Pathing:Find	present	crates/zone/src/find_person.rs	-	bool
 Pathing:Fear	present	crates/zone/src/ai.rs	-	bool
 Pathing:NavmeshStepSize	present	crates/zone/src/ai.rs	-	real
@@ -414,8 +414,8 @@ Spells:Jun182014HundredHandsRevamp	present	crates/zone/src/combat.rs	-	bool
 Spells:SwarmPetTargetLock	present	crates/zone/src/pet_kinds.rs	-	bool
 Spells:NPC_UseFocusFromSpells	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:NPC_UseFocusFromItems	missing		-	bool
-Spells:UseAdditiveFocusFromWornSlot	missing		-	bool
-Spells:UseAdditiveFocusFromWornSlotWithLimits	missing		-	bool
+Spells:UseAdditiveFocusFromWornSlot	present	crates/zone/src/spell_mods.rs	-	bool
+Spells:UseAdditiveFocusFromWornSlotWithLimits	present	crates/zone/src/spell_mods.rs	-	bool
 Spells:AlwaysSendTargetsBuffs	missing		-	bool
 Spells:FlatItemExtraSpellAmt	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:IgnoreSpellDmgLvlRestriction	present	crates/zone/src/spell_crit.rs	-	bool
@@ -438,7 +438,7 @@ Spells:InvisRequiresGroup	missing		-	bool
 Spells:ClericInnateHealFocus	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DOTsScaleWithSpellDmg	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
-Spells:CompoundLifetapHeals	missing		-	bool
+Spells:CompoundLifetapHeals	present	crates/zone/src/death.rs	-	bool
 Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
 Spells:FixBeaconHeading	missing		-	bool
 Spells:UseSpellImpliedTargeting	missing		-	bool
@@ -448,7 +448,7 @@ Spells:UseItemCastMessage	missing		-	bool
 Spells:TargetsTargetRequiresCombatRange	missing		-	bool
 Spells:NPCBuffLevelRestrictions	missing		-	bool
 Spells:ResurrectionEffectBlock	missing		-	int
-Spells:WaterMatchRequiredForLoS	missing		-	bool
+Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DefensiveProcPenaltyLevelGap	present	crates/zone/src/procs.rs	-	int
@@ -517,7 +517,7 @@ Combat:TauntOverAggro	present	crates/zone/src/special_attacks.rs	-	int
 Combat:TauntChanceBonus	present	crates/zone/src/special_attacks.rs	-	int
 Combat:ClassicTauntSystem	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:TauntSkillFalloff	present	crates/zone/src/special_attacks.rs	-	real
-Combat:EXPFromDmgShield	missing		-	bool
+Combat:EXPFromDmgShield	present	crates/zone/src/death.rs	-	bool
 Combat:QuiverHasteCap	missing		-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
 Combat:BerserkerFrenzyEnd	present	crates/zone/src/client_process.rs	-	int
@@ -577,7 +577,7 @@ Combat:UseMobStaticOffenseSkill	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:UseEnhancedMobStaticWeaponSkill	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:PCAttackPowerScaling	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:PCAccuracyAvoidanceMod2Scale	present	crates/eq-formulas/src/rules.rs	-	int
-Combat:AllowRaidTargetBlind	missing		-	bool
+Combat:AllowRaidTargetBlind	present	crates/zone/src/spell_effects.rs	-	bool
 Combat:RogueBackstabHasteCorrection	missing		-	bool
 Combat:LegacyComputeDefense	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:SlayDamageMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
@@ -635,7 +635,7 @@ Aggro:CurrentTargetAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:CriticallyWoundedAggroMod	present	crates/zone/src/combat.rs	-	int
 Aggro:SpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:PetSpellAggroMod	present	crates/zone/src/spell_hate.rs	-	int
-Aggro:TunnelVisionAggroMod	missing		-	real
+Aggro:TunnelVisionAggroMod	present	crates/zone/src/aggro.rs	-	real
 Aggro:MaxScalingProcAggro	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:IntAggroThreshold	present	crates/zone/src/aggro.rs	-	int
 Aggro:AllowTickPulling	missing		-	bool
@@ -649,7 +649,7 @@ Aggro:AggroPlayerPets	present	crates/zone/src/aggro.rs	-	bool
 Aggro:UndeadAlwaysAggro	present	crates/zone/src/aggro.rs	-	bool
 Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
-Aggro:InitialPetAggroBonus	missing		-	int
+Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
 Aggro:AggroBotPets	missing		-	bool
 TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool

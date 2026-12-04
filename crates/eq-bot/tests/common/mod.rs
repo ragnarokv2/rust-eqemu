@@ -172,6 +172,8 @@ const EMPTY: &[&str] = &[
     "keyring",
     // zone state saving (the zone saves it when it goes to sleep)
     "zone_state_spawns",
+    // Client::RecordStats at zone-in and on disconnect
+    "character_stats_record",
 ];
 
 pub struct Child_(Child);

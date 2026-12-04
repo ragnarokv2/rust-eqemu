@@ -17,6 +17,7 @@ pub const THREATENINGLY_AGGRO_CHANCE: i32 = 32;
 const PROXIMITY_AGGRO: usize = 45;
 const NPC_AGGRO_IMMUNITY: usize = 50;
 const AGGRO_IMMUNITY: usize = 24;
+const TUNNEL_VISION: usize = 29;
 const CLIENT_AGGRO_IMMUNITY: usize = 49;
 /// `BodyType::Undead`
 const UNDEAD: u8 = 3;
@@ -202,6 +203,25 @@ pub(crate) fn is_friend(faction: i32) -> bool {
     faction <= value::AMIABLY
 }
 
+/// `SpecialAbility::TunnelVision` in `Mob::AddToHateList`: hate for anyone but the current target is
+/// scaled by the ability's percent, else by `Aggro:TunnelVisionAggroMod`.
+pub(crate) fn tunnel_vision_hate(
+    n: &crate::npc::Npc,
+    other: u16,
+    hate: i64,
+    default_mod: f64,
+) -> i64 {
+    if n.ai.special[TUNNEL_VISION] == 0 || !n.combat.target.is_some_and(|t| t != other) {
+        return hate;
+    }
+    let pct = n.ai.special_param[TUNNEL_VISION][0];
+    if pct != 0 {
+        (hate as f64 * (f64::from(pct) / 100.0)) as i64
+    } else {
+        (hate as f64 * default_mod) as i64
+    }
+}
+
 impl Server {
     /// A mob's body and level for the AI.
     fn ai_level(&self, id: u16) -> Option<u8> {
@@ -255,6 +275,8 @@ impl Server {
             return;
         }
         let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
+        let pet_initial = i64::from(self.rules.i("Aggro:InitialPetAggroBonus"));
+        let tunnel_mod = f64::from(self.rules.r("Aggro:TunnelVisionAggroMod"));
         let Some(n) = self.entity.npcs.get_mut(&npc) else {
             return;
         };
@@ -273,11 +295,22 @@ impl Server {
             return;
         }
         let on_list = n.combat.hate.contains(other);
+        // a charmed NPC starts with Aggro:InitialPetAggroBonus
+        let initial = if n
+            .pet
+            .as_ref()
+            .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+        {
+            pet_initial
+        } else {
+            initial
+        };
         let add = if on_list {
             hate
         } else {
             hate.saturating_add(initial)
         };
+        let add = tunnel_vision_hate(n, other, add, tunnel_mod);
         n.combat.hate.add(other, add, 0);
         self.pet_owner_joins_hate(other, npc);
     }

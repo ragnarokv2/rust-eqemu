@@ -763,4 +763,78 @@ pub(crate) mod tests {
         s.fade_spell_buff(npc, 0);
         assert_eq!(s.entity.npcs[&npc].level, 10);
     }
+
+    /// SE 202 IllusionOther (Project Illusion): the effect sets the flag; an illusion spell aimed at a player of
+    /// a group then becomes a group spell with a range of 100; a single target cast uses the flag up.
+    #[tokio::test]
+    async fn project_illusion_turns_an_illusion_into_a_group_cast() {
+        use crate::groups::{Group, GroupMember};
+        let (mut s, c, npc) = zone_fixture();
+        let mut illusion = spell(990, 58, 1, 100, false);
+        illusion.formula.target_type = 6;
+        illusion.range = 5.0;
+        s.spells.insert_for_test(illusion);
+        let illusion = s.spells.get(990).unwrap().clone();
+        // the effect sets the flag
+        let proj = spell(991, 202, 1, 0, false);
+        s.spells.insert_for_test(proj.clone());
+        s.land_spell(c, c, &s.spell_mob(c).unwrap(), &proj).await;
+        assert!(s.entity.clients[&c].combat.project_illusion);
+        // not grouped: unchanged
+        let e = s.project_illusion_spell(c, c, illusion.clone());
+        assert_eq!(e.formula.target_type, 6);
+        // grouped: a group cast of range 100, but an NPC target keeps it
+        let name = String::from_utf8_lossy(&s.entity.clients[&c].name).to_string();
+        let member = GroupMember {
+            name: name.clone(),
+            character_id: s.entity.clients[&c].character_id,
+            is_merc: false,
+            roles: 0,
+        };
+        let mut g = Group::new(7, name);
+        g.members = vec![member];
+        s.groups.groups.insert(7, g);
+        let e = s.project_illusion_spell(c, c, illusion.clone());
+        assert_eq!((e.formula.target_type, e.range), (43, 100.0));
+        assert_eq!(
+            s.project_illusion_spell(c, npc, illusion)
+                .formula
+                .target_type,
+            6
+        );
+        // a single target illusion cast ends it
+        let single = s.spells.get(990).unwrap().clone();
+        s.spell_finished(c, c, &single).await;
+        assert!(!s.entity.clients[&c].combat.project_illusion);
+    }
+
+    /// The instant effects reach their code through `land_spell` (the effect dispatch has a list of the ids it
+    /// walks): the percent mana, the health transfer and the reclaim.
+    #[tokio::test]
+    async fn the_new_instant_effects_run_when_a_spell_lands() {
+        let (mut s, c, npc) = zone_fixture();
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.max_mana = 1000;
+            cl.mana = 0;
+        }
+        let mob = s.spell_mob(c).unwrap();
+        let pct = spell(980, 522, 100, 0, false);
+        s.spells.insert_for_test(pct.clone());
+        s.land_spell(c, c, &mob, &pct).await;
+        assert_eq!(s.entity.clients[&c].mana, 10);
+        // health transfer: the NPC takes per mille of the caster's maximum
+        s.entity.clients.get_mut(&c).unwrap().max_hp = 10_000;
+        s.set_hp_and_send(c, 10_000);
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.max_hp = 10_000;
+            n.current_hp = 10_000;
+        }
+        let mut ht = spell(981, 509, 0, 0, true);
+        ht.limit_value[0] = -10;
+        s.spells.insert_for_test(ht.clone());
+        s.land_spell(c, npc, &mob, &ht).await;
+        assert_eq!(s.mob_hp(npc).unwrap().0, 10_000 - 100);
+    }
 }

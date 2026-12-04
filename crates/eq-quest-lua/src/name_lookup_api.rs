@@ -16,6 +16,11 @@ const LOOKUPS: &[(&str, &str, bool)] = &[
     ("get_raid_id_by_char_id", "raid_id", true),
     ("get_npc_name_by_id", "npc_name", false),
     ("get_clean_npc_name_by_id", "clean_npc_name", false),
+    ("get_faction_name", "faction_name", false),
+    ("get_skill_name", "skill_name", false),
+    ("get_language_name", "language_name", false),
+    ("get_body_type_name", "body_type_name", false),
+    ("get_ldon_theme_name", "ldon_theme_name", false),
 ];
 
 pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
@@ -42,6 +47,21 @@ pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Res
             })?,
         )?;
     }
+    let m = me.clone();
+    eq.set(
+        "get_hex_color_code",
+        lua.create_function(move |_, name: String| {
+            Ok(m.upgrade()
+                .and_then(|i| {
+                    i.host.data_call(DataCall::NameLookup {
+                        what: "hex_color",
+                        id: 0,
+                        name,
+                    })
+                })
+                .unwrap_or_default())
+        })?,
+    )?;
     let m = me;
     eq.set(
         "get_char_id_by_name",

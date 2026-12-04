@@ -78,6 +78,10 @@ pub struct Combat {
     pub(crate) forage_reuse: TimerState,
     pub(crate) ranged: TimerState,
     pub(crate) hidden: bool,
+    /// `HasProjectIllusion` (SE 202 IllusionOther): the next illusion spell goes to the grouped target
+    pub(crate) project_illusion: bool,
+    /// `Client::weaponstance` (SE 476)
+    pub(crate) weapon_stance: crate::weapon_stance::WeaponStanceState,
     /// Shroud of Stealth (SE 256): hidden from NPCs that see hidden, not from those that see improved hide
     pub(crate) improved_hidden: bool,
     /// tmHidden: when the hide succeeded (ms)
@@ -214,6 +218,8 @@ impl Default for Combat {
             forage_reuse: TimerState::default(),
             ranged: TimerState::default(),
             hidden: false,
+            project_illusion: false,
+            weapon_stance: Default::default(),
             improved_hidden: false,
             tm_hidden: 0,
             sneaking: false,
@@ -1358,18 +1364,27 @@ impl Server {
                 // on the list the attacker's hate modifier (SE 114) scales the hate (AddToHateList)
                 let (hate, initial) = if n.combat.hate.contains(source) {
                     (hate * hate_mod / 100, 0)
+                } else if n
+                    .pet
+                    .as_ref()
+                    .is_some_and(|p| p.pet_type == crate::pets::pet_type::CHARMED)
+                {
+                    (hate, i64::from(self.rules.i("Aggro:InitialPetAggroBonus")))
                 } else {
                     (hate, i64::from(self.rules.i("Aggro:InitialAggroBonus")))
                 };
+                // the initial bonus joins the hate first, then TunnelVision and Improved Taunt scale it
+                let hate = crate::aggro::tunnel_vision_hate(
+                    n,
+                    source,
+                    hate + initial,
+                    f64::from(self.rules.r("Aggro:TunnelVisionAggroMod")),
+                );
                 let hate = crate::npc::improved_taunt_hate(n, source, hate);
                 let rampage = n.rampage_ability();
                 let dmg = hit.damage_done.min(n.current_hp);
-                n.combat.add_hate(
-                    source,
-                    hate + initial + i64::from(hit.damage_done < 0),
-                    dmg,
-                    rampage,
-                );
+                n.combat
+                    .add_hate(source, hate + i64::from(hit.damage_done < 0), dmg, rampage);
                 // a pet's target hates the pet's owner too (AddToHateList "if other is a pet")
                 self.pet_owner_joins_hate(source, target);
             }

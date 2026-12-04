@@ -112,6 +112,15 @@ impl Server {
         amount: i64,
         spell: u16,
     ) {
+        // Mob::CommonDamage: the damage of a damage shield is no credit for a player (hate, and so experience)
+        // unless Combat:EXPFromDmgShield, and not while the player feigns; any other shield owner is credited
+        let credit = match self.entity.clients.get(&source) {
+            Some(c) => self.rules.b("Combat:EXPFromDmgShield") && !c.combat.feigned,
+            None => true,
+        };
+        if credit {
+            self.spell_hate(source, target, amount, amount);
+        }
         Box::pin(self.apply_damage(
             source,
             target,
@@ -123,6 +132,38 @@ impl Server {
             false,
         ))
         .await;
+    }
+
+    /// Mob::CommonDamage: a lifetap spell's damage heals its caster (and the caster's emote "beams a smile"
+    /// goes to everyone near the target); `Spells:CompoundLifetapHeals` puts the heal through
+    /// `GetActSpellHealing` first.
+    async fn lifetap_heal(&mut self, source: u16, target: u16, spell: u16, damage: i64) {
+        let Some(sp) = self.spells.get(spell).cloned() else {
+            return;
+        };
+        if source == 0
+            || self.entity.mob_ref(source).is_none()
+            || !self.rules.f().is_lifetap_spell(spell, &sp.formula)
+        {
+            return;
+        }
+        let mut healed = damage;
+        if self.rules.b("Spells:CompoundLifetapHeals") {
+            healed = self.act_spell_healing(source, &sp, healed, 0);
+        }
+        // HealDamage(healed) without a healer: the plain heal lines
+        Box::pin(self.spell_hit_points(0, source, healed, 0, false)).await;
+        let range = self.rules.i("Range:SpellMessages") as f32;
+        let attacker = String::from_utf8_lossy(&self.clean_name(source)).into_owned();
+        let victim = String::from_utf8_lossy(&self.clean_name(target)).into_owned();
+        self.filtered_message_close(
+            target,
+            false,
+            range,
+            263, // Chat::Emote
+            crate::filtered_msgs::F_SOCIALS,
+            &format!("{attacker} beams a smile at {victim}"),
+        );
     }
 
     /// The /shield part of Mob::Damage, out of `apply_damage` so its frame stays small: the
@@ -274,6 +315,12 @@ impl Server {
         } else {
             hit
         };
+        if hit.damage_done > 0
+            && let Some((spell_id, _)) = spell
+        {
+            self.lifetap_heal(source, target, spell_id, hit.damage_done)
+                .await;
+        }
         let from = match self.combat_body(source) {
             Some(from) => from,
             None if spell.is_some() => to,
@@ -745,6 +792,28 @@ impl Server {
     /// Client::Death for a client. Returns the client's entity id afterwards: a player who leaves
     /// a corpse hands the id to it (the other clients know the corpse by the player's old id) and
     /// gets a fresh one (Client::SetID(0), then ClearHover's GetFreeID, at once here).
+    /// `Client::UnmemSpellAll(update_client)`: every memorized gem is forgotten (the saves write the
+    /// gems), and with `update_client` the client gets `OP_MemorizeSpell` forget (2) for each.
+    pub(crate) fn unmem_spell_all(&mut self, id: u16, update_client: bool) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let gems = c.pp.mem_spells;
+        for (slot, &spell) in gems.iter().enumerate() {
+            if spell == u32::MAX || spell == 0 {
+                continue;
+            }
+            if update_client {
+                let mut p = (slot as u32).to_le_bytes().to_vec();
+                p.extend(spell.to_le_bytes());
+                p.extend(2u32.to_le_bytes());
+                p.extend(0u32.to_le_bytes());
+                c.queue(OP_MemorizeSpell, p);
+            }
+            c.pp.mem_spells[slot] = u32::MAX;
+        }
+    }
+
     pub(crate) async fn client_melee_death(
         &mut self,
         target: u16,
@@ -860,6 +929,12 @@ impl Server {
             }
             if self.rules.b("Spells:BuffsFadeOnDeath") {
                 self.fade_non_persist_buffs(target);
+            }
+            // Character:UnmemSpellsOnDeath: the gems empty; a client that respawns from hover is told
+            // (RoF2 is newer than SoF), else it learns of it when the screen reloads
+            if self.rules.b("Character:UnmemSpellsOnDeath") {
+                let update_client = self.rules.b("Character:RespawnFromHover");
+                self.unmem_spell_all(target, update_client);
             }
             let level = i32::from(self.entity.clients[&target].level);
             leave_corpse = (self.rules.b("Character:LeaveCorpses")

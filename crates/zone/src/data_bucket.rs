@@ -522,6 +522,63 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             Some(crate::inventory::quest_saylink(id, silent, &link_name))
         }
         DataCall::NameLookup { what, id, name } => {
+            // the names of the constant tables need no database
+            match what {
+                "skill_name" => {
+                    return Some(
+                        crate::gm_names::SKILL_NAMES
+                            .iter()
+                            .find(|(i, _)| u32::from(*i) == id)
+                            .map_or("", |(_, n)| n)
+                            .to_string(),
+                    );
+                }
+                "language_name" => {
+                    return Some(
+                        crate::gm_names::LANGUAGE_NAMES
+                            .get(id as usize)
+                            .copied()
+                            .unwrap_or("")
+                            .to_string(),
+                    );
+                }
+                "body_type_name" => {
+                    return Some(
+                        crate::gm_names::BODY_TYPE_NAMES
+                            .iter()
+                            .find(|(i, _)| *i == id)
+                            .map_or("UNKNOWN BODY TYPE", |(_, n)| n)
+                            .to_string(),
+                    );
+                }
+                "hex_color" => {
+                    return Some(
+                        crate::dialogue_tables::HTML_COLORS
+                            .iter()
+                            .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+                            .map_or("", |(_, c)| c)
+                            .to_string(),
+                    );
+                }
+                // LDoNTheme::GetName
+                "ldon_theme_name" => {
+                    return Some(
+                        [
+                            "Unused",
+                            "Deepest Guk",
+                            "Miragul's Menagerie",
+                            "Mistmoore Catacombs",
+                            "Rujarkian Hills",
+                            "Takish-Hiz",
+                        ]
+                        .get(id as usize)
+                        .copied()
+                        .unwrap_or("UNKNOWN LDON THEME")
+                        .to_string(),
+                    );
+                }
+                _ => {}
+            }
             // (table, column answered, where) of each lookup; the character, guild and group tables are the
             // main database's, the npc types the content database's (`db.t`)
             let (table, col, filter) = match what {
@@ -532,6 +589,7 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 "group_id" => ("group_id", "group_id", format!("character_id = {id}")),
                 "raid_id" => ("raid_members", "raidid", format!("charid = {id}")),
                 "npc_name" | "clean_npc_name" => ("npc_types", "name", format!("id = {id}")),
+                "faction_name" => ("faction_list", "name", format!("id = {id}")),
                 _ => return None,
             };
             if id == 0 && name.is_empty() {
@@ -783,6 +841,53 @@ mod tests {
             ..Default::default()
         };
         assert!(filters(&z).ends_with("zone_id = 2 AND instance_id = 7"));
+    }
+}
+
+#[cfg(test)]
+mod name_table_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn constant_name_lookups_need_no_database() {
+        let db = crate::itest::dead_db();
+        let get = |what: &'static str, id: u32, name: &str| {
+            let name = name.to_string();
+            let db = db.clone();
+            async move { run(&db, DataCall::NameLookup { what, id, name }).await }
+        };
+        assert_eq!(get("skill_name", 0, "").await.as_deref(), Some("1H Blunt"));
+        assert_eq!(
+            get("skill_name", 77, "").await.as_deref(),
+            Some("2H Piercing")
+        );
+        assert_eq!(get("skill_name", 78, "").await.as_deref(), Some(""));
+        assert_eq!(
+            get("language_name", 0, "").await.as_deref(),
+            Some("Common Tongue")
+        );
+        assert_eq!(get("language_name", 200, "").await.as_deref(), Some(""));
+        assert_eq!(
+            get("body_type_name", 3, "").await.as_deref(),
+            Some("Undead")
+        );
+        assert_eq!(
+            get("body_type_name", 9999, "").await.as_deref(),
+            Some("UNKNOWN BODY TYPE")
+        );
+        assert_eq!(
+            get("hex_color", 0, "BLACK").await.as_deref(),
+            Some("#000000")
+        );
+        assert_eq!(get("hex_color", 0, "nope").await.as_deref(), Some(""));
+        assert_eq!(
+            get("ldon_theme_name", 3, "").await.as_deref(),
+            Some("Mistmoore Catacombs")
+        );
+        assert_eq!(
+            get("ldon_theme_name", 9, "").await.as_deref(),
+            Some("UNKNOWN LDON THEME")
+        );
     }
 }
 

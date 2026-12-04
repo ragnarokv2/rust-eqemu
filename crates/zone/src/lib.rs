@@ -228,6 +228,7 @@ pub mod spell_targets;
 pub mod spell_triggers;
 pub mod spells;
 mod upstream_opcodes;
+pub mod weapon_stance;
 pub mod zone_shard;
 #[rustfmt::skip]
 pub mod race_heights;
@@ -265,7 +266,9 @@ pub mod ptimer;
 pub mod quest;
 mod quest_act;
 mod quest_act_npc;
+mod quest_act_spell;
 mod quest_api;
+mod quest_client_reads;
 mod quest_corpses;
 mod quest_group;
 pub mod quest_instances;
@@ -312,6 +315,7 @@ pub mod structs;
 pub mod blocked_spells;
 #[cfg(test)]
 mod blocked_spells_tests;
+mod los_cheat;
 pub mod raids;
 mod stats_record;
 pub mod task_manager;

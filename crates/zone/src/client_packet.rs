@@ -1129,6 +1129,7 @@ impl Server {
         c.items.inv.set_gm_inventory(gm);
         if loaditems {
             self.send_zone_in_inventory(id).await;
+            Box::pin(self.apply_weapons_stance(id)).await;
             tm.step("inventory packets");
         }
         let max = self.wanted_max_xtargets(id);

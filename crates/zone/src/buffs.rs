@@ -477,6 +477,14 @@ impl Server {
         if let Some(sp) = self.spells.get(buff.row.spell_id).cloned() {
             self.rest_effects_faded(id, &sp);
         }
+        // BuffFadeBySlot -> SE_Weapon_Stance: the buff it cast fades with it
+        if self
+            .spells
+            .get(buff.row.spell_id)
+            .is_some_and(|s| s.formula.effect_id.contains(&476))
+        {
+            self.weapon_stance_buff_faded(id);
+        }
         // BuffFadeBySlot -> SE_AlterNPCLevel: the NPC is its own level again
         if self
             .spells

@@ -199,3 +199,62 @@ fn exp_gain_messages_follow_show_exp_values() {
     );
     assert!(body.contains("%)"), "{body}");
 }
+
+/// `Client::UnmemSpellAll` (`Character:UnmemSpellsOnDeath`): the gems empty; the client is told only
+/// when asked to.
+#[test]
+fn unmem_spell_all_empties_the_gems() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.pp.mem_spells = [u32::MAX; 12];
+    c.pp.mem_spells[0] = 200;
+    c.pp.mem_spells[5] = 300;
+    let id = s.entity.add_client(c);
+    let n = |s: &Server| {
+        s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_MemorizeSpell)
+            .count()
+    };
+    s.unmem_spell_all(id, false);
+    let gems = s.entity.clients[&id].pp.mem_spells;
+    assert_eq!(gems, [u32::MAX; 12]);
+    assert_eq!(n(&s), 0);
+    s.entity.clients.get_mut(&id).unwrap().pp.mem_spells[3] = 400;
+    s.unmem_spell_all(id, true);
+    assert_eq!(n(&s), 1);
+}
+
+/// `Aggro:TunnelVisionAggroMod` and the ability's own percent: hate for anyone but the current target
+/// is scaled; `Aggro:InitialPetAggroBonus` replaces the initial bonus for a charmed NPC.
+#[test]
+fn tunnel_vision_and_the_pet_initial_aggro_bonus() {
+    use crate::aggro::tunnel_vision_hate;
+    let mut s = fixture();
+    let id = npc(&mut s, 30, "29,1");
+    let n = s.entity.npcs.get_mut(&id).unwrap();
+    // no current target: not scaled
+    assert_eq!(tunnel_vision_hate(n, 7, 100, 0.75), 100);
+    n.combat.target = Some(9);
+    assert_eq!(
+        tunnel_vision_hate(n, 9, 100, 0.75),
+        100,
+        "the target itself"
+    );
+    assert_eq!(
+        tunnel_vision_hate(n, 7, 100, 0.75),
+        75,
+        "the rule's default"
+    );
+    Arc::make_mut(&mut n.npc_type).special_abilities = "29,1,50".into();
+    n.ai = crate::ai::AiState::new(&n.npc_type.special_abilities);
+    assert_eq!(
+        tunnel_vision_hate(n, 7, 100, 0.75),
+        50,
+        "the ability's percent wins"
+    );
+}

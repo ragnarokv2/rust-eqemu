@@ -13,10 +13,10 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
-| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 3967 | 610 | 0 | 4537 |
-| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 416 | 68 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 687 | 159 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1918 | 0 | 5115 | not counted |
+| Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4022 | 555 | 0 | 4537 |
+| Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 418 | 66 | 0 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 700 | 146 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1928 | 0 | 5105 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -97,7 +97,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S2 mercenaries: 29.
 
-Missing (610), by the first word of the unit: eq 193, Client 172, Mob 95, EntityList 23, Zones 23, Inventory 12, NPC 12, MySQLPreparedStmt 10, ExpSource 8, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 3, ExpeditionLockMessage 3, Spawn 3, Corpse 2, Database 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
+Missing (555), by the first word of the unit: Client 161, eq 152, Mob 92, EntityList 23, Zones 23, Inventory 12, NPC 12, MySQLPreparedStmt 10, ExpSource 8, Event 6, ItemInst 6, Object 6, Expedition 5, InventoryWhere 5, Random 5, Door 3, ExpeditionLockMessage 3, Spawn 3, Corpse 2, Database 2, Entity 2, HateEntry 2, Raid 2, Spell 2, Group 1, Item 1, NPCLootList 1, RuleB 1, RuleI 1, RuleR 1, RuleS 1, Skill 1.
 
 ### Spell effect ids (`spell-effects.tsv`)
 
@@ -105,7 +105,7 @@ Unit: an id of `namespace SpellEffect` in `common/spdat.h`. Excluded: no file of
 
 Excluded: no upstream code names it: 43.
 
-Missing: 68 rows, listed in the file.
+Missing: 66 rows, listed in the file.
 
 ### Rules (`rules.tsv`)
 
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (159), by the first word of the unit: Character 36, Spells 36, QueryServ 19, Combat 13, Map 6, NPC 6, Aggro 5, Zone 4, DynamicZone 3, HotReload 3, Pets 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Skills 2, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
+Missing (146), by the first word of the unit: Character 35, Spells 32, QueryServ 19, Combat 11, NPC 6, Zone 4, Aggro 3, DynamicZone 3, HotReload 3, Pets 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Skills 2, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 

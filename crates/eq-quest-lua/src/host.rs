@@ -1570,11 +1570,12 @@ pub enum MobOp {
     SetCurrentWP(i32),
     /// `NPC:ResumeWandering()`
     ResumeWandering,
-    /// `Mob:NavigateTo(x, y, z)`
+    /// `Mob:NavigateTo(x, y, z)` (by the running state), `Mob:RunTo` (run Some(true)), `Mob:WalkTo`
     NavigateTo {
         x: f32,
         y: f32,
         z: f32,
+        run: Option<bool>,
     },
     /// `Mob:BuffFadeAll()`
     BuffFadeAll,
@@ -2323,6 +2324,11 @@ pub trait QuestHost {
     }
     /// `eq.get_rule(name)`.
     fn rule(&self, _name: &str) -> Option<String> {
+        None
+    }
+    /// `RuleI/RuleR/RuleB/RuleS.Get(index)`: the value of the `index`-th rule of that kind ('I', 'R', 'B',
+    /// 'S') in ruletypes.h order, the C++ enum value the script passes.
+    fn rule_at(&self, _kind: char, _index: i64) -> Option<String> {
         None
     }
     /// Zone facts for `eq.get_zone_*`: (zone id, instance id, long name).

@@ -1891,7 +1891,7 @@ Mob:RestoreEndurance	present	crates/eq-quest-lua		method
 Mob:RestoreHealth	present	crates/eq-quest-lua		method
 Mob:RestoreMana	present	crates/eq-quest-lua		method
 Mob:ResumeTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
-Mob:RunTo	missing			method
+Mob:RunTo	present	crates/eq-quest-lua		method
 Mob:Say	present	crates/eq-quest-lua	tests/full_flow.rs tests/soak.rs	method, 2 overloads
 Mob:SeeHide	present	crates/eq-quest-lua		method
 Mob:SeeImprovedHide	present	crates/eq-quest-lua		method
@@ -1959,7 +1959,7 @@ Mob:ThrowingAttack	present	crates/eq-quest-lua		method
 Mob:TryFinishingBlow	missing			method
 Mob:TryMoveAlong	present	crates/eq-quest-lua		method, 2 overloads
 Mob:UnStun	present	crates/eq-quest-lua		method
-Mob:WalkTo	missing			method
+Mob:WalkTo	present	crates/eq-quest-lua		method
 Mob:WearChange	present	crates/eq-quest-lua		method, 3 overloads
 Mob:WipeHateList	present	crates/eq-quest-lua		method
 MobList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
@@ -2761,10 +2761,10 @@ Random.Real	present	crates/eq-quest-lua		function
 Random.Roll	present	crates/eq-quest-lua		function
 Random.Roll0	present	crates/eq-quest-lua		function
 Random.RollReal	present	crates/eq-quest-lua		function
-RuleB.Get	missing			function
-RuleI.Get	missing			function
-RuleR.Get	missing			function
-RuleS.Get	missing			function
+RuleB.Get	present	crates/eq-quest-lua		function
+RuleI.Get	present	crates/eq-quest-lua		function
+RuleR.Get	present	crates/eq-quest-lua		function
+RuleS.Get	present	crates/eq-quest-lua		function
 Skill.1HBlunt	present	crates/eq-quest-lua		constant
 Skill.1HPiercing	present	crates/eq-quest-lua		constant
 Skill.1HSlashing	present	crates/eq-quest-lua		constant
@@ -2807,7 +2807,7 @@ Skill.Fletching	present	crates/eq-quest-lua		constant
 Skill.FlyingKick	present	crates/eq-quest-lua		constant
 Skill.Forage	present	crates/eq-quest-lua		constant
 Skill.Frenzy	present	crates/eq-quest-lua		constant
-Skill.HIGHEST_SKILL	missing			constant
+Skill.HIGHEST_SKILL	present	crates/eq-quest-lua		constant
 Skill.HandtoHand	present	crates/eq-quest-lua		constant
 Skill.Hide	present	crates/eq-quest-lua		constant
 Skill.Intimidation	present	crates/eq-quest-lua		constant

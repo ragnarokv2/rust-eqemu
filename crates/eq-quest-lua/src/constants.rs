@@ -473,6 +473,7 @@ pub(crate) const TABLES: &[(&str, &[(&str, i64)])] = &[
             ("TripleAttack", 76),
             ("2HPiercing", 77),
             ("Piercing2H", 77),
+            ("HIGHEST_SKILL", 77),
         ],
     ),
     (

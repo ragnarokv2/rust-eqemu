@@ -94,6 +94,17 @@ impl QuestHost for Fake {
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
     }
+    fn rule_at(&self, kind: char, index: i64) -> Option<String> {
+        // the first rule of each kind in ruletypes.h order
+        let v = match (kind, index) {
+            ('I', 0) => "65",
+            ('R', 0) => "0.5",
+            ('B', 0) => "true",
+            ('S', 0) => "abc",
+            _ => return None,
+        };
+        Some(v.into())
+    }
     fn client_count_item(&self, _client: u32, item_id: u32) -> u32 {
         // the initiator holds 5 of item 31337
         if item_id == 31337 { 5 } else { 0 }
@@ -3477,6 +3488,8 @@ fn merchant_shop_wandering_and_navigation_calls_queue_actions() {
   e.self:MerchantOpenShop()
   e.self:ResumeWandering()
   e.self:NavigateTo(-782, -1319, -43)
+  e.self:RunTo(1, 2, 3)
+  e.self:WalkTo(1, 2, 3)
   e.self:Say(e.other:GetClientVersion())
 end"#,
     );
@@ -3492,7 +3505,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(host.calls().join("|").contains('5'));
     let acts = host.actions();
-    assert_eq!(acts.len(), 6, "{acts:?}");
+    assert_eq!(acts.len(), 8, "{acts:?}");
     assert_eq!(
         acts[0],
         HostAction::MerchantSetItem {
@@ -3529,7 +3542,27 @@ end"#,
     assert!(matches!(
         acts[5],
         HostAction::MobOp {
-            op: MobOp::NavigateTo { .. },
+            op: MobOp::NavigateTo { run: None, .. },
+            ..
+        }
+    ));
+    assert!(matches!(
+        acts[6],
+        HostAction::MobOp {
+            op: MobOp::NavigateTo {
+                run: Some(true),
+                ..
+            },
+            ..
+        }
+    ));
+    assert!(matches!(
+        acts[7],
+        HostAction::MobOp {
+            op: MobOp::NavigateTo {
+                run: Some(false),
+                ..
+            },
             ..
         }
     ));
@@ -10143,4 +10176,21 @@ end"#,
             },
         ]
     );
+}
+
+#[test]
+fn rule_get_reads_a_rule_by_its_enum_index() {
+    let d = Dir::new();
+    d.put(
+        "testzone/Guard-Bob.lua",
+        r#"function event_say(e)
+  e.self:Say(table.concat({RuleI.Get(0), RuleR.Get(0), tostring(RuleB.Get(0)), RuleS.Get(0),
+    RuleI.Get(9999), tostring(RuleB.Get(-1)), "[" .. RuleS.Get(5) .. "]", Skill.HIGHEST_SKILL}, " "))
+end"#,
+    );
+    let (q, host) = engine(&d);
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    let calls = host.calls();
+    let said = calls.first().expect("a say");
+    assert!(said.contains("65 0.5 true abc 0 false [] 77"), "{said}");
 }

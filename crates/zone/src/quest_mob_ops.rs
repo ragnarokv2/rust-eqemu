@@ -296,7 +296,7 @@ impl Server {
                     }
                 }
             }
-            MobOp::NavigateTo { x, y, z } => {
+            MobOp::NavigateTo { x, y, z, run } => {
                 let Some(zone) = self.zone.as_mut() else {
                     return;
                 };
@@ -312,7 +312,13 @@ impl Server {
                     out: &mut updates,
                 };
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    crate::movement::mob_navigate_to(&mut ctx, n, x, y, z);
+                    let run = run.unwrap_or(n.is_running);
+                    let m = if run {
+                        crate::movement::Mode::Running
+                    } else {
+                        crate::movement::Mode::Walking
+                    };
+                    crate::movement::navigate_to(&mut ctx, n, x, y, z, m);
                 }
                 self.deliver_updates(updates);
             }

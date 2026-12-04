@@ -2207,15 +2207,21 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
-    m.add_method("NavigateTo", |_, e, (x, y, z): (f32, f32, f32)| {
-        if e.r.kind == EntKind::Npc {
-            e.host.act(HostAction::MobOp {
-                id: e.r.id,
-                op: MobOp::NavigateTo { x, y, z },
-            });
-        }
-        Ok(())
-    });
+    for (name, run) in [
+        ("NavigateTo", None),
+        ("RunTo", Some(true)),
+        ("WalkTo", Some(false)),
+    ] {
+        m.add_method(name, move |_, e, (x, y, z): (f32, f32, f32)| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::NavigateTo { x, y, z, run },
+                });
+            }
+            Ok(())
+        });
+    }
     m.add_method("PauseWandering", |_, e, seconds: i32| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::MobOp {
@@ -4146,6 +4152,32 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         "#,
     )
     .exec()?;
+    // lua_register_rulei / ruler / ruleb / rules: Get(enum index); an unknown index reads as 0 / false / ""
+    for (table, kind) in [
+        ("RuleI", 'I'),
+        ("RuleR", 'R'),
+        ("RuleB", 'B'),
+        ("RuleS", 'S'),
+    ] {
+        let t = lua.create_table()?;
+        let me = me.clone();
+        t.set(
+            "Get",
+            lua.create_function(move |lua, i: i64| {
+                let v = me
+                    .upgrade()
+                    .and_then(|inn| inn.host.rule_at(kind, i))
+                    .unwrap_or_default();
+                Ok(match kind {
+                    'I' => mlua::Value::Integer(v.parse().unwrap_or(0)),
+                    'R' => mlua::Value::Number(v.parse().unwrap_or(0.0)),
+                    'B' => mlua::Value::Boolean(v == "true"),
+                    _ => mlua::Value::String(lua.create_string(&v)?),
+                })
+            })?,
+        )?;
+        lua.globals().set(table, t)?;
+    }
     crate::cz_api::install(lua, eq, me.clone())?;
     crate::eq_misc::install(lua, eq, me.clone())?;
     crate::eq_spell_api::install(lua, eq, me.clone())?;

@@ -743,6 +743,20 @@ impl QuestHost for ThreadHost {
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
     }
+    fn rule_at(&self, kind: char, index: i64) -> Option<String> {
+        use crate::rules::Kind;
+        let k = match kind {
+            'I' => Kind::Int,
+            'R' => Kind::Real,
+            'B' => Kind::Bool,
+            _ => Kind::Str,
+        };
+        let (name, _, _) = crate::rule_defaults::DEFAULTS
+            .iter()
+            .filter(|r| r.1 == k)
+            .nth(usize::try_from(index).ok()?)?;
+        self.rule(name)
+    }
     fn zone_ids(&self) -> (u32, u32, String) {
         self.zone_ids.clone()
     }

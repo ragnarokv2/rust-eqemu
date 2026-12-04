@@ -27,6 +27,8 @@ use eq_rof2::pod;
 const PROXIMITY_AGGRO: usize = 45;
 /// `SpecialAbility::IgnoreRootAggroRules`
 const IGNORE_ROOT_AGGRO_RULES: usize = 42;
+/// `SpecialAbility::AllowedToTank`
+const ALLOWED_TO_TANK: usize = 41;
 pub(crate) const DISABLE_MELEE: usize = 39;
 
 pub struct AttackTimers {
@@ -2125,19 +2127,39 @@ impl Server {
                 timer.check().then_some(c.id)
             })
             .collect();
-        // NPCs that can be on a hate list (a pet's fight): only looked up when a pet exists
-        // (with where each stands: a rooted NPC takes the closest one)
-        let alive: std::collections::HashMap<u16, [f32; 4]> =
-            if self.entity.npcs.values().any(|n| n.pet.is_some()) {
-                self.entity
-                    .npcs
-                    .iter()
-                    .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
-                    .map(|(&id, n)| (id, n.position))
-                    .collect()
-            } else {
-                Default::default()
-            };
+        // NPCs that can be on a hate list (a pet's fight, an NPC that fights NPCs): only looked up when an NPC is
+        // a pet or has one on its list. With where each stands (a rooted NPC takes the closest one), whether it is
+        // critically wounded and whether it has `SpecialAbility::AllowedToTank`.
+        struct Hated {
+            body: Body,
+            wounded: bool,
+            may_tank: bool,
+        }
+        let npc_fights = self.entity.npcs.values().any(|n| {
+            n.pet.is_some()
+                || n.combat
+                    .hate
+                    .ids()
+                    .any(|h| !self.entity.clients.contains_key(&h))
+        });
+        let alive: std::collections::HashMap<u16, Hated> = if npc_fights {
+            self.entity
+                .npcs
+                .iter()
+                .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
+                .map(|(&id, n)| {
+                    let hated = Hated {
+                        body: n.into(),
+                        // GetHP() * 100 / GetMaxHP() < 20
+                        wounded: n.max_hp != 0 && n.current_hp * 100 / n.max_hp < 20,
+                        may_tank: n.ai.special[ALLOWED_TO_TANK] != 0,
+                    };
+                    (id, hated)
+                })
+                .collect()
+        } else {
+            Default::default()
+        };
         let mut taunt_fades: Vec<(u16, i32)> = vec![];
         // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
         let hp_ratios = std::cell::RefCell::new(std::collections::HashMap::<u16, f32>::new());
@@ -2174,7 +2196,7 @@ impl Server {
                         .clients
                         .get(&t)
                         .map(Body::from)
-                        .or_else(|| alive.contains_key(&t).then(|| Body::from(&*n)))
+                        .or_else(|| alive.get(&t).map(|o| o.body))
                 });
                 let w = crate::aggro::WillAggro {
                     victim_client: true,
@@ -2266,7 +2288,7 @@ impl Server {
                         }
                         Some(_) => continue,
                         None => match alive.get(&h) {
-                            Some(&at) if owner != Some(h) => at,
+                            Some(o) if owner != Some(h) => o.body.pos,
                             _ => continue,
                         },
                     };
@@ -2289,10 +2311,27 @@ impl Server {
                 }
                 taunt_fades.push((n.id, n.buffs.stats.more.improved_taunt[2]));
             }
-            n.combat.target = n.combat.hate.target_by(|id, hate| {
+            let smart = r.b("Aggro:SmartAggroList");
+            let melee_range_mod = r.i("Aggro:MeleeRangeAggroMod");
+            let hitbox = r.r("Combat:HitBoxMod");
+            let top = n.combat.hate.target_by(|id, hate| {
                 if !self.entity.clients.contains_key(&id) {
                     // another NPC (a pet or what fights one): alive, not our own owner
-                    return alive.contains_key(&id).then_some(hate);
+                    let o = alive.get(&id)?;
+                    if !smart {
+                        return Some(hate);
+                    }
+                    let mut bonus = 0;
+                    if n.combat.target == Some(id) {
+                        bonus += r.i("Aggro:CurrentTargetAggroMod");
+                    }
+                    if melee_range_mod != 0 && in_range(a, o.body, hitbox, true) {
+                        bonus += melee_range_mod;
+                    }
+                    if o.wounded {
+                        bonus += r.i("Aggro:CriticallyWoundedAggroMod");
+                    }
+                    return Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100));
                 }
                 if owner == Some(id) {
                     return None;
@@ -2310,7 +2349,7 @@ impl Server {
                 if c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared {
                     return Some(0);
                 }
-                if !r.b("Aggro:SmartAggroList") {
+                if !smart {
                     return Some(hate);
                 }
                 let mut bonus = 0;
@@ -2320,8 +2359,8 @@ impl Server {
                 if n.combat.target == Some(id) {
                     bonus += r.i("Aggro:CurrentTargetAggroMod");
                 }
-                if in_range(a, c.into(), r.r("Combat:HitBoxMod"), true) {
-                    bonus += r.i("Aggro:MeleeRangeAggroMod");
+                if melee_range_mod != 0 && in_range(a, c.into(), hitbox, true) {
+                    bonus += melee_range_mod;
                 }
                 let hp_ratio = *hp_ratios
                     .borrow_mut()
@@ -2332,6 +2371,35 @@ impl Server {
                 }
                 Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100))
             });
+            // HateList::GetMobWithMostHateOnList: an NPC (a pet) at the top does not hold the mob while a player
+            // stands in its melee range, unless it has `SpecialAbility::AllowedToTank`: the mob takes the player
+            // in range with the most hate (before the modifiers)
+            let pet_on_top = smart
+                && melee_range_mod != 0
+                && top.is_some_and(|t| alive.get(&t).is_some_and(|o| !o.may_tank));
+            n.combat.target = if pet_on_top {
+                let mut in_reach: Option<(u16, i64)> = None;
+                for (id, _, hate) in n.combat.hate.entries() {
+                    let Some(c) = self.entity.clients.get(&id).filter(|c| {
+                        owner != Some(id)
+                            && c.connected()
+                            && !c.zoning
+                            && !c.combat.dead
+                            && !c.buffs.stats.more.sanctuary
+                            && !(c.buffs.divine_aura || c.buffs.mezzed || c.buffs.feared)
+                    }) else {
+                        continue;
+                    };
+                    if in_range(a, c.into(), hitbox, true)
+                        && in_reach.is_none_or(|(_, best)| hate > best)
+                    {
+                        in_reach = Some((id, hate));
+                    }
+                }
+                in_reach.map(|(id, _)| id).or(top)
+            } else {
+                top
+            };
         }
         for (id, slot) in taunt_fades {
             if let Ok(slot) = usize::try_from(slot) {

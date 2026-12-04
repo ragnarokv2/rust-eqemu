@@ -273,7 +273,11 @@ impl Server {
             return;
         }
         let on_list = n.combat.hate.contains(other);
-        let add = if on_list { hate } else { hate + initial };
+        let add = if on_list {
+            hate
+        } else {
+            hate.saturating_add(initial)
+        };
         n.combat.hate.add(other, add, 0);
         self.pet_owner_joins_hate(other, npc);
     }

@@ -154,8 +154,9 @@ impl Server {
                     "World will be shutting down in {minutes} minutes, notifying every {interval} seconds"
                 ),
             );
-            let mut p = ((time * 1000) as u32).to_le_bytes().to_vec();
-            p.extend(((interval * 1000) as u32).to_le_bytes());
+            // uint32 arithmetic, as the C++
+            let mut p = (time as u32).wrapping_mul(1000).to_le_bytes().to_vec();
+            p.extend((interval as u32).wrapping_mul(1000).to_le_bytes());
             self.world.send(crate::servertalk::OP_SHUTDOWN_ALL, &p);
         } else if sep.a(1).eq_ignore_ascii_case("now") {
             self.send_cz_ww(&Msg {

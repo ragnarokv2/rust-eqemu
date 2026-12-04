@@ -149,7 +149,8 @@ impl Server {
             } else {
                 67
             };
-            return Some((d * pct / 100).max(1));
+            // d * pct / 100 without the product, which a huge hit overflows
+            return Some((d / 100 * pct + d % 100 * pct / 100).max(1));
         }
         let pet_of_player = self
             .entity

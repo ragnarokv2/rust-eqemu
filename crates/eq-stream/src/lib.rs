@@ -1564,6 +1564,204 @@ mod tests {
         }
     }
 
+    /// One protocol packet a hostile peer could build, before the encoding and the CRC.
+    fn hostile_packet(rng: &mut rand::rngs::StdRng, depth: u8) -> Vec<u8> {
+        use rand::Rng;
+        let seq = |rng: &mut rand::rngs::StdRng| -> u16 {
+            match rng.random_range(0..8) {
+                0..=3 => rng.random_range(0..6),
+                4 => rng.random_range(0..600),
+                5 => 0xFFFF - rng.random_range(0..4),
+                6 => 0x8000 + rng.random_range(0..3),
+                _ => rng.random(),
+            }
+        };
+        let app = |rng: &mut rand::rngs::StdRng| -> Vec<u8> {
+            let n = match rng.random_range(0..6) {
+                0 => 0,
+                1 => 1,
+                2 => rng.random_range(0..600),
+                _ => rng.random_range(0..40),
+            };
+            (0..n).map(|_| rng.random()).collect()
+        };
+        let stream = |rng: &mut rand::rngs::StdRng| -> u8 { rng.random_range(0..4) };
+        match rng.random_range(0..14) {
+            0 | 1 => {
+                let mut p = vec![0, OP_PACKET + stream(rng)];
+                p.extend(seq(rng).to_be_bytes());
+                p.extend(app(rng));
+                p
+            }
+            2..=4 => {
+                let mut p = vec![0, OP_FRAGMENT + stream(rng)];
+                p.extend(seq(rng).to_be_bytes());
+                // a first fragment carries the total: honest, tiny, huge or missing
+                match rng.random_range(0..6) {
+                    0 => p.extend(0u32.to_be_bytes()),
+                    1 => p.extend(u32::MAX.to_be_bytes()),
+                    2 => p.extend(rng.random_range(0..5000u32).to_be_bytes()),
+                    3 => p.extend(rng.random::<u32>().to_be_bytes()),
+                    _ => {}
+                }
+                p.extend(app(rng));
+                p
+            }
+            5 | 6 if depth < 5 => {
+                let mut p = vec![0, OP_COMBINED];
+                for _ in 0..rng.random_range(0..6) {
+                    let sub = hostile_packet(rng, depth + 1);
+                    // the length byte tells the truth or lies
+                    let n = match rng.random_range(0..6) {
+                        0 => rng.random(),
+                        _ => sub.len().min(255) as u8,
+                    };
+                    p.push(n);
+                    p.extend(&sub[..sub.len().min(255)]);
+                }
+                p
+            }
+            7 | 8 if depth < 5 => {
+                let mut p = vec![0, OP_APP_COMBINED];
+                for _ in 0..rng.random_range(0..6) {
+                    let sub = if rng.random_bool(0.5) {
+                        hostile_packet(rng, depth + 1)
+                    } else {
+                        app(rng)
+                    };
+                    match rng.random_range(0..6) {
+                        0 => {
+                            p.push(0xFF);
+                            p.extend((sub.len() as u16).to_be_bytes());
+                        }
+                        1 => {
+                            p.extend([0xFF, 0xFF, 0xFF]);
+                            p.extend(rng.random::<u32>().to_be_bytes());
+                        }
+                        2 => {
+                            p.extend([0xFF, 0xFF, 0xFF]);
+                            p.extend((sub.len() as u32).to_be_bytes());
+                        }
+                        3 => p.push(rng.random()),
+                        _ => p.push(sub.len().min(254) as u8),
+                    }
+                    p.extend(&sub);
+                }
+                p
+            }
+            9 => {
+                let mut p = vec![0, OP_ACK + stream(rng)];
+                p.extend(seq(rng).to_be_bytes());
+                p
+            }
+            10 => {
+                let mut p = vec![0, OP_OUT_OF_ORDER_ACK + stream(rng)];
+                p.extend(seq(rng).to_be_bytes());
+                p
+            }
+            11 => {
+                let op = [
+                    OP_SESSION_REQUEST,
+                    OP_SESSION_RESPONSE,
+                    OP_SESSION_DISCONNECT,
+                    OP_SESSION_STAT_REQUEST,
+                    OP_SESSION_STAT_RESPONSE,
+                    OP_PADDING,
+                    OP_KEEPALIVE,
+                    OP_OUTBOUND_PING,
+                    OP_OUT_OF_SESSION,
+                ][rng.random_range(0..9)];
+                let mut p = vec![0, op];
+                if rng.random_bool(0.5) {
+                    // the connect code of the session, where a request or a response has it
+                    p.extend([0, 0, 0, 2]);
+                    p.extend(0x0102_0304u32.to_be_bytes());
+                    p.extend(0x0102_0304u32.to_be_bytes());
+                }
+                p.extend(app(rng));
+                p
+            }
+            12 => {
+                let mut p = vec![0, rng.random()];
+                p.extend(app(rng));
+                p
+            }
+            // an application packet without a protocol header
+            _ => {
+                let mut p = app(rng);
+                if let Some(b) = p.first_mut() {
+                    *b |= 1;
+                }
+                p
+            }
+        }
+    }
+
+    /// A hostile peer in an established session: sequences of well-formed and malformed protocol packets
+    /// (reliable packets and fragments on every stream with sequences in order, far ahead and at the
+    /// wrap; totals of 0 and 4 GiB; combined packets whose lengths lie; nesting; acks for what was never
+    /// sent), with every pair of encoding passes, a right or wrong CRC and the clock running into the
+    /// timeouts. Nothing may panic, and what the session holds stays bounded. `SFUZZ_CONNS` (default 400)
+    /// sessions of 150 packets.
+    #[test]
+    fn a_hostile_peer_never_panics_the_stream() {
+        use rand::{Rng, SeedableRng};
+        let conns: u64 = std::env::var("SFUZZ_CONNS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(400);
+        let t0 = Instant::now();
+        let (mut worst_in, mut worst_out) = (0usize, 0usize);
+        for seed in 0..conns {
+            let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
+            let mut c = server(t0);
+            c.encode_passes = [
+                [ENCODE_NONE, ENCODE_COMPRESSION, ENCODE_XOR][rng.random_range(0..3)],
+                [ENCODE_NONE, ENCODE_COMPRESSION, ENCODE_XOR][rng.random_range(0..3)],
+            ];
+            // most sessions are read by the server as it goes; some are never drained
+            let drained = rng.random_range(0..4) != 0;
+            let mut now = t0;
+            for _ in 0..150 {
+                now += std::time::Duration::from_millis(match rng.random_range(0..10) {
+                    0 => 5000,
+                    1 => 600,
+                    _ => 10,
+                });
+                let mut p = hostile_packet(&mut rng, 1);
+                if can_be_encoded(&p) {
+                    for pass in c.encode_passes {
+                        let off = if p[0] == 0 { 2 } else { 1 };
+                        match pass {
+                            ENCODE_COMPRESSION if rng.random_range(0..8) != 0 => {
+                                compress(&mut p, off)
+                            }
+                            ENCODE_XOR => xor_encode(&mut p, off, c.encode_key),
+                            _ => {}
+                        }
+                    }
+                    if rng.random_range(0..10) != 0 {
+                        p = with_crc(p, c.encode_key);
+                    }
+                }
+                c.process_packet(&p, now);
+                c.tick(now);
+                if drained {
+                    c.incoming.clear();
+                    c.outgoing.clear();
+                }
+                let held_in: usize = c.incoming.iter().map(Vec::len).sum();
+                let held_out: usize = c.outgoing.iter().map(Vec::len).sum();
+                worst_in = worst_in.max(held_in);
+                worst_out = worst_out.max(held_out);
+            }
+        }
+        eprintln!("most held: {worst_in} bytes in, {worst_out} bytes out");
+        // 150 datagrams of at most 4 KiB after inflating
+        assert!(worst_in <= 150 * 5000, "{worst_in} bytes of packets held");
+        assert!(worst_out <= 150 * 5000, "{worst_out} bytes of answers held");
+    }
+
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len())
             .step_by(2)

@@ -13,6 +13,8 @@ macro_rules! elog {
 mod auth;
 mod crypto;
 mod db;
+#[cfg(test)]
+mod fuzz;
 mod login;
 mod lspx;
 use eq_stream as proto;

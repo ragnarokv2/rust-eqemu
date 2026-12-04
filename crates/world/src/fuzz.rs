@@ -83,6 +83,8 @@ fn install_watchdog() {
     use std::sync::Once;
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        // world logs a line for most malformed inputs: not printed
+        eq_log::instance().discard_console(true);
         std::panic::set_hook(Box::new(move |info| {
             let loc = info
                 .location()

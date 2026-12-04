@@ -221,7 +221,7 @@ Client:CheckIncreaseSkill	missing			method, 2 overloads
 Client:CheckSpecializeIncrease	missing			method
 Client:ClearAccountFlag	missing			method
 Client:ClearCompassMark	present	crates/eq-quest-lua		method
-Client:ClearNameChange	missing			method
+Client:ClearNameChange	present	crates/eq-quest-lua		method
 Client:ClearPEQZoneFlag	missing			method
 Client:ClearXTargets	missing			method
 Client:ClearZoneFlag	present	crates/eq-quest-lua		method
@@ -343,8 +343,8 @@ Client:GetHealAmount	missing			method
 Client:GetHorseId	present	crates/eq-quest-lua		method
 Client:GetHunger	present	crates/eq-quest-lua		method
 Client:GetIP	present	crates/eq-quest-lua		method
-Client:GetIPExemption	missing			method
-Client:GetIPString	missing			method
+Client:GetIPExemption	present	crates/eq-quest-lua		method
+Client:GetIPString	present	crates/eq-quest-lua		method
 Client:GetInstrumentMod	missing			method
 Client:GetIntoxication	present	crates/eq-quest-lua		method
 Client:GetInventory	present	crates/eq-quest-lua		method
@@ -401,7 +401,7 @@ Client:GetZoneFlags	present	crates/eq-quest-lua		method
 Client:GoFish	missing			method
 Client:GrantAllAAPoints	present	crates/eq-quest-lua		method, 3 overloads
 Client:GrantAlternateAdvancementAbility	present	crates/eq-quest-lua		method, 2 overloads
-Client:GrantNameChange	missing			method
+Client:GrantNameChange	present	crates/eq-quest-lua		method
 Client:GrantPetNameChange	present	crates/eq-quest-lua		method
 Client:GuildID	present	crates/eq-quest-lua		method
 Client:GuildRank	present	crates/eq-quest-lua		method
@@ -431,7 +431,7 @@ Client:IsGrouped	present	crates/eq-quest-lua		method
 Client:IsInAGuild	present	crates/eq-quest-lua		method
 Client:IsLD	present	crates/eq-quest-lua		method
 Client:IsMedding	missing			method
-Client:IsNameChangeAllowed	missing			method
+Client:IsNameChangeAllowed	present	crates/eq-quest-lua		method
 Client:IsRaidGrouped	present	crates/eq-quest-lua		method
 Client:IsSitting	present	crates/eq-quest-lua		method
 Client:IsStanding	present	crates/eq-quest-lua		method
@@ -443,7 +443,7 @@ Client:KeyRingCheck	present	crates/eq-quest-lua		method
 Client:KeyRingClear	missing			method
 Client:KeyRingList	missing			method, 2 overloads
 Client:KeyRingRemove	missing			method
-Client:Kick	missing			method
+Client:Kick	present	crates/eq-quest-lua		method
 Client:LearnDisciplines	present	crates/eq-quest-lua		method
 Client:LearnRecipe	present	crates/eq-quest-lua		method
 Client:LeaveGroup	missing			method
@@ -510,7 +510,7 @@ Client:SendPEQZoneFlagInfo	missing			method
 Client:SendPath	present	crates/eq-quest-lua		method
 Client:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendSound	present	crates/eq-quest-lua		method
-Client:SendToGuildHall	missing			method
+Client:SendToGuildHall	present	crates/eq-quest-lua		method
 Client:SendToInstance	missing			method
 Client:SendWebLink	missing			method
 Client:SendZoneFlagInfo	missing			method
@@ -551,7 +551,7 @@ Client:SetGMStatus	missing			method
 Client:SetHideMe	present	crates/eq-quest-lua		method
 Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
-Client:SetIPExemption	missing			method
+Client:SetIPExemption	present	crates/eq-quest-lua		method
 Client:SetInvulnerableEnvironmentDamage	missing			method
 Client:SetItemCooldown	missing			method
 Client:SetLDoNPoints	missing			method

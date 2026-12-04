@@ -377,6 +377,7 @@ impl QuestHost for Fake {
             crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
+            crate::DataCall::IpExemption { ip } => (ip == "10.1.2.3").then(|| "4".into()),
             // character 9 has 3 corpses, 2 of them buried; character 4 has one (id 55) to bury
             crate::DataCall::CorpseCount { char_id: 9, buried } => {
                 Some(if buried { "2" } else { "3" }.into())
@@ -507,6 +508,10 @@ impl QuestHost for Fake {
                 ("Group:GetMemberRole", 5) => Some(args[1] + 100.0),
                 _ => None,
             };
+        }
+        if id == CLIENT && key == "GetIP" {
+            // 10.1.2.3 as in_addr.s_addr
+            return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
         }
         (id == NPC).then_some(())?;
         match key {
@@ -8329,4 +8334,47 @@ end"#,
         }
     });
     assert!(spawn.is_some() && spawn < depop, "{acts:?}");
+}
+
+#[test]
+fn ip_exemption_kick_guild_hall_and_name_change() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.other:GetIPString() .. " " .. e.other:GetIPExemption())
+  e.other:SetIPExemption(2)
+  e.other:SendToGuildHall()
+  e.other:GrantNameChange()
+  e.other:Kick()
+end"#,
+    );
+    q.event_npc(Event::Say, 7, Some(EntRef::client(3)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.starts_with("say 7 10.1.2.3 4 ")),
+        "{:?}",
+        host.calls()
+    );
+    assert!(
+        host.data_log
+            .borrow()
+            .iter()
+            .any(|l| l == "SetIpExemption { ip: \"10.1.2.3\", amount: 2 }"),
+        "{:?}",
+        host.data_log.borrow()
+    );
+    let acts = host.actions();
+    for key in ["SendToGuildHall", "GrantNameChange", "Kick"] {
+        assert!(
+            acts.iter().any(|a| matches!(
+                a,
+                HostAction::MobOp {
+                    id: 3,
+                    op: MobOp::Set { key: k, .. }
+                } if *k == key
+            )),
+            "{key} {acts:?}"
+        );
+    }
 }

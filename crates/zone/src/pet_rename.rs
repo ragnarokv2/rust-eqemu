@@ -14,6 +14,8 @@ const DENIED: i32 = 0;
 const ACCEPTED: i32 = 1;
 const INELIGIBLE: i32 = -4;
 const KEY: &str = "PetNameChangesAllowed";
+/// the bucket of `Client::GrantNameChange` (the character's own rename)
+const NAME_KEY: &str = "NameChangesAllowed";
 
 impl Server {
     fn pet_name_scope(&self, id: u16) -> BucketScope {
@@ -62,6 +64,43 @@ impl Server {
         };
         crate::data_bucket::run(&self.db, call).await;
         self.invoke_change_pet_name(id, true).await;
+    }
+
+    /// `Client::IsNameChangeAllowed`: the rule, or the character's `NameChangesAllowed` bucket
+    pub(crate) async fn is_name_change_allowed(&self, id: u16) -> bool {
+        if self.rules.b("Character:AlwaysAllowNameChange") {
+            return true;
+        }
+        let call = DataCall::BucketGet {
+            scope: self.pet_name_scope(id),
+            key: NAME_KEY.into(),
+        };
+        crate::data_bucket::run(&self.db, call)
+            .await
+            .is_some_and(|v| !v.is_empty())
+    }
+
+    /// `Client::GrantNameChange`: the bucket, then the client opens its /changename window
+    pub(crate) async fn grant_name_change(&mut self, id: u16) {
+        let call = DataCall::BucketSet {
+            scope: self.pet_name_scope(id),
+            key: NAME_KEY.into(),
+            value: "allowed".into(),
+            expires: String::new(),
+        };
+        crate::data_bucket::run(&self.db, call).await;
+        if let Some(c) = self.cl(id) {
+            c.queue(OP_InvokeNameChangeImmediate, vec![]);
+        }
+    }
+
+    /// `Client::ClearNameChange`
+    pub(crate) async fn clear_name_change(&self, id: u16) {
+        let call = DataCall::BucketDelete {
+            scope: self.pet_name_scope(id),
+            key: NAME_KEY.into(),
+        };
+        crate::data_bucket::run(&self.db, call).await;
     }
 
     async fn clear_pet_name_change(&self, id: u16) {

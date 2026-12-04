@@ -869,6 +869,9 @@ impl Server {
             }
             // Client::IncrementAlternateAdvancementRank(rank_id): the rank's ability granted one
             // point past what the character has, free
+            "SendToGuildHall" => self.send_to_guild_hall(id).await,
+            "GrantNameChange" => self.grant_name_change(id).await,
+            "ClearNameChange" => self.clear_name_change(id).await,
             "IncrementAA" => {
                 let ability = self
                     .zone
@@ -1059,6 +1062,13 @@ impl Server {
                     c.pp.anon = a[0] as i64 as u8;
                     // AppearanceType::Anonymous
                     self.send_appearance(id, 21, a[0] as i64 as u8 as u32, true);
+                }
+                return;
+            }
+            // Client::Kick(reason): the client is dropped at its next process (CLIENT_KICKED)
+            "Kick" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.kick("Kick");
                 }
                 return;
             }

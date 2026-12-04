@@ -725,6 +725,12 @@ fn npc_stat(i: &MobInfo, name: &str) -> f32 {
         .map_or(0.0, |(_, v)| *v)
 }
 
+/// `Client::GetIPString`: the dotted address of `GetIP` (in_addr.s_addr, the first octet in the low byte)
+fn ip_string(e: &Ent) -> String {
+    let ip = e.host.mob_get(e.r.id, "GetIP", [0.0; 2]).unwrap_or(0.0) as u32;
+    std::net::Ipv4Addr::from(ip.to_le_bytes()).to_string()
+}
+
 pub(crate) fn info(e: &Ent) -> Option<Rc<MobInfo>> {
     if e.r.kind == EntKind::Null {
         None
@@ -2526,6 +2532,31 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .data_call(DataCall::ItemOnCorpse { char_id, item_id })
             .as_deref()
             == Some("1"))
+    });
+    // GetIPString(): Client::GetIPString, the address of GetIP (in_addr: the first octet is the low byte)
+    m.add_method("GetIPString", |_, e, ()| {
+        client_only(e, "GetIPString")?;
+        Ok(ip_string(e))
+    });
+    // GetIPExemption(): Database::GetIPExemption, the `ip_exemptions` amount of the address, else the
+    // rule World:MaxClientsPerIP
+    m.add_method("GetIPExemption", |_, e, ()| {
+        client_only(e, "GetIPExemption")?;
+        let row = e.host.data_call(DataCall::IpExemption { ip: ip_string(e) });
+        Ok(row.and_then(|v| v.parse::<i32>().ok()).unwrap_or_else(|| {
+            e.host
+                .rule("World:MaxClientsPerIP")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0)
+        }))
+    });
+    m.add_method("SetIPExemption", |_, e, amount: i32| {
+        client_only(e, "SetIPExemption")?;
+        e.host.data_call(DataCall::SetIpExemption {
+            ip: ip_string(e),
+            amount,
+        });
+        Ok(())
     });
     m.add_method("GetInventory", |lua, e, ()| {
         client_only(e, "GetInventory")?;

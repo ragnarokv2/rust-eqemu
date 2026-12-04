@@ -1710,6 +1710,10 @@ pub enum DataCall {
     BuryFirstCorpse { char_id: u32 },
     /// `eq.get_characters_in_instance(id)`: the character ids, comma separated
     InstanceCharacters { instance: u32 },
+    /// `Database::GetIPExemption(ip)`: the `ip_exemptions` row's amount, None without a row
+    IpExemption { ip: String },
+    /// `Database::SetIPExemption(ip, amount)`: the row's amount, the row made when missing
+    SetIpExemption { ip: String, amount: i32 },
     /// `Saylink::Create(phrase, silent, link_name)`: the phrase's `saylink` row (made when missing)
     /// and the link the client shows as `link_name` and says (or, silent, only sends) the phrase
     /// on a click

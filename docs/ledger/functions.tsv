@@ -955,7 +955,7 @@ zone/client.cpp Client::ClearAccountFlag	unknown		-
 zone/client.cpp Client::ClearCurrentAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::ClearGroupAAs	unknown		-	
 zone/client.cpp Client::ClearGuildBank	unknown		-	
-zone/client.cpp Client::ClearNameChange	unknown		-	
+zone/client.cpp Client::ClearNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::ClearPendingAdventureData	unknown		-	
 zone/client.cpp Client::ClearPetNameChange	unknown		-	
 zone/client.cpp Client::ClearXTargets	unknown		-	
@@ -1036,7 +1036,7 @@ zone/client.cpp Client::GetFactionLevel	present	crates/eq-formulas/src/faction.r
 zone/client.cpp Client::GetGroupAAs	unknown		-	
 zone/client.cpp Client::GetGuildPublicNote	unknown		-	
 zone/client.cpp Client::GetIPExemption	unknown		-	
-zone/client.cpp Client::GetIPString	unknown		-	
+zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::GetInventorySlots	unknown		-	
 zone/client.cpp Client::GetItemCooldown	unknown		-	
 zone/client.cpp Client::GetLDoNLossesTheme	unknown		-	
@@ -1067,7 +1067,7 @@ zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_
 zone/client.cpp Client::GotoPlayer	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-	
 zone/client.cpp Client::GotoPlayerRaid	unknown		-	
-zone/client.cpp Client::GrantNameChange	unknown		-	
+zone/client.cpp Client::GrantNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GrantPetNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GroupFollow	unknown		-	
 zone/client.cpp Client::GuildBankAck	present	crates/zone/src/guild_bank.rs	-	
@@ -1093,7 +1093,7 @@ zone/client.cpp Client::IsDraggingCorpse	unknown		-
 zone/client.cpp Client::IsEXPEnabled	unknown		-	
 zone/client.cpp Client::IsLeadershipEXPOn	unknown		-	
 zone/client.cpp Client::IsLockSavePosition	unknown		-	
-zone/client.cpp Client::IsNameChangeAllowed	unknown		-	
+zone/client.cpp Client::IsNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::IsOnAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::IsPetNameChangeAllowed	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::IsXTarget	unknown		-	
@@ -12567,7 +12567,7 @@ common/database.cpp Database::GetGroupLeaderForLogin	unknown		-
 common/database.cpp Database::GetGroupLeaderName	unknown		-	
 common/database.cpp Database::GetGroupLeadershipInfo	unknown		-	2 definitions
 common/database.cpp Database::GetGuildIDByCharID	unknown		-	
-common/database.cpp Database::GetIPExemption	unknown		-	
+common/database.cpp Database::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	-	
 common/database.cpp Database::GetInstanceID	present	crates/zone/src/instances.rs	-	
 common/database.cpp Database::GetLiveChar	unknown		-	
 common/database.cpp Database::GetNPCNameByID	unknown		-	
@@ -12593,7 +12593,7 @@ common/database.cpp Database::SetAccountCRCField	unknown		-
 common/database.cpp Database::SetAccountStatus	present	crates/world/src/db.rs	-	
 common/database.cpp Database::SetAgreementFlag	unknown		-	
 common/database.cpp Database::SetGroupLeaderName	unknown		-	
-common/database.cpp Database::SetIPExemption	unknown		-	
+common/database.cpp Database::SetIPExemption	present	crates/eq-quest-lua/src/host.rs	-	
 common/database.cpp Database::SetIngame	present	crates/zone/src/zonedb.rs	-	
 common/database.cpp Database::SetLFG	unknown		-	
 common/database.cpp Database::SetLFP	unknown		-	

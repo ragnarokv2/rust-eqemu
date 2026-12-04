@@ -193,7 +193,7 @@ Character:MendAlwaysSucceedValue	present	crates/zone/src/mend.rs	-	int
 Character:SneakAlwaysSucceedOver100	present	crates/zone/src/special_attacks.rs	-	bool
 Character:BandolierSwapDelay	present	crates/zone/src/bandolier.rs	-	int
 Character:EnableHackedFastCampForGM	present	crates/zone/src/client_process.rs	-	bool
-Character:AlwaysAllowNameChange	present	crates/zone/src/gm_opcodes.rs	-	bool
+Character:AlwaysAllowNameChange	present	crates/zone/src/pet_rename.rs	-	bool
 Character:EnableAutoAFK	missing		-	bool
 Character:AutoIdleFilterPackets	missing		-	bool
 Character:SecondsBeforeIdleCombatZone	missing		-	int
@@ -261,7 +261,7 @@ World:EnableReturnHomeButton	present	crates/world/src/charsel.rs	-	bool
 World:MaxLevelForTutorial	present	crates/world/src/charsel.rs	-	int
 World:TutorialZoneID	present	crates/world/src/charcreate.rs	-	int
 World:MinOfflineTimeToReturnHome	present	crates/world/src/charsel.rs	-	int
-World:MaxClientsPerIP	present	crates/world/src/client.rs	-	int
+World:MaxClientsPerIP	present	crates/eq-quest-lua/src/api.rs	-	int
 World:ExemptMaxClientsStatus	present	crates/world/src/client.rs	-	int
 World:AddMaxClientsPerIP	present	crates/world/src/client.rs	-	int
 World:AddMaxClientsStatus	present	crates/world/src/client.rs	-	int

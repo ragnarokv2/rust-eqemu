@@ -32,6 +32,7 @@ const APPEARANCE_NPC_NAME: u16 = 31;
 /// ChangeNameResponse
 const NAME_DENIED: i32 = 0;
 const NAME_INELIGIBLE: i32 = -4;
+const NAME_ACCEPTED: i32 = 1;
 
 const REFUSED: &str = "Your account has been reported for hacking.";
 
@@ -690,11 +691,14 @@ impl Server {
     pub(crate) async fn handle_gm_name_change(&mut self, id: u16, d: &[u8]) {
         if d.len() == 132 {
             // AltChangeName_Struct {new_name[64], old_name[64], response_code}: the name change token
-            // (IsNameChangeAllowed, ChangeFirstName) is not ported
-            let code = if self.rules.b("Character:AlwaysAllowNameChange") {
-                NAME_DENIED
-            } else {
+            // (IsNameChangeAllowed, ChangeFirstName, ClearNameChange)
+            let code = if !self.is_name_change_allowed(id).await {
                 NAME_INELIGIBLE
+            } else if Box::pin(self.change_first_name(id, id, &text(&field(d, 0, 64)))).await {
+                self.clear_name_change(id).await;
+                NAME_ACCEPTED
+            } else {
+                NAME_DENIED
             };
             let mut out = d.to_vec();
             out[128..132].copy_from_slice(&code.to_le_bytes());

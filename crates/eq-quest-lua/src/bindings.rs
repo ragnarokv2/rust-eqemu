@@ -810,6 +810,12 @@ function Client:ApplySpellGroup(spell_id, duration)
         if m.valid then m:ApplySpellBuff(spell_id, duration or 0) end
     end
 end
+-- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
+-- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
+function Client:IsNameChangeAllowed()
+    if eq.get_rule("Character:AlwaysAllowNameChange") == "true" then return true end
+    return self:GetBucket("NameChangesAllowed") ~= ""
+end
 -- eq.message(color, text): QuestManager::message, a message to the initiator (a client)
 function eq.message(color, text)
     local c = eq.get_initiator()

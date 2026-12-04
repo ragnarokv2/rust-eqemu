@@ -59,6 +59,8 @@ pub mod forced_movement;
 #[cfg(test)]
 mod fuzz;
 #[cfg(test)]
+mod fuzz_battle;
+#[cfg(test)]
 mod fuzz_lua_zone;
 #[cfg(test)]
 mod fuzz_multi;

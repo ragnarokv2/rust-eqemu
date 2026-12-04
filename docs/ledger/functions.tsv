@@ -1051,7 +1051,7 @@ zone/client.cpp Client::GetMoney	unknown		-
 zone/client.cpp Client::GetObjectToolEntityId	unknown		-	
 zone/client.cpp Client::GetPartyMembers	unknown		-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
-zone/client.cpp Client::GetPrimarySkillValue	unknown		-	
+zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetQuiverHaste	unknown		-	
 zone/client.cpp Client::GetRaidAAs	unknown		-	
 zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest.rs	-	
@@ -1062,7 +1062,7 @@ zone/client.cpp Client::GetScribedSpells	unknown		-
 zone/client.cpp Client::GetSkill	unknown		-	
 zone/client.cpp Client::GetSkillTrainLevel	unknown		-	
 zone/client.cpp Client::GetStartZone	unknown		-	
-zone/client.cpp Client::GetTotalATK	unknown		-	
+zone/client.cpp Client::GetTotalATK	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_zone.rs	-	
 zone/client.cpp Client::GotoPlayer	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-	
@@ -1728,7 +1728,7 @@ zone/client_packet.cpp Client::Handle_OP_XTargetRequest	unknown		-
 zone/client_packet.cpp Client::Handle_OP_YellForHelp	unknown		-	
 zone/client_packet.cpp Client::IsFilteredAFKPacket	unknown		-	
 zone/client_packet.cpp Client::RecordKilledNPCEvent	present	crates/zone/src/player_events_more.rs	-	
-zone/client_packet.cpp Client::RecordStats	unknown		-	
+zone/client_packet.cpp Client::RecordStats	present	crates/zone/src/stats_record.rs	-	
 zone/client_packet.cpp Client::ReloadExpansionProfileSetting	unknown		-	
 zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs	-	
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
@@ -10989,7 +10989,7 @@ zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	unknown		-
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	unknown		-	
@@ -12447,7 +12447,7 @@ common/bodytypes.cpp BodyType::GetName	unknown		-
 common/bodytypes.cpp BodyType::IsValid	unknown		-	
 common/classes.cpp ClassArmorType	unknown		-	
 common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-	
-common/classes.cpp GetPlayerClassAbbreviation	unknown		-	
+common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp GetPlayerClassValue	present	crates/zone/src/item_data.rs	-	
 common/classes.cpp IsCasterClass	unknown		-	
@@ -12817,9 +12817,9 @@ common/emu_constants.cpp EQ::invtype::GetInvTypeSize	unknown		-
 common/emu_constants.cpp LDoNTheme::GetBitmask	unknown		-	
 common/emu_constants.cpp LDoNTheme::GetName	unknown		-	
 common/emu_constants.cpp LDoNTheme::IsValid	present	crates/zone/src/gmcmd_rest20.rs	-	
-common/emu_constants.cpp PetCommand::GetName	unknown		-	
+common/emu_constants.cpp PetCommand::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
 common/emu_constants.cpp PetCommand::IsValid	unknown		-	
-common/emu_constants.cpp PetType::GetName	unknown		-	
+common/emu_constants.cpp PetType::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
 common/emu_constants.cpp PetType::IsValid	unknown		-	
 common/emu_constants.cpp SpecialAbility::GetName	unknown		-	
 common/emu_constants.cpp SpecialAbility::IsValid	unknown		-	
@@ -14259,7 +14259,7 @@ common/ptimer.cpp PersistentTimer::Start	unknown		-
 common/ptimer.cpp PersistentTimer::Store	unknown		-	
 common/ptimer.cpp PersistentTimer::get_current_time	unknown		-	
 common/races.cpp GetGenderName	unknown		-	
-common/races.cpp GetPlayerRaceAbbreviation	unknown		-	
+common/races.cpp GetPlayerRaceAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-	
 common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host.rs	-	

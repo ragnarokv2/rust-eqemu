@@ -705,7 +705,7 @@ pub(crate) fn iterable(lua: &Lua, entries: &mlua::Table) -> mlua::Result<()> {
     Ok(())
 }
 
-fn npc_stat(i: &MobInfo, name: &str) -> f32 {
+pub(crate) fn npc_stat(i: &MobInfo, name: &str) -> f32 {
     i.npc_stats
         .iter()
         .find(|(k, _)| *k == name)
@@ -3471,6 +3471,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::cz_api::install(lua, eq, me.clone())?;
     crate::eq_misc::install(lua, eq, me.clone())?;
     crate::eq_spell_api::install(lua, eq, me.clone())?;
+    crate::mob_misc_api::install(lua, eq)?;
     let inner = move || -> mlua::Result<Rc<Inner>> {
         me.upgrade()
             .ok_or_else(|| mlua::Error::runtime("quest engine is gone"))

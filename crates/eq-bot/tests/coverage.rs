@@ -2494,6 +2494,7 @@ async fn shield_ac_reading(bot: &eq_bot::Bot) -> (i64, i64) {
             .cloned()
             .unwrap()
     });
+    eprintln!("AC reading: {t}");
     let n: Vec<i64> = t
         .split_whitespace()
         .filter_map(|w| w.parse().ok())

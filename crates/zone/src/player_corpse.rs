@@ -49,12 +49,12 @@ pub const CORPSEDRAG_STOP: u32 = 4066;
 /// Chat::SpellWornOff
 const CHAT_SPELL_WORN_OFF: u32 = 284;
 
-/// KilledByTypes
+/// `KilledByTypes` (zone/common.h), stored in `character_corpses.killed_by`: a death without a killer
+/// is `Killed_NPC`, the default of `Client::Death`
 pub mod killed_by {
-    pub const NONE: u8 = 0;
-    pub const NPC: u8 = 1;
+    pub const NPC: u8 = 0;
+    pub const DUEL: u8 = 1;
     pub const PVP: u8 = 2;
-    pub const DUEL: u8 = 3;
 }
 
 /// EQ::consent
@@ -117,7 +117,7 @@ impl PlayerCorpseData {
             rezzed_exp: 0,
             gm_exp: 0,
             remaining_rez_time: 0,
-            killed_by: killed_by::NONE,
+            killed_by: killed_by::NPC,
             consent_names: vec![],
             consent_guild: 0,
             consent_group: 0,
@@ -1920,6 +1920,8 @@ mod tests {
         assert!(p.rez_timer.enabled());
         assert_eq!(p.remaining_rez_time, 10_800_000);
         // a duel death gets the short window
+        // the numbers character_corpses.killed_by holds
+        assert_eq!((killed_by::NPC, killed_by::DUEL, killed_by::PVP), (0, 1, 2));
         p.killed_by = killed_by::DUEL;
         p.set_rez_timer(600_000, 10_800_000, true);
         assert_eq!(p.remaining_rez_time, 600_000);

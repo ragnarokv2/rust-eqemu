@@ -8,7 +8,7 @@ const AT_FLY_MODE: u16 = 19;
 const AT_SIZE: u16 = 29;
 /// `GravityBehavior::Levitating`, `LevitateWhileRunning`
 const LEVITATING: u32 = 2;
-const LEVITATE_WHILE_RUNNING: u32 = 3;
+const LEVITATE_WHILE_RUNNING: u32 = 5;
 const SE_LEVITATE: i32 = 57;
 
 impl Server {

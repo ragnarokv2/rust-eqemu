@@ -1452,7 +1452,7 @@ impl Server {
                 id = new_id;
                 self.clear_combat_target(old);
                 if let Some(corpse) = self
-                    .make_player_corpse(id, old, 0, crate::player_corpse::killed_by::NONE)
+                    .make_player_corpse(id, old, 0, crate::player_corpse::killed_by::NPC)
                     .await
                 {
                     self.add_player_corpse(corpse, Some(old));

@@ -904,10 +904,8 @@ impl Server {
             crate::player_corpse::killed_by::DUEL
         } else if by_client {
             crate::player_corpse::killed_by::PVP
-        } else if self.entity.npcs.contains_key(&source) {
-            crate::player_corpse::killed_by::NPC
         } else {
-            crate::player_corpse::killed_by::NONE
+            crate::player_corpse::killed_by::NPC
         };
         self.interrupt_active_spell(target);
         if self

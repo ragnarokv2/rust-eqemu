@@ -2801,6 +2801,10 @@ end"#,
         assert!(fly(&s, 2));
         s.fade_spell_buff(caster, 0);
         assert!(fly(&s, 0));
+        // a limit value of 1 is GravityBehavior::LevitateWhileRunning, 5 (3 is Water)
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.levitate_effect(caster, 1);
+        assert!(fly(&s, 5) && !fly(&s, 3));
         // shrink (SE 89 at 50 percent) on an NPC of size 6
         s.entity.npcs.get_mut(&npc).unwrap().size = 6.0;
         s.entity.npcs.get_mut(&npc).unwrap().npc_type = Arc::new({

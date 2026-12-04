@@ -18,11 +18,11 @@ use crate::inventory::chat_color;
 pub const CLASS_LDON_TREASURE: u8 = 62;
 /// `SpecialAbility::OpenImmunity`
 const OPEN_IMMUNITY: usize = 53;
-/// `LDoNChestTypes`: 1 mechanical, 2 cursed, 3 magical (the trap kinds the skills can take apart)
+/// `LDoNChestTypes`: 1 mechanical, 2 magical, 3 cursed (`ldon_trap_templates.type`)
 /// `ST_LDoNChest_Cursed`
 const LDON_CHEST_CURSED: i32 = 34;
-pub const LDON_TYPE_CURSED: u8 = 2;
-pub const LDON_TYPE_MAGICAL: u8 = 3;
+pub const LDON_TYPE_CURSED: u8 = 3;
+pub const LDON_TYPE_MAGICAL: u8 = 2;
 pub const LDON_TYPE_MECHANICAL: u8 = 1;
 /// the skill ids
 const SKILL_SENSE_TRAPS: usize = 62;
@@ -983,6 +983,11 @@ mod tests {
     #[tokio::test]
     async fn ldon_spells_follow_the_chest_kind() {
         use crate::spell_effects::tests::spell;
+        // the numbers of ldon_trap_templates.type (LDoNChestTypes)
+        assert_eq!(
+            (LDON_TYPE_MECHANICAL, LDON_TYPE_MAGICAL, LDON_TYPE_CURSED),
+            (1, 2, 3)
+        );
         let (mut s, id, npc) = world();
         let mut sense = spell(900, 164, 0, 0, false);
         sense.formula.max_value[0] = 200;

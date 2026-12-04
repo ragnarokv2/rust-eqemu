@@ -447,8 +447,8 @@ impl Server {
     }
 }
 
-/// COMMANDS_LOGGING_MIN_STATUS
-const COMMANDS_LOGGING_MIN_STATUS: i16 = 150;
+/// `COMMANDS_LOGGING_MIN_STATUS` (common/features.h): a command anybody may use is not logged
+const COMMANDS_LOGGING_MIN_STATUS: i16 = 1;
 
 #[cfg(test)]
 mod tests {

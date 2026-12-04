@@ -1589,7 +1589,8 @@ mod invite_tests {
     #[tokio::test(flavor = "current_thread")]
     async fn group_chat_keeps_its_language_and_teaches_it() {
         use eq_rof2::ops::{OP_ChannelMessage, OP_SimpleMessage, OP_SkillUpdate};
-        const ELVISH: u8 = 4;
+        // Language::DarkElvish
+        const DARK_ELVISH: u8 = 4;
         let (mut s, _) = itest::server(0, itest::dead_db(), vec![itest::test_zone_row()]);
         s.zone = Some(crate::zone::Zone::new(
             &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
@@ -1603,7 +1604,7 @@ mod invite_tests {
             c.character_id = ids.len() as u32 + 1;
             c.max_hp = 100;
             c.set_combat_hp(100);
-            c.pp.languages[usize::from(ELVISH)] = skill;
+            c.pp.languages[usize::from(DARK_ELVISH)] = skill;
             c.pp.languages[0] = 100;
             c.data_loaded = true;
             ids.push(s.entity.add_client(c));
@@ -1640,11 +1641,12 @@ mod invite_tests {
                     .count(),
             )
         };
-        let skill = |s: &Server, who: u16| s.entity.clients[&who].pp.languages[usize::from(ELVISH)];
+        let skill =
+            |s: &Server, who: u16| s.entity.clients[&who].pp.languages[usize::from(DARK_ELVISH)];
 
-        // no chance at all: the message, in Elvish at the lower of the two skills, and nothing learned
+        // no chance at all: the message, in Dark Elvish at the lower of the two skills, and nothing learned
         s.rules.set("Character:SkillUpModifier", "0");
-        s.send_group_chat(speaker, ELVISH, 60, b"mae govannen")
+        s.send_group_chat(speaker, DARK_ELVISH, 60, b"mae govannen")
             .await;
         assert_eq!(heard(&mut s, speaker), (vec![(4, 60)], vec![], 0));
         assert_eq!(heard(&mut s, pupil), (vec![(4, 30)], vec![], 0));
@@ -1656,7 +1658,7 @@ mod invite_tests {
 
         // a certain chance: the pupil and the speaker learn, the member who hides group chat does not
         s.rules.set("Character:SkillUpModifier", "100000");
-        s.send_group_chat(speaker, ELVISH, 60, b"mae govannen")
+        s.send_group_chat(speaker, DARK_ELVISH, 60, b"mae govannen")
             .await;
         assert_eq!(heard(&mut s, pupil), (vec![(4, 30)], vec![(104, 31)], 1));
         assert_eq!(heard(&mut s, speaker), (vec![(4, 60)], vec![(104, 61)], 1));
@@ -1667,18 +1669,18 @@ mod invite_tests {
 
         // without the rule the speaker's own words teach the speaker nothing
         s.rules.set("Skills:SelfLanguageLearning", "false");
-        s.send_group_chat(speaker, ELVISH, 61, b"mae govannen")
+        s.send_group_chat(speaker, DARK_ELVISH, 61, b"mae govannen")
             .await;
         assert_eq!((skill(&s, pupil), skill(&s, speaker)), (32, 61));
 
         // a listener who knows the language better than the speaker learns nothing, nor do the dead
-        s.cl(pupil).unwrap().pp.languages[usize::from(ELVISH)] = 90;
-        s.send_group_chat(speaker, ELVISH, 61, b"mae govannen")
+        s.cl(pupil).unwrap().pp.languages[usize::from(DARK_ELVISH)] = 90;
+        s.send_group_chat(speaker, DARK_ELVISH, 61, b"mae govannen")
             .await;
         assert_eq!(skill(&s, pupil), 90);
-        s.cl(pupil).unwrap().pp.languages[usize::from(ELVISH)] = 10;
+        s.cl(pupil).unwrap().pp.languages[usize::from(DARK_ELVISH)] = 10;
         s.cl(pupil).unwrap().combat.dead = true;
-        s.send_group_chat(speaker, ELVISH, 61, b"mae govannen")
+        s.send_group_chat(speaker, DARK_ELVISH, 61, b"mae govannen")
             .await;
         assert_eq!(skill(&s, pupil), 10);
 

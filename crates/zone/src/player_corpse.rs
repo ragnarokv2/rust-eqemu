@@ -1569,14 +1569,21 @@ impl Server {
         } else if op == OP_RezzComplete.0 {
             // the answer came back to the zone the corpse is in: the corpse is the one the offer
             // named (database id), never a name a client typed
-            if let Some(p) = self
-                .entity
-                .corpses
-                .values_mut()
-                .filter_map(|c| c.player.as_mut())
-                .find(|p| p.db_id == dbid && dbid != 0)
+            // a spell that only summons the player to the corpse (SE_SummonToCorpse) leaves the corpse
+            // open to a resurrection
+            let summon_only = self.spells.get(r.spellid as u16).is_some_and(|e| {
+                e.formula
+                    .effect_id
+                    .contains(&crate::spell_corpse::SE_SUMMON_TO_CORPSE)
+            });
+            if !summon_only
+                && let Some(p) = self
+                    .entity
+                    .corpses
+                    .values_mut()
+                    .filter_map(|c| c.player.as_mut())
+                    .find(|p| p.db_id == dbid && dbid != 0)
             {
-                // spells that summon to a corpse are not ported: every rez completes it
                 p.rezzed = true;
                 p.complete_resurrection(false);
             }

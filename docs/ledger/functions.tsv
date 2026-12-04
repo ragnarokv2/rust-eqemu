@@ -10794,7 +10794,7 @@ zone/spell_effects.cpp Mob::VirusEffectProcess	unknown		-
 zone/spell_effects.cpp NPC::GetFocusEffect	unknown		-	
 zone/spells.cpp CalcBuffDuration_formula	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Client::CheckFizzle	unknown		-	
-zone/spells.cpp Client::CheckSongSkillIncrease	unknown		-	
+zone/spells.cpp Client::CheckSongSkillIncrease	present	crates/zone/src/bard.rs	-	
 zone/spells.cpp Client::CheckSpecializeIncrease	unknown		-	
 zone/spells.cpp Client::DeleteItemRecastTimer	unknown		-	
 zone/spells.cpp Client::FindEmptyMemSlot	unknown		-	

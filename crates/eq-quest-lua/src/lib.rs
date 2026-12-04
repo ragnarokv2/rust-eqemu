@@ -41,6 +41,7 @@ mod stat_bonuses_api;
 mod zone_events;
 
 pub use act_api::{ActOp, NpcOp};
+pub use host::{BagItem, SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use host::{
     BucketScope, BuffFadeKind, ClientOp, ClientSpells, CorpseInfo, CorpseOp, DataCall, DoorInfo,
     DoorOp, DzInfo, DzLocArg, DzOpKind, EntKind, EntRef, ExpCall, ExpReply, FactionArgs, GroupOp,
@@ -53,7 +54,6 @@ pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,
     STATE_LINKDEAD, STATE_MELEE_DISABLED,
 };
-pub use host::{SqlCall, SqlConn, SqlParam, SqlReply, SqlVal};
 pub use packet_api::unhandled_opcode_data;
 pub use zone_events::ZoneArgs;
 

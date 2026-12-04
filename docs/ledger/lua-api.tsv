@@ -577,7 +577,7 @@ Client:ShowZoneShardMenu	missing			method
 Client:Signal	present	crates/eq-quest-lua		method
 Client:Sit	present	crates/eq-quest-lua		method
 Client:Stand	present	crates/eq-quest-lua		method
-Client:SummonBaggedItems	missing			method
+Client:SummonBaggedItems	present	crates/eq-quest-lua		method
 Client:SummonItem	present	crates/eq-quest-lua		method, 9 overloads
 Client:SummonItemIntoInventory	present	crates/eq-quest-lua		method
 Client:TGB	missing			method
@@ -1095,7 +1095,7 @@ Inventory:GetItem	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:GetSlotByItemInst	missing			method
 Inventory:HasAugmentEquippedByID	present	crates/eq-quest-lua		method
 Inventory:HasItem	present	crates/eq-quest-lua		method, 3 overloads
-Inventory:HasItemByLoreGroup	missing			method, 2 overloads
+Inventory:HasItemByLoreGroup	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:HasItemByUse	missing			method, 3 overloads
 Inventory:HasItemEquippedByID	present	crates/eq-quest-lua		method
 Inventory:HasSpaceForItem	missing			method

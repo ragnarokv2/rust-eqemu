@@ -513,6 +513,19 @@ impl UserData for Inventory {
                 Ok(true)
             },
         );
+        // HasItemByLoreGroup(loregroup[, where]): the slot holding an item of the lore group, -1 for none
+        // (where defaults to 0xFF, every place)
+        m.add_method(
+            "HasItemByLoreGroup",
+            |_, i, (group, wh): (u32, Option<i64>)| {
+                Ok(if i.client == 0 {
+                    -1
+                } else {
+                    i.host
+                        .client_inv_has_lore_group(i.client, group, wh.unwrap_or(0xFF) as u8)
+                })
+            },
+        );
         // HasItem(item_id[, quantity[, where]]): InventoryProfile::HasItem defaults quantity 0, where 0xFF;
         // the int arguments are cast to uint8 as in the C++ call
         m.add_method(
@@ -743,6 +756,16 @@ pub(crate) fn kind_of(host: &Rc<dyn QuestHost>, id: u32) -> EntRef {
         _ => null(),
     }
 }
+
+/// the augment keys of an item table (`SummonItemIntoInventory`, `SummonBaggedItems`)
+const AUGMENT_KEYS: [&str; 6] = [
+    "augment_one",
+    "augment_two",
+    "augment_three",
+    "augment_four",
+    "augment_five",
+    "augment_six",
+];
 
 pub(crate) fn client_only(e: &Ent, method: &str) -> mlua::Result<()> {
     if e.r.kind == EntKind::Client {
@@ -2883,6 +2906,34 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // SummonBaggedItems(bag_item_id, {{item_id, charges, attuned, augment_one .. augment_six}, ...}):
+    // the rows in table order
+    m.add_method(
+        "SummonBaggedItems",
+        |_, e, (bag_id, list): (u32, mlua::Table)| {
+            client_only(e, "SummonBaggedItems")?;
+            let mut items = Vec::new();
+            for row in list.sequence_values::<mlua::Table>() {
+                let t = row?;
+                let mut augments = [0u32; 6];
+                for (i, k) in AUGMENT_KEYS.iter().enumerate() {
+                    augments[i] = t.get::<Option<u32>>(*k)?.unwrap_or(0);
+                }
+                items.push(crate::host::BagItem {
+                    item_id: t.get::<Option<u32>>("item_id")?.unwrap_or(0),
+                    charges: t.get::<Option<i16>>("charges")?.unwrap_or(0),
+                    augments,
+                    attuned: t.get::<Option<bool>>("attuned")?.unwrap_or(false),
+                });
+            }
+            e.host.act(HostAction::SummonBaggedItems {
+                client: e.r.id,
+                bag_id,
+                items,
+            });
+            Ok(())
+        },
+    );
     // SummonItemIntoInventory({item_id, charges, augment_one .. augment_six, attuned}): SummonItem
     // into the first free slot FindFreeSlot gives (the cursor when the bags are full)
     m.add_method("SummonItemIntoInventory", |lua, e, t: mlua::Table| {
@@ -2893,17 +2944,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         let charges: i16 = t.get::<Option<i16>>("charges")?.unwrap_or(-1);
         let mut augments = [0u32; 6];
-        for (i, k) in [
-            "augment_one",
-            "augment_two",
-            "augment_three",
-            "augment_four",
-            "augment_five",
-            "augment_six",
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (i, k) in AUGMENT_KEYS.iter().enumerate() {
             augments[i] = t.get::<Option<u32>>(*k)?.unwrap_or(0);
         }
         let attuned = t.get::<Option<bool>>("attuned")?.unwrap_or(false);

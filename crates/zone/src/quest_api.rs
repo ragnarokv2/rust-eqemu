@@ -1131,6 +1131,14 @@ impl Server {
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }
+            HostAction::SummonBaggedItems {
+                client,
+                bag_id,
+                items,
+            } => {
+                self.summon_bagged_items(client as u16, bag_id, &items)
+                    .await;
+            }
             HostAction::SummonItemIntoInventory {
                 client,
                 item_id,

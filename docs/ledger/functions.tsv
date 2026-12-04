@@ -1282,7 +1282,7 @@ zone/client.cpp Client::SplitCommandHelpText	unknown		-
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
 zone/client.cpp Client::SummonAndRezzAllCorpses	present	crates/zone/src/spell_corpse.rs	-	
-zone/client.cpp Client::SummonBaggedItems	unknown		-	
+zone/client.cpp Client::SummonBaggedItems	present	crates/zone/src/spell_summon_item.rs	-	
 zone/client.cpp Client::SuspendMinion	present	crates/zone/src/pets.rs	-	
 zone/client.cpp Client::TakeMoneyFromPP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::TakePlatinum	present	crates/zone/src/gmcmd_more.rs	-	
@@ -13172,7 +13172,7 @@ common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	u
 common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItem	present	crates/eq-quest-lua/src/host.rs	-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasItemByLoreGroup	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::HasItemByLoreGroup	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemByUse	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	unknown		-	

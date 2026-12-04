@@ -319,7 +319,7 @@ Client:GetCorpseID	missing			method
 Client:GetCorpseItemAt	missing			method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
 Client:GetDiscSlotBySpellID	present	crates/eq-quest-lua		method
-Client:GetDisciplineTimer	missing			method
+Client:GetDisciplineTimer	present	crates/eq-quest-lua		method
 Client:GetDuelTarget	present	crates/eq-quest-lua		method
 Client:GetEXP	present	crates/eq-quest-lua		method
 Client:GetEXPForLevel	present	crates/eq-quest-lua		method
@@ -350,9 +350,9 @@ Client:GetIntoxication	present	crates/eq-quest-lua		method
 Client:GetInventory	present	crates/eq-quest-lua		method
 Client:GetInventorySlots	missing			method
 Client:GetInvulnerableEnvironmentDamage	missing			method
-Client:GetItemCooldown	missing			method
+Client:GetItemCooldown	present	crates/eq-quest-lua		method
 Client:GetItemIDAt	present	crates/eq-quest-lua		method
-Client:GetKeyRing	missing			method
+Client:GetKeyRing	present	crates/eq-quest-lua		method
 Client:GetLDoNLosses	present	crates/eq-quest-lua		method
 Client:GetLDoNLossesTheme	present	crates/eq-quest-lua		method
 Client:GetLDoNPointsTheme	present	crates/eq-quest-lua		method
@@ -440,9 +440,9 @@ Client:IsTaskActivityActive	present	crates/eq-quest-lua		method
 Client:IsTaskCompleted	present	crates/eq-quest-lua		method
 Client:KeyRingAdd	present	crates/eq-quest-lua		method
 Client:KeyRingCheck	present	crates/eq-quest-lua		method
-Client:KeyRingClear	missing			method
-Client:KeyRingList	missing			method, 2 overloads
-Client:KeyRingRemove	missing			method
+Client:KeyRingClear	present	crates/eq-quest-lua		method
+Client:KeyRingList	present	crates/eq-quest-lua		method, 2 overloads
+Client:KeyRingRemove	present	crates/eq-quest-lua		method
 Client:Kick	present	crates/eq-quest-lua		method
 Client:LearnDisciplines	present	crates/eq-quest-lua		method
 Client:LearnRecipe	present	crates/eq-quest-lua		method
@@ -488,13 +488,13 @@ Client:RemoveLDoNLoss	missing			method
 Client:RemoveLDoNWin	missing			method
 Client:RemoveRadiantCrystals	present	crates/eq-quest-lua		method
 Client:ResetAA	present	crates/eq-quest-lua		method
-Client:ResetAllCastbarCooldowns	missing			method
-Client:ResetAllDisciplineTimers	missing			method
+Client:ResetAllCastbarCooldowns	present	crates/eq-quest-lua		method
+Client:ResetAllDisciplineTimers	present	crates/eq-quest-lua		method
 Client:ResetAlternateAdvancementRank	missing			method
-Client:ResetCastbarCooldownBySlot	missing			method
-Client:ResetCastbarCooldownBySpellID	missing			method
-Client:ResetDisciplineTimer	missing			method
-Client:ResetItemCooldown	missing			method
+Client:ResetCastbarCooldownBySlot	present	crates/eq-quest-lua		method
+Client:ResetCastbarCooldownBySpellID	present	crates/eq-quest-lua		method
+Client:ResetDisciplineTimer	present	crates/eq-quest-lua		method
+Client:ResetItemCooldown	present	crates/eq-quest-lua		method
 Client:ResetLeadershipAA	missing			method
 Client:ResetTrade	missing			method
 Client:RewardFaction	present	crates/eq-quest-lua		method
@@ -553,7 +553,7 @@ Client:SetHorseId	present	crates/eq-quest-lua		method
 Client:SetHunger	present	crates/eq-quest-lua		method
 Client:SetIPExemption	present	crates/eq-quest-lua		method
 Client:SetInvulnerableEnvironmentDamage	missing			method
-Client:SetItemCooldown	missing			method
+Client:SetItemCooldown	present	crates/eq-quest-lua		method
 Client:SetLDoNPoints	missing			method
 Client:SetLanguageSkill	present	crates/eq-quest-lua		method
 Client:SetMaterial	missing			method

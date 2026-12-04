@@ -380,6 +380,10 @@ impl QuestHost for Fake {
             crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
+            crate::DataCall::KeyRingList { .. } => Some("7,11".into()),
+            crate::DataCall::KeyRingClear { .. } | crate::DataCall::KeyRingRemove { .. } => {
+                Some("1".into())
+            }
             crate::DataCall::IpExemption { ip } => (ip == "10.1.2.3").then(|| "4".into()),
             crate::DataCall::NameLookup { what, id, name } => match what {
                 "guild_id" | "group_id" | "raid_id" => Some(id.wrapping_add(1).to_string()),
@@ -3900,6 +3904,76 @@ end"#,
             .any(|l| l.contains("I am unable to locate NPC type 999")),
         "{c:?}"
     );
+}
+
+#[test]
+fn client_cooldown_calls_go_to_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetItemCooldown(77, 30)
+  c:ResetItemCooldown(77)
+  c:ResetDisciplineTimer(2)
+  c:ResetAllDisciplineTimers()
+  c:ResetCastbarCooldownBySlot(-1)
+  c:ResetAllCastbarCooldowns()
+  c:ResetCastbarCooldownBySpellID(200)
+  e.self:Say(c:GetItemCooldown(77) .. "," .. c:GetDisciplineTimer(2))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("SetItemCooldown", 77, 30),
+            ("ResetItemCooldown", 77, 0),
+            ("ResetDisciplineTimer", 2, 0),
+            ("ResetAllDisciplineTimers", 0, 0),
+            ("ResetCastbarCooldownBySlot", -1, 0),
+            ("ResetAllCastbarCooldowns", 0, 0),
+            ("ResetCastbarCooldownBySpellID", 200, 0),
+        ]
+    );
+}
+
+#[test]
+fn key_ring_list_get_remove_clear() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:KeyRingList()
+  e.self:Say(table.concat(c:GetKeyRing(), ",") .. tostring(c:KeyRingRemove(7)) .. tostring(c:KeyRingClear()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(
+        c.contains(&format!("message {CLIENT} 4 Keys on Keyring:")),
+        "{c:?}"
+    );
+    assert!(c.contains(&format!("message {CLIENT} 4 Item11")), "{c:?}");
+    assert!(c.iter().any(|l| l.contains("7,11truetrue")), "{c:?}");
 }
 
 #[test]

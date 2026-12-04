@@ -206,6 +206,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetHunger", Client, Int),
     ("GetThirst", Client, Int),
     ("GetIntoxication", Client, Int),
+    ("GetItemCooldown", Client, Int),
+    ("GetDisciplineTimer", Client, Int),
 ];
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
@@ -214,6 +216,13 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetPetSpellID", Npc),
     ("GoFish", Client),
     ("LeaveGroup", Client),
+    ("SetItemCooldown", Client),
+    ("ResetItemCooldown", Client),
+    ("ResetDisciplineTimer", Client),
+    ("ResetAllDisciplineTimers", Client),
+    ("ResetCastbarCooldownBySlot", Client),
+    ("ResetAllCastbarCooldowns", Client),
+    ("ResetCastbarCooldownBySpellID", Client),
     ("ForageItem", Client),
     ("Kick", Client),
     ("WorldKick", Client),

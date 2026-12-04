@@ -270,6 +270,7 @@ mod quest_act_npc;
 mod quest_act_spell;
 mod quest_api;
 mod quest_client_reads;
+mod quest_cooldowns;
 mod quest_corpses;
 mod quest_group;
 pub mod quest_instances;

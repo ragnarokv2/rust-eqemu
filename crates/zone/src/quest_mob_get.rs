@@ -96,6 +96,9 @@ impl Server {
         ) {
             return Some(self.quest_task_set_get(id, key, args));
         }
+        if matches!(key, "GetItemCooldown" | "GetDisciplineTimer") {
+            return self.quest_cooldown_get(id, key, args);
+        }
         if id == 0 {
             return self.quest_group_get(key, args);
         }
@@ -750,6 +753,13 @@ impl Server {
             }
             "EnableTask" | "DisableTask" | "ResetTaskActivity" | "TaskSetSelector"
             | "UncompleteTask" => Box::pin(self.quest_task_set(id, key, a)).await,
+            "SetItemCooldown"
+            | "ResetItemCooldown"
+            | "ResetDisciplineTimer"
+            | "ResetAllDisciplineTimers"
+            | "ResetCastbarCooldownBySlot"
+            | "ResetAllCastbarCooldowns"
+            | "ResetCastbarCooldownBySpellID" => self.quest_cooldown_set(id, key, a).await,
             // Client::LeaveGroup: a group of two (or its leader leaving) disbands, else the member is removed
             "LeaveGroup" => Box::pin(self.client_leave_group(id)).await,
             // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)

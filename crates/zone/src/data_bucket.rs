@@ -476,6 +476,33 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::KeyRingList { char_id } => Some(
+            db.raw(&format!(
+                "SELECT item_id FROM {} WHERE char_id = {char_id} ORDER BY item_id ASC",
+                db.t("keyring")
+            ))
+            .await
+            .iter()
+            .filter_map(|r| cell(r, 0))
+            .collect::<Vec<_>>()
+            .join(","),
+        ),
+        DataCall::KeyRingClear { char_id } => {
+            db.raw(&format!(
+                "DELETE FROM {} WHERE char_id = {char_id}",
+                db.t("keyring")
+            ))
+            .await;
+            Some("1".into())
+        }
+        DataCall::KeyRingRemove { char_id, item_id } => {
+            db.raw(&format!(
+                "DELETE FROM {} WHERE char_id = {char_id} AND item_id = {item_id}",
+                db.t("keyring")
+            ))
+            .await;
+            Some("1".into())
+        }
         DataCall::Saylink {
             phrase,
             silent,
@@ -1138,6 +1165,20 @@ mod db_tests {
                 .as_deref(),
                 Some("0")
             );
+            add(7).await;
+            let list = |char_id| run(&db, DataCall::KeyRingList { char_id });
+            assert_eq!(list(55).await.as_deref(), Some("7,11"), "ascending");
+            run(
+                &db,
+                DataCall::KeyRingRemove {
+                    char_id: 55,
+                    item_id: 7,
+                },
+            )
+            .await;
+            assert_eq!(list(55).await.as_deref(), Some("11"));
+            run(&db, DataCall::KeyRingClear { char_id: 55 }).await;
+            assert_eq!(list(55).await.as_deref(), Some(""));
         })
         .await;
     }

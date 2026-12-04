@@ -1752,6 +1752,12 @@ pub enum DataCall {
     KeyRingCheck { char_id: u32, item_id: u32 },
     /// `Client:KeyRingAdd(item_id)`: "1" when it was added
     KeyRingAdd { char_id: u32, item_id: u32 },
+    /// `Client::KeyRingLoad` / `GetKeyRing`: the item ids, ascending, comma separated
+    KeyRingList { char_id: u32 },
+    /// `Client:KeyRingClear()`: "1" when the delete ran
+    KeyRingClear { char_id: u32 },
+    /// `Client:KeyRingRemove(item_id)`: "1" when the delete ran
+    KeyRingRemove { char_id: u32, item_id: u32 },
     /// `DelGlobal` / `eq.delete_global`
     GlobalDelete {
         name: String,

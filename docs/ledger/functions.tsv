@@ -1103,7 +1103,7 @@ zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
 zone/client.cpp Client::KeyRingClear	unknown		-	
 zone/client.cpp Client::KeyRingList	unknown		-	
-zone/client.cpp Client::KeyRingLoad	unknown		-	
+zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::KeyRingRemove	unknown		-	
 zone/client.cpp Client::Kick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::LDoNChest_SkillCheck	present	crates/zone/src/ldon.rs	-	

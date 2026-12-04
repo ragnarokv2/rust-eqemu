@@ -1191,7 +1191,7 @@ zone/client.cpp Client::SendGMCommand	present	crates/zone/src/gmcmd.rs	-
 zone/client.cpp Client::SendGroupCreatePacket	unknown		-	
 zone/client.cpp Client::SendGroupJoinAcknowledge	unknown		-	
 zone/client.cpp Client::SendGroupLeaderChangePacket	unknown		-	
-zone/client.cpp Client::SendHPUpdateMarquee	unknown		-	
+zone/client.cpp Client::SendHPUpdateMarquee	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::SendItemScale	unknown		-	
 zone/client.cpp Client::SendLogoutPackets	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::SendManaUpdate	present	crates/zone/src/hooks.rs	-	
@@ -3053,14 +3053,14 @@ zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-
 zone/entity.cpp EntityList::~EntityList	unknown		-	
 zone/exp.cpp Client::AddEXP	present	crates/zone/src/death.rs	-	
 zone/exp.cpp Client::AddLeadershipEXP	present	crates/zone/src/leadership.rs	-	
-zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest_api.rs	-	
+zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest.rs	-	
 zone/exp.cpp Client::CalcEXP	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::CalculateExp	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::CalculateLeadershipExp	present	crates/zone/src/client.rs	-	
 zone/exp.cpp Client::CalculateNormalizedAAExp	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::CalculateStandardAAExp	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::GetCharMaxLevelFromBucket	present	crates/zone/src/zone_entry.rs	-	
-zone/exp.cpp Client::GetCharMaxLevelFromQGlobal	unknown		-	
+zone/exp.cpp Client::GetCharMaxLevelFromQGlobal	present	crates/zone/src/zone_entry.rs	-	
 zone/exp.cpp Client::GetEXPForLevel	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::GetExperienceForKill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::GetRequiredAAExperience	present	crates/eq-formulas/src/formulas.rs	-	
@@ -10722,7 +10722,7 @@ zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_
 zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/spell_projectile.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
-zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
 zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
@@ -10869,7 +10869,7 @@ zone/spells.cpp Mob::CastedSpellFinished	unknown		-
 zone/spells.cpp Mob::CheckFizzle	unknown		-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
 zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
-zone/spells.cpp Mob::CheckStackConflict	unknown		-	
+zone/spells.cpp Mob::CheckStackConflict	present	crates/zone/src/buffs.rs	-	
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
 zone/spells.cpp Mob::ConeDirectional	unknown		-	
 zone/spells.cpp Mob::DetermineSpellTargets	unknown		-	
@@ -14439,7 +14439,7 @@ common/spdat.cpp GetSpellPartialMeleeRuneAmount	unknown		-
 common/spdat.cpp GetSpellPartialMeleeRuneReduction	unknown		-	
 common/spdat.cpp GetSpellProcLimitTimer	present	crates/zone/src/procs.rs	-	
 common/spdat.cpp GetSpellResistType	unknown		-	
-common/spdat.cpp GetSpellResurrectionSicknessCheck	unknown		-	
+common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp GetSpellStatValue	unknown		-	
 common/spdat.cpp GetSpellTargetType	unknown		-	
 common/spdat.cpp GetSpellTriggerSpellID	unknown		-	
@@ -14513,7 +14513,7 @@ common/spdat.cpp IsIncreaseDurationSpell	unknown		-
 common/spdat.cpp IsIncreaseRangeSpell	unknown		-	
 common/spdat.cpp IsInstantHealSpell	unknown		-	
 common/spdat.cpp IsInstrumentModifierAppliedToSpellEffect	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsInvisibleSpell	unknown		-	
+common/spdat.cpp IsInvisibleSpell	present	crates/zone/src/spell_restriction.rs	-	
 common/spdat.cpp IsInvulnerabilitySpell	unknown		-	
 common/spdat.cpp IsLDoNObjectSpell	unknown		-	
 common/spdat.cpp IsLichSpell	unknown		-	
@@ -14542,7 +14542,7 @@ common/spdat.cpp IsResistanceBuffSpell	unknown		-
 common/spdat.cpp IsResistanceOnlySpell	unknown		-	
 common/spdat.cpp IsRestAllowedSpell	unknown		-	
 common/spdat.cpp IsResurrectSpell	unknown		-	
-common/spdat.cpp IsResurrectionEffects	unknown		-	
+common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsRuneSpell	unknown		-	
 common/spdat.cpp IsSacrificeSpell	unknown		-	

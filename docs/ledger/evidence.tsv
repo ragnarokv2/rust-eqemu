@@ -132,3 +132,18 @@ rules	QueryServ:PlayerLogIssuedCommandes	excluded		no upstream reader at 1d9cb5c
 rules	QueryServ:PlayerLogAlternateCurrencyTransactions	excluded		no upstream reader at 1d9cb5c (declared in ruletypes.h, never read)
 rules	Character:SkillCapMaxLevel	present	crates/zone/src/combat_data.rs	pub const SKILL_CAP_MAX_LEVEL
 rules	Bazaar:MaxSearchResults	excluded		read only by the Titanium and UF decoders of upstream (S4 client versions other than RoF2)
+rules	Aggro:AggroBotPets	excluded		S1 bots: read only for bot pets
+rules	Zone:AllowCrossZoneSpellsOnBots	excluded		S1 bots: the cross zone spell packets that name a bot
+rules	Zone:AllowCrossZoneSpellsOnMercs	excluded		S2 mercenaries: the cross zone spell packets that name a merc
+rules	Spells:FRProjectileItem_Titanium	excluded		S4 client versions other than RoF2: the Titanium projectile item id
+rules	World:TitaniumStartZoneID	excluded		S4 client versions other than RoF2: where a Titanium client starts
+rules	Command:MaxHelpLineLength	excluded		S1 bots: read only by Client::SendBotCommandHelpWindow
+rules	GM:MinStatusToSummonItem	excluded		upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp)
+rules	Analytics:CrashReporting	excluded		uploads the crash dumps of the C++ programs to the EQEmu analytics server; the Rust programs have no such reporter
+rules	Range:SpellParticles	excluded		read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots)
+rules	Cheat:EnableMQGhostDetector	excluded		the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++, the RoF2 client has no OP_MovementHistoryList)
+rules	Cheat:MQGhostExemptStatus	excluded		the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++)
+rules	Map:MobZVisualDebug	excluded		developer visual debug: an appearance effect on every z correction
+rules	Map:MobPathingVisualDebug	excluded		developer visual debug: marker NPCs along a path
+rules	Character:OPClientUpdateVisualDebug	excluded		developer visual debug: appearance effects on every position update
+rules	Character:BaseHPRegenBonusRaces	excluded		read only by Client::LevelRegen, which only the web API row and the stats window show; HP regeneration does not use it

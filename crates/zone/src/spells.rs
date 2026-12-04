@@ -603,8 +603,15 @@ impl Server {
             || c.casting.is_casting()
             || recovering
             || (c.combat.stun.active() || c.buffs.mezzed)
-            || c.casting.recast.contains_key(&spell_id)
         {
+            return;
+        }
+        // CastSpell: the spell's reuse timer runs. "Spell recast time not yet met." (SPELL_RECAST) and
+        // StopCasting, which frees the client's cast bar
+        if c.casting.recast.contains_key(&spell_id) {
+            c.message_string(13, 236);
+            let gem = if slot < MAX_GEMS { slot as i32 } else { -1 };
+            self.send_spell_mana(id, spell_id, gem, false);
             return;
         }
         // Handle_OP_CastSpell: BreakInvisibleSpells
@@ -1880,6 +1887,18 @@ mod knight_tests {
         next.pp.mem_spells[2] = u32::MAX;
         next.ptimers = ptimers;
         next.restore_spell_recasts(now + 20);
+        // a cast of the spell itself is refused with "Spell recast time not yet met." and the cast bar is freed
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.outbox.clear();
+        s.handle_cast_spell(client, &gem_cast(0, 700, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
+        let out = &s.entity.clients[&client].outbox;
+        assert!(
+            out.iter()
+                .any(|(op, b)| *op == eq_rof2::ops::OP_SimpleMessage
+                    && b[..4] == 236u32.to_le_bytes())
+        );
+        assert!(out.iter().any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange));
         assert_eq!({ next.pp.spellSlotRefresh }[..3], [40_000, 0, 0]);
         assert_eq!(next.casting.recast[&700].remaining(), 40_000);
         assert!(!next.casting.recast.contains_key(&701));

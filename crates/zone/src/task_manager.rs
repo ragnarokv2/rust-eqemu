@@ -912,6 +912,19 @@ pub fn has_explore_task_check(cts: &ClientTaskState, tm: &TaskManager) -> bool {
 }
 
 impl Server {
+    /// `TaskSystem:UpdateOneElementPerTask`: only the first element of each task is updated
+    /// (the `break` in `ClientTaskState::UpdateTasks`).
+    pub(crate) fn one_per_task(&self, updates: Vec<(u32, usize)>) -> Vec<(u32, usize)> {
+        if !self.rules.b("TaskSystem:UpdateOneElementPerTask") {
+            return updates;
+        }
+        let mut seen = std::collections::HashSet::new();
+        updates
+            .into_iter()
+            .filter(|(t, _)| seen.insert(*t))
+            .collect()
+    }
+
     pub async fn load_tasks(&mut self) -> Result<(), String> {
         self.tasks.load_tasks(&self.db).await
     }
@@ -1272,6 +1285,23 @@ impl Server {
         };
 
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
+            // the live message of each increment of a non-shared task
+            if type_ != TaskType::Shared {
+                let msg_count = if act.activity_type == TaskActivityType::GiveCash {
+                    1
+                } else {
+                    count
+                        .min(self.rules.i("TaskSystem:MaxUpdateMessages"))
+                        .max(0)
+                };
+                for _ in 0..msg_count {
+                    c.message_string_args(
+                        crate::worldserver::chat::DEFAULT_TEXT,
+                        crate::tasks::TASK_UPDATED as u32,
+                        &[task.title.as_bytes()],
+                    );
+                }
+            }
             let pkt = self
                 .tasks
                 .build_task_activity_long(&task, task_id, activity_id, slot, done);
@@ -1511,7 +1541,7 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in updates {
+        for (task_id, act_id) in self.one_per_task(updates) {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -1560,7 +1590,7 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in updates {
+        for (task_id, act_id) in self.one_per_task(updates) {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -1601,7 +1631,7 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in updates {
+        for (task_id, act_id) in self.one_per_task(updates) {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -1648,7 +1678,7 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in updates {
+        for (task_id, act_id) in self.one_per_task(updates) {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -1696,7 +1726,7 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in updates {
+        for (task_id, act_id) in self.one_per_task(updates) {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -1750,7 +1780,7 @@ impl Server {
             }
             to_update
         };
-        for (task_id, act_id) in updates {
+        for (task_id, act_id) in self.one_per_task(updates) {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -2054,6 +2084,45 @@ mod accept_tests {
         assert!(out.iter().any(|(op, _)| *op == OP_CancelTask));
         // a task the client does not have is ignored
         s.fail_task(id, TASK).await;
+    }
+
+    /// `TaskSystem:MaxUpdateMessages`: "task updated" once per counted step, up to the rule.
+    #[tokio::test]
+    async fn task_update_messages_follow_the_rule() {
+        let task = quest(|t| {
+            t.activities.push(crate::tasks::ActivityInformation {
+                goal_count: 50,
+                ..Default::default()
+            });
+        });
+        let (mut s, id) = setup(task);
+        s.accept_task(id, TASK, NPC, false).await;
+        let msgs = |s: &mut Server| {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_FormattedMessage)
+                .count();
+            c.outbox.clear();
+            n
+        };
+        msgs(&mut s);
+        s.update_task_activity(id, TASK, 0, 3).await;
+        assert_eq!(msgs(&mut s), 3);
+        s.rules.set("TaskSystem:MaxUpdateMessages", "2");
+        s.update_task_activity(id, TASK, 0, 3).await;
+        assert_eq!(msgs(&mut s), 2);
+    }
+
+    /// `TaskSystem:UpdateOneElementPerTask`: one update per task, not one per matching element.
+    #[tokio::test]
+    async fn one_element_per_task_rule() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        let all = vec![(1, 0), (1, 1), (2, 0)];
+        assert_eq!(s.one_per_task(all.clone()), vec![(1, 0), (2, 0)]);
+        s.rules.set("TaskSystem:UpdateOneElementPerTask", "false");
+        assert_eq!(s.one_per_task(all.clone()), all);
     }
 
     #[test]

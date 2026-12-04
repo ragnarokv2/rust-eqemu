@@ -10989,7 +10989,7 @@ zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	unknown		-
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zone/src/quest_api.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	unknown		-	

@@ -3215,7 +3215,7 @@ Nothing to port (upstream has no reader or leaves it to the client): `ShadowStep
 ## Rules read by name (WP-14, 2026-12-03)
 
 Of the 193 rules the ledger listed as `missing`, 28 are not read by any upstream code and 165 are. The per-rule table
-(upstream call site, Rust status) is kept with the work notes; the result: six rules now read like upstream and the rest are not
+(upstream call site, Rust status) is kept with the work notes; the result: eight rules now read like upstream and the rest are not
 read because the behavior they switch is not ported yet (a rule follows its feature).
 
 Now read: `Combat:NPCAttackMagicLevel` (an NPC at or above the level hurts a "melee immune except magical" target, as
@@ -3223,7 +3223,7 @@ Now read: `Combat:NPCAttackMagicLevel` (an NPC at or above the level hurts a "me
 to the target, "You must target a player first..." without one; the C++ also lets a bot target through, not ported) and
 `Character:OnInviteReceiveAlreadyinGroupMessage`, `TaskSystem:RecordCompletedTasks` (loading, saving, completing a task and the
 repeatable check were hard-coded on) and `TaskSystem:RecordCompletedOptionalActivities` (the zone-tick save was hard-coded off),
-`Skills:TrackingAutoRefreshSkillUps` (a tracking client that moves raises Tracking with a 70% roll, `CheckIncreaseSkill(..., -20)`).
+`TaskSystem:MaxUpdateMessages` (a task update sends the "task updated" message once per counted step, up to the rule; shared tasks send it only on activity completion, not ported) and `TaskSystem:UpdateOneElementPerTask` (default on: one element per task per event, as `ClientTaskState::UpdateTasks`), `Skills:TrackingAutoRefreshSkillUps` (a tracking client that moves raises Tracking with a 70% roll, `CheckIncreaseSkill(..., -20)`).
 
 Already read through a built name: the 15 `Character:<Class>TrackingDistanceMultiplier` rules (the ledger's name test misses them).
 Still not read, behavior not ported: `Character:UnmemSpellsOnDeath`, `PetsUseReagents`, `SkillUpFromItems`, `DismountWater`,

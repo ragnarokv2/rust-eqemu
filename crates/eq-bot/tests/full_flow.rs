@@ -710,7 +710,7 @@ end
         .with_model(|m| {
             m.spawns
                 .values()
-                .find(|s| s.info.is_npc)
+                .find(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
         })
         .unwrap();
@@ -1017,7 +1017,12 @@ end
         .await
         .expect("NPC spawns");
         let npc = bot
-            .with_model(|m| m.spawns.values().find(|s| s.info.is_npc).map(|s| s.info.id))
+            .with_model(|m| {
+                m.spawns
+                    .values()
+                    .find(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
+                    .map(|s| s.info.id)
+            })
             .unwrap() as u16;
         let me = bot.with_model(|m| m.me.id);
         bot.target_id(npc);

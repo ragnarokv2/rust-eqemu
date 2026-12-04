@@ -274,7 +274,6 @@ impl QuestHost for Fake {
             kill_count: 4,
             enabled: true,
             pos: [1.5, 2.5, 3.5, 90.0],
-            ..Default::default()
         })
     }
     fn door_ids(&self) -> Vec<u32> {

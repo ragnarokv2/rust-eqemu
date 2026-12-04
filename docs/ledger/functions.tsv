@@ -11385,7 +11385,7 @@ zone/zone.cpp Zone::LoadMerchants	present	crates/zone/src/merchant.rs	-
 zone/zone.cpp Zone::LoadNPCEmotes	present	crates/zone/src/npc_emotes.rs	-	
 zone/zone.cpp Zone::LoadNewMerchantData	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadTempMerchantData	present	crates/zone/src/merchant.rs	-	
-zone/zone.cpp Zone::LoadVeteranRewards	present	crates/zone/src/ops_items.rs	-	
+zone/zone.cpp Zone::LoadVeteranRewards	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::LoadZoneBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	
 zone/zone.cpp Zone::LoadZoneCFG	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/zone.cpp Zone::LoadZoneDoors	present	crates/zone/src/doors.rs	-	

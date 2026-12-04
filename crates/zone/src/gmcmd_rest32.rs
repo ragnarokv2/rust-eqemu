@@ -5,8 +5,8 @@
 //!
 //! Not ported: the "<type> reloaded for <zone>." emote to the GMs (`Zone::SendReloadMessage`), the client
 //! removal packets of objects and traps, `SendAlternateAdvancementStats`. Types with no cache in this port
-//! (alternate currencies, blocked spells, level EXP mods, loot, NPC emotes, titles, veteran rewards, DZ
-//! templates, data buckets) are read from the database when used, so there is nothing to reload; `commands`
+//! (alternate currencies, blocked spells, level EXP mods, loot, NPC emotes, titles, DZ templates, data
+//! buckets) are read from the database when used, so there is nothing to reload; `commands`
 //! and `opcodes` are compiled in and `perl_event_export_settings` has no Perl to feed.
 
 use crate::Server;
@@ -225,6 +225,11 @@ impl Server {
                 done("Zone points")
             }
             // nothing cached, compiled in or without a counterpart here (see the file header)
+            // Zone::LoadVeteranRewards: the cache is read again at the next claim window
+            31 => {
+                self.vet_rewards = None;
+                done("Veteran Rewards")
+            }
             _ => vec!["Nothing to reload for this type in this port".into()],
         }
     }
@@ -262,6 +267,7 @@ impl Server {
         self.load_zone_objects().await;
         self.load_zone_doors().await;
         self.respawn_all_doors();
+        self.vet_rewards = None;
         self.reload_type_rest(34).await;
     }
 
@@ -338,5 +344,10 @@ mod tests {
         assert_eq!(l[1], "Variables reloaded");
         let l = run(&mut s, a, "#reload loot").await;
         assert_eq!(l[1], "Nothing to reload for this type in this port");
+        // the cached veteran rewards are dropped, to be read again (before, they were kept for good)
+        s.vet_rewards = Some(vec![]);
+        let l = run(&mut s, a, "#reload veteran_rewards").await;
+        assert_eq!(l[1], "Veteran Rewards reloaded");
+        assert!(s.vet_rewards.is_none());
     }
 }

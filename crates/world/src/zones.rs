@@ -1022,6 +1022,13 @@ impl World {
                     return;
                 };
                 if sci.port == 0 {
+                    // a zone that could not bind its port asks again: the old port goes to the end
+                    // of the free ports
+                    let old = self.zone_mut(zs).map_or(0, |z| z.client_port);
+                    if old != 0 {
+                        eq_log::info!("[zone] Zone gave back port [{old}]");
+                        self.ports_free.push_back(old);
+                    }
                     let port = self.available_zone_port();
                     if let Some(z) = self.zone_mut(zs) {
                         z.client_port = port;
@@ -1991,6 +1998,21 @@ mod barter_route_tests {
         p[12..16].copy_from_slice(&7u32.to_le_bytes());
         p[108..108 + seller.len()].copy_from_slice(seller.as_bytes());
         p
+    }
+
+    /// A zone that asks for a port a second time (it could not bind the first) gets the next free port,
+    /// and the first goes to the end of the free ports.
+    #[tokio::test]
+    async fn a_zone_that_asks_again_gets_the_next_port() {
+        let mut w = world();
+        let mut rx = add_zone(&mut w, 1, 0, 0);
+        let ask = to_vec(&zeroed::<ServerConnectInfo>());
+        w.zone_handle_message(1, ops::SetConnectInfo, &ask).await;
+        assert_eq!(w.zs[0].client_port, 7000);
+        w.zone_handle_message(1, ops::SetConnectInfo, &ask).await;
+        assert_eq!(w.zs[0].client_port, 7001);
+        assert_eq!(w.ports_free, [7002, 7000]);
+        assert_eq!(got(&mut rx), 2);
     }
 
     /// The answer of a barter sale goes to the zone and instance that asked, not to wherever the seller has

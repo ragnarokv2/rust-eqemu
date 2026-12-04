@@ -31,17 +31,7 @@ impl Server {
         strn0cpy(&mut ln.launcher_name, self.launcher_name.as_bytes());
         strn0cpy(&mut ln.zone_name, self.launched_name.as_bytes());
         self.world.send(OP_SET_LAUNCH_NAME, pod::bytes(&ln));
-
-        let mut sci: ServerConnectInfo = pod::zeroed();
-        sci.port = self.cfg.zone_port;
-        if !self.cfg.world_address.is_empty() {
-            strn0cpy(&mut sci.address, self.cfg.world_address.as_bytes());
-        }
-        if !self.cfg.local_address.is_empty() {
-            strn0cpy(&mut sci.local_address, self.cfg.local_address.as_bytes());
-        }
-        sci.process_id = std::process::id();
-        self.world.send(OP_SET_CONNECT_INFO, pod::bytes(&sci));
+        self.send_connect_info();
 
         if let Some(z) = &self.zone {
             let (id, inst, desc) = (z.zone_id, z.instance_id, z.description());
@@ -56,6 +46,21 @@ impl Server {
         let mut zb: ZoneBoot_Struct = pod::zeroed();
         strn0cpy(&mut zb.compile_time, COMPILE_TIME.as_bytes());
         self.world.send(OP_LS_ZONE_BOOT, pod::bytes(&zb));
+    }
+
+    /// ServerOP_SetConnectInfo: this zone's port and addresses. Without a port (0) world assigns the next
+    /// free one of its range and answers with it.
+    pub fn send_connect_info(&mut self) {
+        let mut sci: ServerConnectInfo = pod::zeroed();
+        sci.port = self.cfg.zone_port;
+        if !self.cfg.world_address.is_empty() {
+            strn0cpy(&mut sci.address, self.cfg.world_address.as_bytes());
+        }
+        if !self.cfg.local_address.is_empty() {
+            strn0cpy(&mut sci.local_address, self.cfg.local_address.as_bytes());
+        }
+        sci.process_id = std::process::id();
+        self.world.send(OP_SET_CONNECT_INFO, pod::bytes(&sci));
     }
 
     /// WorldServer::SendEmoteMessage(to, guilddbid, minstatus = Player, type, message).

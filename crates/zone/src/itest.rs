@@ -289,6 +289,50 @@ async fn boot_lifecycle_against_a_fake_world() {
         .unwrap();
     assert_eq!(code, 0);
 }
+/// A zone whose assigned port is taken gives it back: it asks world for another port and binds that one
+/// (it stayed up without a socket while world sent clients to the dead port).
+#[tokio::test]
+async fn a_port_that_cannot_be_bound_is_given_back() {
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let (mut s, rx) = server(port, dead_db(), vec![test_zone_row()]);
+    s.skip_npc_load = true;
+    let task = tokio::spawn(serve(s, rx, ".".into(), 0));
+    let mut w = FakeWorld::accept(&l).await;
+    w.frame().await;
+    w.expect_any(OP_SET_CONNECT_INFO).await;
+
+    // world assigns a port that something else holds
+    let taken = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let mut a: ServerConnectInfo = pod::zeroed();
+    a.port = taken.local_addr().unwrap().port();
+    w.send(OP_SET_CONNECT_INFO, pod::bytes(&a)).await;
+    // the zone asks again, without a port
+    let again = w.expect_any(OP_SET_CONNECT_INFO).await;
+    let again: ServerConnectInfo = pod::read(&again).unwrap();
+    assert_eq!({ again.port }, 0);
+
+    // the next port is free: the zone binds it
+    let free = {
+        let u = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        u.local_addr().unwrap().port()
+    };
+    a.port = free;
+    w.send(OP_SET_CONNECT_INFO, pod::bytes(&a)).await;
+    let mut bound = false;
+    for _ in 0..80 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if tokio::net::UdpSocket::bind(("127.0.0.1", free))
+            .await
+            .is_err()
+        {
+            bound = true;
+            break;
+        }
+    }
+    assert!(bound, "the zone did not bind the second port");
+    task.abort();
+}
 
 // ---- database-backed tests: scratch copies of the real tables -------------------------------
 

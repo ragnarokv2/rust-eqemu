@@ -437,6 +437,8 @@ pub struct Server {
     pub entity: EntityList,
     /// the EQStreamManager, opened once the zone port is known
     pub net: Option<Net>,
+    /// set when the zone port could not be bound: the next try is not before this
+    pub net_retry_at: Option<Instant>,
     pub spells: Spells,
     /// casts a used-up rune queued for the next spell pass (spell_cures.rs)
     pub fade_casts: Vec<(u16, u16)>,
@@ -569,6 +571,9 @@ pub struct Server {
     pub hosted: Option<host::Hosted>,
 }
 
+/// how long the zone waits before it tries to bind a newly assigned port after a failed bind
+const NET_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
+
 impl Server {
     pub fn new(cfg: Config, db: Db, events: Events) -> Server {
         // The test binaries log to the real stdout/stderr (libtest does not capture those writes) from many threads
@@ -625,6 +630,7 @@ impl Server {
             bazaar_pending: HashMap::new(),
             entity: EntityList::default(),
             net: None,
+            net_retry_at: None,
             spells: Spells::default(),
             content_gen: 0,
             scheduler: eq_db_repos::scheduler::Scheduler::new(),
@@ -975,9 +981,13 @@ impl Server {
         }
     }
 
-    /// The EQStreamManager is created on the first loop pass that has a zone port.
+    /// The EQStreamManager is created on the first loop pass that has a zone port. A port that cannot be
+    /// bound is given back: world assigns another one and the bind is tried again after `NET_RETRY`.
     pub async fn open_net(&mut self) {
         if self.net.is_some() || self.cfg.zone_port == 0 {
+            return;
+        }
+        if self.net_retry_at.is_some_and(|at| Instant::now() < at) {
             return;
         }
         self.start_metrics_server().await;
@@ -992,12 +1002,16 @@ impl Server {
             {
                 Ok(s) => s,
                 Err(e) => {
+                    // The zone would stay up without a socket while world sends clients to the port.
+                    // A connect info without a port makes world hand out the next port of its range.
                     log!(
                         Error,
-                        "Unable to bind UDP port [{}]: {e}",
+                        "Unable to bind UDP port [{}]: {e}, asking world for another port",
                         self.cfg.zone_port
                     );
                     self.cfg.zone_port = 0;
+                    self.net_retry_at = Some(Instant::now() + NET_RETRY);
+                    self.send_connect_info();
                     return;
                 }
             };

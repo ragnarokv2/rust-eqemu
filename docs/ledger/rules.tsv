@@ -386,7 +386,7 @@ Spells:DeathSaveCharismaMod	present	crates/zone/src/spell_rest.rs	-	int
 Spells:DivineInterventionHeal	present	crates/zone/src/spell_rest.rs	-	int
 Spells:AdditiveBonusWornType	present	crates/zone/src/bonuses.rs	-	int
 Spells:UseCHAScribeHack	present	crates/zone/src/gmcmd_cmds.rs	-	bool
-Spells:BuffLevelRestrictions	missing		-	bool
+Spells:BuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
 Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
@@ -446,7 +446,7 @@ Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	missing		-	bool
 Spells:TargetsTargetRequiresCombatRange	missing		-	bool
-Spells:NPCBuffLevelRestrictions	missing		-	bool
+Spells:NPCBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:ResurrectionEffectBlock	missing		-	int
 Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int

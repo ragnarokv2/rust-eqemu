@@ -10105,7 +10105,7 @@ zone/pets.cpp Mob::SetPetID	unknown		-
 zone/pets.cpp NPC::GetPetState	unknown		-	
 zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp NPC::TryDepopTargetLockedPets	unknown		-	
-zone/pets.cpp Pet::CheckSpellLevelRestriction	unknown		-	
+zone/pets.cpp Pet::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/pets.cpp Pet::Pet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp ZoneDatabase::GetBasePetItems	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp ZoneDatabase::GetBeastlordPetData	unknown		-	
@@ -10868,7 +10868,7 @@ zone/spells.cpp Mob::CastSpell	present	crates/zone/src/gmcmd_gap_b.rs	-
 zone/spells.cpp Mob::CastedSpellFinished	unknown		-	
 zone/spells.cpp Mob::CheckFizzle	unknown		-	
 zone/spells.cpp Mob::CheckItemRaceClassDietyRestrictionsOnCast	unknown		-	
-zone/spells.cpp Mob::CheckSpellLevelRestriction	unknown		-	
+zone/spells.cpp Mob::CheckSpellLevelRestriction	present	crates/zone/src/spell_restriction.rs	-	
 zone/spells.cpp Mob::CheckStackConflict	unknown		-	
 zone/spells.cpp Mob::CheckWaterLoS	present	crates/zone/src/los_cheat.rs	-	
 zone/spells.cpp Mob::ConeDirectional	unknown		-	
@@ -14430,7 +14430,7 @@ common/spdat.cpp GetSpellEffectDescriptionNumber	unknown		-
 common/spdat.cpp GetSpellEffectIndex	unknown		-	
 common/spdat.cpp GetSpellFuriousBash	present	crates/zone/src/special_attacks.rs	-	
 common/spdat.cpp GetSpellLevel	unknown		-	
-common/spdat.cpp GetSpellMinimumLevel	unknown		-	
+common/spdat.cpp GetSpellMinimumLevel	present	crates/zone/src/spell_restriction.rs	-	
 common/spdat.cpp GetSpellName	present	crates/eq-quest-lua/src/host.rs	-	
 common/spdat.cpp GetSpellNimbusEffect	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp GetSpellPartialMagicRuneAmount	unknown		-	

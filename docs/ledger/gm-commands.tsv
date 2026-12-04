@@ -25,7 +25,7 @@ unit	state	rust	eq-bot	note
 #dbspawn2	present	crates/zone/src/gmcmd_gap_b.rs		command_dbspawn2
 #delacct	present	crates/zone/src/gmcmd_gap_b.rs		command_delacct
 #delpetition	present	crates/zone/src/gmcmd_rest9.rs	tests/gm_commands.rs	command_delpetition
-#depop	present	crates/zone/src/gmcmd_cmds.rs		command_depop
+#depop	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events_npc.rs	command_depop
 #depopzone	present	crates/zone/src/gmcmd_cmds.rs		command_depopzone
 #devtools	present	crates/zone/src/gmcmd_rest26.rs		command_devtools
 #disablerecipe	present	crates/zone/src/gmcmd_rest5.rs		command_disablerecipe
@@ -93,7 +93,7 @@ unit	state	rust	eq-bot	note
 #npcsay	present	crates/zone/src/gmcmd_more.rs		command_npcsay
 #npcshout	present	crates/zone/src/gmcmd_more.rs		command_npcshout
 #npcspawn	present	crates/zone/src/gmcmd_more.rs		command_npcspawn
-#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/uncovered.rs	command_npctypespawn
+#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events_npc.rs tests/uncovered.rs	command_npctypespawn
 #nudge	present	crates/zone/src/gmcmd_rest5.rs	tests/gm_commands.rs	command_nudge
 #nukebuffs	present	crates/zone/src/gmcmd_more.rs		command_nukebuffs
 #nukeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukeitem

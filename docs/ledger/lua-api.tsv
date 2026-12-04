@@ -810,7 +810,7 @@ EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua		method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
 EntityList:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
-EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/soak.rs tests/uncovered.rs	method
+EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/gm_events_npc.rs tests/soak.rs tests/uncovered.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
 EntityList:MessageStatus	present	crates/eq-quest-lua		method
@@ -1870,7 +1870,7 @@ Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
 Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
-Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/soak.rs tests/uncovered.rs	method
+Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/gm_events_npc.rs tests/soak.rs tests/uncovered.rs	method
 Mob:MessageString	missing			method
 Mob:Message_StringID	missing			method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	missing			function
-eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_npc.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua		function

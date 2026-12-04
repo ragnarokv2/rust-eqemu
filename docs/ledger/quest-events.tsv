@@ -37,7 +37,7 @@ EVENT_CAST	present	crates/zone/src/spells.rs		event_cast
 EVENT_CAST_BEGIN	present	crates/zone/src/quest_act.rs		event_cast_begin
 EVENT_SCALE_CALC	present	crates/zone/src/item_scripts.rs		event_scale_calc
 EVENT_ITEM_ENTER_ZONE	present	crates/zone/src/item_scripts.rs		event_item_enter_zone
-EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs		event_target_change
+EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs	tests/gm_events_npc.rs	event_target_change
 EVENT_HATE_LIST	present	crates/zone/src/quest_prox.rs		event_hate_list
 EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs		event_spell_effect
 EVENT_SPELL_EFFECT_NPC	present	crates/zone/src/spell_effects.rs		event_spell_effect
@@ -111,8 +111,8 @@ EVENT_EXP_GAIN	present	crates/zone/src/death.rs	tests/gm_events_more.rs	event_ex
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
 EVENT_LEVEL_DOWN	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events_more.rs	event_level_down
 EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/gm_events.rs	event_gm_command
-EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs		event_despawn
-EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_despawn_zone
+EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc.rs	event_despawn
+EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc.rs	event_despawn_zone
 EVENT_BOT_CREATE	excluded	S1 bots		event_bot_create
 EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs		event_augment_insert_client
 EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs		event_augment_remove_client

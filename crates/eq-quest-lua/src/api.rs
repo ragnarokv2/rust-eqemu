@@ -510,6 +510,94 @@ impl UserData for Inventory {
                 None => ItemInst::default(),
             })
         });
+        // PutItem(slot, inst) / PushCursor(inst) / PopItem(slot) / SwapItem(source, destination): the raw
+        // InventoryProfile calls: the live inventory changes in memory (once the event is over) and nothing is saved or
+        // sent, as in the C++. The answers are those of the inventory as the event found it (a PutItem or a SwapItem
+        // after an earlier one of the same event does not see it); an instance that is null answers 0.
+        let inst_of = |inst: &AnyUserData| -> Option<(u32, i32, [u32; 6], bool)> {
+            let i = inst.borrow::<ItemInst>().ok()?;
+            let info = i.info.as_ref()?;
+            Some((
+                info.id,
+                info.charges,
+                std::array::from_fn(|n| i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)),
+                info.ext.as_ref().is_some_and(|x| x.attuned),
+            ))
+        };
+        m.add_method("PutItem", move |_, i, (slot, inst): (i32, AnyUserData)| {
+            let Some((item_id, charges, augments, attuned)) =
+                (i.client != 0).then(|| inst_of(&inst)).flatten()
+            else {
+                return Ok(0i32);
+            };
+            // InventoryProfile::PutItem answers the slot, or SLOT_INVALID for a slot this client has not got
+            let answer = i
+                .host
+                .mob_get(i.client, "Inv:PutSlot", [f64::from(slot), 0.0])
+                .map_or(-1, |v| v as i32);
+            i.host.act(HostAction::InvPut {
+                client: i.client,
+                slot: slot as i16,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            });
+            Ok(answer)
+        });
+        m.add_method("PushCursor", move |_, i, inst: AnyUserData| {
+            let Some((item_id, charges, augments, attuned)) =
+                (i.client != 0).then(|| inst_of(&inst)).flatten()
+            else {
+                return Ok(0i32);
+            };
+            i.host.act(HostAction::InvPushCursor {
+                client: i.client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            });
+            // invslot::slotCursor
+            Ok(33)
+        });
+        m.add_method("PopItem", |lua, i, slot: i64| {
+            let got = (i.client != 0)
+                .then(|| i.host.client_item_at(i.client, slot as i16, None))
+                .flatten();
+            if got.is_some() {
+                i.host.act(HostAction::InvPop {
+                    client: i.client,
+                    slot: slot as i16,
+                });
+            }
+            lua.create_userdata(match got {
+                Some(s) => ItemInst {
+                    info: Some(s.item),
+                    augments: s.augments,
+                    ..Default::default()
+                },
+                None => ItemInst::default(),
+            })
+        });
+        m.add_method("SwapItem", |_, i, (source, dest): (i32, i32)| {
+            if i.client == 0 {
+                return Ok(false);
+            }
+            let ok = i.host.mob_get(
+                i.client,
+                "Inv:SwapItem",
+                [f64::from(source), f64::from(dest)],
+            ) == Some(1.0);
+            if ok {
+                i.host.act(HostAction::InvSwap {
+                    client: i.client,
+                    source: source as i16,
+                    dest: dest as i16,
+                });
+            }
+            Ok(ok)
+        });
         // DeleteItem(slot[, quantity]): the item (or `quantity` of its stack) leaves the slot, the client is told
         m.add_method(
             "DeleteItem",
@@ -1849,6 +1937,15 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 0
             }
         }))
+    });
+    // DropItem(slot): Client::DropItem(slot) (recurse = true): the item becomes a ground object at the client's feet
+    m.add_method("DropItem", |_, e, slot: i32| {
+        client_only(e, "DropItem")?;
+        e.host.act(HostAction::DropItem {
+            client: e.r.id,
+            slot: slot as i16,
+        });
+        Ok(())
     });
     // DecreaseByID(item_id, quantity): true when the possessions hold that many (Client::DecreaseByID); the count is
     // the client's own (the bank counts here, the deletion leaves the bank alone, as the C++ does)

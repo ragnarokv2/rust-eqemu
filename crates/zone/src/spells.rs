@@ -45,6 +45,9 @@ pub struct CastingState {
     pub(crate) song: Option<crate::bard::Song>,
     /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
     pub(crate) item_cast_slot: Option<i16>,
+    /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
+    /// lands there); an NPC keeps the zero vector
+    pub(crate) target_ring: [f32; 3],
 }
 
 /// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
@@ -158,50 +161,6 @@ impl crate::client::Client {
                 self.casting
                     .start_recast((ty - SPELL_START) as u16, left.saturating_mul(1000));
             }
-        }
-    }
-
-    /// `Client::SetLinkedSpellReuseTimer` (seconds): the spells of one reuse timer wait together; the
-    /// client greys their gems with OP_LinkedReuse.
-    pub(crate) fn set_linked_spell_reuse_timer(&mut self, timer_id: u32, duration: u32) {
-        if timer_id > 19 {
-            return;
-        }
-        let now = crate::unix_now() as u32;
-        self.ptimers.start(
-            crate::ptimer::LINKED_SPELL_REUSE_START + timer_id,
-            duration,
-            now,
-        );
-        // LinkedSpellReuseTimer_Struct: timer_id, end_time, start_time
-        let start = crate::timer::current_time() / 1000;
-        let mut p = timer_id.to_le_bytes().to_vec();
-        p.extend(start.wrapping_add(duration).to_le_bytes());
-        p.extend(start.to_le_bytes());
-        self.queue(eq_rof2::ops::OP_LinkedReuse, p);
-    }
-
-    /// `Client::IsLinkedSpellReuseTimerReady`
-    pub(crate) fn linked_spell_reuse_ready(&mut self, timer_id: u32) -> bool {
-        if timer_id > 19 {
-            return true;
-        }
-        let now = crate::unix_now() as u32;
-        self.ptimers.expired(
-            crate::ptimer::LINKED_SPELL_REUSE_START + timer_id,
-            false,
-            now,
-        )
-    }
-
-    /// The reset of a gem's reuse (`ResetCastbarCooldownBySlot` and the like, SE_FcTimerRefresh): the
-    /// spell's own timer and the linked one it shares.
-    pub(crate) fn clear_spell_and_linked_recast(&mut self, spell: u16, timer_id: i32) {
-        self.clear_spell_recast(spell);
-        let timer_id = timer_id as u32;
-        if !self.linked_spell_reuse_ready(timer_id) {
-            self.ptimers
-                .clear(crate::ptimer::LINKED_SPELL_REUSE_START + timer_id);
         }
     }
 }
@@ -407,6 +366,30 @@ impl Server {
         target: u16,
         entry: &Arc<SpellData>,
     ) {
+        Box::pin(self.spell_finished_ex(caster, target, entry, false)).await;
+    }
+
+    /// `Mob::SpellFinished` with its `isproc` argument: a proc (`ExecWeaponProc`, the defensive procs) lands the spell
+    /// at once with `SpellOnTarget`, where a normal cast of a target optional spell sends a projectile.
+    pub(crate) async fn spell_finished_ex(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
+        let before = std::mem::replace(&mut self.cast_is_proc, is_proc);
+        Box::pin(self.spell_finished_body(caster, target, entry, is_proc)).await;
+        self.cast_is_proc = before;
+    }
+
+    async fn spell_finished_body(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
         let Some(mob) = self.spell_mob_for(caster, entry) else {
             return;
         };
@@ -436,7 +419,7 @@ impl Server {
             self.quest_event_npc(event, caster, None, &data, 0, &[]);
         }
         // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives
-        if entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
+        if !is_proc && entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
             Box::pin(self.try_spell_projectile(caster, center, entry, 1.5)).await;
             return;
         }
@@ -552,6 +535,10 @@ impl Server {
         if packet.len() != size_of::<CastSpell_Struct>() {
             return;
         }
+        // Handle_OP_CastSpell: m_TargetRing, kept before anything is checked
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.target_ring = [request.x_pos, request.y_pos, request.z_pos];
+        }
         let Ok(mut spell_id) = u16::try_from(request.spell_id) else {
             return;
         };
@@ -627,6 +614,16 @@ impl Server {
             self.send_spell_mana(id, spell_id, gem, false);
             return;
         }
+        // CheckCastingReq: a linked reuse timer (spells that share a timer id) that is not ready
+        let linked = entry.extra.ints.endur_timer_index as u32;
+        if linked > 0
+            && slot < crate::linked_reuse::MAX_GEMS
+            && !self.linked_spell_reuse_ready(id, linked)
+        {
+            // StopCastSpell: the cast bar is free again
+            self.send_spell_bar_enable(id, i32::from(spell_id));
+            return;
+        }
         // Handle_OP_CastSpell: BreakInvisibleSpells
         self.break_invisible_spells(id);
         self.refresh_worn_fx(id);
@@ -656,19 +653,6 @@ impl Server {
                 c.message_string(13, 207);
             }
             self.send_cast_interrupt(id, spell_id, request.slot, INTERRUPTED);
-            return;
-        }
-        // DoCastingChecksOnCaster: "Linked Reused Timers that are not ready"
-        let linked = entry.extra.ints.endur_timer_index;
-        if linked > 0
-            && slot < MAX_GEMS
-            && !self
-                .entity
-                .clients
-                .get_mut(&id)
-                .is_some_and(|c| c.linked_spell_reuse_ready(linked as u32))
-        {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
         let gem = !ability && !discipline;
@@ -1355,6 +1339,13 @@ impl Server {
             let persist = entry.formula.recast_time > 1000 && entry.extra.ints.is_discipline == 0;
             c.start_spell_recast(entry.id, recast_ms, persist);
         }
+        // a gem cast starts the linked reuse timer: the recast time less what the focus took off
+        let linked = entry.extra.ints.endur_timer_index as u32;
+        if linked > 0 && cast.slot < crate::linked_reuse::MAX_GEMS {
+            let adjust = entry.formula.recast_time.saturating_sub(recast_ms);
+            let secs = (entry.formula.recast_time / 1000).wrapping_sub(adjust / 1000);
+            self.set_linked_spell_reuse_timer(id, linked, secs);
+        }
         if (cost > 0 && !paid_in_hp) || end_cost > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
@@ -1369,44 +1360,41 @@ impl Server {
             } else {
                 cast.target
             };
-            if let Some(mut pos) = at
-                .and_then(|t| self.mob_pos(t))
-                .or_else(|| self.mob_pos(id))
-            {
+            // a ring spell: the beacon sits at the ring location
+            let ring = (entry.formula.target_type == crate::spell_targets::st::RING)
+                .then(|| self.target_ring_pos(id));
+            if let Some(mut pos) = ring.or_else(|| {
+                at.and_then(|t| self.mob_pos(t))
+                    .or_else(|| self.mob_pos(id))
+            }) {
                 pos[3] = 0.0;
                 self.add_beacon(pos, id, &cast.spell, cast.resist_adjust);
             }
         }
         Box::pin(self.after_cast_foci(id, entry, &mob, &targets, cast.target)).await;
-        // CastedSpellFinished, a cast from a gem: the spells that share the gem's reuse timer wait with it
-        // (OP_LinkedReuse "comes before the OP_Memorize"), then the gem's own refresh with what a focus
-        // took off the reuse time (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem
-        // refresh only with Character:EnableBardMelody (upstream writes `RuleB(Spells, EnableBardMelody)`;
-        // the macro ignores the category).
-        if casted && cast.slot < MAX_GEMS && cast.aa_rank == 0 && cast.item_slot < 0 {
-            let song = mob.class == crate::bard::BARD && crate::bard::is_bard_song(entry);
-            let melody = self.rules.b("Character:EnableBardMelody");
-            if let Some(c) = self.entity.clients.get_mut(&id) {
-                if entry.extra.ints.endur_timer_index > 0 {
-                    c.set_linked_spell_reuse_timer(
-                        entry.extra.ints.endur_timer_index as u32,
-                        recast_ms / 1000,
-                    );
-                }
-                if !song || melody {
-                    let mut p = cast.slot.to_le_bytes().to_vec();
-                    p.extend(u32::from(entry.id).to_le_bytes());
-                    p.extend(3u32.to_le_bytes());
-                    p.extend(
-                        entry
-                            .formula
-                            .recast_time
-                            .saturating_sub(recast_ms)
-                            .to_le_bytes(),
-                    );
-                    c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
-                }
-            }
+        // CastedSpellFinished, a cast from a gem: after the linked reuse timer above (OP_LinkedReuse "comes
+        // before the OP_Memorize") the gem's own refresh with what a focus took off the reuse time
+        // (MemorizeSpell, memSpellSpellbar = 3). A bard's song gets the gem refresh only with
+        // Character:EnableBardMelody (upstream writes `RuleB(Spells, EnableBardMelody)`; the macro ignores
+        // the category).
+        let refresh_gem = casted
+            && cast.slot < MAX_GEMS
+            && cast.aa_rank == 0
+            && cast.item_slot < 0
+            && (!(mob.class == crate::bard::BARD && crate::bard::is_bard_song(entry))
+                || self.rules.b("Character:EnableBardMelody"));
+        if refresh_gem && let Some(c) = self.entity.clients.get_mut(&id) {
+            let mut p = cast.slot.to_le_bytes().to_vec();
+            p.extend(u32::from(entry.id).to_le_bytes());
+            p.extend(3u32.to_le_bytes());
+            p.extend(
+                entry
+                    .formula
+                    .recast_time
+                    .saturating_sub(recast_ms)
+                    .to_le_bytes(),
+            );
+            c.queue(eq_rof2::ops::OP_MemorizeSpell, p);
         }
         self.send_spell_mana(id, entry.id, cast.slot as i32, false);
         // Set Recast Timer on item clicks, including augments
@@ -2020,7 +2008,7 @@ mod knight_tests {
                 .concat()
             ]
         );
-        // the spell that shares the timer waits too
+        // the spell that shares the timer waits too, and the cast bar is free again (StopCastSpell)
         c.casting.recovery = None;
         c.outbox.clear();
         s.handle_cast_spell(client, &gem_cast(1, 701, npc)).await;
@@ -2029,7 +2017,7 @@ mod knight_tests {
             s.entity.clients[&client]
                 .outbox
                 .iter()
-                .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast)
+                .any(|(op, _)| *op == eq_rof2::ops::OP_ManaChange)
         );
         // the next zone: the timers came with the character
         let ptimers = s.entity.clients[&client].ptimers.clone();
@@ -2076,7 +2064,8 @@ mod knight_tests {
             .await;
         let c = s.entity.clients.get_mut(&client).unwrap();
         assert_eq!(c.ptimers.remaining(SPELL_START + 700, now), 0);
-        assert!(c.linked_spell_reuse_ready(3));
+        assert!(s.linked_spell_reuse_ready(client, 3));
+        let c = s.entity.clients.get_mut(&client).unwrap();
         assert!(
             c.outbox
                 .iter()

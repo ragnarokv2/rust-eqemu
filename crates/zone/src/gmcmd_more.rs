@@ -103,7 +103,7 @@ impl Server {
     }
 
     /// GetInventorySlots: possessions, general bags, cursor bags, bank, bank bags, shared bank and its bags
-    fn inventory_slots() -> Vec<i16> {
+    pub(crate) fn inventory_slots() -> Vec<i16> {
         use crate::inventory_profile::{invbag, invslot};
         [
             (invslot::POSSESSIONS_BEGIN, invslot::POSSESSIONS_END),

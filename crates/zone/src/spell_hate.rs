@@ -336,7 +336,8 @@ impl Server {
         if self.entity.npcs.contains_key(&caster) && !pet_of_client {
             return;
         }
-        let aggro = self.check_aggro_amount(caster, spell, target, false);
+        // SpellOnTarget's CheckAggroAmount(spell_id, spelltar, isproc)
+        let aggro = self.check_aggro_amount(caster, spell, target, self.cast_is_proc);
         if aggro > 0 {
             self.spell_hate(caster, target, aggro, 0);
         } else if let Some(n) = self.entity.npcs.get_mut(&target) {

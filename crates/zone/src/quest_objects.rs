@@ -109,6 +109,19 @@ impl Server {
                     o.item = inst;
                 }
             }
+            ObjectOp::DeleteItem(index) => {
+                // Object::DeleteItem: only a container (a bag) loses the item, and the object is saved
+                let bag = self
+                    .entity
+                    .objects
+                    .get_mut(&id)
+                    .and_then(|o| o.item.as_mut())
+                    .filter(|i| i.is_class_bag());
+                if let Some(inst) = bag {
+                    inst.contents.remove(&index);
+                    self.save_world_container(id, 0).await;
+                }
+            }
             ObjectOp::ClearUser => {
                 if let Some(o) = self.entity.objects.get_mut(&id) {
                     o.user = None;

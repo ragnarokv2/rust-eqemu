@@ -220,7 +220,10 @@ impl Server {
                     continue;
                 }
                 if let Some(mob) = self.spell_mob_for(caster, &entry) {
+                    // ProjectileAttack: SpellOnTarget(.., isproc = true)
+                    let before = std::mem::replace(&mut self.cast_is_proc, true);
                     Box::pin(self.land_spell(caster, target, &mob, &entry)).await;
+                    self.cast_is_proc = before;
                 }
             }
         }
@@ -265,6 +268,54 @@ mod tests {
         s.process_spell_projectiles().await;
         assert!(s.spell_projectiles.is_empty());
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// A proc (`SpellFinished(.., isproc = true)`: `ExecWeaponProc`, the defensive procs) of a target optional spell lands
+    /// at once with `SpellOnTarget`; only an ordinary cast of it sends a projectile.
+    #[tokio::test]
+    async fn a_proc_of_a_target_optional_spell_lands_at_once() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut bolt = spell(903, 0, -30, 0, true);
+        bolt.formula.target_type = crate::spell_targets::st::TARGET_OPTIONAL;
+        let entry = std::sync::Arc::new(bolt);
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 1000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 1000;
+        s.spell_finished_ex(caster, npc, &entry, true).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "a proc lands the bolt's damage at once"
+        );
+        assert!(s.spell_projectiles.is_empty(), "and sends no projectile");
+        s.spell_finished(caster, npc, &entry).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 970,
+            "an ordinary cast flies first"
+        );
+        assert_eq!(s.spell_projectiles[&caster].len(), 1);
+    }
+
+    /// `SpellOnTarget(.., isproc)` hands `CheckAggroAmount` its `is_proc`: the hate a proc (or a bolt that lands) adds for a
+    /// spell without damage is capped by `Aggro:MaxScalingProcAggro` (400) where a cast gets 1200 on a target with at
+    /// least 18000 hit points.
+    #[tokio::test]
+    async fn a_proc_adds_the_capped_default_aggro_to_a_big_target() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.entity.npcs.get_mut(&npc).unwrap().max_hp = 20_000;
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 20_000;
+        // a stun: no damage, so the hate is the target's default aggro
+        let stun = std::sync::Arc::new(spell(904, 21, 1000, 0, true));
+        let hate = |s: &crate::Server| s.entity.npcs[&npc].combat.hate.hate_of(caster);
+        s.spell_finished_ex(caster, npc, &stun, true).await;
+        let proc_hate = hate(&s);
+        s.entity.npcs.get_mut(&npc).unwrap().combat.hate.clear();
+        s.spell_finished_ex(caster, npc, &stun, false).await;
+        let cast_hate = hate(&s);
+        assert!(proc_hate > 0, "the proc made hate: {proc_hate}");
+        assert!(
+            proc_hate < cast_hate,
+            "the proc's default aggro is capped (400) below a cast's (1200): {proc_hate} against {cast_hate}"
+        );
+        assert!(!s.cast_is_proc, "the flag is back to normal");
     }
 
     /// A worn item whose focus is the real Burning Affliction II (+100 % damage, max level 44, detrimental) doubles

@@ -1240,29 +1240,63 @@ impl Server {
                 attuned,
             } => {
                 // Client::PutItemInInventory(slot, inst): the instance of the item is put in the slot as it is
-                self.load_items(std::iter::once(item_id).chain(augments).collect())
-                    .await;
-                let Some(data) = self.get_item(item_id) else {
+                let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .await
+                else {
                     return;
                 };
-                let mut inst = crate::item_instance::ItemInstance::create_base(
-                    data,
-                    charges as i16,
-                    &mut self.items.serials,
-                );
-                for (i, a) in augments.iter().enumerate().filter(|(_, a)| **a != 0) {
-                    if let Some(ad) = self.get_item(*a) {
-                        let aug = crate::item_instance::ItemInstance::create_base(
-                            ad,
-                            0,
-                            &mut self.items.serials,
-                        );
-                        inst.put_augment(i as u8, aug);
-                    }
-                }
-                inst.attuned = attuned;
                 self.put_item_in_inventory(client as u16, slot, inst, true)
                     .await;
+            }
+            HostAction::DropItem { client, slot } => {
+                self.drop_item(client as u16, slot, true).await;
+            }
+            // the raw InventoryProfile calls of `Lua_Inventory`: the in-memory profile only
+            HostAction::InvPut {
+                client,
+                slot,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                if let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .await
+                    && let Some(c) = self.cl(client as u16)
+                {
+                    c.items.inv.put_item(slot, inst);
+                }
+            }
+            HostAction::InvPushCursor {
+                client,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                if let Some(inst) = self
+                    .quest_item_instance(item_id, charges, augments, attuned)
+                    .await
+                    && let Some(c) = self.cl(client as u16)
+                {
+                    c.items.inv.push_cursor(inst);
+                }
+            }
+            HostAction::InvPop { client, slot } => {
+                if let Some(c) = self.cl(client as u16) {
+                    let _ = c.items.inv.pop_item(slot);
+                }
+            }
+            HostAction::InvSwap {
+                client,
+                source,
+                dest,
+            } => {
+                if let Some(c) = self.cl(client as u16) {
+                    c.items.inv.swap_item(source, dest, 0, 0, 0, 0);
+                }
             }
             HostAction::RemoveItem {
                 client,
@@ -1933,6 +1967,35 @@ impl Server {
     }
 }
 
+impl Server {
+    /// An item instance as a script describes it (item, charges, the six augments, attuned); None for an unknown item.
+    async fn quest_item_instance(
+        &mut self,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    ) -> Option<crate::item_instance::ItemInstance> {
+        self.load_items(std::iter::once(item_id).chain(augments).collect())
+            .await;
+        let data = self.get_item(item_id)?;
+        let mut inst = crate::item_instance::ItemInstance::create_base(
+            data,
+            charges as i16,
+            &mut self.items.serials,
+        );
+        for (i, a) in augments.iter().enumerate().filter(|(_, a)| **a != 0) {
+            if let Some(ad) = self.get_item(*a) {
+                let aug =
+                    crate::item_instance::ItemInstance::create_base(ad, 0, &mut self.items.serials);
+                inst.put_augment(i as u8, aug);
+            }
+        }
+        inst.attuned = attuned;
+        Some(inst)
+    }
+}
+
 /// `QuestManager::SendMail`: ServerMailMessageHeader_Struct {from[64], to[64], subject[128], message[]} (the message
 /// ends with its terminator).
 pub(crate) fn ucs_mail_packet(to: &str, from: &str, subject: &str, message: &str) -> Vec<u8> {
@@ -2011,6 +2074,131 @@ mod mutator_tests {
         assert_eq!(held(&s, client, 23), Some(2));
         assert_eq!(held(&s, client, 2000), Some(9), "the bank is left alone");
         assert!(!s.decrease_by_id(client, 7002, 1).await, "no such item");
+    }
+
+    /// The raw `Inventory` calls act on the in-memory profile only: a put, a swap, a cursor push and a pop leave
+    /// the database and the client's packets alone (the C++ `InventoryProfile` does the same).
+    #[tokio::test]
+    async fn the_raw_inventory_calls_change_the_profile_in_memory_only() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let row = eq_db_repos::tables::items::Items {
+            id: 7101,
+            Name: "Thing".into(),
+            ..Default::default()
+        };
+        s.items.source.absorb(&[row], &s.rules.clone());
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let c = u32::from(client);
+        let id_at = |s: &crate::Server, slot: i16| {
+            s.entity.clients[&client]
+                .items
+                .inv
+                .get(slot)
+                .map(|i| i.id())
+        };
+        s.quest_do(HostAction::InvPut {
+            client: c,
+            slot: 23,
+            item_id: 7101,
+            charges: 1,
+            augments: [0; 6],
+            attuned: false,
+        })
+        .await;
+        assert_eq!(id_at(&s, 23), Some(7101));
+        s.quest_do(HostAction::InvSwap {
+            client: c,
+            source: 23,
+            dest: 24,
+        })
+        .await;
+        assert_eq!((id_at(&s, 23), id_at(&s, 24)), (None, Some(7101)));
+        s.quest_do(HostAction::InvPushCursor {
+            client: c,
+            item_id: 7101,
+            charges: 1,
+            augments: [0; 6],
+            attuned: false,
+        })
+        .await;
+        assert_eq!(
+            s.entity.clients[&client]
+                .items
+                .inv
+                .cursor_item()
+                .map(|i| i.id()),
+            Some(7101)
+        );
+        s.quest_do(HostAction::InvPop {
+            client: c,
+            slot: 24,
+        })
+        .await;
+        assert_eq!(id_at(&s, 24), None);
+        assert!(
+            s.entity.clients[&client].outbox.is_empty(),
+            "nothing was sent to the client"
+        );
+        // what the script asks the zone first: PutItem's slot answer, SwapItem's verdict on a copy
+        assert_eq!(s.quest_inv_get(client, "PutSlot", [23.0, 0.0]), Some(23.0));
+        // (a slot outside every range the profile knows is not refused: the C++ falls through the same way)
+        assert_eq!(
+            s.quest_inv_get(client, "PutSlot", [9999.0, 0.0]),
+            Some(9999.0)
+        );
+        assert_eq!(s.quest_inv_get(client, "SwapItem", [23.0, 24.0]), Some(1.0));
+        assert_eq!(id_at(&s, 24), None, "asking does not swap");
+    }
+
+    /// `Object:DeleteItem(index)`: a container object loses the item at that bag index; a plain object is left alone.
+    #[tokio::test]
+    async fn object_delete_item_takes_one_item_out_of_a_container_object() {
+        use eq_quest_lua::ObjectOp;
+        let (mut s, _client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 7201;
+        d.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+        d.BagSlots = 10;
+        let mut bag = ItemInstance::new(Arc::new(d), 0, &mut Serials::default());
+        for (idx, id) in [(1u8, 7202u32), (3, 7203)] {
+            let mut c: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            c.ID = id;
+            bag.contents.insert(
+                idx,
+                ItemInstance::new(Arc::new(c), 1, &mut Serials::default()),
+            );
+        }
+        let mut data: eq_rof2::structs::emu::Object_Struct = eq_rof2::pod::zeroed();
+        data.x = 1.0;
+        let mut o = crate::doors::Object::from_struct(0, 2, 3, data);
+        o.item = Some(bag);
+        let id = s.add_object(o, false);
+        s.quest_object_op(id, ObjectOp::DeleteItem(3)).await;
+        let held: Vec<u8> = s.entity.objects[&id]
+            .item
+            .as_ref()
+            .unwrap()
+            .contents
+            .keys()
+            .copied()
+            .collect();
+        assert_eq!(
+            held,
+            vec![1],
+            "the item at index 3 is gone, the other stays"
+        );
+        // an object without a bag is not touched
+        let mut o2 = crate::doors::Object::from_struct(0, 2, 3, data);
+        let mut plain: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        plain.ID = 7204;
+        o2.item = Some(ItemInstance::new(
+            Arc::new(plain),
+            1,
+            &mut Serials::default(),
+        ));
+        let id2 = s.add_object(o2, false);
+        s.quest_object_op(id2, ObjectOp::DeleteItem(0)).await;
+        assert!(s.entity.objects[&id2].item.is_some());
     }
 
     /// `HostAction::RemoveItem` is `Client::RemoveItem`: the quantity from the stack.

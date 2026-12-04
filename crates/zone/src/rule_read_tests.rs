@@ -865,3 +865,85 @@ fn the_script_getters_use_the_same_gates() {
     assert!(b.learn_gates_active());
     assert!(b.filter_learnable(vec![1, 2, 3], 7).is_empty());
 }
+
+/// `NPC::GetNPCHPRegen` adds the `HPRegen` of what the NPC wears.
+#[test]
+fn npc_item_hp_regen_counts_in_the_tick() {
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.max_hp = 100;
+        n.current_hp = 50;
+        let b = eq_formulas::StatBonuses {
+            hp_regen: 5,
+            ..Default::default()
+        };
+        n.item_bonuses = Some(Box::new(b));
+    }
+    crate::timer::set_for_test(6001);
+    s.npc_regen_tick();
+    assert_eq!(s.entity.npcs[&id].current_hp, 55);
+}
+
+/// `NPC::Process` mana: the sitting bonus of 3, or with `NPC:UseMeditateBasedManaRegen` 2 (engaged, or
+/// no meditate skill) instead.
+#[test]
+fn npc_mana_regen_follows_the_meditate_rule_and_the_sitting_bonus() {
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    let mana = |s: &Server| s.entity.npcs[&id].mob.mana;
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.mob.max_mana = 100;
+        n.mob.mana = 10;
+        n.appearance = 1;
+    }
+    s.npc_mana_regen(id);
+    assert_eq!(mana(&s), 13, "sitting");
+    s.rules.set("NPC:UseMeditateBasedManaRegen", "true");
+    s.npc_mana_regen(id);
+    assert_eq!(mana(&s), 15, "no meditate skill in the test data: 2");
+}
+
+/// `NPC::Attack`'s `ElemDmgAmt * ResistSpell(ElemDmgType) / 100`: an NPC wielding an elemental weapon (a
+/// pet, or `NPC:UseItemBonusesForNonPets`) adds it to its base damage; a magic immune target takes none.
+#[test]
+fn npc_elemental_weapon_damage_adds_to_the_base_damage() {
+    let mut s = fixture();
+    let a = npc(&mut s, 20, "");
+    let t = npc(&mut s, 20, "");
+    let mut w: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    w.ID = 8001;
+    w.ElemDmgAmt = 100;
+    w.ElemDmgType = 1;
+    {
+        let n = s.entity.npcs.get_mut(&a).unwrap();
+        let ty = Arc::make_mut(&mut n.npc_type);
+        ty.combat.min_damage = 10;
+        ty.combat.max_damage = 10;
+        n.equipment[13] = Some(Arc::new(w));
+    }
+    let base = |s: &mut Server| {
+        s.single_swing(a, t, 13, false)
+            .map_or(-1, |(h, _)| h.base_damage)
+    };
+    // a plain non-pet NPC does not use its items
+    s.rules.set("NPC:UseItemBonusesForNonPets", "false");
+    let plain = base(&mut s);
+    s.rules.set("NPC:UseItemBonusesForNonPets", "true");
+    assert_eq!(
+        base(&mut s),
+        plain + 100,
+        "the weapon's elemental damage is added"
+    );
+    s.entity.npcs.get_mut(&t).unwrap().npc_type = Arc::new(NpcType {
+        class_: 1,
+        level: 20,
+        max_hp: 100,
+        current_hp: 100,
+        special_abilities: "20,1".into(),
+        ..Default::default()
+    });
+    assert!((0..40).all(|_| base(&mut s) == plain), "magic immune");
+}

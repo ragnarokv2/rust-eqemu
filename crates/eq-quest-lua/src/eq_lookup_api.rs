@@ -167,6 +167,83 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             .as_deref()
             == Some("1")
     });
+    // log_combat(message) / log_spells(message) / log(category, message): lines of the server log
+    def!("log_combat", |i, m: String| {
+        i.host.log_line("combat", &m);
+    });
+    def!("log_spells", |i, m: String| {
+        i.host.log_line("spells", &m);
+    });
+    def!("log", |i, a: (i32, String)| {
+        // the C++ ignores a category outside the known ones; every other category goes to the quest log here
+        if a.0 >= 0 {
+            i.host.log_line("quests", &a.1);
+        }
+    });
+    // count_spawned_npcs({npc type ids}): NPCs of those types in the zone; the list ends at the first nil, a
+    // non-number counts as 0 (EntityList::CountSpawnedNPCs)
+    let m = me.clone();
+    eq.set(
+        "count_spawned_npcs",
+        lua.create_function(move |_, t: Value| {
+            let Value::Table(t) = t else {
+                return Ok(0u32);
+            };
+            let Some(i) = m.upgrade() else {
+                return Ok(0u32);
+            };
+            let ids: Vec<u32> = (1..)
+                .map_while(|k| match t.get::<Value>(k) {
+                    Ok(Value::Nil) | Err(_) => None,
+                    Ok(Value::Integer(v)) => Some(v as i32 as u32),
+                    Ok(Value::Number(v)) => Some(v as i32 as u32),
+                    Ok(_) => Some(0),
+                })
+                .take(10_000)
+                .collect();
+            if ids.is_empty() {
+                return Ok(0);
+            }
+            Ok(i.host
+                .entities(EntKind::Npc)
+                .iter()
+                .filter(|e| ids.contains(&i.host.npc_type_id(e.id)))
+                .count() as u32)
+        })?,
+    )?;
+    // get_instance_ids(zone_name) of the initiator / get_instance_ids_by_char_id(zone_name, char_id): the
+    // instance ids the character belongs to in that zone
+    for (name, by_char) in [
+        ("get_instance_ids", false),
+        ("get_instance_ids_by_char_id", true),
+    ] {
+        let m = me.clone();
+        eq.set(
+            name,
+            lua.create_function(move |lua, (zone, char_id): (String, Option<u32>)| {
+                let ids: Vec<u32> = (|| {
+                    let i = m.upgrade()?;
+                    let cid = match (by_char, char_id) {
+                        (true, Some(c)) if c != 0 => c,
+                        // a character id of 0 asks for the initiator's
+                        _ => i
+                            .running_initiator()
+                            .filter(|r| r.kind == EntKind::Client)
+                            .and_then(|r| i.host.mob(r.id))
+                            .map(|m| m.character_id)?,
+                    };
+                    let v = i.host.data_call(DataCall::NameLookup {
+                        what: "instance_ids",
+                        id: cid,
+                        name: zone,
+                    })?;
+                    Some(v.split(',').filter_map(|s| s.parse().ok()).collect())
+                })()
+                .unwrap_or_default();
+                lua.create_sequence_from(ids)
+            })?,
+        )?;
+    }
     // lua_convert_money_to_string(table): the empty string for no money or a non-table
     eq.set(
         "convert_money_to_string",

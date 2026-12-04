@@ -1741,17 +1741,34 @@ impl Server {
                     .and_then(|h| n.equipment.get(h))
                     .and_then(|w| w.as_ref());
                 let ele_bane = match weapon_item {
-                    Some(w)
-                        if self.rules.b("NPC:UseBaneDamage")
-                            && (n.pet.is_some()
-                                || self.rules.b("NPC:UseItemBonusesForNonPets")) =>
-                    {
+                    Some(w) if n.pet.is_some() || self.rules.b("NPC:UseItemBonusesForNonPets") => {
                         let mut bane = 0i64;
-                        if w.BaneDmgBody == u32::from(d.bodytype) {
-                            bane += i64::from(w.BaneDmgAmt);
+                        if self.rules.b("NPC:UseBaneDamage") {
+                            if w.BaneDmgBody == u32::from(d.bodytype) {
+                                bane += i64::from(w.BaneDmgAmt);
+                            }
+                            if w.BaneDmgRace == u32::from(d.race) {
+                                bane += i64::from(w.BaneDmgRaceAmt);
+                            }
                         }
-                        if w.BaneDmgRace == u32::from(d.race) {
-                            bane += i64::from(w.BaneDmgRaceAmt);
+                        // the weapon's elemental damage, scaled by the target's resist
+                        // (ResistSpell(ElemDmgType, 0, this))
+                        if w.ElemDmgAmt != 0 {
+                            let me = npc_mob(n, &self.combat_data, &self.rules);
+                            let mut rng =
+                                FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut());
+                            let eff = self.rules.f().resist_spell(
+                                &d,
+                                &self.rules.formula,
+                                w.ElemDmgType,
+                                0,
+                                &eq_formulas::spells::Spell::default(),
+                                Some(&me),
+                                None,
+                                Default::default(),
+                                &mut rng,
+                            );
+                            bane += (f64::from(w.ElemDmgAmt) * f64::from(eff) / 100.0) as i64;
                         }
                         bane
                     }
@@ -2026,6 +2043,7 @@ impl Server {
             pod::bytes(&packet),
             hit.damage_done,
             None,
+            hit.skill,
         );
     }
 

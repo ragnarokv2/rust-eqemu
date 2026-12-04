@@ -1248,7 +1248,7 @@ zone/client.cpp Client::SetHoTT	present	crates/zone/src/client.rs	-
 zone/client.cpp Client::SetHunger	unknown		-	
 zone/client.cpp Client::SetIPExemption	unknown		-	
 zone/client.cpp Client::SetIntoxication	unknown		-	
-zone/client.cpp Client::SetItemCooldown	unknown		-	
+zone/client.cpp Client::SetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/client.cpp Client::SetLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::SetLanguageSkill	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetLockSavePosition	unknown		-	
@@ -2836,7 +2836,7 @@ zone/entity.cpp EntityList::ClearWaterAggro	unknown		-
 zone/entity.cpp EntityList::ClearZoneFeignAggro	present	crates/zone/src/feign.rs	-	
 zone/entity.cpp EntityList::CorpseFix	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/entity.cpp EntityList::CorpseProcess	unknown		-	
-zone/entity.cpp EntityList::CountSpawnedNPCs	unknown		-	
+zone/entity.cpp EntityList::CountSpawnedNPCs	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/entity.cpp EntityList::CreateDoor	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/entity.cpp EntityList::CreateGroundObject	present	crates/zone/src/quest_api.rs	-	
 zone/entity.cpp EntityList::CreateGroundObjectFromModel	unknown		-	
@@ -3672,7 +3672,7 @@ zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
 zone/inventory.cpp Client::DropInst	unknown		-	
-zone/inventory.cpp Client::DropItem	present	crates/zone/src/doors.rs	-	
+zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	unknown		-	
@@ -7648,7 +7648,7 @@ zone/object.cpp Object::CreateDeSpawnPacket	unknown		-
 zone/object.cpp Object::CreateSpawnPacket	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Delete	unknown		-	
 zone/object.cpp Object::DeleteEntityVariable	unknown		-	
-zone/object.cpp Object::DeleteItem	unknown		-	
+zone/object.cpp Object::DeleteItem	present	crates/zone/src/quest_objects.rs	-	
 zone/object.cpp Object::Depop	unknown		-	
 zone/object.cpp Object::EntityVariableExists	unknown		-	
 zone/object.cpp Object::FixZ	unknown		-	
@@ -10259,7 +10259,7 @@ zone/questmgr.cpp QuestManager::GetEncounter	unknown		-
 zone/questmgr.cpp QuestManager::GetInitiator	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::GetInstanceID	unknown		-	
 zone/questmgr.cpp QuestManager::GetInstanceIDByCharID	unknown		-	
-zone/questmgr.cpp QuestManager::GetInstanceIDs	unknown		-	
+zone/questmgr.cpp QuestManager::GetInstanceIDs	present	crates/zone/src/data_bucket.rs	-	
 zone/questmgr.cpp QuestManager::GetInstanceTimer	unknown		-	
 zone/questmgr.cpp QuestManager::GetInstanceTimerByID	unknown		-	
 zone/questmgr.cpp QuestManager::GetInventory	unknown		-	
@@ -10811,7 +10811,7 @@ zone/spells.cpp Client::GetNextAvailableSpellBookSlot	unknown		-
 zone/spells.cpp Client::GetSpellIDByBookSlot	unknown		-	
 zone/spells.cpp Client::HasItemRecastTimer	unknown		-	
 zone/spells.cpp Client::InitializeBuffSlots	unknown		-	
-zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	present	crates/zone/src/linked_reuse.rs	-	
 zone/spells.cpp Client::LoadSpellGroupCache	unknown		-	
 zone/spells.cpp Client::MakeBuffFadePacket	unknown		-	
 zone/spells.cpp Client::MemSpell	present	crates/zone/src/quest_mob_get.rs	-	
@@ -10825,7 +10825,7 @@ zone/spells.cpp Client::SendBuffNumHitPacket	unknown		-
 zone/spells.cpp Client::SendItemRecastTimer	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Client::SendSpellAnim	unknown		-	
 zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-	
-zone/spells.cpp Client::SetLinkedSpellReuseTimer	present	crates/zone/src/spells.rs	-	
+zone/spells.cpp Client::SetLinkedSpellReuseTimer	present	crates/zone/src/linked_reuse.rs	-	
 zone/spells.cpp Client::SpellBucketCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::SpellGlobalCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::Stun	unknown		-	
@@ -13177,15 +13177,15 @@ common/inventory_profile.cpp EQ::InventoryProfile::HasItemByUse	unknown		-
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::MarkDirty	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::PopItem	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::PushCursor	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/world/src/charcreate.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PopItem	present	crates/eq-quest-lua/src/host.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PushCursor	present	crates/eq-quest-lua/src/host.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/eq-quest-lua/src/api.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::SetGMInventory	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SetInventoryVersion	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsClickCasting	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsContainers	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsPotionBeltCasting	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::SwapItem	present	crates/zone/src/item_data.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::SwapItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::_HasEvolvingItem	unknown		-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::_HasItem	unknown		-	2 definitions

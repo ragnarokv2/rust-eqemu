@@ -386,15 +386,26 @@ impl Server {
         n.mob.mana = max;
     }
 
-    /// NPC::Process `tic_timer` mana regen: `mana_regen` plus 2 (`NPC:UseMeditateBasedManaRegen`) or the
-    /// sitting bonus (not tracked: 0). Not ported: the meditate skill term of the rule.
-    fn npc_mana_regen(&mut self, id: u16) {
+    /// NPC::Process `tic_timer` mana regen: `mana_regen` plus, with `NPC:UseMeditateBasedManaRegen`, 2
+    /// (engaged or no meditate skill) or `((meditate / 10 + (level - level / 4)) / 4) + 4`, else the
+    /// sitting bonus of 3.
+    pub(crate) fn npc_mana_regen(&mut self, id: u16) {
         let meditate = self.rules.b("NPC:UseMeditateBasedManaRegen");
-        let Some(n) = self.entity.npcs.get_mut(&id) else {
+        let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
+        let skill = i64::from(self.combat_data.cap(n.class_, n.level, 31));
+        let engaged = !n.combat.hate.is_empty();
+        let bonus = if !meditate {
+            if n.appearance == 1 { 3 } else { 0 }
+        } else if !engaged && skill > 0 {
+            let level = i64::from(n.level);
+            ((skill / 10 + (level - level / 4)) / 4) + 4
+        } else {
+            2
+        };
+        let n = self.entity.npcs.get_mut(&id).unwrap();
         if n.mob.mana < n.mob.max_mana {
-            let bonus = if meditate { 2 } else { 0 };
             n.mob.mana =
                 (n.mob.mana + n.npc_type.combat.mana_regen + bonus).clamp(0, n.mob.max_mana);
         }

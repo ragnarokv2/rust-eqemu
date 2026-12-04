@@ -513,6 +513,7 @@ impl Server {
                     eq_rof2::pod::bytes(&packet),
                     hit.damage_done,
                     Some(spell),
+                    hit.skill,
                 );
             }
             if dot {

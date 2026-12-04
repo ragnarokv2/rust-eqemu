@@ -971,6 +971,28 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                     None => "0,0,0,0,0".into(),
                 });
             }
+            // QuestManager::GetInstanceIDs(zone name, character): the character's instances in that zone
+            if what == "instance_ids" {
+                let zone_id: u32 = db
+                    .raw(&format!(
+                        "SELECT zoneidnumber FROM {} WHERE short_name = '{}' ORDER BY id LIMIT 1",
+                        db.t("zone"),
+                        esc(&name)
+                    ))
+                    .await
+                    .first()
+                    .and_then(|r| cell(r, 0))
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                return Some(
+                    db.get_instance_ids(zone_id, id)
+                        .await
+                        .iter()
+                        .map(u16::to_string)
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
+            }
             // Client::HasPEQZoneFlag / GetPEQZoneFlags / SetPEQZoneFlag / ClearPEQZoneFlag (`character_peqzone_flags`)
             if what.starts_with("peq_flag") {
                 return peq_flag_lookup(db, what, id, &name).await;
@@ -1562,6 +1584,37 @@ mod db_tests {
                 .await;
             assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn instance_ids_of_a_character_in_a_zone() {
+        crate::itest::with_scratch(
+            &[("zone", ""), ("instance_list", ""), ("instance_list_player", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, zoneidnumber, short_name) VALUES (1, 2, 'qeynos2')",
+                    db.t("zone")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, zone, version, start_time, duration) VALUES (11, 2, 0, 0, 0), (12, 2, 0, 0, 0), (13, 3, 0, 0, 0)",
+                    db.t("instance_list")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (id, charid) VALUES (11, 9), (12, 9), (13, 9), (12, 8)",
+                    db.t("instance_list_player")
+                ))
+                .await;
+                let get = |id: u32, zone: &str| {
+                    run(&db, DataCall::NameLookup { what: "instance_ids", id, name: zone.to_string() })
+                };
+                assert_eq!(get(9, "qeynos2").await.as_deref(), Some("11,12"));
+                assert_eq!(get(8, "qeynos2").await.as_deref(), Some("12"));
+                assert_eq!(get(9, "nowhere").await.as_deref(), Some(""));
+            },
+        )
         .await;
     }
 

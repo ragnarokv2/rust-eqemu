@@ -754,8 +754,8 @@ impl Server {
     /// The hit point regeneration of `NPC::Process`: `hp_regen_per_second` every second, and on the 6 s
     /// tick `hp_regen` (plus the buff `HPRegen`) with the sitting bonus of 3 and `NPC:OOCRegen` (a percent
     /// of the maximum, used when larger) while not engaged; a pet out of combat gets level / 5 on top of
-    /// the plain regen unless the rule is on. Engaged NPCs keep only the plain regen. Not ported: item
-    /// `HPRegen` bonuses of NPCs and the meditate mana term.
+    /// the plain regen unless the rule is on. Engaged NPCs keep only the plain regen. The plain regen
+    /// includes the `HPRegen` of what the NPC wears.
     pub(crate) fn npc_regen_tick(&mut self) {
         let ooc = i64::from(self.rules.i("NPC:OOCRegen"));
         let mut hurt = vec![];
@@ -774,7 +774,9 @@ impl Server {
             if !n.regen_tic.check() || n.current_hp >= n.max_hp {
                 continue;
             }
-            let plain = base_regen + n.buffs.stats.hp_regen;
+            // GetNPCHPRegen: hp_regen + itembonuses.HPRegen + spellbonuses.HPRegen
+            let item_regen = n.item_bonuses.as_ref().map_or(0, |b| b.hp_regen);
+            let plain = base_regen + item_regen + n.buffs.stats.hp_regen;
             let sitting = if n.appearance == 1 { 3 } else { 0 };
             let ooc_calc = if ooc > 0 { n.max_hp * ooc / 100 } else { 0 };
             let engaged = !n.combat.hate.is_empty();

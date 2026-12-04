@@ -1189,9 +1189,22 @@ impl Server {
             self.npc_cast_finished(id, false);
             return;
         };
-        for t in self.spell_target_list(id, target, &spell) {
-            self.land_spell_with(id, t, &mob, &spell, Some(adjust))
-                .await;
+        if crate::beacons::is_ae_duration_spell(&spell) {
+            // IsAEDurationSpell: the waves come from a beacon (at the caster for a point blank spell)
+            let at = (spell.formula.target_type != crate::spell_targets::st::AE_CASTER)
+                .then_some(target);
+            if let Some(mut pos) = at
+                .and_then(|t| self.mob_pos(t))
+                .or_else(|| self.mob_pos(id))
+            {
+                pos[3] = 0.0;
+                self.add_beacon(pos, id, &spell, adjust);
+            }
+        } else {
+            for t in self.spell_target_list(id, target, &spell) {
+                self.land_spell_with(id, t, &mob, &spell, Some(adjust))
+                    .await;
+            }
         }
         // SpellFinished: the mana is used up (a script's cast uses the item slot: free)
         if let Some(n) = self.entity.npcs.get_mut(&id)
@@ -1737,6 +1750,24 @@ mod tests {
         s.recalculate_buffs(nid);
         let b = &s.entity.npcs[&nid].mob.buffs.stats;
         assert_eq!((b.ac, b.str), (40, 25));
+    }
+
+    /// An NPC's AE duration spell (a rain) is cast from a beacon, not once.
+    #[tokio::test]
+    async fn an_npc_rain_makes_a_beacon() {
+        let (mut s, _client, nid) = fixture();
+        give_spell(&mut s, nid, NUKE, 0, -1);
+        let mut rain = nuke(900);
+        rain.formula.target_type = crate::spell_targets::st::AE_TARGET;
+        rain.aoe_range = 100.0;
+        rain.extra.ints.ae_duration = 7500;
+        s.spells.insert_for_test(rain);
+        s.process_npc_spells().await;
+        for _ in 0..4 {
+            crate::timer::set_for_test(crate::timer::current_time() + 1000);
+            s.process_npc_spells().await;
+        }
+        assert_eq!(s.beacons.len(), 1, "one cast, one beacon");
     }
 
     #[tokio::test]

@@ -687,7 +687,7 @@ impl Server {
         let has_disc_buff = self.entity.clients.get(&id).is_some_and(|c| {
             c.buffs.slots.iter().flatten().any(|b| {
                 self.spells.get(b.row.spell_id).is_some_and(|s| {
-                    s.extra.ints.is_discipline != 0 && s.formula.target_type as i32 == ST_SELF
+                    s.extra.ints.is_discipline != 0 && s.formula.target_type == ST_SELF
                 })
             })
         });
@@ -739,7 +739,7 @@ impl Server {
             return Err(());
         }
         if entry.formula.buff_duration_formula != 0
-            && entry.formula.target_type as i32 == ST_SELF
+            && entry.formula.target_type == ST_SELF
             && has_disc_buff
         {
             return Err(());

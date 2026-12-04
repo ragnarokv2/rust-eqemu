@@ -423,6 +423,29 @@ mod tests {
         assert_eq!(tries.load(Ordering::SeqCst), 3);
     }
 
+    /// The same for a queued statement (`Db::raw`): one on a table the database does not have is run once,
+    /// and the character's next zone entry does not wait 3 s behind it.
+    #[tokio::test]
+    async fn a_queued_statement_on_a_missing_table_is_run_once() {
+        crate::itest::with_scratch(&[], |db| async move {
+            let w = DbWriter::new(db.clone());
+            let tries = Arc::new(AtomicU32::new(0));
+            let t = tries.clone();
+            let sql = format!("REPLACE INTO {} VALUES (1)", db.t("no_such_table_here"));
+            w.submit(3, move |db| {
+                let (t, sql) = (t.clone(), sql.clone());
+                async move {
+                    t.fetch_add(1, Ordering::SeqCst);
+                    db.raw(&sql).await;
+                }
+            })
+            .await;
+            w.flush(3).await;
+            assert_eq!(tries.load(Ordering::SeqCst), 1);
+        })
+        .await;
+    }
+
     /// A query on a table that does not exist fails at every try: the job is not run again (five tries
     /// take 3 s, in which the character's other saves wait behind it).
     #[tokio::test]

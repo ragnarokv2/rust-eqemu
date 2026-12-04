@@ -286,7 +286,8 @@ impl Db {
         let rows = match r {
             Ok(rows) => rows,
             Err(e) => {
-                note_fail();
+                // (a table that does not exist: `note_err`)
+                note_err(&e);
                 log!(Error, "MySQL query failed ({sql}): {e}");
                 return None;
             }

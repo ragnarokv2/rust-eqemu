@@ -174,6 +174,8 @@ const EMPTY: &[&str] = &[
     "zone_state_spawns",
     // Client::RecordStats at zone-in and on disconnect
     "character_stats_record",
+    // the experience modifiers of a character: read at zone-in, written when it leaves
+    "character_exp_modifiers",
 ];
 
 pub struct Child_(Child);

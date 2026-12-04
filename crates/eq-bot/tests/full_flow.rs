@@ -164,6 +164,8 @@ const EMPTY: &[&str] = &[
     "trader_audit",
     "dynamic_zone_templates",
     "character_stats_record",
+    // the experience modifiers of a character: read at zone-in, written when it leaves
+    "character_exp_modifiers",
 ];
 
 struct Child_(Child);

@@ -101,7 +101,12 @@ impl Server {
         }
         if matches!(
             key,
-            "GetRunspeed" | "GetWalkspeed" | "IsBerserk" | "IsTargeted" | "GetClientMaxLevel"
+            "GetRunspeed"
+                | "GetWalkspeed"
+                | "IsBerserk"
+                | "IsTargeted"
+                | "GetClientMaxLevel"
+                | "CalcCurrentWeight"
         ) {
             return self.quest_mob_more_get(id, key);
         }

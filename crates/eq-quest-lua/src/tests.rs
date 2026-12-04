@@ -6326,6 +6326,7 @@ fn client_worn_counts_train_disc_and_special_bind_location() {
         r#"function event_say(e)
   local c = e.other
   c:TrainDisc(1234)
+  local weight = c:CalcCurrentWeight()
   local z = eq.get_zone()
   e.self:Say(c:CountItemEquippedByID(1001) .. "," .. c:CountAugmentEquippedByID(77) .. "," .. tostring(c:HasAugmentEquippedByID(77)) ..
     tostring(c:HasAugmentEquippedByID(0)) .. "," .. tostring(z:IsSpecialBindLocation(1, 2, 3, 4)))

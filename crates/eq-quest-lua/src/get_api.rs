@@ -59,6 +59,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetSpellFocusDMG", Npc, Int),
     ("GetRunspeed", Mob, Float),
     ("GetClientMaxLevel", Client, Int),
+    ("CalcCurrentWeight", Client, Int),
     ("GetEnvironmentDamageModifier", Client, Int),
     ("GetInvulnerableEnvironmentDamage", Client, Bool),
     ("GetAAEXPPercentage", Client, Int),

@@ -241,12 +241,21 @@ pub fn registered() -> Vec<Registered> {
         };
         let class = class.to_string_lossy();
         for kv in t.pairs::<Value, Value>() {
-            if let Ok((Value::String(name), _)) = kv {
+            if let Ok((Value::String(name), v)) = kv {
                 out.push(Registered {
                     class: class.clone(),
                     name: name.to_string_lossy(),
                     kind: "global",
                 });
+                // the functions of the `Zone` table (the zone timers) are what a Lua_Zone (`Zones`)
+                // answers: the userdata looks its methods up there
+                if class == "Zone" && matches!(v, Value::Function(_)) {
+                    out.push(Registered {
+                        class: "Zones".into(),
+                        name: name.to_string_lossy(),
+                        kind: "method",
+                    });
+                }
             }
         }
     }
@@ -272,5 +281,7 @@ mod tests {
         assert!(has("Mob", "valid", "field"));
         assert!(has("eq", "set_timer", "global"));
         assert!(!has("Client", "NoSuchMethod", "method"));
+        // the zone timers sit in the Zone class table and answer for a Lua_Zone
+        assert!(has("Zones", "SetTimer", "method"));
     }
 }

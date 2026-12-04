@@ -273,6 +273,7 @@ impl QuestHost for Fake {
             condition_id: 2,
             kill_count: 4,
             enabled: true,
+            pos: [1.5, 2.5, 3.5, 90.0],
             ..Default::default()
         })
     }
@@ -2784,6 +2785,60 @@ end"#,
         "{:?}",
         host.calls()
     );
+}
+
+#[test]
+fn zone_object_depop_repop_hotzone_and_instance_timer_are_actions() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  z:Depop(true)
+  z:Repop()
+  z:SetIsHotzone(true)
+  z:SetInstanceTimer(90)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let a = host.actions();
+    assert_eq!(a[0], HostAction::DepopZone { start_timer: true });
+    assert_eq!(a[1], HostAction::RepopZone { forced: false });
+    assert_eq!(
+        a[2],
+        HostAction::ZoneSet {
+            key: "hotzone",
+            value: 1
+        }
+    );
+    assert_eq!(
+        a[3],
+        HostAction::ZoneSet {
+            key: "instance_timer",
+            value: 90
+        }
+    );
+}
+
+#[test]
+fn spawn_point_position_and_timer() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local s = eq.get_entity_list():GetSpawnByID(9)
+  e.self:Say(s:GetX() .. "," .. s:GetY() .. "," .. s:GetZ() .. "," .. s:GetHeading())
+  s:SetTimer(5000)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("1.5,2.5,3.5,90"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::UpdateSpawnTimer {
+        spawn2_id: 9,
+        ms: 5000
+    }));
 }
 
 #[test]

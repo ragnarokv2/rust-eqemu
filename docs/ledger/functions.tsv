@@ -11325,7 +11325,7 @@ zone/zone.cpp Zone::CountAuth	unknown		-
 zone/zone.cpp Zone::DeleteBucket	unknown		-	
 zone/zone.cpp Zone::DeleteQGlobal	unknown		-	
 zone/zone.cpp Zone::DeleteVariable	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/host.rs	-	
+zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::DisableRespawnTimers	unknown		-	
 zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	

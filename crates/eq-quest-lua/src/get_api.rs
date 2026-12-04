@@ -198,6 +198,10 @@ const GETTERS: &[(&str, Who, Ty)] = &[
 const SETTERS: &[(&str, Who)] = &[
     ("MultiQuestEnable", Npc),
     ("SetPetSpellID", Npc),
+    ("GoFish", Client),
+    ("ForageItem", Client),
+    ("Kick", Client),
+    ("WorldKick", Client),
     ("SetDueling", Client),
     ("SetDuelTarget", Client),
     ("AddAISpellEffect", Npc),

@@ -666,6 +666,20 @@ impl Server {
                 let item = self.rules.i(rule) as u32;
                 self.add_crystal_kind(id, n, item, ebon, false).await;
             }
+            // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)
+            "GoFish" => self.go_fish(id, false, true).await,
+            "ForageItem" => self.forage_item(id, false).await,
+            // Client::Kick("Lua Quest") / WorldKick()
+            "Kick" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.kick("Lua Quest");
+                }
+            }
+            "WorldKick" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.world_kick();
+                }
+            }
             "RemoveEbonCrystals" | "RemoveRadiantCrystals" => {
                 self.remove_crystals(id, n, key == "RemoveEbonCrystals", false)
                     .await;
@@ -1645,6 +1659,23 @@ mod tests {
         s.quest_mob_set(id, "SetSp2", [77.0, 0.0, 0.0, 0.0]);
         assert_eq!(s.entity.npcs[&id].spawn_group_id, 77);
         assert_eq!(s.quest_mob_get(id, "GetSpellScale", [0.0; 2]), Some(0.0));
+    }
+
+    #[tokio::test]
+    async fn kick_and_world_kick_end_the_client() {
+        let (mut s, _) = server_with_npc([0.0; 4]);
+        let a = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let ida = s.entity.add_client(a);
+        let b = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let idb = s.entity.add_client(b);
+        s.quest_mob_set_async(ida, "Kick", [0.0; 4]).await;
+        s.quest_mob_set_async(idb, "WorldKick", [0.0; 4]).await;
+        for id in [ida, idb] {
+            assert_eq!(
+                s.entity.clients[&id].client_state,
+                crate::client::ClientState::Kicked
+            );
+        }
     }
 
     #[tokio::test]

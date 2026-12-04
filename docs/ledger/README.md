@@ -141,6 +141,6 @@ Missing (5): `utils/EQExtractor2`, `utils/TaskMaster`, `utils/scripts/Examples/L
 
 ## Counts that are not part of the check
 
-Lines of `PORTING_STATUS.md` that contain "not ported": 88; "not live-tested": 21. These are
+Lines of `PORTING_STATUS.md` that contain "not ported": 87; "not live-tested": 21. These are
 written here by `write` and are not compared by `check`, so an edit of that file does not make the
 ledger stale.

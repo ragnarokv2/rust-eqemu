@@ -372,7 +372,7 @@ unit	state	rust	eq-bot	note
 369 CorruptionCounter	present	crates/zone/src/quest_spell_preds.rs	-	argument
 370 ResistCorruption	present	crates/zone/src/aa_bonuses.rs	-	match arm
 371 AttackSpeed4	present	crates/zone/src/quest_spell_preds.rs	-	named constant
-372 ForageSkill	present	crates/zone/src/gm_training.rs	-	evidence.tsv entry not needed (the scan says present)
+372 ForageSkill	present	crates/zone/src/aa.rs	-	evidence.tsv entry not needed (the scan says present)
 373 CastOnFadeEffectAlways	present	crates/zone/src/spell_cures.rs	-	match arm
 374 ApplyEffect	present	crates/zone/src/quest_spell_preds.rs	-	match arm
 375 DotCritDmgIncrease	present	crates/zone/src/spell_crit.rs	-	argument

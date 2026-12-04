@@ -155,6 +155,10 @@ impl Server {
         };
         // cm->message is read as a C string: up to the first NUL, or the end of the packet
         let msg: Vec<u8> = d[hdr..].iter().take_while(|&&c| c != 0).copied().collect();
+        // the automatic AFK reply does not reset /afk
+        if !String::from_utf8_lossy(&msg).contains("Sorry, I am A.F.K.") {
+            self.reset_afk_timer(id);
+        }
         let controlled = self.client_ai_controlled(id);
         let Some(c) = self.cl(id) else { return };
         if controlled && c.pp.gm == 0 {

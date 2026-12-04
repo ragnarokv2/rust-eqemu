@@ -348,6 +348,8 @@ impl Server {
         {
             self.check_increase_skill(id, 53, None, -20);
         }
+        // Character:EnableAutoAFK: standing still makes the client idle, then AFK
+        self.check_auto_idle_afk(id, [cx, cy, cz, new_heading]);
         // swimming trains Swimming; a rider that swims dismounts (Character:DismountWater)
         let swimming = tracking_moved_xy
             && self.zone.as_ref().is_some_and(|z| {
@@ -533,6 +535,10 @@ impl Server {
             // Warrior and Berserker frenzy: below Combat:BerserkerFrenzyStart percent of the hit points
             // until above Combat:BerserkerFrenzyEnd
             self.berserk_check(id);
+            // auto attack counts as activity for the AFK timer
+            if self.cl(id).is_some_and(|c| c.combat.auto_attack) {
+                self.reset_afk_timer(id);
+            }
             let Some(c) = self.cl(id) else { return false };
             // hpupdate_timer: SendHPUpdate (it restarts the timer itself)
             if c.hpupdate_timer.check_reset(false) {

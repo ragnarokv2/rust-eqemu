@@ -1224,7 +1224,7 @@ zone/client.cpp Client::ServerFilter	present	crates/zone/src/live_opcodes.rs	-
 zone/client.cpp Client::SetAAEXPModifier	unknown		-	
 zone/client.cpp Client::SetAAEXPPercentage	unknown		-	
 zone/client.cpp Client::SetAAPoints	present	crates/zone/src/quest_mob_get.rs	-	
-zone/client.cpp Client::SetAFK	unknown		-	
+zone/client.cpp Client::SetAFK	present	crates/zone/src/afk.rs	-	
 zone/client.cpp Client::SetAccountBucket	unknown		-	
 zone/client.cpp Client::SetAccountFlag	unknown		-	
 zone/client.cpp Client::SetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
@@ -1387,7 +1387,7 @@ zone/client_mods.cpp Mob::GetClassLevelFactor	present	crates/eq-formulas/src/for
 zone/client_mods.cpp Mob::GetInstrumentMod	present	crates/zone/src/bard.rs	-	
 zone/client_packet.cpp ClearMappedOpcode	unknown		-	
 zone/client_packet.cpp Client::CanTradeFVNoDropItem	present	crates/zone/src/inventory.rs	-	
-zone/client_packet.cpp Client::CheckAutoIdleAFK	unknown		-	
+zone/client_packet.cpp Client::CheckAutoIdleAFK	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp Client::CompleteConnect	present	crates/zone/src/client_packet.rs	-	
 zone/client_packet.cpp Client::GetSharedTaskId	unknown		-	
 zone/client_packet.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	
@@ -1732,7 +1732,7 @@ zone/client_packet.cpp Client::RecordStats	present	crates/zone/src/stats_record.
 zone/client_packet.cpp Client::ReloadExpansionProfileSetting	unknown		-	
 zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs	-	
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
-zone/client_packet.cpp Client::SyncWorldPositionsToClient	unknown		-	
+zone/client_packet.cpp Client::SyncWorldPositionsToClient	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp MapOpcodes	unknown		-	
 zone/client_process.cpp Client::BreakInvis	unknown		-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	

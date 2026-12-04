@@ -194,12 +194,12 @@ Character:SneakAlwaysSucceedOver100	present	crates/zone/src/special_attacks.rs	-
 Character:BandolierSwapDelay	present	crates/zone/src/bandolier.rs	-	int
 Character:EnableHackedFastCampForGM	present	crates/zone/src/client_process.rs	-	bool
 Character:AlwaysAllowNameChange	present	crates/zone/src/pet_rename.rs	-	bool
-Character:EnableAutoAFK	missing		-	bool
-Character:AutoIdleFilterPackets	missing		-	bool
-Character:SecondsBeforeIdleCombatZone	missing		-	int
-Character:SecondsBeforeIdleNonCombatZone	missing		-	int
-Character:SecondsBeforeAFKCombatZone	missing		-	int
-Character:SecondsBeforeAFKNonCombatZone	missing		-	int
+Character:EnableAutoAFK	present	crates/zone/src/afk.rs	-	bool
+Character:AutoIdleFilterPackets	present	crates/zone/src/afk.rs	-	bool
+Character:SecondsBeforeIdleCombatZone	present	crates/zone/src/afk.rs	-	int
+Character:SecondsBeforeIdleNonCombatZone	present	crates/zone/src/afk.rs	-	int
+Character:SecondsBeforeAFKCombatZone	present	crates/zone/src/afk.rs	-	int
+Character:SecondsBeforeAFKNonCombatZone	present	crates/zone/src/afk.rs	-	int
 Mercs:SuspendIntervalMS	excluded	S2 mercenaries	-	int
 Mercs:UpkeepIntervalMS	excluded	S2 mercenaries	-	int
 Mercs:SuspendIntervalS	excluded	S2 mercenaries	-	int
@@ -673,7 +673,7 @@ Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
 Range:SpellMessages	present	crates/zone/src/bind_effects.rs	-	int
 Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
 Range:StunMessages	present	crates/zone/src/bash_stun.rs	-	int
-Range:ClientPositionUpdates	present	crates/zone/src/client_process.rs	-	int
+Range:ClientPositionUpdates	present	crates/zone/src/afk.rs	-	int
 Range:CriticalDamage	present	crates/eq-formulas/src/rules.rs	-	int
 Range:MobCloseScanDistance	present	crates/zone/src/inventory.rs	-	int
 Range:MaxDistanceToClickDoors	present	crates/zone/src/doors.rs	-	int

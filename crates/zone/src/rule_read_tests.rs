@@ -258,3 +258,55 @@ fn tunnel_vision_and_the_pet_initial_aggro_bonus() {
         "the ability's percent wins"
     );
 }
+
+/// `Character:EnableAutoAFK` and the idle/AFK seconds: a client that stands still turns idle, then AFK;
+/// moving ends both; `AutoIdleFilterPackets` stops position updates reaching the idle client.
+#[test]
+fn auto_idle_and_afk_follow_the_rules() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.character_id = 5;
+    c.position = [1.0, 2.0, 3.0, 4.0];
+    let id = s.entity.add_client(c);
+    let here = [1.0, 2.0, 3.0, 4.0];
+    // the rule is off: nothing happens however long it stands
+    crate::timer::set_for_test(1_000_000);
+    s.check_auto_idle_afk(id, here);
+    assert!(!s.entity.clients[&id].is_afk && !s.entity.clients[&id].afk_idle);
+    s.rules.set("Character:EnableAutoAFK", "true");
+    s.rules.set("Character:SecondsBeforeIdleNonCombatZone", "5");
+    s.rules.set("Character:SecondsBeforeAFKNonCombatZone", "10");
+    s.reset_afk_timer(id);
+    crate::timer::set_for_test(1_003_000);
+    s.check_auto_idle_afk(id, here);
+    assert!(!s.entity.clients[&id].afk_idle);
+    crate::timer::set_for_test(1_006_000);
+    s.check_auto_idle_afk(id, here);
+    assert!(s.entity.clients[&id].afk_idle, "idle after 5 s");
+    assert!(!s.entity.clients[&id].is_afk);
+    // the idle client no longer gets position updates
+    s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .queue(eq_rof2::ops::OP_ClientUpdate, vec![1]);
+    assert!(s.entity.clients[&id].outbox.is_empty());
+    crate::timer::set_for_test(1_011_000);
+    s.check_auto_idle_afk(id, here);
+    assert!(s.entity.clients[&id].is_afk, "AFK after 10 s");
+    // moving ends both
+    s.check_auto_idle_afk(id, [9.0, 2.0, 3.0, 4.0]);
+    assert!(!s.entity.clients[&id].is_afk);
+    assert!(!s.entity.clients[&id].afk_idle);
+    // without the filter rule the idle client keeps its updates
+    s.rules.set("Character:AutoIdleFilterPackets", "false");
+    s.entity.clients.get_mut(&id).unwrap().position = [9.0, 2.0, 3.0, 4.0];
+    s.reset_afk_timer(id);
+    crate::timer::set_for_test(1_018_000);
+    s.check_auto_idle_afk(id, [9.0, 2.0, 3.0, 4.0]);
+    assert!(!s.entity.clients[&id].afk_idle);
+}

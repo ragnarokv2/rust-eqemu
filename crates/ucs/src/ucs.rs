@@ -2078,6 +2078,13 @@ impl Ucs {
         match op {
             OP_MAIL_LOGIN => self.mail_login(id, p).await,
             OP_MAIL => {
+                // Fixed vs C++ (which runs the command for a connection that never logged in: mail
+                // from a nameless sender to any character, channel commands for nobody). A client
+                // sends its login first; one that has no character after it is dropped.
+                if self.client(id).is_none_or(|c| c.chars.is_empty()) {
+                    eq_log::info!("[client] A command before the login, closing connection.");
+                    return false;
+                }
                 let cmd = cstr(p.get(1..).unwrap_or_default()).to_vec();
                 if !cmd.is_empty() {
                     let directed = contains(&lower(&cmd), b"leave");
@@ -2718,6 +2725,22 @@ mod tests {
         u.now = 90061000;
         u.process_command(a, b"uptime", false).await;
         assert_eq!(texts(&mut u, a)[0], "UCS has been up for 01d 01h 01m 01s");
+    }
+
+    /// A connection that sends a command without having logged in is dropped and the command does
+    /// not run; after a login the same command runs.
+    #[tokio::test]
+    async fn a_command_before_the_login_drops_the_connection() {
+        let mut u = ucs();
+        let a = u.new_client(1);
+        assert!(!u.handle_packet(a, OP_MAIL, b"\0join hall\0").await);
+        assert!(drain(&mut u, a).is_empty(), "the command did not run");
+        let b = login(&mut u, "Bob", 0);
+        assert!(u.handle_packet(b, OP_MAIL, b"\0join hall\0").await);
+        assert!(
+            !drain(&mut u, b).is_empty(),
+            "the command of a logged in client runs"
+        );
     }
 
     #[tokio::test]

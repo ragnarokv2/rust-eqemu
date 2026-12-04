@@ -130,6 +130,29 @@ where
     }
 }
 
+/// Password hashes running at once. The memory hard modes take 64 MB (argon2id) or 16 MB (scrypt)
+/// and tens of milliseconds each; without a limit a burst of logins is as many of them at once.
+static HASHERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+
+/// `hash` off the async runtime. Fixed vs a call in place: a hash took the runtime's thread for
+/// its whole run, and every other login, world server and API request waited behind it.
+pub async fn hash_bg(user: &[u8], pass: &[u8], mode: i32) -> String {
+    let (user, pass) = (user.to_vec(), pass.to_vec());
+    let _slot = HASHERS.acquire().await;
+    tokio::task::spawn_blocking(move || hash(&user, &pass, mode))
+        .await
+        .unwrap_or_default()
+}
+
+/// `verify` off the async runtime (see `hash_bg`).
+pub async fn verify_bg(user: &[u8], pass: &[u8], pwhash: &str, mode: i32) -> bool {
+    let (user, pass, pwhash) = (user.to_vec(), pass.to_vec(), pwhash.to_string());
+    let _slot = HASHERS.acquire().await;
+    tokio::task::spawn_blocking(move || verify(&user, &pass, &pwhash, mode))
+        .await
+        .unwrap_or(false)
+}
+
 /// eqcrypt_verify_hash
 pub fn verify<U, P>(user: &U, pass: &P, pwhash: &str, mode: i32) -> bool
 where

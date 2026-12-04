@@ -304,14 +304,33 @@ pub fn special_mesg(d: &[u8]) -> Option<(u32, String)> {
     Some((typ, c.cstr()?))
 }
 
-/// OP_OnLevelMessage (OnLevelMessage_Struct): the title (128 bytes) and the text (4096 bytes) of a
-/// popup window, each up to its first NUL.
+/// OP_OnLevelMessage as RoF2 has it on the wire (its OnLevelMessage_Struct): a count (128) and the
+/// title, a count (4096) and the text. Returns the title and the text of the popup window, each up to
+/// its first NUL.
 pub fn popup_window(d: &[u8]) -> Option<(String, String)> {
     let field = |b: &[u8]| {
         let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
         String::from_utf8_lossy(&b[..end]).into_owned()
     };
-    Some((field(d.get(..128)?), field(d.get(128..4224)?)))
+    Some((field(d.get(4..132)?), field(d.get(136..4232)?)))
+}
+
+#[cfg(test)]
+mod popup_tests {
+    /// The layout the zone's RoF2 encoder writes: Title_Count, Title[128], Text_Count, Text[4096].
+    #[test]
+    fn a_popup_window_is_read_past_its_two_counts() {
+        let mut d = vec![0u8; 4300];
+        d[0..4].copy_from_slice(&128u32.to_le_bytes());
+        d[4..9].copy_from_slice(b"Gmbot");
+        d[132..136].copy_from_slice(&4096u32.to_le_bytes());
+        d[136..144].copy_from_slice(b"Level: 8");
+        assert_eq!(
+            super::popup_window(&d),
+            Some(("Gmbot".to_string(), "Level: 8".to_string()))
+        );
+        assert_eq!(super::popup_window(&d[..200]), None);
+    }
 }
 
 /// OP_XTargetResponse: max slots, count, then count x (slot u32, state u8, id u32, name). Returns the

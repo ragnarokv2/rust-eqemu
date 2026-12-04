@@ -633,3 +633,28 @@ fn quest_pause_and_the_faces_target_races() {
     s.npc_do_quest_pause(id, speaker);
     assert!(!s.entity.npcs[&id].wp.distracted_from_grid);
 }
+
+/// `Chat:KarmaUpdateIntervalMS`: the account karma grows by one every interval (a rule change takes
+/// effect from the next run).
+#[tokio::test]
+async fn karma_grows_every_interval() {
+    use crate::client::{Client, ClientState, ConnState};
+    crate::timer::set_for_test(0);
+    let mut s = fixture();
+    s.rules.set("Chat:KarmaUpdateIntervalMS", "1000");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.total_karma = 5;
+    let id = s.entity.add_client(c);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 5, "not yet");
+    crate::timer::set_for_test(1001);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 6);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 6, "once per interval");
+    crate::timer::set_for_test(2003);
+    s.karma_tick(id).await;
+    assert_eq!(s.entity.clients[&id].total_karma, 7);
+}

@@ -10,6 +10,26 @@ use crate::structs::emu::*;
 use crate::{Server, log, unix_now};
 
 impl Server {
+    /// `KarmaUpdateTimer` of `Client::Process`: every `Chat:KarmaUpdateIntervalMS` the account's karma
+    /// grows by one and is saved.
+    pub(crate) async fn karma_tick(&mut self, id: u16) {
+        let interval = self.rules.i("Chat:KarmaUpdateIntervalMS").max(1) as u32;
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if !c.karma_timer.check() {
+            return;
+        }
+        c.karma_timer.start(interval);
+        c.total_karma = c.total_karma.wrapping_add(1);
+        let (account, karma) = (c.account_id, c.total_karma);
+        let sql = format!(
+            "UPDATE `{}` SET `karma` = {karma} WHERE `id` = {account}",
+            self.db.t("account")
+        );
+        self.db.raw(&sql).await;
+    }
+
     /// The frenzy of `Client::Process`: a living Warrior or Berserker goes berserk below
     /// `Combat:BerserkerFrenzyStart` percent hit points and stops above `Combat:BerserkerFrenzyEnd`;
     /// both say so (BERSERK_START / BERSERK_END) to everyone within 200.
@@ -535,6 +555,7 @@ impl Server {
             // Warrior and Berserker frenzy: below Combat:BerserkerFrenzyStart percent of the hit points
             // until above Combat:BerserkerFrenzyEnd
             self.berserk_check(id);
+            self.karma_tick(id).await;
             // auto attack counts as activity for the AFK timer
             if self.cl(id).is_some_and(|c| c.combat.auto_attack) {
                 self.reset_afk_timer(id);

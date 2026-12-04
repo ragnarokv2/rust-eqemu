@@ -24,6 +24,25 @@ pub struct GmTools {
     pub grid_nodes: HashMap<u16, i32>,
 }
 
+impl GmTools {
+    /// The client is gone from the zone: its selections go with it (they are members of the `Client` in the
+    /// C++). The entity id is given out again, and the next client on it would edit what this one selected.
+    pub(crate) fn forget(&mut self, id: u16) {
+        self.door.remove(&id);
+        self.object.remove(&id);
+    }
+
+    /// The client got a new entity id (its corpse keeps the old one): the selections follow the client.
+    pub(crate) fn rekey(&mut self, old: u16, new: u16) {
+        if let Some(e) = self.door.remove(&old) {
+            self.door.insert(new, e);
+        }
+        if let Some(e) = self.object.remove(&old) {
+            self.object.insert(new, e);
+        }
+    }
+}
+
 fn link(cmd: &str, label: &str) -> String {
     format!("{label} ({cmd})")
 }
@@ -1212,6 +1231,23 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use crate::gmcmd_rest::tests::{gm, run};
+
+    /// The door and object selections belong to the client: they follow it to the entity id its death
+    /// gives it and are gone when it leaves the zone.
+    #[tokio::test]
+    async fn the_tool_selections_follow_the_client_and_leave_with_it() {
+        let (mut s, a, _b) = gm();
+        run(&mut s, a, "#door create it78").await;
+        let door = s.gm_tools.door[&a];
+        s.gm_tools.object.insert(a, 77);
+        let new = s.entity.rekey_client(a).unwrap();
+        s.gm_tools.rekey(a, new);
+        assert_eq!(s.gm_tools.door.get(&new), Some(&door));
+        assert_eq!(s.gm_tools.object.get(&new), Some(&77));
+        assert!(!s.gm_tools.door.contains_key(&a) && !s.gm_tools.object.contains_key(&a));
+        assert!(s.remove_entity(new, None).client.is_some());
+        assert!(s.gm_tools.door.is_empty() && s.gm_tools.object.is_empty());
+    }
 
     #[tokio::test]
     async fn door_menus_and_edits() {

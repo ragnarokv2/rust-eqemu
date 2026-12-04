@@ -292,6 +292,7 @@ impl Server {
         self.zone_in_tasks.remove(&id);
         self.zone_in_connect.remove(&id);
         self.afk_forget(id);
+        self.gm_tools.forget(id);
         let r = Removed {
             npc: self.entity.npcs.remove(&id),
             client: self.entity.detach_client(id),

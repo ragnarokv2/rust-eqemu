@@ -980,6 +980,7 @@ impl Server {
                 id = new_id;
                 self.afk_rekey(target, new_id);
                 self.quest_client_rekeyed(target, new_id);
+                self.gm_tools.rekey(target, new_id);
                 self.clear_combat_target(target);
                 if let Some(mut corpse) = self
                     .make_player_corpse(id, target, exp_loss, killed_by)

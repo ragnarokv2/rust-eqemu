@@ -1795,7 +1795,6 @@ impl Server {
                 .await;
             // the damage shield packet to everybody near the shield
             if let Some(from) = self.combat_body(defender) {
-                let name = self.clean_name(defender);
                 let kind = self.damage_shield_type(spell);
                 let packet = eq_rof2::structs::emu::CombatDamage_Struct {
                     target: attacker,
@@ -1817,12 +1816,20 @@ impl Server {
                         );
                     }
                 }
-                // "<defender> was hit by non-melee for N points of damage."
-                if let Some(c) = self.entity.clients.get_mut(&attacker) {
+                // CommonDamage: "<the mob hit> was hit by non-melee for N points of damage." goes to
+                // the shield's owner (a pet's owner, under the spell damage filter), a client's own
+                // under the damage shield filter (`Client::MessageString` drops a hidden one)
+                let hit_name = self.clean_name(attacker);
+                let amount = (-ds).to_string();
+                let (to, kind) = match self.pet_owner_of(defender) {
+                    Some(owner) => (owner, crate::worldserver::chat::NON_MELEE),
+                    None => (defender, DAMAGE_SHIELD_COLOR),
+                };
+                if let Some(c) = self.entity.clients.get_mut(&to) {
                     c.message_string_args(
-                        DAMAGE_SHIELD_COLOR,
+                        kind,
                         OTHER_HIT_NONMELEE,
-                        &[&name, (-ds).to_string().as_bytes()],
+                        &[&hit_name, amount.as_bytes()],
                     );
                 }
             }

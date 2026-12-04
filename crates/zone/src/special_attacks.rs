@@ -1121,6 +1121,7 @@ impl Server {
                 self.message_close_string(from, 200.0, CHAT_MELEE_CRIT, string, &[&name]);
             }
         }
+        self.melee_hit_messages(source, target, &hit, stun.is_some());
         if let Some(ms) = stun {
             if let Some(n) = self.entity.npcs.get_mut(&target) {
                 n.combat.stun.start(ms);

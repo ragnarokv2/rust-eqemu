@@ -137,7 +137,11 @@ pub struct Zone {
 impl Zone {
     /// `base` with the `level_exp_mod` entry of `level` (what the C++ reads as
     /// `zone->level_exp_mod[GetLevel()]`; no entry reads as a zero `ExpMod`).
-    pub fn exp_zone(&self, base: &eq_formulas::exp::ExpZone, level: u8) -> eq_formulas::exp::ExpZone {
+    pub fn exp_zone(
+        &self,
+        base: &eq_formulas::exp::ExpZone,
+        level: u8,
+    ) -> eq_formulas::exp::ExpZone {
         let e = self.level_exp_mod.get(&level);
         eq_formulas::exp::ExpZone {
             level_exp_mod: e.is_some(),

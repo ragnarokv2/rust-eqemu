@@ -252,6 +252,8 @@ pub mod guild_bank;
 pub mod guild_ops;
 pub mod guild_tribute;
 pub mod items_small;
+#[cfg(test)]
+mod le_tests;
 pub mod mend;
 pub mod ops_ad;
 pub mod ops_items;
@@ -766,6 +768,14 @@ impl Server {
                 self.events.clone(),
             ));
         }
+    }
+
+    /// QueryServ::SendQuery: ServerOP_QSSendQuery to world, `uint32 length` then the text.
+    pub fn qs_send_query(&self, query: &str) {
+        let mut p = (query.len() as u32).to_le_bytes().to_vec();
+        p.extend(query.as_bytes());
+        p.push(0);
+        self.world.send(0x5000, &p);
     }
 
     /// QueryServ::HandleMessage

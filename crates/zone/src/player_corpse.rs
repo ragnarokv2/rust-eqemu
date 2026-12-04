@@ -1753,8 +1753,34 @@ impl Server {
         };
         let old_level = c.level;
         let xp = u64::from(c.pp.exp) + restored.max(0) as u64;
+        // SetEXP's gain message before the level is recomputed: the resurrection forms
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let (f, r) = (self.rules.f(), &self.rules.formula);
+        let span = f
+            .exp_for_level(&m, r, u16::from(old_level) + 1)
+            .saturating_sub(f.exp_for_level(&m, r, u16::from(old_level)));
+        let gained = xp.saturating_sub(u64::from(c.pp.exp));
         crate::death::set_exp(c, &self.combat_data, &self.rules, xp);
         let new_level = c.level;
+        if gained > 0 {
+            const REZ_REGAIN: u32 = 289;
+            let show = self.rules.i("Character:ShowExpValues");
+            let (amount, percent) = crate::quest::exp_amount_texts(
+                show,
+                gained,
+                0,
+                gained as f32 / span.max(1) as f32 * 100.0,
+                0.0,
+            );
+            if show > 0 {
+                c.message(
+                    334,
+                    &format!("You regain {amount} experience from resurrection. {percent}"),
+                );
+            } else {
+                c.message_string(334, REZ_REGAIN);
+            }
+        }
         if new_level != old_level {
             self.send_appearance(id, 22, u32::from(new_level), false); // AppearanceType::WhoLevel
         }
@@ -1788,15 +1814,24 @@ mod tests {
     #[test]
     fn level_exp_mod_scales_the_death_loss_and_a_missing_entry_zeroes_it() {
         let r = rules();
-        assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.5)), 133_333);
-        assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(2.0)), 533_332);
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.5)),
+            133_333
+        );
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 0, &r, false, Some(2.0)),
+            533_332
+        );
         assert_eq!(death_exp_loss(20, 5_000_000, 0, &r, false, Some(0.0)), 0);
     }
 
     #[test]
     fn level_based_loss_is_level_times_level_over_18_times_12000() {
         // level 20: 20 * (20 / 18.0) * 12000 = 266666
-        assert_eq!(death_exp_loss(20, 5_000_000, 0, &rules(), false, None), 266_666);
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 0, &rules(), false, None),
+            266_666
+        );
     }
 
     #[test]
@@ -1821,7 +1856,10 @@ mod tests {
     fn keep_level_stops_the_loss_at_the_level_floor() {
         let mut r = rules();
         r.set("Character:DeathKeepLevel", "true");
-        assert_eq!(death_exp_loss(20, 5_000_000, 4_999_000, &r, false, None), 1_000);
+        assert_eq!(
+            death_exp_loss(20, 5_000_000, 4_999_000, &r, false, None),
+            1_000
+        );
         assert_eq!(death_exp_loss(20, 5_000_000, 5_000_000, &r, false, None), 0);
     }
 

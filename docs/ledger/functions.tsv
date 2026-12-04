@@ -114,7 +114,7 @@ zone/attack.cpp Mob::CommonBreakInvisibleFromCombat	present	crates/zone/src/spel
 zone/attack.cpp Mob::CommonDamage	present	crates/zone/src/bash_stun.rs	-	
 zone/attack.cpp Mob::CommonOutgoingHitSuccess	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DamageShield	present	crates/zone/src/spell_mods.rs	-	
-zone/attack.cpp Mob::DoAttack	present	crates/zone/src/bash_stun.rs	-	
+zone/attack.cpp Mob::DoAttack	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::DoDamageCaps	unknown		-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	unknown		-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	unknown		-	
@@ -10140,7 +10140,7 @@ zone/queryserv.cpp QueryServ::Connect	unknown		-
 zone/queryserv.cpp QueryServ::HandleMessage	present	crates/queryserv/src/events.rs	-	
 zone/queryserv.cpp QueryServ::QueryServ	unknown		-	
 zone/queryserv.cpp QueryServ::SendPacket	unknown		-	
-zone/queryserv.cpp QueryServ::SendQuery	unknown		-	
+zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-	
 zone/queryserv.cpp QueryServ::~QueryServ	unknown		-	
 zone/quest_db.cpp QuestDB::QuestDB	unknown		-	2 definitions
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	unknown		-	
@@ -11378,7 +11378,7 @@ zone/zone.cpp Zone::LoadGrids	present	crates/zone/src/zone_npcs.rs	-
 zone/zone.cpp Zone::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	
 zone/zone.cpp Zone::LoadLDoNTrapEntries	unknown		-	
 zone/zone.cpp Zone::LoadLDoNTraps	present	crates/zone/src/ldon.rs	-	
-zone/zone.cpp Zone::LoadLevelEXPMods	unknown		-	
+zone/zone.cpp Zone::LoadLevelEXPMods	present	crates/zone/src/zone_npcs.rs	-	
 zone/zone.cpp Zone::LoadMercenarySpells	unknown		-	
 zone/zone.cpp Zone::LoadMercenaryTemplates	unknown		-	
 zone/zone.cpp Zone::LoadMerchants	present	crates/zone/src/merchant.rs	-	

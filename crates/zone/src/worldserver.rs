@@ -16,6 +16,8 @@ pub mod chat {
     pub const NON_MELEE: u32 = 283;
     pub const MELEE_CRIT: u32 = 301;
     pub const SPELL_CRIT: u32 = 302;
+    pub const DAMAGE_SHIELD: u32 = 329;
+    pub const FOCUS_EFFECT: u32 = 333;
     pub const SHOUT: u32 = 262;
     pub const DEFAULT_TEXT: u32 = 273;
     pub const ECHO_TELL: u32 = 308;

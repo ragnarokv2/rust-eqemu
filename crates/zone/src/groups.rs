@@ -1271,7 +1271,10 @@ impl Server {
                     c,
                     &self.combat_data,
                     &self.rules,
-                    &self.zone.as_ref().map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
+                    &self
+                        .zone
+                        .as_ref()
+                        .map_or(z.clone(), |zz| zz.exp_zone(&z, c.level)),
                     award,
                     consider as u8,
                     bonus.iter().find(|b| b.0 == cid).map_or(0, |b| b.1),

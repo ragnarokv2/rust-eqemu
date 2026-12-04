@@ -41,6 +41,10 @@ pub struct DamageHitInfo {
     pub critical_type: i32,
     /// what `CommonOutgoingHitSuccess` announced: [`OUT_BOW_DOUBLE`], [`OUT_HEADSHOT`], [`OUT_ASSASSINATE`] bits
     pub outgoing: u8,
+    /// the swing is `Mob::DoAttack`'s (the only caller that lets strike through undo an avoidance)
+    pub main_attack: bool,
+    /// a strike through bonus turned an avoided swing into a hit ("You strike through ...")
+    pub strike_through: bool,
 }
 
 /// `DamageTable` (zone/common.h)

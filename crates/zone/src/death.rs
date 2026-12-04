@@ -965,8 +965,17 @@ impl Server {
                 } else {
                     c.pp.exp - exp_loss as u32
                 };
+                let span = self
+                    .rules
+                    .f()
+                    .exp_for_level(&m, &self.rules.formula, u16::from(old_level) + 1)
+                    .saturating_sub(exp_for_level);
+                let lost = u64::from(c.pp.exp.saturating_sub(left));
                 set_exp(c, &self.combat_data, &self.rules, u64::from(left));
                 let new_level = c.level;
+                if lost > 0 {
+                    self.send_exp_lost_message(target, lost, u64::from(span));
+                }
                 if new_level != old_level {
                     self.send_appearance(target, 22, u32::from(new_level), false);
                 }
@@ -1226,6 +1235,7 @@ pub(crate) fn apply_exp(
             }
             c.queue(eq_rof2::ops::OP_Sound, x);
         }
+        c.combat.aa_points_gained = gained;
         c.pending_events
             .push((crate::quest::Event::AaGain, gained.to_string()));
         c.player_event(

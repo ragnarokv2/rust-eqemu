@@ -57,6 +57,8 @@ pub struct Combat {
     pub berserk: bool,
     /// what the last `apply_exp` gave: (experience, AA experience), for the message of `SetEXP`
     pub exp_gain: Option<(u64, u64)>,
+    /// AA points a `SetEXP` just gave, for the `QueryServ:PlayerLogAARate` query
+    pub aa_points_gained: u32,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -201,6 +203,7 @@ impl Default for Combat {
             dead: false,
             berserk: false,
             exp_gain: None,
+            aa_points_gained: 0,
             death_timer: None,
             sitting: false,
             aggro_scan: None,
@@ -748,7 +751,16 @@ pub(crate) fn resolve_chance(
     if !(riposte && r.combat_use_live_riposte_mechanics)
         && f.avoid_damage(d, r, a, &mut hit, rng, &mut |s| ups.push(s))
     {
-        return (hit, None);
+        // DoAttack: a strike through bonus turns the avoided swing into one that still rolls to hit
+        let strike_through = a.itembonuses.strike_through
+            + a.spellbonuses.strike_through
+            + a.aabonuses.strike_through;
+        if hit.main_attack && strike_through != 0 && rng.roll(strike_through) {
+            hit.strike_through = true;
+            hit.damage_done = 1;
+        } else {
+            return (hit, None);
+        }
     }
     if !f.check_hit_chance(d, r, a, &hit, rng) {
         hit.damage_done = 0;
@@ -1646,6 +1658,7 @@ impl Server {
             min_damage: min,
             skill: s,
             hand,
+            main_attack: true,
             ..Default::default()
         };
         let mut action = match s {
@@ -1689,6 +1702,7 @@ impl Server {
             &mut FormulaRandom(rng),
             &mut ups,
         );
+        self.melee_hit_messages(source, target, &hit, stun.is_some());
         // the defender's riposte, block, parry and dodge skill-ups (a client only)
         for up in ups {
             self.check_increase_skill(target, up, Some(source), -10);

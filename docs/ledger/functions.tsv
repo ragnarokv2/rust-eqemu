@@ -1381,7 +1381,7 @@ zone/client_mods.cpp Client::GetMaxSTR	present	crates/eq-formulas/src/formulas.r
 zone/client_mods.cpp Client::GetMaxStat	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxWIS	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetRawACNoShield	present	crates/zone/src/stats_window.rs	-	
-zone/client_mods.cpp Client::GetRawItemAC	unknown		-	
+zone/client_mods.cpp Client::GetRawItemAC	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client_mods.cpp Client::LevelRegen	present	crates/zone/src/stats_window.rs	-	
 zone/client_mods.cpp Mob::GetClassLevelFactor	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Mob::GetInstrumentMod	present	crates/zone/src/bard.rs	-	
@@ -3711,7 +3711,7 @@ zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp CopyBagContents	unknown		-	
 zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	unknown		-	
-zone/inventory.cpp EQ::InventoryProfile::GetItemStatValue	unknown		-	
+zone/inventory.cpp EQ::InventoryProfile::GetItemStatValue	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	unknown		-	4 definitions
 zone/inventory.cpp GetDisenchantedBagID	unknown		-	
 zone/inventory.cpp IsSummonedBagID	unknown		-	
@@ -14439,7 +14439,7 @@ common/spdat.cpp GetSpellPartialMeleeRuneAmount	unknown		-
 common/spdat.cpp GetSpellPartialMeleeRuneReduction	unknown		-	
 common/spdat.cpp GetSpellProcLimitTimer	present	crates/zone/src/procs.rs	-	
 common/spdat.cpp GetSpellResistType	unknown		-	
-common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/zone/src/buffs.rs	-	
+common/spdat.cpp GetSpellResurrectionSicknessCheck	present	crates/eq-quest-lua/src/api.rs	-	
 common/spdat.cpp GetSpellStatValue	unknown		-	
 common/spdat.cpp GetSpellTargetType	unknown		-	
 common/spdat.cpp GetSpellTriggerSpellID	unknown		-	

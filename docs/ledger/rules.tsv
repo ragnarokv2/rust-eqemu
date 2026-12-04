@@ -447,7 +447,7 @@ Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	present	crates/zone/src/spells.rs	-	bool
 Spells:TargetsTargetRequiresCombatRange	present	crates/zone/src/spell_targets.rs	-	bool
 Spells:NPCBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
-Spells:ResurrectionEffectBlock	present	crates/zone/src/buffs.rs	-	int
+Spells:ResurrectionEffectBlock	present	crates/eq-quest-lua/src/api.rs	-	int
 Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int

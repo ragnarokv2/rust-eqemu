@@ -38,6 +38,25 @@ fn mob_angle(pos: [f32; 4], ourx: f32, oury: f32) -> f32 {
 
 /// `GetItemStatValue`'s identifier against an item field name: the lower-cased name with the `_` of
 /// `Click_Effect` and its kind dropped (`CastTime_` keeps its own).
+/// InventoryProfile::GetItemStatValue (Mob:GetItemStat, eq.get_item_stat): the item's field by its
+/// lower-case name, 0 for none
+pub(crate) fn item_stat(host: &dyn crate::host::QuestHost, item: u32, name: &str) -> i32 {
+    let want = name.to_ascii_lowercase();
+    let Some(field) = ITEM_FIELDS.iter().find(|f| stat_name(f) == want) else {
+        return 0;
+    };
+    match host.item_field(item, field) {
+        Some(ItemVal::Int(n)) => n as i32,
+        Some(ItemVal::Float(f)) => f as i32,
+        Some(ItemVal::Bool(b)) => i32::from(b),
+        // IDFile answers its number: the text after the two letters
+        Some(ItemVal::Str(s)) if want == "idfile" => {
+            s.get(2..).and_then(|t| t.parse().ok()).unwrap_or(0)
+        }
+        _ => 0,
+    }
+}
+
 fn stat_name(field: &str) -> String {
     let l = field.to_ascii_lowercase();
     if l.ends_with('_') {
@@ -240,20 +259,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     // Mob::GetItemStat(item_id, identifier): the item's field by its lower-case name (0 for none)
     m.add_method("GetItemStat", |_, e, (item, name): (u32, String)| {
-        let want = name.to_ascii_lowercase();
-        let Some(field) = ITEM_FIELDS.iter().find(|f| stat_name(f) == want) else {
-            return Ok(0);
-        };
-        Ok(match e.host.item_field(item, field) {
-            Some(ItemVal::Int(n)) => n as i32,
-            Some(ItemVal::Float(f)) => f as i32,
-            Some(ItemVal::Bool(b)) => i32::from(b),
-            // IDFile answers its number: the text after the two letters
-            Some(ItemVal::Str(s)) if want == "idfile" => {
-                s.get(2..).and_then(|t| t.parse().ok()).unwrap_or(0)
-            }
-            _ => 0,
-        })
+        Ok(item_stat(&*e.host, item, &name))
     });
 
     let op = |e: &Ent, op: MobOp| {

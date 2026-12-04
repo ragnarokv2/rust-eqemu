@@ -380,13 +380,13 @@ Client:GetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:GetRaid	present	crates/eq-quest-lua		method
 Client:GetRaidOrGroupOrSelf	missing			method, 2 overloads
 Client:GetRaidPoints	present	crates/eq-quest-lua		method
-Client:GetRawItemAC	missing			method
+Client:GetRawItemAC	present	crates/eq-quest-lua		method
 Client:GetRawSkill	present	crates/eq-quest-lua		method
 Client:GetRecipeMadeCount	present	crates/eq-quest-lua		method
 Client:GetScribeableSpells	present	crates/eq-quest-lua		method, 3 overloads
 Client:GetScribedSpells	present	crates/eq-quest-lua		method
 Client:GetSkillPoints	present	crates/eq-quest-lua		method
-Client:GetSkillTrainLevel	missing			method
+Client:GetSkillTrainLevel	present	crates/eq-quest-lua		method
 Client:GetSpellDamage	present	crates/eq-quest-lua		method
 Client:GetSpellIDByBookSlot	present	crates/eq-quest-lua		method
 Client:GetSpentAA	present	crates/eq-quest-lua		method
@@ -580,7 +580,7 @@ Client:Stand	present	crates/eq-quest-lua		method
 Client:SummonBaggedItems	present	crates/eq-quest-lua		method
 Client:SummonItem	present	crates/eq-quest-lua		method, 9 overloads
 Client:SummonItemIntoInventory	present	crates/eq-quest-lua		method
-Client:TGB	missing			method
+Client:TGB	present	crates/eq-quest-lua		method
 Client:TakeMoneyFromPP	present	crates/eq-quest-lua		method, 2 overloads
 Client:TakePlatinum	present	crates/eq-quest-lua		method, 2 overloads
 Client:TaskSelector	present	crates/eq-quest-lua		method, 2 overloads
@@ -1628,9 +1628,9 @@ Mob:FindGroundZ	present	crates/eq-quest-lua		method, 2 overloads
 Mob:FindType	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GMMove	present	crates/eq-quest-lua		method, 3 overloads
 Mob:Gate	present	crates/eq-quest-lua		method
-Mob:GetAA	missing			method
+Mob:GetAA	present	crates/eq-quest-lua		method
 Mob:GetAABonuses	present	crates/eq-quest-lua		method
-Mob:GetAAByAAID	missing			method
+Mob:GetAAByAAID	present	crates/eq-quest-lua		method
 Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetATK	present	crates/eq-quest-lua		method
@@ -4212,7 +4212,7 @@ eq.get_data_remaining	present	crates/eq-quest-lua		function
 eq.get_deity_bitmask	present	crates/eq-quest-lua		function
 eq.get_deity_name	present	crates/eq-quest-lua		function
 eq.get_dz_task_id	missing			function
-eq.get_encounter	missing			function
+eq.get_encounter	present	crates/eq-quest-lua		function
 eq.get_entity_list	present	crates/eq-quest-lua		function
 eq.get_environmental_damage_name	present	crates/eq-quest-lua		function
 eq.get_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
@@ -4241,13 +4241,13 @@ eq.get_inventory_slot_name	present	crates/eq-quest-lua		function
 eq.get_item_comment	present	crates/eq-quest-lua		function
 eq.get_item_lore	present	crates/eq-quest-lua		function
 eq.get_item_name	present	crates/eq-quest-lua		function
-eq.get_item_stat	missing			function
+eq.get_item_stat	present	crates/eq-quest-lua		function
 eq.get_language_name	present	crates/eq-quest-lua		function
 eq.get_ldon_theme_name	present	crates/eq-quest-lua		function
 eq.get_level	missing			function
 eq.get_npc_name_by_id	present	crates/eq-quest-lua		function
 eq.get_owner	present	crates/eq-quest-lua		function
-eq.get_paused_timers	missing			function
+eq.get_paused_timers	present	crates/eq-quest-lua		function
 eq.get_pet_command_name	present	crates/eq-quest-lua		function
 eq.get_pet_type_name	present	crates/eq-quest-lua		function
 eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
@@ -4270,7 +4270,7 @@ eq.get_recipe_salvage_count	present	crates/eq-quest-lua		function
 eq.get_recipe_salvage_item_ids	present	crates/eq-quest-lua		function
 eq.get_recipe_success_count	present	crates/eq-quest-lua		function
 eq.get_recipe_success_item_ids	present	crates/eq-quest-lua		function
-eq.get_remaining_time	missing			function
+eq.get_remaining_time	present	crates/eq-quest-lua		function
 eq.get_rule	present	crates/eq-quest-lua	tests/full_flow.rs	function
 eq.get_skill_name	present	crates/eq-quest-lua		function
 eq.get_spawn_condition	present	crates/eq-quest-lua		function
@@ -4288,7 +4288,7 @@ eq.get_spell_partial_melee_rune_amount	present	crates/eq-quest-lua		function
 eq.get_spell_partial_melee_rune_reduction	present	crates/eq-quest-lua		function
 eq.get_spell_proc_limit_timer	present	crates/eq-quest-lua		function
 eq.get_spell_resist_type	present	crates/eq-quest-lua		function
-eq.get_spell_resurrection_sickness_check	missing			function
+eq.get_spell_resurrection_sickness_check	present	crates/eq-quest-lua		function
 eq.get_spell_stat	missing			function, 2 overloads
 eq.get_spell_target_type	present	crates/eq-quest-lua		function
 eq.get_spell_trigger_spell_id	present	crates/eq-quest-lua		function
@@ -4297,8 +4297,8 @@ eq.get_spell_viral_minimum_spread_time	present	crates/eq-quest-lua		function
 eq.get_spell_viral_spread_range	present	crates/eq-quest-lua		function
 eq.get_task_activity_done_count	present	crates/eq-quest-lua		function
 eq.get_task_name	present	crates/eq-quest-lua		function
-eq.get_timer_duration	missing			function
-eq.get_timers	missing			function
+eq.get_timer_duration	present	crates/eq-quest-lua		function
+eq.get_timers	present	crates/eq-quest-lua		function
 eq.get_zone	present	crates/eq-quest-lua		function
 eq.get_zone_bypass_expansion_check	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_zone_can_bind	present	crates/eq-quest-lua		function, 2 overloads

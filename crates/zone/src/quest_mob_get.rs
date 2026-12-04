@@ -448,6 +448,42 @@ impl Server {
             "GetTargetRingY" => f64::from(c?.casting.target_ring[1]),
             "GetTargetRingZ" => f64::from(c?.casting.target_ring[2]),
             "GetAggroCount" => f64::from(c?.vitals.aggro_count),
+            "TGB" => b(c?.tgb),
+            // Mob::GetAA(rank_id) / GetAAByAAID(aa_id): the rank value of the ability (an NPC has none)
+            "GetAA" | "GetAAByAAID" => {
+                let aa = &self.zone.as_ref()?.aa;
+                let a = if key == "GetAA" {
+                    aa.ability_by_rank(args[0] as i32)
+                } else {
+                    aa.ability(args[0] as i32)
+                };
+                let ranks = c.map(|c| &c.aa.ranks);
+                b(a.and_then(|a| ranks?.get(&a.id)).map_or(0, |r| r.0))
+            }
+            // SkillCaps::GetSkillTrainLevel(class, skill, MaxLevel): 1 when the class has a cap row at
+            // the max level, else 0 (the loop only ever reads that row)
+            "GetSkillTrainLevel" => {
+                let c = c?;
+                let skill = args[0] as i64;
+                let max_level = self.rules.i("Character:MaxLevel") as u8;
+                b((1..=16).contains(&c.class_)
+                    && (0..=78).contains(&skill)
+                    && self
+                        .combat_data
+                        .caps
+                        .contains_key(&(c.class_, max_level, skill as u8)))
+            }
+            // Client::GetRawItemAC: the AC of the common items worn, charm to power source
+            "GetRawItemAC" => {
+                use crate::item_data::ItemDataExt as _;
+                let c = c?;
+                let ac: i64 = (0..=21)
+                    .filter_map(|s| c.items.inv.get(s))
+                    .filter(|i| i.item.is_class_common())
+                    .map(|i| i64::from(i.item.AC))
+                    .sum();
+                ac as f64
+            }
             "GetEXPForLevel" => b(f.exp_for_level(&fm()?, r, args[0] as i64 as u16)),
             // GetEXPPercentage: the position between this level's and the next one's experience
             "GetEXPPercentage" => {
@@ -1688,6 +1724,22 @@ mod tests {
         assert_eq!(get(&mut s, "GetTargetRingY"), Some(-2.0));
         assert_eq!(get(&mut s, "GetTargetRingZ"), Some(3.0));
         assert!(get(&mut s, "IsMedding").is_some());
+        assert_eq!(get(&mut s, "TGB"), Some(0.0));
+        s.entity.clients.get_mut(&id).unwrap().tgb = true;
+        assert_eq!(get(&mut s, "TGB"), Some(1.0));
+        assert_eq!(get(&mut s, "GetRawItemAC"), Some(0.0), "nothing worn");
+        let max = s.rules.i("Character:MaxLevel") as u8;
+        let class = s.entity.clients[&id].class_;
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((class, max, 5), 10);
+        let train =
+            |s: &mut Server, skill: f64| s.quest_mob_get(id, "GetSkillTrainLevel", [skill, 0.0]);
+        assert_eq!(
+            train(&mut s, 5.0),
+            Some(f64::from(u8::from((1..=16).contains(&class))))
+        );
+        assert_eq!(train(&mut s, 6.0), Some(0.0));
         // an NPC has none of it
         assert_eq!(s.quest_mob_get(1, "GetHunger", [0.0; 2]), None);
     }

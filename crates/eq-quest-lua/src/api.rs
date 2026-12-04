@@ -5138,6 +5138,55 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // get_encounter(): the running encounter's name ("" outside one)
+    def!("get_encounter", |_l, inn, _a: ()| Ok(
+        inn.running_encounter()
+    ));
+    // get_timers(mob) / get_paused_timers(mob): the names of that mob's quest timers
+    def!("get_timers", |l, inn, a: Option<AnyUserData>| {
+        let o = a.and_then(|u| u.borrow::<Ent>().ok().map(|e| crate::TimerOwner::Mob(e.r)));
+        l.create_sequence_from(o.map(|o| inn.timer_names(&o, false)).unwrap_or_default())
+    });
+    def!("get_paused_timers", |l, inn, a: Option<AnyUserData>| {
+        let o = a.and_then(|u| u.borrow::<Ent>().ok().map(|e| crate::TimerOwner::Mob(e.r)));
+        l.create_sequence_from(o.map(|o| inn.timer_names(&o, true)).unwrap_or_default())
+    });
+    // get_remaining_time(name) / get_timer_duration(name): the running owner's timer, in ms (0 for none)
+    def!("get_remaining_time", |_l, inn, a: String| {
+        let t = inn
+            .running_owner()
+            .and_then(|o| inn.timer_of(&a, crate::TimerOwner::Mob(o)));
+        Ok(t.map_or(0, |(left, _)| left))
+    });
+    def!("get_timer_duration", |_l, inn, a: String| {
+        let t = inn
+            .running_owner()
+            .and_then(|o| inn.timer_of(&a, crate::TimerOwner::Mob(o)));
+        Ok(t.map_or(0, |(_, interval)| interval))
+    });
+    // get_item_stat(item_id, identifier): GetItemStatValue
+    def!("get_item_stat", |_l, inn, a: (u32, String)| {
+        Ok(crate::mob_api::item_stat(&*inn.host, a.0, &a.1))
+    });
+    // get_spell_resurrection_sickness_check(spell1, spell2): GetSpellResurrectionSicknessCheck
+    def!(
+        "get_spell_resurrection_sickness_check",
+        |_l, inn, a: (u32, u32)| {
+            let block = inn
+                .host
+                .rule("Spells:ResurrectionEffectBlock")
+                .and_then(|r| r.parse::<i32>().ok())
+                .unwrap_or(2);
+            if !inn.host.is_valid_spell(a.0) || !inn.host.is_valid_spell(a.1) {
+                return Ok(block);
+            }
+            Ok(match block {
+                1 => -1,
+                2 => 2,
+                _ => 0,
+            })
+        }
+    );
     def!("has_timer", |_l, inn, a: String| {
         let owner = inn.st.borrow().running.last().and_then(|r| r.owner);
         Ok(inn.st.borrow().timers.iter().any(|t| {

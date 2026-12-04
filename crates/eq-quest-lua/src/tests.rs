@@ -8800,6 +8800,7 @@ fn mob_timer_reads_and_stop_all_timers() {
   e.self:PauseTimer("c")
   local n = e.self:GetTimers()
   local p = e.self:GetPausedTimers()
+  e.self:Say("eq " .. #eq.get_timers(e.self) .. eq.get_paused_timers(e.self)[1] .. #eq.get_timers(nil) .. eq.get_timer_duration("b") .. "," .. eq.get_remaining_time("zz") .. "," .. eq.get_encounter() .. "," .. eq.get_spell_resurrection_sickness_check(2000, 2049) .. eq.get_spell_resurrection_sickness_check(1, 2000) .. "," .. eq.get_item_stat(1001, "AC"))
   e.self:Say(tostring(e.self:HasTimer("a")) .. tostring(e.self:HasTimer("zzz")) .. " " .. e.self:GetTimerDurationMS("b") .. " " .. e.self:GetRemainingTimeMS("zzz") .. " " .. #n .. " " .. #p .. " " .. p[1])
   e.self:StopAllTimers()
   e.self:Say(tostring(e.self:HasTimer("a")) .. #e.self:GetTimers())
@@ -8814,10 +8815,11 @@ function event_timer_stop(e) e.self:Say("stopped " .. e.timer) end"#,
         .into_iter()
         .filter(|c| c.starts_with("say 7"))
         .collect();
-    assert_eq!(calls[0], "say 7 truefalse 750 0 2 1 c None", "{calls:?}");
-    assert_eq!(calls[1], "say 7 stopped a None");
-    assert_eq!(calls[2], "say 7 stopped b None");
-    assert_eq!(calls[3], "say 7 false0 None");
+    assert_eq!(calls[0], "say 7 eq 2c0750,0,,22,40 None", "{calls:?}");
+    assert_eq!(calls[1], "say 7 truefalse 750 0 2 1 c None", "{calls:?}");
+    assert_eq!(calls[2], "say 7 stopped a None");
+    assert_eq!(calls[3], "say 7 stopped b None");
+    assert_eq!(calls[4], "say 7 false0 None");
 }
 
 #[test]

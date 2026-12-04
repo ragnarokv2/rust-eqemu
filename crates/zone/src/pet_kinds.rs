@@ -23,7 +23,7 @@ const APPEARANCE_PET: u16 = 25;
 const CANNOT_CHARM: u32 = 267;
 const CANNOT_CHARM_YET: u32 = 248;
 const TARGET_RESISTED: u32 = 425;
-const CANNOT_AFFECT_PC: u32 = 1204;
+const CANNOT_AFFECT_PC: u32 = 210;
 /// `SpecialAbility::CharmImmunity`
 const CHARM_IMMUNITY: usize = 14;
 

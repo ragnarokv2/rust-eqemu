@@ -5,7 +5,7 @@ use crate::gmcmd::{Sep, to_bool};
 use crate::gmcmd_cmds::Tgt;
 
 /// Chat::Shout
-const SHOUT: u32 = 3;
+const SHOUT: u32 = 262;
 /// PVP_ON: "You are now player kill and follow the ways of Discord."
 const PVP_ON: u32 = 552;
 

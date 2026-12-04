@@ -32,7 +32,7 @@ const TEXTURE_WEAPON_SECONDARY: u8 = 8;
 const DROP_DECAY_MS: u32 = 300_000;
 /// BodyType::Humanoid, BodyType::Summoned
 const BODY_HUMANOID: u8 = 1;
-const BODY_SUMMONED: u8 = 3;
+const BODY_SUMMONED: u8 = 24;
 
 impl Server {
     /// `Handle_OP_Disarm`: Disarm_Struct {source, target, skill, unknown} (u32 each).

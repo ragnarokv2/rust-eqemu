@@ -28,7 +28,7 @@ const CLASS_ROGUE: u8 = 9;
 const SKILL_APPLY_POISON: usize = 6;
 /// `POISON_TOO_HIGH` and `Chat::LightBlue`
 const POISON_TOO_HIGH: u32 = 382;
-const LIGHT_BLUE: u32 = 18;
+const LIGHT_BLUE: u32 = 4;
 /// `POISON_PROC`: the base spell id a poison proc carries
 pub const POISON_PROC: u16 = 0xFFFE;
 

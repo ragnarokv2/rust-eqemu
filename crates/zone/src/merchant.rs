@@ -33,9 +33,9 @@ const WONT_SELL_NONSTDRACE3: u32 = 1165;
 const WONT_SELL_DEEDS1: u32 = 1166;
 
 /// string ids (zone/string_ids.h)
-pub const MERCHANT_BUSY: u32 = 1003;
-pub const ALREADY_SOLD: u32 = 1002;
-pub const DUPE_LORE_MERCHANT: u32 = 1205;
+pub const MERCHANT_BUSY: u32 = 1143;
+pub const ALREADY_SOLD: u32 = 1376;
+pub const DUPE_LORE_MERCHANT: u32 = 1573;
 
 /// Merchant actions (common/eq_packet_structs.h MerchantActions)
 pub const MERCHANT_CLOSE: u32 = 0;

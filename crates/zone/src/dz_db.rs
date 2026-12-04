@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use eq_db_repos::ext::dynamic_zones::{CharacterDzLockout, DzLockoutEntry};
 use eq_db_repos::tables::character_expedition_lockouts::CharacterExpeditionLockouts;
+use eq_db_repos::tables::character_instance_safereturns::CharacterInstanceSafereturns;
 use eq_db_repos::tables::dynamic_zone_lockouts::DynamicZoneLockouts;
 use eq_db_repos::tables::dynamic_zone_members::DynamicZoneMembers;
 use eq_db_repos::tables::dynamic_zones::DynamicZones;
@@ -442,6 +443,47 @@ impl Db {
             "DzSetCompass",
         )
         .await;
+    }
+
+    /// `Client::Handle_Connect_OP_ZoneEntry`: the safe return of the zone's dynamic zone is kept for the character
+    /// that enters it (world sends a character whose instance is gone there, `MoveCharacterToInstanceSafeReturn`);
+    /// a zone without one clears what was kept.
+    pub async fn set_instance_safe_return(
+        &self,
+        char_id: u32,
+        (zone, instance): (u32, u32),
+        safe: Option<(u32, f32, f32, f32, f32)>,
+    ) {
+        let Ok(mut conn) = self.conn().await else {
+            return;
+        };
+        let repo = self.repo::<CharacterInstanceSafereturns>();
+        match safe {
+            Some((safe_zone, x, y, z, heading)) => {
+                let mut e = CharacterInstanceSafereturns {
+                    character_id: char_id,
+                    instance_zone_id: zone as i32,
+                    instance_id: instance as i32,
+                    safe_zone_id: safe_zone as i32,
+                    safe_x: x,
+                    safe_y: y,
+                    safe_z: z,
+                    safe_heading: heading,
+                    ..Default::default()
+                };
+                ok(
+                    repo.insert_one_or_update(&mut conn, &mut e).await,
+                    "SetInstanceSafeReturn",
+                );
+            }
+            None => {
+                ok(
+                    repo.delete_where(&mut conn, &format!("character_id = {char_id}"))
+                        .await,
+                    "ClearInstanceSafeReturn",
+                );
+            }
+        }
     }
 
     pub async fn dz_set_safe_return(&self, dz_id: u32, l: &DzLoc) {

@@ -1151,10 +1151,20 @@ impl Server {
             Box::pin(self.apply_weapons_stance(id)).await;
             tm.step("inventory packets");
         }
+        // the safe return of this zone's dynamic zone is kept for the character; any other zone clears it
+        let safe = self.dz_safe_return_here();
+        let here = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+        self.writer
+            .submit(cid, move |db| async move {
+                db.set_instance_safe_return(cid, here, safe).await
+            })
+            .await;
         let max = self.wanted_max_xtargets(id);
         let Some(c) = self.cl(id) else { return };
         c.xt.max = max;
-        // dynamic zone safe returns: not ported (instances)
         // OP_XTargetResponse (UF and later): max xtargets, then 0
         let mut x = u32::from(max).to_le_bytes().to_vec();
         x.extend(0u32.to_le_bytes());

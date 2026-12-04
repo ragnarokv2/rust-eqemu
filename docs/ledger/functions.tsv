@@ -1410,7 +1410,7 @@ zone/client_packet.cpp Client::Handle_Connect_OP_UpdateAA	unknown		-
 zone/client_packet.cpp Client::Handle_Connect_OP_WearChange	unknown		-	
 zone/client_packet.cpp Client::Handle_Connect_OP_WorldObjectsSent	unknown		-	
 zone/client_packet.cpp Client::Handle_Connect_OP_ZoneComplete	unknown		-	
-zone/client_packet.cpp Client::Handle_Connect_OP_ZoneEntry	unknown		-	
+zone/client_packet.cpp Client::Handle_Connect_OP_ZoneEntry	present	crates/zone/src/dz_db.rs	-	
 zone/client_packet.cpp Client::Handle_OP_AAAction	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_AcceptNewTask	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_AdventureInfoRequest	unknown		-	

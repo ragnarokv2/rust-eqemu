@@ -148,3 +148,41 @@ async fn an_expedition_is_requested_created_changed_and_cleaned_up() {
     })
     .await;
 }
+
+/// The safe return a zone-in keeps for a character: one row per character, replaced by the next dynamic
+/// zone it enters and removed by a zone without one.
+#[tokio::test]
+async fn the_safe_return_of_a_dynamic_zone_is_kept_per_character_and_cleared() {
+    if db_pool().await.is_none() {
+        return;
+    }
+    let tables: Vec<(&str, &str)> = vec![("character_instance_safereturns", "1 = 0")];
+    with_scratch(&tables, move |db| async move {
+        let rows = |db: crate::db::Db| async move {
+            let mut c = db.conn().await.unwrap();
+            let r: Vec<(u32, i32, i32, i32, f32, f32)> = c
+                .query(format!(
+                    "SELECT character_id, instance_zone_id, instance_id, safe_zone_id, safe_x, safe_heading FROM {} ORDER BY character_id",
+                    db.t("character_instance_safereturns")
+                ))
+                .await
+                .unwrap();
+            r
+        };
+        db.set_instance_safe_return(7, (480, 12), Some((202, 1.5, -2.0, 3.0, 64.0)))
+            .await;
+        db.set_instance_safe_return(8, (480, 12), Some((202, 1.5, -2.0, 3.0, 64.0)))
+            .await;
+        // the next dynamic zone replaces the row of the character
+        db.set_instance_safe_return(7, (481, 13), Some((203, 9.0, 0.0, 0.0, 128.0)))
+            .await;
+        assert_eq!(
+            rows(db.clone()).await,
+            vec![(7, 481, 13, 203, 9.0, 128.0), (8, 480, 12, 202, 1.5, 64.0)]
+        );
+        // a zone without a safe return clears it, for that character only
+        db.set_instance_safe_return(7, (2, 0), None).await;
+        assert_eq!(rows(db.clone()).await, vec![(8, 480, 12, 202, 1.5, 64.0)]);
+    })
+    .await;
+}

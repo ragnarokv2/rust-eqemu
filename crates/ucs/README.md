@@ -33,6 +33,7 @@ variable or `default`), expires mail, loads chat channels, reserved names and th
 | `../eq-stream` | `reliable_stream_connection.cpp` (shared with the loginserver, see below) |
 | `src/text.rs` | std::string / `Strings::` semantics over bytes, saylink conversions |
 | `src/rules.rs` | the rules ucs reads, with `ruletypes.h` defaults |
+| `src/discord.rs` | Discord webhooks in UCS (`common/discord/*`): player event payloads, queued webhook messages, the sender |
 | `src/itest.rs` | end-to-end test |
 
 ## The stream (eq-stream)

@@ -3,6 +3,19 @@
 A port of EQEmu's `queryserv.exe` to Rust. The spec is the C++ in EQEmu `main` (2026-11-17). It is
 live-tested (player event rows from a GM command, zoning and speech).
 
+## Run it in place of queryserv.exe
+
+It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
+see [crates/server/README.md](../server/README.md). `src/main.rs` only starts the library.
+
+```
+cd <the repository folder>
+cargo build --release -p rust-queryserv
+target\release\rust-queryserv.exe <server folder>
+```
+
+The argument is the server directory or the `eqemu_config.json` path. It defaults to the current folder.
+
 ## What it does (same as the C++)
 
 - **Zone link (server):** listens on `server.queryserver.port` (default 9500) and speaks plaintext servertalk.
@@ -43,19 +56,6 @@ The SQL is built as text, exactly as the C++ repositories build it (`Strings::Es
 - The legacy (pre-servertalk) world protocol detection on the zone port, and the database ping timer
   (the pool reconnects instead).
 - The batch queue is not flushed on Ctrl-C (the C++ doesn't flush it either).
-
-## Run it in place of queryserv.exe
-
-It can also run as a thread of `rust-server` (the whole server in one process; `run_hosted` in `src/lib.rs`):
-see [crates/server/README.md](../server/README.md). `src/main.rs` only starts the library.
-
-```
-cd <the repository folder>
-cargo build --release -p rust-queryserv
-target\release\rust-queryserv.exe <server folder>
-```
-
-The argument is the server directory or the `eqemu_config.json` path. It defaults to the current folder.
 
 ## Tests
 

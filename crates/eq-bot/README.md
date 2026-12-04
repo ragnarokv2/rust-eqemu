@@ -17,16 +17,6 @@ The soak harness (below) runs many bots through the fight, loot, merchant, group
 and counts real server outcomes; the zone's boot sweep, its oracles and the C++ differential harness are
 separate (see the main README).
 
-## Safety
-
-- A bot only connects to the addresses in its `Config`: the loginserver, world, and the zone server
-  world names, which must be on the world's host (or in `allowed_hosts`). A zone address on any other
-  host is refused.
-- `eq-bot-run` refuses the live server ports (5998 5999 6000 7778 9000 9001 9500 15900, 7000-7100)
-  unless `--allow-live-ports` is given.
-- The integration test starts its own servers on 127.0.0.1 with ephemeral ports and `zz_rustzone_eqbot<pid>_*`
-  scratch tables (dropped afterwards, even on failure). It never points at a live server.
-
 ## API
 
 ```rust
@@ -82,6 +72,16 @@ sees_spawns, gm_commands, camp) says `#gm`, `#level`, `#heal`, `#spawn`, `#npcty
 the server's text answers; `gm_refused` on a player account (`scenario::GM_REFUSED`) checks the refusals. The bot decodes `OP_SpecialMesg`
 (`Event::Text`, `Model::texts`).
 
+## Safety
+
+- A bot only connects to the addresses in its `Config`: the loginserver, world, and the zone server
+  world names, which must be on the world's host (or in `allowed_hosts`). A zone address on any other
+  host is refused.
+- `eq-bot-run` refuses the live server ports (5998 5999 6000 7778 9000 9001 9500 15900, 7000-7100)
+  unless `--allow-live-ports` is given.
+- The integration test starts its own servers on 127.0.0.1 with ephemeral ports and `zz_rustzone_eqbot<pid>_*`
+  scratch tables (dropped afterwards, even on failure). It never points at a live server.
+
 ## Packets decoded
 
 Server to client (RoF2 wire layouts, read from the encoders in `eq-rof2`): `OP_SendCharInfo`,
@@ -113,7 +113,7 @@ model; login crypto and layouts; scenario skipping) and `tests/full_flow.rs`, wh
 `RUST_LOGIN_TABLE_PREFIX`), rust-world and rust-zone in-process, and runs a bot through login, character
 creation, zone-in with NPC spawns, say, move, target and camp, then runs the scenario list.
 
-`EQEMU_SERVER_DIR` is a folder with an `eqemu_config.json` whose `server.database` names a PEQ database.
+`EQEMU_SERVER_DIR` is a folder with an `eqemu_config.json` whose `server.database` names a PEQ database. The variables the tests read are listed in the [main README](../../README.md#build-and-test).
 Without it the tests that need a database skip themselves; with `EQEMU_REQUIRE_SERVER` set as well, a
 test that would skip fails instead. The Acceptance workflow (`.github/workflows/acceptance.yml`) runs
 `tests/full_flow.rs`, `tests/coverage.rs` and two soak runs this way on every push, on a MariaDB with the

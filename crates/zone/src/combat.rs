@@ -25,6 +25,8 @@ use crate::timer::Timer;
 use eq_rof2::pod;
 
 const PROXIMITY_AGGRO: usize = 45;
+/// `SpecialAbility::IgnoreRootAggroRules`
+const IGNORE_ROOT_AGGRO_RULES: usize = 42;
 pub(crate) const DISABLE_MELEE: usize = 39;
 
 pub struct AttackTimers {
@@ -2124,13 +2126,14 @@ impl Server {
             })
             .collect();
         // NPCs that can be on a hate list (a pet's fight): only looked up when a pet exists
-        let alive: std::collections::HashSet<u16> =
+        // (with where each stands: a rooted NPC takes the closest one)
+        let alive: std::collections::HashMap<u16, [f32; 4]> =
             if self.entity.npcs.values().any(|n| n.pet.is_some()) {
                 self.entity
                     .npcs
                     .iter()
                     .filter(|(_, n)| n.spawned && !n.p_depop && n.current_hp > 0)
-                    .map(|(&id, _)| id)
+                    .map(|(&id, n)| (id, n.position))
                     .collect()
             } else {
                 Default::default()
@@ -2171,7 +2174,7 @@ impl Server {
                         .clients
                         .get(&t)
                         .map(Body::from)
-                        .or_else(|| alive.contains(&t).then(|| Body::from(&*n)))
+                        .or_else(|| alive.contains_key(&t).then(|| Body::from(&*n)))
                 });
                 let w = crate::aggro::WillAggro {
                     victim_client: true,
@@ -2249,11 +2252,37 @@ impl Server {
                 }
             }
             let owner = n.pet.as_ref().map(|p| p.owner);
+            // `Mob::AI_Process`: a rooted NPC (without `SpecialAbility::IgnoreRootAggroRules`) or a blind one
+            // fights the closest entity of its hate list (`HateList::GetClosestEntOnHateList`: the distance
+            // without z; of two at the same distance the later entry), whatever the hate
+            if (n.buffs.rooted && n.ai.special[IGNORE_ROOT_AGGRO_RULES] == 0)
+                || n.mob.buffs.stats.more.is_blind
+            {
+                let mut closest: Option<(u16, f32)> = None;
+                for h in n.combat.hate.ids() {
+                    let at = match self.entity.clients.get(&h) {
+                        Some(c) if c.connected() && !c.zoning && !c.combat.dead => {
+                            Body::from(c).pos
+                        }
+                        Some(_) => continue,
+                        None => match alive.get(&h) {
+                            Some(&at) if owner != Some(h) => at,
+                            _ => continue,
+                        },
+                    };
+                    let d = (at[0] - a.pos[0]).powi(2) + (at[1] - a.pos[1]).powi(2);
+                    if closest.is_none_or(|(_, best)| d <= best) {
+                        closest = Some((h, d));
+                    }
+                }
+                n.combat.target = closest.map(|(h, _)| h);
+                continue;
+            }
             // Mob::ImprovedTaunt() (before the hate top is taken): lock on the caster of the taunt buff; a caster
             // that is gone fades the buff
             if let Some(caster) = crate::npc::improved_taunt_caster(n) {
                 if let Some(t) =
-                    caster.filter(|t| self.entity.clients.contains_key(t) || alive.contains(t))
+                    caster.filter(|t| self.entity.clients.contains_key(t) || alive.contains_key(t))
                 {
                     n.combat.target = Some(t);
                     continue;
@@ -2263,7 +2292,7 @@ impl Server {
             n.combat.target = n.combat.hate.target_by(|id, hate| {
                 if !self.entity.clients.contains_key(&id) {
                     // another NPC (a pet or what fights one): alive, not our own owner
-                    return alive.contains(&id).then_some(hate);
+                    return alive.contains_key(&id).then_some(hate);
                 }
                 if owner == Some(id) {
                     return None;

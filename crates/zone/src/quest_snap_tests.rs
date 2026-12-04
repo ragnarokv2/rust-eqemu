@@ -453,6 +453,47 @@ async fn improved_taunt_locks_the_npc_on_the_caster() {
     assert_eq!(s.entity.npcs[&npc].combat.target, Some(strong));
 }
 
+/// `Mob::AI_Process`: a rooted NPC fights the closest entity of its hate list whatever the hate, unless it has
+/// `SpecialAbility::IgnoreRootAggroRules` (42); a blind one does too.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rooted_or_blind_npc_fights_the_closest_hater() {
+    let (mut s, _, _) = populated_with("function event_say(e) end", 1, 2);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    let (far, near) = (clients[0], clients[1]);
+    for c in s.entity.clients.values_mut() {
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        c.mob.current_hp = c.max_hp;
+    }
+    s.entity.clients.get_mut(&far).unwrap().position = [60.0, 5.0, 0.0, 0.0];
+    // z is not counted: this one is the closest on the ground
+    s.entity.clients.get_mut(&near).unwrap().position = [4.0, 5.0, 30.0, 0.0];
+    let npc = *s.entity.npcs.keys().next().unwrap();
+    let n = s.entity.npcs.get_mut(&npc).unwrap();
+    n.spawned = true;
+    n.position = [2.0, 5.0, 0.0, 0.0];
+    s.npc_add_to_hate_list(npc, far, 1000, false);
+    s.npc_add_to_hate_list(npc, near, 10, false);
+    let target = |s: &mut Server, rooted: bool, blind: bool, ignores: i32| {
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.buffs.rooted = rooted;
+        n.mob.buffs.stats.more.is_blind = blind;
+        n.ai.special[42] = ignores;
+        s.scan_npc_aggro();
+        s.entity.npcs[&npc].combat.target
+    };
+    assert_eq!(target(&mut s, false, false, 0), Some(far), "the hate top");
+    assert_eq!(target(&mut s, true, false, 0), Some(near), "rooted");
+    assert_eq!(target(&mut s, true, false, 1), Some(far), "ability 42");
+    assert_eq!(target(&mut s, false, true, 1), Some(near), "blind");
+    // the closest one is gone: the other
+    s.entity.clients.get_mut(&near).unwrap().combat.dead = true;
+    assert_eq!(target(&mut s, true, false, 0), Some(far));
+}
+
 /// Timing of the zone loop pass with NPCs in melee with the clients (each client fought by `PER`
 /// NPCs standing on it). `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
 #[tokio::test(flavor = "current_thread")]

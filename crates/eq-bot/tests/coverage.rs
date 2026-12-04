@@ -917,7 +917,11 @@ fn group3_a_zone_process_is_reused_for_another_zone_without_the_old_mobs() {
                 .map(|s| s.info.name.clone())
                 .collect()
         });
-        let leaked: Vec<&String> = seen.iter().filter(|n| a_mobs.contains(*n)).collect();
+        // the zone controller is an NPC of every zone, under the same name
+        let leaked: Vec<&String> = seen
+            .iter()
+            .filter(|n| a_mobs.contains(*n) && !n.starts_with("zone_controller"))
+            .collect();
         assert!(leaked.is_empty(), "no mob of zone A in zone C: {leaked:?}");
         let short = bot.with_model(|m| m.zone_short.clone());
         assert_ne!(short, st.short, "the model follows the new zone");

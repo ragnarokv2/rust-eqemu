@@ -183,10 +183,11 @@ async fn fake_world_and_zone_write_scratch_tables() {
         zone.send(&message(OP_PLAYER_EVENT, &events::encode_player_event(&events::sample_event(etl::TRADE, trade)))).await;
         zone.send(&message(OP_PLAYER_EVENT, &events::encode_player_event(&events::sample_event(1, r##"{"message":"#it's","target":"x"}"##)))).await;
 
+        // the batch writes player_event_logs first and the trade tables after it: wait for the last of them
         let mut n = 0;
         for _ in 0..50 {
             n = count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_player_event_logs")).await;
-            if n >= 2 {
+            if n >= 2 && count(&db, &zz("SELECT COUNT(*) FROM zz_rustqs_player_event_trade_entries")).await >= 1 {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;

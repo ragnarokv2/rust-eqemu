@@ -2517,8 +2517,7 @@ impl Server {
     }
 
     /// Client::AddEXP(ExpSource::Quest, exp): the same path as kill experience (con 0xFF = none),
-    /// then SetEXP's GAIN_XP message. shortcut: level-ups, group/raid shares, evolving items and the
-    /// lose-experience message are not ported (as for kills).
+    /// then SetEXP's GAIN_XP message, the level-ups (`apply_exp`) and the evolving items (`process_evolve_exp`).
     pub(crate) async fn client_add_exp(&mut self, id: u16, exp: u32) {
         let Some(zone) = &self.zone else { return };
         let z = eq_formulas::exp::ExpZone {

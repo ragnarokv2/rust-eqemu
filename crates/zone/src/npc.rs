@@ -604,7 +604,7 @@ impl Npc {
         (0.2 * s as f64 * z_offset_factor(self.get_model()) as f64) as f32
     }
 
-    /// Mob::GetWalkspeed / GetRunspeed without buffs (the speed modifiers are not ported).
+    /// Mob::GetWalkspeed / GetRunspeed without buffs (movement.rs adds the buffs' speed modifier).
     pub fn walkspeed_int(&self) -> i32 {
         if self.base_walkspeed < 1 {
             0

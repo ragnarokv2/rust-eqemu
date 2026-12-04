@@ -411,7 +411,7 @@ impl Server {
                 if !is_silent {
                     self.entity_channel_message(id, chan, language, lang_skill, &message);
                 }
-                // EVENT_SAY and the NPC hail; proximity say, LDoN/emote hails and task speak-with: not ported
+                // EVENT_SAY, proximity say and task speak-with (`quest_say`), then the emote and LDoN hails
                 self.quest_say(id, &message, language);
                 self.emote_hail_on_say(id, &message);
                 self.quest_flush().await;

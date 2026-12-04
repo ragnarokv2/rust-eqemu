@@ -1545,7 +1545,8 @@ impl Server {
             self.quest_npc_area_move(u.mob_id, [u.position[0], u.position[1], u.position[2]]);
             let b = pod::to_vec(&u.packet);
             for c in self.entity.clients.values_mut() {
-                // c->IsIdle(): the idle/AFK state is not ported (never idle)
+                // c->IsIdle(): not tested here; `queue` drops the update of an idle client (afk.rs,
+                // Character:AutoIdleFilterPackets)
                 if !movement::range_matches(&u, &c.position, short, long) {
                     continue;
                 }
@@ -1798,7 +1799,6 @@ impl Server {
                 anim,
             });
         }
-        // corpses on force: not ported
         for u in updates {
             if movement::update_wanted(
                 &u,
@@ -1944,7 +1944,8 @@ fn npc_process(
         }
         return true;
     }
-    // hp/mana regen ticks, emotes, enrage, signals, swarm timers: not ported
+    // the regen ticks (`npc_regen_tick`), swarm timers (`swarm_pets_tick`), enrage (`process_enrage`), signals
+    // (`quest_process`) and emotes (npc_emotes.rs) are run by the server, not here
     if let Some(o) = movement::ai_process(ctx, n, rng, appearance) {
         outcomes.push((n.id, Some(o)));
     }

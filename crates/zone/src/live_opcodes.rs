@@ -375,7 +375,7 @@ impl Server {
     }
 
     /// Client::SendTributes: one OP_TributeInfo per tribute that is not a guild tribute (the numbers
-    /// are in network byte order, as the C++ sends them; tribute itself is not ported).
+    /// are in network byte order, as the C++ sends them; tribute itself is tribute.rs).
     pub async fn send_tributes(&mut self, id: u16) {
         let packets: Vec<Vec<u8>> = self
             .tribute_list()

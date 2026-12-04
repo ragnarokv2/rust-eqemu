@@ -529,7 +529,7 @@ impl Server {
 
     /// `Mob::IsAttackAllowed`: a living client or NPC other than the attacker. Pets count as their
     /// owner; two players may fight when both carry the PVP flag or duel each other. (The zone's
-    /// `CanDoCombat` and PVP regions are checked elsewhere or not ported.)
+    /// `CanDoCombat` is checked elsewhere or not ported; a PVP region counts through `get_pvp`.)
     /// A mob of body type NoTarget (11) or NoTarget2 (60) can be neither attacked nor cast on, except a swarm
     /// pet when `Pets:UnTargetableSwarmPet` makes the pets untargetable by body type (`IsAttackAllowed`,
     /// `SpellOnTarget`).
@@ -1843,9 +1843,9 @@ impl Server {
         self.taunt(id, target, false, 0, false, 0);
     }
 
-    /// `Handle_OP_Hide` and `Handle_OP_Sneak` (basic: the skill roll, the reuse timer, the
-    /// appearance and the rogue messages; rogue evade, shroud of stealth and breaking stealth
-    /// from combat are not ported).
+    /// `Handle_OP_Hide` and `Handle_OP_Sneak` (`handle_hide_sneak`: the skill roll, the reuse timer, the
+    /// appearance, the rogue messages, rogue evade and shroud of stealth; combat breaks stealth in
+    /// `common_break_invisible_from_combat`).
     /// `Mob::RogueEvade`: the NPC keeps 40 to 70 percent of its hate for the rogue, at least 100.
     pub(crate) fn rogue_evade(&mut self, id: u16, target: u16) {
         let percent = i64::from(self.roll_int(40, 70));
@@ -3013,7 +3013,7 @@ impl Server {
     }
 
     /// `NPC::DoClassAttacks`: kick, bash, backstab, frenzy and the monk specials for an NPC of that
-    /// class. Harm touch and lay on hands (spell casts) and the pet taunt are not ported.
+    /// class. Harm touch and lay on hands are `npc_knight_attack`, the pet taunt is `pet_taunt`.
     /// The `ka_time` part of `NPC::DoClassAttacks`: a Shadow Knight casts Harm Touch at its target, a Paladin
     /// below 20 percent casts Lay on Hands on itself; the knight timer then waits the spell's reuse time
     /// (4300 s), a minute at least a second, a Paladin that is healthy looks again in two seconds.

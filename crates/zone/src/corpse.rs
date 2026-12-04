@@ -926,7 +926,7 @@ impl Server {
             }
             c.queue(OP_MoneyUpdate, b);
         }
-        // RecalcWeight: weight is not ported
+        // RecalcWeight: nothing to do, RoF2 coin has no weight (`current_weight`)
         let (cid, loaded) = (c.character_id, c.currency_loaded);
         let pp = c.pp.clone();
         if loaded {

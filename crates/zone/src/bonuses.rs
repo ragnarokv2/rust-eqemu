@@ -1,5 +1,5 @@
 //! zone/bonuses.cpp: Mob::CalcItemBonuses / AddItemBonuses (the item stats; the worn and focus spell
-//! effects need the spell system, which is not ported) and Mob::CalcHeroicBonuses. Only what the
+//! effects are collected here for `refresh_worn_fx`) and Mob::CalcHeroicBonuses. Only what the
 //! vitals (max HP/mana/endurance, regen) and the stats need is kept in [`ItemBonuses`]; the combat
 //! snapshot takes the same numbers through [`ItemBonuses::to_stat_bonuses`].
 

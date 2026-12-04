@@ -1021,7 +1021,8 @@ impl Server {
         let (aa_state, _) = self
             .load_alternate_advancement(id, &mut pp, admin, Some(aa_rows))
             .await;
-        // bot settings, key ring and group are not ported.
+        // bot settings are out of scope; the key ring is read when asked (items_small.rs), the group
+        // in `client_connect_group`.
         if spell_records > 0 {
             let mut gems = pp.mem_spells;
             for g in gems.iter_mut().take(SPELL_GEM_COUNT) {
@@ -1112,7 +1113,7 @@ impl Server {
         c.set_endurance(saved_end);
         c.queue(OP_PlayerProfile, ppb);
         self.recalculate_buffs(id);
-        // Load Pet (NPC:PetZoneWithOwner); familiars and suspended minions are not ported
+        // Load Pet (NPC:PetZoneWithOwner) and the suspended minion: `restore_pet`
         tm.step("profile, buffs, bonuses");
         self.restore_pet(id, pet, Some(suspended_pet)).await;
         tm.step("restore pet");
@@ -1140,7 +1141,7 @@ impl Server {
         Box::pin(self.alt_currency_zone_in(id)).await;
         Box::pin(self.adventure_zone_in(id)).await;
         let Some(c) = self.cl(id) else { return };
-        // SetGMInventory(pp.gm) for CalcBonuses (stats are not ported), then the inventory
+        // SetGMInventory(pp.gm) (CalcBonuses ran above), then the inventory
         // packets; none when GetInventory found no rows ("Don't load if a length error occurs")
         let gm = c.get_gm();
         c.items.inv.set_gm_inventory(gm);
@@ -1256,7 +1257,7 @@ impl Server {
             // SendAppearancePacket(AppearanceType::PVP, 1) to everyone
             self.send_appearance(id, 4, 1, true);
         }
-        // AA stats; OP_ExpUpdate (needs the exp table) and the AA timers are not ported
+        // AA stats, OP_ExpUpdate and the AA timers
         if self.cl(id).is_some_and(|c| c.level >= 51) {
             self.send_aa_stats(id);
         }
@@ -1270,7 +1271,7 @@ impl Server {
         strcpy(&mut zsn.name2, &pod::cstr(&c.pp.name));
         zsn.unknown0 = 0x0A;
         c.queue(OP_RaidUpdate, pod::to_vec(&zsn));
-        // guild members/URL/channel/LFGuild and SendGuildMOTD: guilds are not ported
+        // guild members/URL/channel/LFGuild and SendGuildMOTD: `send_guild_zone_in_packets`, from `complete_connect`
     }
 
     /// EntityList::SendZoneSpawnsBulk: every spawned mob (clients and NPCs, in entity id order),
@@ -1504,7 +1505,7 @@ impl Server {
         self.entering_messages(id).await;
         self.phase("cc: entering messages", t);
         self.send_discipline_timers(id);
-        // EVENT_ENTER_ZONE (the zone-wide script variant is not ported)
+        // EVENT_ENTER_ZONE of the player scripts
         self.quest_event_player(crate::quest::Event::EnterZone, id, "");
         // EVENT_ENTER_ZONE of the zone script
         self.quest_event_zone(
@@ -1733,7 +1734,7 @@ impl Server {
         self.phase("cc: disciplines", t);
         // the last reader of the prefetched reads
         self.zone_in_connect.remove(&id);
-        // alternate currency, guilds, dynamic zones, adventures, bazaar: not ported
+        // alternate currency and adventures went out in `finish_zone_entry`, guilds and dynamic zones above
         // worldserver.RequestTellQueue(GetName())
         let mut rq = [0i8; 64];
         if let Some(c) = self.cl(id) {

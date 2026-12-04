@@ -1,7 +1,8 @@
 //! NPC movement: zone/mob_movement_manager.cpp (the per-mob command queue and the
 //! OP_ClientUpdate position updates), zone/waypoints.cpp (grids, roambox, FixZ/SendTo) and the
 //! idle movement of zone/mob_ai.cpp (Mob::AI_Process's idle branch, NPC::AI_DoMovement,
-//! AI_SetupNextWaypoint, NPC::HandleRoambox). Combat, fear, pets and followers are not ported.
+//! AI_SetupNextWaypoint, NPC::HandleRoambox). Combat and fear are in ai.rs, pets in pets.rs, followers in
+//! zone_npcs.rs.
 
 use std::collections::VecDeque;
 
@@ -1266,7 +1267,8 @@ fn set_standing(n: &mut Npc, appearance_changes: &mut Vec<(u16, u8)>) {
 }
 
 /// Mob::AI_Process for an idle NPC (not engaged, not a pet, not casting): the think timer,
-/// then AI_DoMovement on the movement timer. NPC aggro scans and idle casting are not ported.
+/// then AI_DoMovement on the movement timer. The NPC aggro scans (combat.rs, aggro.rs) and idle casting
+/// (npc_spells.rs) are run by the server's NPC pass.
 pub fn ai_process(
     ctx: &mut Ctx,
     n: &mut Npc,
@@ -1347,7 +1349,8 @@ pub fn ai_do_movement(
                         let h = n.wp.current[3];
                         mob_rotate_to(n, h);
                     }
-                    // EVENT_WAYPOINT_ARRIVE: quests are not ported
+                    // EVENT_WAYPOINT_ARRIVE is not raised here: `wp.arrived` is set when the next waypoint is chosen
+                    // (`calculate_new_waypoint_los`), after the pause
                     do_move = false;
                     if n.wp.cur_wp == WP_QUEST_CONTROL_NO_GRID {
                         let o = ai_setup_next_waypoint(n, ctx.map, rng, appearance_changes);

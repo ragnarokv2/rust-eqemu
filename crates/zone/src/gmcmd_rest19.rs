@@ -18,7 +18,7 @@ impl Server {
         true
     }
 
-    /// #resetaa aa (Client::ResetAA, which refunds the points); `leadership` is not ported
+    /// #resetaa aa (Client::ResetAA, which refunds the points) and #resetaa leadership (`reset_leadership_aa`)
     async fn cmd_resetaa(&mut self, id: u16, sep: &Sep) {
         let t = match self.gm_target(id) {
             Some(Tgt::Client(t)) => t,

@@ -95,7 +95,7 @@ impl AiState {
         }
     }
 
-    /// `Mob::IsFeared` (spell fear is not ported): fleeing at low HP counts
+    /// `Mob::IsFeared` for the flee at low HP; the fear of a spell is `buffs.feared` (spell_fear.rs)
     pub fn is_feared(&self) -> bool {
         self.flee_mode
     }

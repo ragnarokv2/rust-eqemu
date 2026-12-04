@@ -402,7 +402,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
 }
 
 /// `Client::GetCharMaxLevelFromBucket`: the numeric value of the character's `CharMaxLevel` bucket, else 0.
-/// (`Character:PerCharacterQglobalMaxLevel`, the same from the qglobal `CharMaxLevel`, is not ported: no qglobals.)
+/// (`Character:PerCharacterQglobalMaxLevel`, the same from the qglobal `CharMaxLevel`, is `char_max_level_from_qglobal`.)
 pub async fn char_max_level_from_bucket(db: &Db, cid: u32) -> u8 {
     let v = db.character_bucket(cid, "CharMaxLevel").await;
     // Strings::IsNumber then ToUnsignedInt cast to uint8

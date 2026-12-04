@@ -3,10 +3,10 @@
 //!
 //! Every one that changes the game state first checks that the sender is a GM; a player who sends
 //! it is told "Your account has been reported for hacking." and nothing happens (the POSSIBLE_HACK player
-//! event is written as the C++ does). Two checks upstream leaves out are made here:
-//! `OP_GMSearchCorpse` is refused for a player (the C++ lists any corpse to anyone who sends it)
-//! and `OP_GMNameChange`'s alternate form (`AltChangeName_Struct`, the name change token) answers
-//! "not eligible" (`ChangeFirstName` is not ported).
+//! event is written as the C++ does). One check upstream leaves out is made here:
+//! `OP_GMSearchCorpse` is refused for a player (the C++ lists any corpse to anyone who sends it).
+//! `OP_GMNameChange`'s alternate form (`AltChangeName_Struct`, the name change token) renames as
+//! upstream does (`ChangeFirstName`: `change_first_name`).
 //!
 //! Not ported: the `Anon` and `Admin` checks of a remote summon beyond those in the C++ text, the
 //! `RemoveFromInstance` / `AssignToInstance` of a summon into an instance, and the become-NPC

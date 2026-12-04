@@ -1,6 +1,6 @@
 //! #guild (zone/gm_commands/guild.cpp, upstream 1d9cb5c). create, delete, info, set, setleader and setrank
 //! are the handler of chat.rs (`handle_gm_guild_command`); help, list, search and rename are here with the
-//! upstream answers. status, details and test answer "not ported yet".
+//! upstream answers, as are status and details. test does nothing (its C++ body is commented out).
 
 use crate::Server;
 use crate::gmcmd::{Sep, to_int};

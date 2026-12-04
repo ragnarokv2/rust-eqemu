@@ -915,7 +915,7 @@ impl Server {
         let required_key = row.keyitem.max(0) as u32;
         let guild = row.guild as u32;
 
-        // LDoN doors: world takes the player into the adventure (dynamic zone switches are not ported)
+        // LDoN doors: world takes the player into the adventure
         if row.is_ldon_door != 0 {
             self.adventure_door_click(sender, row.id as u32).await;
             return;

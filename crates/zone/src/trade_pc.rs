@@ -31,7 +31,7 @@
 //!
 //! Kept C++ behavior: no distance check between the two players (the client enforces it), the
 //! trade coin lives only in memory (a zone crash while a window is open loses it, as in the C++),
-//! `inst->TransferOwnership` (evolving items) is not ported.
+//! an evolving item's row goes to the receiver (`inst->TransferOwnership`: `evolve_transfer_ownership`).
 //!
 //! Not ported: the QueryServ / player event rows of `PlayerTradeEventLog` (the hook
 //! `ZoneHooks::player_trade` is called instead), bot trades.

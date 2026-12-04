@@ -8,10 +8,10 @@
 //! packets, buys one (`OP_TraderBuy`: the coin moves, the item goes to the customer and is taken
 //! from the trader, both inventories and the table are saved).
 //!
-//! Not ported: parcel delivery of a bazaar purchase (the parcel system), direct-to-inventory
-//! delivery (upstream answers "not implemented" too), the barter / buyer system, player event
-//! logs, `Bazaar:UseAlternateBazaarSearch` (the shard trader ids), the bazaar search itself
-//! (bazaar.rs).
+//! Parcel delivery of a bazaar purchase is `buy_trader_item_outside_bazaar`; direct-to-inventory
+//! delivery answers "not implemented", as upstream does. The barter / buyer system is barter.rs, the
+//! player event logs are `pe_trader_sale` and `pe_trader_parcel_purchase`, the bazaar search itself
+//! (with the shard trader ids of `Bazaar:UseAlternateBazaarSearch`) is bazaar.rs.
 
 use crate::transfer_check::Transfer;
 use eq_db_repos::tables::character_parcels::CharacterParcels;

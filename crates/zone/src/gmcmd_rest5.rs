@@ -143,7 +143,7 @@ impl Server {
     }
 
     /// #task: assign, complete, update, show, reload and reloadall. uncomplete, purgetimers and sharedpurge
-    /// are not ported (they need the task window dump and the timer purge). The saylinks of the usage are
+    /// are `task_sub_rest` (gmcmd_rest30.rs). The saylinks of the usage are
     /// plain text. A failed completion cannot be told here, so the "Failed to complete" answer is not sent.
     async fn cmd_task(&mut self, id: u16, sep: &Sep) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
@@ -285,7 +285,7 @@ impl Server {
         }
     }
 
-    /// #nudge x=1 y=2 z=3 h=4: an NPC moves by the offsets (GMMove). A client target is not ported.
+    /// #nudge x=1 y=2 z=3 h=4: the target, an NPC or a client, moves by the offsets (GMMove).
     fn cmd_nudge(&mut self, id: u16, sep: &Sep) {
         if sep.argnum == 0 {
             self.gm_msg(id, "Usage: #nudge [x=float] [y=float] [z=float] [h=float]");

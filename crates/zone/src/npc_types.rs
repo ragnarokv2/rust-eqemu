@@ -362,7 +362,7 @@ impl Db {
             table.insert(t.npc_id, t.clone());
             npc = Some(t);
         }
-        // factions and faction associations: not ported (loot.rs rolls the loot table)
+        // factions and faction associations: combat_data.rs reads them all at zone boot (loot.rs rolls the loot table)
         npc
     }
 }

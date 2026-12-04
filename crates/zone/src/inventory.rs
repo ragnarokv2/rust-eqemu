@@ -1408,7 +1408,7 @@ impl Server {
             }
             return true;
         }
-        // auto attack timers: combat is not ported
+        // auto attack timers: `handle_move_item` sets them after the swap (`refresh_client_attack_timers`)
         let src = mi.from_slot as i16;
         let dst = mi.to_slot as i16;
         if is_bank_slot(src as i32 as u32)

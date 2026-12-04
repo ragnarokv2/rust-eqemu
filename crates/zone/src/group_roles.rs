@@ -700,8 +700,7 @@ impl Server {
         }
     }
 
-    /// Handle_OP_DoGroupLeadershipAbility: the mark ability (the buff inspection and the raid
-    /// abilities are not ported).
+    /// Handle_OP_DoGroupLeadershipAbility: the group mark, the buff inspection and the raid mark.
     pub(crate) async fn handle_do_group_leadership_ability(&mut self, id: u16, d: &[u8]) {
         let Some(dg) = pod::read::<DoGroupLeadershipAbility_Struct>(d)
             .filter(|_| d.len() == size_of::<DoGroupLeadershipAbility_Struct>())

@@ -1034,7 +1034,7 @@ impl Server {
         total
     }
 
-    /// Client::TogglePassiveAlternativeAdvancement (the weapon stance part is not ported)
+    /// Client::TogglePassiveAlternativeAdvancement (the weapon stance part is in weapon_stance.rs)
     async fn toggle_passive_aa(&mut self, id: u16, data: &AaData, rank: &Rank, ability_id: i32) {
         let has_stance = |r: &Rank| r.effects.iter().any(|e| e.effect_id == 476);
         if self.spell_buys_aa_rank(rank.spell) {

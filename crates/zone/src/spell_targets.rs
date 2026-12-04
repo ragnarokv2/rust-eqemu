@@ -674,7 +674,7 @@ impl Server {
     /// The target cap of `EntityList::AESpell`: the spell's own `aemaxtargets`, else a player's
     /// detrimental targeted AE (not Lull or Mez) or point blank AE gets its rule, else
     /// `Spells:DefaultAOEMaxTargets`; 0 means no cap. (`Spells:OldRainTargets` only changes how a
-    /// rain's count carries over its waves: rains are not ported.)
+    /// rain's count carries over its waves: beacons.rs.)
     pub(crate) fn aoe_max_targets(&self, caster: u16, spell: &SpellData) -> i32 {
         use st::*;
         let f = &spell.formula;

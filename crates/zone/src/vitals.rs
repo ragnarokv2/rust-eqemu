@@ -3,7 +3,7 @@
 //! SetEndurance with their packets (OP_HPUpdate, OP_ManaChange, OP_ManaUpdate, OP_EnduranceUpdate,
 //! OP_RestState) and Client::SetLevel's effects. zone/client_mods.cpp, client_process.cpp,
 //! mob.cpp (SendHPUpdate), client.cpp and exp.cpp. Spell and AA bonuses, buffs, the tribute and
-//! group leadership parts are not ported (their sources are not), so they count as zero.
+//! group leadership parts are counted in (the tribute items in bonuses.rs, the group bonuses in leadership.rs).
 
 use eq_rof2::ops::{
     OP_EnduranceUpdate, OP_HPUpdate, OP_LevelUpdate, OP_ManaChange, OP_ManaUpdate, OP_Marquee,

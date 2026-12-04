@@ -91,6 +91,13 @@ const LOGIN_INFO_SIZE: usize = 464;
 /// STREAM_IDENT_WAIT_MS
 const IDENT_WAIT_MS: u32 = 30000;
 
+/// Fixed vs C++ (any number of sessions): the sessions open at once. Each costs work at every tick
+/// of the stream manager, and a session needs no login to be opened, so a flood of session requests
+/// could slow the process for everyone. A request over the limit is not answered; the count of
+/// those is logged at 1, 2, 4, 8, ... of them.
+const MAX_SESSIONS: usize = 8192;
+static SESSIONS_REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 struct Peer {
     conn: Connection,
     client: Option<u64>,
@@ -201,6 +208,15 @@ impl World {
         if let Some(p) = net.peers.get_mut(&addr) {
             p.conn.process_packet(data, now);
         } else if data[0] == 0 && data[1] == eq_stream::OP_SESSION_REQUEST {
+            if net.peers.len() >= MAX_SESSIONS {
+                let n = SESSIONS_REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
+                if n.is_power_of_two() {
+                    eq_log::info!(
+                        "[net] {MAX_SESSIONS} sessions are open: {n} session requests refused so far"
+                    );
+                }
+                return;
+            }
             let Some(mut conn) = Connection::new_server(data, rand::random(), now, net.opts) else {
                 return;
             };

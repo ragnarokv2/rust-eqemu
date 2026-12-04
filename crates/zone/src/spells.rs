@@ -587,6 +587,49 @@ impl Server {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
+        // Client::UseDiscipline: a bard's discipline without a cast time in the middle of a song is finished
+        // beside the song, which goes on (`DoCastingChecksOnCaster`, then `SpellFinished`). The client is sent
+        // the reuse time whether the checks pass or not, as in the C++.
+        if discipline
+            && c.class_ == crate::bard::BARD
+            && c.casting.is_casting()
+            && entry.formula.cast_time == 0
+        {
+            let may = !(((c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing)
+                || c.buffs.feared
+                || c.combat.dead);
+            let origin = c.position;
+            let target = if self.entity.mob_ref(requested_target).is_some() {
+                requested_target
+            } else {
+                id
+            };
+            let cast = Cast {
+                mana: 0,
+                spell: entry,
+                target: Some(target),
+                slot: DISCIPLINE_SLOT,
+                origin,
+                attacks: 0,
+                timer: Timer::new(0),
+                ai_index: 0,
+                resist_adjust: 0,
+                item_slot: -1,
+                aa_rank: 0,
+                recast: disc_reuse.map(|(_, timer, seconds)| (timer, seconds)),
+            };
+            if may
+                && self.finish_client_spell_inner(id, &cast, false).await
+                && let Some((timer, seconds)) = cast.recast
+                && let Some(c) = self.entity.clients.get_mut(&id)
+            {
+                c.ptimers.start(timer, seconds, crate::unix_now() as u32);
+            }
+            if let Some((timer_id, _, seconds)) = disc_reuse {
+                self.send_discipline_timer(id, timer_id, seconds);
+            }
+            return;
+        }
         let gems = c.pp.mem_spells;
         let slot = request.slot;
         c.casting.recast.retain(|_, timer| !timer.check());
@@ -804,7 +847,7 @@ impl Server {
     /// `Client::UseDiscipline` up to its `CastSpell`: may the client use the discipline now? Err: it may
     /// not (the caller interrupts the cast). Ok: the reuse timer the finished cast starts, as (discipline
     /// timer id, persistent timer, seconds), or None for a discipline without a reuse time.
-    /// not ported: a bard's instant discipline in the middle of a song (`SpellFinished` beside the song).
+    /// (A bard's instant discipline in the middle of a song is finished beside the song by the caller.)
     fn use_discipline(&mut self, id: u16, spell_id: u16) -> Result<Option<(u32, u32, u32)>, ()> {
         const MELEE_SILENCE: u32 = 5806;
         const SNEAK_RESTRICT: u32 = 9240;
@@ -2163,6 +2206,48 @@ mod knight_tests {
                 .iter()
                 .any(|(_, b)| String::from_utf8_lossy(b).contains("too fatigued"))
         );
+    }
+
+    /// `Client::UseDiscipline`: a bard in the middle of a song uses a discipline without a cast time. It lands
+    /// at once, its reuse timer starts and the song goes on. Any other class that is casting uses nothing.
+    #[tokio::test]
+    async fn a_bard_uses_an_instant_discipline_in_the_middle_of_a_song() {
+        for class in [crate::bard::BARD, 1] {
+            let (mut s, client, npc) = world(class);
+            let mut d = spell(4500, -100, 5, true);
+            d.formula.recast_time = 60_000;
+            d.extra.ints.endur_timer_index = 2;
+            d.extra.ints.is_discipline = 1;
+            s.spells.insert_for_test(d);
+            let song = std::sync::Arc::new(spell(700, -1, 5, true));
+            {
+                let c = s.entity.clients.get_mut(&client).unwrap();
+                c.pp.disciplines.values[3] = 4500;
+                c.casting.active = Some(Cast::npc(song, npc, 3000, 0, 0));
+            }
+            s.handle_cast_spell(client, &discipline_cast(4500, npc))
+                .await;
+            let bard = class == crate::bard::BARD;
+            assert_eq!(
+                s.entity.npcs[&npc].current_hp,
+                10_000 - if bard { 100 } else { 0 },
+                "class {class}"
+            );
+            let c = &s.entity.clients[&client];
+            assert_eq!(c.casting.active.as_ref().map(|a| a.spell.id), Some(700));
+            let now = crate::unix_now() as u32;
+            assert_eq!(
+                c.ptimers.remaining(DISCIPLINE_REUSE_START + 2, now),
+                if bard { 60 } else { 0 }
+            );
+            assert_eq!(
+                c.outbox
+                    .iter()
+                    .filter(|(op, _)| *op == eq_rof2::ops::OP_DisciplineTimer)
+                    .count(),
+                usize::from(bard)
+            );
+        }
     }
 
     /// The pass over the clients' running casts: a cast that ends kills another player, whose death (it leaves a

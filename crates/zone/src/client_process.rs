@@ -422,6 +422,39 @@ impl Server {
             }
         }
         self.check_region_type_changes(id);
+        self.check_virtual_zone_lines(id);
+    }
+
+    /// Client::CheckVirtualZoneLines: a zone point with `is_virtual` is a box (its width around x and y,
+    /// from 10 below z up to its height) that sends whoever stands in it to its target.
+    pub(crate) fn check_virtual_zone_lines(&mut self, id: u16) {
+        let (Some(z), Some(c)) = (self.zone.as_ref(), self.entity.clients.get(&id)) else {
+            return;
+        };
+        let [x, y, cz, _] = c.position;
+        let hits: Vec<(u32, u32, [f32; 4])> = z
+            .virtual_zone_point_list
+            .iter()
+            .filter(|p| {
+                let half = p.width as f32 / 2.0;
+                x > p.x - half
+                    && x < p.x + half
+                    && y > p.y - half
+                    && y < p.y + half
+                    && cz >= p.z - 10.0
+                    && cz < p.z + p.height as f32
+            })
+            .map(|p| {
+                (
+                    p.target_zone_id,
+                    p.target_instance,
+                    [p.target_x, p.target_y, p.target_z, p.target_heading],
+                )
+            })
+            .collect();
+        for (zone_id, instance, to) in hits {
+            self.move_pc(id, zone_id, instance, to);
+        }
     }
 
     /// Handle_OP_Camp
@@ -1268,5 +1301,73 @@ mod handoff_tests {
         assert!(!arrives(&b).await);
         drop(a);
         assert!(arrives(&b).await);
+    }
+}
+
+#[cfg(test)]
+mod virtual_zone_line_tests {
+    use crate::client::{Client, ClientState, ConnState};
+    use eq_db_repos::tables::zone_points::ZonePoints;
+    use eq_rof2::ops::OP_RequestClientZoneChange;
+
+    /// Client::CheckVirtualZoneLines: a client inside the box of a virtual zone point is sent to its
+    /// target; outside the square, more than 10 below or at the height and above, nothing. Before, the
+    /// virtual zone points were loaded and never looked at.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_virtual_zone_line_sends_who_stands_in_its_box() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.zone.as_mut().unwrap().virtual_zone_point_list = vec![ZonePoints {
+            x: 100.0,
+            y: 100.0,
+            z: 0.0,
+            width: 20,
+            height: 30,
+            is_virtual: 1,
+            target_zone_id: 4,
+            target_instance: 0,
+            target_x: 1.0,
+            target_y: 2.0,
+            target_z: 3.0,
+            target_heading: 64.0,
+            ..Default::default()
+        }];
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let mut sent_from = |at: [f32; 3]| -> Vec<Vec<u8>> {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.position = [at[0], at[1], at[2], 0.0];
+            c.outbox.clear();
+            s.check_virtual_zone_lines(id);
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_RequestClientZoneChange)
+                .map(|(_, d)| d.clone())
+                .collect()
+        };
+        for outside in [
+            [111.0, 100.0, 0.0],
+            [100.0, 89.0, 0.0],
+            [100.0, 100.0, -11.0],
+            [100.0, 100.0, 30.0],
+        ] {
+            assert!(sent_from(outside).is_empty(), "{outside:?}");
+        }
+        let sent = sent_from([109.0, 91.0, -10.0]);
+        assert_eq!(sent.len(), 1);
+        // RequestClientZoneChange_Struct {zone_id u16, instance_id u16, y, x, z, heading, type}
+        let d = &sent[0];
+        assert_eq!(u16::from_le_bytes([d[0], d[1]]), 4);
+        let f = |at: usize| f32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]);
+        assert_eq!((f(4), f(8), f(12), f(16)), (2.0, 1.0, 3.0, 64.0));
     }
 }

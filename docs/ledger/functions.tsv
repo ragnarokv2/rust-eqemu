@@ -950,7 +950,7 @@ zone/client.cpp Client::CheckLanguageSkillIncrease	present	crates/zone/src/gm_tr
 zone/client.cpp Client::CheckManaEndUpdate	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::CheckRegionTypeChanges	present	crates/zone/src/pvp.rs	-	
 zone/client.cpp Client::CheckSendBulkNpcPositions	present	crates/zone/src/zone_npcs.rs	-	
-zone/client.cpp Client::CheckVirtualZoneLines	unknown		-	
+zone/client.cpp Client::CheckVirtualZoneLines	present	crates/zone/src/client_process.rs	-	
 zone/client.cpp Client::ClearAccountFlag	unknown		-	
 zone/client.cpp Client::ClearCurrentAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::ClearGroupAAs	unknown		-	

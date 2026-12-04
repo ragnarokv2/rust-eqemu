@@ -15,8 +15,8 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 121 | 23 | 0 | 137 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4118 | 459 | 0 | 4537 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 43 | 484 | 419 | 65 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 723 | 123 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1970 | 0 | 5063 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 726 | 120 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 1973 | 0 | 5060 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -113,7 +113,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (123), by the first word of the unit: Character 27, Spells 24, QueryServ 19, Combat 6, NPC 6, Zone 4, Aggro 3, DynamicZone 3, HotReload 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Pets 2, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
+Missing (120), by the first word of the unit: Character 27, Spells 21, QueryServ 19, Combat 6, NPC 6, Zone 4, Aggro 3, DynamicZone 3, HotReload 3, TaskSystem 3, Bazaar 2, Chat 2, Cheat 2, EventLog 2, Map 2, Pets 2, Analytics 1, Client 1, Command 1, Console 1, Expedition 1, GM 1, Guild 1, Items 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 

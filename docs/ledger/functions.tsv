@@ -1194,7 +1194,7 @@ zone/client.cpp Client::SendGroupLeaderChangePacket	unknown		-
 zone/client.cpp Client::SendHPUpdateMarquee	unknown		-	
 zone/client.cpp Client::SendItemScale	unknown		-	
 zone/client.cpp Client::SendLogoutPackets	present	crates/zone/src/client_packet.rs	-	
-zone/client.cpp Client::SendManaUpdate	unknown		-	
+zone/client.cpp Client::SendManaUpdate	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::SendMarqueeMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
 zone/client.cpp Client::SendMercPersonalInfo	unknown		-	
 zone/client.cpp Client::SendMerchantEnd	present	crates/zone/src/merchant.rs	-	

@@ -396,6 +396,41 @@ pub enum HostAction {
         subject: String,
         message: String,
     },
+    /// `Client:DropItem(slot)`: `Client::DropItem(slot, recurse = true)`: the item leaves the slot as a ground object
+    DropItem {
+        client: u32,
+        slot: i16,
+    },
+    /// `Inventory:PutItem(slot, inst)`: `InventoryProfile::PutItem` of a copy of the instance, in memory only (no
+    /// database row, no packet: what the C++ does)
+    InvPut {
+        client: u32,
+        slot: i16,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `Inventory:PushCursor(inst)`: `InventoryProfile::PushCursor`, in memory only
+    InvPushCursor {
+        client: u32,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `Inventory:PopItem(slot)`: `InventoryProfile::PopItem`, in memory only (the instance is dropped)
+    InvPop {
+        client: u32,
+        slot: i16,
+    },
+    /// `Inventory:SwapItem(source, destination)`: `InventoryProfile::SwapItem` (no race, class, deity or level
+    /// checks, as the Lua call passes none), in memory only
+    InvSwap {
+        client: u32,
+        source: i16,
+        dest: i16,
+    },
     /// `Client:DecreaseByID(item_id, quantity)`
     DecreaseByID {
         client: u32,
@@ -1213,6 +1248,8 @@ pub enum ObjectOp {
     SetModel(String),
     /// `SetItemID` (0 empties the object)
     SetItemId(u32),
+    /// `DeleteItem(index)`: the item at that bag index leaves a container object (and its contents are saved)
+    DeleteItem(u8),
     ClearUser,
     /// `Close`: the user's container closes
     Close,

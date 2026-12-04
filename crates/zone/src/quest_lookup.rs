@@ -10,6 +10,20 @@ impl Server {
         let inv = &self.entity.clients.get(&id)?.items.inv;
         let a = args[0] as i64;
         Some(match key {
+            // InventoryProfile::PutItem's answer: the slot, SLOT_INVALID for one this client has not got
+            "PutSlot" => {
+                if inv.slot_enabled(a as i16) {
+                    a as f64
+                } else {
+                    f64::from(crate::inventory_profile::invslot::SLOT_INVALID)
+                }
+            }
+            // InventoryProfile::SwapItem on a copy: whether it would swap (no race, class, deity or level checks)
+            "SwapItem" => f64::from(u8::from(
+                inv.clone()
+                    .swap_item(a as i16, args[1] as i64 as i16, 0, 0, 0, 0)
+                    .0,
+            )),
             "CheckNoDrop" => f64::from(u8::from(inv.check_no_drop(a as i16, false))),
             "SupportsContainers" => f64::from(u8::from(P::supports_containers(a as i16))),
             // args: (for_bag | try_cursor << 1 | is_arrow << 2, min_size)

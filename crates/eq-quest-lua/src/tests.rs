@@ -551,6 +551,16 @@ Two	X	5	"
             // 10.1.2.3 as in_addr.s_addr
             return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
         }
+        // the profile reads of the raw Inventory mutators: slot 23 exists, 23 and 24 swap
+        if id == CLIENT {
+            match key {
+                "Inv:PutSlot" => return Some(if args[0] == 23.0 { 23.0 } else { -1.0 }),
+                "Inv:SwapItem" => {
+                    return Some(f64::from(u8::from(args[0] == 23.0 && args[1] == 24.0)));
+                }
+                _ => {}
+            }
+        }
         (id == NPC).then_some(())?;
         match key {
             "GetNPCFactionID" => Some(55.0),
@@ -9787,5 +9797,86 @@ end"#,
             ]
         ),
         "{acts:?}"
+    );
+}
+
+/// `Inventory:PutItem` / `PushCursor` / `PopItem` / `SwapItem` (the raw profile calls, in memory only), `Client:DropItem`
+/// and `Object:DeleteItem`: the answers come from the inventory as the event found it, the changes go out as actions,
+/// a null instance, an empty slot and a swap that cannot be done do nothing.
+#[test]
+fn raw_inventory_mutators_drop_item_and_object_delete_item_act() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local inv = c:GetInventory()
+  local inst = inv:GetItem(13)
+  local none = inv:GetItem(99)
+  local out = {}
+  table.insert(out, inv:PutItem(23, inst))
+  table.insert(out, inv:PutItem(5, inst))
+  table.insert(out, inv:PutItem(23, none))
+  table.insert(out, inv:PushCursor(inst))
+  table.insert(out, inv:PushCursor(none))
+  table.insert(out, inv:PopItem(13):GetID())
+  table.insert(out, inv:PopItem(14):GetID())
+  table.insert(out, tostring(inv:SwapItem(23, 24)))
+  table.insert(out, tostring(inv:SwapItem(1, 2)))
+  c:DropItem(33)
+  eq.get_entity_list():GetObjectByID(20):DeleteItem(3)
+  e.self:Say(table.concat(out, " "))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls().last().unwrap(),
+        "say 7 23 -1 0 33 0 100 0 true false None"
+    );
+    use crate::{HostAction as A, ObjectOp};
+    let augments = [0, 300, 0, 0, 0, 0];
+    assert_eq!(
+        host.actions(),
+        vec![
+            A::InvPut {
+                client: CLIENT,
+                slot: 23,
+                item_id: 100,
+                charges: 1,
+                augments,
+                attuned: false
+            },
+            A::InvPut {
+                client: CLIENT,
+                slot: 5,
+                item_id: 100,
+                charges: 1,
+                augments,
+                attuned: false
+            },
+            A::InvPushCursor {
+                client: CLIENT,
+                item_id: 100,
+                charges: 1,
+                augments,
+                attuned: false
+            },
+            A::InvPop {
+                client: CLIENT,
+                slot: 13
+            },
+            A::InvSwap {
+                client: CLIENT,
+                source: 23,
+                dest: 24
+            },
+            A::DropItem {
+                client: CLIENT,
+                slot: 33
+            },
+            A::ObjectOp {
+                id: 20,
+                op: ObjectOp::DeleteItem(3)
+            },
+        ]
     );
 }

@@ -95,10 +95,24 @@ impl Server {
         aa.unwrap_or(0).max(0).wrapping_add(sp.unwrap_or(0).max(0))
     }
 
-    /// `aabonuses.X + spellbonuses.X` of an additive effect; with `limit`, only the entries of that limit
-    /// value (the per-skill and per-stat arrays).
+    /// The (value, limit value) of `effect` in the worn effects and the focus items of a client
+    /// (`itembonuses`).
+    pub(crate) fn item_effects(&self, id: u16, effect: i32) -> Vec<(i32, i32)> {
+        self.entity.clients.get(&id).map_or(vec![], |c| {
+            c.vitals
+                .worn_all
+                .iter()
+                .filter(|f| f.id == effect)
+                .map(|f| (f.value, f.limit))
+                .collect()
+        })
+    }
+
+    /// `aabonuses.X + spellbonuses.X + itembonuses.X` of an additive effect; with `limit`, only the entries of
+    /// that limit value (the per-skill and per-stat arrays).
     pub(crate) fn bonus_sum_limit(&mut self, id: u16, effect: i32, limit: Option<i32>) -> i32 {
         let mut all = self.aa_effects(id, effect);
+        all.extend(self.item_effects(id, effect));
         all.extend(self.buff_effects(id, effect).iter().map(|e| (e.0, e.1)));
         all.iter()
             .filter(|(_, l)| limit.is_none_or(|x| x == *l))
@@ -246,20 +260,25 @@ impl Server {
                 .max(0)
         };
         let aa = best(self.aa_effects(id, effect));
+        let item = best(self.item_effects(id, effect));
         let sp = best(
             self.buff_effects(id, effect)
                 .into_iter()
                 .map(|e| (e.0, e.1))
                 .collect(),
         );
-        aa.wrapping_add(sp)
+        aa.wrapping_add(item).wrapping_add(sp)
     }
 
     /// `aabonuses.X + spellbonuses.X` of a "highest value wins" effect: the AA's best and the buffs' best.
     pub(crate) fn bonus_max(&mut self, id: u16, effect: i32) -> i32 {
         let aa = self.aa_effects(id, effect).iter().map(|e| e.0).max();
+        let item = self.item_effects(id, effect).iter().map(|e| e.0).max();
         let sp = self.buff_effects(id, effect).iter().map(|e| e.0).max();
-        aa.unwrap_or(0).max(0).wrapping_add(sp.unwrap_or(0).max(0))
+        aa.unwrap_or(0)
+            .max(0)
+            .wrapping_add(item.unwrap_or(0).max(0))
+            .wrapping_add(sp.unwrap_or(0).max(0))
     }
 }
 

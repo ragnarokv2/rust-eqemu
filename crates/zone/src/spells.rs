@@ -1492,4 +1492,41 @@ mod cast_check_tests {
         let mob = s.spell_mob_for(caster, &nuke).unwrap();
         assert_eq!(s.implied_target(caster, npc, &nuke, &mob), Some(npc));
     }
+
+    /// `Mob::CheckSpellLevelRestriction`: a beneficial buff of a high level spell needs a recipient of the
+    /// level the table asks for; an NPC caster only under `Spells:NPCBuffLevelRestrictions`.
+    #[test]
+    fn a_high_level_buff_needs_a_recipient_of_the_level() {
+        let (mut s, client, npc) = zone_fixture();
+        // the client is level 30
+        let mut buff = spell(504, 254, 10, 50, false);
+        buff.formula.good_effect = 1;
+        buff.formula.buff_duration_formula = 1;
+        buff.formula.classes = [70; 16];
+        // not restricted by the NPC rule's default
+        assert!(s.check_spell_level_restriction(client, npc, &buff));
+        s.rules.set("Spells:NPCBuffLevelRestrictions", "true");
+        assert!(
+            !s.check_spell_level_restriction(client, npc, &buff),
+            "over 65 needs level 61"
+        );
+        buff.formula.classes = [55; 16];
+        assert!(
+            !s.check_spell_level_restriction(client, npc, &buff),
+            "55 / 2 + 15 = 42"
+        );
+        buff.formula.classes = [40; 16];
+        assert!(s.check_spell_level_restriction(client, npc, &buff));
+        // a self spell and a detrimental one are free
+        buff.formula.classes = [70; 16];
+        buff.formula.target_type = 6;
+        assert!(s.check_spell_level_restriction(client, npc, &buff));
+        buff.formula.target_type = 5;
+        buff.formula.good_effect = 0;
+        assert!(s.check_spell_level_restriction(client, npc, &buff));
+        // a player caster is held to the rule only for a player recipient: an NPC recipient is free
+        s.rules.set("Spells:NPCBuffLevelRestrictions", "false");
+        buff.formula.good_effect = 1;
+        assert!(s.check_spell_level_restriction(npc, client, &buff));
+    }
 }

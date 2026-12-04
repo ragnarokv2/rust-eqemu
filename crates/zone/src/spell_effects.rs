@@ -445,6 +445,10 @@ impl Server {
             }
             return;
         }
+        // SpellOnTarget: the target must be high enough level for a buff
+        if !self.check_spell_level_restriction(target, caster, entry) {
+            return;
+        }
         let r = &self.rules.formula;
         let duration = self
             .rules
@@ -1457,6 +1461,8 @@ impl Server {
             )
             .collect();
         for id in ids {
+            // the worn effects follow the level and the worn items at every tic too (CalcBonuses)
+            self.refresh_worn_fx(id);
             let Some(buffs) = self.buffs_mut(id) else {
                 continue;
             };
@@ -2171,6 +2177,8 @@ pub(crate) mod tests {
         let mob = s.spell_mob(caster).unwrap();
         let mut buff = spell(100, 1, 10, 30, false);
         buff.formula.good_effect = 1;
+        // a spell some class has: the level restriction is not what this test is about
+        buff.formula.classes = [1; 16];
         s.spells.insert_for_test(buff.clone());
         s.entity
             .clients

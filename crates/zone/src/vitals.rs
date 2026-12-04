@@ -30,6 +30,8 @@ pub struct Vitals {
     /// the worn effect spells `worn_fx` was resolved for, and the effects they put into the item bonuses
     pub(crate) worn_key: Vec<(u16, u8, bool)>,
     pub(crate) worn_fx: Vec<crate::spell_bonuses::Fx>,
+    /// every effect of those spells with its value (what `bonus_sum_limit` and the other consumers add in)
+    pub(crate) worn_all: Vec<crate::spell_bonuses::Fx>,
     /// Mob::last_hp / last_hp_percent (SendHPUpdate), last_reported_* (CheckManaEndUpdate)
     pub last_hp: i64,
     /// what the own OP_HPUpdate / OP_ManaUpdate+OP_EnduranceUpdate sent since the last client frame
@@ -58,6 +60,7 @@ impl Default for Vitals {
             item_hp: 0,
             worn_key: Vec::new(),
             worn_fx: Vec::new(),
+            worn_all: Vec::new(),
             last_hp: 0,
             stats_sent: 0,
             last_hp_percent: 0,

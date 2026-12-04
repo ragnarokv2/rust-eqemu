@@ -1809,7 +1809,8 @@ impl Server {
                     hit_pitch: 0.0,
                     special: 0,
                 };
-                let range = self.rules.i("Range:DamageMessages") as f32;
+                // QueueCloseClients' default distance (200), not Range:DamageMessages
+                let range = 200.0_f32;
                 for c in self.entity.clients.values_mut() {
                     if crate::combat::dist_squared((&*c).into(), from) < range * range {
                         c.queue(
@@ -2109,6 +2110,27 @@ mod tests {
             );
         s.apply_melee_damage(npc, client, &hit(10)).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 1000);
+    }
+
+    /// A bystander 120 units from the shield's wearer sees the shield hit, as anyone within 200 does
+    /// (Mob::DamageShield's QueueCloseClients). Before, only those within Range:DamageMessages (50) did.
+    #[tokio::test]
+    async fn a_bystander_within_200_sees_the_damage_shield() {
+        let (mut s, client, npc) = world();
+        let mut b = Client::new("127.0.0.1:1".parse().unwrap(), 0, &s.rules);
+        b.client_state = ClientState::Connected;
+        b.conn_state = ConnState::ClientConnectFinished;
+        b.position[0] = 120.0;
+        let bystander = s.entity.add_client(b);
+        s.spells
+            .insert_for_test(ds_spell(902, DAMAGE_SHIELD, -7, 2));
+        put_buff(&mut s, client, 902, |_| {});
+        s.apply_melee_damage(npc, client, &hit(10)).await;
+        let seen = damage_packets(&s, bystander)
+            .into_iter()
+            .filter(|p| p.spellid == 0 && p.source == client && p.target == npc)
+            .count();
+        assert_eq!(seen, 1);
     }
 
     /// A reverse damage shield is on the attacker; a positive shield heals the attacker; the attacker's

@@ -20,6 +20,7 @@ use crate::inventory_profile::{
     INV_WHERE_CURSOR, INV_WHERE_PERSONAL, INV_WHERE_WORN, invbag, invslot,
 };
 use crate::item_instance::ItemInstance;
+use crate::log;
 
 /// `Class::AlternateCurrencyMerchant`
 const CLASS_ALT_CURRENCY_MERCHANT: u8 = 70;
@@ -77,35 +78,41 @@ impl Server {
             .unwrap_or(0)
     }
 
-    /// `database.LoadAltCurrencyValues`, once
-    async fn ensure_alt_currency(&mut self, id: u16) {
+    /// `database.LoadAltCurrencyValues`, once. False: the balances are not known (the read failed and
+    /// is tried again at the next use). Fixed vs C++: a balance is then not changed, where a change
+    /// would start from 0 and write that over the stored balance.
+    async fn ensure_alt_currency(&mut self, id: u16) -> bool {
         let Some(c) = self.entity.clients.get(&id) else {
-            return;
+            return false;
         };
         if c.alt_currency_loaded {
-            return;
+            return true;
         }
         let cid = c.character_id;
-        let mut values = std::collections::HashMap::new();
-        if let Ok(mut conn) = self.db.conn().await {
-            let rows: Vec<CharacterAltCurrency> = crate::db::ok(
-                self.db
-                    .repo::<CharacterAltCurrency>()
-                    .get_where(&mut conn, &format!("char_id = {cid}"))
-                    .await,
-                "LoadAltCurrencyValues",
-            );
-            for r in rows {
-                values.insert(r.currency_id, r.amount);
-            }
+        let rows = async {
+            let mut conn = self.db.conn().await?;
+            self.db
+                .repo::<CharacterAltCurrency>()
+                .get_where(&mut conn, &format!("char_id = {cid}"))
+                .await
         }
+        .await;
+        let rows = match rows {
+            Ok(r) => r,
+            Err(e) => {
+                crate::db::note_err(&e);
+                log!(Error, "MySQL query failed (LoadAltCurrencyValues): {e}");
+                return false;
+            }
+        };
         if let Some(c) = self.cl(id) {
             // a value changed before the load keeps its place
-            for (k, v) in values {
-                c.alt_currency.entry(k).or_insert(v);
+            for r in rows {
+                c.alt_currency.entry(r.currency_id).or_insert(r.amount);
             }
             c.alt_currency_loaded = true;
         }
+        true
     }
 
     /// `ZoneDatabase::UpdateAltCurrencyValue`
@@ -113,17 +120,10 @@ impl Server {
         let Ok(mut conn) = self.db.conn().await else {
             return;
         };
+        // `ReplaceOne`: one statement, so a balance is never left deleted and not written
         let repo = self.db.repo::<CharacterAltCurrency>();
         crate::db::ok(
-            repo.delete_where(
-                &mut conn,
-                &format!("char_id = {cid} AND currency_id = {currency_id}"),
-            )
-            .await,
-            "UpdateAltCurrencyValue",
-        );
-        crate::db::ok(
-            repo.insert_many(
+            repo.replace_many(
                 &mut conn,
                 &[CharacterAltCurrency {
                     char_id: cid,
@@ -164,7 +164,9 @@ impl Server {
         {
             return 0;
         }
-        self.ensure_alt_currency(id).await;
+        if !self.ensure_alt_currency(id).await {
+            return 0;
+        }
         let Some(c) = self.cl(id) else { return 0 };
         let cur = i64::from(c.alt_currency.get(&currency_id).copied().unwrap_or(0));
         let new_value = (cur + amount).clamp(0, i64::from(u32::MAX)) as u32;
@@ -186,6 +188,9 @@ impl Server {
     /// `Client::SetAlternateCurrencyValue`
     pub(crate) async fn set_alt_currency(&mut self, id: u16, currency_id: u32, value: u32) {
         let cur = self.alt_currency_value(id, currency_id).await;
+        if !self.cl(id).is_some_and(|c| c.alt_currency_loaded) {
+            return;
+        }
         if cur == value
             || !self
                 .alt_currencies()
@@ -750,6 +755,23 @@ mod tests {
         // a currency that does not exist
         assert_eq!(s.add_alt_currency(id, 99, 5).await, 0);
         assert_eq!(s.alt_currency_value(id, 99).await, 0);
+    }
+
+    /// Balances that could not be read are not known: nothing is added to or set over them (a change
+    /// would start from 0 and be written over the stored balance), and the read is tried again.
+    #[tokio::test]
+    async fn a_balance_that_could_not_be_read_is_not_changed() {
+        let (mut s, id, _npc) = world();
+        s.cl(id).unwrap().alt_currency_loaded = false;
+        assert_eq!(s.add_alt_currency(id, CURRENCY, 25).await, 0);
+        s.set_alt_currency(id, CURRENCY, 7).await;
+        let c = s.cl(id).unwrap();
+        assert!(c.alt_currency.is_empty(), "{:?}", c.alt_currency);
+        assert!(!c.alt_currency_loaded, "the read is tried again");
+        assert!(
+            !c.outbox.iter().any(|(o, _)| *o == OP_AltCurrency),
+            "no balance was sent"
+        );
     }
 
     /// The merchant list answer names the wares; one out of reach or not an alt currency merchant answers

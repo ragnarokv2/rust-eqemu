@@ -1881,6 +1881,7 @@ impl Server {
         if cid == 0 || !c.data_loaded {
             return;
         }
+        let keep_suspended_rows = c.suspended_pet_unread && c.suspended_pet.is_none();
         let saved = [self.pet_to_save(owner), c.suspended_pet.clone()];
         let saved = std::sync::Arc::new(saved);
         self.writer
@@ -1894,6 +1895,9 @@ impl Server {
                         opts.with_isolation_level(mysql_async::IsolationLevel::ReadCommitted);
                         let mut tx = conn.start_transaction(opts).await?;
                         for (which, saved) in [(0i32, current), (1, suspended)] {
+                            if which == 1 && keep_suspended_rows {
+                                continue;
+                            }
                             let filter = format!("`char_id` = {cid} AND `pet` = {which}");
                             db.repo::<CharacterPetInfo>()
                                 .delete_where(&mut tx, &filter)
@@ -2036,7 +2040,10 @@ impl Server {
         let keep = self.aa_effect_sum(owner, SE_ZONE_SUSPEND_MINION) != 0
             || self.buff_effect_sum(owner, SE_ZONE_SUSPEND_MINION).0 != 0;
         if let Some(c) = self.entity.clients.get_mut(&owner) {
-            c.suspended_pet = saved.filter(|p| keep && p.spell_id != 0);
+            // Fixed vs C++: a read that failed leaves the minion's rows alone at the saves of this
+            // stay (the C++ takes it as no minion and deletes them)
+            c.suspended_pet_unread = saved.is_err();
+            c.suspended_pet = saved.unwrap_or(None).filter(|p| keep && p.spell_id != 0);
         }
     }
 
@@ -2245,20 +2252,28 @@ fn chat_shout() -> u32 {
 
 /// ZoneDatabase::LoadPetInfo for the current pet.
 pub(crate) async fn load_pet_info_of(db: &crate::db::Db, cid: u32) -> Option<SavedPet> {
-    load_pet_row(db, cid, 0).await
+    load_pet_row(db, cid, 0).await.unwrap_or(None)
 }
 
-/// ZoneDatabase::LoadPetInfo: the `pet` rows `which` (0 current, 1 suspended minion).
-pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Option<SavedPet> {
-    let mut conn = db.conn().await.ok()?;
+/// ZoneDatabase::LoadPetInfo: the `pet` rows `which` (0 current, 1 suspended minion). `Err`: a query
+/// failed (counted on the thread, see `db::query_fails`), which is not "no pet": the rows are still there.
+pub(crate) async fn load_pet_row(
+    db: &crate::db::Db,
+    cid: u32,
+    which: u8,
+) -> Result<Option<SavedPet>, ()> {
+    let mut conn = db.conn().await.map_err(|_| ())?;
     let filter = format!("`char_id` = {cid} AND `pet` = {which}");
     let info = db
         .repo::<CharacterPetInfo>()
         .get_where(&mut conn, &filter)
         .await
-        .ok()?
+        .map_err(|e| crate::db::note_err(&e))?
         .into_iter()
-        .next()?;
+        .next();
+    let Some(info) = info else {
+        return Ok(None);
+    };
     let mut p = SavedPet {
         name: info.petname,
         power: info.petpower as i16,
@@ -2273,7 +2288,7 @@ pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Opt
         .repo::<CharacterPetBuffs>()
         .get_where(&mut conn, &filter)
         .await
-        .ok()?
+        .map_err(|e| crate::db::note_err(&e))?
     {
         if (0..30).contains(&b.slot) {
             p.buffs.push((
@@ -2290,13 +2305,13 @@ pub(crate) async fn load_pet_row(db: &crate::db::Db, cid: u32, which: u8) -> Opt
         .repo::<CharacterPetInventory>()
         .get_where(&mut conn, &filter)
         .await
-        .ok()?
+        .map_err(|e| crate::db::note_err(&e))?
     {
         if (0..EQUIPMENT_COUNT as i32).contains(&i.slot) {
             p.items.push((i.slot as u8, i.item_id as u32));
         }
     }
-    Some(p)
+    Ok(Some(p))
 }
 
 #[cfg(test)]
@@ -2600,6 +2615,21 @@ mod tests {
         ));
         let pet = s.add_npc(pet);
         (s, owner, other, pet)
+    }
+
+    /// A suspended minion whose rows could not be read is not "no minion": the read is an error, the
+    /// client remembers it, and its saves leave those rows as they are.
+    #[tokio::test]
+    async fn a_suspended_minion_that_could_not_be_read_is_remembered() {
+        let (mut s, owner, _other, _pet) = fixture();
+        s.cl(owner).unwrap().character_id = 9;
+        let fails = crate::db::query_fails();
+        assert!(load_pet_row(&s.db, 9, 1).await.is_err());
+        assert!(crate::db::query_fails() > fails, "the failure is counted");
+        assert!(load_pet_info_of(&s.db, 9).await.is_none());
+        s.load_suspended_minion(owner).await;
+        let c = s.cl(owner).unwrap();
+        assert!(c.suspended_pet_unread && c.suspended_pet.is_none());
     }
 
     /// SE_AddPetCommand (base nonzero, limit = the command) and SE_FeignedMinion (base = the chance)

@@ -772,10 +772,25 @@ impl Server {
             guild,
             tasks: task_raw,
             connect,
+            refused,
         } = r;
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {
             return;
         };
+        // Fixed vs C++ (which plays on with what a failed query left empty and saves that over the
+        // tables): the client is sent away before anything of it is taken in. Nothing of it is saved:
+        // `client_data_loaded` stays false.
+        if let Some(why) = refused {
+            if let Some(c) = self.cl(id) {
+                log!(
+                    Error,
+                    "Character [{cid}] ({}) is refused entry: {why}",
+                    String::from_utf8_lossy(&c.name)
+                );
+                c.kick("zone entry reads failed");
+            }
+            return;
+        }
         // database.RemoveTempFactions / LoadCharacterFactionValues: factions are not ported
         if let Some(c) = self.cl(id)
             && a.found

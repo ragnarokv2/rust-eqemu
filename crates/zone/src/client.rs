@@ -224,6 +224,8 @@ pub struct Client {
     pub pet_blocked_buffs: std::collections::BTreeSet<u32>,
     /// `m_suspendedminion`: the pet SE_SuspendPet put away (written as the `pet = 1` rows)
     pub suspended_pet: Option<crate::pets::SavedPet>,
+    /// the suspended minion could not be read at zone-in: its rows are not written at a save
+    pub suspended_pet_unread: bool,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
     /// the LDoN adventure state (adventure.rs)
@@ -460,6 +462,7 @@ impl Client {
             pending_events: Vec::new(),
             evolve_exp_gain: None,
             suspended_pet: None,
+            suspended_pet_unread: false,
             class_mask: 0,
             mana_timer: Timer::new(2000),
             lazy_load_bank_check_timer: Timer::new(1000),

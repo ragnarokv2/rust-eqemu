@@ -29,6 +29,38 @@ tokio::task_local! {
     pub static WRITE_FAILS: std::cell::Cell<u32>;
 }
 
+tokio::task_local! {
+    /// Failed queries of the running zone entry read task (zone_entry.rs): a count of its own, so a
+    /// query that fails elsewhere in the zone while it reads is not laid at its door. A query on a
+    /// table that does not exist is not counted (`note_err`).
+    pub static ENTRY_FAILS: std::cell::Cell<u32>;
+}
+
+/// MySQL's ER_NO_SUCH_TABLE.
+const NO_SUCH_TABLE: u16 = 1146;
+
+/// The query failed because its table does not exist: nothing is stored there, and nothing can be
+/// saved over it either (a database without the table of a feature, a test's scratch tables).
+pub fn is_missing_table(e: &mysql_async::Error) -> bool {
+    matches!(e, mysql_async::Error::Server(s) if s.code == NO_SUCH_TABLE)
+}
+
+/// `is_missing_table` for an error that was kept as its text.
+pub fn is_missing_table_text(e: &str) -> bool {
+    e.contains("ERROR 1146 ")
+}
+
+/// A query failed with `e`: `note_fail`, but a table that does not exist is not held against the
+/// zone entry reads (they are still what the database holds).
+pub fn note_err(e: &mysql_async::Error) {
+    if is_missing_table(e) {
+        let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
+        QUERY_FAILS.with(|c| c.set(c.get() + 1));
+    } else {
+        note_fail();
+    }
+}
+
 thread_local! {
     /// Failed queries on this thread so far (a zone is one thread).
     static QUERY_FAILS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
@@ -38,6 +70,14 @@ thread_local! {
 /// for this thread.
 pub fn note_fail() {
     let _ = WRITE_FAILS.try_with(|c| c.set(c.get() + 1));
+    let _ = ENTRY_FAILS.try_with(|c| c.set(c.get() + 1));
+    QUERY_FAILS.with(|c| c.set(c.get() + 1));
+}
+
+/// A connection that could not be had: counted like a failed query, but not for a write-behind job
+/// (whose own queries say whether it failed).
+fn note_no_conn() {
+    let _ = ENTRY_FAILS.try_with(|c| c.set(c.get() + 1));
     QUERY_FAILS.with(|c| c.set(c.get() + 1));
 }
 
@@ -50,7 +90,7 @@ pub fn query_fails() -> u64 {
 /// The Ok value, or (logged) the default the C++ gets from a failed query.
 pub fn ok<T: Default>(r: R<T>, what: &str) -> T {
     r.unwrap_or_else(|e| {
-        note_fail();
+        note_err(&e);
         log!(Error, "MySQL query failed ({what}): {e}");
         T::default()
     })
@@ -174,12 +214,12 @@ impl Db {
                 }
                 if c.is_err() {
                     // some readers take no connection as nothing to read, without a word
-                    QUERY_FAILS.with(|c| c.set(c.get() + 1));
+                    note_no_conn();
                 }
                 c
             }
             None => {
-                QUERY_FAILS.with(|c| c.set(c.get() + 1));
+                note_no_conn();
                 Err(mysql_async::DriverError::PoolDisconnected.into())
             }
         }

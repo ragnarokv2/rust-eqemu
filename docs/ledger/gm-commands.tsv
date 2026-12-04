@@ -73,11 +73,11 @@ unit	state	rust	eq-bot	note
 #killallnpcs	present	crates/zone/src/gmcmd_more.rs		command_killallnpcs
 #list	present	crates/zone/src/gmcmd_rest6.rs		command_list
 #load_shared_memory	present	crates/zone/src/gmcmd_rest16.rs		command_load_shared_memory
-#loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_loc
+#loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs	command_loc
 #logs	present	crates/zone/src/gmcmd_rest16.rs		command_logs
 #lootsim	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_lootsim
 #makepet	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_makepet
-#memspell	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_memspell
+#memspell	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs tests/gm_events.rs	command_memspell
 #merchantshop	present	crates/zone/src/gmcmd_rest4.rs		command_merchantshop
 #modifynpcstat	present	crates/zone/src/gmcmd_rest6.rs		command_modifynpcstat
 #movechar	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_movechar
@@ -123,12 +123,12 @@ unit	state	rust	eq-bot	note
 #rules	present	crates/zone/src/gmcmd_rest13.rs		command_rules
 #save	present	crates/zone/src/gmcmd_more.rs		command_save
 #scale	present	crates/zone/src/gmcmd_rest26.rs		command_scale
-#scribespell	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_scribespell
+#scribespell	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs	command_scribespell
 #scribespells	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_scribespells
 #sendzonespawns	present	crates/zone/src/gmcmd_more.rs		command_sendzonespawns
 #sensetrap	present	crates/zone/src/gmcmd_rest2.rs		command_sensetrap
 #serverrules	present	crates/zone/src/gmcmd_rest20.rs		command_serverrules
-#set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_set
+#set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events.rs	command_set
 #show	present	crates/zone/src/gmcmd_cmds.rs	tests/uncovered.rs	command_show
 #shutdown	present	crates/zone/src/gmcmd_rest16.rs		command_shutdown
 #size	present	crates/zone/src/gmcmd_rest6.rs		command_feature
@@ -146,9 +146,9 @@ unit	state	rust	eq-bot	note
 #traindisc	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_traindisc
 #tune	present	crates/zone/src/gmcmd_rest26.rs		command_tune
 #undye	present	crates/zone/src/gmcmd_rest.rs		command_undye
-#unmemspell	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs	command_unmemspell
+#unmemspell	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_commands.rs tests/gm_events.rs	command_unmemspell
 #unmemspells	present	crates/zone/src/gmcmd_more.rs		command_unmemspells
-#unscribespell	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_unscribespell
+#unscribespell	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs	command_unscribespell
 #unscribespells	present	crates/zone/src/gmcmd_cmds.rs		command_unscribespells
 #untraindisc	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_untraindisc
 #untraindiscs	present	crates/zone/src/gmcmd_rest.rs		command_untraindiscs

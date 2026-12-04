@@ -56,7 +56,7 @@ unit	state	rust	eq-bot	note
 #set invulnerable	present	crates/zone/src/gmcmd_cmds.rs		SetInvulnerable
 #set language	present	crates/zone/src/gmcmd_more.rs		SetLanguage
 #set last_name	present	crates/zone/src/gmcmd_more.rs		SetLastName
-#set level	present	crates/zone/src/gmcmd_cmds.rs		SetLevel
+#set level	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs	SetLevel
 #set loginserver_info	present	crates/zone/src/gmcmd_sub_gap.rs		SetLoginserverInfo
 #set mana	present	crates/zone/src/gmcmd_more.rs		SetMana
 #set mana_full	present	crates/zone/src/gmcmd_cmds.rs		SetManaFull

@@ -182,8 +182,8 @@ Class.WIZARDGM	present	crates/eq-quest-lua		constant
 Client:AccountID	present	crates/eq-quest-lua		method
 Client:AccountName	present	crates/eq-quest-lua		method
 Client:AddAAPoints	present	crates/eq-quest-lua		method
-Client:AddAlternateCurrencyValue	present	crates/eq-quest-lua		method
-Client:AddCrystals	present	crates/eq-quest-lua		method
+Client:AddAlternateCurrencyValue	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
+Client:AddCrystals	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Client:AddEXP	present	crates/eq-quest-lua		method, 3 overloads
 Client:AddEbonCrystals	present	crates/eq-quest-lua		method
 Client:AddExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
@@ -810,7 +810,7 @@ EntityList:IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua		method
 EntityList:MakeNameUnique	present	crates/eq-quest-lua		method
 EntityList:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
-EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/soak.rs tests/uncovered.rs	method
+EntityList:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/soak.rs tests/uncovered.rs	method
 EntityList:MessageClose	present	crates/eq-quest-lua		method
 EntityList:MessageGroup	present	crates/eq-quest-lua		method
 EntityList:MessageStatus	present	crates/eq-quest-lua		method
@@ -1351,8 +1351,8 @@ ItemInst:SetInstNoDrop	present	crates/eq-quest-lua		method
 ItemInst:SetPrice	present	crates/eq-quest-lua		method
 ItemInst:SetScale	present	crates/eq-quest-lua		method
 ItemInst:SetScaling	missing			method
-ItemInst:SetTimer	missing			method
-ItemInst:StopTimer	missing			method
+ItemInst:SetTimer	missing		tests/gm_events_more.rs	method
+ItemInst:StopTimer	missing		tests/gm_events_more.rs	method
 ItemInst.null (property)	present	crates/eq-quest-lua		property
 ItemInst.valid (property)	present	crates/eq-quest-lua		property
 JournalMode.Log1	present	crates/eq-quest-lua		constant
@@ -1609,7 +1609,7 @@ Mob:DamageHateListNPCsPercentage	present	crates/eq-quest-lua		method, 2 overload
 Mob:DamageHateListPercentage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DelGlobal	present	crates/eq-quest-lua		method
 Mob:DeleteBucket	present	crates/eq-quest-lua		method
-Mob:DeleteEntityVariable	present	crates/eq-quest-lua		method
+Mob:DeleteEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:Depop	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DivineAura	present	crates/eq-quest-lua		method
 Mob:DoAnim	present	crates/eq-quest-lua		method, 4 overloads
@@ -1870,14 +1870,14 @@ Mob:IsWisdomCasterClass	present	crates/eq-quest-lua		method
 Mob:Kill	present	crates/eq-quest-lua		method
 Mob:MassGroupBuff	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Mesmerize	present	crates/eq-quest-lua		method
-Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/soak.rs tests/uncovered.rs	method
+Mob:Message	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/gm_events.rs tests/gm_events_more.rs tests/soak.rs tests/uncovered.rs	method
 Mob:MessageString	missing			method
 Mob:Message_StringID	missing			method
 Mob:ModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:ModVulnerability	missing			method
 Mob:NPCSpecialAttacks	missing			method, 3 overloads
 Mob:NavigateTo	present	crates/eq-quest-lua		method
-Mob:PauseTimer	present	crates/eq-quest-lua		method
+Mob:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:ProcessSpecialAbilities	present	crates/eq-quest-lua		method
 Mob:ProjectileAnimation	missing			method, 6 overloads
 Mob:QuestSay	present	crates/eq-quest-lua		method, 2 overloads
@@ -1890,7 +1890,7 @@ Mob:ResistSpell	missing			method, 4 overloads
 Mob:RestoreEndurance	present	crates/eq-quest-lua		method
 Mob:RestoreHealth	present	crates/eq-quest-lua		method
 Mob:RestoreMana	present	crates/eq-quest-lua		method
-Mob:ResumeTimer	present	crates/eq-quest-lua		method
+Mob:ResumeTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:RunTo	missing			method
 Mob:Say	present	crates/eq-quest-lua	tests/full_flow.rs tests/soak.rs	method, 2 overloads
 Mob:SeeHide	present	crates/eq-quest-lua		method
@@ -1914,7 +1914,7 @@ Mob:SetBuffDuration	present	crates/eq-quest-lua		method, 3 overloads
 Mob:SetCurrentWP	present	crates/eq-quest-lua		method
 Mob:SetDestructibleObject	missing			method
 Mob:SetDisableMelee	present	crates/eq-quest-lua		method
-Mob:SetEntityVariable	present	crates/eq-quest-lua		method
+Mob:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetExtraHaste	present	crates/eq-quest-lua		method, 2 overloads
 Mob:SetFlurryChance	missing			method
 Mob:SetFlyMode	present	crates/eq-quest-lua		method
@@ -1942,7 +1942,7 @@ Mob:SetSpecialAbilityParam	present	crates/eq-quest-lua		method
 Mob:SetTarget	present	crates/eq-quest-lua		method
 Mob:SetTargetable	present	crates/eq-quest-lua		method
 Mob:SetTexture	present	crates/eq-quest-lua		method
-Mob:SetTimer	present	crates/eq-quest-lua		method
+Mob:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetTimerMS	present	crates/eq-quest-lua		method
 Mob:Shout	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Signal	present	crates/eq-quest-lua		method
@@ -1951,7 +1951,7 @@ Mob:SpellFinished	present	crates/eq-quest-lua		method, 6 overloads
 Mob:Spin	present	crates/eq-quest-lua		method
 Mob:StopAllTimers	present	crates/eq-quest-lua		method
 Mob:StopNavigation	present	crates/eq-quest-lua		method
-Mob:StopTimer	present	crates/eq-quest-lua		method
+Mob:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:Stun	present	crates/eq-quest-lua		method
 Mob:TarGlobal	present	crates/eq-quest-lua		method
 Mob:TempName	present	crates/eq-quest-lua		method, 2 overloads
@@ -2125,7 +2125,7 @@ Object:ClearEntityVariables	missing			method
 Object:ClearUser	present	crates/eq-quest-lua		method
 Object:Close	present	crates/eq-quest-lua		method
 Object:Delete	present	crates/eq-quest-lua		method, 2 overloads
-Object:DeleteEntityVariable	present	crates/eq-quest-lua		method
+Object:DeleteEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Object:DeleteItem	missing			method
 Object:Depop	present	crates/eq-quest-lua		method
 Object:EntityVariableExists	present	crates/eq-quest-lua		method
@@ -2144,7 +2144,7 @@ Object:GetZ	present	crates/eq-quest-lua		method
 Object:IsGroundSpawn	present	crates/eq-quest-lua		method
 Object:Repop	present	crates/eq-quest-lua		method
 Object:Save	missing			method
-Object:SetEntityVariable	present	crates/eq-quest-lua		method
+Object:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Object:SetHeading	present	crates/eq-quest-lua		method
 Object:SetID	missing			method
 Object:SetIcon	present	crates/eq-quest-lua		method
@@ -2962,7 +2962,7 @@ Spawn:RespawnTimer	present	crates/eq-quest-lua		method
 Spawn:SetCurrentNPCID	present	crates/eq-quest-lua		method
 Spawn:SetNPCPointer	present	crates/eq-quest-lua		method
 Spawn:SetRespawnTimer	present	crates/eq-quest-lua		method
-Spawn:SetTimer	present	crates/eq-quest-lua		method
+Spawn:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Spawn:SetVariance	present	crates/eq-quest-lua		method
 Spawn:SpawnGroupID	present	crates/eq-quest-lua		method
 Spawn.null (property)	missing			property
@@ -3962,9 +3962,9 @@ Zones:IsSpellBlocked	present	crates/eq-quest-lua		method
 Zones:IsStaticZone	present	crates/eq-quest-lua		method
 Zones:IsUCSServerAvailable	present	crates/eq-quest-lua		method
 Zones:IsWaterZone	present	crates/eq-quest-lua		method
-Zones:PauseTimer	present	crates/eq-quest-lua		method
+Zones:PauseTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:Repop	present	crates/eq-quest-lua		method, 2 overloads
-Zones:ResumeTimer	present	crates/eq-quest-lua		method
+Zones:ResumeTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:SendPayload	present	crates/eq-quest-lua		method
 Zones:SetAAEXPModifier	present	crates/eq-quest-lua		method
 Zones:SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua		method
@@ -3974,12 +3974,12 @@ Zones:SetEXPModifierByCharacterID	present	crates/eq-quest-lua		method
 Zones:SetInstanceTimeRemaining	missing			method
 Zones:SetInstanceTimer	present	crates/eq-quest-lua		method
 Zones:SetIsHotzone	present	crates/eq-quest-lua		method
-Zones:SetTimer	present	crates/eq-quest-lua		method
+Zones:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:SetVariable	present	crates/eq-quest-lua		method
 Zones:ShowZoneGlobalLoot	missing			method
 Zones:Signal	missing			method
 Zones:StopAllTimers	present	crates/eq-quest-lua		method
-Zones:StopTimer	present	crates/eq-quest-lua		method
+Zones:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:VariableExists	present	crates/eq-quest-lua		method
 eq.active_speak_activity	missing			function
 eq.active_speak_task	missing			function

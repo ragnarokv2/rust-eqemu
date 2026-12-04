@@ -2392,6 +2392,7 @@ impl Server {
             return;
         }
         let npc_type_id = t.npc_type.npc_id;
+        self.npc_do_quest_pause(target, id);
         self.quest_event_npc(
             Event::Say,
             target,

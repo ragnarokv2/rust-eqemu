@@ -604,3 +604,32 @@ fn hate_list_ageing_and_the_assist_cap_follow_the_rules() {
     assert_eq!(run(true, true), (true, 3));
     assert_eq!(run(false, false), (false, 3));
 }
+
+/// `NPC:ExcludedFaceTargetRaces` and `NPC:SayPauseTimeInSec`: a walking NPC stops for the rule's seconds
+/// when spoken to (not when it hates the speaker); an excluded race never turns.
+#[test]
+fn quest_pause_and_the_faces_target_races() {
+    use crate::quest_mob_ops::faces_target;
+    assert!(faces_target("", 52));
+    assert!(!faces_target("52,72", 72));
+    assert!(faces_target("52,72", 1));
+    let mut s = fixture();
+    let id = npc(&mut s, 20, "");
+    let speaker = 9;
+    {
+        let n = s.entity.npcs.get_mut(&id).unwrap();
+        n.wp.grid = 5;
+        n.moving = true;
+    }
+    s.rules.set("NPC:SayPauseTimeInSec", "7");
+    s.npc_do_quest_pause(id, speaker);
+    let n = &s.entity.npcs[&id];
+    assert!(n.wp.distracted_from_grid && !n.moving, "it stopped");
+    // one that hates the speaker keeps walking
+    let n = s.entity.npcs.get_mut(&id).unwrap();
+    n.wp.distracted_from_grid = false;
+    n.moving = true;
+    n.combat.hate.add(speaker, 1, 0);
+    s.npc_do_quest_pause(id, speaker);
+    assert!(!s.entity.npcs[&id].wp.distracted_from_grid);
+}

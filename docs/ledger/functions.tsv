@@ -10992,7 +10992,7 @@ zone/task_client_state.cpp ClientTaskState::UpdateTaskActivity	present	crates/zo
 zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	unknown		-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	unknown		-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	

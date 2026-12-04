@@ -823,8 +823,10 @@ impl Server {
             return;
         }
         let before = self.entity.clients[&id].combat.target;
+        // EntityList::GetMob also finds corpses: they can be targeted (a rez, a loot window)
+        let corpse = target.is_some_and(|t| self.entity.corpses.contains_key(&t));
         self.entity.clients.get_mut(&id).unwrap().combat.target =
-            target.filter(|_| target_body.is_some());
+            target.filter(|_| target_body.is_some() || corpse);
         if let Some(n) = npc {
             let packet = mob_health(n.id, n.current_hp, n.max_hp);
             self.entity

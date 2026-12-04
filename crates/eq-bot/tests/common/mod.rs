@@ -99,6 +99,7 @@ const EMPTY: &[&str] = &[
     "merchantlist",
     "merchantlist_temp",
     "character_corpses",
+    "character_corpse_items",
     "dynamic_zones",
     "dynamic_zone_members",
     "dynamic_zone_lockouts",
@@ -166,6 +167,10 @@ const EMPTY: &[&str] = &[
     "aa_rank_prereqs",
     "trader_audit",
     "dynamic_zone_templates",
+    // a door click that opens a locked door writes the key ring
+    "keyring",
+    // zone state saving (the zone saves it when it goes to sleep)
+    "zone_state_spawns",
 ];
 
 pub struct Child_(Child);

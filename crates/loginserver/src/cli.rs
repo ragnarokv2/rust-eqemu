@@ -320,8 +320,10 @@ mod tests {
     #[tokio::test]
     async fn account_commands_against_scratch_tables() {
         crate::db::scratch::with_scratch(|db| async move {
+            // a new account is always hashed with scrypt (EncryptPasswordFromContext's default mode), and
+            // the check verifies with the configured mode: the two only agree at mode 14, the default
             let o = crate::Opts {
-                mode: 13,
+                mode: crate::crypto::MODE_SCRYPT,
                 auto_create: false,
                 unregistered_allowed: false,
                 dev_test_bottom: false,

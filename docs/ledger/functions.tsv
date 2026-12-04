@@ -1209,7 +1209,7 @@ zone/client.cpp Client::SendReloadCommandMessages	present	crates/zone/src/gmcmd_
 zone/client.cpp Client::SendRespawnBinds	present	crates/zone/src/respawn.rs	-	
 zone/client.cpp Client::SendRewards	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::SendRules	present	crates/zone/src/gmcmd_rest20.rs	-	
-zone/client.cpp Client::SendSound	present	crates/zone/src/quest_api.rs	-	
+zone/client.cpp Client::SendSound	present	crates/zone/src/death.rs	-	
 zone/client.cpp Client::SendTargetCommand	unknown		-	
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
 zone/client.cpp Client::SendToInstance	unknown		-	
@@ -1817,7 +1817,7 @@ zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	unknown		-
 zone/corpse.cpp Corpse::LootCorpseItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MakeLootRequestPackets	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MoveItemToCorpse	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	unknown		-	
+zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	unknown		-	
 zone/corpse.cpp Corpse::Process	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::QueryLoot	present	crates/zone/src/gmcmd_rest30.rs	-	
@@ -2944,7 +2944,7 @@ zone/entity.cpp EntityList::ListPlayerCorpses	unknown		-
 zone/entity.cpp EntityList::MakeDoorSpawnPacket	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::MakeNameUnique	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::MakeTrackPacket	present	crates/zone/src/player_skills.rs	-	
-zone/entity.cpp EntityList::Marquee	unknown		-	2 definitions
+zone/entity.cpp EntityList::Marquee	present	crates/eq-quest-lua/src/entity_list_api.rs	-	2 definitions
 zone/entity.cpp EntityList::Message	unknown		-	
 zone/entity.cpp EntityList::MessageClose	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/entity.cpp EntityList::MessageCloseString	present	crates/zone/src/item_use.rs	-	
@@ -10549,7 +10549,7 @@ zone/raids.cpp Raid::GetFreeGroup	present	crates/zone/src/raids.rs	-
 zone/raids.cpp Raid::GetGroup	unknown		-	2 definitions
 zone/raids.cpp Raid::GetGroupLeader	unknown		-	
 zone/raids.cpp Raid::GetHighestLevel	unknown		-	
-zone/raids.cpp Raid::GetLowestLevel	unknown		-	
+zone/raids.cpp Raid::GetLowestLevel	present	crates/zone/src/quest_mob_get.rs	-	
 zone/raids.cpp Raid::GetMembers	unknown		-	
 zone/raids.cpp Raid::GetMembersWithNotes	unknown		-	
 zone/raids.cpp Raid::GetPlayerIndex	unknown		-	2 definitions
@@ -14524,7 +14524,7 @@ common/spdat.cpp IsManaTapSpell	unknown		-
 common/spdat.cpp IsMesmerizeSpell	unknown		-	
 common/spdat.cpp IsNoDetrimentalSpellAggroSpell	unknown		-	
 common/spdat.cpp IsPBAENukeSpell	unknown		-	
-common/spdat.cpp IsPBAESpell	unknown		-	
+common/spdat.cpp IsPBAESpell	present	crates/zone/src/spell_targets.rs	-	
 common/spdat.cpp IsPartialDeathSaveSpell	unknown		-	
 common/spdat.cpp IsPartialResistableSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsPercentalHealSpell	unknown		-	

@@ -3,9 +3,10 @@
 //!
 //! A horse spell (spell effect 113) names a row of the `horses` table in its `teleport_zone`
 //! column. Casting it spawns a one hit point NPC of that race at the caster, which the client
-//! mounts by itself; the buff ending (or the client leaving) removes the NPC again. Not ported:
-//! `Character:PreventMountsFromZoning` and the indoor check when a mount buff is restored at
-//! zone-in, `Character:DismountWater`, and the horse being a pet of its rider (it has no owner).
+//! mounts by itself; the buff ending (or the client leaving) removes the NPC again. A mount buff
+//! restored at zone-in summons its horse again unless `Character:PreventMountsFromZoning` is on or
+//! the zone is indoors; `Character:DismountWater` dismounts a rider that swims. Not ported: the
+//! horse being a pet of its rider (it has no owner).
 
 use std::sync::Arc;
 
@@ -107,6 +108,33 @@ impl Server {
         self.fade_sit_modifier_buffs(id);
     }
 
+    /// The `SummonHorse` case of the buff reapplication in `Client::CompleteConnect`: a mount buff
+    /// fades when `Character:PreventMountsFromZoning` is on or the zone cannot cast outdoors, else the
+    /// horse is summoned again.
+    pub(crate) async fn restore_mount_buffs(&mut self, id: u16) {
+        let mounts: Vec<u16> = self.entity.mob_ref(id).map_or_else(Vec::new, |m| {
+            m.buffs
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .filter(|&sp| {
+                    self.spells
+                        .get(sp)
+                        .is_some_and(|s| s.formula.effect_id.contains(&SE_SUMMON_HORSE))
+                })
+                .collect()
+        });
+        for spell in mounts {
+            let outdoors = self.zone.as_ref().is_some_and(|z| z.can_castoutdoor);
+            if self.rules.b("Character:PreventMountsFromZoning") || !outdoors {
+                self.buff_fade_by_effect(id, SE_SUMMON_HORSE, None);
+            } else {
+                self.summon_horse(id, spell).await;
+            }
+        }
+    }
+
     /// Client::SetHorseId: the old horse goes away.
     pub(crate) fn set_horse_id(&mut self, id: u16, horse: u16) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
@@ -201,6 +229,47 @@ mod tests {
         // dismounting removes the horse
         s.set_horse_id(id, 0);
         assert!(s.entity.npcs[&h].p_depop);
+        assert_eq!(s.entity.clients[&id].horse_id, 0);
+    }
+
+    /// `Character:PreventMountsFromZoning` and the indoor check: a mount buff restored at zone-in
+    /// summons its horse again, or fades.
+    #[tokio::test]
+    async fn a_mount_buff_comes_back_at_zone_in_unless_the_rule_or_the_zone_forbids_it() {
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, id) = fixture();
+        s.horse_types.insert(2500, Some(horse_type()));
+        let mut sp = crate::spell_data::SpellData::from_row(SpellsNew::default(), 2500);
+        sp.formula.effect_id = [254; 12];
+        sp.formula.effect_id[0] = SE_SUMMON_HORSE;
+        s.spells.insert_for_test(sp);
+        let put = |s: &mut Server| {
+            let m = s.entity.mob_mut(id).unwrap();
+            m.buffs.slots.resize_with(1, || None);
+            m.buffs.slots[0] = Some(crate::buffs::Buff {
+                row: eq_db_repos::tables::character_buffs::CharacterBuffs {
+                    spell_id: 2500,
+                    ticsremaining: 100,
+                    ..Default::default()
+                },
+                caster: 0,
+            });
+        };
+        s.zone.as_mut().unwrap().can_castoutdoor = true;
+        put(&mut s);
+        s.restore_mount_buffs(id).await;
+        assert_ne!(s.entity.clients[&id].horse_id, 0);
+        // the rule: the buff fades and nobody rides
+        s.set_horse_id(id, 0);
+        s.rules.set("Character:PreventMountsFromZoning", "true");
+        s.restore_mount_buffs(id).await;
+        assert_eq!(s.entity.clients[&id].horse_id, 0);
+        assert!(s.entity.mob_ref(id).unwrap().buffs.slots[0].is_none());
+        // an indoor zone refuses too
+        s.rules.set("Character:PreventMountsFromZoning", "false");
+        s.zone.as_mut().unwrap().can_castoutdoor = false;
+        put(&mut s);
+        s.restore_mount_buffs(id).await;
         assert_eq!(s.entity.clients[&id].horse_id, 0);
     }
 

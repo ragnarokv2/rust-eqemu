@@ -25,6 +25,16 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
         };
         mk(lua, &g.host, kind_of(&g.host, id))
     });
+    // GetLeaderName: the name saved for the group's leader ("" without a group)
+    m.add_method("GetLeaderName", |_, g, ()| {
+        Ok(if g.id == 0 {
+            String::new()
+        } else {
+            g.host
+                .mob_get_str(0, "Group:GetLeaderName", [f64::from(g.id), 0.0])
+                .unwrap_or_default()
+        })
+    });
     m.add_method("IsLeader", |_, g, name: String| {
         Ok(g.id != 0
             && g.host
@@ -130,6 +140,25 @@ pub(crate) fn add_raid_methods<M: UserDataMethods<Raid>>(m: &mut M) {
                 .unwrap_or(0.0) as u32
         };
         mk(lua, &r.host, kind_of(&r.host, id))
+    });
+    m.add_method("GetLeaderName", |_, r, ()| {
+        Ok(if r.id == 0 {
+            String::new()
+        } else {
+            r.host
+                .mob_get_str(0, "Raid:GetLeaderName", [f64::from(r.id), 0.0])
+                .unwrap_or_default()
+        })
+    });
+    // GetLowestLevel: the lowest level of any member row, 1000 for a raid with none
+    m.add_method("GetLowestLevel", |_, r, ()| {
+        Ok(if r.id == 0 {
+            1000
+        } else {
+            r.host
+                .mob_get(0, "Raid:GetLowestLevel", [f64::from(r.id), 0.0])
+                .unwrap_or(1000.0) as u32
+        })
     });
     m.add_method("IsLeader", |_, r, name: String| {
         Ok(r.id != 0

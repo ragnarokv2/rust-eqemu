@@ -122,6 +122,8 @@ pub struct SpellData {
     /// `no_heal_damage_item_mod`: item spell damage / heal amounts do not apply (read from column 219, the
     /// `maxtargets` column of the schema, as the C++ loader does)
     pub no_heal_damage_item_mod: bool,
+    /// `override_crit_chance` (spells_new column 217): a spell's cap on the caster's critical chance
+    pub override_crit_chance: i32,
     /// `limit_value` (the `effect_limit_value` columns, base2): what an effect's second value means depends on
     /// the effect (a focus limit, a rune's per-hit cap)
     pub limit_value: [i32; 12],
@@ -304,6 +306,7 @@ impl SpellData {
             numhits: r.numhits,
             numhits_type: r.numhitstype,
             no_heal_damage_item_mod: r.maxtargets != 0,
+            override_crit_chance: r.field217,
             limit_value: [
                 r.effect_limit_value1,
                 r.effect_limit_value2,

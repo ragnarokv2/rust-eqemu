@@ -234,6 +234,7 @@ mod tests {
             },
         );
         s.quest_door_op(7, DoorOp::SetSize(50));
+        s.quest_door_op(7, DoorOp::SetHeading(128.0));
         assert_eq!(
             sent(&s, cid),
             [
@@ -242,9 +243,12 @@ mod tests {
                 OP_RemoveAllDoors,
                 OP_SpawnDoor,
                 OP_RemoveAllDoors,
+                OP_SpawnDoor,
+                OP_RemoveAllDoors,
                 OP_SpawnDoor
             ]
         );
+        assert_eq!(s.entity.doors.values().next().unwrap().row.heading, 128.0);
         let d = s.entity.doors.values().next().unwrap();
         assert_eq!(
             (

@@ -240,6 +240,7 @@ impl QuestHost for Fake {
             owner: "Bob".into(),
             decay_ms: 1500,
             decay_total: 3000,
+            locked: true,
             items: vec![(5, -1, 1), (6, 13, 2), (5, -1, 3)],
             looters: vec![9],
             ..Default::default()
@@ -2906,6 +2907,32 @@ end"#,
         "{:?}",
         host.calls()
     );
+}
+
+#[test]
+fn entity_list_message_and_marquee_reach_every_client() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  l:Message(0, 15, "hello all")
+  l:Message(77, 15, "guild only")
+  l:Marquee(10, "big news")
+end"#,
+    );
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(
+        calls.contains(&format!("message {CLIENT} 15 hello all")),
+        "{calls}"
+    );
+    // the fake client is in no guild
+    assert!(!calls.contains("guild only"), "{calls}");
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::Marquee { client: CLIENT, typ: 10, priority: 510, duration: 3000, text, .. } if text == "big news"
+    )));
 }
 
 #[test]
@@ -6488,6 +6515,7 @@ fn objects_spawns_doors_expeditions_and_lockout_checks() {
   local d = eq.get_entity_list():FindDoor(12)
   d:SetLocation(1, 2, 3)
   d:SetX(4)
+  d:SetHeading(90)
   d:SetSize(100)
   d:SetIncline(5)
   d:SetDoorName("DOORX")
@@ -6581,6 +6609,7 @@ end"#,
     assert!(acts.contains(&sp(SpawnOp::SetCurrentNpcId(13))));
     assert!(acts.contains(&sp(SpawnOp::SetNpcPointer(NPC))));
     let door = |op| A::DoorOp { door_id: 12, op };
+    assert!(acts.contains(&door(DoorOp::SetHeading(90.0))));
     assert!(acts.contains(&door(DoorOp::SetPos {
         x: Some(1.0),
         y: Some(2.0),
@@ -6705,6 +6734,7 @@ fn corpse_getters_and_changes() {
     tostring(c:IsRezzed()) .. tostring(c:IsEmpty()) .. " " .. c:CountItems() .. " " .. c:GetWornItem(13) .. " " ..
     c:GetItemIDBySlot(2) .. " " .. c:GetFirstSlotByItemID(5) .. " " .. tostring(c:CanMobLoot(9)) .. tostring(c:CanMobLoot(8))
     .. " " .. table.concat(list, ","))
+  e.self:Say("locked " .. tostring(c:IsLocked()))
   c:Lock()
   c:UnLock()
   c:SetDecayTimer(500)

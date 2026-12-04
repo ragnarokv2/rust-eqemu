@@ -184,8 +184,6 @@ pub struct PetState {
     pub target_lock: u16,
     /// the target the owner was last told about (OP_PetHoTT, the MyPetTarget XTarget)
     pub hott_target: Option<u16>,
-    /// `NPC::tic_timer`: the 6 s hit point regeneration of a pet
-    pub regen: crate::timer::Timer,
     /// what the owner's AAs and buffs give the pet (`GetPetACBonusFromOwner` and friends)
     pub owner_bonus: PetOwnerBonus,
 }
@@ -227,7 +225,6 @@ impl PetState {
             feigned: false,
             target_lock: 0,
             hott_target: None,
-            regen: crate::timer::Timer::new(6000),
             owner_bonus: PetOwnerBonus::default(),
         }
     }
@@ -2832,7 +2829,7 @@ mod tests {
         s.pets_tick();
         assert_eq!(hott(&s), 2);
         crate::timer::set_for_test(6001);
-        s.pet_regen_tick();
+        s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
         // engaged: no out-of-combat bonus
         s.entity
@@ -2843,7 +2840,7 @@ mod tests {
             .hate
             .add(other, 1, 1);
         crate::timer::set_for_test(12002);
-        s.pet_regen_tick();
+        s.npc_regen_tick();
         assert_eq!(s.entity.npcs[&pet].current_hp, 55);
     }
 

@@ -676,6 +676,16 @@ impl Server {
                         s.skill.max(0) as usize
                     };
                     let base = i64::from(s.base_value[i]);
+                    // Spells:AllowFocusOnSkillDamageSpells: the caster's skill damage modifier (SE 185 and kin)
+                    // raises a weapon damage over 0 (DoMeleeSkillAttackDmg's `focus`)
+                    let base = if base > 0 && self.rules.b("Spells:AllowFocusOnSkillDamageSpells") {
+                        let focus = self.spell_mob(caster).map_or(0, |m| {
+                            i64::from(self.rules.f().melee_damage_mod_se(&m, skill))
+                        });
+                        base + base * focus / 100
+                    } else {
+                        base
+                    };
                     let base = if base > 0 {
                         base
                     } else {
@@ -860,6 +870,7 @@ impl Server {
             if !matches!(
                 effect,
                 se::CURRENT_HP_ONCE
+                    | 334
                     | 358
                     | STUN
                     | 35
@@ -985,6 +996,21 @@ impl Server {
                         Box::pin(self.resource_tap(caster, -hp, entry)).await;
                     }
                     Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
+                }
+                // SE_BardAEDot: nothing at a buff's first tick (a buff is calculated at its tics); a target that
+                // moves takes nothing, unless Spells:PreNerfBardAEDoT; the spell's amount, partly resisted,
+                // damages (or heals) the target
+                334 => {
+                    let moving = self.entity.mob_ref(target).is_some_and(|m| m.moving);
+                    if buff_slot < 0 && (self.rules.b("Spells:PreNerfBardAEDoT") || !moving) {
+                        let mut hp = amount;
+                        if hp < 0 {
+                            hp = (hp as f64 * f64::from(resist) / 100.0) as i64;
+                        } else if hp > 0 && self.entity.mob_ref(caster).is_some() {
+                            hp = self.act_spell_healing(caster, entry, hp, target);
+                        }
+                        Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
+                    }
                 }
                 se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
                 27 | 154 | 209 | 291 => self.dispel_effect(caster, target, entry, i, amount),
@@ -1824,6 +1850,27 @@ pub(crate) mod tests {
                 ticks
             );
         }
+    }
+
+    /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes
+    /// nothing unless `Spells:PreNerfBardAEDoT`.
+    #[tokio::test]
+    async fn bard_ae_dot_needs_a_target_that_stands_still() {
+        let (mut s, caster, npc) = zone_fixture();
+        let song = spell(341, 334, -7, 0, true);
+        s.spells.insert_for_test(song.clone());
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &song).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 93);
+        s.entity.npcs.get_mut(&npc).unwrap().mob.moving = true;
+        s.land_spell(caster, npc, &mob, &song).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 93,
+            "a moving target takes nothing"
+        );
+        s.rules.set("Spells:PreNerfBardAEDoT", "true");
+        s.land_spell(caster, npc, &mob, &song).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 86);
     }
 
     /// A kill by a spell alone (a direct hit, a DoT tick, a bard song pulse is the same landing)

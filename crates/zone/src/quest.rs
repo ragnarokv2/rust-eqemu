@@ -1799,7 +1799,96 @@ impl Server {
 
     /// QuestParserCollection::EventPlayer.
     /// The quest events a client function queued (AA points and AA experience gained)
+    /// The experience gain message of `Client::SetEXP`: with `Character:ShowExpValues` the amounts
+    /// (1) and the percent of the level (2), else the stock string (party, raid, hot zone bonus).
+    /// Not ported: the resurrection message and the loss message.
+    pub(crate) fn send_exp_message(&mut self, id: u16) {
+        const GAIN_XP: u32 = 138;
+        const GAIN_GROUPXP: u32 = 139;
+        const GAIN_RAIDEXP: u32 = 5085;
+        const CHAT_EXPERIENCE: u32 = 334;
+        let Some((exp, aa)) = self
+            .entity
+            .clients
+            .get_mut(&id)
+            .and_then(|c| c.combat.exp_gain.take())
+        else {
+            return;
+        };
+        let show = self.rules.i("Character:ShowExpValues");
+        let hotzone = self.zone.as_ref().is_some_and(|z| z.is_hotzone);
+        let name = self.name_of(id);
+        let grouped = self
+            .groups
+            .get_group_by_client_name(&name)
+            .is_some_and(|g| g.count() > 1);
+        let raided = self.raid_of_client(id).is_some();
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let r = &self.rules.formula;
+        let f = self.rules.f();
+        let level_exp = f
+            .exp_for_level(&m, r, u16::from(c.level) + 1)
+            .saturating_sub(f.exp_for_level(&m, r, u16::from(c.level)));
+        let exp_percent = exp as f32 / level_exp.max(1) as f32 * 100.0;
+        let aa_percent = aa as f32 / self.rules.i("AA:ExpPerPoint").max(1) as f32 * 100.0;
+        let amount = if show >= 1 {
+            if exp > 0 && aa > 0 {
+                format!("({exp}) ({aa})")
+            } else if exp > 0 {
+                format!("({exp})")
+            } else {
+                format!("({aa}) AA")
+            }
+        } else {
+            String::new()
+        };
+        let percent = if show >= 2 {
+            if exp > 0 && aa > 0 {
+                format!("({exp_percent:.3}%, {aa_percent:.3}%AA)")
+            } else if exp > 0 {
+                format!("({exp_percent:.3}%)")
+            } else {
+                format!("({aa_percent:.3}%AA)")
+            }
+        } else {
+            String::new()
+        };
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let (kind, text) = if grouped {
+            ("party ", "You gain party experience (with a bonus)!")
+        } else if raided {
+            ("raid ", "You gained raid experience (with a bonus)!")
+        } else {
+            ("", "You gain experience (with a bonus)!")
+        };
+        if show > 0 {
+            c.message(
+                CHAT_EXPERIENCE,
+                &format!("You have gained {amount} {kind}experience! {percent}"),
+            );
+        } else if hotzone {
+            c.message(CHAT_EXPERIENCE, text);
+        } else {
+            c.message_string(
+                CHAT_EXPERIENCE,
+                if grouped {
+                    GAIN_GROUPXP
+                } else if raided {
+                    GAIN_RAIDEXP
+                } else {
+                    GAIN_XP
+                },
+            );
+        }
+    }
+
     pub(crate) fn flush_client_events(&mut self, client: u16) {
+        self.send_exp_message(client);
         let events = self
             .entity
             .clients
@@ -2117,11 +2206,7 @@ impl Server {
             );
             return;
         };
-        let before = c.pp.exp;
         if crate::death::apply_exp(c, &self.combat_data, &self.rules, &z, exp as u64, 0xFF, 0) {
-            if c.pp.exp > before {
-                c.message_string(334, 138); // Chat::Experience, GAIN_XP
-            }
             self.process_evolve_exp(id, None).await;
             self.flush_client_events(id);
             self.client_save_character_data(id).await;

@@ -1043,6 +1043,8 @@ pub(crate) fn apply_exp(
         aa = 0;
     }
 
+    // SetEXP's aa_exp_gained, in the raw AA experience units
+    let aa_exp_gained = aa.saturating_sub(u64::from(c.pp.expAA));
     let aa = aa.min(u64::from(u32::MAX)) as u32;
     let before = c.pp.aapoints;
     c.pp.aapoints = c.pp.aapoints.saturating_add(aa / required);
@@ -1065,6 +1067,19 @@ pub(crate) fn apply_exp(
         } else {
             c.message_string_args(334, 8021, &[gained_text.as_bytes(), total_text.as_bytes()]);
         }
+        if rules.b("AA:SoundForAAEarned") {
+            // Client::SendSound
+            let mut x = vec![0u8; 68];
+            x[0] = 0x22;
+            x[4..6].fill(0x02);
+            x[8..10].fill(0x24);
+            x[12..14].fill(0x01);
+            x[16] = 0x05;
+            for o in [40, 44, 48, 52, 56, 60, 64] {
+                x[o..o + 4].fill(0xFF);
+            }
+            c.queue(eq_rof2::ops::OP_Sound, x);
+        }
         c.pending_events
             .push((crate::quest::Event::AaGain, gained.to_string()));
         c.player_event(
@@ -1073,6 +1088,11 @@ pub(crate) fn apply_exp(
         );
     }
     finish_set_exp(c, data, rules, &m, xp);
+    // SetEXP's gain message is sent by `send_exp_message` (it knows the group and the raid)
+    let exp_gained = u64::from(c.pp.exp.saturating_sub(exp_before));
+    if exp_gained > 0 || aa_exp_gained > 0 {
+        c.combat.exp_gain = Some((exp_gained, aa_exp_gained));
+    }
     // AddEXP: the gain message branch ends with ProcessEvolvingItem(exp_gained, npc)
     if c.pp.exp > exp_before || (c.pp.aapoints, c.pp.expAA) != aa_before {
         c.evolve_exp_gain = Some(u64::from(c.pp.exp.saturating_sub(exp_before)));

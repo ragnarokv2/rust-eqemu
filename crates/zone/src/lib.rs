@@ -312,6 +312,7 @@ pub mod blocked_spells;
 #[cfg(test)]
 mod blocked_spells_tests;
 pub mod raids;
+mod stats_record;
 pub mod task_manager;
 pub mod tasks;
 pub mod timer;

@@ -406,6 +406,7 @@ impl Server {
         self.pe_empty(id, crate::player_events::kind::WENT_OFFLINE);
         // EVENT_DISCONNECT
         self.quest_event_player(crate::quest::Event::Disconnect, id, "");
+        self.record_stats(id).await;
         // no flush: OP_Logout waited for the saves before its reply (the 58 waits of 50 bots
         // here held the loop 12 s in 3 minutes)
         if let Some(c) = self.cl(id) {

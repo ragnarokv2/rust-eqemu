@@ -634,3 +634,51 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
     s.quests = None;
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// `Client::CanMedOnHorse`: on a horse that stands still, and not attacking, the meditation regen is the
+/// sitter's. Before, only sitting counted, so a rider never meditated.
+#[test]
+fn a_rider_on_a_standing_horse_meditates_like_a_sitter() {
+    let (mut c, s) = client(30, 11);
+    c.pp.skills[31] = 150;
+    c.pp.hunger_level = 6000;
+    c.pp.thirst_level = 6000;
+    let standing = c.calc_mana_regen(&s.rules, false);
+    c.combat.sitting = true;
+    let sitting = c.calc_mana_regen(&s.rules, false);
+    assert!(sitting > standing, "{sitting} > {standing}");
+    c.combat.sitting = false;
+    c.horse_id = 5;
+    assert!(c.can_med_on_horse());
+    assert_eq!(c.calc_mana_regen(&s.rules, false), sitting);
+    // the horse walks, the rider attacks, the rider runs
+    c.delta = [0.5, 0.0, 0.0, 0.0];
+    assert_eq!(c.calc_mana_regen(&s.rules, false), standing);
+    c.delta = [0.0; 4];
+    c.combat.auto_attack = true;
+    assert_eq!(c.calc_mana_regen(&s.rules, false), standing);
+    c.combat.auto_attack = false;
+    c.animation = 27;
+    assert_eq!(c.calc_mana_regen(&s.rules, false), standing);
+    // no horse: standing still is not meditating
+    c.animation = 0;
+    c.horse_id = 0;
+    assert!(!c.is_medding());
+}
+
+/// `Client::DoManaRegen` returns early at full mana only when no buff drains mana
+/// (`spellbonuses.ManaRegen >= 0`). Before, a mana drain did nothing to a client at full mana.
+#[test]
+fn a_mana_drain_works_at_full_mana() {
+    let (mut c, s) = client(30, 11);
+    c.max_hp = 100;
+    c.set_combat_hp(100);
+    c.vitals_tic(&s.combat_data, &s.rules);
+    assert!(c.max_mana > 100, "the fixture has mana: {}", c.max_mana);
+    c.mana = c.max_mana;
+    c.vitals_tic(&s.combat_data, &s.rules);
+    assert_eq!(c.mana, c.max_mana, "no drain: full stays full");
+    c.buffs.mana_regen = -40;
+    c.vitals_tic(&s.combat_data, &s.rules);
+    assert!(c.mana < c.max_mana, "{} < {}", c.mana, c.max_mana);
+}

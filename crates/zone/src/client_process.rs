@@ -612,6 +612,7 @@ impl Server {
             let Some(c) = self.cl(id) else { return false };
             if c.tic_timer.check() {
                 self.sync_consume_timer(id);
+                self.meditate_skill_check(id);
                 // CalcMaxHP/Mana/Endurance, CalcRestState and the three regens (not while dead)
                 let health = {
                     let (data, rules) = (&self.combat_data, &self.rules);

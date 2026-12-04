@@ -3371,6 +3371,48 @@ mod tests {
         assert!(said);
     }
 
+    /// `Client::DoManaRegen`: below full mana, sitting or on a horse that stands still (not attacking)
+    /// trains Meditate. Before, nothing raised Meditate.
+    #[tokio::test]
+    async fn meditating_below_full_mana_trains_meditate() {
+        const MEDITATE: usize = 31;
+        let mut s = server_with_zone(&[0.0; 8]);
+        let c = add_client(&mut s, class::WIZARD, 20, NEAR);
+        give_skill(&mut s, c, MEDITATE, 5, 100);
+        let set = |s: &mut Server, f: &dyn Fn(&mut Client)| f(s.cl(c).unwrap());
+        set(&mut s, &|c| (c.max_mana, c.mana) = (500, 100));
+        // standing
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 5);
+        // sitting at full mana
+        set(&mut s, &|c| (c.combat.sitting, c.mana) = (true, 500));
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 5);
+        // sitting below full mana
+        set(&mut s, &|c| c.mana = 100);
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 6);
+        // on a horse: standing still, then walking, then attacking
+        set(&mut s, &|c| (c.combat.sitting, c.horse_id) = (false, 9));
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 7);
+        set(&mut s, &|c| c.delta = [1.0, 0.0, 0.0, 0.0]);
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 7);
+        set(&mut s, &|c| {
+            (c.delta, c.combat.auto_attack) = ([0.0; 4], true)
+        });
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 7);
+        // a class without the skill learns nothing
+        set(&mut s, &|c| {
+            (c.combat.auto_attack, c.combat.sitting) = (false, true)
+        });
+        s.cl(c).unwrap().pp.skills[MEDITATE] = 0;
+        s.meditate_skill_check(c);
+        assert_eq!(skill_of(&s, c, MEDITATE), 0);
+    }
+
     #[tokio::test]
     async fn skill_ups_need_room_below_the_cap_and_a_target_that_is_not_gray() {
         let mut s = server_with_zone(&[0.0, 0.0, 0.0]);

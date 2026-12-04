@@ -82,7 +82,7 @@ impl Default for Vitals {
 }
 
 /// SkillMeditate
-const MEDITATE: usize = 31;
+pub(crate) const MEDITATE: usize = 31;
 
 /// Client::CalcCurrentWeight (RoF2 coin has no weight)
 pub fn current_weight(c: &Client) -> i32 {
@@ -149,6 +149,20 @@ impl Client {
 
     pub fn is_sitting(&self) -> bool {
         self.combat.sitting
+    }
+
+    /// Client::CanMedOnHorse: on a horse that stands still, and not attacking.
+    pub fn can_med_on_horse(&self) -> bool {
+        self.horse_id != 0
+            && !self.combat.auto_attack
+            && self.animation == 0
+            && self.delta[0] == 0.0
+            && self.delta[1] == 0.0
+    }
+
+    /// `IsSitting() || CanMedOnHorse()`: what the meditation and the resting regens ask for.
+    pub fn is_medding(&self) -> bool {
+        self.is_sitting() || self.can_med_on_horse()
     }
 
     /// Mob::SetHP (the HP can go negative)
@@ -331,7 +345,7 @@ impl Client {
         base += i64::from(self.lead_bonus.regen);
         // AreaHPRegen is 1.0
         base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
-        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+        if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_hp / 180);
             if base < fast {
                 base = fast;
@@ -399,7 +413,7 @@ impl Client {
         let old = rules.b("Character:OldMinMana");
         if self.is_starved(rules) {
             // no sitting or meditation regen
-        } else if self.is_sitting() {
+        } else if self.is_medding() {
             if self.class_ != 8 {
                 let skill = i64::from(self.pp.skills[MEDITATE]);
                 if skill > 0 {
@@ -430,7 +444,7 @@ impl Client {
             regen = 65;
         }
         regen = (regen as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
-        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+        if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             // fast_regen_mana of the zone (newzone_data): 180 unless the zone says otherwise
             let fast = 6 * (self.max_mana / 180);
             if regen < fast {
@@ -497,7 +511,7 @@ impl Client {
             + self.vitals.item.heroic_end_regen;
         base = (base as f64 * 1.0 + 0.5) as i64;
         let mut aa_regen: i64 = 0;
-        if !in_combat && self.vitals.ooc_regen && self.is_sitting() {
+        if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_end / 180);
             if aa_regen < fast {
                 aa_regen = fast;
@@ -518,7 +532,7 @@ impl Client {
             return;
         }
         self.vitals.ooc_regen = false;
-        if self.vitals.aggro_count != 0 || !self.is_sitting() {
+        if self.vitals.aggro_count != 0 || !self.is_medding() {
             return;
         }
         if !self.vitals.rest_timer.check_reset(false) {
@@ -606,8 +620,8 @@ impl Client {
         let regen = self.calc_hp_regen(data, rules, false);
         self.set_hp(self.combat_hp() + regen);
         let health = self.send_hp_update(false);
-        // DoManaRegen
-        if !(self.mana >= self.max_mana) {
+        // DoManaRegen: at full mana only a buff that drains mana still counts
+        if !(self.mana >= self.max_mana && self.buffs.mana_regen >= 0) {
             let r = self.calc_mana_regen(rules, false);
             self.set_mana(self.mana + r);
         }
@@ -730,6 +744,17 @@ impl crate::Server {
         if exp != old_exp {
             let change = u64::from(exp).wrapping_sub(u64::from(old_exp));
             self.quest_event_player(crate::quest::Event::ExpGain, id, &change.to_string());
+        }
+    }
+
+    /// The start of `Client::DoManaRegen`: sitting, or on a horse that stands still, below full mana trains
+    /// Meditate.
+    pub(crate) fn meditate_skill_check(&mut self, id: u16) {
+        let meditating = self
+            .cl(id)
+            .is_some_and(|c| !c.combat.dead && c.mana < c.max_mana && c.is_medding());
+        if meditating && self.has_skill(id, MEDITATE) {
+            self.check_increase_skill(id, MEDITATE, None, -5);
         }
     }
 

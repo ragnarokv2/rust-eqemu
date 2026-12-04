@@ -749,9 +749,14 @@ impl Server {
         }
     }
 
+    /// Client::XPRate: 100 + the XPRateMod bonus of the client's buffs (100 for no such client)
+    pub fn client_xp_rate(&self, id: u16) -> i32 {
+        self.fighter(id).map_or(100, |m| m.xp_rate)
+    }
+
     /// ZoneHooks::kill_exp for a client paid kill experience at con level `consider`
     pub(crate) async fn kill_exp_hook(&mut self, id: u16, consider: u8) {
-        let xp_rate = self.fighter(id).map_or(100, |m| m.xp_rate);
+        let xp_rate = self.client_xp_rate(id);
         let hooks = self.hooks.clone();
         hooks.kill_exp(self, id, consider, xp_rate).await;
     }

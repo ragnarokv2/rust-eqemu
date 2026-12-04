@@ -1256,6 +1256,8 @@ impl Server {
     /// changed, so the bonuses, the maximums and what the client is told of its HP follow at once (not
     /// at the next tic, and not with the item HP of what was worn before).
     pub(crate) fn equipment_changed(&mut self, id: u16) {
+        // the worn effects of what is worn now join the item bonuses (`AddItemBonuses`' ApplySpellsBonuses)
+        self.refresh_worn_fx(id);
         let (data, rules) = (&self.combat_data, &self.rules);
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -2061,6 +2063,128 @@ mod tests {
 
     /// EVENT_EQUIP_ITEM / EVENT_UNEQUIP_ITEM (the item's script) and the *_CLIENT forms (the player
     /// script) of a swap that wears an item and one that takes it off.
+    /// A worn effect (a haste and a strength effect) joins the item bonuses when the item is moved into a worn
+    /// slot through the real move packet, and leaves them when it is moved out again.
+    #[tokio::test]
+    async fn a_worn_effect_follows_the_equip_and_unequip_moves() {
+        let (mut s, id) = server_with_client();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut worn = crate::spell_effects::tests::spell(7700, 11, 130, 0, false);
+        worn.formula.effect_id[1] = 4;
+        worn.formula.formula[1] = 100;
+        worn.formula.base_value[1] = 15;
+        // and an effect the class and AA consumers read (ReduceFallDamage)
+        worn.formula.effect_id[2] = 228;
+        worn.formula.formula[2] = 100;
+        worn.formula.base_value[2] = 40;
+        s.spells.insert_for_test(worn);
+        let ring = test_item(7701, |d| {
+            d.Slots = 1 << 13;
+            d.Races = 65535;
+            d.Classes = 65535;
+            d.Worn.Effect = 7700;
+            d.Worn.Type = 2;
+            d.Worn.Level = 10;
+        });
+        s.cl(id).unwrap().pp.race = 1;
+        put(&mut s, id, 23, ring, 0);
+        let bonuses = |s: &mut Server| {
+            let m = s.spell_mob(id).unwrap();
+            (m.itembonuses.haste, m.itembonuses.str)
+        };
+        assert_eq!(bonuses(&mut s), (0, 0));
+        let packet = |from: u32, to: u32| {
+            let mut d = from.to_le_bytes().to_vec();
+            d.extend(to.to_le_bytes());
+            d.extend(0u32.to_le_bytes());
+            d
+        };
+        s.handle_move_item(id, &packet(23, 13)).await;
+        assert!(
+            s.cl(id).unwrap().items.inv.get(13).is_some(),
+            "the move landed"
+        );
+        assert_eq!(
+            bonuses(&mut s),
+            (30, 15),
+            "haste 30 and strength 15 from the worn effect"
+        );
+        assert_eq!(
+            s.bonus_sum_limit(id, 228, None),
+            40,
+            "the item part of a class bonus"
+        );
+        s.handle_move_item(id, &packet(13, 23)).await;
+        assert_eq!(bonuses(&mut s), (0, 0));
+        assert_eq!(s.bonus_sum_limit(id, 228, None), 0);
+    }
+
+    /// Worn effects of augments count, the best of equal effects wins, `Spells:AdditiveBonusWornType` stacks them,
+    /// and the spell of an `ItemEffectFocus` item adds its non-focus effects.
+    #[tokio::test]
+    async fn worn_effects_of_augments_stack_and_focus_items_add_their_bonuses() {
+        let (mut s, id) = server_with_client();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.cl(id).unwrap().pp.race = 1;
+        s.spells
+            .insert_for_test(crate::spell_effects::tests::spell(7710, 158, 40, 0, false));
+        let worn = |item_id: u32, aug_type: u32| {
+            test_item(item_id, move |d| {
+                d.Slots = (1 << 13) | (1 << 14);
+                d.Races = 65535;
+                d.Classes = 65535;
+                d.Worn.Effect = 7710;
+                d.Worn.Type = 2;
+                d.Worn.Level = 10;
+                d.AugType = aug_type;
+            })
+        };
+        let reflect = |s: &mut Server| {
+            s.refresh_worn_fx(id);
+            s.spell_mob(id).unwrap().itembonuses.reflect[0]
+        };
+        let strength = |s: &mut Server| {
+            s.refresh_worn_fx(id);
+            s.spell_mob(id).unwrap().itembonuses.str
+        };
+        put(&mut s, id, 13, worn(7711, 0), 0);
+        put(&mut s, id, 14, worn(7712, 0), 0);
+        // equal reflect effects: the best wins
+        assert_eq!(reflect(&mut s), 40);
+        // the rule stacks them (2: every worn effect)
+        s.rules.set("Spells:AdditiveBonusWornType", "2");
+        s.cl(id).unwrap().vitals.worn_key.clear();
+        assert_eq!(reflect(&mut s), 80);
+        s.rules.set("Spells:AdditiveBonusWornType", "0");
+        s.cl(id).unwrap().vitals.worn_key.clear();
+        // an augment with a worn effect counts as a third source
+        let mut ring = s.cl(id).unwrap().items.inv.pop_item(14).unwrap();
+        let aug = ItemInstance::create_base(worn(7713, 1), 0, &mut s.items.serials);
+        ring.put_augment(0, aug);
+        s.cl(id).unwrap().items.inv.put_item(14, ring);
+        s.cl(id).unwrap().items.inv.pop_item(13);
+        assert_eq!(reflect(&mut s), 40, "the worn effect of the augment alone");
+        // a focus item: only the non-focus effects of its spell apply
+        s.cl(id).unwrap().items.inv.pop_item(14);
+        let mut focus = crate::spell_effects::tests::spell(7714, 4, 9, 0, false);
+        focus.formula.effect_id[1] = 124;
+        s.spells.insert_for_test(focus);
+        let item = test_item(7715, |d| {
+            d.Slots = 1 << 13;
+            d.Races = 65535;
+            d.Classes = 65535;
+            d.Focus.Effect = 7714;
+            d.Focus.Type = 6;
+            d.Focus.Level = 10;
+        });
+        put(&mut s, id, 13, item, 0);
+        assert_eq!(strength(&mut s), 9);
+    }
+
     #[tokio::test]
     async fn wearing_and_removing_an_item_raise_the_equip_events() {
         let (mut s, id) = server_with_client();

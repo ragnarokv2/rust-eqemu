@@ -306,6 +306,9 @@ pub struct Client {
     pub pending_rezz_loc: (u32, u32, [f32; 3]),
     /// consent_throttle_timer (2000 ms)
     pub consent_throttle_timer: Timer,
+    /// anon_toggle_timer and helm_toggle_timer (250 ms): /anon and the helm toggle at most four times a second
+    pub anon_toggle_timer: Timer,
+    pub helm_toggle_timer: Timer,
     /// extended targets (xtargets.rs)
     pub xt: crate::xtargets::XTargets,
     /// Mob::aa_ranks: the purchased alternate advancement ranks (aa.rs)
@@ -514,6 +517,8 @@ impl Client {
             lead_sent: None,
             lead_mentor_out: None,
             consent_throttle_timer: Timer::new(2000),
+            anon_toggle_timer: Timer::new(250),
+            helm_toggle_timer: Timer::new(250),
             xt: Default::default(),
             aa: Default::default(),
             tasks: crate::tasks::ClientTaskState::default(),

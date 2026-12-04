@@ -426,7 +426,7 @@ impl Server {
             OP_Sneak => Box::pin(self.handle_hide_sneak(id, true, d)).await,
             OP_Consider => self.handle_consider(id, d),
             OP_TargetMouse | OP_TargetCommand => self.handle_melee_target(id, op, d),
-            OP_SpawnAppearance => self.handle_melee_appearance(id, d),
+            OP_SpawnAppearance => self.handle_spawn_appearance(id, d),
             OP_ClientUpdate => self.handle_client_update(id, d),
             OP_Camp => Box::pin(self.handle_camp(id)).await,
             OP_DeleteSpawn => self.handle_delete_spawn(id),

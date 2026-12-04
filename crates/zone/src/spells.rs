@@ -47,7 +47,7 @@ pub struct CastingState {
 pub(crate) struct Cast {
     pub(crate) spell: Arc<SpellData>,
     pub(crate) target: Option<u16>,
-    slot: u32,
+    pub(crate) slot: u32,
     origin: [f32; 4],
     attacks: u8,
     pub(crate) mana: u32,

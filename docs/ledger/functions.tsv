@@ -1687,7 +1687,7 @@ zone/client_packet.cpp Client::Handle_OP_ShopRequest	present	crates/zone/src/mer
 zone/client_packet.cpp Client::Handle_OP_ShopRetrieveParcel	present	crates/zone/src/parcels.rs	-	
 zone/client_packet.cpp Client::Handle_OP_ShopSendParcel	present	crates/zone/src/parcels.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Sneak	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_SpawnAppearance	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_SpawnAppearance	present	crates/zone/src/combat.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Split	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_Surname	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_SwapSpell	unknown		-	

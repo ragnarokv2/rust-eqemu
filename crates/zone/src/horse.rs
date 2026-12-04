@@ -153,7 +153,7 @@ impl Server {
     }
 
     /// Mob::BuffFadeBySitModifier: buffs that cannot be kept while riding or sitting fade.
-    fn fade_sit_modifier_buffs(&mut self, id: u16) {
+    pub(crate) fn fade_sit_modifier_buffs(&mut self, id: u16) {
         let slots: Vec<usize> = self
             .entity
             .mob_ref(id)

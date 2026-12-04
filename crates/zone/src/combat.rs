@@ -804,6 +804,16 @@ pub(crate) fn damage_type(s: usize) -> u8 {
     }
 }
 
+/// `AppearanceType` (common/eq_constants.h), the types the client sends of itself
+pub(crate) const APPEARANCE_INVISIBILITY: u16 = 3;
+pub(crate) const APPEARANCE_SNEAK: u16 = 15;
+pub(crate) const APPEARANCE_ANONYMOUS: u16 = 21;
+pub(crate) const APPEARANCE_SPLIT: u16 = 28;
+pub(crate) const APPEARANCE_SIZE: u16 = 29;
+pub(crate) const APPEARANCE_GROUP_AUTO_CONSENT: u16 = 40;
+pub(crate) const APPEARANCE_RAID_AUTO_CONSENT: u16 = 41;
+pub(crate) const APPEARANCE_GUILD_AUTO_CONSENT: u16 = 42;
+pub(crate) const APPEARANCE_SHOW_HELM: u16 = 43;
 impl Server {
     pub(crate) fn melee_los(&self, a: Body, b: Body) -> bool {
         self.zone
@@ -943,67 +953,168 @@ impl Server {
         }
     }
 
-    pub(crate) fn handle_melee_appearance(&mut self, id: u16, body: &[u8]) {
-        if self.client_ai_controlled(id) {
+    /// `Client::Handle_OP_SpawnAppearance`: what the client says of its own appearance (stand, sit, /anon,
+    /// /afk, /autosplit, the helm, the corpse consents, an invisibility or a sneak it dropped).
+    pub(crate) fn handle_spawn_appearance(&mut self, id: u16, body: &[u8]) {
+        use crate::structs::emu::SpawnAppearance_Struct;
+        if body.len() != size_of::<SpawnAppearance_Struct>() {
             return;
         }
-        use crate::structs::emu::SpawnAppearance_Struct;
         let Some(a) = crate::pod::read::<SpawnAppearance_Struct>(body) else {
             return;
         };
-        if body.len() == size_of::<SpawnAppearance_Struct>()
-            && a.spawn_id == id
-            && a.r#type == crate::afk::APPEARANCE_AFK
-        {
-            self.afk_appearance(id, a.parameter);
+        let (ty, parameter) = ({ a.r#type }, { a.parameter });
+        // cheat_manager.ProcessSpawnApperance comes before the look at the spawn id
+        if let Some(c) = self.cl(id) {
+            c.cheat
+                .process_spawn_appearance(ty, parameter, crate::timer::current_time());
+        }
+        if a.spawn_id != id {
             return;
         }
-        // AppearanceType::Sneak (15) with a parameter and no Sneak skill, and ::Size (29), are possible hacks
-        if body.len() == size_of::<SpawnAppearance_Struct>() && a.spawn_id == id {
-            if a.r#type == 29 {
-                self.pe_possible_hack(
-                    id,
-                    &format!(
-                        "Player sent OP_SpawnAppearance with AppearanceType::Size [{}]",
-                        { a.parameter }
-                    ),
-                );
-            } else if a.r#type == 15 && a.parameter != 0 && !self.has_skill(id, 8) {
-                self.pe_possible_hack(
-                    id,
-                    &format!(
-                        "Player sent OP_SpawnAppearance with AppearanceType::Sneak [{}]",
-                        { a.parameter }
-                    ),
-                );
+        let relay = |s: &mut Self| {
+            s.entity
+                .queue_clients(Some(id), true, OP_SpawnAppearance, body);
+        };
+        match ty {
+            // the client dropped its invisibility or its hide (a parameter other than 0 is the server's to
+            // say)
+            APPEARANCE_INVISIBILITY => {
+                if parameter != 0 {
+                    return;
+                }
+                if let Some(m) = self.entity.mob_mut(id) {
+                    (m.invisible, m.nobuff_invisible) = (0, 0); // ZeroInvisibleVars(T_INVISIBLE)
+                }
+                if let Some(c) = self.cl(id) {
+                    c.combat.hidden = false;
+                    c.combat.improved_hidden = false;
+                }
+                relay(self);
             }
+            crate::npc::APPEARANCE_ANIMATION => self.animation_appearance(id, parameter, body),
+            APPEARANCE_ANONYMOUS => {
+                let Some(c) = self.cl(id) else { return };
+                if !c.anon_toggle_timer.check() {
+                    return;
+                }
+                c.pp.anon = match parameter {
+                    0 => 0,
+                    1 => 1,
+                    2 | 3 => 2, // roleplay, or anonymous and roleplay
+                    _ => return,
+                };
+                relay(self);
+                self.client_update_who(id, 0);
+            }
+            crate::afk::APPEARANCE_AFK => self.afk_appearance(id, parameter),
+            APPEARANCE_SPLIT => {
+                if let Some(c) = self.cl(id) {
+                    c.pp.autosplit = u32::from(parameter == 1);
+                }
+            }
+            APPEARANCE_SNEAK => {
+                if !self.cl(id).is_some_and(|c| c.combat.sneaking) {
+                    return;
+                }
+                if parameter != 0 {
+                    if !self.has_skill(id, 42) {
+                        self.pe_possible_hack(
+                            id,
+                            &format!(
+                                "Player sent OP_SpawnAppearance with AppearanceType::Sneak [{parameter}]"
+                            ),
+                        );
+                    }
+                    return;
+                }
+                if let Some(c) = self.cl(id) {
+                    c.combat.sneaking = false;
+                }
+                relay(self);
+            }
+            APPEARANCE_SIZE => self.pe_possible_hack(
+                id,
+                &format!("Player sent OP_SpawnAppearance with AppearanceType::Size [{parameter}]"),
+            ),
+            APPEARANCE_SHOW_HELM => {
+                let Some(c) = self.cl(id) else { return };
+                if c.helm_toggle_timer.check() {
+                    c.pp.showhelm = u32::from(parameter == 1);
+                    relay(self);
+                }
+            }
+            APPEARANCE_GROUP_AUTO_CONSENT
+            | APPEARANCE_RAID_AUTO_CONSENT
+            | APPEARANCE_GUILD_AUTO_CONSENT => {
+                let Some(c) = self.cl(id) else { return };
+                let on = u8::from(parameter == 1);
+                let grant = match ty {
+                    APPEARANCE_GROUP_AUTO_CONSENT => {
+                        c.pp.groupAutoconsent = on;
+                        "Group"
+                    }
+                    APPEARANCE_RAID_AUTO_CONSENT => {
+                        c.pp.raidAutoconsent = on;
+                        "Raid"
+                    }
+                    _ => {
+                        c.pp.guildAutoconsent = on;
+                        "Guild"
+                    }
+                };
+                self.consent_corpses(id, grant, parameter != 1);
+            }
+            // light, fly mode, health: the server tells these, the client does not
+            _ => {}
         }
-        if body.len() != size_of::<SpawnAppearance_Struct>()
-            || a.spawn_id != id
-            || a.r#type != crate::npc::APPEARANCE_ANIMATION
-            || !matches!(a.parameter, 100 | 110 | 111 | 115 | 105)
-        {
+    }
+
+    /// The animation case of `Handle_OP_SpawnAppearance`: stand (100), loot (105), sit (110), crouch (111),
+    /// lie (115, a feign death too).
+    fn animation_appearance(&mut self, id: u16, parameter: u32, body: &[u8]) {
+        if self.client_ai_controlled(id) || !matches!(parameter, 100 | 105 | 110 | 111 | 115) {
             return;
         }
-        let c = self.entity.clients.get_mut(&id).unwrap();
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         if c.combat.dead {
             return;
         }
-        if a.parameter == 110 {
+        if parameter == 110 {
             c.vitals.tm_sitting = crate::timer::current_time(); // tmSitting
-            c.cheat
-                .process_spawn_appearance(14, 110, crate::timer::current_time());
         }
-        c.combat.sitting = a.parameter == 110;
-        if a.parameter == 100 {
+        c.combat.sitting = parameter == 110;
+        if parameter == 100 {
             c.camp_timer.disable();
         }
-        if matches!(a.parameter, 100 | 110) {
+        // sitting down or crouching breaks a cast that is not a bard's song (UseBardSpellLogic), lying down
+        // breaks any; with no cast in the air a pulsing song ends without a word (InterruptSpell in song mode)
+        if matches!(parameter, 110 | 111 | 115) {
+            let bard_cast = parameter != 115
+                && c.class_ == 8
+                && c.casting
+                    .active
+                    .as_ref()
+                    .is_some_and(|a| a.slot <= 12 && crate::bard::is_bard_song(&a.spell));
+            if c.casting.active.is_some() {
+                if !bard_cast {
+                    self.interrupt_active_spell(id);
+                }
+            } else {
+                self.end_song(id, false);
+            }
+        }
+        if matches!(parameter, 100 | 110) {
             self.bind_wound_cancel(id);
         }
         // standing, sitting, crouching or looting ends a feign (lying, 115, is the feign itself)
-        if a.parameter != 115 {
+        if parameter != 115 {
             self.set_feigned(id, false);
+        }
+        if parameter == 110 {
+            self.fade_sit_modifier_buffs(id);
         }
         self.entity
             .queue_clients(Some(id), true, OP_SpawnAppearance, body);
@@ -2217,6 +2328,161 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 mod tests {
     use super::*;
     use crate::random::Scripted;
+
+    /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and
+    /// /roleplay (world's who list hears of it), /autosplit, the helm, the corpse consents, a sneak it ended,
+    /// and a cast that sitting down breaks. Before, all but stand, sit and /afk were dropped: a player who
+    /// came out of hiding stayed hidden for the NPCs.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_client_s_own_appearance_packets_reach_the_zone_state() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::servertalk::{LinkEvent, OP_CLIENT_LIST};
+        crate::timer::set_for_test(0);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        let mut ids = vec![];
+        for name in ["Hider", "Watcher"] {
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.name = name.as_bytes().to_vec();
+            c.class_ = 9;
+            c.account_id = 7;
+            c.data_loaded = true;
+            ids.push(s.entity.add_client(c));
+        }
+        let (id, watcher) = (ids[0], ids[1]);
+        let packet = |who: u16, ty: u16, parameter: u32| {
+            let mut b = who.to_le_bytes().to_vec();
+            b.extend(ty.to_le_bytes());
+            b.extend(parameter.to_le_bytes());
+            b
+        };
+        // what the watcher was sent of the hider, and nothing goes back to the hider
+        let seen = |s: &mut Server| -> Vec<(u16, u32)> {
+            assert!(
+                !s.entity.clients[&id]
+                    .outbox
+                    .iter()
+                    .any(|(op, _)| *op == OP_SpawnAppearance),
+                "the sender is not told its own appearance"
+            );
+            s.entity
+                .clients
+                .get_mut(&watcher)
+                .unwrap()
+                .outbox
+                .drain(..)
+                .filter(|(op, d)| *op == OP_SpawnAppearance && d[..2] == id.to_le_bytes())
+                .map(|(_, d)| {
+                    (
+                        u16::from_le_bytes([d[2], d[3]]),
+                        u32::from_le_bytes([d[4], d[5], d[6], d[7]]),
+                    )
+                })
+                .collect()
+        };
+        let mut now = 0;
+        let mut later = |ms: u32| {
+            now += ms;
+            crate::timer::set_for_test(now);
+        };
+
+        // hidden and invisible without a buff: parameter 1 is not the client's to say, 0 ends both
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        (c.combat.hidden, c.combat.improved_hidden) = (true, true);
+        (c.mob.invisible, c.mob.nobuff_invisible) = (1, 1);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_INVISIBILITY, 1));
+        assert!(s.entity.clients[&id].combat.hidden);
+        assert_eq!(seen(&mut s), []);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_INVISIBILITY, 0));
+        let c = &s.entity.clients[&id];
+        assert!(!c.combat.hidden && !c.combat.improved_hidden);
+        assert_eq!((c.mob.invisible, c.mob.nobuff_invisible), (0, 0));
+        assert_eq!(seen(&mut s), [(APPEARANCE_INVISIBILITY, 0)]);
+
+        // /anon inside the 250 ms of the toggle timer is dropped; after it the flag, the relay and world
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_ANONYMOUS, 1));
+        assert_eq!({ s.entity.clients[&id].pp.anon }, 0);
+        while rx.try_recv().is_ok() {}
+        for (parameter, anon) in [(1, 1), (2, 2), (3, 2), (0, 0)] {
+            later(300);
+            s.handle_spawn_appearance(id, &packet(id, APPEARANCE_ANONYMOUS, parameter));
+            assert_eq!({ s.entity.clients[&id].pp.anon }, anon);
+            assert_eq!(seen(&mut s), [(APPEARANCE_ANONYMOUS, parameter)]);
+            let mut told = 0;
+            while let Ok(f) = rx.try_recv() {
+                told += usize::from(
+                    eq_servertalk::parse_message(&f[5..])
+                        .is_some_and(|(op, _)| op == OP_CLIENT_LIST),
+                );
+            }
+            assert_eq!(told, 1, "world's who list hears of /anon {parameter}");
+        }
+        later(300);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_ANONYMOUS, 9));
+        assert_eq!(seen(&mut s), []);
+
+        // /autosplit is the client's own business
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SPLIT, 1));
+        assert_eq!({ s.entity.clients[&id].pp.autosplit }, 1);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SPLIT, 0));
+        assert_eq!({ s.entity.clients[&id].pp.autosplit }, 0);
+        assert_eq!(seen(&mut s), []);
+
+        // the helm
+        later(300);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SHOW_HELM, 1));
+        assert_eq!({ s.entity.clients[&id].pp.showhelm }, 1);
+        assert_eq!(seen(&mut s), [(APPEARANCE_SHOW_HELM, 1)]);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SHOW_HELM, 0));
+        assert_eq!(
+            { s.entity.clients[&id].pp.showhelm },
+            1,
+            "a second toggle inside 250 ms is dropped"
+        );
+
+        // the three corpse consents
+        for (ty, read) in [
+            (APPEARANCE_GROUP_AUTO_CONSENT, 0),
+            (APPEARANCE_RAID_AUTO_CONSENT, 1),
+            (APPEARANCE_GUILD_AUTO_CONSENT, 2),
+        ] {
+            let flags = |s: &Server| {
+                let pp = &s.entity.clients[&id].pp;
+                [pp.groupAutoconsent, pp.raidAutoconsent, pp.guildAutoconsent][read]
+            };
+            s.handle_spawn_appearance(id, &packet(id, ty, 1));
+            assert_eq!(flags(&s), 1);
+            s.handle_spawn_appearance(id, &packet(id, ty, 0));
+            assert_eq!(flags(&s), 0);
+        }
+        assert_eq!(seen(&mut s), []);
+
+        // a sneak the client ends; a sneak it claims to start is not taken
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SNEAK, 0));
+        assert_eq!(seen(&mut s), [], "not sneaking: nothing to end");
+        s.entity.clients.get_mut(&id).unwrap().combat.sneaking = true;
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SNEAK, 1));
+        assert!(s.entity.clients[&id].combat.sneaking);
+        s.handle_spawn_appearance(id, &packet(id, APPEARANCE_SNEAK, 0));
+        assert!(!s.entity.clients[&id].combat.sneaking);
+        assert_eq!(seen(&mut s), [(APPEARANCE_SNEAK, 0)]);
+
+        // a packet about another spawn changes nothing
+        later(300);
+        s.handle_spawn_appearance(id, &packet(watcher, APPEARANCE_ANONYMOUS, 1));
+        assert_eq!({ s.entity.clients[&watcher].pp.anon }, 0);
+        assert_eq!({ s.entity.clients[&id].pp.anon }, 0);
+    }
 
     /// Sinister Strikes (SE 249): the offhand bonus of a one hand weapon, both formulas.
     #[test]

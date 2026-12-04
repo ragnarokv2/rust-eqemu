@@ -407,6 +407,36 @@ mod tests {
         assert!(s.entity.clients[&id].casting.song.is_none());
     }
 
+    /// Sitting down, crouching or lying down with no cast in the air ends the pulses of a song
+    /// (`InterruptSpell` in song mode: `ZeroBardPulseVars`, no packet); standing up does not.
+    #[tokio::test]
+    async fn sitting_down_ends_the_pulses_of_a_song() {
+        let (mut s, id) = bard_fixture();
+        let a = Arc::new(heal_song(801, 10));
+        let animation = |parameter: u32| {
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend(14u16.to_le_bytes());
+            b.extend(parameter.to_le_bytes());
+            b
+        };
+        s.start_song(id, &a, 0, id);
+        s.handle_spawn_appearance(id, &animation(100));
+        assert!(s.entity.clients[&id].casting.song.is_some());
+        for parameter in [110, 111, 115] {
+            s.start_song(id, &a, 0, id);
+            s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+            s.handle_spawn_appearance(id, &animation(parameter));
+            let c = &s.entity.clients[&id];
+            assert!(c.casting.song.is_none(), "animation {parameter}");
+            assert!(
+                !c.outbox
+                    .iter()
+                    .any(|(op, _)| *op == eq_rof2::ops::OP_InterruptCast),
+                "the song ends without a word"
+            );
+        }
+    }
+
     /// A buff song (Warsong: short_buff_box 1, 3 ticks) lands in the song window: a buff slot
     /// from 42 up, announced to the client with that slot, and refreshed by the next pulse.
     #[tokio::test]

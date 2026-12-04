@@ -798,6 +798,9 @@ impl Server {
             }
             return false;
         }
+        // Character:PetsUseReagents off: a pet summon (SE_SummonPet 33, SE_NecPet 71) needs none
+        let pets_skip_reagents = !self.rules.b("Character:PetsUseReagents")
+            && entry.formula.effect_id.iter().any(|&e| e == 33 || e == 71);
         let c = &self.entity.clients[&id];
         let mut reagents = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -806,7 +809,7 @@ impl Server {
             .into_iter()
             .zip(entry.component_counts)
             .zip(entry.no_expend)
-            .filter(|_| casted)
+            .filter(|_| casted && !pets_skip_reagents)
         {
             if item <= 0 || count <= 0 {
                 continue;
@@ -909,6 +912,16 @@ impl Server {
             if used {
                 self.delete_item_in_inventory(id, slot, 1, true, true).await;
             }
+        }
+        // CastedSpellFinished: a casting skill trains, and Channeling with it; an item click only with
+        // Character:SkillUpFromItems
+        if casted
+            && !crate::bard::is_bard_song(entry)
+            && matches!(entry.formula.skill, 14 | 15 | 17 | 18 | 19)
+            && (cast.item_slot < 0 || self.rules.b("Character:SkillUpFromItems"))
+        {
+            self.check_increase_skill(id, entry.formula.skill as usize, None, 0);
+            self.check_increase_skill(id, eq_formulas::mob::skill::CHANNELING, None, 0);
         }
         true
     }
@@ -1392,6 +1405,42 @@ mod knight_tests {
             .insert(189, (1, 0));
         s.handle_cast_spell(client, &p).await;
         assert!(s.entity.clients[&client].combat_hp() >= 1000, "all of it");
+    }
+
+    /// `Character:PetsUseReagents` off: a pet summon needs no reagents; on, a missing one interrupts. A
+    /// casting skill trains on a finished cast (and Channeling with it), an item click only with
+    /// `Character:SkillUpFromItems`.
+    #[tokio::test]
+    async fn pet_reagents_and_cast_skill_ups_follow_the_rules() {
+        let (mut s, client, _npc) = world(11);
+        let mut sp = spell(900, 10, 5, false);
+        sp.formula.effect_id[0] = 33;
+        sp.components[0] = 5000;
+        sp.component_counts[0] = 1;
+        sp.no_expend[0] = -1;
+        sp.formula.skill = 18;
+        let sp = Arc::new(sp);
+        let origin = s.entity.clients[&client].position;
+        let cast = |item_slot: i16| Cast {
+            mana: 0,
+            spell: sp.clone(),
+            target: Some(client),
+            slot: 0,
+            origin,
+            attacks: 0,
+            timer: Timer::new(0),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot,
+            aa_rank: 0,
+            recast: None,
+        };
+        // the reagent is missing: the rule on interrupts, off summons anyway
+        let c = cast(-1);
+        assert!(!s.finish_client_spell_inner(client, &c, true).await);
+        s.rules.set("Character:PetsUseReagents", "false");
+        let c = cast(-1);
+        assert!(s.finish_client_spell_inner(client, &c, true).await);
     }
 
     /// A Harm Touch criticals harder (Spells:HarmTouchCritRatio 200 on top of 100), another nuke does not.

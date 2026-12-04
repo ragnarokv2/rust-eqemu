@@ -310,3 +310,112 @@ fn auto_idle_and_afk_follow_the_rules() {
     s.check_auto_idle_afk(id, [9.0, 2.0, 3.0, 4.0]);
     assert!(!s.entity.clients[&id].afk_idle);
 }
+
+/// `Combat:EnableSneakPull`: a sneaking attacker is heard only within the flat sneak range, not at all
+/// from behind; everyone else within the squared assist range.
+#[test]
+fn sneak_pull_changes_the_assist_range() {
+    use crate::aggro::assist_range_squared;
+    assert_eq!(assist_range_squared(70.0, false, 400.0, false), 4900.0);
+    assert_eq!(assist_range_squared(70.0, true, 400.0, false), 400.0);
+    assert_eq!(assist_range_squared(70.0, true, 400.0, true), 0.0);
+}
+
+/// `Combat:MaxProcs`: the spell procs a mob holds, the hard cap 11, a poison takes a slot.
+#[test]
+fn max_procs_caps_the_spell_procs() {
+    use crate::procs::{SpellProc, cap_spell_procs};
+    let p = |n: u16| SpellProc {
+        spell: n,
+        chance: 100,
+        base_spell: n,
+        origin: 0,
+        reuse: 0,
+        skills: None,
+    };
+    let list = |n: u16| (1..=n).map(p).collect::<Vec<_>>();
+    let mut v = list(6);
+    cap_spell_procs(&mut v, 4, false);
+    assert_eq!(v.len(), 4);
+    let mut v = list(6);
+    cap_spell_procs(&mut v, 4, true);
+    assert_eq!(v.len(), 3);
+    let mut v = list(13);
+    cap_spell_procs(&mut v, 50, false);
+    assert_eq!(v.len(), 11);
+    let mut v = list(2);
+    cap_spell_procs(&mut v, 0, false);
+    assert!(v.is_empty());
+}
+
+/// `Combat:UseExtendedPoisonProcs`: off, a rogue's poison fires once for sure and is used up; on, it
+/// stays on the weapon and rolls its own chance.
+#[tokio::test]
+async fn poison_procs_are_one_shot_unless_extended() {
+    use crate::bandolier::PoisonProc;
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 30;
+    let id = s.entity.add_client(c);
+    let target = npc(&mut s, 30, "");
+    let mut dagger: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    dagger.ItemType = 2;
+    let dagger = Arc::new(dagger);
+    // no poison spell is loaded: exec_weapon_proc does nothing, the rule alone decides what stays
+    s.entity.clients.get_mut(&id).unwrap().poison_proc = Some(PoisonProc {
+        spell: 555,
+        chance: 0,
+    });
+    s.rules.set("Combat:UseExtendedPoisonProcs", "true");
+    s.try_spell_proc(id, target, 13, Some(&dagger)).await;
+    assert!(
+        s.entity.clients[&id].poison_proc.is_some(),
+        "extended: kept (chance 0)"
+    );
+    s.rules.set("Combat:UseExtendedPoisonProcs", "false");
+    s.try_spell_proc(id, target, 13, Some(&dagger)).await;
+    assert!(
+        s.entity.clients[&id].poison_proc.is_none(),
+        "one shot: used up"
+    );
+}
+
+/// `Client::GetQuiverHaste`: a quiver with weight reduction in the general slots takes
+/// `BagWR * 0.0025 * delay + 1` ms off; no quiver, no haste.
+#[test]
+fn quiver_haste_follows_the_bag_weight_reduction() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    assert_eq!(
+        crate::special_attacks::quiver_haste(&s.entity.clients[&id], 2000),
+        0
+    );
+    let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+    d.ID = 7000;
+    d.BagSlots = 10;
+    d.BagSize = 4;
+    d.ItemClass = crate::item_data::item::ITEM_CLASS_BAG;
+    d.BagType = crate::item_data::item::BAG_TYPE_QUIVER;
+    d.BagWR = 80;
+    let inst =
+        crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+    s.entity
+        .clients
+        .get_mut(&id)
+        .unwrap()
+        .items
+        .inv
+        .put_item(23, inst);
+    // 80 * 0.0025f * 2000 + 1 in f32, as the C++: 0.0025f is a little under, the sum truncates to 400
+    assert_eq!(
+        crate::special_attacks::quiver_haste(&s.entity.clients[&id], 2000),
+        400
+    );
+}

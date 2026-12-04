@@ -376,6 +376,21 @@ fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
     o
 }
 
+/// `Client::GetQuiverHaste(delay)`: the first quiver among the general slots with a weight reduction
+/// (`BagWR`) takes that percent / 4 of the delay off (and 1 more); 0 without one.
+pub(crate) fn quiver_haste(c: &Client, delay: i32) -> i32 {
+    for slot in invslot::GENERAL_BEGIN..=invslot::GENERAL_END {
+        if let Some(i) = c.items.inv.get(slot)
+            && i.is_class_bag()
+            && i.item.BagType == crate::item_data::item::BAG_TYPE_QUIVER
+            && i.item.BagWR > 0
+        {
+            return (f32::from(i.item.BagWR) * 0.0025 * delay as f32 + 1.0) as i32;
+        }
+    }
+    0
+}
+
 pub(crate) fn hp_ratio(cur: i64, max: i64) -> f32 {
     cur as f32 * 100.0 / max.max(1) as f32
 }
@@ -1759,11 +1774,19 @@ impl Server {
             || c.combat.dead)
     }
 
-    /// `SetAttackTimer` for the range weapon: the shot delay.
+    /// `SetAttackTimer` for the range weapon: the shot delay. A bow in the range slot gets the quiver
+    /// haste (`Client::GetQuiverHaste`) but never less than `Combat:QuiverHasteCap` milliseconds.
     pub(crate) fn start_ranged_timer(&mut self, id: u16, delay: i32) {
         let Some(m) = self.fighter(id) else { return };
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
-        let ms = crate::combat::delay_ms(100 * delay, haste, self.rules.i("Combat:MinHastedDelay"));
+        let min = self.rules.i("Combat:MinHastedDelay");
+        let mut ms = crate::combat::delay_ms(100 * delay, haste, 1) as i32;
+        if let Some(c) = self.entity.clients.get(&id)
+            && item_view(c, invslot::slotRange).is_some_and(|b| b.item_type == ITEM_BOW)
+        {
+            ms = (ms - quiver_haste(c, ms)).max(self.rules.i("Combat:QuiverHasteCap"));
+        }
+        let ms = ms.max(min).max(1) as u32;
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.combat.ranged.start(ms as i32);
         }

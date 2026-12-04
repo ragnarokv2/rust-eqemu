@@ -236,6 +236,22 @@ pub(crate) fn tunnel_vision_hate(
     }
 }
 
+/// The range a mob hears `NPC::AIYellForHelp` from (squared). `Combat:EnableSneakPull`: a sneaking attacker
+/// is only heard within the flat `Combat:SneakPullAssistRange` (the C++ does not square it, kept), and not at
+/// all by a mob the client stands behind.
+pub(crate) fn assist_range_squared(
+    range: f32,
+    sneak_pull: bool,
+    sneak_range: f32,
+    behind: bool,
+) -> f32 {
+    if sneak_pull {
+        if behind { 0.0 } else { sneak_range }
+    } else {
+        range * range
+    }
+}
+
 impl Server {
     /// A mob's body and level for the AI.
     fn ai_level(&self, id: u16) -> Option<u8> {
@@ -339,6 +355,17 @@ impl Server {
         };
         let sender_pos = s.position;
         let sender_body: Body = s.into();
+        let sneak_pull = self.rules.b("Combat:EnableSneakPull");
+        let sneak_range = self.rules.i("Combat:SneakPullAssistRange") as f32;
+        let attacker_is_client = self.entity.clients.contains_key(&attacker);
+        let attacker_sneaking = self
+            .entity
+            .clients
+            .get(&attacker)
+            .map(|c| c.combat.sneaking)
+            .or_else(|| self.entity.npcs.get(&attacker).map(|n| n.combat.sneaking))
+            .unwrap_or(false);
+        let attacker_body = self.combat_body(attacker);
         let cap = self.rules.i("Combat:NPCAssistCap");
         let mut assisted = 0;
         let mut cap_now = s.ai.assist_cap;
@@ -349,8 +376,15 @@ impl Server {
                 continue;
             };
             let [dx, dy, dz] = std::array::from_fn(|i| sender_pos[i] - mob.position[i]);
-            let assist_range = mob.assist_range();
-            if dx * dx + dy * dy + dz * dz > assist_range * assist_range {
+            let behind = attacker_is_client
+                && attacker_body.is_some_and(|me| crate::combat::behind(me, mob.into()));
+            let assist_range_sq = assist_range_squared(
+                mob.assist_range(),
+                sneak_pull && attacker_sneaking,
+                sneak_range,
+                behind,
+            );
+            if dx * dx + dy * dy + dz * dz > assist_range_sq {
                 continue;
             }
             if mob.combat.hate.contains(attacker) {

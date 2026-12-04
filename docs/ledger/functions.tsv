@@ -1051,7 +1051,7 @@ zone/client.cpp Client::GetMoney	unknown		-
 zone/client.cpp Client::GetObjectToolEntityId	unknown		-	
 zone/client.cpp Client::GetPartyMembers	unknown		-	
 zone/client.cpp Client::GetPlayerEvent	present	crates/queryserv/src/events.rs	-	
-zone/client.cpp Client::GetPrimarySkillValue	unknown		-	
+zone/client.cpp Client::GetPrimarySkillValue	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetQuiverHaste	unknown		-	
 zone/client.cpp Client::GetRaidAAs	unknown		-	
 zone/client.cpp Client::GetRaidOrGroupOrSelf	present	crates/zone/src/quest.rs	-	
@@ -1062,7 +1062,7 @@ zone/client.cpp Client::GetScribedSpells	unknown		-
 zone/client.cpp Client::GetSkill	unknown		-	
 zone/client.cpp Client::GetSkillTrainLevel	unknown		-	
 zone/client.cpp Client::GetStartZone	unknown		-	
-zone/client.cpp Client::GetTotalATK	unknown		-	
+zone/client.cpp Client::GetTotalATK	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GoToDzSafeReturnOrBind	present	crates/zone/src/instance_zone.rs	-	
 zone/client.cpp Client::GotoPlayer	present	crates/zone/src/gmcmd_rest30.rs	-	
 zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-	
@@ -1728,7 +1728,7 @@ zone/client_packet.cpp Client::Handle_OP_XTargetRequest	unknown		-
 zone/client_packet.cpp Client::Handle_OP_YellForHelp	unknown		-	
 zone/client_packet.cpp Client::IsFilteredAFKPacket	unknown		-	
 zone/client_packet.cpp Client::RecordKilledNPCEvent	present	crates/zone/src/player_events_more.rs	-	
-zone/client_packet.cpp Client::RecordStats	unknown		-	
+zone/client_packet.cpp Client::RecordStats	present	crates/zone/src/stats_record.rs	-	
 zone/client_packet.cpp Client::ReloadExpansionProfileSetting	unknown		-	
 zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs	-	
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	

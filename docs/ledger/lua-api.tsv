@@ -1632,7 +1632,7 @@ Mob:GetAA	missing			method
 Mob:GetAABonuses	present	crates/eq-quest-lua		method
 Mob:GetAAByAAID	missing			method
 Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
-Mob:GetAGI	present	crates/eq-quest-lua		method
+Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetATK	present	crates/eq-quest-lua		method
 Mob:GetActDoTDamage	missing			method, 2 overloads
 Mob:GetActReflectedSpellDamage	missing			method
@@ -1666,7 +1666,7 @@ Mob:GetBuffs	present	crates/eq-quest-lua		method
 Mob:GetCHA	present	crates/eq-quest-lua		method
 Mob:GetCR	present	crates/eq-quest-lua		method
 Mob:GetCasterLevel	missing			method
-Mob:GetClass	present	crates/eq-quest-lua		method
+Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
 Mob:GetCleanName	present	crates/eq-quest-lua		method
@@ -1771,7 +1771,7 @@ Mob:GetPetOrder	present	crates/eq-quest-lua		method
 Mob:GetPetType	present	crates/eq-quest-lua		method
 Mob:GetPetTypeName	present	crates/eq-quest-lua		method
 Mob:GetPhR	present	crates/eq-quest-lua		method
-Mob:GetRace	present	crates/eq-quest-lua		method
+Mob:GetRace	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetRaceName	present	crates/eq-quest-lua		method
 Mob:GetRacePlural	present	crates/eq-quest-lua		method
 Mob:GetRemainingTimeMS	present	crates/eq-quest-lua		method
@@ -1779,7 +1779,7 @@ Mob:GetResist	present	crates/eq-quest-lua		method
 Mob:GetReverseFactionCon	missing			method
 Mob:GetRunspeed	missing			method
 Mob:GetSTA	present	crates/eq-quest-lua		method
-Mob:GetSTR	present	crates/eq-quest-lua		method
+Mob:GetSTR	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetShuffledHateList	present	crates/eq-quest-lua		method
 Mob:GetSize	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetSkill	present	crates/eq-quest-lua		method

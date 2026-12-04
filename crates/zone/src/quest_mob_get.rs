@@ -667,8 +667,9 @@ impl Server {
                 self.add_crystal_kind(id, n, item, ebon, false).await;
             }
             // Client::GoFish() / ForageItem() with the defaults (no guarantee, bait used)
-            "GoFish" => self.go_fish(id, false, true).await,
-            "ForageItem" => self.forage_item(id, false).await,
+            // boxed: their futures are big and this one is awaited from a small stack
+            "GoFish" => Box::pin(self.go_fish(id, false, true)).await,
+            "ForageItem" => Box::pin(self.forage_item(id, false)).await,
             // Client::Kick("Lua Quest") / WorldKick()
             "Kick" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {

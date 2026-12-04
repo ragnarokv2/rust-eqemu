@@ -6303,6 +6303,69 @@ end"#,
 }
 
 #[test]
+fn entity_list_door_by_entity_id_and_group_by_leader_name() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local l = eq.get_entity_list()
+  local d, none = l:GetDoorsByID(15), l:GetDoorsByID(99)
+  e.self:Say(tostring(d.valid) .. tostring(none.null) .. tostring(l:GetGroupByLeaderName("Nobody").valid))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().join("|").contains("say 7 truetruefalse"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn bind_skill_class_and_corpse_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetBindPoint() c:SetBindPoint(13) c:SetBindPoint(13, 5, 10, 20, 30)
+  c:SetSkillPoints(9) c:IncreaseSkill(5) c:IncreaseSkill(5, 3) c:SetBaseClass(4)
+  e.self:Say(c:GetCorpseCount() .. "," .. c:GetCorpseID(1))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64, args[3] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("SetBindPoint", 0, 0, 0),
+            ("SetBindPoint", 14 << 16, 0, 0),
+            ("SetBindPoint", 14 << 16 | 5, 10, 30),
+            ("SetSkillPoints", 9, 0, 0),
+            ("IncreaseSkill", 5, 1, 0),
+            ("IncreaseSkill", 5, 3, 0),
+            ("SetBaseClass", 4, 0, 0),
+        ]
+    );
+}
+
+#[test]
 fn zone_signal_instance_time_and_spawn_timer_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

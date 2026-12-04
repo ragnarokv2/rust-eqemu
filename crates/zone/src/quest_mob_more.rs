@@ -206,6 +206,42 @@ impl Server {
                     }
                 }
             }
+            // Client::SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]]): args = [(zone + 1) << 16 | instance, x, y, z],
+            // a 0 first word is the current zone and position
+            "SetBindPoint" => {
+                let packed = a[0] as i64 as u64;
+                let to_zone = (packed >> 16) as i64 as i32 - 1;
+                let instance = (packed & 0xFFFF) as u32;
+                self.set_bind_point_to(
+                    id,
+                    to_zone,
+                    instance,
+                    [a[1] as f32, a[2] as f32, a[3] as f32],
+                )
+                .await;
+            }
+            // Client::SetSkillPoints(points) / IncreaseSkill(skill[, value]) / SetBaseClass(class)
+            "SetSkillPoints" => {
+                if let Some(c) = self.cl(id) {
+                    c.pp.points = a[0] as i64 as u32;
+                }
+            }
+            "IncreaseSkill" => {
+                let skill = a[0] as i64;
+                if let Some(c) = self.cl(id)
+                    && (0..=77).contains(&skill)
+                {
+                    let mut skills = { c.pp.skills };
+                    skills[skill as usize] =
+                        skills[skill as usize].wrapping_add(a[1] as i64 as u32);
+                    c.pp.skills = skills;
+                }
+            }
+            "SetBaseClass" => {
+                if let Some(c) = self.cl(id) {
+                    c.pp.class_ = a[0] as i64 as u32;
+                }
+            }
             // EntityList::ClearFeignAggro(who) / OpenDoorsNear(opener)
             "ClearFeignAggro" => self.clear_feign_aggro(id),
             "OpenDoorsNear" => self.open_doors_near(id),
@@ -435,5 +471,38 @@ mod tests {
         s.quest_mob_more_set(cid, "SetEXPEnabled", [0.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!(s.entity.clients[&cid].exp_enabled, before);
+    }
+
+    #[tokio::test]
+    async fn bind_point_skill_points_skills_and_base_class() {
+        let (mut s, _id, cid) = server_with_npc();
+        // to a zone, an instance and a place; the heading stays the client's
+        s.entity.clients.get_mut(&cid).unwrap().position = [1.0, 2.0, 3.0, 77.0];
+        let packed = f64::from((13u32 + 1) << 16 | 5);
+        s.quest_mob_more_set(cid, "SetBindPoint", [packed, 10.0, 20.0, 30.0])
+            .await;
+        let b = { s.entity.clients[&cid].pp.binds[0] };
+        assert_eq!((b.zone_id, b.instance_id), (13, 5));
+        assert_eq!((b.x, b.y, b.z, b.heading), (10.0, 20.0, 30.0, 77.0));
+        // no arguments: the zone the client is in (qeynos2, id 2)
+        s.quest_mob_more_set(cid, "SetBindPoint", [0.0; 4]).await;
+        let b = { s.entity.clients[&cid].pp.binds[0] };
+        let zid = { b.zone_id };
+        assert_eq!(zid, 2);
+        s.quest_mob_more_set(cid, "SetSkillPoints", [9.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].pp.points }, 9);
+        s.quest_mob_more_set(cid, "IncreaseSkill", [5.0, 3.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "IncreaseSkill", [5.0, 1.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "IncreaseSkill", [200.0, 1.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_more_set(cid, "IncreaseSkill", [-1.0, 1.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].pp.skills }[5], 4);
+        s.quest_mob_more_set(cid, "SetBaseClass", [4.0, 0.0, 0.0, 0.0])
+            .await;
+        assert_eq!({ s.entity.clients[&cid].pp.class_ }, 4);
     }
 }

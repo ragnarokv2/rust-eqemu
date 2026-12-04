@@ -2732,6 +2732,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(t)
         });
     }
+    // GetCorpseCount() / GetCorpseID(nth): the character corpse rows (GetCorpseItemAt is not ported)
+    m.add_method("GetCorpseCount", |_, e, ()| {
+        client_only(e, "GetCorpseCount")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_count",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: String::new(),
+            })
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0))
+    });
+    m.add_method("GetCorpseID", |_, e, nth: i32| {
+        client_only(e, "GetCorpseID")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_nth",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: nth.to_string(),
+            })
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(0))
+    });
     // Client::KeyRingLoad order: the item ids ascending
     fn key_ring(e: &Ent) -> Vec<u32> {
         let cid = info(e).map_or(0, |i| i.character_id);

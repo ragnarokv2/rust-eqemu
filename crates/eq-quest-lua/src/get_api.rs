@@ -234,6 +234,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("LoadZoneFlags", Client),
     ("SendWearChange", Mob),
     ("SetAFK", Client),
+    ("SetSkillPoints", Client),
+    ("SetBaseClass", Client),
     ("SetFeigned", Client),
     ("SetClientMaxLevel", Client),
     ("SetConsumption", Client),
@@ -460,6 +462,45 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // IncreaseSkill(skill[, value = 1])
+    m.add_method(
+        "IncreaseSkill",
+        |_, e, (skill, value): (i32, Option<i32>)| {
+            if allowed(e, Client, "IncreaseSkill")? {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "IncreaseSkill",
+                        args: [f64::from(skill), f64::from(value.unwrap_or(1)), 0.0, 0.0],
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    // SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]]): the current zone and position without arguments
+    m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {
+        if allowed(e, Client, "SetBindPoint")? {
+            let n = |i: usize| match a.get(i) {
+                Some(Value::Integer(v)) => *v as f64,
+                Some(Value::Number(v)) => *v,
+                _ => 0.0,
+            };
+            let packed = if a.is_empty() {
+                0.0
+            } else {
+                ((n(0) as i64 + 1) << 16 | (n(1) as i64 & 0xFFFF)) as f64
+            };
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "SetBindPoint",
+                    args: [packed, n(2), n(3), n(4)],
+                },
+            });
+        }
+        Ok(())
+    });
     for &(name, who) in SETTERS {
         m.add_method(name, move |_, e, args: Variadic<Value>| {
             if allowed(e, who, name)? {

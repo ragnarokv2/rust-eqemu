@@ -993,6 +993,25 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                         .join(","),
                 );
             }
+            // ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
+            if what == "corpse_count" || what == "corpse_nth" {
+                let t = db.t("character_corpses");
+                let sql = if what == "corpse_count" {
+                    format!("SELECT COUNT(*) FROM {t} WHERE `charid` = {id}")
+                } else {
+                    format!(
+                        "SELECT id FROM {t} WHERE `charid` = {id} LIMIT {}, 1",
+                        name.parse::<u8>().unwrap_or(0)
+                    )
+                };
+                return Some(
+                    db.raw(&sql)
+                        .await
+                        .first()
+                        .and_then(|r| cell(r, 0))
+                        .unwrap_or_else(|| "0".into()),
+                );
+            }
             // Client::HasPEQZoneFlag / GetPEQZoneFlags / SetPEQZoneFlag / ClearPEQZoneFlag (`character_peqzone_flags`)
             if what.starts_with("peq_flag") {
                 return peq_flag_lookup(db, what, id, &name).await;
@@ -1583,6 +1602,33 @@ mod db_tests {
                 ))
                 .await;
             assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn corpse_count_and_nth_corpse_of_a_character() {
+        crate::itest::with_scratch(&[("character_corpses", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, charid, zone_id) VALUES (31, 9, 2), (32, 9, 3), (33, 8, 2)",
+                db.t("character_corpses")
+            ))
+            .await;
+            let get = |what: &'static str, id: u32, name: &str| {
+                run(
+                    &db,
+                    DataCall::NameLookup {
+                        what,
+                        id,
+                        name: name.to_string(),
+                    },
+                )
+            };
+            assert_eq!(get("corpse_count", 9, "").await.as_deref(), Some("2"));
+            assert_eq!(get("corpse_count", 7, "").await.as_deref(), Some("0"));
+            assert_eq!(get("corpse_nth", 9, "0").await.as_deref(), Some("31"));
+            assert_eq!(get("corpse_nth", 9, "1").await.as_deref(), Some("32"));
+            assert_eq!(get("corpse_nth", 9, "2").await.as_deref(), Some("0"));
         })
         .await;
     }

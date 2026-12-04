@@ -1315,6 +1315,7 @@ impl GuildManager {
 }
 
 impl crate::Server {
+    /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
         match op {

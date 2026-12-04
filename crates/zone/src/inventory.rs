@@ -641,7 +641,7 @@ impl Server {
                 front.id()
             );
             cl.message_string(chat_color::LOOT, 290);
-            // quest EVENT_DESTROY_ITEM: quests are not ported
+            self.quest_destroy_item(id, &front);
             self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
                 .await;
         }
@@ -1387,7 +1387,13 @@ impl Server {
                     "Client destroyed item from cursor slot [{}]",
                     mi.from_slot
                 );
-                // player event ITEM_DESTROY and quest EVENT_DESTROY_ITEM: not ported
+                // player event ITEM_DESTROY: not ported
+                if let Some(inst) = self
+                    .cl(id)
+                    .and_then(|c| c.items.inv.get(invslot::slotCursor).cloned())
+                {
+                    self.quest_destroy_item(id, &inst);
+                }
                 self.delete_item_in_inventory(id, invslot::slotCursor, 0, false, true)
                     .await;
                 self.send_cursor_buffer(id).await;

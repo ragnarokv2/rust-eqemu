@@ -4,7 +4,7 @@ EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
 EVENT_DEATH	present	crates/zone/src/quest.rs		event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/soak.rs	event_spawn
-EVENT_ATTACK	missing			event_attack: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_ATTACK	present	crates/zone/src/death.rs		event_attack
 EVENT_COMBAT	present	crates/zone/src/ai.rs		event_combat
 EVENT_AGGRO	present	crates/zone/src/ai.rs		event_aggro
 EVENT_SLAY	present	crates/zone/src/death.rs		event_slay
@@ -28,7 +28,7 @@ EVENT_TASK_STAGE_COMPLETE	present	crates/zone/src/task_manager.rs		event_task_st
 EVENT_TASK_UPDATE	present	crates/zone/src/task_manager.rs		event_task_update
 EVENT_TASK_COMPLETE	present	crates/zone/src/task_manager.rs		event_task_complete
 EVENT_TASK_FAIL	present	crates/zone/src/shared_tasks.rs		event_task_fail
-EVENT_AGGRO_SAY	missing			event_aggro_say: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_AGGRO_SAY	present	crates/zone/src/quest.rs		event_aggro_say
 EVENT_PLAYER_PICKUP	present	crates/zone/src/doors.rs		event_player_pickup
 EVENT_POPUP_RESPONSE	present	crates/zone/src/ops_b.rs		event_popup_response
 EVENT_ENVIRONMENTAL_DAMAGE	present	crates/zone/src/env_emote.rs		event_environmental_damage
@@ -41,14 +41,14 @@ EVENT_TARGET_CHANGE	present	crates/zone/src/combat.rs		event_target_change
 EVENT_HATE_LIST	present	crates/zone/src/quest_prox.rs		event_hate_list
 EVENT_SPELL_EFFECT_CLIENT	present	crates/zone/src/spell_effects.rs		event_spell_effect
 EVENT_SPELL_EFFECT_NPC	present	crates/zone/src/spell_effects.rs		event_spell_effect
-EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT	missing			event_spell_buff_tic: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_SPELL_EFFECT_BUFF_TIC_NPC	missing			event_spell_buff_tic: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_SPELL_EFFECT_BUFF_TIC_CLIENT	present	crates/zone/src/spell_effects.rs		event_spell_buff_tic
+EVENT_SPELL_EFFECT_BUFF_TIC_NPC	present	crates/zone/src/spell_effects.rs		event_spell_buff_tic
 EVENT_SPELL_FADE	present	crates/zone/src/buffs.rs		event_spell_fade
 EVENT_SPELL_EFFECT_TRANSLOCATE_COMPLETE	present	crates/zone/src/player_skills.rs		event_spell_effect_translocate_complete
 EVENT_COMBINE_SUCCESS	present	crates/zone/src/tradeskills.rs		event_combine_success
 EVENT_COMBINE_FAILURE	present	crates/zone/src/tradeskills.rs		event_combine_failure
 EVENT_ITEM_CLICK	present	crates/zone/src/item_use.rs		event_item_click
-EVENT_ITEM_CLICK_CAST	present	crates/zone/src/item_use.rs		event_item_click_cast
+EVENT_ITEM_CLICK_CAST	present	crates/zone/src/item_scripts.rs		event_item_click_cast
 EVENT_GROUP_CHANGE	present	crates/zone/src/quest_prox.rs		event_group_change
 EVENT_FORAGE_SUCCESS	present	crates/zone/src/fishing.rs		event_forage_success
 EVENT_FORAGE_FAILURE	present	crates/zone/src/fishing.rs		event_forage_failure
@@ -59,22 +59,22 @@ EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs		event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs		event_discover_item
 EVENT_DISCONNECT	present	crates/zone/src/client_process.rs		event_disconnect
 EVENT_CONNECT	present	crates/zone/src/client_packet.rs		event_connect
-EVENT_ITEM_TICK	missing			event_item_tick: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_ITEM_TICK	excluded	upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")		evidence.tsv
 EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs		event_duel_win
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs		event_duel_lose
 EVENT_ENCOUNTER_LOAD	present	crates/eq-quest-lua/src/lib.rs		event_encounter_load
 EVENT_ENCOUNTER_UNLOAD	present	crates/eq-quest-lua/src/lib.rs		event_encounter_unload
 EVENT_COMMAND	present	crates/zone/src/chat.rs		event_command
 EVENT_DROP_ITEM	present	crates/zone/src/doors.rs		event_drop_item
-EVENT_DESTROY_ITEM	missing			event_destroy_item: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_DESTROY_ITEM	present	crates/zone/src/item_scripts.rs		event_destroy_item
 EVENT_FEIGN_DEATH	present	crates/zone/src/feign.rs		event_feign_death
-EVENT_WEAPON_PROC	missing			event_weapon_proc: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_WEAPON_PROC	present	crates/zone/src/procs.rs		event_weapon_proc
 EVENT_EQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_equip_item
 EVENT_UNEQUIP_ITEM	present	crates/zone/src/item_scripts.rs		event_unequip_item
-EVENT_AUGMENT_ITEM	missing			event_augment_item: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_UNAUGMENT_ITEM	missing			event_unaugment_item: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_AUGMENT_INSERT	missing			event_augment_insert: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_AUGMENT_REMOVE	missing			event_augment_remove: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_AUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_augment_item
+EVENT_UNAUGMENT_ITEM	present	crates/zone/src/item_scripts.rs		event_unaugment_item
+EVENT_AUGMENT_INSERT	present	crates/zone/src/item_scripts.rs		event_augment_insert
+EVENT_AUGMENT_REMOVE	present	crates/zone/src/item_scripts.rs		event_augment_remove
 EVENT_ENTER_AREA	present	crates/zone/src/quest_prox.rs		event_enter_area
 EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs		event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
@@ -96,12 +96,12 @@ EVENT_EQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs		event_equip_ite
 EVENT_UNEQUIP_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs		event_unequip_item_client
 EVENT_SKILL_UP	present	crates/zone/src/special_attacks.rs		event_skill_up
 EVENT_LANGUAGE_SKILL_UP	present	crates/zone/src/gm_training.rs		event_language_skill_up
-EVENT_ALT_CURRENCY_MERCHANT_BUY	missing			event_alt_currency_merchant_buy: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_ALT_CURRENCY_MERCHANT_SELL	missing			event_alt_currency_merchant_sell: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_ALT_CURRENCY_MERCHANT_BUY	present	crates/zone/src/alt_currency.rs		event_alt_currency_merchant_buy
+EVENT_ALT_CURRENCY_MERCHANT_SELL	present	crates/zone/src/alt_currency.rs		event_alt_currency_merchant_sell
 EVENT_MERCHANT_OPEN	present	crates/zone/src/merchant.rs		event_merchant_open
-EVENT_MERCHANT_BUY	missing			event_merchant_buy: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_MERCHANT_SELL	missing			event_merchant_sell: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_MERCHANT_PRESELL	missing			event_merchant_presell: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_MERCHANT_BUY	present	crates/zone/src/merchant.rs		event_merchant_buy
+EVENT_MERCHANT_SELL	present	crates/zone/src/merchant.rs		event_merchant_sell
+EVENT_MERCHANT_PRESELL	present	crates/zone/src/merchant.rs		event_merchant_presell
 EVENT_INSPECT	present	crates/zone/src/ops_b.rs		event_inspect
 EVENT_TASK_BEFORE_UPDATE	present	crates/zone/src/task_manager.rs		event_task_before_update
 EVENT_AA_BUY	present	crates/zone/src/aa.rs		event_aa_buy
@@ -114,15 +114,15 @@ EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs		event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs		event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_despawn_zone
 EVENT_BOT_CREATE	excluded	S1 bots		event_bot_create
-EVENT_AUGMENT_INSERT_CLIENT	missing			event_augment_insert_client: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_AUGMENT_REMOVE_CLIENT	missing			event_augment_remove_client: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_AUGMENT_INSERT_CLIENT	present	crates/zone/src/item_scripts.rs		event_augment_insert_client
+EVENT_AUGMENT_REMOVE_CLIENT	present	crates/zone/src/item_scripts.rs		event_augment_remove_client
 EVENT_EQUIP_ITEM_BOT	excluded	S1 bots		event_equip_item_bot
 EVENT_UNEQUIP_ITEM_BOT	excluded	S1 bots		event_unequip_item_bot
 EVENT_DAMAGE_GIVEN	present	crates/zone/src/quest_mob_query.rs		event_damage_given
 EVENT_DAMAGE_TAKEN	present	crates/zone/src/quest_mob_query.rs		event_damage_taken
-EVENT_ITEM_CLICK_CLIENT	missing			event_item_click_client: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_ITEM_CLICK_CAST_CLIENT	missing			event_item_click_cast_client: a name in crates/eq-quest-lua, its Event variant is never passed as a value
-EVENT_DESTROY_ITEM_CLIENT	missing			event_destroy_item_client: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_client
+EVENT_ITEM_CLICK_CAST_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_cast_client
+EVENT_DESTROY_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs		event_destroy_item_client
 EVENT_DROP_ITEM_CLIENT	present	crates/zone/src/doors.rs		event_drop_item_client
 EVENT_MEMORIZE_SPELL	present	crates/zone/src/spell_book.rs		event_memorize_spell
 EVENT_UNMEMORIZE_SPELL	present	crates/zone/src/spell_book.rs		event_unmemorize_spell
@@ -145,7 +145,7 @@ EVENT_ENTITY_VARIABLE_UPDATE	present	crates/eq-quest-lua/src/data_api.rs		event_
 EVENT_AA_LOSS	present	crates/zone/src/quest_mob_get.rs		event_aa_loss
 EVENT_SPELL_BLOCKED	present	crates/zone/src/quest_act.rs		event_spell_blocked
 EVENT_READ_ITEM	present	crates/zone/src/item_use.rs		event_read_item
-EVENT_PET_COMMAND	missing			event_pet_command: a name in crates/eq-quest-lua, its Event variant is never passed as a value
+EVENT_PET_COMMAND	excluded	upstream 1d9cb5c has the Lua handler but no call site raises it		evidence.tsv
 EVENT_CHARM_START	present	crates/zone/src/pet_kinds.rs		event_charm_start
 EVENT_CHARM_END	present	crates/zone/src/pet_kinds.rs		event_charm_end
 EVENT_SPELL_EFFECT_BOT	excluded	S1 bots		

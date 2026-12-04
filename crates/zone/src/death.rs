@@ -207,6 +207,20 @@ impl Server {
             }
             None => hit,
         };
+        // NPC::Damage: EVENT_ATTACK when 12 seconds passed without a hit (the timer restarts with every one)
+        if let Some(n) = self.entity.npcs.get_mut(&target) {
+            let first = n.attacked_timer.check();
+            n.attacked_timer.start(12000);
+            if first
+                && self
+                    .quests
+                    .as_ref()
+                    .is_some_and(|q| q.event_mentioned("event_attack"))
+            {
+                let init = self.mob_entref(source);
+                self.quest_event_npc(crate::quest::Event::Attack, target, init, "", 0, &[]);
+            }
+        }
         // Mob::GetInvul: an invulnerable NPC takes nothing (a script's SetInvul)
         if self
             .entity

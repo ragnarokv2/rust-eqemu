@@ -277,6 +277,8 @@ pub struct Npc {
     pub is_running: bool,
     /// NPC::Process `tic_timer` (6 s) for EVENT_TICK
     pub quest_tic: crate::timer::Timer,
+    /// `attacked_timer` (`CombatEventTimer_expire`, 12 s): EVENT_ATTACK fires when it has run out since the last hit
+    pub attacked_timer: crate::timer::Timer,
     pub roambox: Roambox,
     pub wp: Waypoints,
     pub mv: Movement,
@@ -546,6 +548,7 @@ impl Npc {
             turning: false,
             is_running: false,
             quest_tic: crate::timer::Timer::new(6000),
+            attacked_timer: crate::timer::Timer::new(12000),
             // NPC::AI_Init (after the constructor's -2 defaults)
             roambox: Roambox {
                 delay: 2500,

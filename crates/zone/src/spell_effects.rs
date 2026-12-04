@@ -2007,6 +2007,41 @@ pub(crate) mod tests {
         assert!(s.entity.npcs[&npc].buffs.slots[0].is_none());
     }
 
+    /// EVENT_SPELL_EFFECT_BUFF_TIC_NPC of the buff's spell script: the caster, the tics left, the caster's
+    /// level and the buff slot; a non-zero answer skips the tic's effects.
+    #[tokio::test]
+    async fn the_buff_tic_event_reaches_the_spell_script_and_can_skip_the_tic() {
+        let (mut s, caster, npc) = zone_fixture();
+        let dot = spell(100, se::CURRENT_HP, -7, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/spells/100.lua",
+                "function event_spell_buff_tic(e)
+                   e.target:SetEntityVariable('tic', e.caster_id .. ':' .. e.tics_remaining .. ':' .. e.caster_level .. ':' .. e.buff_slot)
+                   return 1
+                 end
+",
+            )],
+        );
+        let mob = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &mob, &dot).await;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        s.quest_flush().await;
+        let tic = crate::quest_events_raised::var(&s, npc, "tic").unwrap();
+        assert!(
+            tic.starts_with(&format!("{caster}:")) && tic.ends_with(":10:0"),
+            "{tic}"
+        );
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp, 100,
+            "the answer skipped the DoT"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     async fn dot_credits_hate_and_damage_through_the_zero_tick() {
         let (mut s, caster, npc) = zone_fixture();

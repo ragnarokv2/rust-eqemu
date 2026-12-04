@@ -935,6 +935,42 @@ impl Server {
         }
     }
 
+    /// EVENT_MERCHANT_BUY / EVENT_MERCHANT_SELL: `[npc type, merchant type, item, quantity, price]`.
+    pub(crate) fn quest_merchant_trade(
+        &mut self,
+        id: u16,
+        event: crate::quest::Event,
+        f: [u32; 5],
+    ) {
+        if self.quest_player_has_sub(event) {
+            let data = format!("{} {} {} {} {}", f[0], f[1], f[2], f[3], f[4]);
+            self.quest_event_player(event, id, &data);
+        }
+    }
+
+    /// EVENT_MERCHANT_PRESELL before a sale of the item in `slot`: true when a script answered -1 (cancel).
+    pub(crate) fn quest_merchant_presell(
+        &mut self,
+        id: u16,
+        npc: u16,
+        slot: u32,
+        inst: &crate::item_instance::ItemInstance,
+    ) -> bool {
+        let event = crate::quest::Event::MerchantPresell;
+        if !self.quest_player_has_sub(event) {
+            return false;
+        }
+        let data = format!("{slot} {} {}", { inst.item.ID }, { inst.item.ItemType });
+        let r = self.quest_event_player_with(
+            event,
+            id,
+            &data,
+            Some(crate::item_scripts::item_info(inst)),
+            Some(eq_quest_lua::EntRef::npc(u32::from(npc))),
+        );
+        r == -1
+    }
+
     /// Client::BulkSendMerchantInventory (zone/client_process.cpp:839).
     pub async fn bulk_send_merchant_inventory(&mut self, id: u16, merchant_id: u32, npcid: u32) {
         if !self.merchants.permanent.contains_key(&merchant_id) {
@@ -1264,6 +1300,11 @@ impl Server {
             charges,
             total_price,
         );
+        self.quest_merchant_trade(
+            id,
+            crate::quest::Event::MerchantBuy,
+            [npc_type_id, merchant_id, item_id, quantity, total_price],
+        );
         self.check_item_discoverability(id, item_id).await;
 
         if tmpmer_used {
@@ -1354,6 +1395,20 @@ impl Server {
             return;
         }
 
+        // a script that answers -1 cancels the sale (a dummy packet keeps the client's item)
+        if self.quest_merchant_presell(id, npc_id, mp.itemslot, &inst) {
+            let mco = Merchant_Purchase_Struct {
+                npcid: npc_id as u32,
+                itemslot: u32::MAX,
+                quantity: 0,
+                price: 0,
+            };
+            if let Some(cl) = self.entity.clients.get_mut(&id) {
+                cl.queue(OP_ShopPlayerSell, pod::to_vec(&mco));
+            }
+            return;
+        }
+
         let cost_quantity = if inst.is_charged() { 1 } else { mp.quantity };
         let price_mod = self.get_client_price_mod(id, npc_faction, true);
         let price = calc_sell_price(inst.item.Price, cost_quantity, price_mod, &self.rules);
@@ -1406,6 +1461,17 @@ impl Server {
             }
         }
 
+        self.quest_merchant_trade(
+            id,
+            crate::quest::Event::MerchantSell,
+            [
+                npc_type_id,
+                merchant_id,
+                { inst.item.ID },
+                mp.quantity,
+                price,
+            ],
+        );
         let del_qty = if !inst.is_stackable() {
             0
         } else {

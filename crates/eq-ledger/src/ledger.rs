@@ -489,13 +489,15 @@ fn quest_events(root: &Path, repo: &Repo, bot: &Bot) -> Result<Inventory, String
                 && s.starts_with("event_")
             {
                 known.entry(s).or_insert(&f.path);
-                if i >= 6
-                    && t[i - 1].is('>')
-                    && t[i - 2].is('=')
-                    && t[i - 4].is(':')
-                    && t[i - 5].is(':')
-                    && t[i - 6].is_ident("Event")
-                    && let Some(v) = t[i - 3].ident()
+                // rustfmt puts a long arm's string into a block: `A | B => { "event_x" }`
+                let j = if i >= 1 && t[i - 1].is('{') { i - 1 } else { i };
+                if j >= 6
+                    && t[j - 1].is('>')
+                    && t[j - 2].is('=')
+                    && t[j - 4].is(':')
+                    && t[j - 5].is(':')
+                    && t[j - 6].is_ident("Event")
+                    && let Some(v) = t[j - 3].ident()
                 {
                     variant.insert(s, v);
                 }

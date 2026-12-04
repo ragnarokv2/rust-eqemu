@@ -9256,3 +9256,133 @@ end"#
     assert_eq!(host.calls(), vec!["say 7 paid None"]);
     assert!(host.actions().is_empty(), "{:?}", host.actions());
 }
+
+/// The player events of the item clicks, the merchants and the augments hand a script the fields of the
+/// C++ `handle_player_*` (`handle_player_item_click`, `_merchant`, `_merchant_presell`,
+/// `_alt_currency_merchant`, `_augment_insert`, `_augment_remove`), and the item events those of
+/// `handle_item_augment*` and `handle_item_proc`.
+#[test]
+fn item_click_merchant_and_augment_events_fill_their_tables() {
+    let d = Dir::new();
+    d.put(
+        "global/player.lua",
+        r#"function event_item_click_client(e)
+  e.self:Message(1, "click " .. e.slot_id .. " " .. e.item_id .. " " .. e.item_name .. " " .. e.spell_id .. " " .. e.item:GetID())
+end
+function event_item_click_cast_client(e) e.self:Message(2, "cast " .. e.slot_id .. " " .. e.item_id) return 5 end
+function event_merchant_buy(e)
+  e.self:Message(3, "buy " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_quantity .. " " .. e.item_cost)
+end
+function event_merchant_sell(e)
+  e.self:Message(4, "sell " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_quantity .. " " .. e.item_cost)
+end
+function event_merchant_presell(e)
+  e.self:Message(5, "presell " .. e.slot_id .. " " .. e.item_id .. " " .. e.item_type .. " " .. e.other:GetID() .. " " .. e.item:GetID())
+  return -1
+end
+function event_alt_currency_merchant_buy(e)
+  e.self:Message(6, "abuy " .. e.currency_id .. " " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_cost)
+end
+function event_alt_currency_merchant_sell(e)
+  e.self:Message(7, "asell " .. e.currency_id .. " " .. e.npc_id .. " " .. e.merchant_id .. " " .. e.item_id .. " " .. e.item_cost)
+end
+function event_augment_insert_client(e)
+  e.self:Message(8, "ins " .. e.item_id .. " " .. e.item_slot .. " " .. e.augment_id .. " " .. e.augment_slot .. " " .. e.item:GetID() .. " " .. e.augment:GetID())
+end
+function event_augment_remove_client(e)
+  e.self:Message(9, "rem " .. e.item_id .. " " .. e.item_slot .. " " .. e.augment_id .. " " .. e.augment_slot .. " " .. tostring(e.destroyed) .. " " .. e.item:GetID() .. " " .. e.augment:GetID())
+end"#,
+    );
+    d.put(
+        "global/items/5001.lua",
+        r#"function event_augment_item(e) e.owner:Message(10, "augmented " .. e.self:GetID() .. " " .. e.aug:GetID() .. " " .. e.slot_id) end
+function event_unaugment_item(e) e.owner:Message(11, "unaugmented " .. e.aug:GetID() .. " " .. e.slot_id) end
+function event_weapon_proc(e) e.owner:Message(12, "proc " .. e.target:GetID() .. " " .. tostring(e.spell.valid) .. " " .. e.spell:ID()) return 1 end"#,
+    );
+    d.put(
+        "global/items/5002.lua",
+        r#"function event_augment_insert(e) e.owner:Message(13, "inserted " .. e.self:GetID() .. " " .. e.item:GetID() .. " " .. e.slot_id) end
+function event_augment_remove(e) e.owner:Message(14, "removed " .. e.item:GetID() .. " " .. e.slot_id .. " " .. tostring(e.destroyed)) end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    let it = |id: u32, name: &str| ItemInfo {
+        id,
+        name: name.into(),
+        ..Default::default()
+    };
+    let (sword, aug) = (it(5001, "Sword"), it(5002, "Gem"));
+    q.event_player_ex(Event::ItemClickClient, CLIENT, "23", 0, Some(&sword), None);
+    let r = q.event_player_ex(
+        Event::ItemClickCastClient,
+        CLIENT,
+        "24",
+        0,
+        Some(&sword),
+        None,
+    );
+    assert_eq!(r, 5);
+    q.event_player(Event::MerchantBuy, CLIENT, "11 22 33 2 400", 0);
+    q.event_player(Event::MerchantSell, CLIENT, "11 22 34 1 50", 0);
+    let r = q.event_player_ex(
+        Event::MerchantPresell,
+        CLIENT,
+        "30 5001 2",
+        0,
+        Some(&sword),
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r, -1);
+    q.event_player(Event::AltCurrencyMerchantBuy, CLIENT, "5 11 22 33 70", 0);
+    q.event_player(Event::AltCurrencyMerchantSell, CLIENT, "5 11 22 33 9", 0);
+    q.set_extra_items(vec![sword.clone(), aug.clone()]);
+    q.event_player(Event::AugmentInsertClient, CLIENT, "5001 -1 5002 0", 0);
+    q.event_player(Event::AugmentRemoveClient, CLIENT, "5001 23 5002 0 1", 0);
+    q.set_extra_items(vec![aug.clone()]);
+    let c = Some(EntRef::client(CLIENT));
+    q.event_item(Event::AugmentItem, c, &sword, "5001", "", 0, 0, None);
+    q.event_item(Event::UnaugmentItem, c, &sword, "5001", "", 2, 0, None);
+    q.set_extra_items(vec![sword.clone()]);
+    q.event_item(Event::AugmentInsert, c, &aug, "5002", "", 0, 0, None);
+    q.event_item(Event::AugmentRemove, c, &aug, "5002", "1", 3, 0, None);
+    q.set_extra_items(vec![]);
+    let r = q.event_item(
+        Event::WeaponProc,
+        c,
+        &sword,
+        "5001",
+        "",
+        2000,
+        0,
+        Some(EntRef::npc(NPC)),
+    );
+    assert_eq!(r.0, 1);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls();
+    let m = |n: u32, t: &str| format!("message {CLIENT} {n} {t}");
+    for want in [
+        m(1, "click 23 5001 Sword 0 5001"),
+        m(2, "cast 24 5001"),
+        m(3, "buy 11 22 33 2 400"),
+        m(4, "sell 11 22 34 1 50"),
+        m(5, &format!("presell 30 5001 2 {NPC} 5001")),
+        m(6, "abuy 5 11 22 33 70"),
+        m(7, "asell 5 11 22 33 9"),
+        m(8, "ins 5001 -1 5002 0 5001 5002"),
+        m(9, "rem 5001 23 5002 0 true 5001 5002"),
+        m(10, "augmented 5001 5002 0"),
+        m(11, "unaugmented 5002 2"),
+        m(13, "inserted 5002 5001 0"),
+        m(14, "removed 5001 3 true"),
+    ] {
+        assert!(calls.contains(&want), "{want} missing from {calls:?}");
+    }
+    // the weapon proc: the target, and the proc's spell
+    assert!(
+        calls
+            .iter()
+            .any(|c| c.as_str() == m(12, &format!("proc {NPC} true 2000"))),
+        "{calls:?}"
+    );
+}

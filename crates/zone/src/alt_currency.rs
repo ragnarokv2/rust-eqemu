@@ -259,6 +259,29 @@ impl Server {
         ))
     }
 
+    /// `EVENT_ALT_CURRENCY_MERCHANT_BUY` / `_SELL`: "currency, npc type, merchant type, item, cost"
+    fn alt_merchant_event(
+        &mut self,
+        id: u16,
+        event: crate::quest::Event,
+        npc: u16,
+        currency: u32,
+        item: u32,
+        cost: u32,
+    ) {
+        if !self.quest_player_has_sub(event) {
+            return;
+        }
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let data = format!(
+            "{currency} {} {} {item} {cost}",
+            n.npc_type.npc_id, n.npc_type.merchanttype
+        );
+        self.quest_event_player(event, id, &data);
+    }
+
     /// Makes the merchant's list and its items known before `alt_merchant_entries` reads them: the
     /// item source holds only what was loaded (a plain merchant does this when it opens).
     async fn load_alt_merchant(&mut self, merchant: u32) {
@@ -361,7 +384,7 @@ impl Server {
         if d.len() != 12 {
             return;
         }
-        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+        let Some((npc, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
         if self
@@ -406,6 +429,14 @@ impl Server {
             }
             return;
         }
+        self.alt_merchant_event(
+            id,
+            crate::quest::Event::AltCurrencyMerchantBuy,
+            npc,
+            currency,
+            item.ID,
+            cost,
+        );
         self.add_alt_currency(id, currency, -i64::from(cost)).await;
         let charges = if item.MaxCharges != 0 {
             item.MaxCharges
@@ -573,7 +604,7 @@ impl Server {
         if d.len() != 16 {
             return;
         }
-        let Some((_, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
+        let Some((npc, currency, merchant, faction)) = self.alt_merchant(id, u32_at(d, 0)) else {
             return;
         };
         if self
@@ -624,6 +655,14 @@ impl Server {
                 .await;
             cost = cost.saturating_mul(charges);
         }
+        self.alt_merchant_event(
+            id,
+            crate::quest::Event::AltCurrencyMerchantSell,
+            npc,
+            currency,
+            item.ID,
+            cost,
+        );
         let mut reply = d.to_vec();
         reply[8..12].copy_from_slice(&charges.to_le_bytes());
         reply[12..16].copy_from_slice(&cost.to_le_bytes());
@@ -680,6 +719,7 @@ mod tests {
                 max_hp: 10,
                 current_hp: 10,
                 level: 30,
+                npc_id: 4242,
                 merchanttype: 77,
                 alt_currency_type: CURRENCY,
                 ..Default::default()
@@ -963,5 +1003,42 @@ mod tests {
         s.handle_alt_currency_sell(id, &le(&[m, 25, 1, 0])).await;
         assert_eq!(count_of(&mut s, id, WARES), 1);
         assert_eq!(s.alt_currency_value(id, CURRENCY).await, 50);
+    }
+
+    /// EVENT_ALT_CURRENCY_MERCHANT_BUY and _SELL reach the player script with the currency, the merchant's
+    /// NPC type and merchant list, the item and the cost.
+    #[tokio::test]
+    async fn the_merchant_events_reach_the_player_script() {
+        let (mut s, id, npc) = world();
+        let dir = crate::quest_events_raised::scripts(
+            &mut s,
+            &[(
+                "global/player.lua",
+                "function event_alt_currency_merchant_buy(e)\n\
+                   e.self:SetEntityVariable('buy', e.currency_id .. ':' .. e.npc_id .. ':' .. e.merchant_id .. ':' .. e.item_id .. ':' .. e.item_cost)\n\
+                 end\n\
+                 function event_alt_currency_merchant_sell(e)\n\
+                   e.self:SetEntityVariable('sell', e.currency_id .. ':' .. e.npc_id .. ':' .. e.merchant_id .. ':' .. e.item_id .. ':' .. e.item_cost)\n\
+                 end\n",
+            )],
+        );
+        let m = u32::from(npc);
+        s.cl(id).unwrap().alt_currency.insert(CURRENCY, 250);
+        s.handle_alt_currency_purchase(id, &le(&[m, WARES, 1]))
+            .await;
+        s.quest_flush().await;
+        assert_eq!(
+            crate::quest_events_raised::var(&s, id, "buy").as_deref(),
+            Some("5:4242:77:9100:100")
+        );
+        let again = ItemInstance::create_base(s.get_item(WARES).unwrap(), 1, &mut s.items.serials);
+        s.cl(id).unwrap().items.inv.put_item(23, again);
+        s.handle_alt_currency_sell(id, &le(&[m, 23, 1, 0])).await;
+        s.quest_flush().await;
+        assert_eq!(
+            crate::quest_events_raised::var(&s, id, "sell").as_deref(),
+            Some("5:4242:77:9100:50")
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

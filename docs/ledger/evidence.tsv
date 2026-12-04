@@ -84,3 +84,5 @@ spell-effects	425 Display	excluded		Display: only the spdat tables name it
 spell-effects	458 FactionModPct	excluded		FactionModPct is stored and nothing reads it (the switch only breaks)
 spell-effects	383 SympatheticProc	excluded		SympatheticProc: the C++ cannot fire it (kept as upstream, see PORTING_STATUS)
 spell-effects	372 ForageSkill	present	crates/zone/src/gm_training.rs	self.aa_effects(id, 372)
+quest-events	EVENT_ITEM_TICK	excluded		upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")
+quest-events	EVENT_PET_COMMAND	excluded		upstream 1d9cb5c has the Lua handler but no call site raises it

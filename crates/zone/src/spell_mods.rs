@@ -1181,6 +1181,9 @@ impl Server {
                 c.casting
                     .start_recast(mem.id, (value / 1000).max(0) as u32 * 1000);
             }
+            if !lockout {
+                self.clear_linked_spell_reuse(id, mem.id, false);
+            }
         }
         self.send_spell_mana(id, 0, -1, true);
     }

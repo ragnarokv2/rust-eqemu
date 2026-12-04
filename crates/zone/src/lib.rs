@@ -256,6 +256,7 @@ pub mod guild_tribute;
 pub mod items_small;
 #[cfg(test)]
 mod le_tests;
+mod linked_reuse;
 pub mod mend;
 pub mod ops_ad;
 pub mod ops_items;

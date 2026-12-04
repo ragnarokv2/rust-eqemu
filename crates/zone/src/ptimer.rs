@@ -25,6 +25,9 @@ pub fn item_timer_id(recast_type: i32, item_id: u32) -> u32 {
     }
 }
 
+/// pTimerLinkedSpellReuseStart: `EndurTimerIndex` (`timer_id`) 1..=19 of a spell gem cast
+pub const LINKED_SPELL_REUSE_START: u32 = 28;
+
 /// pTimerAAStart / pTimerAAEnd: the AA re-use timers
 pub const AA_START: u32 = 1000;
 pub const AA_END: u32 = 2999;

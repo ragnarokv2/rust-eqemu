@@ -133,6 +133,14 @@ impl Server {
         }
     }
 
+    /// `GetTargetRingLocation`: where the client last aimed a ring spell (an NPC: the zero vector).
+    pub(crate) fn target_ring_pos(&self, id: u16) -> [f32; 4] {
+        self.entity.clients.get(&id).map_or([0.0; 4], |c| {
+            let r = c.casting.target_ring;
+            [r[0], r[1], r[2], 0.0]
+        })
+    }
+
     /// The entity a caster aims at when the spell does not use the requested target
     /// (DetermineSpellTargets' spell_target / ae_center).
     pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
@@ -140,7 +148,7 @@ impl Server {
         let f = &spell.formula;
         match f.target_type {
             SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | GROUP | GROUP_TELEPORT | GROUP_NO_PETS
-            | DIRECTIONAL | BEAM | HATE_LIST => Some(caster),
+            | DIRECTIONAL | BEAM | HATE_LIST | RING => Some(caster),
             AE_TARGET_HATE_LIST | AREA_CLIENT_ONLY | AREA_NPC_ONLY => {
                 if spell.range > 0.0 {
                     (requested != 0).then_some(requested)
@@ -324,6 +332,24 @@ impl Server {
                     })
                     .collect()
             }
+            // ST_Ring: centered on the ground location the caster sent (`spell_target` and `ae_center` are null)
+            CastAction::AeTarget if f.target_type == RING => {
+                let ring = self.target_ring_pos(caster);
+                // a detrimental ring needs sight from the caster to the ring location
+                let sight = !detrimental
+                    || spell.npc_no_los
+                    || self
+                        .combat_body(caster)
+                        .is_some_and(|a| self.melee_los(a, crate::combat::Body::at(ring)));
+                if sight {
+                    let mut v = self.ae_candidates(caster, spell, ring, None, None, false, true);
+                    v.retain(|&(_, m)| m != caster);
+                    v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+                    v.into_iter().map(|(_, m)| m).collect()
+                } else {
+                    vec![]
+                }
+            }
             CastAction::AeCaster | CastAction::AeTarget => {
                 let (center, cp) = if action == CastAction::AeCaster {
                     (caster, cpos)
@@ -337,6 +363,7 @@ impl Server {
                     self.combat_body(center),
                     Some(center),
                     detrimental && action == CastAction::AeCaster,
+                    false,
                 );
                 if action == CastAction::AeTarget
                     && self.pc_npc_ok(aim, spell)
@@ -421,6 +448,7 @@ impl Server {
     /// The mobs of an area spell around `cp`, with their squared distance: in the area (`aoe_range`
     /// and `min_range`), a player or NPC as the spell wants, and in sight of `los_from` (the center
     /// mob or a beacon) unless the spell ignores it. `skip_center` drops the center mob itself.
+    #[allow(clippy::too_many_arguments)]
     fn ae_candidates(
         &mut self,
         caster: u16,
@@ -429,6 +457,7 @@ impl Server {
         los_from: Option<crate::combat::Body>,
         center: Option<u16>,
         skip_center: bool,
+        no_los: bool,
     ) -> Vec<(f32, u16)> {
         let aoe = self.caster_aoe_range(caster, spell);
         let r2 = aoe * aoe;
@@ -446,6 +475,7 @@ impl Server {
                 let in_area = d <= r2 && d >= min2;
                 let los = Some(m) == center
                     || spell.npc_no_los
+                    || no_los
                     || los_from
                         .zip(self.combat_body(m))
                         .is_some_and(|(a, b)| self.melee_los(a, b));
@@ -472,6 +502,7 @@ impl Server {
             pos,
             Some(crate::combat::Body::at(pos)),
             None,
+            false,
             false,
         );
         v.retain(|&(_, m)| {
@@ -627,6 +658,24 @@ mod tests {
         // players only: no NPC is hit
         sp.pcnpc_only = 1;
         assert!(s.spell_target_list(me, mid, &sp).is_empty());
+    }
+
+    /// A ring spell lands around the ground location of the caster's `OP_CastSpell`, not its target; the
+    /// caster is not hit.
+    #[test]
+    fn a_ring_spell_lands_at_the_ring_location() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let at_ring = npc(&mut s, [200.0, 0.0, 0.0, 0.0]);
+        let near_me = npc(&mut s, [10.0, 0.0, 0.0, 0.0]);
+        let mut sp = spell(st::RING, true);
+        sp.formula.target_type = st::RING;
+        sp.npc_no_los = true;
+        s.entity.clients.get_mut(&me).unwrap().casting.target_ring = [200.0, 0.0, 0.0];
+        assert_eq!(s.spell_aim(me, near_me, &sp), Some(me));
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![at_ring]);
+        s.entity.clients.get_mut(&me).unwrap().casting.target_ring = [10.0, 0.0, 0.0];
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![near_me]);
     }
 
     /// `Spells:TargetedAOEMaxTargets` (default 4), `PointBlankAOEMaxTargets` and

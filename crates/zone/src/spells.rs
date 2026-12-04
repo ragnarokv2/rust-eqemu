@@ -41,6 +41,9 @@ pub struct CastingState {
     pub(crate) song: Option<crate::bard::Song>,
     /// the inventory slot of the item click whose cast is finishing (`casting_spell_inventory_slot`)
     pub(crate) item_cast_slot: Option<i16>,
+    /// `m_TargetRing`: the ground location the client sent with its last `OP_CastSpell` (a ring spell
+    /// lands there); an NPC keeps the zero vector
+    pub(crate) target_ring: [f32; 3],
 }
 
 /// A cast in progress, a client's or an NPC's (`ai_index` / `resist_adjust` are the NPC spell list entry).
@@ -458,6 +461,10 @@ impl Server {
         if packet.len() != size_of::<CastSpell_Struct>() {
             return;
         }
+        // Handle_OP_CastSpell: m_TargetRing, kept before anything is checked
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.casting.target_ring = [request.x_pos, request.y_pos, request.z_pos];
+        }
         let Ok(mut spell_id) = u16::try_from(request.spell_id) else {
             return;
         };
@@ -509,6 +516,14 @@ impl Server {
             || recovering
             || (c.combat.stun.active() || c.buffs.mezzed)
             || c.casting.recast.contains_key(&spell_id)
+        {
+            return;
+        }
+        // CheckCastingReq: a linked reuse timer (spells that share a timer id) that is not ready
+        let linked = entry.extra.ints.endur_timer_index as u32;
+        if linked > 0
+            && slot < crate::linked_reuse::MAX_GEMS
+            && !self.linked_spell_reuse_ready(id, linked)
         {
             return;
         }
@@ -993,6 +1008,13 @@ impl Server {
         if recast_ms != 0 {
             c.casting.recast.insert(entry.id, Timer::new(recast_ms));
         }
+        // a gem cast starts the linked reuse timer: the recast time less what the focus took off
+        let linked = entry.extra.ints.endur_timer_index as u32;
+        if linked > 0 && cast.slot < crate::linked_reuse::MAX_GEMS {
+            let adjust = entry.formula.recast_time.saturating_sub(recast_ms);
+            let secs = (entry.formula.recast_time / 1000).wrapping_sub(adjust / 1000);
+            self.set_linked_spell_reuse_timer(id, linked, secs);
+        }
         if cost > 0 && !paid_in_hp {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
@@ -1007,10 +1029,13 @@ impl Server {
             } else {
                 cast.target
             };
-            if let Some(mut pos) = at
-                .and_then(|t| self.mob_pos(t))
-                .or_else(|| self.mob_pos(id))
-            {
+            // a ring spell: the beacon sits at the ring location
+            let ring = (entry.formula.target_type == crate::spell_targets::st::RING)
+                .then(|| self.target_ring_pos(id));
+            if let Some(mut pos) = ring.or_else(|| {
+                at.and_then(|t| self.mob_pos(t))
+                    .or_else(|| self.mob_pos(id))
+            }) {
                 pos[3] = 0.0;
                 self.add_beacon(pos, id, &cast.spell, cast.resist_adjust);
             }

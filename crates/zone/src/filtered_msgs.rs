@@ -293,6 +293,7 @@ impl Server {
         packet: &[u8],
         damage: i64,
         spell: Option<u16>,
+        skill: usize,
     ) {
         let spell_range = self.rules.i("Range:SpellMessages") as f32;
         let hit_range = self.rules.i("Range:DamageMessages") as f32;
@@ -365,7 +366,10 @@ impl Server {
         } else {
             F_OTHERS_MISS
         };
-        let disc_spell = spell.is_some_and(|s| self.is_damage_discipline(s));
+        // an innate spell hit: the Tiger Claw skill or a damage discipline
+        let disc_spell = spell.is_some()
+            && (skill as i32 == crate::gmcmd_cmds::SKILL_TIGER_CLAW
+                || spell.is_some_and(|s| self.is_damage_discipline(s)));
         if disc_spell {
             // an innate spell that is a discipline: told as a spell to everybody, the target too
             self.queue_close_filtered(
@@ -384,7 +388,7 @@ impl Server {
         }
         let owner_is_client = owner.is_some_and(|o| self.entity.clients.contains_key(&o));
         if !owner_is_client {
-            // a spell is also sent to the attacker (nobody is skipped); the Tiger Claw skill is not told apart here
+            // a spell is also sent to the attacker (nobody is skipped)
             let skipped = if spell.is_some() { None } else { skip };
             self.queue_close_filtered(
                 target,
@@ -398,8 +402,7 @@ impl Server {
         }
     }
 
-    /// `IsDamageSpell(spell) && IsDiscipline(spell)` (the Tiger Claw skill is not told apart: a spell
-    /// hit carries no skill here)
+    /// `IsDamageSpell(spell) && IsDiscipline(spell)`
     fn is_damage_discipline(&self, spell: u16) -> bool {
         let Some(s) = self.spells.get(spell) else {
             return false;
@@ -606,18 +609,36 @@ mod tests {
                 [SHOW; crate::live_opcodes::FILTER_COUNT];
         }
         let p = [0u8; 30];
-        s.send_damage_packet(Some(att), tgt, &p, 10, None);
+        s.send_damage_packet(Some(att), tgt, &p, 10, None, 0);
         assert_eq!(count(&mut s, att, OP_Damage), 1);
         assert_eq!(count(&mut s, tgt, OP_Damage), 1);
         assert_eq!(count(&mut s, obs, OP_Damage), 1);
         // the observer hides others' hits; a miss is another filter
         s.entity.clients.get_mut(&obs).unwrap().filters[F_OTHERS_HIT] = HIDE;
-        s.send_damage_packet(Some(att), tgt, &p, 10, None);
+        s.send_damage_packet(Some(att), tgt, &p, 10, None, 0);
         assert_eq!(count(&mut s, obs, OP_Damage), 0);
         assert_eq!(count(&mut s, tgt, OP_Damage), 1);
-        s.send_damage_packet(Some(att), tgt, &p, 0, None);
+        s.send_damage_packet(Some(att), tgt, &p, 0, None, 0);
         // a miss is under the others-miss filter, still shown
         assert_eq!(count(&mut s, obs, OP_Damage), 1);
+    }
+
+    /// A spell hit of the Tiger Claw skill is told as a spell to everybody, the target too (so the
+    /// target's spell damage filter applies); another skill's spell hit reaches the target unfiltered.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_tiger_claw_spell_hit_goes_through_the_spell_damage_filter() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (att, tgt) = (client(&mut s, "Att"), client(&mut s, "Tgt"));
+        for id in [att, tgt] {
+            s.entity.clients.get_mut(&id).unwrap().filters =
+                [SHOW; crate::live_opcodes::FILTER_COUNT];
+        }
+        s.entity.clients.get_mut(&tgt).unwrap().filters[F_SPELL_DAMAGE] = HIDE;
+        let p = [0u8; 30];
+        s.send_damage_packet(Some(att), tgt, &p, 10, Some(500), 0);
+        assert_eq!(count(&mut s, tgt, OP_Damage), 1);
+        s.send_damage_packet(Some(att), tgt, &p, 10, Some(500), 52);
+        assert_eq!(count(&mut s, tgt, OP_Damage), 0);
     }
 
     #[tokio::test(flavor = "current_thread")]

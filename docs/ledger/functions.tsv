@@ -14356,7 +14356,7 @@ common/shared_tasks.cpp SharedTask::SetSharedTaskActivityState	unknown		-
 common/shared_tasks.cpp SharedTask::SetTaskActivityData	unknown		-	
 common/shared_tasks.cpp SharedTask::SetTaskData	unknown		-	
 common/shareddb.cpp ImplodePair	present	crates/eq-db-repos/src/ext/rules.rs	-	
-common/shareddb.cpp SharedDatabase::AddSharedPlatinum	unknown		-	
+common/shareddb.cpp SharedDatabase::AddSharedPlatinum	present	crates/zone/src/zonedb.rs	-	
 common/shareddb.cpp SharedDatabase::ClearOldRecastTimestamps	present	crates/zone/src/inventory_db.rs	-	
 common/shareddb.cpp SharedDatabase::CreateBaseItem	present	crates/zone/src/item_instance.rs	-	
 common/shareddb.cpp SharedDatabase::CreateItem	present	crates/zone/src/corpse.rs	-	2 definitions

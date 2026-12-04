@@ -166,6 +166,16 @@ impl Db {
             .map_or(0, |v| strings::to_int(&v))
     }
 
+    /// SharedDatabase::AddSharedPlatinum: the account's shared bank platinum changes by `amount` (in one
+    /// statement: two characters of the account in two zones do not overwrite each other)
+    pub async fn add_shared_platinum(&self, account_id: u32, amount: i64) {
+        self.raw(&format!(
+            "UPDATE {} SET sharedplat = sharedplat + ({amount}) WHERE id = {account_id}",
+            self.t("account")
+        ))
+        .await;
+    }
+
     /// SharedDatabase::GetMailKey: (mail_key, mail_key_full). The C++ substr(8) throws on a key
     /// shorter than 8; that gives an empty short key here.
     pub async fn mail_key(&self, cid: u32) -> (String, String) {

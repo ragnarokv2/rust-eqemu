@@ -110,8 +110,9 @@ impl Server {
 
     /// Handle_OP_MoveCoin / `Client::OPMoveCoin`: MoveCoin_Struct {from_slot, to_slot, cointype1,
     /// cointype2, amount}; slots -1 destroy, 0 cursor, 1 inventory, 2 bank, 3 trade window (or the parcel
-    /// window with no trade partner), 4 shared bank (not ported). The RoF2 client takes coin onto the
-    /// cursor first (1 -> 0) and drops it on the NPC from there (0 -> 3).
+    /// window with no trade partner), 4 shared bank (platinum only; with `Character:SharedBankPlat` it is the
+    /// account's, without the rule the player is warned that it is destroyed). The RoF2 client takes coin onto
+    /// the cursor first (1 -> 0) and drops it on the NPC from there (0 -> 3).
     pub async fn handle_move_coin(&mut self, id: u16, d: &[u8]) {
         if d.len() != 20 {
             log!(
@@ -135,7 +136,7 @@ impl Server {
             self.save_coin(id).await;
             return;
         }
-        if (from == 2 || to == 2)
+        if (from == 2 || to == 2 || from == 4 || to == 4)
             && !self
                 .closest_banker(id)
                 .is_some_and(|(_, dist)| dist <= crate::inventory::USE_NPC_RANGE2)
@@ -153,8 +154,9 @@ impl Server {
         let add = take * value[t1] / value[t2];
         let take = add * value[t2] / value[t1];
         coin_set(&mut c.pp, from, t1, have - take as i32);
+        let (cid, account) = (c.character_id, c.account_id);
         match to {
-            0..=2 => {
+            0..=2 | 4 => {
                 if let Some(cur) = coin_get(&c.pp, to, t2)
                     && let Some(sum) = cur.checked_add(add as i32)
                     && add as i32 >= 0
@@ -169,6 +171,39 @@ impl Server {
                 self.trade_coin_added(id, t2, add as u32);
             }
             _ => {}
+        }
+        // the shared bank: with Character:SharedBankPlat the account's platinum changes by what left or came
+        // (only when the move had a destination, as upstream); without the rule the player is warned
+        let has_bucket =
+            matches!(to, 0..=2) || (to == 3 && trader.is_some()) || (to == 4 && t2 == 3);
+        if has_bucket && (from == 4 || to == 4) {
+            if self.rules.b("Character:SharedBankPlat") {
+                let change = match (from == 4, to == 4) {
+                    (true, true) => 0,
+                    (true, false) => -(take as i64),
+                    _ => add as i64,
+                };
+                if change != 0 {
+                    self.writer
+                        .submit(cid, move |db| async move {
+                            db.add_shared_platinum(account, change).await
+                        })
+                        .await;
+                }
+            } else {
+                const WARNING: &str = "SHARED BANK IS DISABLED AND YOUR PLATINUM WILL BE DESTROYED IF YOU PUT IT HERE!";
+                if let Some(c) = self.cl(id) {
+                    c.message(
+                        crate::inventory::chat_color::RED,
+                        &format!("::: WARNING! ::: {WARNING}"),
+                    );
+                }
+                self.send_popup(
+                    id,
+                    "Shared Bank Warning",
+                    &format!("<c \"#F62217\">::: WARNING! :::<br>{WARNING}</c>"),
+                );
+            }
         }
         // OPMoveCoin ends with SaveCurrency() and SendMoneyUpdate()
         self.save_coin(id).await;
@@ -530,6 +565,8 @@ fn coin_get(pp: &crate::structs::emu::PlayerProfile_Struct, slot: i32, t: usize)
         (2, 1) => pp.silver_bank,
         (2, 2) => pp.gold_bank,
         (2, 3) => pp.platinum_bank,
+        // "there's only platinum here"
+        (4, 3) => pp.platinum_shared,
         _ => return None,
     })
 }
@@ -548,6 +585,7 @@ fn coin_set(pp: &mut crate::structs::emu::PlayerProfile_Struct, slot: i32, t: us
         (2, 1) => pp.silver_bank = v,
         (2, 2) => pp.gold_bank = v,
         (2, 3) => pp.platinum_bank = v,
+        (4, 3) => pp.platinum_shared = v,
         _ => {}
     }
 }
@@ -959,6 +997,92 @@ end"#,
         s.handle_cancel_trade(cid, &[0; 8]).await;
         assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
         assert_eq!(s.entity.clients[&cid].trade, TradeState::default());
+    }
+
+    fn move_coin(from: i32, to: i32, amount: i32) -> Vec<u8> {
+        [from, to, 3, 3, amount]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect()
+    }
+
+    /// OP_MoveCoin slot 4, the shared bank (platinum only), next to a banker. Without `Character:SharedBankPlat`
+    /// the platinum is in the bucket for this session and the player is warned by a message and a window;
+    /// before, a deposit took the platinum and put it nowhere, with no word, and a withdrawal did nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn shared_bank_platinum_goes_in_and_out_with_a_warning() {
+        let (mut s, cid, nid) = setup("function event_say(e) end");
+        s.entity.clients.get_mut(&cid).unwrap().pp.platinum_cursor = 5;
+        let coins = |s: &Server| {
+            let pp = &s.entity.clients[&cid].pp;
+            ({ pp.platinum_cursor }, { pp.platinum_shared })
+        };
+        // no banker: nothing moves
+        s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+        assert_eq!(coins(&s), (5, 0));
+        s.entity.npcs.get_mut(&nid).unwrap().class_ = 40;
+        s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
+        s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+        assert_eq!(coins(&s), (0, 5));
+        let c = &s.entity.clients[&cid];
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
+            "the warning window"
+        );
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(_, b)| b.windows(23).any(|w| w == b"SHARED BANK IS DISABLED")),
+            "the warning"
+        );
+        s.handle_move_coin(cid, &move_coin(4, 0, 2)).await;
+        assert_eq!(coins(&s), (2, 3));
+        // not more than is there
+        s.handle_move_coin(cid, &move_coin(4, 0, 9)).await;
+        assert_eq!(coins(&s), (5, 0));
+    }
+
+    /// With `Character:SharedBankPlat` the account's `sharedplat` follows each move.
+    #[tokio::test]
+    async fn shared_bank_platinum_is_written_to_the_account() {
+        crate::itest::with_scratch(&[("account", "")], |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, name, sharedplat) VALUES (5, 'zzshared', 10)",
+                db.t("account")
+            ))
+            .await;
+            let (mut s, _) = itest::server(0, db.clone(), vec![]);
+            s.rules.set("Character:SharedBankPlat", "true");
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.character_id = 77;
+            c.account_id = 5;
+            c.pp.platinum_cursor = 5;
+            c.pp.platinum_shared = 10;
+            let cid = s.entity.add_client(c);
+            let mut banker = Npc::new(Arc::new(NpcType::default()), 0, [0.0; 4], None);
+            banker.class_ = 40;
+            s.add_npc(banker);
+            s.handle_move_coin(cid, &move_coin(0, 4, 5)).await;
+            s.writer.flush(77).await;
+            assert_eq!(db.shared_platinum(5).await, 15);
+            s.handle_move_coin(cid, &move_coin(4, 0, 12)).await;
+            s.writer.flush(77).await;
+            assert_eq!(db.shared_platinum(5).await, 3);
+            let pp = &s.entity.clients[&cid].pp;
+            assert_eq!(({ pp.platinum_cursor }, { pp.platinum_shared }), (12, 3));
+            assert!(
+                !s.entity.clients[&cid]
+                    .outbox
+                    .iter()
+                    .any(|(o, _)| *o == eq_rof2::ops::OP_OnLevelMessage),
+                "no warning under the rule"
+            );
+        })
+        .await;
     }
 
     /// F-TRD-1: coin in the trade window comes back when the player leaves with it open.

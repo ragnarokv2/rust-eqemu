@@ -71,7 +71,7 @@ Character:HeroicDexterityMultiplier	present	crates/zone/src/bonuses.rs	-	real
 Character:HeroicWisdomMultiplier	present	crates/zone/src/bonuses.rs	-	real
 Character:HeroicIntelligenceMultiplier	present	crates/zone/src/bonuses.rs	-	real
 Character:SkillUpModifier	present	crates/zone/src/gm_training.rs	-	int
-Character:SharedBankPlat	present	crates/zone/src/zone_entry.rs	-	bool
+Character:SharedBankPlat	present	crates/zone/src/trade.rs	-	bool
 Character:BindAnywhere	present	crates/zone/src/bind_effects.rs	-	bool
 Character:RestRegenEnabled	present	crates/zone/src/vitals.rs	-	bool
 Character:RestRegenTimeToActivate	present	crates/zone/src/client_packet.rs	-	int

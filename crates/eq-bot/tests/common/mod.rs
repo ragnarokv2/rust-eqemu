@@ -641,6 +641,7 @@ end
         alloc,
         world_udp,
         sod,
+        world_tx: tx.clone(),
         _login,
     }
 }
@@ -656,10 +657,47 @@ pub struct Stack {
     pub alloc: rust_world::structs::emu::RaceClassAllocation,
     pub world_udp: SocketAddr,
     pub sod: u16,
+    /// the event channel of the in-process world (the console hook below speaks through it)
+    pub world_tx: tokio::sync::mpsc::UnboundedSender<rust_world::Ev>,
     _login: Child_,
 }
 
 impl Stack {
+    /// Test hook: one line typed on the world's telnet console as a localhost connection (an admin without a
+    /// login, as upstream), the way an operator would, without a socket. The console's answer comes back.
+    pub async fn world_console(&self, line: &str) -> String {
+        use rust_world::console::ConsoleEv;
+        let (otx, mut orx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+        let id = 9_000_000 + u64::from(std::process::id() % 1000);
+        let addr: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        self.world_tx
+            .send(rust_world::Ev::Console(ConsoleEv::Open(id, addr, otx)))
+            .unwrap();
+        self.world_tx
+            .send(rust_world::Ev::Console(ConsoleEv::Lines(
+                id,
+                format!("{line}\r\n").into_bytes(),
+            )))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut out = Vec::new();
+        while let Ok(b) = orx.try_recv() {
+            out.extend(b);
+        }
+        let _ = self
+            .world_tx
+            .send(rust_world::Ev::Console(ConsoleEv::Closed(id)));
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// The folder of this stack's quest scripts for the start zone (a scenario may rewrite them and reload).
+    pub fn quest_script_dir(&self) -> std::path::PathBuf {
+        std::env::temp_dir()
+            .join(format!("eq-bot-quests-{}", std::process::id()))
+            .join("quests")
+            .join(&self.short)
+    }
+
     pub fn config(&self) -> Config {
         let mut cfg = Config::new(self.world_udp);
         cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], self.sod)));

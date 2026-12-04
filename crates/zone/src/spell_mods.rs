@@ -2235,6 +2235,43 @@ mod tests {
         assert_eq!(m.focus[focus::MANA_COST], 10);
     }
 
+    /// The real Burning Affliction II (2367): +100 % damage (limit 100), max level 44 (5 percent less per level
+    /// over), detrimental only: a level 32 nuke of the caster's class gets the full 100.
+    #[test]
+    fn a_worn_damage_focus_with_a_level_limit_applies_to_a_nuke_of_the_casters_class() {
+        let (mut s, client, _npc) = world();
+        let class = s.entity.clients[&client].class_;
+        let mut focus = sp(2367);
+        focus.formula.effect_id[0] = IMPROVED_DAMAGE;
+        focus.formula.base_value[0] = 100;
+        focus.limit_value[0] = 100;
+        focus.formula.effect_id[1] = 134;
+        focus.formula.base_value[1] = 44;
+        focus.limit_value[1] = 5;
+        focus.formula.effect_id[2] = 138;
+        focus.formula.base_value[2] = 0;
+        s.spells.insert_for_test(focus);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 1501;
+        d.Slots = 4;
+        d.Focus.Effect = 2367;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                2,
+                ItemInstance::new(Arc::new(d), 0, &mut Serials::default()),
+            );
+        let mut nuke = sp(71);
+        nuke.formula.detrimental = true;
+        nuke.formula.classes = [255; 16];
+        nuke.formula.classes[usize::from(class) - 1] = 32;
+        assert_eq!(s.focus_effect(client, FocusKind::Damage, &nuke), 100);
+    }
+
     fn worn(s: &mut Server, client: u16, slot: i16, id: u32, focus: i32, aug_focus: i32) {
         let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
         d.ID = id;

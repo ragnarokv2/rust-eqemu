@@ -53,6 +53,8 @@ pub struct Model {
     pub messages: Vec<u32>,
     /// OP_SpecialMesg texts seen
     pub texts: Vec<String>,
+    /// OP_Damage seen (RoF2 CombatDamage_Struct): (target, source, spell id, damage)
+    pub damage_seen: Vec<(u16, u16, u32, i32)>,
     /// the extended target slots the zone sent: (spawn id, name), 0 = empty
     pub xtargets: Vec<(u32, String)>,
     /// the raid we are in: member name -> raid group (0xFFFFFFFF = ungrouped)
@@ -275,6 +277,14 @@ impl Model {
                     }
                     ev.push(Event::Hp { id });
                 }
+            }
+            ops::OP_Damage if d.len() >= 13 => {
+                self.damage_seen.push((
+                    u16::from_le_bytes([d[0], d[1]]),
+                    u16::from_le_bytes([d[2], d[3]]),
+                    u32::from_le_bytes([d[5], d[6], d[7], d[8]]),
+                    i32::from_le_bytes([d[9], d[10], d[11], d[12]]),
+                ));
             }
             ops::OP_MobHealth => {
                 if let Some((id, pct)) = wire::mob_health(d) {

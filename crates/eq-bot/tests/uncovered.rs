@@ -351,3 +351,165 @@ fn group7_charm_swaps_the_npc_stats_and_the_break_restores_them() {
         );
     });
 }
+
+/// A queued quest hot reload: the world console's `reloadzonequests <zone>` reaches the zone as
+/// ServerOP_HotReloadQuests, the zone queues it and the 1 s timer reloads the scripts (`ZoneReload::HotReloadQuests`):
+/// a script rewritten on disk answers after it, not before.
+#[test]
+fn group7_a_queued_quest_hot_reload_applies_the_new_script() {
+    run(|st| async move {
+        let name = "Reloadbot";
+        let mut bot = st.new_character("reloadbot", name).await;
+        st.enter(&mut bot, name).await;
+        let ask = |bot: &eq_bot::Bot| {
+            let before = bot.with_model(|m| m.texts.len());
+            bot.say("reloadtest");
+            before
+        };
+        let before = ask(&bot);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(
+            !bot.with_model(|m| m.texts[before..].iter().any(|t| t.starts_with("reload v"))),
+            "no script answers before the rewrite"
+        );
+        std::fs::write(
+            st.quest_script_dir().join("player.lua"),
+            "function event_say(e)\n  if e.message == \"reloadtest\" then e.self:Message(15, \"reload v2\") end\nend\n",
+        )
+        .unwrap();
+        // the file alone changes nothing
+        let before = ask(&bot);
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(
+            !bot.with_model(|m| m.texts[before..].iter().any(|t| t.starts_with("reload v"))),
+            "the old script still runs until the reload"
+        );
+        let out = st
+            .world_console(&format!("reloadzonequests {}", st.short))
+            .await;
+        assert!(
+            out.contains("Reloading Zone"),
+            "the console takes it: {out:?}"
+        );
+        let mut answered = false;
+        for _ in 0..12 {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let before = ask(&bot);
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            if bot.with_model(|m| m.texts[before..].iter().any(|t| t == "reload v2")) {
+                answered = true;
+                break;
+            }
+        }
+        assert!(
+            answered,
+            "the rewritten script answers after the queued reload"
+        );
+    });
+}
+
+/// An item with a focus effect changes a spell's damage in the real cast: Anarchy (71, -200 magic) from a
+/// level 65 GM at a level 20 NPC, three times without and three times with the Siryn Hair Hood (1501, focus
+/// Burning Affliction II: +100 % damage to detrimental spells up to level 44) worn: the damage doubles.
+#[test]
+fn group7_a_worn_focus_item_changes_the_damage_of_a_cast() {
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}spells_new SELECT * FROM spells_new WHERE id IN (71, 33785)".to_string(),
+        "UPDATE {p}npc_types SET hp = 4000, level = 20, mr = 0, cr = 0, fr = 0, dr = 0, pr = 0, corrup = 0, special_abilities = ''"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Focusgm";
+        let mut gm = st.new_gm("focusgm", name).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        c.query_drop(format!(
+            "UPDATE {p}character_data SET level = 65, class = 14 WHERE name = '{name}'"
+        ))
+        .await
+        .unwrap();
+        c.query_drop(format!(
+            "DELETE FROM {p}inventory WHERE character_id = (SELECT id FROM {p}character_data WHERE name = '{name}')"
+        ))
+        .await
+        .unwrap();
+        // an enchanter: the focus limits a spell by the caster's own class level of it (Anarchy: 32)
+        give(&st, name, 23, 1501, 1).await;
+        // the hood's own focus (Burning Affliction II) is for damage over time (it has a minimum duration): the
+        // scratch copy of the item gets Battle Combat Focus (+107 % to detrimental spells) instead
+        c.query_drop(format!(
+            "UPDATE {p}items SET focuseffect = 33785 WHERE id = 1501"
+        ))
+        .await
+        .unwrap();
+        st.enter(&mut gm, name).await;
+        let npc = spawn_crowd(&gm, &st, 1).await[0];
+        gm.target_id(npc);
+        gm.wait_until(|m| m.target == Some(npc), Duration::from_secs(5))
+            .await
+            .expect("target the npc");
+        // the damage of a cast: how far the target's health falls in percent (it has 4000 hit points)
+        let mut plain = vec![];
+        for _ in 0..3 {
+            plain.push(cast_damage(&gm, npc).await);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        let ac_of = |gm: &eq_bot::Bot| {
+            let before = gm.with_model(|m| m.texts.len());
+            gm.say("ac");
+            before
+        };
+        let b0 = ac_of(&gm);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        gm.move_item_slot(23, 33, 0);
+        gm.move_item_slot(33, 2, 0);
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        let b1 = ac_of(&gm);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        eprintln!(
+            "[focus] ac before {:?} after {:?}",
+            gm.with_model(|m| m.texts[b0..].to_vec()),
+            gm.with_model(|m| m.texts[b1..].to_vec())
+        );
+        let mut focused = vec![];
+        for _ in 0..3 {
+            focused.push(cast_damage(&gm, npc).await);
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        eprintln!("damage without {plain:?}, with the focus item worn {focused:?}");
+        let (lo, hi) = (*plain.iter().min().unwrap(), *plain.iter().max().unwrap());
+        assert!(lo > 0, "the cast does damage: {plain:?}");
+        let f = *focused.iter().min().unwrap();
+        assert!(
+            f > hi,
+            "the worn focus raises the damage of every cast: without {plain:?}, with {focused:?}"
+        );
+    });
+}
+
+/// One `#castspell 71` at `npc`: the damage of the OP_Damage packet the zone sends for the spell.
+async fn cast_damage(gm: &eq_bot::Bot, npc: u16) -> u32 {
+    let seen = gm.with_model(|m| m.damage_seen.len());
+    gm.say("#castspell 71");
+    gm.wait_until(
+        |m| {
+            m.damage_seen[seen..]
+                .iter()
+                .any(|d| d.0 == npc && d.2 == 71)
+        },
+        Duration::from_secs(10),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "the cast hurts the target: {:?}",
+            gm.with_model(|m| m.damage_seen[seen..].to_vec())
+        )
+    });
+    gm.with_model(|m| {
+        m.damage_seen[seen..]
+            .iter()
+            .find(|d| d.0 == npc && d.2 == 71)
+            .map_or(0, |d| d.3.max(0) as u32)
+    })
+}

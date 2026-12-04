@@ -208,7 +208,7 @@ Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
 Client:BreakInvis	missing			method
 Client:CalcATK	missing			method
-Client:CalcCurrentWeight	missing			method
+Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	missing			method, 2 overloads
 Client:CalcPriceMod	missing			method
 Client:CampAllBots	missing			method, 2 overloads

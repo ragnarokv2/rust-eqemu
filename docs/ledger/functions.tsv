@@ -10826,8 +10826,8 @@ zone/spells.cpp Client::SendItemRecastTimer	present	crates/zone/src/item_use.rs	
 zone/spells.cpp Client::SendSpellAnim	unknown		-	
 zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Client::SetLinkedSpellReuseTimer	unknown		-	
-zone/spells.cpp Client::SpellBucketCheck	unknown		-	
-zone/spells.cpp Client::SpellGlobalCheck	unknown		-	
+zone/spells.cpp Client::SpellBucketCheck	present	crates/zone/src/spell_gates.rs	-	
+zone/spells.cpp Client::SpellGlobalCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::Stun	unknown		-	
 zone/spells.cpp Client::UnStun	unknown		-	
 zone/spells.cpp Client::UninitializeBuffSlots	unknown		-	
@@ -11320,7 +11320,7 @@ zone/zone.cpp Zone::ClearEXPModifierByCharacterID	unknown		-
 zone/zone.cpp Zone::ClearNPCTypeCache	unknown		-	
 zone/zone.cpp Zone::ClearSpawnTimers	unknown		-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
-zone/zone.cpp Zone::CompareDataBucket	unknown		-	
+zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	
 zone/zone.cpp Zone::CountAuth	unknown		-	
 zone/zone.cpp Zone::DeleteBucket	unknown		-	
 zone/zone.cpp Zone::DeleteQGlobal	unknown		-	

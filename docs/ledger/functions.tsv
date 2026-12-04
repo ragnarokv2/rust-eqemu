@@ -1950,13 +1950,13 @@ zone/dynamic_zone.cpp SendWorldCharacterLockout	unknown		-
 zone/effects.cpp Client::GetDiscSlotBySpellID	unknown		-	
 zone/effects.cpp Client::GetDisciplineTimer	unknown		-	
 zone/effects.cpp Client::HasDisciplineLearned	unknown		-	
-zone/effects.cpp Client::MemorizeSpellFromItem	unknown		-	
+zone/effects.cpp Client::MemorizeSpellFromItem	present	crates/zone/src/item_scroll.rs	-	
 zone/effects.cpp Client::ResetAllDisciplineTimers	unknown		-	
 zone/effects.cpp Client::ResetDisciplineTimer	unknown		-	
 zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
-zone/effects.cpp Client::TrainDiscipline	unknown		-	
+zone/effects.cpp Client::TrainDiscipline	present	crates/zone/src/item_scroll.rs	-	
 zone/effects.cpp Client::UseDiscipline	unknown		-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
 zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	

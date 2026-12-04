@@ -53,6 +53,9 @@ pub struct Vitals {
     pub stats: [i32; 7],
 }
 
+/// AppearanceType::WhoLevel: the level a spawn shows in the zone's /who and to a consider (22 is the guild)
+pub(crate) const APPEARANCE_WHO_LEVEL: u16 = 1;
+
 impl Default for Vitals {
     fn default() -> Self {
         Vitals {
@@ -681,7 +684,7 @@ impl Client {
         lu.extend(lu_exp.to_le_bytes());
         self.queue(OP_LevelUpdate, lu);
         // SendAppearancePacket(WhoLevel, level)
-        out.push((22, sl.to_le_bytes().to_vec()));
+        out.push((APPEARANCE_WHO_LEVEL, sl.to_le_bytes().to_vec()));
         self.calc_bonuses(data, rules);
         if !rules.b("Character:HealOnLevel") {
             let max = self.max_hp;
@@ -737,8 +740,7 @@ impl crate::Server {
             return;
         };
         let level = u32::from(c.level);
-        // AppearanceType::WhoLevel
-        self.send_appearance(id, 22, level, true);
+        self.send_appearance(id, APPEARANCE_WHO_LEVEL, level, true);
         self.guild_member_level_update(id);
         self.client_update_who(id, 0);
     }

@@ -1228,7 +1228,7 @@ zone/client.cpp Client::SetAFK	present	crates/zone/src/afk.rs	-
 zone/client.cpp Client::SetAccountBucket	unknown		-	
 zone/client.cpp Client::SetAccountFlag	unknown		-	
 zone/client.cpp Client::SetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
-zone/client.cpp Client::SetAnon	unknown		-	
+zone/client.cpp Client::SetAnon	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetConsumption	unknown		-	
 zone/client.cpp Client::SetDevToolsEnabled	unknown		-	
 zone/client.cpp Client::SetDisplayMobInfoWindow	unknown		-	

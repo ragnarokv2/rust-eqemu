@@ -1670,8 +1670,11 @@ impl Server {
             if let Some(c) = self.entity.clients.get_mut(&id) {
                 c.pp.anon = flag;
             }
-            // AppearanceType::Anonymous = 1
-            self.send_appearance(id, 1, u32::from(flag), true);
+            // AppearanceType::Anonymous = 21
+            self.send_appearance(id, 21, u32::from(flag), true);
+            // Client::SetAnon: Save, UpdateWho
+            self.client_save_character_data(id).await;
+            self.client_update_who(id, 0);
             let d = self.target_desc(id, Tgt::Client(t), true);
             self.gm_msg(
                 id,

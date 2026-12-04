@@ -18,7 +18,8 @@ pub(crate) const SE_CHARM: i32 = 22;
 /// SE_CharmBreakChance (Total Domination)
 const SE_CHARM_BREAK_CHANCE: i32 = 243;
 /// `AppearanceType::Pet`
-const APPEARANCE_PET: u16 = 14;
+/// AppearanceType::Pet: the entity id of the owner, 0 for none (14 is the animation)
+const APPEARANCE_PET: u16 = 25;
 const CANNOT_CHARM: u32 = 267;
 const CANNOT_CHARM_YET: u32 = 248;
 const TARGET_RESISTED: u32 = 425;

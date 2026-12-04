@@ -180,7 +180,7 @@ fn set_level_applies_points_packet_and_hp() {
         (c.level, c.pp.level, c.pp.level2, c.pp.points),
         (2, 2, 2, 5)
     );
-    assert_eq!(out, vec![(22, 2u32.to_le_bytes().to_vec())]);
+    assert_eq!(out, vec![(1, 2u32.to_le_bytes().to_vec())]);
     let (_, lu) = c
         .outbox
         .iter()
@@ -580,9 +580,9 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
     };
     assert!(text(&s, id, &format!("up {}", level - 1)), "EVENT_LEVEL_UP");
     assert!(text(&s, id, &format!("exp {exp}")), "EVENT_EXP_GAIN");
-    // SpawnAppearance_Struct {spawn_id, type 22 (who level), parameter}: to the zone and to the client
+    // SpawnAppearance_Struct {spawn_id, type 1 (who level), parameter}: to the zone and to the client
     let mut sa = id.to_le_bytes().to_vec();
-    sa.extend(22u16.to_le_bytes());
+    sa.extend(1u16.to_le_bytes());
     sa.extend(u32::from(level).to_le_bytes());
     for who in [id, mate] {
         assert!(

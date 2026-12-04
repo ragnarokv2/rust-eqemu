@@ -1136,8 +1136,8 @@ impl Server {
                 if flag { "now" } else { "no longer" }
             ),
         );
-        // AppearanceType::GM = 14
-        self.send_appearance(t, 14, u32::from(flag), true);
+        // AppearanceType::GM = 20
+        self.send_appearance(t, 20, u32::from(flag), true);
         if t != id {
             let d = self.target_desc(id, Tgt::Client(t), false);
             self.gm_msg(

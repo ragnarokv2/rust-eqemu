@@ -748,6 +748,47 @@ mod tests {
         );
     }
 
+    /// The level, the GM flag and the anonymous flag a GM sets reach the zone under their own appearance
+    /// types (AppearanceType::WhoLevel 1, GM 20, Anonymous 21): type 22 is the guild's id, 14 the animation.
+    #[tokio::test(flavor = "current_thread")]
+    async fn set_level_gm_and_anon_go_out_under_their_own_appearance_types() {
+        let (mut s, id) = gm(255);
+        let mut w = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        w.client_state = ClientState::Connected;
+        w.conn_state = ConnState::ClientConnectFinished;
+        w.name = b"Watcher".to_vec();
+        let watcher = s.entity.add_client(w);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.class_ = 1;
+        c.level = 5;
+        c.pp.level = 5;
+        // SpawnAppearance_Struct {spawn_id, type, parameter} of the GM as the watcher got them
+        let seen = |s: &mut Server| -> Vec<(u16, u32)> {
+            s.entity
+                .clients
+                .get_mut(&watcher)
+                .unwrap()
+                .outbox
+                .drain(..)
+                .filter(|(op, d)| {
+                    *op == eq_rof2::ops::OP_SpawnAppearance && d[..2] == id.to_le_bytes()
+                })
+                .map(|(_, d)| {
+                    (
+                        u16::from_le_bytes([d[2], d[3]]),
+                        u32::from_le_bytes([d[4], d[5], d[6], d[7]]),
+                    )
+                })
+                .collect()
+        };
+        s.command_dispatch(id, b"#set level 12", false).await;
+        assert_eq!(seen(&mut s), [(1, 12)]);
+        s.command_dispatch(id, b"#set gm on", false).await;
+        assert_eq!(seen(&mut s), [(20, 1)]);
+        s.command_dispatch(id, b"#set anon 1", false).await;
+        assert_eq!(seen(&mut s), [(21, 1)]);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn set_level_welcomes_updates_the_exp_bar_and_who() {
         let (mut s, id) = gm(255);

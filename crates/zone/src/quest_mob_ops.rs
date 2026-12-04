@@ -506,8 +506,8 @@ impl Server {
                             if on { "now" } else { "no longer" }
                         ),
                     );
-                    // AppearanceType::GM
-                    self.send_appearance(id, 14, u32::from(on), true);
+                    // AppearanceType::GM = 20
+                    self.send_appearance(id, 20, u32::from(on), true);
                     self.client_update_who(id, 0);
                 }
             }

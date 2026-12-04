@@ -1229,7 +1229,7 @@ impl Server {
         let hate = if on_list {
             hate * hate_mod / 100
         } else {
-            hate + i64::from(self.rules.i("Aggro:InitialAggroBonus"))
+            hate + crate::aggro::initial_aggro_bonus(&self.rules, n)
         };
         let hate = crate::npc::improved_taunt_hate(n, caster, hate);
         let dmg = damage.min(n.current_hp);
@@ -1928,6 +1928,26 @@ pub(crate) mod tests {
         s.rules.set("Pets:LivelikeBreakCharmOnInvis", "true");
         s.calc_invisible_levels(caster);
         assert_eq!(s.pet_of(caster), None, "the charm broke");
+    }
+
+    /// `Mob::AddToHateList`: hate off the list gets `Aggro:InitialPetAggroBonus` when the hating NPC is charmed,
+    /// `Aggro:InitialAggroBonus` otherwise (here through a spell's hate).
+    #[tokio::test]
+    async fn a_charmed_npc_takes_the_pet_aggro_bonus_for_new_hate() {
+        let (mut s, caster, npc) = zone_fixture();
+        s.rules.set("Aggro:InitialAggroBonus", "100");
+        s.rules.set("Aggro:InitialPetAggroBonus", "7");
+        assert_eq!(
+            crate::aggro::initial_aggro_bonus(&s.rules, &s.entity.npcs[&npc]),
+            100
+        );
+        let sp = charm_spell(312, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(
+            crate::aggro::initial_aggro_bonus(&s.rules, &s.entity.npcs[&npc]),
+            7
+        );
     }
 
     fn sp_mob(s: &Server, id: u16) -> eq_formulas::mob::Mob {

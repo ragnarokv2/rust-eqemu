@@ -1596,8 +1596,8 @@ impl Server {
             return;
         };
         let effects = st.attack_started();
-        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
+            let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
             n.pet = Some(st);
             // classic acts like qattack
             let mut hate = 1;
@@ -1642,10 +1642,10 @@ impl Server {
         if !attacker_ok {
             return;
         }
-        let initial = i64::from(self.rules.i("Aggro:InitialAggroBonus"));
         let Some(n) = self.entity.npcs.get_mut(&pet) else {
             return;
         };
+        let initial = crate::aggro::initial_aggro_bonus(&self.rules, n);
         let engaged = n.is_engaged();
         let Some(st) = n.pet.as_mut() else { return };
         if st.pet_type == pet_type::FAMILIAR

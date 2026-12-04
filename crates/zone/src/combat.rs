@@ -1999,12 +1999,8 @@ impl Server {
                 {
                     n.ai.primary_aggro = true;
                     let rampage = n.rampage_ability();
-                    n.combat.add_hate(
-                        c.id,
-                        25 + i64::from(r.i("Aggro:InitialAggroBonus")),
-                        0,
-                        rampage,
-                    );
+                    let bonus = crate::aggro::initial_aggro_bonus(r, n);
+                    n.combat.add_hate(c.id, 25 + bonus, 0, rampage);
                 }
             }
             let owner = n.pet.as_ref().map(|p| p.owner);

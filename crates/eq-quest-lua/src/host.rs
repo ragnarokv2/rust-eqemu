@@ -836,6 +836,15 @@ pub enum HostAction {
         key: &'static str,
         value: i64,
     },
+    /// `eq.create_guild(name, leader)` (`create`) / `eq.set_guild(guild_id, rank)` of the initiator
+    Guild {
+        client: u32,
+        create: bool,
+        guild_id: u32,
+        rank: u8,
+        name: String,
+        leader: String,
+    },
     /// A write of the expedition lockouts of a character (`character`; 0: every client in the zone):
     /// `kind` 0 add `seconds` (a new lockout), 1 add `seconds` to the lockout (a negative number shortens it),
     /// 2 remove the event's lockout, 3 remove the expedition's lockouts (all of them for an empty name)

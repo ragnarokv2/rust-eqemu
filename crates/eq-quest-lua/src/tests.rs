@@ -6152,6 +6152,64 @@ end"#,
 }
 
 #[test]
+fn create_and_set_guild_go_to_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.create_guild("Name", "Bob")
+  eq.set_guild(5, 2)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let g: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::Guild {
+                client,
+                create,
+                guild_id,
+                rank,
+                name,
+                leader,
+            } => Some((client, create, guild_id, rank, name, leader)),
+            _ => None,
+        })
+        .collect();
+    let s = |x: &str| x.to_string();
+    assert_eq!(
+        g,
+        vec![
+            (CLIENT, true, 0, 0, s("Name"), s("Bob")),
+            (CLIENT, false, 5, 2, s(""), s(""))
+        ]
+    );
+}
+
+#[test]
+fn popup_html_helpers() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = eq.popup_center_message("<b>abc</b>")
+  local _, nb = string.gsub(c, "&nbsp;", "")
+  e.self:Say(table.concat({eq.popup_break(), eq.popup_break(2), #eq.popup_indent(), eq.popup_link("a"), eq.popup_link("a", "b"),
+    eq.popup_table("x"), eq.popup_table(""), eq.popup_table_cell(), eq.popup_table_cell("y"), eq.popup_table_row("z"),
+    eq.popup_color_message("", "m"), eq.popup_color_message("red", "m"), eq.popup_color_message("red", ""), nb}, "|"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let expect = "<br>|<br><br>|48|<a href=\"a\">a</a>|<a href=\"a\">b</a>|<table>x</table>||<td></td>|<td>y</td>|<tr>z</tr>|m|<c \"hex_color-0\">m</c>||51";
+    assert!(
+        host.calls()
+            .iter()
+            .any(|c| c.ends_with(&format!("{expect} None"))),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn corpse_bury_summon_and_entity_list_feign_and_doors() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

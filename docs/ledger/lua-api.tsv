@@ -4026,7 +4026,7 @@ eq.count_spawned_npcs	missing			function
 eq.create_door	missing			function, 3 overloads
 eq.create_ground_object	present	crates/eq-quest-lua		function, 2 overloads
 eq.create_ground_object_from_model	missing			function, 3 overloads
-eq.create_guild	missing			function
+eq.create_guild	present	crates/eq-quest-lua		function
 eq.create_instance	present	crates/eq-quest-lua		function
 eq.create_npc	missing			function
 eq.cross_zone_add_ldon_loss_by_char_id	present	crates/eq-quest-lua		function
@@ -4555,14 +4555,14 @@ eq.next_task_in_set	present	crates/eq-quest-lua		function
 eq.pause	present	crates/eq-quest-lua		function
 eq.pause_timer	present	crates/eq-quest-lua		function
 eq.popup	present	crates/eq-quest-lua		function, 4 overloads
-eq.popup_break	missing			function, 2 overloads
-eq.popup_center_message	missing			function
-eq.popup_color_message	missing			function
-eq.popup_indent	missing			function, 2 overloads
-eq.popup_link	missing			function, 2 overloads
-eq.popup_table	missing			function
-eq.popup_table_cell	missing			function, 2 overloads
-eq.popup_table_row	missing			function
+eq.popup_break	present	crates/eq-quest-lua		function, 2 overloads
+eq.popup_center_message	present	crates/eq-quest-lua		function
+eq.popup_color_message	present	crates/eq-quest-lua		function
+eq.popup_indent	present	crates/eq-quest-lua		function, 2 overloads
+eq.popup_link	present	crates/eq-quest-lua		function, 2 overloads
+eq.popup_table	present	crates/eq-quest-lua		function
+eq.popup_table_cell	present	crates/eq-quest-lua		function, 2 overloads
+eq.popup_table_row	present	crates/eq-quest-lua		function
 eq.process_mobs_while_zone_empty	missing			function
 eq.rain	present	crates/eq-quest-lua		function
 eq.register_item_event	missing			function, 2 overloads
@@ -4603,7 +4603,7 @@ eq.set_content_flag	missing			function
 eq.set_data	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
-eq.set_guild	missing			function
+eq.set_guild	present	crates/eq-quest-lua		function
 eq.set_hotzone	present	crates/eq-quest-lua		function
 eq.set_next_hp_event	present	crates/eq-quest-lua		function
 eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function

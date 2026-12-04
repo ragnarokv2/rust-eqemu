@@ -280,6 +280,7 @@ mod quest_dz_lockouts;
 #[cfg(test)]
 mod quest_events_raised;
 mod quest_group;
+mod quest_guild;
 pub mod quest_instances;
 mod quest_item_fields;
 mod quest_lookup;

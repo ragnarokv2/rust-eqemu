@@ -190,6 +190,115 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
     Ok(())
 }
 
+/// Fixed against the C++ (memory safety): a script's break / indent count is capped (the C++ appends without limit)
+const MAX_POPUP_REPEAT: u32 = 4096;
+
+/// `DialogueWindow::CenterMessage`: spaces so that the text sits in the middle of the window
+pub(crate) fn popup_center(message: &str) -> String {
+    if message.is_empty() {
+        return String::new();
+    }
+    // the tags do not count; the length is bytes, as the C++ std::string
+    let mut len = 0usize;
+    let mut in_tag = false;
+    for c in message.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => len += c.len_utf8(),
+            _ => {}
+        }
+    }
+    let start = 53.0 - (len as f64 * 0.80);
+    let mut buffer = String::new();
+    let mut i = 0;
+    while f64::from(i) < start {
+        buffer.push_str("&nbsp;");
+        i += 1;
+    }
+    format!("{buffer} {message}")
+}
+
+/// The `eq.popup_*` html helpers (`DialogueWindow::*`)
+pub(crate) fn install_popup(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()> {
+    let set = |name: &str, f: mlua::Function| eq.set(name, f);
+    set(
+        "popup_break",
+        lua.create_function(|_, n: Option<u32>| {
+            Ok("<br>".repeat(n.unwrap_or(1).min(MAX_POPUP_REPEAT) as usize))
+        })?,
+    )?;
+    set(
+        "popup_indent",
+        lua.create_function(|_, n: Option<u32>| {
+            Ok("&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"
+                .repeat(n.unwrap_or(1).min(MAX_POPUP_REPEAT) as usize))
+        })?,
+    )?;
+    set(
+        "popup_center_message",
+        lua.create_function(|_, m: String| Ok(popup_center(&m)))?,
+    )?;
+    set(
+        "popup_link",
+        lua.create_function(|_, (link, msg): (String, Option<String>)| {
+            Ok(if link.is_empty() {
+                String::new()
+            } else {
+                let text = msg
+                    .filter(|m| !m.is_empty())
+                    .unwrap_or_else(|| link.clone());
+                format!("<a href=\"{link}\">{text}</a>")
+            })
+        })?,
+    )?;
+    for (name, tag) in [("popup_table", "table"), ("popup_table_row", "tr")] {
+        set(
+            name,
+            lua.create_function(move |_, m: String| {
+                Ok(if m.is_empty() {
+                    String::new()
+                } else {
+                    format!("<{tag}>{m}</{tag}>")
+                })
+            })?,
+        )?;
+    }
+    set(
+        "popup_table_cell",
+        lua.create_function(|_, m: Option<String>| {
+            Ok(format!("<td>{}</td>", m.unwrap_or_default()))
+        })?,
+    )?;
+    // popup_color_message(color, message): the color name through the html color table, else the plain text
+    let m = me;
+    set(
+        "popup_color_message",
+        lua.create_function(move |_, (color, msg): (String, String)| {
+            if msg.is_empty() {
+                return Ok(String::new());
+            }
+            let hex = m
+                .upgrade()
+                .filter(|_| !color.is_empty())
+                .and_then(|i| {
+                    i.host.data_call(DataCall::NameLookup {
+                        what: "hex_color",
+                        id: 0,
+                        name: color,
+                    })
+                })
+                .unwrap_or_default();
+            Ok(if hex.is_empty() {
+                msg
+            } else {
+                format!("<c \"{hex}\">{msg}</c>")
+            })
+        })?,
+    )?;
+    Ok(())
+}
+
 /// `Lua_Zone` graveyard calls: the zone's `graveyard_id` names a `graveyard` row
 pub(crate) fn add_zone_methods<M: UserDataMethods<crate::data_api::Zone>>(m: &mut M) {
     fn row(z: &crate::data_api::Zone) -> Vec<f64> {

@@ -575,6 +575,35 @@ impl Server {
                     }
                 }
                 "instance_timer" => self.set_instance_timer(value.max(0) as u32),
+                "instance_time_remaining" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        z.instance_time_remaining = value as u32;
+                    }
+                }
+                "signal" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        z.zone_signals.push_back(value as i32);
+                    }
+                }
+                // Zone::DisableRespawnTimers: every spawn point waits for ever
+                "disable_respawn_timers" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        for s in &mut z.spawns.spawn2_list {
+                            s.respawn_time = u32::MAX;
+                        }
+                    }
+                }
+                // Zone::ClearSpawnTimers: the saved respawn rows of this instance
+                "clear_spawn_timers" => {
+                    let ids: Vec<u32> = self
+                        .zone
+                        .as_ref()
+                        .map(|z| z.spawns.spawn2_list.iter().map(|s| s.spawn2_id).collect())
+                        .unwrap_or_default();
+                    for id in ids {
+                        self.update_respawn_time(id, 0).await;
+                    }
+                }
                 // QuestManager::rain / snow / setsky (QueueClients(.., ignore_sender = false): every client)
                 "rain" | "snow" | "sky" => {
                     let w = value as u32;
@@ -2320,5 +2349,59 @@ mod create_tests {
         .await;
         let d = &s.entity.doors[&did];
         assert_eq!((d.entity_id, d.row.opentype, d.row.size), (did, 58, 100));
+    }
+}
+
+#[cfg(test)]
+mod zone_set_tests {
+    use eq_quest_lua::HostAction;
+
+    /// Zones:Signal queues, SetInstanceTimeRemaining stores (the getter reads it), DisableRespawnTimers sets every spawn point to forever
+    #[tokio::test]
+    async fn zone_signals_instance_time_and_respawn_timers() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        for (key, v) in [
+            ("signal", 5),
+            ("signal", 9),
+            ("instance_time_remaining", 123),
+        ] {
+            s.quest_do(HostAction::ZoneSet { key, value: v }).await;
+        }
+        let z = s.zone.as_ref().unwrap();
+        assert_eq!(
+            z.zone_signals.iter().copied().collect::<Vec<_>>(),
+            vec![5, 9]
+        );
+        assert_eq!(z.instance_time_remaining, 123);
+        assert_eq!(
+            crate::quest_zone_fields::zone_field(z, None, "GetInstanceTimeRemaining"),
+            Some(eq_quest_lua::ItemVal::Int(123))
+        );
+        s.quest_do(HostAction::ZoneSet {
+            key: "disable_respawn_timers",
+            value: 0,
+        })
+        .await;
+        s.quest_do(HostAction::ZoneSet {
+            key: "clear_spawn_timers",
+            value: 0,
+        })
+        .await;
+        assert!(
+            s.zone
+                .as_ref()
+                .unwrap()
+                .spawns
+                .spawn2_list
+                .iter()
+                .all(|p| p.respawn_time == u32::MAX)
+        );
     }
 }

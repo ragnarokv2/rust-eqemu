@@ -136,6 +136,8 @@ input_struct! {
         "Pet_Crit_Melee_Damage_Pct_Owner" pet_crit_melee_damage_pct_owner: i32 = 0,
         "heroic_str_shield_ac" heroic_str_shield_ac: i32 = 0,
         "heroic_agi_avoidance" heroic_agi_avoidance: i32 = 0,
+        "heroic_str_melee_damage" heroic_str_melee_damage: i32 = 0,
+        "heroic_dex_ranged_damage" heroic_dex_ranged_damage: i32 = 0,
         /// pairs of (spell effect id, resist chance)
         "SEResist" se_resist: [i32; 24] = [0; 24],
         "Clairvoyance" clairvoyance: i32 = 0,

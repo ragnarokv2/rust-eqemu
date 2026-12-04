@@ -565,6 +565,21 @@ impl Server {
                     .collect()
             }
         };
+        // `Mob::SpellFinished` and `EntityList::AESpell`: an NPC caster and a point blank cast (`ST_AECaster`) are not
+        // targets of the area loop (`affect_caster`), and a beneficial area spell centered on the caster hits it first by
+        // itself (`SpellOnTarget(spell_id, this)`), outside the loop and so outside its target cap
+        let mut caster_first = false;
+        if matches!(action, CastAction::AeCaster | CastAction::AeTarget) {
+            let center = if action == CastAction::AeCaster {
+                caster
+            } else {
+                aim
+            };
+            if self.entity.npcs.contains_key(&caster) || f.target_type == AE_CASTER {
+                out.retain(|&m| m != caster);
+            }
+            caster_first = center == caster && !detrimental;
+        }
         // a single target cast keeps the caster as its own target (a self buff, a self damage spell)
         out.retain(|&m| {
             (action == CastAction::Single && m == caster)
@@ -577,6 +592,9 @@ impl Server {
         };
         if max > 0 {
             out.truncate(max as usize);
+        }
+        if caster_first {
+            out.insert(0, caster);
         }
         out
     }
@@ -771,6 +789,37 @@ mod tests {
             pos,
             None,
         ))
+    }
+
+    /// `Mob::SpellFinished`: a beneficial point blank spell hits the caster by itself first, outside the area loop and its
+    /// target cap (`affect_caster` is false for `ST_AECaster`); an NPC caster is no target of its own area spell.
+    #[test]
+    fn a_beneficial_point_blank_spell_hits_the_caster_outside_the_cap() {
+        let mut s = world();
+        let me = client(&mut s, "Caster", [0.0; 4]);
+        let ally = client(&mut s, "Ally", [10.0, 0.0, 0.0, 0.0]);
+        let second = client(&mut s, "Second", [20.0, 0.0, 0.0, 0.0]);
+        let mut sp = spell(st::AE_CASTER, false);
+        sp.ae_max_targets = 1;
+        assert_eq!(
+            s.spell_target_list(me, me, &sp),
+            vec![me, ally],
+            "the caster, then one of the others (the cap counts the loop only)"
+        );
+        sp.ae_max_targets = 0;
+        assert_eq!(s.spell_target_list(me, me, &sp), vec![me, ally, second]);
+        // an NPC casting a beneficial area spell on a friend is no target of it
+        let boss = npc(&mut s, [100.0, 0.0, 0.0, 0.0]);
+        let friend = npc(&mut s, [110.0, 0.0, 0.0, 0.0]);
+        let mut heal = spell(st::AE_TARGET, false);
+        heal.aoe_range = 50.0;
+        heal.range = 200.0;
+        let list = s.spell_target_list(boss, friend, &heal);
+        assert!(
+            !list.contains(&boss),
+            "the NPC caster is left out of the loop: {list:?}"
+        );
+        assert!(list.contains(&friend));
     }
 
     #[test]

@@ -71,6 +71,14 @@ impl Beacon {
 }
 
 impl Server {
+    /// `Beacon::Process`: `(!caster->IsNPC() && !caster->IsAIControlled()) && target_type != ST_AECaster` (a player
+    /// whose movement the zone has taken over, as in fear, is AI controlled and no more hit by its own rain than an NPC)
+    pub(crate) fn beacon_affects_caster(&self, caster: u16, spell: &SpellData) -> bool {
+        !self.entity.npcs.contains_key(&caster)
+            && !self.client_ai_controlled(caster)
+            && spell.formula.target_type != st::AE_CASTER
+    }
+
     /// Aim an AE duration spell at a beacon at `pos` (the cast's own landing is skipped).
     pub(crate) fn add_beacon(
         &mut self,
@@ -101,9 +109,8 @@ impl Server {
                 let waves = b.iterations;
                 b.iterations -= 1;
                 if let Some(mob) = alive.filter(|_| waves != 0 && b.max_targets != 0) {
-                    let npc = self.entity.npcs.contains_key(&b.caster);
                     // NPCs are never hit by their own AE, nor a player by a point blank one
-                    let affect_caster = !npc && b.spell.formula.target_type != st::AE_CASTER;
+                    let affect_caster = self.beacon_affects_caster(b.caster, &b.spell);
                     // a rain carries its count over the waves unless the old behaviour is on
                     let cap = (!old_rain).then_some(b.max_targets);
                     let spell = b.spell.clone();
@@ -149,6 +156,27 @@ mod tests {
         s.range = 200.0;
         s.extra.ints.ae_duration = duration;
         Arc::new(s)
+    }
+
+    /// A rain does not hit its caster when the caster is an NPC or a player the zone moves (AI controlled), nor does a point
+    /// blank one.
+    #[test]
+    fn a_rain_spares_an_ai_controlled_caster() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = rain(905, 7500);
+        assert!(
+            s.beacon_affects_caster(caster, &sp),
+            "a free player is hit by its own rain"
+        );
+        assert!(!s.beacon_affects_caster(npc, &sp), "an NPC never");
+        s.client_ai_start(caster);
+        assert!(
+            !s.beacon_affects_caster(caster, &sp),
+            "a player under the zone's control is AI controlled"
+        );
+        let mut pb = (*rain(906, 7500)).clone();
+        pb.formula.target_type = st::AE_CASTER;
+        assert!(!s.beacon_affects_caster(npc, &pb));
     }
 
     #[test]

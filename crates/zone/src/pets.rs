@@ -2916,6 +2916,52 @@ mod tests {
         assert_eq!(n.pet.as_ref().unwrap().target_lock, 0);
     }
 
+    /// `NPC::Process`: the per second regen (`hp_regen_per_second`) heals without a health update (`SetHP` sends nothing); the
+    /// targeting client hears of the health at the 6 s tic's `SendHPUpdate`, hurt or not.
+    #[test]
+    fn the_per_second_regen_sends_no_health_update_and_the_tic_does() {
+        use crate::client::{ClientState, ConnState};
+        crate::timer::set_for_test(0);
+        let (mut s, owner, _other, pet) = fixture();
+        {
+            let c = s.entity.clients.get_mut(&owner).unwrap();
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.combat.target = Some(pet);
+            c.outbox.clear();
+        }
+        {
+            let n = s.entity.npcs.get_mut(&pet).unwrap();
+            n.max_hp = 100;
+            n.current_hp = 50;
+            std::sync::Arc::make_mut(&mut n.npc_type)
+                .combat
+                .hp_regen_per_second = 4;
+        }
+        let health = |s: &Server| {
+            s.entity.clients[&owner]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == eq_rof2::ops::OP_MobHealth)
+                .count()
+        };
+        crate::timer::set_for_test(1001);
+        s.npc_regen_tick();
+        assert_eq!(
+            s.entity.npcs[&pet].current_hp, 54,
+            "the per second regen healed"
+        );
+        assert_eq!(health(&s), 0, "and told nobody");
+        crate::timer::set_for_test(6001);
+        s.npc_regen_tick();
+        assert_eq!(health(&s), 1, "the tic's SendHPUpdate");
+        // at full health the tic still sends it
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 100;
+        crate::timer::set_for_test(12002);
+        s.npc_regen_tick();
+        assert_eq!(health(&s), 2);
+    }
+
     #[test]
     fn a_removed_pet_is_scrubbed_from_hate_targets_and_reused_ids() {
         let (mut s, _owner, other, pet) = fixture();

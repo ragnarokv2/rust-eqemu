@@ -146,4 +146,3 @@ rules	Cheat:MQGhostExemptStatus	excluded		the MQGhost detector is deliberately n
 rules	Map:MobZVisualDebug	excluded		developer visual debug: an appearance effect on every z correction
 rules	Map:MobPathingVisualDebug	excluded		developer visual debug: marker NPCs along a path
 rules	Character:OPClientUpdateVisualDebug	excluded		developer visual debug: appearance effects on every position update
-rules	Character:BaseHPRegenBonusRaces	excluded		read only by Client::LevelRegen, which only the web API row and the stats window show; HP regeneration does not use it

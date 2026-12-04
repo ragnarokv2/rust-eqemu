@@ -1591,6 +1591,49 @@ mod tests {
         assert_eq!(s.entity.npcs[&nid].mob.mana, 100, "capped at the maximum");
     }
 
+    /// `NPC::Process` mana regen: with `NPC:UseMeditateBasedManaRegen` an NPC out of combat gains
+    /// `((meditate / 10 + level - level / 4) / 4) + 4` (its Meditate skill is the cap of its class at its level) on top
+    /// of `mana_regen`, an engaged one 2; without the rule a sitting NPC gets 3.
+    #[tokio::test]
+    async fn npc_mana_regen_follows_the_meditate_skill_and_the_sitting_bonus() {
+        let (mut s, _client, nid) = fixture();
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((2, 20, 31), 200);
+        {
+            let n = s.entity.npcs.get_mut(&nid).unwrap();
+            n.mob.max_mana = 500;
+            n.mob.level = 20;
+            n.class_ = 2;
+            n.npc_type = Arc::new(caster_type(2, 500));
+        }
+        let mana_after = |s: &mut Server| {
+            s.entity.npcs.get_mut(&nid).unwrap().mob.mana = 50;
+            s.npc_mana_regen(nid);
+            s.entity.npcs[&nid].mob.mana
+        };
+        // no rule, standing: the plain regen
+        assert_eq!(mana_after(&mut s), 80);
+        s.entity.npcs.get_mut(&nid).unwrap().appearance = 1;
+        assert_eq!(mana_after(&mut s), 83, "sitting adds 3");
+        s.entity.npcs.get_mut(&nid).unwrap().appearance = 0;
+        s.rules.set("NPC:UseMeditateBasedManaRegen", "true");
+        // idle: ((200 / 10 + 20 - 5) / 4) + 4 = 12
+        assert_eq!(s.combat_data.cap(2, 20, 31), 200, "the seeded cap");
+        s.entity.npcs.get_mut(&nid).unwrap().combat.hate.clear();
+        assert_eq!(mana_after(&mut s), 92);
+        // engaged: 2
+        let foe = s.entity.clients.keys().next().copied().unwrap();
+        s.entity
+            .npcs
+            .get_mut(&nid)
+            .unwrap()
+            .combat
+            .hate
+            .add(foe, 1, 1);
+        assert_eq!(mana_after(&mut s), 82);
+    }
+
     #[tokio::test]
     async fn a_healer_npc_heals_a_hurt_ally_until_it_is_out_of_mana() {
         let (mut s, healer, ally) = healer_fixture().await;

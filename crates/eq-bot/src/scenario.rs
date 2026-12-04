@@ -296,7 +296,7 @@ async fn gm_commands(b: &mut Bot) -> Result<String, BotError> {
         .with_model(|m| {
             m.spawns
                 .values()
-                .find(|s| s.info.is_npc)
+                .find(|s| s.info.is_npc && !s.info.name.starts_with("zone_controller"))
                 .map(|s| s.info.name.clone())
         })
         .ok_or("no NPC to find")?;

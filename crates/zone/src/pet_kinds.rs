@@ -268,16 +268,9 @@ impl Server {
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };
-        if !remove && n.charm_saved.is_none() {
-            n.charm_saved = Some(Box::new(crate::npc::CharmSaved {
-                combat: n.npc_type.combat.clone(),
-                special_abilities: n.npc_type.special_abilities.clone(),
-            }));
-        }
-        let Some(saved) = n.charm_saved.clone() else {
-            return;
-        };
-        let own = &saved.combat;
+        // default_ac, default_attack_delay ... as the constructor took them
+        let spawn = n.spawn_type.clone();
+        let own = &spawn.combat;
         let mut c = n.npc_type.combat.clone();
         let pick = |charm: i64, default: i64| if remove { default } else { charm };
         let ac = pick(i64::from(c.charm_ac), i64::from(own.ac));
@@ -312,7 +305,7 @@ impl Server {
         std::sync::Arc::make_mut(&mut n.npc_type).combat = c;
         if clear {
             if remove {
-                let (special, param) = crate::combat_data::abilities(&saved.special_abilities);
+                let (special, param) = crate::combat_data::abilities(&spawn.special_abilities);
                 n.ai.special = special;
                 n.ai.special_param = param;
             } else {
@@ -321,9 +314,6 @@ impl Server {
                     eq_formulas::mob::special::MAX];
             }
             n.sync_special_abilities();
-        }
-        if remove {
-            n.charm_saved = None;
         }
     }
 
@@ -767,11 +757,16 @@ impl Server {
                 n.npc_type.combat.hp_regen,
                 n.npc_type.combat.hp_regen_per_second,
             );
+            // (`SetHP` of the per second regen sends nothing: the targeters see it at the next tic's SendHPUpdate)
             if per_second > 0 && n.regen_sec.check() && n.current_hp < n.max_hp {
                 n.current_hp = (n.current_hp + per_second).clamp(0, n.max_hp);
-                hurt.push((n.id, n.current_hp, n.max_hp));
             }
-            if !n.regen_tic.check() || n.current_hp >= n.max_hp {
+            if !n.regen_tic.check() {
+                continue;
+            }
+            // SendHPUpdate at every tic, hurt or not
+            if n.current_hp >= n.max_hp {
+                hurt.push((n.id, n.current_hp, n.max_hp));
                 continue;
             }
             // GetNPCHPRegen: hp_regen + itembonuses.HPRegen + spellbonuses.HPRegen

@@ -139,6 +139,20 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(())
         })?,
     )?;
+    // clear_spawn_timers(): Zone::ClearSpawnTimers
+    let m = me.clone();
+    eq.set(
+        "clear_spawn_timers",
+        lua.create_function(move |_, ()| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "clear_spawn_timers",
+                    value: 0,
+                });
+            }
+            Ok(())
+        })?,
+    )?;
     // rain(weather) / snow(weather) / set_sky(sky)
     for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
         let m = me.clone();

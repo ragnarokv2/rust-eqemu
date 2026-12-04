@@ -1229,7 +1229,7 @@ zone/client.cpp Client::SetAccountBucket	unknown		-
 zone/client.cpp Client::SetAccountFlag	unknown		-	
 zone/client.cpp Client::SetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::SetAnon	present	crates/zone/src/gmcmd_more.rs	-	
-zone/client.cpp Client::SetConsumption	unknown		-	
+zone/client.cpp Client::SetConsumption	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetDevToolsEnabled	unknown		-	
 zone/client.cpp Client::SetDisplayMobInfoWindow	unknown		-	
 zone/client.cpp Client::SetDoorToolEntityId	unknown		-	
@@ -1340,7 +1340,7 @@ zone/client_mods.cpp Client::CalcAlcoholPhysicalEffect	present	crates/eq-formula
 zone/client_mods.cpp Client::CalcBaseEndurance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseHP	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcBaseMana	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::CalcBaseManaRegen	unknown		-	
+zone/client_mods.cpp Client::CalcBaseManaRegen	present	crates/zone/src/vitals.rs	-	
 zone/client_mods.cpp Client::CalcCHA	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::CalcCR	unknown		-	
 zone/client_mods.cpp Client::CalcCorrup	unknown		-	
@@ -1380,9 +1380,9 @@ zone/client_mods.cpp Client::GetMaxSTA	present	crates/eq-formulas/src/formulas.r
 zone/client_mods.cpp Client::GetMaxSTR	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxStat	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Client::GetMaxWIS	present	crates/eq-formulas/src/formulas.rs	-	
-zone/client_mods.cpp Client::GetRawACNoShield	unknown		-	
+zone/client_mods.cpp Client::GetRawACNoShield	present	crates/zone/src/stats_window.rs	-	
 zone/client_mods.cpp Client::GetRawItemAC	unknown		-	
-zone/client_mods.cpp Client::LevelRegen	present	crates/zone/src/vitals.rs	-	
+zone/client_mods.cpp Client::LevelRegen	present	crates/zone/src/stats_window.rs	-	
 zone/client_mods.cpp Mob::GetClassLevelFactor	present	crates/eq-formulas/src/formulas.rs	-	
 zone/client_mods.cpp Mob::GetInstrumentMod	present	crates/zone/src/bard.rs	-	
 zone/client_packet.cpp ClearMappedOpcode	unknown		-	
@@ -7376,7 +7376,7 @@ zone/mob.cpp Mob::SendRemovePlayerState	unknown		-
 zone/mob.cpp Mob::SendRename	unknown		-	
 zone/mob.cpp Mob::SendSavedAppearanceEffects	unknown		-	
 zone/mob.cpp Mob::SendSpellEffect	unknown		-	
-zone/mob.cpp Mob::SendStatsWindow	unknown		-	
+zone/mob.cpp Mob::SendStatsWindow	present	crates/zone/src/stats_window.rs	-	
 zone/mob.cpp Mob::SendTargetable	unknown		-	
 zone/mob.cpp Mob::SendWearChangeAndLighting	unknown		-	
 zone/mob.cpp Mob::SentPositionPacket	unknown		-	
@@ -11318,7 +11318,7 @@ zone/zone.cpp Zone::ClearBlockedSpells	unknown		-
 zone/zone.cpp Zone::ClearEXPModifier	unknown		-	
 zone/zone.cpp Zone::ClearEXPModifierByCharacterID	unknown		-	
 zone/zone.cpp Zone::ClearNPCTypeCache	unknown		-	
-zone/zone.cpp Zone::ClearSpawnTimers	unknown		-	
+zone/zone.cpp Zone::ClearSpawnTimers	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	
 zone/zone.cpp Zone::CountAuth	unknown		-	
@@ -11326,7 +11326,7 @@ zone/zone.cpp Zone::DeleteBucket	unknown		-
 zone/zone.cpp Zone::DeleteQGlobal	unknown		-	
 zone/zone.cpp Zone::DeleteVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/zone.cpp Zone::DisableRespawnTimers	unknown		-	
+zone/zone.cpp Zone::DisableRespawnTimers	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureCountIncrease	present	crates/zone/src/adventure.rs	-	

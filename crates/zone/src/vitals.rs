@@ -469,6 +469,17 @@ impl Client {
             .adjust_mana_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
     }
 
+    /// `Client::CalcBaseManaRegen`: sitting (or mounted) with the meditate skill is worth more than 2
+    pub fn calc_base_mana_regen(&self) -> i64 {
+        let level = i64::from(self.level);
+        let skill = i64::from(self.pp.skills[MEDITATE]);
+        if (self.is_sitting() || self.horse_id != 0) && skill > 0 {
+            ((skill / 10 + (level - level / 4)) / 4) + 4
+        } else {
+            2
+        }
+    }
+
     pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
         (i64::from(rules.i("Character:ItemManaRegenCap"))
             + self.regen_cap_bonus(318, |m| i64::from(m.item_mana_regen_cap)))

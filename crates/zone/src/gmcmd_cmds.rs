@@ -1657,6 +1657,11 @@ impl Server {
                 return;
             }
             Tgt::Client(i) => {
+                // Mob::ShowStats of a player: the stats window (or its chat form)
+                if self.entity.clients.contains_key(&i) {
+                    self.show_client_stats(id, i);
+                    return;
+                }
                 let Some(c) = self.entity.clients.get(&i) else {
                     return;
                 };

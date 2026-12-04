@@ -6310,6 +6310,75 @@ end"
 
 /// Kept C++ quirk of `LuaCreateNPCParse`: a missing numeric field writes its default into `size`, not into itself
 #[test]
+fn afk_feigned_max_level_consumption_and_exp_enabled_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetAFK(1) c:SetFeigned(true) c:SetClientMaxLevel(70) c:SetConsumption(1000, 2000) c:SetEXPEnabled(false)
+  e.self:Say(c:GetClientMaxLevel())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64, args[1] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("SetAFK", 1, 0),
+            ("SetFeigned", 1, 0),
+            ("SetClientMaxLevel", 70, 0),
+            ("SetConsumption", 1000, 2000),
+            ("SetEXPEnabled", 0, 0),
+        ]
+    );
+}
+
+#[test]
+fn zone_signal_instance_time_and_spawn_timer_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local z = eq.get_zone()
+  z:Signal(7)
+  z:SetInstanceTimeRemaining(300)
+  z:ClearSpawnTimers()
+  z:DisableRespawnTimers()
+  eq.clear_spawn_timers()
+  e.self:Say(z:GetInstanceTimeRemaining())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::ZoneSet { key, value } => Some((key, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            ("signal", 7),
+            ("instance_time_remaining", 300),
+            ("clear_spawn_timers", 0),
+            ("disable_respawn_timers", 0),
+            ("clear_spawn_timers", 0),
+        ]
+    );
+}
+
+#[test]
 fn log_calls_instance_ids_and_spawned_npc_counts() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

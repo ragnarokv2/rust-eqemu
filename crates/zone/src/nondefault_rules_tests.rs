@@ -735,19 +735,78 @@ fn heroic_stats_scale_with_data_buckets() {
     let buckets = std::collections::HashMap::from([
         ("HSTR-ShieldAC".to_string(), 20.0f32),
         ("HSTA-MaxHP".to_string(), 0.2),
+        ("HSTR-MeleeDamage".to_string(), 5.0),
+        ("HDEX-RangedDamage".to_string(), 3.0),
     ]);
-    for (value, shield, hp) in [("false", 1, 100), ("true", 21, 120)] {
+    for (value, shield, hp, melee, ranged) in [("false", 1, 100, 1, 1), ("true", 21, 120, 6, 4)] {
         s.rules
             .set("Character:HeroicStatsUseDataBucketsToScale", value);
         let mut b = ItemBonuses::default();
         // heroic STR 10 and STA 10
         b.heroic[0] = 10;
         b.heroic[1] = 10;
+        b.heroic[2] = 10;
         b.calc_heroic(1, &s.rules, &buckets);
         assert_eq!(
-            (b.heroic_str_shield_ac, b.heroic_max_hp),
-            (shield, hp),
+            (
+                b.heroic_str_shield_ac,
+                b.heroic_max_hp,
+                b.heroic_str_melee_damage,
+                b.heroic_dex_ranged_damage
+            ),
+            (shield, hp, melee, ranged),
             "{value}"
         );
     }
+}
+
+// Mob::ShowStats / SendStatsWindow: Character:UseNewStatsWindow shows a player's stats as a window (the stats
+// button's popup), else as chat lines; Client::LevelRegen with Character:BaseHPRegenBonusRaces is its base regen.
+#[test]
+fn the_stats_window_or_its_chat_form() {
+    use crate::spell_effects::tests::zone_fixture;
+    for (value, window) in [("true", true), ("false", false)] {
+        let (mut s, c, _) = zone_fixture();
+        s.rules.set("Character:UseNewStatsWindow", value);
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.pp.race = 1;
+            cl.outbox.clear();
+        }
+        s.show_client_stats(c, c);
+        let outbox = &s.entity.clients[&c].outbox;
+        let popup: Vec<_> = outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage)
+            .collect();
+        assert_eq!(popup.len(), usize::from(window), "{value}");
+        if window {
+            assert!(has(&popup[0].1, b"Race: HUM"));
+            assert!(has(&popup[0].1, b"Mitigation AC"));
+        }
+        let chat = outbox
+            .iter()
+            .any(|(_, b)| has(b, b"Statistics Information for"));
+        assert_eq!(chat, !window, "{value}");
+        // both forms end with the base race line
+        assert!(outbox.iter().any(|(_, b)| has(b, b"Base Race: Human")));
+    }
+}
+
+#[test]
+fn level_regen_and_the_bonus_races() {
+    let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.level = 10;
+    // the default rule 4352: Troll (256) and Iksar (4096)
+    let bonus = s.rules.i("Character:BaseHPRegenBonusRaces");
+    c.pp.race = 1;
+    assert_eq!(c.level_regen(bonus), 1, "a human standing");
+    c.pp.race = 9;
+    assert_eq!(c.level_regen(bonus), 2, "a troll standing");
+    assert_eq!(c.level_regen(0), 1, "no bonus races");
+    c.level = 60;
+    assert_eq!(c.level_regen(bonus), 12, "a troll at 60: 4 * 3");
+    c.pp.race = 1;
+    assert_eq!(c.level_regen(bonus), 4);
 }

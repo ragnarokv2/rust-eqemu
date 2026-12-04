@@ -617,6 +617,15 @@ impl Server {
         if let Some(z) = self.zone.as_mut() {
             z.process_auth();
         }
+        // Zone::Process: one queued Zones:Signal a pass is EVENT_SIGNAL of the zone script
+        if let Some(sig) = self.zone.as_mut().and_then(|z| z.zone_signals.pop_front()) {
+            self.quest_event_zone(
+                crate::quest::Event::Signal,
+                &sig.to_string(),
+                0,
+                Default::default(),
+            );
+        }
         // spawn_conditions.Process, the spawn2 pass, delayed grids; MobMovementManager last
         self.zone_spawn_process().await;
         self.client_fear_process();

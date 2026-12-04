@@ -221,8 +221,10 @@ pub struct Npc {
     pub aura: Option<Box<crate::aura::AuraState>>,
     /// m_GuardPointSaved (SaveGuardSpotCharm)
     pub guard_point_charm: [f32; 4],
-    /// the `default_*` stats and special abilities `NPC::ModifyStatsOnCharm` puts back, kept while charmed
-    pub charm_saved: Option<Box<CharmSaved>>,
+    /// the type as the NPC was made from it: the `default_*` stats and special abilities (`default_ac`,
+    /// `default_special_abilities` ...) that `NPC::ModifyStatsOnCharm` puts back when a charm ends. The C++ captures
+    /// them in the constructor, so a change made to the NPC afterwards does not come back.
+    pub spawn_type: Arc<NpcType>,
     pub base_runspeed: i32,
     pub base_walkspeed: i32,
     pub texture: u8,
@@ -353,13 +355,6 @@ pub(crate) fn improved_taunt_hate(n: &Npc, other: u16, hate: i64) -> i64 {
         return hate;
     }
     hate * i64::from(modifier) / 100
-}
-
-/// What `NPC::ModifyStatsOnCharm` restores when the charm ends.
-#[derive(Clone)]
-pub struct CharmSaved {
-    pub combat: crate::combat_data::NpcCombatData,
-    pub special_abilities: String,
 }
 
 impl Npc {
@@ -508,7 +503,7 @@ impl Npc {
             regen_sec: crate::timer::Timer::new(1000),
             aura: None,
             guard_point_charm: [-1.0, -1.0, -1.0, 0.0],
-            charm_saved: None,
+            spawn_type: t.clone(),
             base_runspeed,
             base_walkspeed,
             texture: t.texture,

@@ -2029,6 +2029,13 @@ impl Server {
         }
         let w = self.weapon_damage_against(source, &d, Some(bow), gm);
         let am = self.weapon_damage_against(source, &d, Some(ammo), gm);
+        // Combat:ProjectileDmgOnImpact: the arrow flies and the damage of bow and arrow is done when it arrives (a
+        // shooter with all its shots in the air shoots nothing, as upstream)
+        if self.rules.b("Combat:ProjectileDmgOnImpact") {
+            self.try_projectile_attack(source, target, sk::ARCHERY, w + am, ammo.id, 4.0)
+                .await;
+            return;
+        }
         Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (w, am))).await;
     }
 
@@ -2072,6 +2079,58 @@ impl Server {
         // a feigning client adds no hate; feign death is not ported, so no one is feigned
         Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
+    }
+
+    /// `Mob::ProjectileAttack` when a ranged shot arrives: `DoArcheryAttackDmg` / `DoThrowingAttackDmg` of the
+    /// client with the damage the shot carried, or `NPC::DoRangedAttackDmg`.
+    pub(crate) async fn land_ranged_projectile(
+        &mut self,
+        source: u16,
+        target: u16,
+        skill: usize,
+        damage: i64,
+    ) {
+        if self.entity.mob_ref(target).is_none() || !self.attack_allowed(source, target) {
+            return;
+        }
+        if self.entity.npcs.contains_key(&source) {
+            Box::pin(self.npc_ranged_damage(source, target)).await;
+            return;
+        }
+        let (Some(mut a), Some(d)) = (self.fighter(source), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+            return;
+        }
+        if skill == sk::THROWING {
+            let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target))
+            else {
+                return;
+            };
+            a.behind = behind(from, to);
+            let hit = DamageHitInfo {
+                base_damage: if damage > 0 { damage } else { -1 },
+                skill: sk::THROWING,
+                hand: SLOT_RANGE,
+                ..Default::default()
+            };
+            Box::pin(self.finish_special_hit(
+                source,
+                target,
+                a,
+                d,
+                hit,
+                damage.max(0),
+                from,
+                to,
+                0,
+            ))
+            .await;
+        } else {
+            Box::pin(self.ranged_hit(source, target, a, d, sk::ARCHERY, (damage, 0))).await;
+        }
     }
 
     /// `Client::ThrowingAttack`
@@ -2122,18 +2181,26 @@ impl Server {
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
         if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
             let w = self.weapon_damage_against(id, &d, Some(&used), gm);
-            // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
-            let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target)) else {
-                return;
-            };
-            a.behind = behind(from, to);
-            let hit = DamageHitInfo {
-                base_damage: if w > 0 { w } else { -1 },
-                skill: sk::THROWING,
-                hand: SLOT_RANGE,
-                ..Default::default()
-            };
-            Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0)).await;
+            if self.rules.b("Combat:ProjectileDmgOnImpact") {
+                // the thrown item flies and its damage is done when it arrives
+                self.try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)
+                    .await;
+            } else {
+                // DoThrowingAttackDmg: no damage at all means an invulnerable hit and no hate
+                let (Some(from), Some(to)) = (self.combat_body(id), self.combat_body(target))
+                else {
+                    return;
+                };
+                a.behind = behind(from, to);
+                let hit = DamageHitInfo {
+                    base_damage: if w > 0 { w } else { -1 },
+                    skill: sk::THROWING,
+                    hand: SLOT_RANGE,
+                    ..Default::default()
+                };
+                Box::pin(self.finish_special_hit(id, target, a, d, hit, w.max(0), from, to, 0))
+                    .await;
+            }
         }
         if self.rules.b("Combat:ThrowingConsumesAmmo") {
             Box::pin(self.delete_item_in_inventory(id, slot, 1, true, true)).await;
@@ -2151,7 +2218,6 @@ impl Server {
         if n.combat.ranged.active() {
             return;
         }
-        let (base_d, min_d, _) = crate::combat::npc_damage_values(n);
         let delay = n.npc_type.combat.attack_delay as i32;
         let Some(m) = self.fighter(id) else { return };
         if m.special[spec::RANGED_ATTACK] == 0 {
@@ -2183,41 +2249,68 @@ impl Server {
             if !self.attack_allowed(id, target) {
                 return;
             }
-            let (Some(mut am), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+            let Some(d) = self.fighter(target) else {
                 return;
             };
             let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
             if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
                 return;
             }
-            // NPC::DoRangedAttackDmg
-            let mult = f64::from(self.rules.r("Combat:ArcheryNPCMultiplier"));
-            let (base, min) = ((base_d as f64 * mult) as i64, (min_d as f64 * mult) as i64);
-            am.behind = behind(a, b);
-            let hit = DamageHitInfo {
-                base_damage: base,
-                min_damage: min,
-                skill: sk::ARCHERY,
-                hand: SLOT_RANGE,
-                ..Default::default()
-            };
-            let (hit, _) = resolve(
-                self.rules.f(),
-                &mut am,
-                &d,
-                &self.rules.formula,
-                hit,
-                false,
-                &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
-            );
-            let mut hit = hit;
-            let mut hate = 0;
-            if hit.damage_done > 0 {
-                hit.damage_done += hit.damage_done * i64::from(p[3]) / 100;
-                hate = hit.damage_done;
+            // Combat:ProjectileDmgOnImpact (NPC::DoRangedAttackDmg with Launch): the shot flies, the damage is
+            // done when it arrives; the picture is the NPC's ammo model ("IT10")
+            if self.rules.b("Combat:ProjectileDmgOnImpact") {
+                self.try_projectile_attack(id, target, sk::ARCHERY, 0, 0, 4.0)
+                    .await;
+                continue;
             }
-            Box::pin(self.deliver_hit(id, target, hit, Some(hate))).await;
+            Box::pin(self.npc_ranged_damage(id, target)).await;
         }
+    }
+
+    /// `NPC::DoRangedAttackDmg` (the damage part): one shot of the ranged attack ability at `target`.
+    async fn npc_ranged_damage(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get(&id) else {
+            return;
+        };
+        let (base_d, min_d, _) = crate::combat::npc_damage_values(n);
+        let Some(m) = self.fighter(id) else { return };
+        let p = m.special_param[spec::RANGED_ATTACK];
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let (Some(mut am), Some(d)) = (self.fighter(id), self.fighter(target)) else {
+            return;
+        };
+        let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
+        if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
+            return;
+        }
+        let mult = f64::from(self.rules.r("Combat:ArcheryNPCMultiplier"));
+        let (base, min) = ((base_d as f64 * mult) as i64, (min_d as f64 * mult) as i64);
+        am.behind = behind(a, b);
+        let hit = DamageHitInfo {
+            base_damage: base,
+            min_damage: min,
+            skill: sk::ARCHERY,
+            hand: SLOT_RANGE,
+            ..Default::default()
+        };
+        let (hit, _) = resolve(
+            self.rules.f(),
+            &mut am,
+            &d,
+            &self.rules.formula,
+            hit,
+            false,
+            &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
+        );
+        let mut hit = hit;
+        let mut hate = 0;
+        if hit.damage_done > 0 {
+            hit.damage_done += hit.damage_done * i64::from(p[3]) / 100;
+            hate = hit.damage_done;
+        }
+        Box::pin(self.deliver_hit(id, target, hit, Some(hate))).await;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -3137,6 +3230,8 @@ mod tests {
         z.can_combat = true;
         z.spawns.random = Box::new(Scripted::new(values));
         s.zone = Some(z);
+        // the tests below see the damage at once; the shot that flies has its own test
+        s.rules.set("Combat:ProjectileDmgOnImpact", "false");
         crate::timer::set_for_test(10_000);
         s
     }
@@ -3801,6 +3896,43 @@ mod tests {
                 .charges,
             18
         );
+    }
+
+    /// `Combat:ProjectileDmgOnImpact` (upstream's default): the arrow leaves at once (and is used up), the damage
+    /// comes when it arrives.
+    #[tokio::test]
+    async fn archery_with_projectile_damage_on_impact_hurts_when_the_arrow_arrives() {
+        let mut s = server_with_zone(&[]);
+        s.rules.set("Combat:ProjectileDmgOnImpact", "true");
+        let c = archer(&mut s);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(80.0, 0.0));
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), RANGED, sk::ARCHERY)
+            .await;
+        assert!(damage_packets(&mut s, c).is_empty(), "nothing yet");
+        assert_eq!(s.spell_projectiles[&c].len(), 1);
+        let ammo = |s: &Server| {
+            s.entity.clients[&c]
+                .items
+                .inv
+                .get(invslot::slotAmmo)
+                .unwrap()
+                .charges
+        };
+        assert_eq!(ammo(&s), 19, "the arrow is spent when it leaves");
+        s.zone.as_mut().unwrap().spawns.frame_time = 10.0;
+        s.process_spell_projectiles().await;
+        s.process_spell_projectiles().await;
+        assert!(s.spell_projectiles.is_empty());
+        let hits = damage_packets(&mut s, c);
+        assert_eq!(
+            hits.iter()
+                .find(|h| h.source == c)
+                .expect("the arrow")
+                .r#type,
+            7
+        );
+        assert!(s.entity.npcs[&n].combat.hate.contains(c));
     }
 
     /// Double Ranged Attack (SE 347, 100 percent): one command looses two arrows, the second one past the

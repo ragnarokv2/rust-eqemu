@@ -144,11 +144,60 @@ impl Server {
     /// The entity a caster aims at when the spell does not use the requested target
     /// (DetermineSpellTargets' spell_target / ae_center).
     pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
+        self.spell_aim_slot(caster, requested, spell, false)
+    }
+
+    /// Target group buff (`Character:EnableTGB`, the client's /tgb): a group spell that lasts takes the group of the
+    /// target instead of the caster's own, when the target is a player or a pet of one. Cast from an item only with
+    /// `Spells:AllowItemTGB`. `None`: a pet target of a spell that does not affect pets (NO_CAST_ON_PET).
+    fn tgb_group_target(
+        &self,
+        caster: u16,
+        requested: u16,
+        spell: &SpellData,
+        item: bool,
+    ) -> Option<Option<u16>> {
+        use st::*;
+        let f = &spell.formula;
+        let tgb_on = self.rules.b("Character:EnableTGB")
+            && self.entity.clients.get(&caster).is_some_and(|c| c.tgb);
+        // IsTGBCompatibleSpell: a beneficial spell with a duration that is not a song or an illusion
+        let compatible = !f.detrimental
+            && f.buff_duration != 0
+            && !crate::bard::is_bard_song(spell)
+            && !f.effect_id.contains(&58);
+        if !(tgb_on && compatible && (!item || self.rules.b("Spells:AllowItemTGB"))) {
+            return Some(Some(caster));
+        }
+        let owner = self.pet_owner_of(requested);
+        let valid = requested != 0
+            && !self.entity.corpses.contains_key(&requested)
+            && (self.entity.clients.contains_key(&requested)
+                || owner.is_some_and(|o| self.entity.clients.contains_key(&o)));
+        let aim = if valid { requested } else { caster };
+        if f.target_type == GROUP_NO_PETS && self.pet_owner_of(aim).is_some() {
+            return None;
+        }
+        Some(Some(aim))
+    }
+
+    /// [`spell_aim`](Self::spell_aim) for a cast from an item (`item`) or not.
+    pub(crate) fn spell_aim_slot(
+        &self,
+        caster: u16,
+        requested: u16,
+        spell: &SpellData,
+        item: bool,
+    ) -> Option<u16> {
         use st::*;
         let f = &spell.formula;
         match f.target_type {
-            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | GROUP | GROUP_TELEPORT | GROUP_NO_PETS
-            | DIRECTIONAL | BEAM | HATE_LIST | RING => Some(caster),
+            GROUP | GROUP_TELEPORT | GROUP_NO_PETS => {
+                self.tgb_group_target(caster, requested, spell, item)?
+            }
+            SELF | AE_CASTER | AE_CLIENT_V1 | AE_BARD | DIRECTIONAL | BEAM | HATE_LIST | RING => {
+                Some(caster)
+            }
             AE_TARGET_HATE_LIST | AREA_CLIENT_ONLY | AREA_NPC_ONLY => {
                 if spell.range > 0.0 {
                     (requested != 0).then_some(requested)
@@ -306,7 +355,15 @@ impl Server {
                 }
             }
             CastAction::Group => self
-                .spell_group(caster, f.target_type != GROUP_NO_PETS)
+                // TGB: the group of the aimed player (or the owner of the aimed pet), else the caster's own
+                .spell_group(
+                    if aim == caster {
+                        caster
+                    } else {
+                        self.pet_owner_of(aim).unwrap_or(aim)
+                    },
+                    f.target_type != GROUP_NO_PETS,
+                )
                 .into_iter()
                 .filter(|&m| {
                     self.mob_pos(m).is_some_and(|p| {

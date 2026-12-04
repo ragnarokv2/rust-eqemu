@@ -61,6 +61,8 @@ pub struct ZoneEntryReads {
     pub tasks: Option<Result<crate::task_manager::TaskRaw, String>>,
     /// `GetCharMaxLevelFromBucket` when `Character:PerCharacterBucketMaxLevel` is on, else 0
     pub client_max_level: u8,
+    /// the heroic scaling buckets of the character (`HeroicBonusBucket`), when the rule is on
+    pub heroic_buckets: Vec<(String, String)>,
     /// what `complete_connect` reads (None: it reads for itself, as the tests that run the writer inline do)
     pub connect: Option<ConnectReads>,
 }
@@ -233,6 +235,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
     let pet_rule = rules.b("Character:PetZoneWithOwner");
     let task_rule = rules.b("TaskSystem:EnableTaskSystem");
     // Character:PerCharacterQglobalMaxLevel wins over the bucket rule (it is read in finish_zone_entry)
+    let heroic_scale = rules.b("Character:HeroicStatsUseDataBucketsToScale");
     let bucket_max_level = rules.b("Character:PerCharacterBucketMaxLevel")
         && !rules.b("Character:PerCharacterQglobalMaxLevel");
     let record_tasks = rules.b("TaskSystem:RecordCompletedTasks");
@@ -272,6 +275,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         guild,
         tasks,
         client_max_level,
+        heroic_buckets,
     ) = tokio::join!(
         read_inventory(&db, cid),
         db.mail_key(cid),
@@ -315,6 +319,13 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
                 0
             }
         },
+        async {
+            if heroic_scale {
+                db.character_buckets(cid, &HEROIC_BUCKETS).await
+            } else {
+                vec![]
+            }
+        },
     );
     ZoneEntryReads {
         account,
@@ -337,6 +348,7 @@ pub async fn read_zone_entry(j: ZoneEntryJob) -> ZoneEntryReads {
         guild,
         tasks,
         client_max_level,
+        heroic_buckets,
         connect: None,
     }
 }
@@ -348,6 +360,30 @@ pub async fn char_max_level_from_bucket(db: &Db, cid: u32) -> u8 {
     // Strings::IsNumber then ToUnsignedInt cast to uint8
     v.trim().parse::<u64>().map_or(0, |n| n as u8)
 }
+
+/// `HeroicBonusBucket` (common/emu_constants.h): the data buckets that scale the heroic stats
+pub const HEROIC_BUCKETS: [&str; 20] = [
+    "HWIS-MaxMana",
+    "HWIS-ManaRegen",
+    "HWIS-HealAmt",
+    "HINT-MaxMana",
+    "HINT-ManaRegen",
+    "HINT-SpellDmg",
+    "HSTR-MeleeDamage",
+    "HSTR-ShieldAC",
+    "HSTR-MaxEndurance",
+    "HSTR-EnduranceRegen",
+    "HSTA-MaxHP",
+    "HSTA-HPRegen",
+    "HSTA-MaxEndurance",
+    "HSTA-EnduranceRegen",
+    "HAGI-Avoidance",
+    "HAGI-MaxEndurance",
+    "HAGI-EnduranceRegen",
+    "HDEX-RangedDamage",
+    "HDEX-MaxEndurance",
+    "HDEX-EnduranceRegen",
+];
 
 /// `Client::GetCharMaxLevelFromQGlobal`: the numeric quest global `CharMaxLevel` that applies to the character in
 /// the zone (the character's own, or one for everyone), else 0.

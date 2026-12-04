@@ -599,3 +599,155 @@ fn npc_innate_proc_override() {
         assert!(!s.is_innate_proc_override(c, 900), "a client has none");
     }
 }
+
+// Mob::TryProjectileAttack / ProjectileAttack: with Combat:ProjectileDmgOnImpact a ranged shot flies and does its damage
+// when it arrives, not when it is fired.
+#[tokio::test]
+async fn projectile_damage_on_impact() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, npc) = zone_fixture();
+    s.entity.clients.get_mut(&c).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+    s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+    assert!(s.try_projectile_attack(c, npc, 7, 40, 0, 4.0).await);
+    assert_eq!(s.spell_projectiles[&c].len(), 1, "in the air");
+    assert_eq!(s.entity.npcs[&npc].current_hp, 100, "nothing yet");
+    // the flight is over after a long frame: the shot is gone (and has hit or missed)
+    s.zone.as_mut().unwrap().spawns.frame_time = 10.0;
+    s.process_spell_projectiles().await;
+    s.process_spell_projectiles().await;
+    assert!(s.spell_projectiles.is_empty());
+    // a shooter with all its shots in the air shoots no more
+    for _ in 0..10 {
+        assert!(s.try_projectile_attack(c, npc, 7, 40, 0, 4.0).await);
+    }
+    assert!(!s.try_projectile_attack(c, npc, 7, 40, 0, 4.0).await);
+}
+
+// NPC::SpawnZoneController: Zone:UseZoneController (upstream default on) gives the zone an invisible NPC of type 10 that
+// its zone_controller script runs on.
+#[tokio::test]
+async fn the_zone_controller_npc() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, npc) = zone_fixture();
+    s.rules.set("Zone:UseZoneController", "false");
+    assert!(!s.spawn_zone_controller());
+    assert!(!s.entity.npcs.values().any(|n| n.npc_type.npc_id == 10));
+    s.rules.set("Zone:UseZoneController", "true");
+    assert!(s.spawn_zone_controller());
+    let id = s
+        .entity
+        .npcs
+        .iter()
+        .find(|(_, n)| n.npc_type.npc_id == 10)
+        .map(|(id, _)| *id)
+        .expect("the controller");
+    assert!(s.is_zone_controller(id));
+    assert!(!s.is_zone_controller(npc) && !s.is_zone_controller(c));
+    let spawn = s.entity.npcs[&id].create_spawn_packet(&s.rules);
+    let invis = spawn.spawn.invis;
+    assert_eq!(invis, 255, "gm invisible");
+    // no script: its events return nothing, and its own are not dispatched to it
+    assert_eq!(
+        s.dispatch_zone_controller_event(
+            crate::quest::Event::SpawnZone,
+            Some(eq_quest_lua::EntRef::npc(u32::from(npc))),
+            "",
+            &[]
+        ),
+        0
+    );
+}
+
+// Mob::SpellFinished: a beacon takes the heading of the caster only with Spells:FixBeaconHeading (live: north).
+#[test]
+fn fix_beacon_heading() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    for (value, heading) in [("false", 0.0), ("true", 77.0)] {
+        let (mut s, c, _) = zone_fixture();
+        s.rules.set("Spells:FixBeaconHeading", value);
+        let mut sp = spell(900, 0, -10, 0, true);
+        sp.extra.ints.ae_duration = 5000;
+        s.add_beacon([1.0, 2.0, 3.0, 77.0], c, &std::sync::Arc::new(sp), 0);
+        assert_eq!(s.beacons[0].pos[3], heading, "{value}");
+    }
+}
+
+// Mob::DetermineSpellTargets, ST_Group: with the target group buff on (/tgb) a lasting beneficial group spell takes the
+// target's group; from an item only with Spells:AllowItemTGB.
+#[test]
+fn target_group_buff_and_the_item_rule() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, a, _) = zone_fixture();
+    let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    other.client_state = ClientState::Connected;
+    let b = s.entity.add_client(other);
+    let mut sp = spell(995, 1, 10, 100, false);
+    sp.formula.target_type = 3;
+    s.rules.set("Character:EnableTGB", "true");
+    s.entity.clients.get_mut(&a).unwrap().tgb = true;
+    // from a gem: the target's group; from an item: the caster's, unless the rule lets the item through
+    assert_eq!(s.spell_aim_slot(a, b, &sp, false), Some(b));
+    assert_eq!(s.spell_aim_slot(a, b, &sp, true), Some(a));
+    s.rules.set("Spells:AllowItemTGB", "true");
+    assert_eq!(s.spell_aim_slot(a, b, &sp, true), Some(b));
+    // no /tgb, or a detrimental spell: the caster's own group
+    s.entity.clients.get_mut(&a).unwrap().tgb = false;
+    assert_eq!(s.spell_aim_slot(a, b, &sp, false), Some(a));
+}
+
+// Mob::Say / Mob::Message: Chat:QuestDialogueUsesDialogueWindow turns what an NPC says to the clients that target it
+// (and what is told to a client) into a dialogue window, not chat.
+#[test]
+fn quest_dialogue_uses_the_dialogue_window() {
+    use crate::spell_effects::tests::zone_fixture;
+    for (value, window) in [("false", false), ("true", true)] {
+        let (mut s, c, npc) = zone_fixture();
+        s.rules.set("Chat:QuestDialogueUsesDialogueWindow", value);
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.data_loaded = true;
+            cl.combat.target = Some(npc);
+            cl.position = [0.0; 4];
+        }
+        s.entity.npcs.get_mut(&npc).unwrap().position = [5.0, 5.0, 0.0, 0.0];
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.quest_apply(vec![crate::quest::Action::Say(
+            u32::from(npc),
+            "Hail".into(),
+        )]);
+        let outbox = &s.entity.clients[&c].outbox;
+        let level_message = outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_OnLevelMessage);
+        let chat = outbox
+            .iter()
+            .any(|(op, _)| *op == eq_rof2::ops::OP_FormattedMessage);
+        assert_eq!((level_message, chat), (window, !window), "{value}");
+    }
+}
+
+// Mob::SetHeroicStrBonuses (and the other heroic stats): Character:HeroicStatsUseDataBucketsToScale adds the stat times
+// the character's bucket (HSTR-ShieldAC ...) to what the rule's multiplier gives.
+#[test]
+fn heroic_stats_scale_with_data_buckets() {
+    use crate::bonuses::ItemBonuses;
+    let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+    let buckets = std::collections::HashMap::from([
+        ("HSTR-ShieldAC".to_string(), 20.0f32),
+        ("HSTA-MaxHP".to_string(), 0.2),
+    ]);
+    for (value, shield, hp) in [("false", 1, 100), ("true", 21, 120)] {
+        s.rules
+            .set("Character:HeroicStatsUseDataBucketsToScale", value);
+        let mut b = ItemBonuses::default();
+        // heroic STR 10 and STA 10
+        b.heroic[0] = 10;
+        b.heroic[1] = 10;
+        b.calc_heroic(1, &s.rules, &buckets);
+        assert_eq!(
+            (b.heroic_str_shield_ac, b.heroic_max_hp),
+            (shield, hp),
+            "{value}"
+        );
+    }
+}

@@ -533,7 +533,8 @@ impl Server {
             times.iter().map(|e| (e.id, e.start, e.duration)).collect();
         let spawn_times = crate::spawn2::spawn_times(&rows, unix_now());
         log!(Info, "Loaded [{}] respawn timer(s)", times.len());
-        // NPC::SpawnZoneController (Zone:UseZoneController): not ported (see PORTING_STATUS.md)
+        // NPC::SpawnZoneController
+        self.spawn_zone_controller();
         if self.rules.b("Zone:StateSavingOnShutdown")
             && self.load_zone_state(&spawn_times, &disabled).await
         {
@@ -931,6 +932,12 @@ impl Server {
         // EVENT_DESPAWN (the NPC's script) and EVENT_DESPAWN_ZONE
         let npc_ref = eq_quest_lua::EntRef::npc(u32::from(nid));
         self.quest_event_npc(crate::quest::Event::Despawn, nid, None, "", 0, &[]);
+        self.dispatch_zone_controller_event(
+            crate::quest::Event::DespawnZone,
+            Some(npc_ref),
+            "",
+            &[],
+        );
         self.quest_event_zone(
             crate::quest::Event::DespawnZone,
             "",
@@ -1067,6 +1074,13 @@ impl Server {
             self.quest_event_loot_added(id, item_id, charges, augs);
         }
         self.quest_event_npc(crate::quest::Event::Spawn, id, None, "", 0, &[]);
+        // the zone controller hears of every spawn but its own
+        self.dispatch_zone_controller_event(
+            crate::quest::Event::SpawnZone,
+            Some(eq_quest_lua::EntRef::npc(u32::from(id))),
+            "",
+            &[],
+        );
         // EVENT_SPAWN_ZONE (the zone script hears of every spawn)
         self.quest_event_zone(
             crate::quest::Event::SpawnZone,

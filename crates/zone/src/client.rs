@@ -78,6 +78,9 @@ pub struct Client {
     pub character_id: u32,
     /// `Client::client_max_level`: the character's own maximum level (Character:PerCharacterBucketMaxLevel), 0 = the rules'
     pub client_max_level: u8,
+    /// the character's heroic scaling buckets (`HSTR-ShieldAC` ...) read at zone entry with
+    /// `Character:HeroicStatsUseDataBucketsToScale`
+    pub heroic_buckets: std::collections::HashMap<String, f32>,
     /// `Character:MarqueeHPUpdates` when the client came in
     pub marquee_hp_updates: bool,
     /// the GM's one notice that the GM flag shows the targets' buffs (the `SEE_BUFFS_FLAG` entity variable)
@@ -376,6 +379,7 @@ impl Client {
             account_id: 0,
             character_id: 0,
             client_max_level: 0,
+            heroic_buckets: Default::default(),
             marquee_hp_updates: rules.b("Character:MarqueeHPUpdates"),
             see_buffs_flag: false,
             admin: 0,

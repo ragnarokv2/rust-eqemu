@@ -433,7 +433,7 @@ impl ItemBonuses {
                 }
             }
         }
-        b.calc_heroic(c.class_, rules);
+        b.calc_heroic(c.class_, rules, &c.heroic_buckets);
         // CalcEdibleBonuses runs after CalcHeroicBonuses: the heroic scaling does not see them
         b.calc_edible(&cx, c);
         b
@@ -459,11 +459,39 @@ impl ItemBonuses {
         }
     }
 
-    /// Mob::CalcHeroicBonuses (the data-bucket scaling rule is off by default and not ported)
-    fn calc_heroic(&mut self, class: u8, rules: &Rules) {
+    /// Mob::CalcHeroicBonuses. `buckets` holds the character's data buckets of the heroic scaling
+    /// (`Character:HeroicStatsUseDataBucketsToScale`, `CheckHeroicBonusesDataBuckets`): the bucket's value, 0 when it has none.
+    /// Not ported: `heroic_str_melee_damage` and `heroic_dex_ranged_damage` (their consumers are not).
+    pub(crate) fn calc_heroic(
+        &mut self,
+        class: u8,
+        rules: &Rules,
+        buckets: &std::collections::HashMap<String, f32>,
+    ) {
         let [h_str, h_sta, _h_dex, _h_agi, h_int, h_wis, _] = self.heroic;
         let [_, _, h_dex, h_agi, ..] = self.heroic;
         let f = |v: i32| v as f32;
+        let scale = rules.b("Character:HeroicStatsUseDataBucketsToScale");
+        let bucket = |name: &str| {
+            if scale {
+                buckets.get(name).copied().unwrap_or(0.0)
+            } else {
+                0.0
+            }
+        };
+        // the bucket part of every stat is added after the rule's part, as in the C++
+        let (wis_buckets, int_buckets) = (
+            [
+                bucket("HWIS-MaxMana"),
+                bucket("HWIS-ManaRegen"),
+                bucket("HWIS-HealAmt"),
+            ],
+            [
+                bucket("HINT-MaxMana"),
+                bucket("HINT-ManaRegen"),
+                bucket("HINT-SpellDmg"),
+            ],
+        );
         if h_wis != 0 {
             let m = rules.r("Character:HeroicWisdomMultiplier");
             let caster = matches!(class, 2 | 3 | 4 | 6 | 10 | 15);
@@ -473,6 +501,13 @@ impl ItemBonuses {
             }
             self.heal_amt +=
                 (f(h_wis) * rules.r("Character:HeroicWisdomIncreaseHealAmtMultiplier")) as i32;
+            if scale {
+                if caster {
+                    self.heroic_max_mana += (f(h_wis) * wis_buckets[0] * 10.0) as i64;
+                    self.heroic_mana_regen += (f(h_wis) * wis_buckets[1] / 25.0) as i64;
+                }
+                self.heal_amt += (f(h_wis) * wis_buckets[2]) as i32;
+            }
         }
         if h_int != 0 {
             let m = rules.r("Character:HeroicIntelligenceMultiplier");
@@ -483,17 +518,29 @@ impl ItemBonuses {
             self.spell_dmg += (f(h_int)
                 * rules.r("Character:HeroicIntelligenceIncreaseSpellDmgMultiplier"))
                 as i32;
+            if scale {
+                if matches!(class, 5 | 11 | 12 | 13 | 14) {
+                    self.heroic_max_mana += (f(h_int) * int_buckets[0] * 10.0) as i64;
+                    self.heroic_mana_regen += (f(h_int) * int_buckets[1] / 25.0) as i64;
+                }
+                self.spell_dmg += (f(h_int) * int_buckets[2]) as i32;
+            }
         }
         if h_dex != 0 {
             let m = rules.r("Character:HeroicDexterityMultiplier");
             self.heroic_max_end += (f(h_dex) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_dex) * m / 4.0 / 50.0) as i64;
+            self.heroic_max_end += (f(h_dex) * bucket("HDEX-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_dex) * bucket("HDEX-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_agi != 0 {
             let m = rules.r("Character:HeroicAgilityMultiplier");
             self.heroic_agi_avoidance += (f(h_agi) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_agi) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_agi) * m / 4.0 / 50.0) as i64;
+            self.heroic_agi_avoidance += (f(h_agi) * bucket("HAGI-Avoidance") / 10.0) as i32;
+            self.heroic_max_end += (f(h_agi) * bucket("HAGI-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_agi) * bucket("HAGI-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_sta != 0 {
             let m = rules.r("Character:HeroicStaminaMultiplier");
@@ -501,12 +548,19 @@ impl ItemBonuses {
             self.heroic_hp_regen += (f(h_sta) * m / 20.0) as i64;
             self.heroic_max_end += (f(h_sta) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_sta) * m / 4.0 / 50.0) as i64;
+            self.heroic_max_hp += (f(h_sta) * bucket("HSTA-MaxHP") * 10.0) as i64;
+            self.heroic_hp_regen += (f(h_sta) * bucket("HSTA-HPRegen") / 20.0) as i64;
+            self.heroic_max_end += (f(h_sta) * bucket("HSTA-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_sta) * bucket("HSTA-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
         if h_str != 0 {
             let m = rules.r("Character:HeroicStrengthMultiplier");
             self.heroic_str_shield_ac += (f(h_str) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_str) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_str) * m / 4.0 / 50.0) as i64;
+            self.heroic_str_shield_ac += (f(h_str) * bucket("HSTR-ShieldAC") / 10.0) as i32;
+            self.heroic_max_end += (f(h_str) * bucket("HSTR-MaxEndurance") / 4.0 * 10.0) as i64;
+            self.heroic_end_regen += (f(h_str) * bucket("HSTR-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
     }
 

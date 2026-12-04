@@ -683,6 +683,8 @@ impl Server {
         let loot_data = format!("{} {} {corpse_name} {lootee}", inst.id(), inst.charges);
         let info = crate::item_scripts::item_info(&inst);
         let corpse_ref = eq_quest_lua::EntRef::corpse(u32::from(lootee));
+        // EVENT_LOOT_ZONE of the zone controller NPC first, then the player's EVENT_LOOT
+        let controller_stops = self.zone_controller_loot(id, &loot_data, info.clone(), corpse_ref);
         let mut prevent_loot = self.quest_event_player_ex(
             crate::quest::Event::Loot,
             id,
@@ -690,7 +692,8 @@ impl Server {
             0,
             Some(info),
             Some(corpse_ref),
-        ) != 0;
+        ) != 0
+            || controller_stops;
         // EVENT_LOOT_ZONE: the zone script
         if self.quest_event_zone(
             crate::quest::Event::LootZone,

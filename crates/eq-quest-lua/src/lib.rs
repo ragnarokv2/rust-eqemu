@@ -793,6 +793,31 @@ impl QuestEngine {
         })
     }
 
+    /// EVENT_LOOT_ZONE of the zone controller NPC: `init` is the looter, `e.item` and `e.corpse` as for the zone script.
+    pub fn event_npc_loot_zone(
+        &self,
+        npc: u32,
+        init: Option<EntRef>,
+        data: &str,
+        item: &ItemInfo,
+        corpse: EntRef,
+    ) -> i32 {
+        self.0
+            .player_extra
+            .replace((Some(item.clone()), Some(corpse)));
+        let r = self.0.event_npc_all(&NpcArgs {
+            event: Event::LootZone,
+            npc,
+            init,
+            data,
+            extra_data: 0,
+            extra_pointers: &[],
+            trade: None,
+        });
+        self.0.player_extra.replace((None, None));
+        r
+    }
+
     /// EVENT_LOOT_ADDED: an item was added to the NPC's loot (`NPC::AddLootDrop`); `e.item`, `item_id`,
     /// `item_name`, `item_charges` and the six `augment_*` of the instance
     pub fn event_npc_loot_added(&self, npc: u32, item: &ItemInfo, augments: [u32; 6]) -> i32 {
@@ -1543,6 +1568,40 @@ impl Inner {
                 t.set("language", a.extra_data)?;
             }
             Event::Death | Event::DeathComplete => self.fill_death_args(lua, t, a)?,
+            // the zone controller NPC hears the zone events (handle_npc_death, handle_npc_spawn_zone,
+            // handle_npc_despawn_zone and handle_npc_loot_zone)
+            Event::DeathZone => self.fill_death_args(lua, t, a)?,
+            Event::SpawnZone | Event::DespawnZone => {
+                t.set(
+                    "other",
+                    self.ent(
+                        lua,
+                        a.init.unwrap_or(EntRef {
+                            id: 0,
+                            kind: EntKind::Null,
+                        }),
+                    )?,
+                )?;
+            }
+            Event::LootZone => {
+                t.set(
+                    "other",
+                    self.ent(
+                        lua,
+                        a.init.unwrap_or(EntRef {
+                            id: 0,
+                            kind: EntKind::Null,
+                        }),
+                    )?,
+                )?;
+                let (item, corpse) = self.player_extra.borrow().clone();
+                if let Some(it) = item {
+                    t.set("item", lua.create_userdata(api::ItemInst::new(it))?)?;
+                }
+                if let Some(c) = corpse {
+                    t.set("corpse", self.ent(lua, c)?)?;
+                }
+            }
             // handle_npc_loot_added
             Event::LootAdded => {
                 if let Some(it) = self.player_extra.borrow().0.clone() {

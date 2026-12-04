@@ -8,8 +8,8 @@
 //!
 //! shortcut: a beacon is a record of the zone, not an entity (nothing targets or sees it); a ring
 //! spell (`ST_Ring`) is centered on the caster's target (the zone keeps no target ring location),
-//! `Spells:FixBeaconHeading` only changes a heading nothing reads; `CalcSpellPowerDistanceMod` is
-//! not applied to a wave.
+//! `Spells:FixBeaconHeading` keeps the caster's heading in the beacon (else north), though nothing reads it;
+//! `CalcSpellPowerDistanceMod` is not applied to a wave.
 
 use std::sync::Arc;
 
@@ -74,11 +74,15 @@ impl Server {
     /// Aim an AE duration spell at a beacon at `pos` (the cast's own landing is skipped).
     pub(crate) fn add_beacon(
         &mut self,
-        pos: [f32; 4],
+        mut pos: [f32; 4],
         caster: u16,
         spell: &Arc<SpellData>,
         adjust: i32,
     ) {
+        // live has a bug where the heading is always north
+        if !self.rules.b("Spells:FixBeaconHeading") {
+            pos[3] = 0.0;
+        }
         self.beacons
             .push(Beacon::new(pos, caster, spell.clone(), adjust));
     }

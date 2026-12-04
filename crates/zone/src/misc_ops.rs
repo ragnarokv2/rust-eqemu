@@ -64,8 +64,8 @@ impl Server {
 
     /// ServerOP_HotReloadQuests: HotReloadQuestsStruct {zone_short_name[200]}. The zone named (or every zone
     /// with the rule `HotReload:QuestsAutoReloadGlobalScripts` for "all") reloads its quest scripts.
-    /// (Upstream queues the reload for the next loop; and for "all" without the rule it only offers the GMs a
-    /// link to `#reload quest`; here the GMs are not told.)
+    /// The reload is queued for `process_quest_hot_reload`; for "all" without the rule the GMs (status 10 and up)
+    /// are told to reload (upstream offers saylinks for `#reload quest` and `#reload world 1`).
     pub(crate) fn world_hot_reload_quests(&mut self, d: &[u8]) {
         if d.len() < 200 {
             return;
@@ -80,9 +80,42 @@ impl Server {
         };
         let global = name == "all" && self.rules.b("HotReload:QuestsAutoReloadGlobalScripts");
         if name.eq_ignore_ascii_case(&local) || global {
-            self.quests_stop();
-            self.quests_start();
+            self.quest_hot_reload_queued = true;
+        } else if name == "all" {
+            for c in self.entity.clients.values_mut().filter(|c| c.admin >= 10) {
+                c.message(
+                    chat_color::YELLOW,
+                    "A quest, plugin, or global script has changed. Reload: [#reload quest] (locally) [#reload world 1] (globally)",
+                );
+            }
         }
+    }
+
+    /// `Zone::Process` hot reload check (every second): a queued reload runs `ZoneReload::HotReloadQuests`
+    /// (quests reload, timers reset with `HotReload:QuestsResetTimersWithReload`, `Zone::Repop` with
+    /// `HotReload:QuestsRepopWithReload`), and with `HotReload:QuestsRepopWhenPlayersNotInCombat` it waits until no
+    /// client has aggro.
+    pub(crate) async fn process_quest_hot_reload(&mut self) {
+        if !self.hot_reload_timer.check() || !self.quest_hot_reload_queued {
+            return;
+        }
+        if self.rules.b("HotReload:QuestsRepopWhenPlayersNotInCombat")
+            && self
+                .entity
+                .clients
+                .values()
+                .any(|c| c.vitals.aggro_count > 0)
+        {
+            return;
+        }
+        let reset = self.rules.b("HotReload:QuestsResetTimersWithReload");
+        if let Some(q) = &self.quests {
+            q.reload(reset);
+        }
+        if self.rules.b("HotReload:QuestsRepopWithReload") {
+            Box::pin(self.zone_repop(false)).await;
+        }
+        self.quest_hot_reload_queued = false;
     }
 
     /// Handle_OP_ConsiderCorpse: Consider_Struct {playerid, targetid, ...}: how long an NPC corpse has to decay,
@@ -308,5 +341,35 @@ mod tests {
         // string 495 with "2" and "5" (125 s = 2 minutes 5 seconds, a moment less)
         assert_eq!(&said[0].1[4..8], &495u32.to_le_bytes());
         assert!(said[0].1.windows(2).any(|w| w == b"2 "));
+    }
+
+    /// `Zone::Process` hot reload: the world's request only queues the reload; it runs on the 1 s timer, and with
+    /// `HotReload:QuestsRepopWhenPlayersNotInCombat` not while a client has aggro.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_queued_quest_reload_waits_for_the_timer_and_for_combat() {
+        let (mut s, _) = itest::server(0, itest::dead_db(), vec![]);
+        s.rules.set("HotReload:QuestsRepopWithReload", "false");
+        s.rules
+            .set("HotReload:QuestsRepopWhenPlayersNotInCombat", "true");
+        let id = client(&mut s);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut req = [0u8; 200];
+        req[..7].copy_from_slice(b"qeynos2");
+        s.world_hot_reload_quests(&req);
+        assert!(s.quest_hot_reload_queued);
+        s.entity.clients.get_mut(&id).unwrap().vitals.aggro_count = 1;
+        crate::timer::set_for_test(10_000);
+        s.process_quest_hot_reload().await;
+        assert!(s.quest_hot_reload_queued, "a client is in combat");
+        s.entity.clients.get_mut(&id).unwrap().vitals.aggro_count = 0;
+        crate::timer::set_for_test(12_000);
+        s.process_quest_hot_reload().await;
+        assert!(!s.quest_hot_reload_queued, "done once nobody fights");
+        // another zone's request is not queued
+        req[..8].copy_from_slice(b"freportw");
+        s.world_hot_reload_quests(&req);
+        assert!(!s.quest_hot_reload_queued);
     }
 }

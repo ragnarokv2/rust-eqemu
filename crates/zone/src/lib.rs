@@ -459,6 +459,9 @@ pub struct Server {
     pub scheduler_loaded: bool,
     /// hot reload: spells and items being read off the loop
     pub reload_jobs: Vec<hot_reload::ReloadJob>,
+    /// Zone::IsQuestHotReloadQueued and `hot_reload_timer` (1 s)
+    pub quest_hot_reload_queued: bool,
+    pub hot_reload_timer: timer::Timer,
     /// WorldServer::oocmuted
     pub ooc_muted: bool,
     /// `EQ::ProfanityManager` list (lower case words, profanity.rs)
@@ -645,6 +648,8 @@ impl Server {
             scheduler: eq_db_repos::scheduler::Scheduler::new(),
             scheduler_loaded: false,
             reload_jobs: vec![],
+            quest_hot_reload_queued: false,
+            hot_reload_timer: timer::Timer::new(1000),
             ooc_muted: false,
             profanity: vec![],
             alt_currency_list: None,
@@ -917,6 +922,7 @@ impl Server {
             self.phase("phase: frame time and spawn queue", t);
             let t = self.timed().then(Instant::now);
             self.poll_reload_jobs();
+            Box::pin(self.process_quest_hot_reload()).await;
             Box::pin(self.process_client_spells()).await;
             Box::pin(self.process_spell_projectiles()).await;
             Box::pin(self.process_bard_songs()).await;

@@ -942,9 +942,9 @@ Logging:PlayerEventsQSProcess	present	crates/world/src/player_events.rs	-	bool
 Logging:PlayerEventsIgnoreGMCommands	present	crates/zone/src/player_events.rs	-	string
 Logging:BatchPlayerEventProcessIntervalSeconds	present	crates/world/src/lib.rs	-	int
 Logging:BatchPlayerEventProcessChunkSize	present	crates/world/src/player_events.rs	-	int
-HotReload:QuestsRepopWithReload	missing		-	bool
-HotReload:QuestsRepopWhenPlayersNotInCombat	missing		-	bool
-HotReload:QuestsResetTimersWithReload	missing		-	bool
+HotReload:QuestsRepopWithReload	present	crates/zone/src/misc_ops.rs	-	bool
+HotReload:QuestsRepopWhenPlayersNotInCombat	present	crates/zone/src/misc_ops.rs	-	bool
+HotReload:QuestsResetTimersWithReload	present	crates/zone/src/misc_ops.rs	-	bool
 HotReload:QuestsAutoReloadGlobalScripts	present	crates/zone/src/misc_ops.rs	-	bool
 Expansion:CurrentExpansion	present	crates/eq-quest-lua/src/eq_misc.rs	-	int
 Expansion:UseCurrentExpansionAAOnly	present	crates/zone/src/aa.rs	-	bool

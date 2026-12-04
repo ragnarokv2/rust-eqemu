@@ -11366,7 +11366,7 @@ zone/zone.cpp Zone::Init	present	crates/zone/src/lib.rs	-
 zone/zone.cpp Zone::IsIdleWhenEmpty	unknown		-	
 zone/zone.cpp Zone::IsLoaded	unknown		-	
 zone/zone.cpp Zone::IsPausedTimer	unknown		-	
-zone/zone.cpp Zone::IsQuestHotReloadQueued	unknown		-	
+zone/zone.cpp Zone::IsQuestHotReloadQueued	present	crates/zone/src/lib.rs	-	
 zone/zone.cpp Zone::IsSpecialBindLocation	present	crates/zone/src/bind_effects.rs	-	
 zone/zone.cpp Zone::IsSpellBlocked	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::IsWaterZone	present	crates/eq-quest-lua/src/data_api.rs	-	
@@ -11466,7 +11466,7 @@ zone/zone_npc_factions.cpp Zone::LoadNPCFactionAssociations	unknown		-
 zone/zone_npc_factions.cpp Zone::LoadNPCFactions	unknown		-	
 zone/zone_npc_factions.cpp Zone::ReloadFactionAssociations	unknown		-	
 zone/zone_npc_factions.cpp Zone::ReloadNPCFactions	unknown		-	
-zone/zone_reload.cpp ZoneReload::HotReloadQuests	unknown		-	
+zone/zone_reload.cpp ZoneReload::HotReloadQuests	present	crates/zone/src/misc_ops.rs	-	
 zone/zone_save_state.cpp GetLootSerialized	present	crates/zone/src/zone_state.rs	-	2 definitions
 zone/zone_save_state.cpp GetLootdropIds	unknown		-	
 zone/zone_save_state.cpp GetVariablesDeserialized	present	crates/zone/src/zone_state.rs	-	

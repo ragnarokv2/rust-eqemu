@@ -81,8 +81,21 @@ impl Server {
         aa.wrapping_add(sp)
     }
 
+    /// `GiveDoubleRiposte[DOUBLE_RIPOSTE_SKILL_ATK_CHANCE]` and `[DOUBLE_RIPOSTE_SKILL]` (SE 224 with a limit
+    /// value above 0, AAs only): the chance and the skill of the skill attack a riposte adds; the first of the
+    /// best chances, as `Mob::ApplyAABonuses` keeps it.
+    pub(crate) fn skill_riposte(&self, id: u16) -> Option<(i32, usize)> {
+        let mut best: Option<(i32, usize)> = None;
+        for (chance, skill) in self.aa_effects(id, 224) {
+            if skill > 0 && best.map_or(0, |b| b.0) < chance {
+                best = Some((chance, skill as usize));
+            }
+        }
+        best
+    }
+
     /// `GiveDoubleRiposte[DOUBLE_RIPOSTE_CHANCE]` (SE 224, limit value 0): the best chance of the AAs plus the
-    /// best of the buffs (the skill attack riposte, limit value above 0, is not ported).
+    /// best of the buffs (the skill attack riposte, limit value above 0, is `skill_riposte`).
     pub(crate) fn give_double_riposte_chance(&mut self, id: u16) -> i32 {
         let best = |v: Vec<(i32, i32)>| v.into_iter().filter(|e| e.1 == 0).map(|e| e.0).max();
         let aa = best(self.aa_effects(id, 224));

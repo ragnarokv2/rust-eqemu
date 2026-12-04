@@ -1520,6 +1520,7 @@ impl Server {
     pub(crate) async fn melee_swing(&mut self, mut source: u16, mut target: u16, mut hand: i32) {
         let first = (source, target, hand);
         let mut pending = Vec::new();
+        let mut skill_ripostes = Vec::new();
         // Resolve ripostes before applying their suspended swings. Classic chains must stay bounded.
         for depth in 0..16 {
             let Some(swing) = self.single_swing(source, target, hand, depth != 0) else {
@@ -1543,6 +1544,12 @@ impl Server {
                         pending.push((source, target, swing));
                     }
                 }
+                // a skill attack with the riposte (the Return Kick AAs), done once the swings are dealt
+                if let Some((chance, skill)) = self.skill_riposte(source)
+                    && self.roll(chance)
+                {
+                    skill_ripostes.push((source, target, skill));
+                }
             }
             if !counter {
                 break;
@@ -1557,6 +1564,11 @@ impl Server {
             self.melee_life_tap(source, damage).await;
             // Client::Attack / NPC::Attack: CommonBreakInvisibleFromCombat
             self.common_break_invisible_from_combat(source);
+        }
+        for (source, target, skill) in skill_ripostes.into_iter().rev() {
+            if !self.has_died(source) && !self.has_died(target) {
+                Box::pin(self.riposte_skill_attack(source, target, skill)).await;
+            }
         }
         // NPC::Attack: a landed hit tries the NPC's weapon and buff procs
         if first_hit
@@ -3063,6 +3075,89 @@ mod tests {
             .filter(|p| p.source == npc && p.target == id)
             .count();
         assert_eq!(counters, 2);
+    }
+
+    /// GiveDoubleRiposte with a skill (SE 224, limit value 30: the Return Kick line of AAs) on the riposting
+    /// client: a kick after the counter. Without the AA the counter alone.
+    #[tokio::test]
+    async fn a_riposte_adds_the_skill_attack_of_the_aa() {
+        use crate::aa::AaData;
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use eq_db_repos::tables::{
+            aa_ability::AaAbility, aa_rank_effects::AaRankEffects, aa_ranks::AaRanks,
+        };
+        use std::sync::Arc;
+
+        for with_aa in [false, true] {
+            let (mut s, _) = crate::itest::server(
+                0,
+                crate::itest::dead_db(),
+                vec![crate::itest::test_zone_row()],
+            );
+            s.rules.set("Combat:UseLiveRiposteMechanics", "true");
+            let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+            z.spawns.random = Box::new(Scripted::default());
+            z.aa = Arc::new(AaData::from_rows(
+                vec![AaAbility {
+                    id: 10,
+                    first_rank_id: 100,
+                    ..Default::default()
+                }],
+                vec![AaRanks {
+                    id: 100,
+                    cost: 1,
+                    next_id: -1,
+                    ..Default::default()
+                }],
+                vec![AaRankEffects {
+                    rank_id: 100,
+                    slot: 1,
+                    effect_id: 224,
+                    base1: 100,
+                    base2: crate::special_attacks::sk::KICK as i32,
+                }],
+                vec![],
+            ));
+            s.zone = Some(z);
+            let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.class_ = 1;
+            c.level = 1;
+            c.client_state = ClientState::Connected;
+            c.conn_state = ConnState::ClientConnectFinished;
+            c.position = [1.1, 6.0, 3.0, 256.0];
+            c.current_hp = 500;
+            if with_aa {
+                c.aa.ranks.insert(10, (1, 0));
+            }
+            let id = s.entity.add_client(c);
+            let caps = &mut std::sync::Arc::make_mut(&mut s.combat_data).caps;
+            caps.insert((1, 1, skill::RIPOSTE as u8), 10);
+            caps.insert((1, 1, crate::special_attacks::sk::KICK as u8), 10);
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.pp.skills[skill::RIPOSTE] = 10;
+            c.pp.skills[crate::special_attacks::sk::KICK] = 10;
+            let mut t = NpcType {
+                class_: 1,
+                level: 1,
+                max_hp: 1000,
+                current_hp: 1000,
+                ..Default::default()
+            };
+            t.combat.min_damage = 1;
+            t.combat.max_damage = 2;
+            let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+            s.melee_swing(npc, id, SLOT_PRIMARY).await;
+            let hits: Vec<u8> = s.entity.clients[&id]
+                .outbox
+                .iter()
+                .filter(|(op, _)| *op == OP_Damage)
+                .filter_map(|(_, p)| pod::read::<CombatDamage_Struct>(p).ok())
+                .filter(|p| p.source == id && p.target == npc)
+                .map(|p| p.r#type)
+                .collect();
+            assert_eq!(hits.len(), 1 + usize::from(with_aa), "{with_aa}: {hits:?}");
+        }
     }
 
     #[tokio::test]

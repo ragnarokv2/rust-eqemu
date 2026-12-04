@@ -1243,6 +1243,7 @@ impl Server {
         // spellend_timer, fear, stun, mez, divine aura, dead
         if (c.casting.is_casting() && c.class_ != class::BARD)
             || (c.combat.stun.active() || c.buffs.mezzed)
+            || (c.buffs.feared || c.buffs.divine_aura)
             || c.combat.dead
         {
             return;
@@ -1446,6 +1447,78 @@ impl Server {
         }
         reuse = (reuse * haste_modifier / 100).max(0);
         self.start_ability_timer(id, timer_two, reuse);
+        Box::pin(self.flush_skill_saves()).await;
+    }
+
+    /// The skill attack of a riposte (`Mob::DoRiposte`, the Return Kick line of AAs): a monk does its
+    /// `Mob::MonkSpecialAttack`, any other client the `Client::DoClassAttacks` of a riposte, which neither
+    /// checks nor starts the combat ability timer. (`Client::DoClassAttacks` calls `MonkSpecialAttack` twice
+    /// for a monk skill, once for the reuse time it then drops on a riposte: one attack here. No stock AA
+    /// gives a class other than the monk such a skill.)
+    pub(crate) async fn riposte_skill_attack(&mut self, id: u16, target: u16, skill: usize) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        if c.class_ == class::MONK {
+            Box::pin(self.monk_special_attack(id, target, skill)).await;
+            return;
+        }
+        if c.casting.is_casting()
+            || (c.buffs.feared || c.buffs.mezzed || c.buffs.divine_aura)
+            || (c.combat.stun.active() || c.combat.dead)
+            || target == id
+            || !self.attack_allowed(id, target)
+        {
+            return;
+        }
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let los = self.melee_los(a, b);
+        if !self.melee_range(a, b, los) {
+            return;
+        }
+        match skill {
+            sk::BASH => {
+                self.do_anim(id, ANIM_TAIL_RAKE);
+                let blocked = self.slot_weapon_damage(id, target, Some(invslot::slotSecondary))
+                    <= 0
+                    && self.slot_weapon_damage(id, target, Some(6)) <= 0;
+                let damage = if blocked {
+                    DMG_INVULNERABLE
+                } else {
+                    self.base_skill_damage_of(id, sk::BASH)
+                };
+                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, damage))
+                    .await;
+            }
+            sk::FRENZY => {
+                self.check_increase_skill(id, sk::FRENZY, Some(target), 10);
+                self.do_anim(id, ANIM_1H_WEAPON);
+                let damage = self.base_skill_damage_of(id, sk::FRENZY);
+                Box::pin(self.do_special_attack_damage(id, target, sk::FRENZY, damage, 0, damage))
+                    .await;
+            }
+            sk::KICK => {
+                self.do_anim(id, ANIM_KICK);
+                let damage = if self.slot_weapon_damage(id, target, Some(invslot::slotFeet)) <= 0 {
+                    DMG_INVULNERABLE
+                } else {
+                    self.base_skill_damage_of(id, sk::KICK)
+                };
+                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, damage))
+                    .await;
+            }
+            sk::FLYING_KICK
+            | sk::DRAGON_PUNCH
+            | sk::EAGLE_STRIKE
+            | sk::TIGER_CLAW
+            | sk::ROUND_KICK => {
+                Box::pin(self.monk_special_attack(id, target, skill)).await;
+            }
+            sk::BACKSTAB => Box::pin(self.try_backstab(id, target)).await,
+            _ => {}
+        }
         Box::pin(self.flush_skill_saves()).await;
     }
 

@@ -118,7 +118,7 @@ zone/attack.cpp Mob::DoAttack	present	crates/eq-formulas/src/combat.rs	-
 zone/attack.cpp Mob::DoDamageCaps	unknown		-	
 zone/attack.cpp Mob::DoMainHandAttackRounds	unknown		-	
 zone/attack.cpp Mob::DoOffHandAttackRounds	unknown		-	
-zone/attack.cpp Mob::DoRiposte	unknown		-	
+zone/attack.cpp Mob::DoRiposte	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielder	present	crates/zone/src/player_skills.rs	-	
 zone/attack.cpp Mob::DoShieldDamageOnShielderSpellEffect	present	crates/zone/src/player_skills.rs	-	
 zone/attack.cpp Mob::GetACSoftcap	present	crates/eq-formulas/src/formulas.rs	-	
@@ -10706,7 +10706,7 @@ zone/spawngroup.cpp SpawnGroupList::ReloadSpawnGroups	present	crates/zone/src/zo
 zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	unknown		-	
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroups	present	crates/zone/src/spawngroup.rs	-	
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroupsByID	present	crates/zone/src/spawngroup.rs	-	
-zone/special_attacks.cpp Client::DoClassAttacks	unknown		-	
+zone/special_attacks.cpp Client::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::OPCombatAbility	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks.rs	-	

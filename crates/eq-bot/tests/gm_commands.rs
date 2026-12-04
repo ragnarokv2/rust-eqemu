@@ -1,0 +1,122 @@
+//! GM commands that no other scenario names: a GM bot (status 250) says each command in the zone and waits for
+//! the server's own answer. Most are said without arguments, where the command answers with its usage line: that
+//! drives the command table of the zone, the status check and the argument parsing of each command without
+//! touching anything. Each runs a real stack (scratch tables) with bots speaking the RoF2 wire; they skip
+//! without `EQEMU_SERVER_DIR`.
+
+#[allow(dead_code, unused_imports)]
+mod common;
+
+use common::*;
+use eq_bot::scenario::gm_say;
+
+/// Say `cmd` and wait for a server text with `expect`.
+async fn answers(gm: &eq_bot::Bot, cmd: &str, expect: &str) {
+    gm_say(gm, cmd, expect)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// The usage line of a command said without arguments (the answer of `Command::...` when nothing is given).
+#[test]
+fn group7_gm_commands_without_arguments_answer_their_usage() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("usagegm", "Usagegm").await;
+        st.enter(&mut gm, "Usagegm").await;
+        for (cmd, expect) in [
+            ("#appearance", "Usage: #appearance"),
+            ("#chat", "Usage: #chat"),
+            ("#copycharacter", "Usage: #copycharacter"),
+            ("#countitem", "Usage: #countitem"),
+            ("#delpetition", "Usage: #delpetition"),
+            ("#doanim", "Usage: #doanim"),
+            ("#exptoggle", "Usage: #exptoggle"),
+            ("#ipban", "Usage: #ipban"),
+            ("#kick", "Usage: #kick"),
+            ("#lootsim", "Usage: #lootsim"),
+            ("#makepet", "Usage: #makepet"),
+            ("#memspell", "Usage: #memspell"),
+            ("#movechar", "Usage: #movechar"),
+            ("#mysql", "Usage: #mysql"),
+            ("#nudge", "Usage: #nudge"),
+            ("#nukeitem", "Usage: #nukeitem"),
+            ("#peqzone", "Usage: #peqzone"),
+            ("#push", "Usage: #push"),
+            ("#removeitem", "Usage: #removeitem"),
+            ("#resetaa", "Usage: #resetaa"),
+            ("#resetaa_timer", "Usage: #resetaa_timer"),
+            ("#revoke", "Usage: #revoke"),
+            ("#scribespell", "Usage: #scribespell"),
+            ("#scribespells", "Usage: #scribespells"),
+            ("#stun", "Usage: #stun"),
+            ("#suspend", "Usage: #suspend"),
+            ("#suspendmulti", "Usage: #suspendmulti"),
+            ("#traindisc", "Usage: #traindisc"),
+            ("#unmemspell", "Usage: #unmemspell"),
+            ("#unscribespell", "Usage: #unscribespell"),
+            ("#untraindisc", "Usage: #untraindisc"),
+            ("#wc", "Usage: #wc"),
+            ("#zonebootup", "Usage: #zonebootup"),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}
+
+/// `#loc`, the zone and entity variables (set, delete, clear) and `#countitem` of an item that does not exist.
+#[test]
+fn group7_gm_commands_with_state_answer_what_they_did() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("stategm", "Stategm").await;
+        st.enter(&mut gm, "Stategm").await;
+        answers(&gm, "#loc", "Location for Yourself | XYZ:").await;
+        answers(
+            &gm,
+            "#zonevariable set g7zone hello",
+            "Set a zone variable named 'g7zone' to a value of 'hello'.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#zonevariable delete g7zone",
+            "Deleted a zone variable named 'g7zone'.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#zonevariable clear",
+            "There are no zone variables to clear.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#entityvariable set g7ent 42",
+            "Set an entity variable named 'g7ent' to a value of '42'",
+        )
+        .await;
+        answers(
+            &gm,
+            "#entityvariable delete g7ent",
+            "Deleted an entity variable named 'g7ent'",
+        )
+        .await;
+        answers(
+            &gm,
+            "#entityvariable clear",
+            "not have any entity variables to clear",
+        )
+        .await;
+        answers(
+            &gm,
+            "#countitem 99999999",
+            "Item ID 99999999 could not be found.",
+        )
+        .await;
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

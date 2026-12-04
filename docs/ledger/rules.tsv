@@ -80,14 +80,14 @@ Character:KillsPerGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	int
 Character:KillsPerRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	int
 Character:MaxFearDurationForPlayerCharacter	present	crates/zone/src/spell_fear.rs	-	int
 Character:MaxCharmDurationForPlayerCharacter	present	crates/zone/src/pet_kinds.rs	-	int
-Character:BaseHPRegenBonusRaces	excluded	read only by Client::LevelRegen, which only the web API row and the stats window show; HP regeneration does not use it	-	evidence.tsv
+Character:BaseHPRegenBonusRaces	present	crates/zone/src/stats_window.rs	-	int
 Character:SoDClientUseSoDHPManaEnd	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseRaceClassExpBonuses	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseOldRaceExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseOldClassExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:RespawnFromHover	present	crates/zone/src/death.rs	-	bool
 Character:RespawnFromHoverTimer	present	crates/zone/src/death.rs	-	int
-Character:UseNewStatsWindow	missing		-	bool
+Character:UseNewStatsWindow	present	crates/zone/src/stats_window.rs	-	bool
 Character:ItemCastsUseFocus	present	crates/zone/src/spell_mods.rs	-	bool
 Character:MinStatusForNoDropExemptions	present	crates/world/src/client.rs	-	int
 Character:SkillCapMaxLevel	present	crates/zone/src/combat_data.rs	-	evidence.tsv

@@ -387,6 +387,72 @@ async fn npcs_turn_to_the_client_that_is_nearly_dead() {
     assert_eq!(targets(&mut s), vec![Some(strong); 2]);
 }
 
+/// SE 444 ImprovedTaunt: an NPC under the buff locks on the caster whatever the hate says, scales everyone
+/// else's hate by the aggro modifier (limit value), and a caster that is gone fades the buff.
+#[tokio::test(flavor = "current_thread")]
+async fn improved_taunt_locks_the_npc_on_the_caster() {
+    use crate::buffs::Buff;
+    use eq_db_repos::tables::character_buffs::CharacterBuffs;
+    let (mut s, _, _) = populated_with("function event_say(e) end", 1, 2);
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().can_combat = true;
+    let clients: Vec<u16> = s.entity.clients.keys().copied().collect();
+    let (strong, taunter) = (clients[0], clients[1]);
+    for c in s.entity.clients.values_mut() {
+        c.position = [0.0, 5.0, 0.0, 0.0];
+        c.calc_bonuses(&s.combat_data, &s.rules);
+        c.mob.current_hp = c.max_hp;
+    }
+    let npc = *s.entity.npcs.keys().next().unwrap();
+    let n = s.entity.npcs.get_mut(&npc).unwrap();
+    n.spawned = true;
+    n.position = [2.0, 5.0, 0.0, 0.0];
+    n.level = 10;
+    s.npc_add_to_hate_list(npc, strong, 1000, false);
+    s.npc_add_to_hate_list(npc, taunter, 10, false);
+    // effect value = max level 20, limit value = 50 % for the others
+    let mut sp = crate::spell_effects::tests::spell(960, 444, 20, 100, true);
+    sp.limit_value[0] = 50;
+    s.spells.insert_for_test(sp);
+    let row = CharacterBuffs {
+        spell_id: 960,
+        caster_level: 30,
+        ticsremaining: 50,
+        ..Default::default()
+    };
+    let b = s.buffs_mut(npc).unwrap();
+    b.slots.resize_with(4, || None);
+    b.slots[1] = Some(Buff {
+        row,
+        caster: taunter,
+    });
+    s.recalculate_buffs(npc);
+    assert_eq!(
+        s.entity.npcs[&npc].buffs.stats.more.improved_taunt,
+        [20, 50, 1]
+    );
+    s.scan_npc_aggro();
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(taunter));
+    // everybody but the caster gets half the hate
+    let n = s.entity.npcs.get(&npc).unwrap();
+    assert_eq!(crate::npc::improved_taunt_hate(n, strong, 100), 50);
+    assert_eq!(crate::npc::improved_taunt_hate(n, taunter, 100), 100);
+    // above the max level nothing applies
+    s.entity.npcs.get_mut(&npc).unwrap().level = 21;
+    assert_eq!(
+        crate::npc::improved_taunt_hate(&s.entity.npcs[&npc], strong, 100),
+        100
+    );
+    s.entity.npcs.get_mut(&npc).unwrap().level = 10;
+    // the caster leaves: the buff fades and the hate top is back
+    s.entity.clients.remove(&taunter);
+    s.scan_npc_aggro();
+    assert!(s.entity.npcs[&npc].buffs.slots[1].is_none());
+    assert_eq!(s.entity.npcs[&npc].combat.target, Some(strong));
+}
+
 /// Timing of the zone loop pass with NPCs in melee with the clients (each client fought by `PER`
 /// NPCs standing on it). `cargo test --release -p rust-zone tick_bench -- --ignored --nocapture`
 #[tokio::test(flavor = "current_thread")]

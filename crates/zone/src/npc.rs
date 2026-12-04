@@ -302,6 +302,40 @@ pub struct Npc {
     pub resumed_shutoff: crate::timer::Timer,
 }
 
+/// What `Mob::ImprovedTaunt()` reads: the caster of the buff holding the effect, when the NPC is not
+/// above its max level (`None` when no effect applies).
+pub(crate) fn improved_taunt_caster(n: &Npc) -> Option<Option<u16>> {
+    let [max_lvl, _, slot] = n.buffs.stats.more.improved_taunt;
+    if max_lvl == 0 || i32::from(n.level) > max_lvl {
+        return None;
+    }
+    Some(
+        usize::try_from(slot)
+            .ok()
+            .and_then(|s| n.buffs.slots.get(s))
+            .and_then(Option::as_ref)
+            .map(|b| b.caster),
+    )
+}
+
+/// `AddToHateList`: an NPC under ImprovedTaunt scales the hate of everyone but the caster of the buff by its
+/// aggro modifier percent.
+pub(crate) fn improved_taunt_hate(n: &Npc, other: u16, hate: i64) -> i64 {
+    let [max_lvl, modifier, slot] = n.buffs.stats.more.improved_taunt;
+    if modifier == 0 || i32::from(n.level) >= max_lvl {
+        return hate;
+    }
+    let caster = usize::try_from(slot)
+        .ok()
+        .and_then(|s| n.buffs.slots.get(s))
+        .and_then(Option::as_ref)
+        .map(|b| b.caster);
+    if caster == Some(other) {
+        return hate;
+    }
+    hate * i64::from(modifier) / 100
+}
+
 impl Npc {
     /// `Mob::GetAggroRange`: a Change Frenzy Radius buff replaces the NPC type's range
     pub fn aggro_range(&self) -> f32 {

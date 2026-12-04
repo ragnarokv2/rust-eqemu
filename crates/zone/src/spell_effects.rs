@@ -1098,6 +1098,7 @@ impl Server {
         } else {
             hate + i64::from(self.rules.i("Aggro:InitialAggroBonus"))
         };
+        let hate = crate::npc::improved_taunt_hate(n, caster, hate);
         let dmg = damage.min(n.current_hp);
         n.combat.hate.add(caster, hate, dmg);
     }

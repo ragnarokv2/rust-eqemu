@@ -1339,6 +1339,7 @@ impl Server {
                 } else {
                     (hate, i64::from(self.rules.i("Aggro:InitialAggroBonus")))
                 };
+                let hate = crate::npc::improved_taunt_hate(n, source, hate);
                 let rampage = n.rampage_ability();
                 let dmg = hit.damage_done.min(n.current_hp);
                 n.combat.add_hate(
@@ -1839,6 +1840,7 @@ impl Server {
             } else {
                 Default::default()
             };
+        let mut taunt_fades: Vec<(u16, i32)> = vec![];
         // a client's health is the same for every NPC that hates it: its `Mob` is made once a scan
         let hp_ratios = std::cell::RefCell::new(std::collections::HashMap::<u16, f32>::new());
         for n in self
@@ -1951,6 +1953,17 @@ impl Server {
                 }
             }
             let owner = n.pet.as_ref().map(|p| p.owner);
+            // Mob::ImprovedTaunt() (before the hate top is taken): lock on the caster of the taunt buff; a caster
+            // that is gone fades the buff
+            if let Some(caster) = crate::npc::improved_taunt_caster(n) {
+                if let Some(t) =
+                    caster.filter(|t| self.entity.clients.contains_key(t) || alive.contains(t))
+                {
+                    n.combat.target = Some(t);
+                    continue;
+                }
+                taunt_fades.push((n.id, n.buffs.stats.more.improved_taunt[2]));
+            }
             n.combat.target = n.combat.hate.target_by(|id, hate| {
                 if !self.entity.clients.contains_key(&id) {
                     // another NPC (a pet or what fights one): alive, not our own owner
@@ -1994,6 +2007,11 @@ impl Server {
                 }
                 Some(hate.saturating_add(hate.saturating_mul(i64::from(bonus)) / 100))
             });
+        }
+        for (id, slot) in taunt_fades {
+            if let Ok(slot) = usize::try_from(slot) {
+                self.fade_spell_buff(id, slot);
+            }
         }
     }
 }

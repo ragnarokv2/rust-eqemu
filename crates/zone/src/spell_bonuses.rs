@@ -58,6 +58,7 @@ pub(crate) fn handles(effect: i32) -> bool {
             | 94
             | 382
             | 441
+            | 444
             | 337
             | 352
             | 232
@@ -767,6 +768,12 @@ pub(crate) fn apply_spell_bonus(b: &mut StatBonuses, m: &BonusMob, fx: &Fx) {
         // SE_MovementSpeed as an item or AA bonus (the buff walk keeps its own slow/fast pair)
         244 => b.more.root_break_chance = b.more.root_break_chance.wrapping_add(v),
         3 => b.more.movementspeed = b.more.movementspeed.wrapping_add(v),
+        // SE_ImprovedTaunt: [max level, aggro modifier (limit value), buff slot]; the highest max level wins
+        444 => {
+            if b.more.improved_taunt[0] < v {
+                b.more.improved_taunt = [v, limit, fx.slot];
+            }
+        }
         253 => b.more.frontal_backstab_min_dmg = true,
         221 => b.more.packrat = b.more.packrat.wrapping_add(v as i8),
         312 => b.more.sanctuary = true,

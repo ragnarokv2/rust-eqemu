@@ -2,7 +2,8 @@
 # The gates of a port fix; stops at the first failure and ends with one line of counts.
 # gate.sh quick [cargo test args]: for each fix: fmt, clippy, the given tests (e.g. -p rust-zone --lib item_use),
 #   the ledger. GitHub's CI and Acceptance run the rest on push.
-# gate.sh (full): once per batch, before a push: the workspace tests, the database tests and the overlay too.
+# gate.sh (full, optional): the workspace tests, the database tests and the overlay too; for a batch that changes
+#   something wide. GitHub's CI and Acceptance run the whole suite on push anyway.
 # DB_TEST_ARGS: the database tests to run (default: rust-zone's library tests).
 # OVERLAY_CHECK: a script run last, if set (a private overlay built against this checkout); only needed when the
 #   batch changes hooks or public functions the overlay calls.
@@ -21,7 +22,7 @@ if [ "${1:-}" = quick ]; then
   [[ $t == */0 && $t != 0/0 ]] || { grep -E "FAILED|panicked|error" <<<"$out" | head -20; fail "cargo test $* ($t)"; }
   cargo run -q -p eq-ledger -- write >/dev/null || fail "eq-ledger write"
   cargo run -q -p eq-ledger -- check || fail "eq-ledger check"
-  echo "gate quick: tests $t (passed/failed); run the full gate before the push"
+  echo "gate quick: tests $t (passed/failed)"
   exit 0
 fi
 out=$(cargo test -q --workspace 2>&1); ws=$(counts <<<"$out")

@@ -3011,7 +3011,7 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
 
 ## Beyond the C++: event feed (`crates/eq-events`; `crates/world/src/player_events.rs`) - Rust-only, no upstream counterpart
 
-- Enabled by the config key `server.events.port` (0 or absent = off: nothing listens, `World::events` is
+- Enabled by the config key `server.api.port` (0 or absent = off: nothing listens, `World::events` is
   `None`). Gameplay, packets to the client and the database are the same with it on or off: world publishes
   each ServerOP_PlayerEvent it decodes to the feed and then does with it what it did before (queue for
   `player_event_logs`, Discord webhook to UCS).
@@ -3027,6 +3027,21 @@ Not a port: an addition for operators (README "Metrics" has how to enable it and
   over a real connection, a reader 3,000 events behind); 2 in world (the config key, a packet reaching the
   feed with the zone's names); the eq-bot scenario `group3_a_summoned_npcs_corpse_can_be_looted` reads the
   GM's two commands from the feed of the booted stack.
+
+## Beyond the C++: bazaar pages (`crates/world/src/bazaar_api.rs`) - Rust-only, no upstream counterpart
+
+- On `server.api.port`, next to the event feed: `GET /bazaar/listings`, `/bazaar/items`, `/bazaar/items/{id}`,
+  `/bazaar/buylines`, `/bazaar/sales`. JSON, 127.0.0.1 only, no authentication.
+- Read-only: 8 `SELECT` statements over `trader`, `items`, `character_data`, `buyer`, `buyer_buy_lines`,
+  `buyer_trade_items` and `player_event_logs`. Text from the address goes into them through `Strings::Escape`
+  (`eq_db_repos::escape`), with `%` and `_` of a name search taken as the characters.
+- Sales come from `player_event_logs`: type 38 (the buyer's row of a trader purchase; 39 is the trader's row of
+  the same sale and is not read) and type 53 with a status that starts `Successful`, the buyer's row only (one
+  zone logs a barter sale for both sides). At most the newest 20,000 rows per request.
+- Tests: 5 unit tests (the query string, quoting, the statements, an event row as a sale, the stats) and 1
+  against scratch copies of the 7 tables over a real connection (it needs `EQEMU_SERVER_DIR`); the eq-bot
+  scenarios `group2_bazaar_trader_buy` and `group4_barter_buy_line_and_sale_between_two_bots` read the
+  listing, the buy line and the logged sale from the pages of the booted stack.
 
 ## PvP (`pvp.rs`, `special_attacks.rs`, `corpse.rs`, `death.rs`, `spell_effects.rs`)
 

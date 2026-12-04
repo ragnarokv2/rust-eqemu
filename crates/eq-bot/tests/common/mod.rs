@@ -304,9 +304,13 @@ pub async fn boot(
     let cfg = WorldConfig::parse(&json).unwrap();
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let mut w = World::new(cfg, Rules::default(), wdb, tx.clone());
-    // the live feed of player events, as `server.events.port` gives a real world
+    // the live feed of player events and the bazaar pages, as `server.api.port` gives a real world
     let events = eq_events::Hub::new(rust_world::player_events::FEED_HELD);
     w.events = Some(events.clone());
+    let pages = rust_world::bazaar_api::router(rust_world::bazaar_api::Api::new(w.db.clone()));
+    let (api, _) = eq_events::serve_router(0, eq_events::router(events.clone()).merge(pages))
+        .await
+        .unwrap();
     w.zone_rows = w.db.zones().await;
     w.load_char_create().await;
     w.guilds_load().await;
@@ -633,6 +637,7 @@ end
         world_udp,
         sod,
         events,
+        api,
         _login,
     }
 }
@@ -650,6 +655,8 @@ pub struct Stack {
     pub sod: u16,
     /// what world published to the event feed
     pub events: std::sync::Arc<eq_events::Hub>,
+    /// where world's API (the event feed and the bazaar pages) listens
+    pub api: SocketAddr,
     _login: Child_,
 }
 
@@ -659,6 +666,43 @@ impl Stack {
         cfg.login_addr = Some(SocketAddr::from(([127, 0, 0, 1], self.sod)));
         cfg.timeout = Duration::from_secs(20);
         cfg
+    }
+
+    /// One GET on world's API: the JSON it answers with.
+    pub async fn api_get(&self, path: &str) -> serde_json::Value {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut s = tokio::net::TcpStream::connect(self.api).await.unwrap();
+        s.write_all(
+            format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes(),
+        )
+        .await
+        .unwrap();
+        let mut buf = vec![];
+        s.read_to_end(&mut buf).await.unwrap();
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        assert!(text.starts_with("HTTP/1.1 200"), "{path}: {text}");
+        serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1)
+            .unwrap_or_else(|e| panic!("{path}: {e}: {text}"))
+    }
+
+    /// The sale the bazaar pages show for `filter` (a query string) once world has written its log
+    /// (world batches the player events; the log keeps the rows of earlier runs, so only sales from
+    /// `since` on count).
+    pub async fn logged_sale(&self, filter: &str, since: i64) -> serde_json::Value {
+        let mut last = serde_json::Value::Null;
+        for _ in 0..40 {
+            last = self
+                .api_get(&format!("/bazaar/sales?days=1&{filter}"))
+                .await;
+            let new = last["sales"]
+                .as_array()
+                .and_then(|s| s.iter().find(|s| s["time"].as_i64() >= Some(since)));
+            if let Some(sale) = new {
+                return sale.clone();
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        panic!("no sale for {filter} since {since}: {last}");
     }
 
     /// A fresh account's new character, in the booted start zone.

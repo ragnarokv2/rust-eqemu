@@ -136,7 +136,7 @@ pub struct World {
     pub hooks: std::sync::Arc<dyn crate::hooks::WorldHooks>,
     /// optional metrics (`server.metrics.port`; None = off)
     pub metrics: Option<std::sync::Arc<crate::metrics::WorldMetrics>>,
-    /// optional live feed of the player events (`server.events.port`; None = off)
+    /// optional live feed of the player events (`server.api.port`; None = off)
     pub events: Option<std::sync::Arc<eq_events::Hub>>,
     pub char_create: crate::client::CharCreateData,
     /// content_flags rows (flag_name, enabled) for ContentFilterCriteria

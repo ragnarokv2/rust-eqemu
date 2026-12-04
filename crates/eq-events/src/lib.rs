@@ -232,7 +232,7 @@ impl Hub {
 }
 
 /// `a=1&b=x%20y` -> the value of `name`, percent-decoded.
-fn query_value(query: &str, name: &str) -> Option<String> {
+pub fn query_value(query: &str, name: &str) -> Option<String> {
     query.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         (k == name).then(|| {
@@ -393,9 +393,17 @@ pub async fn serve(
     port: u16,
     hub: Arc<Hub>,
 ) -> std::io::Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
+    serve_router(port, router(hub)).await
+}
+
+/// Serve `app` on 127.0.0.1:`port` (0 = any free port) until the task is dropped: the event routes
+/// together with others (`router(hub).merge(...)`). Never binds a public address.
+pub async fn serve_router(
+    port: u16,
+    app: axum::Router,
+) -> std::io::Result<(SocketAddr, tokio::task::JoinHandle<()>)> {
     let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     let addr = listener.local_addr()?;
-    let app = router(hub);
     let task = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });

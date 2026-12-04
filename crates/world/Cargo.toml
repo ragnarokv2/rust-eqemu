@@ -28,3 +28,5 @@ rand = "0.9"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util", "signal"] }
 mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust"] }
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+axum = "0.8"

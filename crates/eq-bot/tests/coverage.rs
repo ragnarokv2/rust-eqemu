@@ -483,6 +483,35 @@ fn group2_bazaar_trader_buy() {
         assert_eq!(listed.len(), 1, "the trader's list is stored: {listed:?}");
         assert_eq!((listed[0].0, listed[0].1), (1425, 500));
         let serial = listed[0].2.to_string();
+        // the bazaar pages show the listing: who sells what, for how much
+        let started = eq_db_repos::now() - 2;
+        let v = st
+            .api_get(&format!("/bazaar/listings?seller={seller}"))
+            .await;
+        assert_eq!(v["total"], 1, "{v}");
+        let l = &v["listings"][0];
+        assert_eq!(
+            (
+                l["item_id"].as_u64(),
+                l["price"].as_u64(),
+                l["charges"].as_u64(),
+                l["seller"].as_str()
+            ),
+            (Some(1425), Some(500), Some(5), Some(seller)),
+            "{v}"
+        );
+        assert_eq!(l["item_name"], "Tundrabear Sandwich", "{v}");
+        assert_eq!(l["zone_id"].as_u64(), Some(u64::from(st.zid)), "{v}");
+        let v = st.api_get("/bazaar/items?item=sandwich").await;
+        assert_eq!(
+            (
+                v["items"][0]["item_id"].as_u64(),
+                v["items"][0]["low"].as_u64(),
+                v["items"][0]["sellers"].as_u64()
+            ),
+            (Some(1425), Some(500), Some(1)),
+            "{v}"
+        );
 
         // the buyer clicks the trader, then buys: a wrong price is refused, the listed one goes through
         let trader_id = u32::from(s.with_model(|m| m.me.id));
@@ -521,6 +550,30 @@ fn group2_bazaar_trader_buy() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         assert!(answers(&b) > before, "the purchase is answered");
         tokio::time::sleep(Duration::from_secs(1)).await;
+        // four are left on the listing, and the sale is in the bazaar pages once world has logged it
+        let v = st
+            .api_get(&format!("/bazaar/listings?seller={seller}"))
+            .await;
+        assert_eq!(v["listings"][0]["charges"], 4, "{v}");
+        let sale = st
+            .logged_sale(&format!("buyer={buyer}&seller={seller}"), started)
+            .await;
+        assert_eq!(
+            (
+                sale["kind"].as_str(),
+                sale["item_id"].as_u64(),
+                sale["quantity"].as_u64(),
+                sale["price"].as_u64()
+            ),
+            (Some("trader"), Some(1425), Some(1), Some(500)),
+            "{sale}"
+        );
+        let v = st.api_get("/bazaar/items/1425?days=1").await;
+        assert!(
+            v["sold"]["sales"].as_u64() >= Some(1)
+                && v["sold"]["last_time"].as_i64() >= Some(started),
+            "{v}"
+        );
         b.camp(Duration::from_millis(300)).await.expect("camp");
         s.camp(Duration::from_millis(300)).await.expect("camp");
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -1953,6 +2006,21 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
             }
         }
         assert_eq!(line, vec![(1425, 3, 500)], "the buy line is stored");
+        // the bazaar pages show the buy line
+        let started = eq_db_repos::now() - 2;
+        let v = st.api_get(&format!("/bazaar/buylines?buyer={buyer}")).await;
+        assert_eq!(v["total"], 1, "{v}");
+        let l = &v["buy_lines"][0];
+        assert_eq!(
+            (
+                l["item_id"].as_u64(),
+                l["quantity"].as_u64(),
+                l["price"].as_u64(),
+                l["item_name"].as_str()
+            ),
+            (Some(1425), Some(3), Some(500), Some("Tundrabear Sandwich")),
+            "{v}"
+        );
 
         // the seller opens the buyer (OP_Barter inspect begin, RoF2 action 11)
         let mut open = Vec::new();
@@ -2004,6 +2072,23 @@ fn group4_barter_buy_line_and_sale_between_two_bots() {
             "the sale is answered"
         );
         tokio::time::sleep(Duration::from_secs(1)).await;
+        // one is left on the buy line, and the sale is in the bazaar pages once world has logged it
+        let v = st.api_get(&format!("/bazaar/buylines?buyer={buyer}")).await;
+        assert_eq!(v["buy_lines"][0]["quantity"], 1, "{v}");
+        let sale = st
+            .logged_sale(&format!("buyer={buyer}&seller={seller}"), started)
+            .await;
+        assert_eq!(
+            (
+                sale["kind"].as_str(),
+                sale["item_id"].as_u64(),
+                sale["quantity"].as_u64(),
+                sale["price"].as_u64(),
+                sale["total"].as_u64()
+            ),
+            (Some("barter"), Some(1425), Some(2), Some(500), Some(1000)),
+            "{sale}"
+        );
         a.camp(Duration::from_millis(300)).await.expect("camp");
         s.camp(Duration::from_millis(300)).await.expect("camp");
         tokio::time::sleep(Duration::from_millis(500)).await;

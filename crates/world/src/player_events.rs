@@ -11,7 +11,7 @@ use rust_queryserv::sql::{Stmt, Tables};
 
 const T: Tables = Tables::REAL;
 
-/// How many events the feed keeps for a reader that comes back (`server.events.port`).
+/// How many events the feed keeps for a reader that comes back (`server.api.port`).
 pub const FEED_HELD: usize = 10_000;
 
 fn num(c: &Option<Vec<u8>>) -> i64 {

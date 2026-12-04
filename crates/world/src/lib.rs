@@ -11,6 +11,7 @@
 //! `rule_defaults.rs` (tools/gen_rules.py).
 
 pub mod adventure;
+pub mod bazaar_api;
 pub mod charcreate;
 pub mod charsel;
 pub mod cle;
@@ -229,7 +230,7 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
     }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let metrics_port = cfg.metrics_port;
-    let events_port = cfg.events_port;
+    let api_port = cfg.api_port;
     let tcp_port = cfg.world_tcp_port;
     let bind = cfg.bind_address.clone();
     let key = cfg.shared_key.clone();
@@ -248,11 +249,15 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         }
         w.metrics = Some(m);
     }
-    if events_port != 0 {
+    if api_port != 0 {
         let hub = eq_events::Hub::new(player_events::FEED_HELD);
-        match eq_events::serve(events_port, hub.clone()).await {
-            Ok((addr, _)) => eq_log::info!("[main] Event feed on http://{addr}/events"),
-            Err(e) => eq_log::warn!("[main] Unable to bind events port [{events_port}]: {e}"),
+        let app = eq_events::router(hub.clone())
+            .merge(bazaar_api::router(bazaar_api::Api::new(w.db.clone())));
+        match eq_events::serve_router(api_port, app).await {
+            Ok((addr, _)) => eq_log::info!(
+                "[main] Event feed on http://{addr}/events, bazaar pages on http://{addr}/bazaar/listings"
+            ),
+            Err(e) => eq_log::warn!("[main] Unable to bind API port [{api_port}]: {e}"),
         }
         w.events = Some(hub);
     }

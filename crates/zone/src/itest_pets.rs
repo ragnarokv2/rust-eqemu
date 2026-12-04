@@ -255,16 +255,7 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
 
     // cast the pet spell: the pet spawns next to us under "<owner>`s_pet"
     let pet_name = format!("{name}`s_pet");
-    // (RoF2 sends a new spawn as OP_ZoneEntry; a fizzle is cast again)
-    let (_, (_, mut spawn)) = client
-        .cast_until(|c| cast(c, 0, PET_SPELL, myself), &[ops::OP_ZoneEntry])
-        .await;
-    let pet = loop {
-        if spawn.starts_with(pet_name.as_bytes()) {
-            break spawn_id(&spawn);
-        }
-        spawn = client.wait_for(ops::OP_ZoneEntry).await.1;
-    };
+    let pet = summon_pet(&mut client, myself, &pet_name).await;
     assert_ne!(pet, 0);
     // the summon resets the pet buttons (follow on)
     let (_, button) = client.wait_for(ops::OP_PetCommandState).await;
@@ -378,6 +369,24 @@ async fn run(db: Db, id: u32, name: String, account: u32) {
     let _ = task.await;
 }
 
+/// Cast the pet spell until the pet's spawn arrives (RoF2 sends a new spawn as OP_ZoneEntry). A fizzle is cast
+/// again, also when the spawn of another mob came first: that spawn says nothing about the cast.
+async fn summon_pet(client: &mut FakeClient, myself: u32, pet_name: &str) -> u32 {
+    cast(client, 0, PET_SPELL, myself);
+    for _ in 0..64 {
+        let (_, (op, body)) = client
+            .wait_for_any(&[ops::OP_ZoneEntry, ops::OP_InterruptCast])
+            .await;
+        if op == ops::OP_InterruptCast {
+            eprintln!("the pet cast was interrupted: casting again");
+            cast(client, 0, PET_SPELL, myself);
+        } else if body.starts_with(pet_name.as_bytes()) {
+            return spawn_id(&body);
+        }
+    }
+    panic!("no spawn of {pet_name} after 64 spawns and fizzles");
+}
+
 #[tokio::test]
 async fn pet_kills_credit_the_owner_with_xp_and_a_corpse() {
     let Some(pool) = db_pool().await else { return };
@@ -406,16 +415,7 @@ async fn pet_kills_credit_the_owner_with_xp_and_a_corpse() {
             .map(|s| spawn_id(s))
             .expect("the hostile NPC spawned");
         let pet_name = format!("{name}`s_pet");
-        // (RoF2 sends a new spawn as OP_ZoneEntry; a fizzle is cast again)
-        let (_, (_, mut spawn)) = client
-            .cast_until(|c| cast(c, 0, PET_SPELL, myself), &[ops::OP_ZoneEntry])
-            .await;
-        let pet = loop {
-            if spawn.starts_with(pet_name.as_bytes()) {
-                break spawn_id(&spawn);
-            }
-            spawn = client.wait_for(ops::OP_ZoneEntry).await.1;
-        };
+        let pet = summon_pet(&mut client, myself, &pet_name).await;
         pet_command(&mut client, 2, target);
         // the pet's kill: OP_Death from the NPC with the pet as the killer, then XP to the owner
         let death = loop {

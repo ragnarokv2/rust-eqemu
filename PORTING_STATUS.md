@@ -382,11 +382,17 @@ upstream `ruletypes.h` (`tools/gen_rules.py`).
   `database_update_manifest_custom.h` are in `crates/eq-db-update/src/manifest.rs`, written by
   `eqdb-gen --update-manifest <EQEmu tree>`. Before entries run, `DatabaseDumpService::DatabaseDump` backs
   the database up with `mysqldump` (all tables, `backups/<db>-<date>.tar.gz` or `.zip`, credentials in
-  `login.my.cnf` for the time of the dump; a line with `mysqldump:` in the dump ends world). An entry that
+  `login.my.cnf` for the time of the dump; a line with `mysqldump:` in the dump ends world). Deviations from
+  the C++ (it logs a failed backup, prints "dump created" and migrates anyway, which loses data): a backup
+  that cannot be made (no mysql, dump folder or credentials file not writable, dump file missing or without
+  mysqldump's `-- Dump completed` line) ends world with exit code 1 before any entry runs; the credentials
+  file is `<dump folder>login.my.cnf` (a service sandbox needs only that folder writable); the `.sql` is
+  removed only when the archive exists. A database ahead of the binary (a `custom_version` the binary
+  does not carry, 25 against 0) is not written back lower (the C++ resets it). An entry that
   fails ends world with exit code 1, unless the operator at a terminal answers `y` to skip it within 60 s.
   `rust-world database:updates [--skip-backup]` is world.exe's `database:updates` (see "World CLI"). Zone
-  (`rust-zone`, not a zone hosted by `rust-server`) ends 5 s after boot with exit code 0 while updates are
-  pending. Not ported: the bot manifest, and world turning the `Bots:Enabled` rule on when it finds bot
+  (`rust-zone`, not a zone hosted by `rust-server`) waits up to 5 minutes for world's update run
+  (the C++ ends after 5 s, which a service manager turns into a restart loop), then ends with exit code 0. Not ported: the bot manifest, and world turning the `Bots:Enabled` rule on when it finds bot
   tables (bots are out of scope); the partial dumps of `database:dump` (the dump code takes their table
   list, no command passes one yet). Tests: `crates/eq-db-update/tests/peq.rs` on a real database (the
   Acceptance workflow, three platforms): the database is up to date and the server takes each of the 298 checks as SQL (3 name a table that later

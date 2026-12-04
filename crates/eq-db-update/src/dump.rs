@@ -3,6 +3,10 @@
 //! the C++ runs them in its working directory, so the files are the same ones: `login.my.cnf` (the
 //! credentials, removed afterwards) and `backups/<database>-<date>[-<descriptor>].sql[.tar.gz|.zip]`.
 //!
+//! Differences from the C++, which logs a failed backup and goes on to migrate (data loss): a backup that
+//! could not be made (no writable dump folder, no credentials file, no complete dump file) is `Fatal`, and
+//! the credentials file lives in the dump folder (a sandboxed server only needs that one folder writable).
+//!
 //! The table lists of a partial dump come from the caller (`tables_to_dump`, `dump_descriptor`): the
 //! C++ builds them from `DatabaseSchema`, which this crate does not carry.
 
@@ -117,11 +121,8 @@ impl DatabaseDumpService {
     }
 
     /// `GetBaseMySQLDumpCommand`
-    fn base_mysqldump_command(&self) -> String {
-        format!(
-            "mysqldump --defaults-extra-file={CREDENTIALS_FILE} {}",
-            self.source().db
-        )
+    fn base_mysqldump_command(&self, cnf: &str) -> String {
+        format!("mysqldump --defaults-extra-file={cnf} {}", self.source().db)
     }
 
     /// `GetSetDumpPath`
@@ -134,20 +135,24 @@ impl DatabaseDumpService {
     }
 
     /// `BuildCredentialsFile`
-    fn build_credentials_file(&self) {
+    fn build_credentials_file(&self, cnf: &str) -> Result<(), Fatal> {
         let c = self.source();
         let text = format!(
             "[mysqldump]\nuser={}\npassword={}\nhost={}\nport={}\ndefault-character-set=utf8\n",
             c.username, c.password, c.host, c.port
         );
-        if std::fs::write(self.dir.join(CREDENTIALS_FILE), text).is_err() {
+        std::fs::write(self.dir.join(cnf), text).map_err(|e| {
             eq_log::error!("Failed to open credentials file for writing");
-        }
+            eq_log::error!("{e}");
+            Fatal(format!(
+                "Database dump failed: credentials file [{cnf}]: {e}"
+            ))
+        })
     }
 
     /// `RemoveCredentialsFile`
-    fn remove_credentials_file(&self) {
-        let f = self.dir.join(CREDENTIALS_FILE);
+    fn remove_credentials_file(&self, cnf: &str) {
+        let f = self.dir.join(cnf);
         if f.exists()
             && let Err(e) = std::fs::remove_file(&f)
         {
@@ -156,14 +161,14 @@ impl DatabaseDumpService {
     }
 
     /// `RemoveSqlBackup`
-    fn remove_sql_backup(&self, file_with_path: &str) {
+    fn remove_sql_backup(&self, file_with_path: &str, cnf: &str) {
         let f = self.dir.join(format!("{file_with_path}.sql"));
         if f.exists()
             && let Err(e) = std::fs::remove_file(&f)
         {
             eq_log::error!("std::filesystem::remove err [{e}]");
         }
-        self.remove_credentials_file();
+        self.remove_credentials_file(cnf);
     }
 
     /// `DatabaseDump`. `Fatal` when `mysqldump` reports an error: the C++ ends the process there, "to
@@ -173,7 +178,7 @@ impl DatabaseDumpService {
             eq_log::error!(
                 "MySQL is not installed; Please check your PATH for a valid MySQL installation"
             );
-            return Ok(());
+            return Err(Fatal("Database dump failed: mysql is not installed".into()));
         }
         let to_console = self.dump_output_to_console || self.dump_drop_table_syntax_only;
         if to_console {
@@ -218,8 +223,18 @@ impl DatabaseDumpService {
             format!(" > {file_with_path}.sql")
         };
         if !to_console && !self.dir.join(path).exists() {
-            let _ = std::fs::create_dir_all(self.dir.join(path));
+            std::fs::create_dir_all(self.dir.join(path)).map_err(|e| {
+                eq_log::error!("Cannot create the dump folder [{path}]: {e}");
+                Fatal(format!("Database dump failed: dump folder [{path}]: {e}"))
+            })?;
         }
+        // the dump folder holds the credentials too (only it has to be writable); a dump to the console
+        // has no folder, so the file stays in the server folder as in the C++
+        let cnf = if to_console {
+            CREDENTIALS_FILE.to_string()
+        } else {
+            format!("{path}{CREDENTIALS_FILE}")
+        };
 
         if self.dump_drop_table_syntax_only {
             for table in tables_to_dump.split(' ') {
@@ -232,7 +247,7 @@ impl DatabaseDumpService {
         }
         let execute_command = format!(
             "{} {} {} {}",
-            self.base_mysqldump_command(),
+            self.base_mysqldump_command(&cnf),
             options,
             tables_to_dump,
             pipe_file
@@ -240,30 +255,36 @@ impl DatabaseDumpService {
         eq_log::info!("Backing up database [{execute_command}]");
         eq_log::info!("This can take a few minutes depending on the size of your database");
         eq_log::info!("LOADING... PLEASE WAIT...");
-        self.build_credentials_file();
+        self.build_credentials_file(&cnf)?;
         let execution_result = self.execute(&execute_command);
         if !execution_result.is_empty() && to_console {
             print!("{execution_result}");
         }
 
         if !pipe_file.is_empty() {
-            match std::fs::read(self.dir.join(format!("{file_with_path}.sql"))) {
-                Err(e) => eq_log::error!("{e}"),
-                Ok(contents) => {
-                    for line in String::from_utf8_lossy(&contents).split('\n') {
-                        if line.contains("mysqldump:") {
-                            eq_log::error!("{line}");
-                            eq_log::error!(
-                                "Database dump failed. Correct the error before continuing or trying again"
-                            );
-                            eq_log::error!(
-                                "This is to prevent data loss on behalf of the server operator"
-                            );
-                            self.remove_sql_backup(&file_with_path);
-                            return Err(Fatal(format!("Database dump failed: {line}")));
-                        }
-                    }
-                }
+            let fail = |why: String| {
+                eq_log::error!("{why}");
+                eq_log::error!(
+                    "Database dump failed. Correct the error before continuing or trying again"
+                );
+                eq_log::error!("This is to prevent data loss on behalf of the server operator");
+                self.remove_sql_backup(&file_with_path, &cnf);
+                Fatal(format!("Database dump failed: {why}"))
+            };
+            let contents =
+                std::fs::read(self.dir.join(format!("{file_with_path}.sql"))).map_err(|e| {
+                    fail(format!(
+                        "{file_with_path}.sql: {e}; {}",
+                        execution_result.trim()
+                    ))
+                })?;
+            let text = String::from_utf8_lossy(&contents);
+            if let Some(line) = text.split('\n').find(|l| l.contains("mysqldump:")) {
+                return Err(fail(line.to_string()));
+            }
+            // mysqldump ends a complete dump with this comment
+            if !text.contains("-- Dump completed") {
+                return Err(fail(format!("{file_with_path}.sql is incomplete")));
             }
         }
 
@@ -278,22 +299,32 @@ impl DatabaseDumpService {
                 self.execute(&format!(
                     "tar -zcvf {file_with_path}.tar.gz -C {path} {file_name}.sql"
                 ));
-                eq_log::info!("Compressed dump created at [{file_with_path}.tar.gz]");
-                self.remove_sql_backup(&file_with_path);
+                self.finish_compression(&file_with_path, "tar.gz", &cnf);
             } else if self.is_7zip_available() {
                 eq_log::info!("Compression requested. Compressing dump [{file_with_path}.sql]");
                 self.execute(&format!(
                     "7z a -t7z {file_with_path}.zip {file_with_path}.sql"
                 ));
-                eq_log::info!("Compressed dump created at [{file_with_path}.zip]");
-                self.remove_sql_backup(&file_with_path);
+                self.finish_compression(&file_with_path, "zip", &cnf);
             } else {
                 eq_log::warn!("Compression requested but binary not found... Skipping...");
             }
         }
 
-        self.remove_credentials_file();
+        self.remove_credentials_file(&cnf);
         Ok(())
+    }
+
+    /// The `.sql` is removed only when the archive exists; the C++ removes it and says "created" anyway.
+    fn finish_compression(&self, file_with_path: &str, ext: &str, cnf: &str) {
+        let made = std::fs::metadata(self.dir.join(format!("{file_with_path}.{ext}")))
+            .is_ok_and(|m| m.len() > 0);
+        if made {
+            eq_log::info!("Compressed dump created at [{file_with_path}.{ext}]");
+            self.remove_sql_backup(file_with_path, cnf);
+        } else {
+            eq_log::error!("Compression failed; the dump stays at [{file_with_path}.sql]");
+        }
     }
 }
 
@@ -306,6 +337,19 @@ fn dump_date() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A dump folder that cannot be made (a file is in its way) is `Fatal`, never "dump created".
+    #[test]
+    fn a_dump_that_cannot_be_written_is_fatal() {
+        let dir = std::env::temp_dir().join(format!("eqdump_fatal_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("backups"), "a file, not a folder").unwrap();
+        let mut s = DatabaseDumpService::new(dir.clone(), Connection::default());
+        s.dump_all_tables = true;
+        assert!(s.database_dump().is_err());
+        assert!(!dir.join("login.my.cnf").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_dump_date_is_year_month_day() {

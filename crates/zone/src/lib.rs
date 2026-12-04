@@ -1172,20 +1172,27 @@ async fn run_with(
     }
     // main.cpp: zone does not boot on a database that waits for updates; world applies them. (A hosted
     // zone starts after the world of its process has booted, which is after world's own update run.)
+    // The C++ exits after 5 seconds; a service manager then restarts it in a loop while world migrates
+    // (a release health check sees restarts as a crash). Wait for world's update run instead, up to 5
+    // minutes (a backup plus migrations), then exit as the C++ does.
     if cfg.auto_database_updates
         && hosted.is_none()
         && let Some(pool) = db.pool.clone()
-        && eq_db_update::DatabaseUpdate::new(pool)
-            .has_pending_updates()
-            .await
     {
-        log!(
-            Warning,
-            "Database is not up to date [world] needs to be ran to apply updates, shutting down in 5 seconds"
-        );
-        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-        log!(Info, "Exiting due to pending database updates");
-        return 0;
+        let update = eq_db_update::DatabaseUpdate::new(pool);
+        let mut waited = 0;
+        while update.has_pending_updates().await {
+            if waited >= 300 {
+                log!(Info, "Exiting due to pending database updates");
+                return 0;
+            }
+            log!(
+                Warning,
+                "Database is not up to date [world] needs to be ran to apply updates, waiting"
+            );
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            waited += 5;
+        }
     }
     let (tx, rx) = unbounded_channel();
     let mut s = Server::new(cfg, db, tx);

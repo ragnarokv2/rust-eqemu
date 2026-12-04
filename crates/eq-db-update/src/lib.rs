@@ -257,7 +257,9 @@ impl DatabaseUpdate {
         version_low: i32,
         version_high: i32,
     ) -> Result<bool, Fatal> {
-        if version_low == version_high {
+        // a database ahead of the binary (an older release after a newer one, or a custom version this
+        // binary does not carry) is left as it is: the C++ would write the lower version back
+        if version_low >= version_high {
             return Ok(false);
         }
         let missing = self
@@ -483,6 +485,15 @@ async fn exec(pool: &Pool, sql: &str) -> Result<(), SqlError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A database ahead of the binary (custom version 25 against a binary without one) is not walked
+    /// and so never written back lower; the C++ logged "setting database version to [0] from [25]".
+    #[tokio::test]
+    async fn a_database_ahead_of_the_binary_is_not_downgraded() {
+        let u = DatabaseUpdate::new(mysql_async::Pool::new("mysql://x@127.0.0.1:1/x"));
+        assert_eq!(u.update_manifest(&[], 25, 0).await, Ok(false));
+        assert_eq!(u.update_manifest(&[], 9328, 9325).await, Ok(false));
+    }
 
     fn entry(condition: &'static str, matches: &'static str) -> Entry {
         Entry {

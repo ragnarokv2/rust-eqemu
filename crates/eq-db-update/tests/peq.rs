@@ -199,7 +199,9 @@ async fn updates_run_in_a_database_of_their_own() {
     );
     let can_dump = service.is_mysql_installed();
 
-    let mut u = DatabaseUpdate::new(pool.clone()).set_backup(service);
+    let mut u = DatabaseUpdate::new(pool.clone())
+        .set_backup(service)
+        .set_skip_backup(!can_dump);
     u.binary = DatabaseVersion {
         server_database_version: 6,
         bots_database_version: 0,

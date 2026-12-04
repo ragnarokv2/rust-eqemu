@@ -1282,6 +1282,9 @@ pub fn ai_process(
         n.wp.scan_doors = true;
     }
     if n.ai_movement_timer.check() && n.time_until_can_move < ctx.now {
+        if ctx.rules.b("NPC:SmartLastFightingDelayMoving") && !n.combat.feign_memory.is_empty() {
+            n.last_fighting_delay_zero = true;
+        }
         return ai_do_movement(ctx, n, rng, appearance_changes);
     }
     None

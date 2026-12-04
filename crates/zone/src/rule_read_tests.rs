@@ -736,3 +736,19 @@ fn level_scaling_follows_the_new_level_scaling_rule() {
     let c = t.level_scaled(20, false, 100);
     assert_eq!((c.max_hp, c.combat.strength, c.combat.ac), (2000, 120, 160));
 }
+
+/// `NPC:SmartLastFightingDelayMoving`: an NPC that starts to go home while it still has feigned death hate
+/// on it does not wait the last fighting delay again when it next loses its aggro.
+#[test]
+fn smart_last_fighting_delay_moving_skips_the_second_wait() {
+    let mut s = fixture();
+    s.rules.set("NPC:LastFightingDelayMovingMin", "10000");
+    s.rules.set("NPC:LastFightingDelayMovingMax", "10000");
+    let id = npc(&mut s, 20, "");
+    crate::timer::set_for_test(1000);
+    s.ai_event_no_longer_engaged(id);
+    assert_eq!(s.entity.npcs[&id].time_until_can_move, 11_000);
+    s.entity.npcs.get_mut(&id).unwrap().last_fighting_delay_zero = true;
+    s.ai_event_no_longer_engaged(id);
+    assert_eq!(s.entity.npcs[&id].time_until_can_move, 1_000);
+}

@@ -288,6 +288,9 @@ pub struct Npc {
     pub ai_movement_timer: Timer,
     pub ai_walking_timer: Timer,
     pub time_until_can_move: u32,
+    /// `minLastFightingDelayMoving = maxLastFightingDelayMoving = 0`: `NPC:SmartLastFightingDelayMoving` found
+    /// feigned death hate on it when it started to go home, so it does not wait again next time
+    pub last_fighting_delay_zero: bool,
     /// m_loot_items (loot.rs)
     pub loot_items: Vec<crate::loot::LootItem>,
     /// m_loot_copper/silver/gold/platinum
@@ -563,6 +566,7 @@ impl Npc {
             ai_movement_timer: Timer::new(100),
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,
+            last_fighting_delay_zero: false,
             loot_items: vec![],
             loot_coin: Default::default(),
             equipment: Default::default(),

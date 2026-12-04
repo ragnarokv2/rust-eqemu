@@ -389,6 +389,39 @@ pub enum HostAction {
         augments: [u32; 6],
         attuned: bool,
     },
+    /// `eq.send_mail(to, from, subject, message)`: ServerOP_UCSMailMessage to world (and UCS)
+    SendMail {
+        to: String,
+        from: String,
+        subject: String,
+        message: String,
+    },
+    /// `Client:DecreaseByID(item_id, quantity)`
+    DecreaseByID {
+        client: u32,
+        item_id: u32,
+        quantity: i16,
+    },
+    /// `Client:PutItemInInventory(slot, inst)`: the instance's item, charges, augments and attuned flag, put into the slot
+    PutItemInInventory {
+        client: u32,
+        slot: i16,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `eq.remove_item(item_id, quantity)`: `Client::RemoveItem` of the initiator
+    RemoveItem {
+        client: u32,
+        item_id: u32,
+        quantity: u32,
+    },
+    /// `eq.send_parcel` once its row is written: ServerOP_ParcelDelivery tells the recipient (`slot`, `to`)
+    ParcelDelivery {
+        slot: u32,
+        to: String,
+    },
     /// `eq.create_ground_object(item, x, y, z, heading, decay_ms)` (the entity id is not returned)
     CreateGroundObject {
         item: u32,
@@ -1767,6 +1800,19 @@ pub enum DataCall {
         what: &'static str,
         id: u32,
         name: String,
+    },
+    /// `eq.send_parcel(table)`: the parcel row of `lua_send_parcel`. Answers "slot", a tab and "name" (the new row's slot and the
+    /// recipient's name) when the row was written, nothing when the call was refused (no such character, a full
+    /// mailbox of `max_items`).
+    ParcelInsert {
+        name: String,
+        character_id: u32,
+        item_id: u32,
+        quantity: i32,
+        augments: [u32; 6],
+        from_name: String,
+        note: String,
+        max_items: i32,
     },
     /// `Client:LearnRecipe(recipe_id)`: the recipe's name when it was learned now (None = unknown
     /// recipe or known already)

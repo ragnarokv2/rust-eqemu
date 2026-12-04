@@ -1850,6 +1850,45 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
         }))
     });
+    // DecreaseByID(item_id, quantity): true when the possessions hold that many (Client::DecreaseByID); the count is
+    // the client's own (the bank counts here, the deletion leaves the bank alone, as the C++ does)
+    m.add_method("DecreaseByID", |_, e, (item_id, quantity): (u32, i32)| {
+        client_only(e, "DecreaseByID")?;
+        let have = e.host.client_count_item(e.r.id, item_id);
+        if i64::from(have) < i64::from(quantity) {
+            return Ok(false);
+        }
+        e.host.act(HostAction::DecreaseByID {
+            client: e.r.id,
+            item_id,
+            quantity: quantity as i16,
+        });
+        Ok(true)
+    });
+    // PutItemInInventory(slot, inst): the instance's item goes into the slot
+    m.add_method(
+        "PutItemInInventory",
+        |_, e, (slot, inst): (i32, mlua::AnyUserData)| {
+            client_only(e, "PutItemInInventory")?;
+            let Ok(i) = inst.borrow::<ItemInst>() else {
+                return Ok(false);
+            };
+            let Some(info) = i.info.as_ref() else {
+                return Ok(false);
+            };
+            e.host.act(HostAction::PutItemInInventory {
+                client: e.r.id,
+                slot: slot as i16,
+                item_id: info.id,
+                charges: info.charges,
+                augments: std::array::from_fn(|n| {
+                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
+                }),
+                attuned: info.ext.as_ref().is_some_and(|x| x.attuned),
+            });
+            Ok(true)
+        },
+    );
     // DeleteItemInInventory(slot[, quantity[, update_client]])
     m.add_method(
         "DeleteItemInInventory",
@@ -3924,6 +3963,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install(lua, eq, me.clone())?;
+    crate::mail_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install_popup(lua, eq, me.clone())?;
     crate::eq_world_api::install(lua, eq, me.clone())?;
     crate::lockout_api::install(lua, eq, me.clone())?;

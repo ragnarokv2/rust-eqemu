@@ -1215,6 +1215,66 @@ impl Server {
                 self.summon_bagged_items(client as u16, bag_id, &items)
                     .await;
             }
+            HostAction::SendMail {
+                to,
+                from,
+                subject,
+                message,
+            } => {
+                let p = ucs_mail_packet(&to, &from, &subject, &message);
+                self.world.send(crate::servertalk::OP_UCS_MAIL_MESSAGE, &p);
+            }
+            HostAction::DecreaseByID {
+                client,
+                item_id,
+                quantity,
+            } => {
+                self.decrease_by_id(client as u16, item_id, quantity).await;
+            }
+            HostAction::PutItemInInventory {
+                client,
+                slot,
+                item_id,
+                charges,
+                augments,
+                attuned,
+            } => {
+                // Client::PutItemInInventory(slot, inst): the instance of the item is put in the slot as it is
+                self.load_items(std::iter::once(item_id).chain(augments).collect())
+                    .await;
+                let Some(data) = self.get_item(item_id) else {
+                    return;
+                };
+                let mut inst = crate::item_instance::ItemInstance::create_base(
+                    data,
+                    charges as i16,
+                    &mut self.items.serials,
+                );
+                for (i, a) in augments.iter().enumerate().filter(|(_, a)| **a != 0) {
+                    if let Some(ad) = self.get_item(*a) {
+                        let aug = crate::item_instance::ItemInstance::create_base(
+                            ad,
+                            0,
+                            &mut self.items.serials,
+                        );
+                        inst.put_augment(i as u8, aug);
+                    }
+                }
+                inst.attuned = attuned;
+                self.put_item_in_inventory(client as u16, slot, inst, true)
+                    .await;
+            }
+            HostAction::RemoveItem {
+                client,
+                item_id,
+                quantity,
+            } => {
+                self.remove_item_by_id(client as u16, item_id, quantity)
+                    .await;
+            }
+            HostAction::ParcelDelivery { slot, to } => {
+                self.send_parcel_delivery_to_world(slot, &to);
+            }
             HostAction::SummonItemIntoInventory {
                 client,
                 item_id,
@@ -1866,6 +1926,101 @@ impl Server {
         self.npc_add_loot_table(&mut npc).await;
         self.npc_add_spells(&mut npc).await;
         Some(self.add_npc_as(npc, reserved))
+    }
+}
+
+/// `QuestManager::SendMail`: ServerMailMessageHeader_Struct {from[64], to[64], subject[128], message[]} (the message
+/// ends with its terminator).
+pub(crate) fn ucs_mail_packet(to: &str, from: &str, subject: &str, message: &str) -> Vec<u8> {
+    let mut p = vec![0u8; 256];
+    for (at, len, s) in [(0, 64, from), (64, 64, to), (128, 128, subject)] {
+        let b = eq_db_repos::latin1_encode(s);
+        let n = b.len().min(len - 1);
+        p[at..at + n].copy_from_slice(&b[..n]);
+    }
+    p.extend(eq_db_repos::latin1_encode(message));
+    p.push(0);
+    p
+}
+
+#[cfg(test)]
+mod mutator_tests {
+    use super::*;
+    use crate::item_instance::{ItemInstance, Serials};
+    use eq_quest_lua::HostAction;
+    use std::sync::Arc;
+
+    #[test]
+    fn the_mail_packet_has_from_to_subject_and_the_message() {
+        let p = ucs_mail_packet("Bob", "Alice", "Hi", "Body text");
+        assert_eq!(p.len(), 256 + "Body text".len() + 1);
+        assert_eq!(&p[..6], b"Alice ");
+        assert_eq!(&p[64..68], b"Bob ");
+        assert_eq!(&p[128..131], b"Hi ");
+        assert_eq!(&p[256..], b"Body text ");
+        // a field that is too long is cut to leave its terminator
+        let long = "x".repeat(100);
+        let p = ucs_mail_packet(&long, "A", "S", "m");
+        assert_eq!(p[64 + 62], b'x');
+        assert_eq!(p[64 + 63], 0);
+    }
+
+    fn stack(s: &mut crate::Server, client: u16, slot: i16, id: u32, charges: i16) {
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = id;
+        d.Stackable = 1;
+        d.StackSize = 20;
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .items
+            .inv
+            .put_item(
+                slot,
+                ItemInstance::new(Arc::new(d), charges, &mut Serials::default()),
+            );
+    }
+
+    fn held(s: &crate::Server, client: u16, slot: i16) -> Option<i32> {
+        s.entity.clients[&client]
+            .items
+            .inv
+            .get(slot)
+            .map(|i| i32::from(i.charges))
+    }
+
+    /// `Client::DecreaseByID`: false when the possessions and bags hold too few (nothing is taken); otherwise the
+    /// stack gives the quantity; the bank is not looked in.
+    #[tokio::test]
+    async fn decrease_by_id_takes_from_the_possessions_and_refuses_when_short() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        stack(&mut s, client, 23, 7001, 5);
+        // the bank (slot 2000) is not counted
+        stack(&mut s, client, 2000, 7001, 9);
+        assert!(
+            !s.decrease_by_id(client, 7001, 6).await,
+            "5 in the bags, the bank does not count"
+        );
+        assert_eq!(held(&s, client, 23), Some(5), "nothing was taken");
+        assert!(s.decrease_by_id(client, 7001, 3).await);
+        assert_eq!(held(&s, client, 23), Some(2));
+        assert_eq!(held(&s, client, 2000), Some(9), "the bank is left alone");
+        assert!(!s.decrease_by_id(client, 7002, 1).await, "no such item");
+    }
+
+    /// `HostAction::RemoveItem` is `Client::RemoveItem`: the quantity from the stack.
+    #[tokio::test]
+    async fn remove_item_and_put_item_in_inventory_act_on_the_inventory() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        stack(&mut s, client, 23, 7001, 5);
+        s.quest_do(HostAction::RemoveItem {
+            client: u32::from(client),
+            item_id: 7001,
+            quantity: 2,
+        })
+        .await;
+        assert_eq!(held(&s, client, 23), Some(3));
     }
 }
 

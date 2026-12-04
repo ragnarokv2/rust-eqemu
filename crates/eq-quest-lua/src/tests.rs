@@ -94,6 +94,10 @@ impl QuestHost for Fake {
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
     }
+    fn client_count_item(&self, _client: u32, item_id: u32) -> u32 {
+        // the initiator holds 5 of item 31337
+        if item_id == 31337 { 5 } else { 0 }
+    }
     fn zone_short_name(&self) -> String {
         "testzone".into()
     }
@@ -415,6 +419,8 @@ Two	X	5	"
             crate::DataCall::BuryFirstCorpse { char_id } => {
                 Some(if char_id == 4 { "55" } else { "0" }.into())
             }
+            // the parcel of a character that exists: slot 4 in Bob's mailbox
+            crate::DataCall::ParcelInsert { name, .. } => (name == "Bob").then(|| "4	Bob".into()),
             crate::DataCall::LearnRecipe { recipe_id, .. } => {
                 (recipe_id == 5).then(|| "Tea".into())
             }
@@ -9625,5 +9631,96 @@ function event_augment_remove(e) e.owner:Message(14, "removed " .. e.item:GetID(
             .iter()
             .any(|c| c.as_str() == m(12, &format!("proc {NPC} true 2000"))),
         "{calls:?}"
+    );
+}
+
+/// `eq.send_mail`, `eq.remove_item` and `eq.send_parcel` (lua_general.cpp): the mail, the removal and the delivery
+/// are zone actions, the parcel's row is a data call, a refused parcel (or a table without a recipient, an item or a
+/// quantity, or no table at all) answers false.
+#[test]
+fn mail_remove_item_and_parcel_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.send_mail("Bob", "Alice", "Hello", "The body")
+  eq.remove_item(1001)
+  eq.remove_item(1002, 3)
+  local a = eq.send_parcel({name = "Bob", item_id = 5, quantity = 2, from_name = "Alice", note = "n", augment_two = 9})
+  local b = eq.send_parcel({name = "Nobody", item_id = 5, quantity = 1})
+  local c = eq.send_parcel({item_id = 5, quantity = 1})
+  local d = eq.send_parcel({name = "Bob", item_id = 5})
+  local f = eq.send_parcel(5)
+  e.self:Say(tostring(a) .. tostring(b) .. tostring(c) .. tostring(d) .. tostring(f))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "go", 0, &[]);
+    assert_eq!(host.calls(), vec!["say 7 truefalsefalsefalsefalse None"]);
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SendMail {
+                to: "Bob".into(),
+                from: "Alice".into(),
+                subject: "Hello".into(),
+                message: "The body".into(),
+            },
+            HostAction::RemoveItem {
+                client: CLIENT,
+                item_id: 1001,
+                quantity: 1,
+            },
+            HostAction::RemoveItem {
+                client: CLIENT,
+                item_id: 1002,
+                quantity: 3,
+            },
+            HostAction::ParcelDelivery {
+                slot: 4,
+                to: "Bob".into(),
+            },
+        ]
+    );
+    let log = host.data_log.borrow().join(
+        "
+",
+    );
+    assert!(log.contains("ParcelInsert { name: \"Bob\", character_id: 0, item_id: 5, quantity: 2, augments: [0, 9, 0, 0, 0, 0], from_name: \"Alice\", note: \"n\", max_items: 50 }"), "{log}");
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// `Client:PutItemInInventory(slot, inst)` and `Client:DecreaseByID(item, quantity)`: the put goes to the zone with the
+/// instance's item, the decrease answers false when the client holds fewer and acts otherwise.
+#[test]
+fn put_item_in_inventory_and_decrease_by_id_act() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local inst = c:GetInventory():GetItem(13)
+  e.self:Say(tostring(c:PutItemInInventory(23, inst)) .. tostring(c:DecreaseByID(31337, 3)) .. tostring(c:DecreaseByID(31337, 9)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec!["item_at 3 13 None", "say 7 truetruefalse None"]
+    );
+    let acts = host.actions();
+    assert!(
+        matches!(
+            acts.as_slice(),
+            [
+                HostAction::PutItemInInventory {
+                    client: CLIENT,
+                    slot: 23,
+                    ..
+                },
+                HostAction::DecreaseByID {
+                    client: CLIENT,
+                    item_id: 31337,
+                    quantity: 3
+                }
+            ]
+        ),
+        "{acts:?}"
     );
 }

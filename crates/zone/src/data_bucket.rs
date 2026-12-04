@@ -549,8 +549,101 @@ async fn recipe_lookup(db: &Db, what: &str, recipe: u32, name: &str) -> Option<S
 }
 
 /// Answers one call of the scripts.
+/// `lua_send_parcel`: the parcel row for a character named or numbered, in the next free slot of the mailbox. The
+/// answer is "slot", a tab and "name" (what world is told), nothing when the call is refused.
+#[allow(clippy::too_many_arguments)]
+async fn parcel_insert(
+    db: &Db,
+    name: &str,
+    character_id: u32,
+    item_id: u32,
+    quantity: i32,
+    augments: [u32; 6],
+    from_name: String,
+    note: String,
+    max_items: i32,
+) -> Option<String> {
+    use eq_db_repos::tables::character_parcels::CharacterParcels;
+    let table = db.t("character_data");
+    let (id, name) = if character_id != 0 {
+        let rows = db
+            .raw(&format!(
+                "SELECT name FROM {table} WHERE id = {character_id} LIMIT 1"
+            ))
+            .await;
+        (character_id, rows.first().and_then(|r| cell(r, 0))?)
+    } else {
+        let rows = db
+            .raw(&format!(
+                "SELECT id, name FROM {table} WHERE name = '{}' LIMIT 1",
+                esc(name)
+            ))
+            .await;
+        let r = rows.first()?;
+        (cell(r, 0)?.parse().ok()?, cell(r, 1)?)
+    };
+    if id == 0 || name.is_empty() {
+        return None;
+    }
+    let mut conn = db.conn().await;
+    let c = conn.as_mut().ok()?;
+    let slot = db
+        .repo::<CharacterParcels>()
+        .get_next_free_parcel_slot(c, id, max_items.max(0) as u32)
+        .await
+        .ok()?;
+    if slot < 0 {
+        return None;
+    }
+    let row = CharacterParcels {
+        char_id: id,
+        item_id,
+        aug_slot_1: augments[0],
+        aug_slot_2: augments[1],
+        aug_slot_3: augments[2],
+        aug_slot_4: augments[3],
+        aug_slot_5: augments[4],
+        aug_slot_6: augments[5],
+        slot_id: slot as u32,
+        quantity: quantity as u32,
+        from_name,
+        note,
+        sent_date: crate::trader::unix_now(),
+        ..Default::default()
+    };
+    let out = db
+        .repo::<CharacterParcels>()
+        .insert_one(c, row)
+        .await
+        .ok()?;
+    (out.id != 0).then(|| format!("{slot}	{name}"))
+}
+
 pub async fn run(db: &Db, call: DataCall) -> Option<String> {
     match call {
+        DataCall::ParcelInsert {
+            name,
+            character_id,
+            item_id,
+            quantity,
+            augments,
+            from_name,
+            note,
+            max_items,
+        } => {
+            parcel_insert(
+                db,
+                &name,
+                character_id,
+                item_id,
+                quantity,
+                augments,
+                from_name,
+                note,
+                max_items,
+            )
+            .await
+        }
         DataCall::BucketGet { scope, key } => Some(bucket_get(db, &scope, &key).await),
         DataCall::BucketExpires { scope, key } => {
             Some(bucket_expiry(db, &scope, &key, false).await)
@@ -1917,6 +2010,66 @@ mod db_tests {
             assert_eq!(name.as_deref(), Some("Test Blade"));
             assert_eq!(run(&db, DataCall::ItemName { item_id: 1 }).await, None);
         })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod parcel_tests {
+    use super::*;
+
+    /// `eq.send_parcel` (lua_send_parcel): a row for a character by name or by id in the next free slot, nothing for
+    /// a name nobody has or a full mailbox; the answer is "slot", a tab and the name.
+    #[tokio::test]
+    async fn a_parcel_row_is_written_for_a_named_or_numbered_character() {
+        crate::itest::with_scratch(
+            &[
+                (
+                    "character_data",
+                    "id IN (SELECT m FROM (SELECT MIN(id) AS m FROM character_data WHERE name <> '') t)",
+                ),
+                ("character_parcels", "id < 0"),
+            ],
+            |db| async move {
+                let rows = db
+                    .raw(&format!("SELECT id, name FROM {}", db.t("character_data")))
+                    .await;
+                let Some(r) = rows.first() else {
+                    eprintln!("the test database has no character: skipped");
+                    return;
+                };
+                let (id, name) = (cell(r, 0).unwrap().parse::<u32>().unwrap(), cell(r, 1).unwrap());
+                let send = |who: &str, char_id: u32| {
+                    run(
+                        &db,
+                        DataCall::ParcelInsert {
+                            name: who.into(),
+                            character_id: char_id,
+                            item_id: 1425,
+                            quantity: 3,
+                            augments: [0, 7, 0, 0, 0, 0],
+                            from_name: "Sender".into(),
+                            note: "a note".into(),
+                            max_items: 2,
+                        },
+                    )
+                };
+                assert_eq!(send(&name, 0).await, Some(format!("1\t{name}")));
+                assert_eq!(send("", id).await, Some(format!("2\t{name}")), "by id");
+                assert_eq!(send(&name, 0).await, None, "the mailbox holds 2");
+                assert_eq!(send("Nobodyhere", 0).await, None, "no such character");
+                assert_eq!(send("", 4_000_000_000).await, None, "no such id");
+                let row = db
+                    .raw(&format!(
+                        "SELECT item_id, quantity, aug_slot_2, from_name, note, slot_id FROM {} ORDER BY slot_id LIMIT 1",
+                        db.t("character_parcels")
+                    ))
+                    .await;
+                let row = &row[0];
+                let cells: Vec<String> = (0..6).map(|i| cell(row, i).unwrap_or_default()).collect();
+                assert_eq!(cells, ["1425", "3", "7", "Sender", "a note", "1"]);
+            },
+        )
         .await;
     }
 }

@@ -357,6 +357,24 @@ pub(crate) fn improved_taunt_hate(n: &Npc, other: u16, hate: i64) -> i64 {
     hate * i64::from(modifier) / 100
 }
 
+/// The look of a worn item in material slot `slot` (Mob::GetEquipmentMaterial): a weapon's IDFile
+/// number ("IT10" is 10), an armor piece's Material.
+pub(crate) fn item_slot_material(item: &crate::item_data::ItemData, slot: u8) -> u32 {
+    if (7..=8).contains(&slot) {
+        let file = pod::cstr(&item.IDFile);
+        let numeric = file.len() > 2 && file[2..].iter().all(u8::is_ascii_digit);
+        return if numeric {
+            std::str::from_utf8(&file[2..])
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0)
+        } else {
+            0
+        };
+    }
+    item.Material as u32
+}
+
 impl Npc {
     /// `Mob::GetAggroRange`: a Change Frenzy Radius buff replaces the NPC type's range
     pub fn aggro_range(&self) -> f32 {
@@ -660,19 +678,7 @@ impl Npc {
             .and_then(|i| self.equipment.get(i))
             .and_then(|e| e.as_ref())
         {
-            if (7..=8).contains(&slot) {
-                let file = pod::cstr(&item.IDFile);
-                let numeric = file.len() > 2 && file[2..].iter().all(u8::is_ascii_digit);
-                return if numeric {
-                    std::str::from_utf8(&file[2..])
-                        .ok()
-                        .and_then(|s| s.parse().ok())
-                        .unwrap_or(0)
-                } else {
-                    0
-                };
-            }
-            return item.Material as u32;
+            return item_slot_material(item, slot);
         }
         match slot {
             0 => self.helmtexture as u32,

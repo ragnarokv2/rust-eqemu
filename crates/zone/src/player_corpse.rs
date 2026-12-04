@@ -446,6 +446,43 @@ impl Server {
         }
     }
 
+    /// Corpse::RemoveItem's SendWearChange: the item that was in `equip_slot` is gone, so everybody sees
+    /// the corpse's slot as what is left there (nothing: material 0, no colour).
+    /// shortcut: a player corpse sends its saved tint (C++: the tint only where UseTint is set, else the
+    /// item's colour); texture profiles and hero's forge models are not looked at.
+    pub(crate) fn corpse_slot_wear_change(&mut self, corpse: u16, equip_slot: i16) {
+        let m = InventoryProfile::calc_material_from_slot(equip_slot);
+        if m > 8 {
+            return;
+        }
+        let Some(cp) = self.entity.corpses.get(&corpse) else {
+            return;
+        };
+        let tint = cp.player.as_ref().map(|p| p.tint[usize::from(m)]);
+        let item = cp
+            .loot
+            .items
+            .iter()
+            .find(|i| i.equip_slot == equip_slot)
+            .and_then(|i| self.get_item(i.item_id));
+        let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
+        w.spawn_id = corpse;
+        w.wear_slot_id = m;
+        if let Some(item) = &item {
+            w.material = crate::npc::item_slot_material(item, m);
+            w.color.Color = tint.unwrap_or(item.Color);
+        }
+        if let Some(cp) = self.entity.corpses.get_mut(&corpse) {
+            cp.spawn.spawn.equipment.Slot[usize::from(m)].Material = w.material as _;
+        }
+        self.entity.queue_clients(
+            None,
+            false,
+            eq_rof2::ops::OP_WearChange,
+            eq_rof2::pod::bytes(&w),
+        );
+    }
+
     /// The `character_corpses` row (with the look the spawn carries) and item rows of a corpse
     fn corpse_rows(
         corpse: &Corpse,
@@ -1833,6 +1870,60 @@ mod tests {
 
     fn rules() -> Rules {
         Rules::default()
+    }
+
+    /// Looting a corpse's worn chest piece tells everybody the corpse's chest now shows what is left
+    /// there: a second chest piece, then nothing (Corpse::RemoveItem's SendWearChange). Before, the corpse
+    /// kept showing the looted armor.
+    #[tokio::test]
+    async fn a_looted_worn_item_changes_the_corpse_look() {
+        use crate::item_data::{DbItems, ItemData};
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let cid = s.entity.add_client(c);
+        let mut src = DbItems::default();
+        for (id, material) in [(1001, 5), (1002, 9)] {
+            let mut d: ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.Material = material;
+            src.insert(d);
+        }
+        s.items.source = Box::new(src);
+        let mut loot = crate::corpse::CorpseLoot::empty(10, 0);
+        for id in [1001, 1002] {
+            let mut li = crate::loot::LootItem::new(id);
+            li.equip_slot = 17;
+            loot.items.push(li);
+        }
+        s.entity.corpses.insert(
+            50,
+            crate::death::Corpse {
+                position: [0.0; 4],
+                spawn: crate::pod::zeroed(),
+                decay: crate::timer::Timer::new(600_000),
+                loot,
+                player: None,
+            },
+        );
+        let mut seen = vec![];
+        for _ in 0..2 {
+            s.entity.corpses.get_mut(&50).unwrap().loot.items.remove(0);
+            s.corpse_slot_wear_change(50, 17);
+            let c = s.entity.clients.get_mut(&cid).unwrap();
+            let (_, b) = c
+                .outbox
+                .drain(..)
+                .rfind(|(op, _)| *op == eq_rof2::ops::OP_WearChange)
+                .unwrap();
+            let w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::read(&b).unwrap();
+            seen.push((w.spawn_id, w.wear_slot_id, w.material));
+        }
+        assert_eq!(seen, vec![(50, 1, 9), (50, 1, 0)]);
     }
 
     #[test]

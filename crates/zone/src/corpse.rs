@@ -820,6 +820,9 @@ impl Server {
                 p.changed = true;
             }
         }
+        if !reward {
+            self.corpse_slot_wear_change(lootee, li.equip_slot);
+        }
         let link: Vec<u8> = crate::inventory::item_link_inst(&inst)
             .chars()
             .map(|c| c as u32 as u8)

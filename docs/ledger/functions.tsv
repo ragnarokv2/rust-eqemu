@@ -1248,7 +1248,7 @@ zone/client.cpp Client::SetHoTT	unknown		-
 zone/client.cpp Client::SetHunger	unknown		-	
 zone/client.cpp Client::SetIPExemption	unknown		-	
 zone/client.cpp Client::SetIntoxication	unknown		-	
-zone/client.cpp Client::SetItemCooldown	unknown		-	
+zone/client.cpp Client::SetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	-	
 zone/client.cpp Client::SetLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::SetLanguageSkill	present	crates/zone/src/gmcmd_more.rs	-	
 zone/client.cpp Client::SetLockSavePosition	unknown		-	
@@ -10811,7 +10811,7 @@ zone/spells.cpp Client::GetNextAvailableSpellBookSlot	unknown		-
 zone/spells.cpp Client::GetSpellIDByBookSlot	unknown		-	
 zone/spells.cpp Client::HasItemRecastTimer	unknown		-	
 zone/spells.cpp Client::InitializeBuffSlots	unknown		-	
-zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	unknown		-	
+zone/spells.cpp Client::IsLinkedSpellReuseTimerReady	present	crates/zone/src/linked_reuse.rs	-	
 zone/spells.cpp Client::LoadSpellGroupCache	unknown		-	
 zone/spells.cpp Client::MakeBuffFadePacket	unknown		-	
 zone/spells.cpp Client::MemSpell	present	crates/zone/src/quest_mob_get.rs	-	
@@ -10825,7 +10825,7 @@ zone/spells.cpp Client::SendBuffNumHitPacket	unknown		-
 zone/spells.cpp Client::SendItemRecastTimer	present	crates/zone/src/item_use.rs	-	
 zone/spells.cpp Client::SendSpellAnim	unknown		-	
 zone/spells.cpp Client::SetItemRecastTimer	present	crates/zone/src/item_use.rs	-	
-zone/spells.cpp Client::SetLinkedSpellReuseTimer	unknown		-	
+zone/spells.cpp Client::SetLinkedSpellReuseTimer	present	crates/zone/src/linked_reuse.rs	-	
 zone/spells.cpp Client::SpellBucketCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::SpellGlobalCheck	present	crates/zone/src/spell_gates.rs	-	
 zone/spells.cpp Client::Stun	unknown		-	

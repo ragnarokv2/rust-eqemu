@@ -132,7 +132,8 @@ jobs:
       - name: Server folder and two characters
         run: |
           mkdir -p .acceptance/server
-          echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
+          # queryserv reads its own section: without it its test finds no database and skips
+          echo '{"server": {"database": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}, "qsdatabase": {"host": "127.0.0.1", "port": "3306", "username": "root", "password": "eqemu", "db": "peq"}}}' > .acceptance/server/eqemu_config.json
           echo '{"database": {"host": "127.0.0.1", "port": 3306, "user": "root", "password": "eqemu", "db": "peq"}}' > .acceptance/server/login.json
           mysql -h127.0.0.1 -uroot peq < .github/acceptance-characters.sql
       - name: Zone, world, login, UCS, queryserv and repository tests

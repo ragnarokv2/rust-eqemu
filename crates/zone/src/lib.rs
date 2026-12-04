@@ -316,6 +316,7 @@ pub mod structs;
 pub mod blocked_spells;
 #[cfg(test)]
 mod blocked_spells_tests;
+mod item_scroll;
 mod los_cheat;
 pub mod raids;
 mod stats_record;

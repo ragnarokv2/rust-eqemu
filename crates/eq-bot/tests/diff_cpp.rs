@@ -1045,6 +1045,24 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
         "doors",
         "object",
         "ground_spawns",
+        "banned_ips",
+        "adventure_stats",
+        "adventure_template",
+        "adventure_template_entry",
+        "dynamic_zones",
+        "faction_association",
+        "faction_base_data",
+        "guild_permissions",
+        "guild_ranks",
+        "items_evolving_details",
+        "npc_faction_entries",
+        "server_scheduled_events",
+        "shared_task_activity_state",
+        "shared_task_dynamic_zones",
+        "shared_task_members",
+        "shared_tasks",
+        "task_activities",
+        "tasks",
     ] {
         tables.push(t.into());
     }
@@ -1122,6 +1140,14 @@ async fn run(_dir: String, bin: String, src: String, scratch: String, c: Creds) 
     let zid = spec.start_zone;
     let groups = format!("SELECT spawngroupID FROM spawn2 WHERE zone = '{short}'");
     for t in &tables {
+        // a table the port names that this PEQ dump does not have (account_alt_currency): nothing to copy
+        let there: Option<String> = conn
+            .query_first(format!("SHOW TABLES LIKE '{t}'"))
+            .await
+            .unwrap();
+        if there.is_none() {
+            continue;
+        }
         let z = format!("{prefix}{t}");
         conn.query_drop(format!("DROP TABLE IF EXISTS {z}"))
             .await

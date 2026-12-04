@@ -188,8 +188,10 @@ impl Server {
         if admin >= status {
             // Client::GMKill: OP_GMKill to the client, which then kills itself
             let mut p = vec![0u8; 129];
-            let n = target.len().min(63);
-            p[..n].copy_from_slice(&eq_db_repos::latin1_encode(&target)[..n]);
+            // the bytes of the name, not the length of its text (a byte above 0x7F is two there)
+            let name = eq_db_repos::latin1_encode(&target);
+            let n = name.len().min(63);
+            p[..n].copy_from_slice(&name[..n]);
             if let Some(c) = self.cl(id) {
                 c.queue(OP_GMKill, p);
             }
@@ -291,8 +293,9 @@ impl Server {
         // VoiceMacroOut_Struct: From[64], Type, 4 unknown bytes, Voice (72), MacroNumber (76), 60
         // unknown bytes
         let mut out = vec![0u8; 140];
-        let n = from.len().min(63);
-        out[..n].copy_from_slice(&eq_db_repos::latin1_encode(&from)[..n]);
+        let name = eq_db_repos::latin1_encode(&from);
+        let n = name.len().min(63);
+        out[..n].copy_from_slice(&name[..n]);
         out[64..68].copy_from_slice(&typ.to_le_bytes());
         out[72..76].copy_from_slice(&voice.to_le_bytes());
         out[76..80].copy_from_slice(&num.to_le_bytes());
@@ -456,6 +459,42 @@ mod tests {
             ops.contains(&crate::servertalk::OP_ZONE_PLAYER),
             "the GM is sent after the target: {ops:?}"
         );
+    }
+
+    /// A name with bytes above 0x7F is longer as text than as bytes (found by the world link fuzz at
+    /// 600 seeds): the voice macro and the kill go out with the name's bytes.
+    #[test]
+    fn a_name_with_high_bytes_is_copied_by_its_bytes() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeytoqrg", 0, 0,
+        ));
+        let id = client(&mut s, "Target", 0);
+        let high = [0xE9u8; 63];
+        // ServerVoiceMacro_Struct: From[64], To[64], Type 1 (a tell), Voice, MacroNumber
+        let mut voice = vec![0u8; 140];
+        voice[..63].copy_from_slice(&high);
+        put(&mut voice, 64, "Target");
+        voice[128] = 1;
+        s.world_voice_macro(&voice);
+        let sent: Vec<Vec<u8>> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == OP_VoiceMacroOut)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(sent.len(), 1, "the tell reaches its target");
+        assert_eq!((&sent[0][..63], sent[0][63]), (&high[..], 0));
+        // ServerKillPlayer_Struct: gmname[64], target[64], admin: no client of that name, nothing breaks
+        let mut kill = vec![0u8; 130];
+        put(&mut kill, 0, "Gm");
+        kill[64..127].copy_from_slice(&high);
+        kill[128..130].copy_from_slice(&250i16.to_le_bytes());
+        s.world_kill_player(&kill);
     }
 
     #[test]

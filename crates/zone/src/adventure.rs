@@ -69,6 +69,9 @@ fn pending(until: u32) -> bool {
     until != 0 && (until.wrapping_sub(now()) as i32) > 0
 }
 
+/// The most items a collect adventure scatters over the NPCs of its zone.
+const MAX_COLLECT_LOOT: i64 = 10_000;
+
 /// What a client knows of its adventure: the data world sent (`adv_data`), the adventure it was offered
 /// (`adv_requested_*`) and the pending request timers.
 #[derive(Clone, Debug, Default)]
@@ -1148,7 +1151,11 @@ impl Server {
         if kind == ADVENTURE_COLLECT {
             let (count, total) = (le(&d, 2) as i32, le(&d, 6) as i32);
             let modifier = self.rules.i("Adventure:LDoNLootCountModifier").max(1);
-            let mut left = ((total - count) * 25 / modifier).max(0);
+            // in 64 bits and bounded: the numbers are world's and a template asks for tens of items,
+            // while the product of two unchecked 32 bit numbers overflows (found by the world link fuzz
+            // at 600 seeds) or hands out items without end
+            let left = (i64::from(total) - i64::from(count)) * 25 / i64::from(modifier);
+            let mut left = left.clamp(0, MAX_COLLECT_LOOT) as i32;
             // AddLootToNPCS: not pets, chests or the untargetable, spread one at a time
             let mut ids: Vec<u16> = self
                 .entity

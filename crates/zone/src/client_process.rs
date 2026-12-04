@@ -338,14 +338,32 @@ impl Server {
         self.cheat_movement_check(id, [cx, cy, cz]);
         self.quest_proximity_update(id, [cx, cy, cz]);
         // Skills:TrackingAutoRefreshSkillUps: a tracking client that moves may raise the skill
-        let tracking_moved = self
+        let tracking_moved_xy = self
             .cl(id)
-            .is_some_and(|c| c.tracking.id != 0 && (c.position[0] != cx || c.position[1] != cy));
+            .is_some_and(|c| c.position[0] != cx || c.position[1] != cy);
+        let tracking_moved = tracking_moved_xy && self.cl(id).is_some_and(|c| c.tracking.id != 0);
         if tracking_moved
             && self.rules.b("Skills:TrackingAutoRefreshSkillUps")
             && self.roll_real(0.0, 100.0) < 70.0
         {
             self.check_increase_skill(id, 53, None, -20);
+        }
+        // swimming trains Swimming; a rider that swims dismounts (Character:DismountWater)
+        let swimming = tracking_moved_xy
+            && self.zone.as_ref().is_some_and(|z| {
+                z.spawns
+                    .water
+                    .as_ref()
+                    .is_some_and(|w| w.in_liquid(&eq_map::Vec3::new(cx, cy, cz)))
+            });
+        if swimming {
+            self.check_increase_skill(id, 52, None, -17);
+            if self.rules.b("Character:DismountWater")
+                && self.cl(id).is_some_and(|c| c.horse_id != 0)
+            {
+                self.set_horse_id(id, 0);
+                self.buff_fade_by_effect(id, crate::horse::SE_SUMMON_HORSE, None);
+            }
         }
         let Some(c) = self.cl(id) else { return };
         // SetMoving clears m_Delta

@@ -141,3 +141,61 @@ async fn the_graveyard_timer_follows_the_rule() {
     assert!(t.enabled());
     assert_eq!(t.remaining(), 60000);
 }
+
+/// `Character:ProcessFearedProximity`: a feared client keeps its proximity timer (and so the proximity
+/// events) only while the rule is on.
+#[test]
+fn feared_clients_process_proximity_only_with_the_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let id = s.entity.add_client(c);
+    s.client_ai_start(id);
+    assert!(s.entity.clients[&id].fear_run.is_some());
+    s.client_fear_process();
+    assert!(!s.quest_prox.timers.contains_key(&id));
+    s.rules.set("Character:ProcessFearedProximity", "true");
+    s.client_fear_process();
+    assert!(s.quest_prox.timers.contains_key(&id));
+}
+
+/// `Character:ShowExpValues`: 0 sends the stock "You gain experience!" string, 2 the amount and the
+/// percent of the level as plain text.
+#[test]
+fn exp_gain_messages_follow_show_exp_values() {
+    use crate::client::{Client, ClientState, ConnState};
+    use eq_rof2::ops::{OP_SimpleMessage, OP_SpecialMesg};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 10;
+    let id = s.entity.add_client(c);
+    let give = |s: &mut Server| {
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.outbox.clear();
+        c.combat.exp_gain = Some((500, 0));
+        s.send_exp_message(id);
+    };
+    give(&mut s);
+    let out = &s.entity.clients[&id].outbox;
+    assert_eq!(
+        out.iter().filter(|(o, _)| *o == OP_SimpleMessage).count(),
+        1
+    );
+    s.rules.set("Character:ShowExpValues", "2");
+    give(&mut s);
+    let out = &s.entity.clients[&id].outbox;
+    let text = out
+        .iter()
+        .find(|(o, _)| *o == OP_SpecialMesg)
+        .expect("a plain message");
+    let body = String::from_utf8_lossy(&text.1).to_string();
+    assert!(
+        body.contains("You have gained (500) experience! ("),
+        "{body}"
+    );
+    assert!(body.contains("%)"), "{body}");
+}

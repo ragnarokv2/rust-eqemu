@@ -47,7 +47,7 @@ pub struct QuestProx {
     pub say_in_use: bool,
     /// Client::m_Proximity (the last place the box check ran for); absent = FLT_MAX
     last: HashMap<u16, [f32; 3]>,
-    timers: HashMap<u16, Timer>,
+    pub(crate) timers: HashMap<u16, Timer>,
     /// (grouped, raided) of each client when EVENT_GROUP_CHANGE last looked
     pub group_state: HashMap<u16, (bool, bool)>,
     /// `EntityList::area_list`

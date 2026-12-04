@@ -3,8 +3,8 @@
 //! fear point to fear point with the same movement engine an NPC uses, run on a stand-in `Npc`
 //! (`Client::fear_run`) whose position follows the client's. Input that would act for the client is ignored
 //! while it runs (`IsAIControlled`: position updates, casting, item clicks, auto attack, chat, animations).
-//! Not ported: the charm side of `AI_Process` (a charmed client attacking for its owner: no client charm),
-//! `Character:ProcessFearedProximity`, restoring the target and the sitting animation on release (the client
+//! `Character:ProcessFearedProximity` keeps the proximity events of a running client. Not ported: the charm
+//! side of `AI_Process` (a charmed client attacking for its owner: no client charm), restoring the target and the sitting animation on release (the client
 //! stands).
 
 use std::sync::Arc;
@@ -114,6 +114,8 @@ impl Server {
         if ids.is_empty() {
             return;
         }
+        let proximity = self.rules.b("Character:ProcessFearedProximity");
+        let fearing = ids.clone();
         let mut updates = vec![];
         {
             let Some(z) = self.zone.as_mut() else { return };
@@ -146,5 +148,13 @@ impl Server {
             }
         }
         self.deliver_updates(updates);
+        // ProcessFearedProximity: the proximity timer of the feared client keeps running
+        if proximity {
+            for id in fearing {
+                if let Some(p) = self.entity.clients.get(&id).map(|c| c.position) {
+                    self.quest_proximity_update(id, [p[0], p[1], p[2]]);
+                }
+            }
+        }
     }
 }

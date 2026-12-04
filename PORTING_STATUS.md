@@ -3263,3 +3263,13 @@ Still not ported (needs a design decision, each 0 or 1 rows on the target server
 - Player corpse graveyard timer (`Corpse::Process`, `LoadPlayerCorpseDecayTime`): `Zone:GraveyardTimeMS` after death (less the time already spent for a loaded
   corpse, 3 s when none is left) the corpse moves to its zone's graveyard (`MovePlayerCorpseToGraveyard`: row, world spawn message, depop). Kept C++
   quirk: without a graveyard row the timer keeps running and moves nothing.
+
+- Mounts (`horse.rs`): a mount buff restored at zone-in (`Client::CompleteConnect`) summons its horse again unless `Character:PreventMountsFromZoning` is on or the
+  zone is indoors (then the buff fades); a rider that moves through water dismounts with `Character:DismountWater` (and the moving swimmer trains Swimming at
+  -17, the C++ call). Not ported: the horse being a pet of its rider.
+- A feared client (`client_fear.rs`) keeps its proximity events with `Character:ProcessFearedProximity`.
+- `Skills:TrackingAutoRefreshSkillUps` also trains while moving: see above.
+- Experience messages (`Client::SetEXP`): every gain (kills, group and raid shares, quest `AddEXP`) now sends its message: the stock "You gain experience!",
+  party (group of two or more) or raid string, the hot zone wording, or with `Character:ShowExpValues` 1/2 the amount (and the percent of the level)
+  as plain text; `AA:SoundForAAEarned` plays the AA sound when a point is earned. Not ported: the resurrection message and the experience loss message
+  (death keeps its own path), `QueryServ:PlayerLogAARate`.

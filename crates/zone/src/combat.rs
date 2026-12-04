@@ -55,6 +55,8 @@ pub struct Combat {
     pub dead: bool,
     /// `Client::berserk`: a Warrior or Berserker in a frenzy (low hit points)
     pub berserk: bool,
+    /// what the last `apply_exp` gave: (experience, AA experience), for the message of `SetEXP`
+    pub exp_gain: Option<(u64, u64)>,
     pub death_timer: Option<Timer>,
     pub sitting: bool,
     aggro_scan: Option<Timer>,
@@ -194,6 +196,7 @@ impl Default for Combat {
             auto_fire: false,
             dead: false,
             berserk: false,
+            exp_gain: None,
             death_timer: None,
             sitting: false,
             aggro_scan: None,

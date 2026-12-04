@@ -8,7 +8,7 @@
 //!
 //! Not ported: the character's environment damage modifier and invulnerable-environment flag (Lua only),
 //! the fall damage reduction of spell, item and AA bonuses (`ReduceFallDamage`), breaking the invisibility
-//! spells on a trap (hiding is cancelled), and the social filter of the emote's receivers.
+//! spells on a trap (hiding is cancelled).
 
 use eq_formulas::combat::DamageHitInfo;
 use eq_rof2::ops::*;
@@ -192,8 +192,16 @@ impl Server {
         p.extend_from_slice(&msg);
         p.push(0);
         let range = self.rules.i("Range:Emote") as f32;
-        self.entity
-            .queue_close_clients(id, true, range, OP_Emote, &p);
+        // QueueCloseClients(.., FilterSocials)
+        self.queue_close_filtered(
+            id,
+            OP_Emote,
+            &p,
+            true,
+            range,
+            None,
+            crate::filtered_msgs::F_SOCIALS,
+        );
     }
 }
 
@@ -353,6 +361,12 @@ mod tests {
             s.cl(a).unwrap().outbox.iter().all(|(o, _)| *o != OP_Emote),
             "not to oneself"
         );
+        // a receiver that hides socials gets no emote
+        let before = s.cl(b).unwrap().outbox.len();
+        s.cl(b).unwrap().filters[crate::filtered_msgs::F_SOCIALS] = crate::live_opcodes::HIDE;
+        s.handle_emote(a, &d);
+        assert_eq!(s.cl(b).unwrap().outbox.len(), before);
+        s.cl(b).unwrap().filters[crate::filtered_msgs::F_SOCIALS] = crate::live_opcodes::SHOW;
         // a long one is cut
         d[4..1027].fill(b'x');
         s.handle_emote(a, &d);

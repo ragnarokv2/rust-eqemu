@@ -2497,6 +2497,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             ))
         },
     );
+    // GetLearnableDisciplines / GetScribeableSpells([min_level[, max_level]]): the spell ids, ascending
+    for (name, kind) in [
+        ("GetLearnableDisciplines", 1u32),
+        ("GetScribeableSpells", 0),
+    ] {
+        m.add_method(name, move |lua, e, (min, max): (Option<u8>, Option<u8>)| {
+            client_only(e, name)?;
+            let packed = f64::from(
+                kind * 65536 + u32::from(min.unwrap_or(0)) * 256 + u32::from(max.unwrap_or(0)),
+            );
+            let n = e
+                .host
+                .mob_get(e.r.id, "LearnListCount", [packed, 0.0])
+                .unwrap_or(0.0) as usize;
+            let t = lua.create_table()?;
+            for i in 0..n.min(100_000) {
+                if let Some(v) = e.host.mob_get(e.r.id, "LearnListAt", [packed, i as f64]) {
+                    t.set(i + 1, v as u32)?;
+                }
+            }
+            Ok(t)
+        });
+    }
     // Client::KeyRingLoad order: the item ids ascending
     fn key_ring(e: &Ent) -> Vec<u32> {
         let cid = info(e).map_or(0, |i| i.character_id);

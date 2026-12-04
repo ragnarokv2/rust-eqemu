@@ -398,7 +398,8 @@ impl Server {
 
     // ---- disciplines ------------------------------------------------------------------------
 
-    /// Client::GetLearnableDisciplines (the Spells:EnableSpellGlobals / EnableSpellBuckets checks are not ported)
+    /// Client::GetLearnableDisciplines up to the `Spells:EnableSpellGlobals` / `EnableSpellBuckets` checks
+    /// (`client_learn_disciplines` applies them)
     fn learnable_disciplines(&self, t: u16, min_level: u8, max_level: u8) -> Vec<u16> {
         let Some(c) = self.entity.clients.get(&t) else {
             return vec![];
@@ -482,7 +483,16 @@ impl Server {
         min_level: u8,
         max_level: u8,
     ) -> u16 {
-        let ids = self.learnable_disciplines(t, min_level, max_level);
+        let mut ids = self.learnable_disciplines(t, min_level, max_level);
+        // Spells:EnableSpellGlobals / EnableSpellBuckets
+        let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
+        let mut allowed = Vec::with_capacity(ids.len());
+        for sid in ids {
+            if self.spell_learnable(sid, cid).await {
+                allowed.push(sid);
+            }
+        }
+        ids = allowed;
         let mut learned = 0u16;
         for sid in ids {
             let Some(c) = self.entity.clients.get(&t) else {

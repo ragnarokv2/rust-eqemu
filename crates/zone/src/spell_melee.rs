@@ -356,6 +356,13 @@ impl Server {
             let pre = self.hated_by_count(target);
             self.remove_from_targets(target, max_level, true);
             self.clear_zone_feign_aggro(target);
+            // ShroudofStealth (SE 256): the escape leaves the client improved hidden
+            if self.bonus_sum_limit(target, 256, None) != 0
+                && let Some(c) = self.entity.clients.get_mut(&target)
+            {
+                c.combat.improved_hidden = true;
+                c.combat.hidden = true;
+            }
             self.set_invisible_plain(target);
             let post = self.hated_by_count(target);
             if self.rules.b("Spells:UseFadingMemoriesMaxLevel") {
@@ -399,6 +406,21 @@ mod tests {
     async fn land(s: &mut Server, caster: u16, target: u16, sp: &SpellData) {
         let mob = s.spell_mob(caster).unwrap();
         s.land_spell(caster, target, &mob, sp).await;
+    }
+
+    /// SE_FadingMemories with Shroud of Stealth leaves the client improved hidden.
+    #[tokio::test]
+    async fn fading_memories_with_a_shroud_improves_the_hide() {
+        let (mut s, caster, _) = zone_fixture();
+        let sp = spell(921, SE_FADING_MEMORIES, 100, 0, false);
+        land(&mut s, caster, caster, &sp).await;
+        assert!(!s.entity.clients[&caster].combat.improved_hidden);
+        let mut shroud = spell(922, 256, 1, 100, false);
+        shroud.formula.effect_id[1] = SE_FADING_MEMORIES;
+        shroud.formula.base_value[1] = 100;
+        s.spells.insert_for_test(shroud.clone());
+        land(&mut s, caster, caster, &shroud).await;
+        assert!(s.entity.clients[&caster].combat.improved_hidden);
     }
 
     /// SE_AEMelee starts the Rampage timer (value x 10 seconds); the client melee tick reads it.

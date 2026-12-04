@@ -20,7 +20,7 @@ EVENT_ENTER_ZONE	present	crates/zone/src/client_packet.rs	tests/soak.rs	event_en
 EVENT_CLICK_DOOR	present	crates/zone/src/doors.rs		event_click_door
 EVENT_LOOT	present	crates/zone/src/corpse.rs		event_loot
 EVENT_ZONE	present	crates/zone/src/zoning.rs		event_zone
-EVENT_LEVEL_UP	present	crates/zone/src/gmcmd_cmds.rs		event_level_up
+EVENT_LEVEL_UP	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs	event_level_up
 EVENT_KILLED_MERIT	present	crates/zone/src/quest.rs		event_killed_merit
 EVENT_CAST_ON	present	crates/zone/src/spell_effects.rs		event_cast_on
 EVENT_TASK_ACCEPTED	present	crates/zone/src/task_manager.rs		event_task_accepted
@@ -57,8 +57,8 @@ EVENT_FISH_SUCCESS	present	crates/zone/src/fishing.rs		event_fish_success
 EVENT_FISH_FAILURE	present	crates/zone/src/fishing.rs		event_fish_failure
 EVENT_CLICK_OBJECT	present	crates/zone/src/doors.rs		event_click_object
 EVENT_DISCOVER_ITEM	present	crates/zone/src/discovery.rs		event_discover_item
-EVENT_DISCONNECT	present	crates/zone/src/client_process.rs		event_disconnect
-EVENT_CONNECT	present	crates/zone/src/client_packet.rs		event_connect
+EVENT_DISCONNECT	present	crates/zone/src/client_process.rs	tests/gm_events.rs	event_disconnect
+EVENT_CONNECT	present	crates/zone/src/client_packet.rs	tests/gm_events.rs	event_connect
 EVENT_ITEM_TICK	excluded	upstream 1d9cb5c never raises it (event_codes.h: "Unused, keeping so event IDs don't get out of wack")		evidence.tsv
 EVENT_DUEL_WIN	present	crates/zone/src/pvp.rs		event_duel_win
 EVENT_DUEL_LOSE	present	crates/zone/src/pvp.rs		event_duel_lose
@@ -110,7 +110,7 @@ EVENT_AA_EXP_GAIN	present	crates/zone/src/death.rs		event_aa_exp_gain
 EVENT_EXP_GAIN	present	crates/zone/src/vitals.rs		event_exp_gain
 EVENT_PAYLOAD	present	crates/zone/src/quest_api.rs		event_payload
 EVENT_LEVEL_DOWN	present	crates/zone/src/vitals.rs		event_level_down
-EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs		event_gm_command
+EVENT_GM_COMMAND	present	crates/zone/src/gmcmd.rs	tests/gm_events.rs	event_gm_command
 EVENT_DESPAWN	present	crates/zone/src/zone_npcs.rs		event_despawn
 EVENT_DESPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_despawn_zone
 EVENT_BOT_CREATE	excluded	S1 bots		event_bot_create
@@ -124,10 +124,10 @@ EVENT_ITEM_CLICK_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_clic
 EVENT_ITEM_CLICK_CAST_CLIENT	present	crates/zone/src/item_scripts.rs		event_item_click_cast_client
 EVENT_DESTROY_ITEM_CLIENT	present	crates/zone/src/item_scripts.rs		event_destroy_item_client
 EVENT_DROP_ITEM_CLIENT	present	crates/zone/src/doors.rs		event_drop_item_client
-EVENT_MEMORIZE_SPELL	present	crates/zone/src/spell_book.rs		event_memorize_spell
-EVENT_UNMEMORIZE_SPELL	present	crates/zone/src/spell_book.rs		event_unmemorize_spell
-EVENT_SCRIBE_SPELL	present	crates/zone/src/spell_book.rs		event_scribe_spell
-EVENT_UNSCRIBE_SPELL	present	crates/zone/src/spell_client_ops.rs		event_unscribe_spell
+EVENT_MEMORIZE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_memorize_spell
+EVENT_UNMEMORIZE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_unmemorize_spell
+EVENT_SCRIBE_SPELL	present	crates/zone/src/spell_book.rs	tests/gm_events.rs	event_scribe_spell
+EVENT_UNSCRIBE_SPELL	present	crates/zone/src/spell_client_ops.rs	tests/gm_events.rs	event_unscribe_spell
 EVENT_LOOT_ADDED	present	crates/zone/src/quest.rs		event_loot_added
 EVENT_LDON_POINTS_GAIN	present	crates/zone/src/ldon.rs		event_ldon_points_gain
 EVENT_LDON_POINTS_LOSS	present	crates/zone/src/ldon.rs		event_ldon_points_loss

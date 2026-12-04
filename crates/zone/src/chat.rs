@@ -435,8 +435,16 @@ impl Server {
                 b.extend_from_slice(&m);
                 b.push(0);
                 let range = self.rules.i("Range:Emote") as f32;
-                self.entity
-                    .queue_close_clients(id, true, range, OP_Emote, &b);
+                // QueueCloseClients(.., FilterSocials)
+                self.queue_close_filtered(
+                    id,
+                    OP_Emote,
+                    &b,
+                    true,
+                    range,
+                    None,
+                    crate::filtered_msgs::F_SOCIALS,
+                );
             }
             other => {
                 if let Some(c) = self.cl(id) {

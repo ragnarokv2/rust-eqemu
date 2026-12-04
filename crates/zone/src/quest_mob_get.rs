@@ -105,6 +105,9 @@ impl Server {
         ) {
             return self.quest_mob_more_get(id, key);
         }
+        if matches!(key, "LearnListCount" | "LearnListAt") {
+            return self.quest_learn_get(id, key, args);
+        }
         if key == "ZoneUptime" {
             // Timer::GetCurrentTime() / 1000
             return Some(f64::from(crate::timer::current_time() / 1000));

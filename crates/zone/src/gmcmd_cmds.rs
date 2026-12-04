@@ -2057,8 +2057,8 @@ impl Server {
         }
     }
 
-    /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells. The
-    /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default) are not ported.
+    /// Client::ScribeSpells(min_level, max_level) with Client::GetScribeableSpells, including the
+    /// Spells:EnableSpellGlobals / EnableSpellBuckets checks (both off by default).
     pub(crate) async fn client_scribe_spells(
         &mut self,
         t: u16,
@@ -2124,6 +2124,15 @@ impl Server {
                 ids.push(sid);
             }
         }
+        // Spells:EnableSpellGlobals / EnableSpellBuckets
+        let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
+        let mut allowed = Vec::with_capacity(ids.len());
+        for sid in ids {
+            if self.spell_learnable(sid, cid).await {
+                allowed.push(sid);
+            }
+        }
+        let ids = allowed;
         let mut slot = (0..crate::zonedb::SPELLBOOK_SIZE).find(|&i| !self.spells.is_valid(book[i]));
         let mut scribed = 0u16;
         for sid in ids {

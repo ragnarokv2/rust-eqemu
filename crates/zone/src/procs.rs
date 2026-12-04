@@ -425,9 +425,9 @@ impl Server {
             && entry.formula.target_type != 46
             && !self.is_innate_proc_override(caster, spell)
         {
-            Box::pin(self.spell_finished(caster, caster, &entry)).await;
+            Box::pin(self.spell_finished_ex(caster, caster, &entry, true)).await;
         } else if !self.entity.clients.get(&on).is_some_and(|c| c.combat.dead) {
-            Box::pin(self.spell_finished(caster, on, &entry)).await;
+            Box::pin(self.spell_finished_ex(caster, on, &entry, true)).await;
         }
     }
 
@@ -728,6 +728,7 @@ impl Server {
                 && entry.formula.valid
                 && self.roll_int(1, 1000) <= chance
             {
+                // (SkillAttackProc: SpellFinished without isproc)
                 Box::pin(self.spell_finished(id, on, &entry)).await;
             }
         }

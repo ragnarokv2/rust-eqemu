@@ -289,6 +289,30 @@ impl Server {
         target: u16,
         entry: &Arc<SpellData>,
     ) {
+        Box::pin(self.spell_finished_ex(caster, target, entry, false)).await;
+    }
+
+    /// `Mob::SpellFinished` with its `isproc` argument: a proc (`ExecWeaponProc`, the defensive procs) lands the spell
+    /// at once with `SpellOnTarget`, where a normal cast of a target optional spell sends a projectile.
+    pub(crate) async fn spell_finished_ex(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
+        let before = std::mem::replace(&mut self.cast_is_proc, is_proc);
+        Box::pin(self.spell_finished_body(caster, target, entry, is_proc)).await;
+        self.cast_is_proc = before;
+    }
+
+    async fn spell_finished_body(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &Arc<SpellData>,
+        is_proc: bool,
+    ) {
         let Some(mob) = self.spell_mob_for(caster, entry) else {
             return;
         };
@@ -318,7 +342,7 @@ impl Server {
             self.quest_event_npc(event, caster, None, &data, 0, &[]);
         }
         // SpellFinished: a target optional spell (the mage bolts) flies at its target and lands when it arrives
-        if entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
+        if !is_proc && entry.formula.target_type == crate::spell_targets::st::TARGET_OPTIONAL {
             Box::pin(self.try_spell_projectile(caster, center, entry, 1.5)).await;
             return;
         }

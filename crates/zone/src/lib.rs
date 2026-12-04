@@ -469,6 +469,9 @@ pub struct Server {
     pub fade_casts: Vec<(u16, u16)>,
     /// the spell bolts in the air by caster (spell_projectile.rs)
     pub spell_projectiles: HashMap<u16, Vec<spell_projectile::SpellProjectile>>,
+    /// `SpellOnTarget`'s `isproc` while a proc (or a landing projectile) is being applied: the hate it adds is capped by
+    /// `Aggro:MaxScalingProcAggro`
+    pub cast_is_proc: bool,
     /// hot reload: bumped when rules, spells or items were swapped
     pub content_gen: u64,
     /// ZoneEventScheduler (scheduler.rs)
@@ -623,6 +626,7 @@ impl Server {
         Server {
             fade_casts: Vec::new(),
             spell_projectiles: HashMap::new(),
+            cast_is_proc: false,
             cfg,
             writer: writer::DbWriter::new(db.clone()),
             saves_unflushed: Default::default(),

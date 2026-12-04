@@ -3672,7 +3672,7 @@ zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
 zone/inventory.cpp Client::DropInst	unknown		-	
-zone/inventory.cpp Client::DropItem	present	crates/zone/src/doors.rs	-	
+zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	unknown		-	
@@ -7648,7 +7648,7 @@ zone/object.cpp Object::CreateDeSpawnPacket	unknown		-
 zone/object.cpp Object::CreateSpawnPacket	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Delete	unknown		-	
 zone/object.cpp Object::DeleteEntityVariable	unknown		-	
-zone/object.cpp Object::DeleteItem	unknown		-	
+zone/object.cpp Object::DeleteItem	present	crates/zone/src/quest_objects.rs	-	
 zone/object.cpp Object::Depop	unknown		-	
 zone/object.cpp Object::EntityVariableExists	unknown		-	
 zone/object.cpp Object::FixZ	unknown		-	
@@ -13177,15 +13177,15 @@ common/inventory_profile.cpp EQ::InventoryProfile::HasItemByUse	unknown		-
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemEquippedByID	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasSpaceForItem	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::MarkDirty	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::PopItem	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::PushCursor	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/world/src/charcreate.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PopItem	present	crates/eq-quest-lua/src/host.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PushCursor	present	crates/eq-quest-lua/src/host.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::PutItem	present	crates/eq-quest-lua/src/api.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::SetGMInventory	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SetInventoryVersion	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsClickCasting	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsContainers	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::SupportsPotionBeltCasting	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::SwapItem	present	crates/zone/src/item_data.rs	-	
+common/inventory_profile.cpp EQ::InventoryProfile::SwapItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::_GetItem	unknown		-	
 common/inventory_profile.cpp EQ::InventoryProfile::_HasEvolvingItem	unknown		-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::_HasItem	unknown		-	2 definitions

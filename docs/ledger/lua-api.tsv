@@ -245,7 +245,7 @@ Client:DisableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaManaRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaRegens	present	crates/eq-quest-lua		method
 Client:Disconnect	present	crates/eq-quest-lua		method
-Client:DropItem	missing			method
+Client:DropItem	present	crates/eq-quest-lua		method
 Client:Duck	present	crates/eq-quest-lua		method
 Client:DyeArmorBySlot	missing			method, 2 overloads
 Client:EnableAreaEndRegen	present	crates/eq-quest-lua		method
@@ -1099,11 +1099,11 @@ Inventory:HasItemByLoreGroup	present	crates/eq-quest-lua		method, 2 overloads
 Inventory:HasItemByUse	present	crates/eq-quest-lua		method, 3 overloads
 Inventory:HasItemEquippedByID	present	crates/eq-quest-lua		method
 Inventory:HasSpaceForItem	present	crates/eq-quest-lua		method
-Inventory:PopItem	missing			method
-Inventory:PushCursor	missing			method
-Inventory:PutItem	missing			method
+Inventory:PopItem	present	crates/eq-quest-lua		method
+Inventory:PushCursor	present	crates/eq-quest-lua		method
+Inventory:PutItem	present	crates/eq-quest-lua		method
 Inventory:SupportsContainers	present	crates/eq-quest-lua		method
-Inventory:SwapItem	missing			method
+Inventory:SwapItem	present	crates/eq-quest-lua		method
 InventoryWhere.Bank	present	crates/eq-quest-lua		constant
 InventoryWhere.Cursor	present	crates/eq-quest-lua		constant
 InventoryWhere.Personal	present	crates/eq-quest-lua		constant
@@ -2126,7 +2126,7 @@ Object:ClearUser	present	crates/eq-quest-lua		method
 Object:Close	present	crates/eq-quest-lua		method
 Object:Delete	present	crates/eq-quest-lua		method, 2 overloads
 Object:DeleteEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
-Object:DeleteItem	missing			method
+Object:DeleteItem	present	crates/eq-quest-lua		method
 Object:Depop	present	crates/eq-quest-lua		method
 Object:EntityVariableExists	present	crates/eq-quest-lua		method
 Object:GetDBID	present	crates/eq-quest-lua		method

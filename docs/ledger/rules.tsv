@@ -224,7 +224,7 @@ Guild:TributeTime	present	crates/world/src/guilds.rs	-	int
 Guild:TributeTimeRefreshInterval	present	crates/world/src/guilds.rs	-	int
 Guild:TributePlatConversionRate	present	crates/zone/src/guild_tribute.rs	-	int
 Guild:UseCharacterMaxLevelForGuildTributes	present	crates/zone/src/guild_tribute.rs	-	bool
-Guild:EnableLFGuild	missing		-	bool
+Guild:EnableLFGuild	present	crates/zone/src/lfg.rs	-	bool
 Skills:MaxTrainTradeskills	present	crates/zone/src/gm_training.rs	-	int
 Skills:MaxTrainResearch	present	crates/zone/src/gm_training.rs	-	int
 Skills:UseLimitTradeskillSearchSkillDiff	present	crates/zone/src/tradeskills.rs	-	bool
@@ -937,7 +937,7 @@ Faction:DubiouslyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
 Faction:ThreateninglyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
 Analytics:CrashReporting	missing		-	bool
 Logging:PrintFileFunctionAndLine	present	crates/world/src/lib.rs	-	bool
-Logging:WorldGMSayLogging	missing		-	bool
+Logging:WorldGMSayLogging	present	crates/world/src/lib.rs	-	bool
 Logging:PlayerEventsQSProcess	present	crates/world/src/player_events.rs	-	bool
 Logging:PlayerEventsIgnoreGMCommands	present	crates/zone/src/player_events.rs	-	string
 Logging:BatchPlayerEventProcessIntervalSeconds	present	crates/world/src/lib.rs	-	int

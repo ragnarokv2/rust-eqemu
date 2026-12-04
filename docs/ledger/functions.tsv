@@ -12069,7 +12069,7 @@ world/world_boot.cpp WorldBoot::HandleCommandInput	present	crates/world/src/cli.
 world/world_boot.cpp WorldBoot::LoadDatabaseConnections	unknown		-	
 world/world_boot.cpp WorldBoot::LoadServerConfig	unknown		-	
 world/world_boot.cpp WorldBoot::RegisterLoginservers	unknown		-	
-world/world_boot.cpp WorldBoot::SendDiscordMessage	unknown		-	
+world/world_boot.cpp WorldBoot::SendDiscordMessage	present	crates/world/src/log_relay.rs	-	
 world/world_boot.cpp WorldBoot::Shutdown	unknown		-	
 world/world_boot.cpp get_file_size	unknown		-	
 world/world_config.cpp WorldConfig::GetByName	unknown		-	
@@ -12146,10 +12146,10 @@ world/zoneserver.cpp ZoneServer::~ZoneServer	unknown		-
 loginserver/account_management.cpp AccountManagement::CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/account_management.cpp AccountManagement::CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
 loginserver/account_management.cpp AccountManagement::CreateLoginServerAccount	present	crates/loginserver/src/auth.rs	-	
-loginserver/account_management.cpp AccountManagement::CreateLoginserverWorldAdminAccount	unknown		-	
+loginserver/account_management.cpp AccountManagement::CreateLoginserverWorldAdminAccount	present	crates/loginserver/src/cli.rs	-	
 loginserver/account_management.cpp AccountManagement::HealthCheckUserLogin	present	crates/eq-stream/src/lib.rs	-	
 loginserver/account_management.cpp AccountManagement::UpdateLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
-loginserver/account_management.cpp AccountManagement::UpdateLoginserverWorldAdminAccountPasswordByName	unknown		-	
+loginserver/account_management.cpp AccountManagement::UpdateLoginserverWorldAdminAccountPasswordByName	present	crates/loginserver/src/cli.rs	-	
 loginserver/client.cpp Client::AttemptLoginAccountCreation	unknown		-	
 loginserver/client.cpp Client::Client	present	crates/zone/src/client.rs	-	
 loginserver/client.cpp Client::DoSuccessfulLogin	unknown		-	
@@ -12186,10 +12186,10 @@ loginserver/encryption.cpp eqcrypt_shutdown	unknown		-
 loginserver/encryption.cpp eqcrypt_verify_hash	present	crates/loginserver/src/crypto.rs	-	
 loginserver/loginserver_command_handler.cpp CheckExternalLoginserverUserCredentials	present	crates/loginserver/src/lspx.rs	-	
 loginserver/loginserver_command_handler.cpp CheckLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
-loginserver/loginserver_command_handler.cpp CommandHandler	present	crates/world/src/cli.rs	-	
+loginserver/loginserver_command_handler.cpp CommandHandler	present	crates/loginserver/src/lib.rs	-	
 loginserver/loginserver_command_handler.cpp CreateLocalLoginserverAccount	unknown		-	
 loginserver/loginserver_command_handler.cpp CreateLoginserverApiToken	unknown		-	
-loginserver/loginserver_command_handler.cpp CreateLoginserverWorldAdminAccount	unknown		-	
+loginserver/loginserver_command_handler.cpp CreateLoginserverWorldAdminAccount	present	crates/loginserver/src/cli.rs	-	
 loginserver/loginserver_command_handler.cpp HealthCheckLogin	unknown		-	
 loginserver/loginserver_command_handler.cpp ListLoginserverApiTokens	unknown		-	
 loginserver/loginserver_command_handler.cpp UpdateLoginserverUserCredentials	present	crates/loginserver/src/auth.rs	-	
@@ -12465,8 +12465,8 @@ common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-
 common/classes.cpp IsSpellFighterClass	unknown		-	
 common/classes.cpp IsWISCasterClass	unknown		-	
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
-common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/world/src/cli.rs	-	
-common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/world/src/cli.rs	-	
+common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
+common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/loginserver/src/cli.rs	-	
 common/compression.cpp DeflateData	unknown		-	
 common/compression.cpp EstimateDeflateBuffer	unknown		-	
 common/compression.cpp InflateData	present	crates/eq-map/src/lib.rs	-	
@@ -12719,7 +12719,7 @@ common/dbcore.cpp DBcore::~DBcore	unknown		-
 common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
 common/deity.cpp Deity::IsValid	unknown		-	
-common/discord/discord.cpp Discord::FormatDiscordMessage	unknown		-	
+common/discord/discord.cpp Discord::FormatDiscordMessage	present	crates/zone/src/log_relay.rs	-	
 common/discord/discord.cpp Discord::SendPlayerEventMessage	unknown		-	
 common/discord/discord.cpp Discord::SendWebhookMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord.cpp Discord::ValidateWebhookUrl	unknown		-	
@@ -14688,7 +14688,7 @@ common/util/directory.cpp EQ::Directory::GetFiles	unknown		-
 common/util/directory.cpp EQ::Directory::~Directory	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::FromByteArray	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::FromString	unknown		-	
-common/util/uuid.cpp EQ::Util::UUID::Generate	present	crates/zone/src/dz_db.rs	-	
+common/util/uuid.cpp EQ::Util::UUID::Generate	present	crates/loginserver/src/cli.rs	-	
 common/util/uuid.cpp EQ::Util::UUID::ToByteArray	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::ToString	unknown		-	
 common/util/uuid.cpp EQ::Util::UUID::UUID	unknown		-	4 definitions

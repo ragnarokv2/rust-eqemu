@@ -9,14 +9,14 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 229 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
-| Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 379 | 6 | 0 | not counted |
+| Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 380 | 5 | 0 | not counted |
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 162 | 1 | 0 | 151 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 133 |
 | Quest events | `quest-events.tsv` | 150 | 6 | 144 | 122 | 22 | 0 | 137 |
 | Lua API | `lua-api.tsv` | 4680 | 103 | 4577 | 4223 | 354 | 0 | 4537 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
-| Rules | `rules.tsv` | 1003 | 157 | 846 | 746 | 100 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2008 | 0 | 5025 | not counted |
+| Rules | `rules.tsv` | 1003 | 157 | 846 | 748 | 98 | 0 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7727 | 7033 | 2013 | 0 | 5020 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -67,7 +67,7 @@ Of the 5 rows in scope that no eq-bot file names, 0 have a RoF2 number and 5 hav
 
 Unit: a program and a `ServerOP_x` it has a `case` label or an `OnMessage` registration for. Present: the crate that replaces the program has a `match` on `op` or `opcode` with an arm whose pattern holds the opcode's number, as a literal, inside a range, or as a constant of that crate with that value. What a program sends is not counted.
 
-Missing (6): `world ServerOP_WebInterfaceCall`, `zone ServerOP_ChangeSharedMem`, `zone ServerOP_LFGuildUpdate`, `zone ServerOP_Petition`, `zone ServerOP_QGlobalDelete`, `zone ServerOP_QGlobalUpdate`.
+Missing (5): `world ServerOP_WebInterfaceCall`, `zone ServerOP_ChangeSharedMem`, `zone ServerOP_Petition`, `zone ServerOP_QGlobalDelete`, `zone ServerOP_QGlobalUpdate`.
 
 ### GM commands (`gm-commands.tsv`)
 
@@ -111,7 +111,7 @@ Unit: a rule of `common/ruletypes.h`. Present: its name (`"Category:Name"`) is a
 
 Excluded: S1 bots: 142; S2 mercenaries: 15.
 
-Missing (100), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, Zone 4, Bazaar 2, Cheat 2, EventLog 2, Map 2, NPC 2, TaskSystem 2, Aggro 1, Analytics 1, Chat 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Guild 1, Logging 1, Pathing 1, Range 1, Skills 1, World 1.
+Missing (98), by the first word of the unit: Character 27, QueryServ 19, Spells 19, Combat 5, Zone 4, Bazaar 2, Cheat 2, EventLog 2, Map 2, NPC 2, TaskSystem 2, Aggro 1, Analytics 1, Chat 1, Client 1, Command 1, Console 1, DynamicZone 1, GM 1, Pathing 1, Range 1, Skills 1, World 1.
 
 ### Upstream functions (`functions.tsv`)
 

@@ -311,7 +311,7 @@ zone ServerOP_KeepAlive	present	crates/zone/src/worldserver.rs	-	0x0001 zone/wor
 zone ServerOP_KickPlayer	present	crates/zone/src/chat.rs	-	0x000d zone/worldserver.cpp
 zone ServerOP_KillPlayer	present	crates/zone/src/worldserver.rs	-	0x001f zone/worldserver.cpp
 zone ServerOP_LFGMatches	present	crates/zone/src/worldserver.rs	-	0x0212 zone/worldserver.cpp
-zone ServerOP_LFGuildUpdate	missing		-	0x0017 zone/guild_mgr.cpp zone/worldserver.cpp
+zone ServerOP_LFGuildUpdate	present	crates/zone/src/guilds.rs	-	0x0017 zone/guild_mgr.cpp zone/worldserver.cpp
 zone ServerOP_LFPMatches	present	crates/zone/src/worldserver.rs	-	0x0214 zone/worldserver.cpp
 zone ServerOP_Motd	present	crates/zone/src/chat.rs	-	0x001c zone/worldserver.cpp
 zone ServerOP_MultiLineMsg	present	crates/zone/src/chat.rs	-	0x001a zone/worldserver.cpp

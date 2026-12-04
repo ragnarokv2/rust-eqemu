@@ -140,6 +140,30 @@ pub fn compare(a: &[Entry], b: &[Entry], masks: &[Mask], unordered: &[&str]) -> 
         let d = r.ops.entry(k).or_default();
         d.count_a = xa.len();
         d.count_b = xb.len();
+        if unordered.contains(&op.as_str()) {
+            // a set: the entries both sides have are matched first, so one extra entry (a random spawn
+            // pick) does not shift every pair after it; only the leftovers are paired up
+            let mut rest_b = xb.clone();
+            xa.retain(|p| {
+                let mp = masked(&op, &p.body, masks);
+                match rest_b
+                    .iter()
+                    .position(|q| masked(&op, &q.body, masks) == mp)
+                {
+                    Some(j) => {
+                        if p.body == rest_b[j].body {
+                            d.identical += 1;
+                        } else {
+                            d.explained += 1;
+                        }
+                        rest_b.remove(j);
+                        false
+                    }
+                    None => true,
+                }
+            });
+            xb = rest_b;
+        }
         for (i, (p, q)) in xa.iter().zip(&xb).enumerate() {
             if p.body == q.body {
                 d.identical += 1;
@@ -394,6 +418,21 @@ mod tests {
         );
         // OP_Z only in C++, OP_W only in Rust: count mismatches
         assert_eq!(r.unexplained(), 3);
+    }
+
+    #[test]
+    fn a_set_with_one_extra_entry_is_not_shifted() {
+        let a = [e("OP_S", &[1]), e("OP_S", &[2]), e("OP_S", &[3])];
+        let b = [
+            e("OP_S", &[3]),
+            e("OP_S", &[1]),
+            e("OP_S", &[0]),
+            e("OP_S", &[2]),
+        ];
+        let r = compare(&a, &b, &[], &["OP_S"]);
+        let d = &r.ops["zone < OP_S"];
+        assert_eq!((d.identical, d.count_a, d.count_b), (3, 3, 4));
+        assert!(d.unexplained.is_empty());
     }
 
     #[test]

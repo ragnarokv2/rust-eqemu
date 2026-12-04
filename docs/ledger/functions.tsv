@@ -7593,7 +7593,7 @@ zone/npc.cpp NPC::IsGuard	present	crates/zone/src/pvp.rs	-
 zone/npc.cpp NPC::IsGuildmasterForClient	unknown		-	
 zone/npc.cpp NPC::IsProximitySet	unknown		-	
 zone/npc.cpp NPC::IsRecordLootStats	unknown		-	
-zone/npc.cpp NPC::LevelScale	unknown		-	
+zone/npc.cpp NPC::LevelScale	present	crates/zone/src/npc_types.rs	-	
 zone/npc.cpp NPC::ModifyNPCStat	present	crates/zone/src/gmcmd_rest6.rs	-	
 zone/npc.cpp NPC::ModifyStatsOnCharm	present	crates/zone/src/npc.rs	-	
 zone/npc.cpp NPC::NPC	present	crates/zone/src/horse.rs	-	

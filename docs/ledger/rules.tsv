@@ -613,7 +613,7 @@ NPC:EnableMeritBasedFaction	present	crates/zone/src/death.rs	-	bool
 NPC:NPCToNPCAggroTimerMin	present	crates/zone/src/aggro.rs	-	int
 NPC:NPCToNPCAggroTimerMax	present	crates/zone/src/aggro.rs	-	int
 NPC:UseClassAsLastName	present	crates/zone/src/npc.rs	-	bool
-NPC:NewLevelScaling	missing		-	bool
+NPC:NewLevelScaling	present	crates/zone/src/zone_npcs.rs	-	bool
 NPC:NPCBackstabMod	present	crates/zone/src/special_attacks.rs	-	real
 NPC:NPCGatePercent	present	crates/zone/src/npc_spells.rs	-	int
 NPC:NPCGateNearBind	present	crates/zone/src/npc_spells.rs	-	bool

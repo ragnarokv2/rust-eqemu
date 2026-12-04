@@ -1157,7 +1157,7 @@ impl Server {
                  55, 67, 71, 72, 73, 77, 78, 81, 90, 92, 93, 94, 106, 112, 114, 127, 128, \
                  130, 139, 141, 183, 236, 237, 238, 239, 254, 266, 329, 330, 378, 379, \
                  380, 381, 382, 383, 404, 522) ORDER BY RAND() LIMIT 1",
-                zone_short.replace('\'', "''"),
+                eq_db_repos::escape(&zone_short),
                 se = self.db.t("spawnentry"),
                 s2 = self.db.t("spawn2"),
                 nt = self.db.t("npc_types"),

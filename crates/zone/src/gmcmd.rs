@@ -271,7 +271,7 @@ impl Server {
         if !orphans.is_empty() {
             let list = orphans
                 .iter()
-                .map(|c| format!("'{}'", c.replace('\'', "''")))
+                .map(|c| format!("'{}'", eq_db_repos::escape(c)))
                 .collect::<Vec<_>>()
                 .join(",");
             log!(
@@ -307,7 +307,7 @@ impl Server {
         if !injected.is_empty() {
             let values = injected
                 .iter()
-                .map(|(c, a)| format!("('{}', {a})", c.replace('\'', "''")))
+                .map(|(c, a)| format!("('{}', {a})", eq_db_repos::escape(c)))
                 .collect::<Vec<_>>()
                 .join(",");
             let _ = self

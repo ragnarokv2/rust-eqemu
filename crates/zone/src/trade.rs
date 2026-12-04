@@ -8,7 +8,7 @@
 //!
 //! Trades between two players are in `trade_pc.rs`; this file keeps the `TradeState` both use.
 //!
-//! Not ported: bot trades, pets taking items. `eq.handin` /
+//! Not ported: bot trades. A pet equips what it is handed (`pet_takes_items`). `eq.handin` /
 //! multiquest is eq-quest-lua's, task hand-ins are `update_tasks_on_deliver` (`UpdateTasksOnDeliver`), the trade
 //! logs and the NPC_HANDIN player event are `pe_handin`, and `OP_MoveCoin` converts between different coin types, from the
 //! inventory too (`handle_move_coin`).
@@ -263,6 +263,7 @@ impl Server {
         };
         self.update_tasks_on_deliver(id, npc, &mut trade, &mut insts)
             .await;
+        self.pet_takes_items(id, npc, &mut trade, &mut insts);
         // CheckAggro: an NPC in combat does not take the hand-in either (it never got here)
         let given: Vec<crate::player_events_more::HandinItem> = insts
             .iter()
@@ -290,6 +291,111 @@ impl Server {
             .collect();
         let back = self.handin_coin_back.remove(&id).unwrap_or([0; 4]);
         self.pe_handin(id, npc, &given, &returned, coin, back);
+    }
+
+    /// FinishTrade to a client's or a charmed pet without EVENT_TRADE: the pet equips what
+    /// `NPC::CanPetTakeItem` allows, a bag's contents one by one; the rest goes back with the hand-in.
+    /// Unlike the C++, a bag whose contents the pet refuses is kept (the C++ gives the bag and loses them).
+    fn pet_takes_items(
+        &mut self,
+        owner: u16,
+        npc: u16,
+        trade: &mut TradeData,
+        insts: &mut Vec<(u8, ItemInstance)>,
+    ) {
+        let Some(n) = self.entity.npcs.get(&npc) else {
+            return;
+        };
+        let is_pet = n
+            .pet
+            .as_ref()
+            .is_some_and(|p| !p.owner_npc || p.pet_type == crate::pets::pet_type::CHARMED);
+        if !is_pet {
+            return;
+        }
+        if let Some(q) = self.quests.as_ref() {
+            let type_id = n.npc_type.npc_id;
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            self.snap_add(&mut snap, u32::from(owner));
+            if q.npc_has_trade(type_id, snap) {
+                return;
+            }
+        }
+        let no_drop_ok = self.rules.b("Pets:CanTakeNoDrop");
+        let mut said: Vec<&str> = vec![];
+        let mut can_take = |inst: &ItemInstance| {
+            let it = &inst.item;
+            // IsPetUsable (its misc test compares ItemClass with ItemTypeMisc, 11, as the C++ does)
+            let usable = it.ItemClass == crate::item_data::item::ITEM_CLASS_BAG
+                || (it.ItemClass == 11 && it.Slots != 0)
+                || matches!(it.ItemType, 0..=4 | 8 | 10 | 29 | 45);
+            let refusal = if inst.attuned {
+                "I cannot equip attuned items, master."
+            } else if !(no_drop_ok || it.NoDrop != 0 || it.NoRent == 0) {
+                "I cannot equip no-drop items, master."
+            } else if it.QuestItemFlag != 0 {
+                "I cannot equip quest items, master."
+            } else if !usable {
+                "I cannot equip that item, master."
+            } else {
+                return true;
+            };
+            said.push(refusal);
+            false
+        };
+        let mut given: Vec<ItemInstance> = vec![];
+        let mut i = 0;
+        while i < insts.len() {
+            let inst = &mut insts[i].1;
+            if !can_take(inst) {
+                i += 1;
+                continue;
+            }
+            if inst.is_class_bag() && inst.item.BagSlots > 0 {
+                let mut keep_bag = false;
+                let slots: Vec<u8> = inst.contents.keys().copied().collect();
+                for b in slots.into_iter().filter(|&b| b < inst.item.BagSlots) {
+                    if can_take(&inst.contents[&b]) {
+                        given.extend(inst.contents.remove(&b));
+                    } else {
+                        keep_bag = true;
+                    }
+                }
+                if keep_bag {
+                    i += 1;
+                    continue;
+                }
+            }
+            let (slot, inst) = insts.remove(i);
+            trade.items[usize::from(slot)] = None;
+            given.push(inst);
+        }
+        let name = String::from_utf8_lossy(&self.clean_name(npc)).to_string();
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            for m in said {
+                c.message(crate::pets::PET_RESPONSE, &format!("{name} says '{m}'"));
+            }
+        }
+        for inst in given {
+            let augs: [u32; 6] = std::array::from_fn(|a| {
+                if inst.is_class_common() {
+                    inst.contents.get(&(a as u8)).map_or(0, |x| x.id())
+                } else {
+                    0
+                }
+            });
+            let Some(n) = self.entity.npcs.get_mut(&npc) else {
+                return;
+            };
+            crate::loot::npc_add_item(n, &inst.item, inst.charges.max(0) as u16, true, augs);
+            let slot = n.loot_items.last().map_or(-1, |l| l.equip_slot);
+            let material =
+                crate::inventory_profile::InventoryProfile::calc_material_from_slot(slot);
+            if material != 255 {
+                self.send_mob_wear_change(npc, material, None);
+            }
+        }
     }
 
     /// `ClientTaskState::UpdateTasksOnDeliver` (before EVENT_TRADE): the coin counts for the GiveCash
@@ -936,6 +1042,51 @@ end"#,
         s.rules.set("Items:AlwaysReturnHandins", "false");
         hand(&mut s, cid, nid, &[(3001, 777)]).await;
         assert!(s.entity.clients[&cid].items.inv.cursor_item().is_none());
+    }
+
+    /// FinishTrade to a pet (NPC::CanPetTakeItem): a weapon is equipped, a quest item and a misc item are
+    /// refused with the pet's words and come back. Before, a pet took nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pet_equips_a_weapon_and_refuses_a_quest_item() {
+        let (mut s, cid, nid) = setup("");
+        s.quests = None;
+        s.entity.npcs.get_mut(&nid).unwrap().pet =
+            Some(crate::pets::PetState::new(cid, Vec::new(), 0, 0, 0));
+        let made = |id: u32, f: &dyn Fn(&mut eq_rof2::structs::emu::ItemData)| {
+            let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+            d.ID = id;
+            d.NoDrop = 1;
+            f(&mut d);
+            ItemInstance::new(Arc::new(d), 0, &mut Serials::default())
+        };
+        let mut req = u32::from(nid).to_le_bytes().to_vec();
+        req.extend(u32::from(cid).to_le_bytes());
+        s.handle_trade_request(cid, &req).await;
+        let inv = &mut s.cl(cid).unwrap().items.inv;
+        inv.put_item(3000, made(11, &|d| d.Slots = 1 << 13));
+        inv.put_item(3001, made(12, &|d| d.QuestItemFlag = 1));
+        inv.put_item(3002, made(13, &|d| d.ItemType = 11));
+        s.handle_trade_accept_click(cid, &[]).await;
+        let n = &s.entity.npcs[&nid];
+        let loot: Vec<(u32, i16)> = n
+            .loot_items
+            .iter()
+            .map(|l| (l.item_id, l.equip_slot))
+            .collect();
+        assert_eq!(loot, vec![(11, 13)]);
+        let c = &s.entity.clients[&cid];
+        let mut back: Vec<u32> = c.items.inv.cursor.iter().map(|i| i.id()).collect();
+        back.sort();
+        assert_eq!(back, vec![12, 13]);
+        let t = texts(&mut s, cid);
+        assert!(
+            t.contains("says 'I cannot equip quest items, master.'"),
+            "{t}"
+        );
+        assert!(
+            t.contains("says 'I cannot equip that item, master.'"),
+            "{t}"
+        );
     }
 
     // A RoF2 client asks again for each item dropped on the NPC: the window stays as it is

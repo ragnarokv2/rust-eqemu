@@ -264,7 +264,7 @@ impl Server {
     }
 
     /// `Mob::SendWearChange(slot)` for a client or an NPC, to every client; `color` replaces the slot's tint
-    fn send_mob_wear_change(&mut self, id: u16, slot: u8, color: Option<u32>) {
+    pub(crate) fn send_mob_wear_change(&mut self, id: u16, slot: u8, color: Option<u32>) {
         if slot > 8 {
             return;
         }

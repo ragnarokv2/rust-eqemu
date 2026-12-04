@@ -7540,7 +7540,7 @@ zone/npc.cpp NPC::AICheckCloseBeneficialSpells	present	crates/zone/src/npc_spell
 zone/npc.cpp NPC::AIYellForHelp	present	crates/zone/src/aggro.rs	-	
 zone/npc.cpp NPC::CalcMaxMana	present	crates/zone/src/npc_spells.rs	-	
 zone/npc.cpp NPC::CanPathTo	present	crates/zone/src/movement.rs	-	
-zone/npc.cpp NPC::CanPetTakeItem	unknown		-	
+zone/npc.cpp NPC::CanPetTakeItem	present	crates/zone/src/trade.rs	-	
 zone/npc.cpp NPC::CanTalk	unknown		-	
 zone/npc.cpp NPC::ChangeLastName	present	crates/zone/src/quest_group.rs	-	
 zone/npc.cpp NPC::CheckHandin	present	crates/eq-quest-lua/src/handin.rs	-	

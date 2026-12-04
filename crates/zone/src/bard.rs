@@ -7,9 +7,8 @@
 //! buff stays until it fades). The instrument modifier of the worn instrument (or the bard focus items) scales
 //! the effect values (`Action_Struct::instrument_mod`, the buff's `instrument_mod`).
 //!
-//! Not ported: spell and AA instrument bonuses (SPA 179, 260, 118 Amplification, 261, 413 focus; only the
-//! item `BardType`/`BardValue` mods), divine aura and fear checks of a pulse, charm
-//! songs that keep a charm, and song resists of instruments.
+//! Not ported: divine aura and fear checks of a pulse, charm songs that keep a charm, and song resists of
+//! instruments.
 
 use std::sync::Arc;
 

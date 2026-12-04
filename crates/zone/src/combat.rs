@@ -2127,6 +2127,7 @@ impl Server {
                             } else {
                                 n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0
                             },
+                            c.combat.sneaking && behind(b, a),
                         ),
                     npc_owned: n.pet.is_some(),
                     victim_pet_exempt: false,

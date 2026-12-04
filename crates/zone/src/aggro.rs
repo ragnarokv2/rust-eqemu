@@ -530,6 +530,7 @@ impl Server {
                 false,
                 &n.mob,
                 n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0,
+                v.combat.sneaking && crate::combat::behind(b, a),
             ),
             npc_owned: n.pet.is_some(),
             victim_pet_exempt,

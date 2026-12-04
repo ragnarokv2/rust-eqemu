@@ -7,11 +7,10 @@
 //! recast delays, `min_hp` / `max_hp` windows and the "don't X me before" gates. A cast takes the
 //! spell's cast time, then lands through `land_spell` (resists, buffs, damage).
 //!
-//! Not ported: NPC mana (an NPC never runs out), `AICheckCloseBeneficialSpells` (healing and buffing
-//! allies: NPCs only help themselves), the cure and resurrect types, dispel and escape casts do nothing
-//! more than start the spell, `SpellType_Pet` summons through the normal pet effect, procs of the spell
-//! list (`attack_proc`, `range_proc`, `defensive_proc`), `npc_spells_effects`, and interrupts of an NPC
-//! cast (an NPC casting is never interrupted, stuns excepted).
+//! NPC mana, the heals and buffs for allies in range (`AICheckCloseBeneficialSpells`), the procs of the
+//! spell list and `npc_spells_effects` are here too.
+//!
+//! Not ported: the cure and resurrect types (mercenaries and bots use them upstream).
 
 use eq_db_repos::tables::npc_spells::NpcSpells;
 use eq_db_repos::tables::npc_spells_entries::NpcSpellsEntries;

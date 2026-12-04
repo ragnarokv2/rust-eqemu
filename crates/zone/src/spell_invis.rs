@@ -4,9 +4,8 @@
 //! buff tic of `DoBuffTic`, `CommonBreakInvisibleFromCombat`, and `Client::DoEnduranceUpkeep` (SE_Stamina's
 //! `EnduranceReduction` is read there).
 //!
-//! Not ported: sneak (`BehindMob`) and improved hide (Shroud of Stealth) in `IsInvisible`,
-//! the item and AA parts of `SeeInvis`, the GM invisibility spawn flag, and
-//! the invisible Lua / GM command hooks that set `nobuff_invisible` (`#invis` is not ported either).
+//! Not ported: the item and AA parts of `SeeInvis`, the GM invisibility spawn flag, and the invisible
+//! Lua / GM command hooks that set `nobuff_invisible` (`#invis` is not ported either).
 
 use crate::Server;
 use crate::mob::MobState;
@@ -57,7 +56,12 @@ pub(crate) fn is_invisible(
     hidden: bool,
     other: &MobState,
     other_sees_hide: bool,
+    sneaking_behind: bool,
 ) -> bool {
+    // "handle sneaking": who sneaks behind the other is not seen by it
+    if sneaking_behind {
+        return true;
+    }
     if me.invisible != 0 && me.invisible > other.see_invis {
         return true;
     }
@@ -99,7 +103,19 @@ impl Server {
                 n.npc_type.see_hide != 0 || n.npc_type.see_improved_hide != 0
             }
         });
-        is_invisible(a, hidden, b, sees_hide)
+        let sneaking = self
+            .entity
+            .clients
+            .get(&me)
+            .map(|c| c.combat.sneaking)
+            .or_else(|| self.entity.npcs.get(&me).map(|n| n.combat.sneaking))
+            .unwrap_or(false);
+        let behind = sneaking
+            && self
+                .combat_body(me)
+                .zip(self.combat_body(other))
+                .is_some_and(|(m, o)| crate::combat::behind(m, o));
+        is_invisible(a, hidden, b, sees_hide, behind)
     }
 
     /// `Mob::CalcInvisibleLevel` and `CalcSeeInvisibleLevel` (a part of `CalcBonuses`): the levels follow
@@ -361,6 +377,34 @@ mod tests {
         assert_eq!(see_invis_level(25499, &mut never), 254);
     }
 
+    /// `Mob::IsInvisible`'s "handle sneaking": a sneaker behind the other mob is invisible to it, in front
+    /// of it or without sneaking it is seen.
+    #[tokio::test]
+    async fn a_sneaker_behind_a_mob_is_not_seen_by_it() {
+        let (mut s, me, other) = zone_fixture();
+        // the NPC at the origin looks along heading 0; the client stands behind it, then in front
+        s.entity.npcs.get_mut(&other).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let (back, front) = {
+            let n: crate::combat::Body = (&s.entity.npcs[&other]).into();
+            let at = |y: f32| {
+                let mut b = n;
+                b.pos = [0.0, y, 0.0, 0.0];
+                b
+            };
+            if crate::combat::behind(at(-10.0), n) {
+                (-10.0, 10.0)
+            } else {
+                (10.0, -10.0)
+            }
+        };
+        s.entity.clients.get_mut(&me).unwrap().position = [0.0, back, 0.0, 0.0];
+        assert!(!s.is_invisible_to(me, other), "not sneaking");
+        s.entity.clients.get_mut(&me).unwrap().combat.sneaking = true;
+        assert!(s.is_invisible_to(me, other), "sneaking behind it");
+        s.entity.clients.get_mut(&me).unwrap().position = [0.0, front, 0.0, 0.0];
+        assert!(!s.is_invisible_to(me, other), "sneaking in front of it");
+    }
+
     #[tokio::test]
     async fn invisible_versus_the_see_levels_of_the_other() {
         let (mut s, me, other) = zone_fixture();
@@ -377,6 +421,7 @@ mod tests {
                 hidden,
                 &s.entity.npcs[&other].mob,
                 sees_hide,
+                false,
             )
         };
         set(&mut s, &|c, n| {

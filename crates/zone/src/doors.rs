@@ -7,8 +7,8 @@
 //! close, close timers, locks with key items or a GM, guild doors, trigger doors, teleport doors
 //! through OP_RequestClientZoneChange), ground spawns with their respawn timers and pickup to the
 //! cursor, dropped items (temporary objects that decay after 5 minutes), and tradeskill containers as objects (opening and
-//! closing them; the items and the combine are in world_containers.rs). Not ported: lockpicking skill-ups and the pick timer, the
-//! key ring, LDoN doors and dynamic zone switches (no adventures or dynamic zones here), quest
+//! closing them; the items and the combine are in world_containers.rs). Not ported:
+//! LDoN doors and dynamic zone switches (no adventures or dynamic zones here), quest
 //! events, player event logs and object saving. Dropping the cursor item on the ground
 //! (Handle_OP_CreateObject, Client::DropItem, Object::Object(Client*, item)) is ported.
 
@@ -44,6 +44,7 @@ const LIGHT_BLUE: u32 = 4;
 const DOORS_LOCKED: u32 = 130;
 const DOORS_CANT_PICK: u32 = 131;
 const DOORS_INSUFFICIENT_SKILL: u32 = 132;
+const SKILL_PICK_LOCK: usize = 35;
 const DOORS_GM: u32 = 133;
 const DOORS_SUCCESSFUL_PICK: u32 = 1457;
 const DOORS_NO_PICK: u32 = 7564;
@@ -897,7 +898,7 @@ impl Server {
             c.items.inv.has_item(required_key, 1, 0xFF) != -1
         };
         let mut player_key = if player_has_key { required_key } else { 0 };
-        let pick_skill = c.pp.skills[35] as i32; // SkillPickLock
+        let pick_skill = c.pp.skills[SKILL_PICK_LOCK] as i32;
 
         // KeyRingCheck is asked only when nothing is held to open the door with
         let on_ring = !player_has_key
@@ -946,6 +947,7 @@ impl Server {
 
         let sender_guild = self.entity.clients.get(&sender).map_or(0, |c| c.guild_id);
         let is_guild_door = guild > 0 && guild == sender_guild;
+        let mut picked = false;
         let not_locked = required_key == 0 && row.lockpick == 0 && guild == 0;
         let open_and_openable = is_open && open_type == 58;
         if action.is_none() {
@@ -975,8 +977,14 @@ impl Server {
                 } else if cursor_id.is_some() {
                     if pick_skill > 0 {
                         if cursor_is_pick {
+                            // "Stop full scale mad spamming": one pick a second
+                            if !c.pick_lock_timer.check() {
+                                return;
+                            }
                             if i32::from(row.lockpick) <= pick_skill {
+                                c.pick_lock_timer.start(1000);
                                 if !is_open {
+                                    picked = true;
                                     action = Some(open_action);
                                     c.message_string(LIGHT_BLUE, DOORS_SUCCESSFUL_PICK);
                                 } else {
@@ -1003,6 +1011,9 @@ impl Server {
                     return;
                 }
             }
+        }
+        if picked {
+            self.check_increase_skill(sender, SKILL_PICK_LOCK, None, 1);
         }
         if got_it {
             if !no_key_ring {
@@ -1852,6 +1863,50 @@ mod tests {
         s.entity.clients.get_mut(&id).unwrap().position = [1.0, 2.0, 3.0, 0.0];
         s.handle_click_object(id, &click).await;
         assert!(!s.entity.objects.contains_key(&oid));
+    }
+
+    /// `Doors::HandleClick`: a lock pick opens a door its holder's skill reaches, the first open
+    /// rolls for a Pick Lock skill-up, and the pick timer drops a second click inside the second.
+    #[tokio::test]
+    async fn picking_a_lock_trains_pick_lock_and_waits_a_second() {
+        let (mut s, id) = zone_server();
+        crate::timer::set_for_test(5000);
+        s.zone.as_mut().unwrap().spawns.random = Box::new(crate::random::Scripted::new(&[0.0]));
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 13010;
+        d.ItemType = 12;
+        let pick = ItemInstance::create_base(std::sync::Arc::new(d), 0, &mut s.items.serials);
+        {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.class_ = 9;
+            c.level = 20;
+            c.pp.skills[35] = 50;
+            c.items.inv.cursor.push_back(pick);
+        }
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .caps
+            .insert((9, 20, 35), 105);
+        s.add_door(Door::new(row(|r| r.lockpick = 60)));
+        s.handle_click_door(id, &click(7)).await;
+        assert!(sent(&mut s, id, OP_MoveDoor).is_empty(), "skill 50 < 60");
+        assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 50);
+        s.entity.doors.values_mut().next().unwrap().row.lockpick = 40;
+        crate::timer::set_for_test(7000);
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor), vec![vec![7, OPEN_DOOR]]);
+        assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 51, "the skill-up");
+        // the same second: the click is dropped
+        crate::timer::set_for_test(7500);
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(sent(&mut s, id, OP_MoveDoor).len(), 1);
+        // a second later the pick closes the door, without another roll
+        crate::timer::set_for_test(8100);
+        s.handle_click_door(id, &click(7)).await;
+        assert_eq!(
+            sent(&mut s, id, OP_MoveDoor).last().unwrap(),
+            &vec![7, CLOSE_DOOR]
+        );
+        assert_eq!({ s.entity.clients[&id].pp.skills[35] }, 51);
     }
 
     #[tokio::test]

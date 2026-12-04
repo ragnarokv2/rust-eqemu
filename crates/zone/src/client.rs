@@ -312,6 +312,8 @@ pub struct Client {
     pub consent_throttle_timer: Timer,
     /// anon_toggle_timer and helm_toggle_timer (250 ms): /anon and the helm toggle at most four times a second
     pub anon_toggle_timer: Timer,
+    /// pick_lock_timer (1 s): `Doors::HandleClick` ignores a lock pick click while it runs
+    pub pick_lock_timer: Timer,
     pub helm_toggle_timer: Timer,
     /// extended targets (xtargets.rs)
     pub xt: crate::xtargets::XTargets,
@@ -524,6 +526,7 @@ impl Client {
             lead_mentor_out: None,
             consent_throttle_timer: Timer::new(2000),
             anon_toggle_timer: Timer::new(250),
+            pick_lock_timer: Timer::new(1000),
             helm_toggle_timer: Timer::new(250),
             xt: Default::default(),
             aa: Default::default(),

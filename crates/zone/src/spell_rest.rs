@@ -786,6 +786,12 @@ impl Server {
     /// resolved into the effects `client_mob` folds into the item bonuses. Run at every equipment change,
     /// at zone-in, at every buff tic and at every cast (the C++ does it at every `CalcBonuses`).
     pub(crate) fn refresh_worn_fx(&mut self, id: u16) {
+        self.refresh_worn_fx_list(id);
+        // CalcBonuses' CalcSeeInvisibleLevel: the worn effects and the AAs may see invisible
+        self.calc_invisible_levels(id);
+    }
+
+    fn refresh_worn_fx_list(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };

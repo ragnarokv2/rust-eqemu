@@ -7206,7 +7206,7 @@ zone/mob.cpp Mob::BreakCharmPetIfConditionsMet	present	crates/zone/src/spell_inv
 zone/mob.cpp Mob::CalcInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CalcMaxHP	unknown		-	
 zone/mob.cpp Mob::CalcMaxMana	unknown		-	
-zone/mob.cpp Mob::CalcSeeInvisibleLevel	unknown		-	
+zone/mob.cpp Mob::CalcSeeInvisibleLevel	present	crates/zone/src/spell_invis.rs	-	
 zone/mob.cpp Mob::CameraEffect	unknown		-	
 zone/mob.cpp Mob::CanClassEquipItem	unknown		-	
 zone/mob.cpp Mob::CanOpenDoors	present	crates/zone/src/doors.rs	-	

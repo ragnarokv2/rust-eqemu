@@ -233,7 +233,7 @@ Client:CountItemEquippedByID	missing			method
 Client:CreateExpedition	present	crates/eq-quest-lua		method, 3 overloads
 Client:CreateExpeditionFromTemplate	missing			method
 Client:CreateTaskDynamicZone	present	crates/eq-quest-lua		method
-Client:DecreaseByID	missing			method
+Client:DecreaseByID	present	crates/eq-quest-lua		method
 Client:DeleteAccountBucket	present	crates/eq-quest-lua		method
 Client:DeleteBucket	present	crates/eq-quest-lua		method
 Client:DeleteItemInInventory	present	crates/eq-quest-lua		method, 2 overloads
@@ -471,7 +471,7 @@ Client:OpenLFGuildWindow	missing			method
 Client:PlayMP3	present	crates/eq-quest-lua		method
 Client:Popup	present	crates/eq-quest-lua		method, 7 overloads
 Client:PushItemOnCursor	present	crates/eq-quest-lua		method
-Client:PutItemInInventory	missing			method
+Client:PutItemInInventory	present	crates/eq-quest-lua		method
 Client:QuestReadBook	missing			method
 Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
@@ -4576,7 +4576,7 @@ eq.remove_area	present	crates/eq-quest-lua		function
 eq.remove_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function
 eq.remove_from_instance	present	crates/eq-quest-lua		function
 eq.remove_from_instance_by_char_id	present	crates/eq-quest-lua		function
-eq.remove_item	missing			function, 2 overloads
+eq.remove_item	present	crates/eq-quest-lua		function, 2 overloads
 eq.remove_ldon_loss	present	crates/eq-quest-lua		function
 eq.remove_ldon_win	present	crates/eq-quest-lua		function
 eq.remove_spawn_point	missing			function
@@ -4593,8 +4593,8 @@ eq.scribe_spells	present	crates/eq-quest-lua		function, 2 overloads
 eq.seconds_to_time	present	crates/eq-quest-lua		function
 eq.self_cast	present	crates/eq-quest-lua		function
 eq.send_channel_message	missing			function, 3 overloads
-eq.send_mail	missing			function
-eq.send_parcel	missing			function
+eq.send_mail	present	crates/eq-quest-lua		function
+eq.send_parcel	present	crates/eq-quest-lua		function
 eq.send_player_handin_event	missing			function
 eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_anim	present	crates/eq-quest-lua		function

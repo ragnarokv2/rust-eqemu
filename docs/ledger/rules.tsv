@@ -996,7 +996,7 @@ Parcel:EnableDirectToInventoryDelivery	present	crates/zone/src/trader.rs	-	bool
 Parcel:DeleteOnDuplicate	present	crates/zone/src/parcels.rs	-	bool
 Parcel:EnablePruning	present	crates/world/src/world.rs	-	bool
 Parcel:ParcelDeliveryDelay	present	crates/zone/src/parcels.rs	-	int
-Parcel:ParcelMaxItems	present	crates/zone/src/parcels.rs	-	int
+Parcel:ParcelMaxItems	present	crates/eq-quest-lua/src/mail_api.rs	-	int
 Parcel:ParcelPruneDelay	present	crates/world/src/db.rs	-	int
 EvolvingItems:PercentOfSoloExperience	present	crates/zone/src/evolving_items.rs	-	real
 EvolvingItems:PercentOfGroupExperience	present	crates/zone/src/evolving_items.rs	-	real

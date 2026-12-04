@@ -1150,7 +1150,7 @@ zone/client.cpp Client::RemoveEbonCrystals	present	crates/zone/src/augments.rs	-
 zone/client.cpp Client::RemoveExpendedAA	present	crates/zone/src/aa.rs	-	
 zone/client.cpp Client::RemoveFromInstance	unknown		-	
 zone/client.cpp Client::RemoveGroupXTargets	unknown		-	
-zone/client.cpp Client::RemoveItem	present	crates/zone/src/gmcmd_more.rs	-	
+zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::RemoveItemBySerialNumber	present	crates/zone/src/parcels.rs	-	
 zone/client.cpp Client::RemoveRadiantCrystals	unknown		-	
 zone/client.cpp Client::RemoveRespawnOption	unknown		-	2 definitions
@@ -3668,7 +3668,7 @@ zone/inventory.cpp Bot::GetItemIDAt	unknown		-
 zone/inventory.cpp Client::AutoPutLootInInventory	present	crates/zone/src/corpse.rs	-	
 zone/inventory.cpp Client::CheckLoreConflict	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	-	
-zone/inventory.cpp Client::DecreaseByID	unknown		-	
+zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
 zone/inventory.cpp Client::DropInst	unknown		-	
@@ -10292,7 +10292,7 @@ zone/questmgr.cpp QuestManager::RemoveAllFromInstance	unknown		-
 zone/questmgr.cpp QuestManager::RemoveFromInstance	unknown		-	
 zone/questmgr.cpp QuestManager::RemoveFromInstanceByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::SendChannelMessage	unknown		-	3 definitions
-zone/questmgr.cpp QuestManager::SendMail	unknown		-	
+zone/questmgr.cpp QuestManager::SendMail	present	crates/eq-quest-lua/src/mail_api.rs	-	
 zone/questmgr.cpp QuestManager::SendPlayerHandinEvent	unknown		-	
 zone/questmgr.cpp QuestManager::SetAAEXPModifierByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::SetAutoLoginCharacterNameByAccountID	unknown		-	
@@ -10454,7 +10454,7 @@ zone/questmgr.cpp QuestManager::processmobswhilezoneempty	unknown		-
 zone/questmgr.cpp QuestManager::pvp	unknown		-	
 zone/questmgr.cpp QuestManager::rain	present	crates/zone/src/quest_api.rs	-	
 zone/questmgr.cpp QuestManager::rebind	unknown		-	2 definitions
-zone/questmgr.cpp QuestManager::removeitem	unknown		-	
+zone/questmgr.cpp QuestManager::removeitem	present	crates/eq-quest-lua/src/mail_api.rs	-	
 zone/questmgr.cpp QuestManager::removeldonloss	unknown		-	
 zone/questmgr.cpp QuestManager::removeldonwin	unknown		-	
 zone/questmgr.cpp QuestManager::removetitle	unknown		-	

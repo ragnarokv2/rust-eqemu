@@ -2942,6 +2942,10 @@ fn pvp_case(spell: bool) {
         // a real direct damage nuke of a low level wizard (the scratch nuke does 1 point, a player regains more)
         "INSERT INTO {p}spells_new SELECT * FROM spells_new WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0          AND targettype = 5 AND classes12 BETWEEN 1 AND 20 AND id < 20000 ORDER BY id LIMIT 1"
             .to_string(),
+        // no resist, no recast delay and a short cast: the zone's refusals (a fizzle, a resist, the recast
+        // timer) were measured in the scenario run (the first casts fizzled, the next was resisted)
+        "UPDATE {p}spells_new SET resisttype = 0, recast_time = 0, recovery_time = 0, cast_time = 500, mana = 5          WHERE effectid1 = 0 AND effect_base_value1 <= -150 AND buffduration = 0 AND targettype = 5 AND id < 20000"
+            .to_string(),
     ];
     run_with(tweaks, move |st| async move {
         let (killer, victim) = ("Zorvar", "Miravel");
@@ -3005,7 +3009,7 @@ fn pvp_case(spell: bool) {
             .expect("target the victim");
         let mut ev = v.events();
         if spell {
-            for _ in 0..6 {
+            for _ in 0..15 {
                 k.cast_spell(sid, u32::from(vid), 0);
                 if ev
                     .wait_for(
@@ -3085,7 +3089,6 @@ fn group6_pvp_kill_and_the_one_item_loot_rule() {
 
 /// The same with a flagged wizard's spell as the kill (damage between flagged players).
 #[test]
-#[ignore = "the zone applies a flagged wizard's spell to a flagged player (1 point a cast for the scratch nuke, which regeneration outpaces), but a real nuke row copied here never begins casting: the scenario needs a spell row the zone casts"]
 fn group6_pvp_spell_kill_and_the_one_item_loot_rule() {
     pvp_case(true);
 }

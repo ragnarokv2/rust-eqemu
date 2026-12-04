@@ -164,7 +164,7 @@ pub(crate) fn item_view(c: &Client, slot: i16) -> Option<ItemView> {
     Some(view_of(i, c.pp.race as u16, c.class_))
 }
 
-fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
+pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
     let aug = |f: fn(&ItemInstance) -> i64| (0..6).filter_map(|n| i.augment(n)).map(f).sum::<i64>();
     ItemView {
         id: i.id(),
@@ -727,9 +727,67 @@ impl Server {
         }
     }
 
+    /// The bane damage of a weapon against a target (`Mob::CheckBaneDamage`, the item's own amounts).
+    pub(crate) fn bane_damage(w: &ItemView, against: &Mob) -> i64 {
+        let mut bane = 0;
+        if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
+            bane += w.bane_amt;
+        }
+        if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
+            bane += w.bane_race_amt;
+        }
+        bane
+    }
+
+    /// The elemental part of `Mob::GetWeaponDamage`: the elemental damage of the weapon and its augments,
+    /// each amount rolled against the target's resist (`ResistElementalWeaponDmg`); nothing against a target
+    /// with `SpecialAbility::MagicImmunity`.
+    pub(crate) fn weapon_elemental_damage(&mut self, against: &Mob, w: &ItemView) -> i64 {
+        if against.special[eq_formulas::mob::special::MAGIC_IMMUNITY] != 0
+            || w.elem.iter().all(|&e| e == 0)
+        {
+            return 0;
+        }
+        let resists = ElemResists {
+            mr: against.mr,
+            fr: against.fr,
+            cr: against.cr,
+            pr: against.pr,
+            dr: against.dr,
+            corrup: against.corrup,
+            phr: against.phr,
+        };
+        i64::from(resist_elemental_weapon_dmg(w.elem, resists, &mut || {
+            self.roll_int(0, 200)
+        }))
+    }
+
+    /// `Mob::GetWeaponDamage` with its elemental part, for the damage of a hit (`weapon_damage_against` alone
+    /// tells whether the weapon can hurt the target): the elemental damage joins a weapon that can.
+    pub(crate) fn weapon_damage_rolled(
+        &mut self,
+        attacker: u16,
+        against: &Mob,
+        item: Option<&ItemView>,
+        gm_invul: bool,
+    ) -> i64 {
+        let dmg = self.weapon_damage_against(attacker, against, item, gm_invul);
+        let Some(w) = item else {
+            return dmg;
+        };
+        // the 0 or 1 against a target that only a bane weapon hurts comes back as it is
+        if dmg <= 0
+            || (against.special[spec::MELEE_IMMUNITY_EXCEPT_BANE] != 0
+                && Self::bane_damage(w, against) == 0)
+        {
+            return dmg;
+        }
+        dmg + self.weapon_elemental_damage(against, w)
+    }
+
     /// `Mob::GetWeaponDamage(against, ItemInstance*)` for a client's or an NPC's attack: 0 when
-    /// the weapon cannot hurt the target, else the damage (a missing weapon is a fist). Elemental
-    /// damage is not ported.
+    /// the weapon cannot hurt the target, else the damage (a missing weapon is a fist), without the
+    /// elemental part (`weapon_damage_rolled` adds it).
     pub(crate) fn weapon_damage_against(
         &self,
         attacker: u16,
@@ -814,15 +872,7 @@ impl Server {
         } else {
             dmg = fist(self);
         }
-        let mut bane = 0;
-        if let Some(w) = item {
-            if w.bane_body != 0 && w.bane_body == u32::from(against.bodytype) {
-                bane += w.bane_amt;
-            }
-            if w.bane_race != 0 && w.bane_race == u32::from(against.race) {
-                bane += w.bane_race_amt;
-            }
-        }
+        let bane = item.map_or(0, |w| Self::bane_damage(w, against));
         if against.special[spec::MELEE_IMMUNITY_EXCEPT_BANE] != 0 {
             if bane == 0 {
                 return i64::from(a.special[spec::BANE_ATTACK] != 0);
@@ -2042,8 +2092,8 @@ impl Server {
         if d.special[spec::MELEE_IMMUNITY] != 0 || gm {
             return;
         }
-        let w = self.weapon_damage_against(source, &d, Some(bow), gm);
-        let am = self.weapon_damage_against(source, &d, Some(ammo), gm);
+        let w = self.weapon_damage_rolled(source, &d, Some(bow), gm);
+        let am = self.weapon_damage_rolled(source, &d, Some(ammo), gm);
         // Combat:ProjectileDmgOnImpact: the arrow flies and the damage of bow and arrow is done when it arrives (a
         // shooter with all its shots in the air shoots nothing, as upstream)
         if self.rules.b("Combat:ProjectileDmgOnImpact") {
@@ -2195,7 +2245,7 @@ impl Server {
         };
         let gm = self.entity.clients.get(&target).is_some_and(|c| c.gminvul);
         if !(d.special[spec::MELEE_IMMUNITY] != 0 || gm) {
-            let w = self.weapon_damage_against(id, &d, Some(&used), gm);
+            let w = self.weapon_damage_rolled(id, &d, Some(&used), gm);
             if self.rules.b("Combat:ProjectileDmgOnImpact") {
                 // the thrown item flies and its damage is done when it arrives
                 self.try_projectile_attack(id, target, sk::THROWING, w, used.id, 4.0)

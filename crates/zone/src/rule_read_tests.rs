@@ -624,6 +624,80 @@ fn backstab_adds_bane_damage_unless_ignored() {
     assert!(with > without, "{with} vs {without}");
 }
 
+/// `Client::Attack`'s `GetWeaponDamage`: a player's swing adds the weapon's bane damage against the target's
+/// body type and its elemental damage (nothing of it against a magic immune target), and a bane weapon hurts
+/// a target that only bane weapons hurt. Before, the swing had the weapon's plain damage only and such a
+/// target took nothing from any weapon.
+#[test]
+fn a_players_swing_adds_the_bane_and_elemental_damage_of_the_weapon() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    // no damage cap: the numbers are the weapon's
+    s.rules.set("Combat:LevelToStopDamageCaps", "1");
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    c.level = 50;
+    c.class_ = 9;
+    c.pp.race = 1;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 50, "");
+    let wield = |s: &mut Server, bane: i32, elem: u8| {
+        let mut d: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9000;
+        d.ItemType = 2;
+        d.Damage = 10;
+        d.Delay = 20;
+        d.BaneDmgBody = 3;
+        d.BaneDmgAmt = bane;
+        // magic damage; the test NPC resists nothing of a roll above its resist
+        d.ElemDmgType = 1;
+        d.ElemDmgAmt = elem;
+        d.Slots = 0xffff_ffff;
+        d.Races = 0xffff;
+        d.Classes = 0xffff;
+        let inst =
+            crate::item_instance::ItemInstance::create_base(Arc::new(d), 1, &mut s.items.serials);
+        let inv = &mut s.entity.clients.get_mut(&me).unwrap().items.inv;
+        inv.pop_item(13);
+        inv.put_item(13, inst);
+    };
+    let base = |s: &mut Server| {
+        s.single_swing(me, foe, 13, false)
+            .map_or(-99, |(h, _)| h.base_damage)
+    };
+    wield(&mut s, 0, 0);
+    let plain = base(&mut s);
+    assert!(plain > 0);
+    // bane against another body type: nothing
+    wield(&mut s, 15, 0);
+    assert_eq!(base(&mut s), plain);
+    s.entity.npcs.get_mut(&foe).unwrap().bodytype = 3;
+    assert_eq!(base(&mut s), plain + 15, "bane damage");
+    // elemental: each swing adds between nothing and the whole amount
+    wield(&mut s, 0, 40);
+    let rolls: Vec<i64> = (0..200).map(|_| base(&mut s)).collect();
+    assert!(rolls.iter().all(|b| (plain..=plain + 40).contains(b)));
+    assert!(rolls.iter().any(|&b| b > plain), "elemental damage");
+    let immune = |specials: &str| {
+        Arc::new(NpcType {
+            class_: 1,
+            level: 50,
+            max_hp: 100,
+            current_hp: 100,
+            special_abilities: specials.into(),
+            ..Default::default()
+        })
+    };
+    s.entity.npcs.get_mut(&foe).unwrap().npc_type = immune("20,1");
+    assert!((0..40).all(|_| base(&mut s) == plain), "magic immune");
+    // only a bane weapon hurts this one
+    s.entity.npcs.get_mut(&foe).unwrap().npc_type = immune("22,1");
+    assert_eq!(base(&mut s), -1, "no bane damage");
+    wield(&mut s, 15, 0);
+    assert_eq!(base(&mut s), plain + 15, "a bane weapon");
+}
+
 /// `Aggro:NPCAggroMaxDistanceEnabled` and `Aggro:AllowTickPulling`: an NPC forgets a hater that stays out of
 /// range for two checks (every 6 s); when the list empties the NPC's assist cap resets unless tick pulling
 /// is allowed; with the rule off nobody is forgotten.

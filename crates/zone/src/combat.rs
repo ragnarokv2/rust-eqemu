@@ -1646,6 +1646,8 @@ impl Server {
                         .map(|c| (client_mob(c, &self.combat_data, &self.rules), Body::from(c)))
                 })
         };
+        // a client's weapon: (its damage before bane and elemental, level, class, the weapon)
+        let mut client_weapon = None;
         let (mut a, d, from, to, mut base, min, mut hate, s, magical) =
             if let (Some(c), Some((d, to))) = (client(source), defender(target)) {
                 if c.combat_hp() < 0 {
@@ -1679,6 +1681,10 @@ impl Server {
                         damage
                     },
                 );
+                client_weapon = w.map(|w| {
+                    let view = crate::special_attacks::view_of(w, c.pp.race as u16, c.class_);
+                    (raw, c.level, c.class_, view)
+                });
                 let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));
                 let m = client_mob(c, &self.combat_data, &self.rules);
                 // SE_MagicWeapon (117): a spell or worn effect makes the weapon count as magical
@@ -1817,7 +1823,24 @@ impl Server {
         {
             return None;
         }
-        if d.special[19] != 0 || d.special[22] != 0 || (d.special[23] != 0 && !magical) {
+        // Client::Attack: `GetWeaponDamage` adds the weapon's bane damage against the target and its elemental
+        // damage, scaled by the target's resists, before the damage cap; the bane damage is hate too
+        let mut bane = 0;
+        if let Some((raw, level, class, w)) = client_weapon
+            && raw > 0
+        {
+            bane = Self::bane_damage(&w, &d);
+            let extra = bane + self.weapon_elemental_damage(&d, &w);
+            if extra > 0 {
+                base = damage_cap(level, class, raw + extra, &self.rules);
+                hate += bane;
+            }
+        }
+        // a target that only a bane weapon hurts takes the hit of one
+        if d.special[19] != 0
+            || (d.special[22] != 0 && bane == 0)
+            || (d.special[23] != 0 && !magical)
+        {
             base = -1;
         }
         if self.entity.clients.contains_key(&source) {

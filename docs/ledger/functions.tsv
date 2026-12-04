@@ -7223,7 +7223,7 @@ zone/mob.cpp Mob::CastOnCure	unknown		-
 zone/mob.cpp Mob::CastOnCurer	unknown		-	
 zone/mob.cpp Mob::CastOnNumHitFade	present	crates/zone/src/spell_rest.rs	-	
 zone/mob.cpp Mob::ChangeSize	present	crates/zone/src/spell_misc.rs	-	
-zone/mob.cpp Mob::CheckBaneDamage	unknown		-	
+zone/mob.cpp Mob::CheckBaneDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/mob.cpp Mob::CheckDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::CheckLosCheatExempt	present	crates/zone/src/los_cheat.rs	-	
 zone/mob.cpp Mob::CheckScanCloseMobsMovingTimer	unknown		-	

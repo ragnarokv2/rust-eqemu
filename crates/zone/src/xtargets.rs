@@ -10,9 +10,10 @@
 //! The auto haters are worked out from the hate lists of the NPCs (the C++ keeps a count per mob in a list
 //! shared by the group or raid), and refreshed once a second per client (`ProcessXTargetAutoHaters`).
 //!
-//! Not ported: group tank / assist / puller and mark targets (they need the group roles), raid assist and mark
-//! targets, mercenary targets, `SetMaxXTargets` from AA/rules (always 5), the auto manager list shared with
-//! raids, `#show xtargets`.
+//! Elsewhere: the group tank / assist / puller and mark slots (`group_roles.rs`), the raid assist and mark
+//! slots (`raid_roles.rs`), the slot count from AAs (`sync_max_xtargets`), `#show xtargets`
+//! (`gmcmd_rest3.rs`). A raid shares its auto haters like a group (`xtarget_haters`). Not ported: mercenary
+//! targets (mercenaries are out of scope).
 
 use eq_rof2::ops::{OP_MobHealth, OP_XTargetOpenResponse, OP_XTargetResponse};
 

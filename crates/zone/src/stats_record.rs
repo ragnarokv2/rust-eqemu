@@ -17,7 +17,6 @@ use crate::rules::Rules;
 
 /// `EQ::skills::HIGHEST_SKILL` (Skill2HPiercing)
 const HIGHEST_SKILL: usize = 77;
-const SKILL_DEFENSE: usize = 15;
 const SKILL_OFFENSE: usize = 33;
 const SKILL_HAND_TO_HAND: usize = 28;
 const SKILL_FISHING: usize = 55;

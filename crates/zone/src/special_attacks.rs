@@ -458,8 +458,22 @@ impl Server {
     /// `Mob::IsAttackAllowed`: a living client or NPC other than the attacker. Pets count as their
     /// owner; two players may fight when both carry the PVP flag or duel each other. (The zone's
     /// `CanDoCombat`, the special abilities and PVP regions are checked elsewhere or not ported.)
+    /// A mob of body type NoTarget (11) or NoTarget2 (60) can be neither attacked nor cast on, except a swarm
+    /// pet when `Pets:UnTargetableSwarmPet` makes the pets untargetable by body type (`IsAttackAllowed`,
+    /// `SpellOnTarget`).
+    pub(crate) fn untargetable(&self, target: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&target) else {
+            return false;
+        };
+        matches!(n.bodytype, 11 | 60)
+            && !(self.rules.b("Pets:UnTargetableSwarmPet") && n.swarm.is_some())
+    }
+
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
         if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
+            return false;
+        }
+        if self.untargetable(target) {
             return false;
         }
         let (our_owner, target_owner) = (self.ultimate_owner(source), self.ultimate_owner(target));
@@ -2606,7 +2620,47 @@ impl Server {
         }
     }
 
+    /// The pet taunt of `NPC::DoClassAttacks`: a taunting pet (not a target lock one) with an owner taunts a
+    /// non-undead NPC within `Pets:PetTauntRange`, and tells its owner so.
+    pub(crate) async fn pet_taunt(&mut self, id: u16, target: u16) {
+        let Some((owner, pet_type)) = self.entity.npcs.get(&id).and_then(|n| {
+            n.pet
+                .as_ref()
+                .filter(|p| p.taunting)
+                .map(|p| (p.owner, p.pet_type))
+        }) else {
+            return;
+        };
+        let Some(t) = self.entity.npcs.get(&target) else {
+            return;
+        };
+        let (Some(a), Some(b)) = (self.combat_body(id), self.combat_body(target)) else {
+            return;
+        };
+        let range = self.rules.i("Pets:PetTauntRange") as f32;
+        // BodyType::Undead 3; PetType::TargetLock, 5
+        if t.bodytype == 3
+            || pet_type == crate::pets::pet_type::FAMILIAR
+            || pet_type == crate::pets::pet_type::TARGET_LOCK
+            || dist_squared(a, b) > range * range
+        {
+            return;
+        }
+        if let Some(c) = self.entity.clients.get_mut(&owner) {
+            c.message_string(crate::pets::PET_RESPONSE, 438);
+        }
+        self.taunt(id, target, false, 0, false, 0);
+    }
+
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        // taunt_timer.Check(): the pet's taunt comes round whether or not the class attack does
+        let taunt_time = n.pet_taunt.check();
+        if taunt_time && self.attack_allowed(id, target) {
+            self.pet_taunt(id, target).await;
+        }
         let Some(n) = self.entity.npcs.get_mut(&id) else {
             return;
         };

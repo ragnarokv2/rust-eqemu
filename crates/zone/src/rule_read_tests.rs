@@ -419,3 +419,67 @@ fn quiver_haste_follows_the_bag_weight_reduction() {
         400
     );
 }
+
+/// Mobs of body type NoTarget cannot be attacked; `Pets:UnTargetableSwarmPet` lets a swarm pet be (it is
+/// untargetable by body type instead).
+#[test]
+fn untargetable_mobs_and_swarm_pets() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let me = s.entity.add_client(c);
+    let foe = npc(&mut s, 20, "");
+    assert!(s.attack_allowed(me, foe), "an ordinary mob");
+    s.entity.npcs.get_mut(&foe).unwrap().bodytype = 11;
+    assert!(s.untargetable(foe));
+    assert!(!s.attack_allowed(me, foe));
+    s.entity.npcs.get_mut(&foe).unwrap().swarm = Some(crate::pet_kinds::SwarmInfo {
+        owner: me,
+        duration: crate::timer::Timer::new(1000),
+        target: 0,
+    });
+    assert!(!s.attack_allowed(me, foe), "a swarm pet without the rule");
+    s.rules.set("Pets:UnTargetableSwarmPet", "true");
+    assert!(!s.untargetable(foe));
+}
+
+/// `Pets:PetTauntRange`: a taunting pet tells its owner it taunts only a target within the range.
+#[tokio::test]
+async fn pet_taunt_follows_the_range_rule() {
+    use crate::client::{Client, ClientState, ConnState};
+    let mut s = fixture();
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.client_state = ClientState::Connected;
+    c.conn_state = ConnState::ClientConnectFinished;
+    let owner = s.entity.add_client(c);
+    let pet = npc(&mut s, 20, "");
+    let foe = npc(&mut s, 20, "");
+    let mut p = crate::pets::PetState::new(
+        owner,
+        b"Owner".to_vec(),
+        crate::pets::pet_type::NORMAL,
+        0,
+        0,
+    );
+    p.taunting = true;
+    s.entity.npcs.get_mut(&pet).unwrap().pet = Some(p);
+    s.entity.npcs.get_mut(&foe).unwrap().position = [200.0, 0.0, 0.0, 0.0];
+    let told = |s: &mut Server| {
+        let c = s.entity.clients.get_mut(&owner).unwrap();
+        let n = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_SimpleMessage)
+            .count();
+        c.outbox.clear();
+        n
+    };
+    told(&mut s);
+    s.pet_taunt(pet, foe).await;
+    assert_eq!(told(&mut s), 0, "200 away, the range is 150");
+    s.rules.set("Pets:PetTauntRange", "300");
+    s.pet_taunt(pet, foe).await;
+    assert_eq!(told(&mut s), 1, "within 300");
+}

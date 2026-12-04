@@ -33,7 +33,7 @@ const PVP_DETAILS_REQUEST_SIZE: usize = 68;
 const PVP_DETAILS_REPLY_SIZE: usize = 168;
 const BUG_REPORT_SIZE: usize = 8740;
 /// the RoF2 client version id and name of the bug table
-const CLIENT_VERSION_ROF2: u32 = 6;
+const CLIENT_VERSION_ROF2: u32 = 7;
 
 fn text(b: &[u8]) -> String {
     eq_db_repos::latin1_decode(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())])

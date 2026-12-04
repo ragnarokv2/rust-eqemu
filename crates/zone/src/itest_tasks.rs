@@ -362,7 +362,7 @@ end
             .await
             .unwrap();
         let (kind, group, left) = timer.expect("replay timer row");
-        assert_eq!((kind, group), (1, 7));
+        assert_eq!((kind, group), (crate::task_timers::TIMER_REPLAY, 7));
         assert!((3500..=3601).contains(&left), "replay timer left {left}");
 
         // 2. character_tasks table must no longer have this task

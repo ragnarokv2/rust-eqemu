@@ -831,6 +831,14 @@ pub(crate) fn resolve_chance(
     // a client's pet goes through TryPetCriticalHit inside try_critical_hit
     let stun = f.try_critical_hit(a, r, d, &mut hit, rng);
     hit.damage_done += hit.min_damage;
+    // heroic STR (melee) and DEX (ranged, thrown) damage of a client's worn items
+    if a.is_client {
+        hit.damage_done += i64::from(if matches!(skill, skill::THROWING | skill::ARCHERY) {
+            a.itembonuses.heroic_dex_ranged_damage
+        } else {
+            a.itembonuses.heroic_str_melee_damage
+        });
+    }
     (hit, stun)
 }
 

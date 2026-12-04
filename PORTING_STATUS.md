@@ -3354,8 +3354,13 @@ The ledger lists 53 rules `missing` at the start of this part; the ports, the ex
   is on, and `Zone:EnableZoneControllerGlobals`): an invisible untargetable NPC of type 10 spawns in every zone and its `zone_controller.lua` hears `event_spawn_zone`,
   `event_despawn_zone`, `event_death_zone` and `event_loot_zone` (a non-zero return stops the loot) about every NPC. Known differences: quest globals are read from
   the table whatever `EnableZoneControllerGlobals` says; the killed NPC of `event_death_zone` is only valid while it is in the zone list.
-- Still not ported: `Character:UseNewStatsWindow` (`Mob::SendStatsWindow`, a 1100 line report of every bonus, used by the stats button of the client and
-  `#showstats` of a player).
+- `Character:UseNewStatsWindow` and `Character:BaseHPRegenBonusRaces` (`stats_window.rs`): `Mob::SendStatsWindow` for a player: the popup of the stats button
+  (`POPUPID_UPDATE_SHOWSTATSWINDOW`, its Update button sends it again) and `#showstats` / `#mystats` / `#show stats` on a player show the table report (race, class,
+  level, runes, health, mana, endurance, to hit, offense, mitigation AC, defense, run speed, haste, regen with `Client::LevelRegen` as the base health regen, stats and
+  resists with their heroic parts, the capped item mods, heal amount, spell damage, damage shield, clairvoyance, bard mods, skill mods and skill damage); with the rule
+  off, or a text of 4096 characters or more, the chat form, then the base race line and for a GM the ids. Not ported: the item faction bonuses part, the
+  flymode name (the number is shown) and the client's texture (always 0xFF); bots do not exist.
+- The heroic melee damage (STR) and ranged damage (DEX) of items now add to a client's hit (`Mob::CommonOutgoingHitSuccess`), with the data bucket parts.
 
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
 

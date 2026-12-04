@@ -67,6 +67,8 @@ pub struct ItemBonuses {
     pub heroic_end_regen: i64,
     pub heroic_str_shield_ac: i32,
     pub heroic_agi_avoidance: i32,
+    pub heroic_str_melee_damage: i32,
+    pub heroic_dex_ranged_damage: i32,
 }
 
 /// Mob::CalcRecommendedLevelBonus
@@ -461,7 +463,6 @@ impl ItemBonuses {
 
     /// Mob::CalcHeroicBonuses. `buckets` holds the character's data buckets of the heroic scaling
     /// (`Character:HeroicStatsUseDataBucketsToScale`, `CheckHeroicBonusesDataBuckets`): the bucket's value, 0 when it has none.
-    /// Not ported: `heroic_str_melee_damage` and `heroic_dex_ranged_damage` (their consumers are not).
     pub(crate) fn calc_heroic(
         &mut self,
         class: u8,
@@ -528,8 +529,10 @@ impl ItemBonuses {
         }
         if h_dex != 0 {
             let m = rules.r("Character:HeroicDexterityMultiplier");
+            self.heroic_dex_ranged_damage += (f(h_dex) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_dex) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_dex) * m / 4.0 / 50.0) as i64;
+            self.heroic_dex_ranged_damage += (f(h_dex) * bucket("HDEX-RangedDamage") / 10.0) as i32;
             self.heroic_max_end += (f(h_dex) * bucket("HDEX-MaxEndurance") / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_dex) * bucket("HDEX-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
@@ -556,9 +559,11 @@ impl ItemBonuses {
         if h_str != 0 {
             let m = rules.r("Character:HeroicStrengthMultiplier");
             self.heroic_str_shield_ac += (f(h_str) * m / 10.0) as i32;
+            self.heroic_str_melee_damage += (f(h_str) * m / 10.0) as i32;
             self.heroic_max_end += (f(h_str) * m / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_str) * m / 4.0 / 50.0) as i64;
             self.heroic_str_shield_ac += (f(h_str) * bucket("HSTR-ShieldAC") / 10.0) as i32;
+            self.heroic_str_melee_damage += (f(h_str) * bucket("HSTR-MeleeDamage") / 10.0) as i32;
             self.heroic_max_end += (f(h_str) * bucket("HSTR-MaxEndurance") / 4.0 * 10.0) as i64;
             self.heroic_end_regen += (f(h_str) * bucket("HSTR-EnduranceRegen") / 4.0 / 50.0) as i64;
         }
@@ -599,6 +604,8 @@ impl ItemBonuses {
             heroic_max_end: self.heroic_max_end,
             heroic_str_shield_ac: self.heroic_str_shield_ac,
             heroic_agi_avoidance: self.heroic_agi_avoidance,
+            heroic_str_melee_damage: self.heroic_str_melee_damage,
+            heroic_dex_ranged_damage: self.heroic_dex_ranged_damage,
             haste: self.haste,
             hit_chance: self.hit_chance,
             avoid_melee_chance: self.avoid_melee_chance,

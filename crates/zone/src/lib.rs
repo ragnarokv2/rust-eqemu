@@ -339,6 +339,7 @@ mod nondefault_rules_tests;
 pub mod raids;
 mod spell_projectile;
 mod stats_record;
+mod stats_window;
 mod target_buffs;
 pub mod task_manager;
 pub mod tasks;

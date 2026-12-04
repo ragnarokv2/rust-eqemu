@@ -1,0 +1,996 @@
+//! `Mob::SendStatsWindow` and the player form of `Mob::ShowStats` (zone/mob.cpp): the report of a client's stats, as
+//! a popup window (`Character:UseNewStatsWindow`, the stats button's `POPUPID_UPDATE_SHOWSTATSWINDOW`) or, with the
+//! rule off or a text of 4096 characters or more, as chat lines; then the lines every ShowStats ends with.
+//! Also `Client::LevelRegen` (`Character:BaseHPRegenBonusRaces`), which the window shows as the base health regen.
+//!
+//! Not ported: bots (no bots), the item faction bonuses (`item_faction_bonuses`: no item faction table here), the
+//! window's `GetHeroicPhR` (0 upstream too) and the zone's `GetFlyModeName` (the number is shown).
+
+use crate::Server;
+use crate::client::{Client, ClientState};
+use crate::combat::client_mob;
+use crate::gmcmd::commify;
+use crate::inventory_profile::invslot;
+
+/// `POPUPID_UPDATE_SHOWSTATSWINDOW`
+pub(crate) const POPUPID_UPDATE_SHOWSTATSWINDOW: u32 = 1_000_000;
+
+fn cell(s: &str) -> String {
+    if s.is_empty() {
+        "<td></td>".to_string()
+    } else {
+        format!("<td>{s}</td>")
+    }
+}
+
+fn row(s: &str) -> String {
+    if s.is_empty() {
+        String::new()
+    } else {
+        format!("<tr>{s}</tr>")
+    }
+}
+
+fn table(s: &str) -> String {
+    if s.is_empty() {
+        String::new()
+    } else {
+        format!("<table>{s}</table>")
+    }
+}
+
+/// `DialogueWindow::ColorMessage`
+fn color(name: &str, text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    match crate::dialogue_tables::HTML_COLORS
+        .iter()
+        .find(|(n, _)| *n == name)
+    {
+        Some((_, hex)) => format!("<c \"{hex}\">{text}</c>"),
+        None => text.to_string(),
+    }
+}
+
+fn br(n: usize) -> String {
+    "<br>".repeat(n)
+}
+
+/// `DialogueWindow::CenterMessage`
+fn center(msg: &str) -> String {
+    if msg.is_empty() {
+        return String::new();
+    }
+    let mut plain = String::new();
+    let mut in_tag = false;
+    for ch in msg.chars() {
+        if ch == '<' {
+            in_tag = true;
+        } else if ch == '>' && in_tag {
+            in_tag = false;
+        } else if !in_tag {
+            plain.push(ch);
+        }
+    }
+    let initial = 53.0 - (plain.len() as f64 * 0.80);
+    let mut pad = String::new();
+    let mut i = 0.0;
+    while i < initial {
+        pad.push_str("&nbsp;");
+        i += 1.0;
+    }
+    format!("{pad} {msg}")
+}
+
+fn race_abbreviation(race: u16) -> &'static str {
+    match race {
+        1 => "HUM",
+        2 => "BAR",
+        3 => "ERU",
+        4 => "ELF",
+        5 => "HIE",
+        6 => "DEF",
+        7 => "HEF",
+        8 => "DWF",
+        9 => "TRL",
+        10 => "OGR",
+        11 => "HFL",
+        12 => "GNM",
+        128 => "IKS",
+        130 => "VAH",
+        330 => "FRG",
+        522 => "DRK",
+        _ => "UNK",
+    }
+}
+
+fn class_abbreviation(class: u8) -> &'static str {
+    match class {
+        1 => "WAR",
+        2 => "CLR",
+        3 => "PAL",
+        4 => "RNG",
+        5 => "SHD",
+        6 => "DRU",
+        7 => "MNK",
+        8 => "BRD",
+        9 => "ROG",
+        10 => "SHM",
+        11 => "NEC",
+        12 => "WIZ",
+        13 => "MAG",
+        14 => "ENC",
+        15 => "BST",
+        16 => "BER",
+        _ => "UNK",
+    }
+}
+
+/// `GetPlayerRaceBit(race)` for the races that have a bit (`races.cpp`): 1 << (index of the playable races)
+fn player_race_bit(race: u16) -> u32 {
+    match race {
+        1 => 1,
+        2 => 2,
+        3 => 4,
+        4 => 8,
+        5 => 16,
+        6 => 32,
+        7 => 64,
+        8 => 128,
+        9 => 256,
+        10 => 512,
+        11 => 1024,
+        12 => 2048,
+        128 => 4096,
+        130 => 8192,
+        330 => 16384,
+        522 => 32768,
+        _ => 0,
+    }
+}
+
+impl Client {
+    /// `Client::LevelRegen`: the base health regeneration of the level (the races of
+    /// `Character:BaseHPRegenBonusRaces` get more of it).
+    pub(crate) fn level_regen(&self, bonus_races: i32) -> i64 {
+        let level = i32::from(self.level);
+        let sitting = self.is_sitting();
+        let feigned = self.combat.feigned;
+        let bonus = player_race_bit(self.pp.race as u16) & (bonus_races as u32) != 0;
+        let multiplier1: i32 = if bonus { 2 } else { 1 };
+        let mut hp: i64 = 0;
+        if level < 51 {
+            if sitting {
+                hp += i64::from(
+                    match level {
+                        ..=19 => 2,
+                        20..=49 => 3,
+                        _ => 4,
+                    } * multiplier1,
+                );
+            } else {
+                hp += i64::from(multiplier1);
+            }
+        } else {
+            let (tmp, multiplier2) = match level {
+                51..=55 => (2, if bonus { 3.0f32 } else { 1.0 }),
+                56..=59 => (3, if bonus { 3.34 } else { 1.0 }),
+                60 => (4, if bonus { 3.0 } else { 1.0 }),
+                61 | 62 => (5, if bonus { 2.8 } else { 1.0 }),
+                63 | 64 => (6, if bonus { 2.67 } else { 1.0 }),
+                _ => (7, if bonus { 2.58 } else { 1.0 }),
+            };
+            hp += (tmp as f32 * multiplier2) as i64;
+            if sitting {
+                hp += i64::from(3 * multiplier1);
+            } else if feigned {
+                hp += i64::from(multiplier1);
+            }
+        }
+        hp
+    }
+
+    /// `Client::GetRawACNoShield`: the AC of items, spells and AAs without the shield (and its augments); the shield's.
+    fn raw_ac_no_shield(
+        &self,
+        data: &crate::combat_data::CombatData,
+        rules: &crate::rules::Rules,
+    ) -> (i32, i32) {
+        let m = client_mob(self, data, rules);
+        let mut ac = m.itembonuses.ac + m.spellbonuses.ac + m.aabonuses.ac;
+        let mut shield_ac = 0;
+        if let Some(inst) = self.items.inv.get(invslot::slotSecondary)
+            && inst.item.ItemType == 8
+        {
+            ac -= inst.item.AC;
+            shield_ac = inst.item.AC;
+            for i in 0..6u8 {
+                if let Some(a) = inst.augment(i) {
+                    ac -= a.item.AC;
+                    shield_ac += a.item.AC;
+                }
+            }
+        }
+        (ac, shield_ac)
+    }
+
+    /// The skill of the primary weapon (hand to hand without one) the window computes its attack numbers for.
+    fn stats_skill(&self) -> usize {
+        use eq_formulas::mob::skill as sk;
+        match self.items.inv.get(invslot::slotPrimary) {
+            Some(inst) => match inst.item.ItemType {
+                0 => sk::ONE_HAND_SLASHING,
+                1 => sk::TWO_HAND_SLASHING,
+                2 => sk::ONE_HAND_PIERCING,
+                3 => sk::ONE_HAND_BLUNT,
+                4 => sk::TWO_HAND_BLUNT,
+                35 => sk::TWO_HAND_PIERCING,
+                _ => sk::HAND_TO_HAND,
+            },
+            None => sk::HAND_TO_HAND,
+        }
+    }
+}
+
+impl Server {
+    /// `Mob::ShowStats(c)` of a player: `SendStatsWindow(c, Character:UseNewStatsWindow)` and the lines every
+    /// ShowStats ends with.
+    pub(crate) fn show_client_stats(&mut self, to: u16, who: u16) {
+        let window = self.rules.b("Character:UseNewStatsWindow");
+        self.send_stats_window(to, who, window);
+        let Some(c) = self.entity.clients.get(&who) else {
+            return;
+        };
+        let gender_name = |g: u8| match g {
+            0 => "Male",
+            1 => "Female",
+            _ => "Neuter",
+        };
+        let base_race = c.pp.race as u16;
+        let line = format!(
+            "Base Race: {} ({base_race}) Gender: {} ({}) Base Gender: {} ({}) Texture: {} Helmet Texture: {}",
+            crate::names::race_name(base_race),
+            gender_name(c.gender),
+            c.gender,
+            gender_name(c.pp.gender as u8),
+            c.pp.gender as u8,
+            255u8, // a client's texture and helmet texture are 0xFF unless an illusion sets them
+            255u8,
+        );
+        let gm_line = (self.entity.clients.get(&to).map_or(0, |t| t.admin) >= 80).then(|| {
+            format!(
+                "ID: {} Entity ID: {} Pet ID: {} Owner ID: {} AI Controlled: {} Targeted: 0",
+                c.character_id,
+                who,
+                self.pet_of(who).unwrap_or(0),
+                0,
+                if self.client_ai_controlled(who) {
+                    "Yes"
+                } else {
+                    "No"
+                },
+            )
+        });
+        if let Some(t) = self.entity.clients.get_mut(&to) {
+            t.message(crate::worldserver::chat::WHITE, &line);
+            if let Some(l) = gm_line {
+                t.message(crate::worldserver::chat::WHITE, &l);
+            }
+        }
+    }
+
+    /// `Mob::SendStatsWindow(c, use_window)` for the client `who`, shown to `to`.
+    pub(crate) fn send_stats_window(&mut self, to: u16, who: u16, use_window: bool) {
+        let Some(c) = self.entity.clients.get(&who) else {
+            return;
+        };
+        let (data, rules) = (&*self.combat_data, &self.rules);
+        let m = client_mob(c, data, rules);
+        let f = rules.f();
+        let r = &rules.formula;
+        let ib = &c.vitals.item;
+        let sp = &c.mob.buffs.stats;
+        let aa = &m.aabonuses;
+        let st = c.vitals.stats;
+        let skill = c.stats_skill();
+        let rule_i = |n: &str| rules.i(n);
+        let (red, blue, green, bright_green, bright_red, gold) = (
+            "red_1",
+            "royal_blue",
+            "forest_green",
+            "green",
+            "red",
+            "gold",
+        );
+
+        // Health, Mana and Endurance
+        let mut hme_rows = String::new();
+        let vitals = [
+            ("Health ", c.combat_hp(), c.max_hp, red, true),
+            ("Mana ", c.mana, c.max_mana, blue, c.max_mana != 0),
+            ("Endurance ", c.endurance, c.max_end, green, true),
+        ];
+        for (name, cur, max, hme_color, shown) in vitals {
+            if !shown {
+                continue;
+            }
+            let (cur_field, total_field) = (commify(cur), commify(max));
+            let cur_color = if cur_field == total_field {
+                bright_green
+            } else {
+                bright_red
+            };
+            hme_rows += &row(&format!(
+                "{}{}",
+                cell(&color(hme_color, name)),
+                cell(&format!(
+                    "{} / {}",
+                    color(cur_color, &cur_field),
+                    color(bright_green, &total_field)
+                ))
+            ));
+        }
+
+        // Regen
+        let mut regen = String::new();
+        let in_combat = true;
+        let hp_total = c.calc_hp_regen(data, rules, in_combat);
+        let mana_total = c.calc_mana_regen(rules, in_combat);
+        let end_total = c.calc_end_regen(data, rules, in_combat);
+        let rows = [
+            (
+                "Health",
+                red,
+                c.level_regen(rule_i("Character:BaseHPRegenBonusRaces")),
+                i64::from(ib.hp_regen) + ib.heroic_hp_regen,
+                c.calc_hp_regen_cap(rules),
+                sp.hp_regen,
+                aa.hp_regen,
+                hp_total,
+                true,
+            ),
+            (
+                "Mana",
+                blue,
+                c.calc_base_mana_regen(),
+                i64::from(ib.mana_regen) + ib.heroic_mana_regen,
+                c.calc_mana_regen_cap(rules),
+                sp.more.mana_regen,
+                aa.more.mana_regen,
+                mana_total,
+                c.max_mana > 0,
+            ),
+            (
+                "Endurance",
+                green,
+                i64::from(c.level) * 4 / 10 + 2,
+                i64::from(ib.end_regen) + ib.heroic_end_regen,
+                c.calc_end_regen_cap(rules),
+                sp.endurance_regen,
+                aa.endurance_regen,
+                end_total,
+                true,
+            ),
+        ];
+        for (header, col, base, item, cap, spell, aa_r, total, shown) in rows {
+            if !shown {
+                continue;
+            }
+            regen += &row(&format!(
+                "{}{}{}{}{}{}",
+                cell(&color(col, header)),
+                cell(&color(col, &commify(base))),
+                cell(&color(
+                    col,
+                    &format!("{} ({})", commify(item), commify(cap))
+                )),
+                cell(&color(col, &commify(spell))),
+                cell(&color(col, &commify(aa_r))),
+                cell(&color(col, &commify(total)))
+            ));
+        }
+
+        // Stats and resists
+        use eq_formulas::stats::ResistKind as K;
+        let resist = |k: K| i64::from(f.calc_resist(&m, k));
+        let heroic = |i: usize, spell: i32| i64::from(ib.heroic[i] + spell);
+        let hres = |i: usize, spell: i32| i64::from(ib.heroic_resist[i] + spell);
+        let stat_rows = [
+            (
+                "Agility",
+                "Cold",
+                i64::from(st[3]),
+                heroic(3, sp.heroic_agi),
+                resist(K::Cold),
+                hres(2, sp.more.heroic_cr),
+            ),
+            (
+                "Charisma",
+                "Corruption",
+                i64::from(st[6]),
+                heroic(6, sp.heroic_cha),
+                resist(K::Corruption),
+                hres(5, sp.more.heroic_corrup),
+            ),
+            (
+                "Dexterity",
+                "Disease",
+                i64::from(st[2]),
+                heroic(2, sp.heroic_dex),
+                resist(K::Disease),
+                hres(4, sp.more.heroic_dr),
+            ),
+            (
+                "Intelligence",
+                "Fire",
+                i64::from(st[4]),
+                heroic(4, sp.more.heroic_int),
+                resist(K::Fire),
+                hres(1, sp.more.heroic_fr),
+            ),
+            (
+                "Stamina",
+                "Magic",
+                i64::from(st[1]),
+                heroic(1, sp.more.heroic_sta),
+                resist(K::Magic),
+                hres(0, sp.more.heroic_mr),
+            ),
+            (
+                "Strength",
+                "Physical",
+                i64::from(st[0]),
+                heroic(0, sp.more.heroic_str),
+                i64::from(m.phr),
+                0,
+            ),
+            (
+                "Wisdom",
+                "Poison",
+                i64::from(st[5]),
+                heroic(5, sp.more.heroic_wis),
+                resist(K::Poison),
+                hres(3, sp.more.heroic_pr),
+            ),
+        ];
+        let mut stat_table = String::new();
+        for (sn, rn, s, hs, rv, hr) in stat_rows {
+            stat_table += &row(&format!(
+                "{}{}{}{}",
+                cell(sn),
+                cell(&format!(
+                    "{} {}",
+                    commify(s),
+                    color(gold, &format!("+{}", commify(hs)))
+                )),
+                cell(rn),
+                cell(&format!(
+                    "{} {}",
+                    commify(rv),
+                    color(gold, &format!("+{}", commify(hr)))
+                ))
+            ));
+        }
+
+        // Mod 2
+        let mod2 = [
+            (
+                "Avoidance",
+                i64::from(ib.avoid_melee_chance),
+                "Character:ItemAvoidanceCap",
+                "Combat Effects",
+                i64::from(ib.proc_chance),
+                "Character:ItemCombatEffectsCap",
+            ),
+            (
+                "Accuracy",
+                i64::from(ib.hit_chance),
+                "Character:ItemAccuracyCap",
+                "Strikethrough",
+                i64::from(ib.strike_through),
+                "Character:ItemStrikethroughCap",
+            ),
+            (
+                "Shielding",
+                i64::from(ib.melee_mitigation),
+                "Character:ItemShieldingCap",
+                "Spell Shielding",
+                i64::from(ib.spell_shield),
+                "Character:ItemSpellShieldingCap",
+            ),
+            (
+                "Stun Resist",
+                i64::from(ib.stun_resist),
+                "Character:ItemStunResistCap",
+                "DOT Shielding",
+                i64::from(ib.dot_shielding),
+                "Character:ItemDoTShieldingCap",
+            ),
+        ];
+        let mut mod2_table = String::new();
+        for (an, av, ac, bn, bv, bc) in mod2 {
+            mod2_table += &row(&format!(
+                "{}{}",
+                cell(&format!(
+                    "{an}: {} / {}",
+                    commify(av),
+                    commify(i64::from(rule_i(ac)))
+                )),
+                cell(&format!(
+                    "{bn}: {} / {}",
+                    commify(bv),
+                    commify(i64::from(rule_i(bc)))
+                ))
+            ));
+        }
+
+        // runes of the buffs
+        let (mut rune, mut magic_rune) = (0u32, 0u32);
+        for b in c.mob.buffs.slots.iter().flatten() {
+            rune += b.row.melee_rune;
+            magic_rune += b.row.magic_rune;
+        }
+        let (_, shield_ac) = c.raw_ac_no_shield(data, rules);
+
+        let skill_name = |s: usize| {
+            crate::gm_names::SKILL_NAMES
+                .iter()
+                .find(|(k, _)| usize::from(*k) == s)
+                .map_or("", |(_, n)| *n)
+        };
+        let mut skill_mods = String::new();
+        for (&j, &v) in ib.skillmod.iter() {
+            if v != 0 {
+                let sign = if v >= 0 { "+" } else { "-" };
+                skill_mods += &format!(
+                    "{}: {sign}{}%%{}",
+                    skill_name(j),
+                    commify(i64::from(v)),
+                    br(1)
+                );
+            }
+        }
+        let mut skill_dmgs = String::new();
+        for j in 0..=77usize {
+            let v = ib.skill_damage_amount.get(&j).copied().unwrap_or(0)
+                + sp.skill_damage_amount.get(j).copied().unwrap_or(0);
+            if v != 0 {
+                let sign = if v >= 0 { "+" } else { "-" };
+                skill_dmgs += &format!(
+                    "{}: {sign}{}{}",
+                    skill_name(j),
+                    commify(i64::from(v)),
+                    br(1)
+                );
+            }
+        }
+        let mut bard_info = String::new();
+        if c.class_ == 8 {
+            for (name, v) in [
+                ("Brass", ib.bard[1]),
+                ("Percussion", ib.bard[3]),
+                ("Singing", ib.bard[0]),
+                ("String", ib.bard[2]),
+                ("Wind", ib.bard[4]),
+            ] {
+                if v != 0 {
+                    bard_info += &format!("{name}: {}{}", commify(i64::from(v)), br(1));
+                }
+            }
+        }
+
+        let tohit = i64::from(f.compute_tohit(&m, r, skill));
+        let total_tohit = i64::from(f.total_to_hit(&m, r, skill, 0));
+        let offense = i64::from(f.offense(&m, r, skill));
+        let haste_total = f.haste(&m, r, None);
+        let runspeed = self.client_run_speed(who).unwrap_or(0);
+        let mut text = String::new();
+        // Class, Level and Race
+        text += &table(&row(&format!(
+            "{}{}{}",
+            cell(&format!("Race: {}", race_abbreviation(c.pp.race as u16))),
+            cell(&format!("Class: {}", class_abbreviation(c.class_))),
+            cell(&format!("Level: {}", c.level))
+        )));
+        if rune != 0 || magic_rune != 0 {
+            text += &table(&row(&format!(
+                "{}{}{}",
+                cell(&format!("Rune: {rune}")),
+                cell(""),
+                cell(&format!("Spell Rune: {magic_rune}"))
+            )));
+            text += &br(1);
+        }
+        text += &table(&hme_rows);
+        text += &color(
+            "green_yellow",
+            &format!("To Hit: {} / {}", commify(tohit), commify(total_tohit)),
+        );
+        text += &br(1);
+        text += &format!(
+            "Offense: {}{}{}{}",
+            commify(offense),
+            if ib.atk != 0 {
+                format!(
+                    " | Item: {} / {} | Used: {}",
+                    commify(i64::from(ib.atk)),
+                    commify(i64::from(rule_i("Character:ItemATKCap"))),
+                    commify((f64::from(ib.atk) * 1.342) as i64)
+                )
+            } else {
+                String::new()
+            },
+            if sp.atk != 0 {
+                format!(" | Spell: {}", commify(i64::from(sp.atk)))
+            } else {
+                String::new()
+            },
+            br(1)
+        );
+        text += &format!(
+            "{}{}",
+            color(
+                "green_yellow",
+                &format!("Mitigation AC: {}", commify(i64::from(m.mitigation_ac)))
+            ),
+            br(1)
+        );
+        text += &format!(
+            "Defense: {} / {}{}{}{}",
+            commify(i64::from(f.compute_defense(&m, r))),
+            commify(i64::from(f.total_defense(&m, r))),
+            if sp.ac != 0 {
+                format!(" | Spell: {}", commify(i64::from(sp.ac)))
+            } else {
+                String::new()
+            },
+            if shield_ac != 0 {
+                format!(" | Shield: {}", commify(i64::from(shield_ac)))
+            } else {
+                String::new()
+            },
+            br(1)
+        );
+        text += &format!(
+            "{}{}",
+            color("green_yellow", &format!("Runspeed: {runspeed}")),
+            br(1)
+        );
+        text += &center("Haste");
+        text += &table(&format!(
+            "{}{}",
+            row(&format!(
+                "{}{}{}{}",
+                cell("Item"),
+                cell("Spell"),
+                cell("Over"),
+                cell("Total (Cap)")
+            )),
+            row(&format!(
+                "{}{}{}{}",
+                cell(&commify(i64::from(ib.haste))),
+                cell(&commify(i64::from(sp.haste + sp.hastetype2))),
+                cell(&commify(i64::from(sp.hastetype3 + c.extra_haste))),
+                cell(&format!(
+                    "{} ({})",
+                    commify(i64::from(haste_total)),
+                    commify(i64::from(rule_i("Character:HasteCap")))
+                ))
+            ))
+        ));
+        text += &center("Regen");
+        text += &table(&format!(
+            "{}{}",
+            row(&format!(
+                "{}{}{}{}{}{}",
+                cell("Type"),
+                cell("Base"),
+                cell("Items (Cap)"),
+                cell("Spell"),
+                cell("AAs"),
+                cell("Total")
+            )),
+            regen
+        ));
+        text += &br(1);
+        text += &table(&stat_table);
+        text += &br(1);
+        text += &table(&mod2_table);
+        text += &br(1);
+        if ib.heal_amt != 0 {
+            text += &format!(
+                "Heal Amount: {} / {}{}",
+                commify(i64::from(ib.heal_amt)),
+                commify(i64::from(rule_i("Character:ItemHealAmtCap"))),
+                br(1)
+            );
+        }
+        if ib.spell_dmg != 0 {
+            text += &format!(
+                "Spell Damage: {} / {}{}",
+                commify(i64::from(ib.spell_dmg)),
+                commify(i64::from(rule_i("Character:ItemSpellDmgCap"))),
+                br(1)
+            );
+        }
+        if ib.damage_shield != 0 || sp.more.damage_shield != 0 {
+            text += &format!(
+                "Damage Shield: {}{}{}{}",
+                commify(i64::from(ib.damage_shield + sp.more.damage_shield)),
+                if sp.more.damage_shield != 0 {
+                    format!(" | Spell: {}", commify(i64::from(sp.more.damage_shield)))
+                } else {
+                    String::new()
+                },
+                if ib.damage_shield != 0 {
+                    format!(
+                        " | Item: {} / {}",
+                        commify(i64::from(ib.damage_shield)),
+                        commify(i64::from(rule_i("Character:ItemDamageShieldCap")))
+                    )
+                } else {
+                    String::new()
+                },
+                br(2)
+            );
+        }
+        if ib.clairvoyance != 0 {
+            text += &format!(
+                "Clairvoyance: {} / {}{}",
+                commify(i64::from(ib.clairvoyance)),
+                commify(i64::from(rule_i("Character:ItemClairvoyanceCap"))),
+                br(1)
+            );
+        }
+        if ib.ds_mitigation != 0 {
+            text += &format!(
+                "DS Mitigation: {} / {}{}",
+                commify(i64::from(ib.ds_mitigation)),
+                commify(i64::from(rule_i("Character:ItemDSMitigationCap"))),
+                br(1)
+            );
+        }
+        if ib.clairvoyance != 0 || ib.ds_mitigation != 0 {
+            text += &br(1);
+        }
+        if c.class_ == 8 {
+            text += &(bard_info.clone() + &br(1));
+        }
+        if !skill_mods.is_empty() {
+            text += &(skill_mods + &br(1));
+        }
+        if !skill_dmgs.is_empty() {
+            text += &(skill_dmgs + &br(1));
+        }
+
+        // the window (vsnprintf turns "%%" into "%"), or the chat lines
+        let mut lines: Vec<String> = vec![];
+        if use_window {
+            if text.len() < 4096 {
+                let title = {
+                    let mut t = eq_db_repos::latin1_decode(&c.name);
+                    let last = eq_db_repos::latin1_decode(&c.mob.lastname);
+                    if !last.is_empty() {
+                        t.push(' ');
+                        t.push_str(&last);
+                    }
+                    t
+                };
+                let r = crate::dialogue_window::Rendered {
+                    title,
+                    text: text.replace("%%", "%"),
+                    button_one: "Close".into(),
+                    button_two: "Update".into(),
+                    // Buttons 1 for SoD and later
+                    window_type: 1,
+                    popup_id: POPUPID_UPDATE_SHOWSTATSWINDOW,
+                    negative_id: 0,
+                    expire_seconds: 0,
+                    ..Default::default()
+                };
+                if let Some(p) = crate::dialogue_window::popup_packet(&r)
+                    && let Some(t) = self.cl(to)
+                {
+                    t.queue(eq_rof2::ops::OP_OnLevelMessage, p);
+                }
+                return;
+            }
+            lines.push(
+                "The window has exceeded its character limit, displaying stats to chat window:"
+                    .into(),
+            );
+        }
+        let name = crate::chat::clean_mob_name(&c.name);
+        let name = eq_db_repos::latin1_decode(&name);
+        let cl = c.class_;
+        lines.push(format!(
+            "Statistics Information for {name} {}",
+            eq_db_repos::latin1_decode(&c.mob.lastname)
+        ));
+        lines.push(format!(
+            "Level: {} Class: {} ({cl}) Race: {} ({}) Damage Shield: {}/{} Size: {:.1} Run Speed: {runspeed} Weight: {:.1}/{}",
+            c.level,
+            crate::names::class_name(cl),
+            crate::names::race_name(c.mob.race),
+            c.mob.race,
+            commify(i64::from(ib.damage_shield)),
+            commify(i64::from(rule_i("Character:ItemDamageShieldCap"))),
+            c.mob.size,
+            c.vitals.weight as f32 / 10.0,
+            commify(i64::from(st[0])),
+        ));
+        lines.push(format!(
+            "Health: {}/{} Regen: {}/{}",
+            c.combat_hp(),
+            c.max_hp,
+            commify(hp_total),
+            c.calc_hp_regen_cap(rules)
+        ));
+        lines.push(format!(
+            "To Hit: {} Total: {}",
+            commify(tohit),
+            commify(total_tohit)
+        ));
+        lines.push(format!(
+            "Defense: {} Total: {}",
+            commify(i64::from(f.compute_defense(&m, r))),
+            commify(i64::from(f.total_defense(&m, r)))
+        ));
+        lines.push(format!(
+            "Offense: {} Mitigation AC: {}",
+            commify(offense),
+            commify(i64::from(m.mitigation_ac))
+        ));
+        lines.push(format!(
+            " AFK: {} LFG: {} Anon: {} PVP: {} GM: {} Fly Mode: {} ({}) GM Speed: {} Hide Me: {} Invulnerability: {} LD: {} Client Version: {} Tells Off: {}",
+            yn(c.is_afk),
+            yn(c.lfg),
+            yn(c.pp.anon != 0),
+            yn(c.pp.pvp != 0),
+            if c.pp.gm != 0 { "On" } else { "Off" },
+            c.flymode,
+            c.flymode,
+            if c.gmspeed { "On" } else { "Off" },
+            if c.gm_hide_me { "On" } else { "Off" },
+            if c.gminvul { "On" } else { "Off" },
+            yn(c.client_state == ClientState::LinkDead),
+            0x40,
+            yn(c.tellsoff),
+        ));
+        if c.max_mana != 0 {
+            lines.push(format!(
+                "Mana: {}/{} Regen: {}/{}",
+                commify(c.mana),
+                commify(c.max_mana),
+                commify(c.calc_mana_regen(rules, false)),
+                commify(c.calc_mana_regen_cap(rules))
+            ));
+        }
+        lines.push(format!(
+            "Endurance: {}/{} Regen: {}/{}",
+            commify(c.endurance),
+            commify(c.max_end),
+            commify(end_total),
+            commify(c.calc_end_regen_cap(rules))
+        ));
+        let record = crate::stats_record::stats_record(c, data, rules);
+        lines.push(format!(
+            "Attack: {} Item and Spell Attack: {}/{} Server Side Attack: {}",
+            commify(i64::from(record.attack)),
+            commify(i64::from(ib.atk + sp.atk)),
+            commify(i64::from(rule_i("Character:ItemATKCap"))),
+            commify(i64::from(m.atk + sp.atk))
+        ));
+        if haste_total != 0 {
+            lines.push(format!(
+                "Haste: {}/{} (Item: {} + Spell: {} + Over: {})",
+                commify(i64::from(haste_total)),
+                commify(i64::from(rule_i("Character:HasteCap"))),
+                commify(i64::from(ib.haste)),
+                commify(i64::from(sp.haste + sp.hastetype2)),
+                commify(i64::from(sp.hastetype3 + c.extra_haste))
+            ));
+        }
+        let seven = |label: &str, v: [i64; 7]| {
+            format!(
+                "{label} | Agility: {} Charisma: {} Dexterity: {} Intelligence: {} Stamina: {} Strength: {} Wisdom: {}",
+                commify(v[3]),
+                commify(v[6]),
+                commify(v[2]),
+                commify(v[4]),
+                commify(v[1]),
+                commify(v[0]),
+                commify(v[5])
+            )
+        };
+        lines.push(seven(
+            "Statistics",
+            std::array::from_fn(|i| i64::from(st[i])),
+        ));
+        lines.push(seven(
+            "Heroic Statistics",
+            [
+                heroic(0, sp.more.heroic_str),
+                heroic(1, sp.more.heroic_sta),
+                heroic(2, sp.heroic_dex),
+                heroic(3, sp.heroic_agi),
+                heroic(4, sp.more.heroic_int),
+                heroic(5, sp.more.heroic_wis),
+                heroic(6, sp.heroic_cha),
+            ],
+        ));
+        lines.push(format!(
+            "Resistances | Cold: {} Corruption: {} Disease: {} Fire: {} Magic: {} Poison: {} Physical: {}",
+            commify(resist(K::Cold)),
+            commify(resist(K::Corruption)),
+            commify(resist(K::Disease)),
+            commify(resist(K::Fire)),
+            commify(resist(K::Magic)),
+            commify(resist(K::Poison)),
+            commify(i64::from(m.phr))
+        ));
+        lines.push(format!(
+            "Heroic Resistances | Cold: {} Corruption: {} Disease: {} Fire: {} Magic: {} Poison: {}",
+            hres(2, sp.more.heroic_cr),
+            commify(hres(5, sp.more.heroic_corrup)),
+            hres(4, sp.more.heroic_dr),
+            hres(1, sp.more.heroic_fr),
+            hres(0, sp.more.heroic_mr),
+            hres(3, sp.more.heroic_pr)
+        ));
+        lines.push(format!(
+            "Accuracy: {} Avoidance: {} Combat Effects: {} DOT Shielding: {} Shielding: {} Spell Shield: {} Strikethrough: {} Stun Resist: {}",
+            commify(i64::from(ib.hit_chance)),
+            commify(i64::from(ib.avoid_melee_chance)),
+            commify(i64::from(ib.proc_chance)),
+            commify(i64::from(ib.dot_shielding)),
+            commify(i64::from(ib.melee_mitigation)),
+            commify(i64::from(ib.spell_shield)),
+            commify(i64::from(ib.strike_through)),
+            commify(i64::from(ib.stun_resist))
+        ));
+        if ib.heal_amt != 0 || ib.spell_dmg != 0 {
+            lines.push(format!(
+                "Heal Amount: {} Spell Damage: {}",
+                commify(i64::from(ib.heal_amt)),
+                commify(i64::from(ib.spell_dmg))
+            ));
+        }
+        if ib.clairvoyance != 0 || ib.ds_mitigation != 0 {
+            lines.push(format!(
+                "Clairvoyance: {} Damage Shield Mitigation: {}",
+                commify(i64::from(ib.clairvoyance)),
+                commify(i64::from(ib.ds_mitigation))
+            ));
+        }
+        if c.class_ == 8 && ib.bard.iter().any(|v| *v != 0) {
+            lines.push(format!(
+                "Brass: {} Percussion: {} Singing: {} String: {} Wind: {}",
+                commify(i64::from(ib.bard[1])),
+                commify(i64::from(ib.bard[3])),
+                commify(i64::from(ib.bard[0])),
+                commify(i64::from(ib.bard[2])),
+                commify(i64::from(ib.bard[4]))
+            ));
+        }
+        if let Some(t) = self.cl(to) {
+            for (i, l) in lines.iter().enumerate() {
+                // the first line of the overflow notice is yellow (Chat::Yellow), the rest white
+                let yellow = use_window && i == 0 && l.starts_with("The window has exceeded");
+                t.message(
+                    if yellow {
+                        15
+                    } else {
+                        crate::worldserver::chat::WHITE
+                    },
+                    l,
+                );
+            }
+        }
+    }
+}
+
+fn yn(b: bool) -> &'static str {
+    if b { "Yes" } else { "No" }
+}

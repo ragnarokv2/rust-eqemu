@@ -876,6 +876,12 @@ impl Server {
         {
             self.guilds.insert_guild(g, guild);
         }
+        let client_max_level = if self.rules.b("Character:PerCharacterQglobalMaxLevel") {
+            let zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id);
+            crate::zone_entry::char_max_level_from_qglobal(&self.db, cid, zone_id).await
+        } else {
+            client_max_level
+        };
         if let Some(c) = self.cl(id) {
             c.client_max_level = client_max_level;
         }

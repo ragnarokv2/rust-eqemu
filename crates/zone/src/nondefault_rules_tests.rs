@@ -327,3 +327,275 @@ fn alternate_bazaar_search_names_other_shards_by_a_pseudo_trader() {
         "from another zone: every shard"
     );
 }
+
+// Client::GetCharMaxLevelFromQGlobal / GetCharMaxLevelFromBucket (Character:PerCharacterQglobalMaxLevel and
+// PerCharacterBucketMaxLevel): the number in the quest global or bucket `CharMaxLevel`, else 0.
+#[tokio::test]
+async fn char_max_level_from_a_quest_global_and_a_bucket() {
+    use crate::zone_entry::{char_max_level_from_bucket, char_max_level_from_qglobal};
+    crate::itest::with_scratch(
+        &[("data_buckets", ""), ("quest_globals", "")],
+        |db| async move {
+            assert_eq!(char_max_level_from_qglobal(&db, 7, 2).await, 0);
+            assert_eq!(char_max_level_from_bucket(&db, 7).await, 0);
+            for sql in [
+                // a global of another character, one of this character in another zone, the right one
+                "(8, 0, 0, 'CharMaxLevel', '50', NULL)",
+                "(7, 0, 9, 'CharMaxLevel', '55', NULL)",
+                "(7, 0, 2, 'CharMaxLevel', '60', NULL)",
+            ] {
+                db.raw(&format!(
+                    "INSERT INTO {} (charid, npcid, zoneid, name, value, expdate) VALUES {sql}",
+                    db.t("quest_globals")
+                ))
+                .await;
+            }
+            assert_eq!(char_max_level_from_qglobal(&db, 7, 2).await, 60);
+            assert_eq!(char_max_level_from_qglobal(&db, 8, 2).await, 50);
+            // not a number
+            db.raw(&format!(
+                "UPDATE {} SET value = 'x' WHERE charid = 7 AND zoneid = 2",
+                db.t("quest_globals")
+            ))
+            .await;
+            assert_eq!(char_max_level_from_qglobal(&db, 7, 2).await, 0);
+            db.raw(&format!(
+                "INSERT INTO {} (`key`, `value`, expires, account_id, character_id, npc_id, bot_id) VALUES ('CharMaxLevel', '70', 0, 0, 7, 0, 0)",
+                db.t("data_buckets")
+            ))
+            .await;
+            assert_eq!(char_max_level_from_bucket(&db, 7).await, 70);
+        },
+    )
+    .await;
+}
+
+struct NoRoll;
+impl eq_formulas::rng::EqRandom for NoRoll {
+    fn int_range(&mut self, low: i32, _: i32) -> i32 {
+        low
+    }
+    fn real_range(&mut self, low: f64, _: f64) -> f64 {
+        low
+    }
+}
+
+// Mob::CheckStackConflict / GetSpellResurrectionSicknessCheck: Spells:ResurrectionEffectBlock decides what a stacking
+// conflict with the resurrection sickness does (0 as any buff, 1 the new buff is refused, 2 it takes a slot of its own).
+#[test]
+fn resurrection_effect_block() {
+    use crate::buffs::{Buff, Stack, compare_res};
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (s, c, _) = zone_fixture();
+    let mob = s.spell_mob(c).unwrap();
+    let old = spell(756, 1, 100, 100, false);
+    let new = spell(991, 1, 10, 100, false);
+    let b = |id| Buff {
+        row: buff_row(id),
+        caster: c,
+    };
+    let run = |rule: i32| {
+        compare_res(
+            s.rules.f(),
+            (&old, &b(756)),
+            (&new, &b(991)),
+            false,
+            &mob,
+            &[],
+            rule,
+            &mut NoRoll,
+        )
+    };
+    assert_eq!(run(0), Stack::Reject, "a weaker buff is refused as any");
+    assert_eq!(run(1), Stack::Reject);
+    assert_eq!(run(2), Stack::Coexist, "the sickness does not block it");
+    // the rule applies only to the resurrection sickness
+    // the upstream default is 2
+    assert_eq!(s.res_block_rule(756), 2);
+    assert_eq!(s.res_block_rule(991), 0);
+    let mut s = s;
+    s.rules.set("Spells:ResurrectionEffectBlock", "1");
+    assert_eq!(s.res_block_rule(756), 1);
+}
+
+// Client::SendHPUpdateMarquee: Character:MarqueeHPUpdates shows "Health: n%%" (the C++ leaves the "%%") on a change.
+#[test]
+fn marquee_hp_updates() {
+    for on in [false, true] {
+        let (s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.marquee_hp_updates = on;
+        c.max_hp = 200;
+        c.set_combat_hp(100);
+        c.outbox.clear();
+        let _ = c.send_hp_update(false);
+        let marquee: Vec<_> = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_Marquee)
+            .collect();
+        assert_eq!(marquee.len(), usize::from(on), "{on}");
+        if on {
+            assert!(has(&marquee[0].1, b"Health: 50%%"));
+        }
+    }
+}
+
+// Client::XTargettingAvailable: Character:EnableXTargetting off hides the extended targets.
+#[test]
+fn enable_xtargetting() {
+    for (value, expect) in [("true", true), ("false", false)] {
+        let (mut s, id) = setup();
+        s.rules.set("Character:EnableXTargetting", value);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.send_xtarget_slot(id, 0);
+        let sent = !s.entity.clients[&id].outbox.is_empty();
+        assert_eq!(sent, expect, "{value}");
+    }
+}
+
+// Mob::DetermineSpellTargets, ST_TargetsTarget: Spells:TargetsTargetRequiresCombatRange wants the target's owner in
+// combat range of the caster.
+#[test]
+fn targets_target_requires_combat_range() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, c, npc) = zone_fixture();
+    // the NPC targets the caster; the caster aims at the NPC
+    s.entity.npcs.get_mut(&npc).unwrap().combat.target = Some(c);
+    let mut sp = spell(995, 1, 10, 0, false);
+    sp.formula.target_type = 46;
+    s.entity.npcs.get_mut(&npc).unwrap().position = [900.0, 900.0, 0.0, 0.0];
+    s.entity.clients.get_mut(&c).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+    for (value, far, expect) in [("false", Some(c), true), ("true", None, false)] {
+        s.rules
+            .set("Spells:TargetsTargetRequiresCombatRange", value);
+        assert_eq!(s.spell_aim(c, npc, &sp), far, "far {value}");
+        let _ = expect;
+    }
+    s.entity.npcs.get_mut(&npc).unwrap().position = [1.0, 1.0, 0.0, 0.0];
+    assert_eq!(s.spell_aim(c, npc, &sp), Some(c), "near, rule on");
+}
+
+// Mob::CastSpell: Spells:CazicTouchTargetsPetOwner sends the spells to the owner of a pet; no other spell, no other mob.
+#[test]
+fn cazic_touch_goes_to_the_pet_owner() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, npc) = zone_fixture();
+    s.rules.set("Spells:CazicTouchTargetsPetOwner", "true");
+    assert_eq!(s.cazic_touch_target(npc, 982), npc, "not a pet");
+    s.rules.set("Spells:CazicTouchTargetsPetOwner", "false");
+    assert_eq!(s.cazic_touch_target(c, 982), c);
+}
+
+// Client::AddLevelBasedExp: the zone's level_exp_mod applies with Zone:LevelBasedEXPMods unless the caller ignores it
+// (TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods for a task reward).
+#[tokio::test]
+async fn level_based_exp_mods_and_the_task_reward_rule() {
+    use crate::spell_effects::tests::zone_fixture;
+    let gained = |ignore: bool, rule: &'static str| async move {
+        let (mut s, c, _) = zone_fixture();
+        s.rules.set("Zone:LevelBasedEXPMods", rule);
+        s.zone.as_mut().unwrap().newzone_data.zone_exp_multiplier = 1.0;
+        s.zone
+            .as_mut()
+            .unwrap()
+            .level_exp_mod
+            .insert(10, (0.5, 1.0));
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.exp_enabled = true;
+            cl.data_loaded = true;
+            cl.pp.race = 1;
+        }
+        let before = s.entity.clients[&c].pp.exp;
+        s.client_add_level_based_exp(c, 50, 0, ignore).await;
+        let after = s.entity.clients[&c].pp.exp;
+        after.wrapping_sub(before)
+    };
+    let full = gained(true, "true").await;
+    let halved = gained(false, "true").await;
+    let rule_off = gained(false, "false").await;
+    assert!(full > 0);
+    assert!(halved < full && halved > 0, "{halved} {full}");
+    assert_eq!(rule_off, full);
+}
+
+// Mob::DoSpecialAttackDamage's backstab: Combat:RogueBackstabHasteCorrection scales the accuracy by the ratio of the
+// button's cooldown (spell haste only) to the intended one (spell and worn haste).
+#[test]
+fn rogue_backstab_haste_correction() {
+    let (s, c) = setup();
+    let mut m = crate::combat::client_mob(&s.entity.clients[&c], &s.combat_data, &s.rules);
+    let f = s.rules.f();
+    let r = &s.rules.formula;
+    // no haste: unchanged
+    assert_eq!(crate::combat::backstab_haste_accuracy(f, &m, r, 1000), 1000);
+    // 50 percent spell haste: intended 1000 - 50 = 950, actual 100000 / 150 = 666: 666000 / 950 = 701 -> 70.1 percent
+    m.spellbonuses.haste = 50;
+    let got = crate::combat::backstab_haste_accuracy(f, &m, r, 1000);
+    assert_eq!(got, 701);
+    // worn haste only: the button is not faster (actual 1000), intended 1000 - 2.5 * 30 = 925: 1081
+    m.spellbonuses.haste = 0;
+    m.itembonuses.haste = 30;
+    let got = crate::combat::backstab_haste_accuracy(f, &m, r, 1000);
+    assert_eq!(got, 1081);
+}
+
+// Mob::SpellOnTarget: with Spells:AllowDoubleInvis off an invisibility spell on a target that is invisible already is
+// refused (ALREADY_INVIS to the target), except the pulse of the caster's own bard song.
+#[test]
+fn double_invisibility_is_refused_unless_allowed() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, c, npc) = zone_fixture();
+    let invis = spell(993, 12, 1, 100, false);
+    // not invisible: nothing to refuse
+    assert!(!s.double_invis_refused(npc, c, &invis));
+    s.entity.mob_mut(c).unwrap().invisible = 1;
+    assert!(s.double_invis_refused(npc, c, &invis));
+    assert!(
+        !sent(&mut s, c).is_empty(),
+        "the target hears ALREADY_INVIS"
+    );
+    // another kind is not blocked by this one
+    let animals = spell(994, 29, 1, 100, false);
+    assert!(!s.double_invis_refused(npc, c, &animals));
+    // not an invisibility spell
+    assert!(!s.double_invis_refused(npc, c, &spell(992, 1, 5, 100, false)));
+}
+
+// Mob::CastSpell: Spells:InvisRequiresGroup stops an invisibility spell aimed at a player outside the group.
+#[test]
+fn invisibility_requires_the_target_to_be_grouped() {
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    let (mut s, a, _) = zone_fixture();
+    let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    other.client_state = ClientState::Connected;
+    let b = s.entity.add_client(other);
+    let mut invis = spell(993, 12, 1, 100, false);
+    invis.formula.target_type = 5;
+    for (value, stops) in [("false", false), ("true", true)] {
+        s.rules.set("Spells:InvisRequiresGroup", value);
+        assert_eq!(s.invis_requires_group_fails(a, b, &invis), stops, "{value}");
+    }
+    // the caster itself, a self spell and a spell that is not an invisibility are never stopped
+    assert!(!s.invis_requires_group_fails(a, a, &invis));
+    let mut own = invis.clone();
+    own.formula.target_type = 6;
+    assert!(!s.invis_requires_group_fails(a, b, &own));
+    assert!(!s.invis_requires_group_fails(a, b, &spell(990, 1, 10, 100, false)));
+}
+
+// NPC::GetInnateProcSpellID (mob_ai.cpp): with Spells:NPCInnateProcOverride the melee proc of the NPC's spell list is
+// its innate proc, which goes to the target even when beneficial.
+#[test]
+fn npc_innate_proc_override() {
+    use crate::spell_effects::tests::zone_fixture;
+    let (mut s, c, npc) = zone_fixture();
+    s.entity.npcs.get_mut(&npc).unwrap().innate_procs.melee = Some((900, 100));
+    for (value, expect) in [("false", false), ("true", true)] {
+        s.rules.set("Spells:NPCInnateProcOverride", value);
+        assert_eq!(s.is_innate_proc_override(npc, 900), expect, "{value}");
+        assert!(!s.is_innate_proc_override(npc, 901), "another spell");
+        assert!(!s.is_innate_proc_override(c, 900), "a client has none");
+    }
+}

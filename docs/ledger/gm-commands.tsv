@@ -128,7 +128,7 @@ unit	state	rust	eq-bot	note
 #sendzonespawns	present	crates/zone/src/gmcmd_more.rs		command_sendzonespawns
 #sensetrap	present	crates/zone/src/gmcmd_rest2.rs		command_sensetrap
 #serverrules	present	crates/zone/src/gmcmd_rest20.rs		command_serverrules
-#set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events.rs	command_set
+#set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events.rs tests/gm_events_more.rs	command_set
 #show	present	crates/zone/src/gmcmd_cmds.rs	tests/uncovered.rs	command_show
 #shutdown	present	crates/zone/src/gmcmd_rest16.rs		command_shutdown
 #size	present	crates/zone/src/gmcmd_rest6.rs		command_feature

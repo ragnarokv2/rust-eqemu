@@ -476,6 +476,9 @@ impl Server {
         if self.cast_begin_cancels(caster, target, entry.id, level) {
             return;
         }
+        if self.invis_requires_group_fails(caster, target, entry) {
+            return;
+        }
         // DoCastingChecksOnCaster for the item slot
         if self.caster_requirement_fails(caster, entry) {
             return;
@@ -526,6 +529,15 @@ impl Server {
         } else if let Some(c) = self.entity.clients.get_mut(&caster) {
             c.casting.active = Some(cast);
         }
+    }
+
+    /// Spells:CazicTouchTargetsPetOwner: Cazic Touch and Touch of Vinitras aimed at a pet go to its owner
+    /// (`SPELL_CAZIC_TOUCH` 982, `SPELL_TOUCH_OF_VINITRAS` 2859)
+    pub(crate) fn cazic_touch_target(&self, target: u16, spell_id: u16) -> u16 {
+        if matches!(spell_id, 982 | 2859) && self.rules.b("Spells:CazicTouchTargetsPetOwner") {
+            return self.pet_owner_of(target).unwrap_or(target);
+        }
+        target
     }
 
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
@@ -682,6 +694,11 @@ impl Server {
                     return;
                 }
             }
+        }
+        requested = self.cazic_touch_target(requested, entry.id);
+        if self.invis_requires_group_fails(id, requested, &entry) {
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
+            return;
         }
         let Some(target) = self.cast_center(id, requested, &entry, &mob) else {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);

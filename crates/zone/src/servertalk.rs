@@ -11,6 +11,8 @@ use crate::log;
 pub const OP_KEEP_ALIVE: u16 = 0x0001;
 pub const OP_TRADER_MESSAGING: u16 = 0x0120;
 pub const OP_PARCEL_DELIVERY: u16 = 0x0090;
+/// ServerOP_UCSMailMessage: world hands it to the UCS
+pub const OP_UCS_MAIL_MESSAGE: u16 = 0x4003;
 pub const OP_PARCEL_PRUNE: u16 = 0x0091;
 pub const OP_BAZAAR_PURCHASE: u16 = 0x0121;
 pub const OP_CHANNEL_MESSAGE: u16 = 0x0002;

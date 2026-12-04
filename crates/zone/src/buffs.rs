@@ -175,6 +175,46 @@ pub(crate) fn compare(
     always_stack: &[u16],
     rng: &mut impl EqRandom,
 ) -> Stack {
+    compare_res(f, old, new, npc, mob, always_stack, 0, rng)
+}
+
+impl Server {
+    /// `IsResurrectionEffects(old)` -> `RuleI(Spells, ResurrectionEffectBlock)`, else 0: what
+    /// `GetSpellResurrectionSicknessCheck` decides for a buff on the target that is the resurrection sickness.
+    pub(crate) fn res_block_rule(&self, old: u16) -> i32 {
+        let is_res = [
+            "Character:ResurrectionSicknessSpellID",
+            "Character:OldResurrectionSicknessSpellID",
+        ]
+        .iter()
+        .any(|r| self.rules.i(r) == i32::from(old));
+        if is_res {
+            self.rules.i("Spells:ResurrectionEffectBlock")
+        } else {
+            0
+        }
+    }
+}
+
+/// `Mob::CheckStackConflict` with `res_rule` = `Spells:ResurrectionEffectBlock` when the old buff is the
+/// resurrection sickness (0 otherwise): rule 1 refuses the new buff when a stacking value or an overwrite
+/// would decide, rule 2 lets it take a slot of its own (`GetSpellResurrectionSicknessCheck`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compare_res(
+    f: &eq_formulas::DynFormulas,
+    old: (&SpellData, &Buff),
+    new: (&SpellData, &Buff),
+    npc: bool,
+    mob: &Mob,
+    always_stack: &[u16],
+    res_rule: i32,
+    rng: &mut impl EqRandom,
+) -> Stack {
+    let res_verdict = || match res_rule {
+        1 => Some(Stack::Reject),
+        2 => Some(Stack::Coexist),
+        _ => None,
+    };
     let (old, existing) = old;
     let (new, incoming) = new;
     let (a, b) = (&old.formula, &new.formula);
@@ -229,6 +269,11 @@ pub(crate) fn compare(
                 if o.effect_id.get(j) == Some(&s.base_value[i])
                     && value(f, mob, o, j, buff, rng) < i64::from(s.max_value[i])
                 {
+                    if command == se::STACKING_COMMAND_OVERWRITE
+                        && let Some(v) = res_verdict()
+                    {
+                        return v;
+                    }
                     return verdict;
                 }
             }
@@ -260,6 +305,9 @@ pub(crate) fn compare(
             if y < 0 && x > 0 {
                 continue;
             }
+        }
+        if let Some(v) = res_verdict() {
+            return v;
         }
         let offset = i64::from(effect == 11 || effect == 98) * 100;
         if y.saturating_sub(offset).unsigned_abs() < x.saturating_sub(offset).unsigned_abs() {
@@ -372,6 +420,17 @@ impl Server {
             (0, current_buff_slots(&mob))
         };
         let always_stack = always_stack_spells(&self.rules);
+        let res_rules: Vec<i32> = self
+            .entity
+            .mob_ref(id)?
+            .buffs
+            .slots
+            .iter()
+            .map(|b| {
+                b.as_ref()
+                    .map_or(0, |b| self.res_block_rule(b.row.spell_id))
+            })
+            .collect();
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
             buffs.slots.resize_with(end, || None);
@@ -385,13 +444,14 @@ impl Server {
             let Some(entry) = self.spells.get(old.row.spell_id) else {
                 continue;
             };
-            match compare(
+            match compare_res(
                 self.rules.f(),
                 (entry, old),
                 (spell, &buff),
                 npc,
                 &mob,
                 &always_stack,
+                res_rules.get(i).copied().unwrap_or(0),
                 &mut rng,
             ) {
                 Stack::Coexist => {}

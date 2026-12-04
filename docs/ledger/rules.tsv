@@ -1,7 +1,7 @@
 # Rules. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
 Character:MaxLevel	present	crates/zone/src/death.rs	-	int
-Character:PerCharacterQglobalMaxLevel	missing		-	bool
+Character:PerCharacterQglobalMaxLevel	present	crates/zone/src/client_packet.rs	-	bool
 Character:PerCharacterBucketMaxLevel	present	crates/zone/src/zone_entry.rs	-	bool
 Character:MaxExpLevel	present	crates/zone/src/death.rs	-	int
 Character:DeathExpLossLevel	present	crates/zone/src/player_corpse.rs	-	int
@@ -80,7 +80,7 @@ Character:KillsPerGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	int
 Character:KillsPerRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	int
 Character:MaxFearDurationForPlayerCharacter	present	crates/zone/src/spell_fear.rs	-	int
 Character:MaxCharmDurationForPlayerCharacter	present	crates/zone/src/pet_kinds.rs	-	int
-Character:BaseHPRegenBonusRaces	missing		-	int
+Character:BaseHPRegenBonusRaces	excluded	read only by Client::LevelRegen, which only the web API row and the stats window show; HP regeneration does not use it	-	evidence.tsv
 Character:SoDClientUseSoDHPManaEnd	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseRaceClassExpBonuses	present	crates/eq-formulas/src/rules.rs	-	bool
 Character:UseOldRaceExpPenalties	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -95,7 +95,7 @@ Character:StatCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:CheckCursorEmptyWhenLooting	present	crates/zone/src/corpse.rs	-	bool
 Character:MaintainIntoxicationAcrossZones	present	crates/zone/src/client_packet.rs	-	bool
 Character:EnableDiscoveredItems	present	crates/zone/src/discovery.rs	-	bool
-Character:EnableXTargetting	missing		-	bool
+Character:EnableXTargetting	present	crates/zone/src/xtargets.rs	-	bool
 Character:EnableAggroMeter	present	crates/zone/src/aggro_meter.rs	-	bool
 Character:KeepLevelOverMax	present	crates/zone/src/death.rs	-	bool
 Character:FoodLossPerUpdate	present	crates/zone/src/food.rs	-	int
@@ -118,7 +118,7 @@ Character:TradeskillUpResearch	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpTinkering	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpTailoring	present	crates/zone/src/tradeskills.rs	-	real
 Character:TradeskillUpMinChance	present	crates/zone/src/tradeskills.rs	-	real
-Character:MarqueeHPUpdates	missing		-	bool
+Character:MarqueeHPUpdates	present	crates/zone/src/client.rs	-	bool
 Character:IksarCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:OgreCommonTongue	present	crates/world/src/charcreate.rs	-	int
 Character:TrollCommonTongue	present	crates/world/src/charcreate.rs	-	int
@@ -132,7 +132,7 @@ Character:AllowMQTarget	present	crates/zone/src/cheat_manager.rs	-	bool
 Character:UseOldBindWound	present	crates/zone/src/mend.rs	-	bool
 Character:GrantHoTTOnCreate	present	crates/world/src/charcreate.rs	-	bool
 Character:UseOldConSystem	present	crates/eq-formulas/src/rules.rs	-	bool
-Character:OPClientUpdateVisualDebug	missing		-	bool
+Character:OPClientUpdateVisualDebug	excluded	developer visual debug: appearance effects on every position update	-	evidence.tsv
 Character:AllowCrossClassTrainers	present	crates/zone/src/aura.rs	-	bool
 Character:PetsUseReagents	present	crates/zone/src/spells.rs	-	bool
 Character:DismountWater	present	crates/zone/src/client_process.rs	-	bool
@@ -147,8 +147,8 @@ Character:PVPEnableGuardFactionAssist	present	crates/zone/src/pvp.rs	-	bool
 Character:SkillUpFromItems	present	crates/zone/src/spells.rs	-	bool
 Character:EnableTestBuff	present	crates/zone/src/spell_client_ops.rs	-	bool
 Character:UseResurrectionSickness	present	crates/zone/src/player_corpse.rs	-	bool
-Character:OldResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
-Character:ResurrectionSicknessSpellID	present	crates/zone/src/player_corpse.rs	-	int
+Character:OldResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
+Character:ResurrectionSicknessSpellID	present	crates/zone/src/buffs.rs	-	int
 Character:EnableBardMelody	excluded	upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
 Character:EnableRangerAutoFire	present	crates/zone/src/ops_skills.rs	-	bool
 Character:EnableTGB	present	crates/zone/src/live_opcodes.rs	-	bool
@@ -249,7 +249,7 @@ Pets:CanTakeNoDrop	present	crates/zone/src/pets.rs	-	bool
 Pets:PetTauntRange	present	crates/zone/src/special_attacks.rs	-	int
 Pets:AlwaysAllowPetRename	present	crates/zone/src/client_packet.rs	-	bool
 Pets:PetsRequireLoS	present	crates/zone/src/pets.rs	-	bool
-GM:MinStatusToSummonItem	missing		-	int
+GM:MinStatusToSummonItem	excluded	upstream reads it only inside commented-out code of Client::SummonItem (inventory.cpp)	-	evidence.tsv
 GM:MinStatusToZoneAnywhere	present	crates/zone/src/zoning.rs	-	int
 GM:MinStatusToLevelTarget	present	crates/zone/src/gmcmd_cmds.rs	-	int
 GM:MinStatusToBypassLockedServer	present	crates/world/src/login.rs	-	int
@@ -271,7 +271,7 @@ World:ClearTempMerchantlist	present	crates/world/src/lib.rs	-	bool
 World:GMAccountIPList	present	crates/world/src/client.rs	-	bool
 World:MinGMAntiHackStatus	present	crates/world/src/client.rs	-	int
 World:SoFStartZoneID	present	crates/world/src/charcreate.rs	-	int
-World:TitaniumStartZoneID	missing		-	int
+World:TitaniumStartZoneID	excluded	S4 client versions other than RoF2: where a Titanium client starts	-	evidence.tsv
 World:ExpansionSettings	present	crates/world/src/charcreate.rs	-	int
 World:CharacterSelectExpansionSettings	present	crates/world/src/client.rs	-	int
 World:UseClientBasedExpansionSettings	present	crates/world/src/client.rs	-	bool
@@ -322,8 +322,8 @@ Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/zone_boot.rs	-	bool
 Zone:SpawnEventMin	present	crates/zone/src/zone_npcs.rs	-	int
 Zone:ForageChance	present	crates/zone/src/fishing.rs	-	int
 Zone:FishingChance	present	crates/zone/src/fishing.rs	-	int
-Zone:AllowCrossZoneSpellsOnBots	missing		-	bool
-Zone:AllowCrossZoneSpellsOnMercs	missing		-	bool
+Zone:AllowCrossZoneSpellsOnBots	excluded	S1 bots: the cross zone spell packets that name a bot	-	evidence.tsv
+Zone:AllowCrossZoneSpellsOnMercs	excluded	S2 mercenaries: the cross zone spell packets that name a merc	-	evidence.tsv
 Zone:AllowCrossZoneSpellsOnPets	present	crates/zone/src/czww.rs	-	bool
 Zone:ZoneShardQuestMenuOnly	present	crates/zone/src/client_packet.rs	-	bool
 Zone:StateSaveEntityVariables	present	crates/zone/src/zone_state.rs	-	bool
@@ -333,8 +333,8 @@ Zone:StateSavingOnShutdown	present	crates/world/src/db.rs	-	bool
 Zone:UpdateWhoTimer	present	crates/zone/src/lib.rs	-	int
 Map:FixPathingZOnSendTo	present	crates/zone/src/movement.rs	-	bool
 Map:FixZWhenPathing	present	crates/zone/src/movement.rs	-	bool
-Map:MobZVisualDebug	missing		-	bool
-Map:MobPathingVisualDebug	missing		-	bool
+Map:MobZVisualDebug	excluded	developer visual debug: an appearance effect on every z correction	-	evidence.tsv
+Map:MobPathingVisualDebug	excluded	developer visual debug: marker NPCs along a path	-	evidence.tsv
 Map:FixPathingZMaxDeltaSendTo	present	crates/zone/src/movement.rs	-	real
 Map:FindBestZHeightAdjust	present	crates/zone/src/gmcmd_rest32.rs	-	int
 Map:CheckForDoorLoSCheat	present	crates/zone/src/los_cheat.rs	-	bool
@@ -390,7 +390,7 @@ Spells:BuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:RootBreakCheckChance	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:FearBreakCheckChance	present	crates/zone/src/spell_effects.rs	-	int
 Spells:SuccorFailChance	present	crates/zone/src/bind_effects.rs	-	int
-Spells:FRProjectileItem_Titanium	missing		-	int
+Spells:FRProjectileItem_Titanium	excluded	S4 client versions other than RoF2: the Titanium projectile item id	-	evidence.tsv
 Spells:FRProjectileItem_SOF	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:FRProjectileItem_NPC	present	crates/zone/src/spell_projectile.rs	-	int
 Spells:UseLiveSpellProjectileGFX	present	crates/zone/src/spell_projectile.rs	-	bool
@@ -425,16 +425,16 @@ Spells:BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	real
 Spells:EnableResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:SpellResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	int
 Spells:AllowItemTGB	present	crates/zone/src/spell_targets.rs	-	bool
-Spells:NPCInnateProcOverride	missing		-	bool
+Spells:NPCInnateProcOverride	present	crates/zone/src/procs.rs	-	bool
 Spells:OldRainTargets	present	crates/zone/src/beacons.rs	-	bool
 Spells:CallOfTheHeroAggroClearDist	present	crates/zone/src/spell_last.rs	-	real
 Spells:NPCSpellPush	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:July242002PetResists	present	crates/eq-formulas/src/rules.rs	-	bool
-Spells:CazicTouchTargetsPetOwner	missing		-	bool
+Spells:CazicTouchTargetsPetOwner	present	crates/zone/src/spells.rs	-	bool
 Spells:PreventFactionWarOnCharmBreak	present	crates/zone/src/pet_kinds.rs	-	bool
-Spells:AllowDoubleInvis	missing		-	bool
+Spells:AllowDoubleInvis	present	crates/zone/src/spell_effects.rs	-	bool
 Spells:AllowSpellMemorizeFromItem	present	crates/zone/src/item_scroll.rs	-	bool
-Spells:InvisRequiresGroup	missing		-	bool
+Spells:InvisRequiresGroup	present	crates/zone/src/spell_restriction.rs	-	bool
 Spells:ClericInnateHealFocus	present	crates/zone/src/spell_crit.rs	-	int
 Spells:DOTsScaleWithSpellDmg	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
@@ -445,9 +445,9 @@ Spells:UseSpellImpliedTargeting	present	crates/zone/src/spells.rs	-	bool
 Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:UseItemCastMessage	present	crates/zone/src/spells.rs	-	bool
-Spells:TargetsTargetRequiresCombatRange	missing		-	bool
+Spells:TargetsTargetRequiresCombatRange	present	crates/zone/src/spell_targets.rs	-	bool
 Spells:NPCBuffLevelRestrictions	present	crates/zone/src/spell_restriction.rs	-	bool
-Spells:ResurrectionEffectBlock	missing		-	int
+Spells:ResurrectionEffectBlock	present	crates/zone/src/buffs.rs	-	int
 Spells:WaterMatchRequiredForLoS	present	crates/zone/src/los_cheat.rs	-	bool
 Spells:WizardCritMinimumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
 Spells:WizardCritMaximumRandomRatio	present	crates/zone/src/spell_crit.rs	-	int
@@ -578,7 +578,7 @@ Combat:UseEnhancedMobStaticWeaponSkill	present	crates/eq-formulas/src/rules.rs	-
 Combat:PCAttackPowerScaling	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:PCAccuracyAvoidanceMod2Scale	present	crates/eq-formulas/src/rules.rs	-	int
 Combat:AllowRaidTargetBlind	present	crates/zone/src/spell_effects.rs	-	bool
-Combat:RogueBackstabHasteCorrection	missing		-	bool
+Combat:RogueBackstabHasteCorrection	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:LegacyComputeDefense	present	crates/eq-formulas/src/rules.rs	-	bool
 Combat:SlayDamageMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
 Combat:SlayRateMultiplier	present	crates/eq-formulas/src/rules.rs	-	real
@@ -651,7 +651,7 @@ Aggro:BardAggroCap	present	crates/zone/src/spell_hate.rs	-	int
 Aggro:InitialAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:InitialPetAggroBonus	present	crates/zone/src/aggro.rs	-	int
 Aggro:ExcludedFleeAllyFactionIDs	present	crates/zone/src/aggro.rs	-	string
-Aggro:AggroBotPets	missing		-	bool
+Aggro:AggroBotPets	excluded	S1 bots: read only for bot pets	-	evidence.tsv
 TaskSystem:EnableTaskSystem	present	crates/zone/src/client_packet.rs	-	bool
 TaskSystem:PeriodicCheckTimer	present	crates/zone/src/client.rs	-	int
 TaskSystem:RecordCompletedTasks	present	crates/eq-quest-lua/src/task_api.rs	-	bool
@@ -659,7 +659,7 @@ TaskSystem:RecordCompletedOptionalActivities	present	crates/zone/src/client_proc
 TaskSystem:KeepOneRecordPerCompletedTask	excluded	upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c	-	evidence.tsv
 TaskSystem:EnableTaskProximity	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:RequestCooldownTimerSeconds	present	crates/zone/src/task_manager.rs	-	int
-TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	missing		-	bool
+TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods	present	crates/zone/src/task_manager.rs	-	bool
 TaskSystem:SharedTasksWorldProcessRate	present	crates/world/src/shared_tasks.rs	-	int
 TaskSystem:SharedTasksTerminateTimerMS	present	crates/world/src/shared_tasks.rs	-	int
 TaskSystem:UpdateOneElementPerTask	present	crates/zone/src/task_manager.rs	-	bool
@@ -668,7 +668,7 @@ Range:Say	present	crates/zone/src/adventure.rs	-	int
 Range:Emote	present	crates/eq-formulas/src/rules.rs	-	int
 Range:BeginCast	present	crates/zone/src/npc_spells.rs	-	int
 Range:Anims	present	crates/zone/src/combat.rs	-	int
-Range:SpellParticles	missing		-	int
+Range:SpellParticles	excluded	read by Client::SendSpellAnim, which no client code calls (only Bot::SendSpellAnim does: S1 bots)	-	evidence.tsv
 Range:DamageMessages	present	crates/zone/src/combat.rs	-	int
 Range:SpellMessages	present	crates/zone/src/bind_effects.rs	-	int
 Range:SongMessages	present	crates/zone/src/ops_skills.rs	-	int
@@ -935,7 +935,7 @@ Faction:IndifferentlyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	in
 Faction:ApprehensivelyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
 Faction:DubiouslyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
 Faction:ThreateninglyFactionMinimum	present	crates/eq-formulas/src/rules.rs	-	int
-Analytics:CrashReporting	missing		-	bool
+Analytics:CrashReporting	excluded	uploads the crash dumps of the C++ programs to the EQEmu analytics server; the Rust programs have no such reporter	-	evidence.tsv
 Logging:PrintFileFunctionAndLine	present	crates/world/src/lib.rs	-	bool
 Logging:WorldGMSayLogging	present	crates/world/src/lib.rs	-	bool
 Logging:PlayerEventsQSProcess	present	crates/world/src/player_events.rs	-	bool
@@ -961,22 +961,22 @@ DynamicZone:ClientRemovalDelayMS	present	crates/zone/src/dz.rs	-	int
 DynamicZone:EmptyShutdownEnabled	present	crates/world/src/dz_process.rs	-	bool
 DynamicZone:EmptyShutdownDelaySeconds	present	crates/world/src/dz_process.rs	-	int
 DynamicZone:EnableInDynamicZoneStatus	present	crates/zone/src/dz.rs	-	bool
-DynamicZone:WorldProcessRate	missing		-	int
+DynamicZone:WorldProcessRate	present	crates/world/src/world.rs	-	int
 Cheat:MQWarpDetectionDistanceFactor	present	crates/zone/src/cheat_manager.rs	-	real
 Cheat:MQWarpExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
 Cheat:MQZoneExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
 Cheat:MQGateExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
-Cheat:MQGhostExemptStatus	missing		-	int
+Cheat:MQGhostExemptStatus	excluded	the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++)	-	evidence.tsv
 Cheat:MQFastMemExemptStatus	present	crates/zone/src/cheat_manager.rs	-	int
 Cheat:EnableMQWarpDetector	present	crates/zone/src/cheat_manager.rs	-	bool
 Cheat:EnableMQZoneDetector	present	crates/zone/src/cheat_manager.rs	-	bool
 Cheat:EnableMQGateDetector	present	crates/zone/src/cheat_manager.rs	-	bool
-Cheat:EnableMQGhostDetector	missing		-	bool
+Cheat:EnableMQGhostDetector	excluded	the MQGhost detector is deliberately not armed (see cheat_manager.rs: Fixed vs C++, the RoF2 client has no OP_MovementHistoryList)	-	evidence.tsv
 Cheat:EnableMQFastMemDetector	present	crates/zone/src/cheat_manager.rs	-	bool
 Cheat:MarkMQWarpLT	present	crates/zone/src/cheat_manager.rs	-	bool
 Command:DyeCommandRequiresDyes	present	crates/zone/src/gmcmd_rest.rs	-	bool
 Command:HideMeCommandDisablesTells	present	crates/zone/src/gm_opcodes.rs	-	bool
-Command:MaxHelpLineLength	missing		-	int
+Command:MaxHelpLineLength	excluded	S1 bots: read only by Client::SendBotCommandHelpWindow	-	evidence.tsv
 Doors:RequireKeyOnCursor	present	crates/zone/src/doors.rs	-	bool
 Items:DisableAttuneable	present	crates/tools/src/shared_memory.rs	-	bool
 Items:DisableBardFocusEffects	present	crates/tools/src/shared_memory.rs	-	bool
@@ -996,7 +996,7 @@ Parcel:EnableDirectToInventoryDelivery	present	crates/zone/src/trader.rs	-	bool
 Parcel:DeleteOnDuplicate	present	crates/zone/src/parcels.rs	-	bool
 Parcel:EnablePruning	present	crates/world/src/world.rs	-	bool
 Parcel:ParcelDeliveryDelay	present	crates/zone/src/parcels.rs	-	int
-Parcel:ParcelMaxItems	present	crates/zone/src/parcels.rs	-	int
+Parcel:ParcelMaxItems	present	crates/eq-quest-lua/src/mail_api.rs	-	int
 Parcel:ParcelPruneDelay	present	crates/world/src/db.rs	-	int
 EvolvingItems:PercentOfSoloExperience	present	crates/zone/src/evolving_items.rs	-	real
 EvolvingItems:PercentOfGroupExperience	present	crates/zone/src/evolving_items.rs	-	real

@@ -389,11 +389,66 @@ pub enum HostAction {
         augments: [u32; 6],
         attuned: bool,
     },
+    /// `eq.send_mail(to, from, subject, message)`: ServerOP_UCSMailMessage to world (and UCS)
+    SendMail {
+        to: String,
+        from: String,
+        subject: String,
+        message: String,
+    },
+    /// `Client:DecreaseByID(item_id, quantity)`
+    DecreaseByID {
+        client: u32,
+        item_id: u32,
+        quantity: i16,
+    },
+    /// `Client:PutItemInInventory(slot, inst)`: the instance's item, charges, augments and attuned flag, put into the slot
+    PutItemInInventory {
+        client: u32,
+        slot: i16,
+        item_id: u32,
+        charges: i32,
+        augments: [u32; 6],
+        attuned: bool,
+    },
+    /// `eq.remove_item(item_id, quantity)`: `Client::RemoveItem` of the initiator
+    RemoveItem {
+        client: u32,
+        item_id: u32,
+        quantity: u32,
+    },
+    /// `eq.send_parcel` once its row is written: ServerOP_ParcelDelivery tells the recipient (`slot`, `to`)
+    ParcelDelivery {
+        slot: u32,
+        to: String,
+    },
     /// `eq.create_ground_object(item, x, y, z, heading, decay_ms)` (the entity id is not returned)
     CreateGroundObject {
         item: u32,
         pos: [f32; 4],
         decay_ms: u32,
+    },
+    /// `eq.create_ground_object_from_model(model, x, y, z, heading[, type[, decay_ms]])` (`entity_id` was reserved
+    /// by [`QuestHost::reserve_entity_id`])
+    CreateModelObject {
+        entity_id: u32,
+        model: String,
+        pos: [f32; 4],
+        kind: u32,
+        decay_ms: u32,
+    },
+    /// `eq.create_npc(table, x, y, z, heading)`: the parsed type and where it goes
+    CreateNpc {
+        spec: crate::create_npc_api::NpcSpec,
+        pos: [f32; 4],
+    },
+    /// `eq.create_door(model, x, y, z, heading[, open_type[, size]])`
+    CreateDoor {
+        entity_id: u32,
+        model: String,
+        pos: [f32; 4],
+        open_type: i16,
+        size: u16,
     },
     /// `eq.set_next_hp_event(percent)` / `set_next_inc_hp_event` for the running NPC
     SetNextHpEvent {
@@ -1751,6 +1806,19 @@ pub enum DataCall {
         id: u32,
         name: String,
     },
+    /// `eq.send_parcel(table)`: the parcel row of `lua_send_parcel`. Answers "slot", a tab and "name" (the new row's slot and the
+    /// recipient's name) when the row was written, nothing when the call was refused (no such character, a full
+    /// mailbox of `max_items`).
+    ParcelInsert {
+        name: String,
+        character_id: u32,
+        item_id: u32,
+        quantity: i32,
+        augments: [u32; 6],
+        from_name: String,
+        note: String,
+        max_items: i32,
+    },
     /// `Client:LearnRecipe(recipe_id)`: the recipe's name when it was learned now (None = unknown
     /// recipe or known already)
     LearnRecipe { char_id: u32, recipe_id: u32 },
@@ -2089,6 +2157,10 @@ pub trait QuestHost {
     /// type that exists or is already on its way. None: no id (the script gets a null NPC).
     fn spawn_slot(&self, _npc_type: u32, _unique: bool) -> Option<SpawnSlot> {
         None
+    }
+    /// An entity id for a door or object a script creates (made when the actions are applied); 0: none
+    fn reserve_entity_id(&self) -> u32 {
+        0
     }
     /// `content_db.LoadNPCTypesData(id)->name`; `None` when the npc_types row does not exist.
     fn npc_type_name(&self, npc_type_id: u32) -> Option<String>;

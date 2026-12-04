@@ -134,7 +134,7 @@ async fn seed(db: &Db, id: u32) {
         ),
         format!(
             "INSERT INTO {npc} (id, name, level, race, class, hp, mindmg, maxdmg, attack_delay, Accuracy, AGI, npc_faction_id, bodytype, spawn_limit) \
-             VALUES ({NPC_TYPE_ID}, 'Task_Wolf', 1, 1, 1, 5, 1, 1, 8, 10000, 1, 0, 1, 1)"
+             VALUES ({NPC_TYPE_ID}, 'Task_Wolf', 1, 1, 1, 2, 1, 1, 8, 10000, 1, 0, 1, 1)"
         ),
         format!("INSERT INTO {group} (id, name) VALUES (1, 'Task target group')"),
         format!("INSERT INTO {entry} (spawngroupID, npcID, chance) VALUES (1, {NPC_TYPE_ID}, 100)"),

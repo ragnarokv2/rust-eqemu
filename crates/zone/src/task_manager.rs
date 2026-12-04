@@ -1520,6 +1520,17 @@ impl Server {
             if task.experience_reward > 0 {
                 self.client_add_exp(client_id, task.experience_reward as u32)
                     .await;
+            } else if task.experience_reward < 0 {
+                // a negative reward: the percent of a level's experience, held to a level: -(level * 100 + percent),
+                // 101..25699 (the minimum, 101, is 1 percent at level 1)
+                let pos = task.experience_reward.unsigned_abs();
+                if pos > 100 && pos < 25700 {
+                    let max_level = (pos / 100) as u8;
+                    let percent = (pos - u32::from(max_level) * 100) as u8;
+                    let ignore = self.rules.b("TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods");
+                    self.client_add_level_based_exp(client_id, percent, max_level, ignore)
+                        .await;
+                }
             }
             // Items
             if task.reward_method != TaskMethodType::Quest && !task.reward_id_list.is_empty() {

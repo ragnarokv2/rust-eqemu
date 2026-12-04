@@ -119,6 +119,22 @@ impl Server {
             })
     }
 
+    /// `Mob::CombatRange(other)` between two mobs
+    pub(crate) fn in_combat_range_of(&self, a: u16, b: u16) -> bool {
+        use crate::combat::{Body, in_range};
+        let body = |id: u16| {
+            self.entity
+                .clients
+                .get(&id)
+                .map(Body::from)
+                .or_else(|| self.entity.npcs.get(&id).map(Body::from))
+        };
+        match (body(a), body(b)) {
+            (Some(x), Some(y)) => in_range(x, y, self.rules.r("Combat:HitBoxMod"), true),
+            _ => false,
+        }
+    }
+
     /// The entity a caster aims at when the spell does not use the requested target
     /// (DetermineSpellTargets' spell_target / ae_center).
     pub(crate) fn spell_aim(&self, caster: u16, requested: u16, spell: &SpellData) -> Option<u16> {
@@ -152,6 +168,12 @@ impl Server {
                 .map(|p| p.owner),
             TARGETS_TARGET => {
                 let t = if requested == 0 { caster } else { requested };
+                // "verified from live": the target's target gets the effect only while its owner is in combat range
+                if self.rules.b("Spells:TargetsTargetRequiresCombatRange")
+                    && !self.in_combat_range_of(caster, t)
+                {
+                    return None;
+                }
                 self.entity
                     .clients
                     .get(&t)

@@ -287,6 +287,38 @@ impl Object {
         o
     }
 
+    /// Object::Object(model, x, y, z, heading, type, decay_time): a world container with no item; no decay timer
+    /// for 0; the name IT64_ACTORDEF without a model
+    pub fn from_model(
+        model: &str,
+        position: [f32; 4],
+        kind: u32,
+        decay_ms: u32,
+        zone_id: u32,
+    ) -> Object {
+        let mut data: Object_Struct = zeroed();
+        data.heading = position[3];
+        data.x = position[0];
+        data.y = position[1];
+        data.z = position[2];
+        data.zone_id = zone_id as u16;
+        data.unknown024 = 0x7f001194;
+        data.unknown076 = 0x0000d5fe;
+        data.unknown084 = 0xFFFF_FFFF;
+        let mut o = Object::blank(data, kind);
+        if decay_ms > 0 {
+            o.decay_timer.start(decay_ms);
+        } else {
+            o.decay_timer.disable();
+        }
+        o.set_name(if model.is_empty() {
+            "IT64_ACTORDEF"
+        } else {
+            model
+        });
+        o
+    }
+
     /// Object::CreateSpawnPacket: the OP_GroundSpawn body (the emu struct)
     pub fn spawn_packet(&self) -> Vec<u8> {
         bytes(&self.data).to_vec()
@@ -426,8 +458,13 @@ impl Server {
     }
 
     /// EntityList::AddObject
-    pub fn add_object(&mut self, mut o: Object, send_spawn_packet: bool) -> u16 {
+    pub fn add_object(&mut self, o: Object, send_spawn_packet: bool) -> u16 {
         let id = self.entity.get_free_id();
+        self.add_object_with_id(o, id, send_spawn_packet)
+    }
+
+    /// `add_object` with the entity id given (a reserved one)
+    pub fn add_object_with_id(&mut self, mut o: Object, id: u16, send_spawn_packet: bool) -> u16 {
         o.entity_id = id;
         o.data.drop_id = u32::from(id);
         if send_spawn_packet {
@@ -439,8 +476,13 @@ impl Server {
     }
 
     /// EntityList::AddDoor
-    pub fn add_door(&mut self, mut d: Door) -> u16 {
+    pub fn add_door(&mut self, d: Door) -> u16 {
         let id = self.entity.get_free_id();
+        self.add_door_with_id(d, id)
+    }
+
+    /// `add_door` with the entity id given (a reserved one)
+    pub fn add_door_with_id(&mut self, mut d: Door, id: u16) -> u16 {
         d.entity_id = id;
         self.entity.doors.insert(id, d);
         id

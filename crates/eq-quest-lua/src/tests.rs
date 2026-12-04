@@ -94,6 +94,10 @@ impl QuestHost for Fake {
     fn rule(&self, name: &str) -> Option<String> {
         self.rules.borrow().get(name).cloned()
     }
+    fn client_count_item(&self, _client: u32, item_id: u32) -> u32 {
+        // the initiator holds 5 of item 31337
+        if item_id == 31337 { 5 } else { 0 }
+    }
     fn zone_short_name(&self) -> String {
         "testzone".into()
     }
@@ -146,6 +150,9 @@ impl QuestHost for Fake {
     }
     fn mob_emote(&self, id: u32, msg: &str) {
         self.rec(format!("emote {id} {msg}"));
+    }
+    fn reserve_entity_id(&self) -> u32 {
+        900
     }
     fn mob_message(&self, id: u32, ty: u32, msg: &str) {
         self.rec(format!("message {id} {ty} {msg}"));
@@ -412,6 +419,8 @@ Two	X	5	"
             crate::DataCall::BuryFirstCorpse { char_id } => {
                 Some(if char_id == 4 { "55" } else { "0" }.into())
             }
+            // the parcel of a character that exists: slot 4 in Bob's mailbox
+            crate::DataCall::ParcelInsert { name, .. } => (name == "Bob").then(|| "4	Bob".into()),
             crate::DataCall::LearnRecipe { recipe_id, .. } => {
                 (recipe_id == 5).then(|| "Tea".into())
             }
@@ -6228,6 +6237,133 @@ end"#,
 }
 
 #[test]
+fn create_door_and_ground_object_from_model_return_the_reserved_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local a = eq.create_door("DOOR1", 1, 2, 3, 4)
+  local b = eq.create_door("DOOR2", 1, 2, 3, 4, 5, 60)
+  local c = eq.create_ground_object_from_model("BOX", 5, 6, 7, 8, 2, 1000)
+  e.self:Say(a .. "," .. b .. "," .. c)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let doors: Vec<_> = acts
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::CreateDoor {
+                entity_id,
+                model,
+                pos,
+                open_type,
+                size,
+            } => Some((*entity_id, model.clone(), pos[3] as i32, *open_type, *size)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        doors,
+        vec![
+            (900, "DOOR1".to_string(), 4, 58, 100),
+            (900, "DOOR2".to_string(), 4, 5, 60)
+        ]
+    );
+    assert!(acts.iter().any(|a| matches!(a, HostAction::CreateModelObject { model, kind: 2, decay_ms: 1000, .. } if model == "BOX")));
+    assert!(
+        host.calls().join("|").contains("say 7 900,900,900"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// The spec `eq.create_npc` hands to the zone for a script's table
+fn created_npc_spec(table: &str) -> crate::NpcSpec {
+    let (q, host, _d) = setup(&format!(
+        "function event_say(e)
+  eq.create_npc({table}, 1, 2, 3, 4)
+end"
+    ));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    host.actions()
+        .into_iter()
+        .find_map(|a| match a {
+            HostAction::CreateNpc { spec, pos } => {
+                assert_eq!(pos, [1.0, 2.0, 3.0, 4.0]);
+                Some(spec)
+            }
+            _ => None,
+        })
+        .expect("create_npc")
+}
+
+/// Kept C++ quirk of `LuaCreateNPCParse`: a missing numeric field writes its default into `size`, not into itself
+#[test]
+fn create_npc_missing_fields_put_their_defaults_into_size() {
+    let num =
+        |s: &crate::NpcSpec, k: &str| s.numbers.iter().find(|(n, _)| *n == k).map(|(_, v)| *v);
+    // only a few fields: they are set, the rest stays out (0 in the type), size is raid_target's default 0
+    let s = created_npc_spec(r#"{name = "Bob", level = 5, max_hp = 100, size = 9}"#);
+    assert_eq!(num(&s, "level"), Some(5.0));
+    assert_eq!(num(&s, "max_hp"), Some(100.0));
+    assert_eq!(
+        num(&s, "current_hp"),
+        None,
+        "30 is not applied to the field"
+    );
+    assert_eq!(num(&s, "runspeed"), None);
+    assert_eq!(
+        num(&s, "size"),
+        Some(0.0),
+        "the table's size 9 is overwritten by the later missing fields"
+    );
+    assert!(s.strings.contains(&("name", "Bob".to_string())));
+    assert!(s.strings.contains(&("lastname", String::new())));
+    // every field after attack_delay given: the last missing one is attack_delay, whose default is 30
+    let rest = "accuracy_rating = 1, avoidance_rating = 1, findable = true, trackable = true, slow_mitigation = 1,         maxlevel = 1, scalerate = 1, private_corpse = true, unique_spawn_by_name = true, underwater = true,         emoteid = 1, spellscale = 1, healscale = 1, no_target_hotkey = true, raid_target = true";
+    let s = created_npc_spec(&format!("{{name = \"Z\", {rest}}}"));
+    assert_eq!(num(&s, "size"), Some(30.0));
+    // wrong types count as missing; a string field takes only a string
+    let s = created_npc_spec(&format!(
+        "{{name = 5, level = \"high\", findable = 1, special_abilities = \"1,1\", {rest}}}"
+    ));
+    assert_eq!(num(&s, "level"), None);
+    assert!(
+        s.strings.contains(&("name", "_".to_string())),
+        "the default text of a non-string name"
+    );
+    assert!(
+        s.strings
+            .contains(&("special_abilities", "1,1".to_string()))
+    );
+    // a number is cast to the field's width: 300 in a uint8
+    let s = created_npc_spec(r#"{gender = 300}"#);
+    assert_eq!(num(&s, "gender"), Some(44.0));
+}
+
+#[test]
+fn inventory_read_calls_of_a_null_and_a_real_inventory() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local inv = e.other:GetInventory()
+  e.self:Say(table.concat({tostring(inv:CheckNoDrop(23)), tostring(inv:SupportsContainers(23)), inv:FindFreeSlot(false, true),
+    inv:FindFreeSlot(true, false, 3, true), inv:HasItemByUse(5), inv:HasItemByUse(5, 2, 1),
+    tostring(inv:HasSpaceForItem(e.self, 1))}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()
+            .join("|")
+            .contains("say 7 false,false,0,0,0,0,false"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
 fn environment_damage_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
@@ -9601,5 +9737,96 @@ function event_augment_remove(e) e.owner:Message(14, "removed " .. e.item:GetID(
             .iter()
             .any(|c| c.as_str() == m(12, &format!("proc {NPC} true 2000"))),
         "{calls:?}"
+    );
+}
+
+/// `eq.send_mail`, `eq.remove_item` and `eq.send_parcel` (lua_general.cpp): the mail, the removal and the delivery
+/// are zone actions, the parcel's row is a data call, a refused parcel (or a table without a recipient, an item or a
+/// quantity, or no table at all) answers false.
+#[test]
+fn mail_remove_item_and_parcel_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.send_mail("Bob", "Alice", "Hello", "The body")
+  eq.remove_item(1001)
+  eq.remove_item(1002, 3)
+  local a = eq.send_parcel({name = "Bob", item_id = 5, quantity = 2, from_name = "Alice", note = "n", augment_two = 9})
+  local b = eq.send_parcel({name = "Nobody", item_id = 5, quantity = 1})
+  local c = eq.send_parcel({item_id = 5, quantity = 1})
+  local d = eq.send_parcel({name = "Bob", item_id = 5})
+  local f = eq.send_parcel(5)
+  e.self:Say(tostring(a) .. tostring(b) .. tostring(c) .. tostring(d) .. tostring(f))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "go", 0, &[]);
+    assert_eq!(host.calls(), vec!["say 7 truefalsefalsefalsefalse None"]);
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::SendMail {
+                to: "Bob".into(),
+                from: "Alice".into(),
+                subject: "Hello".into(),
+                message: "The body".into(),
+            },
+            HostAction::RemoveItem {
+                client: CLIENT,
+                item_id: 1001,
+                quantity: 1,
+            },
+            HostAction::RemoveItem {
+                client: CLIENT,
+                item_id: 1002,
+                quantity: 3,
+            },
+            HostAction::ParcelDelivery {
+                slot: 4,
+                to: "Bob".into(),
+            },
+        ]
+    );
+    let log = host.data_log.borrow().join(
+        "
+",
+    );
+    assert!(log.contains("ParcelInsert { name: \"Bob\", character_id: 0, item_id: 5, quantity: 2, augments: [0, 9, 0, 0, 0, 0], from_name: \"Alice\", note: \"n\", max_items: 50 }"), "{log}");
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// `Client:PutItemInInventory(slot, inst)` and `Client:DecreaseByID(item, quantity)`: the put goes to the zone with the
+/// instance's item, the decrease answers false when the client holds fewer and acts otherwise.
+#[test]
+fn put_item_in_inventory_and_decrease_by_id_act() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local inst = c:GetInventory():GetItem(13)
+  e.self:Say(tostring(c:PutItemInInventory(23, inst)) .. tostring(c:DecreaseByID(31337, 3)) .. tostring(c:DecreaseByID(31337, 9)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls(),
+        vec!["item_at 3 13 None", "say 7 truetruefalse None"]
+    );
+    let acts = host.actions();
+    assert!(
+        matches!(
+            acts.as_slice(),
+            [
+                HostAction::PutItemInInventory {
+                    client: CLIENT,
+                    slot: 23,
+                    ..
+                },
+                HostAction::DecreaseByID {
+                    client: CLIENT,
+                    item_id: 31337,
+                    quantity: 3
+                }
+            ]
+        ),
+        "{acts:?}"
     );
 }

@@ -525,6 +525,82 @@ impl UserData for Inventory {
                 Ok(true)
             },
         );
+        // the read calls of the profile, answered by the zone from the client's inventory; a null inventory
+        // (Lua_Safe_Call) answers 0 / false
+        for (name, key) in [
+            ("CheckNoDrop", "Inv:CheckNoDrop"),
+            ("SupportsContainers", "Inv:SupportsContainers"),
+        ] {
+            m.add_method(name, move |_, i, slot: i32| {
+                Ok(i.client != 0
+                    && i.host.mob_get(i.client, key, [f64::from(slot), 0.0]) == Some(1.0))
+            });
+        }
+        // FindFreeSlot(for_bag, try_cursor[, min_size[, is_arrow]]): the slot, -1 (SLOT_INVALID) for none
+        m.add_method(
+            "FindFreeSlot",
+            |_, i, (bag, cursor, min, arrow): (bool, bool, Option<u8>, Option<bool>)| {
+                let flags =
+                    u8::from(bag) | u8::from(cursor) << 1 | u8::from(arrow.unwrap_or(false)) << 2;
+                Ok(if i.client == 0 {
+                    0
+                } else {
+                    i.host
+                        .mob_get(
+                            i.client,
+                            "Inv:FindFreeSlot",
+                            [f64::from(flags), f64::from(min.unwrap_or(0))],
+                        )
+                        .map_or(0, |v| v as i32)
+                })
+            },
+        );
+        // HasItemByUse(use[, quantity[, where]]): the slot, -1 for none (defaults quantity 0, where 0xFF)
+        m.add_method(
+            "HasItemByUse",
+            |_, i, (use_, qty, wh): (i64, Option<u8>, Option<u8>)| {
+                let b = u32::from(qty.unwrap_or(0)) << 8 | u32::from(wh.unwrap_or(0xFF));
+                Ok(if i.client == 0 {
+                    0
+                } else {
+                    i.host
+                        .mob_get(i.client, "Inv:HasItemByUse", [use_ as f64, f64::from(b)])
+                        .map_or(0, |v| v as i32)
+                })
+            },
+        );
+        // HasSpaceForItem(item, quantity) / CanItemFitInContainer(item, container): the Lua_Item arguments
+        m.add_method(
+            "HasSpaceForItem",
+            |_, i, (item, qty): (mlua::AnyUserData, i32)| {
+                let Ok(it) = item.borrow::<crate::item_api::Item>() else {
+                    return Ok(false);
+                };
+                Ok(i.client != 0
+                    && i.host.mob_get(
+                        i.client,
+                        "Inv:HasSpaceForItem",
+                        [f64::from(it.id), f64::from(qty)],
+                    ) == Some(1.0))
+            },
+        );
+        m.add_method(
+            "CanItemFitInContainer",
+            |_, i, (item, bag): (mlua::AnyUserData, mlua::AnyUserData)| {
+                let (Ok(it), Ok(b)) = (
+                    item.borrow::<crate::item_api::Item>(),
+                    bag.borrow::<crate::item_api::Item>(),
+                ) else {
+                    return Ok(false);
+                };
+                Ok(i.client != 0
+                    && i.host.mob_get(
+                        i.client,
+                        "Inv:CanItemFitInContainer",
+                        [f64::from(it.id), f64::from(b.id)],
+                    ) == Some(1.0))
+            },
+        );
         // HasItemByLoreGroup(loregroup[, where]): the slot holding an item of the lore group, -1 for none
         // (where defaults to 0xFF, every place)
         m.add_method(
@@ -1774,6 +1850,45 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
         }))
     });
+    // DecreaseByID(item_id, quantity): true when the possessions hold that many (Client::DecreaseByID); the count is
+    // the client's own (the bank counts here, the deletion leaves the bank alone, as the C++ does)
+    m.add_method("DecreaseByID", |_, e, (item_id, quantity): (u32, i32)| {
+        client_only(e, "DecreaseByID")?;
+        let have = e.host.client_count_item(e.r.id, item_id);
+        if i64::from(have) < i64::from(quantity) {
+            return Ok(false);
+        }
+        e.host.act(HostAction::DecreaseByID {
+            client: e.r.id,
+            item_id,
+            quantity: quantity as i16,
+        });
+        Ok(true)
+    });
+    // PutItemInInventory(slot, inst): the instance's item goes into the slot
+    m.add_method(
+        "PutItemInInventory",
+        |_, e, (slot, inst): (i32, mlua::AnyUserData)| {
+            client_only(e, "PutItemInInventory")?;
+            let Ok(i) = inst.borrow::<ItemInst>() else {
+                return Ok(false);
+            };
+            let Some(info) = i.info.as_ref() else {
+                return Ok(false);
+            };
+            e.host.act(HostAction::PutItemInInventory {
+                client: e.r.id,
+                slot: slot as i16,
+                item_id: info.id,
+                charges: info.charges,
+                augments: std::array::from_fn(|n| {
+                    i.augments.get(n).cloned().flatten().map_or(0, |a| a.id)
+                }),
+                attuned: info.ext.as_ref().is_some_and(|x| x.attuned),
+            });
+            Ok(true)
+        },
+    );
     // DeleteItemInInventory(slot[, quantity[, update_client]])
     m.add_method(
         "DeleteItemInInventory",
@@ -3848,6 +3963,8 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     crate::name_lookup_api::install(lua, eq, me.clone())?;
     crate::recipe_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install(lua, eq, me.clone())?;
+    crate::mail_api::install(lua, eq, me.clone())?;
+    crate::create_npc_api::install(lua, eq, me.clone())?;
     crate::eq_lookup_api::install_popup(lua, eq, me.clone())?;
     crate::eq_world_api::install(lua, eq, me.clone())?;
     crate::lockout_api::install(lua, eq, me.clone())?;
@@ -4624,6 +4741,54 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         // the entity id is not known until the zone has made the object
         Ok(0u32)
+    });
+    // create_ground_object_from_model(model, x, y, z, heading[, type[, decay_time]]) -> the entity id
+    def!("create_ground_object_from_model", |_l,
+                                             inn,
+                                             a: (
+        String,
+        f32,
+        f32,
+        f32,
+        f32,
+        Option<u8>,
+        Option<u32>
+    )| {
+        let id = inn.host.reserve_entity_id();
+        if id != 0 {
+            inn.host.act(HostAction::CreateModelObject {
+                entity_id: id,
+                model: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+                kind: u32::from(a.5.unwrap_or(0)),
+                decay_ms: a.6.unwrap_or(0),
+            });
+        }
+        Ok(id)
+    });
+    // create_door(model, x, y, z, heading[, open_type[, size]]) -> the entity id (type 58, size 100 by default)
+    def!("create_door", |_l,
+                         inn,
+                         a: (
+        String,
+        f32,
+        f32,
+        f32,
+        f32,
+        Option<u8>,
+        Option<u16>
+    )| {
+        let id = inn.host.reserve_entity_id();
+        if id != 0 {
+            inn.host.act(HostAction::CreateDoor {
+                entity_id: id,
+                model: a.0,
+                pos: [a.1, a.2, a.3, a.4],
+                open_type: i16::from(a.5.unwrap_or(58)),
+                size: a.6.unwrap_or(100),
+            });
+        }
+        Ok(id)
     });
     def!("zone_emote", |_l, inn, a: (u32, String)| {
         inn.host.act(HostAction::ZoneEmote {

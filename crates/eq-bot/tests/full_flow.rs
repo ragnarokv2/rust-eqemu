@@ -456,7 +456,7 @@ async fn scenario(pool: mysql_async::Pool, dir: String, prefix: String) {
     // hits for more than 1: the rows of this zone go up to maxdmg 449, and the caster (518 hit
     // points, three casts to the kill) died first when such an NPC was the nearest
     c.query_drop(format!(
-        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, level = 18, mindmg = 1, maxdmg = 1, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
+        "UPDATE {prefix}npc_types SET special_abilities = '', hp = 3, hp_regen_rate = 0, hp_regen_per_second = 0, level = 18, mindmg = 1, maxdmg = 1, \n         merchant_id = 0, class = IF(class IN (40, 41, 61, 62), 1, class)"
     ))
     .await
     .unwrap();

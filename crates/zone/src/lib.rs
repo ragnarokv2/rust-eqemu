@@ -281,6 +281,7 @@ mod quest_api;
 mod quest_client_reads;
 mod quest_cooldowns;
 mod quest_corpses;
+mod quest_create_npc;
 mod quest_dz_lockouts;
 #[cfg(test)]
 mod quest_events_raised;

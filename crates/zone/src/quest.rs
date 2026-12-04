@@ -352,6 +352,15 @@ impl QuestHost for ThreadHost {
     fn zone_loaded(&self) -> bool {
         true
     }
+    fn reserve_entity_id(&self) -> u32 {
+        match self
+            .ask(|s| s.entity.reserve_spawn(u32::MAX, false))
+            .flatten()
+        {
+            Some(eq_quest_lua::SpawnSlot::Reserved(id)) => id,
+            _ => 0,
+        }
+    }
     fn spawn_slot(&self, npc_type: u32, unique: bool) -> Option<eq_quest_lua::SpawnSlot> {
         self.ask(move |s| s.entity.reserve_spawn(npc_type, unique))
             .flatten()
@@ -2355,6 +2364,54 @@ impl Server {
             if dx * dx + dy * dy + dz * dz <= d2 {
                 c.message_string_args(typ, string_id, &args);
             }
+        }
+    }
+
+    /// Client::AddLevelBasedExp: percent of the experience of the level (capped at `max_level`, 0 = the client's
+    /// level) as quest experience, times the zone's `level_exp_mod` of the client's level with
+    /// `Zone:LevelBasedEXPMods` unless `ignore_mods` (`TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods` for a task
+    /// reward).
+    pub(crate) async fn client_add_level_based_exp(
+        &mut self,
+        id: u16,
+        percent: u8,
+        max_level: u8,
+        ignore_mods: bool,
+    ) {
+        let mod_of = |s: &Self, level: u8| {
+            if s.rules.b("Zone:LevelBasedEXPMods") && !ignore_mods {
+                s.zone
+                    .as_ref()
+                    .and_then(|z| z.level_exp_mod.get(&level))
+                    .map(|e| f64::from(e.0))
+                    .filter(|m| *m != 0.0)
+            } else {
+                None
+            }
+        };
+        let award = self.entity.clients.get(&id).map(|c| {
+            let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+            let (f, r) = (self.rules.f(), self.rules.formula_rules());
+            let max = if max_level == 0 || c.level < max_level {
+                u16::from(c.level)
+            } else {
+                u16::from(max_level)
+            };
+            let (hi, lo) = (f.exp_for_level(&m, r, max + 1), f.exp_for_level(&m, r, max));
+            let award = u64::from(hi.wrapping_sub(lo)) * u64::from(percent.min(100)) / 100;
+            (award, c.level)
+        });
+        if let Some((mut a, level)) = award {
+            if let Some(m) = mod_of(self, level) {
+                a = (a as f64 * m) as u64;
+            }
+            let fin = f64::from(self.rules.r("Character:FinalExpMultiplier"));
+            if fin >= 0.0 {
+                a = (a as f64 * fin) as u64;
+            }
+            // SetEXP(exp + award): the quest experience skips the kill formulas
+            let total = u64::from(self.entity.clients.get(&id).map_or(0, |c| c.pp.exp)) + a;
+            self.client_set_exp(id, total.min(u64::from(u32::MAX)) as u32);
         }
     }
 

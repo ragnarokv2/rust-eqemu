@@ -3363,6 +3363,27 @@ The 14 rules the target server sets to a non-default value that nothing read (`g
   still not ported (needs a design decision: size L).
 - `Character:EmptyCorpseDecayTime`: no upstream reader (dead rule).
 
+### The rest of the unread rules (WP-L2 part 3, 2026-12-04)
+The ledger lists 53 rules `missing` at the start of this part; the ports, the exclusions and what is left:
+- Ported with tests (`nondefault_rules_tests.rs`): `Character:PerCharacterQglobalMaxLevel` (the quest global `CharMaxLevel`, wins over the bucket rule),
+  `Character:EnableXTargetting` (off: no extended target slots), `Character:MarqueeHPUpdates` ("Health: n%%" marquee on an HP change; the C++ leaves the
+  doubled percent sign in the text: kept), `Spells:CazicTouchTargetsPetOwner` (spells 982 and 2859 aimed at a pet go to its owner),
+  `Spells:TargetsTargetRequiresCombatRange`, `Spells:AllowDoubleInvis` (off: ALREADY_INVIS to the target), `Spells:InvisRequiresGroup`
+  (TARGET_GROUP_MEMBER), `Spells:ResurrectionEffectBlock` (default 2: a buff does not stack-fight the resurrection sickness, 1: it is refused),
+  `Spells:NPCInnateProcOverride` (an NPC's innate melee proc goes to the target; the beneficial-proc test used target type 13 for
+  ST_TargetsTarget, upstream's is 46: fixed), `Combat:RogueBackstabHasteCorrection`, `TaskSystem:ExpRewardsIgnoreLevelBasedEXPMods` (with the negative
+  task experience reward, a percent of a level: `AddLevelBasedExp`, now through `SetEXP` with the zone's `level_exp_mod` and `FinalExpMultiplier`),
+  `DynamicZone:WorldProcessRate` (the world's dynamic zone timer).
+- Excluded in the ledger with a reason: bots and mercenaries (`Aggro:AggroBotPets`, `Zone:AllowCrossZoneSpellsOnBots`, `...OnMercs`,
+  `Command:MaxHelpLineLength`), other client versions (`Spells:FRProjectileItem_Titanium`, `World:TitaniumStartZoneID`), the three developer visual debug rules,
+  the MQGhost detector rules (not armed, see `cheat_manager.rs`), `Analytics:CrashReporting`, `GM:MinStatusToSummonItem` (commented-out upstream code),
+  `Range:SpellParticles` (no client caller), `Character:BaseHPRegenBonusRaces` (only `LevelRegen`, shown by the web API and the stats window).
+- Still not ported, each a feature of its own: `Combat:ProjectileDmgOnImpact` (arrows fly and damage on impact; Rust lands the shot at once as with the rule
+  off, upstream's default is on), `Spells:OldRainTargets` and `Spells:FixBeaconHeading` (rains and beacons), `Spells:AllowItemTGB` (target group buff casts),
+  `Chat:QuestDialogueUsesDialogueWindow` (`DialogueWindow::Render`), `Character:HeroicStatsUseDataBucketsToScale` (needs a data bucket cache in the stat
+  calculation), `Character:UseNewStatsWindow` (`Mob::SendStatsWindow`), `Zone:UseZoneController` and `Zone:EnableZoneControllerGlobals` (the controller NPC and
+  its event dispatch).
+
 ### Rule-backed features (WP-14 part 2, 2026-12-04)
 
 - Area spell target caps (`EntityList::AESpell`): `Spells:TargetedAOEMaxTargets` (default 4: a player's detrimental targeted AE except Lull and Mez),
@@ -3464,3 +3485,5 @@ Not raised, because upstream raises none: `EVENT_ITEM_TICK` ("Unused" in `event_
 
 - Evolving items: a trade hands the row over (`evolve_transfer_ownership`, tested against the scratch tables). Left for a design decision: the recast stamp of item copies and the linked spell reuse timers (`pTimerLinkedSpellReuseStart`) that the Lua castbar resets would clear: the zone keeps no linked reuse timers at all.
 - Lua (W4i batch 11): `Client:GetEnvironmentDamageModifier` / `SetEnvironmentDamageModifier` (a percent added to the damage of `OP_EnvDamage` in int32 math, applied before the fall reduction) and `GetInvulnerableEnvironmentDamage` / `SetInvulnerableEnvironmentDamage` (the report costs a point and nothing else, after the GM and invulnerable checks). Kept: the modifier is applied before the wrapped-negative fix of the Rust handler, the C++ applies it before the fall reduction and fixes the sign last.
+- Lua (W4i batch 12, creators and inventory reads): `eq.create_door(model, x, y, z, heading[, open_type[, size]])` (type 58 and size 100 by default; the entity id is reserved before the call returns and the door made when the actions are applied; shortcut: the C++ also reloads every zone door, `RemoveAllDoors` + `LoadZoneDoors`, which is not done) and `eq.create_ground_object_from_model(model, x, y, z, heading[, type[, decay_time]])` (a world container object, `IT64_ACTORDEF` without a model, no decay by default) return that id; `Inventory:CheckNoDrop`, `SupportsContainers`, `FindFreeSlot(for_bag, try_cursor[, min_size[, is_arrow]])`, `HasItemByUse(use[, quantity[, where]])`, `HasSpaceForItem(item, quantity)`, `CanItemFitInContainer(item, container)` over the client's profile. **Not ported**: `Inventory:GetSlotByItemInst`, `PutItem`, `PushCursor`, `SwapItem`, `PopItem` (the mutators belong to another worker).
+- Lua (W4i batch 13, `eq.create_npc`): `eq.create_npc(table, x, y, z, heading)` builds the NPC type from the table and adds the NPC (`new NPC(npc_type, nullptr, pos)` + `AddNPC`). **Kept C++ quirks** (`LuaCreateNPCParse`): a numeric field the table leaves out (or gives with the wrong Lua type) is not given its default: the macro writes the default into `size` (`npc_type->size = default_value`), so every missing field stays 0 (the type is memset), the NPC's size is the default of the *last* missing field (a `size` the table gave is overwritten by any later missing field), and `level`, `max_hp`, `runspeed` and the others the table forgets are 0. A bool field takes only a Lua boolean, a numeric field only a Lua number, a string field only a Lua string (else its default text); a number is cast through a 64-bit integer (the C++ cast of an out-of-range number is undefined; it wraps here), strings are cut to their buffer less one byte (**Fixed vs C++**, memory safety: `strncpy` into a full buffer leaves no end). Pinned by `create_npc_missing_fields_put_their_defaults_into_size` (eq-quest-lua) and `a_created_npc_has_the_tables_fields` (zone). Parsed and dropped (the zone has no member): `ranged_type`, `ammo_idfile`, `qglobal`, `mount_color`, `private_corpse`.

@@ -993,14 +993,75 @@ impl Server {
         self.tasks.load_tasks(&self.db).await
     }
 
+    /// `Client::HasTaskRequestCooldownTimer`: a GM never has one (and is told so).
+    pub(crate) fn has_task_request_cooldown(&mut self, id: u16) -> bool {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
+        if c.task_request_timer.check() {
+            c.task_request_timer.disable();
+        }
+        if c.get_gm() {
+            c.message(
+                crate::worldserver::chat::WHITE,
+                "Your GM flag prevents you from having a task request cooldown.",
+            );
+        }
+        !c.get_gm() && c.task_request_timer.enabled()
+    }
+
+    /// `Client::SendTaskRequestCooldownTimerMessage`: "you can't request another task for N minutes and
+    /// S seconds".
+    pub(crate) fn send_task_request_cooldown_message(&mut self, id: u16) {
+        const TASK_REQUEST_COOLDOWN_TIMER: u32 = 6011;
+        if !self.has_task_request_cooldown(id) {
+            return;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let seconds = c.task_request_timer.remaining() / 1000;
+        let name = c.name.clone();
+        c.message_string_args(
+            crate::worldserver::chat::YELLOW,
+            TASK_REQUEST_COOLDOWN_TIMER,
+            &[
+                b".",
+                b".",
+                &name,
+                (seconds / 60).to_string().as_bytes(),
+                (seconds % 60).to_string().as_bytes(),
+            ],
+        );
+    }
+
+    /// `Client::StartTaskRequestCooldownTimer`: `TaskSystem:RequestCooldownTimerSeconds`, and the client is told
+    /// (`OP_TaskRequestTimer`, milliseconds).
+    pub(crate) fn start_task_request_cooldown(&mut self, id: u16) {
+        let ms = (self
+            .rules
+            .i("TaskSystem:RequestCooldownTimerSeconds")
+            .max(0) as u32)
+            .saturating_mul(1000);
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        c.task_request_timer.start(ms.max(1));
+        c.queue(OP_TaskRequestTimer, ms.to_le_bytes().to_vec());
+    }
+
     pub fn handle_task_quest_set_selector(
         &mut self,
         client_id: u16,
         mob_id: u16,
         tasks: &[u32],
-        _ignore_cooldown: bool,
+        ignore_cooldown: bool,
     ) {
         if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        if !ignore_cooldown && self.has_task_request_cooldown(client_id) {
+            self.send_task_request_cooldown_message(client_id);
             return;
         }
         // any shared task in the list sends the whole list to the shared task selector
@@ -1190,6 +1251,9 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&client_id) {
             self.tasks
                 .send_single_active_task_to_client(c, &task_snapshot, false);
+        }
+        self.start_task_request_cooldown(client_id);
+        if let Some(c) = self.entity.clients.get_mut(&client_id) {
             c.message(
                 crate::worldserver::chat::DEFAULT_TEXT,
                 &format!("You have been assigned the task '{}'.", task.title),

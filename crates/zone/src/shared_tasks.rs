@@ -330,6 +330,8 @@ impl Server {
             .tasks
             .build_task_select_window_type(mob_id, &list, TaskType::Shared);
         c.queue(OP_SharedTaskSelectWindow, pkt);
+        // the request timer is only set when the selection is shown (not for failed validations)
+        self.start_task_request_cooldown(id);
     }
 
     // ---------------------------------------------------------------- world -> zone

@@ -2052,6 +2052,7 @@ impl Server {
                     true,
                 );
                 self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_SHOW, 1, true);
+                self.client_update_who(id, 0);
                 crate::guilds::GuildManager::send_guild_refresh(
                     &self.world,
                     new_id,
@@ -2192,6 +2193,7 @@ impl Server {
         self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_ID, gid, true);
         self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_RANK, rank as u32, true);
         self.send_appearance(id, crate::guilds::APPEARANCE_GUILD_SHOW, 1, true);
+        self.client_update_who(id, 0);
 
         // Notify world server of new member
         crate::guilds::GuildManager::send_char_refresh(&self.world, 0, gid, char_id);
@@ -2457,6 +2459,7 @@ impl Server {
                 true,
             );
             self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_SHOW, 0, true);
+            self.client_update_who(tid, 0);
         }
         crate::guilds::GuildManager::send_char_refresh(
             &self.world,

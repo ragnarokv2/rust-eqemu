@@ -1114,6 +1114,7 @@ impl Server {
                                 1,
                                 true,
                             );
+                            self.client_update_who(lid, 0);
                             self.send_guild_zone_in_packets(lid).await;
                         }
                     }
@@ -1254,6 +1255,7 @@ impl Server {
                             true,
                         );
                         self.send_appearance(tid, crate::guilds::APPEARANCE_GUILD_RANK, 0, true);
+                        self.client_update_who(tid, 0);
                     }
                     crate::guilds::GuildManager::send_char_refresh(
                         &self.world,
@@ -1287,6 +1289,7 @@ impl Server {
                             crate::guilds::GUILD_MEMBER as u32,
                             true,
                         );
+                        self.client_update_who(tid, 0);
                         self.send_guild_zone_in_packets(tid).await;
                     }
                     crate::guilds::GuildManager::send_char_refresh(

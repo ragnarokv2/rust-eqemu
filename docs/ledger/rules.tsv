@@ -61,7 +61,7 @@ Character:ItemEnduranceRegenCap	present	crates/zone/src/vitals.rs	-	int
 Character:ItemExtraDmgCap	present	crates/zone/src/bonuses.rs	-	int
 Character:HasteCap	present	crates/eq-formulas/src/rules.rs	-	int
 Character:Hastev3Cap	present	crates/eq-formulas/src/rules.rs	-	int
-Character:HeroicStatsUseDataBucketsToScale	missing		-	bool
+Character:HeroicStatsUseDataBucketsToScale	present	crates/zone/src/bonuses.rs	-	bool
 Character:HeroicIntelligenceIncreaseSpellDmgMultiplier	present	crates/zone/src/bonuses.rs	-	real
 Character:HeroicWisdomIncreaseHealAmtMultiplier	present	crates/zone/src/bonuses.rs	-	real
 Character:HeroicStrengthMultiplier	present	crates/zone/src/bonuses.rs	-	real
@@ -315,8 +315,8 @@ Zone:LevelBasedEXPMods	present	crates/eq-formulas/src/rules.rs	-	bool
 Zone:WeatherTimer	present	crates/zone/src/zone.rs	-	int
 Zone:EnableLoggedOffReplenishments	present	crates/zone/src/client_packet.rs	-	bool
 Zone:MinOfflineTimeToReplenishments	present	crates/zone/src/client_packet.rs	-	int
-Zone:UseZoneController	missing		-	bool
-Zone:EnableZoneControllerGlobals	missing		-	bool
+Zone:UseZoneController	present	crates/zone/src/zone_controller.rs	-	bool
+Zone:EnableZoneControllerGlobals	present	crates/zone/src/zone_controller.rs	-	bool
 Zone:GlobalLootMultiplier	present	crates/zone/src/loot.rs	-	int
 Zone:KillProcessOnDynamicShutdown	present	crates/zone/src/zone_boot.rs	-	bool
 Zone:SpawnEventMin	present	crates/zone/src/zone_npcs.rs	-	int
@@ -424,7 +424,7 @@ Spells:BreakFeignDeathWhenCastOn	present	crates/zone/src/feign.rs	-	real
 Spells:BreakSneakWhenCastOn	present	crates/zone/src/bonus_consumers.rs	-	real
 Spells:EnableResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	bool
 Spells:SpellResistSoftCap	present	crates/eq-formulas/src/rules.rs	-	int
-Spells:AllowItemTGB	missing		-	bool
+Spells:AllowItemTGB	present	crates/zone/src/spell_targets.rs	-	bool
 Spells:NPCInnateProcOverride	present	crates/zone/src/procs.rs	-	bool
 Spells:OldRainTargets	present	crates/zone/src/beacons.rs	-	bool
 Spells:CallOfTheHeroAggroClearDist	present	crates/zone/src/spell_last.rs	-	real
@@ -440,7 +440,7 @@ Spells:DOTsScaleWithSpellDmg	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:HOTsScaleWithHealAmt	present	crates/zone/src/spell_crit.rs	-	bool
 Spells:CompoundLifetapHeals	present	crates/zone/src/death.rs	-	bool
 Spells:UseFadingMemoriesMaxLevel	present	crates/zone/src/spell_melee.rs	-	bool
-Spells:FixBeaconHeading	missing		-	bool
+Spells:FixBeaconHeading	present	crates/zone/src/beacons.rs	-	bool
 Spells:UseSpellImpliedTargeting	present	crates/zone/src/spells.rs	-	bool
 Spells:BuffsFadeOnDeath	present	crates/zone/src/death.rs	-	bool
 Spells:IllusionsAlwaysPersist	present	crates/eq-formulas/src/rules.rs	-	bool
@@ -522,7 +522,7 @@ Combat:QuiverHasteCap	present	crates/zone/src/special_attacks.rs	-	int
 Combat:BerserkerFrenzyStart	present	crates/zone/src/client_process.rs	-	int
 Combat:BerserkerFrenzyEnd	present	crates/zone/src/client_process.rs	-	int
 Combat:OneProcPerWeapon	present	crates/zone/src/procs.rs	-	bool
-Combat:ProjectileDmgOnImpact	missing		-	bool
+Combat:ProjectileDmgOnImpact	present	crates/zone/src/special_attacks.rs	-	bool
 Combat:MeleePush	present	crates/zone/src/combat.rs	-	bool
 Combat:MeleePushChance	present	crates/zone/src/combat.rs	-	int
 Combat:MeleePushForceClientPercent	present	crates/zone/src/combat.rs	-	real
@@ -837,7 +837,7 @@ Chat:KarmaGlobalChatLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:GlobalChatLevelLimit	present	crates/ucs/src/rules.rs	-	int
 Chat:AutoInjectSaylinksToSay	present	crates/eq-quest-lua/src/bindings.rs	-	bool
 Chat:AutoInjectSaylinksToClientMessage	present	crates/eq-quest-lua/src/api.rs	-	bool
-Chat:QuestDialogueUsesDialogueWindow	missing		-	bool
+Chat:QuestDialogueUsesDialogueWindow	present	crates/eq-quest-lua/src/bindings.rs	-	bool
 Chat:DialogueWindowAnimatesNPCsIfNoneSet	present	crates/zone/src/dialogue_window.rs	-	bool
 Chat:AlwaysCaptureCommandText	present	crates/zone/src/chat.rs	-	bool
 Merchant:UsePriceMod	present	crates/zone/src/merchant.rs	-	bool

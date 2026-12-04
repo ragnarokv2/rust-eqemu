@@ -2381,7 +2381,7 @@ impl Server {
         let ms = crate::combat::delay_ms(delay, haste, self.rules.i("Combat:MinHastedDelay"));
         if let Some(n) = self.entity.npcs.get_mut(&id) {
             n.combat.ranged.start(ms as i32);
-            n.combat.ranged_ms = ms as u32;
+            n.combat.ranged_ms = ms;
         }
         for _ in 0..attacks {
             let dist = dist_squared(a, b);

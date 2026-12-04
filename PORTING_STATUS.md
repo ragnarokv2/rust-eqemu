@@ -3275,3 +3275,9 @@ Still not ported: `SetBreathLevel` 246 (no reader upstream; the effect is `break
   party (group of two or more) or raid string, the hot zone wording, or with `Character:ShowExpValues` 1/2 the amount (and the percent of the level)
   as plain text; `AA:SoundForAAEarned` plays the AA sound when a point is earned. Not ported: the resurrection message and the experience loss message
   (death keeps its own path), `QueryServ:PlayerLogAARate`.
+- Aggro: `Aggro:TunnelVisionAggroMod` (the TunnelVision ability scales hate for anyone but the current target, by its own percent or the rule) and
+  `Aggro:InitialPetAggroBonus` (a charmed NPC's first hate) in both hate paths (swing and `npc_add_to_hate_list`); the initial bonus now joins the hate before
+  Improved Taunt scales it, as in `Mob::AddToHateList`.
+- `Character:UnmemSpellsOnDeath` (`Client::UnmemSpellAll` in `Client::Death`): the gems empty on death, the client is told only with `Character:RespawnFromHover`.
+- Deferred, with the reason: AFK/idle (`Character:EnableAutoAFK`, the idle/AFK seconds, `AutoIdleFilterPackets`: needs the `ResetAFKTimer` calls of about eight
+  actions, the filtered packet list and `SyncWorldPositionsToClient`; default off), `Combat:EnableSneakPull`, the sneaking pull of `AIYellForHelp`.

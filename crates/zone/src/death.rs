@@ -14,6 +14,9 @@ use crate::pod;
 use crate::structs::emu::{ExpUpdate_Struct, NewSpawn_Struct};
 use crate::timer::Timer;
 
+/// `SpecialAbility::RangedAttackImmunity`
+const RANGED_ATTACK_IMMUNITY: usize = 46;
+
 /// A corpse in the zone: an NPC's (loot from the NPC) or a player's (`player`, player_corpse.rs).
 pub struct Corpse {
     pub position: [f32; 4],
@@ -274,6 +277,24 @@ impl Server {
         {
             return;
         }
+        // `SpecialAbility::RangedAttackImmunity` (Mob::CommonDamage): an arrow or a thrown weapon does nothing
+        // to the mob, the hit goes on as an invulnerable one
+        let ranged_immune;
+        let hit = if matches!(hit.skill, 7 | 51)
+            && self
+                .entity
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.ai.special[RANGED_ATTACK_IMMUNITY] != 0)
+        {
+            ranged_immune = DamageHitInfo {
+                damage_done: eq_formulas::combat::DMG_INVULNERABLE,
+                ..hit.clone()
+            };
+            &ranged_immune
+        } else {
+            hit
+        };
         // NPC::Damage on an LDoN chest: a locked one takes nothing, a trapped one goes off
         if self.entity.npcs.contains_key(&target) && self.ldon_chest_is_hit(target, source).await {
             return;
@@ -1386,6 +1407,38 @@ mod tests {
         assert!(remainder.is_empty());
         let fields: Vec<_> = fields.iter().copied().map(u32::from_le_bytes).collect();
         assert_eq!(fields, [32, 55, 32, 2, u32::MAX, 36, 17, 0]);
+    }
+
+    /// `SpecialAbility::RangedAttackImmunity` (46): an arrow or a thrown weapon takes nothing from the NPC and
+    /// the damage packet says invulnerable (-5); a sword and an NPC without the ability are as before.
+    #[tokio::test]
+    async fn an_npc_immune_to_ranged_attacks_takes_nothing_from_an_arrow() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let hp = |s: &Server| s.entity.npcs[&npc].current_hp;
+        let full = hp(&s);
+        let hit = |skill| DamageHitInfo {
+            damage_done: 10,
+            skill,
+            ..Default::default()
+        };
+        s.apply_damage(client, npc, &hit(7), None, false).await;
+        assert_eq!(hp(&s), full - 10, "an arrow without the ability");
+        s.entity.npcs.get_mut(&npc).unwrap().ai.special[46] = 1;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        for skill in [7, 51] {
+            s.apply_damage(client, npc, &hit(skill), None, false).await;
+        }
+        assert_eq!(hp(&s), full - 10, "archery and throwing");
+        // CombatDamage_Struct: target u16, source u16, type u8, spell u16, damage i32
+        let shown: Vec<i32> = s.entity.clients[&client]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_Damage)
+            .map(|(_, b)| i32::from_le_bytes([b[7], b[8], b[9], b[10]]))
+            .collect();
+        assert_eq!(shown, [-5, -5]);
+        s.apply_damage(client, npc, &hit(1), None, false).await;
+        assert_eq!(hp(&s), full - 20, "a sword");
     }
 
     /// The kill belongs to the party with the most damage together: two grouped players with 30 each

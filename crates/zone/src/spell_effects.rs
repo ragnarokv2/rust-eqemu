@@ -397,6 +397,15 @@ impl Server {
         if s.detrimental && self.entity.clients.get(&target).is_some_and(|c| c.gminvul) {
             return;
         }
+        // SpellOnTarget's `IsAttackAllowed`: a detrimental spell does not take hold on an NPC that may not be
+        // harmed (HarmFromClientImmunity, ClientDamageImmunity, NPCDamageImmunity); bind sight passes
+        if s.detrimental
+            && caster != target
+            && !s.effect_id.contains(&73)
+            && self.harm_immune(caster, target)
+        {
+            return;
+        }
         // Harmony of a client needs a target within its level (SpellOnTarget)
         if self.harmony_blocks(caster, target, entry) {
             return;
@@ -2204,6 +2213,59 @@ pub(crate) mod tests {
         s.spells.insert_for_test(nuke.clone());
         s.land_spell(caster, npc, &mob, &nuke).await;
         assert_eq!(s.entity.clients[&caster].combat_hp(), 150);
+    }
+
+    /// SpellOnTarget's `IsAttackAllowed`: a detrimental spell does nothing to an NPC with `HarmFromClientImmunity`
+    /// (35) whoever casts it, nothing from a client to one with `ClientDamageImmunity` (47), nothing from an NPC
+    /// to one with `NPCDamageImmunity` (48); a beneficial spell lands.
+    #[tokio::test]
+    async fn a_harmful_spell_does_not_land_on_an_npc_that_may_not_be_harmed() {
+        let (mut s, caster, npc) = zone_fixture();
+        let other = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
+        ));
+        let nuke = spell(351, se::CURRENT_HP, -10, 0, true);
+        let heal = spell(352, se::CURRENT_HP, 5, 0, false);
+        s.spells.insert_for_test(nuke.clone());
+        s.spells.insert_for_test(heal.clone());
+        let by_client = s.spell_mob(caster).unwrap();
+        let by_npc = s.spell_mob(other).unwrap();
+        let hp = |s: &Server| s.entity.npcs[&npc].current_hp;
+        // (ability, the client's spell lands, the NPC's spell lands)
+        for (ability, client_lands, npc_lands) in [
+            (35, false, false),
+            (47, false, true),
+            (48, true, false),
+            (0, true, true),
+        ] {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.ai.special[35] = 0;
+            n.ai.special[47] = 0;
+            n.ai.special[48] = 0;
+            n.ai.special[ability] = 1;
+            n.current_hp = 100;
+            assert_eq!(s.attack_allowed(caster, npc), client_lands, "{ability}");
+            assert_eq!(s.attack_allowed(other, npc), npc_lands, "{ability}");
+            s.land_spell(caster, npc, &by_client, &nuke).await;
+            assert_eq!(hp(&s) < 100, client_lands, "a client's nuke, {ability}");
+            s.entity.npcs.get_mut(&npc).unwrap().current_hp = 100;
+            s.land_spell(other, npc, &by_npc, &nuke).await;
+            assert_eq!(hp(&s) < 100, npc_lands, "an NPC's nuke, {ability}");
+        }
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.ai.special[35] = 1;
+        n.current_hp = 50;
+        s.land_spell(caster, npc, &by_client, &heal).await;
+        assert_eq!(hp(&s), 55, "a heal lands");
     }
 
     /// Combat:EXPFromDmgShield: a player's damage shield damage counts for hate (and experience) only under the

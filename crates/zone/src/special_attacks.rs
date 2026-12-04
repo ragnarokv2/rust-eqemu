@@ -528,7 +528,7 @@ impl Server {
 
     /// `Mob::IsAttackAllowed`: a living client or NPC other than the attacker. Pets count as their
     /// owner; two players may fight when both carry the PVP flag or duel each other. (The zone's
-    /// `CanDoCombat`, the special abilities and PVP regions are checked elsewhere or not ported.)
+    /// `CanDoCombat` and PVP regions are checked elsewhere or not ported.)
     /// A mob of body type NoTarget (11) or NoTarget2 (60) can be neither attacked nor cast on, except a swarm
     /// pet when `Pets:UnTargetableSwarmPet` makes the pets untargetable by body type (`IsAttackAllowed`,
     /// `SpellOnTarget`).
@@ -540,8 +540,22 @@ impl Server {
             && !(self.rules.b("Pets:UnTargetableSwarmPet") && n.swarm.is_some())
     }
 
+    /// The special abilities of `Mob::IsAttackAllowed`: nobody may harm an NPC with `HarmFromClientImmunity` (35),
+    /// no client one with `ClientDamageImmunity` (47), no NPC one with `NPCDamageImmunity` (48).
+    pub(crate) fn harm_immune(&self, source: u16, target: u16) -> bool {
+        let Some(n) = self.entity.npcs.get(&target) else {
+            return false;
+        };
+        n.ai.special[35] != 0
+            || (n.ai.special[47] != 0 && self.entity.clients.contains_key(&source))
+            || (n.ai.special[48] != 0 && self.entity.npcs.contains_key(&source))
+    }
+
     pub(crate) fn attack_allowed(&self, source: u16, target: u16) -> bool {
         if source == target || !self.fighter_alive(source) || !self.fighter_alive(target) {
+            return false;
+        }
+        if self.harm_immune(source, target) {
             return false;
         }
         if self.untargetable(target) {

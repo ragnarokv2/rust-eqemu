@@ -17,8 +17,7 @@
 //! extra damage (`Spells:DOTsScaleWithSpellDmg`, `Spells:DOTBonusDamageSplitOverDuration`) on a critical tick and a
 //! plain one alike.
 //!
-//! Not ported: the item side of the critical chances
-//! (the worn effects of 294 / 170 are not item bonuses here).
+//! The critical chances and ratios count the caster's worn and focus item effects (`crit_bonus_sum`).
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -74,6 +73,26 @@ impl Server {
     /// The effect `effect` over the caster's buffs and AAs (`spellbonuses.* + aabonuses.*`).
     pub(crate) fn bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
         self.buff_effect_sum(id, effect).0 + self.aa_effect_sum(id, effect)
+    }
+
+    /// [`bonus_sum`](Self::bonus_sum) plus `itembonuses`: a client's worn and focus item effects (the C++
+    /// `itembonuses.Critical*` terms; Frenzied Devastation counts its limit value).
+    fn crit_bonus_sum(&mut self, id: u16, effect: i32) -> i64 {
+        let item: i64 = self.entity.clients.get(&id).map_or(0, |c| {
+            c.vitals
+                .worn_fx
+                .iter()
+                .filter(|f| f.id == effect)
+                .map(|f| {
+                    i64::from(if effect == FRENZIED_DEVASTATION {
+                        f.limit
+                    } else {
+                        f.value
+                    })
+                })
+                .sum()
+        });
+        self.bonus_sum(id, effect) + item
     }
 
     /// `Mob::GetDecayEffectValue`: the crit chance of the caster's buffs with `effect` (SE 433 to 435: base value
@@ -367,9 +386,9 @@ impl Server {
         let manaburn_cap = i64::from(self.rules.i("Spells:LegacyManaburnCap"));
         let legacy_manaburn = self.rules.b("Spells:LegacyManaburn") && spell.id == SPELL_MANA_BURN;
         let mut chance = i64::from(self.rules.i("Spells:BaseCritChance"));
-        chance += self.bonus_sum(caster, CRITICAL_SPELL_CHANCE);
-        chance += self.bonus_sum(caster, SPELL_CRIT_CHANCE);
-        chance += self.bonus_sum(caster, FRENZIED_DEVASTATION);
+        chance += self.crit_bonus_sum(caster, CRITICAL_SPELL_CHANCE);
+        chance += self.crit_bonus_sum(caster, SPELL_CRIT_CHANCE);
+        chance += self.crit_bonus_sum(caster, FRENZIED_DEVASTATION);
         let wizard = client_class.is_some_and(|(is_wizard, level)| {
             is_wizard && i32::from(level) >= self.rules.i("Spells:WizCritLevel")
         });
@@ -392,7 +411,7 @@ impl Server {
             let mut critical = false;
             if self.roll_percent(chance) {
                 critical = true;
-                ratio += self.bonus_sum(caster, SPELL_CRIT_DMG_INCREASE);
+                ratio += self.crit_bonus_sum(caster, SPELL_CRIT_DMG_INCREASE);
                 ratio += self.bonus_limit_max(caster, CRITICAL_SPELL_CHANCE);
             } else if wizard && self.roll_percent(i64::from(self.rules.i("Spells:WizCritChance"))) {
                 // the Wizard innate critical: a random ratio, not a set one
@@ -482,7 +501,7 @@ impl Server {
         let base = value;
         let focus = i64::from(self.focus_effect_ex(caster, FocusKind::Damage, spell, true));
         let fc = self.fc_damage(caster, target, spell, true);
-        let mut chance = self.bonus_sum(caster, CRITICAL_DOT_CHANCE)
+        let mut chance = self.crit_bonus_sum(caster, CRITICAL_DOT_CHANCE)
             + self.decay_effect_value(caster, spell, 433);
         if spell.override_crit_chance > 0 && chance > i64::from(spell.override_crit_chance) {
             chance = i64::from(spell.override_crit_chance);
@@ -490,7 +509,7 @@ impl Server {
         let critical = spell.formula.detrimental && chance > 0 && self.roll_percent(chance);
         // the crit ratio of the extra amounts (the plain tick counts them once)
         let ratio = if critical {
-            200 + self.bonus_sum(caster, DOT_CRIT_DMG_INCREASE)
+            200 + self.crit_bonus_sum(caster, DOT_CRIT_DMG_INCREASE)
         } else {
             100
         };
@@ -538,10 +557,10 @@ impl Server {
         let base = value;
         let instant = spell.formula.buff_duration < 1;
         let chance = if instant {
-            self.bonus_sum(caster, CRITICAL_HEAL_CHANCE)
+            self.crit_bonus_sum(caster, CRITICAL_HEAL_CHANCE)
                 + self.decay_effect_value(caster, spell, 434)
         } else {
-            self.bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
+            self.crit_bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
                 + self.decay_effect_value(caster, spell, 435)
         };
         let critical = chance > 0 && self.roll_percent(chance);
@@ -751,6 +770,22 @@ mod tests {
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -100);
         bonus_buff(&mut s, client, SPELL_CRIT_CHANCE, 100, 0);
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -150);
+    }
+
+    /// `itembonuses.CriticalSpellChance` and `SpellCritDmgIncrease`: worn item effects make a critical and
+    /// raise its ratio like buffs. Before, items did nothing for spell crits.
+    #[test]
+    fn worn_items_add_to_the_spell_critical_chance_and_ratio() {
+        let (mut s, client, _npc) = world(5);
+        let nuke = spell(10, true, 0);
+        let fx = |id: i32, value: i32| crate::spell_bonuses::Fx {
+            id,
+            value,
+            ..Default::default()
+        };
+        s.entity.clients.get_mut(&client).unwrap().vitals.worn_fx =
+            vec![fx(SPELL_CRIT_CHANCE, 100), fx(SPELL_CRIT_DMG_INCREASE, 30)];
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -130);
     }
 
     /// A critical blast: the ratio is the base plus SE_SpellCritDmgIncrease and the limit value of

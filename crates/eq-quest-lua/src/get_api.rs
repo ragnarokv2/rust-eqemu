@@ -218,6 +218,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("LeaveGroup", Client),
     ("SetItemCooldown", Client),
     ("ResetItemCooldown", Client),
+    ("LoadZoneFlags", Client),
     ("ResetDisciplineTimer", Client),
     ("ResetAllDisciplineTimers", Client),
     ("ResetCastbarCooldownBySlot", Client),
@@ -349,6 +350,7 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
 }
 
 pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
+    crate::exp_mod_api::add_client_methods(m);
     for &(name, who, ty) in GETTERS {
         m.add_method(name, move |lua, e, args: Variadic<Value>| {
             let a = nums(&args);

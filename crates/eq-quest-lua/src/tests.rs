@@ -385,6 +385,16 @@ impl QuestHost for Fake {
                 Some("1".into())
             }
             crate::DataCall::IpExemption { ip } => (ip == "10.1.2.3").then(|| "4".into()),
+            crate::DataCall::NameLookup { what, id, name } if what.starts_with("recipe_") => {
+                Some(match what {
+                    "recipe_name" => format!("R{id}"),
+                    "recipe_made" => "4".into(),
+                    "recipe_learned" => "1".into(),
+                    "recipe_enable" | "recipe_disable" => "0".into(),
+                    w if w.starts_with("recipe_items_") => "11,12".into(),
+                    _ => format!("{}", name.parse::<i64>().unwrap_or(0) + 100),
+                })
+            }
             crate::DataCall::NameLookup { what, id, name } => match what {
                 "guild_id" | "group_id" | "raid_id" => Some(id.wrapping_add(1).to_string()),
                 "char_id" => Some(name.len().to_string()),
@@ -3902,6 +3912,143 @@ end"#,
     assert!(
         c.iter()
             .any(|l| l.contains("I am unable to locate NPC type 999")),
+        "{c:?}"
+    );
+}
+
+#[test]
+fn peq_zone_flag_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetPEQZoneFlag(5)
+  c:ClearPEQZoneFlag(6)
+  c:LoadZoneFlags()
+  c:LoadPEQZoneFlags()
+  c:SendPEQZoneFlagInfo(c)
+  c:SendZoneFlagInfo(c)
+  e.self:Say(tostring(c:HasPEQZoneFlag(5)) .. #c:GetPEQZoneFlags())
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let d = host.data_log.borrow().join("|");
+    assert!(
+        d.contains("peq_flag_set") && d.contains("peq_flag_clear"),
+        "{d}"
+    );
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as u32)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            ("LoadZoneFlags", 0),
+            ("SendPEQZoneFlagInfo", CLIENT),
+            ("SendZoneFlagInfo", CLIENT)
+        ]
+    );
+}
+
+#[test]
+fn exp_modifier_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetEXPModifier(1.5)
+  c:SetAAEXPModifier(5, 2.5)
+  c:SetEXPModifier(5, 2.5, 3)
+  eq.set_exp_modifier_by_char_id(3, 10, 0.5)
+  eq.set_aa_exp_modifier_by_char_id(3, 10, 0.25, 2)
+  e.self:Say(c:GetEXPModifier() .. "," .. c:GetAAEXPModifier(5) .. "," .. eq.get_exp_modifier_by_char_id(3, 5, 1))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    use crate::ExpModScope::*;
+    let sets: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::ExpModifierSet {
+                character,
+                zone,
+                version,
+                value,
+                aa,
+                scope,
+            } => Some((character, zone, version, value, aa, scope)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        sets,
+        vec![
+            (3, 0, -1, 1.5, false, Loaded),
+            (3, 5, -1, 2.5, true, Client),
+            (3, 5, 3, 2.5, false, Client),
+            (3, 10, -1, 0.5, false, Row),
+            (3, 10, 2, 0.25, true, Row),
+        ]
+    );
+    // the fake host answers none of the reads: 1.0
+    assert!(
+        host.calls().join("|").contains("say 7 1,1,1"),
+        "{:?}",
+        host.calls()
+    );
+}
+
+#[test]
+fn recipe_calls_read_the_database() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  local ids = eq.get_recipe_success_item_ids(5)
+  e.self:Say(eq.get_recipe_name(5) .. "," .. #ids .. ids[2] .. "," .. #eq.get_recipe_container_item_ids(5) .. "," ..
+    eq.get_recipe_fail_count(5, 7) .. "," .. eq.get_recipe_component_count(5, 1) .. "," ..
+    eq.get_recipe_made_count(5) .. tostring(eq.has_recipe_learned(5)) .. "," .. c:GetRecipeMadeCount(5) ..
+    tostring(c:HasRecipeLearned(5)) .. tostring(eq.enable_recipe(5)) .. tostring(eq.disable_recipe(5)))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let c = host.calls();
+    assert!(
+        c.iter()
+            .any(|l| l.contains("R5,212,2,107,101,4true,4truefalsefalse")),
         "{c:?}"
     );
 }

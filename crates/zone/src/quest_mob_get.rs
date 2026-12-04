@@ -96,6 +96,9 @@ impl Server {
         ) {
             return Some(self.quest_task_set_get(id, key, args));
         }
+        if key.starts_with("Mem") && key.contains("EXPModifier") {
+            return Some(self.quest_exp_mod_get(id, key, args));
+        }
         if matches!(key, "GetItemCooldown" | "GetDisciplineTimer") {
             return self.quest_cooldown_get(id, key, args);
         }
@@ -754,6 +757,18 @@ impl Server {
             }
             "EnableTask" | "DisableTask" | "ResetTaskActivity" | "TaskSetSelector"
             | "UncompleteTask" => Box::pin(self.quest_task_set(id, key, a)).await,
+            "SendZoneFlagInfo" => self.send_zone_flag_info(id, a[0] as i64 as u16),
+            "SendPEQZoneFlagInfo" => self.send_peq_zone_flag_info(id, a[0] as i64 as u16).await,
+            // Client::LoadZoneFlags
+            "LoadZoneFlags" => {
+                let cid = self.entity.clients.get(&id).map(|c| c.character_id);
+                if let Some(cid) = cid {
+                    let flags = self.db.zone_flags(cid).await;
+                    if let Some(c) = self.cl(id) {
+                        c.zone_flags = flags.into_iter().collect();
+                    }
+                }
+            }
             "SetItemCooldown"
             | "ResetItemCooldown"
             | "ResetDisciplineTimer"

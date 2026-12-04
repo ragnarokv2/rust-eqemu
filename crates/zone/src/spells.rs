@@ -145,11 +145,16 @@ fn passes_fizzle(
         return true;
     }
     let spell = &entry.formula;
+    // `spells[spell_id].classes[GetClass() - 1]`; a class id that is no player class (0, or over 16 as
+    // `#set class_permanent` allows) has no level in the spell: 255, as for a class that never gets it
+    let level = usize::from(mob.class)
+        .checked_sub(1)
+        .and_then(|i| spell.classes.get(i))
+        .map_or(255, |&l| i32::from(l));
     // Mastery of the Past: spells of a lower class level never fizzle
-    if i32::from(spell.classes[usize::from(mob.class - 1)]) < i32::from(no_fizzle_level) {
+    if level < i32::from(no_fizzle_level) {
         return true;
     }
-    let level = i32::from(spell.classes[usize::from(mob.class - 1)]);
     let skill = usize::try_from(spell.skill)
         .ok()
         .and_then(|i| mob.skill.get(i))
@@ -1223,6 +1228,21 @@ mod tests {
         assert!(!roll(0));
         assert!(!roll(60));
         assert!(roll(61));
+        // a class id that is no player class has no level in the spell: the check runs with 255
+        for class in [0u8, 17, 41, 255] {
+            let odd = Mob {
+                class,
+                level: 1,
+                ..Default::default()
+            };
+            assert!(!passes_fizzle(
+                &odd,
+                &entry,
+                &rules,
+                &mut FormulaRandom(&mut Scripted::new(&[0.0, 0.0])),
+                61,
+            ));
+        }
     }
 
     #[test]

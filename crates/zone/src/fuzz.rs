@@ -321,6 +321,24 @@ async fn one_seed(
     ));
     let me = add_client(&mut s, "Fuzzer", 1);
     let other = add_client(&mut s, "Victim", 2);
+    // every other seed is a character a GM gave a class, a race or a level no player has (`#set
+    // class_permanent` and the others take any number): no table may be read with it unchecked
+    if seed.is_multiple_of(2) {
+        const CLASSES: [u8; 8] = [0, 17, 32, 33, 41, 100, 200, 255];
+        const RACES: [u16; 6] = [0, 13, 127, 733, 2_000, u16::MAX];
+        const LEVELS: [u8; 4] = [0, 1, 127, 255];
+        let n = (seed / 2) as usize;
+        if let Some(c) = s.cl(me) {
+            match n % 3 {
+                0 => c.class_ = CLASSES[n / 3 % CLASSES.len()],
+                1 => c.race = RACES[n / 3 % RACES.len()],
+                _ => c.level = LEVELS[n / 3 % LEVELS.len()],
+            }
+            c.pp.class_ = u32::from(c.class_);
+            c.pp.race = u32::from(c.race);
+            c.pp.level = u32::from(c.level);
+        }
+    }
     // a client that has not finished zoning in: the connecting opcodes get hostile input too
     let newbie = add_client(&mut s, "Newbie", 3);
     if let Some(c) = s.cl(newbie) {

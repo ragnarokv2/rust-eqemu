@@ -83,6 +83,18 @@ pub trait ZoneHooks: Send + Sync {
     /// The client was sent its own HP (`vitals::STATS_HP`) and/or mana and endurance
     /// (`STATS_MANA_END`) since the last frame (Mob::SendHPUpdate, Client::SendManaUpdate); stock: nothing
     fn self_stats_sent(&self, z: &mut Server, client: u16, mask: u8) {}
+    /// Client::AddEXP(ExpSource::Kill, exp, conlevel): a solo or group kill paid the client experience
+    /// (a raid kill does not come here, a gray con never does); `consider` is the con level it was paid
+    /// at and `xp_rate` the client's XPRate (100 + its XPRateMod bonus). Stock: nothing
+    fn kill_exp<'a>(
+        &'a self,
+        z: &'a mut Server,
+        client: u16,
+        consider: u8,
+        xp_rate: i32,
+    ) -> Fut<'a, ()> {
+        Box::pin(async {})
+    }
     /// Z4: the client is gone (`~Client`)
     fn client_dropped<'a>(&'a self, z: &'a mut Server, client: u16) -> Fut<'a, ()> {
         Box::pin(async {})

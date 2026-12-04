@@ -715,6 +715,10 @@ impl Server {
             ..ExpZone::default()
         };
         let (old_level, old_exp) = (c.level, c.pp.exp);
+        let consider = self
+            .rules
+            .f()
+            .level_con(&self.rules.formula, c.level, npc.level);
         if apply_kill_exp(c, &self.combat_data, &self.rules, &z, &npc, bonus_pct) {
             let new_level = c.level;
             let gained = self.entity.clients.get(&id).map_or(0, |c| c.pp.exp);
@@ -740,6 +744,16 @@ impl Server {
             self.flush_client_events(id);
             Box::pin(self.client_save_character_data(id)).await;
         }
+        if consider != con::GRAY {
+            self.kill_exp_hook(id, consider as u8).await;
+        }
+    }
+
+    /// ZoneHooks::kill_exp for a client paid kill experience at con level `consider`
+    pub(crate) async fn kill_exp_hook(&mut self, id: u16, consider: u8) {
+        let xp_rate = self.fighter(id).map_or(100, |m| m.xp_rate);
+        let hooks = self.hooks.clone();
+        hooks.kill_exp(self, id, consider, xp_rate).await;
     }
 
     /// Client::Death for a client. Returns the client's entity id afterwards: a player who leaves
@@ -1292,6 +1306,63 @@ mod tests {
                 .outbox
                 .iter()
                 .all(|&(op, _)| op != OP_ZonePlayerToBind)
+        );
+    }
+
+    /// A solo kill tells the kill_exp hook the con level it paid at; a gray kill does not
+    #[tokio::test]
+    async fn kill_exp_hook_hears_of_a_paid_kill() {
+        use crate::client::Client;
+        use crate::itest::{dead_db, server, test_zone_row};
+        use crate::npc_types::NpcType;
+        use std::sync::{Arc, Mutex};
+
+        struct Seen(Mutex<Vec<(u16, u8, i32)>>);
+        impl crate::hooks::ZoneHooks for Seen {
+            fn kill_exp<'a>(
+                &'a self,
+                _z: &'a mut Server,
+                client: u16,
+                consider: u8,
+                xp_rate: i32,
+            ) -> crate::hooks::Fut<'a, ()> {
+                self.0.lock().unwrap().push((client, consider, xp_rate));
+                Box::pin(async {})
+            }
+        }
+        let seen = Arc::new(Seen(Mutex::new(vec![])));
+        let (mut s, _) = server(0, dead_db(), vec![test_zone_row()]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.hooks = seen.clone();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        c.class_ = 1;
+        c.race = 1;
+        c.pp.race = 1;
+        c.pp.level = 10;
+        c.pp.level2 = 10;
+        c.exp_enabled = true;
+        c.data_loaded = true;
+        let client = s.entity.add_client(c);
+        // the gray kill first: a paid kill may change the client's level
+        for level in [1, 10] {
+            let npc = Npc::new(
+                Arc::new(NpcType {
+                    level,
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            );
+            s.award_kill_exp(client, &npc).await;
+        }
+        // the even con (white) is heard, the gray one is not
+        assert_eq!(
+            *seen.0.lock().unwrap(),
+            vec![(client, con::WHITE as u8, 100)]
         );
     }
 

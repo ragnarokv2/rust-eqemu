@@ -606,7 +606,7 @@ NPC:BuffFriends	present	crates/zone/src/npc_spells.rs	-	bool
 NPC:EnableNPCQuestJournal	present	crates/eq-quest-lua/src/api.rs	-	bool
 NPC:LastFightingDelayMovingMin	present	crates/zone/src/ai.rs	-	int
 NPC:LastFightingDelayMovingMax	present	crates/zone/src/ai.rs	-	int
-NPC:SmartLastFightingDelayMoving	missing		-	bool
+NPC:SmartLastFightingDelayMoving	present	crates/zone/src/movement.rs	-	bool
 NPC:StartEnrageValue	present	crates/zone/src/special_attacks.rs	-	int
 NPC:LiveLikeEnrage	present	crates/zone/src/special_attacks.rs	-	bool
 NPC:EnableMeritBasedFaction	present	crates/zone/src/death.rs	-	bool

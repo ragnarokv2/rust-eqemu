@@ -16,7 +16,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4512 | 56 | 0 | 4508 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 198 | 805 | 805 | 0 | 0 | not counted |
-| Upstream functions | `functions.tsv` | 14760 | 7734 | 7026 | 2424 | 0 | 4602 | not counted |
+| Upstream functions | `functions.tsv` | 14760 | 7735 | 7025 | 2443 | 0 | 4582 | not counted |
 | Database tables | `db-tables.tsv` | 250 | 40 | 210 | 209 | 1 | 0 | not counted |
 | Database update entries | `db-updates.tsv` | 299 | 0 | 299 | 299 | 0 | 0 | not counted |
 | Developer tools | `dev-tools.tsv` | 32 | 15 | 17 | 12 | 5 | 0 | not counted |
@@ -113,7 +113,7 @@ Excluded: S1 bots: 142; S1 bots: read only by Client::SendBotCommandHelpWindow: 
 
 Unit: a function name with a body in a `.cpp` file of `zone/`, `world/`, `loginserver/`, `ucs/`, `queryserv/`, `eqlaunch/`, `shared_memory/`, `client_files/` or `common/` (overloads in one file are one unit). Excluded: the files of a scope decision, the Lua and GM command files that have their own inventory, and third-party code. Present means cited, not ported: the text of a non-test Rust file contains the qualified name (`Mob::CalcMaxHP`), or, for a function without a class, the name as a word of 8 or more characters. Unknown: no Rust file cites it; the function may be ported under another name, folded into another function, or absent. A row leaves `unknown` when a Rust file cites the name or `evidence.tsv` names the Rust code or the reason it is not needed.
 
-Excluded: S1 bots: 785; S2 mercenaries: 239; S3 Perl: 3029; S4 client versions other than RoF2: 131; S6b telnet console: 56; counted in gm-commands and gm-sub-commands: 306; counted in lua-api: 2915; third-party library: 273.
+Excluded: S1 bots: 785; S2 mercenaries: 240; S3 Perl: 3029; S4 client versions other than RoF2: 131; S6b telnet console: 56; counted in gm-commands and gm-sub-commands: 306; counted in lua-api: 2915; third-party library: 273.
 
 ### Database tables (`db-tables.tsv`)
 

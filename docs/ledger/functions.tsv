@@ -1610,27 +1610,27 @@ zone/client_packet.cpp Client::Handle_OP_MercenaryDismiss	excluded	S2 mercenarie
 zone/client_packet.cpp Client::Handle_OP_MercenaryHire	excluded	S2 mercenaries	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_MercenarySuspendRequest	excluded	S2 mercenaries	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_MercenarySwitch	excluded	S2 mercenaries	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_MercenaryTimerRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MoveCoin	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MoveItem	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MoveMultipleItems	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_MovementHistoryList	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_OpenContainer	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_OpenGuildTributeMaster	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_OpenInventory	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_OpenTributeMaster	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PDeletePetition	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PVPLeaderBoardDetailsRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PVPLeaderBoardRequest	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_MercenaryTimerRequest	excluded	S2 mercenaries	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MoveCoin	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MoveItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MoveMultipleItems	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_MovementHistoryList	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_OpenContainer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_OpenGuildTributeMaster	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_OpenInventory	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_OpenTributeMaster	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PDeletePetition	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PVPLeaderBoardDetailsRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PVPLeaderBoardRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_PetCommands	present	crates/zone/src/pets.rs	-	
-zone/client_packet.cpp Client::Handle_OP_Petition	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionBug	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionCheckIn	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionCheckout	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionDelete	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionQue	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionRefresh	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_PetitionResolve	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Petition	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionBug	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionCheckIn	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionCheckout	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionDelete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionQue	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionRefresh	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_PetitionResolve	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_PetitionUnCheckout	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_PickPocket	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_PickZone	unknown		-	

@@ -6,8 +6,9 @@
 //! the leader is gone (`Expedition:ChooseLeaderCooldownTime`). Also `ServerOP_DzSetSecondsRemaining`,
 //! `ServerOP_DzGetMemberStatuses` and `PurgeExpiredDynamicZones` at boot.
 //!
-//! Deviation (world keeps no cache, see dz.rs): the leader is changed by looking at the leader's character list
-//! entry once per pass instead of on each member status change, and only to a member that is online (upstream
+//! Deviation (world keeps no cache, see dz.rs): the leader is changed when a zone reports the leader offline
+//! (`dz_member_status_changed`) and by looking at the leader's character list entry once per pass instead of on
+//! each member status change, and only to a member that is online (upstream
 //! falls back to any member, which here would pass the lead around every pass); a dynamic zone is judged by its
 //! instance's start time and duration (a never-expiring instance never expires, `GetStaleIDs`).
 
@@ -159,7 +160,7 @@ impl World {
                 self.dz_check_expire_warning(key, expire_at - now, never)
                     .await;
                 if members > 1 {
-                    self.dz_check_leader(key, leader as u32).await;
+                    self.dz_check_leader(key, leader as u32, false).await;
                 }
             }
         }
@@ -186,14 +187,42 @@ impl World {
         self.zones_send_all(ops::DzExpireWarning, &b);
     }
 
-    /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game.
-    async fn dz_check_leader(&mut self, dz_id: u32, leader: u32) {
+    /// `DynamicZone::ProcessMemberStatusChange` in world: a zone reported a member's status; when it is the
+    /// leader going offline, an expedition with other members hands the lead on now (`ChooseNewLeader`) rather
+    /// than at the next pass (the leader's character list entry may not have gone yet).
+    pub(crate) async fn dz_member_status_changed(
+        &mut self,
+        dz_id: u32,
+        character_id: u32,
+        status: u8,
+    ) {
+        const OFFLINE: u8 = 2;
+        let rows = self
+            .db
+            .rows(&format!(
+                "SELECT dz.type, dz.leader_id, (SELECT COUNT(*) FROM {dm} m WHERE m.dynamic_zone_id = dz.id) \
+                 FROM {dz} dz WHERE dz.id = {dz_id}",
+                dz = self.db.t("dynamic_zones"),
+                dm = self.db.t("dynamic_zone_members"),
+            ))
+            .await;
+        let Some(r) = rows.first() else { return };
+        let (kind, leader, members) = (num(r, 0), num(r, 1) as u32, num(r, 2));
+        if kind == DZ_TYPE_EXPEDITION && members > 1 {
+            let leader_gone = character_id == leader && status == OFFLINE;
+            self.dz_check_leader(dz_id, leader, leader_gone).await;
+        }
+    }
+
+    /// `DynamicZone::CheckLeader` / `ChooseNewLeader` for a leader that is not in the game (`leader_gone`: a
+    /// zone said so).
+    async fn dz_check_leader(&mut self, dz_id: u32, leader: u32, leader_gone: bool) {
         let online = |w: &World, c: u32| {
             w.find_cle_by_character_id(c)
                 .and_then(|id| w.cle(id))
                 .is_some_and(|c| c.online >= Status::Zoning)
         };
-        if online(self, leader) {
+        if !leader_gone && online(self, leader) {
             return;
         }
         let cooldown = self.rules.i("Expedition:ChooseLeaderCooldownTime").max(0) as u64;
@@ -428,6 +457,28 @@ mod tests {
             // the boot purge: nothing stale is left
             w.dz_purge_expired().await;
             assert_eq!(ids(&w).await, [2]);
+            // a zone reports the leader (21) offline: the lead goes to 22, who is in a zone, even though 21's
+            // character list entry is still there; a member's report changes nothing
+            for ch in [21, 22] {
+                let mut e = crate::cle::Cle::blank(ch);
+                e.char_id = ch;
+                e.online = Status::InZone;
+                w.cles.push(e);
+            }
+            let leader = |w: &World| {
+                let t = format!("{prefix}dynamic_zones");
+                let db = w.db.clone();
+                async move {
+                    db.rows(&format!("SELECT leader_id FROM {t} WHERE id = 2"))
+                        .await
+                        .first()
+                        .map_or(-1, |r| num(r, 0))
+                }
+            };
+            w.dz_member_status_changed(2, 22, 2).await;
+            assert_eq!(leader(&w).await, 21);
+            w.dz_member_status_changed(2, 21, 2).await;
+            assert_eq!(leader(&w).await, 22);
             for t in TABLES {
                 c.query_drop(format!("DROP TABLE IF EXISTS {prefix}{t}"))
                     .await

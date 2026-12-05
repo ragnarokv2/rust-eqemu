@@ -1917,7 +1917,7 @@ zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	present	crates/zone/src/d
 zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessSetSwitchID	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::RemoveCharacterLockouts	present	crates/zone/src/dz_db.rs	-	2 definitions
@@ -11869,7 +11869,7 @@ world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src
 world/dynamic_zone.cpp DynamicZone::GetDatabase	excluded	trivial: accessor returning the world database global; Rust uses World::db	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::Process	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	unknown		-	
-world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	-	
+world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZoneMemberStatuses	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	-	evidence.tsv

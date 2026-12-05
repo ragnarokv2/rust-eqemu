@@ -10719,7 +10719,7 @@ zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills.rs	-	
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/zone/src/spell_projectile.rs	-	
+zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	

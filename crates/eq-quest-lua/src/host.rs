@@ -1684,6 +1684,16 @@ pub enum MobOp {
         focus: i32,
         can_riposte: bool,
     },
+    /// `Mob:ProjectileAnimation(to, item_id[, is_arrow[, speed[, angle[, tilt[, arc]]]]])`: 0 is the default
+    ProjectileAnimation {
+        to: u32,
+        item_id: u32,
+        is_arrow: bool,
+        speed: f32,
+        angle: f32,
+        tilt: f32,
+        arc: f32,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

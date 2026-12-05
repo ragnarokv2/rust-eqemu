@@ -238,6 +238,39 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::ProjectileAnimation(to, item_id[, is_arrow[, speed[, angle[, tilt[, arc]]]]])
+    #[allow(clippy::type_complexity)]
+    m.add_method(
+        "ProjectileAnimation",
+        |_,
+         e,
+         (o, item_id, is_arrow, speed, angle, tilt, arc): (
+            Option<AnyUserData>,
+            u32,
+            Option<bool>,
+            Option<f32>,
+            Option<f32>,
+            Option<f32>,
+            Option<f32>,
+        )| {
+            let t = target(o);
+            if e.r.kind != EntKind::Null && t.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::ProjectileAnimation {
+                        to: t.id,
+                        item_id,
+                        is_arrow: is_arrow.unwrap_or(false),
+                        speed: speed.unwrap_or(0.0),
+                        angle: angle.unwrap_or(0.0),
+                        tilt: tilt.unwrap_or(0.0),
+                        arc: arc.unwrap_or(0.0),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     // NPC::SetNPCFactionID(id)
     m.add_method("SetNPCFactionID", |_, e, id: i32| {
         if e.r.kind == EntKind::Npc {

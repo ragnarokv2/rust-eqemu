@@ -1055,6 +1055,20 @@ impl Server {
                 eq_quest_lua::MobOp::AltCurrencySet { currency, value } => {
                     self.set_alt_currency(id as u16, currency, value).await;
                 }
+                eq_quest_lua::MobOp::ProjectileAnimation {
+                    to,
+                    item_id,
+                    is_arrow,
+                    speed,
+                    angle,
+                    tilt,
+                    arc,
+                } => {
+                    Box::pin(self.projectile_animation_aimed(
+                        id as u16, to as u16, item_id, is_arrow, speed, angle, tilt, arc, None,
+                    ))
+                    .await;
+                }
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

@@ -593,6 +593,30 @@ impl Server {
                         z.zone_signals.push_back(value as i32);
                     }
                 }
+                // eq.remove_spawn_point(spawn2_id)
+                "remove_spawn_point" => self.remove_spawn_point(value as u32).await,
+                // eq.end_dz_task([send_fail]): TaskManager::EndCurrentDzTask, ServerOP_SharedTaskEndByDz
+                // (ServerSharedTaskEnd_Struct { character_id, task_id, dz_id, send_fail }) for this zone's dz
+                "end_dz_task" => {
+                    if self.rules.b("TaskSystem:EnableTaskSystem")
+                        && let Some(dz_id) = self.dz_here().map(|d| d.id)
+                    {
+                        let mut b = vec![0u8; 16];
+                        b[8..12].copy_from_slice(&dz_id.to_le_bytes());
+                        b[12] = u8::from(value != 0);
+                        self.world.send(0x0318, &b);
+                    }
+                }
+                // eq.clear_npctype_cache(id): Zone::ClearNPCTypeCache, every type for an id <= 0
+                "clear_npctype_cache" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        if value <= 0 {
+                            z.spawns.npctable.clear();
+                        } else {
+                            z.spawns.npctable.remove(&(value as u32));
+                        }
+                    }
+                }
                 // eq.reloadzonestaticdata: QuestManager::ReloadZoneStaticData
                 "reload_static_data" => {
                     if self.zone.is_some() {
@@ -1309,6 +1333,124 @@ impl Server {
                     .await;
                 // Zone::ReloadContentFlags: ServerReload::Type::ContentFlags to every zone
                 self.send_reload(6, true);
+            }
+            HostAction::VoiceTell {
+                owner,
+                to,
+                macro_num,
+                voice,
+            } => {
+                // ServerVoiceMacro_Struct { From[64], To[64], Type 1 (tell), Voice, MacroNumber }, as world
+                // would hand it to this zone
+                let mut d = vec![0u8; 140];
+                let from = eq_db_repos::latin1_encode(&self.mob_clean_name(owner as u16));
+                let to = eq_db_repos::latin1_encode(&to);
+                d[..from.len().min(63)].copy_from_slice(&from[..from.len().min(63)]);
+                d[64..64 + to.len().min(63)].copy_from_slice(&to[..to.len().min(63)]);
+                d[128..132].copy_from_slice(&1u32.to_le_bytes());
+                d[132..136].copy_from_slice(&voice.to_le_bytes());
+                d[136..140].copy_from_slice(&macro_num.to_le_bytes());
+                self.world_voice_macro(&d);
+            }
+            HostAction::SummonAllCorpses { char_id, pos } => {
+                // Client::SummonAllCorpses of the character's client in this zone (the C++ assumes one)
+                let id = self
+                    .entity
+                    .clients
+                    .iter()
+                    .find(|(_, c)| char_id != 0 && c.character_id == char_id)
+                    .map(|(id, _)| *id);
+                if let Some(id) = id {
+                    self.summon_all_corpses(id, pos).await;
+                }
+            }
+            HostAction::UpdateZoneHeader { key, value } => {
+                if let Some(z) = self.zone.as_mut() {
+                    crate::quest_zone_rows::update_zone_header(&mut z.newzone_data, &key, &value);
+                    let p = crate::pod::to_vec(&z.newzone_data);
+                    self.entity
+                        .queue_clients(None, false, eq_rof2::ops::OP_NewZone, &p);
+                }
+            }
+            HostAction::AddSpawnPoint {
+                spawn2_id,
+                spawngroup_id,
+                pos,
+                respawn,
+                variance,
+                timeleft,
+                grid,
+                path_when_zone_idle,
+                condition_id,
+                condition_min_value,
+                enabled,
+                animation,
+            } => {
+                self.remove_spawn_point(spawn2_id).await;
+                if let Some(z) = self.zone.as_mut() {
+                    let sp = &mut z.spawns;
+                    let p = crate::spawn2::Spawn2::new(
+                        spawn2_id,
+                        spawngroup_id,
+                        pos,
+                        respawn,
+                        variance,
+                        timeleft,
+                        grid,
+                        path_when_zone_idle,
+                        condition_id as u16,
+                        condition_min_value as i16,
+                        enabled,
+                        animation as u8,
+                        sp.random.as_mut(),
+                    );
+                    sp.spawn2_list.push(p);
+                }
+            }
+            HostAction::Rename { client, name } => {
+                let id = client as u16;
+                let Some(old) = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map(|c| eq_db_repos::latin1_decode(&c.name))
+                else {
+                    return;
+                };
+                let (color, msg) = if Box::pin(self.change_first_name(0, id, &name)).await {
+                    (
+                        crate::inventory::chat_color::WHITE,
+                        format!("Successfully renamed to {name}."),
+                    )
+                } else {
+                    (
+                        crate::inventory::chat_color::RED,
+                        format!("Failed to rename {old} to {name}."),
+                    )
+                };
+                if let Some(c) = self.cl(id) {
+                    c.message(color, &msg);
+                }
+            }
+            HostAction::SendChannelMessage {
+                from,
+                to,
+                channel,
+                guild_id,
+                language,
+                language_skill,
+                message,
+            } => {
+                let to = to.map(|t| eq_db_repos::latin1_encode(&t));
+                self.send_channel_message(
+                    from as u16,
+                    to.as_deref(),
+                    channel,
+                    guild_id,
+                    language,
+                    language_skill,
+                    &eq_db_repos::latin1_encode(&message),
+                );
             }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
@@ -2345,6 +2487,230 @@ mod weather_tests {
         })
         .await;
         assert!(s.vet_rewards.is_none());
+    }
+
+    /// lua_add_spawn_point / lua_remove_spawn_point: a new point replaces the one with its id (one point,
+    /// the new values); remove takes it off. Before, neither function existed.
+    #[tokio::test]
+    async fn add_and_remove_spawn_point() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let add = |respawn| HostAction::AddSpawnPoint {
+            spawn2_id: 900001,
+            spawngroup_id: 5,
+            pos: [1.0, 2.0, 3.0, 4.0],
+            respawn,
+            variance: 0,
+            timeleft: 0,
+            grid: 0,
+            path_when_zone_idle: false,
+            condition_id: 0,
+            condition_min_value: 0,
+            enabled: true,
+            animation: 0,
+        };
+        let points = |s: &crate::Server| {
+            s.zone
+                .as_ref()
+                .unwrap()
+                .spawns
+                .spawn2_list
+                .iter()
+                .filter(|p| p.spawn2_id == 900001)
+                .map(|p| p.respawn_time)
+                .collect::<Vec<_>>()
+        };
+        s.quest_do(add(60)).await;
+        s.quest_do(add(90)).await;
+        assert_eq!(points(&s), [90]);
+        s.quest_do(HostAction::ZoneSet {
+            key: "remove_spawn_point",
+            value: 900001,
+        })
+        .await;
+        assert!(points(&s).is_empty());
+    }
+
+    /// QuestManager::rename: a name Database::CheckNameFilter refuses keeps the client's name and says so in red.
+    /// Before, eq.rename did not exist.
+    #[tokio::test]
+    async fn rename_refused_keeps_the_name() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.name = b"Target".to_vec();
+        let a = s.entity.add_client(c);
+        s.quest_do(HostAction::Rename {
+            client: u32::from(a),
+            name: "Ab1".into(),
+        })
+        .await;
+        let c = &s.entity.clients[&a];
+        assert_eq!(c.name, b"Target");
+        let said: Vec<String> = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_SpecialMesg)
+            .map(|(_, d)| String::from_utf8_lossy(d).into_owned())
+            .collect();
+        assert!(
+            said.iter()
+                .any(|m| m.contains("Failed to rename Target to Ab1.")),
+            "{said:?}"
+        );
+    }
+
+    /// QuestManager::SendChannelMessage: ServerOP_ChannelMessage to world from "ZServer" (no client) with the
+    /// channel, guild, language and text. Before, eq.send_channel_message did not exist.
+    #[tokio::test]
+    async fn send_channel_message_goes_to_world() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.quest_do(HostAction::SendChannelMessage {
+            from: 0,
+            to: Some("Bob".into()),
+            channel: 7,
+            guild_id: 3,
+            language: 0,
+            language_skill: 100,
+            message: "hello".into(),
+        })
+        .await;
+        let sent: Vec<Vec<u8>> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|f| u16::from_le_bytes([f[9], f[10]]) == crate::servertalk::OP_CHANNEL_MESSAGE)
+            .map(|f| f[11..].to_vec())
+            .collect();
+        assert_eq!(sent.len(), 1);
+        let d = &sent[0];
+        assert!(d.windows(8).any(|w| w == b"ZServer\0"));
+        assert!(d.windows(6).any(|w| w == b"hello\0"));
+        assert!(d.windows(4).any(|w| w == b"Bob\0"));
+    }
+
+    /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and
+    /// macro in place. Before, eq.voice_tell did not exist.
+    #[tokio::test]
+    async fn voice_tell_reaches_the_named_client() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        c.name = b"Target".to_vec();
+        let a = s.entity.add_client(c);
+        s.quest_do(HostAction::VoiceTell {
+            owner: u32::from(a),
+            to: "Target".into(),
+            macro_num: 4,
+            voice: 7,
+        })
+        .await;
+        let sent: Vec<Vec<u8>> = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_VoiceMacroOut)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(&sent[0][..6], b"Target");
+        assert_eq!((sent[0][64], sent[0][72], sent[0][76]), (1, 7, 4));
+    }
+
+    /// QuestManager::UpdateZoneHeader: the named field (any case; arrays take the value four times) and
+    /// the header to every client. Before, eq.update_zone_header did not exist.
+    #[tokio::test]
+    async fn update_zone_header_sets_the_field_and_resends() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let a = s.entity.add_client(c);
+        let set = |k: &str, v: &str| HostAction::UpdateZoneHeader {
+            key: k.into(),
+            value: v.into(),
+        };
+        s.quest_do(set("FOG_RED", "200")).await;
+        s.quest_do(set("gravity", "0.25")).await;
+        s.quest_do(set("nonsense", "1")).await;
+        let n = s.zone.as_ref().unwrap().newzone_data;
+        assert_eq!({ n.fog_red }, [200; 4]);
+        assert_eq!({ n.gravity }, 0.25);
+        let sent = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_NewZone)
+            .count();
+        assert_eq!(sent, 3);
+    }
+
+    /// Zone::ClearNPCTypeCache: one cached type by id, all of them for 0. Before, eq.clear_npctype_cache
+    /// did not exist.
+    #[tokio::test]
+    async fn clear_npctype_cache_drops_one_or_all() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = std::sync::Arc::new(crate::npc_types::NpcType::default());
+        let table = &mut s.zone.as_mut().unwrap().spawns.npctable;
+        table.insert(1, t.clone());
+        table.insert(2, t);
+        let clear = |value| HostAction::ZoneSet {
+            key: "clear_npctype_cache",
+            value,
+        };
+        s.quest_do(clear(1)).await;
+        let keys = |s: &crate::Server| {
+            let mut k: Vec<u32> = s
+                .zone
+                .as_ref()
+                .unwrap()
+                .spawns
+                .npctable
+                .keys()
+                .copied()
+                .collect();
+            k.sort();
+            k
+        };
+        assert_eq!(keys(&s), [2]);
+        s.quest_do(clear(0)).await;
+        assert!(keys(&s).is_empty());
     }
 
     /// RuleManager::SetRule: a known rule takes the value; an unknown one or an empty value changes nothing.

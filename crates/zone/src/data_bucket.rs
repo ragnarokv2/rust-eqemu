@@ -767,6 +767,18 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             }
             .to_string(),
         ),
+        // TaskManager::GetCurrentDzTaskID: only shared tasks have a dynamic zone
+        DataCall::DzTaskId { dz_id } => Some(
+            db.raw(&format!(
+                "SELECT task_id FROM {} WHERE id = (SELECT shared_task_id FROM {} WHERE dynamic_zone_id = {dz_id})",
+                db.t("shared_tasks"),
+                db.t("shared_task_dynamic_zones")
+            ))
+            .await
+            .first()
+            .and_then(|r| cell(r, 0))
+            .unwrap_or_else(|| "0".into()),
+        ),
         DataCall::TitleCheck { char_id, title_set } => {
             let n = db
                 .raw(&format!(
@@ -1585,6 +1597,32 @@ mod db_tests {
     }
 
     /// eq.check_name_filter: the length, letters, repeats and the `name_filter` rows (a given name).
+    /// TaskManager::GetCurrentDzTaskID: the task id of the shared task holding the dynamic zone, 0 for none.
+    /// Before, eq.get_dz_task_id did not exist.
+    #[tokio::test]
+    async fn dz_task_id_reads_the_shared_task_of_the_dz() {
+        let tables = [
+            ("shared_tasks", "id = 0"),
+            ("shared_task_dynamic_zones", "shared_task_id = 0"),
+        ];
+        crate::itest::with_scratch(&tables, |db| async move {
+            db.raw(&format!(
+                "INSERT INTO {} (id, task_id) VALUES (900001, 77)",
+                db.t("shared_tasks")
+            ))
+            .await;
+            db.raw(&format!(
+                "INSERT INTO {} (shared_task_id, dynamic_zone_id) VALUES (900001, 900002)",
+                db.t("shared_task_dynamic_zones")
+            ))
+            .await;
+            let id = |dz_id| run(&db, DataCall::DzTaskId { dz_id });
+            assert_eq!(id(900002).await.as_deref(), Some("77"));
+            assert_eq!(id(900003).await.as_deref(), Some("0"));
+        })
+        .await;
+    }
+
     #[tokio::test]
     async fn the_name_filter_of_a_script() {
         crate::itest::with_scratch(&[("name_filter", "id = 0")], |db| async move {

@@ -886,6 +886,22 @@ impl Server {
         }
     }
 
+    /// lua_remove_spawn_point: the first point with the id is force despawned and taken off the list
+    pub async fn remove_spawn_point(&mut self, spawn2_id: u32) {
+        let Some(i) = self.zone.as_ref().and_then(|z| {
+            z.spawns
+                .spawn2_list
+                .iter()
+                .position(|s| s.spawn2_id == spawn2_id)
+        }) else {
+            return;
+        };
+        self.spawn2_force_despawn(i).await;
+        if let Some(z) = self.zone.as_mut() {
+            z.spawns.spawn2_list.remove(i);
+        }
+    }
+
     /// Spawn2::ForceDespawn. Fixed vs C++: a point whose group is gone does nothing (the C++
     /// dereferences the null group).
     pub async fn spawn2_force_despawn(&mut self, idx: usize) {

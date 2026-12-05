@@ -3981,8 +3981,8 @@ Zones:Signal	present	crates/eq-quest-lua		method
 Zones:StopAllTimers	present	crates/eq-quest-lua		method
 Zones:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:VariableExists	present	crates/eq-quest-lua		method
-eq.active_speak_activity	missing			function
-eq.active_speak_task	missing			function
+eq.active_speak_activity	present	crates/eq-quest-lua		function
+eq.active_speak_task	present	crates/eq-quest-lua		function
 eq.active_tasks_in_set	present	crates/eq-quest-lua		function
 eq.add_area	present	crates/eq-quest-lua		function
 eq.add_expedition_lockout_all_clients	present	crates/eq-quest-lua		function, 2 overloads
@@ -3990,7 +3990,7 @@ eq.add_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function, 2 ov
 eq.add_ldon_loss	present	crates/eq-quest-lua		function
 eq.add_ldon_points	present	crates/eq-quest-lua		function
 eq.add_ldon_win	present	crates/eq-quest-lua		function
-eq.add_spawn_point	missing			function
+eq.add_spawn_point	present	crates/eq-quest-lua		function
 eq.are_tasks_completed	present	crates/eq-quest-lua		function
 eq.assign_group_to_instance	present	crates/eq-quest-lua		function
 eq.assign_raid_to_instance	present	crates/eq-quest-lua		function
@@ -4011,7 +4011,7 @@ eq.check_instance_by_char_id	present	crates/eq-quest-lua		function
 eq.check_name_filter	present	crates/eq-quest-lua		function
 eq.check_title	present	crates/eq-quest-lua		function
 eq.clear_areas	present	crates/eq-quest-lua		function
-eq.clear_npctype_cache	missing			function
+eq.clear_npctype_cache	present	crates/eq-quest-lua		function
 eq.clear_opcode	missing			function
 eq.clear_proximity	present	crates/eq-quest-lua		function
 eq.clear_spawn_timers	present	crates/eq-quest-lua		function
@@ -4179,12 +4179,12 @@ eq.enable_spawn2	present	crates/eq-quest-lua		function
 eq.enable_task	present	crates/eq-quest-lua		function
 eq.enable_title	present	crates/eq-quest-lua		function
 eq.enabled_task_count	present	crates/eq-quest-lua		function
-eq.end_dz_task	missing			function, 2 overloads
+eq.end_dz_task	present	crates/eq-quest-lua		function, 2 overloads
 eq.faction_value	present	crates/eq-quest-lua		function
 eq.fail_task	present	crates/eq-quest-lua		function
 eq.first_task_in_set	present	crates/eq-quest-lua		function
-eq.flag_instance_by_group_leader	missing			function
-eq.flag_instance_by_raid_leader	missing			function
+eq.flag_instance_by_group_leader	present	crates/eq-quest-lua		function
+eq.flag_instance_by_raid_leader	present	crates/eq-quest-lua		function
 eq.fly_mode	present	crates/eq-quest-lua		function
 eq.follow	present	crates/eq-quest-lua		function, 2 overloads
 eq.get_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
@@ -4211,7 +4211,7 @@ eq.get_data_expires	present	crates/eq-quest-lua		function
 eq.get_data_remaining	present	crates/eq-quest-lua		function
 eq.get_deity_bitmask	present	crates/eq-quest-lua		function
 eq.get_deity_name	present	crates/eq-quest-lua		function
-eq.get_dz_task_id	missing			function
+eq.get_dz_task_id	present	crates/eq-quest-lua		function
 eq.get_encounter	present	crates/eq-quest-lua		function
 eq.get_entity_list	present	crates/eq-quest-lua		function
 eq.get_environmental_damage_name	present	crates/eq-quest-lua		function
@@ -4579,9 +4579,9 @@ eq.remove_from_instance_by_char_id	present	crates/eq-quest-lua		function
 eq.remove_item	present	crates/eq-quest-lua		function, 2 overloads
 eq.remove_ldon_loss	present	crates/eq-quest-lua		function
 eq.remove_ldon_win	present	crates/eq-quest-lua		function
-eq.remove_spawn_point	missing			function
+eq.remove_spawn_point	present	crates/eq-quest-lua		function
 eq.remove_title	present	crates/eq-quest-lua		function
-eq.rename	missing			function
+eq.rename	present	crates/eq-quest-lua		function
 eq.repop_zone	present	crates/eq-quest-lua		function, 2 overloads
 eq.reset_task_activity	present	crates/eq-quest-lua		function
 eq.respawn	present	crates/eq-quest-lua		function
@@ -4592,10 +4592,10 @@ eq.say_link	present	crates/eq-quest-lua		function, 3 overloads
 eq.scribe_spells	present	crates/eq-quest-lua		function, 2 overloads
 eq.seconds_to_time	present	crates/eq-quest-lua		function
 eq.self_cast	present	crates/eq-quest-lua		function
-eq.send_channel_message	missing			function, 3 overloads
+eq.send_channel_message	present	crates/eq-quest-lua		function, 3 overloads
 eq.send_mail	present	crates/eq-quest-lua		function
 eq.send_parcel	present	crates/eq-quest-lua		function
-eq.send_player_handin_event	missing			function
+eq.send_player_handin_event	present	crates/eq-quest-lua		function
 eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
@@ -4617,16 +4617,16 @@ eq.signal	present	crates/eq-quest-lua		function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua		function, 2 overloads
 eq.snow	present	crates/eq-quest-lua		function
 eq.spawn2	present	crates/eq-quest-lua		function
-eq.spawn_circle	missing			function
+eq.spawn_circle	present	crates/eq-quest-lua		function
 eq.spawn_condition	present	crates/eq-quest-lua		function
 eq.spawn_from_spawn2	present	crates/eq-quest-lua		function
-eq.spawn_grid	missing			function
+eq.spawn_grid	present	crates/eq-quest-lua		function
 eq.start	present	crates/eq-quest-lua		function
 eq.stop	present	crates/eq-quest-lua		function
 eq.stop_all_timers	present	crates/eq-quest-lua		function, 4 overloads
 eq.stop_follow	present	crates/eq-quest-lua		function
 eq.stop_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
-eq.summon_all_player_corpses	missing			function
+eq.summon_all_player_corpses	present	crates/eq-quest-lua		function
 eq.summon_buried_player_corpse	present	crates/eq-quest-lua		function
 eq.target_global	present	crates/eq-quest-lua		function
 eq.task_selector	present	crates/eq-quest-lua		function, 2 overloads
@@ -4647,8 +4647,8 @@ eq.unregister_spell_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.update_instance_timer	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	function
 eq.update_spawn_timer	present	crates/eq-quest-lua		function
 eq.update_task_activity	present	crates/eq-quest-lua		function
-eq.update_zone_header	missing			function
-eq.voice_tell	missing			function
+eq.update_zone_header	present	crates/eq-quest-lua		function
+eq.voice_tell	present	crates/eq-quest-lua		function
 eq.wear_change	present	crates/eq-quest-lua		function
 eq.whisper	present	crates/eq-quest-lua		function
 eq.world_emote	present	crates/eq-quest-lua		function

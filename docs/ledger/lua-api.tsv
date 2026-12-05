@@ -1752,7 +1752,7 @@ Mob:GetMaxSTR	present	crates/eq-quest-lua		method
 Mob:GetMaxWIS	present	crates/eq-quest-lua		method
 Mob:GetMeleeDamageMod_SE	present	crates/eq-quest-lua		method
 Mob:GetMeleeMinDamageMod_SE	present	crates/eq-quest-lua		method
-Mob:GetMeleeMitigation	missing			method
+Mob:GetMeleeMitigation	present	crates/eq-quest-lua		method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetModVulnerability	present	crates/eq-quest-lua		method
@@ -1804,7 +1804,7 @@ Mob:GetWaypointX	present	crates/eq-quest-lua		method
 Mob:GetWaypointY	present	crates/eq-quest-lua		method
 Mob:GetWaypointZ	present	crates/eq-quest-lua		method
 Mob:GetWeaponDamage	missing			method
-Mob:GetWeaponDamageBonus	missing			method
+Mob:GetWeaponDamageBonus	present	crates/eq-quest-lua		method
 Mob:GetX	present	crates/eq-quest-lua		method
 Mob:GetY	present	crates/eq-quest-lua		method
 Mob:GetZ	present	crates/eq-quest-lua		method

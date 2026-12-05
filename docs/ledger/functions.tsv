@@ -7288,7 +7288,7 @@ zone/mob.cpp Mob::GetLevelHP	unknown		-
 zone/mob.cpp Mob::GetMeleeDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeDmgPositionMod	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetMeleeMinDamageMod_SE	present	crates/eq-formulas/src/combat.rs	-	
-zone/mob.cpp Mob::GetMeleeMitigation	unknown		-	
+zone/mob.cpp Mob::GetMeleeMitigation	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/mob.cpp Mob::GetMobDescription	unknown		-	
 zone/mob.cpp Mob::GetMobTypeIdentifier	unknown		-	
 zone/mob.cpp Mob::GetModSkillDmgTaken	unknown		-	

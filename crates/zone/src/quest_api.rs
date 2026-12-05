@@ -577,6 +577,12 @@ impl Server {
                     }
                 }
                 "instance_timer" => self.set_instance_timer(value.max(0) as u32),
+                // QuestManager::processmobswhilezoneempty: Zone::quest_idle_override
+                "process_mobs_while_zone_empty" => {
+                    if let Some(z) = self.zone.as_mut() {
+                        z.spawns.quest_idle_override = value != 0;
+                    }
+                }
                 "instance_time_remaining" => {
                     if let Some(z) = self.zone.as_mut() {
                         z.instance_time_remaining = value as u32;
@@ -585,6 +591,12 @@ impl Server {
                 "signal" => {
                     if let Some(z) = self.zone.as_mut() {
                         z.zone_signals.push_back(value as i32);
+                    }
+                }
+                // eq.reloadzonestaticdata: QuestManager::ReloadZoneStaticData
+                "reload_static_data" => {
+                    if self.zone.is_some() {
+                        Box::pin(self.reload_static_data()).await;
                     }
                 }
                 // Zone::DisableRespawnTimers: every spawn point waits for ever
@@ -749,6 +761,7 @@ impl Server {
                     SpawnOp::SetRespawnTimer(v) => z.spawns.spawn2_list[idx].respawn_time = v,
                     SpawnOp::SetCurrentNpcId(v) => z.spawns.spawn2_list[idx].current_npc_id = v,
                     SpawnOp::ForceDespawn => self.spawn2_force_despawn(idx).await,
+                    SpawnOp::LoadGrid => self.spawn2_load_grid(idx, 0),
                 }
             }
             HostAction::SendSound { client } => {
@@ -1055,6 +1068,19 @@ impl Server {
                 eq_quest_lua::MobOp::AltCurrencySet { currency, value } => {
                     self.set_alt_currency(id as u16, currency, value).await;
                 }
+                eq_quest_lua::MobOp::SetGmStatus(status) => {
+                    self.quest_set_gm_status(id as u16, status).await;
+                }
+                eq_quest_lua::MobOp::UpdateAdmin(from_db) => {
+                    self.quest_update_admin(id as u16, from_db).await;
+                }
+                eq_quest_lua::MobOp::QuestReadBook { text, ty } => {
+                    self.quest_send_book(id as u16, ty, text);
+                }
+                eq_quest_lua::MobOp::ReadBookByName { name, ty } => {
+                    self.quest_read_book_by_name(id as u16, &name, ty).await;
+                }
+                eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
                 eq_quest_lua::MobOp::ProjectileAnimation {
                     to,
                     item_id,
@@ -1268,6 +1294,21 @@ impl Server {
                 {
                     c.queue(eq_rof2::ops::OP_Marquee, p);
                 }
+            }
+            HostAction::SetRule { name, value } => {
+                // the script thread reads its own copy of the rules (eq.get_rule)
+                if self.rules.set(&name, &value)
+                    && let Some(q) = &self.quests
+                {
+                    q.set_content(self.quest_rules(), self.spells.valid());
+                }
+            }
+            HostAction::SetContentFlag { name, enabled } => {
+                self.content
+                    .set_content_flag(&self.db, &name, enabled)
+                    .await;
+                // Zone::ReloadContentFlags: ServerReload::Type::ContentFlags to every zone
+                self.send_reload(6, true);
             }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
@@ -2284,6 +2325,69 @@ mod mutator_tests {
 #[cfg(test)]
 mod weather_tests {
     use eq_quest_lua::HostAction;
+
+    /// QuestManager::ReloadZoneStaticData: Zone::ReloadStaticData, which drops the cached veteran rewards.
+    /// Before, eq.reloadzonestaticdata did not exist.
+    #[tokio::test]
+    async fn reloadzonestaticdata_reloads_the_static_data() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        s.vet_rewards = Some(vec![]);
+        s.quest_do(HostAction::ZoneSet {
+            key: "reload_static_data",
+            value: 0,
+        })
+        .await;
+        assert!(s.vet_rewards.is_none());
+    }
+
+    /// RuleManager::SetRule: a known rule takes the value; an unknown one or an empty value changes nothing.
+    /// Before, eq.set_rule did not exist.
+    #[tokio::test]
+    async fn set_rule_changes_the_zone_rule() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let set = |name: &str, value: &str| HostAction::SetRule {
+            name: name.into(),
+            value: value.into(),
+        };
+        s.quest_do(set("World:PVPMinLevel", "12")).await;
+        assert_eq!(s.rules.i("World:PVPMinLevel"), 12);
+        s.quest_do(set("World:PVPMinLevel", "")).await;
+        s.quest_do(set("World:NoSuchRule", "3")).await;
+        assert_eq!(s.rules.i("World:PVPMinLevel"), 12);
+    }
+
+    /// QuestManager::processmobswhilezoneempty: Zone::quest_idle_override on and off.
+    /// Before, eq.process_mobs_while_zone_empty did not exist and the override was never set.
+    #[tokio::test]
+    async fn process_mobs_while_zone_empty_sets_the_idle_override() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let set = |value| HostAction::ZoneSet {
+            key: "process_mobs_while_zone_empty",
+            value,
+        };
+        s.quest_do(set(1)).await;
+        assert!(s.zone.as_ref().unwrap().spawns.quest_idle_override);
+        s.quest_do(set(0)).await;
+        assert!(!s.zone.as_ref().unwrap().spawns.quest_idle_override);
+    }
 
     /// QuestManager::rain / snow / setsky: the zone's weather, its sky and the packets to every client
     #[tokio::test]

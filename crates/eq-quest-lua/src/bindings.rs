@@ -843,6 +843,66 @@ function Client:ApplySpellGroup(spell_id, duration)
         if m.valid then m:ApplySpellBuff(spell_id, duration or 0) end
     end
 end
+-- Client::GetApplySpellList(apply_type, allow_pets, is_raid_group_only): with "raid" and a raid the
+-- clients of the raid (of the client's raid group when group_only), with "group" and a group its
+-- clients, else the client; each followed by its pet when pets. Bots are not ported.
+local function apply_spell_list(c, kind, pets, group_only)
+    local l = {}
+    local function add(m)
+        l[#l + 1] = m
+        if pets then
+            local p = m:GetPet()
+            if p.valid then l[#l + 1] = p end
+        end
+    end
+    local r = c:GetRaid()
+    if kind == "raid" and c:IsRaidGrouped() and r.valid then
+        local gid = r:GetGroup(c)
+        if gid >= 0 and gid < 12 then
+            for i = 0, r:RaidCount() - 1 do
+                local m = r:GetMember(i)
+                if m.valid and m:IsClient() and (not group_only or r:GetGroup(m) == gid) then add(m) end
+            end
+        end
+        return l
+    end
+    local g = c:GetGroup()
+    if kind == "group" and g.valid then
+        for i = 0, g:GroupCount() - 1 do
+            local m = g:GetMember(i)
+            if m.valid and m:IsClient() then add(m) end
+        end
+        return l
+    end
+    add(c)
+    return l
+end
+-- Client:ApplySpellRaid(spell[, duration[, level[, allow_pets[, is_raid_group_only]]]]):
+-- Client::ApplySpell with ApplySpellType::Raid. shortcut: the level is not taken (as ApplySpell)
+function Client:ApplySpellRaid(spell_id, duration, level, pets, group_only)
+    for _, m in ipairs(apply_spell_list(self, "raid", pets, group_only ~= false)) do
+        m:ApplySpellBuff(spell_id, duration or 0)
+    end
+end
+-- Client:SetSpellDuration / SetSpellDurationGroup / SetSpellDurationRaid(spell[, duration[, level[,
+-- allow_pets[, ...]]]]): Client::SetSpellDuration, SetBuffDuration on each of the list. The six
+-- argument Raid form is Group in the C++, kept.
+function Client:SetSpellDuration(spell_id, duration, level, pets)
+    for _, m in ipairs(apply_spell_list(self, "solo", pets, true)) do
+        m:SetBuffDuration(spell_id, duration or 0)
+    end
+end
+function Client:SetSpellDurationGroup(spell_id, duration, level, pets)
+    for _, m in ipairs(apply_spell_list(self, "group", pets, true)) do
+        m:SetBuffDuration(spell_id, duration or 0)
+    end
+end
+function Client:SetSpellDurationRaid(spell_id, duration, level, pets, group_only, bots)
+    local kind = bots == nil and "raid" or "group"
+    for _, m in ipairs(apply_spell_list(self, kind, pets, group_only ~= false)) do
+        m:SetBuffDuration(spell_id, duration or 0)
+    end
+end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
 -- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
 function Client:IsNameChangeAllowed()

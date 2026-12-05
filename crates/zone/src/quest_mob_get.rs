@@ -90,6 +90,18 @@ impl Server {
         Some(f64::from(m.atk + m.spellbonuses.atk + m.aabonuses.atk))
     }
 
+    /// QuestManager::collectitems: the general and general bag slots holding the item
+    pub(crate) fn collect_item_slots(&self, id: u16, item_id: u32) -> Vec<i16> {
+        use crate::inventory_profile::{invbag, invslot};
+        let Some(c) = self.entity.clients.get(&id) else {
+            return vec![];
+        };
+        (invslot::GENERAL_BEGIN..=invslot::GENERAL_END)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::GENERAL_BAGS_END)
+            .filter(|&s| c.items.inv.get(s).is_some_and(|i| i.id() == item_id))
+            .collect()
+    }
+
     pub(crate) fn quest_mob_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
         if matches!(
             key,
@@ -119,6 +131,34 @@ impl Server {
         }
         if crate::quest_mob_reads::KEYS.contains(&key) {
             return self.quest_mob_reads(id, key, args);
+        }
+        // eq.collect_items: QuestManager::collectitems' count, read before any removal
+        if key == "CollectItemsCount" {
+            let c = self.entity.clients.get(&id)?;
+            let n: i64 = self
+                .collect_item_slots(id, args[0] as u32)
+                .iter()
+                .filter_map(|&s| c.items.inv.get(s))
+                .map(|i| {
+                    if i.is_stackable() {
+                        i64::from(i.charges)
+                    } else {
+                        1
+                    }
+                })
+                .sum();
+            return Some(n as f64);
+        }
+        // eq.train_discs: the count Client::LearnDisciplines(min, max) returns, read before it runs.
+        // shortcut: the Spells:EnableSpellGlobals / EnableSpellBuckets gates are async and not counted
+        if key == "LearnDisciplinesCount" {
+            let c = self.entity.clients.get(&id)?;
+            let vals = { c.pp.disciplines.values };
+            let free = vals.iter().filter(|&&v| !self.spells.is_valid(v)).count();
+            let n = self
+                .learnable_disciplines(id, args[0] as u8, args[1] as u8)
+                .len();
+            return Some(n.min(free) as f64);
         }
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
@@ -156,6 +196,9 @@ impl Server {
             return Some(f64::from(u8::from(
                 self.is_disc_tome(args[0] as i64 as u32),
             )));
+        }
+        if key == "CalcEXP" {
+            return self.quest_calc_exp(id, args[0] as i64 as u8, args[1] != 0.0);
         }
         if matches!(key, "GetItemCooldown" | "GetDisciplineTimer") {
             return self.quest_cooldown_get(id, key, args);
@@ -841,6 +884,8 @@ impl Server {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
+                // eq.get_aa_name: Zone::GetAAName ("" without a zone)
+                "AAName" => Some(self.aa_name(args[0] as i32)),
                 // EQ::invslot::GetInvPossessionsSlotName
                 "InvSlotName" => {
                     Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())
@@ -1361,6 +1406,32 @@ impl Server {
             "SetHideMe" => {
                 if self.entity.clients.contains_key(&id) {
                     self.set_hide_me(id, a[0] != 0.0).await;
+                }
+            }
+            // eq.collect_items(item, true): QuestManager::collectitems_processSlot deletes each match
+            "CollectItemsRemove" => {
+                for slot in self.collect_item_slots(id, n) {
+                    self.delete_item_in_inventory(id, slot, 0, true, true).await;
+                }
+            }
+            // eq.safe_move: Client::GoToSafeCoords(zone, instance), to this zone's safe point
+            "GoToSafeCoords" => {
+                let (zone_id, instance_id) = self
+                    .zone
+                    .as_ref()
+                    .map_or((0, 0), |z| (z.zone_id, z.instance_id));
+                self.move_pc_mode(
+                    id,
+                    zone_id,
+                    instance_id,
+                    [0.0; 4],
+                    crate::client::ZoneMode::ZoneToSafeCoords,
+                );
+            }
+            // eq.track_npc(entity_id): Client::SetTrackingID
+            "SetTrackingID" => {
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    c.tracking.id = n as u16;
                 }
             }
             // Mob::RandomizeFeatures(send_illusion, set_variables). shortcut: the illusion always goes out and
@@ -2973,7 +3044,13 @@ mod tests {
         std::sync::Arc::make_mut(&mut s.combat_data)
             .caps
             .insert((class, level, 47), 10);
-        s.quest_mob_set(id, "CheckSpecializeIncrease", [10.0, 0.0, 0.0, 0.0]);
+        // the raise is a chance roll (about 25% at skill 0): try until it lands
+        for _ in 0..500 {
+            if { s.entity.clients[&id].pp.skills }[47] != 0 {
+                break;
+            }
+            s.quest_mob_set(id, "CheckSpecializeIncrease", [10.0, 0.0, 0.0, 0.0]);
+        }
         assert_eq!({ s.entity.clients[&id].pp.skills }[47], 1);
         s.quest_mob_set_async(id, "TrainDiscBySpellID", [11.0; 4])
             .await;

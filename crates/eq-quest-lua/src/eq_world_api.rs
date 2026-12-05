@@ -153,6 +153,34 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(())
         })?,
     )?;
+    // process_mobs_while_zone_empty(on): QuestManager::processmobswhilezoneempty
+    let m = me.clone();
+    eq.set(
+        "process_mobs_while_zone_empty",
+        lua.create_function(move |_, on: bool| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "process_mobs_while_zone_empty",
+                    value: i64::from(on),
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    // reloadzonestaticdata(): QuestManager::ReloadZoneStaticData
+    let m = me.clone();
+    eq.set(
+        "reloadzonestaticdata",
+        lua.create_function(move |_, ()| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "reload_static_data",
+                    value: 0,
+                });
+            }
+            Ok(())
+        })?,
+    )?;
     // rain(weather) / snow(weather) / set_sky(sky)
     for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
         let m = me.clone();

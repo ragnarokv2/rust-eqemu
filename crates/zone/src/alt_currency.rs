@@ -942,6 +942,38 @@ mod tests {
         assert_eq!(count_of(&mut s, id, WARES), 2);
     }
 
+    /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
+    /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
+    #[tokio::test]
+    async fn collect_items_counts_and_removes_the_general_slots() {
+        let (mut s, id, _npc) = world();
+        let put = |s: &mut Server, slot: i16, item_id: u32, n: i16| {
+            let inst =
+                ItemInstance::create_base(s.get_item(item_id).unwrap(), n, &mut s.items.serials);
+            s.cl(id).unwrap().items.inv.put_item(slot, inst);
+        };
+        put(&mut s, 23, CURRENCY_ITEM, 30);
+        put(&mut s, 25, CURRENCY_ITEM, 12);
+        put(&mut s, 33, CURRENCY_ITEM, 5);
+        put(&mut s, 24, WARES, 1);
+        put(&mut s, 26, WARES, 1);
+        let count = |s: &Server, item: u32| {
+            s.quest_mob_get(id, "CollectItemsCount", [f64::from(item), 0.0])
+        };
+        assert_eq!(count(&s, CURRENCY_ITEM), Some(42.0));
+        assert_eq!(count(&s, WARES), Some(2.0));
+        s.quest_mob_set_async(
+            id,
+            "CollectItemsRemove",
+            [f64::from(CURRENCY_ITEM), 0.0, 0.0, 0.0],
+        )
+        .await;
+        assert_eq!(count(&s, CURRENCY_ITEM), Some(0.0));
+        let inv = &s.entity.clients[&id].items.inv;
+        assert!(inv.get(33).is_some(), "the cursor is not collected");
+        assert_eq!(count(&s, WARES), Some(2.0));
+    }
+
     /// Reclaim turns items into currency and currency into items without making or losing any: asking
     /// for more than the balance gives the balance.
     #[tokio::test]

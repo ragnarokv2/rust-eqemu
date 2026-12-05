@@ -404,7 +404,7 @@ impl Server {
 
     /// Client::GetLearnableDisciplines up to the `Spells:EnableSpellGlobals` / `EnableSpellBuckets` checks
     /// (`client_learn_disciplines` applies them)
-    fn learnable_disciplines(&self, t: u16, min_level: u8, max_level: u8) -> Vec<u16> {
+    pub(crate) fn learnable_disciplines(&self, t: u16, min_level: u8, max_level: u8) -> Vec<u16> {
         let Some(c) = self.entity.clients.get(&t) else {
             return vec![];
         };
@@ -1186,6 +1186,33 @@ pub(crate) mod tests {
         let v = s.entity.clients[&b].pp.disciplines.values;
         assert!(v.iter().all(|&x| x == 0));
         assert_eq!(said(&mut s, b), ["All disciplines removed."]);
+    }
+
+    /// eq.train_discs: the count Client::LearnDisciplines will learn, then the learning. Before,
+    /// eq.train_discs did not exist.
+    #[tokio::test]
+    async fn train_discs_counts_and_learns_the_disciplines() {
+        use crate::spell_data::SpellData;
+        use eq_db_repos::tables::spells_new::SpellsNew;
+        let (mut s, _, b) = gm();
+        s.entity.clients.get_mut(&b).unwrap().class_ = 1;
+        for (id, lvl) in [(500u16, 10u8), (501, 20), (502, 60)] {
+            let mut sp = SpellData::from_row(SpellsNew::default(), id);
+            sp.formula.classes[0] = lvl;
+            sp.formula.endurance_cost = 10;
+            s.spells.insert_for_test(sp);
+        }
+        s.spells.records = 1000;
+        let count = |s: &Server, min: f64, max: f64| {
+            s.quest_mob_get(b, "LearnDisciplinesCount", [min, max])
+        };
+        assert_eq!(count(&s, 1.0, 30.0), Some(2.0));
+        assert_eq!(count(&s, 15.0, 0.0), Some(2.0));
+        s.quest_mob_set_async(b, "LearnDisciplines", [1.0, 30.0, 0.0, 0.0])
+            .await;
+        let v = s.entity.clients[&b].pp.disciplines.values;
+        assert_eq!(&v[..3], &[500, 501, 0]);
+        assert_eq!(count(&s, 1.0, 30.0), Some(0.0));
     }
 
     fn target(s: &mut Server, id: u16, t: u16) {

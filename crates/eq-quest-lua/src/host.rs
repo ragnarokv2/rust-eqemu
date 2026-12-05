@@ -1069,6 +1069,16 @@ pub enum HostAction {
         duration: u32,
         text: String,
     },
+    /// `eq.set_rule(name, value)`: RuleManager::SetRule, this zone's rule (not saved)
+    SetRule {
+        name: String,
+        value: String,
+    },
+    /// `eq.set_content_flag(name, enabled)`: WorldContentService::SetContentFlag, Zone::ReloadContentFlags
+    SetContentFlag {
+        name: String,
+        enabled: bool,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
@@ -1137,6 +1147,8 @@ pub enum SpawnOp {
     Reset,
     ForceDespawn,
     Enable(bool),
+    /// `Spawn:LoadGrid()`: the point's NPC walks the point's grid from waypoint 0 (`Spawn2::LoadGrid`)
+    LoadGrid,
 }
 
 /// A client's LDoN counters (`m_pp.ldon_*`), indexed by theme - 1 (GUK, MIR, MMC, RUJ, TAK).
@@ -1317,6 +1329,12 @@ pub enum ClientOp {
     Title { text: String, suffix: bool },
     /// `Client:ChangeLastName`, `NPC:ChangeLastName` / `ClearLastName`
     LastName { text: String },
+    /// `ItemInst:ItemSay(text[, language])`: the client says it in /say under the item's name
+    ItemSay {
+        item_name: String,
+        language: u8,
+        text: Vec<u8>,
+    },
 }
 
 /// What an `EntityList` call changes (`HostAction::ListOp`).
@@ -1688,6 +1706,22 @@ pub enum MobOp {
         focus: i32,
         can_riposte: bool,
     },
+    /// `Client:SetGMStatus(status)`: the account's status is saved, then read back (`Client::SetGMStatus`)
+    SetGmStatus(i32),
+    /// `Client:UpdateAdmin([from_database])` (`Client::UpdateAdmin`)
+    UpdateAdmin(bool),
+    /// `Client:QuestReadBook(text, type)`: the text in a book window (`Client::QuestReadBook`)
+    QuestReadBook {
+        text: Vec<u8>,
+        ty: u8,
+    },
+    /// `Client:ReadBookByName(name, type)`: a row of `books` in a book window (`Client::ReadBookByName`)
+    ReadBookByName {
+        name: String,
+        ty: u8,
+    },
+    /// `Client:ResetTrade()`: the coin and items of the trade window go back (`Client::ResetTrade`)
+    ResetTrade,
     /// `Mob:ProjectileAnimation(to, item_id[, is_arrow[, speed[, angle[, tilt[, arc]]]]])`: 0 is the default
     ProjectileAnimation {
         to: u32,
@@ -2008,6 +2042,8 @@ pub enum DataCall {
         char_id: i32,
         zone_id: u32,
     },
+    /// `Client:GetGuildPublicNote`: the character's note of `guild_members` (`Client::GetGuildPublicNote`)
+    GuildPublicNote { char_id: u32 },
 }
 
 /// What `QuestHost::spawn_slot` answers.

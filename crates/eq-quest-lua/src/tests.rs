@@ -399,6 +399,7 @@ impl QuestHost for Fake {
             crate::DataCall::BucketDelete { .. } => Some("1".into()),
             crate::DataCall::ItemName { item_id } => Some(format!("item{item_id}")),
             crate::DataCall::KeyRingList { .. } => Some("7,11".into()),
+            crate::DataCall::GuildPublicNote { char_id } => Some(format!("note{char_id}")),
             crate::DataCall::DzLockouts { char_id } => Some(format!(
                 "Exp	Boss	300	u{char_id}
 Exp	Add	60	
@@ -10397,6 +10398,141 @@ end"#,
     );
 }
 
+/// Client:GetGuildPublicNote reads the note of a character in a guild, "" outside one.
+/// Before, the method was missing.
+#[test]
+fn guild_public_note_needs_a_guild() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say("[" .. e.other:GetGuildPublicNote() .. "]")
+end"#,
+    );
+    let pc = |guild_id| MobInfo {
+        kind: Some(EntKind::Client),
+        name: "Pc".into(),
+        character_id: 21,
+        guild_id,
+        ..Default::default()
+    };
+    host.mobs.borrow_mut().insert(CLIENT, pc(0));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    host.mobs.borrow_mut().insert(CLIENT, pc(9));
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(
+        calls.contains("[]") && calls.contains("[note21]"),
+        "{calls}"
+    );
+}
+
+/// eq.cast_spell(spell, target): the running NPC finishes the spell on the target mob; nothing for a mob that
+/// is not there. Before, the function did not exist.
+#[test]
+fn cast_spell_has_the_owner_finish_the_spell_on_the_target() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.cast_spell(2000, e.other:GetID())
+  eq.cast_spell(2000, 4321)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SpellFinished {
+            caster: NPC,
+            target: CLIENT,
+            spell: 2000
+        }]
+    );
+}
+
+/// eq.process_mobs_while_zone_empty(on): the zone keeps processing NPCs with no client in it;
+/// eq.reloadzonestaticdata(): the zone reloads its static data.
+/// Before, the function did not exist.
+#[test]
+fn process_mobs_while_zone_empty_sets_the_zone_override() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.process_mobs_while_zone_empty(true)
+  eq.process_mobs_while_zone_empty(false)
+  eq.reloadzonestaticdata()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::ZoneSet {
+                key: "process_mobs_while_zone_empty",
+                value: 1
+            },
+            HostAction::ZoneSet {
+                key: "process_mobs_while_zone_empty",
+                value: 0
+            },
+            HostAction::ZoneSet {
+                key: "reload_static_data",
+                value: 0
+            }
+        ]
+    );
+}
+
+/// eq.safe_move() and eq.track_npc(id): set on the client that started the event.
+/// Before, neither function existed.
+#[test]
+fn safe_move_and_track_npc_act_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.track_npc(77)
+  eq.safe_move()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = |key, v| HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key,
+            args: [v, 0.0, 0.0, 0.0],
+        },
+    };
+    assert_eq!(
+        host.actions(),
+        vec![set("SetTrackingID", 77.0), set("GoToSafeCoords", 0.0)]
+    );
+}
+
+/// eq.set_rule(name, value): the zone sets the rule. Before, the function did not exist.
+#[test]
+fn set_rule_asks_the_zone_to_set_it() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.set_rule("World:PVPMinLevel", "12")
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SetRule {
+            name: "World:PVPMinLevel".into(),
+            value: "12".into()
+        }]
+    );
+}
+
 /// `Mob:RandomizeFeatures`: false for a race that is not a player race, true (and the zone redraws the look)
 /// for one. Before, the call was nil.
 #[test]
@@ -10451,4 +10587,170 @@ end"#,
         anim: 6,
         speed: 0
     }));
+}
+
+/// Zone:GetZoneDescription names the process, the zone and its instance.
+/// Before, the method was missing.
+#[test]
+fn zone_description() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.get_zone():GetZoneDescription())
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!(
+        "PID ({}) Test Zone (77) (Instance ID 3)",
+        std::process::id()
+    );
+    assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
+}
+
+/// Zone:Despawn force-despawns the spawn point of that id. Before, the method was missing.
+#[test]
+fn zone_despawn_forces_the_spawn_point() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_zone():Despawn(42)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::SpawnOp {
+        spawn2_id: 42,
+        op: crate::SpawnOp::ForceDespawn,
+    }));
+}
+
+/// Spawn:LoadGrid asks the zone to give the point's NPC its grid. Before, the method was missing.
+#[test]
+fn spawn_load_grid() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:GetSpawn():LoadGrid()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().iter().any(|a| matches!(
+        a,
+        HostAction::SpawnOp {
+            op: crate::SpawnOp::LoadGrid,
+            ..
+        }
+    )));
+}
+
+/// Raid:BalanceHP exists and does nothing, like the C++ (no caster). Before, the method was missing.
+#[test]
+fn raid_balance_hp_is_a_no_op() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:GetRaid():BalanceHP(10, 1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().is_empty());
+}
+
+/// Client:ApplySpellRaid / SetSpellDuration(Group/Raid) reach the raid's clients (not its NPC member),
+/// or the client alone without a group. Before, the methods were missing.
+#[test]
+fn apply_spell_raid_and_set_spell_duration() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ApplySpellRaid(300)
+  e.other:SetSpellDurationRaid(300, 10)
+  e.other:SetSpellDurationGroup(301)
+  e.other:SetSpellDuration(302, 5)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 0)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    let on = |want: fn(&crate::ActOp) -> bool| {
+        acts.iter()
+            .filter_map(|a| match a {
+                HostAction::Act { id, op } if want(op) => Some(*id),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::ApplySpellBuff { spell: 300, .. })),
+        vec![3]
+    );
+    assert_eq!(
+        on(|o| matches!(o, crate::ActOp::SetBuffDuration { .. })),
+        vec![3, 3, 3],
+        "{acts:?}"
+    );
+}
+
+/// eq.train_discs(max[, min]): Client::LearnDisciplines(min = 1, max) of the initiator; 0 without one.
+/// Before, the function did not exist.
+#[test]
+fn train_discs_learns_on_the_initiator() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.train_discs(30)) .. " " .. tostring(eq.train_discs(30, 5)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = |min, max| HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key: "LearnDisciplines",
+            args: [min, max, 0.0, 0.0],
+        },
+    };
+    assert_eq!(host.actions(), vec![set(1.0, 30.0), set(5.0, 30.0)]);
+}
+
+/// eq.set_content_flag(name, enabled): the zone saves the flag. Before, the function did not exist.
+#[test]
+fn set_content_flag_asks_the_zone_to_save_it() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.set_content_flag("peq_halloween", true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![HostAction::SetContentFlag {
+            name: "peq_halloween".into(),
+            enabled: true
+        }]
+    );
+}
+
+/// eq.collect_items(item, remove): the zone's count of the initiator's items; remove deletes them (only
+/// when there is something to delete). Before, the function did not exist.
+#[test]
+fn collect_items_counts_and_asks_to_remove() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(eq.collect_items(1001, false)) .. " " .. tostring(eq.collect_items(1001, true)))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the test host has no count: nothing to remove
+    assert!(host.actions().is_empty(), "{:?}", host.actions());
+    assert!(
+        host.calls().iter().any(|c| c.contains("0 0")),
+        "{:?}",
+        host.calls()
+    );
 }

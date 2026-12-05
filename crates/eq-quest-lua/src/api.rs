@@ -118,6 +118,7 @@ impl UserData for Spawn {
             ("ForceDespawn", SpawnOp::ForceDespawn),
             ("Enable", SpawnOp::Enable(true)),
             ("Disable", SpawnOp::Enable(false)),
+            ("LoadGrid", SpawnOp::LoadGrid),
         ] {
             m.add_method(name, move |_, s, ()| {
                 s.host.act(HostAction::SpawnOp {
@@ -169,6 +170,9 @@ impl UserData for Raid {
         });
         crate::group_api::add_raid_methods(m);
         crate::group_api::add_raid_actions(m);
+        // Lua_Raid::BalanceHP(penalty, group_id) calls Raid::BalanceHP without a caster, which
+        // returns at once: nothing happens.
+        m.add_method("BalanceHP", |_, _, _: (i32, u32)| Ok(()));
         m.add_method("GetID", |_, r, ()| Ok(r.id));
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",
@@ -1839,6 +1843,60 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method("SetGMStatus", |_, e, status: i32| {
+        client_only(e, "SetGMStatus")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SetGmStatus(status),
+        });
+        Ok(())
+    });
+    m.add_method("UpdateAdmin", |_, e, from_db: Option<bool>| {
+        client_only(e, "UpdateAdmin")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UpdateAdmin(from_db.unwrap_or(true)),
+        });
+        Ok(())
+    });
+    m.add_method("QuestReadBook", |_, e, (text, ty): (mlua::String, i32)| {
+        client_only(e, "QuestReadBook")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::QuestReadBook {
+                text: text.as_bytes().to_vec(),
+                ty: ty as u8,
+            },
+        });
+        Ok(())
+    });
+    m.add_method("ReadBookByName", |_, e, (name, ty): (String, u8)| {
+        client_only(e, "ReadBookByName")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ReadBookByName { name, ty },
+        });
+        Ok(())
+    });
+    m.add_method("GetGuildPublicNote", |_, e, ()| {
+        client_only(e, "GetGuildPublicNote")?;
+        Ok(info(e)
+            .filter(|i| i.guild_id != 0)
+            .and_then(|i| {
+                e.host.data_call(DataCall::GuildPublicNote {
+                    char_id: i.character_id,
+                })
+            })
+            .unwrap_or_default())
+    });
+    m.add_method("ResetTrade", |_, e, ()| {
+        client_only(e, "ResetTrade")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ResetTrade,
+        });
+        Ok(())
+    });
     m.add_method("SetGM", |_, e, on: bool| {
         if e.r.kind == EntKind::Client {
             e.host.act(HostAction::MobOp {
@@ -4735,6 +4793,22 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         }
         Ok(())
     });
+    // cast_spell(spell, target): QuestManager::castspell, the owner finishes the spell on an existing mob
+    def!("cast_spell", |_l, inn, a: (u32, u32)| {
+        let (spell, target) = a;
+        let o = inn.st.borrow().running.last().and_then(|r| r.owner);
+        if let Some(o) = o.filter(|o| o.kind != EntKind::Null)
+            && inn.host.is_valid_spell(spell)
+            && inn.host.mob(target).is_some()
+        {
+            inn.host.act(HostAction::SpellFinished {
+                caster: o.id,
+                target,
+                spell,
+            });
+        }
+        Ok(())
+    });
     // get_initiator(): the client that started the running script (QuestManager::GetInitiator)
     // handin(required): QuestManager::handin on the running NPC and its initiator
     def!("handin", |lua, inn, required: Value| {
@@ -4865,6 +4939,32 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("check_name_filter", |_l, inn, name: String| {
         Ok(inn.host.data_call(DataCall::NameFilter { name }).as_deref() == Some("1"))
     });
+    // safe_move(): QuestManager::safemove, the initiator goes to the zone's safe point;
+    // track_npc(entity_id): QuestManager::TrackNPC, the initiator's tracking target
+    let initiator_set = |inn: &Inner, key: &'static str, v: u32| -> mlua::Result<()> {
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
+            && o.kind == EntKind::Client
+        {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key,
+                    args: [f64::from(v), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(())
+    };
+    def!("safe_move", |_l, inn, _a: ()| initiator_set(
+        &inn,
+        "GoToSafeCoords",
+        0
+    ));
+    def!("track_npc", |_l, inn, id: u32| initiator_set(
+        &inn,
+        "SetTrackingID",
+        id
+    ));
     // remove_title(set): QuestManager::removetitle, Client::RemoveTitle of the initiator
     def!("remove_title", |_l, inn, set: i32| {
         if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.initiator)
@@ -5361,6 +5461,77 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
     def!("get_zone_instance_version", |_l, inn, _a: ()| Ok(inn
         .host
         .instance_version()));
+    // train_discs(max_level[, min_level = 1]): QuestManager::traindiscs, Client::LearnDisciplines of the
+    // initiator; the count of disciplines learned
+    def!("train_discs", |_l, inn, a: (u32, Option<u32>)| {
+        let (max, min) = (f64::from(a.0), f64::from(a.1.unwrap_or(1)));
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.initiator)
+            .filter(|o| o.kind == EntKind::Client)
+        else {
+            return Ok(0);
+        };
+        let n = inn
+            .host
+            .mob_get(o.id, "LearnDisciplinesCount", [min, max])
+            .unwrap_or(0.0) as u32;
+        inn.host.act(HostAction::MobOp {
+            id: o.id,
+            op: MobOp::Set {
+                key: "LearnDisciplines",
+                args: [min, max, 0.0, 0.0],
+            },
+        });
+        Ok(n)
+    });
+    // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
+    // general and bag slots (a stack counts its charges); with remove, those items are deleted
+    def!("collect_items", |_l, inn, a: (u32, bool)| {
+        let Some(o) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .and_then(|r| r.initiator)
+            .filter(|o| o.kind == EntKind::Client)
+        else {
+            return Ok(0);
+        };
+        let n = inn
+            .host
+            .mob_get(o.id, "CollectItemsCount", [f64::from(a.0), 0.0])
+            .unwrap_or(0.0) as i32;
+        if a.1 && n > 0 {
+            inn.host.act(HostAction::MobOp {
+                id: o.id,
+                op: MobOp::Set {
+                    key: "CollectItemsRemove",
+                    args: [f64::from(a.0), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(n)
+    });
+    // set_content_flag(name, enabled): WorldContentService::SetContentFlag
+    def!("set_content_flag", |_l, inn, a: (String, bool)| {
+        inn.host.act(HostAction::SetContentFlag {
+            name: a.0,
+            enabled: a.1,
+        });
+        Ok(())
+    });
+    // set_rule(name, value): RuleManager::SetRule (this zone only, not saved)
+    def!("set_rule", |_l, inn, a: (String, String)| {
+        inn.host.act(HostAction::SetRule {
+            name: a.0,
+            value: a.1,
+        });
+        Ok(())
+    });
     def!("get_rule", |_l, inn, a: String| Ok(inn
         .host
         .rule(&a)

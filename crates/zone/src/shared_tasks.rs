@@ -297,6 +297,35 @@ impl Server {
     }
 
     /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for
+    /// SharedTask::GetRequestCharacters' lowest and highest level: the group's, else the raid's, else the client's.
+    /// shortcut: a group member in another zone is not counted (the C++ reads character_data; the zone keeps no
+    /// level for it); raid members keep theirs
+    fn shared_task_request_levels(&self, id: u16) -> (u8, u8) {
+        let own = self.entity.clients.get(&id).map_or(0, |c| c.level);
+        let name = self.name_of(id);
+        let mut levels: Vec<u8> = vec![];
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            levels = g
+                .members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .filter_map(|m| self.entity.clients.get(&m).map(|c| c.level))
+                .collect();
+        }
+        if levels.is_empty()
+            && let Some(r) = self.raids.by_member(&name)
+        {
+            levels = r.members.iter().map(|m| m.level).collect();
+        }
+        if levels.is_empty() {
+            levels.push(own);
+        }
+        (
+            levels.iter().copied().min().unwrap_or(own),
+            levels.iter().copied().max().unwrap_or(own),
+        )
+    }
+
     pub fn shared_task_selector(&mut self, id: u16, mob_id: u16, tasks: &[u32]) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -305,19 +334,24 @@ impl Server {
             c.message_string(RED, STR_REQUEST_HAVE);
             return;
         }
-        let level = c.level;
+        let (lowest, highest) = self.shared_task_request_levels(id);
+        // TaskManager::CanOfferSharedTask: a shared task, the request's lowest level at or above its minimum and
+        // its highest at or below its maximum
         let list: Vec<u32> = tasks
             .iter()
             .copied()
             .filter(|&t| {
                 self.tasks.get_task(t).is_some_and(|task| {
                     task.type_ == TaskType::Shared
-                        && (task.min_level == 0 || level >= task.min_level)
-                        && (task.max_level == 0 || level <= task.max_level)
+                        && (task.min_level == 0 || lowest >= task.min_level)
+                        && (task.max_level == 0 || highest <= task.max_level)
                 })
             })
             .take(crate::tasks::MAXCHOOSERENTRIES)
             .collect();
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         if list.is_empty() {
             c.message_string(RED, STR_NOT_MEET_REQ);
             return;
@@ -878,6 +912,37 @@ mod tests {
         );
         assert_eq!((w[1].0, u32_at(&w[1].1, 4), w[1].1[12]), (0x0317, 7, 0));
         assert_eq!((w[2].0, u32_at(&w[2].1, 4), w[2].1[12]), (0x0317, 7, 1));
+    }
+
+    /// TaskManager::CanOfferSharedTask: the group's lowest level must meet the task's minimum. Before, only the
+    /// requester's own level was checked.
+    #[tokio::test]
+    async fn a_shared_task_is_offered_by_the_groups_levels() {
+        let (mut s, a, _rx) = world();
+        s.tasks.tasks.get_mut(&7).unwrap().min_level = 25;
+        let mut c = Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        c.character_id = 22;
+        c.name = b"Bob".to_vec();
+        c.level = 20;
+        let b = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(3, "Alice".into());
+        g.add_member("Alice".into(), 21, false);
+        g.add_member("Bob".into(), 22, false);
+        s.groups.groups.insert(3, g);
+        let offered = |s: &mut Server| {
+            s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+            s.entity
+                .clients
+                .get_mut(&a)
+                .unwrap()
+                .task_request_timer
+                .disable();
+            s.shared_task_selector(a, 0, &[7]);
+            sent(s, a, OP_SharedTaskSelectWindow)
+        };
+        assert_eq!(offered(&mut s), 0, "Bob is 20");
+        s.entity.clients.get_mut(&b).unwrap().level = 26;
+        assert_eq!(offered(&mut s), 1);
     }
 
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {

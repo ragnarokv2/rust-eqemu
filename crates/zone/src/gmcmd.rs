@@ -327,21 +327,23 @@ impl Server {
         self.gm_commands = cmds;
     }
 
-    /// command_realdispatch (command_dispatch): 0 = ran, -1 = refused, -2 = not a command.
-    pub async fn command_dispatch(&mut self, id: u16, message: &[u8], ignore_status: bool) -> i32 {
-        if !self.gm_commands.loaded {
-            Box::pin(self.command_init()).await;
-        }
+    /// The checks of command_realdispatch before a command runs: the command's index, or the code
+    /// (-1 refused, -2 not a command) and the message the client gets.
+    pub fn command_access(
+        &self,
+        id: u16,
+        message: &[u8],
+        ignore_status: bool,
+    ) -> Result<usize, (i32, Option<&'static str>)> {
         let sep = Sep::new(message);
         let command: String = sep.a(0).chars().skip(1).collect();
         let Some(&idx) = self.gm_commands.names.get(&command) else {
-            return -2;
+            return Err((-2, None));
         };
-        let (admin, func) = (
-            self.gm_commands.recs[idx].admin,
-            self.gm_commands.recs[idx].func,
-        );
-        let Some(c) = self.cl(id) else { return -1 };
+        let admin = self.gm_commands.recs[idx].admin;
+        let Some(c) = self.entity.clients.get(&id) else {
+            return Err((-1, None));
+        };
         let status = c.admin;
         let (mut is_sub, mut can_sub) = (false, false);
         if sep.argnum > 0 {
@@ -357,21 +359,41 @@ impl Server {
         }
         if !ignore_status {
             if !is_sub && status < admin {
-                if let Some(c) = self.cl(id) {
-                    c.message(WHITE, "Your status is not high enough to use this command.");
-                }
-                return -1;
+                return Err((
+                    -1,
+                    Some("Your status is not high enough to use this command."),
+                ));
             }
             if is_sub && !can_sub {
-                if let Some(c) = self.cl(id) {
-                    c.message(
-                        WHITE,
-                        "Your status is not high enough to use this subcommand.",
-                    );
-                }
-                return -1;
+                return Err((
+                    -1,
+                    Some("Your status is not high enough to use this subcommand."),
+                ));
             }
         }
+        Ok(idx)
+    }
+
+    /// command_realdispatch (command_dispatch): 0 = ran, -1 = refused, -2 = not a command.
+    pub async fn command_dispatch(&mut self, id: u16, message: &[u8], ignore_status: bool) -> i32 {
+        if !self.gm_commands.loaded {
+            Box::pin(self.command_init()).await;
+        }
+        let sep = Sep::new(message);
+        let command: String = sep.a(0).chars().skip(1).collect();
+        let idx = match self.command_access(id, message, ignore_status) {
+            Ok(idx) => idx,
+            Err((code, text)) => {
+                if let (Some(text), Some(c)) = (text, self.cl(id)) {
+                    c.message(WHITE, text);
+                }
+                return code;
+            }
+        };
+        let (admin, func) = (
+            self.gm_commands.recs[idx].admin,
+            self.gm_commands.recs[idx].func,
+        );
         if admin >= COMMANDS_LOGGING_MIN_STATUS {
             let c = self.cl(id).map(|c| {
                 (
@@ -558,6 +580,32 @@ mod tests {
             0
         );
         assert_eq!(crate::gmcmd_cmds::link_hex(b"zzzzz"), 0);
+    }
+
+    /// Client:SendGMCommand: command_access answers before the command runs (as command_dispatch
+    /// would), and the script's command runs through quest_do. Before, the method was missing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_script_sends_a_gm_command() {
+        let (mut s, id) = gm(0);
+        s.command_init().await;
+        assert_eq!(
+            s.command_access(id, b"#kill", false).err().map(|e| e.0),
+            Some(-1)
+        );
+        assert!(s.command_access(id, b"#kill", true).is_ok());
+        assert_eq!(
+            s.command_access(id, b"#nosuch", true).err().map(|e| e.0),
+            Some(-2)
+        );
+        s.quest_do(eq_quest_lua::HostAction::MobOp {
+            id: u32::from(id),
+            op: eq_quest_lua::MobOp::GmCommand {
+                message: "#kill".into(),
+                ignore_status: true,
+            },
+        })
+        .await;
+        assert_eq!(said(&mut s, id)[0], "#kill - Kills your target");
     }
 
     #[tokio::test(flavor = "current_thread")]

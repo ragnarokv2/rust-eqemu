@@ -1187,7 +1187,7 @@ zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-
 zone/client.cpp Client::SendEnduranceUpdate	unknown		-	
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SendFullPopup	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::SendGMCommand	present	crates/zone/src/gmcmd.rs	-	
+zone/client.cpp Client::SendGMCommand	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SendGroupCreatePacket	unknown		-	
 zone/client.cpp Client::SendGroupJoinAcknowledge	unknown		-	
 zone/client.cpp Client::SendGroupLeaderChangePacket	unknown		-	

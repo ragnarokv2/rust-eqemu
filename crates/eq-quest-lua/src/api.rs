@@ -1946,6 +1946,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    // SendGMCommand(message[, ignore_status]): Client::SendGMCommand, true when command_dispatch runs
+    // it. The command itself runs after the script's call returns. shortcut: before the zone has
+    // loaded its commands (the first command of the zone) the answer is true.
+    m.add_method(
+        "SendGMCommand",
+        |_, e, (message, ignore): (String, Option<bool>)| {
+            client_only(e, "SendGMCommand")?;
+            let ignore_status = ignore.unwrap_or(false);
+            let code = e
+                .host
+                .gm_command_check(e.r.id, &message, ignore_status)
+                .unwrap_or(0);
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::GmCommand {
+                    message,
+                    ignore_status,
+                },
+            });
+            Ok(code >= 0)
+        },
+    );
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

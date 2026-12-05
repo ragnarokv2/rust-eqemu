@@ -1069,6 +1069,13 @@ impl Server {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
                 eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
+                eq_quest_lua::MobOp::GmCommand {
+                    message,
+                    ignore_status,
+                } => {
+                    let m = eq_db_repos::latin1_encode(&message);
+                    self.quest_gm_command(id as u16, m, ignore_status).await;
+                }
                 eq_quest_lua::MobOp::ResetAaRank(aa_id) => {
                     if let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) {
                         self.reset_aa_rank(id as u16, &data, aa_id).await;

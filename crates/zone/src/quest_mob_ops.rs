@@ -419,7 +419,8 @@ impl Server {
             | MobOp::QuestReadBook { .. }
             | MobOp::ReadBookByName { .. }
             | MobOp::ResetTrade
-            | MobOp::ResetAaRank(_) => {}
+            | MobOp::ResetAaRank(_)
+            | MobOp::GmCommand { .. } => {}
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
@@ -1191,6 +1192,19 @@ impl Server {
         };
         self.add_money_to_pp(id, coin).await;
         self.trade_return_items(id).await;
+    }
+
+    /// Client::SendGMCommand: command_dispatch as if the client typed it. The boxed future breaks
+    /// the type cycle of a command that raises a quest event that sends a command.
+    pub(crate) fn quest_gm_command(
+        &mut self,
+        id: u16,
+        message: Vec<u8>,
+        ignore_status: bool,
+    ) -> crate::hooks::Fut<'_, ()> {
+        Box::pin(async move {
+            self.command_dispatch(id, &message, ignore_status).await;
+        })
     }
 
     /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's

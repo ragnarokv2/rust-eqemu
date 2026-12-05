@@ -131,6 +131,14 @@ impl UserData for Zone {
             });
             Ok(())
         });
+        // Zone::Despawn(spawn2_id): Spawn2::ForceDespawn on that spawn point
+        m.add_method("Despawn", |_, z, spawn2_id: u32| {
+            z.host.act(HostAction::SpawnOp {
+                spawn2_id,
+                op: crate::host::SpawnOp::ForceDespawn,
+            });
+            Ok(())
+        });
         m.add_method("SetIsHotzone", |_, z, on: bool| {
             z.host.act(HostAction::ZoneSet {
                 key: "hotzone",

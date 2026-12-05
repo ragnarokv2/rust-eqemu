@@ -10396,3 +10396,19 @@ end"#,
     );
     assert!(host.calls().join("|").contains(&want), "{:?}", host.calls());
 }
+
+/// Zone:Despawn force-despawns the spawn point of that id. Before, the method was missing.
+#[test]
+fn zone_despawn_forces_the_spawn_point() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_zone():Despawn(42)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::SpawnOp {
+        spawn2_id: 42,
+        op: crate::SpawnOp::ForceDespawn,
+    }));
+}

@@ -10664,7 +10664,7 @@ zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	unknown		-
 zone/spawn2.cpp Spawn2::DeathReset	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Depop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Disable	present	crates/zone/src/worldops.rs	-	
-zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Spawn2::ForceDespawn	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/spawn2.cpp Spawn2::LoadGrid	present	crates/zone/src/zone_npcs.rs	-	
 zone/spawn2.cpp Spawn2::Process	present	crates/zone/src/loot.rs	-	
 zone/spawn2.cpp Spawn2::Repop	present	crates/zone/src/spawn2.rs	-	
@@ -10690,7 +10690,7 @@ zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	unknown		-
 zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	unknown		-	
 zone/spawn2.cpp SpawnEvent::SpawnEvent	unknown		-	
 zone/spawn2.cpp Zone::CountSpawn2	unknown		-	
-zone/spawn2.cpp Zone::Despawn	present	crates/zone/src/zone_npcs.rs	-	
+zone/spawn2.cpp Zone::Despawn	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/spawn2.cpp Zone::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp ZoneDatabase::CreateSpawn2	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spawn2.cpp ZoneDatabase::PopulateZoneSpawnList	present	crates/zone/src/zone_npcs.rs	-	

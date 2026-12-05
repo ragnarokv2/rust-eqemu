@@ -73,6 +73,16 @@ fn text(c: &mut crate::client::Client, color: u32, id: u32, args: &[&str]) {
     c.message_string_args(color, id, &a);
 }
 
+/// `DynamicZone::ChooseNewLeader`: the first member other than the leader that is online or in the dynamic
+/// zone (`DynamicZoneMember::IsOnline`), else the first other member
+fn dz_next_leader(dz: &Dz) -> Option<u32> {
+    let others = || dz.members.iter().filter(|m| m.id != dz.leader.id);
+    others()
+        .find(|m| matches!(m.status, status::ONLINE | status::IN_DZ))
+        .or_else(|| others().next())
+        .map(|m| m.id)
+}
+
 impl Server {
     fn dz_zone_ident(&self) -> (u32, u16) {
         self.zone
@@ -956,11 +966,12 @@ impl Server {
             return false;
         }
         self.db.dz_remove_member(&dz, char_id).await;
-        // a new leader when the leader goes: the next member
+        // world's DynamicZone::ProcessMemberAddRemove: the leader went, an expedition takes a new one
+        // (DynamicZone::ChooseNewLeader: the first member online, else any member)
         if dz.leader.id == char_id
-            && let Some(next) = dz.members.iter().find(|m| m.id != char_id)
+            && let Some(next) = dz_next_leader(&dz)
         {
-            self.db.dz_set_leader(dz_id, next.id).await;
+            self.db.dz_set_leader(dz_id, next).await;
         }
         self.dz_announce(OP_DZ_ADD_REMOVE_MEMBER, dz_id);
         self.dz_reload(dz_id).await;
@@ -2549,6 +2560,22 @@ mod tests {
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].0, OP_DZ_GET_MEMBER_STATUSES);
         assert_eq!(&asked[0].1[..4], &5u32.to_le_bytes());
+    }
+
+    /// `DynamicZone::ChooseNewLeader`: an online member before an offline one; with nobody online, any member.
+    #[test]
+    fn the_new_leader_is_online_if_anyone_is() {
+        let mut d = dz();
+        // members: 1 (leader), 2 (offline)
+        assert_eq!(dz_next_leader(&d), Some(2));
+        d.members.push(DzMember {
+            id: 3,
+            name: "Three".into(),
+            status: status::ONLINE,
+        });
+        assert_eq!(dz_next_leader(&d), Some(3));
+        d.members.retain(|m| m.id == 1);
+        assert_eq!(dz_next_leader(&d), None);
     }
 
     /// A leader in another zone hears a request's messages through world by name; the receiving zone's

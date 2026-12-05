@@ -1296,6 +1296,23 @@ impl Server {
         // guild members/URL/channel/LFGuild and SendGuildMOTD: `send_guild_zone_in_packets`, from `complete_connect`
     }
 
+    /// `EntityList::SendUntargetable(client)`: every untargetable NPC tells the client so (Mob::SendTargetable)
+    pub(crate) fn send_untargetable(&mut self, id: u16) {
+        let off: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(nid, n)| **nid != id && !n.targetable)
+            .map(|(nid, _)| *nid)
+            .collect();
+        let Some(c) = self.cl(id) else { return };
+        for nid in off {
+            let mut b = u32::from(nid).to_le_bytes().to_vec();
+            b.extend(0u32.to_le_bytes());
+            c.queue_connected(OP_Untargetable, b);
+        }
+    }
+
     /// EntityList::SendZoneSpawnsBulk: every spawned mob (clients and NPCs, in entity id order),
     /// up to 100 per OP_ZoneSpawns; far ones (and illusion-race clients) as OP_NewSpawn later.
     pub(crate) fn send_zone_spawns_bulk(&mut self, id: u16) {
@@ -1663,6 +1680,7 @@ impl Server {
                 }
             }
         }
+        self.send_untargetable(id);
         // EntityList::SendAppearanceEffects: the saved appearance effects of every other mob, five to a
         // packet (Mob::SendSavedAppearanceEffects). Fixed vs C++: the effects are not saved a second time
         // (upstream's SendAppearanceEffect adds them to the mob's list again for every client that zones in)

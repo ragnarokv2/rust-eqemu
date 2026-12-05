@@ -220,6 +220,7 @@ pub struct RaidManager {
 }
 
 impl RaidManager {
+    /// (`EntityList::GetRaidByName`)
     pub fn by_member(&self, name: &str) -> Option<&Raid> {
         self.raids.values().find(|r| r.member(name).is_some())
     }
@@ -672,6 +673,7 @@ impl Server {
                 },
             ];
         }
+        // EntityList::AddRaid
         self.raids.raids.insert(rid, raid);
         self.raid_load_leadership(rid).await;
         true

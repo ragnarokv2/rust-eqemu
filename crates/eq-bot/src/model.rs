@@ -47,6 +47,9 @@ pub struct Model {
     /// the expedition window: (expedition name, leader) and the member names
     pub expedition: Option<(String, String)>,
     pub expedition_members: Vec<String>,
+    /// each member's status (OP_DzMemberList, then OP_DzMemberListStatus): 1 online, 2 offline, 3 in the
+    /// dynamic zone, 4 link dead
+    pub expedition_status: BTreeMap<String, u8>,
     /// OP_DzExpeditionLockoutTimers: (expedition, event, seconds)
     pub lockout_timers: Vec<(String, String, u32)>,
     /// OP_SimpleMessage / OP_FormattedMessage string ids seen
@@ -383,7 +386,14 @@ impl Model {
             }
             ops::OP_DzMemberList => {
                 if let Some(l) = wire::dz_member_list(d) {
+                    self.expedition_status = l.iter().cloned().collect();
                     self.expedition_members = l.into_iter().map(|(n, _)| n).collect();
+                }
+            }
+            // the member list with the one member whose status changed
+            ops::OP_DzMemberListStatus => {
+                if let Some(l) = wire::dz_member_list(d) {
+                    self.expedition_status.extend(l);
                 }
             }
             ops::OP_DzExpeditionLockoutTimers => {

@@ -388,6 +388,30 @@ mod tests {
 
     /// SwapItem: wearing a chest piece shows the new look to everybody else; like the C++ (it only looks
     /// at the destination slot), taking it off or a bag-to-bag move sends nothing
+    /// `EntityList::SendUntargetable`: a client zoning in hears of each untargetable NPC.
+    #[test]
+    fn a_zoning_client_hears_of_the_untargetable_npcs() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let sent = |s: &mut Server| -> Vec<Vec<u8>> {
+            let c = s.cl(client).unwrap();
+            let v = c
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == eq_rof2::ops::OP_Untargetable)
+                .map(|(_, b)| b.clone())
+                .collect();
+            c.outbox.clear();
+            v
+        };
+        s.send_untargetable(client);
+        assert!(sent(&mut s).is_empty());
+        s.entity.npcs.get_mut(&npc).unwrap().targetable = false;
+        s.send_untargetable(client);
+        let mut want = u32::from(npc).to_le_bytes().to_vec();
+        want.extend(0u32.to_le_bytes());
+        assert_eq!(sent(&mut s), [want]);
+    }
+
     #[tokio::test]
     async fn moving_armor_on_and_off_sends_a_wear_change() {
         let (mut s, me, other) = world();

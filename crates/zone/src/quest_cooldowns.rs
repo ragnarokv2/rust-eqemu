@@ -82,6 +82,7 @@ impl Server {
                 if key == "ResetItemCooldown" {
                     c.ptimers.clear(ty);
                     let sql = format!(
+                        // ZoneDatabase::DeleteItemRecast
                         "DELETE FROM `{table}` WHERE `id` = {cid} AND `recast_type` = {row}"
                     );
                     self.queue_sql(cid, sql).await;

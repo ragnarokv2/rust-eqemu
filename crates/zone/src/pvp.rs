@@ -36,8 +36,8 @@ impl crate::client::Client {
 }
 
 impl Server {
-    /// `Client::CheckRegionTypeChanges` (the PVP part): entering a PVP region of the water map makes the
-    /// player temporarily PVP, leaving it ends that. Water aggro clearing is not ported.
+    /// `Client::CheckRegionTypeChanges`: leaving water clears the water aggro (`EntityList::ClearWaterAggro`);
+    /// entering a PVP region of the water map makes the player temporarily PVP, leaving it ends that.
     pub(crate) fn check_region_type_changes(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
@@ -51,6 +51,9 @@ impl Server {
             .0;
         if c.last_region == new {
             return;
+        }
+        if c.last_region == eq_map::water::RegionType::WATER.0 {
+            self.clear_water_aggro(id);
         }
         // PVP servers keep everybody flagged, so only the region is remembered
         let pvp_server = self.rules.i("World:PVPSettings") > 0;
@@ -66,6 +69,33 @@ impl Server {
             c.temp_pvp = true;
         } else if c.temp_pvp {
             c.temp_pvp = false;
+        }
+    }
+
+    /// `EntityList::ClearWaterAggro(client)`: the underwater-only NPCs that hate the client (or remember it
+    /// feigning) let go of it when it leaves the water.
+    pub(crate) fn clear_water_aggro(&mut self, who: u16) {
+        let ids: Vec<u16> = self
+            .entity
+            .npcs
+            .iter()
+            .filter(|(_, n)| n.npc_type.underwater)
+            .map(|(id, _)| *id)
+            .collect();
+        for nid in ids {
+            let Some(n) = self.entity.npcs.get_mut(&nid) else {
+                continue;
+            };
+            let had = n.combat.hate.contains(who) || n.combat.feign_memory.contains(&who);
+            n.combat.hate.remove(who);
+            n.combat.rampage.retain(|&r| r != who);
+            n.combat.remove_feign_memory(who);
+            if n.combat.target == Some(who) {
+                n.combat.target = n.combat.hate.target();
+            }
+            if had {
+                self.client_remove_xtarget(who, nid);
+            }
         }
     }
 
@@ -365,6 +395,30 @@ mod tests {
 
     /// A duel to the end: strangers cannot hit each other, duelists can (for 67%), the killing
     /// blow ends it for both, the loser's corpse is a duel corpse and a bystander is told.
+    /// `EntityList::ClearWaterAggro`: only an underwater-only NPC lets go of a client leaving the water.
+    #[test]
+    fn leaving_water_clears_only_underwater_aggro() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.hate.add(client, 100, 0);
+        n.combat.target = Some(client);
+        s.clear_water_aggro(client);
+        assert!(
+            s.entity.npcs[&npc].combat.hate.contains(client),
+            "a land NPC keeps its hate"
+        );
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        let mut t = (*n.npc_type).clone();
+        t.underwater = true;
+        n.npc_type = std::sync::Arc::new(t);
+        n.combat.add_feign_memory(client);
+        s.clear_water_aggro(client);
+        let n = &s.entity.npcs[&npc];
+        assert!(!n.combat.hate.contains(client));
+        assert!(n.combat.feign_memory.is_empty());
+        assert_eq!(n.combat.target, None);
+    }
+
     #[tokio::test]
     async fn a_duel_runs_to_the_end() {
         let (mut s, [a, b, bystander]) = world();

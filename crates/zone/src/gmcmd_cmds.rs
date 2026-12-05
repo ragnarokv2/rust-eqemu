@@ -2102,6 +2102,7 @@ impl Server {
     }
 
     /// Client::SaveSpells: the book replaces the character's rows
+    /// (`ZoneDatabase::SaveCharacterSpell`, `ZoneDatabase::DeleteCharacterSpell`: the whole book is rewritten)
     pub(crate) async fn save_spells(&mut self, t: u16) {
         use eq_db_repos::tables::character_spells::CharacterSpells;
         let Some(c) = self.entity.clients.get(&t) else {

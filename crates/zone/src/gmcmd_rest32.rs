@@ -4,7 +4,7 @@
 //! the Rust-only spells, items and npctypes) are unchanged.
 //!
 //! Not ported: the "<type> reloaded for <zone>." emote to the GMs (`Zone::SendReloadMessage`), the client
-//! removal packets of objects and traps, `SendAlternateAdvancementStats`. Types with no cache in this port
+//! removal packets of objects and traps. Types with no cache in this port
 //! (alternate currencies, blocked spells, level EXP mods, loot, NPC emotes, titles, DZ templates, data
 //! buckets) are read from the database when used, so there is nothing to reload; `commands`
 //! and `opcodes` are compiled in and `perl_event_export_settings` has no Perl to feed.
@@ -119,6 +119,34 @@ impl Server {
         true
     }
 
+    /// `EntityList::SendAlternateAdvancementStats`: after the AA data reload, each client reloads its AAs
+    /// against the new data and gets its AA window again. (`ReloadExpansionProfileSetting`: the expansion
+    /// settings come from the rules, read where used.)
+    pub(crate) async fn send_alternate_advancement_stats_all(&mut self) {
+        let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+        for id in ids {
+            let Some(c) = self.cl(id) else { continue };
+            c.message(crate::inventory::chat_color::WHITE, "Reloading AA");
+            let (mut pp, admin) = (c.pp.clone(), c.admin);
+            let (state, _) = self
+                .load_alternate_advancement(id, &mut pp, admin, None)
+                .await;
+            let Some(c) = self.entity.clients.get_mut(&id) else {
+                continue;
+            };
+            c.pp.aa_array = pp.aa_array;
+            c.aa = state;
+            c.calc_bonuses(&self.combat_data, &self.rules);
+            if let Some(c) = self.cl(id) {
+                // SendClearPlayerAA
+                c.queue(eq_rof2::ops::OP_ClearAA, vec![]);
+            }
+            self.send_aa_table(id);
+            self.send_aa_stats(id);
+            self.send_aa_points(id);
+        }
+    }
+
     /// `ProcessReload` for the types of this file; what to tell the GM
     pub(crate) async fn reload_type_rest(&mut self, kind: i32) -> Vec<String> {
         if self.zone.is_none() {
@@ -131,6 +159,7 @@ impl Server {
                 if let Some(z) = self.zone.as_mut() {
                     z.aa = aa;
                 }
+                self.send_alternate_advancement_stats_all().await;
                 done("AA Data")
             }
             6 => {
@@ -320,6 +349,35 @@ impl Server {
 mod tests {
     use super::*;
     use crate::gmcmd_rest::tests::{gm, run};
+
+    /// `EntityList::SendAlternateAdvancementStats`: every client hears "Reloading AA" and gets its AA window
+    /// cleared and sent again.
+    #[tokio::test]
+    async fn an_aa_reload_resends_each_clients_aa_window() {
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        s.cl(client).unwrap().outbox.clear();
+        s.send_alternate_advancement_stats_all().await;
+        let ops: Vec<_> = s
+            .cl(client)
+            .unwrap()
+            .outbox
+            .iter()
+            .map(|(o, _)| *o)
+            .collect();
+        let at = |op| ops.iter().position(|o| *o == op);
+        let clear = at(eq_rof2::ops::OP_ClearAA).expect("the clear");
+        assert!(
+            at(eq_rof2::ops::OP_AAExpUpdate).is_some_and(|i| i > clear),
+            "{ops:?}"
+        );
+        assert!(
+            s.cl(client)
+                .unwrap()
+                .outbox
+                .iter()
+                .any(|(_, b)| String::from_utf8_lossy(b).contains("Reloading AA"))
+        );
+    }
 
     #[test]
     fn slugs_follow_slugify_of_the_clean_name() {

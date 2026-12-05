@@ -463,6 +463,11 @@ impl Server {
                 c.take_money_from_pp(cost as u64, true);
             }
             c.pp.points = c.pp.points.wrapping_sub(1);
+            // TakeMoneyFromPP's SaveCurrency
+            if cost > 0 {
+                let (cid, pp) = (c.character_id, c.pp.clone());
+                crate::writer::save_currency(&self.writer, cid, &pp).await;
+            }
         }
     }
 }
@@ -600,7 +605,15 @@ mod tests {
     async fn training_a_skill_costs_money_and_a_point_and_stops_at_the_cap() {
         let (mut s, id, npc) = fixture();
         s.entity.clients.get_mut(&id).unwrap().pp.skills[33] = 60;
+        // the skill's own save, measured alone
+        let cid = s.entity.clients[&id].character_id;
+        let n0 = s.writer.submitted(cid);
+        s.set_skill(id, 33, 60).await;
+        let skill_saves = s.writer.submitted(cid) - n0;
+        let n1 = s.writer.submitted(cid);
         s.handle_gm_train_skill(id, &packet(npc, 0, 33)).await;
+        // TakeMoneyFromPP's SaveCurrency comes with the skill's save; before, the cost was not saved
+        assert_eq!(s.writer.submitted(cid) - n1, skill_saves + 1);
         let c = &s.entity.clients[&id];
         assert_eq!({ c.pp.skills[33] }, 61);
         assert_eq!({ c.pp.points }, 4);

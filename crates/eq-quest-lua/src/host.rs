@@ -922,6 +922,8 @@ pub enum HostAction {
     SetTime {
         hour: u8,
         minute: u8,
+        /// true unless the script says false: the time goes to world for every zone
+        update_world: bool,
     },
     /// `eq.update_spawn_timer(spawn2_id, milliseconds)`
     UpdateSpawnTimer {

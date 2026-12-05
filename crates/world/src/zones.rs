@@ -1701,23 +1701,46 @@ impl World {
         if scm.chan_num == CHAN_TELL || scm.chan_num == CHAN_TELL_ECHO {
             let deliverto = cstr(&scm.deliverto);
             if deliverto.first() == Some(&b'*') {
-                // a tell to a console user: delivered to that user's console when it accepts messages
-                // (the C++ also echoes "You told ..." to the sender; not ported)
+                // a tell to a console user (ConsoleServer::FindByAccountName, the first of that name): shown
+                // there when it accepts messages, and the sender gets the tell back as its echo (deliverto =
+                // from, noreply); no such user, or one that refuses messages, tells the sender it is offline
                 let to = lossy(&deliverto[1..]).to_string();
-                let from_s = lossy(&from).to_string();
-                let m = lossy(&msg).to_string();
-                let ids: Vec<u64> = self
+                let con = self
                     .console
                     .iter()
                     .filter(|(_, c)| c.session.user == to)
                     .map(|(i, _)| *i)
-                    .collect();
-                for id in ids {
+                    .min();
+                let accepted = con.is_some_and(|id| {
+                    self.console
+                        .get(&id)
+                        .is_some_and(|c| c.session.accept_messages)
+                });
+                if let (Some(id), true) = (con, accepted) {
+                    let m = lossy(&msg).to_string();
                     if let Some(c) = self.console.get_mut(&id) {
-                        c.session
-                            .queue_message(&format!("[{from_s}] tells {to}, '{m}'"));
+                        c.session.queue_message(&format!(
+                            "[{}] tells {}, '{m}'",
+                            lossy(&from),
+                            lossy(&cstr(&scm.to))
+                        ));
                     }
                     self.console_flush(id);
+                    let mut back = scm;
+                    back.deliverto = back.from;
+                    back.noreply = 1;
+                    let mut b = to_vec(&back);
+                    b.extend_from_slice(&p[HDR..]);
+                    self.cl_send_packet(&from, ops::ChannelMessage, &b);
+                } else if con.is_none() || scm.noreply == 0 {
+                    // (`!con || (!SendChannelMessage && !noreply)`: no such user ignores noreply)
+                    self.send_emote(
+                        &from,
+                        0,
+                        status::PLAYER,
+                        chat::WHITE,
+                        &format!("{} is not online at this time.", lossy(&cstr(&scm.to))),
+                    );
                 }
                 return;
             }
@@ -2001,6 +2024,83 @@ mod barter_route_tests {
         p[12..16].copy_from_slice(&7u32.to_le_bytes());
         p[108..108 + seller.len()].copy_from_slice(seller.as_bytes());
         p
+    }
+
+    /// ZoneServer::HandleMessage's tell to a console user (`*name`): shown on a console that accepts messages,
+    /// with the tell sent back to the sender's zone (deliverto = sender, noreply); otherwise the sender is told
+    /// "<to> is not online at this time." Before, the sender got nothing either way.
+    #[tokio::test]
+    async fn a_tell_to_a_console_user_echoes_or_says_offline() {
+        let mut w = world();
+        let mut zone = add_zone(&mut w, 1, 10, 0);
+        let mut c = Cle::blank(1);
+        c.name = b"Sender".to_vec();
+        c.zone = 10;
+        c.server = Some(1);
+        c.online = Status::InZone;
+        w.cles.push(c);
+        let tell = |noreply: u8| {
+            let mut scm: ServerChannelMessage_Struct = zeroed();
+            scm.from[..6].copy_from_slice(&[83, 101, 110, 100, 101, 114].map(|b: u8| b as _));
+            scm.to[..4].copy_from_slice(&[42, 79, 112, 115].map(|b: u8| b as _));
+            scm.deliverto[..4].copy_from_slice(&[42, 79, 112, 115].map(|b: u8| b as _));
+            scm.chan_num = CHAN_TELL;
+            scm.noreply = noreply;
+            let mut b = to_vec(&scm);
+            b.extend_from_slice(b"hello\0");
+            b
+        };
+        let said = |rx: &mut Rx| -> Vec<(u16, Vec<u8>)> {
+            let mut v = vec![];
+            while let Ok(f) = rx.try_recv() {
+                if let Some((op, d)) = eq_servertalk::parse_message(&f[5..]) {
+                    v.push((op, d.to_vec()));
+                }
+            }
+            v
+        };
+        // nobody named Ops: offline, even with noreply
+        w.zone_handle_message(1, ops::ChannelMessage, &tell(1))
+            .await;
+        let got = said(&mut zone);
+        assert!(
+            got.iter().any(|(op, d)| *op == ops::EmoteMessage
+                && String::from_utf8_lossy(d).contains("*Ops is not online at this time.")),
+            "{got:?}"
+        );
+        // a console user that accepts messages: shown there, the tell goes back to the sender
+        let (tx, mut con) = unbounded_channel();
+        let mut session = crate::console::Session::new(&"127.0.0.1:1".parse().unwrap());
+        session.user = "Ops".into();
+        session.accept_messages = true;
+        w.console
+            .insert(5, crate::console_cmds::ConsoleConn { session, tx });
+        w.zone_handle_message(1, ops::ChannelMessage, &tell(0))
+            .await;
+        let mut shown = String::new();
+        while let Ok(b) = con.try_recv() {
+            shown += &String::from_utf8_lossy(&b);
+        }
+        assert!(shown.contains("[Sender] tells *Ops, 'hello'"), "{shown}");
+        let back = said(&mut zone);
+        let echo = back
+            .iter()
+            .find(|(op, _)| *op == ops::ChannelMessage)
+            .expect("the tell back to the sender");
+        let e: ServerChannelMessage_Struct = read(&echo.1).unwrap();
+        assert_eq!((cstr(&e.deliverto), e.noreply), (b"Sender".to_vec(), 1));
+        // one that refuses messages: offline, unless noreply
+        w.console.get_mut(&5).unwrap().session.accept_messages = false;
+        w.zone_handle_message(1, ops::ChannelMessage, &tell(1))
+            .await;
+        assert!(said(&mut zone).is_empty());
+        w.zone_handle_message(1, ops::ChannelMessage, &tell(0))
+            .await;
+        assert!(
+            said(&mut zone)
+                .iter()
+                .any(|(op, _)| *op == ops::EmoteMessage)
+        );
     }
 
     /// A zone that asks for a port a second time (it could not bind the first) gets the next free port,

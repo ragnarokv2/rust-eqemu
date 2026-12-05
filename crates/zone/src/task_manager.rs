@@ -411,6 +411,8 @@ impl TaskManager {
 
             let task_info = if cts.active_task.task_id == task_id {
                 Some(&mut cts.active_task)
+            } else if cts.active_shared_task.task_id == task_id {
+                Some(&mut cts.active_shared_task)
             } else {
                 cts.active_quests.iter_mut().find(|q| q.task_id == task_id)
             };
@@ -560,6 +562,10 @@ impl TaskManager {
         let mut all_tasks = Vec::new();
         if cts.active_task.task_id != TASKSLOTEMPTY {
             all_tasks.push(&mut cts.active_task);
+        }
+        // the shared task has its rows too (type 1, slot 0), kept in step with world's at zone-in
+        if cts.active_shared_task.task_id != TASKSLOTEMPTY {
+            all_tasks.push(&mut cts.active_shared_task);
         }
         for q in cts.active_quests.iter_mut() {
             if q.task_id != TASKSLOTEMPTY {
@@ -1336,10 +1342,8 @@ impl Server {
             );
         }
 
-        // Save state to DB (a shared task lives in world's tables)
-        if task.type_ != TaskType::Shared {
-            self.queue_task_state(client_id).await;
-        }
+        // Save state to DB (a shared task too: character_tasks follows world's tables)
+        self.queue_task_state(client_id).await;
 
         self.pe_task_accept(client_id, mob_id, task_id, &task.title);
 
@@ -1565,7 +1569,7 @@ impl Server {
         if is_task_complete {
             self.complete_task(client_id, task_id, (done, activity_id))
                 .await;
-        } else if task.type_ != TaskType::Shared {
+        } else {
             self.queue_task_state(client_id).await;
         }
     }
@@ -1741,6 +1745,11 @@ impl Server {
                     c.pp.platinum = c.pp.platinum.saturating_add(plat as i32);
                     c.send_money_update();
                 }
+                // Client::CashReward -> AddMoneyToPP's SaveCurrency
+                if let Some(c) = self.entity.clients.get(&client_id) {
+                    let (ccid, pp) = (c.character_id, c.pp.clone());
+                    crate::writer::save_currency(&self.writer, ccid, &pp).await;
+                }
             }
             // Exp
             if task.experience_reward > 0 {
@@ -1847,7 +1856,10 @@ impl Server {
         };
         let _ = (slot, type_);
 
-        // Save DB: record in completed_tasks and delete from character_tasks/activities
+        // Save DB: record in completed_tasks and delete from character_tasks/activities. Written at once, so
+        // the rewards queued above go first (upstream saves them before SaveClientState): a crash can not
+        // leave the task done and its rewards unsaved
+        self.writer.flush_at(cid, "task complete").await;
         let db = self.db.clone();
         let comp_table = db.t("completed_tasks");
         let ct_table = db.t("character_tasks");
@@ -2431,6 +2443,65 @@ mod unread_tests {
         assert!(!tm.unread && tm.tasks.contains_key(&7));
         assert_eq!(tm.build_client_state(one_task(), &mut cts), vec![500]);
     }
+
+    /// ClientTaskState::SaveClientState / LoadClientState of a shared task: its character_tasks row (type 1,
+    /// slot 0) and activity rows are written, and read back into the shared slot. Before, a shared task had
+    /// no rows (only world's tables).
+    #[test]
+    fn a_shared_task_has_its_character_rows() {
+        let mut tm = TaskManager::new();
+        tm.tasks.insert(
+            7,
+            TaskInformation {
+                id: 7,
+                type_: TaskType::Shared,
+                activity_count: 2,
+                activities: vec![Default::default(), Default::default()],
+                ..Default::default()
+            },
+        );
+        let mut cts = ClientTaskState::new();
+        cts.active_shared_task.task_id = 7;
+        cts.active_shared_task.accepted_time = 1000;
+        cts.active_shared_task.updated = true;
+        cts.active_shared_task.activity[1].done_count = 3;
+        cts.active_shared_task.activity[1].updated = true;
+        let sql = tm.client_state_sql(&crate::itest::dead_db(), 9, &mut cts, false, false);
+        assert!(
+            sql.iter()
+                .any(|q| q.contains("character_tasks")
+                    && q.ends_with("VALUES (9, 7, 0, 1, 1000, 0)")),
+            "{sql:?}"
+        );
+        assert!(
+            sql.iter()
+                .any(|q| q.contains("character_activities") && q.contains("(9, 7, 1, 3, 0)")),
+            "{sql:?}"
+        );
+        let raw = TaskRaw {
+            tasks: vec![CharacterTasks {
+                charid: 9,
+                taskid: 7,
+                slot: 0,
+                r#type: 1,
+                acceptedtime: 1000,
+                was_rewarded: 0,
+            }],
+            enabled: vec![],
+            activities: vec![CharacterActivities {
+                charid: 9,
+                taskid: 7,
+                activityid: 1,
+                donecount: 3,
+                completed: 0,
+            }],
+            completed: None,
+        };
+        let mut back = ClientTaskState::new();
+        assert!(tm.build_client_state(raw, &mut back).is_empty());
+        assert_eq!(back.active_shared_task.task_id, 7);
+        assert_eq!(back.active_shared_task.activity[1].done_count, 3);
+    }
 }
 
 #[cfg(test)]
@@ -2478,6 +2549,36 @@ mod accept_tests {
         b.extend(task.to_le_bytes());
         b.extend(u32::from(npc).to_le_bytes());
         b
+    }
+
+    /// Client::CashReward: a completed task's cash is saved (AddMoneyToPP's SaveCurrency) along with the task.
+    /// Before, the cash waited for the next autosave while the task was already recorded as done.
+    #[tokio::test]
+    async fn a_task_cash_reward_is_saved() {
+        // the saves of a completion with and without cash: the cash adds exactly one
+        async fn saves(cash: u32) -> (u64, i32) {
+            let (mut s, id) = setup(quest(|t| {
+                t.cash_reward = cash;
+                t.activity_count = 1;
+                t.activities = vec![Default::default()];
+            }));
+            let task = s.tasks.get_task(TASK).cloned().unwrap();
+            let cid = {
+                let c = s.cl(id).unwrap();
+                c.tasks.accept_task_slot(&task, 1).unwrap();
+                c.character_id
+            };
+            let n0 = s.writer.submitted(cid);
+            s.complete_task(id, TASK, (1, 0)).await;
+            (
+                s.writer.submitted(cid) - n0,
+                s.entity.clients[&id].pp.platinum,
+            )
+        }
+        let (without, _) = saves(0).await;
+        let (with, plat) = saves(1234).await;
+        assert_eq!(plat, 1);
+        assert_eq!(with, without + 1, "the cash was saved");
     }
 
     /// F-TASK-1: with no offer open the client cannot take any task id.

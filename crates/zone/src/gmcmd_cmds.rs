@@ -1490,7 +1490,7 @@ impl Server {
                 zone_time_string(hours, minutes)
             ),
         );
-        self.zone_set_time(hours, minutes);
+        self.zone_set_time(hours, minutes, true);
     }
 
     fn set_weather_cmd(&mut self, id: u16, sep: &Sep) {
@@ -1830,17 +1830,30 @@ impl Server {
 }
 
 impl Server {
-    /// Zone::SetTime(hour, minute, update_world = false): this zone keeps the time itself
-    /// ("localized") and its clients get it at once. The C++ sends it to the world server, which
-    /// sets it for every zone (ServerOP_SetWorldTime); that is not ported.
-    pub(crate) fn zone_set_time(&mut self, hour: u8, minute: u8) {
+    /// Zone::SetTime(hour, minute, update_world): with `update_world` the time goes to world
+    /// (ServerOP_SetWorldTime), which sets it for every zone and syncs them back, and this zone follows world's
+    /// time again; without it this zone keeps the time itself ("localized") and its clients get it at once.
+    pub(crate) fn zone_set_time(&mut self, hour: u8, minute: u8, update_world: bool) {
+        if !self.world.connected() {
+            return;
+        }
         let Some(z) = self.zone.as_mut() else { return };
         let now = crate::unix_now();
         let Some(mut t) = z.zone_time.get_current_eq_time_of_day(now) else {
             return;
         };
         t.minute = minute;
-        t.hour = hour + 1;
+        t.hour = hour.wrapping_add(1);
+        if update_world {
+            let p = crate::structs::emu::eqTimeOfDay {
+                start_eqtime: t,
+                start_realtime: now,
+            };
+            z.is_zone_time_localized = false;
+            // ServerOP_SetWorldTime
+            self.world.send(0x200B, crate::pod::bytes(&p));
+            return;
+        }
         z.zone_time.set_current_eq_time_of_day(t, now);
         z.is_zone_time_localized = true;
         if let Some(t) = z.zone_time.get_current_eq_time_of_day(now) {
@@ -2270,5 +2283,42 @@ mod tests {
         assert_eq!(super::weather_type_name(0), "None");
         assert_eq!(super::weather_type_name(2), "Snowing");
         assert_eq!(super::weather_type_name(3), "");
+    }
+
+    /// Zone::SetTime: by default (#set time, eq.set_time) the time goes to world (ServerOP_SetWorldTime, the hour
+    /// one up) and the zone follows world's sync again; `update_world = false` keeps it in this zone only.
+    /// Before, the time never went to world, so the other zones kept the old time.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_set_time_goes_to_world_unless_kept_local() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut start: crate::structs::emu::TimeOfDay_Struct = crate::pod::zeroed();
+        start.hour = 1;
+        start.day = 1;
+        start.month = 1;
+        start.year = 3100;
+        let z = s.zone.as_mut().unwrap();
+        z.zone_time
+            .set_current_eq_time_of_day(start, crate::unix_now());
+        z.is_zone_time_localized = true;
+        s.zone_set_time(10, 30, true);
+        let m = rx.try_recv().expect("a world message");
+        let (op, d) = eq_servertalk::parse_message(&m[5..]).unwrap();
+        assert_eq!(op, 0x200B);
+        assert_eq!((d[0], d[1]), (11, 30));
+        assert!(!s.zone.as_ref().unwrap().is_zone_time_localized);
+        s.zone_set_time(4, 15, false);
+        assert!(rx.try_recv().is_err(), "a local time stays in the zone");
+        let z = s.zone.as_ref().unwrap();
+        assert!(z.is_zone_time_localized);
+        let t = z
+            .zone_time
+            .get_current_eq_time_of_day(crate::unix_now())
+            .unwrap();
+        assert_eq!((t.hour, t.minute), (5, 15));
     }
 }

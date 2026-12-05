@@ -542,8 +542,11 @@ impl Server {
             HostAction::SpawnFromSpawn2 { spawn2_id } => {
                 Box::pin(self.quest_spawn_from_spawn2(spawn2_id)).await;
             }
-            // shortcut: update_world is not sent to the world server; the zone keeps the time itself, as #time does
-            HostAction::SetTime { hour, minute } => self.zone_set_time(hour, minute),
+            HostAction::SetTime {
+                hour,
+                minute,
+                update_world,
+            } => self.zone_set_time(hour, minute, update_world),
             HostAction::UpdateSpawnTimer { spawn2_id, ms } => {
                 self.quest_update_spawn_timer(spawn2_id, ms).await;
             }

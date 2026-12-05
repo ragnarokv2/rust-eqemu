@@ -4,10 +4,10 @@
 //! client_packet.cpp, and the cross zone messages (`ServerOP_CZMessage`, `ServerOP_CZClientMessageString`) world uses
 //! to talk to a player - upstream 1d9cb5c. World owns the shared task (`crates/world/src/shared_tasks.rs`).
 //!
-//! shortcut: a shared task is not written to `character_tasks` (upstream does, then syncs it with world's rows at every
-//! load); the zone rebuilds the client's shared task from `shared_task_members`, `shared_tasks` and
-//! `shared_task_activity_state` at zone-in, which is what upstream's sync ends up with. The selector looks at the
-//! requester's own level only (world checks the whole group or raid when the request arrives).
+//! A shared task has its `character_tasks` / `character_activities` rows like any task; at zone-in they are synced
+//! with world's `shared_task_members`, `shared_tasks` and `shared_task_activity_state` (written from them when
+//! missing, `SyncClientSharedTaskStateToLocal`). The selector's levels are the group's or raid's from the database
+//! (`prefetch_shared_task_levels`).
 
 use eq_rof2::ops::*;
 
@@ -354,8 +354,10 @@ impl Server {
         if c.tasks.accept_task_slot(&task, accepted).is_none() {
             return;
         }
+        // TaskManager::SyncClientSharedTaskStateToLocal: no local row of the shared task, so its
+        // character_tasks and character_activities rows are written from world's (saved below)
         let st = &mut c.tasks.active_shared_task;
-        st.updated = false;
+        st.updated = true;
         for a in acts {
             let n = |i: usize| -> i64 {
                 a.get(i)
@@ -372,7 +374,7 @@ impl Server {
             } else {
                 ActivityState::Hidden
             };
-            info.updated = false;
+            info.updated = true;
         }
         let _ = unlock_activities_internal(&task, st);
         c.shared_task_id = shared_id;
@@ -382,6 +384,7 @@ impl Server {
         put(&mut p, 0, cid);
         put(&mut p, 4, task_id);
         self.world.send(OP_SHARED_TASK_REQUEST_MEMBERLIST, &p);
+        self.queue_task_state(id).await;
     }
 
     // ---------------------------------------------------------------- client opcodes
@@ -762,6 +765,22 @@ impl Server {
                     .tasks
                     .build_cancel_task(TASKSLOTSHAREDTASK, TaskType::Shared);
                 for id in ids {
+                    // SyncClientSharedTaskRemoveLocalIfNotExists: world purged every shared task, so the
+                    // character's rows of its shared task go
+                    if let Some((cid, tid)) = self
+                        .cl(id)
+                        .map(|c| (c.character_id, c.tasks.active_shared_task.task_id))
+                        .filter(|&(_, t)| t != TASKSLOTEMPTY)
+                    {
+                        for t in ["character_tasks", "character_activities"] {
+                            self.db
+                                .raw(&format!(
+                                    "DELETE FROM {} WHERE charid = {cid} AND taskid = {tid}",
+                                    self.db.t(t)
+                                ))
+                                .await;
+                        }
+                    }
                     if let Some(c) = self.cl(id) {
                         c.tasks.active_shared_task = crate::tasks::ClientTaskInformation {
                             slot: TASKSLOTSHAREDTASK,

@@ -463,6 +463,8 @@ mod tests {
         let worn = s
             .quest_mob_get(a, "GetEquipmentMaterial", [1.0, 0.0])
             .unwrap();
+        assert_ne!(worn, 99.0);
+        s.cl(a).unwrap().pp.item_material.Slot[1].Material = 99;
         s.quest_mob_set(a, "SetMaterial", [f64::from(chest), 1001.0, 0.0, 0.0]);
         assert_eq!(
             f64::from({ s.cl(a).unwrap().pp.item_material.Slot[1].Material }),

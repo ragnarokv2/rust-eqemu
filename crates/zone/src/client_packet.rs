@@ -2726,6 +2726,21 @@ impl Server {
             return;
         }
         let action = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        if action == crate::guilds::GUILD_UPDATE_URL
+            || action == crate::guilds::GUILD_UPDATE_CHANNEL
+        {
+            let Some(p) = crate::pod::read::<crate::guilds::GuildUpdateURLAndChannel_Struct>(d)
+            else {
+                return;
+            };
+            if d.len() != std::mem::size_of_val(&p) {
+                return;
+            }
+            let text = String::from_utf8_lossy(&crate::pod::cstr(&p.text)).to_string();
+            self.set_guild_url_or_channel(gid, action == crate::guilds::GUILD_UPDATE_URL, &text)
+                .await;
+            return;
+        }
         if action == crate::guilds::GUILD_UPDATE_PERMISSIONS {
             if !self.guilds.check_permission(
                 gid,

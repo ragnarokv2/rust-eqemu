@@ -1316,6 +1316,62 @@ impl GuildManager {
 
 impl crate::Server {
     /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
+    /// BaseGuildManager::SetGuildURL / SetGuildChannel (the row and the cache, then the guild
+    /// refresh), then ZoneGuildManager::SendToWorldGuildURL / SendToWorldGuildChannel.
+    pub(crate) async fn set_guild_url_or_channel(&mut self, gid: u32, url: bool, text: &str) {
+        let Some(g) = self.guilds.guilds.get_mut(&gid) else {
+            return;
+        };
+        if url {
+            g.url = text.to_string();
+        } else {
+            g.channel = text.to_string();
+        }
+        let col = if url { "url" } else { "channel" };
+        self.db
+            .raw(&format!(
+                "UPDATE {} SET `{col}` = '{}' WHERE `id` = {gid}",
+                self.db.t("guilds"),
+                eq_db_repos::escape(text)
+            ))
+            .await;
+        GuildManager::send_guild_refresh(&self.world, gid, false, true, false, false);
+        let mut m: ServerOP_GuildMessage_Struct = zeroed();
+        m.guild_id = gid;
+        let (field, op) = if url {
+            (&mut m.url, crate::servertalk::OP_GUILD_URL)
+        } else {
+            (&mut m.channel, crate::servertalk::OP_GUILD_CHANNEL)
+        };
+        strcpy(field, text.as_bytes());
+        self.world.send(op, pod::bytes(&m));
+    }
+
+    /// EntityList::SendGuildURL / SendGuildChannel: Client::SendGuildURL / SendGuildChannel to
+    /// the guild's clients here (OP_GuildUpdate with the guild's current text).
+    pub(crate) fn send_guild_url_or_channel(&mut self, gid: u32, url: bool) {
+        if gid == GUILD_NONE {
+            return;
+        }
+        let Some(g) = self.guilds.get_guild(gid) else {
+            return;
+        };
+        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
+        if url {
+            p.action = GUILD_UPDATE_URL;
+            strcpy(&mut p.text, g.url.as_bytes());
+        } else {
+            p.action = GUILD_UPDATE_CHANNEL;
+            strcpy(&mut p.text, g.channel.as_bytes());
+        }
+        let b = to_vec(&p);
+        for c in self.entity.clients.values_mut() {
+            if c.guild_id == gid {
+                c.queue(OP_GuildUpdate, b.clone());
+            }
+        }
+    }
+
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
         match op {
@@ -1558,6 +1614,11 @@ impl crate::Server {
                     }
                 }
             }
+            OP_GUILD_URL | OP_GUILD_CHANNEL => {
+                if let Some(m) = pod::read::<ServerOP_GuildMessage_Struct>(d) {
+                    self.send_guild_url_or_channel(m.guild_id, op == OP_GUILD_URL);
+                }
+            }
             OP_GUILD_SEND_GUILD_LIST => {
                 let list = self.guilds.make_guild_list();
                 for c in self.entity.clients.values_mut() {
@@ -1788,6 +1849,50 @@ mod tests {
         s.world_handle_guild_message(OP_GUILD_CHAR_REFRESH, &refresh(GUILD_NONE, 5))
             .await;
         assert_eq!(told(&mut s), [GUILD_NONE]);
+    }
+
+    /// Handle_OP_GuildUpdate (GuildUpdateURL): the URL is kept and world told
+    /// (ServerOP_RefreshGuild, ServerOP_GuildURL); world's ServerOP_GuildURL then sends it to the
+    /// guild's clients (EntityList::SendGuildURL). Before, the change was dropped.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_new_guild_url_is_kept_and_reaches_the_guild() {
+        use crate::client::{Client, ClientState, ConnState};
+        use crate::servertalk::{OP_GUILD_URL, OP_REFRESH_GUILD};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.guilds.guilds.insert(
+            5,
+            Guild {
+                id: 5,
+                ..Default::default()
+            },
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.guild_id = 5;
+        let id = s.entity.add_client(c);
+        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
+        p.action = GUILD_UPDATE_URL;
+        strcpy(&mut p.text, b"https://guild.example");
+        s.handle_guild_update(id, pod::bytes(&p)).await;
+        assert_eq!(s.guilds.get_guild(5).unwrap().url, "https://guild.example");
+        let sent: Vec<(u16, Vec<u8>)> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| (u16::from_le_bytes([f[9], f[10]]), f[11..].to_vec()))
+            .collect();
+        let ops: Vec<u16> = sent.iter().map(|x| x.0).collect();
+        assert_eq!(ops, [OP_REFRESH_GUILD, OP_GUILD_URL]);
+        s.world_handle_guild_message(OP_GUILD_URL, &sent[1].1).await;
+        let out: Vec<&Vec<u8>> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == OP_GuildUpdate)
+            .map(|(_, d)| d)
+            .collect();
+        assert_eq!(out.len(), 1);
+        assert_eq!(&out[0][..4], &GUILD_UPDATE_URL.to_le_bytes());
+        assert!(out[0][80..].starts_with(b"https://guild.example\0"));
     }
 
     #[test]

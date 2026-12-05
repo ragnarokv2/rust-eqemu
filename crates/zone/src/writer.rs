@@ -36,6 +36,8 @@ const SHARDS: usize = 16;
 struct Pending {
     /// character id -> (jobs submitted, jobs finished)
     counts: Mutex<HashMap<u32, (u64, u64)>>,
+    /// character id -> flushes asked for (tests check that a write waited for the queue)
+    flushes: Mutex<HashMap<u32, u64>>,
     done: Notify,
 }
 
@@ -194,6 +196,13 @@ impl DbWriter {
 
     /// `flush`, with the place named in the slow-wait log.
     pub async fn flush_at(&self, character_id: u32, site: &'static str) {
+        *self
+            .pending
+            .flushes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(character_id)
+            .or_default() += 1;
         // wait for the jobs submitted so far; later ones do not count (so a busy queue cannot
         // keep a flush waiting)
         let target = self
@@ -254,6 +263,17 @@ impl DbWriter {
             }
             notified.await;
         }
+    }
+
+    /// The flushes asked for `character_id` so far.
+    pub fn flushes(&self, character_id: u32) -> u64 {
+        self.pending
+            .flushes
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&character_id)
+            .copied()
+            .unwrap_or(0)
     }
 
     /// The jobs submitted so far for `character_id` (tests check that a save was made).

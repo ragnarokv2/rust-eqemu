@@ -10967,7 +10967,7 @@ zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	present	crates/zo
 zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded	no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	unknown		-	
+zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	

@@ -227,6 +227,33 @@ impl Server {
         }
     }
 
+    /// Client::LoadClientSharedCompletedTasks: the task ids of the character's completed shared
+    /// tasks (a failed read keeps the list).
+    pub(crate) async fn load_client_shared_completed_tasks(&mut self, id: u16) {
+        let Some(cid) = self.cl(id).map(|c| c.character_id) else {
+            return;
+        };
+        let Some(rows) = self
+            .db
+            .raw_ok(&format!(
+                "SELECT cst.task_id FROM {} cstm JOIN {} cst ON cstm.shared_task_id = cst.id WHERE cstm.character_id = {cid} GROUP BY cst.task_id",
+                self.db.t("completed_shared_task_members"),
+                self.db.t("completed_shared_tasks")
+            ))
+            .await
+        else {
+            return;
+        };
+        let ids: Vec<u32> = rows
+            .iter()
+            .filter_map(|r| r.first()?.as_ref())
+            .filter_map(|b| String::from_utf8_lossy(b).trim().parse().ok())
+            .collect();
+        if let Some(c) = self.cl(id) {
+            c.tasks.completed_shared_tasks = ids;
+        }
+    }
+
     /// The zone-in part (`CompleteConnect`): the shared task from world's rows, then the member list
     pub async fn load_shared_task_state(&mut self, id: u16) {
         let Some(cid) = self.cl(id).map(|c| c.character_id) else {

@@ -4587,6 +4587,7 @@ fn client_items_skills_flags_aa_points_and_key_ring() {
   c:AddItem({item_id = 1002, charges = 1, slot_id = 23})
   e.self:Say(tostring(c:HasItemEquippedByID(1001)) .. tostring(c:HasItemEquippedByID(5)) .. "," ..
     c:GetItemIDAt(2) .. "," .. c:GetItemIDAt(3) .. "," .. c:GetAugmentIDAt(2, 1) .. "," ..
+    table.concat(c:GetAugmentIDsBySlotID(2), ":") .. "," .. #c:GetAugmentIDsBySlotID(3) .. "," ..
     c:GetSkill(8) .. "," .. c:GetRawSkill(8) .. "," .. c:GetLanguageSkill(1) .. "," .. c:GetDeity() .. "," ..
     tostring(c:HasZoneFlag(5)) .. tostring(c:HasZoneFlag(9)) .. tostring(c:IsGrouped()) .. "," .. c:GetClientVersionBit() ..
     tostring(c:KeyRingCheck(11)) .. tostring(c:KeyRingAdd(12)))
@@ -4613,7 +4614,7 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let c = host.calls();
     assert!(
-        c[0].contains("truefalse,1001,-1,77,150,150,99,207,truefalsefalse,32"),
+        c[0].contains("truefalse,1001,-1,77,0:77:0:0:0:0,0,150,150,99,207,truefalsefalse,32"),
         "{c:?}"
     );
     use HostAction as A;

@@ -281,7 +281,7 @@ Client:GetAllMoney	present	crates/eq-quest-lua		method
 Client:GetAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:GetAnon	present	crates/eq-quest-lua		method
 Client:GetAugmentIDAt	present	crates/eq-quest-lua		method
-Client:GetAugmentIDsBySlotID	missing			method
+Client:GetAugmentIDsBySlotID	present	crates/eq-quest-lua		method
 Client:GetAutoLoginCharacterName	present	crates/eq-quest-lua		method
 Client:GetBandolierItemID	present	crates/eq-quest-lua		method
 Client:GetBandolierItemIcon	present	crates/eq-quest-lua		method

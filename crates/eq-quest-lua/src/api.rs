@@ -2335,6 +2335,17 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .map_or(-1, |a| i64::from(*a))
         }))
     });
+    // GetAugmentIDsBySlotID(slot): the six sockets' item ids (0 for an empty one), none without an item
+    m.add_method("GetAugmentIDsBySlotID", |lua, e, slot: i32| {
+        client_only(e, "GetAugmentIDsBySlotID")?;
+        let augs = info(e).and_then(|i| {
+            i.slot_items
+                .iter()
+                .find(|s| i32::from(s.0) == slot)
+                .map(|s| s.2)
+        });
+        lua.create_sequence_from(augs.into_iter().flatten())
+    });
     // HasSkill(skill): Client::HasSkill = GetSkill(skill) > 0 && CanHaveSkill(skill) (a skill cap
     // above 0 for the class at Character:MaxLevel)
     m.add_method("HasSkill", |_, e, skill: u32| {

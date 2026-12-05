@@ -2830,7 +2830,7 @@ zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	unknown		-
 zone/entity.cpp EntityList::Clear	unknown		-	
 zone/entity.cpp EntityList::ClearAggro	present	crates/zone/src/spell_last.rs	-	
 zone/entity.cpp EntityList::ClearAreas	unknown		-	
-zone/entity.cpp EntityList::ClearClientPetitionQueue	unknown		-	
+zone/entity.cpp EntityList::ClearClientPetitionQueue	present	crates/zone/src/petitions.rs	-	
 zone/entity.cpp EntityList::ClearFeignAggro	present	crates/zone/src/feign.rs	-	
 zone/entity.cpp EntityList::ClearWaterAggro	unknown		-	
 zone/entity.cpp EntityList::ClearZoneFeignAggro	present	crates/zone/src/feign.rs	-	

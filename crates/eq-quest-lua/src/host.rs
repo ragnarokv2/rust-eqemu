@@ -1341,6 +1341,8 @@ pub enum ListOp {
         language: u8,
         message: String,
     },
+    /// `ClearClientPetitionQueue()`
+    ClearClientPetitionQueue,
 }
 
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).

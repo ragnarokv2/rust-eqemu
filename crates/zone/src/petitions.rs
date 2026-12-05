@@ -146,6 +146,21 @@ impl Server {
         self.world.send(crate::servertalk::OP_PETITION, &[0u8; 8]);
     }
 
+    /// EntityList::ClearClientPetitionQueue: a GM admin's petition window gets the 64 empty entries
+    pub(crate) async fn clear_client_petition_queue(&mut self) {
+        let mut b = vec![0u8; PETITION_UPDATE_SIZE];
+        b[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        b[120..124].copy_from_slice(&self.petition_total().await.to_le_bytes());
+        for c in self.entity.clients.values_mut() {
+            if c.admin >= 100 {
+                for n in 0u32..64 {
+                    b[0..4].copy_from_slice(&n.to_le_bytes());
+                    c.queue_connected(OP_PetitionUpdate, b.clone());
+                }
+            }
+        }
+    }
+
     /// EntityList::SendPetitionToAdmins (the clear packet when there is no petition)
     fn send_petition_to_admins(&mut self, p: Option<&Petition>, total: i32) {
         let mut b = vec![0u8; PETITION_UPDATE_SIZE];
@@ -424,6 +439,19 @@ mod tests {
         c.pp.gm = 1;
         c.admin = 200;
         (s, a, b)
+    }
+
+    /// Lua `EntityList:ClearClientPetitionQueue`: a GM admin gets 64 empty petition entries, a player none.
+    /// Before, the call was nil.
+    #[tokio::test]
+    async fn clear_client_petition_queue_empties_the_gm_window() {
+        let (mut s, gm, player) = setup();
+        s.clear_client_petition_queue().await;
+        let got = sent(&mut s, gm, OP_PetitionUpdate);
+        assert_eq!(got.len(), 64);
+        assert_eq!(u32_at(&got[63], 0), 63);
+        assert_eq!(u32_at(&got[0], 8), u32::MAX);
+        assert!(sent(&mut s, player, OP_PetitionUpdate).is_empty());
     }
 
     fn sent(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {

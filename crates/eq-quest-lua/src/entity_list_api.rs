@@ -516,6 +516,11 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             Ok(())
         },
     );
+    m.add_method("ClearClientPetitionQueue", |_, l, ()| {
+        l.host
+            .act(HostAction::ListOp(ListOp::ClearClientPetitionQueue));
+        Ok(())
+    });
 }
 
 /// `EntityList::GetCloseMobList(mob)` (the `m_close_mobs` of `EntityList::ScanCloseMobs`, taken fresh: each

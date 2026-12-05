@@ -451,6 +451,32 @@ pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
     }
 }
 
+/// `NPC::Attack`'s weapon: None without one, Some(None) when the off hand holds no one-handed weapon (the
+/// swing is cancelled), else the skill its item type gives (a bow archery, a throwing item throwing).
+fn npc_swing_weapon_skill(n: &Npc, hand: i32) -> Option<Option<usize>> {
+    let slot = |h: i32| {
+        usize::try_from(h)
+            .ok()
+            .and_then(|h| n.equipment.get(h))
+            .and_then(|w| w.as_ref())
+    };
+    let w = if hand == SLOT_PRIMARY {
+        slot(SLOT_PRIMARY).or_else(|| slot(SLOT_SECONDARY))
+    } else {
+        slot(SLOT_SECONDARY)
+    }?;
+    let t = w.ItemType;
+    // EQ::ItemData::IsType1HWeapon
+    if hand == SLOT_SECONDARY && !matches!(t, 0 | 2 | 3 | 45) {
+        return Some(None);
+    }
+    Some(Some(match t {
+        5 => skill::ARCHERY,
+        7 | 19 => skill::THROWING,
+        t => weapon_skill(t),
+    }))
+}
+
 pub(crate) fn weapon_skill(itemtype: u8) -> usize {
     match itemtype {
         0 => skill::ONE_HAND_SLASHING,
@@ -2010,6 +2036,13 @@ impl Server {
                 } else {
                     skill
                 };
+                // NPC::Attack: an equipped weapon (the primary for the primary hand, else the secondary) sets the
+                // skill; an off hand item that is no one-handed weapon does not swing
+                let s = match npc_swing_weapon_skill(n, hand) {
+                    Some(Some(w)) => w,
+                    Some(None) => return None,
+                    None => s,
+                };
                 (
                     npc_mob(n, &self.combat_data, &self.rules),
                     d,
@@ -3023,6 +3056,37 @@ mod tests {
         let (landed, _) = resolve(&eq_formulas::Vanilla, &mut a, &d, &r, hit, false, &mut rng);
         assert!(landed.damage_done > 0);
         assert_eq!(mob_health(0x1234, 2, 3), [0x34, 0x12, 66]);
+    }
+
+    /// NPC::Attack: a looted weapon decides the NPC's skill (a 2H slasher slashes, a bow shoots); the primary
+    /// hand falls back to the off hand's weapon, and an off hand item that is no one-handed weapon does not swing.
+    #[test]
+    fn an_npcs_equipped_weapon_sets_its_skill() {
+        use std::sync::Arc;
+        let item = |t: u8| {
+            let mut w: crate::item_data::ItemData = eq_rof2::pod::zeroed();
+            w.ItemType = t;
+            Some(Arc::new(w))
+        };
+        let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        assert_eq!(npc_swing_weapon_skill(&n, SLOT_PRIMARY), None);
+        n.equipment[SLOT_PRIMARY as usize] = item(1);
+        assert_eq!(
+            npc_swing_weapon_skill(&n, SLOT_PRIMARY),
+            Some(Some(skill::TWO_HAND_SLASHING))
+        );
+        n.equipment[SLOT_PRIMARY as usize] = None;
+        n.equipment[SLOT_SECONDARY as usize] = item(5);
+        assert_eq!(
+            npc_swing_weapon_skill(&n, SLOT_PRIMARY),
+            Some(Some(skill::ARCHERY))
+        );
+        assert_eq!(npc_swing_weapon_skill(&n, SLOT_SECONDARY), Some(None));
+        n.equipment[SLOT_SECONDARY as usize] = item(2);
+        assert_eq!(
+            npc_swing_weapon_skill(&n, SLOT_SECONDARY),
+            Some(Some(skill::ONE_HAND_PIERCING))
+        );
     }
 
     /// DoAttack: a strike through bonus also saves an avoided special attack (not only the auto attack).

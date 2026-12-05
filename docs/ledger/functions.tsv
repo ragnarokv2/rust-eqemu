@@ -982,7 +982,7 @@ zone/client.cpp Client::DiscoverItem	present	crates/zone/src/discovery.rs	-
 zone/client.cpp Client::Doppelganger	present	crates/zone/src/spell_pets.rs	-	
 zone/client.cpp Client::DragCorpses	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
-zone/client.cpp Client::DuplicateLoreMessage	unknown		-	
+zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	-	evidence.tsv
 zone/client.cpp Client::DzListTimers	unknown		-	
 zone/client.cpp Client::EnableAreaEndRegen	unknown		-	
 zone/client.cpp Client::EnableAreaHPRegen	unknown		-	
@@ -990,8 +990,8 @@ zone/client.cpp Client::EnableAreaManaRegen	unknown		-
 zone/client.cpp Client::EnableAreaRegens	unknown		-	
 zone/client.cpp Client::EnteringMessages	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::Escape	present	crates/zone/src/spell_melee.rs	-	
-zone/client.cpp Client::ExpeditionSay	unknown		-	
-zone/client.cpp Client::FastQueuePacket	unknown		-	
+zone/client.cpp Client::ExpeditionSay	excluded	S3 Perl	-	evidence.tsv
+zone/client.cpp Client::FastQueuePacket	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::FilteredMessage	present	crates/zone/src/filtered_msgs.rs	-	
 zone/client.cpp Client::FilteredMessageCheck	present	crates/zone/src/filtered_msgs.rs	-	
@@ -1001,32 +1001,32 @@ zone/client.cpp Client::FriendsWho	present	crates/zone/src/ops_ad.rs	-
 zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-	
 zone/client.cpp Client::GarbleMessage	present	crates/zone/src/item_use.rs	-	
-zone/client.cpp Client::GetAAEXPModifier	unknown		-	
+zone/client.cpp Client::GetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/client.cpp Client::GetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::GetATKRating	unknown		-	
-zone/client.cpp Client::GetAccountAge	unknown		-	
-zone/client.cpp Client::GetAccountBucket	unknown		-	
-zone/client.cpp Client::GetAccountBucketExpires	unknown		-	
-zone/client.cpp Client::GetAccountBucketRemaining	unknown		-	
-zone/client.cpp Client::GetAccountFlag	unknown		-	
-zone/client.cpp Client::GetAccountFlags	unknown		-	
-zone/client.cpp Client::GetAggroCount	unknown		-	
+zone/client.cpp Client::GetAccountAge	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::GetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/client.cpp Client::GetAccountBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/client.cpp Client::GetAccountBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/client.cpp Client::GetAccountFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::GetAccountFlags	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::GetAggroCount	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetAllMoney	present	crates/zone/src/quest_api.rs	-	
 zone/client.cpp Client::GetAlternateCurrencyValue	present	crates/zone/src/alt_currency.rs	-	
 zone/client.cpp Client::GetApplySpellList	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/client.cpp Client::GetBandolierItemID	unknown		-	
-zone/client.cpp Client::GetBandolierItemIcon	unknown		-	
-zone/client.cpp Client::GetBandolierItemName	unknown		-	
-zone/client.cpp Client::GetBandolierName	unknown		-	
+zone/client.cpp Client::GetBandolierItemID	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
+zone/client.cpp Client::GetBandolierItemIcon	present	crates/zone/src/quest_client_reads.rs	-	evidence.tsv
+zone/client.cpp Client::GetBandolierItemName	present	crates/zone/src/quest_client_reads.rs	-	evidence.tsv
+zone/client.cpp Client::GetBandolierName	present	crates/zone/src/quest_client_reads.rs	-	evidence.tsv
 zone/client.cpp Client::GetCarriedMoney	present	crates/zone/src/merchant.rs	-	
-zone/client.cpp Client::GetCarriedPlatinum	unknown		-	
+zone/client.cpp Client::GetCarriedPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetCharacterFactionLevel	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::GetClassTrackingDistanceMultiplier	unknown		-	
+zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
 zone/client.cpp Client::GetCommandHelpHeader	unknown		-	
-zone/client.cpp Client::GetDisplayMobInfoWindow	unknown		-	
+zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::GetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	
-zone/client.cpp Client::GetDynamicZones	unknown		-	
-zone/client.cpp Client::GetDzLockout	unknown		-	
+zone/client.cpp Client::GetDynamicZones	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/client.cpp Client::GetDzLockout	present	crates/eq-quest-lua/src/lockout_api.rs	-	evidence.tsv
 zone/client.cpp Client::GetDzLockouts	unknown		-	
 zone/client.cpp Client::GetEXPModifier	unknown		-	
 zone/client.cpp Client::GetEXPPercentage	unknown		-	

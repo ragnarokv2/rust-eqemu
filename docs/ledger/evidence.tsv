@@ -1098,3 +1098,23 @@ functions	zone/client.cpp Client::CreateCompassPacket	present	crates/zone/src/dz
 functions	zone/client.cpp Client::CreateExpedition	present	crates/zone/src/quest_instances.rs	ExpCall::Create {
 functions	zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteAccountBucket"
 functions	zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	"Stand" 
+functions	zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	pub(crate) fn lore_free(
+functions	zone/client.cpp Client::ExpeditionSay	excluded		S3 Perl
+functions	zone/client.cpp Client::FastQueuePacket	present	crates/zone/src/client.rs	pub fn queue_connected(&mut self, op: EmuOp, data: Vec<u8>) {
+functions	zone/client.cpp Client::GetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetAAEXPModifier", true)
+functions	zone/client.cpp Client::GetAccountAge	present	crates/zone/src/data_bucket.rs	"acct_age" => {
+functions	zone/client.cpp Client::GetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetAccountBucket"
+functions	zone/client.cpp Client::GetAccountBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	("GetAccountBucketExpires", false),
+functions	zone/client.cpp Client::GetAccountBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	("GetAccountBucketRemaining", true),
+functions	zone/client.cpp Client::GetAccountFlag	present	crates/zone/src/data_bucket.rs	"acct_flag_get" => Some(
+functions	zone/client.cpp Client::GetAccountFlags	present	crates/zone/src/data_bucket.rs	"acct_flags" => Some(
+functions	zone/client.cpp Client::GetAggroCount	present	crates/zone/src/quest_mob_get.rs	"GetAggroCount" => f64::from(c?.vitals.aggro_count),
+functions	zone/client.cpp Client::GetBandolierItemID	present	crates/zone/src/quest_mob_get.rs	"GetBandolierItemID" => {
+functions	zone/client.cpp Client::GetBandolierItemIcon	present	crates/zone/src/quest_client_reads.rs	"GetBandolierItemIcon" => match (band, item) {
+functions	zone/client.cpp Client::GetBandolierItemName	present	crates/zone/src/quest_client_reads.rs	"GetBandolierItemName" => match (band, item) {
+functions	zone/client.cpp Client::GetBandolierName	present	crates/zone/src/quest_client_reads.rs	"GetBandolierName" => {
+functions	zone/client.cpp Client::GetCarriedPlatinum	present	crates/zone/src/quest_mob_get.rs	"GetCarriedPlatinum" => {
+functions	zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	fn tracking_multiplier(
+functions	zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	let window = c.display_mob_info_window;
+functions	zone/client.cpp Client::GetDynamicZones	present	crates/zone/src/dz.rs	for d in self.dzs.values().filter(
+functions	zone/client.cpp Client::GetDzLockout	present	crates/eq-quest-lua/src/lockout_api.rs	.find(

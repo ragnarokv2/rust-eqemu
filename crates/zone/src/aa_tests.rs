@@ -619,3 +619,32 @@ async fn increment_aa_grants_the_next_rank_of_the_ability() {
         .await;
     assert_eq!(points(&s), 2);
 }
+
+/// Lua `Mob:SetAA(rank_id, value, charges)`: a value up to the ability's max level is set (with its charges),
+/// one above it or a rank of no ability answers false. Before, the call was nil.
+#[tokio::test]
+async fn a_script_sets_an_aa_rank_value() {
+    use std::sync::Arc;
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = Arc::new(data());
+    let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+    c.class_ = 1;
+    c.level = 20;
+    let id = s.entity.add_client(c);
+    let check = |s: &crate::Server, rank: f64, value: f64| {
+        s.quest_mob_get(id, "SetAA:Check", [rank, value])
+    };
+    assert_eq!(check(&s, 101.0, 3.0), Some(1.0));
+    assert_eq!(check(&s, 101.0, 4.0), Some(0.0));
+    assert_eq!(check(&s, 9999.0, 1.0), Some(0.0));
+    s.quest_mob_set_async(id, "SetAA", [101.0, 2.0, 5.0, 0.0])
+        .await;
+    assert_eq!(s.entity.clients[&id].aa.ranks.get(&10), Some(&(2, 5)));
+}

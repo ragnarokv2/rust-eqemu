@@ -640,6 +640,19 @@ impl Server {
             "IsLDoNLocked" => f64::from(npc?.ldon.locked),
             "GetLDoNLockedSkill" => f64::from(npc?.ldon.locked_skill),
             "IsLDoNTrapDetected" => f64::from(npc?.ldon.detected),
+            // Mob::SetAA's answer: the rank is of an ability and the value is not above its max level for the
+            // client. shortcut: an NPC keeps no AA ranks here, so its SetAA answers false.
+            "SetAA:Check" => {
+                let (c, data) = (c?, &self.zone.as_ref()?.aa);
+                let env = crate::aa::Env {
+                    data,
+                    rules: crate::aa::AaRules::from_rules(&self.rules),
+                    who: crate::aa::Subject::of(c),
+                    required_exp: 0,
+                };
+                let a = data.ability_by_rank(args[0] as i32);
+                b(a.is_some_and(|a| args[1] as i64 <= i64::from(env.max_level(a))))
+            }
             _ => return None,
         })
     }
@@ -1354,6 +1367,22 @@ impl Server {
             // the look is always kept (both flags true); a script asking otherwise needs the flags ported.
             "RandomizeFeatures" => {
                 self.randomize_features(id);
+            }
+            // Mob::SetAA(rank_id, value, charges): the ability's rank value and charges
+            "SetAA" => {
+                let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) else {
+                    return;
+                };
+                let rules = crate::aa::AaRules::from_rules(&self.rules);
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    let env = crate::aa::Env {
+                        data: &data,
+                        rules,
+                        who: crate::aa::Subject::of(c),
+                        required_exp: 0,
+                    };
+                    env.set_aa(&mut c.aa, a[0] as i32, a[1] as u32, a[2] as u32);
+                }
             }
             _ => self.quest_mob_set(id, key, a),
         }

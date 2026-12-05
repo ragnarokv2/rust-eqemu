@@ -673,6 +673,35 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(true)
         },
     );
+    // SetAA(rank_id, value[, charges]): false for a rank of no ability or a value above its max level
+    m.add_method(
+        "SetAA",
+        |_, e, (rank, value, charges): (i32, i32, Option<i32>)| {
+            if !allowed(e, Mob, "SetAA")? {
+                return Ok(false);
+            }
+            let ok = e.host.mob_get(
+                e.r.id,
+                "SetAA:Check",
+                [f64::from(rank), f64::from(value as u32)],
+            ) == Some(1.0);
+            if ok {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::Set {
+                        key: "SetAA",
+                        args: [
+                            f64::from(rank),
+                            f64::from(value as u32),
+                            f64::from(charges.unwrap_or(0) as u32),
+                            0.0,
+                        ],
+                    },
+                });
+            }
+            Ok(ok)
+        },
+    );
     m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {
         if allowed(e, Client, "SetBindPoint")? {
             let n = |i: usize| match a.get(i) {

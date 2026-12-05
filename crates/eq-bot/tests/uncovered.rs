@@ -650,3 +650,213 @@ fn group7_title_and_adventure_stats_requests_are_answered() {
         );
     });
 }
+
+/// Guilds from Lua: a character's script makes a guild it leads (`eq.create_guild`), another character's
+/// script joins it (`eq.set_guild`), and the membership is stored.
+#[test]
+fn group7_a_quest_creates_a_guild_and_puts_a_character_in_it() {
+    run_with(vec![], |st| async move {
+        let (lead, mem) = ("Luaguildlead", "Luaguildmem");
+        let mut a = st.new_character("luaguildlead", lead).await;
+        let mut b = st.new_character("luaguildmem", mem).await;
+        st.enter(&mut a, lead).await;
+        st.enter(&mut b, mem).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        a.say("makeguild");
+        let mut gid: Option<u32> = None;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            gid = c
+                .query_first(format!("SELECT id FROM {p}guilds WHERE name = 'Lua Guild'"))
+                .await
+                .unwrap();
+            if gid.is_some() {
+                break;
+            }
+        }
+        let gid = gid.expect("eq.create_guild made the guild");
+        b.say(&format!("joinguild {gid}"));
+        let joined = until_count(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {p}guild_members WHERE guild_id = {gid} AND char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
+            ),
+            1,
+            10,
+        )
+        .await;
+        assert_eq!(joined, 1, "eq.set_guild put the character in the guild");
+    });
+}
+
+/// A Lua mod (`mods/load_order.txt` next to the quests) defines `RegisterBug`: the client's bug report
+/// (OP_Bug) reaches the hook, which answers the reporter and takes the report over (`ignore_default`).
+#[test]
+fn group7_a_lua_mod_takes_a_bug_report_over() {
+    let tweaks = vec![
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bugs:ReportingSystemActive', 'true')"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Bugbot";
+        let mut bot = st.new_character("bugbot", name).await;
+        st.enter(&mut bot, name).await;
+        // BugReport_Struct (8740 bytes): category name at 4, reporter at 68, the report at 2592
+        let mut bug = vec![0u8; 8740];
+        bug[4..9].copy_from_slice(b"Other");
+        bug[68..68 + name.len()].copy_from_slice(name.as_bytes());
+        let text = b"the bots found a bug";
+        bug[2592..2592 + text.len()].copy_from_slice(text);
+        let before = bot.with_model(|m| m.texts.len());
+        bot.send_raw(ops::OP_Bug, bug);
+        bot.wait_until(
+            |m| {
+                m.texts[before..]
+                    .iter()
+                    .any(|t| t.contains("mod took the bug: the bots found a bug"))
+            },
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the mod's RegisterBug answered the reporter");
+    });
+}
+
+/// A trap after `#repop` (`Zone::Repop`: ClearTrapPointers, UpdateAllTraps): it is set again and a player who
+/// walks into it springs it.
+#[test]
+fn group7_a_trap_is_set_again_after_a_repop() {
+    let tweaks = vec![
+        "INSERT INTO {p}traps (id, zone, version, x, y, z, effect, effectvalue, effectvalue2, skill, maxzdiff, radius, \
+         chance, message, respawn_time, respawn_var, level) \
+         SELECT 1900050, '{short}', 0, x + 40, y, z, 4, 5, 10, 0, 50, 15, 100, '', 60, 0, 10 \
+         FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let mut gm = st.new_gm("trapgm", "Trapgm").await;
+        st.enter(&mut gm, "Trapgm").await;
+        let name = "Trapbot";
+        let mut bot = st.new_character("trapbot", name).await;
+        st.enter(&mut bot, name).await;
+        // the repop reads the trap's row again (SetTrapData): put it 40 units east of the player first
+        let (x, y, z) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {}traps SET x = {}, y = {}, z = {} WHERE id = 1900050",
+                st.prefix,
+                (x + 40.0).round(),
+                y.round(),
+                z.round()
+            ))
+            .await
+            .unwrap();
+        eq_bot::scenario::gm_say(&gm, "#repop", "repopping now")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let before = bot.with_model(|m| m.texts.len());
+        bot.move_to_and_wait(x + 40.0, y, z, Duration::from_secs(10))
+            .await
+            .expect("walk onto the trap");
+        bot.wait_until(
+            |m| {
+                m.texts[before..]
+                    .iter()
+                    .any(|t| t.contains("triggers a trap"))
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the trap is set again after the repop and springs");
+    });
+}
+
+/// Small requests of a player's windows, each answered: the guild message of the day (none, outside a guild),
+/// the title list, the key ring, a cleared surname, a save, a book's text and an item link's item window; and a
+/// "busy" answer to a trade request reaches the other player.
+#[test]
+fn group7_small_window_requests_are_answered() {
+    use eq_rof2::structs::rof2;
+    let tweaks = vec![
+        "INSERT INTO {p}books (name, txtfile, language) VALUES ('BotBook', 'A tale of bots', 0)"
+            .to_string(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let (name, other) = ("Askbot", "Busybot");
+        let mut bot = st.new_character("askbot", name).await;
+        let mut busy = st.new_character("busybot", other).await;
+        st.enter(&mut bot, name).await;
+        st.enter(&mut busy, other).await;
+        let t = Duration::from_secs(5);
+        let asks: [(eq_rof2::EmuOp, Vec<u8>, eq_rof2::EmuOp); 3] = [
+            (ops::OP_GetGuildMOTD, vec![], ops::OP_GetGuildMOTDReply),
+            (ops::OP_RequestTitles, vec![], ops::OP_SendTitleList),
+            (ops::OP_ClearSurname, vec![], ops::OP_GMLastName),
+        ];
+        for (op, body, reply) in asks {
+            let since = bot.op_count(reply);
+            bot.send_raw(op, body);
+            assert!(
+                bot.wait_op(reply, since, t).await,
+                "{op:?} is answered with {reply:?}"
+            );
+        }
+        let before = bot.with_model(|m| m.texts.len());
+        bot.send_raw(ops::OP_KeyRing, vec![]);
+        bot.wait_until(
+            |m| {
+                m.texts[before..]
+                    .iter()
+                    .any(|x| x.contains("Keys on Keyring:"))
+            },
+            t,
+        )
+        .await
+        .expect("the key ring is listed");
+        // a save asked by the client (nothing comes back; the character is still served below)
+        bot.send_raw(ops::OP_Save, vec![]);
+
+        // the book's text (BookRequest_Struct of RoF2, no inventory slot)
+        let mut book: rof2::BookRequest_Struct = eq_rof2::pod::zeroed();
+        book.window = 0xFFFF_FFFF;
+        book.invslot.Slot = -1;
+        book.invslot.SubIndex = -1;
+        book.invslot.AugIndex = -1;
+        for (i, b) in b"BotBook".iter().enumerate() {
+            book.txtfile[i] = *b as i8;
+        }
+        let since = bot.op_count(ops::OP_ReadBook);
+        bot.send_raw(ops::OP_ReadBook, eq_rof2::pod::bytes(&book).to_vec());
+        assert!(
+            bot.wait_op(ops::OP_ReadBook, since, t).await,
+            "the book's text is sent"
+        );
+
+        // an item link: the item's window (OP_ItemPacket)
+        let mut link: rof2::ItemViewRequest_Struct = eq_rof2::pod::zeroed();
+        link.item_id = 1425;
+        let since = bot.op_count(ops::OP_ItemPacket);
+        bot.send_raw(ops::OP_ItemLinkClick, eq_rof2::pod::bytes(&link).to_vec());
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, since, t).await,
+            "the linked item is sent"
+        );
+
+        // TradeBusy_Struct {to_mob_id, from_mob_id, type, unknown}: the other player is told
+        let (me, them) = (bot.with_model(|m| m.me.id), busy.with_model(|m| m.me.id));
+        let mut tb = Vec::with_capacity(12);
+        tb.extend(u32::from(them).to_le_bytes());
+        tb.extend(u32::from(me).to_le_bytes());
+        tb.extend([1u8, 0, 0, 0]);
+        let since = busy.op_count(ops::OP_TradeBusy);
+        bot.send_raw(ops::OP_TradeBusy, tb);
+        assert!(
+            busy.wait_op(ops::OP_TradeBusy, since, t).await,
+            "the other player is told busy"
+        );
+    });
+}

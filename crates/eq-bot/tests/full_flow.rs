@@ -140,6 +140,8 @@ const EMPTY: &[&str] = &[
     "adventure_stats",
     // Horse::GetHorseType, read when a mount spell is cast
     "horses",
+    // Client::ReadBook
+    "books",
     "raid_details",
     "guild_ranks",
     "guild_permissions",

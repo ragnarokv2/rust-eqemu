@@ -117,6 +117,17 @@ fn group7_gm_commands_with_state_answer_what_they_did() {
         .await;
         // the zone's loot tables are read again (Zone::ReloadLootTables)
         answers(&gm, "#reload loot", "Loot reloaded").await;
+        // the skills window of the GM itself (Client::ShowSkillsWindow)
+        eq_bot::scenario::gm_window(&gm, "#myskills", "<table>")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        // the GM's own corpses go (Client::DepopAllCorpses; it has none, the command still answers)
+        let me = gm.with_model(|m| m.me.id);
+        gm.target_id(me);
+        gm.wait_until(|m| m.target == Some(me), std::time::Duration::from_secs(5))
+            .await
+            .expect("target itself");
+        answers(&gm, "#corpse depopall", "Depopping all player corpses for").await;
         gm.camp(std::time::Duration::from_millis(500))
             .await
             .expect("camp");

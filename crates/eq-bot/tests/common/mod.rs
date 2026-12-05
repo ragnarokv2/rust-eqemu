@@ -181,6 +181,8 @@ const EMPTY: &[&str] = &[
     "dynamic_zone_templates",
     // a door click that opens a locked door writes the key ring
     "keyring",
+    // Client::ReadBook
+    "books",
     // zone state saving (the zone saves it when it goes to sleep)
     "zone_state_spawns",
     // Client::RecordStats at zone-in and on disconnect
@@ -601,6 +603,11 @@ pub async fn boot(
   elseif e.message == "stats" then
     -- the maxima the zone computes (the worn effect scenario)
     e.self:Message(15, "STATS hp " .. e.self:GetMaxHP() .. " mana " .. e.self:GetMaxMana())
+  elseif e.message == "makeguild" then
+    -- the Lua guild scenario: a guild made by the quest, then joined by another character
+    eq.create_guild("Lua Guild", e.self:GetCleanName())
+  elseif e.message:find("^joinguild ") then
+    eq.set_guild(tonumber(e.message:sub(11)), 0)
   elseif e.message == "expire" then
     local exp = eq.get_expedition_by_char_id(e.self:CharacterID())
     if exp then
@@ -633,6 +640,14 @@ function event_unhandled_opcode(e)
 end
 "#
         ),
+    )
+    .unwrap();
+    // a Lua mod next to the quests (the mods scenario): it takes a bug report over and tells the reporter
+    std::fs::create_dir_all(qdir.join("mods")).unwrap();
+    std::fs::write(qdir.join("mods").join("load_order.txt"), "botmod.lua\n").unwrap();
+    std::fs::write(
+        qdir.join("mods").join("botmod.lua"),
+        "function RegisterBug(e)\n  e.self:Message(15, \"mod took the bug: \" .. e.bug_report)\n  return { ignore_default = true }\nend\n",
     )
     .unwrap();
     let zcfg = rust_zone::config::Config {

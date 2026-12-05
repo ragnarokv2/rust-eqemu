@@ -8057,6 +8057,33 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
 }
 
+/// NPC:HasItem / CountItem read the NPC's loot (a stack counts its charges). Before, they reached
+/// the Client methods and failed on an NPC.
+#[test]
+fn npc_has_and_count_item() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.self:HasItem(5)) .. tostring(e.self:HasItem(7)) .. " " .. e.self:CountItem(5))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        NPC,
+        MobInfo {
+            kind: Some(EntKind::Npc),
+            loot: vec![(5, 1), (6, 2), (5, 3)],
+            loot_charges: vec![4, 1, 0],
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalse 5"),
+        "{:?}",
+        host.calls()
+    );
+}
+
 /// Corpse:HasItem / CountItem read the loot (no charges known: each item counts 1) and AddItem changes
 /// it. Before, the calls reached the Client methods and failed on a corpse.
 #[test]

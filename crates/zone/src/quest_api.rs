@@ -81,6 +81,7 @@ impl Server {
                 .iter()
                 .map(|i| (i.item_id, i.lootslot))
                 .collect(),
+            loot_charges: n.loot_items.iter().map(|i| i.charges).collect(),
             loottable_id: n.npc_type.loottable_id,
             hate_entries: n
                 .combat

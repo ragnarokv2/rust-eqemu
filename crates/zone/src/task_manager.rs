@@ -2062,14 +2062,26 @@ impl Server {
         let mut pos = [0.0; 3];
 
         if let Some(c) = self.entity.clients.get(&client_id) {
-            if c.tasks.active_task.task_id != TASKSLOTEMPTY {
-                let tid = c.tasks.active_task.task_id;
-                if let Some(task) = self.tasks.get_task(tid)
-                    && task.duration > 0
-                    && now >= c.tasks.active_task.accepted_time + task.duration
-                {
-                    failed.push((tid, 0, TaskType::Task, task.title.clone()));
-                }
+            // ClientTaskState::TaskOutOfTime: a duration that has run out since the task was accepted
+            let out_of_time = |ti: &ClientTaskInformation| {
+                ti.task_id != TASKSLOTEMPTY
+                    && self
+                        .tasks
+                        .get_task(ti.task_id)
+                        .is_some_and(|t| t.duration > 0 && ti.accepted_time + t.duration <= now)
+            };
+            // ClientTaskState::TaskPeriodicChecks: the Task slot, else the first quest out of time: one failure
+            // per call (so each failure message is seen); shared tasks are world's
+            if out_of_time(&c.tasks.active_task) {
+                failed.push((c.tasks.active_task.task_id, TASKSLOTTASK, TaskType::Task));
+            } else if let Some((i, q)) = c
+                .tasks
+                .active_quests
+                .iter()
+                .enumerate()
+                .find(|(_, q)| out_of_time(q))
+            {
+                failed.push((q.task_id, i, TaskType::Quest));
             }
             if c.tasks.has_explore_task {
                 check_explore = true;
@@ -2077,15 +2089,15 @@ impl Server {
             }
         }
 
-        for (tid, slot, task_type, title) in failed {
+        for (tid, slot, task_type) in failed {
+            // Client::SendTaskFailed: EVENT_TASK_FAIL, then OP_TaskActivityComplete with task_completed 0
+            self.quest_event_player(crate::quest::Event::TaskFail, client_id, &tid.to_string());
+            let pkt = self
+                .tasks
+                .build_task_activity_complete(slot, task_type, tid, 0, false, false);
             if let Some(c) = self.cl(client_id) {
-                c.message(
-                    crate::worldserver::chat::RED,
-                    &format!("You have failed the task '{}'.", title),
-                );
+                c.queue(OP_TaskActivityComplete, pkt);
             }
-            let tid_str = tid.to_string();
-            self.quest_event_player(crate::quest::Event::TaskFail, client_id, &tid_str);
             self.cancel_task(client_id, slot, task_type).await;
         }
 

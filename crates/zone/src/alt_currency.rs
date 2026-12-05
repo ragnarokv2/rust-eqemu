@@ -997,6 +997,38 @@ mod tests {
         assert_eq!(count(&s), 2);
     }
 
+    /// ClientTaskState::TaskPeriodicChecks: a quest whose duration ran out fails with Client::SendTaskFailed's
+    /// packet and leaves its slot. Before, only the Task slot timed out, with a chat line.
+    #[tokio::test]
+    async fn a_quest_out_of_time_fails() {
+        use crate::tasks::{ClientTaskInformation, TaskInformation, TaskType};
+        let (mut s, id, _npc) = world();
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.tasks.tasks.insert(
+            33,
+            TaskInformation {
+                id: 33,
+                type_: TaskType::Quest,
+                duration: 10,
+                ..Default::default()
+            },
+        );
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_quests[0] = ClientTaskInformation {
+            task_id: 33,
+            accepted_time: 1,
+            ..Default::default()
+        };
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.task_periodic_checks(id).await;
+        let c = &s.entity.clients[&id];
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_TaskActivityComplete)
+        );
+        assert_ne!(c.tasks.active_quests[0].task_id, 33);
+    }
+
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
     /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
     #[tokio::test]

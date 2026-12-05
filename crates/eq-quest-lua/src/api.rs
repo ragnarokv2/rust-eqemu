@@ -1999,6 +1999,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::MobOp { id: e.r.id, op });
         Ok(())
     });
+    m.add_method("ShowZoneShardMenu", |_, e, ()| {
+        client_only(e, "ShowZoneShardMenu")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ShowZoneShardMenu,
+        });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

@@ -573,7 +573,7 @@ Client:SetThirst	present	crates/eq-quest-lua		method
 Client:SetTint	present	crates/eq-quest-lua		method
 Client:SetTitleSuffix	present	crates/eq-quest-lua		method
 Client:SetZoneFlag	present	crates/eq-quest-lua		method
-Client:ShowZoneShardMenu	missing			method
+Client:ShowZoneShardMenu	present	crates/eq-quest-lua		method
 Client:Signal	present	crates/eq-quest-lua		method
 Client:Sit	present	crates/eq-quest-lua		method
 Client:Stand	present	crates/eq-quest-lua		method

@@ -1273,7 +1273,7 @@ zone/client.cpp Client::ShowDevToolsMenu	unknown		-
 zone/client.cpp Client::ShowSkillsWindow	unknown		-	
 zone/client.cpp Client::ShowSpells	unknown		-	
 zone/client.cpp Client::ShowXTargets	unknown		-	
-zone/client.cpp Client::ShowZoneShardMenu	present	crates/zone/src/zone_shard.rs	-	
+zone/client.cpp Client::ShowZoneShardMenu	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::Signal	unknown		-	
 zone/client.cpp Client::Sit	unknown		-	
 zone/client.cpp Client::SlotConvert	unknown		-	

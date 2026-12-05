@@ -420,7 +420,8 @@ impl Server {
             | MobOp::ReadBookByName { .. }
             | MobOp::ResetTrade
             | MobOp::ResetAaRank(_)
-            | MobOp::GmCommand { .. } => {}
+            | MobOp::GmCommand { .. }
+            | MobOp::ShowZoneShardMenu => {}
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }

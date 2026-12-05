@@ -1069,6 +1069,9 @@ impl Server {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
                 eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
+                eq_quest_lua::MobOp::ShowZoneShardMenu => {
+                    self.show_zone_shard_menu(id as u16).await;
+                }
                 eq_quest_lua::MobOp::GmCommand {
                     message,
                     ignore_status,

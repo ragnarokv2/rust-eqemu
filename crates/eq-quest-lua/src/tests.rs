@@ -10518,3 +10518,19 @@ end"#,
         "{log}"
     );
 }
+
+/// Client:ShowZoneShardMenu asks the zone for the shard menu. Before, the method was missing.
+#[test]
+fn show_zone_shard_menu_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ShowZoneShardMenu()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::ShowZoneShardMenu,
+    }));
+}

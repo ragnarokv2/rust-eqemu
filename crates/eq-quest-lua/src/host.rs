@@ -1728,6 +1728,8 @@ pub enum MobOp {
     },
     /// `Zone:ShowZoneGlobalLoot(client)`: the global loot window to the client (`Zone::ShowZoneGlobalLoot`)
     ShowZoneGlobalLoot,
+    /// `Client:ShowZoneShardMenu()` (`Client::ShowZoneShardMenu`)
+    ShowZoneShardMenu,
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

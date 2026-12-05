@@ -128,6 +128,14 @@ impl DbWriter {
         }
         if self.sync {
             job(self.db.clone()).await;
+            // counted as submitted and finished, so a test can see that a save was made
+            let mut c = self
+                .pending
+                .counts
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let e = c.entry(character_id).or_default();
+            (e.0, e.1) = (e.0 + 1, e.1 + 1);
             return;
         }
         {
@@ -246,6 +254,16 @@ impl DbWriter {
             }
             notified.await;
         }
+    }
+
+    /// The jobs submitted so far for `character_id` (tests check that a save was made).
+    pub fn submitted(&self, character_id: u32) -> u64 {
+        self.pending
+            .counts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&character_id)
+            .map_or(0, |c| c.0)
     }
 
     /// Jobs not finished yet, over all characters (the soak report shows it).
@@ -573,5 +591,8 @@ mod tests {
         })
         .await;
         assert_eq!(n.load(Ordering::SeqCst), 1);
+        // counted, so a test can see a save was made; nothing is left to flush
+        assert_eq!((w.submitted(1), w.submitted(2), w.queued()), (1, 0, 0));
+        w.flush(1).await;
     }
 }

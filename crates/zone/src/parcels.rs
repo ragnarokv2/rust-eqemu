@@ -1152,7 +1152,11 @@ impl Server {
             )];
             rows.extend(bag_rows);
             self.pe_parcel(id, None, &p.from_name, p.sent_date, &rows);
-            // DeleteParcel
+            // DeleteParcel, once the coin or item is saved (upstream's AddMoneyToPP / AutoPutLootInInventory
+            // write before it): a crash in between can not lose the parcel
+            if let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) {
+                self.writer.flush_at(cid, "parcel retrieve").await;
+            }
             let db = self.db.clone();
             let pid = p.id;
             let r = async {

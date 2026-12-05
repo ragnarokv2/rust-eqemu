@@ -636,6 +636,11 @@ impl Server {
             .collect();
         for id in ids {
             self.trade_return_items(id).await;
+            // FinishTrade's AddMoneyToPP saves the coin that came back (trade_npc_removed)
+            if let Some(c) = self.entity.clients.get(&id) {
+                let (cid, pp) = (c.character_id, c.pp.clone());
+                crate::writer::save_currency(&self.writer, cid, &pp).await;
+            }
         }
     }
 
@@ -1161,6 +1166,23 @@ end"#,
         );
         assert_eq!(c.trade.with, Some(nid));
         assert!(c.items.inv.get(3000).is_some());
+    }
+
+    /// FinishTrade(with) when the NPC leaves mid-trade: the coin in the window comes back and is saved
+    /// (AddMoneyToPP's SaveCurrency). Before, it came back in memory only, lost to a crash before the next save.
+    #[tokio::test(flavor = "current_thread")]
+    async fn coin_back_from_an_npc_that_left_is_saved() {
+        let (mut s, cid, nid) = setup("function event_say(e) end");
+        let c = s.cl(cid).unwrap();
+        c.trade.with = Some(nid);
+        c.trade.coin = [0, 0, 0, 3];
+        c.pp.platinum = 7;
+        let char_id = c.character_id;
+        let n0 = s.writer.submitted(char_id);
+        s.trade_npc_removed(nid);
+        s.trade_flush_returns().await;
+        assert_eq!({ s.entity.clients[&cid].pp.platinum }, 10);
+        assert_eq!(s.writer.submitted(char_id) - n0, 1, "the coin was saved");
     }
 
     #[tokio::test(flavor = "current_thread")]

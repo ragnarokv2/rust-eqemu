@@ -33,8 +33,8 @@ impl Server {
     /// The commands of this file. False = not one of them.
     pub(crate) async fn run_command_more(&mut self, id: u16, func: &str, sep: &Sep) -> bool {
         match func {
-            "command_givemoney" => self.cmd_givemoney(id, sep),
-            "command_takeplatinum" => self.cmd_takeplatinum(id, sep),
+            "command_givemoney" => self.cmd_givemoney(id, sep).await,
+            "command_takeplatinum" => self.cmd_takeplatinum(id, sep).await,
             "command_removeitem" => Box::pin(self.cmd_removeitem(id, sep)).await,
             "command_countitem" => Box::pin(self.cmd_countitem(id, sep)).await,
             "command_emptyinventory" => Box::pin(self.cmd_emptyinventory(id)).await,
@@ -138,7 +138,7 @@ impl Server {
             .sum()
     }
 
-    fn cmd_givemoney(&mut self, id: u16, sep: &Sep) {
+    async fn cmd_givemoney(&mut self, id: u16, sep: &Sep) {
         let usage = "Usage: #givemoney [Platinum] [Gold] [Silver] [Copper]";
         if sep.argnum == 0 || !sep.is_number(1) {
             self.gm_msg_red(id, usage);
@@ -160,6 +160,9 @@ impl Server {
         }
         if let Some(cl) = self.entity.clients.get_mut(&t) {
             cl.add_money_to_pp(c + s * 10 + g * 100 + p * 1000, true);
+            // AddMoneyToPP's SaveCurrency
+            let (cid, pp) = (cl.character_id, cl.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         let d = self.target_desc(id, Tgt::Client(t), false);
         self.gm_msg(
@@ -174,7 +177,7 @@ impl Server {
         }
     }
 
-    fn cmd_takeplatinum(&mut self, id: u16, sep: &Sep) {
+    async fn cmd_takeplatinum(&mut self, id: u16, sep: &Sep) {
         let usage = "Usage: #takeplatinum [Platinum]";
         if sep.argnum == 0 || !sep.is_number(1) {
             self.gm_msg_red(id, usage);
@@ -196,6 +199,11 @@ impl Server {
         });
         let d = self.target_desc(id, Tgt::Client(t), false);
         let m = Self::money_text(plat, 0, 0, 0);
+        if ok && let Some(c) = self.entity.clients.get(&t) {
+            // TakeMoneyFromPP's SaveCurrency
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
         if ok {
             self.gm_msg(id, &format!("Subtracted {m} from {d}."));
         } else {
@@ -2042,6 +2050,7 @@ mod tests {
         s.items.source = Box::new(src);
     }
 
+    /// #givemoney and #takeplatinum change the coin and save it.
     #[tokio::test]
     async fn money_commands_add_and_take_coin() {
         let (mut s, a, b) = gm();
@@ -2049,8 +2058,12 @@ mod tests {
             run(&mut s, a, "#givemoney").await,
             ["Usage: #givemoney [Platinum] [Gold] [Silver] [Copper]"]
         );
+        let cid = s.entity.clients[&a].character_id;
+        let n0 = s.writer.submitted(cid);
         let out = run(&mut s, a, "#givemoney 1 2 0 5").await;
         assert_eq!(out, ["Added 1 platinum, 2 gold, and 5 copper to yourself."]);
+        // AddMoneyToPP's SaveCurrency; before, the coin waited for the next save
+        assert_eq!(s.writer.submitted(cid) - n0, 1);
         let c = &s.entity.clients[&a];
         assert_eq!(
             ({ c.pp.platinum }, { c.pp.gold }, { c.pp.silver }, {
@@ -2072,9 +2085,15 @@ mod tests {
             run(&mut s, a, "#takeplatinum 2").await,
             ["Unable to subtract 2 platinum from yourself."]
         );
+        let n0 = s.writer.submitted(cid);
         assert_eq!(
             run(&mut s, a, "#takeplatinum 1").await,
             ["Subtracted 1 platinum from yourself."]
+        );
+        assert_eq!(
+            s.writer.submitted(cid) - n0,
+            1,
+            "TakeMoneyFromPP's SaveCurrency"
         );
         assert_eq!({ s.entity.clients[&a].pp.platinum }, 0);
         assert_eq!(

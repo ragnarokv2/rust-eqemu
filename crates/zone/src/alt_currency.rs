@@ -115,8 +115,11 @@ impl Server {
         true
     }
 
-    /// `ZoneDatabase::UpdateAltCurrencyValue`
+    /// `ZoneDatabase::UpdateAltCurrencyValue`. Written at once, so the character's queued saves go first: an item
+    /// sold or reclaimed for currency is gone from the database before the currency is (upstream deletes the
+    /// item synchronously, then adds the value), so a crash can not leave both.
     async fn save_alt_currency(&self, cid: u32, currency_id: u32, value: u32) {
+        self.writer.flush_at(cid, "alt currency").await;
         let Ok(mut conn) = self.db.conn().await else {
             return;
         };

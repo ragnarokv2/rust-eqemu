@@ -418,7 +418,7 @@ impl Server {
             OP_RandomReq => self.handle_random_req(id, d),
             OP_Track => Box::pin(self.handle_track(id)).await,
             OP_TrackTarget => self.handle_track_target(id, d),
-            OP_Begging => self.handle_begging(id),
+            OP_Begging => Box::pin(self.handle_begging(id)).await,
             OP_PickPocket => Box::pin(self.handle_pick_pocket(id, d)).await,
             OP_InstillDoubt => Box::pin(self.handle_instill_doubt(id)).await,
             OP_Rewind => self.handle_rewind(id),

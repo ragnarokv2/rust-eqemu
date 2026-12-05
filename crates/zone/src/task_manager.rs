@@ -1745,6 +1745,11 @@ impl Server {
                     c.pp.platinum = c.pp.platinum.saturating_add(plat as i32);
                     c.send_money_update();
                 }
+                // Client::CashReward -> AddMoneyToPP's SaveCurrency
+                if let Some(c) = self.entity.clients.get(&client_id) {
+                    let (ccid, pp) = (c.character_id, c.pp.clone());
+                    crate::writer::save_currency(&self.writer, ccid, &pp).await;
+                }
             }
             // Exp
             if task.experience_reward > 0 {
@@ -1851,7 +1856,10 @@ impl Server {
         };
         let _ = (slot, type_);
 
-        // Save DB: record in completed_tasks and delete from character_tasks/activities
+        // Save DB: record in completed_tasks and delete from character_tasks/activities. Written at once, so
+        // the rewards queued above go first (upstream saves them before SaveClientState): a crash can not
+        // leave the task done and its rewards unsaved
+        self.writer.flush_at(cid, "task complete").await;
         let db = self.db.clone();
         let comp_table = db.t("completed_tasks");
         let ct_table = db.t("character_tasks");
@@ -2541,6 +2549,36 @@ mod accept_tests {
         b.extend(task.to_le_bytes());
         b.extend(u32::from(npc).to_le_bytes());
         b
+    }
+
+    /// Client::CashReward: a completed task's cash is saved (AddMoneyToPP's SaveCurrency) along with the task.
+    /// Before, the cash waited for the next autosave while the task was already recorded as done.
+    #[tokio::test]
+    async fn a_task_cash_reward_is_saved() {
+        // the saves of a completion with and without cash: the cash adds exactly one
+        async fn saves(cash: u32) -> (u64, i32) {
+            let (mut s, id) = setup(quest(|t| {
+                t.cash_reward = cash;
+                t.activity_count = 1;
+                t.activities = vec![Default::default()];
+            }));
+            let task = s.tasks.get_task(TASK).cloned().unwrap();
+            let cid = {
+                let c = s.cl(id).unwrap();
+                c.tasks.accept_task_slot(&task, 1).unwrap();
+                c.character_id
+            };
+            let n0 = s.writer.submitted(cid);
+            s.complete_task(id, TASK, (1, 0)).await;
+            (
+                s.writer.submitted(cid) - n0,
+                s.entity.clients[&id].pp.platinum,
+            )
+        }
+        let (without, _) = saves(0).await;
+        let (with, plat) = saves(1234).await;
+        assert_eq!(plat, 1);
+        assert_eq!(with, without + 1, "the cash was saved");
     }
 
     /// F-TASK-1: with no offer open the client cannot take any task id.

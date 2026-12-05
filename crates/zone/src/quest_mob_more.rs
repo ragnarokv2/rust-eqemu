@@ -294,7 +294,12 @@ impl Server {
     }
 
     /// The OP_WearChange of one material slot of an NPC
-    fn npc_wear_change_packet(&self, id: u16, slot: u8, color: Option<u32>) -> Option<Vec<u8>> {
+    pub(crate) fn npc_wear_change_packet(
+        &self,
+        id: u16,
+        slot: u8,
+        color: Option<u32>,
+    ) -> Option<Vec<u8>> {
         let n = self.entity.npcs.get(&id)?;
         let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
         w.spawn_id = id;

@@ -274,6 +274,34 @@ mod tests {
     use crate::death::Corpse;
     use crate::player_corpse::PlayerCorpseData;
 
+    /// `EntityList::SendIllusionWearChange`: a client that zones in gets the slot looks of an NPC under an
+    /// illusion buff (one wear change per tintable slot), and none of an NPC without one.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_client_zoning_in_sees_the_wear_changes_of_an_illusioned_npc() {
+        let (mut s, c, npc) = crate::spell_effects::tests::zone_fixture();
+        let mut sp = crate::spell_effects::tests::spell(591, 58, 60, 100, false);
+        sp.formula.good_effect = 1;
+        sp.formula.no_resist = 1;
+        s.spells.insert_for_test(sp.clone());
+        let count = |s: &crate::Server| {
+            s.entity.clients[&c]
+                .outbox
+                .iter()
+                .filter(|(o, p)| {
+                    *o == eq_rof2::ops::OP_WearChange && u16::from_le_bytes([p[0], p[1]]) == npc
+                })
+                .count()
+        };
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.send_illusion_wear_changes(c);
+        assert_eq!(count(&s), 0, "no illusion, no wear changes");
+        let m = s.spell_mob(c).unwrap();
+        s.land_spell(c, npc, &m, &sp).await;
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        s.send_illusion_wear_changes(c);
+        assert_eq!(count(&s), 7);
+    }
+
     /// Mob::ApplyIllusionToCorpse: the corpse of a player who died as a skeleton (SE_Illusion base 60) is a
     /// skeleton too, in its spawn and to the clients there. Before, the corpse kept the player's own race.
     #[tokio::test(flavor = "current_thread")]

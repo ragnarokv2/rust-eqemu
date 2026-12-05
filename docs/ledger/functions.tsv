@@ -10939,7 +10939,7 @@ zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/s
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CancelAllTasks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CompleteTask	present	crates/zone/src/alt_currency.rs	-	
@@ -11037,7 +11037,7 @@ zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_ma
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
+zone/tasks.cpp Client::RemoveClientTaskState	present	crates/zone/src/alt_currency.rs	-	
 zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/tasks.cpp Client::SendTaskComplete	excluded	no caller: the whole function is compiled out under #if 0 in tasks.cpp	-	evidence.tsv
 zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/alt_currency.rs	-	evidence.tsv entry not needed (the scan says present)

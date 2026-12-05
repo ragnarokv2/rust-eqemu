@@ -1534,6 +1534,32 @@ impl Server {
         }
     }
 
+    /// Client::RemoveClientTaskState / ClientTaskState::CancelAllTasks (before a task reload): OP_CancelTask for the
+    /// task slot and the shared task slot (whatever they hold) and for each held quest, nothing removed from the
+    /// tables; the slots are emptied for the state read next
+    pub(crate) fn cancel_all_tasks(&mut self, id: u16) {
+        let task = self.tasks.build_cancel_task(TASKSLOTTASK, TaskType::Task);
+        let shared = self
+            .tasks
+            .build_cancel_task(TASKSLOTSHAREDTASK, TaskType::Shared);
+        let quests: Vec<Vec<u8>> = self.entity.clients.get(&id).map_or(vec![], |c| {
+            c.tasks
+                .active_quests
+                .iter()
+                .enumerate()
+                .filter(|(_, q)| q.task_id != TASKSLOTEMPTY)
+                .map(|(i, _)| self.tasks.build_cancel_task(i, TaskType::Quest))
+                .collect()
+        });
+        let Some(c) = self.cl(id) else { return };
+        c.queue(OP_CancelTask, task);
+        c.queue(OP_CancelTask, shared);
+        for q in quests {
+            c.queue(OP_CancelTask, q);
+        }
+        c.tasks = crate::tasks::ClientTaskState::new();
+    }
+
     /// ClientTaskState::CompleteTask (Client::CompleteTask): each activity of the task gets its goal count through
     /// ClientTaskState::UpdateTaskActivity's checks (the client holds the task, the activity is not hidden), which
     /// completes the task the usual way. False for an unknown task.

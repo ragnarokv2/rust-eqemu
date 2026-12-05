@@ -1135,6 +1135,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// ClientTaskState::CancelAllTasks (Client::RemoveClientTaskState before a task reload): OP_CancelTask for the
+    /// task slot, the shared slot and each held quest, and the slots empty. Before, a reload replaced the state
+    /// without telling the client's task window.
+    #[tokio::test]
+    async fn cancel_all_tasks_clears_the_window() {
+        use crate::tasks::ClientTaskInformation;
+        let (mut s, id, _npc) = world();
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.tasks.active_task.task_id = 40;
+        c.tasks.active_quests[2] = ClientTaskInformation {
+            task_id: 41,
+            ..Default::default()
+        };
+        c.outbox.clear();
+        s.cancel_all_tasks(id);
+        let c = &s.entity.clients[&id];
+        let n = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_CancelTask)
+            .count();
+        assert_eq!(n, 3);
+        assert_eq!(c.tasks.active_task.task_id, 0);
+        assert!(c.tasks.active_quests.iter().all(|q| q.task_id == 0));
+    }
+
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the
     /// general slots (not the cursor), and deletes them with remove. Before, eq.collect_items did not exist.
     #[tokio::test]

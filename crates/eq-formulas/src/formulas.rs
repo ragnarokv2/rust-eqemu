@@ -83,7 +83,7 @@ pub trait Formulas {
         combat::total_defense(self, m, r)
     }
 
-    /// `Mob::CheckHitChance`; `m` is the defender. (The Lua `CheckHitChance` hook is not ported.)
+    /// `Mob::CheckHitChance`; `m` is the defender. A Lua mod's `CheckHitChance` answers first (`LuaMod::CheckHitChance`).
     fn check_hit_chance(
         &self,
         m: &Self::M,
@@ -92,6 +92,14 @@ pub trait Formulas {
         hit: &DamageHitInfo,
         rng: &mut dyn EqRandom,
     ) -> bool {
+        let mobs = [("self", m.as_ref()), ("other", _attacker.as_ref())];
+        if let Some(c) =
+            r.as_ref()
+                .mods
+                .ignore("CheckHitChance", &mobs, &[], Some(&mut hit.clone()))
+        {
+            return c.flag.unwrap_or(false);
+        }
         combat::check_hit_chance(self, m, r, _attacker, hit, rng)
     }
 
@@ -107,6 +115,11 @@ pub trait Formulas {
         rng: &mut dyn EqRandom,
         skill_up: &mut dyn FnMut(usize),
     ) -> bool {
+        // LuaMod::AvoidDamage
+        let mobs = [("self", m.as_ref()), ("other", attacker.as_ref())];
+        if let Some(c) = r.as_ref().mods.ignore("AvoidDamage", &mobs, &[], Some(hit)) {
+            return c.flag.unwrap_or(false);
+        }
         combat::avoid_damage(self, m, r, attacker, hit, rng, skill_up)
     }
 
@@ -145,7 +158,7 @@ pub trait Formulas {
         combat::roll_d20::<Self>(m, offense, mitigation, rng)
     }
 
-    /// `Mob::MeleeMitigation`; `m` is the defender. (The Lua hook is not ported.)
+    /// `Mob::MeleeMitigation`; `m` is the defender. A Lua mod's `MeleeMitigation` runs first (`LuaMod::MeleeMitigation`).
     fn melee_mitigation(
         &self,
         m: &Self::M,
@@ -155,6 +168,14 @@ pub trait Formulas {
         opts: Option<&ArmorPen>,
         rng: &mut dyn EqRandom,
     ) {
+        let mobs = [("self", m.as_ref()), ("other", attacker.as_ref())];
+        if r.as_ref()
+            .mods
+            .ignore("MeleeMitigation", &mobs, &[], Some(hit))
+            .is_some()
+        {
+            return;
+        }
         combat::melee_mitigation(self, m, r, attacker, hit, opts, rng)
     }
 
@@ -163,7 +184,7 @@ pub trait Formulas {
         combat::damage_table(self, m, r)
     }
 
-    /// `Mob::ApplyDamageTable`. (The Lua hook is not ported.)
+    /// `Mob::ApplyDamageTable`; `m` is the attacker. A Lua mod's `ApplyDamageTable` runs first (`LuaMod::ApplyDamageTable`).
     fn apply_damage_table(
         &self,
         m: &Self::M,
@@ -171,6 +192,14 @@ pub trait Formulas {
         hit: &mut DamageHitInfo,
         rng: &mut dyn EqRandom,
     ) {
+        let mobs = [("self", m.as_ref())];
+        if r.as_ref()
+            .mods
+            .ignore("ApplyDamageTable", &mobs, &[], Some(hit))
+            .is_some()
+        {
+            return;
+        }
         combat::apply_damage_table(self, m, r, hit, rng)
     }
 
@@ -263,8 +292,8 @@ pub trait Formulas {
     }
 
     /// `Mob::TryCriticalHit`; `m` is the attacker. Returns the stun the C++ puts on the defender
-    /// (`defender->Stun(ms)`), if any. The pet branch (`TryPetCriticalHit`) and the Lua hook are not
-    /// ported: callers must not pass a pet or swarm pet of a client/bot.
+    /// (`defender->Stun(ms)`), if any. A Lua mod's `TryCriticalHit` runs first (`LuaMod::TryCriticalHit`). The pet
+    /// branch (`TryPetCriticalHit`) is not ported: callers must not pass a pet or swarm pet of a client/bot.
     fn try_critical_hit(
         &self,
         m: &Self::M,
@@ -273,6 +302,14 @@ pub trait Formulas {
         hit: &mut DamageHitInfo,
         rng: &mut dyn EqRandom,
     ) -> Option<i32> {
+        let mobs = [("self", m.as_ref()), ("other", defender.as_ref())];
+        if r.as_ref()
+            .mods
+            .ignore("TryCriticalHit", &mobs, &[], Some(hit))
+            .is_some()
+        {
+            return None;
+        }
         combat::try_critical_hit(self, m, r, defender, hit, rng)
     }
 
@@ -332,6 +369,15 @@ pub trait Formulas {
     // Experience
     /// `Client::GetEXPForLevel` (the Lua hook is not ported)
     fn exp_for_level(&self, m: &Self::M, r: &Self::R, check_level: u16) -> u32 {
+        // LuaMod::GetEXPForLevel
+        let nums = [("level", f64::from(check_level))];
+        if let Some(c) =
+            r.as_ref()
+                .mods
+                .ignore("GetEXPForLevel", &[("self", m.as_ref())], &nums, None)
+        {
+            return c.ret.unwrap_or(0.0) as u32;
+        }
         exp::exp_for_level::<Self>(m, r, check_level)
     }
 
@@ -349,6 +395,15 @@ pub trait Formulas {
 
     /// `Client::GetRequiredAAExperience` (default path without the Lua hook).
     fn required_aa_experience(&self, m: &Self::M, r: &Self::R) -> u32 {
+        // LuaMod::GetRequiredAAExperience
+        let me = [("self", m.as_ref())];
+        if let Some(c) = r
+            .as_ref()
+            .mods
+            .ignore("GetRequiredAAExperience", &me, &[], None)
+        {
+            return c.ret.unwrap_or(0.0) as u32;
+        }
         exp::required_aa_experience::<Self>(m, r)
     }
 

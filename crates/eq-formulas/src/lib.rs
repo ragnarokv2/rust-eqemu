@@ -8,6 +8,7 @@ pub mod faction;
 mod formulas;
 pub(crate) mod input;
 pub mod mob;
+pub mod mods;
 pub mod rng;
 pub mod rules;
 pub mod spells;

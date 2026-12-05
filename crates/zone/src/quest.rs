@@ -253,6 +253,116 @@ pub struct Quests {
     mentions: Mutex<HashMap<String, bool>>,
     /// the hooks the loaded Lua mods define (`LuaMod::Init`), as the engine last reported them
     mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
+    /// the formulas' way to the mods (see [`ModBridge`])
+    bridge: Arc<ModBridge>,
+}
+
+/// The Lua mods' hooks for the formulas (`eq_formulas::mods::ModHooks`): the formulas run without the
+/// server at hand, so the event's mobs are what the formula `Mob` holds (shortcut: level, class, race, gender,
+/// hit points, mana; a script's reads beyond that find nothing) and the script's actions wait for the next
+/// `quest_flush`. Skipped while an event of the script thread is running (it is waiting on the zone).
+pub(crate) struct ModBridge {
+    tx: Mutex<Sender<Req>>,
+    hooks: Arc<Mutex<std::collections::HashSet<String>>>,
+    busy: Arc<AtomicBool>,
+    pending: Mutex<Vec<Action>>,
+}
+
+fn formula_ent(m: &eq_formulas::Mob) -> EntInfo {
+    EntInfo {
+        kind: Some(if m.is_client {
+            EntKind::Client
+        } else {
+            EntKind::Npc
+        }),
+        hp: m.current_hp,
+        max_hp: m.max_hp,
+        level: i32::from(m.level),
+        race: m.race,
+        class: m.class,
+        gender: m.gender,
+        ..Default::default()
+    }
+}
+
+impl eq_formulas::mods::ModHooks for ModBridge {
+    fn call(
+        &self,
+        hook: &'static str,
+        mobs: &[(&'static str, &eq_formulas::Mob)],
+        nums: &[(&'static str, f64)],
+        hit: Option<&mut eq_formulas::combat::DamageHitInfo>,
+    ) -> Option<eq_formulas::mods::ModCall> {
+        use eq_quest_lua::ModVal;
+        if self.busy.load(Ordering::Relaxed) || !self.hooks.lock().ok()?.contains(hook) {
+            return None;
+        }
+        let mut snap = Snapshot::new();
+        let mut e: Vec<(&'static str, ModVal)> = vec![];
+        for (k, m) in mobs {
+            let r = EntRef {
+                id: u32::from(m.entity_id),
+                kind: if m.is_client {
+                    EntKind::Client
+                } else {
+                    EntKind::Npc
+                },
+            };
+            snap.insert(r.id, formula_ent(m));
+            e.push((k, ModVal::Mob(r)));
+        }
+        e.extend(nums.iter().map(|&(k, n)| (k, ModVal::Num(n))));
+        if let Some(h) = &hit {
+            e.push((
+                "hit",
+                ModVal::Table(vec![
+                    ("base_damage".into(), h.base_damage as f64),
+                    ("min_damage".into(), h.min_damage as f64),
+                    ("damage_done".into(), h.damage_done as f64),
+                    ("offense".into(), f64::from(h.offense)),
+                    ("tohit".into(), f64::from(h.tohit)),
+                    ("hand".into(), f64::from(h.hand)),
+                    ("skill".into(), h.skill as f64),
+                ]),
+            ));
+        }
+        let out = Arc::new(Mutex::new(eq_quest_lua::ModOut::default()));
+        let (rtx, rrx) = channel();
+        let req = Req::ModHook {
+            hook,
+            e,
+            out: out.clone(),
+            snap,
+            reply: rtx,
+        };
+        self.tx.lock().ok()?.send(req).ok()?;
+        // the zone cannot answer the script's questions here: they go unanswered
+        let actions = loop {
+            match rrx.recv().ok()? {
+                Back::Done(r) => break r.actions,
+                Back::Ask(_) => {}
+            }
+        };
+        if let Ok(mut p) = self.pending.lock() {
+            p.extend(actions);
+        }
+        let o = out.lock().ok()?.clone();
+        if let Some(h) = hit {
+            let f = |k: &str| o.field("hit", k);
+            h.base_damage = f("base_damage").map_or(h.base_damage, |v| v as i64);
+            h.min_damage = f("min_damage").map_or(h.min_damage, |v| v as i64);
+            h.damage_done = f("damage_done").map_or(h.damage_done, |v| v as i64);
+            h.offense = f("offense").map_or(h.offense, |v| v as i32);
+            h.tohit = f("tohit").map_or(h.tohit, |v| v as i32);
+            h.hand = f("hand").map_or(h.hand, |v| v as i32);
+            h.skill = f("skill").map_or(h.skill, |v| v as usize);
+        }
+        Some(eq_formulas::mods::ModCall {
+            ignore_default: o.ignore_default,
+            ret: o.num(),
+            flag: o.flag(),
+        })
+    }
 }
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
@@ -1604,6 +1714,12 @@ impl Quests {
         let nt = next_timer.clone();
         let mod_hooks: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
         let mh = mod_hooks.clone();
+        let bridge = Arc::new(ModBridge {
+            tx: Mutex::new(tx.clone()),
+            hooks: mod_hooks.clone(),
+            busy: Arc::default(),
+            pending: Mutex::default(),
+        });
         let start = Instant::now();
         let zone = zone.to_string();
         let spawned = std::thread::Builder::new()
@@ -1654,6 +1770,7 @@ impl Quests {
             script_dirs: script_dirs.clone(),
             mentions: Mutex::new(HashMap::new()),
             mod_hooks,
+            bridge,
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
@@ -1667,6 +1784,20 @@ impl Quests {
         if let Ok(t) = self.tx.lock() {
             let _ = t.send(Req::SetMods(dir));
         }
+    }
+
+    /// The formulas' bridge to the mods (for `eq_formulas::Rules::mods`).
+    pub(crate) fn mod_bridge(&self) -> Arc<ModBridge> {
+        self.bridge.clone()
+    }
+
+    /// The actions of the mods' scripts the formulas ran since the last call.
+    pub(crate) fn take_mod_actions(&self) -> Vec<Action> {
+        self.bridge
+            .pending
+            .lock()
+            .map(|mut p| std::mem::take(&mut *p))
+            .unwrap_or_default()
     }
 
     /// Whether some loaded Lua mod defines `hook`.
@@ -1686,11 +1817,7 @@ impl Quests {
 
     /// Sends one event and waits for its result, answering the script thread's questions about the
     /// zone (`ThreadHost::ask`) from `srv` meanwhile (without one they get no answer).
-    fn call_on(
-        &self,
-        mut srv: Option<&mut Server>,
-        make: impl FnOnce(Sender<Back>) -> Req,
-    ) -> Reply {
+    fn call_on(&self, srv: Option<&mut Server>, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
         let none = Reply {
             ret: 0,
             actions: vec![],
@@ -1703,6 +1830,22 @@ impl Quests {
         if !matches!(sent, Ok(true)) {
             return none;
         }
+        // the formulas' mod hooks wait while the script thread waits on the zone
+        self.bridge.busy.store(true, Ordering::Relaxed);
+        let r = self.call_on_wait(srv, rrx);
+        self.bridge.busy.store(false, Ordering::Relaxed);
+        r
+    }
+
+    fn call_on_wait(
+        &self,
+        mut srv: Option<&mut Server>,
+        rrx: std::sync::mpsc::Receiver<Back>,
+    ) -> Reply {
+        let none = Reply {
+            ret: 0,
+            actions: vec![],
+        };
         loop {
             match rrx.recv() {
                 Ok(Back::Done(r)) => return r,
@@ -1929,6 +2072,7 @@ impl Server {
         quests.set_watch(self.cfg.quest_watch);
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
         quests.set_mods_dir(Some(PathBuf::from("mods")));
+        self.rules.formula.mods = eq_formulas::mods::Mods(Some(quests.mod_bridge()));
         self.quests = Some(quests);
     }
 
@@ -1952,6 +2096,7 @@ impl Server {
     /// The zone ends (or restarts): the engine thread stops with its Lua state.
     pub fn quests_stop(&mut self) {
         self.quests = None;
+        self.rules.formula.mods = eq_formulas::mods::Mods(None);
         self.quest_pending.clear();
     }
 
@@ -2713,6 +2858,11 @@ impl Server {
 
     /// The scripts' item summons (Client::SummonItem): need the database, so they run here.
     pub async fn quest_flush(&mut self) {
+        if let Some(a) = self.quests.as_ref().map(Quests::take_mod_actions)
+            && !a.is_empty()
+        {
+            self.quest_apply(a);
+        }
         self.trade_flush_returns().await;
         // a script's own actions may raise events (signals): a few rounds at most
         for _ in 0..8 {
@@ -3045,6 +3195,7 @@ pub(crate) mod tests {
         q.set_mods_dir(Some(dir.join("mods")));
         // a request with a reply: the mods are loaded once it comes back
         assert!(q.check_scripts(vec![]).is_empty());
+        s.rules.formula.mods = eq_formulas::mods::Mods(Some(q.mod_bridge()));
         s.quests = Some(q);
     }
 

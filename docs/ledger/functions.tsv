@@ -6019,23 +6019,23 @@ zone/lua_mob.cpp lua_register_mob	excluded	counted in lua-api	-
 zone/lua_mob.cpp lua_register_special_abilities	excluded	counted in lua-api	-	
 zone/lua_mod.cpp GetDamageHitInfo	unknown		-	
 zone/lua_mod.cpp GetExtraAttackOptions	unknown		-	
-zone/lua_mod.cpp LuaMod::ApplyDamageTable	unknown		-	
-zone/lua_mod.cpp LuaMod::AvoidDamage	unknown		-	
+zone/lua_mod.cpp LuaMod::ApplyDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
+zone/lua_mod.cpp LuaMod::AvoidDamage	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::CalcSpellEffectValue_formula	unknown		-	
-zone/lua_mod.cpp LuaMod::CheckHitChance	unknown		-	
+zone/lua_mod.cpp LuaMod::CheckHitChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::CommonDamage	present	crates/zone/src/death.rs	-	
-zone/lua_mod.cpp LuaMod::CommonOutgoingHitSuccess	unknown		-	
-zone/lua_mod.cpp LuaMod::GetEXPForLevel	unknown		-	
+zone/lua_mod.cpp LuaMod::CommonOutgoingHitSuccess	present	crates/zone/src/combat.rs	-	
+zone/lua_mod.cpp LuaMod::GetEXPForLevel	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::GetExperienceForKill	unknown		-	
-zone/lua_mod.cpp LuaMod::GetRequiredAAExperience	unknown		-	
+zone/lua_mod.cpp LuaMod::GetRequiredAAExperience	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::HealDamage	present	crates/zone/src/spell_effects.rs	-	
 zone/lua_mod.cpp LuaMod::Init	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_mod.cpp LuaMod::IsImmuneToSpell	present	crates/zone/src/spell_immunity.rs	-	
-zone/lua_mod.cpp LuaMod::MeleeMitigation	unknown		-	
+zone/lua_mod.cpp LuaMod::MeleeMitigation	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/lua_mod.cpp LuaMod::SetAAEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::SetEXP	unknown		-	
-zone/lua_mod.cpp LuaMod::TryCriticalHit	unknown		-	
+zone/lua_mod.cpp LuaMod::TryCriticalHit	present	crates/eq-formulas/src/formulas.rs	-	
 zone/lua_mod.cpp LuaMod::UpdatePersonalFaction	present	crates/zone/src/faction.rs	-	
 zone/lua_mod.cpp PutDamageHitInfo	unknown		-	
 zone/lua_mod.cpp PutExtraAttackOptions	unknown		-	
@@ -6258,7 +6258,7 @@ zone/lua_parser.cpp LuaParser::ApplyDamageTable	unknown		-
 zone/lua_parser.cpp LuaParser::AvoidDamage	unknown		-	
 zone/lua_parser.cpp LuaParser::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::CalcSpellEffectValue_formula	unknown		-	
-zone/lua_parser.cpp LuaParser::CheckHitChance	unknown		-	
+zone/lua_parser.cpp LuaParser::CheckHitChance	present	crates/eq-formulas/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::CommonDamage	unknown		-	
 zone/lua_parser.cpp LuaParser::CommonOutgoingHitSuccess	unknown		-	
 zone/lua_parser.cpp LuaParser::ConvertLuaEvent	present	crates/eq-quest-lua/src/lib.rs	-	

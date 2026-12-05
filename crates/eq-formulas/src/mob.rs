@@ -518,6 +518,8 @@ input_struct! {
         "PhR" phr: i32 = 0,
         /// `CombatRange(target)` as the caster sees it
         "in_combat_range" in_combat_range: bool = false,
+        /// the zone's entity id of the mob (the Lua mods' `self` / `other`)
+        "entity_id" entity_id: u16 = 0,
         /// `GetUseDoubleMeleeRoundDmgBonus()`: a round of the double melee round (SE 471) adds its damage mod
         "use_double_melee_round_dmg_bonus" use_double_melee_round_dmg_bonus: bool = false,
         /// `FindBuff(DISC_UNHOLY_AURA)`

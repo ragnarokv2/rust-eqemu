@@ -1737,7 +1737,7 @@ zone/client_packet.cpp MapOpcodes	unknown		-
 zone/client_process.cpp Client::BreakInvis	unknown		-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
-zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/vitals.rs	-	
+zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/client_process.rs	-	
 zone/client_process.cpp Client::CancelSneakHide	unknown		-	
 zone/client_process.cpp Client::CheckWaterAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	
 zone/client_process.cpp Client::ClearHover	present	crates/zone/src/respawn.rs	-	
@@ -14540,7 +14540,7 @@ common/spdat.cpp IsResistDebuffSpell	unknown		-
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	unknown		-	
 common/spdat.cpp IsResistanceOnlySpell	unknown		-	
-common/spdat.cpp IsRestAllowedSpell	unknown		-	
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	
 common/spdat.cpp IsResurrectSpell	unknown		-	
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	

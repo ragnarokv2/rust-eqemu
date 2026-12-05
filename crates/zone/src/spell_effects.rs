@@ -2491,6 +2491,22 @@ pub(crate) mod tests {
         assert_eq!(s.entity.npcs[&npc].buffs.speed, -20);
     }
 
+    /// `Client::CalcRestState`: a detrimental buff with tics left keeps a client out of the rest state unless
+    /// its spell allows rest. Before, no buff stopped rest regen.
+    #[tokio::test]
+    async fn a_detrimental_buff_blocks_rest_unless_its_spell_allows_rest() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mob = s.spell_mob(npc).unwrap();
+        assert!(!s.rest_blocked(caster));
+        let mut dot = spell(106, 0, -1, 5, true);
+        s.spells.insert_for_test(dot.clone());
+        s.land_spell(npc, caster, &mob, &dot).await;
+        assert!(s.rest_blocked(caster), "a detrimental buff");
+        dot.extra.ints.allow_rest = 1;
+        s.spells.insert_for_test(dot);
+        assert!(!s.rest_blocked(caster), "a spell that allows rest");
+    }
+
     /// `Mob::TryRootFadeByDamage`: a root that a spell breaks fades through `TryFadeEffect` and queues its
     /// SE_CastOnFadeEffectAlways spell. Before, the root faded without its fade cast.
     #[tokio::test]

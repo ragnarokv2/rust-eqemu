@@ -10856,7 +10856,7 @@ zone/spells.cpp Mob::BuffFadeBySpellID	unknown		-
 zone/spells.cpp Mob::BuffFadeBySpellIDAndCaster	present	crates/zone/src/aura.rs	-	
 zone/spells.cpp Mob::BuffFadeDetrimental	unknown		-	
 zone/spells.cpp Mob::BuffFadeDetrimentalByCaster	unknown		-	
-zone/spells.cpp Mob::BuffFadeNonPersistDeath	unknown		-	
+zone/spells.cpp Mob::BuffFadeNonPersistDeath	present	crates/zone/src/quest_mob_get.rs	-	
 zone/spells.cpp Mob::BuffFadeSongs	unknown		-	
 zone/spells.cpp Mob::BuffModifyDurationBySpellID	unknown		-	
 zone/spells.cpp Mob::CalcBuffDuration	present	crates/eq-formulas/src/formulas.rs	-	

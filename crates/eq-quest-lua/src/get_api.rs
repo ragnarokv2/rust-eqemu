@@ -274,6 +274,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("CheckSpecializeIncrease", Client),
     ("OpenLFGuildWindow", Client),
     ("ModVulnerability", Mob),
+    ("BuffFadeNonPersistDeath", Mob),
     ("ResetLeadershipAA", Client),
     ("ClearXTargets", Client),
     ("SetStats", Client),

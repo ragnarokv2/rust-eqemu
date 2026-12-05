@@ -1435,6 +1435,8 @@ impl Server {
                     self.check_increase_skill(id, a[0] as usize, against, a[2] as i32);
                 }
             }
+            // Mob::BuffFadeNonPersistDeath. shortcut: a client's buffs only, an NPC keeps its own
+            "BuffFadeNonPersistDeath" => self.fade_non_persist_buffs(id),
             // Mob::ModVulnerability(resist, value): 0..=9, 255 for every type; the value is an int16
             "ModVulnerability" => {
                 let i = match a[0] as i64 {

@@ -1548,7 +1548,7 @@ Mob:BuffFadeBySlot	present	crates/eq-quest-lua		method, 2 overloads
 Mob:BuffFadeBySpellID	present	crates/eq-quest-lua		method
 Mob:BuffFadeDetrimental	present	crates/eq-quest-lua		method
 Mob:BuffFadeDetrimentalByCaster	present	crates/eq-quest-lua		method
-Mob:BuffFadeNonPersistDeath	missing			method
+Mob:BuffFadeNonPersistDeath	present	crates/eq-quest-lua		method
 Mob:BuffFadeSongs	present	crates/eq-quest-lua		method
 Mob:CalculateDistance	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CalculateHeadingToTarget	present	crates/eq-quest-lua		method

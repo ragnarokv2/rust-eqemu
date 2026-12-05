@@ -765,6 +765,11 @@ mod tests {
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -125);
         bonus_buff(&mut s, client, 302, 10, 0);
         assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -135);
+        // Mob:BuffFadeNonPersistDeath takes them off (none is persistent)
+        s.quest_mob_set(client, "BuffFadeNonPersistDeath", [0.0; 4]);
+        assert_eq!(s.act_spell_damage(client, &nuke, -100, client), -100);
+        bonus_buff(&mut s, client, 286, 25, 0);
+        bonus_buff(&mut s, client, 302, 10, 0);
         let heal = spell(30, false, 0);
         assert_eq!(s.act_spell_healing(client, &heal, 100, client), 100);
         bonus_buff(&mut s, client, 392, 30, 0);

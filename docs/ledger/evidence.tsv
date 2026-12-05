@@ -209,3 +209,1062 @@ functions	zone/spells.cpp Mob::RemoveRangedProc	excluded		procs are read off the
 functions	zone/spells.cpp Mob::SendSpellBarDisable	excluded		never called upstream
 functions	zone/spells.cpp Mob::ZeroCastingVars	excluded		the cast state is one Option<Cast>; setting it to None is the reset
 functions	zone/spells.cpp NPC::UninitializeBuffSlots	excluded		frees the buff array; a Vec is freed on drop
+functions	zone/client_packet.cpp Client::Handle_0x0193	present	crates/zone/src/ops_ad.rs	OP_0x0193
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ApproveZone	present	crates/zone/src/client_packet.rs	OP_ApproveZone
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ClientError	present	crates/zone/src/client_packet.rs	OP_ClientError
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ClientReady	present	crates/zone/src/client_packet.rs	OP_ClientReady
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ClientUpdate	present	crates/zone/src/client_packet.rs	OP_ClientUpdate
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ReqClientSpawn	present	crates/zone/src/client_packet.rs	OP_ReqClientSpawn
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ReqNewZone	present	crates/zone/src/client_packet.rs	OP_ReqNewZone
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendAAStats	present	crates/zone/src/client_packet.rs	OP_SendAAStats
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendAATable	present	crates/zone/src/client_packet.rs	OP_SendAATable
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendExpZonein	present	crates/zone/src/client_packet.rs	OP_SendExpZonein
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendGuildTributes	present	crates/zone/src/client_packet.rs	OP_RequestGuildTributes
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SendTributes	present	crates/zone/src/client_packet.rs	OP_SendTributes
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SetServerFilter	present	crates/zone/src/client_packet.rs	OP_SetServerFilter
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_SpawnAppearance	present	crates/zone/src/client_packet.rs	OP_SpawnAppearance
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_TGB	present	crates/zone/src/client_packet.rs	OP_TGB
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_UpdateAA	present	crates/zone/src/client_packet.rs	OP_UpdateAA
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_WearChange	present	crates/zone/src/client_packet.rs	OP_WearChange
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_WorldObjectsSent	present	crates/zone/src/client_packet.rs	OP_WorldObjectsSent
+functions	zone/client_packet.cpp Client::Handle_Connect_OP_ZoneComplete	present	crates/zone/src/client_packet.rs	OP_ZoneComplete
+functions	zone/client_packet.cpp Client::Handle_OP_AAAction	present	crates/zone/src/client_packet.rs	OP_AAAction
+functions	zone/client_packet.cpp Client::Handle_OP_AcceptNewTask	present	crates/zone/src/client_packet.rs	OP_AcceptNewTask
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureInfoRequest	present	crates/zone/src/client_packet.rs	OP_AdventureInfoRequest
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureLeaderboardRequest	present	crates/zone/src/client_packet.rs	OP_AdventureLeaderboardRequest
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureMerchantPurchase	present	crates/zone/src/client_packet.rs	OP_AdventureMerchantPurchase
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureMerchantRequest	present	crates/zone/src/client_packet.rs	OP_AdventureMerchantRequest
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureMerchantSell	present	crates/zone/src/client_packet.rs	OP_AdventureMerchantSell
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureRequest	present	crates/zone/src/client_packet.rs	OP_AdventureRequest
+functions	zone/client_packet.cpp Client::Handle_OP_AdventureStatsRequest	present	crates/zone/src/client_packet.rs	OP_AdventureStatsRequest
+functions	zone/client_packet.cpp Client::Handle_OP_AggroMeterLockTarget	present	crates/zone/src/ops_w3.rs	OP_AggroMeterLockTarget
+functions	zone/client_packet.cpp Client::Handle_OP_AltCurrencyMerchantRequest	present	crates/zone/src/client_packet.rs	OP_AltCurrencyMerchantRequest
+functions	zone/client_packet.cpp Client::Handle_OP_AltCurrencyPurchase	present	crates/zone/src/client_packet.rs	OP_AltCurrencyPurchase
+functions	zone/client_packet.cpp Client::Handle_OP_AltCurrencyReclaim	present	crates/zone/src/client_packet.rs	OP_AltCurrencyReclaim
+functions	zone/client_packet.cpp Client::Handle_OP_AltCurrencySell	present	crates/zone/src/client_packet.rs	OP_AltCurrencySell
+functions	zone/client_packet.cpp Client::Handle_OP_AltCurrencySellSelection	present	crates/zone/src/client_packet.rs	OP_AltCurrencySellSelection
+functions	zone/client_packet.cpp Client::Handle_OP_Animation	present	crates/zone/src/ops_w3.rs	OP_Animation
+functions	zone/client_packet.cpp Client::Handle_OP_ApplyPoison	present	crates/zone/src/client_packet.rs	OP_ApplyPoison
+functions	zone/client_packet.cpp Client::Handle_OP_AugmentInfo	present	crates/zone/src/client_packet.rs	OP_AugmentInfo
+functions	zone/client_packet.cpp Client::Handle_OP_AugmentItem	present	crates/zone/src/client_packet.rs	OP_AugmentItem
+functions	zone/client_packet.cpp Client::Handle_OP_AutoAttack	present	crates/zone/src/client_packet.rs	OP_AutoAttack
+functions	zone/client_packet.cpp Client::Handle_OP_AutoAttack2	present	crates/zone/src/client_packet.rs	OP_AutoAttack2
+functions	zone/client_packet.cpp Client::Handle_OP_AutoFire	present	crates/zone/src/client_packet.rs	OP_AutoFire
+functions	zone/client_packet.cpp Client::Handle_OP_Bandolier	present	crates/zone/src/client_packet.rs	OP_Bandolier
+functions	zone/client_packet.cpp Client::Handle_OP_BankerChange	present	crates/zone/src/ops_ad.rs	OP_BankerChange
+functions	zone/client_packet.cpp Client::Handle_OP_Barter	present	crates/zone/src/client_packet.rs	OP_Barter
+functions	zone/client_packet.cpp Client::Handle_OP_Bind_Wound	present	crates/zone/src/client_packet.rs	OP_Bind_Wound
+functions	zone/client_packet.cpp Client::Handle_OP_BlockedBuffs	present	crates/zone/src/client_packet.rs	OP_BlockedBuffs
+functions	zone/client_packet.cpp Client::Handle_OP_BoardBoat	present	crates/zone/src/client_packet.rs	OP_BoardBoat
+functions	zone/client_packet.cpp Client::Handle_OP_BookButton	present	crates/zone/src/ops_ad.rs	OP_BookButton
+functions	zone/client_packet.cpp Client::Handle_OP_Buff	present	crates/zone/src/client_packet.rs	OP_Buff
+functions	zone/client_packet.cpp Client::Handle_OP_BuffRemoveRequest	present	crates/zone/src/client_packet.rs	OP_BuffRemoveRequest
+functions	zone/client_packet.cpp Client::Handle_OP_Bug	present	crates/zone/src/client_packet.rs	OP_Bug
+functions	zone/client_packet.cpp Client::Handle_OP_Camp	present	crates/zone/src/client_packet.rs	OP_Camp
+functions	zone/client_packet.cpp Client::Handle_OP_CancelTask	present	crates/zone/src/client_packet.rs	OP_CancelTask
+functions	zone/client_packet.cpp Client::Handle_OP_CancelTrade	present	crates/zone/src/client_packet.rs	OP_CancelTrade
+functions	zone/client_packet.cpp Client::Handle_OP_CastSpell	present	crates/zone/src/client_packet.rs	OP_CastSpell
+functions	zone/client_packet.cpp Client::Handle_OP_ChannelMessage	present	crates/zone/src/client_packet.rs	OP_ChannelMessage
+functions	zone/client_packet.cpp Client::Handle_OP_ClearBlockedBuffs	present	crates/zone/src/client_packet.rs	OP_ClearBlockedBuffs
+functions	zone/client_packet.cpp Client::Handle_OP_ClearNPCMarks	present	crates/zone/src/client_packet.rs	OP_ClearNPCMarks
+functions	zone/client_packet.cpp Client::Handle_OP_ClearSurname	present	crates/zone/src/ops_ad.rs	OP_ClearSurname
+functions	zone/client_packet.cpp Client::Handle_OP_ClickDoor	present	crates/zone/src/client_packet.rs	OP_ClickDoor
+functions	zone/client_packet.cpp Client::Handle_OP_ClickObject	present	crates/zone/src/client_packet.rs	OP_ClickObject
+functions	zone/client_packet.cpp Client::Handle_OP_ClickObjectAction	present	crates/zone/src/client_packet.rs	OP_ClickObjectAction
+functions	zone/client_packet.cpp Client::Handle_OP_ClientError	present	crates/zone/src/client_packet.rs	OP_ClientError
+functions	zone/client_packet.cpp Client::Handle_OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs	OP_ClientTimeStamp
+functions	zone/client_packet.cpp Client::Handle_OP_ClientUpdate	present	crates/zone/src/client_packet.rs	OP_ClientUpdate
+functions	zone/client_packet.cpp Client::Handle_OP_CombatAbility	present	crates/zone/src/client_packet.rs	OP_CombatAbility
+functions	zone/client_packet.cpp Client::Handle_OP_ConfirmDelete	present	crates/zone/src/client_packet.rs	OP_ConfirmDelete
+functions	zone/client_packet.cpp Client::Handle_OP_ConsentDeny	present	crates/zone/src/client_packet.rs	OP_ConsentDeny
+functions	zone/client_packet.cpp Client::Handle_OP_ConsiderCorpse	present	crates/zone/src/client_packet.rs	OP_ConsiderCorpse
+functions	zone/client_packet.cpp Client::Handle_OP_Consume	present	crates/zone/src/client_packet.rs	OP_Consume
+functions	zone/client_packet.cpp Client::Handle_OP_ControlBoat	present	crates/zone/src/client_packet.rs	OP_ControlBoat
+functions	zone/client_packet.cpp Client::Handle_OP_CrashDump	present	crates/zone/src/ops_ad.rs	OP_CrashDump
+functions	zone/client_packet.cpp Client::Handle_OP_CreateObject	present	crates/zone/src/client_packet.rs	OP_GroundSpawn
+functions	zone/client_packet.cpp Client::Handle_OP_CrystalCreate	present	crates/zone/src/client_packet.rs	OP_CrystalCreate
+functions	zone/client_packet.cpp Client::Handle_OP_CrystalReclaim	present	crates/zone/src/client_packet.rs	OP_CrystalReclaim
+functions	zone/client_packet.cpp Client::Handle_OP_Damage	present	crates/zone/src/ops_w3.rs	OP_Damage
+functions	zone/client_packet.cpp Client::Handle_OP_Death	present	crates/zone/src/ops_w3.rs	OP_Death
+functions	zone/client_packet.cpp Client::Handle_OP_DelegateAbility	present	crates/zone/src/client_packet.rs	OP_DelegateAbility
+functions	zone/client_packet.cpp Client::Handle_OP_DeleteItem	present	crates/zone/src/client_packet.rs	OP_DeleteItem
+functions	zone/client_packet.cpp Client::Handle_OP_DeleteSpell	present	crates/zone/src/client_packet.rs	OP_DeleteSpell
+functions	zone/client_packet.cpp Client::Handle_OP_Disarm	present	crates/zone/src/client_packet.rs	OP_Disarm
+functions	zone/client_packet.cpp Client::Handle_OP_DisarmTraps	present	crates/zone/src/client_packet.rs	OP_DisarmTraps
+functions	zone/client_packet.cpp Client::Handle_OP_DoGroupLeadershipAbility	present	crates/zone/src/client_packet.rs	OP_DoGroupLeadershipAbility
+functions	zone/client_packet.cpp Client::Handle_OP_DuelAccept	present	crates/zone/src/client_packet.rs	OP_DuelAccept
+functions	zone/client_packet.cpp Client::Handle_OP_DuelDecline	present	crates/zone/src/client_packet.rs	OP_DuelDecline
+functions	zone/client_packet.cpp Client::Handle_OP_DumpName	present	crates/zone/src/ops_ad.rs	OP_DumpName
+functions	zone/client_packet.cpp Client::Handle_OP_Dye	present	crates/zone/src/client_packet.rs	OP_Dye
+functions	zone/client_packet.cpp Client::Handle_OP_DzAddPlayer	present	crates/zone/src/client_packet.rs	OP_DzAddPlayer
+functions	zone/client_packet.cpp Client::Handle_OP_DzChooseZoneReply	present	crates/zone/src/client_packet.rs	OP_DzChooseZoneReply
+functions	zone/client_packet.cpp Client::Handle_OP_DzExpeditionInviteResponse	present	crates/zone/src/client_packet.rs	OP_DzExpeditionInviteResponse
+functions	zone/client_packet.cpp Client::Handle_OP_DzListTimers	present	crates/zone/src/client_packet.rs	OP_DzListTimers
+functions	zone/client_packet.cpp Client::Handle_OP_DzMakeLeader	present	crates/zone/src/client_packet.rs	OP_DzMakeLeader
+functions	zone/client_packet.cpp Client::Handle_OP_DzPlayerList	present	crates/zone/src/client_packet.rs	OP_DzPlayerList
+functions	zone/client_packet.cpp Client::Handle_OP_DzQuit	present	crates/zone/src/client_packet.rs	OP_DzQuit
+functions	zone/client_packet.cpp Client::Handle_OP_DzRemovePlayer	present	crates/zone/src/client_packet.rs	OP_DzRemovePlayer
+functions	zone/client_packet.cpp Client::Handle_OP_DzSwapPlayer	present	crates/zone/src/client_packet.rs	OP_DzSwapPlayer
+functions	zone/client_packet.cpp Client::Handle_OP_Emote	present	crates/zone/src/client_packet.rs	OP_Emote
+functions	zone/client_packet.cpp Client::Handle_OP_EnvDamage	present	crates/zone/src/client_packet.rs	OP_EnvDamage
+functions	zone/client_packet.cpp Client::Handle_OP_EvolveItem	present	crates/zone/src/client_packet.rs	OP_EvolveItem
+functions	zone/client_packet.cpp Client::Handle_OP_FaceChange	present	crates/zone/src/client_packet.rs	OP_FaceChange
+functions	zone/client_packet.cpp Client::Handle_OP_FeignDeath	present	crates/zone/src/client_packet.rs	OP_FeignDeath
+functions	zone/client_packet.cpp Client::Handle_OP_Fishing	present	crates/zone/src/client_packet.rs	OP_Fishing
+functions	zone/client_packet.cpp Client::Handle_OP_Forage	present	crates/zone/src/client_packet.rs	OP_Forage
+functions	zone/client_packet.cpp Client::Handle_OP_FriendsWho	present	crates/zone/src/ops_ad.rs	OP_FriendsWho
+functions	zone/client_packet.cpp Client::Handle_OP_GMBecomeNPC	present	crates/zone/src/client_packet.rs	OP_GMBecomeNPC
+functions	zone/client_packet.cpp Client::Handle_OP_GMDelCorpse	present	crates/zone/src/client_packet.rs	OP_GMDelCorpse
+functions	zone/client_packet.cpp Client::Handle_OP_GMEmoteZone	present	crates/zone/src/client_packet.rs	OP_GMEmoteZone
+functions	zone/client_packet.cpp Client::Handle_OP_GMEndTraining	present	crates/zone/src/client_packet.rs	OP_GMEndTraining
+functions	zone/client_packet.cpp Client::Handle_OP_GMFind	present	crates/zone/src/client_packet.rs	OP_GMFind
+functions	zone/client_packet.cpp Client::Handle_OP_GMGoto	present	crates/zone/src/client_packet.rs	OP_GMGoto
+functions	zone/client_packet.cpp Client::Handle_OP_GMHideMe	present	crates/zone/src/client_packet.rs	OP_GMHideMe
+functions	zone/client_packet.cpp Client::Handle_OP_GMKick	present	crates/zone/src/client_packet.rs	OP_GMKick
+functions	zone/client_packet.cpp Client::Handle_OP_GMKill	present	crates/zone/src/client_packet.rs	OP_GMKill
+functions	zone/client_packet.cpp Client::Handle_OP_GMLastName	present	crates/zone/src/client_packet.rs	OP_GMLastName
+functions	zone/client_packet.cpp Client::Handle_OP_GMNameChange	present	crates/zone/src/client_packet.rs	OP_GMNameChange
+functions	zone/client_packet.cpp Client::Handle_OP_GMSearchCorpse	present	crates/zone/src/client_packet.rs	OP_GMSearchCorpse
+functions	zone/client_packet.cpp Client::Handle_OP_GMServers	present	crates/zone/src/client_packet.rs	OP_GMServers
+functions	zone/client_packet.cpp Client::Handle_OP_GMSummon	present	crates/zone/src/client_packet.rs	OP_GMSummon
+functions	zone/client_packet.cpp Client::Handle_OP_GMToggle	present	crates/zone/src/client_packet.rs	OP_GMToggle
+functions	zone/client_packet.cpp Client::Handle_OP_GMTrainSkill	present	crates/zone/src/client_packet.rs	OP_GMTrainSkill
+functions	zone/client_packet.cpp Client::Handle_OP_GMTraining	present	crates/zone/src/client_packet.rs	OP_GMTraining
+functions	zone/client_packet.cpp Client::Handle_OP_GMZoneRequest	present	crates/zone/src/client_packet.rs	OP_GMZoneRequest
+functions	zone/client_packet.cpp Client::Handle_OP_GMZoneRequest2	present	crates/zone/src/client_packet.rs	OP_GMZoneRequest2
+functions	zone/client_packet.cpp Client::Handle_OP_GetGuildMOTD	present	crates/zone/src/client_packet.rs	OP_GetGuildMOTD
+functions	zone/client_packet.cpp Client::Handle_OP_GetGuildsList	present	crates/zone/src/client_packet.rs	OP_GetGuildsList
+functions	zone/client_packet.cpp Client::Handle_OP_GroupAcknowledge	present	crates/zone/src/client_packet.rs	OP_GroupAcknowledge
+functions	zone/client_packet.cpp Client::Handle_OP_GroupCancelInvite	present	crates/zone/src/client_packet.rs	OP_GroupCancelInvite
+functions	zone/client_packet.cpp Client::Handle_OP_GroupDelete	present	crates/zone/src/client_packet.rs	OP_GroupDelete
+functions	zone/client_packet.cpp Client::Handle_OP_GroupDisband	present	crates/zone/src/client_packet.rs	OP_GroupDisband
+functions	zone/client_packet.cpp Client::Handle_OP_GroupFollow	present	crates/zone/src/client_packet.rs	OP_GroupFollow
+functions	zone/client_packet.cpp Client::Handle_OP_GroupFollow2	present	crates/zone/src/client_packet.rs	OP_GroupFollow2
+functions	zone/client_packet.cpp Client::Handle_OP_GroupInvite	present	crates/zone/src/client_packet.rs	OP_GroupInvite
+functions	zone/client_packet.cpp Client::Handle_OP_GroupInvite2	present	crates/zone/src/client_packet.rs	OP_GroupInvite2
+functions	zone/client_packet.cpp Client::Handle_OP_GroupMakeLeader	present	crates/zone/src/client_packet.rs	OP_GroupMakeLeader
+functions	zone/client_packet.cpp Client::Handle_OP_GroupMentor	present	crates/zone/src/client_packet.rs	OP_GroupMentor
+functions	zone/client_packet.cpp Client::Handle_OP_GroupRoles	present	crates/zone/src/client_packet.rs	OP_GroupRoles
+functions	zone/client_packet.cpp Client::Handle_OP_GroupUpdate	present	crates/zone/src/client_packet.rs	OP_GroupUpdate
+functions	zone/client_packet.cpp Client::Handle_OP_GuildDelete	present	crates/zone/src/client_packet.rs	OP_GuildDelete
+functions	zone/client_packet.cpp Client::Handle_OP_GuildDemote	present	crates/zone/src/client_packet.rs	OP_GuildDemote
+functions	zone/client_packet.cpp Client::Handle_OP_GuildInvite	present	crates/zone/src/client_packet.rs	OP_GuildInvite
+functions	zone/client_packet.cpp Client::Handle_OP_GuildInviteAccept	present	crates/zone/src/client_packet.rs	OP_GuildInviteAccept
+functions	zone/client_packet.cpp Client::Handle_OP_GuildLeader	present	crates/zone/src/ops_ad.rs	OP_GuildLeader
+functions	zone/client_packet.cpp Client::Handle_OP_GuildManageBanker	present	crates/zone/src/ops_ad.rs	OP_GuildManageBanker
+functions	zone/client_packet.cpp Client::Handle_OP_GuildPeace	present	crates/zone/src/ops_ad.rs	OP_GuildPeace
+functions	zone/client_packet.cpp Client::Handle_OP_GuildPromote	present	crates/zone/src/client_packet.rs	OP_GuildPromote
+functions	zone/client_packet.cpp Client::Handle_OP_GuildPublicNote	present	crates/zone/src/client_packet.rs	OP_GuildPublicNote
+functions	zone/client_packet.cpp Client::Handle_OP_GuildRemove	present	crates/zone/src/client_packet.rs	OP_GuildRemove
+functions	zone/client_packet.cpp Client::Handle_OP_GuildStatus	present	crates/zone/src/ops_ad.rs	OP_GuildStatus
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeDonateItem	present	crates/zone/src/client_packet.rs	OP_GuildTributeDonateItem
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeDonatePlat	present	crates/zone/src/client_packet.rs	OP_GuildTributeDonatePlat
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeModifyBenefits	present	crates/zone/src/client_packet.rs	OP_GuildModifyBenefits
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeOptInOut	present	crates/zone/src/client_packet.rs	OP_GuildOptInOut
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeSaveActiveTributes	present	crates/zone/src/client_packet.rs	OP_GuildSaveActiveTributes
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeSelect	present	crates/zone/src/client_packet.rs	OP_GuildSelectTribute
+functions	zone/client_packet.cpp Client::Handle_OP_GuildTributeToggle	present	crates/zone/src/client_packet.rs	OP_GuildTributeToggleReq
+functions	zone/client_packet.cpp Client::Handle_OP_GuildUpdate	present	crates/zone/src/client_packet.rs	OP_GuildUpdate
+functions	zone/client_packet.cpp Client::Handle_OP_GuildWar	present	crates/zone/src/ops_ad.rs	OP_GuildWar
+functions	zone/client_packet.cpp Client::Handle_OP_Heartbeat	present	crates/zone/src/ops_ad.rs	OP_Heartbeat
+functions	zone/client_packet.cpp Client::Handle_OP_Hide	present	crates/zone/src/client_packet.rs	OP_Hide
+functions	zone/client_packet.cpp Client::Handle_OP_HideCorpse	present	crates/zone/src/ops_w3.rs	OP_HideCorpse
+functions	zone/client_packet.cpp Client::Handle_OP_Ignore	present	crates/zone/src/ops_ad.rs	OP_ItemViewUnknown
+functions	zone/client_packet.cpp Client::Handle_OP_Illusion	present	crates/zone/src/client_packet.rs	OP_Illusion
+functions	zone/client_packet.cpp Client::Handle_OP_InspectAnswer	present	crates/zone/src/client_packet.rs	OP_InspectAnswer
+functions	zone/client_packet.cpp Client::Handle_OP_InspectMessageUpdate	present	crates/zone/src/client_packet.rs	OP_InspectMessageUpdate
+functions	zone/client_packet.cpp Client::Handle_OP_InspectRequest	present	crates/zone/src/client_packet.rs	OP_InspectRequest
+functions	zone/client_packet.cpp Client::Handle_OP_ItemLinkClick	present	crates/zone/src/client_packet.rs	OP_ItemLinkClick
+functions	zone/client_packet.cpp Client::Handle_OP_ItemLinkResponse	present	crates/zone/src/client_packet.rs	OP_ItemLinkResponse
+functions	zone/client_packet.cpp Client::Handle_OP_ItemName	present	crates/zone/src/client_packet.rs	OP_ItemName
+functions	zone/client_packet.cpp Client::Handle_OP_ItemPreview	present	crates/zone/src/client_packet.rs	OP_ItemPreview
+functions	zone/client_packet.cpp Client::Handle_OP_ItemPreviewRequest	present	crates/zone/src/client_packet.rs	OP_ItemPreviewRequest
+functions	zone/client_packet.cpp Client::Handle_OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	OP_ItemVerifyRequest
+functions	zone/client_packet.cpp Client::Handle_OP_Jump	present	crates/zone/src/client_packet.rs	OP_Jump
+functions	zone/client_packet.cpp Client::Handle_OP_KeyRing	present	crates/zone/src/client_packet.rs	OP_KeyRing
+functions	zone/client_packet.cpp Client::Handle_OP_KickPlayers	present	crates/zone/src/client_packet.rs	OP_KickPlayers
+functions	zone/client_packet.cpp Client::Handle_OP_LDoNButton	present	crates/zone/src/client_packet.rs	OP_LDoNButton
+functions	zone/client_packet.cpp Client::Handle_OP_LDoNDisarmTraps	present	crates/zone/src/client_packet.rs	OP_LDoNDisarmTraps
+functions	zone/client_packet.cpp Client::Handle_OP_LDoNInspect	present	crates/zone/src/client_packet.rs	OP_LDoNInspect
+functions	zone/client_packet.cpp Client::Handle_OP_LDoNOpen	present	crates/zone/src/client_packet.rs	OP_LDoNOpen
+functions	zone/client_packet.cpp Client::Handle_OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	OP_LDoNPickLock
+functions	zone/client_packet.cpp Client::Handle_OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs	OP_LDoNSenseTraps
+functions	zone/client_packet.cpp Client::Handle_OP_LFGCommand	present	crates/zone/src/client_packet.rs	OP_LFGCommand
+functions	zone/client_packet.cpp Client::Handle_OP_LFGGetMatchesRequest	present	crates/zone/src/client_packet.rs	OP_LFGGetMatchesRequest
+functions	zone/client_packet.cpp Client::Handle_OP_LFGuild	present	crates/zone/src/client_packet.rs	OP_LFGuild
+functions	zone/client_packet.cpp Client::Handle_OP_LFPCommand	present	crates/zone/src/client_packet.rs	OP_LFPCommand
+functions	zone/client_packet.cpp Client::Handle_OP_LFPGetMatchesRequest	present	crates/zone/src/client_packet.rs	OP_LFPGetMatchesRequest
+functions	zone/client_packet.cpp Client::Handle_OP_LeadershipExpToggle	present	crates/zone/src/client_packet.rs	OP_LeadershipExpToggle
+functions	zone/client_packet.cpp Client::Handle_OP_LeaveAdventure	present	crates/zone/src/client_packet.rs	OP_LeaveAdventure
+functions	zone/client_packet.cpp Client::Handle_OP_LeaveBoat	present	crates/zone/src/client_packet.rs	OP_LeaveBoat
+functions	zone/client_packet.cpp Client::Handle_OP_LoadSpellSet	present	crates/zone/src/client_packet.rs	OP_LoadSpellSet
+functions	zone/client_packet.cpp Client::Handle_OP_Logout	present	crates/zone/src/client_packet.rs	OP_Logout
+functions	zone/client_packet.cpp Client::Handle_OP_ManaChange	present	crates/zone/src/client_packet.rs	OP_ManaChange
+functions	zone/client_packet.cpp Client::Handle_OP_MemorizeSpell	present	crates/zone/src/client_packet.rs	OP_MemorizeSpell
+functions	zone/client_packet.cpp Client::Handle_OP_Mend	present	crates/zone/src/client_packet.rs	OP_Mend
+functions	zone/client_packet.cpp Client::Handle_OP_MercenaryCommand	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenaryDataRequest	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenaryDataUpdateRequest	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenaryDismiss	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenaryHire	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenarySuspendRequest	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenarySwitch	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MercenaryTimerRequest	excluded		S2 mercenaries
+functions	zone/client_packet.cpp Client::Handle_OP_MoveCoin	present	crates/zone/src/client_packet.rs	OP_MoveCoin
+functions	zone/client_packet.cpp Client::Handle_OP_MoveItem	present	crates/zone/src/client_packet.rs	OP_MoveItem
+functions	zone/client_packet.cpp Client::Handle_OP_MoveMultipleItems	present	crates/zone/src/client_packet.rs	OP_MoveMultipleItems
+functions	zone/client_packet.cpp Client::Handle_OP_MovementHistoryList	present	crates/zone/src/client_packet.rs	OP_FloatListThing
+functions	zone/client_packet.cpp Client::Handle_OP_OpenContainer	present	crates/zone/src/client_packet.rs	OP_OpenContainer
+functions	zone/client_packet.cpp Client::Handle_OP_OpenGuildTributeMaster	present	crates/zone/src/client_packet.rs	OP_OpenGuildTributeMaster
+functions	zone/client_packet.cpp Client::Handle_OP_OpenInventory	present	crates/zone/src/ops_ad.rs	OP_OpenInventory
+functions	zone/client_packet.cpp Client::Handle_OP_OpenTributeMaster	present	crates/zone/src/client_packet.rs	OP_OpenTributeMaster
+functions	zone/client_packet.cpp Client::Handle_OP_PDeletePetition	present	crates/zone/src/client_packet.rs	OP_PDeletePetition
+functions	zone/client_packet.cpp Client::Handle_OP_PVPLeaderBoardDetailsRequest	present	crates/zone/src/client_packet.rs	OP_PVPLeaderBoardDetailsRequest
+functions	zone/client_packet.cpp Client::Handle_OP_PVPLeaderBoardRequest	present	crates/zone/src/client_packet.rs	OP_PVPLeaderBoardRequest
+functions	zone/client_packet.cpp Client::Handle_OP_Petition	present	crates/zone/src/client_packet.rs	OP_Petition
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionBug	present	crates/zone/src/client_packet.rs	OP_PetitionBug
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionCheckIn	present	crates/zone/src/client_packet.rs	OP_PetitionCheckIn
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionCheckout	present	crates/zone/src/client_packet.rs	OP_PetitionCheckout
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionDelete	present	crates/zone/src/client_packet.rs	OP_PetitionDelete
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionQue	present	crates/zone/src/client_packet.rs	OP_PetitionQue
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionRefresh	present	crates/zone/src/client_packet.rs	OP_PetitionRefresh
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionResolve	present	crates/zone/src/client_packet.rs	OP_PetitionResolve
+functions	zone/client_packet.cpp Client::Handle_OP_PetitionUnCheckout	present	crates/zone/src/client_packet.rs	OP_PetitionUnCheckout
+functions	zone/client_packet.cpp Client::Handle_OP_PickZone	present	crates/zone/src/ops_ad.rs	OP_PickZone
+functions	zone/client_packet.cpp Client::Handle_OP_PlayerStateAdd	present	crates/zone/src/client_packet.rs	OP_PlayerStateAdd
+functions	zone/client_packet.cpp Client::Handle_OP_PlayerStateRemove	present	crates/zone/src/client_packet.rs	OP_PlayerStateRemove
+functions	zone/client_packet.cpp Client::Handle_OP_PopupResponse	present	crates/zone/src/client_packet.rs	OP_PopupResponse
+functions	zone/client_packet.cpp Client::Handle_OP_PotionBelt	present	crates/zone/src/client_packet.rs	OP_PotionBelt
+functions	zone/client_packet.cpp Client::Handle_OP_PurchaseLeadershipAA	present	crates/zone/src/client_packet.rs	OP_PurchaseLeadershipAA
+functions	zone/client_packet.cpp Client::Handle_OP_QueryUCSServerStatus	present	crates/zone/src/client_packet.rs	OP_QueryUCSServerStatus
+functions	zone/client_packet.cpp Client::Handle_OP_RaidClearNPCMarks	present	crates/zone/src/client_packet.rs	OP_RaidClearNPCMarks
+functions	zone/client_packet.cpp Client::Handle_OP_RaidDelegateAbility	present	crates/zone/src/client_packet.rs	OP_RaidDelegateAbility
+functions	zone/client_packet.cpp Client::Handle_OP_ReadBook	present	crates/zone/src/client_packet.rs	OP_ReadBook
+functions	zone/client_packet.cpp Client::Handle_OP_RecipeAutoCombine	present	crates/zone/src/client_packet.rs	OP_RecipeAutoCombine
+functions	zone/client_packet.cpp Client::Handle_OP_RecipeDetails	present	crates/zone/src/client_packet.rs	OP_RecipeDetails
+functions	zone/client_packet.cpp Client::Handle_OP_RecipesFavorite	present	crates/zone/src/client_packet.rs	OP_RecipesFavorite
+functions	zone/client_packet.cpp Client::Handle_OP_RecipesSearch	present	crates/zone/src/client_packet.rs	OP_RecipesSearch
+functions	zone/client_packet.cpp Client::Handle_OP_ReloadUI	present	crates/zone/src/ops_ad.rs	OP_ReloadUI
+functions	zone/client_packet.cpp Client::Handle_OP_RemoveBlockedBuffs	present	crates/zone/src/client_packet.rs	OP_RemoveBlockedBuffs
+functions	zone/client_packet.cpp Client::Handle_OP_Report	present	crates/zone/src/client_packet.rs	OP_Report
+functions	zone/client_packet.cpp Client::Handle_OP_RequestDuel	present	crates/zone/src/client_packet.rs	OP_RequestDuel
+functions	zone/client_packet.cpp Client::Handle_OP_RequestTitles	present	crates/zone/src/client_packet.rs	OP_RequestTitles
+functions	zone/client_packet.cpp Client::Handle_OP_ResetAA	present	crates/zone/src/client_packet.rs	OP_ResetAA
+functions	zone/client_packet.cpp Client::Handle_OP_SafePoint	present	crates/zone/src/client_packet.rs	OP_SafePoint
+functions	zone/client_packet.cpp Client::Handle_OP_Save	present	crates/zone/src/client_packet.rs	OP_Save
+functions	zone/client_packet.cpp Client::Handle_OP_SaveOnZoneReq	present	crates/zone/src/client_packet.rs	OP_SaveOnZoneReq
+functions	zone/client_packet.cpp Client::Handle_OP_SelectTribute	present	crates/zone/src/client_packet.rs	OP_SelectTribute
+functions	zone/client_packet.cpp Client::Handle_OP_SetGuildMOTD	present	crates/zone/src/client_packet.rs	OP_SetGuildMOTD
+functions	zone/client_packet.cpp Client::Handle_OP_SetRunMode	present	crates/zone/src/ops_ad.rs	OP_SetRunMode
+functions	zone/client_packet.cpp Client::Handle_OP_SetServerFilter	present	crates/zone/src/client_packet.rs	OP_SetServerFilter
+functions	zone/client_packet.cpp Client::Handle_OP_SetStartCity	present	crates/zone/src/client_packet.rs	OP_SetStartCity
+functions	zone/client_packet.cpp Client::Handle_OP_SetTitle	present	crates/zone/src/client_packet.rs	OP_SetTitle
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskAccept	present	crates/zone/src/client_packet.rs	OP_SharedTaskAcceptNew
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskAddPlayer	present	crates/zone/src/client_packet.rs	OP_SharedTaskAddPlayer
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskInviteResponse	present	crates/zone/src/client_packet.rs	OP_SharedTaskInviteResponse
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskMakeLeader	present	crates/zone/src/client_packet.rs	OP_SharedTaskMakeLeader
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskPlayerList	present	crates/zone/src/client_packet.rs	OP_SharedTaskPlayerList
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskQuit	present	crates/zone/src/client_packet.rs	OP_SharedTaskQuit
+functions	zone/client_packet.cpp Client::Handle_OP_SharedTaskRemovePlayer	present	crates/zone/src/client_packet.rs	OP_SharedTaskRemovePlayer
+functions	zone/client_packet.cpp Client::Handle_OP_Sneak	present	crates/zone/src/client_packet.rs	OP_Sneak
+functions	zone/client_packet.cpp Client::Handle_OP_Split	present	crates/zone/src/client_packet.rs	OP_Split
+functions	zone/client_packet.cpp Client::Handle_OP_Surname	present	crates/zone/src/client_packet.rs	OP_Surname
+functions	zone/client_packet.cpp Client::Handle_OP_SwapSpell	present	crates/zone/src/client_packet.rs	OP_SwapSpell
+functions	zone/client_packet.cpp Client::Handle_OP_TGB	present	crates/zone/src/client_packet.rs	OP_TGB
+functions	zone/client_packet.cpp Client::Handle_OP_TargetCommand	present	crates/zone/src/client_packet.rs	OP_TargetCommand
+functions	zone/client_packet.cpp Client::Handle_OP_TaskHistoryRequest	present	crates/zone/src/ops_w3.rs	OP_TaskHistoryRequest
+functions	zone/client_packet.cpp Client::Handle_OP_TaskTimers	present	crates/zone/src/ops_w3.rs	OP_TaskTimers
+functions	zone/client_packet.cpp Client::Handle_OP_Taunt	present	crates/zone/src/client_packet.rs	OP_Taunt
+functions	zone/client_packet.cpp Client::Handle_OP_TestBuff	present	crates/zone/src/client_packet.rs	OP_TestBuff
+functions	zone/client_packet.cpp Client::Handle_OP_TrackUnknown	present	crates/zone/src/client_packet.rs	OP_TrackUnknown
+functions	zone/client_packet.cpp Client::Handle_OP_TradeAcceptClick	present	crates/zone/src/client_packet.rs	OP_TradeAcceptClick
+functions	zone/client_packet.cpp Client::Handle_OP_TradeBusy	present	crates/zone/src/client_packet.rs	OP_TradeBusy
+functions	zone/client_packet.cpp Client::Handle_OP_TradeRequestAck	present	crates/zone/src/client_packet.rs	OP_TradeRequestAck
+functions	zone/client_packet.cpp Client::Handle_OP_TradeSkillCombine	present	crates/zone/src/client_packet.rs	OP_TradeSkillCombine
+functions	zone/client_packet.cpp Client::Handle_OP_TradeSkillRecipeInspect	present	crates/zone/src/ops_w3.rs	OP_TradeSkillRecipeInspect
+functions	zone/client_packet.cpp Client::Handle_OP_TributeItem	present	crates/zone/src/client_packet.rs	OP_TributeItem
+functions	zone/client_packet.cpp Client::Handle_OP_TributeMoney	present	crates/zone/src/client_packet.rs	OP_TributeMoney
+functions	zone/client_packet.cpp Client::Handle_OP_TributeNPC	present	crates/zone/src/client_packet.rs	OP_TributeNPC
+functions	zone/client_packet.cpp Client::Handle_OP_TributeToggle	present	crates/zone/src/client_packet.rs	OP_TributeToggle
+functions	zone/client_packet.cpp Client::Handle_OP_TributeUpdate	present	crates/zone/src/client_packet.rs	OP_TributeUpdate
+functions	zone/client_packet.cpp Client::Handle_OP_UnderWorld	present	crates/zone/src/client_packet.rs	OP_UnderWorld
+functions	zone/client_packet.cpp Client::Handle_OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	OP_VetClaimRequest
+functions	zone/client_packet.cpp Client::Handle_OP_VoiceMacroIn	present	crates/zone/src/ops_w3.rs	OP_VoiceMacroIn
+functions	zone/client_packet.cpp Client::Handle_OP_WearChange	present	crates/zone/src/client_packet.rs	OP_WearChange
+functions	zone/client_packet.cpp Client::Handle_OP_WhoAllRequest	present	crates/zone/src/client_packet.rs	OP_WhoAllRequest
+functions	zone/client_packet.cpp Client::Handle_OP_XTargetAutoAddHaters	present	crates/zone/src/client_packet.rs	OP_XTargetAutoAddHaters
+functions	zone/client_packet.cpp Client::Handle_OP_XTargetOpen	present	crates/zone/src/client_packet.rs	OP_XTargetOpen
+functions	zone/client_packet.cpp Client::Handle_OP_XTargetRequest	present	crates/zone/src/client_packet.rs	OP_XTargetRequest
+functions	zone/client_packet.cpp Client::Handle_OP_YellForHelp	present	crates/zone/src/ops_ad.rs	OP_YellForHelp
+functions	zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	pkt.action = crate::guilds::GUILD_UPDATE_CHANNEL;
+functions	zone/guild.cpp Client::SendGuildList	present	crates/zone/src/guilds.rs	pub fn make_guild_list(
+functions	zone/guild.cpp Client::SendGuildMOTD	present	crates/zone/src/guilds.rs	pub fn make_guild_motd(
+functions	zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	pub fn make_guild_rank_names_packets(
+functions	zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	pub fn make_guild_ranks_packets(
+functions	zone/guild.cpp Client::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	pub fn send_guild_spawn_appearance_for_guild(
+functions	zone/guild.cpp Client::SendGuildURL	present	crates/zone/src/client_packet.rs	pkt.action = crate::guilds::GUILD_UPDATE_URL;
+functions	zone/guild.cpp Client::SetGuildID	present	crates/zone/src/guilds.rs	c.guild_id = gid;
+functions	zone/guild.cpp Client::SetGuildRank	present	crates/zone/src/guilds.rs	c.guildrank = s.rank as u8;
+functions	zone/guild.cpp Client::SetGuildTributeOptIn	present	crates/zone/src/guild_tribute.rs	c.guild_tribute_opt_in = toggle != 0;
+functions	zone/guild.cpp EntityList::SendGuildList	present	crates/zone/src/guilds.rs	OP_GUILD_SEND_GUILD_LIST => {
+functions	zone/guild.cpp EntityList::SendGuildMOTD	present	crates/zone/src/guilds.rs	pub fn send_guild_motd_to_guild(
+functions	zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	pub async fn send_guild_members_list_to_guild(
+functions	zone/guild.cpp EntityList::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	pub fn send_guild_spawn_appearance_for_guild(
+functions	zone/guild_mgr.cpp GuildBankManager::AddItem	present	crates/zone/src/guild_bank.rs	async fn bank_deposit(
+functions	zone/guild_mgr.cpp GuildBankManager::DeleteItem	present	crates/zone/src/guild_bank.rs	async fn bank_withdraw(
+functions	zone/guild_mgr.cpp GuildBankManager::GetGuildBank	present	crates/zone/src/guild_bank.rs	pub type Banks = HashMap<u32, Bank>;
+functions	zone/guild_mgr.cpp GuildBankManager::GetItem	present	crates/zone/src/guild_bank.rs	fn bank_instance(
+functions	zone/guild_mgr.cpp GuildBankManager::HasItem	present	crates/zone/src/guild_bank.rs	pub fn has_item(
+functions	zone/guild_mgr.cpp GuildBankManager::IsAreaFull	present	crates/zone/src/guild_bank.rs	fn bank_full(
+functions	zone/guild_mgr.cpp GuildBankManager::IsLoaded	present	crates/zone/src/guild_bank.rs	if self.guilds.banks.contains_key(&gid) {
+functions	zone/guild_mgr.cpp GuildBankManager::Load	present	crates/zone/src/guild_bank.rs	async fn bank_load(
+functions	zone/guild_mgr.cpp GuildBankManager::NextFreeBankSlot	present	crates/zone/src/guild_bank.rs	pub fn next_free(
+functions	zone/guild_mgr.cpp GuildBankManager::SetPermissions	present	crates/zone/src/guild_bank.rs	async fn bank_set_permissions(
+functions	zone/guild_mgr.cpp ZoneGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	pub fn get_guild(
+functions	zone/guild_mgr.cpp ZoneGuildManager::MakeGuildMembers	present	crates/zone/src/guilds.rs	pub async fn make_guild_members(
+functions	zone/guild_mgr.cpp ZoneGuildManager::MemberAdd	present	crates/zone/src/guilds.rs	pub async fn set_guild(
+functions	zone/guild_mgr.cpp ZoneGuildManager::RecordInvite	present	crates/zone/src/guilds.rs	pub fn record_invite(
+functions	zone/guild_mgr.cpp ZoneGuildManager::RemoveMember	present	crates/zone/src/guilds.rs	pub async fn remove_member(
+functions	zone/guild_mgr.cpp ZoneGuildManager::RequestOnlineGuildMembers	present	crates/zone/src/guilds.rs	pub fn request_online_guild_members(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendCharRefresh	present	crates/zone/src/guilds.rs	pub fn send_char_refresh(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendGuildDelete	present	crates/zone/src/guilds.rs	pub fn send_guild_delete(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendGuildMemberUpdateToWorld	present	crates/zone/src/guilds.rs	pub fn send_member_update_to_world(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendGuildRefresh	present	crates/zone/src/guilds.rs	pub fn send_guild_refresh(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendPermissionUpdate	present	crates/zone/src/client_packet.rs	crate::servertalk::OP_GUILD_PERMISSION_UPDATE,
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendRankName	present	crates/zone/src/client_packet.rs	crate::servertalk::OP_GUILD_RANK_NAME_CHANGE,
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendRankUpdate	present	crates/zone/src/guilds.rs	pub fn send_rank_update(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/zone/src/guilds.rs	pub fn send_rank_update_flag(
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	pub fn send_to_world_send_guild_list(
+functions	zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	"REPLACE INTO {} (`guild_id`, `rank`, `title`) VALUES ({gid}, {rank}, '{esc}')",
+functions	zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	"REPLACE INTO {} (`guild_id`, `perm_id`, `permission`) VALUES ({gid}, {func_id}, {perm_val})",
+functions	zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	pub fn verify_and_clear_invite(
+functions	world/adventure.cpp Adventure::AddPlayer	present	crates/world/src/adventure.rs	async fn adv_add_player(
+functions	world/adventure.cpp Adventure::Adventure	present	crates/world/src/adventure.rs	fn new(t: Arc<Template>) -> Adventure {
+functions	world/adventure.cpp Adventure::CreateInstance	present	crates/world/src/adventure.rs	// CreateInstance
+functions	world/adventure.cpp Adventure::IncrementAssassinationCount	present	crates/world/src/adventure.rs	a.assassination_count += 1;
+functions	world/adventure.cpp Adventure::IsActive	present	crates/world/src/adventure.rs	pub fn is_active(
+functions	world/adventure.cpp Adventure::PlayerExists	present	crates/world/src/adventure.rs	pub fn player_exists(
+functions	world/adventure.cpp Adventure::RemovePlayer	present	crates/world/src/adventure.rs	async fn adv_remove_player(
+functions	world/adventure.cpp Adventure::SendAdventureMessage	present	crates/world/src/adventure.rs	fn adv_message(
+functions	world/adventure_manager.cpp AdventureManager::AdventureManager	present	crates/world/src/adventure.rs	process_timer: Some(Timer::new(500)),
+functions	world/adventure_manager.cpp AdventureManager::CalculateAdventureRequestReply	present	crates/world/src/adventure.rs	pub async fn adv_request(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequest	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentage	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageGuk	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMir	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageMmc	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageRuj	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestPercentageTak	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWins	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsGuk	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMir	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsMmc	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsRuj	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::DoLeaderboardRequestWinsTak	present	crates/world/src/adventure.rs	pub fn adv_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::GetActiveAdventure	present	crates/world/src/adventure.rs	fn adv_active_of(
+functions	world/adventure_manager.cpp AdventureManager::GetAdventureTemplate	present	crates/world/src/adventure.rs	.and_then(|l| l.iter().find(|t| t.id == id))
+functions	world/adventure_manager.cpp AdventureManager::GetFinishedAdventures	present	crates/world/src/adventure.rs	fn adv_finished_of(
+functions	world/adventure_manager.cpp AdventureManager::GetZoneData	present	crates/world/src/adventure.rs	pub fn adv_zone_data(
+functions	world/adventure_manager.cpp AdventureManager::IncrementAssassinationCount	present	crates/world/src/adventure.rs	pub fn adv_assassination(
+functions	world/adventure_manager.cpp AdventureManager::IncrementCount	present	crates/world/src/adventure.rs	pub async fn adv_count_update(
+functions	world/adventure_manager.cpp AdventureManager::IsInExcludedZoneInList	present	crates/world/src/adventure.rs	let mut excluded_ins: Vec<(u32, i32)> = vec![];
+functions	world/adventure_manager.cpp AdventureManager::IsInExcludedZoneList	present	crates/world/src/adventure.rs	let mut excluded_zones: Vec<(Vec<u8>, u32)> = vec![];
+functions	world/adventure_manager.cpp AdventureManager::LeaveAdventure	present	crates/world/src/adventure.rs	pub async fn adv_leave(
+functions	world/adventure_manager.cpp AdventureManager::LoadAdventureEntries	present	crates/world/src/adventure.rs	let entries: Vec<AdventureTemplateEntry> = self.db.get_where("1 = 1").await;
+functions	world/adventure_manager.cpp AdventureManager::LoadAdventureTemplates	present	crates/world/src/adventure.rs	pub async fn adventure_load(
+functions	world/adventure_manager.cpp AdventureManager::LoadLeaderboardInfo	present	crates/world/src/adventure.rs	pub async fn adventure_load_leaderboard(
+functions	world/adventure_manager.cpp AdventureManager::PlayerClickedDoor	present	crates/world/src/adventure.rs	pub async fn adv_clicked_door(
+functions	world/adventure_manager.cpp AdventureManager::PopFinishedEvent	present	crates/world/src/adventure.rs	self.adventures.finished.remove(at);
+functions	world/adventure_manager.cpp AdventureManager::Save	present	crates/world/src/adventure.rs	here as the plain comparison of the two percentages. The manager's `Save` is disabled upstream and is
+functions	world/adventure_manager.cpp AdventureManager::SendAdventureFinish	present	crates/world/src/adventure.rs	fn finish_packet(
+functions	world/adventure_manager.cpp AdventureManager::TryAdventureCreate	present	crates/world/src/adventure.rs	pub async fn adv_try_create(
+functions	world/adventure_manager.cpp pred_sort_by_win_count	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_guk	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_mir	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_mmc	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_ruj	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_count_tak	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(figures(l).0));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_guk	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_mir	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_mmc	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_ruj	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/adventure_manager.cpp pred_sort_by_win_percentage_tak	present	crates/world/src/adventure.rs	list.sort_by_key(|l| std::cmp::Reverse(percentage(l)));
+functions	world/dynamic_zone.cpp DynamicZone::CacheMemberStatuses	present	crates/world/src/dz_process.rs	pub async fn dz_send_member_statuses(
+functions	world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src/dz_mgr.rs	pub(crate) async fn dz_row(
+functions	world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/world/src/dz_mgr.rs	self.zones_send_all(op, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzDurationUpdate, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesDynamicZoneDeleted	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzDeleted, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	present	crates/world/src/dz_process.rs	self.zones_send_all(ops::DzExpireWarning, &b);
+functions	world/dynamic_zone.cpp DynamicZone::SendZonesLeaderChanged	present	crates/world/src/dz_mgr.rs	self.dz_announce(ops::DzLeaderChanged, dz_id);
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::DynamicZoneManager	present	crates/world/src/world.rs	let dz_rate = rules.i("DynamicZone:WorldProcessRate") as u32;
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::LoadTemplates	present	crates/world/src/shared_tasks.rs	.get_where::<DynamicZoneTemplates>(&format!("id = {}", task.dz_template_id))
+functions	world/shared_task_manager.cpp SharedTaskManager::AddPlayerByCharacterIdAndName	present	crates/world/src/shared_tasks.rs	async fn st_add_player(
+functions	world/shared_task_manager.cpp SharedTaskManager::AddReplayTimers	present	crates/world/src/shared_tasks.rs	async fn st_add_replay_timers(
+functions	world/shared_task_manager.cpp SharedTaskManager::AttemptSharedTaskCreation	present	crates/world/src/shared_tasks.rs	pub async fn shared_task_request(
+functions	world/shared_task_manager.cpp SharedTaskManager::CanAddPlayer	present	crates/world/src/shared_tasks.rs	async fn st_can_add_player(
+functions	world/shared_task_manager.cpp SharedTaskManager::CanRequestSharedTask	present	crates/world/src/shared_tasks.rs	async fn st_can_request(
+functions	world/shared_task_manager.cpp SharedTaskManager::ChooseNewLeader	present	crates/world/src/shared_tasks.rs	async fn st_choose_new_leader(
+functions	world/shared_task_manager.cpp SharedTaskManager::FindCharactersInSharedTasks	present	crates/world/src/shared_tasks.rs	// anybody in a shared task already
+functions	world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByDzId	present	crates/world/src/shared_tasks.rs	.position(|s| s.dynamic_zone_ids.contains(&dz_id))
+functions	world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskById	present	crates/world/src/shared_tasks.rs	fn st_find(
+functions	world/shared_task_manager.cpp SharedTaskManager::FindSharedTaskByTaskIdAndCharacterId	present	crates/world/src/shared_tasks.rs	fn st_find_by_character(
+functions	world/shared_task_manager.cpp SharedTaskManager::GetCharacterTimers	present	crates/world/src/shared_tasks.rs	async fn st_first_timer(
+functions	world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskActivityDataByTaskId	present	crates/world/src/shared_tasks.rs	.find(|a| a.taskid == task_id && a.activityid == *aid)
+functions	world/shared_task_manager.cpp SharedTaskManager::GetSharedTaskDataByTaskId	present	crates/world/src/shared_tasks.rs	.find(|t| t.id == task_id && t.r#type == TASK_TYPE_SHARED)
+functions	world/shared_task_manager.cpp SharedTaskManager::HandleCompletedActivities	present	crates/world/src/shared_tasks.rs	async fn st_handle_completed_activities(
+functions	world/shared_task_manager.cpp SharedTaskManager::HandleCompletedTask	present	crates/world/src/shared_tasks.rs	async fn st_handle_completed_task(
+functions	world/shared_task_manager.cpp SharedTaskManager::InvitePlayerByPlayerName	present	crates/world/src/shared_tasks.rs	async fn st_invite(
+functions	world/shared_task_manager.cpp SharedTaskManager::IsInvitationActive	present	crates/world/src/shared_tasks.rs	.any(|i| i.shared_task_id == shared_id && i.character_id == source)
+functions	world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	present	crates/world/src/shared_tasks.rs	pub async fn shared_tasks_load(
+functions	world/shared_task_manager.cpp SharedTaskManager::LockTask	present	crates/world/src/shared_tasks.rs	async fn st_lock(
+functions	world/shared_task_manager.cpp SharedTaskManager::MakeLeaderByPlayerName	present	crates/world/src/shared_tasks.rs	async fn st_make_leader(
+functions	world/shared_task_manager.cpp SharedTaskManager::PurgeAllSharedTasks	present	crates/world/src/shared_tasks.rs	async fn st_purge_all(
+functions	world/shared_task_manager.cpp SharedTaskManager::QueueActiveInvitation	present	crates/world/src/shared_tasks.rs	fn queue_invitation(
+functions	world/shared_task_manager.cpp SharedTaskManager::RecordSharedTaskCompletion	present	crates/world/src/shared_tasks.rs	async fn st_record_completion(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveActiveInvitation	present	crates/world/src/shared_tasks.rs	.retain(|i| !(i.shared_task_id == shared_id && i.character_id == source));
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveAllMembersFromDynamicZones	present	crates/world/src/shared_tasks.rs	async fn st_dz_remove_all(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveEveryoneFromSharedTask	present	crates/world/src/shared_tasks.rs	async fn st_remove_everyone(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemoveMember	present	crates/world/src/shared_tasks.rs	async fn st_remove_member(
+functions	world/shared_task_manager.cpp SharedTaskManager::RemovePlayerFromSharedTask	present	crates/world/src/shared_tasks.rs	async fn st_remove_player(
+functions	world/shared_task_manager.cpp SharedTaskManager::SaveMembers	present	crates/world/src/shared_tasks.rs	async fn st_save_members(
+functions	world/shared_task_manager.cpp SharedTaskManager::SaveSharedTaskActivityState	present	crates/world/src/shared_tasks.rs	async fn st_save_activity_state(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendAcceptNewSharedTaskPacket	present	crates/world/src/shared_tasks.rs	fn st_accept_new(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessage	present	crates/world/src/shared_tasks.rs	fn st_leader_message(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendLeaderMessageID	present	crates/world/src/shared_tasks.rs	fn st_leader_message_id(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendMembersMessageID	present	crates/world/src/shared_tasks.rs	fn st_members_message_id(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendRemovePlayerFromSharedTaskPacket	present	crates/world/src/shared_tasks.rs	fn st_send_quit(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskFailed	present	crates/world/src/shared_tasks.rs	fn st_send_failed(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskInvitePacket	present	crates/world/src/shared_tasks.rs	self.st_send(character_id, ops::SharedTaskInvitePlayer, &p);
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberAddedToAllMembers	present	crates/world/src/shared_tasks.rs	self.st_member_change_to_all(t, name, false);
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberChange	present	crates/world/src/shared_tasks.rs	fn st_member_change(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberList	present	crates/world/src/shared_tasks.rs	fn st_send_member_list(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberListToAllMembers	present	crates/world/src/shared_tasks.rs	fn st_member_list_to_all(
+functions	world/shared_task_manager.cpp SharedTaskManager::SendSharedTaskMemberRemovedToAllMembers	present	crates/world/src/shared_tasks.rs	self.st_member_change_to_all(t, &member.name, true);
+functions	world/shared_task_manager.cpp SharedTaskManager::SetSharedTasks	present	crates/world/src/shared_tasks.rs	self.shared_tasks = SharedTasks {
+functions	world/shared_task_manager.cpp SharedTaskManager::SharedTaskActivityUpdate	present	crates/world/src/shared_tasks.rs	pub async fn shared_task_activity_update(
+functions	world/shared_task_manager.cpp SharedTaskManager::SharedTaskManager	present	crates/world/src/shared_tasks.rs	process_timer: Timer::new(rate),
+functions	world/shared_task_manager.cpp SharedTaskManager::StartTerminateTimer	present	crates/world/src/shared_tasks.rs	fn st_start_terminate_timer(
+functions	world/shared_task_manager.cpp SharedTaskManager::Terminate	present	crates/world/src/shared_tasks.rs	async fn st_terminate(
+functions	zone/guild.cpp Client::SendGuildJoin	excluded		no caller: the only call is inside the commented-out EntityList::SendGuildJoin block of zone/guild.cpp (grep zone/ world/ common/)
+functions	zone/guild.cpp Client::SendGuildMemberDelete	excluded		no caller: grep of SendGuildMemberDelete( over zone/ world/ common/ finds only the definition
+functions	zone/guild.cpp Client::SendGuildMemberDetails	excluded		no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp Client::SendGuildMemberLevel	excluded		no caller: only entity_list.SendGuildMemberLevel is called (guild_mgr.cpp); grep finds no call of the Client method
+functions	zone/guild.cpp Client::SendGuildMemberPublicNote	excluded		no caller: only entity_list.SendGuildMemberPublicNote is called (guild_mgr.cpp); grep finds no call of the Client method
+functions	zone/guild.cpp Client::SendGuildMemberRankAltBanker	excluded		no caller: only entity_list.SendGuildMemberRankAltBanker is called (guild_mgr.cpp); grep finds no call of the Client method
+functions	zone/guild.cpp Client::SendGuildMemberRename	excluded		no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp Client::SendGuildRenameGuild	excluded		no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::RefreshAllGuildInfo	excluded		no caller: grep of RefreshAllGuildInfo( over zone/ world/ common/ finds only the definition
+functions	zone/guild.cpp EntityList::SendGuildMemberDetails	excluded		no caller: grep of SendGuildMemberDetails( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::SendGuildMemberRename	excluded		no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::SendGuildRenameGuild	excluded		no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions
+functions	zone/guild.cpp EntityList::UpdateGuildTributes	excluded		no caller: only the declaration in zone/entity.h; grep of UpdateGuildTributes( over zone/ world/ common/ finds no call
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendAllRankNames	excluded		no caller: grep of SendAllRankNames( over zone/ world/ common/ finds only the definition
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded		no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition
+functions	zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded		trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap
+functions	zone/guild_mgr.cpp GuildBankManager::~GuildBankManager	excluded		trivial: empty destructor
+functions	world/adventure.cpp Adventure::~Adventure	excluded		trivial: destructor that only frees current_timer; Rust keeps an Instant
+functions	world/adventure_manager.cpp AdventureManager::~AdventureManager	excluded		trivial: destructor that only frees the three timers and the template pointers
+functions	world/dynamic_zone.cpp DynamicZone::GetDatabase	excluded		trivial: accessor returning the world database global; Rust uses World::db
+functions	world/shared_task_manager.cpp SharedTaskManager::GetSharedTasks	excluded		no caller: grep of GetSharedTasks( over zone/ world/ common/ finds only the definition
+functions	world/shared_task_manager.cpp SharedTaskManager::IsSharedTaskLeader	excluded		no caller: grep of IsSharedTaskLeader( over zone/ world/ common/ finds only the definition
+functions	world/shared_task_manager.cpp SharedTaskManager::SendMembersMessage	excluded		no caller: grep of SendMembersMessage( over zone/ world/ common/ finds only the definition (SendMembersMessageID is the one used)
+functions	world/shared_task_manager.cpp SharedTaskManager::SetContentDatabase	excluded		trivial: setter of the m_content_database pointer; Rust uses World::db
+functions	world/shared_task_manager.cpp SharedTaskManager::SetDatabase	excluded		trivial: setter of the m_database pointer; Rust uses World::db
+functions	zone/client_bot.cpp Client::CampAllBots	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotCreationLimit	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotOption	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotRequiredLevel	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotSetting	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetBotSpawnLimit	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultBotSettings	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultSpellTypeDelay	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultSpellTypeMaxThreshold	excluded		S1 bots
+functions	zone/client_bot.cpp Client::GetDefaultSpellTypeMinThreshold	excluded		S1 bots
+functions	zone/client_bot.cpp Client::LoadDefaultBotSettings	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SendSpellTypePrompts	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotCreationLimit	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotOption	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotRequiredLevel	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotSetting	excluded		S1 bots
+functions	zone/client_bot.cpp Client::SetBotSpawnLimit	excluded		S1 bots
+functions	zone/client_mods.cpp Client::CalcCR	present	crates/eq-formulas/src/stats.rs	ResistKind::Cold => {
+functions	zone/client_mods.cpp Client::CalcCorrup	present	crates/eq-formulas/src/stats.rs	ResistKind::Corruption => {
+functions	zone/client_mods.cpp Client::CalcDR	present	crates/eq-formulas/src/stats.rs	ResistKind::Disease => {
+functions	zone/client_mods.cpp Client::CalcFR	present	crates/eq-formulas/src/stats.rs	ResistKind::Fire => {
+functions	zone/client_mods.cpp Client::CalcHPRegenCap	present	crates/zone/src/vitals.rs	pub fn calc_hp_regen_cap(&self, rules: &Rules) -> i64 {
+functions	zone/client_mods.cpp Client::CalcManaRegenCap	present	crates/zone/src/vitals.rs	pub fn calc_mana_regen_cap(&self, rules: &Rules) -> i64 {
+functions	zone/client_mods.cpp Client::CalcPR	present	crates/eq-formulas/src/stats.rs	ResistKind::Poison => {
+functions	zone/client_mods.cpp Client::GetMaxCR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.cr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxCorrup	present	crates/eq-formulas/src/stats.rs	let max = f.max_resist(m) + crate::mob::sum3(mob, |b| b.corrup_cap_mod);
+functions	zone/client_mods.cpp Client::GetMaxDR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.dr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxFR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.fr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxMR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.mr_cap_mod),
+functions	zone/client_mods.cpp Client::GetMaxPR	present	crates/eq-formulas/src/stats.rs	crate::mob::sum3(mob, |b| b.pr_cap_mod),
+functions	zone/client_process.cpp Client::CancelSneakHide	present	crates/zone/src/bonus_consumers.rs	c.queue(eq_rof2::ops::OP_CancelSneakHide, vec![]);
+functions	zone/client_process.cpp Client::DoEnduranceRegen	present	crates/zone/src/vitals.rs	if regen < 0 || (regen > 0 && self.endurance < self.max_end) {
+functions	zone/client_process.cpp Client::DoHPRegen	present	crates/zone/src/vitals.rs	// DoHPRegen
+functions	zone/client_process.cpp Client::HandleLFGuildResponse	present	crates/zone/src/lfg.rs	pub(crate) fn world_query_serv_generic(&mut self, d: &[u8]) {
+functions	zone/client_process.cpp Client::OPGMSummon	present	crates/zone/src/gm_opcodes.rs	pub(crate) async fn handle_gm_summon(&mut self, id: u16, d: &[u8]) {
+functions	zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/lfg.rs	w.u32(QSG_REQUEST_GUILD_INFO);
+functions	zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	pub(crate) fn send_lfguild_status(&mut self, id: u16) {
+functions	zone/client_process.cpp CoinTypeCoppers	present	crates/zone/src/trade.rs	let value = [1u64, 10, 100, 1000];
+functions	zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	async fn db_add_member(db: &crate::db::Db, gid: u32, name: &str, char_id: u32) {
+functions	zone/groups.cpp Group::AmIMainAssist	excluded		S1 bots
+functions	zone/groups.cpp Group::AmIMainTank	excluded		S1 bots
+functions	zone/groups.cpp Group::AmIPuller	excluded		no caller: grep of AmIPuller over zone/ world/ common/ finds only the declaration in zone/groups.h
+functions	zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	SE_BALANCE_HP | SE_BALANCE_MANA => {
+functions	zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	SE_BALANCE_HP | SE_BALANCE_MANA => {
+functions	zone/groups.cpp Group::ChangeLeader	present	crates/zone/src/groups.rs	if action == GROUP_ACT_MAKE_LEADER && d.len() >= 68 {
+functions	zone/groups.cpp Group::ClearGroupMentor	present	crates/zone/src/leadership.rs	(String::new(), 0)
+functions	zone/groups.cpp Group::DelegateMainAssist	present	crates/zone/src/group_roles.rs	/// Group::DelegateMainTank / DelegateMainAssist / DelegatePuller
+functions	zone/groups.cpp Group::DelegatePuller	present	crates/zone/src/group_roles.rs	/// Group::DelegateMainTank / DelegateMainAssist / DelegatePuller
+functions	zone/groups.cpp Group::GetAvgLevel	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAverageLevel", |_, g, ()| {
+functions	zone/groups.cpp Group::GetBotList	excluded		S1 bots
+functions	zone/groups.cpp Group::GetClientList	excluded		S1 bots
+functions	zone/groups.cpp Group::GetClientNameByIndex	present	crates/zone/src/adventure.rs	g.members.iter().map(|m| m.name.clone()).collect()
+functions	zone/groups.cpp Group::GetHighestLevel	present	crates/zone/src/groups.rs	let mut highest_level: u8 = 1;
+functions	zone/groups.cpp Group::GetLeaderName	present	crates/zone/src/quest_mob_get.rs	"Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
+functions	zone/groups.cpp Group::GetLowestLevel	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLowestLevel", |_, g, ()| {
+functions	zone/groups.cpp Group::GetMemberList	excluded		S1 bots
+functions	zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded		S2 mercenaries
+functions	zone/groups.cpp Group::GetRawBotList	excluded		S1 bots
+functions	zone/groups.cpp Group::Group	present	crates/zone/src/groups.rs	pub fn new(id: u32, leader_name: String) -> Self {
+functions	zone/groups.cpp Group::GroupCount	present	crates/zone/src/groups.rs	pub fn count(&self) -> usize {
+functions	zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs	SE_HEAL_GROUP_FROM_MANA => {
+functions	zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	pub fn has_member(&self, name: &str) -> bool {
+functions	zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	pub(crate) fn group_set_marker(&mut self, gid: u32, name: &str) {
+functions	zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
+functions	zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	/// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
+functions	zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	/// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
+functions	zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	pub(crate) fn notify_role_target(&mut self, gid: u32, client: u16, role: Role) {
+functions	zone/groups.cpp Group::Process	excluded		trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag
+functions	zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	cl.queue(OP_MarkNPC, packet.clone());
+functions	zone/groups.cpp Group::RemoveClientsBots	excluded		S1 bots
+functions	zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	async fn db_remove_member(db: &crate::db::Db, char_id: u32) {
+functions	zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/groups.rs	// Inform world about the join
+functions	zone/groups.cpp Group::SendUpdate	present	crates/zone/src/groups.rs	pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Group) {
+functions	zone/groups.cpp Group::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/groups.cpp Group::SetGroupMentor	present	crates/zone/src/leadership.rs	self.group_leaders_set(gid, "mentoree", &name).await;
+functions	zone/groups.cpp Group::SetGroupPullerTarget	present	crates/zone/src/group_roles.rs	/// Group::SetGroupAssistTarget / SetGroupTankTarget / SetGroupPullerTarget
+functions	zone/groups.cpp Group::SetGroupTankTarget	present	crates/zone/src/group_roles.rs	/// Group::SetGroupAssistTarget / SetGroupTankTarget / SetGroupPullerTarget
+functions	zone/groups.cpp Group::SetMainAssist	present	crates/zone/src/groups.rs	group.roles.main_assist = row.assist;
+functions	zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	group.roles.puller = row.puller;
+functions	zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// TeleportGroup(sender, zone_id, instance_id, x, y, z, h): every client member but the sender
+functions	zone/groups.cpp Group::UnDelegateMainAssist	present	crates/zone/src/group_roles.rs	/// Group::UnDelegateMainTank / UnDelegateMainAssist / UnDelegatePuller
+functions	zone/groups.cpp Group::UnDelegatePuller	present	crates/zone/src/group_roles.rs	/// Group::UnDelegateMainTank / UnDelegateMainAssist / UnDelegatePuller
+functions	zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/groups.rs	pub async fn client_connect_group(&mut self, id: u16) {
+functions	zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	pub(crate) fn group_zone_clients(&self, gid: u32) -> Vec<u16> {
+functions	zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	// Group::DisbandGroup: the members' marks go (and the pointers to the marked NPCs)
+functions	zone/raids.cpp Raid::AddBot	excluded		S1 bots
+functions	zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	SE_BALANCE_HP | SE_BALANCE_MANA => {
+functions	zone/raids.cpp Raid::ChangeLootType	present	crates/zone/src/raids.rs	async fn raid_set_loot_type(&mut self, rid: u32, t: u32) {
+functions	zone/raids.cpp Raid::CheckGroupMentor	excluded		trivial: only caches the mentoree Client pointer of a raid group; Rust keeps the mentoree by name (Raid::group_mentor) and resolves it when exp is paid
+functions	zone/raids.cpp Raid::ClearGroupMentor	present	crates/zone/src/leadership.rs	(String::new(), 0)
+functions	zone/raids.cpp Raid::EmptyRaidMembers	present	crates/zone/src/raids.rs	let mut raid = Raid::new(rid, "");
+functions	zone/raids.cpp Raid::FindNextRaidDelegateSlot	present	crates/zone/src/raid_roles.rs	let slot = taken.iter().position(|n| n.is_empty());
+functions	zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByIndex", |lua, r, i: i64| {
+functions	zone/raids.cpp Raid::GetClientNameByIndex	present	crates/zone/src/adventure.rs	r.members.iter().map(|m| m.name.clone()).collect()
+functions	zone/raids.cpp Raid::GetGroupLeader	present	crates/zone/src/raids.rs	pub fn group_leader(&self, gid: u32) -> Option<&RaidMember> {
+functions	zone/raids.cpp Raid::GetHighestLevel	present	crates/zone/src/raids.rs	let highest = r.members.iter().map(|m| m.level).max().unwrap_or(1);
+functions	zone/raids.cpp Raid::GetMembers	present	crates/zone/src/raids.rs	pub members: Vec<RaidMember>,
+functions	zone/raids.cpp Raid::GetMembersWithNotes	present	crates/zone/src/raids.rs	pub notes: Vec<(String, String)>,
+functions	zone/raids.cpp Raid::GetPlayerIndex	present	crates/zone/src/raids.rs	pub fn member(&self, name: &str) -> Option<&RaidMember> {
+functions	zone/raids.cpp Raid::GetRaidDetails	present	crates/zone/src/raids.rs	/// Raid::LearnMembers + GetRaidDetails: replace our copy with what the database says.
+functions	zone/raids.cpp Raid::GetRaidMainAssistOne	excluded		no caller: grep of GetRaidMainAssistOne over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::GroupCount	present	crates/zone/src/raids.rs	pub fn group_count(&self, gid: u32) -> usize {
+functions	zone/raids.cpp Raid::HealGroup	present	crates/zone/src/spell_tail.rs	SE_HEAL_GROUP_FROM_MANA => {
+functions	zone/raids.cpp Raid::IsAssister	present	crates/zone/src/raid_roles.rs	fn raid_assisters(&self, rid: u32) -> [String; MAX_RAID_MAIN_ASSISTERS] {
+functions	zone/raids.cpp Raid::IsEngaged	excluded		S1 bots
+functions	zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	m.add_method("IsGroupLeader", |_, r, name: String| {
+functions	zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_is_marker(&self, rid: u32, name: &str) -> bool {
+functions	zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsRaidMember", |_, r, who: Value| {
+functions	zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
+functions	zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	// a raid holds its members by name (nothing for MemberZoned to clear); mercs are out of scope
+functions	zone/raids.cpp Raid::Process	excluded		trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result
+functions	zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	fn raid_queue(&mut self, rid: u32, op: EmuOp, data: &[u8]) {
+functions	zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	pub fn new(id: u32, leader: &str) -> Self {
+functions	zone/raids.cpp Raid::RaidCount	present	crates/eq-quest-lua/src/api.rs	m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
+functions	zone/raids.cpp Raid::RaidGroupSay	present	crates/zone/src/raids.rs	pub fn send_raid_chat(
+functions	zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	pub fn send_raid_chat(
+functions	zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	async fn raid_save_aas(&self, rid: u32, gid: u32, ranks: [u32; 16]) {
+functions	zone/raids.cpp Raid::SaveRaidMOTD	present	crates/zone/src/raids.rs	CMD_SET_MOTD => {
+functions	zone/raids.cpp Raid::SendAllRaidLeadershipAA	present	crates/zone/src/leadership.rs	pub(crate) async fn raid_sync_leadership(&mut self) {
+functions	zone/raids.cpp Raid::SendGroupDisband	present	crates/zone/src/raids.rs	fn send_group_disband_to(&mut self, id: u16) {
+functions	zone/raids.cpp Raid::SendGroupUpdate	present	crates/zone/src/raids.rs	fn group_update_packet(raid: &Raid, to: &str) -> Option<Vec<u8>> {
+functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacket	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacketAll	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacketTo	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::SendMakeLeaderPacket	present	crates/zone/src/raids.rs	fn raid_send_make_leader_all(&mut self, rid: u32, who: &str) {
+functions	zone/raids.cpp Raid::SendMakeLeaderPacketTo	present	crates/zone/src/raids.rs	self.raid_queue_to(to, OP_RaidUpdate, make_leader_packet(&leader, aa));
+functions	zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	.map(add_packet)
+functions	zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	fn send_raid_add_all(&mut self, rid: u32, who: &str) {
+functions	zone/raids.cpp Raid::SendRaidCreate	present	crates/zone/src/raids.rs	fn send_raid_create(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidDisband	present	crates/zone/src/raids.rs	self.raid_queue_to(mid, OP_RaidUpdate, general(RAID_DISBAND, name, name, 0));
+functions	zone/raids.cpp Raid::SendRaidDisbandAll	present	crates/zone/src/raids.rs	general(RAID_DISBAND, "RaidMember", "RaidMember", 0),
+functions	zone/raids.cpp Raid::SendRaidGroupAdd	excluded		trivial: builds a ServerOP_RaidGroupAdd packet and frees it without sending it, so the call has no effect
+functions	zone/raids.cpp Raid::SendRaidGroupRemove	excluded		trivial: builds a ServerOP_RaidGroupRemove packet and frees it without sending it, so the call has no effect
+functions	zone/raids.cpp Raid::SendRaidLock	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
+functions	zone/raids.cpp Raid::SendRaidLockTo	present	crates/zone/src/raids.rs	fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	fn send_raid_motd_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_MOTD, &w);
+functions	zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_send_delegates_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMove	excluded		no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)
+functions	zone/raids.cpp Raid::SendRaidMoveAll	present	crates/zone/src/raids.rs	// SendRaidMoveAll
+functions	zone/raids.cpp Raid::SendRaidNotesToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_NOTE, &rid.to_le_bytes());
+functions	zone/raids.cpp Raid::SendRaidRemoveAll	present	crates/zone/src/raids.rs	fn send_raid_remove_all(&mut self, rid: u32, who: &str) {
+functions	zone/raids.cpp Raid::SendRaidUnlock	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
+functions	zone/raids.cpp Raid::SendRaidUnlockTo	present	crates/zone/src/raids.rs	fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/raids.cpp Raid::SetGroupLeader	present	crates/zone/src/raids.rs	self.raid_world_send(OP_RAID_GROUP_LEADER, rid, old_group, &n);
+functions	zone/raids.cpp Raid::SetGroupMentor	present	crates/zone/src/leadership.rs	"UPDATE {} SET mentoree = '{}', mentor_percent = {percent} WHERE gid = {gid} AND rid = {rid} LIMIT 1",
+functions	zone/raids.cpp Raid::SetRaidDetails	present	crates/zone/src/raids.rs	async fn raid_db_save_details(&self, r: &Raid) {
+functions	zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	async fn raid_set_leader(&mut self, rid: u32, name: &str) {
+functions	zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	fn raid_update_aas(&mut self, rid: u32) -> Vec<(u32, [u32; 16])> {
+functions	zone/raids.cpp Raid::VerifyRaid	present	crates/zone/src/raid_roles.rs	fn raid_assisters(&self, rid: u32) -> [String; MAX_RAID_MAIN_ASSISTERS] {
+functions	zone/raids.cpp Raid::~Raid	excluded		trivial: empty destructor
+functions	zone/inventory.cpp Bot::GetAugmentIDAt	excluded		S1 bots
+functions	zone/inventory.cpp Bot::GetItemIDAt	excluded		S1 bots
+functions	zone/inventory.cpp Client::FindNumberOfFreeInventorySlotsWithSizeCheck	present	crates/zone/src/barter.rs	fn barter_room_all(
+functions	zone/inventory.cpp Client::GetAugmentIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetAugmentIDAt", |_, e, (slot, aug): (i32, usize)| {
+functions	zone/inventory.cpp Client::GetEquipmentColor	present	crates/zone/src/client.rs	s.equipment_tint.Slot[m].Color = if tint != 0 { tint } else { item.Color };
+functions	zone/inventory.cpp Client::GetEquippedItemFromTextureSlot	present	crates/zone/src/client.rs	.get(InventoryProfile::calc_slot_from_material(m as u8));
+functions	zone/inventory.cpp Client::GetItemIDAt	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetItemIDAt", |_, e, slot: i32| {
+functions	zone/inventory.cpp Client::GetItemLinkHash	excluded		no caller: the body is compiled out under #if 0 and its only call (MakeItemLink) is commented out (grep zone/ world/ common/)
+functions	zone/inventory.cpp Client::InterrogateInventory_	present	crates/zone/src/gmcmd_rest26.rs	fn walk<'a>(
+functions	zone/inventory.cpp Client::PutItemInInventoryWithStacking	present	crates/zone/src/barter.rs	async fn barter_give(
+functions	zone/inventory.cpp Client::SendItemLink	excluded		S4 client versions other than RoF2
+functions	zone/inventory.cpp Client::SendLootItemInPacket	present	crates/zone/src/inventory.rs	self.send_item_packet(id, slot, &inst, packet_type::TRADE);
+functions	zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	excluded		S3 Perl
+functions	zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	excluded		S3 Perl
+functions	zone/inventory.cpp MakeItemLink	excluded		no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)
+functions	zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	present	crates/zone/src/quest_mob_get.rs	pub(crate) fn active_speak(
+functions	zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	present	crates/zone/src/quest_tasks.rs	"ActiveTasksInSet" => in_set(
+functions	zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	pub async fn cancel_task(&mut self, client_id: u16, slot: usize, task_type: TaskType) {
+functions	zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	let active_quests = core::array::from_fn(|i| ClientTaskInformation {
+functions	zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	_ => in_set(&|t| t >= 0 && c.tasks.is_task_completed(t as u32)),
+functions	zone/task_client_state.cpp ClientTaskState::FindTask	present	crates/zone/src/quest_mob_get.rs	pub(crate) fn active_speak(
+functions	zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	present	crates/zone/src/tasks.rs	pub active_shared_task: ClientTaskInformation,
+functions	zone/task_client_state.cpp ClientTaskState::GetActiveTaskID	excluded		no caller: only the Client::GetActiveTaskID wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCount	present	crates/zone/src/task_manager.rs	act_state.done_count,
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskActivityDoneCountFromTaskID	present	crates/zone/src/quest_tasks.rs	"TaskActivityDoneCount" => {
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskActivityState	present	crates/zone/src/task_manager.rs	if act_state.activity_state != ActivityState::Hidden {
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskData	present	crates/zone/src/task_manager.rs	pub fn get_task(&self, task_id: u32) -> Option<&TaskInformation> {
+functions	zone/task_client_state.cpp ClientTaskState::GetTaskStartTime	excluded		no caller: only the Client::GetTaskStartTime wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	present	crates/zone/src/shared_tasks.rs	if c.tasks.active_shared_task.task_id != TASKSLOTEMPTY {
+functions	zone/task_client_state.cpp ClientTaskState::HasActiveTasks	excluded		no caller: declared in task_client_state.h, called nowhere (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::HasExploreTask	present	crates/zone/src/task_manager.rs	pub fn has_explore_task_check(
+functions	zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	crates/zone/src/tasks.rs	pub fn has_slot_for_task(
+functions	zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	pub fn is_task_active(&self, task_id: u32) -> bool {
+functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	task_activities_active: c
+functions	zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded		no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	self.handle_task_explore(client_id, pos).await;
+functions	zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	pub fn cancel_task_slot(
+functions	zone/task_client_state.cpp ClientTaskState::RemoveTaskByTaskID	present	crates/zone/src/czww.rs	TASK_REMOVE => {
+functions	zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present	crates/zone/src/shared_tasks.rs	// SharedTaskIncrementDoneCount: the count is absolute
+functions	zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	"Task {} | Title: {} ID: {} Type: {kind} | Complete",
+functions	zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	&& now >= c.tasks.active_task.accepted_time + task.duration
+functions	zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	pub(crate) async fn client_uncomplete_task(
+functions	zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	pub fn unlock_activities_internal(
+functions	zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	pub async fn update_tasks_for_item(
+functions	zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	pub async fn handle_task_touch(
+functions	zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded		trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client
+functions	zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	pub activity_count: usize,
+functions	zone/task_manager.cpp TaskManager::GetTaskType	present	crates/zone/src/tasks.rs	pub type_: TaskType,
+functions	zone/task_manager.cpp TaskManager::IsTaskRepeatable	present	crates/zone/src/task_manager.rs	pub fn is_task_repeatable(
+functions	zone/task_manager.cpp TaskManager::LoadClientState	present	crates/zone/src/task_manager.rs	pub async fn load_client_state(
+functions	zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	pub async fn load_tasks_conn(
+functions	zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	pub fn client_state_sql(
+functions	zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	pub fn send_active_task_to_client(
+functions	zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	pub fn send_active_tasks_to_client(
+functions	zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	pub fn send_completed_tasks_to_client(
+functions	zone/task_manager.cpp TaskManager::SendSharedTaskSelector	present	crates/zone/src/shared_tasks.rs	c.queue(OP_SharedTaskSelectWindow, pkt);
+functions	zone/task_manager.cpp TaskManager::SendSingleActiveTaskToClient	present	crates/zone/src/task_manager.rs	pub fn send_single_active_task_to_client(
+functions	zone/task_manager.cpp TaskManager::SendTaskActivityLong	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_long(
+functions	zone/task_manager.cpp TaskManager::SendTaskActivityShort	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_short(
+functions	zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task_manager.rs	pub fn build_task_select_window(
+functions	zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	present	crates/zone/src/shared_tasks.rs	pub async fn load_shared_task_state(
+functions	zone/task_manager.cpp TaskManager::TaskQuestSetSelector	present	crates/zone/src/task_manager.rs	pub fn handle_task_quest_set_selector(
+functions	zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_manager.rs	pub fn validate_level(
+functions	zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	let mut cts = crate::tasks::ClientTaskState::new();
+functions	zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_complete(
+functions	zone/tasks.cpp Client::SendTaskComplete	excluded		no caller: the whole function is compiled out under #if 0 in tasks.cpp
+functions	zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/task_manager.rs	.build_task_activity_complete(slot, ty, task_id, 0, false, false);
+functions	zone/trading.cpp Client::BuildBuyLineMap	present	crates/zone/src/barter.rs	fn validate_buy_lines(
+functions	zone/trading.cpp Client::BuildBuyLineMapFromVector	present	crates/zone/src/barter.rs	fn validate_buy_lines(
+functions	zone/trading.cpp Client::BuyerItemSearch	present	crates/zone/src/barter.rs	async fn buyer_item_search(
+functions	zone/trading.cpp Client::CancelBuyerTradeWindow	present	crates/zone/src/barter.rs	p[0..4].copy_from_slice(&act::INSPECT_BEGIN.to_le_bytes());
+functions	zone/trading.cpp Client::CancelTraderTradeWindow	present	crates/zone/src/trader.rs	// CancelTraderTradeWindow
+functions	zone/trading.cpp Client::CheckIfMovedItemIsPartOfBuyLines	present	crates/zone/src/inventory.rs	"You moved an item that is part of an active buy line.",
+functions	zone/trading.cpp Client::CreateStartingBuyLines	present	crates/zone/src/barter.rs	async fn create_starting_buy_lines(
+functions	zone/trading.cpp Client::DoBarterBuyerChecks	present	crates/zone/src/barter.rs	async fn barter_sale(
+functions	zone/trading.cpp Client::DoBarterSellerChecks	present	crates/zone/src/barter.rs	async fn barter_sale(
+functions	zone/trading.cpp Client::FindTraderItemSerialNumber	excluded		no caller: only its own log line names it (grep zone/ world/ common/)
+functions	zone/trading.cpp Client::GetMailKey	present	crates/zone/src/live_opcodes.rs	c.mail_key
+functions	zone/trading.cpp Client::GetMailKeyFull	present	crates/zone/src/client_process.rs	c.mail_key_full.clone()
+functions	zone/trading.cpp Client::IsInBuyerSpace	present	crates/zone/src/barter.rs	pub(crate) fn is_in_buyer_space(
+functions	zone/trading.cpp Client::ModifyBuyLine	present	crates/zone/src/barter.rs	async fn modify_buy_line(
+functions	zone/trading.cpp Client::RemoveItemFromBuyLineMap	present	crates/zone/src/barter.rs	.filter(|l| l.slot != r.slot)
+functions	zone/trading.cpp Client::ReturnTraderReq	present	crates/zone/src/trader.rs	// ReturnTraderReq: the customer's answer
+functions	zone/trading.cpp Client::SellToBuyer	present	crates/zone/src/barter.rs	async fn sell_to_buyer(
+functions	zone/trading.cpp Client::SendBarterBuyerClientMessage	present	crates/zone/src/barter.rs	fn send_barter_result(
+functions	zone/trading.cpp Client::SendBarterWelcome	present	crates/zone/src/barter.rs	async fn send_barter_welcome(
+functions	zone/trading.cpp Client::SendBulkBazaarBuyers	present	crates/zone/src/barter.rs	async fn send_bulk_bazaar_buyers(
+functions	zone/trading.cpp Client::SendBuyLineUpdate	present	crates/zone/src/barter.rs	fn send_buy_line_update(
+functions	zone/trading.cpp Client::SendBuyerMode	present	crates/zone/src/barter.rs	self.barter_send(id, OP_Barter, act::BUYER_MODE_ON, &[]);
+functions	zone/trading.cpp Client::SendBuyerPacket	excluded		no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)
+functions	zone/trading.cpp Client::SendBuyerResults	present	crates/zone/src/barter.rs	async fn send_buyer_results(
+functions	zone/trading.cpp Client::SendBuyerToBarterWindow	present	crates/zone/src/barter.rs	fn buyer_world_window(
+functions	zone/trading.cpp Client::SendSellerBrowsing	present	crates/zone/src/barter.rs	p[0..4].copy_from_slice(&act::SELLER_BROWSING.to_le_bytes());
+functions	zone/trading.cpp Client::SendTraderPacket	excluded		no caller: only EntityList::SendTraders calls it, and nothing calls SendTraders (grep zone/ world/ common/)
+functions	zone/trading.cpp Client::SendWindowUpdatesToSellerAndBuyer	present	crates/zone/src/barter.rs	async fn finish_local_sale(
+functions	zone/trading.cpp Client::SetBuyerWelcomeMessage	present	crates/zone/src/barter.rs	async fn set_buyer_welcome(
+functions	zone/trading.cpp Client::ShowBuyLines	present	crates/zone/src/barter.rs	async fn show_buy_lines(
+functions	zone/trading.cpp Client::ToggleBuyerMode	present	crates/zone/src/barter.rs	pub(crate) async fn toggle_buyer_mode(
+functions	zone/trading.cpp Client::Trader_CustomerBrowsing	present	crates/zone/src/trader.rs	// Trader_CustomerBrowsing
+functions	zone/trading.cpp Client::ValidateBuyLineCost	present	crates/zone/src/barter.rs	if total > c.get_carried_money() {
+functions	zone/trading.cpp Client::ValidateBuyLineItems	present	crates/zone/src/barter.rs	fn validate_buy_lines(
+functions	zone/trading.cpp Trade::GetOwner	excluded		trivial: accessor of the owner pointer; the Rust TradeState is a field of its owning client
+functions	zone/trading.cpp Trade::Reset	present	crates/zone/src/trade.rs	c.trade = TradeState::default();
+functions	zone/trading.cpp Trade::Trade	present	crates/zone/src/trade.rs	pub struct TradeState {
+functions	zone/trading.cpp Trade::With	present	crates/zone/src/trade.rs	let open_with = self.cl(id).and_then(|c| c.trade.with);
+functions	zone/trading.cpp Trade::~Trade	excluded		trivial: destructor that only resets the state fields; the Rust TradeState is a plain value dropped with its client
+functions	world/cli/cli_bots_disable.cpp WorldserverCLI::BotsDisable	excluded		S1 bots
+functions	world/cli/cli_bots_enable.cpp WorldserverCLI::BotsEnable	excluded		S1 bots
+functions	world/cli/cli_copy_character.cpp WorldserverCLI::CopyCharacter	present	crates/world/src/cli.rs	"character:copy-character" => {
+functions	world/cli/cli_database_dump.cpp WorldserverCLI::DatabaseDump	present	crates/world/src/cli_dump.rs	pub async fn dump(cfg: &Config, dir: &Path, args: &[String]) -> i32 {
+functions	world/cli/cli_database_get_schema.cpp WorldserverCLI::DatabaseGetSchema	present	crates/world/src/cli.rs	"database:schema" => println!("{}", styled(&schema_json())),
+functions	world/cli/cli_database_set_account_status.cpp WorldserverCLI::DatabaseSetAccountStatus	present	crates/world/src/cli.rs	"database:set-account-status" => {
+functions	world/cli/cli_database_version.cpp WorldserverCLI::DatabaseVersion	present	crates/world/src/cli.rs	"database:version" => println!(
+functions	world/cli/cli_etl_get_settings.cpp WorldserverCLI::EtlGetSettings	present	crates/world/src/cli.rs	"etl:settings" => {
+functions	world/cli/cli_mercs_disable.cpp WorldserverCLI::MercsDisable	excluded		S2 mercenaries
+functions	world/cli/cli_mercs_enable.cpp WorldserverCLI::MercsEnable	excluded		S2 mercenaries
+functions	world/cli/cli_version.cpp WorldserverCLI::Version	present	crates/world/src/cli.rs	"world:version" => println!("{}", styled(&version_json())),
+functions	world/client.cpp CheckCharCreateInfoTitanium	excluded		S4 client versions other than RoF2
+functions	world/client.cpp Client::ChecksumVerificationCRCBaseData	present	crates/world/src/client.rs	self.db.set_account_crc(acct, field, sum).await;
+functions	world/client.cpp Client::ChecksumVerificationCRCEQGame	present	crates/world/src/client.rs	op::OP_World_Client_CRC1 => "crc_eqgame",
+functions	world/client.cpp Client::ChecksumVerificationCRCSkillCaps	present	crates/world/src/client.rs	op::OP_World_Client_CRC2 => "crc_skillcaps",
+functions	world/client.cpp Client::HandleCharacterCreatePacket	present	crates/world/src/client.rs	async fn handle_char_create(
+functions	world/client.cpp Client::HandleCharacterCreateRequestPacket	present	crates/world/src/charcreate.rs	pub fn char_create_request_payload(
+functions	world/client.cpp Client::HandleChecksumPacket	present	crates/world/src/client.rs	async fn handle_checksum(
+functions	world/client.cpp Client::HandleDeleteCharacterPacket	present	crates/world/src/client.rs	op::OP_DeleteCharacter => {
+functions	world/client.cpp Client::HandleEnterWorldPacket	present	crates/world/src/client.rs	async fn handle_enter_world(
+functions	world/client.cpp Client::HandleGenerateRandomNamePacket	present	crates/world/src/client.rs	async fn handle_random_name(
+functions	world/client.cpp Client::HandleNameApprovalPacket	present	crates/world/src/client.rs	async fn handle_name_approval(
+functions	world/client.cpp Client::HandleSendLoginInfoPacket	present	crates/world/src/client.rs	async fn handle_login_info(
+functions	world/client.cpp Client::HandleZoneChangePacket	present	crates/world/src/client.rs	op::OP_ZoneChange => {
+functions	world/client.cpp Client::OPCharCreate	present	crates/world/src/charcreate.rs	pub async fn op_char_create(
+functions	world/client.cpp Client::RecordPossibleHack	present	crates/world/src/client.rs	async fn record_possible_hack(
+functions	world/client.cpp Client::SendEnterWorld	present	crates/world/src/client.rs	async fn send_enter_world(
+functions	world/client.cpp Client::SendExpansionInfo	present	crates/world/src/client.rs	fn send_expansion_info(
+functions	world/client.cpp Client::SendGuildList	present	crates/world/src/client.rs	let g = self.guilds.make_guild_list();
+functions	world/client.cpp Client::SendGuildTributeFavorAndTimer	excluded		no caller: grep of world/ zone/ common/ finds no call of the world Client method (world sends through WorldGuildManager::SendGuildTributeFavorAndTimer; zone has its own Client)
+functions	world/client.cpp Client::SendGuildTributeOptInToggle	excluded		no caller: grep of world/ zone/ common/ finds no call of the world Client method (the only other definition is zone/tribute.cpp's own Client)
+functions	world/client.cpp Client::SendMaxCharCreate	present	crates/world/src/client.rs	self.queue(id, op::OP_SendMaxCharacters, to_vec(&mc));
+functions	world/client.cpp Client::SendPostEnterWorld	present	crates/world/src/client.rs	self.queue(id, op::OP_PostEnterWorld, vec![]);
+functions	world/client.cpp Client::SetClassLanguages	present	crates/world/src/charcreate.rs	fn class_languages(
+functions	world/client.cpp Client::SetClassStartingSkills	present	crates/world/src/charcreate.rs	fn class_skills(
+functions	world/client.cpp Client::SetRaceStartingSkills	present	crates/world/src/charcreate.rs	fn race_skills(
+functions	world/client.cpp Client::SetRacialLanguages	present	crates/world/src/charcreate.rs	fn racial_languages(
+functions	world/client.cpp Client::TellClientZoneUnavailable	present	crates/world/src/client.rs	pub async fn tell_client_zone_unavailable(
+functions	world/cliententry.cpp ClientListEntry::Camp	present	crates/world/src/cle.rs	pub fn cle_camp(
+functions	world/cliententry.cpp ClientListEntry::CheckStale	present	crates/world/src/cle.rs	if c.stale > 20 {
+functions	world/cliententry.cpp ClientListEntry::ClearVars	present	crates/world/src/cle.rs	fn clear_char(
+functions	world/cliententry.cpp ClientListEntry::ClientListEntry	present	crates/world/src/cle.rs	pub async fn cle_add(
+functions	world/cliententry.cpp ClientListEntry::LSUpdate	present	crates/world/src/cle.rs	pub fn cle_ls_update(
+functions	world/cliententry.cpp ClientListEntry::LSZoneChange	present	crates/world/src/cle.rs	pub fn cle_ls_zone_change(
+functions	world/cliententry.cpp ClientListEntry::LeavingZone	present	crates/world/src/cle.rs	pub fn cle_leaving_zone(
+functions	world/cliententry.cpp ClientListEntry::ProcessTellQueue	present	crates/world/src/cle.rs	pub fn cle_process_tell_queue(
+functions	world/cliententry.cpp ClientListEntry::SetChar	present	crates/world/src/client.rs	c.name = cpy(&name, 64);
+functions	world/cliententry.cpp ClientListEntry::SetOnline	present	crates/world/src/cle.rs	pub fn cle_set_online(
+functions	world/cliententry.cpp ClientListEntry::Update	present	crates/world/src/cle.rs	pub fn cle_update(
+functions	world/cliententry.cpp ClientListEntry::~ClientListEntry	present	crates/world/src/cle.rs	pub fn cle_remove(
+functions	world/clientlist.cpp ClientList::Add	present	crates/world/src/client.rs	self.clients.insert(
+functions	world/clientlist.cpp ClientList::AddToZoneServerCaches	present	crates/world/src/cle.rs	pub fn add_to_zone_server_caches(
+functions	world/clientlist.cpp ClientList::CLCheckStale	present	crates/world/src/cle.rs	pub fn cl_check_stale(
+functions	world/clientlist.cpp ClientList::CLEKeepAlive	present	crates/world/src/cle.rs	pub fn cle_keepalive(
+functions	world/clientlist.cpp ClientList::CLERemoveZSRef	present	crates/world/src/cle.rs	pub fn cle_remove_zs_ref(
+functions	world/clientlist.cpp ClientList::ClientList	excluded		trivial: constructor only sets the stale/cache timers, NextCLEID = 1, reserves cache vectors and starts the EQW OnTick timer; the Rust World keeps these as fields set in World::new
+functions	world/clientlist.cpp ClientList::DisconnectByIP	present	crates/world/src/client.rs	fn disconnect_by_ip(
+functions	world/clientlist.cpp ClientList::FindByAccountID	present	crates/world/src/client.rs	pub fn find_client_by_account_id(
+functions	world/clientlist.cpp ClientList::FindCLEByAccountID	present	crates/world/src/cle.rs	pub fn find_cle_by_account_id(
+functions	world/clientlist.cpp ClientList::FindCLEByCharacterID	present	crates/world/src/cle.rs	pub fn find_cle_by_character_id(
+functions	world/clientlist.cpp ClientList::FindCharacter	present	crates/world/src/cle.rs	pub fn find_character(
+functions	world/clientlist.cpp ClientList::Get	excluded		no caller: grep of world/ zone/ common/ for ClientList Get(ip, port) finds only the definition
+functions	world/clientlist.cpp ClientList::GetClientCount	present	crates/world/src/world.rs	pub numplayers: u32,
+functions	world/clientlist.cpp ClientList::GetClients	present	crates/world/src/world.rs	pub cles: Vec<Cle>,
+functions	world/clientlist.cpp ClientList::GetGuildClientsWithTributeOptIn	present	crates/world/src/guilds.rs	.filter(|c| c.guild_id == guild_id && c.guild_tribute_opt_in)
+functions	world/clientlist.cpp ClientList::GetGuildZoneServers	present	crates/world/src/cle.rs	pub fn guild_zone_servers(
+functions	world/clientlist.cpp ClientList::IsAccountInGame	present	crates/world/src/cle.rs	pub fn is_account_in_game(
+functions	world/clientlist.cpp ClientList::RebuildZoneServerCaches	present	crates/world/src/cle.rs	pub fn rebuild_zone_server_caches(
+functions	world/clientlist.cpp ClientList::RemoveCLEReferances	present	crates/world/src/cle.rs	if c.cle == Some(id) {
+functions	world/clientlist.cpp ClientList::SendCLEList	present	crates/world/src/who.rs	pub fn send_cle_list(
+functions	world/clientlist.cpp ClientList::SendClientVersionSummary	present	crates/world/src/who.rs	pub fn send_client_version_summary(
+functions	world/clientlist.cpp ClientList::SendFriendsWho	present	crates/world/src/who.rs	pub async fn friends_who(
+functions	world/clientlist.cpp ClientList::SendLFGMatches	present	crates/world/src/who.rs	pub fn lfg_matches(
+functions	world/clientlist.cpp ClientList::SendOnlineGuildMembers	present	crates/world/src/who.rs	pub fn send_online_guild_members(
+functions	world/clientlist.cpp ClientList::UpdateClientGuild	present	crates/world/src/guilds.rs	for c in self.cles.iter_mut().filter(|c| c.char_id == s.char_id) {
+functions	world/clientlist.cpp ClientList::~ClientList	excluded		trivial: empty destructor
+functions	world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::message	present	crates/world/src/console_cmds2.rs	json!({ "message": format!("Reloading [{n}] globally") })
+functions	world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/src/console_cmds2.rs	"get_client_list" => {
+functions	world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	"get_database_schema" => {
+functions	world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	"get_reload_types" => Value::Array(
+functions	world/eqemu_api_world_data_service.cpp getServerCounts	present	crates/world/src/console_cmds2.rs	"get_server_counts" => json!({
+functions	world/eql_config.cpp EQLConfig::EQLConfig	present	crates/world/src/db.rs	pub async fn launcher_config(
+functions	world/eql_config.cpp EQLConfig::GetDynamicCount	present	crates/world/src/launchers.rs	self.launcher_boot_dynamics(conn, cfg.dynamics as u8);
+functions	world/eql_config.cpp EQLConfig::GetZones	present	crates/world/src/launchers.rs	for (z, port) in &cfg.zones {
+functions	world/eql_config.cpp EQLConfig::StartZone	excluded		no caller: grep of world/ zone/ common/ finds no call of EQLConfig::StartZone (the StartZone calls are LauncherLink's own)
+functions	world/launcher_link.cpp LauncherLink::BootZone	excluded		no caller: grep of world/ zone/ common/ for BootZone( finds only the definition
+functions	world/launcher_link.cpp LauncherLink::ContainsZone	excluded		no caller: grep of world/ zone/ common/ for ContainsZone( finds only the definition
+functions	world/launcher_link.cpp LauncherLink::GetZoneDetails	excluded		no caller: grep of world/ zone/ common/ for GetZoneDetails( finds only the definition
+functions	world/launcher_link.cpp LauncherLink::GetZoneList	excluded		no caller: grep of world/ zone/ common/ for GetZoneList( finds only the definition (callGetZoneList is a different function)
+functions	world/launcher_link.cpp LauncherLink::LauncherLink	present	crates/world/src/launchers.rs	boot_timer: Timer::disabled(2000),
+functions	world/launcher_link.cpp LauncherLink::Process	present	crates/world/src/launchers.rs	pub fn launchers_process(
+functions	world/launcher_link.cpp LauncherLink::ProcessMessage	present	crates/world/src/launchers.rs	pub async fn launcher_message(
+functions	world/launcher_link.cpp LauncherLink::RestartZone	present	crates/world/src/launchers.rs	pub fn launcher_restart_zone(
+functions	world/launcher_link.cpp LauncherLink::Shutdown	excluded		no caller: grep of world/ zone/ common/ finds no call of LauncherLink::Shutdown (the Shutdown() calls are EventLoop's, WorldBoot's and zone's)
+functions	world/launcher_link.cpp LauncherLink::StartZone	present	crates/world/src/launchers.rs	fn launcher_start_zone(
+functions	world/launcher_link.cpp LauncherLink::StopZone	present	crates/world/src/launchers.rs	fn launcher_stop_zone(
+functions	world/launcher_link.cpp LauncherLink::~LauncherLink	excluded		trivial: empty destructor
+functions	world/launcher_list.cpp LauncherList::Add	present	crates/world/src/launchers.rs	pub fn add(&mut self, conn: ConnId) {
+functions	world/launcher_list.cpp LauncherList::Get	present	crates/world/src/launchers.rs	if self.launchers.active.contains_key(&l.name) {
+functions	world/launcher_list.cpp LauncherList::GetConfig	present	crates/world/src/launchers.rs	let Some(cfg) = self.launchers.configs.get(&name).cloned() else {
+functions	world/launcher_list.cpp LauncherList::GetLauncherCount	present	crates/world/src/launchers.rs	pub active: BTreeMap<String, Link>,
+functions	world/launcher_list.cpp LauncherList::LauncherList	present	crates/world/src/launchers.rs	self.next_id = self.next_id.max(1);
+functions	world/launcher_list.cpp LauncherList::Remove	present	crates/world/src/launchers.rs	pub fn remove(&mut self, conn: ConnId) {
+functions	world/launcher_list.cpp LauncherList::~LauncherList	excluded		trivial: destructor only deletes the pending and active LauncherLink objects (Rust drops them with the maps)
+functions	world/lfplist.cpp GroupLFP::GroupLFP	present	crates/world/src/lfp.rs	fn new(leader: u32) -> Self {
+functions	world/lfplist.cpp GroupLFP::RemoveMember	present	crates/world/src/lfp.rs	g.members[i].Name[0] = 0;
+functions	world/lfplist.cpp GroupLFP::SetDetails	present	crates/world/src/lfp.rs	fn lfp_set_details(
+functions	world/lfplist.cpp GroupLFPList::GroupLFPList	present	crates/world/src/lfp.rs	stale: Timer::new(60000),
+functions	world/lfplist.cpp GroupLFPList::RemoveGroup	present	crates/world/src/lfp.rs	self.lfp.groups.remove(i);
+functions	world/lfplist.cpp GroupLFPList::SendLFPMatches	present	crates/world/src/lfp.rs	pub fn lfp_matches(
+functions	world/lfplist.cpp GroupLFPList::UpdateGroup	present	crates/world/src/lfp.rs	pub fn lfp_update(
+functions	world/login_server.cpp LoginServer::LoginServer	present	crates/world/src/login.rs	pub fn new(cfg: &LoginConfig) -> Self {
+functions	world/login_server.cpp LoginServer::ProcessLSAccountUpdate	present	crates/world/src/login.rs	ops::LSAccountUpdate => {
+functions	world/login_server.cpp LoginServer::ProcessLSClientAuth	present	crates/world/src/login.rs	ops::LSClientAuth => {
+functions	world/login_server.cpp LoginServer::ProcessLSClientAuthLegacy	present	crates/world/src/login.rs	ops::LSClientAuthLeg => {
+functions	world/login_server.cpp LoginServer::ProcessLSFatalError	present	crates/world/src/login.rs	ops::LSFatalError => {
+functions	world/login_server.cpp LoginServer::ProcessLSRemoteAddr	present	crates/world/src/login.rs	ops::LSRemoteAddr => {
+functions	world/login_server.cpp LoginServer::ProcessSystemwideMessage	present	crates/world/src/login.rs	ops::SystemwideMessage => {
+functions	world/login_server.cpp LoginServer::ProcessUsertoWorldReq	present	crates/world/src/login.rs	ops::UsertoWorldReq => self.ls_user_to_world(idx, false, p).await,
+functions	world/login_server.cpp LoginServer::ProcessUsertoWorldReqLeg	present	crates/world/src/login.rs	ops::UsertoWorldReqLeg => self.ls_user_to_world(idx, true, p).await,
+functions	world/login_server.cpp LoginServer::SendAccountUpdate	present	crates/world/src/login.rs	set_cstr(&mut req.world_account[..30], l.account.as_bytes());
+functions	world/login_server.cpp LoginServer::SendPacket	present	crates/world/src/login.rs	pub fn ls_send(&self, idx: usize, op: u16, data: &[u8]) {
+functions	world/login_server.cpp LoginServer::~LoginServer	excluded		trivial: empty destructor
+functions	world/login_server_list.cpp LoginServerList::Add	present	crates/world/src/world.rs	ls: cfg.logins.iter().map(LoginServer::new).collect(),
+functions	world/login_server_list.cpp LoginServerList::Connected	present	crates/world/src/login.rs	pub fn ls_connected_any(
+functions	world/login_server_list.cpp LoginServerList::LoginServerList	excluded		trivial: empty constructor
+functions	world/login_server_list.cpp LoginServerList::SendPacket	present	crates/world/src/login.rs	pub fn ls_send_all(
+functions	world/login_server_list.cpp LoginServerList::SendStatus	present	crates/world/src/login.rs	pub fn ls_send_status_all(
+functions	world/login_server_list.cpp LoginServerList::~LoginServerList	excluded		trivial: empty destructor
+functions	world/main.cpp main	present	crates/world/src/lib.rs	async fn run_with(
+functions	world/queryserv.cpp QueryServConnection::AddConnection	present	crates/world/src/world.rs	self.qs.push(id);
+functions	world/queryserv.cpp QueryServConnection::HandleGenericMessage	present	crates/world/src/world.rs	ops::QueryServGeneric if data.len() >= 8 => {
+functions	world/queryserv.cpp QueryServConnection::HandleLFGuildUpdateMessage	present	crates/world/src/world.rs	ops::LFGuildUpdate => self.zones_send_all(op, &data),
+functions	world/queryserv.cpp QueryServConnection::QueryServConnection	excluded		trivial: empty constructor
+functions	world/queryserv.cpp QueryServConnection::RemoveConnection	present	crates/world/src/world.rs	self.qs.retain(|q| *q != id);
+functions	world/queryserv.cpp QueryServConnection::SendPacket	present	crates/world/src/world.rs	pub fn qs_send(
+functions	world/ucs.cpp UCSConnection::GetConnection	present	crates/world/src/world.rs	if let Some(id) = self.ucs {
+functions	world/ucs.cpp UCSConnection::ProcessPacket	present	crates/world/src/world.rs	"[world] Got authentication from UCS when they are already authenticated"
+functions	world/ucs.cpp UCSConnection::SendPacket	present	crates/world/src/world.rs	pub fn ucs_send(
+functions	world/ucs.cpp UCSConnection::SetConnection	present	crates/world/src/world.rs	self.ucs = Some(id);
+functions	world/ucs.cpp UCSConnection::UCSConnection	present	crates/world/src/world.rs	ucs: None,
+functions	world/web_interface.cpp WebInterface::~WebInterface	excluded		trivial: empty destructor
+functions	world/web_interface.cpp WebInterfaceList::WebInterfaceList	excluded		trivial: empty constructor
+functions	world/web_interface.cpp WebInterfaceList::~WebInterfaceList	excluded		trivial: empty destructor
+functions	world/wguild_mgr.cpp WorldGuildManager::GetGuildTributeCost	present	crates/world/src/guilds.rs	pub fn guild_tribute_cost(
+functions	world/wguild_mgr.cpp WorldGuildManager::SendCharRefresh	excluded		no caller: only BaseGuildManager::SetGuildLeader (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)
+functions	world/wguild_mgr.cpp WorldGuildManager::SendGuildDelete	excluded		no caller: only BaseGuildManager::DeleteGuild (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)
+functions	world/wguild_mgr.cpp WorldGuildManager::SendGuildRefresh	excluded		no caller: only BaseGuildManager's DeleteGuild/RenameGuild/SetGuildLeader/SetGuildMOTD/SetGuildURL/SetGuildChannel (common/guild_base.cpp) call it, and world never calls those (grep of world/*.cpp for guild_mgr calls)
+functions	world/wguild_mgr.cpp WorldGuildManager::SendGuildTributeFavorAndTimer	present	crates/world/src/guilds.rs	fn send_guild_tribute_favor_timer(
+functions	world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	present	crates/world/src/log_relay.rs	pub fn gmsay_lines(
+functions	world/world_boot.cpp WorldBoot::LoadServerConfig	present	crates/world/src/lib.rs	let cfg = Config::parse(&text)
+functions	world/world_boot.cpp WorldBoot::RegisterLoginservers	present	crates/world/src/lib.rs	eq_log::info!("[main] Added loginserver [{host}]:[{port}]");
+functions	world/world_boot.cpp WorldBoot::Shutdown	excluded		trivial: empty function body
+functions	world/world_boot.cpp get_file_size	excluded		no caller: grep of world/ zone/ common/ for get_file_size finds only the definition
+functions	world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessage	excluded		S6b telnet console
+functions	world/world_console_connection.cpp WorldConsoleTCPConnection::SendEmoteMessageRaw	excluded		S6b telnet console
+functions	world/worlddb.cpp WorldDatabase::GetCharSelInventory	present	crates/world/src/charsel.rs	.filter(|i| i.character_id == e.id && ![3, 4, 5, 6, 8, 15, 16].contains(&i.slot_id))
+functions	world/worlddb.cpp WorldDatabase::GetCharacterLevel	present	crates/world/src/adventure.rs	async fn adv_char_level(
+functions	world/worlddb.cpp WorldDatabase::LoadCharacterCreateAllocations	present	crates/world/src/charcreate.rs	self.db.t("char_create_point_allocations")
+functions	world/worlddb.cpp WorldDatabase::LoadCharacterCreateCombos	present	crates/world/src/charcreate.rs	self.db.t("char_create_combinations")
+functions	world/worlddb.cpp WorldDatabase::MoveCharacterToInstanceSafeReturn	present	crates/world/src/dbchar.rs	pub async fn move_character_to_instance_safe_return(
+functions	world/worlddb.cpp WorldDatabase::SetSoFDefaultStartZone	present	crates/world/src/charcreate.rs	let sof = self.rules.i("World:SoFStartZoneID");
+functions	world/worlddb.cpp WorldDatabase::SetTitaniumDefaultStartZone	excluded		S4 client versions other than RoF2
+functions	world/zonelist.cpp ZSList::Add	present	crates/world/src/zones.rs	self.zs.push(ZoneServer {
+functions	world/zonelist.cpp ZSList::FindByID	present	crates/world/src/zones.rs	pub fn zone(&self, id: u32) -> Option<&ZoneServer> {
+functions	world/zonelist.cpp ZSList::FindByInstanceID	present	crates/world/src/zones.rs	pub fn find_zone_by_instance_id(
+functions	world/zonelist.cpp ZSList::FindByName	present	crates/world/src/zones.rs	pub fn find_zone_by_name(
+functions	world/zonelist.cpp ZSList::FindByPort	present	crates/world/src/zones.rs	pub fn find_zone_by_port(
+functions	world/zonelist.cpp ZSList::FindByZoneID	present	crates/world/src/zones.rs	pub fn find_zone_by_zone_id(
+functions	world/zonelist.cpp ZSList::GetAvailableZonePort	present	crates/world/src/zones.rs	pub fn available_zone_port(
+functions	world/zonelist.cpp ZSList::GetZoneCount	present	crates/world/src/world.rs	pub zs: Vec<ZoneServer>,
+functions	world/zonelist.cpp ZSList::GetZoneIDList	excluded		no caller: grep of world/ zone/ common/ for GetZoneIDList finds only the definition
+functions	world/zonelist.cpp ZSList::Init	present	crates/world/src/world.rs	let ports_free = (cfg.zone_port_low..=cfg.zone_port_high).collect();
+functions	world/zonelist.cpp ZSList::IsZoneLocked	present	crates/world/src/zones.rs	pub fn is_zone_locked(
+functions	world/zonelist.cpp ZSList::KillAll	present	crates/world/src/zones.rs	pub fn zones_kill_all(
+functions	world/zonelist.cpp ZSList::ListLockedZones	present	crates/world/src/zones.rs	fn list_locked_zones(
+functions	world/zonelist.cpp ZSList::NextGroupIDs	present	crates/world/src/zones.rs	pub fn next_group_ids(
+functions	world/zonelist.cpp ZSList::QueueServerReload	present	crates/world/src/console_cmds2.rs	self.send_server_reload(i as i32, None).await;
+functions	world/zonelist.cpp ZSList::RebootZone	excluded		no caller: grep of world/ zone/ common/ for RebootZone( finds only the definition
+functions	world/zonelist.cpp ZSList::SOPZoneBootup	present	crates/world/src/zones.rs	pub(crate) fn sop_zone_bootup(
+functions	world/zonelist.cpp ZSList::SendChannelMessage	present	crates/world/src/console_cmds.rs	fn console_scm(
+functions	world/zonelist.cpp ZSList::SendChannelMessageRaw	present	crates/world/src/console_cmds.rs	self.zones_send_all(crate::ops::ChannelMessage, &b);
+functions	world/zonelist.cpp ZSList::SendPacket	present	crates/world/src/zones.rs	pub fn zones_send_all(
+functions	world/zonelist.cpp ZSList::SendPacketToBootedZones	present	crates/world/src/zones.rs	pub fn zones_send_booted(
+functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGMs	present	crates/world/src/zones.rs	pub fn zones_send_with_gms(
+functions	world/zonelist.cpp ZSList::SendPacketToZonesWithGuild	present	crates/world/src/zones.rs	pub fn zones_send_with_guild(
+functions	world/zonelist.cpp ZSList::SendTimeSync	present	crates/world/src/zones.rs	pub fn zones_send_time_sync(
+functions	world/zonelist.cpp ZSList::SetLockedZone	present	crates/world/src/zones.rs	pub fn set_locked_zone(
+functions	world/zonelist.cpp ZSList::ShowUpTime	present	crates/world/src/zones.rs	&format!("Worldserver Uptime | {t}"),
+functions	world/zonelist.cpp ZSList::ZSList	present	crates/world/src/world.rs	locked_zones: [0; MAX_LOCKED_ZONES],
+functions	world/zonelist.cpp ZSList::getZoneServerList	present	crates/world/src/world.rs	pub zs: Vec<ZoneServer>,
+functions	world/zonelist.cpp ZSList::~ZSList	excluded		trivial: empty destructor
+functions	world/zoneserver.cpp ZoneServer::LSSleepUpdate	present	crates/world/src/zones.rs	pub fn zone_ls_sleep_update(
+functions	world/zoneserver.cpp ZoneServer::SendEmoteMessageRaw	present	crates/world/src/zones.rs	pub fn zone_send_emote(
+functions	world/zoneserver.cpp ZoneServer::SendGroupIDs	present	crates/world/src/zones.rs	pub fn zone_send_group_ids(
+functions	world/zoneserver.cpp ZoneServer::SendKeepAlive	excluded		no caller: grep of world/ zone/ common/ for SendKeepAlive finds only the declaration and definition
+functions	world/zoneserver.cpp ZoneServer::ZoneServer	present	crates/world/src/zones.rs	pub fn zones_add(
+functions	world/zoneserver.cpp ZoneServer::~ZoneServer	present	crates/world/src/zones.rs	self.cle_remove_zs_ref(id);
+functions	zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+functions	zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+functions	zone/client.cpp CLIENTPACKET::CLIENTPACKET	excluded		trivial: constructor that only sets the app pointer and ack flag of the held-packet record; Rust holds (opcode, bytes) pairs in Client::pending
+functions	zone/client.cpp CLIENTPACKET::~CLIENTPACKET	excluded		trivial: destructor that only frees the held packet; the Rust (opcode, bytes) pairs in Client::pending drop themselves
+functions	zone/client.cpp Client::AddAutoXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn process_xtarget_auto_haters(
+functions	zone/client.cpp Client::AddDynamicZoneID	excluded		trivial: only pushes the id onto the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
+functions	zone/client.cpp Client::AddDzLockoutDuration	present	crates/zone/src/quest_dz_lockouts.rs	.dz_add_character_lockout_duration(&targets, &fresh, scaled)
+functions	zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	"AddPlatinum" => {
+functions	zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	pub(crate) async fn add_crystal_kind(
+functions	zone/client.cpp Client::AdventureFinish	present	crates/zone/src/adventure.rs	OP_ADVENTURE_FINISH => {
+functions	zone/client.cpp Client::BroadcastPositionUpdate	present	crates/zone/src/client_process.rs	// BroadcastPositionUpdate: the position to everyone else
+functions	zone/client.cpp Client::CheckClientToNpcAggroTimer	present	crates/zone/src/combat.rs	"Aggro:ClientAggroCheckMovingInterval"
+functions	zone/client.cpp Client::ClearAccountFlag	present	crates/zone/src/data_bucket.rs	"acct_flag_clear" => {
+functions	zone/client.cpp Client::ClearGroupAAs	excluded		no caller: grep of ClearGroupAAs over zone/ world/ common/ finds only the declaration in zone/client.h and the definition
+functions	zone/client.cpp Client::ClearGuildBank	excluded		S4 client versions other than RoF2
+functions	zone/client.cpp Client::ClearPendingAdventureData	present	crates/zone/src/adventure.rs	fn clear_requested(a: &mut AdventureClient) {
+functions	zone/client.cpp Client::ClearPetNameChange	present	crates/zone/src/pet_rename.rs	async fn clear_pet_name_change(
+functions	zone/client.cpp Client::ClientToNpcAggroProcess	present	crates/zone/src/combat.rs	pub(crate) fn scan_npc_aggro(
+functions	zone/client.cpp Client::CreateCompassPacket	present	crates/zone/src/dz.rs	pub fn dz_compass_packet(
+functions	zone/client.cpp Client::CreateExpedition	present	crates/zone/src/quest_instances.rs	ExpCall::Create {
+functions	zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteAccountBucket"
+functions	zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	"Stand" 
+functions	zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	pub(crate) fn lore_free(
+functions	zone/client.cpp Client::ExpeditionSay	excluded		S3 Perl
+functions	zone/client.cpp Client::FastQueuePacket	present	crates/zone/src/client.rs	pub fn queue_connected(&mut self, op: EmuOp, data: Vec<u8>) {
+functions	zone/client.cpp Client::GetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetAAEXPModifier", true)
+functions	zone/client.cpp Client::GetAccountAge	present	crates/zone/src/data_bucket.rs	"acct_age" => {
+functions	zone/client.cpp Client::GetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetAccountBucket"
+functions	zone/client.cpp Client::GetAccountBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	("GetAccountBucketExpires", false),
+functions	zone/client.cpp Client::GetAccountBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	("GetAccountBucketRemaining", true),
+functions	zone/client.cpp Client::GetAccountFlag	present	crates/zone/src/data_bucket.rs	"acct_flag_get" => Some(
+functions	zone/client.cpp Client::GetAccountFlags	present	crates/zone/src/data_bucket.rs	"acct_flags" => Some(
+functions	zone/client.cpp Client::GetAggroCount	present	crates/zone/src/quest_mob_get.rs	"GetAggroCount" => f64::from(c?.vitals.aggro_count),
+functions	zone/client.cpp Client::GetBandolierItemID	present	crates/zone/src/quest_mob_get.rs	"GetBandolierItemID" => {
+functions	zone/client.cpp Client::GetBandolierItemIcon	present	crates/zone/src/quest_client_reads.rs	"GetBandolierItemIcon" => match (band, item) {
+functions	zone/client.cpp Client::GetBandolierItemName	present	crates/zone/src/quest_client_reads.rs	"GetBandolierItemName" => match (band, item) {
+functions	zone/client.cpp Client::GetBandolierName	present	crates/zone/src/quest_client_reads.rs	"GetBandolierName" => {
+functions	zone/client.cpp Client::GetCarriedPlatinum	present	crates/zone/src/quest_mob_get.rs	"GetCarriedPlatinum" => {
+functions	zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	fn tracking_multiplier(
+functions	zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	let window = c.display_mob_info_window;
+functions	zone/client.cpp Client::GetDynamicZones	present	crates/zone/src/dz.rs	for d in self.dzs.values().filter(
+functions	zone/client.cpp Client::GetDzLockout	present	crates/eq-quest-lua/src/lockout_api.rs	.find(
+functions	zone/client.cpp Client::GetDzLockouts	present	crates/zone/src/data_bucket.rs	DataCall::DzLockouts { char_id } => {
+functions	zone/client.cpp Client::GetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetEXPModifier", false)
+functions	zone/client.cpp Client::GetEXPPercentage	present	crates/zone/src/quest_mob_get.rs	"GetEXPPercentage" => {
+functions	zone/client.cpp Client::GetExpedition	present	crates/zone/src/quest_instances.rs	ExpCall::ByCharacter(cid) => {
+functions	zone/client.cpp Client::GetGroupAAs	present	crates/zone/src/leadership.rs	let all = self.entity.clients[&l].pp.leader_abilities.ranks;
+functions	zone/client.cpp Client::GetIPExemption	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetIPExemption"
+functions	zone/client.cpp Client::GetInventorySlots	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetInventorySlots"
+functions	zone/client.cpp Client::GetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	"GetItemCooldown" => {
+functions	zone/client.cpp Client::GetLDoNLossesTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNLossesTheme"
+functions	zone/client.cpp Client::GetLDoNPointsTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNPointsTheme"
+functions	zone/client.cpp Client::GetLDoNWinsTheme	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLDoNWinsTheme"
+functions	zone/client.cpp Client::GetLearnedDisciplines	present	crates/zone/src/quest_mob_get.rs	"GetLearnedDisciplines" => {
+functions	zone/client.cpp Client::GetMemmedSpells	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMemmedSpells"
+functions	zone/client.cpp Client::GetMoney	present	crates/zone/src/quest_mob_get.rs	"GetMoney" => {
+functions	zone/client.cpp Client::GetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	let eid = self.gm_tools.object.get(&id).copied().unwrap_or(0);
+functions	zone/client.cpp Client::GetRaidAAs	present	crates/zone/src/leadership.rs	g.copy_from_slice(&all[16..]);
+functions	zone/client.cpp Client::GetScribedSpells	present	crates/zone/src/quest_mob_get.rs	"GetScribedSpells" => {
+functions	zone/client.cpp Client::GetSkillTrainLevel	present	crates/zone/src/quest_mob_get.rs	"GetSkillTrainLevel" => {
+functions	zone/client.cpp Client::GetStartZone	present	crates/zone/src/quest_mob_get.rs	"GetStartZone" => b(c?.pp.binds[4].zone_id),
+functions	zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_group.rs	// Client::GotoPlayerGroup / GotoPlayerRaid: every member in this zone goes
+functions	zone/client.cpp Client::GuildBankDepositAck	present	crates/zone/src/guild_bank.rs	fn bank_deposit_ack(
+functions	zone/client.cpp Client::HasDzLockout	present	crates/zone/src/data_bucket.rs	DataCall::HasDzLockout {
+functions	zone/client.cpp Client::HasMoney	present	crates/zone/src/barter.rs	if total > b.get_carried_money() {
+functions	zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api.rs	m.add_method("HasRecipeLearned"
+functions	zone/client.cpp Client::IncStats	present	crates/zone/src/quest_mob_get.rs	"SetStats" 
+functions	zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
+functions	zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	let enabled = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
+functions	zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	pub fn is_dragging_corpse(
+functions	zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	("IsEXPEnabled", crate::host::STATE_EXP_ENABLED),
+functions	zone/client.cpp Client::IsLeadershipEXPOn	present	crates/zone/src/leadership.rs	pub(crate) fn leadership_exp_ctx(
+functions	zone/client.cpp Client::IsLockSavePosition	present	crates/zone/src/client_process.rs	if !c.lock_save_position {
+functions	zone/client.cpp Client::IsXTarget	present	crates/zone/src/xtargets.rs	pub fn has(&self, id: u16) -> bool {
+functions	zone/client.cpp Client::JoinGroupXTargets	present	crates/zone/src/xtargets.rs	fn xtarget_haters(
+functions	zone/client.cpp Client::KeyRingClear	present	crates/zone/src/data_bucket.rs	DataCall::KeyRingClear { char_id } => {
+functions	zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api.rs	m.add_method("KeyRingList"
+functions	zone/client.cpp Client::KeyRingRemove	present	crates/zone/src/data_bucket.rs	DataCall::KeyRingRemove { char_id, item_id } => {
+functions	zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/xtargets.rs	fn xtarget_haters(
+functions	zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/client.cpp Client::LoadAccountFlags	present	crates/zone/src/data_bucket.rs	async fn account_lookup(
+functions	zone/client.cpp Client::NPCSpawn	excluded		S3 Perl
+functions	zone/client.cpp Client::NewAdventure	present	crates/zone/src/adventure.rs	OP_ADVENTURE_REQUEST_ACCEPT => {
+functions	zone/client.cpp Client::NotifyNewTitlesAvailable	present	crates/zone/src/quest_api.rs	HostAction::NotifyNewTitles { client } => {
+functions	zone/client.cpp Client::PlayMP3	present	crates/zone/src/quest_mob_ops.rs	MobOp::PlayMp3(file) => {
+functions	zone/client.cpp Client::ProcessAlternateCurrencyQueue	present	crates/zone/src/alt_currency.rs	async fn ensure_alt_currency(
+functions	zone/client.cpp Client::ProcessInspectRequest	present	crates/zone/src/ops_b.rs	async fn process_inspect_request(
+functions	zone/client.cpp Client::ReloadCharacterFaction	present	crates/zone/src/gmcmd_rest2.rs	// ZoneDatabase::SetCharacterFactionLevel(char, faction, 0, 0)
+functions	zone/client.cpp Client::RemoveAlternateCurrencyValue	present	crates/eq-quest-lua/src/api.rs	client_only(e, "RemoveAlternateCurrencyValue")?;
+functions	zone/client.cpp Client::RemoveAutoXTargets	present	crates/zone/src/xtargets.rs	if c.xt.slots[i].id != 0 && !haters.contains(&c.xt.slots[i].id) {
+functions	zone/client.cpp Client::RemoveDynamicZoneID	excluded		trivial: only erases the id from the client's dz id list (m_dynamic_zone_ids); Rust keeps no per-client list, a client's dynamic zones are the cached dzs that have it as a member
+functions	zone/client.cpp Client::RemoveDzLockout	present	crates/zone/src/quest_dz_lockouts.rs	self.db.dz_remove_character_lockouts(*cid, e, ev).await;
+functions	zone/client.cpp Client::RemoveDzLockouts	present	crates/zone/src/quest_dz_lockouts.rs	self.db.dz_remove_character_lockouts(*cid, e, ev).await;
+functions	zone/client.cpp Client::RemoveFromInstance	present	crates/zone/src/worldops.rs	db.remove_client_from_instance(old, cid).await;
+functions	zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	pub(crate) async fn remove_crystals(
+functions	zone/client.cpp Client::ReportConnectingState	present	crates/zone/src/client_process.rs	was destroyed before reaching the connected state: {:?}
+functions	zone/client.cpp Client::ResetItemCooldown	present	crates/zone/src/quest_cooldowns.rs	if key == "ResetItemCooldown" {
+functions	zone/client.cpp Client::SendAdventureError	present	crates/zone/src/adventure.rs	fn adv_error(&mut self, id: u16, text: &str) {
+functions	zone/client.cpp Client::SendAllPackets	present	crates/zone/src/client.rs	pub fn send_all_packets(&mut self) {
+functions	zone/client.cpp Client::SendAlternateCurrencyValues	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currency_zone_in(
+functions	zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	let line = "------------------------------------------------";
+functions	zone/client.cpp Client::SendClearMercInfo	excluded		S2 mercenaries
+functions	zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	MobOp::ColoredText { color, msg } => {
+functions	zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	pub(crate) fn send_crystal_counts(
+functions	zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	self.queue(OP_EnduranceUpdate, upd(end, max_end));
+functions	zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	pub fn send_group_acknowledge(
+functions	zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	pub fn send_group_leader_change(
+functions	zone/client.cpp Client::SendMercPersonalInfo	excluded		S2 mercenaries
+functions	zone/client.cpp Client::SendPayload	present	crates/zone/src/quest_api.rs	// EVENT_PAYLOAD with "payload_id payload_value"
+functions	zone/client.cpp Client::SendTargetCommand	present	crates/zone/src/spell_corpse.rs	c.queue(OP_TargetCommand, u32::from(target).to_le_bytes().to_vec());
+functions	zone/client.cpp Client::SendTopLevelInventory	present	crates/zone/src/bandolier.rs	self.send_zone_in_inventory(id).await;
+functions	zone/client.cpp Client::SendWindow	present	crates/zone/src/stats_window.rs	let r = crate::dialogue_window::Rendered {
+functions	zone/client.cpp Client::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetAAEXPModifier", true)
+functions	zone/client.cpp Client::SetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	"SetAccountBucket",
+functions	zone/client.cpp Client::SetAccountFlag	present	crates/zone/src/data_bucket.rs	"acct_flag_set" => {
+functions	zone/client.cpp Client::SetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	c.display_mob_info_window = toggle;
+functions	zone/client.cpp Client::SetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	self.gm_tools.door.insert(id, new_eid);
+functions	zone/client.cpp Client::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetEXPModifier", false)
+functions	zone/client.cpp Client::SetHunger	present	crates/zone/src/quest_mob_get.rs	"SetHunger" 
+functions	zone/client.cpp Client::SetIPExemption	present	crates/zone/src/data_bucket.rs	DataCall::SetIpExemption { ip, amount } => {
+functions	zone/client.cpp Client::SetIntoxication	present	crates/zone/src/item_use.rs	// SetIntoxication clamps to 0..200
+functions	zone/client.cpp Client::SetLockSavePosition	present	crates/zone/src/zoning.rs	c.lock_save_position = true;
+functions	zone/client.cpp Client::SetObjectToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	self.gm_tools.object.insert(id, eid);
+functions	zone/client.cpp Client::SetPrimaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	"SetPrimaryWeaponOrnamentation" 
+functions	zone/client.cpp Client::SetRadiantCrystals	present	crates/zone/src/quest_mob_get.rs	"SetEbonCrystals" 
+functions	zone/client.cpp Client::SetSecondaryWeaponOrnamentation	present	crates/zone/src/quest_mob_get.rs	"SetPrimaryWeaponOrnamentation" 
+functions	zone/client.cpp Client::SetThirst	present	crates/zone/src/quest_mob_get.rs	"SetHunger" 
+functions	zone/client.cpp Client::ShowDevToolsMenu	present	crates/zone/src/gmcmd_rest26.rs	fn show_dev_tools_menu(
+functions	zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	fn show_spells(
+functions	zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	fn show_xtargets(
+functions	zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	HostAction::SignalClient { client, signal } => {
+functions	zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	"Stand" 
+functions	zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	(SlotConvert: an unknown slot
+functions	zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	SendWearChange(SlotConvert2(dst))
+functions	zone/client.cpp Client::Tell_StringID	present	crates/zone/src/chat.rs	// Tell_StringID(id, to, message): TELL_QUEUED_MESSAGE with (to, "<id>", message)
+functions	zone/client.cpp Client::TryItemTimer	present	crates/zone/src/quest_group.rs	pub(crate) fn item_timer_check(
+functions	zone/client.cpp Client::UpdateClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
+functions	zone/client_packet.cpp Client::IsFilteredAFKPacket	present	crates/zone/src/client.rs	if self.afk_idle && op == OP_ClientUpdate {
+functions	zone/client_packet.cpp Client::ReloadExpansionProfileSetting	present	crates/zone/src/client_packet.rs	pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
+functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = sid;

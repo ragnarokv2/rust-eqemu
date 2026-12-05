@@ -1129,6 +1129,18 @@ pub enum HostAction {
         language_skill: u8,
         message: String,
     },
+    /// The tail of `Client:QuestReward` after the coin and the items (Client::QuestReward): RewardFaction of
+    /// `reward_faction` (faction id, amount), the NPC's faction hit when `faction`, the experience, then the
+    /// QuestReward_Struct in OP_Sound (the reward window)
+    QuestReward {
+        client: u32,
+        target: u32,
+        coin: [u32; 4],
+        items: [i32; 8],
+        exp: u32,
+        faction: bool,
+        reward_faction: (u32, i32),
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

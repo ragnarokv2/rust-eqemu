@@ -49,6 +49,9 @@ pub struct Vitals {
     pub tm_sitting: u32,
     pub rest_timer: Timer,
     pub ooc_regen: bool,
+    /// Client::AreaHPRegen, AreaManaRegen, AreaEndRegen: the regen multipliers a script sets
+    /// (Client::EnableArea*Regen: value * 0.001; 1.0 off)
+    pub area_regen: [f32; 3],
     pub aggro_count: u32,
     /// CalcCurrentWeight() (tenths)
     pub weight: i32,
@@ -78,6 +81,7 @@ impl Default for Vitals {
             tm_sitting: 0,
             rest_timer: Timer::new(1),
             ooc_regen: false,
+            area_regen: [1.0; 3],
             aggro_count: 0,
             weight: 0,
             stats: [0; 7],
@@ -353,8 +357,7 @@ impl Client {
             base = 0;
         }
         base += i64::from(self.lead_bonus.regen);
-        // AreaHPRegen is 1.0
-        base = (base as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
+        base = (base as f32 * 100.0 * self.vitals.area_regen[0] * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_hp / 180);
             if base < fast {
@@ -454,7 +457,7 @@ impl Client {
         if level <= 70 && regen > 65 {
             regen = 65;
         }
-        regen = (regen as f32 * 100.0 * 1.0 * 0.01 + 0.5) as i64;
+        regen = (regen as f32 * 100.0 * self.vitals.area_regen[1] * 0.01 + 0.5) as i64;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             // fast_regen_mana of the zone (newzone_data): 180 unless the zone says otherwise
             let fast = 6 * (self.max_mana / 180);
@@ -531,7 +534,7 @@ impl Client {
         }
         base += i64::from(self.vitals.item.end_regen).min(self.calc_end_regen_cap(rules))
             + self.vitals.item.heroic_end_regen;
-        base = (base as f64 * 1.0 + 0.5) as i64;
+        base = (base as f32 * self.vitals.area_regen[2] + 0.5) as i64;
         let mut aa_regen: i64 = 0;
         if !in_combat && self.vitals.ooc_regen && self.is_medding() {
             let fast = 6 * (self.max_end / 180);

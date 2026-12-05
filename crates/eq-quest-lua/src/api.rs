@@ -264,12 +264,14 @@ impl UserData for Raid {
                     f32,
                     Option<u32>,
                 )| {
-                    let sender = sender
-                        .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
-                        .unwrap_or(0);
-                    for m in r.members.iter().filter(|m| {
-                        m.1 != 0 && m.1 != sender && (name == "TeleportRaid" || group == Some(m.2))
-                    }) {
+                    // Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+                    // too (unlike Group::TeleportGroup)
+                    let _ = sender;
+                    for m in r
+                        .members
+                        .iter()
+                        .filter(|m| m.1 != 0 && (name == "TeleportRaid" || group == Some(m.2)))
+                    {
                         if r.host
                             .mob(m.1)
                             .is_some_and(|i| i.kind == Some(EntKind::Client))
@@ -3938,6 +3940,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
     });
     // QuestReward(npc, copper, silver, gold, platinum, item_id, exp, faction): the call shape of the
     // converted quests (also QuestReward(npc, {table}) in newer scripts)
+    // QuestReward(target[, copper, silver, gold, platinum, itemid, exp, faction]) / QuestReward(target, {copper =,
+    // silver =, gold =, platinum =, itemid =, items = {..}, exp =, faction = bool or {faction, amount}}):
+    // Client::QuestReward. The coin and the items go first (the hand-in keeps a note of the coin); the faction,
+    // the experience and the reward window follow (HostAction::QuestReward).
     m.add_method("QuestReward", |lua, e, args: Variadic<Value>| {
         client_only(e, "QuestReward")?;
         let n = |i: usize| match args.get(i) {
@@ -3945,19 +3951,44 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Some(Value::Number(v)) => *v as u32,
             _ => 0,
         };
-        let (copper, silver, gold, platinum, item, exp) = if let Some(Value::Table(t)) = args.get(1)
-        {
+        let target = match args.first() {
+            Some(Value::UserData(u)) => crate::entity_ref(u).map_or(0, |r| r.id),
+            _ => 0,
+        };
+        let mut items = [-1i32; 8];
+        let mut faction = false;
+        let mut reward_faction = (0u32, 0i32);
+        let (copper, silver, gold, platinum, exp) = if let Some(Value::Table(t)) = args.get(1) {
             let g = |k: &str| t.get::<Option<u32>>(k).ok().flatten().unwrap_or(0);
-            (
-                g("copper"),
-                g("silver"),
-                g("gold"),
-                g("platinum"),
-                g("itemid"),
-                g("exp"),
-            )
+            if let Some(id) = t.get::<Option<u32>>("itemid").ok().flatten() {
+                items[0] = id as i32;
+            }
+            // an items table replaces itemid (as the C++ does), up to the first nil
+            if let Ok(Some(list)) = t.get::<Option<mlua::Table>>("items") {
+                for (i, slot) in items.iter_mut().enumerate() {
+                    match list.get::<Option<u32>>(i + 1).ok().flatten() {
+                        Some(id) => *slot = id as i32,
+                        None => break,
+                    }
+                }
+            }
+            match t.get::<Value>("faction")? {
+                Value::Table(f) => {
+                    reward_faction = (
+                        f.get::<Option<u32>>(1).ok().flatten().unwrap_or(0),
+                        f.get::<Option<i32>>(2).ok().flatten().unwrap_or(0),
+                    )
+                }
+                Value::Boolean(b) => faction = b,
+                _ => {}
+            }
+            (g("copper"), g("silver"), g("gold"), g("platinum"), g("exp"))
         } else {
-            (n(1), n(2), n(3), n(4), n(5), n(6))
+            // the positional overload's struct is zeroed (memset), the table one starts at -1
+            items = [0; 8];
+            items[0] = n(5) as i32;
+            faction = matches!(args.get(7), Some(Value::Boolean(true)));
+            (n(1), n(2), n(3), n(4), n(6))
         };
         if copper | silver | gold | platinum != 0 {
             crate::handin::note_money(lua, e.r.id, copper, silver, gold, platinum);
@@ -3969,19 +4000,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 platinum,
             });
         }
-        if item != 0 {
+        for &item in items.iter().filter(|&&i| i > 0) {
             e.host.client_summon_item(
                 e.r.id,
                 &crate::host::SummonItem {
-                    item_id: item,
+                    item_id: item as u32,
                     charges: -1,
                     augments: [0; 5],
                 },
             );
         }
-        if exp != 0 {
-            e.host.client_add_exp(e.r.id, exp);
-        }
+        e.host.act(HostAction::QuestReward {
+            client: e.r.id,
+            target,
+            coin: [copper, silver, gold, platinum],
+            items,
+            exp,
+            faction,
+            reward_faction,
+        });
         Ok(())
     });
     m.add_method(
@@ -5702,6 +5739,29 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Ok(())
     });
     def!("send_player_handin_event", |_l, _inn, _a: ()| Ok(()));
+    // get_quest_item() / get_quest_spell(): QuestManager::GetQuestItem / GetQuestSpell, the item (spell) of the
+    // running item (spell) event; a null one otherwise
+    def!("get_quest_item", |_l, inn, _a: ()| {
+        let item = inn.st.borrow().running.last().and_then(|r| r.item.clone());
+        Ok(item.map_or_else(ItemInst::default, |(info, exp)| {
+            let mut i = ItemInst::new(info);
+            i.exp = exp;
+            i
+        }))
+    });
+    def!("get_quest_spell", |_l, inn, _a: ()| {
+        let spell = inn.st.borrow().running.last().and_then(|r| r.spell);
+        Ok(match spell {
+            Some(id) => crate::bindings::Spell {
+                id,
+                valid: inn.host.is_valid_spell(id),
+            },
+            None => crate::bindings::Spell {
+                id: 0,
+                valid: false,
+            },
+        })
+    });
     // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
     // general and bag slots (a stack counts its charges); with remove, those items are deleted
     def!("collect_items", |_l, inn, a: (u32, bool)| {

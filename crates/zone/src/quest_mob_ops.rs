@@ -678,11 +678,18 @@ impl Server {
                 }
             }
             MobOp::AreaRegen { which, value } => {
-                // Client::Enable/DisableArea*Regen: the appearance types 35 (HP), 36 (mana), 37 (endurance)
-                // carry the value per mille (the client does the regenerating)
+                // Client::EnableAreaHPRegen, Client::EnableAreaManaRegen, Client::EnableAreaEndRegen,
+                // Client::EnableAreaRegens, Client::DisableAreaHPRegen, Client::DisableAreaManaRegen,
+                // Client::DisableAreaEndRegen, Client::DisableAreaRegens: the appearance types 35 (HP), 36 (mana),
+                // 37 (endurance) carry the value per mille, and the client keeps the multiplier for its server
+                // side regen
                 let v = value.map_or(1000, |v| v as u32);
                 for (i, typ) in [35u16, 36, 37].into_iter().enumerate() {
                     if which == 3 || usize::from(which) == i {
+                        // the multiplier the server's own regen uses (Calc*Regen)
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            c.vitals.area_regen[i] = value.map_or(1.0, |v| v as f32 * 0.001);
+                        }
                         let mut sa: crate::structs::emu::SpawnAppearance_Struct =
                             crate::pod::zeroed();
                         (sa.spawn_id, sa.r#type, sa.parameter) = (id, typ, v);
@@ -1773,6 +1780,23 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, [(35, 2500), (36, 2500), (37, 2500), (36, 1000)]);
+        // the server's own HP regen follows the multiplier (Client::CalcHPRegen's AreaHPRegen). Before, only the
+        // packets were sent and the server regen stayed at 1.0
+        assert_eq!(s.entity.clients[&cid].vitals.area_regen, [2.5, 1.0, 2.5]);
+        let hp = |s: &crate::Server| {
+            s.entity.clients[&cid].calc_hp_regen(&s.combat_data, &s.rules, false)
+        };
+        s.entity.clients.get_mut(&cid).unwrap().level = 50;
+        let boosted = hp(&s);
+        s.quest_mob_op(
+            cid,
+            MobOp::AreaRegen {
+                which: 3,
+                value: None,
+            },
+        );
+        assert_eq!(s.entity.clients[&cid].vitals.area_regen, [1.0; 3]);
+        assert!(boosted > hp(&s), "{boosted} {}", hp(&s));
     }
 
     /// Mob:BuffFade*: by slot, the beneficial or the detrimental ones, the detrimental ones of one caster, the songs.

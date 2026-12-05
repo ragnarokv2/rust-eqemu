@@ -4012,7 +4012,7 @@ eq.check_name_filter	present	crates/eq-quest-lua		function
 eq.check_title	present	crates/eq-quest-lua		function
 eq.clear_areas	present	crates/eq-quest-lua		function
 eq.clear_npctype_cache	present	crates/eq-quest-lua		function
-eq.clear_opcode	missing			function
+eq.clear_opcode	present	crates/eq-quest-lua		function
 eq.clear_proximity	present	crates/eq-quest-lua		function
 eq.clear_spawn_timers	present	crates/eq-quest-lua		function
 eq.clock	present	crates/eq-quest-lua		function
@@ -4254,8 +4254,8 @@ eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count_by_zone_id	present	crates/eq-quest-lua		function
 eq.get_qglobals	present	crates/eq-quest-lua		function, 4 overloads
-eq.get_quest_item	missing			function
-eq.get_quest_spell	missing			function
+eq.get_quest_item	present	crates/eq-quest-lua		function
+eq.get_quest_spell	present	crates/eq-quest-lua		function
 eq.get_race_bitmask	present	crates/eq-quest-lua		function
 eq.get_race_name	present	crates/eq-quest-lua		function
 eq.get_raid_id_by_char_id	present	crates/eq-quest-lua		function
@@ -4544,7 +4544,7 @@ eq.load_encounter_with_data	present	crates/eq-quest-lua		function
 eq.log	present	crates/eq-quest-lua		function
 eq.log_combat	present	crates/eq-quest-lua		function
 eq.log_spells	present	crates/eq-quest-lua		function
-eq.map_opcodes	missing			function
+eq.map_opcodes	present	crates/eq-quest-lua		function
 eq.marquee	present	crates/eq-quest-lua		function, 3 overloads
 eq.merchant_count_item	present	crates/eq-quest-lua		function
 eq.merchant_set_item	present	crates/eq-quest-lua		function, 2 overloads
@@ -4565,7 +4565,7 @@ eq.popup_table_cell	present	crates/eq-quest-lua		function, 2 overloads
 eq.popup_table_row	present	crates/eq-quest-lua		function
 eq.process_mobs_while_zone_empty	present	crates/eq-quest-lua		function
 eq.rain	present	crates/eq-quest-lua		function
-eq.register_item_event	missing			function, 2 overloads
+eq.register_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_spell_event	present	crates/eq-quest-lua		function, 2 overloads
@@ -4640,7 +4640,7 @@ eq.uncomplete_task	present	crates/eq-quest-lua		function
 eq.unique_spawn	present	crates/eq-quest-lua		function, 2 overloads
 eq.unload_encounter	present	crates/eq-quest-lua		function
 eq.unload_encounter_with_data	present	crates/eq-quest-lua		function
-eq.unregister_item_event	missing			function, 2 overloads
+eq.unregister_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_spell_event	present	crates/eq-quest-lua		function, 2 overloads

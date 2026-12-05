@@ -594,6 +594,13 @@ impl Server {
                         z.zone_signals.push_back(value as i32);
                     }
                 }
+                // eq.clear_opcode(op) / eq.map_opcodes(): ClearMappedOpcode / MapOpcodes (every handler back)
+                "clear_opcode" => {
+                    if let Ok(op) = u16::try_from(value) {
+                        self.cleared_opcodes.insert(eq_rof2::EmuOp(op));
+                    }
+                }
+                "map_opcodes" => self.cleared_opcodes.clear(),
                 // eq.remove_spawn_point(spawn2_id)
                 "remove_spawn_point" => self.remove_spawn_point(value as u32).await,
                 // eq.end_dz_task([send_fail]): TaskManager::EndCurrentDzTask, ServerOP_SharedTaskEndByDz
@@ -1473,6 +1480,56 @@ impl Server {
                     language_skill,
                     &eq_db_repos::latin1_encode(&message),
                 );
+            }
+            HostAction::QuestReward {
+                client,
+                target,
+                coin,
+                items,
+                exp,
+                faction,
+                reward_faction,
+            } => {
+                let id = client as u16;
+                let t = target as u16;
+                // Mob::IsCharmed of an NPC target
+                let charmed = self
+                    .entity
+                    .npcs
+                    .get(&t)
+                    .and_then(|n| n.pet.as_ref())
+                    .is_some_and(|p| p.pet_type == 3);
+                let (mut q_faction, mut q_mod) = (reward_faction.0, reward_faction.1);
+                if reward_faction.0 != 0 && reward_faction.1 != 0 && !charmed {
+                    self.reward_faction(id, reward_faction.0 as i32, reward_faction.1)
+                        .await;
+                }
+                // the legacy flag: the NPC's own faction hits, as a quest
+                if faction
+                    && !charmed
+                    && let Some(nf) = self.entity.npcs.get(&t).map(|n| n.npc_type.combat.faction)
+                {
+                    Box::pin(self.set_faction_level(id, nf, true)).await;
+                    (q_faction, q_mod) = (self.primary_faction_of(t) as u32, 1);
+                }
+                if exp > 0 {
+                    self.client_add_exp(id, exp).await;
+                }
+                // QuestReward_Struct: mob_id, target_id, exp_reward, faction, faction_mod, copper, silver, gold,
+                // platinum, item_id[8]
+                let mut p = Vec::with_capacity(68);
+                for v in [target, client, exp, q_faction, q_mod as u32] {
+                    p.extend(v.to_le_bytes());
+                }
+                for v in coin {
+                    p.extend(v.to_le_bytes());
+                }
+                for v in items {
+                    p.extend(v.to_le_bytes());
+                }
+                if let Some(c) = self.cl(id) {
+                    c.queue(eq_rof2::ops::OP_Sound, p);
+                }
             }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
@@ -2629,6 +2686,93 @@ mod weather_tests {
         assert!(d.windows(8).any(|w| w == b"ZServer\0"));
         assert!(d.windows(6).any(|w| w == b"hello\0"));
         assert!(d.windows(4).any(|w| w == b"Bob\0"));
+    }
+
+    /// ClearMappedOpcode / MapOpcodes: a cleared opcode has no handler (its packet goes the unhandled way) until
+    /// the opcodes are mapped again. Before, eq.clear_opcode and eq.map_opcodes did not exist.
+    #[tokio::test]
+    async fn clear_opcode_until_map_opcodes() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        c.conn_state = crate::client::ConnState::ClientConnectFinished;
+        let a = s.entity.add_client(c);
+        let op = eq_rof2::ops::OP_Camp;
+        s.unhandled_opcodes.clear();
+        s.handle_packet(a, op, &[]).await;
+        assert!(s.unhandled_opcodes.is_empty());
+        s.quest_do(HostAction::ZoneSet {
+            key: "clear_opcode",
+            value: i64::from(op.0),
+        })
+        .await;
+        s.unhandled_opcodes.clear();
+        s.handle_packet(a, op, &[]).await;
+        assert_eq!(s.unhandled_opcodes.get("OP_Camp"), Some(&1));
+        s.quest_do(HostAction::ZoneSet {
+            key: "map_opcodes",
+            value: 0,
+        })
+        .await;
+        s.unhandled_opcodes.clear();
+        s.handle_packet(a, op, &[]).await;
+        assert!(s.unhandled_opcodes.is_empty());
+    }
+
+    /// Client::QuestReward's window: QuestReward_Struct in OP_Sound with the NPC, the client, the experience, the
+    /// coin and the items; the legacy faction flag puts the NPC's primary faction in with amount 1. Before, no
+    /// reward window was sent and the faction flag did nothing.
+    #[tokio::test]
+    async fn quest_reward_sends_the_reward_window() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = crate::client::ClientState::Connected;
+        let a = s.entity.add_client(c);
+        let mut t = crate::npc_types::NpcType::default();
+        t.combat.faction = -55;
+        let n = s.add_npc(crate::npc::Npc::new(
+            std::sync::Arc::new(t),
+            0,
+            [0.0; 4],
+            None,
+        ));
+        s.quest_do(HostAction::QuestReward {
+            client: u32::from(a),
+            target: u32::from(n),
+            coin: [1, 2, 3, 4],
+            items: [1001, 0, 0, 0, 0, 0, 0, 0],
+            exp: 0,
+            faction: true,
+            reward_faction: (0, 0),
+        })
+        .await;
+        let p: Vec<Vec<u8>> = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_Sound)
+            .map(|(_, d)| d.clone())
+            .collect();
+        assert_eq!(p.len(), 1);
+        let u = |i: usize| u32::from_le_bytes(p[0][i * 4..i * 4 + 4].try_into().unwrap());
+        assert_eq!(p[0].len(), 68);
+        assert_eq!((u(0), u(1), u(2)), (u32::from(n), u32::from(a), 0));
+        // an npc_faction_id of -55 is its own primary faction
+        assert_eq!((u(3) as i32, u(4)), (-55, 1));
+        assert_eq!((u(5), u(6), u(7), u(8), u(9)), (1, 2, 3, 4, 1001));
     }
 
     /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and

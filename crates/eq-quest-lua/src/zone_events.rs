@@ -120,6 +120,7 @@ impl Inner {
             owner: None,
             initiator: None,
             encounter: String::new(),
+            ..Default::default()
         };
         self.run((script, event), func, running, |lua, t| {
             t.set(

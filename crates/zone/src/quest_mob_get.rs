@@ -1507,6 +1507,27 @@ impl Server {
                     self.set_hide_me(id, a[0] != 0.0).await;
                 }
             }
+            // Mob::RestoreHealth of a client: Client::SetMaxHP (nothing for a dead client; the hit points to
+            // the max, then Save), then SendHPUpdate. An NPC goes the sync way (Mob::SetMaxHP)
+            "RestoreHealth" if self.entity.clients.contains_key(&id) => {
+                if self.entity.clients[&id].combat.dead {
+                    return;
+                }
+                if let Some((_, max)) = self.mob_hp(id) {
+                    self.set_hp_and_send(id, max);
+                }
+                Box::pin(self.client_save(id, 0)).await;
+            }
+            // Client::AddPVPPoints: the current and career points, Save, then SendPVPStats
+            "AddPVPPoints" => {
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(n);
+                c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(n);
+                Box::pin(self.client_save(id, 0)).await;
+                self.send_pvp_stats(id);
+            }
             // eq.collect_items(item, true): QuestManager::collectitems_processSlot deletes each match
             "CollectItemsRemove" => {
                 for slot in self.collect_item_slots(id, n) {
@@ -1931,14 +1952,6 @@ impl Server {
             "SetHorseId" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     c.horse_id = a[0] as i64 as u16;
-                }
-                return;
-            }
-            "AddPVPPoints" => {
-                if let Some(c) = self.entity.clients.get_mut(&id) {
-                    let p = a[0] as i64 as u32;
-                    c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(p);
-                    c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(p);
                 }
                 return;
             }
@@ -2733,6 +2746,23 @@ mod tests {
         s.quest_mob_set_async(id, "AddPVPPoints", [6.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.PVPCurrentPoints }, 6);
+        // Client::AddPVPPoints ends with SendPVPStats. Before, the client was not told
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_PVPStats)
+        );
+        // Client::SetMaxHP through RestoreHealth: a dead client keeps its hit points. Before, it was healed
+        s.entity.clients.get_mut(&id).unwrap().max_hp = 100;
+        let max = 100;
+        s.set_hp_and_send(id, 1);
+        s.entity.clients.get_mut(&id).unwrap().combat.dead = true;
+        s.quest_mob_set_async(id, "RestoreHealth", [0.0; 4]).await;
+        assert_eq!(s.mob_hp(id).unwrap().0, 1);
+        s.entity.clients.get_mut(&id).unwrap().combat.dead = false;
+        s.quest_mob_set_async(id, "RestoreHealth", [0.0; 4]).await;
+        assert_eq!(s.mob_hp(id).unwrap().0, max);
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);

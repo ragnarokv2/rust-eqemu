@@ -4194,3 +4194,7 @@ functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go 
 functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
+functions	zone/client.cpp Client::GetATKRating	excluded		only the zone's web API (api_service.cpp) calls it; bots have their own
+functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,

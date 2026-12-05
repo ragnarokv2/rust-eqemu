@@ -920,7 +920,7 @@ zone/client.cpp Client::AddPVPPoints	present	crates/zone/src/quest_mob_get.rs	-
 zone/client.cpp Client::AddPacket	present	crates/zone/src/client.rs	-	2 definitions
 zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
-zone/client.cpp Client::AddRespawnOption	unknown		-	
+zone/client.cpp Client::AddRespawnOption	excluded	no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/client.cpp Client::ApplySpell	present	crates/eq-quest-lua/src/bindings.rs	-	
@@ -1003,7 +1003,7 @@ zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-
 zone/client.cpp Client::GarbleMessage	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::GetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/client.cpp Client::GetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
-zone/client.cpp Client::GetATKRating	unknown		-	
+zone/client.cpp Client::GetATKRating	excluded	only the zone's web API (api_service.cpp) calls it; bots have their own	-	evidence.tsv
 zone/client.cpp Client::GetAccountAge	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::GetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/client.cpp Client::GetAccountBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
@@ -1153,7 +1153,7 @@ zone/client.cpp Client::RemoveGroupXTargets	present	crates/zone/src/group_roles.
 zone/client.cpp Client::RemoveItem	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::RemoveItemBySerialNumber	present	crates/zone/src/parcels.rs	-	
 zone/client.cpp Client::RemoveRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
-zone/client.cpp Client::RemoveRespawnOption	unknown		-	2 definitions
+zone/client.cpp Client::RemoveRespawnOption	excluded	no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/client.cpp Client::RemoveXTarget	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::ReportConnectingState	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/client.cpp Client::RequestPendingDzInvite	present	crates/zone/src/dz.rs	-	
@@ -1389,7 +1389,7 @@ zone/client_packet.cpp ClearMappedOpcode	present	crates/eq-quest-lua/src/eq_worl
 zone/client_packet.cpp Client::CanTradeFVNoDropItem	present	crates/zone/src/inventory.rs	-	
 zone/client_packet.cpp Client::CheckAutoIdleAFK	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp Client::CompleteConnect	present	crates/zone/src/client_packet.rs	-	
-zone/client_packet.cpp Client::GetSharedTaskId	unknown		-	
+zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	-	evidence.tsv
 zone/client_packet.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	
 zone/client_packet.cpp Client::Handle_0x0193	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_Connect_OP_ApproveZone	present	crates/zone/src/client_packet.rs	-	evidence.tsv

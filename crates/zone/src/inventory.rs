@@ -180,7 +180,7 @@ fn link_wrap(body: String, text: String) -> String {
     if text.is_empty() {
         return "<LINKER ERROR>".into();
     }
-    format!("{x}{body}{text}{x}", x = '')
+    format!("{x}{body}{text}{x}", x = '\x12')
 }
 
 /// `SAYLINK_ITEM_ID`: the item id of a quest saylink (0xFFFFF unless an eq_rof2 extension says another)
@@ -342,6 +342,20 @@ pub(crate) enum Save<'a> {
     Inst(&'a ItemInstance, i16),
     /// SaveCursor(character_id, ...)
     Cursor,
+}
+
+/// `Client::SlotConvert2`: the material slot of an armor slot; every other slot gives 0 (the head).
+fn slot_convert2(slot: i16) -> usize {
+    match slot {
+        invslot::slotHead => 0,
+        invslot::slotChest => 1,
+        invslot::slotArms => 2,
+        invslot::slotWrist1 => 3,
+        invslot::slotHands => 4,
+        invslot::slotLegs => 5,
+        invslot::slotFeet => 6,
+        _ => 0,
+    }
 }
 
 impl Server {
@@ -1782,10 +1796,10 @@ impl Server {
             // (bazaar) is not ported
             self.quest_swap_events(id, src, dst, &src_i, dst_inst.as_ref());
         }
-        // SendWearChange(SlotConvert2(dst)) for an equipment slot: the 7 armor slots, any other is 0 (head)
-        if dst <= invslot::EQUIPMENT_END {
-            let m = crate::inventory_profile::InventoryProfile::calc_material_from_slot(dst);
-            self.send_wear_change(id, if m <= 6 { usize::from(m) } else { 0 });
+        // SendWearChange(SlotConvert2(dst)) for an equipment slot (SlotConvert2 maps any slot but the armor to the
+        // head, the second wrist too)
+        if (0..=invslot::EQUIPMENT_END).contains(&dst) {
+            self.send_wear_change(id, slot_convert2(dst));
         }
         // Step 7: save
         if src == invslot::slotCursor {
@@ -2362,6 +2376,52 @@ mod tests {
         assert_eq!(strength(&mut s), 9);
     }
 
+    /// `Client::SwapItem`: a move into an equipment slot sends `SendWearChange(SlotConvert2(dst))`, the chest
+    /// as material slot 1; a move into the general inventory sends none. Before, equipping armor sent no wear
+    /// change, so the others saw the old look until they zoned.
+    #[tokio::test]
+    async fn equipping_armor_sends_the_wear_change() {
+        let (mut s, id) = server_with_client();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let chest = test_item(16, |d| {
+            d.Slots = 1 << 17;
+            d.Races = 65535;
+            d.Classes = 65535;
+            d.Material = 3;
+        });
+        put(&mut s, id, 23, chest, 0);
+        s.cl(id).unwrap().client_state = crate::client::ClientState::Connected;
+        let wear = |s: &mut Server| -> Vec<u8> {
+            s.cl(id)
+                .unwrap()
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_WearChange)
+                .map(|(_, b)| {
+                    let w: eq_rof2::structs::emu::WearChange_Struct =
+                        eq_rof2::pod::read(b).unwrap();
+                    w.wear_slot_id
+                })
+                .collect()
+        };
+        let mut mi = MoveItem {
+            from_slot: 23,
+            to_slot: 17,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        assert_eq!(wear(&mut s), [1]);
+        let mut mi = MoveItem {
+            from_slot: 17,
+            to_slot: 24,
+            number_in_stack: 0,
+        };
+        assert!(s.swap_item(id, &mut mi).await);
+        assert_eq!(wear(&mut s), [1], "a move into the inventory");
+    }
+
     #[tokio::test]
     async fn wearing_and_removing_an_item_raise_the_equip_events() {
         let (mut s, id) = server_with_client();
@@ -2555,7 +2615,7 @@ mod link_tests {
     /// group, evolve level, ornament icon, hash), the item name, 0x12 - written out by hand piece by piece.
     #[test]
     fn item_links_are_the_engines_bytes() {
-        let x12 = '';
+        let x12 = '\x12';
         // a plain item: id 13071 = 0x0330F
         let plain = item(13071, 0, "Rat Whiskers");
         let want = format!(

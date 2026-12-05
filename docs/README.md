@@ -1,9 +1,10 @@
 # Documentation index
 
-Every document of the repository, grouped by what it is for. Links are relative to this folder.
+Repository documentation, grouped by purpose.
 
 ## Project
 
+- Read the [rust-eqemu book](https://ragnarokv2.github.io/rust-eqemu/) for setup, architecture, contributor guides and generated status. [Build the book locally](book/README.md).
 - [README.md](../README.md): A port of the EQEmu server to Rust, one program at a time; each Rust binary is a drop-in for one C++ exe.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): This project ports the EQEmu server to Rust one program at a time, and the C++ is the spec.
 - [CLAUDE.md](../CLAUDE.md): The four commands CI runs and fails on before every push, and the rules for the generated ledger and the bot scenarios.
@@ -22,6 +23,7 @@ Every document of the repository, grouped by what it is for. Links are relative 
 
 - [crates/eq-bot/README.md](../crates/eq-bot/README.md): A headless RoF2 client for testing EQEmu servers: the Rust ports in this repo, and the vanilla upstream C++ servers for differential parity tests.
 - [crates/eq-bot/DIFF.md](../crates/eq-bot/DIFF.md): The differential harness, which runs one bot scenario against the vanilla upstream C++ servers and the Rust servers and compares what the bot received and the database rows written.
+- [crates/eq-bot/COMPARE.md](../crates/eq-bot/COMPARE.md): The C++ and the Rust servers under the same bot load, one after the other: step latencies, failures, memory, CPU time and crashes side by side.
 - [crates/eq-quest-lua/README.md](../crates/eq-quest-lua/README.md): The Lua quest engine of EQEmu's zone (upstream 1d9cb5c) on mlua with a vendored LuaJIT; Lua is the only quest interface.
 - [crates/eq-rof2/README.md](../crates/eq-rof2/README.md): A port of EQEmu's RoF2 client patch layer, which converts the server's internal packet structs to the RoF2 wire format and back.
 - [crates/loginserver/README.md](../crates/loginserver/README.md): A port of EQEmu's loginserver (`rust-login`) to Rust, with the C++ source as the spec.

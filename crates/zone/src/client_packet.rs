@@ -410,7 +410,7 @@ impl Server {
             OP_ControlBoat => self.handle_control_boat(id, d),
             OP_SetStartCity => heap(|| self.handle_set_start_city(id, d)).await,
             OP_CombatAbility => heap(|| self.handle_combat_ability(id, d)).await,
-            OP_Taunt => self.handle_taunt(id, d),
+            OP_Taunt => heap(|| self.handle_taunt(id, d)).await,
             OP_FeignDeath => self.handle_feign_death(id),
             OP_Disarm => self.handle_disarm(id, d),
             OP_Mend => self.handle_mend(id),

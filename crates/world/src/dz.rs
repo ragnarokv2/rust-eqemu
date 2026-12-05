@@ -173,7 +173,8 @@ impl World {
         }
     }
 
-    /// SharedTaskManager::RemoveActiveInvitationByCharacterID (SharedTaskManager not ported:
-    /// there are no invitations to remove)
-    pub fn shared_task_remove_invitation(&mut self, _char_id: u32) {}
+    /// SharedTaskManager::RemoveActiveInvitationByCharacterID (ClientListEntry::LeavingZone)
+    pub fn shared_task_remove_invitation(&mut self, char_id: u32) {
+        self.shared_tasks.remove_invitation(char_id);
+    }
 }

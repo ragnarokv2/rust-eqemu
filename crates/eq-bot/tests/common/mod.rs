@@ -54,6 +54,12 @@ const EMPTY: &[&str] = &[
     "account",
     "character_data",
     "character_bind",
+    // `#show peqzone_flags` and `#show quest_globals` read these
+    "character_peqzone_flags",
+    "quest_globals",
+    // `#set title` creates a title row when the character has none
+    "titles",
+    "player_titlesets",
     "character_skills",
     "character_languages",
     "character_material",

@@ -2388,10 +2388,10 @@ mod mutator_tests {
     fn the_mail_packet_has_from_to_subject_and_the_message() {
         let p = ucs_mail_packet("Bob", "Alice", "Hi", "Body text");
         assert_eq!(p.len(), 256 + "Body text".len() + 1);
-        assert_eq!(&p[..6], b"Alice ");
-        assert_eq!(&p[64..68], b"Bob ");
-        assert_eq!(&p[128..131], b"Hi ");
-        assert_eq!(&p[256..], b"Body text ");
+        assert_eq!(&p[..6], b"Alice\0");
+        assert_eq!(&p[64..68], b"Bob\0");
+        assert_eq!(&p[128..131], b"Hi\0");
+        assert_eq!(&p[256..], b"Body text\0");
         // a field that is too long is cut to leave its terminator
         let long = "x".repeat(100);
         let p = ucs_mail_packet(&long, "A", "S", "m");

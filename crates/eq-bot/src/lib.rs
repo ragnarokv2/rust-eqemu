@@ -9,10 +9,12 @@
 //! - [`scenario`]: the scenario list `eq-bot-run` runs
 
 pub mod bot;
+pub mod compare;
 pub mod diff;
 pub mod login;
 pub mod model;
 pub mod net;
+pub mod procstat;
 pub mod scenario;
 pub mod soak;
 pub mod wire;

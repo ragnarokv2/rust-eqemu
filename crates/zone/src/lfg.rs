@@ -1159,7 +1159,7 @@ mod tests {
             .1
             .clone();
         assert_eq!(le(&p, 0), 1);
-        assert_eq!(&p[12..23], b"we recruit ");
+        assert_eq!(&p[12..23], b"we recruit\0");
         assert_eq!(
             (le(&p, 524), le(&p, 528), le(&p, 532), le(&p, 536)),
             (10, 60, 0xff, 5)

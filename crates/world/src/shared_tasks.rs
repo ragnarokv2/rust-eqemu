@@ -192,6 +192,12 @@ impl SharedTasks {
         });
     }
 
+    /// SharedTaskManager::RemoveActiveInvitationByCharacterID: a player who left a zone without
+    /// answering is no longer invited (and can be invited again)
+    pub fn remove_invitation(&mut self, character_id: u32) {
+        self.invitations.retain(|i| i.character_id != character_id);
+    }
+
     /// the invitations of a task that is gone
     fn drop_invitations_of_task(&mut self, shared_task_id: i64) {
         self.invitations
@@ -1987,6 +1993,36 @@ mod tests {
         assert_eq!(s.invitations.len(), 2, "one per player");
         s.drop_invitations_of_task(2);
         assert!(s.invitations.is_empty(), "gone with the task");
+    }
+
+    /// A player who leaves the zone without answering is no longer invited: an invitation left
+    /// behind refused every later one ("already invited") until its task ended.
+    #[test]
+    fn leaving_the_zone_withdraws_the_invitation() {
+        let cfg = crate::config::Config::parse(
+            r#"{"server":{"world":{"shortname":"tst","longname":"Test","key":"k",
+            "address":"10.0.0.1","localaddress":"127.0.0.1","bind_address":"127.0.0.1",
+            "loginserver1":{"host":"127.0.0.1","port":"1","account":"a","password":"p"}},
+            "zones":{"ports":{"low":"7000","high":"7002"}}}}"#,
+        )
+        .unwrap();
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut w = World::new(
+            cfg,
+            crate::rules::Rules::default(),
+            crate::db::Db::offline(),
+            tx,
+        );
+        w.shared_tasks.queue_invitation(1, 7);
+        w.shared_tasks.queue_invitation(1, 8);
+        w.shared_task_remove_invitation(7);
+        let left: Vec<u32> = w
+            .shared_tasks
+            .invitations
+            .iter()
+            .map(|i| i.character_id)
+            .collect();
+        assert_eq!(left, [8]);
     }
 
     #[test]

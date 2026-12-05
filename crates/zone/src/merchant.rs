@@ -466,7 +466,8 @@ impl Client {
             return false;
         }
 
-        player_copper -= copper as i64;
+        // as the C++ counts it (a script may ask for any amount)
+        player_copper = player_copper.wrapping_sub(copper as i64);
         if player_copper <= 0 {
             copper = player_copper.unsigned_abs();
             self.pp.copper = 0;
@@ -1961,7 +1962,7 @@ mod tests {
         let (_, b) = msgs.last()?;
         let text = String::from_utf8_lossy(b).into_owned();
         let digits: String = text
-            .split(' ')
+            .split('\0')
             .filter_map(|p| p.parse::<u32>().ok().filter(|v| (1100..1300).contains(v)))
             .map(|v| v.to_string())
             .next()?;

@@ -30,7 +30,7 @@ impl Server {
         charges.clamp(1, i64::from(i16::MAX)) as i16
     }
 
-    /// `CheckLoreConflict` + `DuplicateLoreMessage`: false (and the message) when the client has the lore
+    /// `CheckLoreConflict` + `Client::DuplicateLoreMessage`: false (and the message) when the client has the lore
     /// item already; false for a target that is not a client.
     pub(crate) fn lore_free(&mut self, target: u16, item: &crate::item_data::ItemData) -> bool {
         let Some(c) = self.entity.clients.get_mut(&target) else {

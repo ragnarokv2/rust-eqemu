@@ -1,4 +1,4 @@
-//! Spell target selection (zone/spells.cpp: DetermineSpellTargets, Mob::AESpell, BeamDirectional,
+//! Spell target selection (zone/spells.cpp: Mob::DetermineSpellTargets, Mob::AESpell, BeamDirectional,
 //! ConeDirectional; entity.cpp: GetTargetsForConeArea): from the spell's target type to the entities
 //! it touches, for a client or an NPC caster alike.
 //!
@@ -14,7 +14,10 @@
 //! The undead/summoned/animal/plant/dragon/giant target types take only a target of that body
 //! (`body_target_refusal`).
 //!
-//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells, and `CalcSpellPowerDistanceMod`.
+//! `CalcSpellPowerDistanceMod` is set here for every target but the caster; the landing scales the values it
+//! computes with `calc_spell_effect_value` (the instant hit point, mana and endurance family, Gate) by it. Not
+//! ported: the arms that read their base value themselves take it unscaled.
+//! Not ported: Project Illusion, aura and trap exclusions, faction checks for NPC against NPC area spells.
 
 use crate::Server;
 use crate::spell_data::SpellData;
@@ -777,6 +780,50 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::CalcSpellPowerDistanceMod`: a spell with distance columns scales its effect values by the caster's
+    /// distance to the target (1.0 at `min_dist`, 3.0 at `max_dist` here: 2.0 at half way, 3.0 beyond the end);
+    /// a later spell without them lands at its own value. Before, the distance columns were read by nothing
+    /// but the quest predicate and every target took the base value.
+    #[tokio::test]
+    async fn the_distance_mod_scales_a_spell_by_the_distance_to_its_target() {
+        let (mut s, caster, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        let far = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [0.0, 150.0, 0.0, 0.0],
+            None,
+        ));
+        s.entity.npcs.get_mut(&npc).unwrap().position = [30.0, 40.0, 0.0, 0.0];
+        let mut nuke = crate::spell_effects::tests::spell(4100, 0, -10, 0, true);
+        nuke.formula.target_type = st::TARGET;
+        nuke.formula.no_resist = 1;
+        nuke.range = 200.0;
+        nuke.extra.ints.min_dist = 0.0;
+        nuke.extra.ints.max_dist = 100.0;
+        nuke.extra.ints.min_dist_mod = 1.0;
+        nuke.extra.ints.max_dist_mod = 3.0;
+        s.spells.insert_for_test(nuke.clone());
+        let nuke = Arc::new(nuke);
+        s.spell_finished(caster, npc, &nuke).await;
+        s.spell_finished(caster, far, &nuke).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 80);
+        assert_eq!(s.entity.npcs[&far].current_hp, 70);
+        let mut plain = crate::spell_effects::tests::spell(4101, 0, -10, 0, true);
+        plain.formula.target_type = st::TARGET;
+        plain.formula.no_resist = 1;
+        plain.range = 200.0;
+        s.spells.insert_for_test(plain.clone());
+        s.spell_finished(caster, npc, &Arc::new(plain)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
 
     #[test]
     fn target_types_map_to_cast_actions() {

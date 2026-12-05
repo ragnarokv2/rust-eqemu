@@ -9,7 +9,9 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 
 ## 1. Pick a target
 
-- Candidates: notes that say what is missing (`grep -rn "Not ported" crates/zone/src`), an audit list, a bug the user reported.
+- Candidates: `scripts/candidates.sh [file regex]` (functions the ledger has as `unknown` with no snake_case
+  twin in `crates/` and a rule read or a message in their body), notes that say what is missing
+  (`grep -rn "Not ported" crates/zone/src`: they go stale, check them), an audit list, a bug the user reported.
 - Check each against the branch you are on, not `main`: a note or an audit made from another commit can be stale. Grep for the C++ function name in the Rust tree (the ledger's `docs/ledger/functions.tsv` says `present` or `unknown` for it) before starting.
 - Prefer what players meet often: spells, pets, loot, groups, songs.
 - A side-by-side read is the richest source once the `shortcut:` notes run out: one upstream file (`attack.cpp`,

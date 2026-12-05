@@ -329,6 +329,12 @@ async fn flow(pool: mysql_async::Pool) {
             .any(|x| x == [name.as_bytes(), b"\0"].concat())
     );
 
+    // the approved name is used once: a second create without a new approval is refused, and the
+    // character just made is left alone (it was replaced by a new level 1 character)
+    cl.send(op::OP_CharacterCreate, eq_rof2::pod::bytes(&cc))
+        .await;
+    assert_eq!(cl.expect(op::OP_ApproveName).await, vec![0]);
+
     // ---- the rows character creation wrote ----
     let row: (u32, u32, u32, u32, u32, u32) = c
         .query_first(format!(

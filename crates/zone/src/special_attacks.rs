@@ -1068,6 +1068,7 @@ impl Server {
         base_damage: i64,
         min_damage: i64,
         hate_override: i64,
+        reuse: i32,
     ) {
         if !self.attack_allowed(source, target) {
             return;
@@ -1117,8 +1118,41 @@ impl Server {
             hand,
             ..Default::default()
         };
-        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        let done =
+            Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        // the attacker that lost its target or died stops here (GetTarget, HasDied)
+        let has_target = self.entity.clients.get(&source).map_or_else(
+            || self.entity.npcs.get(&source).and_then(|n| n.combat.target),
+            |c| c.combat.target,
+        );
+        if has_target.is_none() || !self.fighter_alive(source) {
+            return;
+        }
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
+        // TrySkillProc(who, skill, ReuseTime * 1000): its ReuseTime is a uint16, so the product is cut to 16 bits
+        // (an NPC's reuse is in milliseconds already: kept)
+        let window = u32::from((reuse as u32).wrapping_mul(1000) as u16);
+        self.special_attack_skill_procs(source, target, s as i32, window, done > 0)
+            .await;
+    }
+
+    /// The skill procs of `DoSpecialAttackDamage`: the attempt, then the success when it hit (boxed as a `dyn`
+    /// future: a proc can lead back to a special attack, a cycle the `Send` check cannot follow).
+    #[inline(never)]
+    fn special_attack_skill_procs(
+        &mut self,
+        source: u16,
+        target: u16,
+        skill: i32,
+        window: u32,
+        hit: bool,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            Box::pin(self.try_skill_proc(source, target, skill, window, false, 0)).await;
+            if hit {
+                Box::pin(self.try_skill_proc(source, target, skill, window, true, 0)).await;
+            }
+        })
     }
 
     /// A client's bash: the off hand item's furious bash focus (`GetSpellFuriousBash`: SE_SpellHateMod with
@@ -1247,7 +1281,7 @@ impl Server {
         from: Body,
         to: Body,
         chance_mod: i32,
-    ) {
+    ) -> i64 {
         let mut d = d;
         // the state `TryHeadShot` / the archery bonus / `TryBackstab`'s chaotic stab read
         a.target_is_defender = self.entity.mob_ref(source).is_some_and(|_| {
@@ -1262,7 +1296,9 @@ impl Server {
         }
         a.chaotic_stab = self.chaotic_stab;
         a.backstab_haste_correction = self.rules.b("Combat:RogueBackstabHasteCorrection");
-        let Some(z) = self.zone.as_mut() else { return };
+        let Some(z) = self.zone.as_mut() else {
+            return 0;
+        };
         let (hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),
             &mut a,
@@ -1310,7 +1346,9 @@ impl Server {
         let no_hate = d.special[spec::AGGRO_IMMUNITY] != 0
             || d.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
             || a.special[25] != 0;
+        let done = hit_mod.damage_done;
         Box::pin(self.deliver_hit(source, target, hit_mod, (!no_hate).then_some(hate))).await;
+        done
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1416,8 +1454,16 @@ impl Server {
                 };
                 reuse = BASH_REUSE - 1 - skill_reduction;
                 reuse = reuse * haste_modifier / 100;
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, hate))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::BASH,
+                    damage,
+                    0,
+                    hate,
+                    reuse,
+                ))
+                .await;
                 self.start_ability_timer(id, timer_two, reuse);
             }
             Box::pin(self.flush_skill_saves()).await;
@@ -1463,6 +1509,7 @@ impl Server {
                         max_dmg,
                         0,
                         max_dmg,
+                        reuse,
                     ))
                     .await;
                 }
@@ -1533,12 +1580,13 @@ impl Server {
                     (d, d)
                 };
             reuse = KICK_REUSE - 1 - skill_reduction;
-            Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, hate)).await;
+            Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, hate, reuse))
+                .await;
             found = true;
         }
         if m_atk == 100 && m_skill == sk::BACKSTAB && class_id == class::ROGUE {
             reuse = BACKSTAB_REUSE - 1 - skill_reduction;
-            Box::pin(self.try_backstab(id, target)).await;
+            Box::pin(self.try_backstab(id, target, reuse)).await;
             found = true;
         }
         if !found {
@@ -1577,6 +1625,11 @@ impl Server {
         if !self.melee_range(a, b, los) {
             return;
         }
+        // Client::DoClassAttacks' ReuseTime for the skill procs: (reuse - 1) / (GetHaste() * 0.01), cut to an int
+        let haste = self
+            .fighter(id)
+            .map_or(100, |m| self.rules.f().haste(&m, &self.rules.formula, None));
+        let hasted = |r: i32| ((r - 1) as f32 / (haste as f32 * 0.01)) as i32;
         match skill {
             sk::BASH => {
                 self.do_anim(id, ANIM_TAIL_RAKE);
@@ -1588,15 +1641,31 @@ impl Server {
                 } else {
                     self.base_skill_damage_of(id, sk::BASH)
                 };
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, damage))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::BASH,
+                    damage,
+                    0,
+                    damage,
+                    hasted(BASH_REUSE),
+                ))
+                .await;
             }
             sk::FRENZY => {
                 self.check_increase_skill(id, sk::FRENZY, Some(target), 10);
                 self.do_anim(id, ANIM_1H_WEAPON);
                 let damage = self.base_skill_damage_of(id, sk::FRENZY);
-                Box::pin(self.do_special_attack_damage(id, target, sk::FRENZY, damage, 0, damage))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::FRENZY,
+                    damage,
+                    0,
+                    damage,
+                    hasted(FRENZY_REUSE),
+                ))
+                .await;
             }
             sk::KICK => {
                 self.do_anim(id, ANIM_KICK);
@@ -1605,8 +1674,16 @@ impl Server {
                 } else {
                     self.base_skill_damage_of(id, sk::KICK)
                 };
-                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, damage))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::KICK,
+                    damage,
+                    0,
+                    damage,
+                    KICK_REUSE - 1,
+                ))
+                .await;
             }
             sk::FLYING_KICK
             | sk::DRAGON_PUNCH
@@ -1615,7 +1692,8 @@ impl Server {
             | sk::ROUND_KICK => {
                 Box::pin(self.monk_special_attack(id, target, skill)).await;
             }
-            sk::BACKSTAB => Box::pin(self.try_backstab(id, target)).await,
+            // a riposte's backstab has no reuse
+            sk::BACKSTAB => Box::pin(self.try_backstab(id, target, 0)).await,
             _ => {}
         }
         Box::pin(self.flush_skill_saves()).await;
@@ -1692,12 +1770,13 @@ impl Server {
             max_dmg = DMG_INVULNERABLE;
         }
         let ht = max_dmg.max(0);
-        Box::pin(self.do_special_attack_damage(source, target, s, max_dmg, min_dmg, ht)).await;
+        Box::pin(self.do_special_attack_damage(source, target, s, max_dmg, min_dmg, ht, reuse))
+            .await;
         reuse
     }
 
     /// `Mob::TryBackstab`
-    pub(crate) async fn try_backstab(&mut self, source: u16, target: u16) {
+    pub(crate) async fn try_backstab(&mut self, source: u16, target: u16, reuse: i32) {
         if let Some(c) = self.entity.clients.get_mut(&source) {
             let ok =
                 item_view(c, invslot::slotPrimary).is_some_and(|w| w.item_type == ITEM_1H_PIERCING);
@@ -1732,7 +1811,7 @@ impl Server {
                     "Your fierce attack is executed with such grace, your target did not see it coming!",
                 );
             }
-            Box::pin(self.rogue_backstab(source, target)).await;
+            Box::pin(self.rogue_backstab(source, target, reuse)).await;
             if i32::from(self.fighter(source).map_or(0, |m| m.level))
                 >= self.rules.i("Combat:DoubleBackstabLevelRequirement")
                 && self.entity.clients.contains_key(&source)
@@ -1746,10 +1825,10 @@ impl Server {
                     );
                 if double {
                     if self.fighter_hp(target) > 0 {
-                        Box::pin(self.rogue_backstab(source, target)).await;
+                        Box::pin(self.rogue_backstab(source, target, reuse)).await;
                     }
                     if triple != 0 && self.fighter_hp(target) > 0 && self.roll(triple) {
-                        Box::pin(self.rogue_backstab(source, target)).await;
+                        Box::pin(self.rogue_backstab(source, target, reuse)).await;
                     }
                 }
             }
@@ -1763,14 +1842,14 @@ impl Server {
         }) {
             // Chaotic Backstab: a stab from any angle for the minimum damage, no double or triple
             self.chaotic_stab = true;
-            Box::pin(self.rogue_backstab(source, target)).await;
+            Box::pin(self.rogue_backstab(source, target, reuse)).await;
             if self.entity.clients.contains_key(&source) {
                 self.check_increase_skill(source, sk::BACKSTAB, Some(target), 10);
             }
             self.chaotic_stab = false;
             let double_front = self.bonus_sum(source, 473) as i32;
             if double_front != 0 && self.fighter_hp(target) > 0 && self.roll(double_front) {
-                Box::pin(self.rogue_backstab(source, target)).await;
+                Box::pin(self.rogue_backstab(source, target, reuse)).await;
             }
         } else {
             Box::pin(self.melee_swing(source, target, SLOT_PRIMARY)).await;
@@ -1778,7 +1857,7 @@ impl Server {
     }
 
     /// `Mob::RogueBackstab`
-    async fn rogue_backstab(&mut self, source: u16, target: u16) {
+    async fn rogue_backstab(&mut self, source: u16, target: u16, reuse: i32) {
         let wpn = self
             .entity
             .clients
@@ -1788,7 +1867,8 @@ impl Server {
             return;
         }
         let base = self.base_skill_damage_vs(source, sk::BACKSTAB, target);
-        Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base)).await;
+        Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base, reuse))
+            .await;
         self.do_anim(source, ANIM_1H_PIERCING);
     }
 
@@ -1797,7 +1877,8 @@ impl Server {
     // ---------------------------------------------------------------------------------------
 
     /// `Mob::Taunt(NPC* who, always_succeed, chance_bonus, from_spell, bonus_hate)` for a client
-    /// or an NPC taunter. The `TryCastOnSkillUse` and skill proc hooks are not ported.
+    /// or an NPC taunter, with the modern system's `TryCastOnSkillUse` and skill procs (attempt, and success
+    /// when it took) over a `TauntReuseTime * 1000` window. Boxed as a `dyn` future: a proc can lead back here.
     pub(crate) fn taunt(
         &mut self,
         taunter: u16,
@@ -1806,105 +1887,116 @@ impl Server {
         chance_bonus: i32,
         from_spell: bool,
         bonus_hate: i64,
-    ) {
-        let (Some(t), Some(w)) = (self.fighter(taunter), self.fighter(who)) else {
-            return;
-        };
-        let (Some(a), Some(b)) = (self.combat_body(taunter), self.combat_body(who)) else {
-            return;
-        };
-        if !from_spell && !self.melee_range(a, b, self.melee_los(a, b)) {
-            return;
-        }
-        let is_client = self.entity.clients.contains_key(&taunter);
-        if !always_succeed && is_client {
-            self.check_increase_skill(taunter, sk::TAUNT, Some(who), 10);
-        }
-        let hate_top = self
-            .entity
-            .npcs
-            .get(&who)
-            .and_then(|n| n.combat.hate.target());
-        let level_difference = i32::from(t.level) - i32::from(w.level);
-        if (!self.rules.b("Combat:TauntOverLevel") && level_difference < 0)
-            || w.special[spec::TAUNT_IMMUNITY] != 0
-        {
-            if let Some(c) = self.entity.clients.get_mut(&taunter) {
-                c.message_string(CHAT_SPELL_FAILURE, FAILED_TAUNT);
-            }
-            return;
-        }
-        let mut chance = if always_succeed { 100 } else { 0 };
-        if !self.rules.b("Combat:ClassicTauntSystem") {
-            let top_ratio = hate_top.map(|h| self.fighter_hp_ratio(h));
-            if top_ratio.is_none_or(|r| r >= 20.0) || chance_bonus != 0 {
-                chance = if chance_bonus != 0 { chance_bonus } else { 50 };
-            } else {
-                if level_difference < 0 {
-                    chance += level_difference * 3;
-                    chance = chance.max(20);
-                } else {
-                    chance += level_difference * 5;
-                    chance = chance.min(65);
-                }
-                if is_client && !always_succeed {
-                    let max = i32::from(self.combat_data.cap(t.class, t.level, sk::TAUNT));
-                    let falloff = f64::from(self.rules.r("Combat:TauntSkillFalloff"))
-                        * f64::from(max - t.get_skill(sk::TAUNT));
-                    chance = (f64::from(chance) - falloff) as i32;
-                }
-                chance = chance.max(1);
-            }
-        } else {
-            if t.level >= 60 && level_difference < 0 {
-                chance = match level_difference {
-                    d if d < -5 => 0,
-                    -5 => 10,
-                    d => 50 + d * 10,
-                };
-            } else {
-                chance = 50 * t.get_skill(sk::TAUNT) / (i32::from(w.level) * 5 + 5);
-                chance += level_difference * 5;
-                chance = chance.clamp(10, 50);
-            }
-            chance += self.rules.i("Combat:TauntChanceBonus");
-        }
-        let success = self.roll(chance);
-        if success {
-            let (their, mine) = self.entity.npcs.get(&who).map_or((0, 0), |n| {
-                (
-                    hate_top.map_or(0, |h| n.combat.hate.hate_of(h)),
-                    n.combat.hate.hate_of(taunter),
-                )
-            });
-            let amount = match hate_top {
-                Some(h) if h != taunter => {
-                    their - mine + bonus_hate + i64::from(self.rules.i("Combat:TauntOverAggro")) + 1
-                }
-                _ => 12,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            let (Some(t), Some(w)) = (self.fighter(taunter), self.fighter(who)) else {
+                return;
             };
-            if let Some(n) = self.entity.npcs.get_mut(&who) {
-                let rampage = n.rampage_ability();
-                n.combat.add_hate(taunter, amount, 0, rampage);
+            let (Some(a), Some(b)) = (self.combat_body(taunter), self.combat_body(who)) else {
+                return;
+            };
+            if !from_spell && !self.melee_range(a, b, self.melee_los(a, b)) {
+                return;
             }
-            // who->SayString(SUCCESSFUL_TAUNT, taunter): an NPC of a race that speaks (NPC::CanTalk)
-            let talks = self
+            let is_client = self.entity.clients.contains_key(&taunter);
+            if !always_succeed && is_client {
+                self.check_increase_skill(taunter, sk::TAUNT, Some(who), 10);
+            }
+            let hate_top = self
                 .entity
                 .npcs
                 .get(&who)
-                .is_some_and(|n| TALKING_RACES.binary_search(&n.race).is_ok());
-            if talks {
-                let name = self.clean_name(taunter);
-                // SUCCESSFUL_TAUNT: "I'll teach you to interfere with me %3."
-                self.pet_say_close(who, 1095, &[name]);
+                .and_then(|n| n.combat.hate.target());
+            let level_difference = i32::from(t.level) - i32::from(w.level);
+            if (!self.rules.b("Combat:TauntOverLevel") && level_difference < 0)
+                || w.special[spec::TAUNT_IMMUNITY] != 0
+            {
+                if let Some(c) = self.entity.clients.get_mut(&taunter) {
+                    c.message_string(CHAT_SPELL_FAILURE, FAILED_TAUNT);
+                }
+                return;
             }
-        } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
-            c.message_string(CHAT_SKILLS, FAILED_TAUNT);
-        }
+            let mut chance = if always_succeed { 100 } else { 0 };
+            if !self.rules.b("Combat:ClassicTauntSystem") {
+                let top_ratio = hate_top.map(|h| self.fighter_hp_ratio(h));
+                if top_ratio.is_none_or(|r| r >= 20.0) || chance_bonus != 0 {
+                    chance = if chance_bonus != 0 { chance_bonus } else { 50 };
+                } else {
+                    if level_difference < 0 {
+                        chance += level_difference * 3;
+                        chance = chance.max(20);
+                    } else {
+                        chance += level_difference * 5;
+                        chance = chance.min(65);
+                    }
+                    if is_client && !always_succeed {
+                        let max = i32::from(self.combat_data.cap(t.class, t.level, sk::TAUNT));
+                        let falloff = f64::from(self.rules.r("Combat:TauntSkillFalloff"))
+                            * f64::from(max - t.get_skill(sk::TAUNT));
+                        chance = (f64::from(chance) - falloff) as i32;
+                    }
+                    chance = chance.max(1);
+                }
+            } else {
+                if t.level >= 60 && level_difference < 0 {
+                    chance = match level_difference {
+                        d if d < -5 => 0,
+                        -5 => 10,
+                        d => 50 + d * 10,
+                    };
+                } else {
+                    chance = 50 * t.get_skill(sk::TAUNT) / (i32::from(w.level) * 5 + 5);
+                    chance += level_difference * 5;
+                    chance = chance.clamp(10, 50);
+                }
+                chance += self.rules.i("Combat:TauntChanceBonus");
+            }
+            let success = self.roll(chance);
+            if success {
+                let (their, mine) = self.entity.npcs.get(&who).map_or((0, 0), |n| {
+                    (
+                        hate_top.map_or(0, |h| n.combat.hate.hate_of(h)),
+                        n.combat.hate.hate_of(taunter),
+                    )
+                });
+                let amount = match hate_top {
+                    Some(h) if h != taunter => {
+                        their - mine
+                            + bonus_hate
+                            + i64::from(self.rules.i("Combat:TauntOverAggro"))
+                            + 1
+                    }
+                    _ => 12,
+                };
+                if let Some(n) = self.entity.npcs.get_mut(&who) {
+                    let rampage = n.rampage_ability();
+                    n.combat.add_hate(taunter, amount, 0, rampage);
+                }
+                // who->SayString(SUCCESSFUL_TAUNT, taunter): an NPC of a race that speaks (NPC::CanTalk)
+                let talks = self
+                    .entity
+                    .npcs
+                    .get(&who)
+                    .is_some_and(|n| TALKING_RACES.binary_search(&n.race).is_ok());
+                if talks {
+                    let name = self.clean_name(taunter);
+                    // SUCCESSFUL_TAUNT: "I'll teach you to interfere with me %3."
+                    self.pet_say_close(who, 1095, &[name]);
+                }
+            } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
+                c.message_string(CHAT_SKILLS, FAILED_TAUNT);
+            }
+            if !self.rules.b("Combat:ClassicTauntSystem") {
+                Box::pin(self.try_cast_on_skill_use(taunter, who, sk::TAUNT as i32)).await;
+                let window = (TAUNT_REUSE * 1000) as u32;
+                self.special_attack_skill_procs(taunter, who, sk::TAUNT as i32, window, success)
+                    .await;
+            }
+        })
     }
 
     /// `Handle_OP_Taunt`
-    pub(crate) fn handle_taunt(&mut self, id: u16, body: &[u8]) {
+    pub(crate) async fn handle_taunt(&mut self, id: u16, body: &[u8]) {
         if body.len() != 4 {
             return;
         }
@@ -1949,7 +2041,7 @@ impl Server {
                 .message_string(CHAT_TOO_FAR_AWAY, TAUNT_TOO_FAR);
             return;
         }
-        self.taunt(id, target, false, 0, false, 0);
+        self.taunt(id, target, false, 0, false, 0).await;
     }
 
     /// `Handle_OP_Hide` and `Handle_OP_Sneak` (`handle_hide_sneak`: the skill roll, the reuse timer, the
@@ -3214,7 +3306,7 @@ impl Server {
         if let Some(c) = self.entity.clients.get_mut(&owner) {
             c.message_string(crate::pets::PET_RESPONSE, 438);
         }
-        self.taunt(id, target, false, 0, false, 0);
+        self.taunt(id, target, false, 0, false, 0).await;
     }
 
     pub(crate) async fn npc_class_attacks(&mut self, id: u16, target: u16) {
@@ -3249,7 +3341,7 @@ impl Server {
         match m.class {
             class::ROGUE if level >= 10 => {
                 reuse = BACKSTAB_REUSE * 1000;
-                Box::pin(self.try_backstab(id, target)).await;
+                Box::pin(self.try_backstab(id, target, reuse)).await;
             }
             class::MONK => {
                 let satype = if level > 29 {
@@ -3275,8 +3367,16 @@ impl Server {
                         dmg = DMG_INVULNERABLE;
                     }
                     reuse = (KICK_REUSE + 3) * 1000;
-                    Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1))
-                        .await;
+                    Box::pin(self.do_special_attack_damage(
+                        id,
+                        target,
+                        sk::KICK,
+                        dmg,
+                        min,
+                        -1,
+                        reuse,
+                    ))
+                    .await;
                 } else {
                     self.do_anim(id, ANIM_TAIL_RAKE);
                     let mut dmg = self.base_skill_damage_of(id, sk::BASH);
@@ -3284,8 +3384,16 @@ impl Server {
                         dmg = DMG_INVULNERABLE;
                     }
                     reuse = (BASH_REUSE + 3) * 1000;
-                    Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1))
-                        .await;
+                    Box::pin(self.do_special_attack_damage(
+                        id,
+                        target,
+                        sk::BASH,
+                        dmg,
+                        min,
+                        -1,
+                        reuse,
+                    ))
+                    .await;
                 }
             }
             class::BERSERKER => {
@@ -3312,6 +3420,7 @@ impl Server {
                             max_dmg,
                             min,
                             -1,
+                            reuse,
                         ))
                         .await;
                     }
@@ -3324,7 +3433,8 @@ impl Server {
                     dmg = DMG_INVULNERABLE;
                 }
                 reuse = (KICK_REUSE + 3) * 1000;
-                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1)).await;
+                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1, reuse))
+                    .await;
             }
             class::CLERIC | class::SHADOW_KNIGHT | class::PALADIN if level >= bash_kick => {
                 self.do_anim(id, ANIM_TAIL_RAKE);
@@ -3333,7 +3443,8 @@ impl Server {
                     dmg = DMG_INVULNERABLE;
                 }
                 reuse = (BASH_REUSE + 3) * 1000;
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1)).await;
+                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1, reuse))
+                    .await;
             }
             _ => {}
         }
@@ -4088,9 +4199,11 @@ mod tests {
         s.spells.insert_for_test(proc);
         crate::bonus_consumers::tests::put(&mut s, c, 0, 980);
         // a skill that is not the proc's does nothing
-        s.do_special_attack_damage(c, n, sk::BASH, 10, 0, 0).await;
+        s.do_special_attack_damage(c, n, sk::BASH, 10, 0, 0, 10)
+            .await;
         assert_eq!(s.entity.npcs[&n].buffs.speed, 0);
-        s.do_special_attack_damage(c, n, sk::KICK, 10, 0, 0).await;
+        s.do_special_attack_damage(c, n, sk::KICK, 10, 0, 0, 10)
+            .await;
         assert_eq!(s.entity.npcs[&n].buffs.speed, -35);
     }
 
@@ -4420,18 +4533,18 @@ mod tests {
         give_skill(&mut s, tank, sk::TAUNT, 100, 200);
         target(&mut s, tank, n);
         // the scripted roll draws the lowest value, so the 50 % modern taunt lands
-        s.handle_taunt(tank, &u32::from(n).to_le_bytes());
+        s.handle_taunt(tank, &u32::from(n).to_le_bytes()).await;
         assert_eq!(s.entity.npcs[&n].combat.hate.target(), Some(tank));
         // (500 - 10) + 0 + TauntOverAggro 0 + 1 on top of the 10 it had
         assert_eq!(s.entity.npcs[&n].combat.hate.hate_of(tank), 10 + 491);
         // the timer blocks the next one
         clear(&mut s, tank);
-        s.handle_taunt(tank, &u32::from(n).to_le_bytes());
+        s.handle_taunt(tank, &u32::from(n).to_le_bytes()).await;
         assert!(has_op(&s, tank, OP_SpecialMesg));
         // taunt immune NPCs cannot be taunted
         let imm = add_npc(&mut s, 50, 100, "28,1", npc_at(2.5, 0.0));
         hate(&mut s, imm, other, 500);
-        s.taunt(tank, imm, true, 0, false, 0);
+        s.taunt(tank, imm, true, 0, false, 0).await;
         assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
     }
 
@@ -4458,7 +4571,7 @@ mod tests {
             let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
             s.entity.npcs.get_mut(&n).unwrap().race = race;
             said(&mut s);
-            s.taunt(tank, n, true, 0, false, 0);
+            s.taunt(tank, n, true, 0, false, 0).await;
             assert_eq!(said(&mut s), want, "race {race}");
         }
     }

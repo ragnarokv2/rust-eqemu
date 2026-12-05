@@ -321,8 +321,8 @@ zone ServerOP_OnlineGuildMembersResponse	present	crates/zone/src/guilds.rs	-	0x0
 zone ServerOP_ParcelDelivery	present	crates/zone/src/worldserver.rs	-	0x0090 zone/worldserver.cpp
 zone ServerOP_ParcelPrune	present	crates/zone/src/worldserver.rs	-	0x0091 zone/worldserver.cpp
 zone ServerOP_Petition	present	crates/zone/src/chat.rs	-	0x001e zone/worldserver.cpp
-zone ServerOP_QGlobalDelete	present	crates/zone/src/worldserver.rs	-	0x0062 zone/worldserver.cpp
-zone ServerOP_QGlobalUpdate	present	crates/zone/src/worldserver.rs	-	0x0061 zone/worldserver.cpp
+zone ServerOP_QGlobalDelete	present	crates/zone/src/worldserver.rs	-	evidence.tsv entry not needed (the scan says present)
+zone ServerOP_QGlobalUpdate	present	crates/zone/src/worldserver.rs	-	evidence.tsv entry not needed (the scan says present)
 zone ServerOP_QueryServGeneric	present	crates/zone/src/worldserver.rs	-	0x4002 zone/worldserver.cpp
 zone ServerOP_RaidAdd	present	crates/zone/src/raids.rs	-	0x0100 zone/worldserver.cpp
 zone ServerOP_RaidChangeGroup	present	crates/zone/src/raids.rs	-	0x010c zone/worldserver.cpp

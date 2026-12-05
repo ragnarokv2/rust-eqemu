@@ -919,7 +919,7 @@ zone/client.cpp Client::AddMoneyToPP	present	crates/eq-quest-lua/src/handin.rs	-
 zone/client.cpp Client::AddPVPPoints	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AddPacket	present	crates/zone/src/client.rs	-	2 definitions
 zone/client.cpp Client::AddPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
-zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv
+zone/client.cpp Client::AddRadiantCrystals	present	crates/zone/src/augments.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::AddRespawnOption	excluded	no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/client.cpp Client::AddSkill	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::AdventureFinish	present	crates/zone/src/adventure.rs	-	evidence.tsv
@@ -982,7 +982,7 @@ zone/client.cpp Client::DiscoverItem	present	crates/zone/src/discovery.rs	-
 zone/client.cpp Client::Doppelganger	present	crates/zone/src/spell_pets.rs	-	
 zone/client.cpp Client::DragCorpses	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::Duck	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
-zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	-	evidence.tsv
+zone/client.cpp Client::DuplicateLoreMessage	present	crates/zone/src/spell_summon_item.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::DzListTimers	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::EnableAreaEndRegen	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::EnableAreaHPRegen	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -1021,7 +1021,7 @@ zone/client.cpp Client::GetBandolierName	present	crates/zone/src/quest_client_re
 zone/client.cpp Client::GetCarriedMoney	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::GetCarriedPlatinum	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::GetCharacterFactionLevel	present	crates/eq-quest-lua/src/host.rs	-	
-zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv
+zone/client.cpp Client::GetClassTrackingDistanceMultiplier	present	crates/zone/src/player_skills.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::GetCommandHelpHeader	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::GetDisplayMobInfoWindow	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::GetDoorToolEntityId	present	crates/zone/src/gmcmd_rest29.rs	-	
@@ -1277,7 +1277,7 @@ zone/client.cpp Client::ShowZoneShardMenu	present	crates/eq-quest-lua/src/host.r
 zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
-zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	evidence.tsv
+zone/client.cpp Client::SlotConvert2	present	crates/zone/src/inventory.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/client.cpp Client::SplitCommandHelpText	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::Stand	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client.cpp Client::SummonAllCorpses	present	crates/zone/src/quest_api.rs	-	
@@ -1737,7 +1737,7 @@ zone/client_packet.cpp MapOpcodes	present	crates/eq-quest-lua/src/eq_world_api.r
 zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/quest_mob_get.rs	-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
-zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/vitals.rs	-	
+zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/client_process.rs	-	
 zone/client_process.cpp Client::CancelSneakHide	present	crates/zone/src/bonus_consumers.rs	-	evidence.tsv
 zone/client_process.cpp Client::CheckWaterAutoFireLoS	present	crates/zone/src/ops_skills.rs	-	
 zone/client_process.cpp Client::ClearHover	present	crates/zone/src/respawn.rs	-	
@@ -3455,10 +3455,10 @@ zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::MemberZoned	present	crates/zone/src/entity.rs	-	
 zone/groups.cpp Group::NotifyAssistTarget	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::NotifyTankTarget	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::Process	excluded	trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag	-	evidence.tsv
@@ -10713,7 +10713,7 @@ zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_
 zone/special_attacks.cpp Mob::CanDoSpecialAttack	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::DoMeleeSkillAttackDmg	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::DoThrowingAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	
@@ -10724,7 +10724,7 @@ zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_a
 zone/special_attacks.cpp Mob::RogueAssassinate	excluded	only Perl calls it	-	evidence.tsv
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::TryAssassinate	present	crates/eq-formulas/src/combat.rs	-	
 zone/special_attacks.cpp Mob::TryBackstab	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::TryHeadShot	present	crates/eq-formulas/src/combat.rs	-	
@@ -11779,7 +11779,7 @@ world/cliententry.cpp ClientListEntry::ClearVars	present	crates/world/src/cle.rs
 world/cliententry.cpp ClientListEntry::ClientListEntry	present	crates/world/src/cle.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::LSUpdate	present	crates/world/src/cle.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::LSZoneChange	present	crates/world/src/cle.rs	-	evidence.tsv
-world/cliententry.cpp ClientListEntry::LeavingZone	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::LeavingZone	present	crates/world/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 world/cliententry.cpp ClientListEntry::ProcessTellQueue	present	crates/world/src/cle.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::SetChar	present	crates/world/src/client.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::SetOnline	present	crates/world/src/cle.rs	-	evidence.tsv
@@ -13689,7 +13689,7 @@ common/misc.cpp pop_arg	excluded	C++ infrastructure: Rust uses std, tokio and it
 common/misc.cpp print_hex	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc.cpp print_stacktrace	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc.cpp string_from_time	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/misc.cpp timestamp	present	crates/eq-bot/src/soak.rs	-	
+common/misc.cpp timestamp	present	crates/eq-bot/src/compare.rs	-	
 common/misc_functions.cpp Catch22	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/misc_functions.cpp EQ10toFloat	present	crates/zone/src/client.rs	-	
 common/misc_functions.cpp EQ12toFloat	present	crates/zone/src/client.rs	-	
@@ -14540,7 +14540,7 @@ common/spdat.cpp IsResistDebuffSpell	present	crates/zone/src/quest_spell_preds.r
 common/spdat.cpp IsResistableSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsResistanceBuffSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsResistanceOnlySpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
-common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsRestAllowedSpell	present	crates/zone/src/client_process.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsResurrectSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsResurrectionEffects	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsResurrectionSicknessSpell	present	crates/eq-formulas/src/formulas.rs	-	

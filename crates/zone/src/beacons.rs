@@ -8,8 +8,8 @@
 //!
 //! shortcut: a beacon is a record of the zone, not an entity (nothing targets or sees it); a ring
 //! spell (`ST_Ring`) is centered on the caster's target (the zone keeps no target ring location),
-//! `Spells:FixBeaconHeading` keeps the caster's heading in the beacon (else north), though nothing reads it;
-//! `CalcSpellPowerDistanceMod` is not applied to a wave.
+//! `Spells:FixBeaconHeading` keeps the caster's heading in the beacon (else north), though nothing reads it.
+//! A wave measures `CalcSpellPowerDistanceMod` from the beacon.
 
 use std::sync::Arc;
 

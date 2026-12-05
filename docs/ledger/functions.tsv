@@ -7234,7 +7234,7 @@ zone/mob.cpp Mob::ClearItemFactionBonuses	excluded	the item faction bonuses are 
 zone/mob.cpp Mob::ClearSpecialAbilities	present	crates/zone/src/quest_act_npc.rs	-	
 zone/mob.cpp Mob::CloneAppearance	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CommonBreakInvisible	present	crates/zone/src/aa.rs	-	
-zone/mob.cpp Mob::ConvertItemTypeToSkillID	unknown		-	
+zone/mob.cpp Mob::ConvertItemTypeToSkillID	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CopyHateList	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob.cpp Mob::CountDispellableBuffs	present	crates/zone/src/npc_spells.rs	-	
 zone/mob.cpp Mob::CreateDespawnPacket	present	crates/zone/src/entity.rs	-	
@@ -7489,7 +7489,7 @@ zone/mob_ai.cpp ZoneDatabase::GetNPCSpells	present	crates/zone/src/npc_spells.rs
 zone/mob_ai.cpp ZoneDatabase::GetNPCSpellsEffects	present	crates/zone/src/npc_spells.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentColor	present	crates/zone/src/client.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/eq-quest-lua/src/get_api.rs	-	
-zone/mob_appearance.cpp Mob::GetEquipmentType	unknown		-	
+zone/mob_appearance.cpp Mob::GetEquipmentType	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
 zone/mob_appearance.cpp Mob::GetTextureProfileColor	unknown		-	
 zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	unknown		-	

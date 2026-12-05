@@ -918,3 +918,23 @@ functions	world/client.cpp Client::SetRacialLanguages	present	crates/world/src/c
 functions	world/client.cpp Client::TellClientZoneUnavailable	present	crates/world/src/client.rs	pub async fn tell_client_zone_unavailable(
 functions	world/cliententry.cpp ClientListEntry::Camp	present	crates/world/src/cle.rs	pub fn cle_camp(
 functions	world/cliententry.cpp ClientListEntry::CheckStale	present	crates/world/src/cle.rs	if c.stale > 20 {
+functions	world/cliententry.cpp ClientListEntry::ClearVars	present	crates/world/src/cle.rs	fn clear_char(
+functions	world/cliententry.cpp ClientListEntry::ClientListEntry	present	crates/world/src/cle.rs	pub async fn cle_add(
+functions	world/cliententry.cpp ClientListEntry::LSUpdate	present	crates/world/src/cle.rs	pub fn cle_ls_update(
+functions	world/cliententry.cpp ClientListEntry::LSZoneChange	present	crates/world/src/cle.rs	pub fn cle_ls_zone_change(
+functions	world/cliententry.cpp ClientListEntry::LeavingZone	present	crates/world/src/cle.rs	pub fn cle_leaving_zone(
+functions	world/cliententry.cpp ClientListEntry::ProcessTellQueue	present	crates/world/src/cle.rs	pub fn cle_process_tell_queue(
+functions	world/cliententry.cpp ClientListEntry::SetChar	present	crates/world/src/client.rs	c.name = cpy(&name, 64);
+functions	world/cliententry.cpp ClientListEntry::SetOnline	present	crates/world/src/cle.rs	pub fn cle_set_online(
+functions	world/cliententry.cpp ClientListEntry::Update	present	crates/world/src/cle.rs	pub fn cle_update(
+functions	world/cliententry.cpp ClientListEntry::~ClientListEntry	present	crates/world/src/cle.rs	pub fn cle_remove(
+functions	world/clientlist.cpp ClientList::Add	present	crates/world/src/client.rs	self.clients.insert(
+functions	world/clientlist.cpp ClientList::AddToZoneServerCaches	present	crates/world/src/cle.rs	pub fn add_to_zone_server_caches(
+functions	world/clientlist.cpp ClientList::CLCheckStale	present	crates/world/src/cle.rs	pub fn cl_check_stale(
+functions	world/clientlist.cpp ClientList::CLEKeepAlive	present	crates/world/src/cle.rs	pub fn cle_keepalive(
+functions	world/clientlist.cpp ClientList::CLERemoveZSRef	present	crates/world/src/cle.rs	pub fn cle_remove_zs_ref(
+functions	world/clientlist.cpp ClientList::ClientList	excluded		trivial: constructor only sets the stale/cache timers, NextCLEID = 1, reserves cache vectors and starts the EQW OnTick timer; the Rust World keeps these as fields set in World::new
+functions	world/clientlist.cpp ClientList::DisconnectByIP	present	crates/world/src/client.rs	fn disconnect_by_ip(
+functions	world/clientlist.cpp ClientList::FindByAccountID	present	crates/world/src/client.rs	pub fn find_client_by_account_id(
+functions	world/clientlist.cpp ClientList::FindCLEByAccountID	present	crates/world/src/cle.rs	pub fn find_cle_by_account_id(
+functions	world/clientlist.cpp ClientList::FindCLEByCharacterID	present	crates/world/src/cle.rs	pub fn find_cle_by_character_id(

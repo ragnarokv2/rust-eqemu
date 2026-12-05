@@ -11775,30 +11775,30 @@ world/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-
 world/cliententry.cpp ClientListEntry::Camp	present	crates/world/src/cle.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::CheckAuth	present	crates/world/src/cle.rs	-	
 world/cliententry.cpp ClientListEntry::CheckStale	present	crates/world/src/cle.rs	-	evidence.tsv
-world/cliententry.cpp ClientListEntry::ClearVars	unknown		-	
-world/cliententry.cpp ClientListEntry::ClientListEntry	unknown		-	2 definitions
-world/cliententry.cpp ClientListEntry::LSUpdate	unknown		-	
-world/cliententry.cpp ClientListEntry::LSZoneChange	unknown		-	
-world/cliententry.cpp ClientListEntry::LeavingZone	unknown		-	
-world/cliententry.cpp ClientListEntry::ProcessTellQueue	unknown		-	
-world/cliententry.cpp ClientListEntry::SetChar	unknown		-	
-world/cliententry.cpp ClientListEntry::SetOnline	unknown		-	
-world/cliententry.cpp ClientListEntry::Update	unknown		-	
-world/cliententry.cpp ClientListEntry::~ClientListEntry	unknown		-	
-world/clientlist.cpp ClientList::Add	unknown		-	
-world/clientlist.cpp ClientList::AddToZoneServerCaches	unknown		-	
-world/clientlist.cpp ClientList::CLCheckStale	unknown		-	
+world/cliententry.cpp ClientListEntry::ClearVars	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::ClientListEntry	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::LSUpdate	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::LSZoneChange	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::LeavingZone	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::ProcessTellQueue	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::SetChar	present	crates/world/src/client.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::SetOnline	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::Update	present	crates/world/src/cle.rs	-	evidence.tsv
+world/cliententry.cpp ClientListEntry::~ClientListEntry	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::Add	present	crates/world/src/client.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::AddToZoneServerCaches	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::CLCheckStale	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::CLEAdd	present	crates/world/src/cle.rs	-	
-world/clientlist.cpp ClientList::CLEKeepAlive	unknown		-	
-world/clientlist.cpp ClientList::CLERemoveZSRef	unknown		-	
+world/clientlist.cpp ClientList::CLEKeepAlive	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::CLERemoveZSRef	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::CheckAuth	present	crates/world/src/cle.rs	-	
-world/clientlist.cpp ClientList::ClientList	unknown		-	
+world/clientlist.cpp ClientList::ClientList	excluded	trivial: constructor only sets the stale/cache timers, NextCLEID = 1, reserves cache vectors and starts the EQW OnTick timer; the Rust World keeps these as fields set in World::new	-	evidence.tsv
 world/clientlist.cpp ClientList::ClientUpdate	present	crates/world/src/cle.rs	-	
 world/clientlist.cpp ClientList::ConsoleSendWhoAll	present	crates/world/src/console_cmds.rs	-	
-world/clientlist.cpp ClientList::DisconnectByIP	unknown		-	
-world/clientlist.cpp ClientList::FindByAccountID	unknown		-	
-world/clientlist.cpp ClientList::FindCLEByAccountID	unknown		-	
-world/clientlist.cpp ClientList::FindCLEByCharacterID	unknown		-	
+world/clientlist.cpp ClientList::DisconnectByIP	present	crates/world/src/client.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::FindByAccountID	present	crates/world/src/client.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::FindCLEByAccountID	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::FindCLEByCharacterID	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::FindCharacter	unknown		-	
 world/clientlist.cpp ClientList::Get	unknown		-	
 world/clientlist.cpp ClientList::GetCLEIP	present	crates/world/src/client.rs	-	

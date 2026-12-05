@@ -1410,6 +1410,18 @@ impl Server {
         self.client_save_character_data(id).await;
     }
 
+    /// Client:GetInstrumentMod(spell_id): Mob::GetInstrumentMod, in tenths (10 = no bonus; an unknown
+    /// spell reads 10).
+    pub(crate) fn quest_instrument_mod(&mut self, id: u16, spell_id: u16) -> Option<f64> {
+        if !self.entity.clients.contains_key(&id) {
+            return None;
+        }
+        let Some(s) = self.spells.get(spell_id).cloned() else {
+            return Some(10.0);
+        };
+        Some(f64::from(self.instrument_mod(id, &s)))
+    }
+
     /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's
     /// level (0xFF: no con scaling).
     pub(crate) fn quest_calc_exp(&self, id: u16, con: u8, ignore_mods: bool) -> Option<f64> {
@@ -1940,6 +1952,27 @@ mod tests {
             .iter()
             .any(|(_, d)| d.windows(25).any(|w| w == b"You have lost experience."));
         assert!(said);
+    }
+
+    /// Client:GetInstrumentMod: a non-bard without a base effects focus gets no bonus (10).
+    /// Before, the method was missing.
+    #[test]
+    fn instrument_mod_of_a_script() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.class_ = 1;
+        let cid = s.entity.add_client(c);
+        s.spells
+            .insert_for_test(crate::spell_data::SpellData::from_row(
+                eq_db_repos::tables::spells_new::SpellsNew::default(),
+                700,
+            ));
+        assert_eq!(s.quest_instrument_mod(cid, 700), Some(10.0));
+        assert_eq!(s.quest_instrument_mod(cid, 9999), Some(10.0));
+        assert_eq!(s.quest_instrument_mod(999, 700), None);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

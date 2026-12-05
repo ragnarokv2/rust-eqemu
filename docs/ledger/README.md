@@ -13,7 +13,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 113 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 131 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 113 |
-| Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4535 | 33 | 0 | 4508 |
+| Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4536 | 32 | 0 | 4508 |
 | Spell effect ids | `spell-effects.tsv` | 527 | 65 | 462 | 462 | 0 | 0 | not counted |
 | Rules | `rules.tsv` | 1003 | 198 | 805 | 805 | 0 | 0 | not counted |
 | Upstream functions | `functions.tsv` | 14760 | 8029 | 6731 | 4185 | 0 | 2546 | not counted |
@@ -91,7 +91,7 @@ Unit: a name a quest script can use, from the luabind registrations of `zone/lua
 
 Excluded: S1 bots: 74; S1 bots: a call about the bots of a hate list or an area: 9; S2 mercenaries: 29.
 
-Missing (33): `Client:CampAllBots`, `Client:GetBotCreationLimit`, `Client:GetBotRequiredLevel`, `Client:GetBotSpawnLimit`, `Client:GetInstrumentMod`, `Client:SetBotCreationLimit`, `Client:SetBotRequiredLevel`, `Client:SetBotSpawnLimit`, `Client:UseDiscipline`, `Entity:CastToBot`, `Entity:CastToMerc`, `EntityList:GetBotByID`, `EntityList:GetBotByName`, `EntityList:GetBotList`, `EntityList:GetBotListByCharacterID`, `EntityList:GetBotListByClientName`, `EntityList:GetBotOwnerByBotEntityID`, `EntityList:GetBotOwnerByBotID`, `EntityList:GetRandomBot`, `EntityList:SignalAllBotsByOwnerCharacterID`, `EntityList:SignalAllBotsByOwnerName`, `EntityList:SignalBotByBotID`, `EntityList:SignalBotByBotName`, `Event.bot_create`, `Event.equip_item_bot`, `Event.unequip_item_bot`, `NPCLootList.entries (property)`, `eq.get_bot_class_by_id`, `eq.get_bot_gender_by_id`, `eq.get_bot_ids_by_character_id`, `eq.get_bot_level_by_id`, `eq.get_bot_name_by_id`, `eq.get_bot_race_by_id`.
+Missing (32): `Client:CampAllBots`, `Client:GetBotCreationLimit`, `Client:GetBotRequiredLevel`, `Client:GetBotSpawnLimit`, `Client:SetBotCreationLimit`, `Client:SetBotRequiredLevel`, `Client:SetBotSpawnLimit`, `Client:UseDiscipline`, `Entity:CastToBot`, `Entity:CastToMerc`, `EntityList:GetBotByID`, `EntityList:GetBotByName`, `EntityList:GetBotList`, `EntityList:GetBotListByCharacterID`, `EntityList:GetBotListByClientName`, `EntityList:GetBotOwnerByBotEntityID`, `EntityList:GetBotOwnerByBotID`, `EntityList:GetRandomBot`, `EntityList:SignalAllBotsByOwnerCharacterID`, `EntityList:SignalAllBotsByOwnerName`, `EntityList:SignalBotByBotID`, `EntityList:SignalBotByBotName`, `Event.bot_create`, `Event.equip_item_bot`, `Event.unequip_item_bot`, `NPCLootList.entries (property)`, `eq.get_bot_class_by_id`, `eq.get_bot_gender_by_id`, `eq.get_bot_ids_by_character_id`, `eq.get_bot_level_by_id`, `eq.get_bot_name_by_id`, `eq.get_bot_race_by_id`.
 
 ### Spell effect ids (`spell-effects.tsv`)
 

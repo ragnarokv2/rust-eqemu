@@ -345,7 +345,7 @@ Client:GetHunger	present	crates/eq-quest-lua		method
 Client:GetIP	present	crates/eq-quest-lua		method
 Client:GetIPExemption	present	crates/eq-quest-lua		method
 Client:GetIPString	present	crates/eq-quest-lua		method
-Client:GetInstrumentMod	missing			method
+Client:GetInstrumentMod	present	crates/eq-quest-lua		method
 Client:GetIntoxication	present	crates/eq-quest-lua		method
 Client:GetInventory	present	crates/eq-quest-lua		method
 Client:GetInventorySlots	present	crates/eq-quest-lua		method

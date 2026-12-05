@@ -543,6 +543,12 @@ impl QuestHost for ThreadHost {
                 _ => f64::from(*list.get(args[1] as usize)?),
             });
         }
+        if key == "GetInstrumentMod" {
+            // Mob::GetInstrumentMod may roll the focus effects: it needs the zone mutably
+            return self
+                .ask(move |s| s.quest_instrument_mod(id as u16, args[0] as i64 as u16))
+                .flatten();
+        }
         self.ask(move |s| s.quest_mob_get(id as u16, key, args))
             .flatten()
     }

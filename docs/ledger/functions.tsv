@@ -12431,17 +12431,17 @@ common/StackWalker/StackWalker.cpp StackWalker::ShowCallstack	excluded	third-par
 common/StackWalker/StackWalker.cpp StackWalker::StackWalker	excluded	third-party library	-	2 definitions
 common/StackWalker/StackWalker.cpp StackWalker::myReadProcMem	excluded	third-party library	-	
 common/StackWalker/StackWalker.cpp StackWalker::~StackWalker	excluded	third-party library	-	
-common/base_packet.cpp BasePacket::BasePacket	unknown		-	2 definitions
-common/base_packet.cpp BasePacket::DumpRaw	unknown		-	
-common/base_packet.cpp BasePacket::DumpRawHeader	unknown		-	
-common/base_packet.cpp BasePacket::DumpRawHeaderNoTime	unknown		-	
-common/base_packet.cpp BasePacket::ReadString	unknown		-	
-common/base_packet.cpp BasePacket::build_header_dump	unknown		-	
-common/base_packet.cpp BasePacket::build_raw_header_dump	unknown		-	
-common/base_packet.cpp BasePacket::~BasePacket	unknown		-	
-common/base_packet.cpp DumpPacketAscii	unknown		-	
-common/base_packet.cpp DumpPacketBin	unknown		-	
-common/base_packet.cpp DumpPacketHex	unknown		-	
+common/base_packet.cpp BasePacket::BasePacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::DumpRaw	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::DumpRawHeader	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::DumpRawHeaderNoTime	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::ReadString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::build_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::build_raw_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp BasePacket::~BasePacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp DumpPacketAscii	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp DumpPacketBin	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/base_packet.cpp DumpPacketHex	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/bazaar.cpp Bazaar::GetSearchResults	present	crates/zone/src/bazaar.rs	-	
 common/bodytypes.cpp BodyType::GetName	unknown		-	
 common/bodytypes.cpp BodyType::IsValid	unknown		-	
@@ -12467,8 +12467,8 @@ common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
 common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
 common/cli/eqemu_command_handler.cpp ValidateCmdInput	present	crates/loginserver/src/cli.rs	-	
-common/compression.cpp DeflateData	unknown		-	
-common/compression.cpp EstimateDeflateBuffer	unknown		-	
+common/compression.cpp DeflateData	excluded	C++ infrastructure: Rust uses flate2	-	evidence.tsv
+common/compression.cpp EstimateDeflateBuffer	excluded	C++ infrastructure: Rust uses flate2	-	evidence.tsv
 common/compression.cpp InflateData	present	crates/eq-map/src/lib.rs	-	
 common/content/world_content_service.cpp WorldContentService::DoesPassContentFiltering	present	crates/zone/src/loot.rs	-	
 common/content/world_content_service.cpp WorldContentService::DoesZonePassContentFiltering	unknown		-	
@@ -12493,15 +12493,15 @@ common/content/world_content_service.cpp WorldContentService::SetCurrentExpansio
 common/content/world_content_service.cpp WorldContentService::SetDatabase	unknown		-	
 common/content/world_content_service.cpp WorldContentService::SetExpansionContext	present	crates/zone/src/zone_boot.rs	-	
 common/content/world_content_service.cpp WorldContentService::WorldContentService	unknown		-	
-common/crash.cpp SendCrashReport	unknown		-	
-common/crash.cpp print_trace	unknown		-	
-common/crash.cpp set_exception_handler	unknown		-	2 definitions
-common/crash.cpp windows_exception_handler	unknown		-	
-common/crc32.cpp CRC32::Calc	unknown		-	
-common/crc32.cpp CRC32::Generate	unknown		-	
-common/crc32.cpp CRC32::GenerateNoFlip	unknown		-	
+common/crash.cpp SendCrashReport	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/crash.cpp print_trace	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/crash.cpp set_exception_handler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/crash.cpp windows_exception_handler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/crc32.cpp CRC32::Calc	excluded	C++ infrastructure: Rust uses the CRC of crates/eq-stream	-	evidence.tsv
+common/crc32.cpp CRC32::Generate	excluded	C++ infrastructure: Rust uses the CRC of crates/eq-stream	-	evidence.tsv
+common/crc32.cpp CRC32::GenerateNoFlip	excluded	C++ infrastructure: Rust uses the CRC of crates/eq-stream	-	evidence.tsv
 common/crc32.cpp CRC32::SetEQChecksum	present	crates/eq-rof2/src/enc_big.rs	-	
-common/crc32.cpp CRC32::Update	unknown		-	
+common/crc32.cpp CRC32::Update	excluded	C++ infrastructure: Rust uses the CRC of crates/eq-stream	-	evidence.tsv
 common/data_bucket.cpp DataBucket::BulkLoadEntitiesToCache	unknown		-	
 common/data_bucket.cpp DataBucket::CanCache	unknown		-	
 common/data_bucket.cpp DataBucket::CheckBucketMatch	unknown		-	
@@ -12700,22 +12700,22 @@ common/database_instances.cpp Database::SetInstanceDuration	present	crates/zone/
 common/database_instances.cpp Database::TryGetUnusedInstanceID	present	crates/world/src/dz_mgr.rs	-	
 common/database_instances.cpp Database::VerifyInstanceAlive	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::VerifyZoneInstance	present	crates/world/src/dbchar.rs	-	evidence.tsv
-common/dbcore.cpp DBcore::DBcore	unknown		-	
-common/dbcore.cpp DBcore::DoEscapeString	unknown		-	
-common/dbcore.cpp DBcore::DoesTableExist	unknown		-	
+common/dbcore.cpp DBcore::DBcore	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::DoEscapeString	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::DoesTableExist	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/dbcore.cpp DBcore::Escape	present	crates/eq-db-repos/src/lib.rs	-	evidence.tsv
-common/dbcore.cpp DBcore::GetOriginHost	unknown		-	
+common/dbcore.cpp DBcore::GetOriginHost	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/dbcore.cpp DBcore::Open	present	crates/eq-db-repos/src/conn.rs	-	2 definitions
-common/dbcore.cpp DBcore::Prepare	unknown		-	
+common/dbcore.cpp DBcore::Prepare	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/dbcore.cpp DBcore::QueryDatabase	present	crates/zone/src/db.rs	-	2 definitions
-common/dbcore.cpp DBcore::QueryDatabaseMulti	unknown		-	
-common/dbcore.cpp DBcore::SetMutex	unknown		-	
-common/dbcore.cpp DBcore::SetOriginHost	unknown		-	
-common/dbcore.cpp DBcore::TransactionBegin	unknown		-	
-common/dbcore.cpp DBcore::TransactionCommit	unknown		-	
-common/dbcore.cpp DBcore::TransactionRollback	unknown		-	
-common/dbcore.cpp DBcore::ping	unknown		-	
-common/dbcore.cpp DBcore::~DBcore	unknown		-	
+common/dbcore.cpp DBcore::QueryDatabaseMulti	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::SetMutex	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::SetOriginHost	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::TransactionBegin	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::TransactionCommit	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::TransactionRollback	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::ping	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/dbcore.cpp DBcore::~DBcore	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
 common/deity.cpp Deity::IsValid	unknown		-	
@@ -12874,100 +12874,100 @@ common/eq_limits.cpp EQ::spells::DynamicLookup	excluded	S4 client versions other
 common/eq_limits.cpp EQ::spells::DynamicNonGMLookup	excluded	S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants	-	evidence.tsv
 common/eq_limits.cpp EQ::spells::InitializeDynamicLookups	excluded	S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants	-	evidence.tsv
 common/eq_limits.cpp EQ::spells::StaticLookup	excluded	S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants	-	evidence.tsv
-common/eq_packet.cpp DumpPacket	unknown		-	
-common/eq_packet.cpp DumpPacketToString	unknown		-	
-common/eq_packet.cpp EQApplicationPacket::Copy	unknown		-	
-common/eq_packet.cpp EQApplicationPacket::DumpRawHeader	unknown		-	
-common/eq_packet.cpp EQApplicationPacket::DumpRawHeaderNoTime	unknown		-	
-common/eq_packet.cpp EQApplicationPacket::build_header_dump	unknown		-	
-common/eq_packet.cpp EQApplicationPacket::build_raw_header_dump	unknown		-	
-common/eq_packet.cpp EQApplicationPacket::serialize	unknown		-	
-common/eq_packet.cpp EQPacket::DumpRawHeader	unknown		-	
-common/eq_packet.cpp EQPacket::DumpRawHeaderNoTime	unknown		-	
-common/eq_packet.cpp EQPacket::EQPacket	unknown		-	3 definitions
-common/eq_packet.cpp EQPacket::build_header_dump	unknown		-	
-common/eq_packet.cpp EQPacket::build_raw_header_dump	unknown		-	
+common/eq_packet.cpp DumpPacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp DumpPacketToString	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQApplicationPacket::Copy	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQApplicationPacket::DumpRawHeader	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQApplicationPacket::DumpRawHeaderNoTime	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQApplicationPacket::build_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQApplicationPacket::build_raw_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQApplicationPacket::serialize	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQPacket::DumpRawHeader	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQPacket::DumpRawHeaderNoTime	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQPacket::EQPacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQPacket::build_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQPacket::build_raw_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/eq_packet.cpp EQProtocolPacket::Compress	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
 common/eq_packet.cpp EQProtocolPacket::Decompress	present	crates/eq-stream/src/lib.rs	-	evidence.tsv
-common/eq_packet.cpp EQProtocolPacket::DumpRawHeader	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::DumpRawHeaderNoTime	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::MakeAppPacket	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::build_header_dump	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::build_raw_header_dump	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::combine	unknown		-	
-common/eq_packet.cpp EQProtocolPacket::serialize	unknown		-	
-common/eq_packet.cpp EQRawApplicationPacket::DumpRawHeader	unknown		-	
-common/eq_packet.cpp EQRawApplicationPacket::DumpRawHeaderNoTime	unknown		-	
-common/eq_packet.cpp EQRawApplicationPacket::EQRawApplicationPacket	unknown		-	2 definitions
-common/eq_packet.cpp EQRawApplicationPacket::build_header_dump	unknown		-	
-common/eq_packet.cpp EQRawApplicationPacket::build_raw_header_dump	unknown		-	
-common/eq_stream_ident.cpp EQStreamIdentifier::AddStream	unknown		-	
+common/eq_packet.cpp EQProtocolPacket::DumpRawHeader	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::DumpRawHeaderNoTime	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::MakeAppPacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::build_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::build_raw_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::combine	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQProtocolPacket::serialize	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQRawApplicationPacket::DumpRawHeader	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQRawApplicationPacket::DumpRawHeaderNoTime	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQRawApplicationPacket::EQRawApplicationPacket	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQRawApplicationPacket::build_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_packet.cpp EQRawApplicationPacket::build_raw_header_dump	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
+common/eq_stream_ident.cpp EQStreamIdentifier::AddStream	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/eq_stream_ident.cpp EQStreamIdentifier::PopIdentified	present	crates/zone/src/net.rs	-	
 common/eq_stream_ident.cpp EQStreamIdentifier::Process	present	crates/world/src/client.rs	-	
-common/eq_stream_ident.cpp EQStreamIdentifier::Record::Record	unknown		-	
-common/eq_stream_ident.cpp EQStreamIdentifier::RegisterPatch	unknown		-	
-common/eq_stream_ident.cpp EQStreamIdentifier::~EQStreamIdentifier	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::CheckState	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::ClientVersion	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::Close	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::Describe	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::EQStreamProxy	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::FastQueuePacket	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetManager	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetOpcodeManager	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetRemoteAddr	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetRemoteIP	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetRemotePort	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetState	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::GetStats	unknown		-	
+common/eq_stream_ident.cpp EQStreamIdentifier::Record::Record	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_ident.cpp EQStreamIdentifier::RegisterPatch	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_ident.cpp EQStreamIdentifier::~EQStreamIdentifier	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::CheckState	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::ClientVersion	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::Close	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::Describe	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::EQStreamProxy	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::FastQueuePacket	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetManager	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetOpcodeManager	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetRemoteAddr	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetRemoteIP	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetRemotePort	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetState	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::GetStats	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
 common/eq_stream_proxy.cpp EQStreamProxy::PopPacket	present	crates/zone/src/net.rs	-	
 common/eq_stream_proxy.cpp EQStreamProxy::QueuePacket	present	crates/zone/src/net.rs	-	
-common/eq_stream_proxy.cpp EQStreamProxy::ReleaseFromUse	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::RemoveData	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::ResetStats	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::SetOpcodeManager	unknown		-	
-common/eq_stream_proxy.cpp EQStreamProxy::~EQStreamProxy	unknown		-	
-common/eqdb.cpp EQDB::affected_rows	unknown		-	
-common/eqdb.cpp EQDB::error	unknown		-	
-common/eqdb.cpp EQDB::escape_string	unknown		-	
-common/eqdb.cpp EQDB::field_count	unknown		-	
-common/eqdb.cpp EQDB::get_errno	unknown		-	
-common/eqdb.cpp EQDB::insert_id	unknown		-	
-common/eqdb.cpp EQDB::query	unknown		-	
-common/eqdb_res.cpp EQDBRes::fetch_row_array	unknown		-	
-common/eqdb_res.cpp EQDBRes::fetch_row_hash	unknown		-	
+common/eq_stream_proxy.cpp EQStreamProxy::ReleaseFromUse	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::RemoveData	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::ResetStats	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::SetOpcodeManager	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eq_stream_proxy.cpp EQStreamProxy::~EQStreamProxy	excluded	C++ infrastructure: Rust uses crates/eq-stream	-	evidence.tsv
+common/eqdb.cpp EQDB::affected_rows	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb.cpp EQDB::error	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb.cpp EQDB::escape_string	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb.cpp EQDB::field_count	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb.cpp EQDB::get_errno	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb.cpp EQDB::insert_id	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb.cpp EQDB::query	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb_res.cpp EQDBRes::fetch_row_array	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
+common/eqdb_res.cpp EQDBRes::fetch_row_hash	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::Dump	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::GetByName	present	crates/world/src/web_interface.rs	-	
 common/eqemu_config.cpp EQEmuConfig::GetUCSHost	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::GetUCSPort	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::parse_config	present	crates/world/src/config.rs	-	
-common/eqemu_exception.cpp Exception::Exception	unknown		-	3 definitions
-common/eqemu_exception.cpp Exception::full_description	unknown		-	
-common/eqemu_exception.cpp Exception::operator=	unknown		-	
+common/eqemu_exception.cpp Exception::Exception	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/eqemu_exception.cpp Exception::full_description	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/eqemu_exception.cpp Exception::operator=	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::CloseFileLogs	present	crates/eq-log/src/sys.rs	-	evidence.tsv
-common/eqemu_logsys.cpp EQEmuLogSys::DisableMySQLErrorLogs	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::EQEmuLogSys	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::EnableConsoleLogging	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::EnableMySQLErrorLogs	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::GetDiscordWebhooks	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::GetGMSayColorFromCategory	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::GetLogPath	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::GetLogsEnabled	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::DisableMySQLErrorLogs	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::EQEmuLogSys	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::EnableConsoleLogging	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::EnableMySQLErrorLogs	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::GetDiscordWebhooks	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::GetGMSayColorFromCategory	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::GetLogPath	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::GetLogsEnabled	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::InjectTablesIfNotExist	present	crates/eq-log/src/db.rs	-	evidence.tsv
-common/eqemu_logsys.cpp EQEmuLogSys::IsLogEnabled	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::IsLogEnabled	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::LoadLogDatabaseSettings	present	crates/eq-log/src/db.rs	-	
-common/eqemu_logsys.cpp EQEmuLogSys::LoadLogSettingsDefaults	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::MakeDirectory	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::LoadLogSettingsDefaults	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::MakeDirectory	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::Out	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::ProcessConsoleMessage	present	crates/eq-log/src/console.rs	-	
 common/eqemu_logsys.cpp EQEmuLogSys::ProcessLogWrite	present	crates/eq-log/src/sys.rs	-	evidence.tsv
-common/eqemu_logsys.cpp EQEmuLogSys::SetCurrentTimeStamp	unknown		-	
-common/eqemu_logsys.cpp EQEmuLogSys::SetDatabase	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::SetCurrentTimeStamp	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
+common/eqemu_logsys.cpp EQEmuLogSys::SetDatabase	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::SetLogPath	present	crates/eq-log/src/sys.rs	-	evidence.tsv
-common/eqemu_logsys.cpp EQEmuLogSys::SilenceConsoleLogging	unknown		-	
+common/eqemu_logsys.cpp EQEmuLogSys::SilenceConsoleLogging	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqemu_logsys.cpp EQEmuLogSys::StartFileLogs	present	crates/eq-log/src/sys.rs	-	evidence.tsv
-common/eqemu_logsys.cpp str_end	unknown		-	
+common/eqemu_logsys.cpp str_end	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqtime.cpp EQTime::AddMinutes	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::EQTime	unknown		-	2 definitions
 common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
@@ -12977,26 +12977,26 @@ common/eqtime.cpp EQTime::IsNightTime	unknown		-
 common/eqtime.cpp EQTime::IsTimeBefore	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::SetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::ToString	present	crates/zone/src/eqtime.rs	-	
-common/event/event_loop.cpp EventLoop::EventLoop	unknown		-	
-common/event/event_loop.cpp EventLoop::Get	unknown		-	
-common/event/event_loop.cpp EventLoop::Process	unknown		-	
-common/event/event_loop.cpp EventLoop::Run	unknown		-	
-common/event/event_loop.cpp EventLoop::Shutdown	unknown		-	
-common/event/event_loop.cpp EventLoop::~EventLoop	unknown		-	
-common/event/task_scheduler.cpp TaskScheduler::AddTask	unknown		-	
-common/event/task_scheduler.cpp TaskScheduler::ProcessWork	unknown		-	
-common/event/task_scheduler.cpp TaskScheduler::Start	unknown		-	
-common/event/task_scheduler.cpp TaskScheduler::Stop	unknown		-	
-common/event/task_scheduler.cpp TaskScheduler::TaskScheduler	unknown		-	2 definitions
-common/event/task_scheduler.cpp TaskScheduler::~TaskScheduler	unknown		-	
-common/event/timer.cpp Timer::Execute	unknown		-	
-common/event/timer.cpp Timer::Start	unknown		-	
-common/event/timer.cpp Timer::Stop	unknown		-	
-common/event/timer.cpp Timer::Timer	unknown		-	2 definitions
-common/event/timer.cpp Timer::~Timer	unknown		-	
-common/event_sub.cpp EventSubscriptionWatcher::IsSubscribed	unknown		-	
-common/event_sub.cpp EventSubscriptionWatcher::Subscribe	unknown		-	
-common/event_sub.cpp EventSubscriptionWatcher::Unsubscribe	unknown		-	
+common/event/event_loop.cpp EventLoop::EventLoop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/event_loop.cpp EventLoop::Get	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/event_loop.cpp EventLoop::Process	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/event_loop.cpp EventLoop::Run	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/event_loop.cpp EventLoop::Shutdown	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/event_loop.cpp EventLoop::~EventLoop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/task_scheduler.cpp TaskScheduler::AddTask	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/task_scheduler.cpp TaskScheduler::ProcessWork	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/task_scheduler.cpp TaskScheduler::Start	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/task_scheduler.cpp TaskScheduler::Stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/task_scheduler.cpp TaskScheduler::TaskScheduler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/task_scheduler.cpp TaskScheduler::~TaskScheduler	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::Execute	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::Start	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::Stop	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event/timer.cpp Timer::~Timer	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event_sub.cpp EventSubscriptionWatcher::IsSubscribed	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event_sub.cpp EventSubscriptionWatcher::Subscribe	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/event_sub.cpp EventSubscriptionWatcher::Unsubscribe	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildBaseEmbed	unknown		-	
 common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordField	unknown		-	
 common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::BuildDiscordWebhook	unknown		-	
@@ -13071,11 +13071,11 @@ common/faction.cpp CalculateFaction	present	crates/eq-formulas/src/formulas.rs	-
 common/faction.cpp FactionValueToString	unknown		-	
 common/faction.cpp IsOfEqualRace	present	crates/eq-formulas/src/formulas.rs	-	
 common/faction.cpp IsOfIndiffRace	present	crates/eq-formulas/src/formulas.rs	-	
-common/file.cpp File::Exists	unknown		-	
+common/file.cpp File::Exists	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/file.cpp File::FindEqemuConfigPath	present	crates/tools/src/config.rs	-	
-common/file.cpp File::GetContents	unknown		-	
-common/file.cpp File::GetCwd	unknown		-	
-common/file.cpp File::Makedir	unknown		-	
+common/file.cpp File::GetContents	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/file.cpp File::GetCwd	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/file.cpp File::Makedir	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::BaseGuildManager	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CheckGMStatus	unknown		-	
 common/guild_base.cpp BaseGuildManager::CheckPermission	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13228,17 +13228,17 @@ common/inventory_slot.cpp EQ::inventory::ConvertEquipmentSlotToTextureIndex	unkn
 common/inventory_slot.cpp EQ::inventory::ConvertTextureIndexToEquipmentIndex	unknown		-	
 common/inventory_slot.cpp EQ::operator==	unknown		-	
 common/inventory_slot.cpp inventory_slot_typeless_lessthan	unknown		-	
-common/ip_util.cpp IpUtil::GetLocalIPAddress	unknown		-	
-common/ip_util.cpp IpUtil::GetPublicIPAddress	unknown		-	
-common/ip_util.cpp IpUtil::IPToUInt	unknown		-	
-common/ip_util.cpp IpUtil::IsIPAddress	unknown		-	
-common/ip_util.cpp IpUtil::IsIpInPrivateRfc1918	unknown		-	
-common/ip_util.cpp IpUtil::IsIpInRange	unknown		-	
-common/ip_util.cpp IpUtil::IsPortInUse	unknown		-	
-common/ipc_mutex.cpp IPCMutex::IPCMutex	unknown		-	
-common/ipc_mutex.cpp IPCMutex::Lock	unknown		-	
-common/ipc_mutex.cpp IPCMutex::Unlock	unknown		-	
-common/ipc_mutex.cpp IPCMutex::~IPCMutex	unknown		-	
+common/ip_util.cpp IpUtil::GetLocalIPAddress	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ip_util.cpp IpUtil::GetPublicIPAddress	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ip_util.cpp IpUtil::IPToUInt	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ip_util.cpp IpUtil::IsIPAddress	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ip_util.cpp IpUtil::IsIpInPrivateRfc1918	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ip_util.cpp IpUtil::IsIpInRange	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ip_util.cpp IpUtil::IsPortInUse	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ipc_mutex.cpp IPCMutex::IPCMutex	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ipc_mutex.cpp IPCMutex::Lock	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ipc_mutex.cpp IPCMutex::Unlock	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/ipc_mutex.cpp IPCMutex::~IPCMutex	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::CheckLoreConflict	unknown		-	
 common/item_data.cpp EQ::ItemData::IsClassBag	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsClassBook	present	crates/zone/src/item_data.rs	-	evidence.tsv
@@ -13629,28 +13629,28 @@ common/json/jsoncpp.cpp valueToQuotedString	excluded	third-party library	-
 common/json/jsoncpp.cpp valueToQuotedStringN	excluded	third-party library	-	
 common/json/jsoncpp.cpp valueToString	excluded	third-party library	-	7 definitions
 common/json/jsoncpp.cpp writeString	excluded	third-party library	-	
-common/json_config.cpp EQ::JsonConfigFile::GetVariableBool	unknown		-	
-common/json_config.cpp EQ::JsonConfigFile::GetVariableDouble	unknown		-	
-common/json_config.cpp EQ::JsonConfigFile::GetVariableInt	unknown		-	
-common/json_config.cpp EQ::JsonConfigFile::GetVariableString	unknown		-	
-common/json_config.cpp EQ::JsonConfigFile::JsonConfigFile	unknown		-	
-common/json_config.cpp EQ::JsonConfigFile::Load	unknown		-	
-common/json_config.cpp EQ::JsonConfigFile::Save	unknown		-	
+common/json_config.cpp EQ::JsonConfigFile::GetVariableBool	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
+common/json_config.cpp EQ::JsonConfigFile::GetVariableDouble	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
+common/json_config.cpp EQ::JsonConfigFile::GetVariableInt	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
+common/json_config.cpp EQ::JsonConfigFile::GetVariableString	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
+common/json_config.cpp EQ::JsonConfigFile::JsonConfigFile	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
+common/json_config.cpp EQ::JsonConfigFile::Load	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
+common/json_config.cpp EQ::JsonConfigFile::Save	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
 common/light_source.cpp EQ::LightSourceProfile::Clear	unknown		-	
 common/light_source.cpp EQ::LightSource_Struct::Clear	unknown		-	
 common/light_source.cpp EQ::LightSource_Struct::LightSource_Struct	unknown		-	
 common/light_source.cpp EQ::lightsource::IsLevelGreater	present	crates/zone/src/inventory_profile.rs	-	
 common/light_source.cpp EQ::lightsource::TypeToLevel	present	crates/zone/src/inventory_profile.rs	-	
-common/md5.cpp MD5::Final	unknown		-	
-common/md5.cpp MD5::Generate	unknown		-	3 definitions
-common/md5.cpp MD5::Init	unknown		-	
-common/md5.cpp MD5::MD5	unknown		-	5 definitions
-common/md5.cpp MD5::Set	unknown		-	2 definitions
-common/md5.cpp MD5::Transform	unknown		-	
-common/md5.cpp MD5::Update	unknown		-	
-common/md5.cpp MD5::byteSwap	unknown		-	
-common/md5.cpp MD5::operator=	unknown		-	2 definitions
-common/md5.cpp MD5::operator==	unknown		-	3 definitions
+common/md5.cpp MD5::Final	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::Generate	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::Init	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::MD5	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::Set	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::Transform	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::Update	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::byteSwap	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::operator=	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/md5.cpp MD5::operator==	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/memory/ksm.cpp AlignHeapToPageBoundary	unknown		-	2 definitions
 common/memory/ksm.cpp AllocatePageAligned	unknown		-	2 definitions
 common/memory/ksm.cpp CheckPageAlignment	unknown		-	2 definitions

@@ -3060,3 +3060,163 @@ functions	common/spdat.cpp IsAESpell	excluded		only other spell helpers of commo
 functions	common/spdat.cpp IsAnyDamageSpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)
 functions	common/spdat.cpp IsInstantHealSpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)
 functions	common/spdat.cpp IsRegularPetHealSpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)
+functions	common/base_packet.cpp BasePacket::BasePacket	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::DumpRaw	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::DumpRawHeader	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::DumpRawHeaderNoTime	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::ReadString	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::build_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::build_raw_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp BasePacket::~BasePacket	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp DumpPacketAscii	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp DumpPacketBin	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/base_packet.cpp DumpPacketHex	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/compression.cpp DeflateData	excluded		C++ infrastructure: Rust uses flate2
+functions	common/compression.cpp EstimateDeflateBuffer	excluded		C++ infrastructure: Rust uses flate2
+functions	common/crash.cpp SendCrashReport	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/crash.cpp print_trace	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/crash.cpp set_exception_handler	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/crash.cpp windows_exception_handler	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/crc32.cpp CRC32::Calc	excluded		C++ infrastructure: Rust uses the CRC of crates/eq-stream
+functions	common/crc32.cpp CRC32::Generate	excluded		C++ infrastructure: Rust uses the CRC of crates/eq-stream
+functions	common/crc32.cpp CRC32::GenerateNoFlip	excluded		C++ infrastructure: Rust uses the CRC of crates/eq-stream
+functions	common/crc32.cpp CRC32::Update	excluded		C++ infrastructure: Rust uses the CRC of crates/eq-stream
+functions	common/dbcore.cpp DBcore::DBcore	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::DoEscapeString	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::DoesTableExist	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::GetOriginHost	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::Prepare	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::QueryDatabaseMulti	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::SetMutex	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::SetOriginHost	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::TransactionBegin	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::TransactionCommit	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::TransactionRollback	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::ping	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/dbcore.cpp DBcore::~DBcore	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eq_packet.cpp DumpPacket	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp DumpPacketToString	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQApplicationPacket::Copy	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQApplicationPacket::DumpRawHeader	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQApplicationPacket::DumpRawHeaderNoTime	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQApplicationPacket::build_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQApplicationPacket::build_raw_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQApplicationPacket::serialize	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQPacket::DumpRawHeader	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQPacket::DumpRawHeaderNoTime	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQPacket::EQPacket	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQPacket::build_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQPacket::build_raw_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::DumpRawHeader	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::DumpRawHeaderNoTime	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::MakeAppPacket	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::build_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::build_raw_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::combine	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQProtocolPacket::serialize	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQRawApplicationPacket::DumpRawHeader	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQRawApplicationPacket::DumpRawHeaderNoTime	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQRawApplicationPacket::EQRawApplicationPacket	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQRawApplicationPacket::build_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_packet.cpp EQRawApplicationPacket::build_raw_header_dump	excluded		C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2
+functions	common/eq_stream_ident.cpp EQStreamIdentifier::AddStream	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_ident.cpp EQStreamIdentifier::Record::Record	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_ident.cpp EQStreamIdentifier::RegisterPatch	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_ident.cpp EQStreamIdentifier::~EQStreamIdentifier	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::CheckState	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::ClientVersion	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::Close	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::Describe	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::EQStreamProxy	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::FastQueuePacket	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetManager	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetOpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetRemoteAddr	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetRemoteIP	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetRemotePort	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetState	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::GetStats	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::ReleaseFromUse	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::RemoveData	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::ResetStats	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::SetOpcodeManager	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eq_stream_proxy.cpp EQStreamProxy::~EQStreamProxy	excluded		C++ infrastructure: Rust uses crates/eq-stream
+functions	common/eqdb.cpp EQDB::affected_rows	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb.cpp EQDB::error	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb.cpp EQDB::escape_string	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb.cpp EQDB::field_count	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb.cpp EQDB::get_errno	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb.cpp EQDB::insert_id	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb.cpp EQDB::query	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb_res.cpp EQDBRes::fetch_row_array	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqdb_res.cpp EQDBRes::fetch_row_hash	excluded		C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos
+functions	common/eqemu_exception.cpp Exception::Exception	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/eqemu_exception.cpp Exception::full_description	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/eqemu_exception.cpp Exception::operator=	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/eqemu_logsys.cpp EQEmuLogSys::DisableMySQLErrorLogs	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::EQEmuLogSys	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::EnableConsoleLogging	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::EnableMySQLErrorLogs	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::GetDiscordWebhooks	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::GetGMSayColorFromCategory	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::GetLogPath	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::GetLogsEnabled	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::IsLogEnabled	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::LoadLogSettingsDefaults	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::MakeDirectory	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::SetCurrentTimeStamp	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::SetDatabase	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp EQEmuLogSys::SilenceConsoleLogging	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/eqemu_logsys.cpp str_end	excluded		C++ infrastructure: Rust uses crates/eq-log
+functions	common/event/event_loop.cpp EventLoop::EventLoop	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/event_loop.cpp EventLoop::Get	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/event_loop.cpp EventLoop::Process	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/event_loop.cpp EventLoop::Run	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/event_loop.cpp EventLoop::Shutdown	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/event_loop.cpp EventLoop::~EventLoop	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/task_scheduler.cpp TaskScheduler::AddTask	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/task_scheduler.cpp TaskScheduler::ProcessWork	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/task_scheduler.cpp TaskScheduler::Start	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/task_scheduler.cpp TaskScheduler::Stop	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/task_scheduler.cpp TaskScheduler::TaskScheduler	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/task_scheduler.cpp TaskScheduler::~TaskScheduler	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/timer.cpp Timer::Execute	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/timer.cpp Timer::Start	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/timer.cpp Timer::Stop	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/timer.cpp Timer::Timer	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event/timer.cpp Timer::~Timer	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event_sub.cpp EventSubscriptionWatcher::IsSubscribed	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event_sub.cpp EventSubscriptionWatcher::Subscribe	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/event_sub.cpp EventSubscriptionWatcher::Unsubscribe	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/file.cpp File::Exists	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/file.cpp File::GetContents	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/file.cpp File::GetCwd	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/file.cpp File::Makedir	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::GetLocalIPAddress	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::GetPublicIPAddress	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::IPToUInt	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::IsIPAddress	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::IsIpInPrivateRfc1918	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::IsIpInRange	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ip_util.cpp IpUtil::IsPortInUse	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ipc_mutex.cpp IPCMutex::IPCMutex	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ipc_mutex.cpp IPCMutex::Lock	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ipc_mutex.cpp IPCMutex::Unlock	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/ipc_mutex.cpp IPCMutex::~IPCMutex	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/json_config.cpp EQ::JsonConfigFile::GetVariableBool	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/json_config.cpp EQ::JsonConfigFile::GetVariableDouble	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/json_config.cpp EQ::JsonConfigFile::GetVariableInt	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/json_config.cpp EQ::JsonConfigFile::GetVariableString	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/json_config.cpp EQ::JsonConfigFile::JsonConfigFile	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/json_config.cpp EQ::JsonConfigFile::Load	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/json_config.cpp EQ::JsonConfigFile::Save	excluded		C++ infrastructure: Rust reads its JSON config with serde_json
+functions	common/md5.cpp MD5::Final	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::Generate	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::Init	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::MD5	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::Set	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::Transform	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::Update	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::byteSwap	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::operator=	excluded		C++ infrastructure: Rust uses std, tokio and its crates
+functions	common/md5.cpp MD5::operator==	excluded		C++ infrastructure: Rust uses std, tokio and its crates

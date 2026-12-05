@@ -10949,7 +10949,7 @@ zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/
 zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::EndSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::FailTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::FindTask	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10971,7 +10971,7 @@ zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	unknown		-
 zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
-zone/task_client_state.cpp ClientTaskState::LockSharedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -11002,7 +11002,7 @@ zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: e
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
-zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
+zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/task_manager.rs	-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	

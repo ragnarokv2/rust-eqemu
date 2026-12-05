@@ -850,6 +850,36 @@ mod tests {
         assert!(c.tasks.completed_tasks.iter().any(|t| t.task_id == 10));
     }
 
+    /// ClientTaskState::LockSharedTask / EndSharedTask and FailTask of the shared task: ServerOP_SharedTaskLock
+    /// (0x0316) and ServerOP_SharedTaskEnd (0x0317, the fail flag at 12) for the client's shared task. Before,
+    /// there were no Client:LockSharedTask / EndSharedTask and a failed shared task was only failed locally.
+    #[tokio::test]
+    async fn shared_task_lock_end_and_fail_go_to_world() {
+        let (mut s, a, mut rx) = world();
+        s.entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .tasks
+            .active_shared_task
+            .task_id = 7;
+        s.quest_mob_set_async(a, "LockSharedTask", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(a, "EndSharedTask", [0.0; 4]).await;
+        s.fail_task(a, 7).await;
+        let w: Vec<(u16, Vec<u8>)> = to_world(&mut rx)
+            .into_iter()
+            .filter(|(op, _)| *op == 0x0316 || *op == 0x0317)
+            .collect();
+        assert_eq!(w.len(), 3, "{w:?}");
+        assert_eq!(
+            (w[0].0, u32_at(&w[0].1, 0), u32_at(&w[0].1, 4), w[0].1[8]),
+            (0x0316, 21, 7, 1)
+        );
+        assert_eq!((w[1].0, u32_at(&w[1].1, 4), w[1].1[12]), (0x0317, 7, 0));
+        assert_eq!((w[2].0, u32_at(&w[2].1, 4), w[2].1[12]), (0x0317, 7, 1));
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

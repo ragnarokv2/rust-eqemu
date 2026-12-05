@@ -1534,6 +1534,37 @@ impl Server {
         }
     }
 
+    /// ClientTaskState::LockSharedTask: ServerOP_SharedTaskLock (ServerSharedTaskLock_Struct {source_character_id,
+    /// task_id, lock}) for the client's shared task, if it has one
+    pub(crate) fn lock_shared_task(&mut self, id: u16, lock: bool) {
+        let Some((cid, task_id)) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| (c.character_id, c.tasks.active_shared_task.task_id))
+            .filter(|&(_, t)| t != TASKSLOTEMPTY)
+        else {
+            return;
+        };
+        let mut b = cid.to_le_bytes().to_vec();
+        b.extend(task_id.to_le_bytes());
+        b.extend([u8::from(lock), 0, 0, 0]);
+        self.world.send(0x0316, &b);
+    }
+
+    /// TaskManager::EndSharedTask(client, task_id, send_fail): ServerOP_SharedTaskEnd
+    /// (ServerSharedTaskEnd_Struct {character_id, task_id, dz_id 0, send_fail}); world ends it for every member
+    pub(crate) fn end_shared_task(&mut self, id: u16, task_id: u32, send_fail: bool) {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let mut b = cid.to_le_bytes().to_vec();
+        b.extend(task_id.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        b.extend([u8::from(send_fail), 0, 0, 0]);
+        self.world.send(0x0317, &b);
+    }
+
     /// Client::RemoveClientTaskState / ClientTaskState::CancelAllTasks (before a task reload): OP_CancelTask for the
     /// task slot and the shared task slot (whatever they hold) and for each held quest, nothing removed from the
     /// tables; the slots are emptied for the state read next
@@ -2228,9 +2259,17 @@ impl Server {
         Some((slot, ty))
     }
 
-    /// ClientTaskState::FailTask: the failure packet and EVENT_TASK_FAIL, then the task is removed
-    /// (shared tasks are not ported).
+    /// ClientTaskState::FailTask: the failure packet and EVENT_TASK_FAIL, then the task is removed; the shared
+    /// task (checked after the Task slot) is failed by world for every member (TaskManager::EndSharedTask).
     pub async fn fail_task(&mut self, client_id: u16, task_id: u32) {
+        if self.entity.clients.get(&client_id).is_some_and(|c| {
+            c.tasks.active_task.task_id != task_id
+                && task_id != TASKSLOTEMPTY
+                && c.tasks.active_shared_task.task_id == task_id
+        }) {
+            self.end_shared_task(client_id, task_id, true);
+            return;
+        }
         let Some((slot, ty)) = self.active_task_slot(client_id, task_id) else {
             return;
         };

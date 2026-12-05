@@ -1498,6 +1498,19 @@ impl Server {
                     self.client_complete_task(id, n).await;
                 }
             }
+            // Client:LockSharedTask(lock) / Client:EndSharedTask([send_fail]): ClientTaskState::LockSharedTask /
+            // ClientTaskState::EndSharedTask of the client's shared task
+            "LockSharedTask" => self.lock_shared_task(id, a[0] != 0.0),
+            "EndSharedTask" => {
+                let t = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(0, |c| c.tasks.active_shared_task.task_id);
+                if t != crate::tasks::TASKSLOTEMPTY {
+                    self.end_shared_task(id, t, a[0] != 0.0);
+                }
+            }
             "FailTask" => {
                 if self.entity.clients.contains_key(&id) {
                     self.fail_task(id, n).await;

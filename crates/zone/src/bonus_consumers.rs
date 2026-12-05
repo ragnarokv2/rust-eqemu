@@ -17,12 +17,19 @@ const SE_MITIGATE_DAMAGE_SHIELD: i32 = 305;
 const PET_BONUS_REFRESH_MS: u32 = 3000;
 
 impl Server {
-    /// The (base value, limit value) of effect `effect` on every AA rank of a client.
+    /// The (base value, limit value) of effect `effect` on every AA rank of a client (or of an NPC a script
+    /// gave ranks).
     pub(crate) fn aa_effects(&self, id: u16, effect: i32) -> Vec<(i32, i32)> {
-        let (Some(c), Some(z)) = (self.entity.clients.get(&id), self.zone.as_ref()) else {
+        let ranks = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| &c.aa.ranks)
+            .or_else(|| self.entity.npcs.get(&id).map(|n| &n.aa.ranks));
+        let (Some(ranks), Some(z)) = (ranks, self.zone.as_ref()) else {
             return vec![];
         };
-        c.aa.ranks
+        ranks
             .iter()
             .filter_map(|(&aa, &(points, _))| z.aa.ability_and_rank(aa, points as i32))
             .flat_map(|(_, r)| r.effects.iter())

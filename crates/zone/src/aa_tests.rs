@@ -710,6 +710,35 @@ async fn a_script_sets_an_aa_rank_value() {
     assert_eq!(s.entity.clients[&id].aa.ranks.get(&10), Some(&(2, 5)));
 }
 
+/// `Mob::SetAA` on an NPC keeps the rank on the NPC (`Mob::aa_ranks`), which `GetAA` reads back; before, an
+/// NPC's SetAA answered false and kept nothing.
+#[tokio::test]
+async fn a_script_sets_an_npcs_aa_rank() {
+    use std::sync::Arc;
+    let (mut s, _) = crate::itest::server(
+        0,
+        crate::itest::dead_db(),
+        vec![crate::itest::test_zone_row()],
+    );
+    s.zone = Some(crate::zone::Zone::new(
+        &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+    ));
+    s.zone.as_mut().unwrap().aa = Arc::new(data());
+    let t = crate::npc_types::NpcType {
+        class_: 1,
+        level: 20,
+        race: 1,
+        ..Default::default()
+    };
+    let id = s.add_npc(crate::npc::Npc::new(Arc::new(t), 0, [0.0; 4], None));
+    assert_eq!(s.quest_mob_get(id, "SetAA:Check", [101.0, 3.0]), Some(1.0));
+    assert_eq!(s.quest_mob_get(id, "SetAA:Check", [101.0, 4.0]), Some(0.0));
+    s.quest_mob_set_async(id, "SetAA", [101.0, 2.0, 5.0, 0.0])
+        .await;
+    assert_eq!(s.entity.npcs[&id].aa.ranks.get(&10), Some(&(2, 5)));
+    assert_eq!(s.quest_mob_get(id, "GetAA", [101.0, 0.0]), Some(2.0));
+}
+
 /// `Client:ResetAlternateAdvancementRank(aa_id)`: the ability the character has is gone; another id
 /// changes nothing. Before, the method was missing.
 #[tokio::test]

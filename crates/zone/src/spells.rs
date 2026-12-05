@@ -462,8 +462,17 @@ impl Server {
         }
         let targets = self.spell_target_list(caster, center, entry);
         self.note_distance_mods(caster, center, entry, &targets);
+        // SpellOnTarget(.., use_resist_adjust = true, ..) for a single target or an area: the callers (procs,
+        // triggers, traps) pass the spell's resist_difficulty. shortcut: a script's SpellFinished without a
+        // resist_adjust lands with 0 upstream, here with resist_difficulty; pass the script's value when it matters
+        let resist = match crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+        {
+            crate::spell_targets::CastAction::Group
+            | crate::spell_targets::CastAction::HateList => None,
+            _ => Some(i32::from(entry.formula.resist_difficulty)),
+        };
         for t in targets {
-            Box::pin(self.land_spell(caster, t, &mob, entry)).await;
+            Box::pin(self.land_spell_with(caster, t, &mob, entry, resist)).await;
         }
         Box::pin(self.apply_health_transfer_damage(caster, entry)).await;
         // a single target Project Illusion cast uses the flag up (the C++ does not for the group form)
@@ -1487,8 +1496,22 @@ impl Server {
             Box::pin(self.try_trigger_on_cast_requirement(id)).await;
         }
         self.note_distance_mods(id, center, entry, &targets);
+        // SpellOnTarget(.., use_resist_adjust = true, resist_adjust): a single target, an area, a beam or a cone
+        // lands with the cast's resist adjust (CastSpell: the spell's resist_difficulty unless given); a group,
+        // an MGB and a hate list cast land without one
+        let resist = match crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+        {
+            crate::spell_targets::CastAction::Group
+            | crate::spell_targets::CastAction::HateList => None,
+            _ if mgb => None,
+            _ => Some(if cast.resist_adjust != 0 {
+                cast.resist_adjust
+            } else {
+                i32::from(entry.formula.resist_difficulty)
+            }),
+        };
         for &target in &targets {
-            self.land_spell(id, target, &mob, entry).await;
+            Box::pin(self.land_spell_with(id, target, &mob, entry, resist)).await;
         }
         if ae_duration {
             // the beacon sits at the target (a point blank spell: at the caster); the heading

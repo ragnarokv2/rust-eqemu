@@ -274,27 +274,48 @@ impl Server {
         c.queue(OP_DzCompass, compass);
     }
 
-    /// Everything a client who zones in needs about its expeditions (the lockout timers too)
+    /// Client::SendDynamicZoneUpdates: everything a client who zones in needs about its
+    /// expeditions: the compass and window, its member status, the lockout timers (inside its
+    /// expedition's instance the expedition's event lockouts are synchronized to it first),
+    /// and world asked for a pending invite.
     pub async fn dz_client_connect(&mut self, id: u16) {
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
         self.dz_set_member_status(char_id, status::ONLINE);
         self.dz_send_window(id);
-        self.dz_send_lockout_timers(id).await;
+        self.dz_send_lockout_timers_synced(id, true).await;
         self.dz_request_pending_invite(char_id);
     }
 
     pub async fn dz_send_lockout_timers(&mut self, id: u16) {
+        self.dz_send_lockout_timers_synced(id, false).await;
+    }
+
+    async fn dz_send_lockout_timers_synced(&mut self, id: u16, sync: bool) {
         let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
             return;
         };
         // read at zone entry on a task (zone_entry.rs) when nothing about dynamic zones changed since
-        let l = match self.fresh_connect(id).map(|c| c.dz_lockouts.clone()) {
+        let mut l = match self.fresh_connect(id).map(|c| c.dz_lockouts.clone()) {
             Some(l) => l,
             None => self.db.dz_character_lockouts(char_id).await,
         };
-        let p = Self::dz_lockout_timers_packet(&l, unix_now() as i64);
+        let now = unix_now() as i64;
+        let inst = self.dz_zone_ident().1;
+        let here = self
+            .dz_of_character(char_id)
+            .filter(|d| inst != 0 && d.instance_id == u32::from(inst))
+            .cloned();
+        if sync
+            && let Some(dz) = here
+            && sync_character_lockouts(&dz, &mut l, now)
+        {
+            for x in &l {
+                self.db.dz_add_character_lockout(&[char_id], x).await;
+            }
+        }
+        let p = Self::dz_lockout_timers_packet(&l, now);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.queue(OP_DzExpeditionLockoutTimers, p);
         }
@@ -1816,6 +1837,34 @@ impl TaskDzRequest {
     }
 }
 
+/// DynamicZoneBase::SyncCharacterLockouts: the expedition's live event lockouts the character
+/// lacks are added, and a shorter one from another expedition takes the expedition's time (not
+/// its uuid). True when something changed.
+fn sync_character_lockouts(dz: &Dz, lockouts: &mut Vec<DzLockout>, now: i64) -> bool {
+    let mut modified = false;
+    for lock in &dz.lockouts {
+        if lock.is_replay() || lock.is_expired(now) || lock.uuid != dz.uuid {
+            continue;
+        }
+        let same = lockouts
+            .iter_mut()
+            .find(|l| l.expedition == lock.expedition && l.event == lock.event);
+        match same {
+            None => {
+                modified = true;
+                lockouts.push(lock.clone());
+            }
+            Some(l) if l.expire_time < lock.expire_time && l.uuid != dz.uuid => {
+                modified = true;
+                l.duration = lock.duration;
+                l.expire_time = lock.expire_time;
+            }
+            _ => {}
+        }
+    }
+    modified
+}
+
 /// The lockouts Client::DzListTimers lists: the live replay timers.
 fn replay_timers(l: &[DzLockout], now: i64) -> Vec<&DzLockout> {
     l.iter()
@@ -1826,6 +1875,34 @@ fn replay_timers(l: &[DzLockout], now: i64) -> Vec<&DzLockout> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// DynamicZoneBase::SyncCharacterLockouts: a member entering the expedition's instance gets
+    /// the expedition's event lockouts it lacks, and a shorter one from elsewhere is lengthened.
+    /// Before, the character kept only the lockouts it had earned itself.
+    #[test]
+    fn sync_adds_missing_event_lockouts_and_lengthens_shorter_ones() {
+        let lock = |event: &str, expire_time, uuid: &str| DzLockout {
+            expedition: "Exp".into(),
+            event: event.into(),
+            expire_time,
+            uuid: uuid.into(),
+            ..Default::default()
+        };
+        let mut d = dz();
+        d.uuid = "U".into();
+        d.lockouts = vec![
+            lock("Boss", 900, "U"),
+            lock("Mini", 900, "U"),
+            lock(crate::dz_db::REPLAY_TIMER, 900, "U"),
+            lock("Old", 50, "U"),
+        ];
+        let mut mine = vec![lock("Mini", 300, "Other")];
+        assert!(sync_character_lockouts(&d, &mut mine, 100));
+        assert_eq!(mine.len(), 2, "Boss added, no replay timer, no expired one");
+        assert_eq!((mine[0].expire_time, mine[0].uuid.as_str()), (900, "Other"));
+        assert_eq!(mine[1].event, "Boss");
+        assert!(!sync_character_lockouts(&d, &mut mine, 100), "nothing more");
+    }
 
     /// Client::DzListTimers lists the replay timers, not the event lockouts. Before, every live
     /// lockout was listed (and the lockout window sent again).

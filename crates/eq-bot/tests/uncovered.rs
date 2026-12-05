@@ -789,6 +789,8 @@ fn group7_small_window_requests_are_answered() {
         let (name, other) = ("Askbot", "Busybot");
         let mut bot = st.new_character("askbot", name).await;
         let mut busy = st.new_character("busybot", other).await;
+        // a ration in the primary hand: what the bandolier below records
+        give(&st, name, 13, 1425, 1).await;
         st.enter(&mut bot, name).await;
         st.enter(&mut busy, other).await;
         let t = Duration::from_secs(5);
@@ -857,6 +859,113 @@ fn group7_small_window_requests_are_answered() {
         assert!(
             busy.wait_op(ops::OP_TradeBusy, since, t).await,
             "the other player is told busy"
+        );
+
+        // the merchant window's preview of an item (ItemPreview_Struct, 80 bytes), then the item itself
+        let mut preview = 1425u32.to_le_bytes().to_vec();
+        preview.resize(80, 0);
+        for op in [ops::OP_ItemPreview, ops::OP_ItemPreviewRequest] {
+            let since = bot.op_count(op);
+            bot.send_raw(op, preview.clone());
+            assert!(bot.wait_op(op, since, t).await, "{op:?} is answered");
+        }
+
+        let p = st.prefix.clone();
+        let cid = format!("(SELECT id FROM {p}character_data WHERE name = '{name}')");
+        // a potion belt slot (MovePotionToBelt_Struct {action 0 = add, slot, item})
+        let mut belt = Vec::with_capacity(12);
+        for v in [0u32, 0, 1425] {
+            belt.extend(v.to_le_bytes());
+        }
+        bot.send_raw(ops::OP_PotionBelt, belt);
+        let n = until_count(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {p}character_potionbelt WHERE id = {cid} AND item_id = 1425"
+            ),
+            1,
+            10,
+        )
+        .await;
+        assert_eq!(n, 1, "the potion belt slot is saved");
+
+        // a bandolier set of what is in the hands (BandolierCreate_Struct {action, number, name[32], ..}), then removed
+        let mut set = vec![0u8; 40];
+        set[5..11].copy_from_slice(b"Botset");
+        bot.send_raw(ops::OP_Bandolier, set);
+        let sql = format!(
+            "SELECT COUNT(*) FROM {p}character_bandolier WHERE id = {cid} AND bandolier_id = 0 AND item_id = 1425"
+        );
+        assert_eq!(
+            until_count(&st, &sql, 1, 10).await,
+            1,
+            "the bandolier set is saved"
+        );
+        let mut remove = vec![0u8; 40];
+        remove[0..4].copy_from_slice(&1u32.to_le_bytes());
+        bot.send_raw(ops::OP_Bandolier, remove);
+        assert_eq!(until_count(&st, &sql, 0, 10).await, 0, "and removed");
+    });
+}
+
+/// The tradeskill window with one recipe of the scenario (Bot Brew, 1900060: a ration in container type 17 makes a
+/// ration): a search and the favorites list it (OP_RecipeReply), its components are listed (OP_RecipeDetails) and
+/// its result can be inspected (OP_ItemPacket).
+#[test]
+fn group7_the_tradeskill_window_finds_and_shows_a_recipe() {
+    let tweaks = vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        "INSERT INTO {p}tradeskill_recipe (id, name, tradeskill, skillneeded, trivial, nofail, replace_container, notes, \
+         must_learn, quest, enabled) VALUES (1900060, 'Bot Brew', 60, 0, 10, 0, 0, '', 0, 0, 1)"
+            .to_string(),
+        "INSERT INTO {p}tradeskill_recipe_entries (recipe_id, item_id, successcount, failcount, componentcount, \
+         salvagecount, iscontainer) VALUES (1900060, 17, 0, 0, 0, 0, 1), (1900060, 1425, 0, 0, 1, 0, 0), \
+         (1900060, 1425, 1, 0, 0, 0, 0)"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Brewbot";
+        let mut bot = st.new_character("brewbot", name).await;
+        st.enter(&mut bot, name).await;
+        let t = Duration::from_secs(5);
+        // RecipesSearch_Struct {object_type, some_id, mintrivial, maxtrivial, query[56], unknown, unknown}
+        let mut search = Vec::with_capacity(80);
+        for v in [17u32, 0, 0, 1000] {
+            search.extend(v.to_le_bytes());
+        }
+        search.resize(80, 0);
+        let since = bot.op_count(ops::OP_RecipeReply);
+        bot.send_raw(ops::OP_RecipesSearch, search);
+        assert!(
+            bot.wait_op(ops::OP_RecipeReply, since, t).await,
+            "the search lists the recipe"
+        );
+        // TradeskillFavorites_Struct {object_type, some_id, favorite_recipes[500]}
+        let mut fav = Vec::with_capacity(8 + 4 * 500);
+        for v in [17u32, 0, 1900060] {
+            fav.extend(v.to_le_bytes());
+        }
+        fav.resize(8 + 4 * 500, 0);
+        let since = bot.op_count(ops::OP_RecipeReply);
+        bot.send_raw(ops::OP_RecipesFavorite, fav);
+        assert!(
+            bot.wait_op(ops::OP_RecipeReply, since, t).await,
+            "the favorites list the recipe"
+        );
+        let since = bot.op_count(ops::OP_RecipeDetails);
+        bot.send_raw(ops::OP_RecipeDetails, 1900060u32.to_le_bytes().to_vec());
+        assert!(
+            bot.wait_op(ops::OP_RecipeDetails, since, t).await,
+            "the components are listed"
+        );
+        // TradeSkillRecipeInspect_Struct {recipe_id, unknown}
+        let mut inspect = 1900060u32.to_le_bytes().to_vec();
+        inspect.extend(0u32.to_le_bytes());
+        let since = bot.op_count(ops::OP_ItemPacket);
+        bot.send_raw(ops::OP_TradeSkillRecipeInspect, inspect);
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, since, t).await,
+            "the result can be inspected"
         );
     });
 }

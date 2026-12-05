@@ -481,6 +481,70 @@ fn group2_guild_and_bazaar() {
                 }
             }
             assert_eq!(stored.as_deref(), Some("a bot of note"), "the member's public note is stored");
+
+            // the guild window's status line of the member (OP_GuildStatus, RoF2 GuildStatus_Struct: 140 bytes)
+            let since = a.op_count(ops::OP_FormattedMessage);
+            let mut status = vec![0u8; 140];
+            put(&mut status, 0, 64, mem);
+            a.send_raw(ops::OP_GuildStatus, status);
+            assert!(
+                a.wait_op(ops::OP_FormattedMessage, since, Duration::from_secs(5)).await,
+                "the leader is told the member's rank in the guild"
+            );
+            let member = format!("(SELECT id FROM {p}character_data WHERE name = '{mem}')");
+            let leader = format!("(SELECT id FROM {p}character_data WHERE name = '{lead}')");
+            let until = |sql: String| {
+                let st = &st;
+                async move {
+                    let mut c = st.conn().await;
+                    for _ in 0..20 {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                        let n: Option<u32> = c.query_first(sql.as_str()).await.unwrap();
+                        if n == Some(1) {
+                            return true;
+                        }
+                    }
+                    false
+                }
+            };
+
+            // the leader demotes the officer to member (OP_GuildDemote, GuildDemoteStruct {name, target, rank})
+            let mut demote = vec![0u8; 132];
+            put(&mut demote, 0, 64, lead);
+            put(&mut demote, 64, 64, mem);
+            demote[128..132].copy_from_slice(&5u32.to_le_bytes());
+            a.send_raw(ops::OP_GuildDemote, demote);
+            assert!(
+                until(format!("SELECT COUNT(*) FROM {p}guild_members WHERE char_id = {member} AND `rank` = 5")).await,
+                "the officer is demoted to rank 5"
+            );
+
+            // the leader hands the guild over (OP_GuildLeader, GuildMakeLeader_Struct {requestor, new_leader})
+            let mut hand = vec![0u8; 128];
+            put(&mut hand, 0, 64, lead);
+            put(&mut hand, 64, 64, mem);
+            a.send_raw(ops::OP_GuildLeader, hand);
+            assert!(
+                until(format!("SELECT COUNT(*) FROM {p}guilds WHERE id = {gid} AND leader = {member}")).await,
+                "the member leads the guild"
+            );
+
+            // the new leader removes the old one (OP_GuildRemove, RoF2 GuildCommand_Struct {othername, myname, ..})
+            let mut remove = vec![0u8; 140];
+            put(&mut remove, 0, 64, lead);
+            put(&mut remove, 64, 64, mem);
+            b.send_raw(ops::OP_GuildRemove, remove);
+            assert!(
+                until(format!("SELECT COUNT(*) = 0 FROM {p}guild_members WHERE char_id = {leader} AND guild_id = {gid}")).await,
+                "the old leader is out of the guild"
+            );
+
+            // and deletes the guild (OP_GuildDelete)
+            b.send_raw(ops::OP_GuildDelete, vec![]);
+            assert!(
+                until(format!("SELECT COUNT(*) = 0 FROM {p}guilds WHERE id = {gid}")).await,
+                "the guild is deleted"
+            );
         },
     );
 }
@@ -2917,6 +2981,32 @@ fn group6_death_resurrection_and_the_corpse_loot_back() {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
         assert_eq!(rezzed, Some(1), "the corpse is marked resurrected");
+
+        // ---- consent (OP_Consent / OP_ConsentDeny, the name the client types) on the corpse, now that the
+        // owner is alive again (a dead client left lying is dropped): the owner and the player named are told
+        // (Client::consent_throttle_timer: one consent every 2 s, from the client's creation at the zone-in)
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        for (op, what) in [
+            (ops::OP_Consent, "given"),
+            (ops::OP_ConsentDeny, "taken back"),
+        ] {
+            let (sa, sg) = (
+                a.op_count(ops::OP_ConsentResponse),
+                g.op_count(ops::OP_ConsentResponse),
+            );
+            let mut name = gm.as_bytes().to_vec();
+            name.push(0);
+            a.send_raw(op, name);
+            assert!(
+                a.wait_op(ops::OP_ConsentResponse, sa, Duration::from_secs(5))
+                    .await
+                    && g.wait_op(ops::OP_ConsentResponse, sg, Duration::from_secs(5))
+                        .await,
+                "consent {what}: the owner and the GM are told"
+            );
+            // Client::consent_throttle_timer: one consent every 2 s
+            tokio::time::sleep(Duration::from_millis(2500)).await;
+        }
 
         // ---- the items are still on the corpse: loot them back
         a.wait_until(

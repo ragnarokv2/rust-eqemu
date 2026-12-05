@@ -4215,3 +4215,6 @@ functions	world/web_interface.cpp WebInterface::SendEvent	excluded		no effect up
 functions	world/web_interface.cpp WebInterfaceList::SendEvent	excluded		no effect upstream: nothing calls EventSubscriptionWatcher::Subscribe, so the EQW::ClientUpdate / EQW::ZoneUpdate events are never sent
 functions	world/client.cpp Client::LoadDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call
 functions	world/client.cpp Client::ClearDataBucketsCache	excluded		no data bucket cache: the buckets are read from the table on each call
+functions	world/shared_task_manager.cpp SharedTaskManager::PurgeExpiredSharedTasks	present	crates/world/src/shared_tasks.rs	(t.members.is_empty(), t.is_expired())
+functions	world/shared_task_manager.cpp SharedTaskManager::PrintSharedTaskState	excluded		a log line helper
+functions	world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	excluded		boot-time log warnings about the address settings only; nothing on the server changes

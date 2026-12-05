@@ -11931,7 +11931,7 @@ world/lfplist.cpp GroupLFPList::Process	present	crates/world/src/lfp.rs	-
 world/lfplist.cpp GroupLFPList::RemoveGroup	present	crates/world/src/lfp.rs	-	evidence.tsv
 world/lfplist.cpp GroupLFPList::SendLFPMatches	present	crates/world/src/lfp.rs	-	evidence.tsv
 world/lfplist.cpp GroupLFPList::UpdateGroup	present	crates/world/src/lfp.rs	-	evidence.tsv
-world/login_server.cpp LoginServer::Connect	unknown		-	
+world/login_server.cpp LoginServer::Connect	present	crates/world/src/login.rs	-	
 world/login_server.cpp LoginServer::LoginServer	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::ProcessLSAccountUpdate	present	crates/world/src/login.rs	-	evidence.tsv
 world/login_server.cpp LoginServer::ProcessLSClientAuth	present	crates/world/src/login.rs	-	evidence.tsv
@@ -11988,10 +11988,10 @@ world/shared_task_manager.cpp SharedTaskManager::LoadSharedTaskState	present	cra
 world/shared_task_manager.cpp SharedTaskManager::LoadTaskData	present	crates/world/src/shared_tasks.rs	-	
 world/shared_task_manager.cpp SharedTaskManager::LockTask	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::MakeLeaderByPlayerName	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::PrintSharedTaskState	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::PrintSharedTaskState	excluded	a log line helper	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::Process	present	crates/world/src/shared_tasks.rs	-	
 world/shared_task_manager.cpp SharedTaskManager::PurgeAllSharedTasks	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
-world/shared_task_manager.cpp SharedTaskManager::PurgeExpiredSharedTasks	unknown		-	
+world/shared_task_manager.cpp SharedTaskManager::PurgeExpiredSharedTasks	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::QueueActiveInvitation	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::RecordSharedTaskCompletion	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/shared_task_manager.cpp SharedTaskManager::RemoveActiveInvitation	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
@@ -12062,7 +12062,7 @@ world/wguild_mgr.cpp WorldGuildManager::SendCharRefresh	excluded	no caller: only
 world/wguild_mgr.cpp WorldGuildManager::SendGuildDelete	excluded	no caller: only BaseGuildManager::DeleteGuild (common/guild_base.cpp) calls it, and world never calls that (grep of world/*.cpp for guild_mgr calls)	-	evidence.tsv
 world/wguild_mgr.cpp WorldGuildManager::SendGuildRefresh	excluded	no caller: only BaseGuildManager's DeleteGuild/RenameGuild/SetGuildLeader/SetGuildMOTD/SetGuildURL/SetGuildChannel (common/guild_base.cpp) call it, and world never calls those (grep of world/*.cpp for guild_mgr calls)	-	evidence.tsv
 world/wguild_mgr.cpp WorldGuildManager::SendGuildTributeFavorAndTimer	present	crates/world/src/guilds.rs	-	evidence.tsv
-world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	unknown		-	
+world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	excluded	boot-time log warnings about the address settings only; nothing on the server changes	-	evidence.tsv
 world/world_boot.cpp WorldBoot::DatabaseLoadRoutines	present	crates/world/src/db.rs	-	
 world/world_boot.cpp WorldBoot::GMSayHookCallBackProcessWorld	present	crates/world/src/log_relay.rs	-	evidence.tsv
 world/world_boot.cpp WorldBoot::HandleCommandInput	present	crates/world/src/cli.rs	-	

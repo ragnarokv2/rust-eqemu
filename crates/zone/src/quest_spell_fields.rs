@@ -1,7 +1,8 @@
 //! The `Lua_Spell` getters over `SpellData`. `index` is the effect, class or component slot of the
 //! getters that take one (out of range: 0, as the C++ arrays would be read for a valid index only).
 //!
-//! Not bound (the table kept here has no such column): `DamageShieldType`, `PowerfulFlag`.
+//! `DamageShieldType` reads 0 (shortcut: the `damageshieldtypes` table is not loaded, so every spell has the
+//! C++ default; load it when a script needs the real type), as `eq.get_spell_stat` does.
 
 use eq_quest_lua::ItemVal;
 
@@ -107,7 +108,8 @@ pub(crate) fn spell_field(s: &SpellData, name: &str, index: usize) -> Option<Ite
         "NotFocusable" => Int(i64::from(s.not_focusable)),
         "Suspendable" => Int(i64::from(s.suspendable)),
         "ViralRange" => Int(i64::from(s.extra.ints.viral_range)),
-        "NoResist" => Int(i64::from(f.no_resist)),
+        "NoResist" | "PowerfulFlag" => Int(i64::from(f.no_resist)),
+        "DamageShieldType" => Int(0),
         "NoHealDamageItemMod" => Int(i64::from(s.no_heal_damage_item_mod)),
         _ => return None,
     })
@@ -133,6 +135,12 @@ mod tests {
         assert_eq!(spell_field(&s, "Base", 2), Some(ItemVal::Int(-50)));
         assert_eq!(spell_field(&s, "Base", 99), Some(ItemVal::Int(0)));
         assert_eq!(spell_field(&s, "Classes", 1), Some(ItemVal::Int(20)));
+        s.formula.no_resist = 1;
+        assert_eq!(spell_field(&s, "PowerfulFlag", 0), Some(ItemVal::Int(1)));
+        assert_eq!(
+            spell_field(&s, "DamageShieldType", 0),
+            Some(ItemVal::Int(0))
+        );
         assert_eq!(spell_field(&s, "CastTime", 0), Some(ItemVal::Int(3000)));
         assert_eq!(spell_field(&s, "Bogus", 0), None);
         // the columns kept in the boxed extra

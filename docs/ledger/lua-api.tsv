@@ -3049,7 +3049,7 @@ Spell:CastingAnim	present	crates/eq-quest-lua		method
 Spell:Classes	present	crates/eq-quest-lua		method
 Spell:ComponentCounts	present	crates/eq-quest-lua		method
 Spell:Components	present	crates/eq-quest-lua		method
-Spell:DamageShieldType	missing			method
+Spell:DamageShieldType	present	crates/eq-quest-lua		method
 Spell:Deities	present	crates/eq-quest-lua		method
 Spell:DescNum	present	crates/eq-quest-lua		method
 Spell:DirectionalEnd	present	crates/eq-quest-lua		method
@@ -3090,7 +3090,7 @@ Spell:PVPResistCalc	present	crates/eq-quest-lua		method
 Spell:PVPResistCap	present	crates/eq-quest-lua		method
 Spell:PersistDeath	present	crates/eq-quest-lua		method
 Spell:Player1	present	crates/eq-quest-lua		method
-Spell:PowerfulFlag	missing			method
+Spell:PowerfulFlag	present	crates/eq-quest-lua		method
 Spell:PushBack	present	crates/eq-quest-lua		method
 Spell:PushUp	present	crates/eq-quest-lua		method
 Spell:Range	present	crates/eq-quest-lua		method

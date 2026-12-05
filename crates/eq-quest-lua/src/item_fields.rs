@@ -138,6 +138,8 @@ pub(crate) const SPELL_FIELDS: &[&str] = &[
     "GoodEffect",
     "Uninterruptable",
     "PersistDeath",
+    "PowerfulFlag",
+    "DamageShieldType",
     "DisallowSit",
     "DispelFlag",
     "HateAdded",

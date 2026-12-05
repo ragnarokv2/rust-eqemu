@@ -880,7 +880,7 @@ functions	zone/task_manager.cpp TaskManager::SendTaskActivityLong	present	crates
 functions	zone/task_manager.cpp TaskManager::SendTaskActivityShort	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_short(
 functions	zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task_manager.rs	pub fn build_task_select_window(
 functions	zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	present	crates/zone/src/shared_tasks.rs	pub async fn load_shared_task_state(
-functions	zone/task_manager.cpp TaskManager::TaskQuestSetSelector	present	crates/zone/src/task_manager.rs	pub fn handle_task_quest_set_selector(
+functions	zone/task_manager.cpp TaskManager::TaskQuestSetSelector	present	crates/zone/src/task_manager.rs	pub async fn handle_task_quest_set_selector(
 functions	zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_manager.rs	pub fn validate_level(
 functions	zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	let mut cts = crate::tasks::ClientTaskState::new();
 functions	zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	pub fn build_task_activity_complete(

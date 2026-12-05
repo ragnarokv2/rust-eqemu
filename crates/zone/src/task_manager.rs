@@ -1122,7 +1122,7 @@ impl Server {
         c.queue(OP_TaskRequestTimer, ms.to_le_bytes().to_vec());
     }
 
-    pub fn handle_task_quest_set_selector(
+    pub async fn handle_task_quest_set_selector(
         &mut self,
         client_id: u16,
         mob_id: u16,
@@ -1142,7 +1142,7 @@ impl Server {
                 .get_task(t)
                 .is_some_and(|k| k.type_ == TaskType::Shared)
         }) {
-            self.shared_task_selector(client_id, mob_id, tasks);
+            self.shared_task_selector(client_id, mob_id, tasks).await;
             return;
         }
         let Some(c) = self.entity.clients.get_mut(&client_id) else {
@@ -2492,29 +2492,30 @@ mod accept_tests {
     /// the level, the one-time and the duplicate checks apply.
     #[tokio::test]
     async fn an_offered_task_is_accepted_with_the_upstream_checks() {
-        let offer = |s: &mut Server, id: u16| {
-            s.handle_task_quest_set_selector(id, NPC, &[TASK], false);
+        async fn offer(s: &mut Server, id: u16) {
+            s.handle_task_quest_set_selector(id, NPC, &[TASK], false)
+                .await;
             // the selector filters; put the offer back for the hostile cases
             s.entity.clients.get_mut(&id).unwrap().tasks.last_offers =
                 vec![crate::tasks::TaskOffer {
                     task_id: TASK,
                     npc_entity_id: NPC,
                 }];
-        };
+        }
         // wrong NPC id
         let (mut s, id) = setup(quest(|_| {}));
-        offer(&mut s, id);
+        offer(&mut s, id).await;
         s.handle_accept_new_task(id, &accept(TASK, NPC + 1)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
         // out of range
         let (mut s, id) = setup(quest(|_| {}));
-        offer(&mut s, id);
+        offer(&mut s, id).await;
         s.entity.clients.get_mut(&id).unwrap().position = [100.0, 0.0, 0.0, 0.0];
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
         // wrong level
         let (mut s, id) = setup(quest(|t| t.min_level = 40));
-        offer(&mut s, id);
+        offer(&mut s, id).await;
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
         // a one-time task already completed
@@ -2529,12 +2530,12 @@ mod accept_tests {
                 task_id: TASK,
                 ..Default::default()
             });
-        offer(&mut s, id);
+        offer(&mut s, id).await;
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(!s.entity.clients[&id].tasks.is_task_active(TASK));
         // the good case, and the offer is used up
         let (mut s, id) = setup(quest(|_| {}));
-        offer(&mut s, id);
+        offer(&mut s, id).await;
         s.handle_accept_new_task(id, &accept(TASK, NPC)).await;
         assert!(s.entity.clients[&id].tasks.is_task_active(TASK));
         assert!(s.entity.clients[&id].tasks.last_offers.is_empty());
@@ -2692,7 +2693,7 @@ mod accept_tests {
         assert_eq!(get(&s, "CompletedTasksInSet", [3.0, 0.0]), 1.0);
         assert_eq!(get(&s, "ActiveTasksInSet", [3.0, 0.0]), 0.0);
         // the selector offers only the enabled task of set 4 (set 3 starts with 0: all of it)
-        s.task_set_selector(id, NPC, 4, false);
+        s.task_set_selector(id, NPC, 4, false).await;
         assert_eq!(s.entity.clients[&id].tasks.last_offers.len(), 1);
         assert_eq!(s.entity.clients[&id].tasks.last_offers[0].task_id, 500);
         s.entity
@@ -2702,7 +2703,7 @@ mod accept_tests {
             .tasks
             .last_offers
             .clear();
-        s.task_set_selector(id, NPC, 3, false);
+        s.task_set_selector(id, NPC, 3, false).await;
         let offers: Vec<u32> = s.entity.clients[&id]
             .tasks
             .last_offers

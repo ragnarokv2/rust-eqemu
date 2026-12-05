@@ -988,7 +988,7 @@ Items:DisableNoTransfer	present	crates/tools/src/shared_memory.rs	-	bool
 Items:DisablePotionBelt	present	crates/tools/src/shared_memory.rs	-	bool
 Items:DisableSpellFocusEffects	present	crates/tools/src/shared_memory.rs	-	bool
 Items:SummonItemAllowInvisibleAugments	present	crates/zone/src/inventory.rs	-	bool
-Items:AugmentItemAllowInvisibleAugments	present	crates/zone/src/augments.rs	-	bool
+Items:AugmentItemAllowInvisibleAugments	present	crates/eq-quest-lua/src/eq_misc.rs	-	bool
 Items:AlwaysReturnHandins	present	crates/eq-quest-lua/src/handin.rs	-	bool
 Items:NPCUseRecommendedLevels	present	crates/zone/src/bonuses.rs	-	bool
 Parcel:EnableParcelMerchants	present	crates/world/src/world.rs	-	bool

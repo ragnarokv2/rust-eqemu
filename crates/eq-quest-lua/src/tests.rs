@@ -605,6 +605,16 @@ Two	X	5	"
             "AC" => Some(Int(40)),
             "Magic" => Some(Bool(true)),
             "Weight" => Some(Float(1.5)),
+            // 500 / 502: a socket of type 7 first (visible), 503 a type 3; 501 is a type 7 augment
+            "ItemClass" => Some(Int(0)),
+            "AugType" => Some(Int(if item_id == 501 { 1 << 6 } else { 0 })),
+            "AugSlotType:0" => Some(Int(match item_id {
+                500 | 502 => 7,
+                503 => 3,
+                _ => 0,
+            })),
+            "AugSlotVisible:0" => Some(Int(1)),
+            n if n.starts_with("AugSlot") => Some(Int(0)),
             _ => None,
         }
     }
@@ -10208,4 +10218,25 @@ end"#,
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let calls = host.calls().join("|");
     assert!(calls.contains("3000,-120,-100,0,0,0"), "{calls}");
+}
+
+#[test]
+fn augment_slot_checks_follow_the_socket_types() {
+    let (q, host, _d) = setup(
+        r#"function event_trade(e)
+  local i = e.trade.item1
+  e.self:Say(table.concat({tostring(eq.do_augment_slots_match(500, 502)),
+    tostring(eq.do_augment_slots_match(500, 503)), eq.does_augment_fit(i, 501),
+    eq.does_augment_fit_slot(i, 501, 0), eq.does_augment_fit_slot(i, 501, 1),
+    eq.does_augment_fit(e.trade.item2, 501)}, ","))
+end"#,
+    );
+    let trade = TradeData {
+        items: vec![Some(item(500, 1)), None, None, None],
+        ..Default::default()
+    };
+    q.event_npc_trade(NPC, EntRef::client(CLIENT), &trade);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("true,false,0,0,-1,-1"), "{calls}");
 }

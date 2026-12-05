@@ -10241,8 +10241,8 @@ zone/questmgr.cpp QuestManager::CrossZoneSpell	unknown		-
 zone/questmgr.cpp QuestManager::CrossZoneTaskUpdate	unknown		-	
 zone/questmgr.cpp QuestManager::DestroyInstance	unknown		-	
 zone/questmgr.cpp QuestManager::DisableRecipe	unknown		-	
-zone/questmgr.cpp QuestManager::DoAugmentSlotsMatch	unknown		-	
-zone/questmgr.cpp QuestManager::DoesAugmentFit	unknown		-	
+zone/questmgr.cpp QuestManager::DoAugmentSlotsMatch	present	crates/eq-quest-lua/src/eq_misc.rs	-	
+zone/questmgr.cpp QuestManager::DoesAugmentFit	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 zone/questmgr.cpp QuestManager::EnableRecipe	unknown		-	
 zone/questmgr.cpp QuestManager::EndCurrentDzTask	unknown		-	
 zone/questmgr.cpp QuestManager::EndQuest	unknown		-	
@@ -13254,7 +13254,7 @@ common/item_data.cpp EQ::ItemData::IsTypeShield	unknown		-
 common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	unknown		-	
 common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::AddGUIDToMap	present	crates/zone/src/item_instance.rs	-	
-common/item_instance.cpp EQ::ItemInstance::AvailableAugmentSlot	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::AvailableAugmentSlot	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 common/item_instance.cpp EQ::ItemInstance::AvailableWearSlot	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::CanTransform	present	crates/zone/src/tradeskills.rs	-	
 common/item_instance.cpp EQ::ItemInstance::Clear	unknown		-	
@@ -13333,7 +13333,7 @@ common/item_instance.cpp EQ::ItemInstance::GetTotalItemCount	unknown		-
 common/item_instance.cpp EQ::ItemInstance::GetUnscaledItem	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::Initialize	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::IsAmmo	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::IsAugmentSlotAvailable	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsAugmentSlotAvailable	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 common/item_instance.cpp EQ::ItemInstance::IsAugmentable	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::IsAugmented	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::IsCharged	unknown		-	

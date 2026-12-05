@@ -115,7 +115,83 @@ const EXPANSIONS: &[(&str, &str)] = &[
 /// Expansion::EXPANSION_ALL
 const EXPANSION_ALL: i32 = -1;
 
+/// An integer field of an item (`Lua_Item`), None for an unknown item.
+fn item_int(host: &dyn crate::host::QuestHost, id: u32, name: &str) -> Option<i64> {
+    match host.item_field(id, name)? {
+        crate::host::ItemVal::Int(v) => Some(v),
+        _ => None,
+    }
+}
+
+/// `QuestManager::DoesAugmentFit`: the socket of `inst` the augment fits (`slot` 255: the first free
+/// one, `ItemInstance::AvailableAugmentSlot`), -1 when none.
+fn augment_fit(
+    host: &dyn crate::host::QuestHost,
+    inst: &crate::api::ItemInst,
+    augment: u32,
+    slot: u8,
+) -> i8 {
+    let Some(info) = &inst.info else { return -1 };
+    let Some(aug_type) = item_int(host, augment, "AugType") else {
+        return -1;
+    };
+    let invisible = host
+        .rule("Items:AugmentItemAllowInvisibleAugments")
+        .is_some_and(|v| v == "true");
+    // ItemInstance::IsAugmentSlotAvailable: a common item, an empty socket of a matching type
+    let fits = |s: u8| {
+        let i = usize::from(s);
+        if i >= 6
+            || item_int(host, info.id, "ItemClass") != Some(0)
+            || inst.augments.get(i).is_some_and(Option::is_some)
+        {
+            return false;
+        }
+        let t = item_int(host, info.id, &format!("AugSlotType:{i}")).unwrap_or(0);
+        let visible = item_int(host, info.id, &format!("AugSlotVisible:{i}")).unwrap_or(0);
+        (aug_type == -1 || (t != 0 && (1i64 << ((t - 1) & 31)) & aug_type != 0))
+            && (invisible || visible != 0)
+    };
+    if slot != 255 {
+        return if fits(slot) { slot as i8 } else { -1 };
+    }
+    (0..6).find(|&s| fits(s)).map_or(-1, |s| s as i8)
+}
+
 pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {
+    // QuestManager::DoAugmentSlotsMatch: both items exist and their six socket types are the same
+    let m = me.clone();
+    eq.set(
+        "do_augment_slots_match",
+        lua.create_function(move |_, (a, b): (u32, u32)| {
+            let Some(inn) = m.upgrade() else {
+                return Ok(false);
+            };
+            let h = &*inn.host;
+            Ok(item_int(h, a, "ID").is_some()
+                && item_int(h, b, "ID").is_some()
+                && (0..6).all(|i| {
+                    let k = format!("AugSlotType:{i}");
+                    item_int(h, a, &k) == item_int(h, b, &k)
+                }))
+        })?,
+    )?;
+    for (name, slotted) in [("does_augment_fit", false), ("does_augment_fit_slot", true)] {
+        let m = me.clone();
+        eq.set(
+            name,
+            lua.create_function(
+                move |_, (inst, aug, slot): (mlua::AnyUserData, u32, Option<u8>)| {
+                    let Some(inn) = m.upgrade() else {
+                        return Ok(-1);
+                    };
+                    let inst = inst.borrow::<crate::api::ItemInst>()?;
+                    let slot = if slotted { slot.unwrap_or(255) } else { 255 };
+                    Ok(augment_fit(&*inn.host, &inst, aug, slot))
+                },
+            )?,
+        )?;
+    }
     let current = |me: &Weak<Inner>| -> i32 {
         me.upgrade()
             .and_then(|i| i.host.rule("Expansion:CurrentExpansion"))

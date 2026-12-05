@@ -3511,7 +3511,7 @@ zone/guild.cpp Client::SendGuildMemberPublicNote	excluded	no caller: only entity
 zone/guild.cpp Client::SendGuildMemberRankAltBanker	excluded	no caller: only entity_list.SendGuildMemberRankAltBanker is called (guild_mgr.cpp); grep finds no call of the Client method	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp Client::SendGuildMembers	unknown		-	
-zone/guild.cpp Client::SendGuildMembersList	unknown		-	
+zone/guild.cpp Client::SendGuildMembersList	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp Client::SendGuildRankNames	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildRanks	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildRenameGuild	excluded	no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
@@ -3533,7 +3533,7 @@ zone/guild.cpp EntityList::SendGuildMemberRankAltBanker	present	crates/zone/src/
 zone/guild.cpp EntityList::SendGuildMemberRemove	unknown		-	
 zone/guild.cpp EntityList::SendGuildMemberRename	excluded	no caller: grep of SendGuildMemberRename( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildMembers	present	crates/zone/src/guilds.rs	-	evidence.tsv
-zone/guild.cpp EntityList::SendGuildMembersList	unknown		-	
+zone/guild.cpp EntityList::SendGuildMembersList	present	crates/zone/src/guilds.rs	-	
 zone/guild.cpp EntityList::SendGuildRenameGuild	excluded	no caller: grep of SendGuildRenameGuild( over zone/ world/ common/ finds only the Client and EntityList definitions	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildSpawnAppearance	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild.cpp EntityList::SendGuildURL	present	crates/zone/src/guilds.rs	-	

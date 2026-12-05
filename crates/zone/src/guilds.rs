@@ -1144,6 +1144,21 @@ impl GuildManager {
     }
 
     /// Builds OP_GuildMOTD packet buffer.
+    /// Client::SendGuildURL / SendGuildChannel's packet: OP_GuildUpdate with the guild's URL or
+    /// channel (`GetGuildURL` / `GetGuildChannel`: none for an unknown guild).
+    pub fn url_channel_packet(&self, guild_id: u32, url: bool) -> Option<Vec<u8>> {
+        let g = self.get_guild(guild_id)?;
+        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
+        if url {
+            p.action = GUILD_UPDATE_URL;
+            strcpy(&mut p.text, g.url.as_bytes());
+        } else {
+            p.action = GUILD_UPDATE_CHANNEL;
+            strcpy(&mut p.text, g.channel.as_bytes());
+        }
+        Some(to_vec(&p))
+    }
+
     pub fn make_guild_motd(&self, guild_id: u32, viewer_name: &[u8]) -> Vec<u8> {
         let mut motd_struct: GuildMOTD_Struct = zeroed();
         strcpy(&mut motd_struct.name, viewer_name);
@@ -1354,18 +1369,9 @@ impl crate::Server {
         if gid == GUILD_NONE {
             return;
         }
-        let Some(g) = self.guilds.get_guild(gid) else {
+        let Some(b) = self.guilds.url_channel_packet(gid, url) else {
             return;
         };
-        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
-        if url {
-            p.action = GUILD_UPDATE_URL;
-            strcpy(&mut p.text, g.url.as_bytes());
-        } else {
-            p.action = GUILD_UPDATE_CHANNEL;
-            strcpy(&mut p.text, g.channel.as_bytes());
-        }
-        let b = to_vec(&p);
         for c in self.entity.clients.values_mut() {
             if c.guild_id == gid {
                 c.queue(OP_GuildUpdate, b.clone());
@@ -1753,16 +1759,31 @@ impl crate::Server {
         }
     }
 
+    /// EntityList::SendGuildMembersList: Client::SendGuildMembersList to the guild's clients
+    /// here: the member list headed by the guild's name, then the MOTD, the channel and the URL
+    /// (the list clears those in the client).
     pub async fn send_guild_members_list_to_guild(&mut self, guild_id: u32) {
         if guild_id == GUILD_NONE || guild_id == 0 {
             return;
         }
+        let gname = self
+            .guilds
+            .get_guild_name(guild_id)
+            .unwrap_or_default()
+            .to_string();
+        let Some(buf) = GuildManager::make_guild_members(&self.db, guild_id, &gname).await else {
+            return;
+        };
+        let extra: Vec<Vec<u8>> = [false, true]
+            .iter()
+            .filter_map(|&url| self.guilds.url_channel_packet(guild_id, url))
+            .collect();
         for c in self.entity.clients.values_mut() {
             if c.guild_id == guild_id {
-                let name = String::from_utf8_lossy(&c.name).to_string();
-                if let Some(buf) = GuildManager::make_guild_members(&self.db, guild_id, &name).await
-                {
-                    c.queue(OP_GuildMemberList, buf);
+                c.queue(OP_GuildMemberList, buf.clone());
+                c.queue(OP_GuildMOTD, self.guilds.make_guild_motd(guild_id, &c.name));
+                for p in &extra {
+                    c.queue(OP_GuildUpdate, p.clone());
                 }
             }
         }
@@ -2003,6 +2024,44 @@ mod tests {
                 .iter()
                 .any(|(o, d)| *o == OP_SimpleMessage && d[..4] == 1377u32.to_le_bytes())
         );
+    }
+
+    /// EntityList::SendGuildMembersList: the list is headed by the guild's name and followed by
+    /// the MOTD, the channel and the URL. Before, it carried the member's own name and nothing
+    /// followed, so the guild window lost its channel and URL.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_member_list_names_the_guild_and_resends_motd_channel_url() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(
+            5,
+            Guild {
+                id: 5,
+                name: "Fivers".into(),
+                url: "u".into(),
+                channel: "c".into(),
+                ..Default::default()
+            },
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Member".to_vec();
+        c.guild_id = 5;
+        let id = s.entity.add_client(c);
+        s.send_guild_members_list_to_guild(5).await;
+        let out = &s.entity.clients[&id].outbox;
+        let ops: Vec<_> = out.iter().map(|(o, _)| *o).collect();
+        assert_eq!(
+            ops,
+            [
+                OP_GuildMemberList,
+                OP_GuildMOTD,
+                OP_GuildUpdate,
+                OP_GuildUpdate
+            ]
+        );
+        assert!(out[0].1.starts_with(b"Fivers\0"));
+        assert_eq!(&out[2].1[..4], &GUILD_UPDATE_CHANNEL.to_le_bytes());
+        assert_eq!(&out[3].1[..4], &GUILD_UPDATE_URL.to_le_bytes());
     }
 
     #[test]

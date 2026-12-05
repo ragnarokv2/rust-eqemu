@@ -3981,8 +3981,8 @@ Zones:Signal	present	crates/eq-quest-lua		method
 Zones:StopAllTimers	present	crates/eq-quest-lua		method
 Zones:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:VariableExists	present	crates/eq-quest-lua		method
-eq.active_speak_activity	missing			function
-eq.active_speak_task	missing			function
+eq.active_speak_activity	present	crates/eq-quest-lua		function
+eq.active_speak_task	present	crates/eq-quest-lua		function
 eq.active_tasks_in_set	present	crates/eq-quest-lua		function
 eq.add_area	present	crates/eq-quest-lua		function
 eq.add_expedition_lockout_all_clients	present	crates/eq-quest-lua		function, 2 overloads

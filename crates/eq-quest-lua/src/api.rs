@@ -5484,6 +5484,40 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         });
         Ok(n)
     });
+    // active_speak_task() / active_speak_activity(task_id): QuestManager::activespeaktask / activespeakactivity,
+    // the initiator's task (0: none) or activity (-1: none) to speak with the running NPC
+    let speak = |inn: &Inner, key: &'static str, task: i32| -> mlua::Result<i32> {
+        let none = if key == "ActiveSpeakTask" { 0 } else { -1 };
+        let (owner, init) = inn
+            .st
+            .borrow()
+            .running
+            .last()
+            .map_or((None, None), |r| (r.owner, r.initiator));
+        let (Some(o), Some(c)) = (
+            owner.filter(|o| o.kind == EntKind::Npc),
+            init.filter(|c| c.kind == EntKind::Client),
+        ) else {
+            return Ok(0);
+        };
+        if inn.host.rule("TaskSystem:EnableTaskSystem").as_deref() != Some("true") {
+            return Ok(0);
+        }
+        Ok(inn
+            .host
+            .mob_get(c.id, key, [f64::from(o.id), f64::from(task)])
+            .map_or(none, |v| v as i32))
+    };
+    def!("active_speak_task", |_l, inn, _a: ()| speak(
+        &inn,
+        "ActiveSpeakTask",
+        0
+    ));
+    def!("active_speak_activity", |_l, inn, task: i32| speak(
+        &inn,
+        "ActiveSpeakActivity",
+        task
+    ));
     // collect_items(item_id, remove): QuestManager::collectitems, the count of the item in the initiator's
     // general and bag slots (a stack counts its charges); with remove, those items are deleted
     def!("collect_items", |_l, inn, a: (u32, bool)| {

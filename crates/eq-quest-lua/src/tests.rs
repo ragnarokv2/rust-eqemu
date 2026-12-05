@@ -10749,3 +10749,21 @@ end"#,
         host.calls()
     );
 }
+
+/// eq.active_speak_task() / eq.active_speak_activity(task): 0 / 0 with the task system off (the C++ returns 0
+/// from both then). Before, neither function existed.
+#[test]
+fn active_speak_task_and_activity_need_the_task_system() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(eq.active_speak_task() .. " " .. eq.active_speak_activity(8))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.starts_with("say 7 0 0")),
+        "{:?}",
+        host.calls()
+    );
+}

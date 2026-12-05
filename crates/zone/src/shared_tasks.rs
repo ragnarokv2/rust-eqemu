@@ -614,6 +614,67 @@ mod tests {
         (s, id, rx)
     }
 
+    /// ClientTaskState::ActiveSpeakTask / ActiveSpeakActivity: the active SpeakWith activity whose match list
+    /// names the NPC (by type id); another NPC, a done activity or task id 0 find nothing. Before,
+    /// eq.active_speak_task and eq.active_speak_activity did not exist.
+    #[tokio::test]
+    async fn active_speak_finds_the_speak_with_activity_of_the_npc() {
+        use crate::tasks::{ActivityState, ClientTaskInformation, TaskInformation};
+        let (mut s, id, _rx) = world();
+        let speak = |npc: &str| ActivityInformation {
+            activity_type: TaskActivityType::SpeakWith,
+            npc_match_list: npc.into(),
+            goal_count: 1,
+            req_activity_id: -1,
+            ..Default::default()
+        };
+        s.tasks.tasks.insert(
+            8,
+            TaskInformation {
+                id: 8,
+                activity_count: 2,
+                activities: vec![speak("555"), speak("1234")],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 8,
+            ..Default::default()
+        };
+        for a in &mut t.activity[..2] {
+            a.activity_state = ActivityState::Active;
+        }
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_task = t;
+        let mk = |s: &mut Server, type_id: u32| {
+            s.add_npc(crate::npc::Npc::new(
+                std::sync::Arc::new(crate::npc_types::NpcType {
+                    npc_id: type_id,
+                    ..Default::default()
+                }),
+                0,
+                [0.0; 4],
+                None,
+            ))
+        };
+        let (a, b) = (mk(&mut s, 1234), mk(&mut s, 999));
+        let get =
+            |s: &Server, key, npc: u16, task: f64| s.quest_mob_get(id, key, [f64::from(npc), task]);
+        assert_eq!(get(&s, "ActiveSpeakTask", a, 0.0), Some(8.0));
+        assert_eq!(get(&s, "ActiveSpeakActivity", a, 8.0), Some(1.0));
+        assert_eq!(get(&s, "ActiveSpeakActivity", a, 0.0), Some(-1.0));
+        assert_eq!(get(&s, "ActiveSpeakActivity", a, 7.0), Some(-1.0));
+        assert_eq!(get(&s, "ActiveSpeakTask", b, 0.0), Some(0.0));
+        s.entity
+            .clients
+            .get_mut(&id)
+            .unwrap()
+            .tasks
+            .active_task
+            .activity[1]
+            .activity_state = ActivityState::Completed;
+        assert_eq!(get(&s, "ActiveSpeakTask", a, 0.0), Some(0.0));
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

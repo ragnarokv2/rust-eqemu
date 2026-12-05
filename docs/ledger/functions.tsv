@@ -10319,7 +10319,7 @@ zone/questmgr.cpp QuestManager::Zone	present	crates/eq-quest-lua/src/eq_world_ap
 zone/questmgr.cpp QuestManager::ZoneGroup	unknown		-	
 zone/questmgr.cpp QuestManager::ZoneRaid	unknown		-	
 zone/questmgr.cpp QuestManager::activespeakactivity	unknown		-	
-zone/questmgr.cpp QuestManager::activespeaktask	unknown		-	
+zone/questmgr.cpp QuestManager::activespeaktask	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::activetasksinset	unknown		-	
 zone/questmgr.cpp QuestManager::addldonloss	unknown		-	
 zone/questmgr.cpp QuestManager::addldonpoints	unknown		-	
@@ -10933,7 +10933,7 @@ zone/spells.cpp NPC::UnStun	unknown		-
 zone/spells.cpp NPC::UninitializeBuffSlots	unknown		-	
 zone/task_client_state.cpp ClientTaskState::AcceptNewTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::ActiveSpeakActivity	unknown		-	
-zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::ActiveSpeakTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::ActiveTasksInSet	unknown		-	
 zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/src/task_timers.rs	-	
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	

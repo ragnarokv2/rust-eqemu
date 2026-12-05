@@ -146,6 +146,23 @@ pub struct SpellData {
 }
 
 impl SpellData {
+    /// `IsAegolismSpell`: StackingCommand_Block, TotalHP, CurrentHPOnce, ArmorClass, StackingCommand_Overwrite.
+    pub fn is_aegolism(&self) -> bool {
+        self.formula.effect_id[..5] == [148, 69, 79, 1, 149]
+    }
+
+    /// `AegolismStackingIsSymbolSpell`: two CHA spacers, TotalHP, CurrentHPOnce, the rest blank.
+    pub fn is_aegolism_symbol(&self) -> bool {
+        let e = &self.formula.effect_id;
+        e[..4] == [10, 10, 69, 79] && e[4..].iter().all(|&x| x == 254)
+    }
+
+    /// `AegolismStackingIsArmorClassSpell`: three CHA spacers, ArmorClass, the rest blank.
+    pub fn is_aegolism_armor_class(&self) -> bool {
+        let e = &self.formula.effect_id;
+        e[..4] == [10, 10, 10, 1] && e[4..].iter().all(|&x| x == 254)
+    }
+
     /// common/spdat.cpp IsBeneficialSpell (with IsGroupSpell)
     pub fn is_beneficial(&self) -> bool {
         const ST_TARGET: i32 = 5;

@@ -3038,3 +3038,25 @@ functions	common/eq_limits.cpp EQ::spells::DynamicNonGMLookup	excluded		S4 clien
 functions	common/eq_limits.cpp EQ::spells::InitializeDynamicLookups	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
 functions	common/eq_limits.cpp EQ::spells::StaticLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
 functions	common/emu_versions.cpp EQ::expansions::ExpansionName	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) const EXPANSION_NAMES: [&str; 27] = [
+functions	common/spdat.cpp IsAERainSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsAnyAESpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsAnyBuffSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsAnyHealSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsAnyNukeOrStunSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsDamageOverTimeSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsDamageShieldAndResistSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsDamageShieldOnlySpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsEscapeSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsHateReduxSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsHateSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsLichSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsResistanceBuffSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsResistanceOnlySpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsResurrectSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsSlowSpell	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp SpellBreaksMez	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp SpellEffectsCount	excluded		S1 bots: the spell type helpers of bots
+functions	common/spdat.cpp IsAESpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)
+functions	common/spdat.cpp IsAnyDamageSpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)
+functions	common/spdat.cpp IsInstantHealSpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)
+functions	common/spdat.cpp IsRegularPetHealSpell	excluded		only other spell helpers of common/spdat.cpp call it, or nothing does (grep zone/ world/ common/)

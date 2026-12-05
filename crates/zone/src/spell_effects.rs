@@ -1940,6 +1940,69 @@ pub(crate) mod tests {
         sp
     }
 
+    /// Mob::AddBuff: an Aegolism line buff takes off the symbol and AC buffs; another buff leaves them.
+    #[tokio::test]
+    async fn an_aegolism_buff_strips_the_symbol_and_ac_buffs() {
+        let (mut s, caster, _) = zone_fixture();
+        let with = |id: u16, effects: &[i32]| {
+            let mut sp = spell(id, 254, 0, 100, false);
+            sp.formula.effect_id[..effects.len()].copy_from_slice(effects);
+            sp
+        };
+        let symbol = with(401, &[10, 10, 69, 79]);
+        let ac = with(402, &[10, 10, 10, 1]);
+        let aego = with(403, &[148, 69, 79, 1, 149]);
+        let other = with(404, &[69]);
+        for sp in [&symbol, &ac, &aego, &other] {
+            assert_eq!(
+                (
+                    sp.is_aegolism(),
+                    sp.is_aegolism_symbol(),
+                    sp.is_aegolism_armor_class()
+                ),
+                (sp.id == 403, sp.id == 401, sp.id == 402)
+            );
+            s.spells.insert_for_test(sp.clone());
+        }
+        let worn = |s: &mut Server| -> Vec<u16> {
+            s.buffs_mut(caster)
+                .unwrap()
+                .slots
+                .iter()
+                .flatten()
+                .map(|b| b.row.spell_id)
+                .collect()
+        };
+        {
+            let b = s.buffs_mut(caster).unwrap();
+            b.slots.resize_with(15, || None);
+            for (i, id) in [(0, 401), (1, 402)] {
+                let row = CharacterBuffs {
+                    spell_id: id,
+                    ticsremaining: 100,
+                    ..Default::default()
+                };
+                b.slots[i] = Some(Buff { row, caster });
+            }
+        }
+        let b = |id: u16| Buff {
+            row: CharacterBuffs {
+                spell_id: id,
+                ticsremaining: 100,
+                caster_level: 60,
+                ..Default::default()
+            },
+            caster,
+        };
+        s.add_spell_buff(caster, &other, b(404));
+        assert_eq!(worn(&mut s), vec![401, 402, 404]);
+        s.add_spell_buff(caster, &aego, b(403))
+            .expect("the Aegolism buff lands");
+        let mut left = worn(&mut s);
+        left.sort();
+        assert_eq!(left, vec![403, 404]);
+    }
+
     /// SE_Charm: the NPC becomes the caster's charmed pet (nothing hates it, it hates nothing), a
     /// second charm is refused (one pet), a too-high level is refused with hate, and the fade (a caster
     /// death or a camp: `depop_pet_of`) returns the NPC to the world hating its former owner.

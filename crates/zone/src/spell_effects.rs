@@ -731,6 +731,14 @@ impl Server {
 
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
+        // shortcut: the distance is the caster's to the target at the landing, not the AE center's at the cast
+        let distance_mod = match (self.mob_pos(caster), self.mob_pos(target)) {
+            (Some(a), Some(b)) => {
+                let d2: f32 = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum();
+                spell_power_distance_mod(entry, d2.sqrt())
+            }
+            _ => 0,
+        };
         for (i, &effect) in s.effect_id.iter().enumerate() {
             // spellbonuses.NegateEffects: a buff of the target that negates this effect keeps it from applying
             if !matches!(effect, 254 | 382) && self.negate_spell_effect(target, entry.id, effect) {
@@ -1081,6 +1089,11 @@ impl Server {
                 },
                 &mut FormulaRandom(self.zone.as_mut().unwrap().spawns.random.as_mut()),
             );
+            let amount = if distance_mod != 0 {
+                amount * i64::from(distance_mod) / 100
+            } else {
+                amount
+            };
             match effect {
                 se::CURRENT_HP | se::CURRENT_HP_ONCE => {
                     // a restriction in the limit value: nothing happens (and no message) when the target fails it
@@ -1950,6 +1963,19 @@ pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
     n.mob.current_hp = n.mob.current_hp.min(max);
 }
 
+/// `Mob::CalcSpellPowerDistanceMod`: for a distance modifier spell (`IsDistanceModifierSpell`), the percent of its
+/// effect values at `distance`: from the min distance mod to the max one along the clamped distance (0: no change).
+pub(crate) fn spell_power_distance_mod(entry: &SpellData, distance: f32) -> i32 {
+    let e = &entry.extra.ints;
+    if e.max_dist <= e.min_dist || (e.max_dist_mod == 0.0 && e.min_dist_mod == 0.0) {
+        return 0;
+    }
+    let d = distance.clamp(e.min_dist, e.max_dist);
+    let m = e.min_dist_mod
+        + (d - e.min_dist) * ((e.max_dist_mod - e.min_dist_mod) / (e.max_dist - e.min_dist));
+    (m * 100.0) as i32
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -2011,6 +2037,28 @@ pub(crate) mod tests {
             None,
         ));
         (s, caster, npc)
+    }
+
+    /// `Mob::CalcSpellPowerDistanceMod`: a distance modifier spell's values scale from its min distance mod to
+    /// its max one along the distance (clamped); a nuke at half the range does 1.5 times its damage.
+    #[tokio::test]
+    async fn a_distance_modifier_spell_scales_with_the_distance() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut sp = spell(340, 0, -10, 0, true);
+        sp.formula.no_resist = 1;
+        let e = &mut sp.extra.ints;
+        (e.min_dist, e.max_dist, e.min_dist_mod, e.max_dist_mod) = (0.0, 100.0, 1.0, 2.0);
+        assert_eq!(spell_power_distance_mod(&sp, 50.0), 150);
+        assert_eq!(spell_power_distance_mod(&sp, 500.0), 200);
+        assert_eq!(
+            spell_power_distance_mod(&spell(341, 0, -10, 0, true), 50.0),
+            0
+        );
+        s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 85);
     }
 
     /// `Mob::CalcMaxHP` on an NPC: SE 214 (percent, in hundredths) then SE 69 (flat) raise its maximum

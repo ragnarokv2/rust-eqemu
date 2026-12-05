@@ -10745,7 +10745,7 @@ zone/spell_effects.cpp Mob::CalcAAFocus	present	crates/zone/src/spell_mods.rs	-
 zone/spell_effects.cpp Mob::CalcFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spell_effects.cpp Mob::CalcSpellEffectValue_formula	present	crates/eq-formulas/src/formulas.rs	-	
-zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	unknown		-	
+zone/spell_effects.cpp Mob::CalcSpellPowerDistanceMod	present	crates/zone/src/spell_effects.rs	-	
 zone/spell_effects.cpp Mob::CanFocusUseRandomEffectivenessByType	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::CastSpellOnLand	present	crates/zone/src/spell_effects.rs	-	
 zone/spell_effects.cpp Mob::CheckNumHitsRemaining	present	crates/zone/src/quest_mob_get.rs	-	
@@ -14486,7 +14486,7 @@ common/spdat.cpp IsDisciplineBuff	present	crates/eq-quest-lua/src/eq_spell_api.r
 common/spdat.cpp IsDisciplineTome	present	crates/zone/src/quest_lookup.rs	-	
 common/spdat.cpp IsDiseaseCounterSpell	unknown		-	
 common/spdat.cpp IsDispelSpell	present	crates/eq-formulas/src/formulas.rs	-	
-common/spdat.cpp IsDistanceModifierSpell	unknown		-	
+common/spdat.cpp IsDistanceModifierSpell	present	crates/zone/src/spell_effects.rs	-	
 common/spdat.cpp IsEffectIgnoredInStacking	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/spdat.cpp IsEffectInSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsEscapeSpell	unknown		-	

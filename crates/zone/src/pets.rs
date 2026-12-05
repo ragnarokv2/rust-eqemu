@@ -3181,6 +3181,7 @@ mod tests {
         let mut add = |immune_to_clients: bool| {
             let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
             n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                owner_bonus: Default::default(),
                 owner,
                 duration: crate::timer::Timer::new(60_000),
                 target: 0,
@@ -3211,6 +3212,7 @@ mod tests {
             let mut n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
             if swarm {
                 n.swarm = Some(crate::pet_kinds::SwarmInfo {
+                    owner_bonus: Default::default(),
                     owner,
                     duration: crate::timer::Timer::new(60_000),
                     target: foe,

@@ -181,17 +181,24 @@ impl Server {
             .npcs
             .iter()
             .filter_map(|(&id, n)| {
-                let p = n.pet.as_ref()?;
-                p.owner_bonus
-                    .at
-                    .is_none_or(|t| now.wrapping_sub(t) >= PET_BONUS_REFRESH_MS)
-                    .then_some((id, p.owner))
+                let (b, owner) = match (&n.pet, &n.swarm) {
+                    (Some(p), _) => (&p.owner_bonus, p.owner),
+                    // a swarm pet crits with its owner's pet bonuses too
+                    (None, Some(s)) => (&s.owner_bonus, s.owner),
+                    _ => return None,
+                };
+                b.at.is_none_or(|t| now.wrapping_sub(t) >= PET_BONUS_REFRESH_MS)
+                    .then_some((id, owner))
             })
             .collect();
         for (id, owner) in due {
             let b = self.pet_owner_bonus(owner, now);
-            if let Some(p) = self.entity.npcs.get_mut(&id).and_then(|n| n.pet.as_mut()) {
-                p.owner_bonus = b;
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                if let Some(p) = n.pet.as_mut() {
+                    p.owner_bonus = b;
+                } else if let Some(s) = n.swarm.as_mut() {
+                    s.owner_bonus = b;
+                }
             }
         }
     }
@@ -454,7 +461,29 @@ pub(crate) mod tests {
         assert_eq!(
             (m.pet_ac_bonus, m.pet_avoidance_bonus, m.pet_crit_chance),
             (20, 7, 15)
+        ); // a swarm pet of the same owner crits as a pet with the owner's chance (TryPetCriticalHit)
+        let mut w = Npc::new(
+            std::sync::Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [1.0; 4],
+            None,
         );
+        w.swarm = Some(crate::pet_kinds::SwarmInfo {
+            owner: c,
+            owner_bonus: Default::default(),
+            duration: crate::timer::Timer::new(60_000),
+            target: 0,
+        });
+        let swarm = s.add_npc(w);
+        s.refresh_pet_owner_bonuses();
+        let m = crate::combat::npc_mob(&s.entity.npcs[&swarm], &s.combat_data, &s.rules);
+        assert_eq!((m.swarm_owner, m.pet_crit_chance), (c, 15));
     }
 
     /// RaiseSkillCap (247) reads the entry of the asked skill, the best of the buffs; SecondaryForte is

@@ -390,6 +390,7 @@ mod tests {
             .combat
             .controlled_mob = eye;
         s.entity.npcs.get_mut(&eye).unwrap().swarm = Some(SwarmInfo {
+            owner_bonus: Default::default(),
             owner: caster,
             duration: crate::timer::Timer::new(600_000),
             target: 0,

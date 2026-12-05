@@ -624,6 +624,14 @@ fn npc_aa_bonuses(m: &mut Mob, aa: &crate::aa::ClientAa, rules: &Rules) {
     m.aabonuses = b;
 }
 
+/// The owner bonuses a pet or a swarm pet carries.
+fn owner_bonus(n: &Npc) -> Option<&crate::pets::PetOwnerBonus> {
+    n.pet
+        .as_ref()
+        .map(|p| &p.owner_bonus)
+        .or_else(|| n.swarm.as_ref().map(|s| &s.owner_bonus))
+}
+
 pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
     let t = &n.npc_type.combat;
     let mut m = Mob {
@@ -655,10 +663,12 @@ pub(crate) fn npc_mob(n: &Npc, db: &CombatData, rules: &Rules) -> Mob {
         pet_ac_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.ac),
         pet_atk_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.atk),
         pet_avoidance_bonus: n.pet.as_ref().map_or(0, |p| p.owner_bonus.avoidance),
-        pet_crit_chance: n.pet.as_ref().map_or(0, |p| p.owner_bonus.crit_chance),
-        owner_crit_dmg_mod: n.pet.as_ref().map_or([0; 79], |p| {
+        // a pet's (or a swarm pet's: `NPC::GetSwarmOwner`) owner bonuses for `TryPetCriticalHit`
+        swarm_owner: n.swarm.as_ref().map_or(0, |s| s.owner),
+        pet_crit_chance: owner_bonus(n).map_or(0, |b| b.crit_chance),
+        owner_crit_dmg_mod: owner_bonus(n).map_or([0; 79], |b| {
             let mut a = [0; 79];
-            for (d, s) in a.iter_mut().zip(&p.owner_bonus.crit_dmg_mod) {
+            for (d, s) in a.iter_mut().zip(&b.crit_dmg_mod) {
                 *d = *s;
             }
             a

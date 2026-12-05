@@ -531,6 +531,8 @@ impl Server {
 #[derive(Debug)]
 pub struct SwarmInfo {
     pub owner: u16,
+    /// the owner's bonuses `TryPetCriticalHit` reads (a swarm pet crits as a pet), refreshed like a pet's
+    pub owner_bonus: crate::pets::PetOwnerBonus,
     pub duration: Timer,
     /// `SwarmPet::target`: the mob it was sent after (0: none)
     pub target: u16,
@@ -720,6 +722,7 @@ impl Server {
             npc.guard_point[3] = 0.0001;
         }
         npc.swarm = Some(SwarmInfo {
+            owner_bonus: Default::default(),
             owner,
             duration: Timer::new(secs.saturating_mul(1000)),
             target: 0,
@@ -927,6 +930,7 @@ mod tests {
             0,
         ));
         n.swarm = Some(SwarmInfo {
+            owner_bonus: Default::default(),
             owner,
             duration: Timer::new(secs * 1000),
             target: 0,

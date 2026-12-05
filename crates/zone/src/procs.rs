@@ -12,7 +12,8 @@
 //! Ported below: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
 //! AA procs (`aabonuses.*Proc`), NPC innate procs (`PermaProcs`), the `ProcChanceSPA` / `SpellProcChance`
 //! bonuses, `NumHits` of procs, the quest event `EVENT_WEAPON_PROC`; the skill procs (`TrySkillProc`) are
-//! `try_skill_proc`. Not ported: twinproc, the level override of buff procs.
+//! `try_skill_proc`; the twin proc of `ExecWeaponProc` (SE_FcTwincast). Not ported: the level override of buff
+//! procs.
 
 use std::sync::Arc;
 
@@ -443,15 +444,22 @@ impl Server {
         {
             return;
         }
-        // Mob::ExecWeaponProc: a beneficial proc is cast on the caster, but not an NPC's innate melee proc with
-        // Spells:NPCInnateProcOverride (innate_proc_spell_id) and not a ST_TargetsTarget (46) one
-        if !entry.formula.detrimental
-            && entry.formula.target_type != 46
-            && !self.is_innate_proc_override(caster, spell)
-        {
-            Box::pin(self.spell_finished_ex(caster, caster, &entry, true)).await;
-        } else if !self.entity.clients.get(&on).is_some_and(|c| c.combat.dead) {
-            Box::pin(self.spell_finished_ex(caster, on, &entry, true)).await;
+        // Mob::ExecWeaponProc's twin proc: a player's SE_FcTwincast focus may cast the proc a second time
+        let twin = self.entity.clients.contains_key(&caster) && {
+            let chance = self.focus_effect(caster, crate::spell_mods::FocusKind::Twincast, &entry);
+            chance != 0 && self.roll_percent(i64::from(chance))
+        };
+        for _ in 0..if twin { 2 } else { 1 } {
+            // Mob::ExecWeaponProc: a beneficial proc is cast on the caster, but not an NPC's innate melee proc
+            // with Spells:NPCInnateProcOverride (innate_proc_spell_id) and not a ST_TargetsTarget (46) one
+            if !entry.formula.detrimental
+                && entry.formula.target_type != 46
+                && !self.is_innate_proc_override(caster, spell)
+            {
+                Box::pin(self.spell_finished_ex(caster, caster, &entry, true)).await;
+            } else if !self.entity.clients.get(&on).is_some_and(|c| c.combat.dead) {
+                Box::pin(self.spell_finished_ex(caster, on, &entry, true)).await;
+            }
         }
     }
 
@@ -1179,6 +1187,20 @@ mod tests {
         let mut d = (**s.spells.get(spell).unwrap()).clone();
         f(&mut d);
         s.spells.insert_for_test(d);
+    }
+
+    /// Mob::ExecWeaponProc's twin proc: a player's SE_FcTwincast focus (here 100%) casts the proc twice. Before,
+    /// a proc was cast once whatever the focus.
+    #[tokio::test]
+    async fn a_twincast_focus_doubles_a_weapon_proc() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(800, 25));
+        let full = s.entity.npcs[&npc].current_hp;
+        s.exec_weapon_proc_item(client, 800, npc, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, full - 25, "no focus: once");
+        proc_buff(&mut s, client, 811, 399, 100, 0);
+        s.exec_weapon_proc_item(client, 800, npc, None).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, full - 75, "twice");
     }
 
     /// A SE_Proc_Timer_Modifier after the proc effect locks the proc out for its limit value in ms.

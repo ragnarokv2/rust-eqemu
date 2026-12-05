@@ -1797,7 +1797,7 @@ impl Server {
     // ---------------------------------------------------------------------------------------
 
     /// `Mob::Taunt(NPC* who, always_succeed, chance_bonus, from_spell, bonus_hate)` for a client
-    /// or an NPC taunter. The `TryCastOnSkillUse` and skill proc hooks are not ported.
+    /// or an NPC taunter. (No `TryCastOnSkillUse` or skill procs: neither `Mob::Taunt` nor `Handle_OP_Taunt` tries them.)
     pub(crate) fn taunt(
         &mut self,
         taunter: u16,
@@ -2388,7 +2388,7 @@ impl Server {
                 0,
             )
         };
-        // a feigning client adds no hate; feign death is not ported, so no one is feigned
+        // a feigning client adds no hate (`deliver_hit` skips a feigned attacker, as `!GetFeigned()` here upstream)
         Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
     }

@@ -345,6 +345,11 @@ impl Server {
                     if z.set_ucs_server_available(u.available != 0, u.timestamp) {
                         self.request_ucs_server_status();
                     }
+                    // every client here is told the chat server again
+                    let ids: Vec<u16> = self.entity.clients.keys().copied().collect();
+                    for id in ids {
+                        self.reconnect_ucs(id);
+                    }
                     log!(
                         Info,
                         "UCS Server is now [{}]",

@@ -4209,3 +4209,8 @@ functions	common/item_data.cpp EQ::ItemData::CheckLoreConflict	excluded		the two
 functions	common/shared_tasks.cpp SharedTask::GetTaskActivityData	excluded		no caller upstream
 functions	common/shared_tasks.cpp SharedTask::SetTaskActivityData	excluded		stores a copy per task that nothing reads (the getter has no caller); world keeps one activity_data (shared_tasks.rs)
 functions	common/database/database_update.cpp is_atty	present	crates/eq-db-update/src/lib.rs	/// `is_atty()`
+functions	zone/guild.cpp Client::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)

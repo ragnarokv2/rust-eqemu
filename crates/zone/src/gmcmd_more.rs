@@ -59,7 +59,7 @@ impl Server {
             "command_hp" => self.cmd_hp(id),
             "command_perf" => self.cmd_perf(id),
             "command_mystats" => self.show_stats(id, false),
-            "command_myskills" => self.show_skills_of(id, id),
+            "command_myskills" => self.show_skills_window(id),
             "command_movechar" => Box::pin(self.cmd_movechar(id, sep)).await,
             "command_spawnfix" => Box::pin(self.cmd_spawnfix(id)).await,
             "command_wp" => Box::pin(self.cmd_wp(id, sep)).await,
@@ -1002,6 +1002,31 @@ impl Server {
         };
         let table = Self::table(&rows);
         self.send_popup(id, &format!("Skills for {d}"), &table);
+    }
+
+    /// #myskills -> Client::ShowSkillsWindow: the "Skills" popup, a row per skill the client
+    /// can have and has (the name, then current/max or a green "Max").
+    fn show_skills_window(&mut self, id: u16) {
+        let mut t = String::from("<table>");
+        for (skill, name) in SKILL_NAMES {
+            let (can, max) = self.skill_caps_of(id, usize::from(*skill));
+            let have = self
+                .entity
+                .clients
+                .get(&id)
+                .map_or(0, |c| c.pp.skills[usize::from(*skill)]);
+            if !can || have == 0 || max == 0 {
+                continue;
+            }
+            let level = if have >= max {
+                "<c \"#00FF00\">Max</c>".to_string()
+            } else {
+                format!("{have}/{max}")
+            };
+            t += &format!("<tr><td>{name}</td><td>{level}</td></tr>");
+        }
+        t += "</table>";
+        self.send_popup(id, "Skills", &t);
     }
 
     /// #find skill / language / spell / body_type: by id or by part of the name
@@ -2593,13 +2618,25 @@ mod tests {
         // #mystats and #myskills
         let out = run(&mut s, a, "#mystats").await;
         assert!(!out.is_empty(), "the stats lines");
+        // Client::ShowSkillsWindow: "Skills", a skill the warrior has as current/max. Before,
+        // #myskills showed the #show skills table
+        s.entity.clients.get_mut(&a).unwrap().pp.skills[0] = 5;
+        {
+            let d = std::sync::Arc::make_mut(&mut s.combat_data);
+            let max_level = s.rules.i("Character:MaxLevel") as u8;
+            for level in [30, max_level] {
+                d.caps.insert((1, level, 0), 150);
+            }
+        }
         s.command_dispatch(a, b"#myskills", false).await;
-        assert!(
-            s.entity.clients[&a]
-                .outbox
-                .iter()
-                .any(|(op, _)| *op == OP_OnLevelMessage)
-        );
+        let popup = s.entity.clients[&a]
+            .outbox
+            .iter()
+            .find(|(op, _)| *op == OP_OnLevelMessage)
+            .map(|(_, d)| String::from_utf8_lossy(d).to_string())
+            .expect("a popup");
+        assert!(popup.starts_with("Skills\0"), "{popup}");
+        assert!(popup.contains("<td>1H Blunt</td><td>5/"), "{popup}");
         // #movechar: no such character in the (unreachable) database
         assert_eq!(
             run(&mut s, a, "#movechar Nobody qeynos2").await,

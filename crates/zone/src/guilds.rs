@@ -1572,6 +1572,9 @@ impl crate::Server {
                 if let Some(id) = hall_bank {
                     self.send_guild_bank(id).await;
                 }
+                // shortcut: joins and leaves send the whole member list, not OP_GuildMemberAdd /
+                // OP_GuildMemberDelete (ZoneGuildManager::MemberAdd / RemoveMember); upgrade if a
+                // client shows stale rows
                 if gid != GUILD_NONE && gid != 0 {
                     self.send_guild_members_list_to_guild(gid).await;
                 }

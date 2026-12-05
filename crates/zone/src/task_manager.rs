@@ -1482,6 +1482,61 @@ impl Server {
         }
     }
 
+    /// The faction and reward point part of `ClientTaskState::RewardTask` (boxed as a `dyn` future, so its state is
+    /// not part of `complete_task`'s and of every caller's future: the quest calls run on a test thread's stack).
+    #[inline(never)]
+    fn reward_task_faction_and_points<'a>(
+        &'a mut self,
+        client_id: u16,
+        task: &'a TaskInformation,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        Box::pin(async move {
+            // Faction (RewardTask): an NPC faction list without an amount, else the faction itself
+            if task.faction_reward != 0 && task.faction_amount == 0 {
+                self.set_faction_level(client_id, task.faction_reward, false)
+                    .await;
+            } else if task.faction_reward != 0 {
+                self.reward_faction(client_id, task.faction_reward, task.faction_amount)
+                    .await;
+            }
+            // Reward points (RewardTask): crystals when the point type is a crystal's currency (Zone::GetCurrencyID
+            // gives 0 for a crystal no currency row names, so a type of 0 then pays radiant crystals, as upstream),
+            // else the alternate currency of that id
+            if task.reward_points > 0 {
+                let points = task.reward_points as u32;
+                let currencies = self.alt_currencies().await;
+                let currency_of = |item: u32| {
+                    currencies
+                        .iter()
+                        .find(|(_, i)| *i == item)
+                        .map_or(0, |(c, _)| *c as i32)
+                };
+                if task.reward_point_type == currency_of(RADIANT_CRYSTAL) {
+                    self.add_crystals(client_id, 0, points, false).await;
+                } else if task.reward_point_type == currency_of(EBON_CRYSTAL) {
+                    self.add_crystals(client_id, points, 0, false).await;
+                } else {
+                    for (currency, item) in currencies {
+                        if task.reward_point_type == currency as i32
+                            && let Some(d) = self.get_item(item)
+                        {
+                            let name =
+                                String::from_utf8_lossy(&crate::pod::cstr(&d.Name)).into_owned();
+                            self.add_alt_currency(client_id, currency, i64::from(points))
+                                .await;
+                            if let Some(c) = self.cl(client_id) {
+                                c.message(
+                                    crate::worldserver::chat::YELLOW,
+                                    &format!("You have received ({points}) {name}!"),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        })
+    }
+
     /// The task's completion with `ClientTaskState::RewardTask`: the emote, cash, experience, items, faction and
     /// reward points (when the completion event returns 0). Not ported: RewardTask's item placement (it stacks a
     /// reward item or puts it in a free slot and says YOU_HAVE_BEEN_GIVEN; here it goes to the cursor, unsaid).
@@ -1565,49 +1620,7 @@ impl Server {
                     }
                 }
             }
-            // Faction (RewardTask): an NPC faction list without an amount, else the faction itself
-            if task.faction_reward != 0 && task.faction_amount == 0 {
-                self.set_faction_level(client_id, task.faction_reward, false)
-                    .await;
-            } else if task.faction_reward != 0 {
-                self.reward_faction(client_id, task.faction_reward, task.faction_amount)
-                    .await;
-            }
-            // Reward points (RewardTask): crystals when the point type is a crystal's currency (Zone::GetCurrencyID
-            // gives 0 for a crystal no currency row names, so a type of 0 then pays radiant crystals, as upstream),
-            // else the alternate currency of that id
-            if task.reward_points > 0 {
-                let points = task.reward_points as u32;
-                let currencies = self.alt_currencies().await;
-                let currency_of = |item: u32| {
-                    currencies
-                        .iter()
-                        .find(|(_, i)| *i == item)
-                        .map_or(0, |(c, _)| *c as i32)
-                };
-                if task.reward_point_type == currency_of(RADIANT_CRYSTAL) {
-                    self.add_crystals(client_id, 0, points, false).await;
-                } else if task.reward_point_type == currency_of(EBON_CRYSTAL) {
-                    self.add_crystals(client_id, points, 0, false).await;
-                } else {
-                    for (currency, item) in currencies {
-                        if task.reward_point_type == currency as i32
-                            && let Some(d) = self.get_item(item)
-                        {
-                            let name =
-                                String::from_utf8_lossy(&crate::pod::cstr(&d.Name)).into_owned();
-                            self.add_alt_currency(client_id, currency, i64::from(points))
-                                .await;
-                            if let Some(c) = self.cl(client_id) {
-                                c.message(
-                                    crate::worldserver::chat::YELLOW,
-                                    &format!("You have received ({points}) {name}!"),
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            self.reward_task_faction_and_points(client_id, &task).await;
         }
 
         // a shared task lingers at the completion step; world records it and adds the timers

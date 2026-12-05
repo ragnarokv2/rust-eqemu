@@ -4592,10 +4592,10 @@ eq.say_link	present	crates/eq-quest-lua		function, 3 overloads
 eq.scribe_spells	present	crates/eq-quest-lua		function, 2 overloads
 eq.seconds_to_time	present	crates/eq-quest-lua		function
 eq.self_cast	present	crates/eq-quest-lua		function
-eq.send_channel_message	missing			function, 3 overloads
+eq.send_channel_message	present	crates/eq-quest-lua		function, 3 overloads
 eq.send_mail	present	crates/eq-quest-lua		function
 eq.send_parcel	present	crates/eq-quest-lua		function
-eq.send_player_handin_event	missing			function
+eq.send_player_handin_event	present	crates/eq-quest-lua		function
 eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function

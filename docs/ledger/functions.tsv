@@ -10291,9 +10291,9 @@ zone/questmgr.cpp QuestManager::ReloadZoneStaticData	present	crates/eq-quest-lua
 zone/questmgr.cpp QuestManager::RemoveAllFromInstance	unknown		-	
 zone/questmgr.cpp QuestManager::RemoveFromInstance	unknown		-	
 zone/questmgr.cpp QuestManager::RemoveFromInstanceByCharID	unknown		-	
-zone/questmgr.cpp QuestManager::SendChannelMessage	unknown		-	3 definitions
+zone/questmgr.cpp QuestManager::SendChannelMessage	present	crates/eq-quest-lua/src/api.rs	-	3 definitions
 zone/questmgr.cpp QuestManager::SendMail	present	crates/eq-quest-lua/src/mail_api.rs	-	
-zone/questmgr.cpp QuestManager::SendPlayerHandinEvent	unknown		-	
+zone/questmgr.cpp QuestManager::SendPlayerHandinEvent	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::SetAAEXPModifierByCharID	unknown		-	
 zone/questmgr.cpp QuestManager::SetAutoLoginCharacterNameByAccountID	unknown		-	
 zone/questmgr.cpp QuestManager::SetEXPModifierByCharID	unknown		-	
@@ -11294,7 +11294,7 @@ zone/worldserver.cpp WorldServer::ProcessReload	present	crates/zone/src/gmcmd_re
 zone/worldserver.cpp WorldServer::QueueReload	unknown		-	
 zone/worldserver.cpp WorldServer::RequestTellQueue	unknown		-	
 zone/worldserver.cpp WorldServer::RezzPlayer	present	crates/zone/src/player_corpse.rs	-	
-zone/worldserver.cpp WorldServer::SendChannelMessage	present	crates/zone/src/chat.rs	-	
+zone/worldserver.cpp WorldServer::SendChannelMessage	present	crates/eq-quest-lua/src/host.rs	-	
 zone/worldserver.cpp WorldServer::SendEmoteMessage	present	crates/zone/src/gmcmd_rest16.rs	-	2 definitions
 zone/worldserver.cpp WorldServer::SendPacket	unknown		-	
 zone/worldserver.cpp WorldServer::SendReload	present	crates/zone/src/hot_reload.rs	-	

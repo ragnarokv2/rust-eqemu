@@ -10825,3 +10825,38 @@ end"#,
         }]
     );
 }
+
+/// eq.send_channel_message: the three overloads (no sender, a client sender, a client sender and a target);
+/// eq.send_player_handin_event does nothing. Before, neither function existed.
+#[test]
+fn send_channel_message_overloads() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.send_channel_message(5, 0, 0, 100, "a")
+  eq.send_channel_message(e.other, 6, 2, 1, 50, "b")
+  eq.send_channel_message(e.other, "Bob", 7, 0, 0, 100, "c")
+  eq.send_player_handin_event()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let m = |from, to: Option<&str>, channel, guild_id, language, language_skill, message: &str| {
+        HostAction::SendChannelMessage {
+            from,
+            to: to.map(Into::into),
+            channel,
+            guild_id,
+            language,
+            language_skill,
+            message: message.into(),
+        }
+    };
+    assert_eq!(
+        host.actions(),
+        vec![
+            m(0, None, 5, 0, 0, 100, "a"),
+            m(CLIENT, None, 6, 2, 1, 50, "b"),
+            m(CLIENT, Some("Bob"), 7, 0, 0, 100, "c"),
+        ]
+    );
+}

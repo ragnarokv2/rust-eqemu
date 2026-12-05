@@ -1118,6 +1118,17 @@ pub enum HostAction {
         client: u32,
         name: String,
     },
+    /// `eq.send_channel_message([from[, to]], channel, guild_id, language, language_skill, message)`:
+    /// WorldServer::SendChannelMessage (from: a client, else "ZServer")
+    SendChannelMessage {
+        from: u32,
+        to: Option<String>,
+        channel: u8,
+        guild_id: u32,
+        language: u8,
+        language_skill: u8,
+        message: String,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

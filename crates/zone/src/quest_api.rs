@@ -1397,6 +1397,26 @@ impl Server {
                     c.message(color, &msg);
                 }
             }
+            HostAction::SendChannelMessage {
+                from,
+                to,
+                channel,
+                guild_id,
+                language,
+                language_skill,
+                message,
+            } => {
+                let to = to.map(|t| eq_db_repos::latin1_encode(&t));
+                self.send_channel_message(
+                    from as u16,
+                    to.as_deref(),
+                    channel,
+                    guild_id,
+                    language,
+                    language_skill,
+                    &eq_db_repos::latin1_encode(&message),
+                );
+            }
             HostAction::DoAnim { id, anim, speed } => {
                 self.do_anim_speed(id as u16, anim as u8, speed as u8);
             }
@@ -2517,6 +2537,38 @@ mod weather_tests {
                 .any(|m| m.contains("Failed to rename Target to Ab1.")),
             "{said:?}"
         );
+    }
+
+    /// QuestManager::SendChannelMessage: ServerOP_ChannelMessage to world from "ZServer" (no client) with the
+    /// channel, guild, language and text. Before, eq.send_channel_message did not exist.
+    #[tokio::test]
+    async fn send_channel_message_goes_to_world() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        s.quest_do(HostAction::SendChannelMessage {
+            from: 0,
+            to: Some("Bob".into()),
+            channel: 7,
+            guild_id: 3,
+            language: 0,
+            language_skill: 100,
+            message: "hello".into(),
+        })
+        .await;
+        let sent: Vec<Vec<u8>> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter(|f| u16::from_le_bytes([f[9], f[10]]) == crate::servertalk::OP_CHANNEL_MESSAGE)
+            .map(|f| f[11..].to_vec())
+            .collect();
+        assert_eq!(sent.len(), 1);
+        let d = &sent[0];
+        assert!(d.windows(8).any(|w| w == b"ZServer\0"));
+        assert!(d.windows(6).any(|w| w == b"hello\0"));
+        assert!(d.windows(4).any(|w| w == b"Bob\0"));
     }
 
     /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and

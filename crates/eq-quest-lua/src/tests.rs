@@ -9376,6 +9376,29 @@ end"#,
     }));
 }
 
+/// `Client:SendItemScale(inst)`: an instance from the client's own inventory goes to the zone
+/// with its scale factor. Before, the method did not exist.
+#[test]
+fn w4e_send_item_scale_names_the_slot_and_factor() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local it = e.other:GetInventory():GetItem(13)
+  it:SetScale(0.5)
+  e.other:SendItemScale(it)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::ItemSet {
+        client: CLIENT,
+        slot: 13,
+        bag: -1,
+        key: "SendItemScale",
+        num: 5000,
+        text: String::new(),
+    }));
+}
+
 #[test]
 fn w4e_zone_timers_fire_the_zone_script_and_report_their_state() {
     let d = Dir::new();

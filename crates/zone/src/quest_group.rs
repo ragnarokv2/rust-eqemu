@@ -138,6 +138,16 @@ impl Server {
         };
         // ItemInstance::SetTimer / StopTimer / ClearTimers: the client sees nothing of them
         match key {
+            // Client::SendItemScale: ScaleItem with the script's factor, the charm update, the
+            // bonuses (nothing saved, as in the C++)
+            "SendItemScale" => {
+                inst.exp = num as u32;
+                inst.scale_item();
+                let inst = inst.clone();
+                self.send_item_packet(client, slot, &inst, packet_type::CHARM_UPDATE);
+                self.client_calc_bonuses(client);
+                return;
+            }
             "SetTimer" => {
                 inst.timers
                     .insert(text.to_string(), crate::timer::Timer::new(num as u32));
@@ -352,6 +362,13 @@ mod tests {
         assert_eq!((i.charges, i.color, i.attuned), (7, 0x112233, true));
         assert_eq!(i.custom_data.get("k").map(String::as_str), Some("v"));
         assert!(!i.custom_data.contains_key("gone"));
+        // Client::SendItemScale: the factor, the scaled item and a charm update. Before, the
+        // Lua method did not exist.
+        s.cl(id).unwrap().outbox.clear();
+        s.quest_item_set(id, 23, -1, "SendItemScale", 5000, "")
+            .await;
+        assert_eq!(s.cl(id).unwrap().items.inv.get(23).unwrap().exp, 5000);
+        assert_eq!(s.cl(id).unwrap().outbox.len(), 1);
         // an empty slot changes nothing
         s.quest_item_set(id, 24, -1, "SetCharges", 3, "").await;
         s.quest_inv_delete(id, 23, 0).await;

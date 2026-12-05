@@ -2283,6 +2283,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(true)
         },
     );
+    // SendItemScale(inst): Client::SendItemScale, an instance of this client's inventory is
+    // rescaled with its exp and sent again (any other instance: nothing)
+    m.add_method("SendItemScale", |_, e, inst: mlua::AnyUserData| {
+        client_only(e, "SendItemScale")?;
+        if let Ok(i) = inst.borrow::<ItemInst>()
+            && i.info.is_some()
+            && let Some((client, slot, bag)) = i.origin.filter(|o| o.0 == e.r.id)
+        {
+            e.host.act(HostAction::ItemSet {
+                client,
+                slot: i32::from(slot),
+                bag: bag.map_or(-1, i32::from),
+                key: "SendItemScale",
+                num: i64::from(i.exp.get()),
+                text: String::new(),
+            });
+        }
+        Ok(())
+    });
     // DeleteItemInInventory(slot[, quantity[, update_client]])
     m.add_method(
         "DeleteItemInInventory",

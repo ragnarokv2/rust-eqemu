@@ -15,8 +15,7 @@ use crate::Server;
 use crate::inventory_profile::{InventoryProfile, invbag, invslot};
 use crate::item_instance::ItemInstance;
 
-/// ItemPacketCharmUpdate ("noted as incorrect" upstream)
-const CHARM_UPDATE: i32 = 0x6E;
+use crate::inventory::packet_type::CHARM_UPDATE;
 /// invslot::slotAmmo
 const SLOT_AMMO: i16 = 22;
 
@@ -380,7 +379,7 @@ impl Server {
         }
     }
 
-    fn client_calc_bonuses(&mut self, id: u16) {
+    pub(crate) fn client_calc_bonuses(&mut self, id: u16) {
         let (data, rules) = (&self.combat_data, &self.rules);
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.calc_bonuses(data, rules);

@@ -237,7 +237,7 @@ Client:DecreaseByID	present	crates/eq-quest-lua		method
 Client:DeleteAccountBucket	present	crates/eq-quest-lua		method
 Client:DeleteBucket	present	crates/eq-quest-lua		method
 Client:DeleteItemInInventory	present	crates/eq-quest-lua		method, 2 overloads
-Client:DescribeSpecialAbilities	missing			method
+Client:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
 Client:DiaWind	missing			method
 Client:DialogueWindow	missing			method
 Client:DisableAreaEndRegen	present	crates/eq-quest-lua		method
@@ -1989,8 +1989,8 @@ NPC:ClearLastName	present	crates/eq-quest-lua		method
 NPC:CountItem	present	crates/eq-quest-lua		method
 NPC:CountLoot	present	crates/eq-quest-lua		method
 NPC:DeleteBucket	present	crates/eq-quest-lua		method
-NPC:DescribeSpecialAbilities	missing			method
-NPC:DisplayWaypointInfo	missing			method
+NPC:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
+NPC:DisplayWaypointInfo	present	crates/eq-quest-lua		method
 NPC:DoClassAttacks	missing			method
 NPC:GetAccuracyRating	present	crates/eq-quest-lua		method
 NPC:GetAttackDelay	present	crates/eq-quest-lua		method

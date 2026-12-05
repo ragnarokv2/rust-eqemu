@@ -126,11 +126,18 @@ impl Server {
             return;
         };
         let d = self.target_desc(id, Tgt::Npc(nid), false);
-        let n = &self.entity.npcs[&nid];
-        if n.wp.grid == 0 {
+        if self.entity.npcs[&nid].wp.grid == 0 {
             self.gm_msg(id, &format!("{d} is not a part of any grid."));
             return;
         }
+        self.display_waypoint_info(nid, id);
+    }
+
+    /// `NPC::DisplayWaypointInfo(client)`: the grid, spawn and each waypoint of the NPC to the client.
+    pub(crate) fn display_waypoint_info(&mut self, nid: u16, id: u16) {
+        let Some(n) = self.entity.npcs.get(&nid) else {
+            return;
+        };
         let clean = crate::quest::clean_mob_name(&String::from_utf8_lossy(&n.name));
         let mut lines = vec![
             format!(
@@ -172,6 +179,14 @@ impl Server {
             self.gm_msg(id, "You must target an NPC to use this command.");
             return;
         };
+        self.describe_special_abilities(nid, id);
+    }
+
+    /// `NPC::DescribeSpecialAbilities(client)`: the NPC's special abilities and their parameters to the client.
+    pub(crate) fn describe_special_abilities(&mut self, nid: u16, id: u16) {
+        if !self.entity.npcs.contains_key(&nid) || !self.entity.clients.contains_key(&id) {
+            return;
+        }
         let d = self.target_desc(id, Tgt::Npc(nid), false);
         let n = &self.entity.npcs[&nid];
         let mut messages: Vec<String> = vec![];
@@ -269,5 +284,16 @@ mod tests {
         );
         s.command_dispatch(id, b"#show waypoints", false).await;
         assert!(said(&mut s, id)[0].ends_with("is not a part of any grid."));
+        // the NPC methods of a script: no grid check for the waypoint info
+        s.quest_mob_set(
+            nid,
+            "DescribeSpecialAbilities",
+            [f64::from(id), 0.0, 0.0, 0.0],
+        );
+        assert_eq!(said(&mut s, id).len(), 4);
+        s.quest_mob_set(nid, "DisplayWaypointInfo", [f64::from(id), 0.0, 0.0, 0.0]);
+        let m = said(&mut s, id);
+        assert_eq!(m.len(), 2);
+        assert!(m[0].contains("| Grid: 0 Waypoint:"), "{m:?}");
     }
 }

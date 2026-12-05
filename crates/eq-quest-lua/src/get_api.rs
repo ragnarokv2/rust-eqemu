@@ -277,6 +277,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("BuffFadeNonPersistDeath", Mob),
     ("SetPet", Mob),
     ("CheckNumHitsRemaining", Mob),
+    ("DisplayWaypointInfo", Npc),
+    ("DescribeSpecialAbilities", Npc),
     ("ResetLeadershipAA", Client),
     ("ClearXTargets", Client),
     ("SetStats", Client),

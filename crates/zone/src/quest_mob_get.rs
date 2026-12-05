@@ -1435,6 +1435,9 @@ impl Server {
                     self.check_increase_skill(id, a[0] as usize, against, a[2] as i32);
                 }
             }
+            // NPC::DisplayWaypointInfo(client) / NPC::DescribeSpecialAbilities(client)
+            "DisplayWaypointInfo" => self.display_waypoint_info(id, a[0] as i64 as u16),
+            "DescribeSpecialAbilities" => self.describe_special_abilities(id, a[0] as i64 as u16),
             // Mob::CheckNumHitsRemaining(type, buff_slot, spell): the buff of a valid spell, else for Matching
             // Spells (7) the slot given, else every buff of the type, loses a hit
             "CheckNumHitsRemaining" => {

@@ -4189,6 +4189,31 @@ functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::NodeInfo	excluded		pa
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNode	excluded		pathfinder_waypoint.cpp is not compiled upstream
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNodes	excluded		pathfinder_waypoint.cpp is not compiled upstream
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	excluded		pathfinder_waypoint.cpp is not compiled upstream
+functions	client_files/export/main.cpp ExportSpells	present	crates/eq-devtools/src/client_files.rs	"spells_us.txt",
+functions	client_files/export/main.cpp ExportSkillCaps	present	crates/eq-devtools/src/client_files.rs	"SkillCaps.txt",
+functions	client_files/export/main.cpp ExportBaseData	present	crates/eq-devtools/src/client_files.rs	"BaseData.txt",
+functions	client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/client_files.rs	"dbstr_us.txt",
+functions	client_files/export/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub fn selected(kind: &str) -> Vec<usize> {
+functions	client_files/import/main.cpp ImportSpells	present	crates/eq-devtools/src/client_files.rs	pub fn spell_insert(line: &[u8], columns: usize) -> Vec<u8> {
+functions	client_files/import/main.cpp ImportSkillCaps	present	crates/eq-devtools/src/client_files.rs	pub fn skill_cap_insert(line: &[u8]) -> Option<String> {
+functions	client_files/import/main.cpp ImportBaseData	present	crates/eq-devtools/src/client_files.rs	pub fn base_data_row(line: &[u8]) -> Option<BaseData> {
+functions	client_files/import/main.cpp ImportDBStrings	present	crates/eq-devtools/src/client_files.rs	pub fn db_str_insert(line: &[u8]) -> Option<Vec<u8>> {
+functions	client_files/import/main.cpp GetSpellColumns	present	crates/eq-devtools/src/client_files.rs	.query::<mysql_async::Row, _>("DESCRIBE spells_new")
+functions	client_files/import/main.cpp IsStringField	present	crates/eq-devtools/src/client_files.rs	fn is_string_field(i: usize) -> bool {
+functions	client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub async fn import(conn: &mut Conn, server_dir: &std::path::Path) -> Vec<String> {
+functions	eqlaunch/eqlaunch.cpp main	present	crates/tools/src/bin/eqlaunch.rs	async fn main() -> ExitCode {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::Start	present	crates/tools/src/bin/eqlaunch.rs	fn start(z: &mut Zone, c: &mut Ctx) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::Restart	present	crates/tools/src/bin/eqlaunch.rs	fn restart(z: &mut Zone, c: &mut Ctx) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::Stop	present	crates/tools/src/bin/eqlaunch.rs	fn stop(z: &mut Zone, c: &mut Ctx) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	fn send_status(&mut self, z: &Zone) {
+functions	eqlaunch/worldserver.cpp WorldServer::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	fn send_status(&mut self, z: &Zone) {
+functions	eqlaunch/worldserver.cpp WorldServer::WorldServer	present	crates/tools/src/bin/eqlaunch.rs	fn on_connected(&mut self) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	present	crates/tools/src/bin/eqlaunch.rs	fn zone_request(&mut self, command: u8, name: String, port: u16) {
+functions	eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	excluded		a destructor
+functions	eqlaunch/worldserver.cpp WorldServer::~WorldServer	excluded		a destructor
+functions	zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
 functions	zone/guild.cpp Client::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)

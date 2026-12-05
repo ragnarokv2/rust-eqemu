@@ -783,5 +783,41 @@ mod tests {
         assert!(t.contains("\"character_table_columns\""));
         assert!(t.contains("\"guild_name\" : \"Rats\""));
         assert!(t.contains("\"id1_tier\""));
+        // the guild's row has the C++ keys; what the database does not answer reads zero / empty
+        for k in [
+            "leader_id",
+            "min_status",
+            "motd_setter",
+            "Ranks",
+            "functions",
+            "perm_value",
+        ] {
+            assert!(t.contains(&format!("\"{k}\"")), "{k}: {t}");
+        }
+    }
+
+    /// `reload` without a type lists every type id; an unknown type answers nothing (upstream's found flag is
+    /// always set).
+    #[tokio::test]
+    async fn api_reload_help_and_the_zone_list() {
+        let mut w = world();
+        let mut rx = open(&mut w, "127.0.0.1:5000").await;
+        text(&mut rx);
+        w.console_event(ConsoleEv::Lines(
+            1,
+            b"api reload
+api reload nosuchtype
+api get_zone_list
+"
+            .to_vec(),
+        ))
+        .await;
+        let t = text(&mut rx);
+        assert!(
+            t.contains("Need to provide a type ID to reload. Example(s) [1|2|"),
+            "{t}"
+        );
+        assert!(t.contains("\"data\" : null,\n\t\"execution_time\""), "{t}");
+        assert!(!t.contains("Need to provide a type to reload."));
     }
 }

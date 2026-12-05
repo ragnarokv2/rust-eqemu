@@ -36,6 +36,8 @@ pub const ZONE_BAZAAR: u32 = 151;
 
 #[derive(Clone, Debug)]
 pub struct ZoneServer {
+    /// `ServertalkServerConnection::GetUUID`: a uuid of the connection
+    pub uuid: String,
     pub id: u32,
     pub conn: ConnId,
     pub peer: SocketAddr,
@@ -290,6 +292,7 @@ impl World {
         self.next_zs_id += 1;
         self.zs.push(ZoneServer {
             id,
+            uuid: crate::dz_mgr::new_uuid(),
             conn,
             peer,
             client_address: vec![],
@@ -1959,6 +1962,7 @@ mod barter_route_tests {
         );
         w.zs.push(ZoneServer {
             id,
+            uuid: String::new(),
             conn: u64::from(id),
             peer: "127.0.0.1:1".parse().unwrap(),
             client_address: vec![],

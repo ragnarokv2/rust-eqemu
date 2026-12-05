@@ -5,8 +5,8 @@
 //! never constructed them; here the packet is the fixed layout of `czww.rs`, so the command works.
 //! `api`: get_zone_list, get_server_counts, lock_status, get_reload_types, reload, get_client_list (also `full`),
 //! get_database_schema and get_guild_details are ported (the JSON is written as jsoncpp does (`jsoncpp.rs`: tab indent, byte for byte;
-//! the telnet line ends are SendLine's); get_guild_details has only what world keeps of a guild: its name, tribute and online
-//! members).
+//! the telnet line ends are SendLine's); get_guild_details reads the guild's leader, motd, ranks and permissions from the
+//! database, as world keeps only a guild's name and tribute).
 
 use crate::console_cmds::CZ_UPDATE_TYPES;
 use crate::text::lossy;
@@ -558,8 +558,132 @@ impl World {
         })
     }
 
+    /// `EQEmuApiWorldDataService::callGetGuildDetails`: the guild's members in the game, then the guild's row.
+    /// World keeps only a guild's name and tribute; the leader, status, motd, url, channel, rank names and
+    /// permission functions are read from the database here (GuildBase's cache in the C++).
+    async fn api_guild_details(&self, a: &[String]) -> Value {
+        let c = a.get(1).cloned().unwrap_or_default();
+        if c.is_empty() {
+            return Value::Null;
+        }
+        let gid = eq_db_repos::ext::to_uint(&c) as u32;
+        // upstream: a bad or unknown id sets a local string that is never returned
+        let Some(g) = (gid != 0).then(|| self.guilds.guilds.get(&gid)).flatten() else {
+            return Value::Null;
+        };
+        let mut rows: Vec<Value> = self
+            .cles
+            .iter()
+            .filter(|c| c.guild_id == gid)
+            .map(|c| self.api_guild_member_row(c))
+            .collect();
+        let str_at = |r: &mysql_async::Row, i: usize| -> String {
+            r.get::<Option<Vec<u8>>, _>(i)
+                .flatten()
+                .map(|b| eq_db_repos::latin1_decode(&b))
+                .unwrap_or_default()
+        };
+        let num_at = |r: &mysql_async::Row, i: usize| -> i64 {
+            r.get::<Option<i64>, _>(i).flatten().unwrap_or(0)
+        };
+        let info = self
+            .db
+            .rows(&format!(
+                "SELECT leader, minstatus, motd, motd_setter, url, channel FROM {} WHERE id = {gid}",
+                self.db.t("guilds")
+            ))
+            .await;
+        let (leader, min_status, motd, motd_setter, url, channel) = info.first().map_or(
+            (
+                0,
+                0,
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ),
+            |r| {
+                (
+                    num_at(r, 0),
+                    num_at(r, 1),
+                    str_at(r, 2),
+                    str_at(r, 3),
+                    str_at(r, 4),
+                    str_at(r, 5),
+                )
+            },
+        );
+        // Ranks[GUILD_LEADER (1) ..= GUILD_RECRUIT (8)]: index 0 stays null, as jsoncpp fills it
+        let mut ranks = vec![Value::Null; 9];
+        for r in self
+            .db
+            .rows(&format!(
+                "SELECT rank_, title FROM {} WHERE guild_id = {gid}",
+                self.db.t("guild_ranks")
+            ))
+            .await
+        {
+            let i = num_at(&r, 0);
+            if (1..=8).contains(&i) {
+                ranks[i as usize] = str_at(&r, 1).into();
+            }
+        }
+        for v in ranks.iter_mut().skip(1) {
+            if v.is_null() {
+                *v = "".into();
+            }
+        }
+        // functions[1 ..= GUILD_MAX_FUNCTIONS (30)], by perm_id; a missing one reads zero
+        let mut functions = vec![Value::Null; 31];
+        for v in functions.iter_mut().skip(1) {
+            *v = json!({"db_id": 0, "perm_id": 0, "guild_id": 0, "perm_value": 0});
+        }
+        for r in self
+            .db
+            .rows(&format!(
+                "SELECT id, perm_id, guild_id, permission FROM {} WHERE guild_id = {gid}",
+                self.db.t("guild_permissions")
+            ))
+            .await
+        {
+            let p = num_at(&r, 1);
+            if (1..=30).contains(&p) {
+                functions[p as usize] = json!({
+                    "db_id": num_at(&r, 0),
+                    "perm_id": p,
+                    "guild_id": num_at(&r, 2),
+                    "perm_value": num_at(&r, 3),
+                });
+            }
+        }
+        let t = &g.tribute;
+        rows.push(json!({
+            "guild_id": c,
+            "guild_name": lossy(&g.name),
+            "leader_id": leader,
+            "min_status": min_status,
+            "motd": motd,
+            "motd_setter": motd_setter,
+            "url": url,
+            "channel": channel,
+            "Ranks": ranks,
+            "functions": functions,
+            "tribute": {
+                "favor": t.favor,
+                "id1": t.id_1,
+                "id1_tier": t.id_1_tier,
+                "id2": t.id_2,
+                "id2_tier": t.id_2_tier,
+                "time_remaining": t.time_remaining,
+                "enabled": t.enabled,
+            },
+        }));
+        Value::Array(rows)
+    }
+
     async fn api_data(&mut self, method: &str, a: &[String]) -> Value {
         match method {
+            // callGetZoneList
             "get_zone_list" => Value::Array(
                 self.zs
                     .iter()
@@ -569,7 +693,10 @@ impl World {
                             "client_address": lossy(&z.client_address),
                             "client_local_address": lossy(&z.client_local_address),
                             "client_port": z.client_port,
-                            "compile_version": lossy(&z.compiled),
+                            "compile_version": crate::cli::SERVER_VERSION,
+                            // COMPILE_DATE: the build date is not known to the binary
+                            "compile_date": "",
+                            "compile_time": lossy(&z.compiled),
                             "id": z.id,
                             "instance_id": z.instance_id,
                             "ip": z.peer.ip().to_string(),
@@ -579,6 +706,7 @@ impl World {
                             "number_players": z.num_players,
                             "port": z.peer.port(),
                             "previous_zone_id": z.prev_zone_id,
+                            "uuid": z.uuid,
                             "zone_id": z.zone_id,
                             "zone_long_name": lossy(&z.long_name),
                             "zone_name": lossy(&z.zone_name),
@@ -617,41 +745,7 @@ impl World {
                     "version_tables": list(t::VERSION_TABLES),
                 }])
             }
-            "get_guild_details" => {
-                let c = a.get(1).cloned().unwrap_or_default();
-                if c.is_empty() {
-                    return Value::Null;
-                }
-                let gid: u32 = c.parse().unwrap_or(0);
-                // upstream: a bad or unknown id sets a local string that is never returned
-                let Some(g) = (gid != 0).then(|| self.guilds.guilds.get(&gid)).flatten() else {
-                    return Value::Null;
-                };
-                let members: Vec<Value> = self
-                    .cles
-                    .iter()
-                    .filter(|c| c.guild_id == gid)
-                    .map(|c| self.api_guild_member_row(c))
-                    .collect();
-                let t = &g.tribute;
-                let mut rows = members;
-                // shortcut: world keeps only the name and the tribute of a guild; the leader, status, motd, url,
-                // channel, rank names and the permission functions of the C++ row are not in this row
-                rows.push(json!({
-                    "guild_id": c,
-                    "guild_name": lossy(&g.name),
-                    "tribute": {
-                        "favor": t.favor,
-                        "id1": t.id_1,
-                        "id1_tier": t.id_1_tier,
-                        "id2": t.id_2,
-                        "id2_tier": t.id_2_tier,
-                        "time_remaining": t.time_remaining,
-                        "enabled": t.enabled,
-                    },
-                }));
-                Value::Array(rows)
-            }
+            "get_guild_details" => self.api_guild_details(a).await,
             "lock_status" => json!({ "locked": self.cfg.locked }),
             "get_reload_types" => Value::Array(
                 RELOAD_NAMES
@@ -661,10 +755,16 @@ impl World {
                     .map(|(i, n)| json!({ "command": i.to_string(), "description": n }))
                     .collect(),
             ),
+            // EQEmuApiWorldDataService::reload
             "reload" => {
-                let c = a.get(1).cloned().unwrap_or_default().to_lowercase();
+                // the C++ compares the type name lowered with the argument as given
+                let c = a.get(1).cloned().unwrap_or_default();
                 if c.is_empty() {
-                    return json!({ "message": "Need to provide a type ID to reload. Example(s) [1|2|3]" });
+                    let all: Vec<String> = (1..RELOAD_NAMES.len()).map(|i| i.to_string()).collect();
+                    return json!({ "message": format!(
+                        "Need to provide a type ID to reload. Example(s) [{}]",
+                        all.join("|")
+                    ) });
                 }
                 let hit = RELOAD_NAMES
                     .iter()
@@ -676,7 +776,8 @@ impl World {
                         self.send_server_reload(i as i32, None).await;
                         json!({ "message": format!("Reloading [{n}] globally") })
                     }
-                    None => json!({ "message": "Need to provide a type to reload." }),
+                    // upstream's found flag is set on every type, so an unknown type answers nothing
+                    None => Value::Null,
                 }
             }
             _ => Value::Null,

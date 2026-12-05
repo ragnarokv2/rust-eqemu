@@ -76,20 +76,20 @@ zone/aggro.cpp Mob::RemoveFromFeignMemory	present	crates/zone/src/feign.rs	-
 zone/aggro.cpp Mob::RogueEvade	present	crates/zone/src/special_attacks.rs	-	
 zone/aggro.cpp NPC::DescribeAggro	present	crates/zone/src/gmcmd_rest26.rs	-	
 zone/aggromanager.cpp AggroMeter::AggroMeter	unknown		-	
-zone/api_service.cpp ApiGetClientListDetail	unknown		-	
-zone/api_service.cpp ApiGetCorpseListDetail	unknown		-	
-zone/api_service.cpp ApiGetDoorListDetail	unknown		-	
-zone/api_service.cpp ApiGetLogsysCategories	unknown		-	
-zone/api_service.cpp ApiGetMobListDetail	unknown		-	
-zone/api_service.cpp ApiGetNpcListDetail	unknown		-	
-zone/api_service.cpp ApiGetObjectListDetail	unknown		-	
-zone/api_service.cpp ApiGetOpcodeList	unknown		-	
-zone/api_service.cpp ApiGetPacketStatistics	unknown		-	
-zone/api_service.cpp ApiGetZoneAttributes	unknown		-	
-zone/api_service.cpp ApiSetLoggingLevel	unknown		-	
+zone/api_service.cpp ApiGetClientListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetCorpseListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetDoorListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetLogsysCategories	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetMobListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetNpcListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetObjectListDetail	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetOpcodeList	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetPacketStatistics	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiGetZoneAttributes	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp ApiSetLoggingLevel	present	crates/zone/src/api_service.rs	-	
 zone/api_service.cpp CheckLogin	present	crates/world/src/console_cmds.rs	-	
-zone/api_service.cpp RegisterApiLogEvent	unknown		-	
-zone/api_service.cpp RegisterApiService	unknown		-	
+zone/api_service.cpp RegisterApiLogEvent	present	crates/zone/src/api_service.rs	-	
+zone/api_service.cpp RegisterApiService	present	crates/zone/src/api_service.rs	-	
 zone/attack.cpp Client::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Client::CheckDoubleRangedAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/attack.cpp Client::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
@@ -878,7 +878,7 @@ zone/cheat_manager.cpp CheatManager::SetClient	unknown		-
 zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
 zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
-zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	unknown		-	
+zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	present	crates/zone/src/lib.rs	-	
 zone/cli/tests/cli_databuckets.cpp ZoneCLI::TestDataBuckets	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_npc_handins.cpp RunSerializedTest	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/cli/tests/cli_npc_handins.cpp SerializeHandin	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
@@ -1917,7 +1917,7 @@ zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	present	crates/zone/src/d
 zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessSetSwitchID	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::RemoveCharacterLockouts	present	crates/zone/src/dz_db.rs	-	2 definitions
@@ -7491,10 +7491,10 @@ zone/mob_appearance.cpp Mob::GetEquipmentColor	present	crates/zone/src/client.rs
 zone/mob_appearance.cpp Mob::GetEquipmentMaterial	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/mob_appearance.cpp Mob::GetEquipmentType	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/mob_appearance.cpp Mob::GetHerosForgeModel	present	crates/zone/src/live_opcodes.rs	-	
-zone/mob_appearance.cpp Mob::GetTextureProfileColor	unknown		-	
-zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	unknown		-	
-zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	unknown		-	
-zone/mob_appearance.cpp Mob::SendArmorAppearance	unknown		-	
+zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded	mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it	-	evidence.tsv
+zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded	mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it	-	evidence.tsv
+zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	present	crates/zone/src/quest_mob_more.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/mob_appearance.cpp Mob::SendArmorAppearance	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::SendTextureWC	present	crates/zone/src/gmcmd_rest25.rs	-	
 zone/mob_appearance.cpp Mob::SendWearChange	present	crates/zone/src/appearance_ops.rs	-	
 zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_rest25.rs	-	
@@ -10655,12 +10655,12 @@ zone/raycast_mesh.cpp loadRaycastMesh	present	crates/eq-map/src/raycast.rs	-	evi
 zone/raycast_mesh.cpp rayIntersectsTriangle	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
 zone/raycast_mesh.cpp serializeRaycastMesh	excluded	the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file	-	evidence.tsv
 zone/shared_task_zone_messaging.cpp SharedTaskZoneMessaging::HandleWorldMessage	present	crates/zone/src/shared_tasks.rs	-	
-zone/sidecar_api/loot_simulator_controller.cpp SidecarApi::LootSimulatorController	unknown		-	
-zone/sidecar_api/sidecar_api.cpp CatchSidecarSignal	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::BootWebserver	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::MapBestZController	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::RequestLogHandler	unknown		-	
-zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	unknown		-	
+zone/sidecar_api/loot_simulator_controller.cpp SidecarApi::LootSimulatorController	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp CatchSidecarSignal	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::BootWebserver	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::MapBestZController	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::RequestLogHandler	present	crates/zone/src/sidecar_api.rs	-	
+zone/sidecar_api/sidecar_api.cpp SidecarApi::TestController	present	crates/zone/src/sidecar_api.rs	-	
 zone/spawn2.cpp Spawn2::DeathReset	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Depop	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::Disable	present	crates/zone/src/worldops.rs	-	
@@ -11615,7 +11615,7 @@ zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded	a destructor	-	evidence.tsv
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	evidence.tsv
-zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	
+zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/lib.rs	-	
 zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToBind	present	crates/zone/src/bind_effects.rs	-	
 zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	-	evidence.tsv
@@ -11869,7 +11869,7 @@ world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src
 world/dynamic_zone.cpp DynamicZone::GetDatabase	excluded	trivial: accessor returning the world database global; Rust uses World::db	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::Process	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	unknown		-	
-world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	-	
+world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZoneMemberStatuses	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::SendZonesDurationUpdate	present	crates/world/src/dz_process.rs	-	evidence.tsv
@@ -11887,13 +11887,13 @@ world/dynamic_zone_manager.cpp DynamicZoneManager::Process	present	crates/world/
 world/dynamic_zone_manager.cpp DynamicZoneManager::PurgeExpiredDynamicZones	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	unknown		-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::TryCreate	present	crates/world/src/dz_mgr.rs	-	
-world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::callGetGuildDetails	unknown		-	
+world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::callGetGuildDetails	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::get	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::message	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
-world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::reload	unknown		-	
+world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::reload	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
-world/eqemu_api_world_data_service.cpp callGetZoneList	unknown		-	
+world/eqemu_api_world_data_service.cpp callGetZoneList	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp getServerCounts	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eql_config.cpp EQLConfig::EQLConfig	present	crates/world/src/db.rs	-	evidence.tsv
@@ -12391,36 +12391,36 @@ queryserv/zoneserver.cpp ZoneServer::SendPlayerEventLogSettings	present	crates/q
 queryserv/zoneserver.cpp ZoneServer::ZoneServer	present	crates/queryserv/src/lib.rs	-	evidence.tsv
 queryserv/zoneserver.cpp ZoneServer::~ZoneServer	excluded	teardown	-	evidence.tsv
 eqlaunch/eqlaunch.cpp CatchSignal	present	crates/eq-servertalk/src/lib.rs	-	
-eqlaunch/eqlaunch.cpp main	unknown		-	
+eqlaunch/eqlaunch.cpp main	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
 eqlaunch/worldserver.cpp WorldServer::HandleMessage	present	crates/zone/src/chat.rs	-	
 eqlaunch/worldserver.cpp WorldServer::OnConnected	present	crates/tools/src/bin/eqlaunch.rs	-	
-eqlaunch/worldserver.cpp WorldServer::SendStatus	unknown		-	
-eqlaunch/worldserver.cpp WorldServer::WorldServer	unknown		-	
-eqlaunch/worldserver.cpp WorldServer::~WorldServer	unknown		-	
+eqlaunch/worldserver.cpp WorldServer::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/worldserver.cpp WorldServer::WorldServer	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/worldserver.cpp WorldServer::~WorldServer	excluded	a destructor	-	evidence.tsv
 eqlaunch/zone_launch.cpp ZoneLaunch::OnTerminate	present	crates/tools/src/bin/eqlaunch.rs	-	
 eqlaunch/zone_launch.cpp ZoneLaunch::Process	present	crates/tools/src/bin/eqlaunch.rs	-	
-eqlaunch/zone_launch.cpp ZoneLaunch::Restart	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::SendStatus	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::Start	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::Stop	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	unknown		-	
-eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	unknown		-	
+eqlaunch/zone_launch.cpp ZoneLaunch::Restart	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::SendStatus	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::Start	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::Stop	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	present	crates/tools/src/bin/eqlaunch.rs	-	evidence.tsv
+eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	excluded	a destructor	-	evidence.tsv
 shared_memory/items.cpp LoadItems	present	crates/tools/src/shared_memory.rs	-	
 shared_memory/main.cpp MakeDirectory	unknown		-	
 shared_memory/main.cpp main	unknown		-	
 shared_memory/spells.cpp LoadSpells	present	crates/tools/src/shared_memory.rs	-	
-client_files/export/main.cpp ExportBaseData	unknown		-	
-client_files/export/main.cpp ExportDBStrings	unknown		-	
-client_files/export/main.cpp ExportSkillCaps	unknown		-	
-client_files/export/main.cpp ExportSpells	unknown		-	
-client_files/export/main.cpp main	unknown		-	
-client_files/import/main.cpp GetSpellColumns	unknown		-	
-client_files/import/main.cpp ImportBaseData	unknown		-	
-client_files/import/main.cpp ImportDBStrings	unknown		-	
-client_files/import/main.cpp ImportSkillCaps	unknown		-	
-client_files/import/main.cpp ImportSpells	unknown		-	
-client_files/import/main.cpp IsStringField	unknown		-	
-client_files/import/main.cpp main	unknown		-	
+client_files/export/main.cpp ExportBaseData	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp ExportSkillCaps	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp ExportSpells	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp main	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/import/main.cpp GetSpellColumns	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/import/main.cpp ImportBaseData	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp ImportDBStrings	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp ImportSkillCaps	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp ImportSpells	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp IsStringField	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv entry not needed (the scan says present)
+client_files/import/main.cpp main	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
 common/StackWalker/StackWalker.cpp StackWalker::LoadModules	excluded	third-party library	-	
 common/StackWalker/StackWalker.cpp StackWalker::OnCallstackEntry	excluded	third-party library	-	
 common/StackWalker/StackWalker.cpp StackWalker::OnDbgHelpErr	excluded	third-party library	-	
@@ -13936,17 +13936,17 @@ common/net/tcp_server.cpp EQ::Net::TCPServer::Listen	excluded	C++ infrastructure
 common/net/tcp_server.cpp EQ::Net::TCPServer::TCPServer	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
 common/net/tcp_server.cpp EQ::Net::TCPServer::~TCPServer	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
 common/net/tcp_server.cpp on_close_tcp_server_handle	excluded	C++ infrastructure: Rust uses tokio sockets and crates/eq-servertalk	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::DispatchEvent	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::DispatchEvent	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::DoSubscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::DoUnsubscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::HandleRequest	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::HandleRequest	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::IsSubscribed	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::Login	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::Login	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::ReleaseConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::SetLoginHandler	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::SetMethodHandler	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::Subscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server.cpp EQ::Net::WebsocketServer::Unsubscribe	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::Subscribe	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
+common/net/websocket_server.cpp EQ::Net::WebsocketServer::Unsubscribe	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::UnsubscribeAll	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::WebsocketServer	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server.cpp EQ::Net::WebsocketServer::~WebsocketServer	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
@@ -13957,10 +13957,10 @@ common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::G
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetTCPConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::GetWebsocketConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::IsAuthorized	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::OnMessage	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::OnMessage	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::RemoteIP	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::RemotePort	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
-common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SendResponse	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
+common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SendResponse	present	crates/zone/src/api_service.rs	-	evidence.tsv entry not needed (the scan says present)
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::SetAuthorized	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::WebsocketServerConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv
 common/net/websocket_server_connection.cpp EQ::Net::WebsocketServerConnection::~WebsocketServerConnection	excluded	only the zone's web API (api_service.cpp) uses it	-	evidence.tsv

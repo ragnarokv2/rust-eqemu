@@ -224,26 +224,24 @@ async fn run(db: Db, id: u32, name: String, account: u32, cross: bool) {
         pod::strn0cpy(&mut zc.char_name, name.as_bytes());
         zc.zoneID = 1;
         client.send(ops::OP_ZoneChange, eq_rof2::pod::bytes(&zc));
+        // the client goes to world on the OP_PreLogoutReply (wire opcode 0): by then the row names
+        // the new zone and world was asked, or world would send the client back to this zone
+        let zero = eq_rof2::opcodes().eq_to_emu(0);
+        tokio::time::timeout(std::time::Duration::from_secs(30), client.wait_for(zero))
+            .await
+            .expect("no OP_PreLogoutReply");
+        world.expect_any(OP_ZONE_TO_ZONE_REQUEST).await;
         let mut conn = db.conn().await.unwrap();
         let query = format!(
             "SELECT zone_id, x, y, z, heading FROM {} WHERE id={id}",
             db.t("character_data")
         );
-        tokio::time::timeout(std::time::Duration::from_secs(30), async {
-            loop {
-                let row: Option<(u32, f32, f32, f32, f32)> =
-                    conn.query_first(&query).await.unwrap();
-                if let Some(row) = row
-                    && row.0 == 1
-                {
-                    assert_eq!(row, (1, 0.0, 0.0, 9.5, 64.0));
-                    break;
-                }
-                client.pump(50).await;
-            }
-        })
-        .await
-        .expect("the character was not saved in the bind zone");
+        let row: Option<(u32, f32, f32, f32, f32)> = conn.query_first(&query).await.unwrap();
+        assert_eq!(
+            row,
+            Some((1, 0.0, 0.0, 9.5, 64.0)),
+            "the character was not saved in the bind zone before the logout reply"
+        );
         task.abort();
         let _ = task.await;
         return;

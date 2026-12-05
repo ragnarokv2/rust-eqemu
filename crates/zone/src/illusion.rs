@@ -2,7 +2,7 @@
 //! face of a mob and tells the clients with OP_Illusion.
 //!
 //! Not ported: the appearance of a client is not kept apart from its profile (hair, beard and
-//! eye changes go to the packet and the clients only), SendArmorAppearance after the packet and
+//! eye changes go to the packet and the clients only) and
 //! the saved appearance effects.
 
 use eq_rof2::structs::emu::Illusion_Struct;
@@ -243,6 +243,8 @@ impl Server {
                 .entity
                 .queue_clients(Some(id), false, eq_rof2::ops::OP_Illusion, bytes),
         }
+        // refresh armor and tints after the illusion packet
+        self.send_armor_appearance(id, None);
     }
 }
 

@@ -1309,6 +1309,7 @@ impl Server {
         let mut n = 0;
         let mut delayed: Vec<Vec<u8>> = vec![];
         let mut full: Vec<Vec<u8>> = vec![];
+        let mut armor: Vec<u16> = vec![];
         // mob_list is a std::unordered_map in the C++ (implementation-defined order); this walks
         // the ids in order (see PORTING_STATUS.md)
         let mut ids: Vec<u16> = self
@@ -1360,7 +1361,7 @@ impl Server {
                     n = 0;
                 }
             }
-            // SendArmorAppearance: no items or texture profiles here, so no wear changes
+            armor.push(sid);
         }
         let Some(c) = self.cl(id) else { return };
         for b in full {
@@ -1371,6 +1372,10 @@ impl Server {
         }
         for d in delayed {
             c.queue_connected(OP_NewSpawn, d);
+        }
+        // spawn->SendArmorAppearance(client), after the spawns it belongs to
+        for sid in armor {
+            self.send_armor_appearance(sid, Some(id));
         }
     }
 

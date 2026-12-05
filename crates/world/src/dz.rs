@@ -127,11 +127,18 @@ impl World {
             | ops::DzAddRemoveMember
             | ops::DzSwapMembers
             | ops::DzRemoveAllMembers
-            | ops::DzUpdateMemberStatus
             | ops::DzLock
             | ops::DzReplayOnJoin
             | ops::DzLockout
             | ops::DzLockoutDuration => self.zones_send_all(op, p),
+            // ServerDzMemberStatus_Struct: dz_id, sender zone u32, sender instance u16, status u8, character_id
+            ops::DzUpdateMemberStatus => {
+                self.zones_send_all(op, p);
+                if p.len() >= 15 {
+                    self.dz_member_status_changed(u32_at(0), u32_at(11), p[10])
+                        .await;
+                }
+            }
             ops::DzMovePC => {
                 // ServerDzMovePC_Struct: dz_id, sender_zone_id u16, sender_instance_id u16, char_id: only
                 // a member is moved

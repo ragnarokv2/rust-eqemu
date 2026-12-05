@@ -1281,6 +1281,7 @@ mod tests {
             },
         );
         w.zs.push(ZoneServer {
+            uuid: String::new(),
             id,
             conn: u64::from(id),
             peer: "127.0.0.1:1".parse().unwrap(),

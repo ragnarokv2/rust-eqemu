@@ -440,6 +440,11 @@ impl LogSys {
         lock(&self.state).console = Some(f);
     }
 
+    /// The console handler set now, so a new one can pass the lines on to it.
+    pub fn console_handler(&self) -> Option<ConsoleHook> {
+        lock(&self.state).console.clone()
+    }
+
     /// Test hook: collect console lines (uncolored, without the newline) instead of printing them.
     pub fn capture_console(&self, sink: Option<Arc<Mutex<Vec<String>>>>) {
         lock(&self.state).capture = sink;

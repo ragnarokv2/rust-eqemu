@@ -865,7 +865,11 @@ impl Server {
         };
         let mut rng = FormulaRandom(zone.spawns.random.as_mut());
         // Mob::DoCastSpell
-        // DoCastSpell: only a spell cast from a gem can fizzle (`slot < CastingSlot::MaxGems`)
+        // DoCastSpell: only a spell cast from a gem can fizzle (`slot < CastingSlot::MaxGems`); a GM is told why not
+        if slot < MAX_GEMS && mob.gm != 0 {
+            let c = self.entity.clients.get_mut(&id).unwrap();
+            c.message(0, "Your GM flag prevents you from fizzling.");
+        }
         if slot < MAX_GEMS && !passes_fizzle(&mob, &entry, &self.rules, &mut rng, no_fizzle) {
             let c = self.entity.clients.get_mut(&id).unwrap();
             c.mana = (c.mana - i64::from(f.mana.max(0) / 4)).max(0);
@@ -1805,7 +1809,15 @@ impl Server {
         packet.extend(message.to_le_bytes());
         c.queue(OP_InterruptCast, packet.clone());
         packet.truncate(4);
-        let other: u32 = if message == FIZZLE { 1218 } else { 12478 };
+        // what the others see: SONG_ENDS_OTHER, SONG_ENDS_ABRUPTLY_OTHER, MISSED_NOTE_OTHER, SPELL_FIZZLE_OTHER,
+        // else INTERRUPT_SPELL_OTHER
+        let other: u32 = match message {
+            12687 => 12688,
+            12686 => 12689,
+            crate::bard::MISS_NOTE => 1219,
+            FIZZLE => 1218,
+            _ => 12478,
+        };
         packet.extend(other.to_le_bytes());
         packet.extend_from_slice(&c.name);
         packet.push(0);
@@ -2169,6 +2181,31 @@ mod knight_tests {
         r.inventoryslot = 0xFFFF;
         r.target_id = u32::from(target);
         eq_rof2::pod::to_vec(&r)
+    }
+
+    /// Client::CheckFizzle: a GM's gem cast says why it cannot fizzle. InterruptSpell: the players near a bard who
+    /// misses a note read MISSED_NOTE_OTHER (1219), not the plain interrupt line.
+    #[tokio::test]
+    async fn a_gm_hears_why_it_cannot_fizzle_and_a_missed_note_reads_as_one() {
+        let (mut s, client, npc) = world(5);
+        s.spells.insert_for_test(spell(702, -100, 5, true));
+        s.entity.clients.get_mut(&client).unwrap().pp.mem_spells[0] = 702;
+        s.handle_cast_spell(client, &gem_cast(0, 702, npc)).await;
+        assert!(s.entity.clients[&client].outbox.iter().any(|(_, b)| {
+            String::from_utf8_lossy(b).contains("GM flag prevents you from fizzling")
+        }));
+        let mut c = Client::new("127.0.0.1:9".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let other = s.entity.add_client(c);
+        s.send_cast_interrupt(client, 702, 0, crate::bard::MISS_NOTE);
+        let seen: Vec<u32> = s.entity.clients[&other]
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_InterruptCast)
+            .map(|(_, b)| u32::from_le_bytes(b[4..8].try_into().unwrap()))
+            .collect();
+        assert_eq!(seen, [1219]);
     }
 
     /// A spell's reuse time of more than a second is a persistent timer (`pTimerSpellStart + spell`): it

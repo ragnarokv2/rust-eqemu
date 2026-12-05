@@ -165,6 +165,27 @@ impl crate::client::Client {
     }
 }
 
+#[cfg(test)]
+impl Cast {
+    /// A cast of `spell` with nothing else set
+    pub(crate) fn for_test(spell: Arc<SpellData>) -> Cast {
+        Cast {
+            spell,
+            target: None,
+            slot: 0,
+            origin: [0.0; 4],
+            attacks: 0,
+            mana: 0,
+            timer: Timer::new(3000),
+            ai_index: 0,
+            resist_adjust: 0,
+            item_slot: -1,
+            aa_rank: 0,
+            recast: None,
+        }
+    }
+}
+
 impl CastingState {
     /// the zone's part of `GetPTimers().Clear(pTimerSpellStart + spell)` (see `clear_spell_recast`)
     pub(crate) fn clear_recast(&mut self, spell: u16) {
@@ -1620,7 +1641,7 @@ impl Server {
 
     /// Mob::CastSpell(spell, target, CastingSlot::AltAbility, -1, -1, 0, -1, timer, duration, nullptr,
     /// rank): an AA's spell. No gem, no fizzle; the persistent timer starts when it lands.
-    /// shortcut: the song start is not ported.
+    /// No song starts here: CastedSpellFinished's bard song mode is for a gem slot only (`slot < MaxGems`).
     pub(crate) async fn begin_aa_cast(
         &mut self,
         id: u16,

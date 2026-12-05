@@ -476,13 +476,14 @@ pub(crate) fn engaged_step(
             );
         }
     }
+    chase_distance_pseudo_root(n, from, to, los, hitbox);
     if in_range(from, to, hitbox, los) {
         if n.moving {
             movement::stop_navigation(n);
         }
         movement::rotate_to(n, crate::combat::heading(from, to), Mode::Running);
     } else if n.ai_movement_timer.check() && (n.pet.is_some() || n.ai.combat_event) {
-        if rooted {
+        if rooted || n.pseudo_rooted {
             movement::rotate_to(n, crate::combat::heading(from, to), Mode::Running);
         } else {
             n.ai.target_size = to.size;
@@ -490,6 +491,30 @@ pub(crate) fn engaged_step(
         }
     }
     true
+}
+
+/// `CombatRange`'s SpecialAbility::NPCChaseDistance (40) band: with the target in sight (`CheckLastLosState`; a
+/// third parameter that turns the sight check off leaves the NPC unrooted, as upstream) and between the minimum
+/// (parameter 2; default: melee reach) and the maximum distance (parameter 1; 1 means 250), the NPC stands
+/// its ground (SetPseudoRoot)
+fn chase_distance_pseudo_root(n: &mut Npc, from: Body, to: Body, los: bool, hitbox: f32) {
+    let (on, p) = crate::combat_data::ability(&n.npc_type.special_abilities, 40);
+    if on == 0 {
+        return;
+    }
+    let mut max = p[0] as f32;
+    if max == 1.0 {
+        max = 250.0;
+    }
+    let max = max * max;
+    let min = if p[1] == 0 {
+        crate::combat::reach_limit(from, to, hitbox)
+    } else {
+        (p[1] * p[1]) as f32
+    };
+    let do_los = p[2] == 0;
+    let d2 = (from.pos[0] - to.pos[0]).powi(2) + (from.pos[1] - to.pos[1]).powi(2);
+    n.pseudo_rooted = do_los && los && d2 >= min && d2 <= max;
 }
 
 impl Server {
@@ -587,6 +612,10 @@ impl Server {
         };
         n.ai.engaged = true;
         n.ai.last_hp = n.current_hp;
+        // AIautocastspell_timer->Start(300, false): a pulled caster casts soon
+        if let Some(sp) = n.spell_ai.as_mut() {
+            sp.autocast.start_change(300, false);
+        }
         // SetAppearance(eaStanding)
         let stand = n.appearance != EA_STANDING;
         if stand {
@@ -760,7 +789,12 @@ impl Server {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
         };
-        if n.pet.is_some() || n.current_hp == 0 || n.bodytype == 3 || n.npc_type.underwater {
+        if n.pet.is_some()
+            || n.mob.casting.is_casting()
+            || n.current_hp == 0
+            || n.bodytype == 3
+            || n.npc_type.underwater
+        {
             return;
         }
         // already fleeing: only the speed matters (movement reads it)
@@ -926,6 +960,44 @@ mod tests {
             gray_hp_ratio: 50,
             if_not_alone: false,
         }
+    }
+
+    /// `AI_Event_Engaged`: a caster that is pulled casts within 300 ms (the autocast timer restarts at 300 ms);
+    /// `CheckFlee`: a casting NPC does not start to flee.
+    #[tokio::test]
+    async fn an_engaged_caster_casts_soon_and_a_casting_npc_does_not_flee() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.spell_ai = Some(Box::new(crate::npc_spells::NpcAi {
+                spells: vec![],
+                vars: Default::default(),
+                autocast: crate::timer::Timer::new(30_000),
+                mana_tic: crate::timer::Timer::new(6000),
+            }));
+            n.combat.hate.add(client, 10, 0);
+        }
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            (c.max_hp, c.current_hp) = (100, 100);
+        }
+        s.ai_event_engaged(npc);
+        let n = &s.entity.npcs[&npc];
+        assert_eq!(n.spell_ai.as_ref().unwrap().autocast.remaining(), 300);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.current_hp = 1;
+        n.ai.special[spec::ALWAYS_FLEE] = 1;
+        n.mob.casting.active = Some(crate::spells::Cast::for_test(std::sync::Arc::new(
+            crate::spell_effects::tests::spell(1, 0, 0, 0, false),
+        )));
+        s.check_flee(npc);
+        assert!(!s.entity.npcs[&npc].ai.flee_mode, "casting");
+        s.entity.npcs.get_mut(&npc).unwrap().mob.casting.active = None;
+        s.check_flee(npc);
+        assert!(
+            s.entity.npcs[&npc].ai.flee_mode,
+            "flees once the cast is over"
+        );
     }
 
     /// An NPC that engages is sent as PlayerState::Aggressive to the clients and loses it when it disengages
@@ -1126,6 +1198,29 @@ mod tests {
             t.position = [x, y, 0.0, 0.0];
             t
         })
+    }
+
+    /// SpecialAbility::NPCChaseDistance (40): in sight and within the band (here 30..=100) the NPC stands its
+    /// ground and has no speed; out of the band or out of sight it chases again.
+    #[test]
+    fn chase_distance_pseudo_roots_within_its_band() {
+        let mut n = npc("40,1,100,30,0");
+        let from = Body::from(&n);
+        let hitbox = Rules::default().r("Combat:HitBoxMod");
+        chase_distance_pseudo_root(&mut n, from, body(50.0, 0.0), true, hitbox);
+        assert!(n.pseudo_rooted);
+        assert_eq!(n.movespeed(), 0.0);
+        chase_distance_pseudo_root(&mut n, from, body(50.0, 0.0), false, hitbox);
+        assert!(!n.pseudo_rooted, "out of sight");
+        chase_distance_pseudo_root(&mut n, from, body(150.0, 0.0), true, hitbox);
+        assert!(!n.pseudo_rooted, "past the band");
+        chase_distance_pseudo_root(&mut n, from, body(20.0, 0.0), true, hitbox);
+        assert!(!n.pseudo_rooted, "short of the band");
+        assert!(n.movespeed() > 0.0);
+        // no ability: nothing changes
+        let mut plain = npc("");
+        chase_distance_pseudo_root(&mut plain, from, body(50.0, 0.0), true, hitbox);
+        assert!(!plain.pseudo_rooted);
     }
 
     fn step(n: &mut Npc, target: Option<(Body, bool)>, now: u32) -> (bool, Vec<Update>) {

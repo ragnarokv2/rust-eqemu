@@ -301,6 +301,12 @@ pub struct Npc {
     /// `minLastFightingDelayMoving = maxLastFightingDelayMoving = 0`: `NPC:SmartLastFightingDelayMoving` found
     /// feigned death hate on it when it started to go home, so it does not wait again next time
     pub last_fighting_delay_zero: bool,
+    /// `Mob::pseudo_rooted`: stands its ground (no walk or run speed); set by the NPCChaseDistance band of
+    /// CombatRange or a script's SetPseudoRoot
+    pub pseudo_rooted: bool,
+    /// `Mob::aa_ranks` a script gave it (`SetAA`): ability id -> (rank value, charges)
+    /// (read by `GetAA` and the AA effect lookups); `aa.bonuses` is its `CalcAABonuses`
+    pub aa: crate::aa::ClientAa,
     /// m_loot_items (loot.rs)
     pub loot_items: Vec<crate::loot::LootItem>,
     /// m_loot_copper/silver/gold/platinum
@@ -606,6 +612,8 @@ impl Npc {
             ai_walking_timer: Timer::new(0),
             time_until_can_move: 0,
             last_fighting_delay_zero: false,
+            pseudo_rooted: false,
+            aa: Default::default(),
             loot_items: vec![],
             loot_coin: Default::default(),
             equipment: Default::default(),
@@ -662,6 +670,10 @@ impl Npc {
     }
     /// Mob::GetMovespeed
     pub fn movespeed(&self) -> f32 {
+        // _GetRunSpeed / _GetWalkSpeed: 0 while pseudo rooted
+        if self.pseudo_rooted {
+            return 0.0;
+        }
         if self.is_running {
             self.runspeed_int() as f32
         } else {

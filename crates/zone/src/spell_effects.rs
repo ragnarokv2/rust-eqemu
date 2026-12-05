@@ -225,6 +225,7 @@ impl Server {
         let Some(buffs) = self.buffs_mut(id) else {
             return;
         };
+        let was_mezzed = buffs.mezzed;
         buffs.stats = bonus;
         buffs.mana_regen = mana_regen;
         buffs.rooted = rooted;
@@ -238,6 +239,7 @@ impl Server {
             buffs.blind,
         ] = flags;
         buffs.speed = speed;
+        let woke = was_mezzed && !buffs.mezzed;
         if let Some(level) = alter_level
             && let Some(n) = self.entity.npcs.get_mut(&id)
         {
@@ -255,6 +257,10 @@ impl Server {
             c.calc_max_values(&self.combat_data, &self.rules);
         }
         self.calc_invisible_levels(id);
+        // BuffFadeBySlot SE_Mez: the Standing animation unfreezes the mob
+        if woke {
+            self.send_appearance(id, 14, 100, true);
+        }
     }
 
     /// `Mob::SpellOnTarget`: `spell` lands on exactly `target` (no target list, no mana, no cast
@@ -1994,10 +2000,14 @@ impl Server {
 pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
     let item = n.item_bonuses.as_deref();
     let spell = &n.mob.buffs.stats;
+    let aa = &n.aa.bonuses;
     let mut max = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
-    let pct = spell.percent_max_hp_change + item.map_or(0, |b| b.percent_max_hp_change);
+    let pct = spell.percent_max_hp_change
+        + item.map_or(0, |b| b.percent_max_hp_change)
+        + aa.percent_max_hp_change;
     max += (max as f32 * (pct as f32 / 10000.0)) as i64;
-    max += spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change);
+    max +=
+        spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change) + aa.flat_max_hp_change;
     n.mob.max_hp = max;
     n.mob.current_hp = n.mob.current_hp.min(max);
 }
@@ -2772,6 +2782,34 @@ pub(crate) mod tests {
             s.process_spell_ticks().await;
         }
         assert_eq!(left(&s), Some(-1000));
+    }
+
+    /// `ApplySpellBuff` with a set duration lands the whole spell (here an illusion), then keeps the set time.
+    #[tokio::test]
+    async fn a_timed_quest_buff_runs_the_spells_effects() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut buff = spell(102, 58, 60, 10, false);
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6; // self
+        s.spells.insert_for_test(buff);
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 102,
+                duration: 50,
+            },
+        )
+        .await;
+        let c = &s.entity.clients[&caster];
+        assert_eq!(c.race, 60, "the illusion took");
+        let left: Vec<i32> = c
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.row.ticsremaining)
+            .collect();
+        assert_eq!(left, [50]);
     }
 
     /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes

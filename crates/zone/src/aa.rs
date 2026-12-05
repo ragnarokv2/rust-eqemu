@@ -410,6 +410,20 @@ impl Subject {
             drakkin_heritage: c.pp.drakkin_heritage,
         }
     }
+
+    /// An NPC: its own class, the zone's expansions (World:ExpansionSettings), no status, no heritage
+    pub fn of_npc(n: &crate::npc::Npc, expansions: u32) -> Subject {
+        Subject {
+            class: n.class_,
+            class_mask: 0,
+            level: n.level,
+            base_race: n.npc_type.race,
+            deity: n.deity,
+            admin: 0,
+            expansions,
+            drakkin_heritage: 0,
+        }
+    }
 }
 
 /// Mob::aa_ranks: ability id -> (rank value, charges)
@@ -730,6 +744,18 @@ impl<'a> Env<'a> {
 }
 
 impl Server {
+    /// Who the AA checks are made for: a client, else an NPC
+    pub(crate) fn aa_subject(&self, id: u16) -> Option<Subject> {
+        match self.entity.clients.get(&id) {
+            Some(c) => Some(Subject::of(c)),
+            None => self
+                .entity
+                .npcs
+                .get(&id)
+                .map(|n| Subject::of_npc(n, self.rules.i("World:ExpansionSettings") as u32)),
+        }
+    }
+
     /// `ApplyAABonuses` SE_GrantForage (372): an AA that grants Forage gives a client without the skill a point
     /// of it (`SetSkill(SkillForage, 1)` when the raw skill is 0).
     pub(crate) async fn grant_forage_skill(&mut self, id: u16) {

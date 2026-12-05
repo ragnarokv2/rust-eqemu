@@ -105,6 +105,8 @@ pub mod pet_type {
     pub const CHARMED: u8 = 3;
     pub const FOLLOW: u8 = 4;
     pub const TARGET_LOCK: u8 = 5;
+    /// `PetType::None`: made a pet by a script (`Mob::SetPet`) without being one; it stays when the owner goes
+    pub const NONE: u8 = 255;
     /// not a C++ `PetType`: the pet link of a client's swarm pet (the C++ has only the swarm owner)
     pub const SWARM: u8 = 6;
 }
@@ -350,10 +352,12 @@ impl PetState {
                     e.push(Effect::Report);
                 }
             }
-            GETLOST => {
+            // a charmed pet ignores it (`Charmed()`)
+            GETLOST if self.pet_type != pet_type::CHARMED => {
                 e.push(Effect::Say(sid::PET_GETLOST_STRING, vec![]));
                 e.push(Effect::GetLost);
             }
+            GETLOST => {}
             GUARDHERE => {
                 if !feared && allowed {
                     self.feigned = false;
@@ -1394,8 +1398,9 @@ impl Server {
         let feign_roll = self.zone.as_mut().map_or(0, |z| z.spawns.random.int(0, 99));
         let (aa_cmds, feign_chance) = self.aa_pet_bonuses(id);
         let aa = |c: u32| aa_cmds.contains(&c);
+        let feared = self.pet_feared(pet);
         let cx = CmdCtx {
-            feared: false,
+            feared,
             aa: &aa,
             feign_chance,
             feign_roll,
@@ -1540,8 +1545,20 @@ impl Server {
         self.npc_appearance_packet(pet, a, false);
     }
 
+    /// `Mob::IsFeared`: under a fear spell or fleeing at low health
+    fn pet_feared(&self, pet: u16) -> bool {
+        self.entity
+            .npcs
+            .get(&pet)
+            .is_some_and(|n| n.buffs.feared || n.ai.flee_mode)
+    }
+
     /// PET_ATTACK and PET_QATTACK
     async fn pet_attack_command(&mut self, owner: u16, pet: u16, command: u32, target_id: u16) {
+        // a feared pet attacks nothing (QATTACK checks it first)
+        if command == cmd::QATTACK && self.pet_feared(pet) {
+            return;
+        }
         // PET_QATTACK attacks the owner's own target
         let target = if command == cmd::QATTACK {
             match self
@@ -1565,6 +1582,17 @@ impl Server {
         // Mob::DoLosChecks of the client (the owner), not of the pet
         if self.rules.b("Pets:PetsRequireLoS") && !self.do_los_checks(owner, target) {
             self.pet_say_to(pet, owner, NPC_QUEST_SAY, sid::NOT_LEGAL_TARGET, &[]);
+            return;
+        }
+        // a mezzed target is not woken: the owner hears CANNOT_WAKE
+        if self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed) {
+            let (pn, tn) = (self.clean_name(pet), self.clean_name(target));
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string_args(NPC_QUEST_SAY, sid::CANNOT_WAKE, &[&pn, &tn]);
+            }
+            return;
+        }
+        if self.pet_feared(pet) {
             return;
         }
         // IsAttackAllowed (simplified): a living NPC that is not the owner, not a pet of the
@@ -1738,6 +1766,11 @@ impl Server {
                 Some(c) => c.combat.dead && p.pet_type != pet_type::SWARM,
                 None => !npc_owners.contains(&p.owner),
             };
+            // Mob::SetOwnerID(0) of a PetType::None pet: it is no pet any more, and stays
+            if gone && p.pet_type == pet_type::NONE {
+                n.pet = None;
+                continue;
+            }
             let hold = p.stop || p.regroup || p.feigned;
             let target = if hold { None } else { target };
             if p.hott_target != target {
@@ -2627,6 +2660,51 @@ mod tests {
         assert!(!s.command(cmd::GETLOST, &c).is_empty());
     }
 
+    /// PET_GETLOST: a charmed pet (`Charmed()`) ignores it, so a charmed NPC is never depopped by it
+    #[test]
+    fn a_charmed_pet_ignores_get_lost() {
+        let none = |_| false;
+        let mut s = state(pet_type::CHARMED);
+        assert!(s.command(cmd::GETLOST, &cx(&none)).is_empty());
+    }
+
+    /// PET_ATTACK on a mezzed target: the owner hears CANNOT_WAKE and the pet stays out of it; a feared
+    /// (or fleeing) pet attacks nothing.
+    #[tokio::test]
+    async fn a_pet_does_not_wake_a_mezzed_target_or_attack_while_feared() {
+        let (mut s, owner, _other, pet) = fixture();
+        let mob = s.add_npc(Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [5.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        s.entity.npcs.get_mut(&mob).unwrap().buffs.mezzed = true;
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        s.pet_attack_command(owner, pet, cmd::ATTACK, mob).await;
+        let cannot_wake = s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+            *o == OP_FormattedMessage
+                && p.len() > 12
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == sid::CANNOT_WAKE
+        });
+        assert!(cannot_wake);
+        assert!(s.entity.npcs[&pet].combat.hate.is_empty());
+        s.entity.npcs.get_mut(&mob).unwrap().buffs.mezzed = false;
+        s.entity.npcs.get_mut(&pet).unwrap().buffs.feared = true;
+        s.pet_attack_command(owner, pet, cmd::ATTACK, mob).await;
+        assert!(s.entity.npcs[&pet].combat.hate.is_empty(), "feared");
+        s.entity.npcs.get_mut(&pet).unwrap().buffs.feared = false;
+        s.pet_attack_command(owner, pet, cmd::ATTACK, mob).await;
+        assert!(
+            !s.entity.npcs[&pet].combat.hate.is_empty(),
+            "attacks once neither"
+        );
+    }
+
     #[test]
     fn attack_wakes_a_sitting_pet_and_clears_stop_and_regroup() {
         let mut s = state(pet_type::NORMAL);
@@ -3001,6 +3079,25 @@ mod tests {
         s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
         s.pets_tick();
         assert!(s.entity.npcs[&pet].p_depop);
+    }
+
+    /// `Mob::SetPet` of an NPC that was no pet: it is a PetType::None pet, and when its owner goes it is no pet
+    /// any more but stays (Mob::SetOwnerID(0) depops only a real pet).
+    #[test]
+    fn a_scripted_pet_stays_when_its_owner_goes() {
+        let (mut s, _client, owner) = crate::spell_effects::tests::zone_fixture();
+        let n = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        let pet = s.add_npc(n);
+        s.quest_mob_set(owner, "SetPet", [f64::from(pet), 0.0, 0.0, 0.0]);
+        assert_eq!(
+            s.entity.npcs[&pet].pet.as_ref().map(|p| p.pet_type),
+            Some(pet_type::NONE)
+        );
+        s.entity.npcs.get_mut(&owner).unwrap().current_hp = 0;
+        s.pets_tick();
+        let n = &s.entity.npcs[&pet];
+        assert!(!n.p_depop, "it stays");
+        assert!(n.pet.is_none(), "and is nobody's pet");
     }
 
     /// `EntityList::AddTempPetsToHateList`: a swarm pet hates whoever its NPC owner hates, unless immune to

@@ -552,9 +552,42 @@ impl Server {
         if let Some(health) = targeter_health {
             self.send_health_to_targeters(target, Some(health));
         }
+        if hit.damage_done > 0 {
+            // Mob::CommonDamage: a melee hit breaks a player's invisibility
+            if spell.is_none() && self.entity.clients.contains_key(&target) {
+                self.common_break_invisible(target);
+            }
+            // a hit ends the sneaking of a player on either side
+            for id in [target, source] {
+                if let Some(c) = self.entity.clients.get_mut(&id)
+                    && c.combat.sneaking
+                {
+                    c.combat.sneaking = false;
+                    self.send_appearance(id, crate::combat::APPEARANCE_SNEAK, 0, true);
+                }
+            }
+        }
         // Mob::Damage: the buffs that wait for a requirement (SE 442 / 443) are tried after a hit
         if hit.damage_done > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(target)).await;
+        }
+        // Mob::CommonDamage: a mezzed mob hit by somebody wakes up ("%1 has been awakened by %2.")
+        if hit.damage_done > 0
+            && source != 0
+            && self.entity.mob_ref(source).is_some()
+            && self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed)
+        {
+            const SPELL_WORN_OFF: u32 = 284;
+            const HAS_BEEN_AWAKENED: u32 = 9037;
+            let (tn, sn) = (self.clean_name(target), self.clean_name(source));
+            let range = self.rules.i("Range:SpellMessages") as f32;
+            for c in self.entity.clients.values_mut() {
+                let d2: f32 = (0..3).map(|k| (c.position[k] - to.pos[k]).powi(2)).sum();
+                if c.id != target && d2 <= range * range {
+                    c.message_string_args(SPELL_WORN_OFF, HAS_BEEN_AWAKENED, &[&tn, &sn]);
+                }
+            }
+            self.buff_fade_by_effect(target, 31, None);
         }
         // Mob::CommonDamage: a bash (or a warrior's kick) that did damage may stun
         if hit.damage_done > 0 && spell.is_none() && matches!(hit.skill, 10 | 30) {
@@ -1644,6 +1677,46 @@ mod tests {
         assert_eq!(shown, [-5, -5]);
         s.apply_damage(client, npc, &hit(1), None, false).await;
         assert_eq!(hp(&s), full - 20, "a sword");
+    }
+
+    /// `Mob::CommonDamage`: a hit wakes a mezzed NPC (the mez buff fades, "%1 has been awakened by %2." to the
+    /// players near it) and ends the attacker's sneaking.
+    #[tokio::test]
+    async fn a_hit_wakes_a_mezzed_npc_and_ends_sneaking() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let mut mez = crate::spell_effects::tests::spell(352, 31, 60, 10, true);
+        mez.formula.no_resist = 1;
+        mez.formula.max_value[0] = 60;
+        s.spells.insert_for_test(mez.clone());
+        let m = s.spell_mob(client).unwrap();
+        s.land_spell(client, npc, &m, &mez).await;
+        assert!(s.entity.npcs[&npc].buffs.mezzed, "mezzed");
+        s.entity.clients.get_mut(&client).unwrap().combat.sneaking = true;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        let hit = DamageHitInfo {
+            damage_done: 5,
+            skill: 1,
+            ..Default::default()
+        };
+        s.apply_damage(client, npc, &hit, None, false).await;
+        assert!(!s.entity.npcs[&npc].buffs.mezzed, "awake");
+        let c = &s.entity.clients[&client];
+        assert!(!c.combat.sneaking);
+        let awakened = c.outbox.iter().any(|(o, p)| {
+            *o == OP_FormattedMessage
+                && p.len() > 12
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 9037
+        });
+        assert!(awakened);
+        // BuffFadeBySlot SE_Mez: the Standing animation (14, 100) unfreezes it
+        let standing = c.outbox.iter().any(|(o, p)| {
+            *o == OP_SpawnAppearance
+                && p.len() >= 8
+                && u16::from_le_bytes([p[0], p[1]]) == npc
+                && u16::from_le_bytes([p[2], p[3]]) == 14
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 100
+        });
+        assert!(standing);
     }
 
     /// The kill belongs to the party with the most damage together: two grouped players with 30 each

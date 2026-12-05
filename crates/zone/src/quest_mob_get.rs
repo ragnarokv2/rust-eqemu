@@ -331,19 +331,14 @@ impl Server {
             .map(|m| m.class_)
             .map(|k| if k >= 20 { k - 19 } else { k });
         Some(match key {
-            // Mob::CanBuffStack(spell, caster_level, fail_if_overwrite): -1 when the spell does not
-            // stack. shortcut: 0 when it does (not the slot it would take); random effect values are
-            // compared at the low end of their range
+            // Mob::CanBuffStack(spell, caster_level, fail_if_overwrite): the slot the buff would take, -1 when
+            // it does not stack, -2 with no room; random effect values are compared at the low end of their range
             "CanBuffStack" | "CanBuffStack:NoOverwrite" => {
                 let spell = self.spells.get(args[0] as u16)?;
                 let level = args[1].clamp(0.0, 255.0) as u8;
                 let fail = key == "CanBuffStack:NoOverwrite";
                 let mut rng = crate::combat::FormulaRandom(&mut crate::npc_spells::Lowest);
-                if self.can_buff_stack_with(id, spell, level, fail, &mut rng) {
-                    0.0
-                } else {
-                    -1.0
-                }
+                f64::from(self.can_buff_stack_slot(id, spell, level, fail, &mut rng))
             }
             // the look of a material slot: an NPC's own, a client's from its worn items and its profile tints
             "GetEquipmentMaterial" | "GetEquipmentColor" | "GetArmorTint" => {
@@ -661,7 +656,7 @@ impl Server {
                     .map_or(0, |n| n.npc_type.combat.faction);
                 f64::from(self.get_client_price_mod(id, f, args[1] != 0.0))
             }
-            // Mob::GetAA(rank_id) / GetAAByAAID(aa_id): the rank value of the ability (an NPC has none)
+            // Mob::GetAA(rank_id) / GetAAByAAID(aa_id): the rank value of the ability
             "GetAA" | "GetAAByAAID" => {
                 let aa = &self.zone.as_ref()?.aa;
                 let a = if key == "GetAA" {
@@ -669,7 +664,7 @@ impl Server {
                 } else {
                     aa.ability(args[0] as i32)
                 };
-                let ranks = c.map(|c| &c.aa.ranks);
+                let ranks = c.map(|c| &c.aa.ranks).or(npc.map(|n| &n.aa.ranks));
                 b(a.and_then(|a| ranks?.get(&a.id)).map_or(0, |r| r.0))
             }
             // SkillCaps::GetSkillTrainLevel(class, skill, MaxLevel): 1 when the class has a cap row at
@@ -790,13 +785,13 @@ impl Server {
             "GetLDoNLockedSkill" => f64::from(npc?.ldon.locked_skill),
             "IsLDoNTrapDetected" => f64::from(npc?.ldon.detected),
             // Mob::SetAA's answer: the rank is of an ability and the value is not above its max level for the
-            // client. shortcut: an NPC keeps no AA ranks here, so its SetAA answers false.
+            // mob
             "SetAA:Check" => {
-                let (c, data) = (c?, &self.zone.as_ref()?.aa);
+                let data = &self.zone.as_ref()?.aa;
                 let env = crate::aa::Env {
                     data,
                     rules: crate::aa::AaRules::from_rules(&self.rules),
-                    who: crate::aa::Subject::of(c),
+                    who: self.aa_subject(id)?,
                     required_exp: 0,
                 };
                 let a = data.ability_by_rank(args[0] as i32);
@@ -1614,15 +1609,27 @@ impl Server {
                 let Some(data) = self.zone.as_ref().map(|z| z.aa.clone()) else {
                     return;
                 };
-                let rules = crate::aa::AaRules::from_rules(&self.rules);
-                if let Some(c) = self.entity.clients.get_mut(&id) {
-                    let env = crate::aa::Env {
-                        data: &data,
-                        rules,
-                        who: crate::aa::Subject::of(c),
-                        required_exp: 0,
-                    };
-                    env.set_aa(&mut c.aa, a[0] as i32, a[1] as u32, a[2] as u32);
+                let Some(who) = self.aa_subject(id) else {
+                    return;
+                };
+                let env = crate::aa::Env {
+                    data: &data,
+                    rules: crate::aa::AaRules::from_rules(&self.rules),
+                    who,
+                    required_exp: 0,
+                };
+                let state = match self.entity.clients.get_mut(&id) {
+                    Some(c) => &mut c.aa,
+                    None => match self.entity.npcs.get_mut(&id) {
+                        Some(n) => &mut n.aa,
+                        None => return,
+                    },
+                };
+                env.set_aa(state, a[0] as i32, a[1] as u32, a[2] as u32);
+                // an NPC's CalcBonuses: the ranks become its AA bonuses and its max HP follows
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.aa.bonuses = env.calc_bonuses(&n.aa);
+                    crate::spell_effects::npc_calc_max_hp(n);
                 }
             }
             _ => self.quest_mob_set(id, key, a),
@@ -1781,7 +1788,7 @@ impl Server {
                 }
             }
             // Mob::SetPet(pet): the old pet loses its owner, the new one (an NPC, not this mob) takes this one; 0
-            // only frees the old. shortcut: an NPC that was no pet becomes a Normal one (the C++ keeps PetType::None)
+            // only frees the old. An NPC that was no pet keeps PetType::None (it stays when its owner goes)
             "SetPet" => {
                 let new = a[0] as i64 as u16;
                 if new == id {
@@ -1799,7 +1806,7 @@ impl Server {
                         crate::pets::PetState::new(
                             id,
                             name.clone(),
-                            crate::pets::pet_type::NORMAL,
+                            crate::pets::pet_type::NONE,
                             0,
                             0,
                         )
@@ -2852,10 +2859,14 @@ mod tests {
             },
             caster: 0,
         })];
-        // another effect stacks; the same spell overwrites, which fail_if_overwrite refuses
-        assert_eq!(g(&s, "CanBuffStack", 901.0), Some(0.0));
-        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(0.0));
+        // another effect stacks, into the first free slot; the same spell is never recast (-1)
+        assert_eq!(g(&s, "CanBuffStack", 901.0), Some(1.0));
+        assert_eq!(g(&s, "CanBuffStack", 900.0), Some(-1.0));
         assert_eq!(g(&s, "CanBuffStack:NoOverwrite", 900.0), Some(-1.0));
+        // a stronger spell of the same effect overwrites slot 0, which fail_if_overwrite refuses
+        s.spells.insert_for_test(spell(902, 1, 50));
+        assert_eq!(g(&s, "CanBuffStack", 902.0), Some(0.0));
+        assert_eq!(g(&s, "CanBuffStack:NoOverwrite", 902.0), Some(-1.0));
     }
 
     #[test]

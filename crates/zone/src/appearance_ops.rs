@@ -31,16 +31,16 @@ impl Server {
         }
     }
 
-    /// (the per-mob part, Mob::SendIllusionWearChange, is the loop body; players only)
     /// `EntityList::SendIllusionWearChange(client)`: a client that zones in is sent the look of every other
-    /// player under an illusion (a buff, an item or an AA with SE_Illusion), slot by slot. shortcut: players
-    /// only, an NPC under an illusion sends none here.
+    /// mob under an illusion (a buff, an item or an AA with SE_Illusion), slot by slot
+    /// (`Mob::SendIllusionWearChange`).
     pub(crate) fn send_illusion_wear_changes(&mut self, to: u16) {
         const SE_ILLUSION: i32 = 58;
         let others: Vec<u16> = self
             .entity
             .clients
             .keys()
+            .chain(self.entity.npcs.keys())
             .copied()
             .filter(|&i| i != to)
             .collect();
@@ -52,8 +52,10 @@ impl Server {
             {
                 continue;
             }
-            packets
-                .extend((0..=LAST_TINTABLE_TEXTURE).filter_map(|s| self.wear_change_packet(i, s)));
+            packets.extend((0..=LAST_TINTABLE_TEXTURE).filter_map(|s| {
+                self.npc_wear_change_packet(i, s as u8, None)
+                    .or_else(|| self.wear_change_packet(i, s))
+            }));
         }
         if let Some(c) = self.entity.clients.get_mut(&to) {
             for w in packets {

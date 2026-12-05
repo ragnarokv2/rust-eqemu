@@ -224,6 +224,15 @@ impl Server {
                 )
                 .await;
             }
+            // Mob::SetPseudoRoot(on) of an NPC: it stands its ground
+            "SetPseudoRoot" => {
+                if let Some(n) = self.entity.npcs.get_mut(&id) {
+                    n.pseudo_rooted = a[0] != 0.0;
+                    if n.pseudo_rooted {
+                        crate::movement::stop_navigation(n);
+                    }
+                }
+            }
             // Client::UseDiscipline(spell, target): the cast (its checks passed when the script asked)
             "UseDiscipline" => {
                 if self.entity.clients.contains_key(&id) {
@@ -285,7 +294,12 @@ impl Server {
     }
 
     /// The OP_WearChange of one material slot of an NPC
-    fn npc_wear_change_packet(&self, id: u16, slot: u8, color: Option<u32>) -> Option<Vec<u8>> {
+    pub(crate) fn npc_wear_change_packet(
+        &self,
+        id: u16,
+        slot: u8,
+        color: Option<u32>,
+    ) -> Option<Vec<u8>> {
         let n = self.entity.npcs.get(&id)?;
         let mut w: eq_rof2::structs::emu::WearChange_Struct = eq_rof2::pod::zeroed();
         w.spawn_id = id;

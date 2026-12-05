@@ -29,8 +29,8 @@ impl Server {
     pub(crate) fn quest_mob_query(&self, id: u16, q: MobQuery) -> i64 {
         match q {
             MobQuery::CombatRange(other) => {
-                // shortcut: the plain reach test of `CombatRange`; the NPCChaseDistance branch and a fleeing
-                // target's wider box are not part of it
+                // `CombatRange`'s answer (a fleeing target's box is in `reach_limit`); its NPCChaseDistance branch
+                // only sets the pseudo root, which the NPC's own AI range test does (ai.rs)
                 let (Some(a), Some(b)) = (
                     self.body_of(id),
                     u16::try_from(other).ok().and_then(|o| self.body_of(o)),

@@ -3448,7 +3448,7 @@ zone/groups.cpp Group::GroupMessageString	present	crates/zone/src/corpse.rs	-
 zone/groups.cpp Group::HasRole	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	-	evidence.tsv
-zone/groups.cpp Group::IsLeader	unknown		-	
+zone/groups.cpp Group::IsLeader	present	crates/eq-quest-lua/src/group_api.rs	-	
 zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv

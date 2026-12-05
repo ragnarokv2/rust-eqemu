@@ -970,6 +970,16 @@ impl Server {
             let gid = args[0] as i64 as u32;
             return match key {
                 "Group:GetLeaderName" => Some(self.groups.get_group(gid)?.leader_name.clone()),
+                // Group::IsLeader(name)'s membername list, one per line
+                "Group:MemberNames" => Some(
+                    self.groups
+                        .get_group(gid)?
+                        .members
+                        .iter()
+                        .map(|m| m.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
                 "Raid:GetLeaderName" => Some(self.raids.raids.get(&gid)?.leader.clone()),
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)
@@ -2868,6 +2878,11 @@ mod tests {
             s.quest_mob_get_str(0, "Group:GetLeaderName", [9.0, 0.0])
                 .as_deref(),
             Some("tester")
+        );
+        assert_eq!(
+            s.quest_mob_get_str(0, "Group:MemberNames", [9.0, 0.0])
+                .as_deref(),
+            Some("Tester")
         );
         // Raid::GetLowestLevel: the lowest of the named member rows, 1000 for none
         let mut r = crate::raids::Raid::new(4, "tester");

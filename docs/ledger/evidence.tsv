@@ -223,3 +223,33 @@ functions	zone/zoning.cpp Client::MoveZoneInstance	present	crates/eq-quest-lua/s
 functions	zone/zoning.cpp Client::MoveZoneInstanceGroup	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstanceGroup", 1)
 functions	zone/zoning.cpp Client::MoveZoneInstanceRaid	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstanceRaid", 2)
 functions	zone/zoning.cpp Client::ZonePC	present	crates/zone/src/doors.rs	ZonePC's OP_RequestClientZoneChange
+functions	zone/petitions.cpp Petition::Petition	present	crates/zone/src/petitions.rs	async fn load_petition(&self, petid: u32) -> Option<Petition> {
+functions	zone/petitions.cpp PetitionList::AddPetition	present	crates/zone/src/petitions.rs	/// Handle_OP_Petition: /petition text
+functions	zone/petitions.cpp ZoneDatabase::InsertPetitionToDB	present	crates/zone/src/petitions.rs	INSERT INTO `{table}` (`petid`, `charname`
+functions	zone/petitions.cpp PetitionList::FindPetitionByAccountName	present	crates/zone/src/petitions.rs	WHERE `accountname` = '{}' LIMIT 1
+functions	zone/petitions.cpp PetitionList::GetPetitionByID	present	crates/zone/src/petitions.rs	async fn load_petition(&self, petid: u32) -> Option<Petition> {
+functions	zone/petitions.cpp PetitionList::GetTotalPetitions	present	crates/zone/src/petitions.rs	async fn petition_total(&self) -> i32 {
+functions	zone/petitions.cpp PetitionList::UpdatePetition	present	crates/zone/src/petitions.rs	async fn update_petition(&self, p: &Petition) {
+functions	zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	present	crates/zone/src/petitions.rs	/// UpdatePetitionToDB
+functions	zone/petitions.cpp PetitionList::UpdateZoneListQueue	present	crates/zone/src/petitions.rs	/// UpdateGMQueue and UpdateZoneListQueue
+functions	zone/petitions.cpp PetitionList::DeletePetition	present	crates/zone/src/petitions.rs	"DELETE FROM `{}` WHERE `petid` = {petid}",
+functions	zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	present	crates/zone/src/petitions.rs	"DELETE FROM `{}` WHERE `petid` = {petid}",
+functions	zone/petitions.cpp PetitionList::DeletePetitionByCharName	present	crates/zone/src/ops_misc.rs	/// `Handle_OP_PDeletePetition`: the character name of the petition to remove.
+functions	zone/petitions.cpp PetitionList::ClearPetitions	excluded		the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request
+functions	zone/petitions.cpp PetitionList::ReadDatabase	excluded		the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request
+functions	zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	excluded		the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request
+functions	zone/hate_list.cpp HateList::HateList	present	crates/zone/src/hate_list.rs	pub struct HateList(Vec<Entry>, Vec<(u16, bool)>);
+functions	zone/hate_list.cpp HateList::~HateList	excluded		a destructor: the list is dropped with its mob
+functions	zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/hate_list.rs	pub fn add(&mut self, id: u16, hate: i64, damage: i64) {
+functions	zone/hate_list.cpp HateList::Find	present	crates/zone/src/hate_list.rs	pub fn contains(&self, id: u16) -> bool {
+functions	zone/hate_list.cpp HateList::IsEntOnHateList	present	crates/zone/src/hate_list.rs	pub fn contains(&self, id: u16) -> bool {
+functions	zone/hate_list.cpp HateList::IsHateListEmpty	present	crates/zone/src/hate_list.rs	pub fn is_empty(&self) -> bool {
+functions	zone/hate_list.cpp HateList::RemoveEntFromHateList	present	crates/zone/src/hate_list.rs	pub fn remove(&mut self, id: u16) {
+functions	zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	pub fn clear(&mut self) {
+functions	zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetHateListCount"
+functions	zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	GetFilteredHateList() with no filter
+functions	zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	fn hate_random(&mut self, id: u16) -> Option<u16> {
+functions	zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	hate_list.GetSummonedPetCountOnHateList()
+functions	zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	fn show_hate_list(&mut self, id: u16) {
+functions	zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	CastAction::HateList => {
+functions	zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded		never called upstream (only declared in hate_list.h and defined)

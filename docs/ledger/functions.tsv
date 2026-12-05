@@ -3587,31 +3587,31 @@ zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	unknown		-
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	unknown		-	
-zone/hate_list.cpp HateList::AddEntToHateList	unknown		-	
+zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
-zone/hate_list.cpp HateList::Find	unknown		-	
+zone/hate_list.cpp HateList::Find	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/zone/src/combat.rs	-	
 zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
-zone/hate_list.cpp HateList::GetEscapingMobOnHateList	unknown		-	
-zone/hate_list.cpp HateList::GetFilteredHateList	unknown		-	
-zone/hate_list.cpp HateList::GetHateListCount	unknown		-	
+zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded	never called upstream (only declared in hate_list.h and defined)	-	evidence.tsv
+zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
 zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/zone/src/combat.rs	-	2 definitions
-zone/hate_list.cpp HateList::GetRandomMobOnHateList	unknown		-	
-zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	unknown		-	
-zone/hate_list.cpp HateList::HateList	unknown		-	
-zone/hate_list.cpp HateList::IsEntOnHateList	unknown		-	
-zone/hate_list.cpp HateList::IsHateListEmpty	unknown		-	
-zone/hate_list.cpp HateList::PrintHateListToClient	unknown		-	
-zone/hate_list.cpp HateList::RemoveEntFromHateList	unknown		-	
+zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::HateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::IsEntOnHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::IsHateListEmpty	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::RemoveEntFromHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::RemoveStaleEntries	present	crates/zone/src/hate_list.rs	-	
 zone/hate_list.cpp HateList::SetHateAmountOnEnt	present	crates/zone/src/hate_list.rs	-	
-zone/hate_list.cpp HateList::SpellCast	unknown		-	
-zone/hate_list.cpp HateList::WipeHateList	unknown		-	
-zone/hate_list.cpp HateList::~HateList	unknown		-	
+zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::~HateList	excluded	a destructor: the list is dropped with its mob	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::AddMemberToPool	unknown		-	
 zone/heal_rotation.cpp HealRotation::AddTargetToPool	unknown		-	
 zone/heal_rotation.cpp HealRotation::AdvanceRotation	unknown		-	
@@ -10078,23 +10078,23 @@ zone/perlpacket.cpp PerlPacket::SetShort	excluded	S3 Perl	-
 zone/perlpacket.cpp PerlPacket::SetString	excluded	S3 Perl	-	
 zone/perlpacket.cpp PerlPacket::Zero	excluded	S3 Perl	-	
 zone/perlpacket.cpp PerlPacket::~PerlPacket	excluded	S3 Perl	-	
-zone/petitions.cpp Petition::Petition	unknown		-	
+zone/petitions.cpp Petition::Petition	present	crates/zone/src/petitions.rs	-	evidence.tsv
 zone/petitions.cpp Petition::SendPetitionToPlayer	present	crates/zone/src/petitions.rs	-	
-zone/petitions.cpp PetitionList::AddPetition	unknown		-	
-zone/petitions.cpp PetitionList::ClearPetitions	unknown		-	
-zone/petitions.cpp PetitionList::DeletePetition	unknown		-	
-zone/petitions.cpp PetitionList::DeletePetitionByCharName	unknown		-	
-zone/petitions.cpp PetitionList::FindPetitionByAccountName	unknown		-	
-zone/petitions.cpp PetitionList::GetPetitionByID	unknown		-	
-zone/petitions.cpp PetitionList::GetTotalPetitions	unknown		-	
-zone/petitions.cpp PetitionList::ReadDatabase	unknown		-	
+zone/petitions.cpp PetitionList::AddPetition	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::ClearPetitions	excluded	the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request	-	evidence.tsv
+zone/petitions.cpp PetitionList::DeletePetition	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::DeletePetitionByCharName	present	crates/zone/src/ops_misc.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::FindPetitionByAccountName	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::GetPetitionByID	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::GetTotalPetitions	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::ReadDatabase	excluded	the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request	-	evidence.tsv
 zone/petitions.cpp PetitionList::UpdateGMQueue	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/petitions.cpp PetitionList::UpdatePetition	unknown		-	
-zone/petitions.cpp PetitionList::UpdateZoneListQueue	unknown		-	
-zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	unknown		-	
-zone/petitions.cpp ZoneDatabase::InsertPetitionToDB	unknown		-	
-zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	unknown		-	
-zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	unknown		-	
+zone/petitions.cpp PetitionList::UpdatePetition	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::UpdateZoneListQueue	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::InsertPetitionToDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	excluded	the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
 zone/pets.cpp GetRandPetName	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::GetPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::HasPet	unknown		-	

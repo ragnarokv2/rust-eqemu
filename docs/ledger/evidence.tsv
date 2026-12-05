@@ -3751,8 +3751,8 @@ functions	common/inventory_slot.cpp inventory_slot_typeless_lessthan	excluded		n
 functions	common/item_instance.cpp EQ::ItemInstance::PopItem	present	crates/zone/src/item_instance.rs	pub fn pop(&mut self, index: u8) -> Option<ItemInstance> {
 functions	common/item_instance.cpp EQ::ItemInstance::PutItem	present	crates/zone/src/item_instance.rs	pub fn put(&mut self, index: u8, inst: ItemInstance) {
 functions	common/item_instance.cpp EQ::ItemInstance::DeleteAugment	present	crates/zone/src/item_instance.rs	pub fn remove_augment(&mut self, index: u8) -> Option<ItemInstance> {
-functions	common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/item_instance.rs	pub fn is_equipable_by(&self, race: u16, class: u16) -> bool {
-functions	common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	present	crates/zone/src/item_instance.rs	pub fn is_equipable_by(&self, race: u16, class: u16) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/src/item_instance.rs	pub fn is_equipable_by(&self, race: u16, class: u16, class_mask: u32) -> bool {
+functions	common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	present	crates/zone/src/item_instance.rs	pub fn is_equipable_by(&self, race: u16, class: u16, class_mask: u32) -> bool {
 functions	common/item_instance.cpp EQ::ItemInstance::GetOrnamentHeroModel	present	crates/zone/src/item_instance.rs	pub fn ornament_hero_model(&self, material_slot: i32) -> u32 {
 functions	common/item_instance.cpp EQ::ItemInstance::Initialize	present	crates/zone/src/item_instance.rs	pub fn new(item: Arc<ItemData>, charges: i16, serials: &mut Serials) -> ItemInstance {
 functions	common/item_instance.cpp EQ::ItemInstance::GetAugmentNames	present	crates/zone/src/player_events_more.rs	("augment_names", format!("[{}]", names.join(","))),

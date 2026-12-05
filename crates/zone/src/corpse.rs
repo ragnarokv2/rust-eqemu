@@ -1088,7 +1088,7 @@ impl Server {
             return false;
         };
         if try_worn
-            && inst.is_equipable_by(cl.race, u16::from(cl.class_))
+            && inst.is_equipable_by(cl.race, u16::from(cl.class_), cl.class_mask)
             && inst.item.ReqLevel <= cl.level
             && (inst.item.Attuneable == 0 || inst.attuned)
             && inst.item.ItemType != ITEM_TYPE_AUGMENTATION

@@ -149,6 +149,7 @@ impl State {
                     i16_(2),
                     num(a[3]) as u16,
                     u8_(4),
+                    0,
                     num(a[5]) as u32,
                     u8_(6),
                 );

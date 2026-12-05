@@ -393,6 +393,9 @@ impl QuestHost for Fake {
             crate::DataCall::ItemOnCorpse { item_id, .. } => {
                 Some(if item_id == 300 { "1" } else { "0" }.into())
             }
+            crate::DataCall::BucketGet { key, .. } if key.contains("_fresh_") => {
+                Some(String::new())
+            }
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketExpires { key, .. } => Some(format!("exp {key}")),
             crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
@@ -10201,6 +10204,69 @@ end"#,
         })
         .collect();
     assert_eq!(buffs.len(), 2, "{acts:?}");
+}
+
+#[test]
+fn apply_spell_and_set_spell_duration_over_solo_group_and_raid_lists() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:ApplySpellRaid(300, 5)
+  c:SetSpellDurationRaid(301, 9)
+  c:SetSpellDuration(302, 4)
+  c:SetSpellDurationGroup(303, 4)
+end"#,
+    );
+    host.add_mob(NPC, EntKind::Npc, "Guard", [0.0; 4]);
+    for (id, name) in [(CLIENT, "Pc"), (CLIENT + 1, "Bob")] {
+        host.mobs.borrow_mut().insert(
+            id,
+            MobInfo {
+                kind: Some(EntKind::Client),
+                name: name.into(),
+                raid_id: 4,
+                raid_members: vec![("Pc".into(), CLIENT, 1), ("Bob".into(), CLIENT + 1, 1)],
+                ..Default::default()
+            },
+        );
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let count = |f: fn(&crate::ActOp) -> bool| {
+        host.actions()
+            .iter()
+            .filter(|a| matches!(a, HostAction::Act { op, .. } if f(op)))
+            .count()
+    };
+    assert_eq!(
+        count(|o| matches!(
+            o,
+            crate::ActOp::ApplySpellBuff {
+                spell: 300,
+                duration: 5
+            }
+        )),
+        2
+    );
+    assert_eq!(
+        count(|o| matches!(
+            o,
+            crate::ActOp::SetBuffDuration {
+                spell: 301,
+                duration: 9
+            }
+        )),
+        2
+    );
+    // solo, and a group call without a group: the caster alone
+    assert_eq!(
+        count(|o| matches!(o, crate::ActOp::SetBuffDuration { spell: 302, .. })),
+        1
+    );
+    assert_eq!(
+        count(|o| matches!(o, crate::ActOp::SetBuffDuration { spell: 303, .. })),
+        1
+    );
 }
 
 #[test]

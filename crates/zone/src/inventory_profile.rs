@@ -478,12 +478,14 @@ impl InventoryProfile {
     }
 
     /// SwapItem(source, destination, fail_state, race, class, deity, level)
+    #[allow(clippy::too_many_arguments)] // mirrors InventoryProfile::SwapItem
     pub fn swap_item(
         &mut self,
         source: i16,
         dest: i16,
         race: u16,
         class: u8,
+        class_mask: u32,
         deity: u32,
         level: u8,
     ) -> (bool, SwapFail) {
@@ -498,7 +500,10 @@ impl InventoryProfile {
             // (SetEvolveEquipped(false) here is undone or redone by _PutItem below)
             if within(b, invslot::EQUIPMENT_BEGIN, invslot::EQUIPMENT_END) {
                 let it: &ItemData = &inst.item;
-                if race != 0 && class != 0 && !hooks().is_equipable(it, race, class as u16) {
+                if race != 0
+                    && class != 0
+                    && !hooks().is_equipable(it, race, class as u16, class_mask)
+                {
                     return (false, SwapFail::RaceClass);
                 }
                 let d = it.Deity;
@@ -1314,10 +1319,48 @@ mod tests {
         });
         p.put_item(23, ItemInstance::new(bag, 0, &mut s));
         assert_eq!(
-            p.swap_item(23, 4010, 0, 0, 0, 0),
+            p.swap_item(23, 4010, 0, 0, 0, 0, 0),
             (false, SwapFail::NotAllowed)
         );
         assert!(p.get(23).is_some());
+    }
+
+    #[test]
+    fn a_class_mask_equips_an_item_of_any_of_its_classes() {
+        let mut s = Serials::default();
+        let mut p = InventoryProfile::new(-1, true, false);
+        let sword = test_item(2, |d| {
+            d.Races = 0xFFFF;
+            d.Classes = 1 << 2; // paladin
+            d.Slots = 1 << 13; // primary
+        });
+        p.put_item(23, ItemInstance::new(sword, 0, &mut s));
+        // a warrior is refused, a paladin/monk/warrior mask is not, a monk/warrior one is
+        assert_eq!(
+            p.swap_item(23, 13, 1, 1, 0, 0, 0),
+            (false, SwapFail::RaceClass)
+        );
+        assert_eq!(
+            p.swap_item(23, 13, 1, 1, (1 << 3) | (1 << 7) | (1 << 1), 0, 0),
+            (true, SwapFail::Pass)
+        );
+        let mut p2 = InventoryProfile::new(-1, true, false);
+        p2.put_item(
+            23,
+            ItemInstance::new(
+                test_item(3, |d| {
+                    d.Races = 0xFFFF;
+                    d.Classes = 1 << 2;
+                    d.Slots = 1 << 13;
+                }),
+                0,
+                &mut s,
+            ),
+        );
+        assert_eq!(
+            p2.swap_item(23, 13, 1, 1, (1 << 7) | (1 << 1), 0, 0),
+            (false, SwapFail::RaceClass)
+        );
     }
 
     #[test]

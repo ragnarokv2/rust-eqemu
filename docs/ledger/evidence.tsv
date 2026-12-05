@@ -679,3 +679,23 @@ functions	zone/groups.cpp Group::GetNumberNeedingHealedInGroup	excluded		S2 merc
 functions	zone/groups.cpp Group::GetRawBotList	excluded		S1 bots
 functions	zone/groups.cpp Group::Group	present	crates/zone/src/groups.rs	pub fn new(id: u32, leader_name: String) -> Self {
 functions	zone/groups.cpp Group::GroupCount	present	crates/zone/src/groups.rs	pub fn count(&self) -> usize {
+functions	zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs	SE_HEAL_GROUP_FROM_MANA => {
+functions	zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	pub fn has_member(&self, name: &str) -> bool {
+functions	zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	pub(crate) fn group_set_marker(&mut self, gid: u32, name: &str) {
+functions	zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
+functions	zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	/// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
+functions	zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	/// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
+functions	zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	pub(crate) fn notify_role_target(&mut self, gid: u32, client: u16, role: Role) {
+functions	zone/groups.cpp Group::Process	excluded		trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag
+functions	zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	cl.queue(OP_MarkNPC, packet.clone());
+functions	zone/groups.cpp Group::RemoveClientsBots	excluded		S1 bots
+functions	zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	async fn db_remove_member(db: &crate::db::Db, char_id: u32) {
+functions	zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/groups.rs	// Inform world about the join
+functions	zone/groups.cpp Group::SendUpdate	present	crates/zone/src/groups.rs	pub fn send_group_update_packet(client: &mut crate::client::Client, group: &Group) {
+functions	zone/groups.cpp Group::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/groups.cpp Group::SetGroupMentor	present	crates/zone/src/leadership.rs	self.group_leaders_set(gid, "mentoree", &name).await;
+functions	zone/groups.cpp Group::SetGroupPullerTarget	present	crates/zone/src/group_roles.rs	/// Group::SetGroupAssistTarget / SetGroupTankTarget / SetGroupPullerTarget
+functions	zone/groups.cpp Group::SetGroupTankTarget	present	crates/zone/src/group_roles.rs	/// Group::SetGroupAssistTarget / SetGroupTankTarget / SetGroupPullerTarget
+functions	zone/groups.cpp Group::SetMainAssist	present	crates/zone/src/groups.rs	group.roles.main_assist = row.assist;
+functions	zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	group.roles.puller = row.puller;

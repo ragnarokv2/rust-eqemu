@@ -3446,45 +3446,45 @@ zone/groups.cpp Group::GroupCount	present	crates/zone/src/groups.rs	-	evidence.t
 zone/groups.cpp Group::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::GroupMessageString	present	crates/zone/src/corpse.rs	-	
 zone/groups.cpp Group::HasRole	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::HealGroup	unknown		-	
-zone/groups.cpp Group::IsGroupMember	unknown		-	2 definitions
+zone/groups.cpp Group::HealGroup	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
+zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::IsLeader	unknown		-	
-zone/groups.cpp Group::IsNPCMarker	unknown		-	
-zone/groups.cpp Group::JoinRaidXTarget	unknown		-	
-zone/groups.cpp Group::LearnMembers	unknown		-	
+zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::MarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::MemberZoned	unknown		-	
 zone/groups.cpp Group::NotifyAssistTarget	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::NotifyMainAssist	unknown		-	
+zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::NotifyMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::NotifyMarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::NotifyPuller	unknown		-	
-zone/groups.cpp Group::NotifyPullerTarget	unknown		-	
+zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::NotifyTankTarget	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::Process	unknown		-	
+zone/groups.cpp Group::Process	excluded	trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag	-	evidence.tsv
 zone/groups.cpp Group::QueueClients	unknown		-	
 zone/groups.cpp Group::QueueHPPacketsForNPCHealthAA	present	crates/zone/src/leadership.rs	-	
-zone/groups.cpp Group::QueuePacket	unknown		-	
-zone/groups.cpp Group::RemoveClientsBots	unknown		-	
-zone/groups.cpp Group::RemoveFromGroup	unknown		-	
+zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::RemoveClientsBots	excluded	S1 bots	-	evidence.tsv
+zone/groups.cpp Group::RemoveFromGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SaveGroupLeaderAA	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
-zone/groups.cpp Group::SendGroupJoinOOZ	unknown		-	
+zone/groups.cpp Group::SendGroupJoinOOZ	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendHPPacketsFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendLeadershipAAUpdate	present	crates/zone/src/leadership.rs	-	
 zone/groups.cpp Group::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/groups.cpp Group::SendMarkedNPCsToMember	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::SendUpdate	unknown		-	
-zone/groups.cpp Group::SetDirtyAutoHaters	unknown		-	
+zone/groups.cpp Group::SendUpdate	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/groups.cpp Group::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/groups.cpp Group::SetGroupAssistTarget	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::SetGroupMentor	unknown		-	
-zone/groups.cpp Group::SetGroupPullerTarget	unknown		-	
-zone/groups.cpp Group::SetGroupTankTarget	unknown		-	
-zone/groups.cpp Group::SetMainAssist	unknown		-	
+zone/groups.cpp Group::SetGroupMentor	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/groups.cpp Group::SetGroupPullerTarget	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::SetGroupTankTarget	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::SetMainAssist	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SetMainTank	present	crates/zone/src/groups.rs	-	
 zone/groups.cpp Group::SetNPCMarker	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::SetPuller	unknown		-	
+zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SplitMoney	present	crates/zone/src/titles.rs	-	
 zone/groups.cpp Group::TeleportGroup	unknown		-	
 zone/groups.cpp Group::UnDelegateMainAssist	unknown		-	

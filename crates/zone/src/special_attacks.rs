@@ -1075,6 +1075,9 @@ impl Server {
         {
             hate += i64::from(i.ac);
         }
+        if s == sk::BASH {
+            hate = self.furious_bash_hate(source, hate, true);
+        }
         let (Some(from), Some(to)) = (self.combat_body(source), self.combat_body(target)) else {
             return;
         };
@@ -1095,8 +1098,43 @@ impl Server {
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
     }
 
+    /// A client's bash: the off hand item's furious bash focus (`GetSpellFuriousBash`: SE_SpellHateMod with
+    /// the 999 effect limit) raises the hate by its percent; `tell`: "Your %1 glows red." (GLOWS_RED)
+    fn furious_bash_hate(&mut self, source: u16, hate: i64, tell: bool) -> i64 {
+        let Some((focus, name)) = self.entity.clients.get(&source).and_then(|c| {
+            c.items
+                .inv
+                .get(invslot::slotSecondary)
+                .map(|i| (i.item.Focus.Effect, crate::pod::cstr(&i.item.Name)))
+        }) else {
+            return hate;
+        };
+        let pct = u16::try_from(focus)
+            .ok()
+            .and_then(|f| self.spells.get(f))
+            .map_or(0, |s| {
+                let mut m = 0i64;
+                let mut limit = false;
+                for i in 0..12 {
+                    if s.formula.effect_id[i] == 130 {
+                        m = i64::from(s.formula.base_value[i]);
+                    } else if s.formula.effect_id[i] == 137 && s.formula.base_value[i] == 999 {
+                        limit = true;
+                    }
+                }
+                if limit { m } else { 0 }
+            });
+        if tell
+            && pct != 0
+            && let Some(c) = self.cl(source)
+        {
+            // Chat::FocusEffect
+            c.message_string_args(333, 9075, &[&name]);
+        }
+        hate * (100 + pct) / 100
+    }
+
     /// `Mob::DoMeleeSkillAttackDmg(other, weapon_damage, skill, chance_mod, focus, can_riposte)`.
-    /// shortcut: the furious bash hate bonus (`GetSpellFuriousBash`) is not applied.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn do_melee_skill_attack_dmg(
         &mut self,
@@ -1144,6 +1182,9 @@ impl Server {
                 && i.item_type == ITEM_SHIELD
             {
                 hate += i64::from(i.ac);
+            }
+            if skill == sk::BASH {
+                hate = self.furious_bash_hate(source, hate, false);
             }
             hit.base_damage = weapon_damage;
             hit.min_damage = self
@@ -3933,6 +3974,35 @@ mod tests {
                 .combat
                 .ability
                 .active()
+        );
+    }
+
+    /// `GetSpellFuriousBash`: an off hand focus with SE_SpellHateMod and the 999 limit raises a bash's hate by
+    /// its percent, and the client hears "Your %1 glows red.".
+    #[tokio::test]
+    async fn a_furious_bash_focus_raises_the_bash_hate() {
+        let mut s = server_with_zone(&[]);
+        let c = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 128.0));
+        give_skill(&mut s, c, sk::BASH, 100, 200);
+        let mut focus = crate::spell_effects::tests::spell(4000, 130, 100, 0, false);
+        focus.formula.effect_id[1] = 137;
+        focus.formula.base_value[1] = 999;
+        s.spells.insert_for_test(focus);
+        give_item(&mut s, c, invslot::slotSecondary, 1, |d| {
+            d.ItemType = ITEM_SHIELD;
+            d.AC = 50;
+            d.Focus.Effect = 4000;
+        });
+        target(&mut s, c, n);
+        s.op_combat_ability(c, u32::from(n), 100, sk::BASH).await;
+        // (14 + 50) doubled
+        assert!(s.entity.npcs[&n].combat.hate.hate_of(c) >= 128);
+        assert!(
+            s.entity.clients[&c]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.len() > 8 && b[4..8] == 9075u32.to_le_bytes())
         );
     }
 

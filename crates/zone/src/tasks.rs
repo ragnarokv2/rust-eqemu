@@ -496,6 +496,9 @@ pub struct ClientTaskState {
     pub completed_tasks: Vec<CompletedTaskInformation>,
     pub last_completed_task_loaded: usize,
     pub last_offers: Vec<TaskOffer>,
+    /// `SharedTask::GetRequestCharacters`' (lowest, highest) level, read from the database before a selector
+    /// opens (members in other zones count); taken by the shared task selector
+    pub shared_request_levels: Option<(u8, u8)>,
     pub has_explore_task: bool,
     /// ClientTaskState::m_enabled_tasks (sorted)
     pub enabled_tasks: Vec<i32>,
@@ -523,6 +526,7 @@ impl ClientTaskState {
             completed_tasks: Vec::new(),
             last_completed_task_loaded: 0,
             last_offers: Vec::new(),
+            shared_request_levels: None,
             has_explore_task: false,
             enabled_tasks: Vec::new(),
             completed_shared_tasks: Vec::new(),

@@ -128,6 +128,7 @@ impl Server {
                 }
             }
             "TaskSetSelector" => {
+                self.prefetch_shared_task_levels(id).await;
                 self.task_set_selector(id, a[1] as u16, a[0] as i64 as i32, a[2] != 0.0)
             }
             _ => {}

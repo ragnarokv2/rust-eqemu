@@ -38,16 +38,18 @@ fn mob_state_bits(b: &crate::buffs::Buffs, stunned: bool, feared: bool, enraged:
 }
 
 impl Server {
-    /// `Client::GetSTR` .. `GetCHA`: base plus item bonuses (shortcut: the spell bonuses are not added)
+    /// `Client::GetSTR` .. `GetCHA`: the stat as `CalcSTR` .. `CalcCHA` left it (base, items, spells, AAs,
+    /// capped)
     pub(crate) fn lua_client_stat(&self, client: u16, stat: usize) -> i32 {
         let Some(c) = self.entity.clients.get(&client) else {
             return 0;
         };
-        let base = [
-            c.pp.STR, c.pp.STA, c.pp.DEX, c.pp.AGI, c.pp.INT, c.pp.WIS, c.pp.CHA,
-        ];
-        let Some(&b) = base.get(stat) else { return 0 };
-        b as i32 + crate::bonuses::ItemBonuses::calc(c, &self.rules).stat[stat]
+        // worked out now: a buff does not refresh `vitals.stats`
+        let m = Box::new(crate::combat::client_mob(c, &self.combat_data, &self.rules));
+        [m.str, m.sta, m.dex, m.agi, m.int, m.wis, m.cha]
+            .get(stat)
+            .copied()
+            .unwrap_or(0)
     }
 
     pub(crate) fn quest_rules(&self) -> HashMap<String, String> {

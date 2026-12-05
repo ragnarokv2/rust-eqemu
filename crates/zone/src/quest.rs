@@ -2574,6 +2574,12 @@ impl Server {
     /// QuestManager::Process (timers), once per zone loop pass.
     pub async fn quest_process(&mut self) {
         self.quest_poll_state_events();
+        for (client, mob, tasks, ignore_cooldown) in
+            std::mem::take(&mut self.pending_task_selectors)
+        {
+            self.prefetch_shared_task_levels(client).await;
+            self.handle_task_quest_set_selector(client, mob, &tasks, ignore_cooldown);
+        }
         // STimerList: each signal whose time has come goes to every NPC of its type
         // (EntityList::SignalMobsByNPCID), in the order the scripts sent them
         if !self.signal_timers.is_empty() {
@@ -2686,12 +2692,30 @@ impl Server {
                     mob_id,
                     tasks,
                     ignore_cooldown,
-                } => self.handle_task_quest_set_selector(
-                    client_id as u16,
-                    mob_id as u16,
-                    &tasks,
-                    ignore_cooldown,
-                ),
+                } => {
+                    // a shared task list waits for the request's levels from the database (quest_process);
+                    // the others open now
+                    let shared = tasks.iter().any(|&t| {
+                        self.tasks
+                            .get_task(t)
+                            .is_some_and(|k| k.type_ == crate::tasks::TaskType::Shared)
+                    });
+                    if shared {
+                        self.pending_task_selectors.push((
+                            client_id as u16,
+                            mob_id as u16,
+                            tasks,
+                            ignore_cooldown,
+                        ));
+                    } else {
+                        self.handle_task_quest_set_selector(
+                            client_id as u16,
+                            mob_id as u16,
+                            &tasks,
+                            ignore_cooldown,
+                        )
+                    }
+                }
                 Action::AddExp(..)
                 | Action::Summon(..)
                 | Action::Do(_)

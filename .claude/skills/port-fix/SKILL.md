@@ -34,7 +34,8 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 - One test with a doc comment that ends "Before, <what used to happen>." Use the fixtures in `reference.md`.
 - Stack: keep big structs off the by-value paths. A field like a whole `StatBonuses` (4.8 KB) inline in `Npc` or `Client`
   grows every frame that moves one; box it (`Option<Box<_>>` when it is usually empty) and put new large match arms in
-  `#[inline(never)]` helpers. `client_process::stack_tests::spell_path_fits_960k_of_stack` catches this without a
+  `#[inline(never)]` helpers; await a big future as `crate::client_packet::heap(|| self.f(..)).await`, not
+  `Box::pin(self.f(..)).await` (a debug build makes the future in the caller's frame first). `client_process::stack_tests::spell_path_fits_800k_of_stack` catches this without a
   database; `STACK_PROBE=<bytes> cargo test -p rust-zone --lib stack_probe` measures it. Never raise the budget.
 - Writes that move items or coin: zone writes go through `DbWriter` (queued, per character, no order across characters);
   a direct write must flush the character's queue first, and between two characters write what the receiver gets before

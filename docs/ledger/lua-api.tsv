@@ -3990,7 +3990,7 @@ eq.add_expedition_lockout_by_char_id	present	crates/eq-quest-lua		function, 2 ov
 eq.add_ldon_loss	present	crates/eq-quest-lua		function
 eq.add_ldon_points	present	crates/eq-quest-lua		function
 eq.add_ldon_win	present	crates/eq-quest-lua		function
-eq.add_spawn_point	missing			function
+eq.add_spawn_point	present	crates/eq-quest-lua		function
 eq.are_tasks_completed	present	crates/eq-quest-lua		function
 eq.assign_group_to_instance	present	crates/eq-quest-lua		function
 eq.assign_raid_to_instance	present	crates/eq-quest-lua		function
@@ -4579,7 +4579,7 @@ eq.remove_from_instance_by_char_id	present	crates/eq-quest-lua		function
 eq.remove_item	present	crates/eq-quest-lua		function, 2 overloads
 eq.remove_ldon_loss	present	crates/eq-quest-lua		function
 eq.remove_ldon_win	present	crates/eq-quest-lua		function
-eq.remove_spawn_point	missing			function
+eq.remove_spawn_point	present	crates/eq-quest-lua		function
 eq.remove_title	present	crates/eq-quest-lua		function
 eq.rename	missing			function
 eq.repop_zone	present	crates/eq-quest-lua		function, 2 overloads

@@ -10767,3 +10767,42 @@ end"#,
         host.calls()
     );
 }
+
+/// eq.add_spawn_point(table): the required fields, the optional ones defaulted; a table without a required
+/// field does nothing. eq.remove_spawn_point(id) asks the zone. Before, neither function existed.
+#[test]
+fn add_and_remove_spawn_point_ask_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.add_spawn_point({spawn2_id = 9, spawngroup_id = 5, x = 1, y = 2, z = 3, heading = 4, respawn = 60,
+    variance = 0, grid = 7, enabled = false})
+  eq.add_spawn_point({spawn2_id = 9, spawngroup_id = 5, x = 1, y = 2, z = 3, heading = 4, respawn = 60})
+  eq.remove_spawn_point(9)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::AddSpawnPoint {
+                spawn2_id: 9,
+                spawngroup_id: 5,
+                pos: [1.0, 2.0, 3.0, 4.0],
+                respawn: 60,
+                variance: 0,
+                timeleft: 0,
+                grid: 7,
+                path_when_zone_idle: false,
+                condition_id: 0,
+                condition_min_value: 0,
+                enabled: false,
+                animation: 0,
+            },
+            HostAction::ZoneSet {
+                key: "remove_spawn_point",
+                value: 9
+            }
+        ]
+    );
+}

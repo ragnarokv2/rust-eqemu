@@ -593,6 +593,8 @@ impl Server {
                         z.zone_signals.push_back(value as i32);
                     }
                 }
+                // eq.remove_spawn_point(spawn2_id)
+                "remove_spawn_point" => self.remove_spawn_point(value as u32).await,
                 // eq.end_dz_task([send_fail]): TaskManager::EndCurrentDzTask, ServerOP_SharedTaskEndByDz
                 // (ServerSharedTaskEnd_Struct { character_id, task_id, dz_id, send_fail }) for this zone's dz
                 "end_dz_task" => {
@@ -1333,6 +1335,41 @@ impl Server {
                     let p = crate::pod::to_vec(&z.newzone_data);
                     self.entity
                         .queue_clients(None, false, eq_rof2::ops::OP_NewZone, &p);
+                }
+            }
+            HostAction::AddSpawnPoint {
+                spawn2_id,
+                spawngroup_id,
+                pos,
+                respawn,
+                variance,
+                timeleft,
+                grid,
+                path_when_zone_idle,
+                condition_id,
+                condition_min_value,
+                enabled,
+                animation,
+            } => {
+                self.remove_spawn_point(spawn2_id).await;
+                if let Some(z) = self.zone.as_mut() {
+                    let sp = &mut z.spawns;
+                    let p = crate::spawn2::Spawn2::new(
+                        spawn2_id,
+                        spawngroup_id,
+                        pos,
+                        respawn,
+                        variance,
+                        timeleft,
+                        grid,
+                        path_when_zone_idle,
+                        condition_id as u16,
+                        condition_min_value as i16,
+                        enabled,
+                        animation as u8,
+                        sp.random.as_mut(),
+                    );
+                    sp.spawn2_list.push(p);
                 }
             }
             HostAction::DoAnim { id, anim, speed } => {
@@ -2370,6 +2407,54 @@ mod weather_tests {
         })
         .await;
         assert!(s.vet_rewards.is_none());
+    }
+
+    /// lua_add_spawn_point / lua_remove_spawn_point: a new point replaces the one with its id (one point,
+    /// the new values); remove takes it off. Before, neither function existed.
+    #[tokio::test]
+    async fn add_and_remove_spawn_point() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let add = |respawn| HostAction::AddSpawnPoint {
+            spawn2_id: 900001,
+            spawngroup_id: 5,
+            pos: [1.0, 2.0, 3.0, 4.0],
+            respawn,
+            variance: 0,
+            timeleft: 0,
+            grid: 0,
+            path_when_zone_idle: false,
+            condition_id: 0,
+            condition_min_value: 0,
+            enabled: true,
+            animation: 0,
+        };
+        let points = |s: &crate::Server| {
+            s.zone
+                .as_ref()
+                .unwrap()
+                .spawns
+                .spawn2_list
+                .iter()
+                .filter(|p| p.spawn2_id == 900001)
+                .map(|p| p.respawn_time)
+                .collect::<Vec<_>>()
+        };
+        s.quest_do(add(60)).await;
+        s.quest_do(add(90)).await;
+        assert_eq!(points(&s), [90]);
+        s.quest_do(HostAction::ZoneSet {
+            key: "remove_spawn_point",
+            value: 900001,
+        })
+        .await;
+        assert!(points(&s).is_empty());
     }
 
     /// QuestManager::voicetell: OP_VoiceMacroOut from the owner's clean name to the named client, voice and

@@ -1096,6 +1096,23 @@ pub enum HostAction {
         key: String,
         value: String,
     },
+    /// `eq.add_spawn_point(table)`: the point with that id is removed (as `eq.remove_spawn_point`), then
+    /// `Spawn2(spawn2_id, spawngroup_id, x, y, z, heading, respawn, variance, timeleft, grid,
+    /// path_when_zone_idle, condition_id, condition_min_value, enabled, animation)` is added
+    AddSpawnPoint {
+        spawn2_id: u32,
+        spawngroup_id: u32,
+        pos: [f32; 4],
+        respawn: u32,
+        variance: u32,
+        timeleft: u32,
+        grid: u32,
+        path_when_zone_idle: bool,
+        condition_id: i32,
+        condition_min_value: i32,
+        enabled: bool,
+        animation: i32,
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.

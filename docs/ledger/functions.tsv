@@ -7679,7 +7679,7 @@ zone/object.cpp Object::PutItem	present	crates/zone/src/world_containers.rs	-
 zone/object.cpp Object::RandomSpawn	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Repop	unknown		-	
 zone/object.cpp Object::ResetState	unknown		-	
-zone/object.cpp Object::Save	present	crates/zone/src/world_containers.rs	-	
+zone/object.cpp Object::Save	present	crates/eq-quest-lua/src/object_api.rs	-	
 zone/object.cpp Object::SetDisplayName	unknown		-	
 zone/object.cpp Object::SetEntityVariable	unknown		-	
 zone/object.cpp Object::SetHeading	unknown		-	
@@ -7704,7 +7704,7 @@ zone/object.cpp ObjectType::IsValid	unknown		-
 zone/object.cpp ZoneDatabase::AddObject	unknown		-	
 zone/object.cpp ZoneDatabase::DeleteObject	unknown		-	
 zone/object.cpp ZoneDatabase::LoadGroundSpawns	unknown		-	
-zone/object.cpp ZoneDatabase::UpdateObject	unknown		-	
+zone/object.cpp ZoneDatabase::UpdateObject	present	crates/zone/src/quest_objects.rs	-	
 zone/oriented_bounding_box.cpp CreateRotateMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateScaleMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateTranslateMatrix	unknown		-	

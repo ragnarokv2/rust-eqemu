@@ -120,6 +120,19 @@ impl UserData for Object {
                 Ok(())
             });
         }
+        // Save(): always true for an object (Object::Save)
+        m.add_method("Save", |_, o, ()| {
+            let ok = o.info().is_some();
+            o.op(ObjectOp::Save);
+            Ok(ok)
+        });
+        // VarSave(): the object's row id. shortcut: an object without a row gets one by the save, but its new
+        // id only comes back to the next read (0 here)
+        m.add_method("VarSave", |_, o, ()| {
+            let id = o.info().map_or(0, |i| i.db_id);
+            o.op(ObjectOp::Save);
+            Ok(id)
+        });
         // entity variables (the host keeps them by entity id)
         m.add_method(
             "SetEntityVariable",

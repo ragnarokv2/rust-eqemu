@@ -150,6 +150,65 @@ impl Server {
                 self.entity.release_id(id);
             }
             ObjectOp::Repop => self.repop_object(id),
+            ObjectOp::Save => self.save_object(id).await,
+        }
+    }
+
+    /// `Object::Save`: `ZoneDatabase::UpdateObject` of an object with a row (the row of a plain item, the
+    /// contents of a container; nothing for an empty object), else `AddObject` (the new row's id becomes
+    /// the object's, a container's contents follow).
+    pub(crate) async fn save_object(&mut self, id: u16) {
+        use eq_db_repos::tables::object::Object as Row;
+        let Some(o) = self.entity.objects.get(&id) else {
+            return;
+        };
+        let (db_id, d) = (o.db_id, o.data);
+        let item = o
+            .item
+            .as_ref()
+            .map(|i| (i.id() as i32, i.charges.max(0) as u16, i.is_class_bag()));
+        let fill = |r: &mut Row| {
+            r.zoneid = u32::from(d.zone_id);
+            (r.xpos, r.ypos, r.zpos, r.heading) = (d.x, d.y, d.z, d.heading);
+            (r.itemid, r.charges) = item.map_or((0, 0), |(i, c, _)| (i, c));
+            r.objectname = eq_db_repos::latin1_decode(&crate::pod::cstr(&d.object_name));
+        };
+        let (kind, icon) = (o.kind as i32, o.icon as i32);
+        let bag = item.is_some_and(|i| i.2);
+        let db = self.db.clone();
+        if db_id != 0 {
+            if item.is_some() && !bag {
+                let r = async {
+                    let mut c = db.conn().await?;
+                    let repo = db.repo::<Row>();
+                    let mut row = repo.find_one(&mut c, db_id as i32).await?;
+                    fill(&mut row);
+                    (row.r#type, row.icon) = (kind, icon);
+                    (row.size, row.tilt_x, row.tilt_y) = (d.size, d.tilt_x, d.tilt_y);
+                    repo.update_one(&mut c, &row).await
+                }
+                .await;
+                crate::db::ok(r.map(|_| ()), "UpdateObject");
+            }
+        } else {
+            let mut row = Row::default();
+            fill(&mut row);
+            (row.r#type, row.icon) = (kind, icon);
+            let r = async {
+                let mut c = db.conn().await?;
+                db.repo::<Row>().insert_one(&mut c, row).await
+            }
+            .await;
+            let new_id = r.map_or(0, |r| r.id as u32);
+            if new_id == 0 {
+                return;
+            }
+            if let Some(o) = self.entity.objects.get_mut(&id) {
+                o.db_id = new_id;
+            }
+        }
+        if bag {
+            self.save_world_container(id, 0).await;
         }
     }
 }
@@ -219,6 +278,48 @@ mod tests {
         s.quest_object_op(id, ObjectOp::Depop).await;
         assert!(s.quest_object_info(u32::from(id)).is_none());
         assert_eq!(sent(&s, cid).last(), Some(&OP_ClickObject));
+    }
+
+    /// Lua `Object:Save()` / `VarSave()` (Object::Save): a new object gets its row (and the row id), a saved
+    /// object holding an item has its row rewritten. Before, both calls were nil and nothing was written.
+    #[tokio::test]
+    async fn a_script_saves_an_object_row() {
+        use crate::itest::{PREFIX, server, with_scratch};
+        use eq_quest_lua::ObjectOp;
+        use mysql_async::prelude::Queryable;
+        with_scratch(&[("object", "id = 0")], |db| async move {
+            let (mut s, _) = server(0, db.clone(), vec![]);
+            let mut data: Object_Struct = eq_rof2::pod::zeroed();
+            (data.x, data.zone_id) = (5.0, 2);
+            data.object_name[..4]
+                .copy_from_slice(&[b'I' as i8, b'T' as i8, b'6' as i8, b'3' as i8]);
+            let id = s.add_object(Object::from_struct(0, 1, 2, data), false);
+            s.quest_object_op(id, ObjectOp::Save).await;
+            let db_id = s.quest_object_info(u32::from(id)).unwrap().db_id;
+            assert_ne!(db_id, 0);
+            let mut c = db.conn().await.unwrap();
+            let row: Option<(f32, String, u32)> = c
+                .query_first(format!(
+                    "SELECT xpos, objectname, zoneid FROM {PREFIX}object WHERE id = {db_id}"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(row, Some((5.0, "IT63".to_string(), 2)));
+            // with an item in it, a moved object's row follows
+            let item = crate::item_instance::test_item(77, |_| {});
+            let inst = crate::item_instance::ItemInstance::new(item, 1, &mut s.items.serials);
+            let o = s.entity.objects.get_mut(&id).unwrap();
+            (o.item, o.data.x) = (Some(inst), 9.0);
+            s.quest_object_op(id, ObjectOp::Save).await;
+            let row: Option<(f32, i32)> = c
+                .query_first(format!(
+                    "SELECT xpos, itemid FROM {PREFIX}object WHERE id = {db_id}"
+                ))
+                .await
+                .unwrap();
+            assert_eq!(row, Some((9.0, 77)));
+        })
+        .await;
     }
 
     /// Door:SetName / SetSize / SetLocation send the doors again; SetNoKeyring does not.

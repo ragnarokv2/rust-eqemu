@@ -1263,6 +1263,8 @@ pub enum ObjectOp {
     Depop,
     /// `Repop`: the clients get it again
     Repop,
+    /// `Save` / `VarSave`: the object row is written (a new one is added), a container's contents too
+    Save,
 }
 
 /// What a `Group` call changes (`HostAction::GroupOp`).

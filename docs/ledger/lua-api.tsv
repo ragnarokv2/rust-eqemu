@@ -2143,7 +2143,7 @@ Object:GetY	present	crates/eq-quest-lua		method
 Object:GetZ	present	crates/eq-quest-lua		method
 Object:IsGroundSpawn	present	crates/eq-quest-lua		method
 Object:Repop	present	crates/eq-quest-lua		method
-Object:Save	missing			method
+Object:Save	present	crates/eq-quest-lua		method
 Object:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Object:SetHeading	present	crates/eq-quest-lua		method
 Object:SetID	missing			method
@@ -2156,7 +2156,7 @@ Object:SetX	present	crates/eq-quest-lua		method
 Object:SetY	present	crates/eq-quest-lua		method
 Object:SetZ	present	crates/eq-quest-lua		method
 Object:StartDecay	present	crates/eq-quest-lua		method
-Object:VarSave	missing			method
+Object:VarSave	present	crates/eq-quest-lua		method
 Object.null (property)	present	crates/eq-quest-lua		property
 Object.valid (property)	present	crates/eq-quest-lua		property
 ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv

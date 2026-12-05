@@ -3597,6 +3597,65 @@ end"#,
     );
 }
 
+/// Lua mods (`LuaMod`): the mods of `mods/load_order.txt` load in order; each one that defines a hook runs,
+/// seeing the hit table the one before it left; the ignore flags add up and the last return value wins. The
+/// newer hooks read `ignore_default` / `return_value`. Reloading the quests loads them again.
+#[test]
+fn lua_mods_run_their_hooks_in_load_order() {
+    let (q, host, d) = setup("");
+    d.put("mods/load_order.txt", "first.lua\r\nsecond.lua extra\n");
+    d.put(
+        "mods/first.lua",
+        r#"function MeleeMitigation(e)
+  e.hit.damage_done = e.hit.damage_done * 2
+  e.self:Say("mitigating " .. e.other:GetName())
+  return { IgnoreDefault = true, hit = e.hit }
+end
+function SetEXP(e) return { return_value = e.set_exp + 1, ignore_default = false } end"#,
+    );
+    d.put(
+        "mods/second.lua",
+        r#"function MeleeMitigation(e)
+  e.hit.damage_done = e.hit.damage_done + 1
+  return { IgnoreDefault = false, hit = e.hit }
+end
+function IsImmuneToSpell(e) return { ignore_default = true, return_value = e.spell_id == 13 } end"#,
+    );
+    q.set_mods_dir(Some(d.0.join("mods")));
+    assert_eq!(
+        q.mod_hooks(),
+        vec!["MeleeMitigation", "IsImmuneToSpell", "SetEXP"]
+    );
+    let out = q.mod_hook(
+        "MeleeMitigation",
+        &[
+            ("self", ModVal::Mob(EntRef::npc(7))),
+            ("other", ModVal::Mob(EntRef::client(3))),
+            (
+                "hit",
+                ModVal::Table(vec![("damage_done".into(), 10.0), ("skill".into(), 1.0)]),
+            ),
+        ],
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(out.ignore_default);
+    assert_eq!(out.field("hit", "damage_done"), Some(21.0));
+    assert_eq!(out.field("hit", "skill"), Some(1.0));
+    assert!(
+        host.calls().iter().any(|c| c.contains("say 7 mitigating ")),
+        "{:?}",
+        host.calls()
+    );
+    let out = q.mod_hook("SetEXP", &[("set_exp", ModVal::Num(41.0))]);
+    assert_eq!((out.ignore_default, out.num()), (false, Some(42.0)));
+    let out = q.mod_hook("IsImmuneToSpell", &[("spell_id", ModVal::Num(13.0))]);
+    assert_eq!((out.ignore_default, out.flag()), (true, Some(true)));
+    // a hook no mod defines changes nothing
+    assert_eq!(q.mod_hook("HealDamage", &[]), ModOut::default());
+    q.reload_quests(false);
+    assert_eq!(q.mod_hooks().len(), 3);
+}
+
 #[test]
 fn kill_group_by_id_and_look_getters() {
     let (q, host, _d) = setup(

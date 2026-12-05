@@ -159,6 +159,16 @@ enum Req {
         snap: Snapshot,
         reply: Sender<Back>,
     },
+    /// `PathManager::GetLuaModsPath()`: load the Lua mods of this directory
+    SetMods(Option<PathBuf>),
+    /// `LuaParser::<hook>` of the Lua mods; what they made of it goes to `out`
+    ModHook {
+        hook: &'static str,
+        e: Vec<(&'static str, eq_quest_lua::ModVal)>,
+        out: Arc<Mutex<eq_quest_lua::ModOut>>,
+        snap: Snapshot,
+        reply: Sender<Back>,
+    },
     /// QuestParserCollection::SpellHasQuestSub (no snapshot needed)
     SpellHasSub(u32, Event, Sender<bool>),
     /// the snapshot holds an NPC of the type (its script is found by the type's name)
@@ -241,6 +251,8 @@ pub struct Quests {
     /// the script directories, and per event name whether some script mentions it (see `event_mentioned`)
     script_dirs: Vec<PathBuf>,
     mentions: Mutex<HashMap<String, bool>>,
+    /// the hooks the loaded Lua mods define (`LuaMod::Init`), as the engine last reported them
+    mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 /// The `QuestHost` the engine thread uses: reads come from the snapshot of the event being run,
@@ -1155,6 +1167,7 @@ fn engine_thread(
     has_timers: Arc<AtomicBool>,
     next_timer: Arc<AtomicU64>,
     ext: Option<eq_quest_lua::LuaExtension>,
+    mod_hooks: Arc<Mutex<std::collections::HashSet<String>>>,
 ) {
     let engine = QuestEngine::with_extension(host.clone(), paths, ext);
     // what the zone thread reads to skip the timer pass while nothing is due
@@ -1164,6 +1177,11 @@ fn engine_thread(
             engine.next_timer_ms().unwrap_or(u64::MAX),
             Ordering::Relaxed,
         );
+    };
+    let note_mods = |engine: &QuestEngine| {
+        if let Ok(mut m) = mod_hooks.lock() {
+            *m = engine.mod_hooks().into_iter().collect();
+        }
     };
     let run = |snap: Snapshot, f: &dyn Fn(&QuestEngine) -> i32, reply: Sender<Back>| {
         *host.back.borrow_mut() = Some(reply.clone());
@@ -1214,8 +1232,30 @@ fn engine_thread(
                 engine.reload_quests(reset);
                 mtimes.clear();
                 note_timers(&engine);
+                note_mods(&engine);
                 let _ = reply.send(engine.errors());
             }
+            Req::SetMods(dir) => {
+                engine.set_mods_dir(dir);
+                note_mods(&engine);
+            }
+            Req::ModHook {
+                hook,
+                e,
+                out,
+                snap,
+                reply,
+            } => run(
+                snap,
+                &|q| {
+                    let r = q.mod_hook(hook, &e);
+                    if let Ok(mut o) = out.lock() {
+                        *o = r;
+                    }
+                    0
+                },
+                reply,
+            ),
             Req::ReloadFile(f, reply) => {
                 let _ = reply.send(engine.reload_file(&f));
             }
@@ -1562,6 +1602,8 @@ impl Quests {
         let ht = has_timers.clone();
         let next_timer = Arc::new(AtomicU64::new(u64::MAX));
         let nt = next_timer.clone();
+        let mod_hooks: Arc<Mutex<std::collections::HashSet<String>>> = Arc::default();
+        let mh = mod_hooks.clone();
         let start = Instant::now();
         let zone = zone.to_string();
         let spawned = std::thread::Builder::new()
@@ -1595,6 +1637,7 @@ impl Quests {
                     ht,
                     nt,
                     ext,
+                    mh,
                 );
             });
         let q = Quests {
@@ -1610,12 +1653,25 @@ impl Quests {
             zone_subs: Mutex::new(HashMap::new()),
             script_dirs: script_dirs.clone(),
             mentions: Mutex::new(HashMap::new()),
+            mod_hooks,
         };
         if let Err(e) = spawned {
             log!(Error, "Quests: could not start the script thread: {e}");
             q.dead.store(true, Ordering::Relaxed);
         }
         q
+    }
+
+    /// The Lua mods of `dir` (`<server>/mods`): they load now and with every reload.
+    pub fn set_mods_dir(&self, dir: Option<PathBuf>) {
+        if let Ok(t) = self.tx.lock() {
+            let _ = t.send(Req::SetMods(dir));
+        }
+    }
+
+    /// Whether some loaded Lua mod defines `hook`.
+    pub(crate) fn has_mod_hook(&self, hook: &str) -> bool {
+        self.mod_hooks.lock().is_ok_and(|m| m.contains(hook))
     }
 
     /// Where the instance functions of scripts reach the database (set once the zone has its db).
@@ -1871,6 +1927,8 @@ impl Server {
                 .collect(),
         });
         quests.set_watch(self.cfg.quest_watch);
+        // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
+        quests.set_mods_dir(Some(PathBuf::from("mods")));
         self.quests = Some(quests);
     }
 
@@ -1913,6 +1971,35 @@ impl Server {
             self.quests = Some(q);
         }
         r
+    }
+
+    /// `LuaParser::<hook>` (lua_mod.cpp): the Lua mods that define `hook` run with the event table `e`;
+    /// `mobs` are the entities it names. None when no mod defines the hook (the zone's own code runs).
+    pub(crate) fn mod_hook(
+        &mut self,
+        hook: &'static str,
+        mobs: &[u16],
+        e: Vec<(&'static str, eq_quest_lua::ModVal)>,
+    ) -> Option<eq_quest_lua::ModOut> {
+        if !self.quests.as_ref()?.has_mod_hook(hook) {
+            return None;
+        }
+        let mut snap = self.snap_begin();
+        for &m in mobs {
+            self.snap_add(&mut snap, u32::from(m));
+        }
+        let out = Arc::new(Mutex::new(eq_quest_lua::ModOut::default()));
+        let o = out.clone();
+        let r = self.quest_call(|reply| Req::ModHook {
+            hook,
+            e,
+            out: o,
+            snap,
+            reply,
+        });
+        self.quest_apply(r.actions);
+        let out = out.lock().map(|o| o.clone()).unwrap_or_default();
+        Some(out)
     }
 
     pub fn quest_event_npc(
@@ -2913,9 +3000,44 @@ pub(crate) fn exp_amount_texts(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// A scratch directory with one Lua mod (`mods/<name>.lua`, listed in `load_order.txt`) and an empty
+    /// quest directory next to it; returns the directory.
+    pub(crate) fn mods_dir(name: &str, src: &str) -> PathBuf {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "zz_luamods_{name}_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("mods")).unwrap();
+        std::fs::create_dir_all(dir.join("quests")).unwrap();
+        std::fs::write(dir.join("mods/load_order.txt"), format!("{name}.lua\n")).unwrap();
+        std::fs::write(dir.join(format!("mods/{name}.lua")), src).unwrap();
+        dir
+    }
+
+    /// The zone's quests with the mods of `mods_dir`, loaded before this returns.
+    pub(crate) fn start_with_mods(s: &mut Server, dir: &std::path::Path) {
+        let q = Quests::start(
+            vec![dir.join("quests")],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        );
+        q.set_mods_dir(Some(dir.join("mods")));
+        // a request with a reply: the mods are loaded once it comes back
+        assert!(q.check_scripts(vec![]).is_empty());
+        s.quests = Some(q);
+    }
 
     fn npc(id: u32, name: &str, type_id: u32) -> (u32, EntInfo) {
         (

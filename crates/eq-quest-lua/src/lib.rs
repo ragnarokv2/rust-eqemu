@@ -40,6 +40,7 @@ mod lockout_api;
 mod mail_api;
 mod mob_api;
 mod mob_misc_api;
+mod mods;
 mod move_api;
 mod name_lookup_api;
 mod object_api;
@@ -66,6 +67,7 @@ pub use host::{
     STATE_AUTO_ATTACK, STATE_DEAD, STATE_DUELING, STATE_EXP_ENABLED, STATE_IN_GUILD,
     STATE_LINKDEAD, STATE_MELEE_DISABLED,
 };
+pub use mods::{ModOut, ModVal};
 pub use packet_api::unhandled_opcode_data;
 pub use zone_events::ZoneArgs;
 
@@ -664,6 +666,8 @@ pub(crate) struct State {
     next_serial: u64,
     pub encounters_loaded: HashSet<String>,
     pub registered: HashMap<String, Vec<RegEvent>>,
+    /// the Lua mods, in load order (their package names)
+    pub mods: Vec<String>,
 }
 
 pub(crate) struct Inner {
@@ -671,6 +675,8 @@ pub(crate) struct Inner {
     pub host: Rc<dyn QuestHost>,
     ext: Option<LuaExtension>,
     paths: QuestPaths,
+    /// `GetLuaModsPath()` (None: no mods)
+    mods_dir: RefCell<Option<PathBuf>>,
     lua: RefCell<Lua>,
     pub st: RefCell<State>,
     /// the item / entity a player event carries (loot: item and corpse, click door: the door id)
@@ -717,6 +723,7 @@ impl QuestEngine {
             host,
             ext,
             paths,
+            mods_dir: RefCell::new(None),
             lua: RefCell::new(Lua::new()),
             st: RefCell::new(State::default()),
             player_extra: RefCell::new((None, None)),
@@ -1150,6 +1157,7 @@ impl Inner {
             ext(&lua, &self.host);
         }
         self.run_init_scripts(&lua);
+        self.load_mods();
     }
 
     fn reload_file(&self, file: &std::path::Path) -> Vec<String> {

@@ -6029,10 +6029,10 @@ zone/lua_mod.cpp LuaMod::GetEXPForLevel	unknown		-
 zone/lua_mod.cpp LuaMod::GetExperienceForKill	unknown		-	
 zone/lua_mod.cpp LuaMod::GetRequiredAAExperience	unknown		-	
 zone/lua_mod.cpp LuaMod::HealDamage	unknown		-	
-zone/lua_mod.cpp LuaMod::Init	unknown		-	
+zone/lua_mod.cpp LuaMod::Init	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_mod.cpp LuaMod::IsImmuneToSpell	unknown		-	
 zone/lua_mod.cpp LuaMod::MeleeMitigation	unknown		-	
-zone/lua_mod.cpp LuaMod::RegisterBug	unknown		-	
+zone/lua_mod.cpp LuaMod::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/lua_mod.cpp LuaMod::SetAAEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::SetEXP	unknown		-	
 zone/lua_mod.cpp LuaMod::TryCriticalHit	unknown		-	
@@ -6318,7 +6318,7 @@ zone/lua_parser.cpp LuaParser::MapFunctions	unknown		-
 zone/lua_parser.cpp LuaParser::MeleeMitigation	unknown		-	
 zone/lua_parser.cpp LuaParser::MercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::RegisterBug	unknown		-	
+zone/lua_parser.cpp LuaParser::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/lua_parser.cpp LuaParser::ReloadQuests	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::SetAAEXP	unknown		-	
@@ -14194,7 +14194,7 @@ common/patches/uf_limits.cpp UF::invtype::GetInvTypeName	excluded	S4 client vers
 common/patches/uf_limits.cpp UF::invtype::GetInvTypeSize	excluded	S4 client versions other than RoF2	-	
 common/patches/uf_limits.cpp UF::invtype::IsInvTypePersistent	excluded	S4 client versions other than RoF2	-	
 common/path_manager.cpp PathManager::GetLogPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
-common/path_manager.cpp PathManager::GetLuaModsPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
+common/path_manager.cpp PathManager::GetLuaModsPath	present	crates/eq-quest-lua/src/mods.rs	-	evidence.tsv entry not needed (the scan says present)
 common/path_manager.cpp PathManager::GetLuaModulePaths	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
 common/path_manager.cpp PathManager::GetMapsPath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv
 common/path_manager.cpp PathManager::GetOpcodePath	excluded	C++ infrastructure: the Rust programs take their paths from their config	-	evidence.tsv

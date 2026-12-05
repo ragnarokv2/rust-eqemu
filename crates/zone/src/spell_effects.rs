@@ -1119,6 +1119,20 @@ impl Server {
             ) && !(effect == 192 && !timed)
                 && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
+                // SE_CurrentHP of a DoT: "so dots with hit counters tic down on initial cast" (the amount is
+                // not used)
+                if effect == se::CURRENT_HP
+                    && s.base_value[i] < 0
+                    && self.entity.mob_ref(caster).is_some()
+                {
+                    self.act_dot_damage_ex(
+                        caster,
+                        entry,
+                        i64::from(s.base_value[i]),
+                        target,
+                        false,
+                    );
+                }
                 continue;
             }
             let amount = self.rules.f().calc_spell_effect_value(
@@ -1968,7 +1982,7 @@ impl Server {
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount, id)
                     } else if amount > 0 {
-                        self.act_spell_healing(buff.caster, &entry, amount, id)
+                        self.act_spell_healing_ex(buff.caster, &entry, amount, id, true)
                     } else {
                         amount
                     };
@@ -2018,14 +2032,15 @@ impl Server {
 pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
     let item = n.item_bonuses.as_deref();
     let spell = &n.mob.buffs.stats;
-    let aa = &n.aa.bonuses;
+    let aa = n.aa.as_ref().map(|a| &a.bonuses);
     let mut max = n.npc_type.max_hp + item.map_or(0, |b| b.hp);
     let pct = spell.percent_max_hp_change
         + item.map_or(0, |b| b.percent_max_hp_change)
-        + aa.percent_max_hp_change;
+        + aa.map_or(0, |b| b.percent_max_hp_change);
     max += (max as f32 * (pct as f32 / 10000.0)) as i64;
-    max +=
-        spell.flat_max_hp_change + item.map_or(0, |b| b.flat_max_hp_change) + aa.flat_max_hp_change;
+    max += spell.flat_max_hp_change
+        + item.map_or(0, |b| b.flat_max_hp_change)
+        + aa.map_or(0, |b| b.flat_max_hp_change);
     n.mob.max_hp = max;
     n.mob.current_hp = n.mob.current_hp.min(max);
 }

@@ -126,32 +126,36 @@ impl WillAggro {
         let victim_faction = faction();
         let special_minus_four =
             self.victim_faction != self.npc_faction && self.victim_faction == -4 && !self.npc_owned;
-        let hostile = |rng: &mut dyn ZoneRandom| {
+        // the heroic charisma mod is read once, however many times the threateningly chance is rolled
+        let mut cha_fn = Some(heroic_cha_mod);
+        let mut cha = None;
+        let mut hostile = |rng: &mut dyn ZoneRandom| {
             victim_faction == value::SCOWLS
                 || special_minus_four
-                || (victim_faction == value::THREATENINGLY
-                    && roll(
+                || (victim_faction == value::THREATENINGLY && {
+                    let m = *cha.get_or_insert_with(|| cha_fn.take().map_or(0, |f| f()));
+                    roll(
                         rng,
-                        THREATENINGLY_AGGRO_CHANCE
-                            - heroic_cha_mod().min(THREATENINGLY_AGGRO_CHANCE),
-                    ))
+                        THREATENINGLY_AGGRO_CHANCE - m.min(THREATENINGLY_AGGRO_CHANCE),
+                    )
+                })
         };
         let not_gray = self.con != con::GRAY;
-        if r.use_level_aggro {
-            (i32::from(self.npc_level) >= r.min_aggro_level
+        // with Aggro:UseLevelAggro the level test comes first; when it (or its faction roll) fails, the INT test
+        // is tried, rolling the threateningly chance again
+        (r.use_level_aggro
+            && (i32::from(self.npc_level) >= r.min_aggro_level
                 || self.undead
                 || self.always_aggro
                 || (self.victim_client && self.victim_sitting)
                 || not_gray)
-                && hostile(rng)
-        } else {
-            ((r.undead_always_aggro && self.undead)
+            && hostile(rng))
+            || (((r.undead_always_aggro && self.undead)
                 || self.npc_int <= r.int_threshold
                 || self.always_aggro
                 || (self.victim_client && self.victim_sitting)
                 || not_gray)
-                && hostile(rng)
-        }
+                && hostile(rng))
     }
 }
 
@@ -698,6 +702,8 @@ mod tests {
         stupid.npc_int = 75;
         assert!(stupid.pass(&r, || value::SCOWLS, || 0, &mut rng(&[])));
         assert!(!w.pass(&r, || value::SCOWLS, || 0, &mut rng(&[])));
+        // with level aggro too: the INT test is the fallback of a failed level test
+        assert!(stupid.pass(&rules(), || value::SCOWLS, || 0, &mut rng(&[])));
     }
 
     #[test]
@@ -705,10 +711,27 @@ mod tests {
         let w = base();
         // Roll(32): Int(0, 99) < 32
         assert!(w.pass(&rules(), || value::THREATENINGLY, || 0, &mut rng(&[31.0])));
-        assert!(!w.pass(&rules(), || value::THREATENINGLY, || 0, &mut rng(&[32.0])));
+        // a failed level-test roll falls through to the INT test, which rolls again (as the C++ does)
+        assert!(!w.pass(
+            &rules(),
+            || value::THREATENINGLY,
+            || 0,
+            &mut rng(&[32.0, 32.0])
+        ));
+        assert!(w.pass(
+            &rules(),
+            || value::THREATENINGLY,
+            || 0,
+            &mut rng(&[32.0, 31.0])
+        ));
         // heroic CHA 100 / 25 = 4: Roll(28)
         assert!(w.pass(&rules(), || value::THREATENINGLY, || 4, &mut rng(&[27.0])));
-        assert!(!w.pass(&rules(), || value::THREATENINGLY, || 4, &mut rng(&[28.0])));
+        assert!(!w.pass(
+            &rules(),
+            || value::THREATENINGLY,
+            || 4,
+            &mut rng(&[28.0, 28.0])
+        ));
         // the modifier is capped at the chance itself: Roll(0) never passes
         assert!(!w.pass(&rules(), || value::THREATENINGLY, || 99, &mut rng(&[0.0])));
     }

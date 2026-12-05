@@ -735,12 +735,15 @@ async fn a_script_sets_an_npcs_aa_rank() {
     assert_eq!(s.quest_mob_get(id, "SetAA:Check", [101.0, 4.0]), Some(0.0));
     s.quest_mob_set_async(id, "SetAA", [101.0, 2.0, 5.0, 0.0])
         .await;
-    assert_eq!(s.entity.npcs[&id].aa.ranks.get(&10), Some(&(2, 5)));
+    assert_eq!(
+        s.entity.npcs[&id].aa.as_ref().unwrap().ranks.get(&10),
+        Some(&(2, 5))
+    );
     assert_eq!(s.quest_mob_get(id, "GetAA", [101.0, 0.0]), Some(2.0));
     // rank 100 (AC 7) becomes the NPC's AA bonuses, which its combat stats carry (`CalcAABonuses`)
     s.quest_mob_set_async(id, "SetAA", [100.0, 1.0, 0.0, 0.0])
         .await;
-    assert_eq!(s.entity.npcs[&id].aa.bonuses.ac, 7);
+    assert_eq!(s.entity.npcs[&id].aa.as_ref().unwrap().bonuses.ac, 7);
     let m = crate::combat::npc_mob(&s.entity.npcs[&id], &s.combat_data, &s.rules);
     assert_eq!(m.aabonuses.ac, 7);
 }

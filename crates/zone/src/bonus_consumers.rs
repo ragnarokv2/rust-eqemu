@@ -25,7 +25,13 @@ impl Server {
             .clients
             .get(&id)
             .map(|c| &c.aa.ranks)
-            .or_else(|| self.entity.npcs.get(&id).map(|n| &n.aa.ranks));
+            .or_else(|| {
+                self.entity
+                    .npcs
+                    .get(&id)
+                    .and_then(|n| n.aa.as_ref())
+                    .map(|a| &a.ranks)
+            });
         let (Some(ranks), Some(z)) = (ranks, self.zone.as_ref()) else {
             return vec![];
         };

@@ -501,6 +501,19 @@ impl Server {
         value: i64,
         target: u16,
     ) -> i64 {
+        self.act_dot_damage_ex(caster, spell, value, target, true)
+    }
+
+    /// `GetActDoTDamage(.., from_buff_tic)`: the landing of a DoT (`from_tic` false) uses up a hit of the
+    /// damage focus that counts it; its ticks do not.
+    pub(crate) fn act_dot_damage_ex(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        target: u16,
+        from_tic: bool,
+    ) -> i64 {
         let value = self.npc_spell_scale(caster, value);
         let allow_skill_dmg = self.rules.b("Spells:AllowExtraDmgSkill");
         let skill_as_percent = self.rules.b("Character:ItemExtraSkillDamageCalcAsPercent");
@@ -514,8 +527,8 @@ impl Server {
             value *= (skill_amt / 100).abs();
         }
         let base = value;
-        let focus = i64::from(self.focus_effect_ex(caster, FocusKind::Damage, spell, true));
-        let fc = self.fc_damage(caster, target, spell, true);
+        let focus = i64::from(self.focus_effect_ex(caster, FocusKind::Damage, spell, from_tic));
+        let fc = self.fc_damage(caster, target, spell, from_tic);
         let mut chance = self.crit_bonus_sum(caster, CRITICAL_DOT_CHANCE)
             + self.decay_effect_value(caster, spell, 433);
         if spell.override_crit_chance > 0 && chance > i64::from(spell.override_crit_chance) {
@@ -568,6 +581,18 @@ impl Server {
         value: i64,
         target: u16,
     ) -> i64 {
+        self.act_spell_healing_ex(caster, spell, value, target, false)
+    }
+
+    /// `GetActSpellHealing(.., from_buff_tic)`: a HoT tick reads the heal foci without using up their hits.
+    pub(crate) fn act_spell_healing_ex(
+        &mut self,
+        caster: u16,
+        spell: &SpellData,
+        value: i64,
+        target: u16,
+        from_tic: bool,
+    ) -> i64 {
         let value = self.npc_heal_scale(caster, value);
         let base = value;
         let instant = spell.formula.buff_duration < 1;
@@ -577,6 +602,12 @@ impl Server {
         } else {
             self.crit_bonus_sum(caster, CRITICAL_HEAL_OVER_TIME)
                 + self.decay_effect_value(caster, spell, 435)
+        };
+        // the spell's override_crit_chance caps the chance
+        let chance = if spell.override_crit_chance > 0 {
+            chance.min(i64::from(spell.override_crit_chance))
+        } else {
+            chance
         };
         let critical = chance > 0 && self.roll_percent(chance);
         let modifier = if critical { 2 } else { 1 };
@@ -597,8 +628,11 @@ impl Server {
         if class == Some(CLASS_CLERIC) {
             value += base * i64::from(self.rules.i("Spells:ClericInnateHealFocus")) / 100;
         }
-        value += base * i64::from(self.focus_effect(caster, FocusKind::Heal, spell)) / 100;
-        value += base * i64::from(self.focus_effect(caster, FocusKind::FcAmplifyMod, spell)) / 100;
+        value +=
+            base * i64::from(self.focus_effect_ex(caster, FocusKind::Heal, spell, from_tic)) / 100;
+        value += base
+            * i64::from(self.focus_effect_ex(caster, FocusKind::FcAmplifyMod, spell, from_tic))
+            / 100;
         if instant {
             // SPA 393 / 395 (the target's) are added before the critical
             value +=
@@ -915,6 +949,19 @@ mod tests {
         assert_eq!(s.act_spell_healing(client, &hot, 100, client), 105);
         bonus_buff(&mut s, client, CRITICAL_HEAL_OVER_TIME, 100, 0);
         assert_eq!(s.act_spell_healing(client, &hot, 100, client), 210);
+    }
+
+    /// GetActSpellHealing: the spell's `override_crit_chance` caps the heal's crit chance (here 100 -> 1 percent).
+    #[test]
+    fn a_heals_override_crit_chance_caps_its_crits() {
+        let (mut s, client, _npc) = world(CLASS_CLERIC);
+        let mut heal = spell(30, false, 0);
+        heal.override_crit_chance = 1;
+        bonus_buff(&mut s, client, CRITICAL_HEAL_CHANCE, 100, 0);
+        let crits = (0..50)
+            .filter(|_| s.act_spell_healing(client, &heal, 100, client) > 150)
+            .count();
+        assert!(crits < 10, "{crits} of 50 crit");
     }
 
     /// SE 433 to 435: the crit chance of a buff falls by `limit value` percent for every level the spell is above

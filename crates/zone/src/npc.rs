@@ -306,7 +306,8 @@ pub struct Npc {
     pub pseudo_rooted: bool,
     /// `Mob::aa_ranks` a script gave it (`SetAA`): ability id -> (rank value, charges)
     /// (read by `GetAA` and the AA effect lookups); `aa.bonuses` is its `CalcAABonuses`
-    pub aa: crate::aa::ClientAa,
+    /// (boxed and only there once a script sets a rank: an `Npc` is moved by value on deep paths)
+    pub aa: Option<Box<crate::aa::ClientAa>>,
     /// m_loot_items (loot.rs)
     pub loot_items: Vec<crate::loot::LootItem>,
     /// m_loot_copper/silver/gold/platinum
@@ -613,7 +614,7 @@ impl Npc {
             time_until_can_move: 0,
             last_fighting_delay_zero: false,
             pseudo_rooted: false,
-            aa: Default::default(),
+            aa: None,
             loot_items: vec![],
             loot_coin: Default::default(),
             equipment: Default::default(),

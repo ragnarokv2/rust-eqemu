@@ -301,33 +301,9 @@ impl Server {
                 self.quest_event_npc(crate::quest::Event::Attack, target, init, "", 0, &[]);
             }
         }
-        // Mob::CommonDamage: an invulnerable NPC (a script's SetInvul) or a mob under Divine Aura takes nothing, and the
-        // hit goes on as an invulnerable one (-5, the client prints its line); Cazic Touch and the spells that may
-        // be cast while not standing pass
-        let ignore_invul = spell.is_some_and(|(id, _)| {
-            id == 982 || self.spells.get(id).is_some_and(|e| e.cast_not_standing)
-        });
-        let invul_hit;
-        let hit = if !ignore_invul
-            && hit.damage_done > 0
-            && (self
-                .entity
-                .npcs
-                .get(&target)
-                .is_some_and(|n| n.invulnerable)
-                || self
-                    .entity
-                    .mob_ref(target)
-                    .is_some_and(|m| m.buffs.divine_aura))
-        {
-            invul_hit = DamageHitInfo {
-                damage_done: eq_formulas::combat::DMG_INVULNERABLE,
-                ..hit.clone()
-            };
-            &invul_hit
-        } else {
-            hit
-        };
+        // Mob::CommonDamage: an invulnerable mob takes the hit as an invulnerable one (`invulnerable_hit`)
+        let invul_hit = self.invulnerable_hit(target, hit, spell);
+        let hit = invul_hit.as_ref().unwrap_or(hit);
         // `SpecialAbility::RangedAttackImmunity` (Mob::CommonDamage): an arrow or a thrown weapon does nothing
         // to the mob, the hit goes on as an invulnerable one
         let ranged_immune;
@@ -562,41 +538,14 @@ impl Server {
             self.send_health_to_targeters(target, Some(health));
         }
         if hit.damage_done > 0 {
-            // Mob::CommonDamage: a melee hit breaks a player's invisibility
-            if spell.is_none() && self.entity.clients.contains_key(&target) {
-                self.common_break_invisible(target);
-            }
-            // a hit ends the sneaking of a player on either side
-            for id in [target, source] {
-                if let Some(c) = self.entity.clients.get_mut(&id)
-                    && c.combat.sneaking
-                {
-                    c.combat.sneaking = false;
-                    self.send_appearance(id, crate::combat::APPEARANCE_SNEAK, 0, true);
-                }
-            }
+            self.damage_breaks_invis_and_sneak(source, target, spell.is_none());
         }
         // Mob::Damage: the buffs that wait for a requirement (SE 442 / 443) are tried after a hit
         if hit.damage_done > 0 {
             Box::pin(self.try_trigger_on_cast_requirement(target)).await;
         }
-        // Mob::CommonDamage: a mezzed mob hit by somebody wakes up ("%1 has been awakened by %2.")
-        if hit.damage_done > 0
-            && source != 0
-            && self.entity.mob_ref(source).is_some()
-            && self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed)
-        {
-            const SPELL_WORN_OFF: u32 = 284;
-            const HAS_BEEN_AWAKENED: u32 = 9037;
-            let (tn, sn) = (self.clean_name(target), self.clean_name(source));
-            let range = self.rules.i("Range:SpellMessages") as f32;
-            for c in self.entity.clients.values_mut() {
-                let d2: f32 = (0..3).map(|k| (c.position[k] - to.pos[k]).powi(2)).sum();
-                if c.id != target && d2 <= range * range {
-                    c.message_string_args(SPELL_WORN_OFF, HAS_BEEN_AWAKENED, &[&tn, &sn]);
-                }
-            }
-            self.buff_fade_by_effect(target, 31, None);
+        if hit.damage_done > 0 {
+            self.damage_wakes_mez(source, target, to.pos);
         }
         // Mob::CommonDamage: a bash (or a warrior's kick) that did damage may stun
         if hit.damage_done > 0 && spell.is_none() && matches!(hit.skill, 10 | 30) {
@@ -1618,6 +1567,78 @@ pub(crate) fn send_exp_bar(
             OP_ExpUpdate,
             pod::to_vec(&ExpUpdate_Struct { exp, aaxp: 0 }),
         );
+    }
+}
+
+// The side effects of `Mob::CommonDamage`, kept out of `apply_damage` (a deep async frame on the cast and melee
+// paths: what is inlined there sits on the stack of every hit).
+impl Server {
+    /// Mob::CommonDamage: an invulnerable NPC (a script's SetInvul) or a mob under Divine Aura takes nothing, and
+    /// the hit goes on as an invulnerable one (-5, the client prints its line); Cazic Touch and the spells that may
+    /// be cast while not standing pass.
+    #[inline(never)]
+    fn invulnerable_hit(
+        &self,
+        target: u16,
+        hit: &DamageHitInfo,
+        spell: Option<(u16, bool)>,
+    ) -> Option<DamageHitInfo> {
+        let ignore_invul = spell.is_some_and(|(id, _)| {
+            id == 982 || self.spells.get(id).is_some_and(|e| e.cast_not_standing)
+        });
+        let invulnerable = self
+            .entity
+            .npcs
+            .get(&target)
+            .is_some_and(|n| n.invulnerable)
+            || self
+                .entity
+                .mob_ref(target)
+                .is_some_and(|m| m.buffs.divine_aura);
+        (!ignore_invul && hit.damage_done > 0 && invulnerable).then(|| DamageHitInfo {
+            damage_done: eq_formulas::combat::DMG_INVULNERABLE,
+            ..hit.clone()
+        })
+    }
+
+    /// Mob::CommonDamage: a melee hit breaks a player's invisibility, and a hit ends the sneaking of a player on
+    /// either side.
+    #[inline(never)]
+    fn damage_breaks_invis_and_sneak(&mut self, source: u16, target: u16, melee: bool) {
+        if melee && self.entity.clients.contains_key(&target) {
+            self.common_break_invisible(target);
+        }
+        for id in [target, source] {
+            if let Some(c) = self.entity.clients.get_mut(&id)
+                && c.combat.sneaking
+            {
+                c.combat.sneaking = false;
+                self.send_appearance(id, crate::combat::APPEARANCE_SNEAK, 0, true);
+            }
+        }
+    }
+
+    /// Mob::CommonDamage: a mezzed mob hit by somebody wakes up ("%1 has been awakened by %2." to the players
+    /// near it, Chat::SpellWornOff) and the mez fades.
+    #[inline(never)]
+    fn damage_wakes_mez(&mut self, source: u16, target: u16, at: [f32; 4]) {
+        const SPELL_WORN_OFF: u32 = 284;
+        const HAS_BEEN_AWAKENED: u32 = 9037;
+        if source == 0
+            || self.entity.mob_ref(source).is_none()
+            || !self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed)
+        {
+            return;
+        }
+        let (tn, sn) = (self.clean_name(target), self.clean_name(source));
+        let range = self.rules.i("Range:SpellMessages") as f32;
+        for c in self.entity.clients.values_mut() {
+            let d2: f32 = (0..3).map(|k| (c.position[k] - at[k]).powi(2)).sum();
+            if c.id != target && d2 <= range * range {
+                c.message_string_args(SPELL_WORN_OFF, HAS_BEEN_AWAKENED, &[&tn, &sn]);
+            }
+        }
+        self.buff_fade_by_effect(target, 31, None);
     }
 }
 

@@ -572,10 +572,11 @@ impl Server {
             b.extend(AGGRESSIVE.to_le_bytes());
             self.entity.queue_clients(None, false, op, &b);
         }
-        // the tic timer: ProcessFlee (a fleeing NPC whose hate list emptied still stops)
+        // the tic timer: ProcessFlee while in flee mode (a fleeing NPC whose hate list emptied still stops; a
+        // paused one starts again)
         if let Some(n) = self.entity.npcs.get_mut(&id)
             && n.ai.tic.check()
-            && n.ai.currently_fleeing
+            && n.ai.flee_mode
         {
             self.process_flee(id);
         }
@@ -883,10 +884,9 @@ impl Server {
             return;
         }
         // ImmuneFleeing (SPA 342) stops a flee that began before it, unless the mob is feared or blind
-        if n.ai.ability(spec::FLEEING_IMMUNITY) != 0
-            || (n.mob.buffs.stats.more.immune_to_flee
-                && !n.mob.buffs.feared
-                && !n.mob.buffs.stats.more.is_blind)
+        if (n.ai.ability(spec::FLEEING_IMMUNITY) != 0 || n.mob.buffs.stats.more.immune_to_flee)
+            && !n.mob.buffs.feared
+            && !n.mob.buffs.stats.more.is_blind
         {
             if let Some(n) = self.entity.npcs.get_mut(&id) {
                 n.ai.currently_fleeing = false;
@@ -912,7 +912,11 @@ impl Server {
             None => 0,
         };
         let dying = i32::from(n.hp_ratio()) < ratio;
+        // stopped for some reason (no fear point, the immunity faded): start again while still dying
         if dying {
+            if !n.ai.currently_fleeing {
+                self.start_fleeing(id);
+            }
             return;
         }
         // StopFleeing (no spell fear or blindness here)
@@ -998,6 +1002,24 @@ mod tests {
             s.entity.npcs[&npc].ai.flee_mode,
             "flees once the cast is over"
         );
+    }
+
+    /// `Mob::ProcessFlee`: a mob in flee mode whose run stopped (no fear point, an immunity that faded) starts
+    /// again while it is still below its flee ratio.
+    #[tokio::test]
+    async fn a_paused_flee_starts_again() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            (c.max_hp, c.current_hp) = (100, 100);
+        }
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.combat.hate.add(client, 10, 0);
+        n.current_hp = 1;
+        n.ai.flee_mode = true;
+        n.ai.currently_fleeing = false;
+        s.process_flee(npc);
+        assert!(s.entity.npcs[&npc].ai.currently_fleeing);
     }
 
     /// An NPC that engages is sent as PlayerState::Aggressive to the clients and loses it when it disengages

@@ -479,3 +479,32 @@ functions	zone/entity.cpp EntityList::SignalAllBotsByOwnerName	excluded		S1 bots
 functions	zone/entity.cpp EntityList::SignalBotByBotID	excluded		S1 bots
 functions	zone/entity.cpp EntityList::SignalBotByBotName	excluded		S1 bots
 functions	zone/entity.cpp Entity::CastToBot	excluded		S1 bots
+functions	zone/entity.cpp BulkZoneSpawnPacket::BulkZoneSpawnPacket	present	crates/zone/src/client_packet.rs	c.queue(OP_ZoneSpawns, b);
+functions	zone/entity.cpp BulkZoneSpawnPacket::AddSpawn	present	crates/zone/src/client_packet.rs	c.queue(OP_ZoneSpawns, b);
+functions	zone/entity.cpp BulkZoneSpawnPacket::SendBuffer	present	crates/zone/src/client_packet.rs	c.queue(OP_ZoneSpawns, b);
+functions	zone/entity.cpp EntityList::RezzAllCorpsesByCharID	present	crates/zone/src/spell_corpse.rs	/// `Client::SummonAndRezzAllCorpses` (SE_SummonAndResAllCorpses)
+functions	zone/entity.cpp EntityList::FindCorpseDragger	present	crates/zone/src/player_corpse.rs	let dragger = self
+functions	zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	present	crates/zone/src/guild_bank.rs	GuildBankManager::SendGuildBankItemUpdate: to every client of the guild in this zone.
+functions	zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	present	crates/zone/src/leadership.rs	pub(crate) fn queue_npc_health_aa(&mut self, mob: u16, packet: &[u8]) {
+functions	zone/entity.cpp EntityList::CreateGroundObjectFromModel	present	crates/zone/src/quest_api.rs	eq.create_door / create_ground_object_from_model
+functions	zone/entity.cpp EntityList::GetClientByLSID	present	crates/zone/src/entity.rs	pub fn by_lsid(&self, lsid: u32) -> Option<u16> {
+functions	zone/entity.cpp EntityList::LimitCheckName	present	crates/zone/src/spawngroup.rs	pub fn limit_check_type(l: &LimitList, npc_type: u32, count: i32) -> bool {
+functions	zone/entity.cpp EntityList::AddTrap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
+functions	zone/entity.cpp EntityList::RemoveAllTraps	present	crates/zone/src/traps.rs	self.traps.traps.clear();
+functions	zone/entity.cpp EntityList::GetEntityTrap	present	crates/zone/src/traps.rs	pub(crate) fn find_nearby_trap(
+functions	zone/entity.cpp EntityList::Clear	present	crates/zone/src/entity.rs	/// entity_list.Clear() in ~Zone: the clients go (their streams close).
+functions	zone/entity.cpp EntityList::RemoveAllClients	present	crates/zone/src/entity.rs	/// entity_list.Clear() in ~Zone: the clients go (their streams close).
+functions	zone/entity.cpp EntityList::RemoveAllCorpses	present	crates/zone/src/entity.rs	self.entity.corpses.clear();
+functions	zone/entity.cpp EntityList::BeaconProcess	present	crates/zone/src/beacons.rs	pub(crate) async fn process_beacons(&mut self) {
+functions	zone/entity.cpp EntityList::CorpseProcess	present	crates/zone/src/death.rs	pub(crate) async fn process_corpses(&mut self) {
+functions	zone/entity.cpp EntityList::GetEntityMob	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+functions	zone/entity.cpp EntityList::GetEntityCorpse	present	crates/zone/src/entity.rs	pub corpses: BTreeMap<u16, crate::death::NpcCorpse>,
+functions	zone/entity.cpp EntityList::GetEntityDoor	present	crates/zone/src/entity.rs	pub doors: BTreeMap<u16, crate::doors::Door>,
+functions	zone/entity.cpp EntityList::GetEntityObject	present	crates/zone/src/entity.rs	pub objects: BTreeMap<u16, crate::doors::Object>,
+functions	zone/entity.cpp EntityList::IsMobInZone	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+functions	zone/entity.cpp Entity::Entity	present	crates/zone/src/entity.rs	pub struct EntityList {
+functions	zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	pub clients: BTreeMap<u16, Client>,
+functions	zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	pub npcs: BTreeMap<u16, crate::npc::Npc>,
+functions	zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+functions	zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	pub doors: BTreeMap<u16, crate::doors::Door>,
+functions	zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	pub objects: BTreeMap<u16, crate::doors::Object>,

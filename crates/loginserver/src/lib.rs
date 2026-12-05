@@ -281,7 +281,7 @@ impl Server {
                         }
                     }
                     Creds::Password { user, pass } => {
-                        let (mut ls, mut user) = ("local".to_string(), user);
+                        let (mut ls, mut user) = (default_loginserver().to_string(), user);
                         let parts: Vec<&str> = user.split(':').collect();
                         if parts.len() == 2 {
                             (ls, user) = (parts[0].to_string(), parts[1].to_string());
@@ -533,6 +533,8 @@ impl Server {
                 if too_long {
                     return elog!("[world] failed validation rules");
                 }
+                // Fixed vs C++: HandleNewLoginserverInfoUnregisteredAllowed copies the registration's addresses over
+                // these defaults, so an empty address is listed empty (no client can connect); the defaults stay
                 w.local_ip = if r.local_ip.is_empty() {
                     "127.0.0.1".into()
                 } else {
@@ -588,7 +590,7 @@ impl Server {
                         (
                             u32::from_le_bytes([d[0], d[1], d[2], d[3]]),
                             d[8] as i8,
-                            "local".to_string(),
+                            default_loginserver().to_string(),
                         )
                     })
                 };
@@ -1247,5 +1249,26 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(n, Ok(0) | Err(_)));
+    }
+}
+
+/// The account source of a login without an `ls:` prefix (Client::Handle_Login, WorldServer's legacy
+/// UsertoWorldResp): "eqemu" (the external EQEmu loginserver) when the LSPX environment variable is set, else
+/// "local".
+fn default_loginserver() -> &'static str {
+    loginserver_for(std::env::var_os("LSPX").is_some())
+}
+
+fn loginserver_for(lspx: bool) -> &'static str {
+    if lspx { "eqemu" } else { "local" }
+}
+
+#[cfg(test)]
+mod default_loginserver_tests {
+    /// With LSPX a bare user name is an EQEmu loginserver account, as upstream; before, always "local".
+    #[test]
+    fn lspx_makes_a_bare_login_an_eqemu_account() {
+        assert_eq!(super::loginserver_for(true), "eqemu");
+        assert_eq!(super::loginserver_for(false), "local");
     }
 }

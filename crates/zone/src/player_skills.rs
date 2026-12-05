@@ -424,7 +424,7 @@ impl Server {
     }
 
     /// Client::Handle_OP_Begging
-    pub(crate) fn handle_begging(&mut self, id: u16) {
+    pub(crate) async fn handle_begging(&mut self, id: u16) {
         let now = crate::unix_now() as u32;
         let respond = |c: &mut crate::client::Client, result: u32, amount: u32| {
             let mut b = vec![0u8; 12];
@@ -498,6 +498,13 @@ impl Server {
         }
         if let Some(c) = self.cl(id) {
             respond(c, result, amount);
+        }
+        // AddMoneyToPP's SaveCurrency
+        if amount > 0
+            && let Some(c) = self.entity.clients.get(&id)
+        {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
         }
         self.check_increase_skill(id, SKILL_BEGGING, None, -10);
     }
@@ -1732,20 +1739,26 @@ mod tests {
     #[tokio::test]
     async fn begging_needs_skill_and_a_target_and_waits() {
         let (mut s, a) = setup();
-        s.handle_begging(a);
+        s.handle_begging(a).await;
         assert!(s.cl(a).unwrap().outbox.is_empty());
         s.cl(a).unwrap().pp.skills[SKILL_BEGGING] = 100;
         s.cl(a).unwrap().level = 50;
         let rat = npc(&mut s, "a_rat", 1, true, [0.0; 4]);
         s.cl(a).unwrap().combat.target = Some(rat);
-        s.handle_begging(a);
+        let cid = s.cl(a).unwrap().character_id;
+        let n0 = s.writer.submitted(cid);
+        s.handle_begging(a).await;
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(r.len(), 1);
         assert_eq!(r[0].len(), 20);
         let result = u32::from_le_bytes(r[0][12..16].try_into().unwrap());
         assert!(result == 0 || result == 3, "no coin or silver at skill 100");
+        // silver begged is saved (AddMoneyToPP's SaveCurrency); before, only at the next autosave
+        if result == 3 {
+            assert!(s.writer.submitted(cid) > n0, "the silver was saved");
+        }
         // the next try waits
-        s.handle_begging(a);
+        s.handle_begging(a).await;
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
         assert!(
@@ -1758,7 +1771,7 @@ mod tests {
         // begging from yourself fails at once
         s.cl(a).unwrap().ptimers.clear(PTIMER_BEGGING_PICKPOCKET);
         s.cl(a).unwrap().combat.target = Some(a);
-        s.handle_begging(a);
+        s.handle_begging(a).await;
         let r = sent(&mut s, a, OP_Begging);
         assert_eq!(u32::from_le_bytes(r[0][12..16].try_into().unwrap()), 0);
     }

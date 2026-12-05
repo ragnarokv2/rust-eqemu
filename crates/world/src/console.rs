@@ -1,7 +1,6 @@
 //! The world telnet console (common/net/console_server*.cpp): the line protocol and login of one connection as a
 //! state machine (`Session`), so it can be tested without a socket; `serve` binds the configured address and
 //! feeds each connection's lines to the world loop, whose `console_command` (console_cmds.rs) answers them.
-//! Not ported: the `api`, `czcast`, `czmove`, `wwcast`, `wwmove`, `wwmarquee` and `reloadzonequests` commands.
 
 use crate::world::Ev;
 use std::net::SocketAddr;

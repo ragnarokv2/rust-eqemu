@@ -488,10 +488,7 @@ impl World {
             }
             let mut slot = e.inventory_slot;
             if slot < 0 {
-                // FindFreeSlot(false, false): a free general slot (the bag-content fallback is
-                // not ported: new characters get no bags with room before this point in practice)
-                let last = if hot { 32 } else { 30 };
-                slot = (23..=last).find(|s| !inv.contains_key(s)).unwrap_or(-1);
+                slot = find_free_slot(&inv, &items, if hot { 32 } else { 30 });
             }
             if !slot_accepts(&inv, &items, slot) {
                 continue;
@@ -795,6 +792,36 @@ fn inventory_slot_stored(s: i32) -> bool {
         || (6210..=11009).contains(&s)
 }
 
+/// InventoryProfile::FindFreeSlot(for_bag = false, try_cursor = false, min_size 0): the first free general slot
+/// up to `last`, else the first free slot inside a bag there (a quiver only when its own ItemType is arrow, as
+/// upstream checks the bag), else -1.
+fn find_free_slot(inv: &BTreeMap<i32, InvItem>, items: &[ItemInfo], last: i32) -> i32 {
+    if let Some(s) = (23..=last).find(|s| !inv.contains_key(s)) {
+        return s;
+    }
+    for g in 23..=last {
+        let Some(bag) = inv
+            .get(&g)
+            .and_then(|b| items.iter().find(|i| i.id == b.item_id))
+            .filter(|i| i.item_class == 1)
+        else {
+            continue;
+        };
+        // BagTypeQuiver 2, ItemTypeArrow 27
+        if bag.bag_type == 2 && bag.item_type != 27 {
+            continue;
+        }
+        let base = 4010 + (g - 23) * 200;
+        if let Some(s) = (0..i32::from(bag.bag_slots))
+            .map(|j| base + j)
+            .find(|s| !inv.contains_key(s))
+        {
+            return s;
+        }
+    }
+    -1
+}
+
 /// InventoryProfile::PutItem: possessions and bank directly; a bag slot needs its bag
 fn slot_accepts(inv: &BTreeMap<i32, InvItem>, items: &[ItemInfo], slot: i32) -> bool {
     let parent = if (4010..=6009).contains(&slot) {
@@ -883,6 +910,54 @@ mod tests {
             (10, 0, 50)
         );
         assert!(is_player_race(DRAKKIN) && !is_player_race(13));
+    }
+
+    /// SetStartingItems' FindFreeSlot: a starting item with no slot goes to the first free general slot, and
+    /// with every general slot taken into the first free slot of a bag there. Before, it was dropped.
+    #[test]
+    fn a_starting_item_falls_into_a_bag_when_the_general_slots_are_full() {
+        let it = |id| InvItem {
+            item_id: id,
+            charges: 1,
+            color: 0,
+            augs: [0; 6],
+            bag_slots: 0,
+        };
+        let items = vec![
+            ItemInfo {
+                id: 17005,
+                item_class: 1,
+                bag_slots: 4,
+                ..Default::default()
+            },
+            ItemInfo {
+                id: 17006,
+                item_class: 1,
+                bag_slots: 4,
+                bag_type: 2,
+                ..Default::default()
+            },
+        ];
+        let mut inv = BTreeMap::new();
+        inv.insert(23, it(1));
+        assert_eq!(find_free_slot(&inv, &items, 32), 24);
+        for s in 24..=32 {
+            inv.insert(s, it(1));
+        }
+        assert_eq!(find_free_slot(&inv, &items, 32), -1, "no bag: no room");
+        inv.insert(24, it(17006));
+        assert_eq!(
+            find_free_slot(&inv, &items, 32),
+            -1,
+            "a quiver takes nothing"
+        );
+        inv.insert(25, it(17005));
+        inv.insert(4410, it(2));
+        assert_eq!(
+            find_free_slot(&inv, &items, 32),
+            4411,
+            "general 3's bag, slot 1"
+        );
     }
 
     #[test]

@@ -329,7 +329,7 @@ Zone:ZoneShardQuestMenuOnly	present	crates/zone/src/client_packet.rs	-	bool
 Zone:StateSaveEntityVariables	present	crates/zone/src/zone_state.rs	-	bool
 Zone:StateSaveBuffs	present	crates/zone/src/zone_state.rs	-	bool
 Zone:StateSaveClearDays	present	crates/world/src/lib.rs	-	int
-Zone:StateSavingOnShutdown	present	crates/world/src/db.rs	-	bool
+Zone:StateSavingOnShutdown	present	crates/world/src/adventure.rs	-	bool
 Zone:UpdateWhoTimer	present	crates/zone/src/lib.rs	-	int
 Map:FixPathingZOnSendTo	present	crates/zone/src/movement.rs	-	bool
 Map:FixZWhenPathing	present	crates/zone/src/movement.rs	-	bool

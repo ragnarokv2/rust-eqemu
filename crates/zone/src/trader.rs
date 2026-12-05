@@ -1206,6 +1206,11 @@ impl Server {
             self.trade_request_failed(id, tbs);
             return;
         }
+        // TakeMoneyFromPP's SaveCurrency: the buyer's coin is saved before the item reaches him
+        if let Some(c) = self.entity.clients.get(&id) {
+            let (cid, pp) = (c.character_id, c.pp.clone());
+            crate::writer::save_currency(&self.writer, cid, &pp).await;
+        }
         // ReturnTraderReq: the customer's answer (item id 0 for RoF+, as the C++ passes it)
         let mut ret = *tbs;
         ret.item_id = 0;
@@ -1257,8 +1262,8 @@ impl Server {
             )
             .await;
         }
-        // the item leaves the trader and reaches the buyer before any coin is written: a crash in
-        // between loses the sale, never an item or coin twice
+        // the buyer's coin is saved (above), then the item leaves the trader and reaches the buyer, then
+        // the trader is paid, as upstream
         self.find_and_nuke_trader_item(trader, tbs.item_id as i32, out.quantity as i16, id)
             .await;
         self.send_trader_item(id, buy.id(), give, &t).await;

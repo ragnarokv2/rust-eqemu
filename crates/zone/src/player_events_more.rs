@@ -528,6 +528,13 @@ impl Server {
         };
         let npc_id = n.npc_type.npc_id;
         let name = eq_db_repos::latin1_decode(&self.clean_name(npc));
+        // HasQuestSub(npc_type_id, EVENT_TRADE)
+        let is_quest_handin = self.quests.as_ref().is_some_and(|q| {
+            let mut snap = self.snap_begin();
+            self.snap_add(&mut snap, u32::from(npc));
+            self.snap_add(&mut snap, u32::from(id));
+            q.npc_has_trade(npc_id, snap)
+        });
         let list = |f: &dyn Fn(&HandinItem) -> bool| {
             let v: Vec<&str> = given
                 .iter()
@@ -550,8 +557,7 @@ impl Server {
             ("handin_money", coin(coin_in)),
             ("return_items", list(&|h| returned_slots.contains(&h.slot))),
             ("return_money", coin(coin_back)),
-            // shortcut: HasQuestSub(npc, EVENT_TRADE) is "a quest engine is running"
-            ("is_quest_handin", self.quests.is_some().to_string()),
+            ("is_quest_handin", is_quest_handin.to_string()),
         ]);
         self.record_player_event(id, kind::NPC_HANDIN, data);
     }

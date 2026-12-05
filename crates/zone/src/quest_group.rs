@@ -4,6 +4,7 @@ use crate::Server;
 use crate::inventory::Save;
 use crate::inventory::packet_type;
 use crate::inventory_profile::InventoryProfile;
+use crate::item_instance::ItemInstance;
 
 impl Server {
     /// `Group::SplitExp(ExpSource::Quest, exp, other)` / `Raid::SplitExp`: `other` is an NPC (the
@@ -135,6 +136,23 @@ impl Server {
         let Some(inst) = self.cl(client).and_then(|c| c.items.inv.get_mut(slot)) else {
             return;
         };
+        // ItemInstance::SetTimer / StopTimer / ClearTimers: the client sees nothing of them
+        match key {
+            "SetTimer" => {
+                inst.timers
+                    .insert(text.to_string(), crate::timer::Timer::new(num as u32));
+                return;
+            }
+            "StopTimer" => {
+                inst.timers.remove(text);
+                return;
+            }
+            "ClearTimers" => {
+                inst.timers.clear();
+                return;
+            }
+            _ => {}
+        }
         match key {
             "SetCharges" => inst.charges = num as i16,
             "SetColor" => inst.color = num as u32,
@@ -168,6 +186,51 @@ impl Server {
         let inst = inst.clone();
         self.send_item_packet(client, slot, &inst, packet_type::TRADE);
         self.inv_save(client, Save::Slot(slot)).await;
+    }
+
+    /// Client::ItemTimerCheck / TryItemTimer: every possessions and bag item, and the augments of the
+    /// equipment, raise EVENT_TIMER for each of their timers that ran out (the timer starts again).
+    pub(crate) fn item_timer_check(&mut self, client: u16) {
+        use crate::inventory_profile::{invbag, invslot};
+        let slots = (invslot::POSSESSIONS_BEGIN..=invslot::POSSESSIONS_END)
+            .chain(invbag::GENERAL_BAGS_BEGIN..=invbag::CURSOR_BAG_END);
+        let mut fired: Vec<(ItemInstance, String)> = vec![];
+        let Some(c) = self.cl(client) else { return };
+        for slot in slots {
+            let Some(inst) = c.items.inv.get_mut(slot) else {
+                continue;
+            };
+            let mut take = |i: &mut ItemInstance| {
+                let names: Vec<String> = i
+                    .timers
+                    .iter_mut()
+                    .filter_map(|(n, t)| t.check().then(|| n.clone()))
+                    .collect();
+                for n in names {
+                    fired.push((i.clone(), n));
+                }
+            };
+            take(inst);
+            if slot <= invslot::EQUIPMENT_END {
+                for a in 0..6u8 {
+                    if let Some(aug) = inst.contents.get_mut(&a) {
+                        take(aug);
+                    }
+                }
+            }
+        }
+        for (inst, name) in fired {
+            if self.quest_item_has_sub(&inst, crate::quest::Event::Timer) {
+                self.quest_event_item_with(
+                    client,
+                    &inst,
+                    crate::quest::Event::Timer,
+                    &name,
+                    0,
+                    None,
+                );
+            }
+        }
     }
 
     /// `Inventory:DeleteItem(slot[, quantity])`: `DeleteItemInInventory` with the client told and the row saved

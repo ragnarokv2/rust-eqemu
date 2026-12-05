@@ -258,6 +258,20 @@ pub(crate) fn add_setters<M: UserDataMethods<ItemInst>>(m: &mut M) {
         });
         Ok(count)
     });
+    // SetTimer(name, ms) / StopTimer(name) / ClearTimers(): ItemInstance's script timers; the item's
+    // EVENT_TIMER names the timer that ran out (Client::ItemTimerCheck)
+    m.add_method_mut("SetTimer", |lua, i, (name, ms): (String, u32)| {
+        set(lua, i, "SetTimer", i64::from(ms), name, |_| {});
+        Ok(())
+    });
+    m.add_method_mut("StopTimer", |lua, i, name: String| {
+        set(lua, i, "StopTimer", 0, name, |_| {});
+        Ok(())
+    });
+    m.add_method_mut("ClearTimers", |lua, i, ()| {
+        set(lua, i, "ClearTimers", 0, String::new(), |_| {});
+        Ok(())
+    });
     m.add_method_mut("SetScaling", |lua, i, v: bool| {
         set(lua, i, "SetScaling", i64::from(v), String::new(), |_| {});
         Ok(())

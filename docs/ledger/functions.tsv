@@ -1097,7 +1097,7 @@ zone/client.cpp Client::IsNameChangeAllowed	present	crates/eq-quest-lua/src/bind
 zone/client.cpp Client::IsOnAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::IsPetNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::IsXTarget	unknown		-	
-zone/client.cpp Client::ItemTimerCheck	unknown		-	
+zone/client.cpp Client::ItemTimerCheck	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
 zone/client.cpp Client::JoinGroupXTargets	unknown		-	
 zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
@@ -13360,7 +13360,7 @@ common/item_instance.cpp EQ::ItemInstance::ScaleItem	present	crates/zone/src/ite
 common/item_instance.cpp EQ::ItemInstance::SetCustomData	unknown		-	4 definitions
 common/item_instance.cpp EQ::ItemInstance::SetCustomDataString	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::SetEvolveEquipped	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::SetTimer	unknown		-	2 definitions
+common/item_instance.cpp EQ::ItemInstance::SetTimer	present	crates/zone/src/quest_group.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::StopTimer	unknown		-	
 common/item_instance.cpp EQ::ItemInstance::TransferOwnership	present	crates/zone/src/evolving_items.rs	-	
 common/item_instance.cpp EQ::ItemInstance::UpdateOrnamentationInfo	unknown		-	

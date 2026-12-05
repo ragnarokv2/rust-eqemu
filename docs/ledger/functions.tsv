@@ -928,7 +928,7 @@ zone/client.cpp Client::ApplyWeaponsStance	present	crates/zone/src/weapon_stance
 zone/client.cpp Client::AssignToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::BindWound	present	crates/zone/src/mend.rs	-	
 zone/client.cpp Client::BroadcastPositionUpdate	present	crates/zone/src/client_process.rs	-	evidence.tsv
-zone/client.cpp Client::BuryPlayerCorpses	unknown		-	
+zone/client.cpp Client::BuryPlayerCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/client.cpp Client::CalcClassicPriceMod	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::CalcNewPriceMod	present	crates/zone/src/merchant.rs	-	
 zone/client.cpp Client::CalcPriceMod	present	crates/zone/src/merchant.rs	-	
@@ -971,7 +971,7 @@ zone/client.cpp Client::CreateExpeditionFromTemplate	present	crates/eq-quest-lua
 zone/client.cpp Client::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::DecrementAggroCount	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
-zone/client.cpp Client::DepopAllCorpses	unknown		-	
+zone/client.cpp Client::DepopAllCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/client.cpp Client::DepopPlayerCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/client.cpp Client::DisableAreaEndRegen	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::DisableAreaHPRegen	present	crates/zone/src/quest_mob_ops.rs	-	
@@ -11484,7 +11484,7 @@ zone/zone_save_state.cpp Zone::LoadZoneState	present	crates/zone/src/zone_state.
 zone/zone_save_state.cpp Zone::LoadZoneVariablesState	present	crates/zone/src/zone_state.rs	-	
 zone/zone_save_state.cpp Zone::SaveZoneState	present	crates/zone/src/zone_state.rs	-	
 zone/zonedb.cpp ZoneDatabase::AddBuyLine	unknown		-	
-zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	unknown		-	
+zone/zonedb.cpp ZoneDatabase::BuryAllCharacterCorpses	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/zonedb.cpp ZoneDatabase::BuryCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/zonedb.cpp ZoneDatabase::ClearCharacterInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::CountCharacterCorpses	present	crates/zone/src/data_bucket.rs	-	

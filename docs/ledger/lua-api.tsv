@@ -209,7 +209,7 @@ Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
 Client:BreakInvis	present	crates/eq-quest-lua		method
 Client:CalcATK	present	crates/eq-quest-lua		method
 Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
-Client:CalcEXP	missing			method, 2 overloads
+Client:CalcEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:CalcPriceMod	present	crates/eq-quest-lua		method
 Client:CampAllBots	missing			method, 2 overloads
 Client:CanEnterZone	missing			method, 2 overloads

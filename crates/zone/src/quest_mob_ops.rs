@@ -1170,6 +1170,27 @@ impl Server {
         self.add_money_to_pp(id, coin).await;
         self.trade_return_items(id).await;
     }
+
+    /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's
+    /// level (0xFF: no con scaling).
+    pub(crate) fn quest_calc_exp(&self, id: u16, con: u8, ignore_mods: bool) -> Option<f64> {
+        let c = self.entity.clients.get(&id)?;
+        let zone = self.zone.as_ref()?;
+        let base = eq_formulas::exp::ExpZone {
+            zone_exp_multiplier: zone.newzone_data.zone_exp_multiplier,
+            hotzone: zone.is_hotzone,
+            exp_modifier: c.exp_mod.1,
+            aa_exp_modifier: c.exp_mod.0,
+            ..Default::default()
+        };
+        let z = zone.exp_zone(&base, c.level);
+        let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let exp = self
+            .rules
+            .f()
+            .calc_exp(&m, &self.rules.formula, &z, con, ignore_mods);
+        Some(exp as f64)
+    }
 }
 
 #[cfg(test)]
@@ -1447,6 +1468,23 @@ mod tests {
             (1, 2, 3, 9)
         );
         assert_eq!(c.trade.coin, [0; 4]);
+    }
+
+    /// Client:CalcEXP is the kill experience of the client's level: level 10 is 10*10*75*35/10 with
+    /// the modifiers off. Before, the method was missing.
+    #[test]
+    fn calc_exp_is_the_formula() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.level = 10;
+        let cid = s.entity.add_client(c);
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        assert_eq!(s.quest_calc_exp(cid, 0xFF, true), Some(26250.0));
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

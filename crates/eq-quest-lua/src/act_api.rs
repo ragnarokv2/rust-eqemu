@@ -58,13 +58,15 @@ pub enum ActOp {
         target: u32,
         throwing: bool,
     },
-    /// `Mob:DoSpecialAttackDamage(other, skill, max_damage[, min_damage[, hate_override]])`
+    /// `Mob:DoSpecialAttackDamage(other, skill, max_damage[, min_damage[, hate_override[, reuse_time]]])`
     SpecialAttackDamage {
         target: u32,
         skill: i32,
         max_damage: i64,
         min_damage: i64,
         hate_override: i64,
+        /// seconds (the skill proc window), 10 when not given
+        reuse_time: i32,
     },
     /// `Mob:AreaAttack(distance[, slot[, count[, is_from_spell[, rounds]]]])`
     AreaAttack {
@@ -338,12 +340,13 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         "DoSpecialAttackDamage",
         |_,
          e,
-         (o, skill, max_damage, min_damage, hate): (
+         (o, skill, max_damage, min_damage, hate, reuse): (
             Option<AnyUserData>,
             i32,
             i64,
             Option<i64>,
             Option<i64>,
+            Option<i32>,
         )| {
             let t = other(o);
             if t.kind != EntKind::Null {
@@ -355,6 +358,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                         max_damage,
                         min_damage: min_damage.unwrap_or(1),
                         hate_override: hate.unwrap_or(-1),
+                        reuse_time: reuse.unwrap_or(10),
                     },
                 );
             }

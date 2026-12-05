@@ -778,8 +778,11 @@ impl Server {
                         .npcs
                         .get(&caster)
                         .map_or(0, |n| i64::from(n.npc_type.combat.min_damage));
-                    Box::pin(self.do_special_attack_damage(caster, target, skill, base, min, -1))
-                        .await;
+                    // DoMeleeSkillAttackDmg tries no skill proc: a reuse of 0 gives them no chance
+                    Box::pin(
+                        self.do_special_attack_damage(caster, target, skill, base, min, -1, 0),
+                    )
+                    .await;
                 }
                 continue;
             }

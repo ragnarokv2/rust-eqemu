@@ -1321,6 +1321,30 @@ mod tests {
         assert_eq!(s.entity.npcs[&npc].current_hp, 960);
     }
 
+    /// `Mob::DoSpecialAttackDamage` tries the attacker's skill procs (`TrySkillProc(who, skill, ReuseTime * 1000)`):
+    /// a kick with an SE_SkillProcAttempt buff for the kick skill lands its proc. Before, a special attack (kick,
+    /// bash, backstab, frenzy, the monk attacks) never tried a skill proc.
+    #[tokio::test]
+    async fn a_special_attack_tries_the_skill_procs() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(820, 40));
+        let mut base = SpellData::from_row(SpellsNew::default(), 822);
+        base.formula.effect_id = [254; 12];
+        base.formula.effect_id[0] = 427;
+        base.formula.base_value[0] = 820;
+        base.formula.effect_id[1] = 428;
+        base.formula.base_value[1] = 30;
+        base.limit_value[0] = 100;
+        s.spells.insert_for_test(base);
+        s.buffs_mut(client).unwrap().stats.skill_proc = [822, 0, 0, 0];
+        s.entity.clients.get_mut(&client).unwrap().combat.target = Some(npc);
+        // a 60 second reuse: a window of 60000 ms, a certain proc
+        s.do_special_attack_damage(client, npc, 30, 1, 0, 0, 60)
+            .await;
+        let hp = s.entity.npcs[&npc].current_hp;
+        assert!((950..=960).contains(&hp), "the kick and its proc: {hp}");
+    }
+
     /// EVENT_WEAPON_PROC of the weapon's item script: the target and the proc's spell; a non-zero answer
     /// stops the proc.
     #[tokio::test]

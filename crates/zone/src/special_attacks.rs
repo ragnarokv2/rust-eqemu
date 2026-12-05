@@ -1011,6 +1011,7 @@ impl Server {
         base_damage: i64,
         min_damage: i64,
         hate_override: i64,
+        reuse: i32,
     ) {
         if !self.attack_allowed(source, target) {
             return;
@@ -1057,8 +1058,41 @@ impl Server {
             hand,
             ..Default::default()
         };
-        Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        let done =
+            Box::pin(self.finish_special_hit(source, target, a, d, hit, hate, from, to, 0)).await;
+        // the attacker that lost its target or died stops here (GetTarget, HasDied)
+        let has_target = self.entity.clients.get(&source).map_or_else(
+            || self.entity.npcs.get(&source).and_then(|n| n.combat.target),
+            |c| c.combat.target,
+        );
+        if has_target.is_none() || !self.fighter_alive(source) {
+            return;
+        }
         Box::pin(self.try_cast_on_skill_use(source, target, s as i32)).await;
+        // TrySkillProc(who, skill, ReuseTime * 1000): its ReuseTime is a uint16, so the product is cut to 16 bits
+        // (an NPC's reuse is in milliseconds already: kept)
+        let window = u32::from((reuse as u32).wrapping_mul(1000) as u16);
+        self.special_attack_skill_procs(source, target, s as i32, window, done > 0)
+            .await;
+    }
+
+    /// The skill procs of `DoSpecialAttackDamage`: the attempt, then the success when it hit (boxed as a `dyn`
+    /// future: a proc can lead back to a special attack, a cycle the `Send` check cannot follow).
+    #[inline(never)]
+    fn special_attack_skill_procs(
+        &mut self,
+        source: u16,
+        target: u16,
+        skill: i32,
+        window: u32,
+        hit: bool,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(async move {
+            Box::pin(self.try_skill_proc(source, target, skill, window, false, 0)).await;
+            if hit {
+                Box::pin(self.try_skill_proc(source, target, skill, window, true, 0)).await;
+            }
+        })
     }
 
     /// `Mob::DoMeleeSkillAttackDmg(other, weapon_damage, skill, chance_mod, focus, can_riposte)`.
@@ -1149,7 +1183,7 @@ impl Server {
         from: Body,
         to: Body,
         chance_mod: i32,
-    ) {
+    ) -> i64 {
         let mut d = d;
         // the state `TryHeadShot` / the archery bonus / `TryBackstab`'s chaotic stab read
         a.target_is_defender = self.entity.mob_ref(source).is_some_and(|_| {
@@ -1164,7 +1198,9 @@ impl Server {
         }
         a.chaotic_stab = self.chaotic_stab;
         a.backstab_haste_correction = self.rules.b("Combat:RogueBackstabHasteCorrection");
-        let Some(z) = self.zone.as_mut() else { return };
+        let Some(z) = self.zone.as_mut() else {
+            return 0;
+        };
         let (hit, stun) = crate::combat::resolve_chance(
             self.rules.f(),
             &mut a,
@@ -1211,7 +1247,9 @@ impl Server {
         let no_hate = d.special[spec::AGGRO_IMMUNITY] != 0
             || d.special[spec::CLIENT_AGGRO_IMMUNITY] != 0
             || a.special[25] != 0;
+        let done = hit_mod.damage_done;
         Box::pin(self.deliver_hit(source, target, hit_mod, (!no_hate).then_some(hate))).await;
+        done
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1317,8 +1355,16 @@ impl Server {
                 };
                 reuse = BASH_REUSE - 1 - skill_reduction;
                 reuse = reuse * haste_modifier / 100;
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, hate))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::BASH,
+                    damage,
+                    0,
+                    hate,
+                    reuse,
+                ))
+                .await;
                 self.start_ability_timer(id, timer_two, reuse);
             }
             Box::pin(self.flush_skill_saves()).await;
@@ -1364,6 +1410,7 @@ impl Server {
                         max_dmg,
                         0,
                         max_dmg,
+                        reuse,
                     ))
                     .await;
                 }
@@ -1434,12 +1481,13 @@ impl Server {
                     (d, d)
                 };
             reuse = KICK_REUSE - 1 - skill_reduction;
-            Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, hate)).await;
+            Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, hate, reuse))
+                .await;
             found = true;
         }
         if m_atk == 100 && m_skill == sk::BACKSTAB && class_id == class::ROGUE {
             reuse = BACKSTAB_REUSE - 1 - skill_reduction;
-            Box::pin(self.try_backstab(id, target)).await;
+            Box::pin(self.try_backstab(id, target, reuse)).await;
             found = true;
         }
         if !found {
@@ -1478,6 +1526,11 @@ impl Server {
         if !self.melee_range(a, b, los) {
             return;
         }
+        // Client::DoClassAttacks' ReuseTime for the skill procs: (reuse - 1) / (GetHaste() * 0.01), cut to an int
+        let haste = self
+            .fighter(id)
+            .map_or(100, |m| self.rules.f().haste(&m, &self.rules.formula, None));
+        let hasted = |r: i32| ((r - 1) as f32 / (haste as f32 * 0.01)) as i32;
         match skill {
             sk::BASH => {
                 self.do_anim(id, ANIM_TAIL_RAKE);
@@ -1489,15 +1542,31 @@ impl Server {
                 } else {
                     self.base_skill_damage_of(id, sk::BASH)
                 };
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, damage, 0, damage))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::BASH,
+                    damage,
+                    0,
+                    damage,
+                    hasted(BASH_REUSE),
+                ))
+                .await;
             }
             sk::FRENZY => {
                 self.check_increase_skill(id, sk::FRENZY, Some(target), 10);
                 self.do_anim(id, ANIM_1H_WEAPON);
                 let damage = self.base_skill_damage_of(id, sk::FRENZY);
-                Box::pin(self.do_special_attack_damage(id, target, sk::FRENZY, damage, 0, damage))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::FRENZY,
+                    damage,
+                    0,
+                    damage,
+                    hasted(FRENZY_REUSE),
+                ))
+                .await;
             }
             sk::KICK => {
                 self.do_anim(id, ANIM_KICK);
@@ -1506,8 +1575,16 @@ impl Server {
                 } else {
                     self.base_skill_damage_of(id, sk::KICK)
                 };
-                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, damage, 0, damage))
-                    .await;
+                Box::pin(self.do_special_attack_damage(
+                    id,
+                    target,
+                    sk::KICK,
+                    damage,
+                    0,
+                    damage,
+                    KICK_REUSE - 1,
+                ))
+                .await;
             }
             sk::FLYING_KICK
             | sk::DRAGON_PUNCH
@@ -1516,7 +1593,8 @@ impl Server {
             | sk::ROUND_KICK => {
                 Box::pin(self.monk_special_attack(id, target, skill)).await;
             }
-            sk::BACKSTAB => Box::pin(self.try_backstab(id, target)).await,
+            // a riposte's backstab has no reuse
+            sk::BACKSTAB => Box::pin(self.try_backstab(id, target, 0)).await,
             _ => {}
         }
         Box::pin(self.flush_skill_saves()).await;
@@ -1593,12 +1671,13 @@ impl Server {
             max_dmg = DMG_INVULNERABLE;
         }
         let ht = max_dmg.max(0);
-        Box::pin(self.do_special_attack_damage(source, target, s, max_dmg, min_dmg, ht)).await;
+        Box::pin(self.do_special_attack_damage(source, target, s, max_dmg, min_dmg, ht, reuse))
+            .await;
         reuse
     }
 
     /// `Mob::TryBackstab`
-    pub(crate) async fn try_backstab(&mut self, source: u16, target: u16) {
+    pub(crate) async fn try_backstab(&mut self, source: u16, target: u16, reuse: i32) {
         if let Some(c) = self.entity.clients.get_mut(&source) {
             let ok =
                 item_view(c, invslot::slotPrimary).is_some_and(|w| w.item_type == ITEM_1H_PIERCING);
@@ -1633,7 +1712,7 @@ impl Server {
                     "Your fierce attack is executed with such grace, your target did not see it coming!",
                 );
             }
-            Box::pin(self.rogue_backstab(source, target)).await;
+            Box::pin(self.rogue_backstab(source, target, reuse)).await;
             if i32::from(self.fighter(source).map_or(0, |m| m.level))
                 >= self.rules.i("Combat:DoubleBackstabLevelRequirement")
                 && self.entity.clients.contains_key(&source)
@@ -1647,10 +1726,10 @@ impl Server {
                     );
                 if double {
                     if self.fighter_hp(target) > 0 {
-                        Box::pin(self.rogue_backstab(source, target)).await;
+                        Box::pin(self.rogue_backstab(source, target, reuse)).await;
                     }
                     if triple != 0 && self.fighter_hp(target) > 0 && self.roll(triple) {
-                        Box::pin(self.rogue_backstab(source, target)).await;
+                        Box::pin(self.rogue_backstab(source, target, reuse)).await;
                     }
                 }
             }
@@ -1664,14 +1743,14 @@ impl Server {
         }) {
             // Chaotic Backstab: a stab from any angle for the minimum damage, no double or triple
             self.chaotic_stab = true;
-            Box::pin(self.rogue_backstab(source, target)).await;
+            Box::pin(self.rogue_backstab(source, target, reuse)).await;
             if self.entity.clients.contains_key(&source) {
                 self.check_increase_skill(source, sk::BACKSTAB, Some(target), 10);
             }
             self.chaotic_stab = false;
             let double_front = self.bonus_sum(source, 473) as i32;
             if double_front != 0 && self.fighter_hp(target) > 0 && self.roll(double_front) {
-                Box::pin(self.rogue_backstab(source, target)).await;
+                Box::pin(self.rogue_backstab(source, target, reuse)).await;
             }
         } else {
             Box::pin(self.melee_swing(source, target, SLOT_PRIMARY)).await;
@@ -1679,7 +1758,7 @@ impl Server {
     }
 
     /// `Mob::RogueBackstab`
-    async fn rogue_backstab(&mut self, source: u16, target: u16) {
+    async fn rogue_backstab(&mut self, source: u16, target: u16, reuse: i32) {
         let wpn = self
             .entity
             .clients
@@ -1689,7 +1768,8 @@ impl Server {
             return;
         }
         let base = self.base_skill_damage_vs(source, sk::BACKSTAB, target);
-        Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base)).await;
+        Box::pin(self.do_special_attack_damage(source, target, sk::BACKSTAB, base, 0, base, reuse))
+            .await;
         self.do_anim(source, ANIM_1H_PIERCING);
     }
 
@@ -3113,7 +3193,7 @@ impl Server {
         match m.class {
             class::ROGUE if level >= 10 => {
                 reuse = BACKSTAB_REUSE * 1000;
-                Box::pin(self.try_backstab(id, target)).await;
+                Box::pin(self.try_backstab(id, target, reuse)).await;
             }
             class::MONK => {
                 let satype = if level > 29 {
@@ -3139,8 +3219,16 @@ impl Server {
                         dmg = DMG_INVULNERABLE;
                     }
                     reuse = (KICK_REUSE + 3) * 1000;
-                    Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1))
-                        .await;
+                    Box::pin(self.do_special_attack_damage(
+                        id,
+                        target,
+                        sk::KICK,
+                        dmg,
+                        min,
+                        -1,
+                        reuse,
+                    ))
+                    .await;
                 } else {
                     self.do_anim(id, ANIM_TAIL_RAKE);
                     let mut dmg = self.base_skill_damage_of(id, sk::BASH);
@@ -3148,8 +3236,16 @@ impl Server {
                         dmg = DMG_INVULNERABLE;
                     }
                     reuse = (BASH_REUSE + 3) * 1000;
-                    Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1))
-                        .await;
+                    Box::pin(self.do_special_attack_damage(
+                        id,
+                        target,
+                        sk::BASH,
+                        dmg,
+                        min,
+                        -1,
+                        reuse,
+                    ))
+                    .await;
                 }
             }
             class::BERSERKER => {
@@ -3176,6 +3272,7 @@ impl Server {
                             max_dmg,
                             min,
                             -1,
+                            reuse,
                         ))
                         .await;
                     }
@@ -3188,7 +3285,8 @@ impl Server {
                     dmg = DMG_INVULNERABLE;
                 }
                 reuse = (KICK_REUSE + 3) * 1000;
-                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1)).await;
+                Box::pin(self.do_special_attack_damage(id, target, sk::KICK, dmg, min, -1, reuse))
+                    .await;
             }
             class::CLERIC | class::SHADOW_KNIGHT | class::PALADIN if level >= bash_kick => {
                 self.do_anim(id, ANIM_TAIL_RAKE);
@@ -3197,7 +3295,8 @@ impl Server {
                     dmg = DMG_INVULNERABLE;
                 }
                 reuse = (BASH_REUSE + 3) * 1000;
-                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1)).await;
+                Box::pin(self.do_special_attack_damage(id, target, sk::BASH, dmg, min, -1, reuse))
+                    .await;
             }
             _ => {}
         }
@@ -3743,9 +3842,11 @@ mod tests {
         s.spells.insert_for_test(proc);
         crate::bonus_consumers::tests::put(&mut s, c, 0, 980);
         // a skill that is not the proc's does nothing
-        s.do_special_attack_damage(c, n, sk::BASH, 10, 0, 0).await;
+        s.do_special_attack_damage(c, n, sk::BASH, 10, 0, 0, 10)
+            .await;
         assert_eq!(s.entity.npcs[&n].buffs.speed, 0);
-        s.do_special_attack_damage(c, n, sk::KICK, 10, 0, 0).await;
+        s.do_special_attack_damage(c, n, sk::KICK, 10, 0, 0, 10)
+            .await;
         assert_eq!(s.entity.npcs[&n].buffs.speed, -35);
     }
 

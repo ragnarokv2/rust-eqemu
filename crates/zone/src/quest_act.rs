@@ -122,6 +122,7 @@ impl Server {
                 max_damage,
                 min_damage,
                 hate_override,
+                reuse_time,
             } => {
                 if let Ok(s) = usize::try_from(skill) {
                     self.do_special_attack_damage(
@@ -131,6 +132,7 @@ impl Server {
                         max_damage,
                         min_damage,
                         hate_override,
+                        reuse_time,
                     )
                     .await;
                 }

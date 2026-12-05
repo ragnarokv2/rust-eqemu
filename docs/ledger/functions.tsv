@@ -10713,7 +10713,7 @@ zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_
 zone/special_attacks.cpp Mob::CanDoSpecialAttack	unknown		-	
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::DoMeleeSkillAttackDmg	present	crates/eq-quest-lua/src/mob_api.rs	-	
-zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
+zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/procs.rs	-	
 zone/special_attacks.cpp Mob::DoThrowingAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::GetBaseSkillDamage	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::GetRangeDistTargetSizeMod	present	crates/zone/src/special_attacks.rs	-	

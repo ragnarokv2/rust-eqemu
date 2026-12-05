@@ -3582,7 +3582,7 @@ zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRankUpdate	present	crates/
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	unknown		-	
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildList	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::SendToWorldSendGuildMembersList	excluded	no caller: grep of SendToWorldSendGuildMembersList( over zone/ world/ common/ finds only the definition	-	evidence.tsv
-zone/guild_mgr.cpp ZoneGuildManager::SetGuild	unknown		-	
+zone/guild_mgr.cpp ZoneGuildManager::SetGuild	present	crates/zone/src/quest_guild.rs	-	
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv

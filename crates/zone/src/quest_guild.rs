@@ -7,6 +7,7 @@
 use crate::Server;
 use crate::guilds::{
     APPEARANCE_GUILD_ID, APPEARANCE_GUILD_RANK, APPEARANCE_GUILD_SHOW, GUILD_LEADER,
+    GUILD_MAX_RANK, GUILD_RANK_NONE, GUILD_RECRUIT,
 };
 
 const QUEST_TROUPE: i16 = 80;
@@ -17,14 +18,34 @@ impl Server {
         self.send_emote_message_min(None, 0, QUEST_TROUPE, YELLOW, msg);
     }
 
-    /// `GuildManager::SetGuild(client, guild_id, rank)` for a guild that exists
+    /// ZoneGuildManager::SetGuild(client, guild_id, rank) for a guild that exists: a rank above
+    /// the last is refused, rank 0 is a recruit, the same guild again changes nothing, and the
+    /// old guild (the row is replaced) learns of the leave with the char refresh.
     pub(crate) async fn quest_set_guild(&mut self, id: u16, gid: u32, rank: u8) {
-        let Some(char_id) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+        let Some((char_id, current)) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| (c.character_id, c.guild_id))
+        else {
             return;
         };
-        if self.guilds.get_guild_name(gid).is_none() {
+        if rank > GUILD_MAX_RANK || self.guilds.get_guild_name(gid).is_none() {
             return;
         }
+        let rank = if rank == GUILD_RANK_NONE {
+            GUILD_RECRUIT
+        } else {
+            rank
+        };
+        if current == gid {
+            return;
+        }
+        let old = if current == crate::guilds::GUILD_NONE {
+            0
+        } else {
+            current
+        };
         self.guilds.set_guild(&self.db, char_id, gid, rank).await;
         if let Some(c) = self.cl(id) {
             c.guild_id = gid;
@@ -34,7 +55,7 @@ impl Server {
         self.send_appearance(id, APPEARANCE_GUILD_ID, gid, true);
         self.send_appearance(id, APPEARANCE_GUILD_RANK, u32::from(rank), true);
         self.send_appearance(id, APPEARANCE_GUILD_SHOW, 1, true);
-        crate::guilds::GuildManager::send_char_refresh(&self.world, 0, gid, char_id);
+        crate::guilds::GuildManager::send_char_refresh(&self.world, old, gid, char_id);
     }
 
     pub(crate) async fn quest_create_guild(&mut self, initiator: u16, name: &str, leader: &str) {
@@ -97,5 +118,33 @@ mod tests {
         assert_eq!(lines(&mut s, b), 0, "a player does not");
         s.quest_set_guild(b, 77, 3).await;
         assert_ne!(s.entity.clients[&b].guild_id, 77);
+    }
+
+    /// ZoneGuildManager::SetGuild: rank 0 joins as a recruit, a rank above 8 is refused, the
+    /// same guild again keeps the rank. Before, any rank was taken and a rejoin reset it.
+    #[tokio::test]
+    async fn set_guild_clamps_and_refuses_like_the_guild_manager() {
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(
+            5,
+            crate::guilds::Guild {
+                id: 5,
+                name: "Five".into(),
+                ..Default::default()
+            },
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        s.quest_set_guild(id, 5, 9).await;
+        assert_ne!(s.entity.clients[&id].guild_id, 5, "rank 9 is refused");
+        s.quest_set_guild(id, 5, 0).await;
+        let c = &s.entity.clients[&id];
+        assert_eq!((c.guild_id, c.guildrank), (5, crate::guilds::GUILD_RECRUIT));
+        s.quest_set_guild(id, 5, 2).await;
+        assert_eq!(
+            s.entity.clients[&id].guildrank,
+            crate::guilds::GUILD_RECRUIT,
+            "same guild: no change"
+        );
     }
 }

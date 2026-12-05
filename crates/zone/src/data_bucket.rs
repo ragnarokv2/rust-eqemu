@@ -993,6 +993,15 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                         .join(","),
                 );
             }
+            // Client::GetGuildPublicNote: the guild member row's note (empty outside a guild)
+            if what == "guild_public_note" {
+                return Some(
+                    crate::guilds::GuildManager::get_char_info(db, id)
+                        .await
+                        .map(|g| g.public_note)
+                        .unwrap_or_default(),
+                );
+            }
             // ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
             if what == "corpse_count" || what == "corpse_nth" {
                 let t = db.t("character_corpses");
@@ -1603,6 +1612,32 @@ mod db_tests {
                 .await;
             assert_eq!(cell(&n[0], 0).as_deref(), Some("1"));
         })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn guild_public_note_of_a_character() {
+        crate::itest::with_scratch(
+            &[("character_data", ""), ("guild_members", "")],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (id, name) VALUES (41, 'Zznoter'), (42, 'Zzloner')",
+                    db.t("character_data")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (char_id, guild_id, `rank`, public_note) VALUES (41, 7, 1, 'hello there')",
+                    db.t("guild_members")
+                ))
+                .await;
+                let get = |id: u32| {
+                    run(&db, DataCall::NameLookup { what: "guild_public_note", id, name: String::new() })
+                };
+                assert_eq!(get(41).await.as_deref(), Some("hello there"));
+                assert_eq!(get(42).await.as_deref(), Some(""));
+                assert_eq!(get(999).await.as_deref(), Some(""));
+            },
+        )
         .await;
     }
 

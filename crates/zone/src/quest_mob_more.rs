@@ -28,6 +28,11 @@ impl Server {
                 (f64::from(scaled) * 100.0 / 330.0).round()
             }
             "GetWalkspeed" => f64::from(self.entity.npcs.get(&id)?.walkspeed_int()),
+            // Client::IsMedding: sitting, or on a horse that may meditate
+            "IsMedding" => f64::from(u8::from(self.entity.clients.get(&id)?.is_medding())),
+            // Client::InZone: connected or link dead, which every client of the list is
+            "InZone" => f64::from(u8::from(self.entity.clients.contains_key(&id))),
+            "GetAggroCount" => f64::from(self.entity.clients.get(&id)?.vitals.aggro_count),
             "CalcCurrentWeight" => {
                 f64::from(crate::vitals::current_weight(self.entity.clients.get(&id)?))
             }
@@ -41,6 +46,28 @@ impl Server {
             )),
             _ => return None,
         })
+    }
+
+    /// Client::UpdateAdmin(true): the account's status from the database
+    async fn reload_admin(&mut self, id: u16) {
+        let Some(acct) = self.cl(id).map(|c| c.account_id) else {
+            return;
+        };
+        let sql = format!(
+            "SELECT status FROM {} WHERE id = {acct}",
+            self.db.t("account")
+        );
+        let status = self
+            .db
+            .raw(&sql)
+            .await
+            .first()
+            .and_then(|r| crate::db::cell(r, 0))
+            .and_then(|v| v.parse::<i16>().ok())
+            .unwrap_or(0);
+        if let Some(c) = self.cl(id) {
+            c.admin = status;
+        }
     }
 
     /// `MobOp::Set` keys of this file
@@ -244,6 +271,27 @@ impl Server {
                     skills[skill as usize] =
                         skills[skill as usize].wrapping_add(a[1] as i64 as u32);
                     c.pp.skills = skills;
+                }
+            }
+            // Client::SetGMStatus(status): the account's status when it differs, then UpdateAdmin(true)
+            "SetGMStatus" => {
+                let status = a[0] as i64 as i16;
+                let Some((acct, admin)) = self.cl(id).map(|c| (c.account_id, c.admin)) else {
+                    return;
+                };
+                if admin != status {
+                    let sql = format!(
+                        "UPDATE {} SET status = {status} WHERE id = {acct}",
+                        self.db.t("account")
+                    );
+                    self.db.raw(&sql).await;
+                    self.reload_admin(id).await;
+                }
+            }
+            // Client::UpdateAdmin(from_database): the account's status
+            "UpdateAdmin" => {
+                if a[0] != 0.0 {
+                    self.reload_admin(id).await;
                 }
             }
             "SetBaseClass" => {
@@ -516,5 +564,17 @@ mod tests {
         s.quest_mob_more_set(cid, "SetBaseClass", [4.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&cid].pp.class_ }, 4);
+    }
+
+    #[tokio::test]
+    async fn medding_in_zone_and_aggro_count_reads() {
+        let (mut s, _id, cid) = server_with_npc();
+        assert_eq!(s.quest_mob_more_get(cid, "InZone"), Some(1.0));
+        assert_eq!(s.quest_mob_more_get(9999, "InZone"), Some(0.0));
+        assert_eq!(s.quest_mob_more_get(cid, "GetAggroCount"), Some(0.0));
+        s.entity.clients.get_mut(&cid).unwrap().vitals.aggro_count = 3;
+        assert_eq!(s.quest_mob_more_get(cid, "GetAggroCount"), Some(3.0));
+        let standing = s.quest_mob_more_get(cid, "IsMedding");
+        assert_eq!(standing, Some(0.0));
     }
 }

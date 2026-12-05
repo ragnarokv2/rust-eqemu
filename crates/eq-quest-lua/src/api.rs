@@ -2793,6 +2793,16 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
     }
     // GetCorpseCount() / GetCorpseID(nth): the character corpse rows (GetCorpseItemAt is not ported)
+    m.add_method("GetGuildPublicNote", |_, e, ()| {
+        client_only(e, "GetGuildPublicNote")?;
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "guild_public_note",
+                id: info(e).map_or(0, |i| i.character_id),
+                name: String::new(),
+            })
+            .unwrap_or_default())
+    });
     m.add_method("GetCorpseCount", |_, e, ()| {
         client_only(e, "GetCorpseCount")?;
         Ok(e.host

@@ -1034,7 +1034,7 @@ zone/client.cpp Client::GetExpedition	unknown		-
 zone/client.cpp Client::GetExpeditionID	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::GetFactionLevel	present	crates/eq-formulas/src/faction.rs	-	
 zone/client.cpp Client::GetGroupAAs	unknown		-	
-zone/client.cpp Client::GetGuildPublicNote	unknown		-	
+zone/client.cpp Client::GetGuildPublicNote	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::GetIPExemption	unknown		-	
 zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::GetInventorySlots	unknown		-	
@@ -1242,7 +1242,7 @@ zone/client.cpp Client::SetEndurance	present	crates/zone/src/vitals.rs	-
 zone/client.cpp Client::SetFactionLevel	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SetFactionLevel2	present	crates/zone/src/faction.rs	-	
 zone/client.cpp Client::SetGM	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/client.cpp Client::SetGMStatus	unknown		-	
+zone/client.cpp Client::SetGMStatus	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::SetHideMe	present	crates/zone/src/gm_opcodes.rs	-	
 zone/client.cpp Client::SetHoTT	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::SetHunger	unknown		-	
@@ -1292,7 +1292,7 @@ zone/client.cpp Client::TryMovePCDynamicZoneSwitch	present	crates/zone/src/dz.rs
 zone/client.cpp Client::TryReward	present	crates/zone/src/ops_items.rs	-	
 zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
-zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/worldops.rs	-	
+zone/client.cpp Client::UpdateAdmin	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
 zone/client.cpp Client::UpdateGroupAAs	unknown		-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	

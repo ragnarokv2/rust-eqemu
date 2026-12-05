@@ -86,6 +86,9 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetRunspeed", Mob, Float),
     ("GetClientMaxLevel", Client, Int),
     ("CalcCurrentWeight", Client, Int),
+    ("IsMedding", Client, Bool),
+    ("InZone", Client, Bool),
+    ("GetAggroCount", Client, Int),
     ("GetEnvironmentDamageModifier", Client, Int),
     ("GetInvulnerableEnvironmentDamage", Client, Bool),
     ("GetAAEXPPercentage", Client, Int),
@@ -263,6 +266,7 @@ const SETTERS: &[(&str, Who)] = &[
     ("SendWearChange", Mob),
     ("SetAFK", Client),
     ("SetSkillPoints", Client),
+    ("SetGMStatus", Client),
     ("TrainDisc", Client),
     ("SetBaseClass", Client),
     ("SetFeigned", Client),
@@ -533,6 +537,19 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // UpdateAdmin([from_database = true])
+    m.add_method("UpdateAdmin", |_, e, from_db: Option<bool>| {
+        if allowed(e, Client, "UpdateAdmin")? {
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::Set {
+                    key: "UpdateAdmin",
+                    args: [f64::from(u8::from(from_db.unwrap_or(true))), 0.0, 0.0, 0.0],
+                },
+            });
+        }
+        Ok(())
+    });
     // SetBindPoint([to_zone[, to_instance[, x[, y[, z]]]]]): the current zone and position without arguments
     m.add_method("SetBindPoint", |_, e, a: Variadic<Value>| {
         if allowed(e, Client, "SetBindPoint")? {

@@ -6442,6 +6442,42 @@ end"#,
 }
 
 #[test]
+fn gm_status_admin_medding_in_zone_aggro_count_and_guild_note_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:SetGMStatus(80) c:UpdateAdmin() c:UpdateAdmin(false)
+  e.self:Say(tostring(c:IsMedding()) .. tostring(c:InZone()) .. c:GetAggroCount() .. "[" .. c:GetGuildPublicNote() .. "]")
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            character_id: 3,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let keys: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            HostAction::MobOp {
+                op: crate::MobOp::Set { key, args },
+                ..
+            } => Some((key, args[0] as i64)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![("SetGMStatus", 80), ("UpdateAdmin", 1), ("UpdateAdmin", 0)]
+    );
+}
+
+#[test]
 fn zone_signal_instance_time_and_spawn_timer_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)

@@ -3658,3 +3658,4 @@ AddExp and Summon still wait for the flush after the event, as for every other r
 while such a call is answered is skipped (`Quests::in_ask_mut`), so the two threads cannot wait for each
 other. `Server.quests` is an `Arc<Quests>` so the event code can pass `&mut Server` to the round trip.
 Not ported: `from_buff_tic` of `GetActDoTDamage` / `GetActSpellHealing` (the tick flag is fixed as in the zone's own casts).
+- Lua (W4i batch 19): `Client:IsMedding`, `InZone`, `GetAggroCount`, `GetGuildPublicNote`, `SetGMStatus` (the account status, then `UpdateAdmin(true)`), `UpdateAdmin([from_database])` (the status read back into the client; the GM queue and `UpdateWho` have no zone counterpart to call).

@@ -739,3 +739,23 @@ functions	zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	pub fn s
 functions	zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	async fn raid_save_aas(&self, rid: u32, gid: u32, ranks: [u32; 16]) {
 functions	zone/raids.cpp Raid::SaveRaidMOTD	present	crates/zone/src/raids.rs	CMD_SET_MOTD => {
 functions	zone/raids.cpp Raid::SendAllRaidLeadershipAA	present	crates/zone/src/leadership.rs	pub(crate) async fn raid_sync_leadership(&mut self) {
+functions	zone/raids.cpp Raid::SendGroupDisband	present	crates/zone/src/raids.rs	fn send_group_disband_to(&mut self, id: u16) {
+functions	zone/raids.cpp Raid::SendGroupUpdate	present	crates/zone/src/raids.rs	fn group_update_packet(raid: &Raid, to: &str) -> Option<Vec<u8>> {
+functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacket	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacketAll	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::SendMakeGroupLeaderPacketTo	excluded		no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h
+functions	zone/raids.cpp Raid::SendMakeLeaderPacket	present	crates/zone/src/raids.rs	fn raid_send_make_leader_all(&mut self, rid: u32, who: &str) {
+functions	zone/raids.cpp Raid::SendMakeLeaderPacketTo	present	crates/zone/src/raids.rs	self.raid_queue_to(to, OP_RaidUpdate, make_leader_packet(&leader, aa));
+functions	zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	.map(add_packet)
+functions	zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	fn send_raid_add_all(&mut self, rid: u32, who: &str) {
+functions	zone/raids.cpp Raid::SendRaidCreate	present	crates/zone/src/raids.rs	fn send_raid_create(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidDisband	present	crates/zone/src/raids.rs	self.raid_queue_to(mid, OP_RaidUpdate, general(RAID_DISBAND, name, name, 0));
+functions	zone/raids.cpp Raid::SendRaidDisbandAll	present	crates/zone/src/raids.rs	general(RAID_DISBAND, "RaidMember", "RaidMember", 0),
+functions	zone/raids.cpp Raid::SendRaidGroupAdd	excluded		trivial: builds a ServerOP_RaidGroupAdd packet and frees it without sending it, so the call has no effect
+functions	zone/raids.cpp Raid::SendRaidGroupRemove	excluded		trivial: builds a ServerOP_RaidGroupRemove packet and frees it without sending it, so the call has no effect
+functions	zone/raids.cpp Raid::SendRaidLock	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
+functions	zone/raids.cpp Raid::SendRaidLockTo	present	crates/zone/src/raids.rs	fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	fn send_raid_motd_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_MOTD, &w);
+functions	zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_send_delegates_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SendRaidMove	excluded		no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)

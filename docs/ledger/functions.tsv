@@ -10590,35 +10590,35 @@ zone/raids.cpp Raid::SendAllRaidLeadershipAA	present	crates/zone/src/leadership.
 zone/raids.cpp Raid::SendAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendBulkRaid	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	
-zone/raids.cpp Raid::SendGroupDisband	unknown		-	
+zone/raids.cpp Raid::SendGroupDisband	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendGroupLeadershipAA	present	crates/zone/src/leadership.rs	-	2 definitions
-zone/raids.cpp Raid::SendGroupUpdate	unknown		-	
+zone/raids.cpp Raid::SendGroupUpdate	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendHPManaEndPacketsFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendHPManaEndPacketsTo	present	crates/zone/src/party_health.rs	-	
-zone/raids.cpp Raid::SendMakeGroupLeaderPacket	unknown		-	
-zone/raids.cpp Raid::SendMakeGroupLeaderPacketAll	unknown		-	
-zone/raids.cpp Raid::SendMakeGroupLeaderPacketTo	unknown		-	
-zone/raids.cpp Raid::SendMakeLeaderPacket	unknown		-	
-zone/raids.cpp Raid::SendMakeLeaderPacketTo	unknown		-	
+zone/raids.cpp Raid::SendMakeGroupLeaderPacket	excluded	no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h	-	evidence.tsv
+zone/raids.cpp Raid::SendMakeGroupLeaderPacketAll	excluded	no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h	-	evidence.tsv
+zone/raids.cpp Raid::SendMakeGroupLeaderPacketTo	excluded	no caller: empty (nyi) body, and grep over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h	-	evidence.tsv
+zone/raids.cpp Raid::SendMakeLeaderPacket	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendMakeLeaderPacketTo	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendManaPacketFrom	present	crates/zone/src/party_health.rs	-	
 zone/raids.cpp Raid::SendMarkTargets	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::SendRaidAdd	unknown		-	
-zone/raids.cpp Raid::SendRaidAddAll	unknown		-	
+zone/raids.cpp Raid::SendRaidAdd	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidAddAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendRaidAssister	unknown		-	
 zone/raids.cpp Raid::SendRaidAssisterTo	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::SendRaidCreate	unknown		-	
-zone/raids.cpp Raid::SendRaidDisband	unknown		-	
-zone/raids.cpp Raid::SendRaidDisbandAll	unknown		-	
-zone/raids.cpp Raid::SendRaidGroupAdd	unknown		-	
-zone/raids.cpp Raid::SendRaidGroupRemove	unknown		-	
-zone/raids.cpp Raid::SendRaidLock	unknown		-	
-zone/raids.cpp Raid::SendRaidLockTo	unknown		-	
-zone/raids.cpp Raid::SendRaidMOTD	unknown		-	2 definitions
-zone/raids.cpp Raid::SendRaidMOTDToWorld	unknown		-	
+zone/raids.cpp Raid::SendRaidCreate	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidDisband	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidDisbandAll	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidGroupAdd	excluded	trivial: builds a ServerOP_RaidGroupAdd packet and frees it without sending it, so the call has no effect	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidGroupRemove	excluded	trivial: builds a ServerOP_RaidGroupRemove packet and frees it without sending it, so the call has no effect	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidLock	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidLockTo	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMarker	unknown		-	
-zone/raids.cpp Raid::SendRaidMarkerTo	unknown		-	
-zone/raids.cpp Raid::SendRaidMove	unknown		-	
+zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidMove	excluded	no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMoveAll	unknown		-	
 zone/raids.cpp Raid::SendRaidNotes	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendRaidNotesToWorld	unknown		-	

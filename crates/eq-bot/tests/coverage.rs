@@ -441,6 +441,46 @@ fn group2_guild_and_bazaar() {
                 .await
                 .unwrap();
             assert_eq!(stored.as_deref(), Some("Hello from the bots"));
+
+            // the guild's URL and channel (OP_GuildUpdate, GuildUpdateURLAndChannel_Struct): stored, and the
+            // guild is sent the new value through world
+            for (action, col, text) in [(0u32, "url", "https://bots.example"), (1, "channel", "botchat")] {
+                let since = b.op_count(ops::OP_GuildUpdate);
+                let mut up = vec![0u8; 4176];
+                up[0..4].copy_from_slice(&action.to_le_bytes());
+                put(&mut up, 80, 512, text);
+                a.send_raw(ops::OP_GuildUpdate, up);
+                assert!(
+                    b.wait_op(ops::OP_GuildUpdate, since, Duration::from_secs(5)).await,
+                    "the member is sent the new {col}"
+                );
+                let stored: Option<String> = c
+                    .query_first(format!("SELECT COALESCE(`{col}`, '') FROM {p}guilds WHERE id = {gid}"))
+                    .await
+                    .unwrap();
+                assert_eq!(stored.as_deref(), Some(text), "the guild's {col} is stored");
+            }
+
+            // a public note on the member (OP_GuildPublicNote, GuildUpdate_PublicNote): the leader may
+            let mut note = vec![0u8; 388];
+            put(&mut note, 4, 64, lead);
+            put(&mut note, 68, 64, mem);
+            put(&mut note, 132, 256, "a bot of note");
+            a.send_raw(ops::OP_GuildPublicNote, note);
+            let mut stored: Option<String> = None;
+            for _ in 0..20 {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                stored = c
+                    .query_first(format!(
+                        "SELECT COALESCE(public_note, '') FROM {p}guild_members WHERE char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
+                    ))
+                    .await
+                    .unwrap();
+                if stored.as_deref() == Some("a bot of note") {
+                    break;
+                }
+            }
+            assert_eq!(stored.as_deref(), Some("a bot of note"), "the member's public note is stored");
         },
     );
 }

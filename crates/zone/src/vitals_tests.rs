@@ -555,7 +555,7 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
          function event_exp_gain(e) e.self:Message(15, 'exp ' .. e.exp_gained) end",
     )
     .unwrap();
-    s.quests = Some(crate::quest::Quests::start(
+    s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
         vec![dir.clone()],
         vec![],
         "qeynos2",
@@ -564,7 +564,7 @@ async fn a_level_gained_by_experience_reaches_the_scripts_the_guild_and_world() 
         std::collections::HashMap::new(),
         (2, 0, "North Qeynos".into()),
         None,
-    ));
+    )));
     // the test zone row has no experience multiplier
     s.zone.as_mut().unwrap().newzone_data.zone_exp_multiplier = 1.0;
     s.client_add_exp(id, 200_000).await;

@@ -1097,7 +1097,7 @@ async fn a_say_pauses_an_npc_only_when_a_script_handles_it() {
             )
             .unwrap();
         }
-        s.quests = Some(crate::quest::Quests::start(
+        s.quests = Some(std::sync::Arc::new(crate::quest::Quests::start(
             vec![dir.clone()],
             vec![],
             "qeynos2",
@@ -1106,7 +1106,7 @@ async fn a_say_pauses_an_npc_only_when_a_script_handles_it() {
             std::collections::HashMap::new(),
             (2, 0, "North Qeynos".into()),
             None,
-        ));
+        )));
         s.quest_say(speaker, b"hail", 0);
         assert_eq!(
             s.entity.npcs[&id].wp.distracted_from_grid, scripted,

@@ -311,8 +311,7 @@ const SPELL_STATS: &[(&str, &str, usize)] = &[
     ("min_dist_mod", "MinDistMod", 0),
     ("max_dist", "MaxDist", 0),
     ("min_range", "MinRange", 0),
-    // shortcut: the spell table kept here has no damage shield type column, so it reads as 0
-    ("damageshieldtype", "", 0),
+    ("damageshieldtype", "DamageShieldType", 0),
 ];
 
 pub(crate) fn install(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::Result<()> {

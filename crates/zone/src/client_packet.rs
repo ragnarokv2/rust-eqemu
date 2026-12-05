@@ -796,6 +796,15 @@ impl Server {
             }
             return;
         }
+        // DevTools Load Settings: a GM (EQ::DevTools::GM_ACCOUNT_STATUS_LEVEL) whose account turned the menu off
+        // (Client::SetDevToolsEnabled) keeps it off. Only GMs read it, so the query stays off the common path.
+        if let Some((admin, accid)) = self.cl(id).map(|c| (c.admin, c.account_id))
+            && admin >= 150
+            && self.dev_tools_disabled(accid).await
+            && let Some(c) = self.cl(id)
+        {
+            c.dev_tools_enabled = false;
+        }
         // database.RemoveTempFactions / LoadCharacterFactionValues: `combat_data::character_factions`
         if let Some(c) = self.cl(id)
             && a.found

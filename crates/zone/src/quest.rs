@@ -543,6 +543,12 @@ impl QuestHost for ThreadHost {
                 _ => f64::from(*list.get(args[1] as usize)?),
             });
         }
+        if key == "GetInstrumentMod" {
+            // Mob::GetInstrumentMod may roll the focus effects: it needs the zone mutably
+            return self
+                .ask(move |s| s.quest_instrument_mod(id as u16, args[0] as i64 as u16))
+                .flatten();
+        }
         self.ask(move |s| s.quest_mob_get(id as u16, key, args))
             .flatten()
     }
@@ -2661,10 +2667,8 @@ impl Server {
                     enforce_level_requirement,
                 )
                 .await;
-            } else if let Action::SpeakWith(client_id, npc_type_id, npc) = a
-                && self
-                    .handle_task_speak_with(client_id as u16, npc_type_id)
-                    .await
+            } else if let Action::SpeakWith(client_id, _, npc) = a
+                && self.handle_task_speak_with(client_id as u16, npc).await
             {
                 self.npc_do_quest_pause(npc, client_id as u16);
             }

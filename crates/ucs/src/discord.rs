@@ -316,6 +316,11 @@ pub fn payload(packet: &[u8]) -> String {
     let Some((x, e)) = decode_container(packet) else {
         return String::new();
     };
+    // PlayerEventDiscordFormatter::FormatWithNodata: FORAGE_FAILURE, FISH_FAILURE, WENT_ONLINE, WENT_OFFLINE carry
+    // no data; their embed has no fields
+    if matches!(e.event_type_id, 6 | 8 | 10 | 11) {
+        return webhook(&x, &e, &vec![]);
+    }
     let Ok(v) = serde_json::from_slice::<Value>(&e.event_data) else {
         return String::new();
     };
@@ -830,6 +835,20 @@ mod tests {
         assert_eq!(v["embeds"][0]["author"]["name"], "[Player Event] Say");
         assert_eq!(v["embeds"][0]["fields"][1]["name"], "Target");
         assert_eq!(v["embeds"][0]["fields"][1]["inline"], true);
+    }
+
+    /// FormatWithNodata: an online or a failed forage is an embed without fields, whatever its body.
+    #[test]
+    fn the_events_without_data_are_embeds_without_fields() {
+        for t in [6, 8, 10, 11] {
+            let v: Value = serde_json::from_str(&payload(&packet(t, ""))).unwrap();
+            assert_eq!(v["embeds"][0]["fields"], serde_json::json!([]), "event {t}");
+        }
+        let v: Value = serde_json::from_str(&payload(&packet(10, ""))).unwrap();
+        assert_eq!(
+            v["embeds"][0]["author"]["name"],
+            "[Player Event] Went Online"
+        );
     }
 
     #[test]

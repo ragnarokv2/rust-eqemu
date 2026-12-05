@@ -44,6 +44,7 @@ const FULL: &[&str] = &[
     "command_settings",
     "command_subsettings",
     "base_data",
+    "damageshieldtypes",
     // Zone::LoadLevelEXPMods: read at zone boot with Zone:LevelBasedEXPMods (on in the PEQ rule set); an
     // empty copy would zero every experience gain
     "level_exp_mods",

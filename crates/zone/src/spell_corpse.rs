@@ -180,6 +180,36 @@ impl Server {
         }
     }
 
+    /// ServerOP_DepopAllPlayersCorpses {CharacterID, ZoneID, InstanceID} (`EntityList::RemoveAllCorpsesByCharID`)
+    /// and ServerOP_DepopPlayerCorpse {DBID, ZoneID, InstanceID} (`EntityList::RemoveCorpseByDBID`): another
+    /// zone took the corpses, so the copies here go (a changed one is saved first, as ~Corpse does).
+    pub(crate) fn world_depop_player_corpses(&mut self, op: u16, d: &[u8]) {
+        if d.len() < 10 {
+            return;
+        }
+        let key = u32::from_le_bytes([d[0], d[1], d[2], d[3]]);
+        let zone = u32::from_le_bytes([d[4], d[5], d[6], d[7]]);
+        let inst = u16::from_le_bytes([d[8], d[9]]);
+        if self
+            .zone
+            .as_ref()
+            .is_none_or(|z| z.zone_id == zone && z.instance_id as u16 == inst)
+        {
+            return;
+        }
+        for c in self.entity.corpses.values_mut() {
+            let Some(p) = &c.player else { continue };
+            let hit = if op == OP_DEPOP_PLAYER_CORPSE {
+                p.db_id == key
+            } else {
+                p.character_id == key
+            };
+            if hit {
+                c.loot.depop = true;
+            }
+        }
+    }
+
     /// `ZoneDatabase::SummonAllCharacterCorpses` with `Client::SummonAllCorpses`' world message and
     /// `EntityList::RemoveAllCorpsesByCharID`: every corpse of the character comes to `pos` in this zone,
     /// unburied. The number of corpses brought is returned.
@@ -518,6 +548,39 @@ mod tests {
             },
             None,
         )
+    }
+
+    /// World's depop messages: the corpses of the character (or the one row) go, unless the sender is this zone.
+    #[test]
+    fn world_depop_messages_drop_the_corpses_another_zone_took() {
+        let (mut s, _, _) = zone_fixture();
+        let (a, b, other) = (
+            corpse_of(&mut s, 7, [0.0; 4]),
+            corpse_of(&mut s, 7, [0.0; 4]),
+            corpse_of(&mut s, 8, [0.0; 4]),
+        );
+        s.entity
+            .corpses
+            .get_mut(&other)
+            .unwrap()
+            .player
+            .as_mut()
+            .unwrap()
+            .db_id = 55;
+        let msg = |key: u32, zone: u32| {
+            let mut b = key.to_le_bytes().to_vec();
+            b.extend(zone.to_le_bytes());
+            b.extend([0u8; 4]);
+            b
+        };
+        let depop = |s: &Server, id: u16| s.entity.corpses[&id].loot.depop;
+        let here = s.zone.as_ref().unwrap().zone_id;
+        s.world_depop_player_corpses(OP_DEPOP_ALL_PLAYERS_CORPSES, &msg(7, here));
+        assert!(!depop(&s, a), "the sender zone keeps its corpses");
+        s.world_depop_player_corpses(OP_DEPOP_ALL_PLAYERS_CORPSES, &msg(7, here + 1));
+        assert!(depop(&s, a) && depop(&s, b) && !depop(&s, other));
+        s.world_depop_player_corpses(OP_DEPOP_PLAYER_CORPSE, &msg(55, here + 1));
+        assert!(depop(&s, other));
     }
 
     /// A revive spell takes a player corpse as its target and lands on it; another spell does not.

@@ -800,13 +800,16 @@ impl crate::Server {
     }
 
     /// The part of Client::SetLevel that needs the zone and world: the who-level appearance to the zone,
-    /// the member's level to the guild in every zone (ServerOP_GuildMemberLevelUpdate), world's who list.
+    /// the raid member's level (Raid::UpdateLevel), the member's level to the guild in every zone
+    /// (ServerOP_GuildMemberLevelUpdate), world's who list.
     pub(crate) fn client_level_changed(&mut self, id: u16) {
         let Some(c) = self.entity.clients.get(&id) else {
             return;
         };
         let level = u32::from(c.level);
+        let name = String::from_utf8_lossy(&c.name).into_owned();
         self.send_appearance(id, APPEARANCE_WHO_LEVEL, level, true);
+        self.raid_update_level(&name, level as u8);
         self.guild_member_level_update(id);
         self.client_update_who(id, 0);
     }

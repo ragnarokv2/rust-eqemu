@@ -1689,6 +1689,8 @@ pub enum MobOp {
         name: String,
         ty: u8,
     },
+    /// `Client:ResetTrade()`: the coin and items of the trade window go back (`Client::ResetTrade`)
+    ResetTrade,
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

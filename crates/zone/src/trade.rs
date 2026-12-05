@@ -638,7 +638,7 @@ impl Server {
         }
     }
 
-    async fn trade_return_items(&mut self, id: u16) {
+    pub(crate) async fn trade_return_items(&mut self, id: u16) {
         for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
             let Some(c) = self.cl(id) else { return };
             let Some(inst) = c.items.inv.pop_item(slot) else {

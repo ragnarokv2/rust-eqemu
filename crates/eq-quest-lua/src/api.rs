@@ -1885,6 +1885,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
             .unwrap_or_default())
     });
+    m.add_method("ResetTrade", |_, e, ()| {
+        client_only(e, "ResetTrade")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ResetTrade,
+        });
+        Ok(())
+    });
     m.add_method("SetGM", |_, e, on: bool| {
         if e.r.kind == EntKind::Client {
             e.host.act(HostAction::MobOp {

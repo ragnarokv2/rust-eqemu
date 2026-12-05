@@ -11106,7 +11106,7 @@ zone/trading.cpp Client::IsInBuyerSpace	unknown		-
 zone/trading.cpp Client::ModifyBuyLine	unknown		-	
 zone/trading.cpp Client::NukeTraderItem	present	crates/zone/src/trader.rs	-	
 zone/trading.cpp Client::RemoveItemFromBuyLineMap	unknown		-	
-zone/trading.cpp Client::ResetTrade	present	crates/zone/src/trade_pc.rs	-	
+zone/trading.cpp Client::ResetTrade	present	crates/eq-quest-lua/src/host.rs	-	
 zone/trading.cpp Client::ReturnTraderReq	unknown		-	
 zone/trading.cpp Client::SellToBuyer	unknown		-	
 zone/trading.cpp Client::SendBarterBuyerClientMessage	unknown		-	

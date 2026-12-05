@@ -417,7 +417,8 @@ impl Server {
             MobOp::SetGmStatus(_)
             | MobOp::UpdateAdmin(_)
             | MobOp::QuestReadBook { .. }
-            | MobOp::ReadBookByName { .. } => {}
+            | MobOp::ReadBookByName { .. }
+            | MobOp::ResetTrade => {}
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)
@@ -1151,6 +1152,24 @@ impl Server {
         }
         self.quest_send_book(id, ty, text);
     }
+
+    /// Client::ResetTrade: the trade coin goes back to the purse (AddMoneyToPP) and the trade
+    /// slot items to the inventory. Unlike the C++ the trade coin is cleared too, so a trade that
+    /// still completes cannot hand the same coin over again.
+    pub(crate) async fn quest_reset_trade(&mut self, id: u16) {
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
+        let [copper, silver, gold, platinum] = std::mem::take(&mut c.trade.coin);
+        let coin = crate::loot::Coin {
+            copper,
+            silver,
+            gold,
+            platinum,
+        };
+        self.add_money_to_pp(id, coin).await;
+        self.trade_return_items(id).await;
+    }
 }
 
 #[cfg(test)]
@@ -1407,6 +1426,27 @@ mod tests {
             .collect();
         assert_eq!(books.len(), 1);
         assert_eq!(books[0].1, b"\xff\x01\0\0\0\0\0\0\0\0Hi\0");
+    }
+
+    /// Client:ResetTrade puts the trade coin back in the purse and empties the trade coin.
+    /// Before, the method was missing.
+    #[tokio::test]
+    async fn reset_trade_returns_the_coin() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.pp.platinum = 5;
+        c.trade.coin = [1, 2, 3, 4];
+        let cid = s.entity.add_client(c);
+        s.quest_reset_trade(cid).await;
+        let c = &s.entity.clients[&cid];
+        assert_eq!(
+            (c.pp.copper, c.pp.silver, c.pp.gold, c.pp.platinum),
+            (1, 2, 3, 9)
+        );
+        assert_eq!(c.trade.coin, [0; 4]);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

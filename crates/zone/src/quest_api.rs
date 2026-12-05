@@ -1067,6 +1067,7 @@ impl Server {
                 eq_quest_lua::MobOp::ReadBookByName { name, ty } => {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
+                eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,

@@ -1076,3 +1076,5 @@ functions	world/zoneserver.cpp ZoneServer::SendGroupIDs	present	crates/world/src
 functions	world/zoneserver.cpp ZoneServer::SendKeepAlive	excluded		no caller: grep of world/ zone/ common/ for SendKeepAlive finds only the declaration and definition
 functions	world/zoneserver.cpp ZoneServer::ZoneServer	present	crates/world/src/zones.rs	pub fn zones_add(
 functions	world/zoneserver.cpp ZoneServer::~ZoneServer	present	crates/world/src/zones.rs	self.cle_remove_zs_ref(id);
+functions	zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+functions	zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	// Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender

@@ -3486,7 +3486,7 @@ zone/groups.cpp Group::SetMainTank	present	crates/zone/src/groups.rs	-
 zone/groups.cpp Group::SetNPCMarker	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SplitMoney	present	crates/zone/src/titles.rs	-	
-zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/groups.cpp Group::UnDelegateMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::UnDelegateMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::UnDelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	
@@ -10635,8 +10635,8 @@ zone/raids.cpp Raid::SetNewRaidLeader	present	crates/zone/src/raids.rs	-
 zone/raids.cpp Raid::SetRaidDetails	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SplitMoney	present	crates/zone/src/titles.rs	-	
-zone/raids.cpp Raid::TeleportGroup	unknown		-	
-zone/raids.cpp Raid::TeleportRaid	unknown		-	
+zone/raids.cpp Raid::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/raids.cpp Raid::TeleportRaid	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/raids.cpp Raid::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::UpdateLevel	unknown		-	
 zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv

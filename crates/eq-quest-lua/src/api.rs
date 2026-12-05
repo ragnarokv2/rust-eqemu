@@ -264,12 +264,14 @@ impl UserData for Raid {
                     f32,
                     Option<u32>,
                 )| {
-                    let sender = sender
-                        .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r.id))
-                        .unwrap_or(0);
-                    for m in r.members.iter().filter(|m| {
-                        m.1 != 0 && m.1 != sender && (name == "TeleportRaid" || group == Some(m.2))
-                    }) {
+                    // Raid::TeleportRaid / TeleportGroup move every client of the raid (group), the sender
+                    // too (unlike Group::TeleportGroup)
+                    let _ = sender;
+                    for m in r
+                        .members
+                        .iter()
+                        .filter(|m| m.1 != 0 && (name == "TeleportRaid" || group == Some(m.2)))
+                    {
                         if r.host
                             .mob(m.1)
                             .is_some_and(|i| i.kind == Some(EntKind::Client))

@@ -1421,6 +1421,40 @@ end"#,
     assert!(host.calls()[0].ends_with(" 3 0 None"), "{:?}", host.calls());
 }
 
+/// Raid:TeleportRaid / Raid:TeleportGroup move the sender too (Raid::TeleportRaid has no sender check).
+/// Before, the sender stayed behind.
+#[test]
+fn raid_teleports_move_the_sender_too() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  r:TeleportRaid(e.other, 202, 3, 1, 2, 3, 4)
+  r:TeleportGroup(e.other, 202, 0, 5, 6, 7, 8, 0)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 1)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let moved: Vec<(u32, u32)> = host
+        .actions()
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::MovePcInstance {
+                client,
+                instance_id,
+                ..
+            } => Some((*client, *instance_id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moved, vec![(CLIENT, 3), (CLIENT, 0)]);
+}
+
 #[test]
 fn client_state_reads_and_guild_rank() {
     let (q, host, _d) = setup(

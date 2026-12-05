@@ -236,6 +236,16 @@ impl Server {
         let Some(to) = self.combat_body(target) else {
             return;
         };
+        // Mob::CommonDamage's AddToHateList(attacker): a client's list counts while the zone runs it (charmed,
+        // link dead)
+        if source != target
+            && self.entity.mob_ref(source).is_some()
+            && let Some(c) = self.entity.clients.get_mut(&target)
+            && c.fear_run.is_some()
+            && (c.ld_ai || c.charmed_by.is_some())
+        {
+            c.combat.hate.add(source, 0, hit.damage_done);
+        }
         // Client::Damage: a player's hit on another player is cut to 67% (80% for archery and
         // throwing); NPC::Attack: a player's pet does half to a player
         let pvp_hit;

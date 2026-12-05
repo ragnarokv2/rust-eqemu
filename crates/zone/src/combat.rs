@@ -2097,13 +2097,9 @@ impl Server {
             hit.damage_done += hit.damage_done * pct / 100
                 + eq_formulas::combat::positional_dmg_taken_amt(&d, a.behind);
         }
+        // a crippling blow's stun is `defender->Stun()`: OP_Stun to a client, a cast interrupted, a longer stun kept
         if let Some(ms) = stun {
-            if let Some(n) = self.entity.npcs.get_mut(&target) {
-                n.combat.stun.start(ms);
-            }
-            if let Some(c) = self.entity.clients.get_mut(&target) {
-                c.combat.stun.start(ms);
-            }
+            self.stun_mob(target, ms);
         }
         if animate {
             let packet = Animation_Struct {

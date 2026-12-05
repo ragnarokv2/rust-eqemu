@@ -1824,10 +1824,13 @@ impl Server {
                 {
                     continue;
                 }
+                // a filter without a mob (explore) never meets a match list
+                let no_mob = mob.type_id == 0 && mob.name.is_empty();
                 if !act.npc_match_list.is_empty()
-                    && !is_in_match_list_partial(&act.npc_match_list, &mob.name)
-                    && !is_in_match_list_partial(&act.npc_match_list, &mob.clean)
-                    && !is_in_match_list_u32(&act.npc_match_list, mob.type_id)
+                    && (no_mob
+                        || !is_in_match_list_partial(&act.npc_match_list, &mob.name)
+                            && !is_in_match_list_partial(&act.npc_match_list, &mob.clean)
+                            && !is_in_match_list_u32(&act.npc_match_list, mob.type_id))
                 {
                     continue;
                 }
@@ -2032,55 +2035,29 @@ impl Server {
         max_taken
     }
 
+    /// ClientTaskState::UpdateTasksOnExplore: CanUpdate with no mob at the client's position: an Explore
+    /// activity with an area counts inside its box (with TaskSystem:EnableTaskProximity), one without anywhere
+    /// in its zone
     pub async fn handle_task_explore(&mut self, client_id: u16, pos: [f32; 3]) {
-        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+        if !self.rules.b("TaskSystem:EnableTaskSystem")
+            || !self
+                .entity
+                .clients
+                .get(&client_id)
+                .is_some_and(|c| c.tasks.has_explore_task)
+        {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
-            };
-            if !c.tasks.has_explore_task {
-                return;
-            }
-            let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Explore {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    let inside = if act.has_area {
-                        pos[0] >= act.min_x
-                            && pos[0] <= act.max_x
-                            && pos[1] >= act.min_y
-                            && pos[1] <= act.max_y
-                            && pos[2] >= act.min_z
-                            && pos[2] <= act.max_z
-                    } else {
-                        let dx = pos[0] - act.min_x;
-                        let dy = pos[1] - act.min_y;
-                        let dz = pos[2] - act.min_z;
-                        dx * dx + dy * dy + dz * dz <= 50.0 * 50.0
-                    };
-                    if inside {
-                        to_update.push((ti.task_id, act_id));
-                    }
-                }
-            }
-            to_update
+        let mob = TaskMob {
+            type_id: 0,
+            name: String::new(),
+            clean: String::new(),
+            pos: Some(pos),
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
+        let updates =
+            self.task_updates_for_mob(client_id, TaskActivityType::Explore, 0, 1, &mob, None);
+        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+        for (task_id, act_id) in pairs {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }

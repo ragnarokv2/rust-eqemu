@@ -802,6 +802,54 @@ mod tests {
         assert_eq!(done(&s), 3);
     }
 
+    /// ClientTaskState::UpdateTasksOnExplore: an Explore activity without an area counts anywhere in its zone, one
+    /// with an area only inside the box. Before, one without an area counted within 50 units of its min corner.
+    #[tokio::test]
+    async fn explore_counts_anywhere_without_an_area_and_inside_one() {
+        use crate::tasks::{ActivityState, ClientTaskInformation, TaskInformation};
+        let (mut s, a, _rx) = world();
+        let explore = |area: bool| ActivityInformation {
+            activity_type: TaskActivityType::Explore,
+            has_area: area,
+            min_x: 0.0,
+            max_x: 10.0,
+            min_y: 0.0,
+            max_y: 10.0,
+            min_z: 0.0,
+            max_z: 10.0,
+            goal_count: 1,
+            req_activity_id: -1,
+            ..Default::default()
+        };
+        s.tasks.tasks.insert(
+            10,
+            TaskInformation {
+                id: 10,
+                activity_count: 2,
+                activities: vec![explore(false), explore(true)],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 10,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        t.activity[1].activity_state = ActivityState::Active;
+        s.rules.set("TaskSystem:UpdateOneElementPerTask", "false");
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.tasks.active_task = t;
+        c.tasks.has_explore_task = true;
+        s.handle_task_explore(a, [500.0, 500.0, 5.0]).await;
+        let done =
+            |s: &Server, i: usize| s.entity.clients[&a].tasks.active_task.activity[i].done_count;
+        assert_eq!((done(&s, 0), done(&s, 1)), (1, 0));
+        s.handle_task_explore(a, [5.0, 5.0, 5.0]).await;
+        // the second activity done completes the task
+        let c = &s.entity.clients[&a];
+        assert!(c.tasks.completed_tasks.iter().any(|t| t.task_id == 10));
+    }
+
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
         let mut out = vec![];
         while let Ok(m) = rx.try_recv() {

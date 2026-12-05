@@ -8591,6 +8591,8 @@ end"#,
     );
 }
 
+/// The buff objects of a mob; `FindBuffBySlot` answers the slot's spell id (0 for none), as upstream's
+/// uint16. Before, it answered a Buff object.
 #[test]
 fn buff_objects_read_the_slots_of_a_mob() {
     let (q, host, _d) = setup(
@@ -8599,8 +8601,8 @@ fn buff_objects_read_the_slots_of_a_mob() {
   local buffs = e.self:GetBuffs()
   out[#out + 1] = tostring(#buffs)
   out[#out + 1] = tostring(buffs[2]:GetSpellID())
-  out[#out + 1] = tostring(e.self:FindBuffBySlot(1):GetSpellID())
-  out[#out + 1] = tostring(e.self:FindBuffBySlot(9).null) .. tostring(e.self:FindBuffBySlot(9):GetSpellID())
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(1))
+  out[#out + 1] = tostring(e.self:FindBuffBySlot(9)) .. tostring(e.self:FindBuffBySlot(-1))
   out[#out + 1] = buffs[1]:GetCasterName() .. "|" .. tostring(buffs[1]:IsPersistentBuff())
   out[#out + 1] = tostring(e.self:GetBuffSlotFromType(5))
   e.self:Say(table.concat(out, ","))
@@ -8611,7 +8613,7 @@ end"#,
     assert!(
         host.calls()
             .iter()
-            .any(|c| c.contains("3,101,101,true0,|false,-1")),
+            .any(|c| c.contains("3,101,101,00,|false,-1")),
         "{:?}",
         host.calls()
     );

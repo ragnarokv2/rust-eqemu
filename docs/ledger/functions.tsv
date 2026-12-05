@@ -10881,7 +10881,7 @@ zone/spells.cpp Mob::DoCastingChecksZoneRestrictions	present	crates/zone/src/blo
 zone/spells.cpp Mob::DoSpellInterrupt	present	crates/zone/src/spells.rs	-	
 zone/spells.cpp Mob::DrawDebugCoordinateNode	excluded	pathing debug markers behind Map:MobPathingVisualDebug	-	evidence.tsv
 zone/spells.cpp Mob::FindBuff	present	crates/eq-quest-lua/src/api.rs	-	
-zone/spells.cpp Mob::FindBuffBySlot	unknown		-	
+zone/spells.cpp Mob::FindBuffBySlot	present	crates/eq-quest-lua/src/buff_api.rs	-	
 zone/spells.cpp Mob::FindType	present	crates/eq-quest-lua/src/host.rs	-	
 zone/spells.cpp Mob::GetAOERange	present	crates/zone/src/quest_act.rs	-	
 zone/spells.cpp Mob::GetBuffSlotFromType	present	crates/zone/src/quest_mob_get.rs	-	

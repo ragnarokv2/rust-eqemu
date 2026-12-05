@@ -629,6 +629,23 @@ impl GuildManager {
         if n.is_empty() { "Member" } else { n.as_str() }
     }
 
+    /// BaseGuildManager::GetGuildBankerStatus: the leader, or a rank with all four bank
+    /// permissions.
+    pub fn get_guild_banker_status(&self, guild_id: u32, rank: u8) -> bool {
+        if self.get_guild(guild_id).is_none() {
+            return false;
+        }
+        rank == GUILD_LEADER
+            || [
+                GUILD_ACTION_BANK_DEPOSIT_ITEMS,
+                GUILD_ACTION_BANK_PROMOTE_ITEMS,
+                GUILD_ACTION_BANK_VIEW_ITEMS,
+                GUILD_ACTION_BANK_WITHDRAW_ITEMS,
+            ]
+            .iter()
+            .all(|&a| self.check_permission(guild_id, rank, a))
+    }
+
     pub fn check_permission(&self, guild_id: u32, rank: u8, action: u32) -> bool {
         if rank == 0 || rank > GUILD_MAX_RANK {
             return false;
@@ -1144,6 +1161,21 @@ impl GuildManager {
     }
 
     /// Builds OP_GuildMOTD packet buffer.
+    /// Client::SendGuildURL / SendGuildChannel's packet: OP_GuildUpdate with the guild's URL or
+    /// channel (`GetGuildURL` / `GetGuildChannel`: none for an unknown guild).
+    pub fn url_channel_packet(&self, guild_id: u32, url: bool) -> Option<Vec<u8>> {
+        let g = self.get_guild(guild_id)?;
+        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
+        if url {
+            p.action = GUILD_UPDATE_URL;
+            strcpy(&mut p.text, g.url.as_bytes());
+        } else {
+            p.action = GUILD_UPDATE_CHANNEL;
+            strcpy(&mut p.text, g.channel.as_bytes());
+        }
+        Some(to_vec(&p))
+    }
+
     pub fn make_guild_motd(&self, guild_id: u32, viewer_name: &[u8]) -> Vec<u8> {
         let mut motd_struct: GuildMOTD_Struct = zeroed();
         strcpy(&mut motd_struct.name, viewer_name);
@@ -1315,7 +1347,6 @@ impl GuildManager {
 }
 
 impl crate::Server {
-    /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     /// BaseGuildManager::SetGuildURL / BaseGuildManager::SetGuildChannel (the row and the cache,
     /// then the guild refresh), then ZoneGuildManager::SendToWorldGuildURL /
     /// ZoneGuildManager::SendToWorldGuildChannel.
@@ -1354,18 +1385,9 @@ impl crate::Server {
         if gid == GUILD_NONE {
             return;
         }
-        let Some(g) = self.guilds.get_guild(gid) else {
+        let Some(b) = self.guilds.url_channel_packet(gid, url) else {
             return;
         };
-        let mut p: GuildUpdateURLAndChannel_Struct = zeroed();
-        if url {
-            p.action = GUILD_UPDATE_URL;
-            strcpy(&mut p.text, g.url.as_bytes());
-        } else {
-            p.action = GUILD_UPDATE_CHANNEL;
-            strcpy(&mut p.text, g.channel.as_bytes());
-        }
-        let b = to_vec(&p);
         for c in self.entity.clients.values_mut() {
             if c.guild_id == gid {
                 c.queue(OP_GuildUpdate, b.clone());
@@ -1373,6 +1395,32 @@ impl crate::Server {
         }
     }
 
+    /// EntityList::GuildSetPreRoFBankerFlag: the banker flag of each member of that rank in
+    /// this zone, saved and sent to world as a rank update (no rank change).
+    async fn guild_set_pre_rof_banker_flag(&mut self, gid: u32, rank: u8, on: bool) {
+        let members: Vec<(u32, Vec<u8>)> = self
+            .entity
+            .clients
+            .values()
+            .filter(|c| c.guild_id == gid && c.guildrank == rank)
+            .map(|c| (c.character_id, c.name.clone()))
+            .collect();
+        for (char_id, name) in members {
+            self.db
+                .raw(&format!(
+                    "UPDATE {} SET `banker` = {} WHERE `char_id` = {char_id}",
+                    self.db.t("guild_members"),
+                    u8::from(on)
+                ))
+                .await;
+            let alt = GuildManager::get_char_info(&self.db, char_id)
+                .await
+                .is_some_and(|c| c.alt);
+            GuildManager::send_rank_update_flag(&self.world, gid, &name, rank, on, alt, true);
+        }
+    }
+
+    /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
     pub async fn world_handle_guild_message(&mut self, op: u16, d: &[u8]) {
         use crate::servertalk::*;
         match op {
@@ -1603,6 +1651,15 @@ impl crate::Server {
                 if func_id == GUILD_ACTION_DISPLAY_GUILD_NAME {
                     self.send_guild_spawn_appearance_for_guild(gid);
                 }
+                // ZoneGuildManager::IsActionABankAction: a bank permission change sets the
+                // banker flag of the rank's members here to whether the rank has all four
+                if (GUILD_ACTION_BANK_DEPOSIT_ITEMS..=GUILD_ACTION_BANK_PROMOTE_ITEMS)
+                    .contains(&func_id)
+                {
+                    let on = self.guilds.get_guild_banker_status(gid, rank as u8);
+                    self.guild_set_pre_rof_banker_flag(gid, rank as u8, on)
+                        .await;
+                }
             }
             OP_GUILD_RANK_NAME_CHANGE => {
                 let Some(s) = pod::read::<ServerGuildRankNameChange>(d) else {
@@ -1753,16 +1810,31 @@ impl crate::Server {
         }
     }
 
+    /// EntityList::SendGuildMembersList: Client::SendGuildMembersList to the guild's clients
+    /// here: the member list headed by the guild's name, then the MOTD, the channel and the URL
+    /// (the list clears those in the client).
     pub async fn send_guild_members_list_to_guild(&mut self, guild_id: u32) {
         if guild_id == GUILD_NONE || guild_id == 0 {
             return;
         }
+        let gname = self
+            .guilds
+            .get_guild_name(guild_id)
+            .unwrap_or_default()
+            .to_string();
+        let Some(buf) = GuildManager::make_guild_members(&self.db, guild_id, &gname).await else {
+            return;
+        };
+        let extra: Vec<Vec<u8>> = [false, true]
+            .iter()
+            .filter_map(|&url| self.guilds.url_channel_packet(guild_id, url))
+            .collect();
         for c in self.entity.clients.values_mut() {
             if c.guild_id == guild_id {
-                let name = String::from_utf8_lossy(&c.name).to_string();
-                if let Some(buf) = GuildManager::make_guild_members(&self.db, guild_id, &name).await
-                {
-                    c.queue(OP_GuildMemberList, buf);
+                c.queue(OP_GuildMemberList, buf.clone());
+                c.queue(OP_GuildMOTD, self.guilds.make_guild_motd(guild_id, &c.name));
+                for p in &extra {
+                    c.queue(OP_GuildUpdate, p.clone());
                 }
             }
         }
@@ -2003,6 +2075,99 @@ mod tests {
                 .iter()
                 .any(|(o, d)| *o == OP_SimpleMessage && d[..4] == 1377u32.to_le_bytes())
         );
+    }
+
+    /// EntityList::SendGuildMembersList: the list is headed by the guild's name and followed by
+    /// the MOTD, the channel and the URL. Before, it carried the member's own name and nothing
+    /// followed, so the guild window lost its channel and URL.
+    #[tokio::test(flavor = "current_thread")]
+    async fn the_member_list_names_the_guild_and_resends_motd_channel_url() {
+        use crate::client::Client;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.guilds.guilds.insert(
+            5,
+            Guild {
+                id: 5,
+                name: "Fivers".into(),
+                url: "u".into(),
+                channel: "c".into(),
+                ..Default::default()
+            },
+        );
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Member".to_vec();
+        c.guild_id = 5;
+        let id = s.entity.add_client(c);
+        s.send_guild_members_list_to_guild(5).await;
+        let out = &s.entity.clients[&id].outbox;
+        let ops: Vec<_> = out.iter().map(|(o, _)| *o).collect();
+        assert_eq!(
+            ops,
+            [
+                OP_GuildMemberList,
+                OP_GuildMOTD,
+                OP_GuildUpdate,
+                OP_GuildUpdate
+            ]
+        );
+        assert!(out[0].1.starts_with(b"Fivers\0"));
+        assert_eq!(&out[2].1[..4], &GUILD_UPDATE_CHANNEL.to_le_bytes());
+        assert_eq!(&out[3].1[..4], &GUILD_UPDATE_URL.to_le_bytes());
+    }
+
+    /// ServerOP_GuildPermissionUpdate of a bank permission: the members of that rank here get
+    /// their banker flag from whether the rank now has all four bank permissions
+    /// (EntityList::GuildSetPreRoFBankerFlag). Before, the flag never followed the permissions.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_bank_permission_change_sets_the_rank_s_banker_flag() {
+        use crate::client::Client;
+        use crate::servertalk::{OP_GUILD_PERMISSION_UPDATE, OP_GUILD_RANK_UPDATE};
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut g = Guild {
+            id: 5,
+            ..Default::default()
+        };
+        // rank 3 has deposit, promote and view, not withdraw
+        g.permissions[GUILD_ACTION_BANK_WITHDRAW_ITEMS as usize] &= !rank_permission_bit(3);
+        for a in [
+            GUILD_ACTION_BANK_DEPOSIT_ITEMS,
+            GUILD_ACTION_BANK_PROMOTE_ITEMS,
+            GUILD_ACTION_BANK_VIEW_ITEMS,
+        ] {
+            g.permissions[a as usize] |= rank_permission_bit(3);
+        }
+        s.guilds.guilds.insert(5, g);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.name = b"Banky".to_vec();
+        c.guild_id = 5;
+        c.guildrank = 3;
+        s.entity.add_client(c);
+        let update = |value: u32| {
+            let mut u: ServerGuildPermissionUpdate_Struct = zeroed();
+            u.guild_id = 5;
+            u.rank = 3;
+            u.function_id = GUILD_ACTION_BANK_WITHDRAW_ITEMS;
+            u.function_value = value;
+            pod::to_vec(&u)
+        };
+        let banker = |rx: &mut tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>| {
+            std::iter::from_fn(|| rx.try_recv().ok())
+                .filter(|f| u16::from_le_bytes([f[9], f[10]]) == OP_GUILD_RANK_UPDATE)
+                .map(|f| {
+                    pod::read::<ServerGuildRankUpdate_Struct>(&f[11..])
+                        .unwrap()
+                        .banker
+                })
+                .collect::<Vec<u32>>()
+        };
+        s.world_handle_guild_message(OP_GUILD_PERMISSION_UPDATE, &update(1))
+            .await;
+        assert_eq!(banker(&mut rx), [1]);
+        s.world_handle_guild_message(OP_GUILD_PERMISSION_UPDATE, &update(0))
+            .await;
+        assert_eq!(banker(&mut rx), [0]);
     }
 
     #[test]

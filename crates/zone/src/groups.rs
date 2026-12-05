@@ -456,6 +456,7 @@ async fn db_clear_group(db: &crate::db::Db, gid: u32) {
     }
 }
 
+/// Database::SetGroupLeaderName
 async fn db_set_leader(db: &crate::db::Db, gid: u32, leader_name: &str) {
     use mysql_async::prelude::Queryable;
     if let Some(pool) = &db.pool {
@@ -513,11 +514,12 @@ pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
     vec![]
 }
 
+/// Database::GetGroupLeaderName
 pub async fn db_get_leader(db: &crate::db::Db, gid: u32) -> Option<String> {
     db_get_leader_row(db, gid).await.map(|r| r.leadername)
 }
 
-/// The `group_leaders` row: the leader, and the roles (`GetGroupLeadershipInfo`).
+/// The `group_leaders` row: the leader, and the roles (Database::GetGroupLeadershipInfo).
 pub async fn db_get_leader_row(db: &crate::db::Db, gid: u32) -> Option<GroupLeaders> {
     if let Some(pool) = &db.pool {
         if let Ok(mut conn) = pool.get_conn().await {

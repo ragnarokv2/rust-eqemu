@@ -99,9 +99,7 @@ impl Server {
             .wrapping_add((now - c.pp.lastlogin as i64) as u32);
         c.pp.timePlayedMin = c.total_seconds_played / 60;
         // RestTimer: GetRestTimer() (the saved value while a mob hates us, else the time left)
-        if c.vitals.aggro_count == 0 {
-            c.pp.RestTimer = c.vitals.rest_timer.remaining() / 1000;
-        }
+        c.pp.RestTimer = c.get_rest_timer();
         c.pp.lastlogin = now as u32;
         c.tribute_save_state();
         if c.pp.hunger_level < 0 {

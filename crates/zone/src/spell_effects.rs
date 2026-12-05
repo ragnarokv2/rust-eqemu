@@ -480,6 +480,27 @@ impl Server {
                         .is_some_and(|p| self.entity.clients.contains_key(&p.owner))
                 }))
         {
+            // Client::UpdateRestTimer: a client helping another (or another's pet) takes on
+            // the longer rest timer
+            if caster != target && self.entity.clients.contains_key(&caster) {
+                let other = if self.entity.clients.contains_key(&target) {
+                    Some(target)
+                } else {
+                    self.entity
+                        .npcs
+                        .get(&target)
+                        .and_then(|n| n.pet.as_ref())
+                        .map(|p| p.owner)
+                        .filter(|o| *o != caster)
+                };
+                if let Some(t) = other
+                    .and_then(|o| self.entity.clients.get(&o))
+                    .map(|c| c.get_rest_timer())
+                    && let Some(c) = self.entity.clients.get_mut(&caster)
+                {
+                    c.update_rest_timer(&self.rules, t);
+                }
+            }
             let missing = self.mob_hp(target).map_or(0, |(hp, max)| (max - hp).max(0));
             let hate = self.check_heal_aggro_amount(caster, entry, target, missing);
             self.add_heal_aggro(target, caster, hate);

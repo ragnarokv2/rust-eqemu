@@ -567,6 +567,34 @@ impl Client {
         self.vitals.ooc_regen = true;
     }
 
+    /// Client::GetRestTimer: the saved rest time while a mob hates us, else the time left
+    /// (seconds).
+    pub fn get_rest_timer(&self) -> u32 {
+        if self.vitals.aggro_count != 0 {
+            self.pp.RestTimer
+        } else {
+            self.vitals.rest_timer.remaining() / 1000
+        }
+    }
+
+    /// Client::UpdateRestTimer: a helpful spell on someone takes on their rest timer when it is
+    /// longer than ours (the saved one while a mob hates us, else the running one and the client).
+    pub fn update_rest_timer(&mut self, rules: &Rules, new_timer: u32) {
+        if new_timer == 0 || !rules.b("Character:RestRegenEnabled") {
+            return;
+        }
+        if self.vitals.aggro_count != 0 {
+            if self.pp.RestTimer < new_timer {
+                self.pp.RestTimer = new_timer;
+            }
+        } else if self.vitals.rest_timer.remaining() / 1000 < new_timer {
+            self.vitals.rest_timer.start(new_timer * 1000);
+            let mut b = vec![0u8];
+            b.extend(new_timer.to_le_bytes());
+            self.queue(OP_RestState, b);
+        }
+    }
+
     /// Client::IncrementAggroCount: the first mob that hates us ends the rest state
     pub fn increment_aggro(&mut self, rules: &Rules) {
         self.vitals.aggro_count += 1;

@@ -139,7 +139,7 @@ pub fn item_faction_bonus(c: &Client, faction_id: i32) -> i32 {
             return;
         }
         if !is_tribute
-            && !item.is_equipable(c.pp.race as u16, u16::from(c.class_))
+            && !item.is_equipable_mask(c.pp.race as u16, u16::from(c.class_), c.class_mask)
             && item.ItemType != 14
             && item.ItemType != 15
         {
@@ -204,6 +204,7 @@ struct Ctx<'a> {
     level: u8,
     race: u16,
     class: u8,
+    class_mask: u32,
     rules: &'a Rules,
     /// itembonuses.ItemATKCap + the spell and AA parts
     atk_cap_extra: i32,
@@ -231,7 +232,7 @@ fn add_item(
     // IsClient && !IsEquipable(base race, class): food and drink still count
     if cx.is_client
         && !is_tribute
-        && !item.is_equipable(cx.race, u16::from(cx.class))
+        && !item.is_equipable_mask(cx.race, u16::from(cx.class), cx.class_mask)
         && item.ItemType != 14 /* food */
         && item.ItemType != 15
     /* drink */
@@ -496,6 +497,7 @@ impl ItemBonuses {
             level,
             race: 0,
             class: 0,
+            class_mask: 0,
             rules,
             atk_cap_extra: 0,
             is_client: false,
@@ -522,6 +524,7 @@ impl ItemBonuses {
             level: c.level,
             race: c.pp.race as u16,
             class: c.class_,
+            class_mask: c.class_mask,
             rules,
             atk_cap_extra: atk_cap_extra(c),
             is_client: true,

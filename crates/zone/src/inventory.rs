@@ -1704,7 +1704,7 @@ impl Server {
                 }
             } else if mi.number_in_stack as i16 >= src_i.charges {
                 let Some(cl) = self.cl(id) else { return false };
-                if !cl.items.inv.swap_item(src, dst, 0, 0, 0, 0).0 {
+                if !cl.items.inv.swap_item(src, dst, 0, 0, 0, 0, 0).0 {
                     return false;
                 }
                 log!(
@@ -1743,7 +1743,10 @@ impl Server {
                 }
                 // SetMaterial: the material/tint profile is not ported
             }
-            let (ok, fail) = cl.items.inv.swap_item(src, dst, race, class, deity, level);
+            let (ok, fail) =
+                cl.items
+                    .inv
+                    .swap_item(src, dst, race, class, cl.class_mask, deity, level);
             if !ok {
                 let m = match fail {
                     SwapFail::RaceClass | SwapFail::Deity => {

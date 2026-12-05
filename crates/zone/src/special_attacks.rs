@@ -162,10 +162,10 @@ pub(crate) struct ItemView {
 
 pub(crate) fn item_view(c: &Client, slot: i16) -> Option<ItemView> {
     let i = c.items.inv.get(slot)?;
-    Some(view_of(i, c.pp.race as u16, c.class_))
+    Some(view_of(i, c.pp.race as u16, c.class_, c.class_mask))
 }
 
-pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
+pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8, class_mask: u32) -> ItemView {
     let aug = |f: fn(&ItemInstance) -> i64| (0..6).filter_map(|n| i.augment(n)).map(f).sum::<i64>();
     ItemView {
         id: i.id(),
@@ -185,7 +185,7 @@ pub(crate) fn view_of(i: &ItemInstance, race: u16, class: u8) -> ItemView {
             .map(|a| a.item.ReqLevel)
             .fold(i.item.ReqLevel, u8::max),
         rec_level: i.item.RecLevel,
-        usable: i.is_equipable_by(race, u16::from(class)),
+        usable: i.is_equipable_by(race, u16::from(class), class_mask),
         range: i.item.Range,
         backstab: i64::from(i.item.BackstabDmg) + aug(|a| i64::from(a.item.BackstabDmg)),
         expendable_arrow: i.item.ExpendableArrow,

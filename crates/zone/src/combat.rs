@@ -1716,7 +1716,11 @@ impl Server {
                             .map(|a| a.item.ReqLevel)
                             .fold(w.item.ReqLevel, u8::max);
                         if req > c.level
-                            || !w.is_equipable_by(c.pp.race as u16, u16::from(c.class_))
+                            || !w.is_equipable_by(
+                                c.pp.race as u16,
+                                u16::from(c.class_),
+                                c.class_mask,
+                            )
                         {
                             return -1;
                         }
@@ -1732,7 +1736,12 @@ impl Server {
                     },
                 );
                 client_weapon = w.map(|w| {
-                    let view = crate::special_attacks::view_of(w, c.pp.race as u16, c.class_);
+                    let view = crate::special_attacks::view_of(
+                        w,
+                        c.pp.race as u16,
+                        c.class_,
+                        c.class_mask,
+                    );
                     (raw, c.level, c.class_, view)
                 });
                 let s = w.map_or(skill::HAND_TO_HAND, |w| weapon_skill(w.item.ItemType));

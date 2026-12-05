@@ -270,8 +270,8 @@ impl ItemInstance {
     }
 
     /// IsEquipable(race, class)
-    pub fn is_equipable_by(&self, race: u16, class: u16) -> bool {
-        self.item.Slots != 0 && self.item.is_equipable(race, class)
+    pub fn is_equipable_by(&self, race: u16, class: u16, class_mask: u32) -> bool {
+        self.item.Slots != 0 && self.item.is_equipable_mask(race, class, class_mask)
     }
 
     /// IsEquipable(slot_id)

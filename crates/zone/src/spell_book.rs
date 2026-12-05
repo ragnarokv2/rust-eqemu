@@ -191,7 +191,7 @@ impl Server {
         }
         match scribing {
             MEM_SCRIBING => {
-                let (race, class) = (c.race, c.class_);
+                let (race, class, mask) = (c.race, c.class_, c.class_mask);
                 let Some(inst) = c
                     .items
                     .inv
@@ -207,7 +207,7 @@ impl Server {
                     return;
                 };
                 if self.rules.b("Character:RestrictSpellScribing")
-                    && !inst.is_equipable_by(race, u16::from(class))
+                    && !inst.is_equipable_by(race, u16::from(class), mask)
                 {
                     if let Some(c) = self.entity.clients.get_mut(&id) {
                         c.message_string(RED, CANNOT_USE_ITEM);

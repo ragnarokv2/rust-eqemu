@@ -672,11 +672,16 @@ Two	X	5	"
         e.retain(|k, _| k.0 != id);
         e.len() != n
     }
+    fn mob_get_str(&self, id: u32, key: &'static str, args: [f64; 2]) -> Option<String> {
+        (id == 0 && key == "Group:GetLeaderName" && args[0] == 5.0).then(|| "Leader".into())
+    }
     fn instance_call(&self, c: crate::InstanceCall) -> u32 {
         use crate::InstanceCall::*;
         self.instance_log.borrow_mut().push(format!("{c:?}"));
         match c {
             Create { .. } => 41,
+            // character 0 has no instance (eq.flag_instance_by_group_leader)
+            IdOf { character: 0, .. } => 0,
             IdOf { .. } => 41,
             CheckByChar { .. } => 1,
             _ => 0,
@@ -10616,6 +10621,30 @@ end"#,
             [-2, 0],
             [0, 0],
             [2, 0]
+        ]
+    );
+}
+
+/// eq.flag_instance_by_group_leader(zone, version): an initiator with no instance of the zone joins the
+/// group leader's. Before, the function did not exist.
+#[test]
+fn flag_instance_by_group_leader_joins_the_leader_instance() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.flag_instance_by_group_leader(2, 1)
+  eq.flag_instance_by_raid_leader(2, 1)
+end"#,
+    );
+    host.mobs.borrow_mut().get_mut(&CLIENT).unwrap().group_id = 5;
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    // the client (character 0) has none; the leader "Leader" (character 6 in the fake) has 41; no raid
+    assert_eq!(
+        *host.instance_log.borrow(),
+        vec![
+            "IdOf { zone: \"UNKNOWN\", character: 0, version: 1 }",
+            "IdOf { zone: \"UNKNOWN\", character: 6, version: 1 }",
+            "Assign { instance: 41, character: 0 }",
         ]
     );
 }

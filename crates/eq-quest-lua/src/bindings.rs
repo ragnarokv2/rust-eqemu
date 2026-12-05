@@ -834,6 +834,27 @@ function eq.spawn_grid(npc_id, x, y, z, h, spacing, count)
         end
     end
 end
+-- eq.flag_instance_by_group_leader(zone_id, version) / eq.flag_instance_by_raid_leader(zone_id, version):
+-- QuestManager::FlagInstanceBy*Leader, Database::FlagInstanceBy*Leader: an initiator with no instance of the
+-- zone joins its group's (raid's) leader's instance of it
+local function flag_by_leader(c, zone_id, version, leader)
+    local zone = eq.get_zone_short_name_by_id(zone_id)
+    if eq.get_instance_id_by_char_id(zone, version, c:CharacterID()) ~= 0 then return end
+    local id = eq.get_instance_id_by_char_id(zone, version, eq.get_char_id_by_name(leader))
+    if id ~= 0 then eq.assign_to_instance_by_char_id(id, c:CharacterID()) end
+end
+function eq.flag_instance_by_group_leader(zone_id, version)
+    local c = initiator()
+    if not c then return end
+    local g = c:GetGroup()
+    if g.valid then flag_by_leader(c, zone_id, version, g:GetLeaderName()) end
+end
+function eq.flag_instance_by_raid_leader(zone_id, version)
+    local c = initiator()
+    if not c then return end
+    local r = c:GetRaid()
+    if r.valid then flag_by_leader(c, zone_id, version, r:GetLeaderName()) end
+end
 function eq.scribe_spells(max_level, min_level)
     local c = initiator()
     if c then c:ScribeSpells(min_level or 1, max_level) end

@@ -1734,6 +1734,11 @@ pub enum MobOp {
     ShowZoneShardMenu,
     /// `Client:UseAugmentContainer(container_slot)`: the sealer bag in that slot combines (`Client::UseAugmentContainer`)
     UseAugmentContainer(i32),
+    /// `Client:LockSharedTask(lock)` / `EndSharedTask([send_fail])`: world is asked about the client's shared task
+    SharedTaskLockEnd {
+        end: bool,
+        flag: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

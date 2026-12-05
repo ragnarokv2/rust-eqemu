@@ -427,6 +427,9 @@ impl Server {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
             MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
+            MobOp::SharedTaskLockEnd { end, flag } => {
+                self.quest_shared_task_lock_end(id, end, flag)
+            }
             MobOp::ShowZoneGlobalLoot => self.show_zone_global_loot(id),
             MobOp::Fling {
                 value,
@@ -1270,6 +1273,29 @@ impl Server {
         c.queue(eq_rof2::ops::OP_Fling, b);
     }
 
+    /// ClientTaskState::LockSharedTask (ServerOP_SharedTaskLock {source character, task, lock}) and
+    /// EndSharedTask (TaskManager::EndSharedTask: ServerOP_SharedTaskEnd {character, task, dz 0,
+    /// send_fail}): only with an active shared task.
+    pub(crate) fn quest_shared_task_lock_end(&mut self, id: u16, end: bool, flag: bool) {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return;
+        };
+        let task_id = c.tasks.active_shared_task.task_id;
+        if task_id == crate::tasks::TASKSLOTEMPTY {
+            return;
+        }
+        let mut b = c.character_id.to_le_bytes().to_vec();
+        b.extend(task_id.to_le_bytes());
+        let op = if end {
+            b.extend(0u32.to_le_bytes());
+            0x0317
+        } else {
+            0x0316
+        };
+        b.extend([u8::from(flag), 0, 0, 0]);
+        self.world.send(op, &b);
+    }
+
     /// Client::CalcEXP(consider_level, ignore_modifiers): the experience of a kill of the client's
     /// level (0xFF: no con scaling).
     pub(crate) fn quest_calc_exp(&self, id: u16, con: u8, ignore_mods: bool) -> Option<f64> {
@@ -1706,6 +1732,62 @@ mod tests {
         s.entity.clients.get_mut(&cid).unwrap().outbox.clear();
         s.quest_mob_op(cid, MobOp::ShowZoneGlobalLoot);
         assert!(!s.entity.clients[&cid].outbox.is_empty());
+    }
+
+    /// Client:LockSharedTask / EndSharedTask tell world about the active shared task, nothing
+    /// without one. Before, the methods were missing.
+    #[test]
+    fn a_script_locks_and_ends_the_shared_task() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.character_id = 7;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(
+            cid,
+            MobOp::SharedTaskLockEnd {
+                end: true,
+                flag: true,
+            },
+        );
+        assert!(rx.try_recv().is_err(), "no shared task");
+        s.entity
+            .clients
+            .get_mut(&cid)
+            .unwrap()
+            .tasks
+            .active_shared_task
+            .task_id = 300;
+        s.quest_mob_op(
+            cid,
+            MobOp::SharedTaskLockEnd {
+                end: false,
+                flag: true,
+            },
+        );
+        s.quest_mob_op(
+            cid,
+            MobOp::SharedTaskLockEnd {
+                end: true,
+                flag: true,
+            },
+        );
+        // frames: the opcode at 9..11, the body after
+        let a = rx.try_recv().unwrap();
+        let b = rx.try_recv().unwrap();
+        assert_eq!(
+            (&a[9..11], a.len() - 11),
+            (&0x0316u16.to_le_bytes()[..], 12)
+        );
+        assert_eq!(
+            (&b[9..11], b.len() - 11),
+            (&0x0317u16.to_le_bytes()[..], 16)
+        );
+        assert_eq!(&b[11..19], &[7, 0, 0, 0, 44, 1, 0, 0]);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

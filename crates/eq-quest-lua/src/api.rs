@@ -2034,6 +2034,28 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    m.add_method("LockSharedTask", |_, e, lock: bool| {
+        client_only(e, "LockSharedTask")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SharedTaskLockEnd {
+                end: false,
+                flag: lock,
+            },
+        });
+        Ok(())
+    });
+    m.add_method("EndSharedTask", |_, e, send_fail: Option<bool>| {
+        client_only(e, "EndSharedTask")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SharedTaskLockEnd {
+                end: true,
+                flag: send_fail.unwrap_or(false),
+            },
+        });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

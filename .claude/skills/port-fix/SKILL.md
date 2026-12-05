@@ -16,7 +16,8 @@ One loop per fix. Small commits, each with its own test, each through the whole 
   `spells.cpp`, `pets.cpp`, `world/zoneserver.cpp`...) function by function against ours, listing what differs in
   player-visible results. Closing an item with "already matches upstream" is a result too: replace the note with why.
 - Several sessions at once: each owns named areas (files or upstream files), and a session sends its list to the
-  coordinator before starting. Two sessions porting the same function cost a revert and a conflicted merge.
+  coordinator before starting. `scripts/dup-check.sh <C++ name or fn name>` lists commits on the other worker
+  branches that already touch it (exit 1 when found). Two sessions porting the same function cost a revert and a conflicted merge.
 
 ## 2. Read the C++ before writing Rust
 
@@ -44,7 +45,13 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 ## 4. Gate
 
 For each fix: `.claude/skills/port-fix/scripts/gate.sh quick <cargo test args>` (fmt, clippy, the fix's own tests,
-e.g. `-p rust-zone --lib item_use`, the ledger), about 2 minutes. A quick run with no matching test fails.
+e.g. `-p rust-zone --lib item_use`, the spell path's stack guard, the ledger), about 2 minutes. A quick run with no
+matching test fails, and so does any test binary that aborts (a stack overflow prints no "test result" line).
+
+The coordinator merges with `scripts/merge.sh` (worker branches in, ledger conflicts resolved, quick gate, push once the
+previous head's runs have finished) and moves main with `scripts/merge.sh main` (fast-forward to the newest dev head with
+green CI and Acceptance). `COMMIT="git -c user.name=... -c user.email=..."` sets the commit identity. A conflicted test
+file can be resolved with `scripts/union-tests.py <path>` (keeps both sides' tests).
 
 Then push: GitHub's CI and Acceptance run the whole suite on every push. The full gate,
 `.claude/skills/port-fix/scripts/gate.sh` (about 10 minutes), is optional: run it only when a batch changes something wide

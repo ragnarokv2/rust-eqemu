@@ -1180,12 +1180,30 @@ impl Server {
         ok(r, "UpdateWelcomeMessage");
     }
 
+    /// Client::SendBuyerGreeting: the buyer's welcome message (from its `buyer` row: a buyer in
+    /// another zone too), or "Welcome!".
     async fn send_buyer_greeting(&mut self, id: u16, buyer_char: u32) {
-        let msg = self
+        let mut msg = self
             .entity
             .by_char_id(buyer_char)
             .and_then(|b| self.entity.clients.get(&b))
             .map(|b| b.buyer.welcome.clone());
+        if msg.is_none() {
+            let db = self.db.clone();
+            msg = ok(
+                async {
+                    let mut c = db.conn().await?;
+                    db.repo::<Buyer>()
+                        .get_where(&mut c, &format!("`char_id` = '{buyer_char}'"))
+                        .await
+                }
+                .await,
+                "SendBuyerGreeting",
+            )
+            .into_iter()
+            .next()
+            .map(|b| b.welcome_message);
+        }
         match msg {
             Some(m) if !m.is_empty() => self.barter_message(id, chat_color::WHITE, &m),
             _ => self.barter_message(id, chat_color::WHITE, "Welcome!"),
@@ -2702,6 +2720,39 @@ mod tests {
         d.Stackable = u8::from(stack > 1);
         crate::pod::strn0cpy(&mut d.Name, name.as_bytes());
         d
+    }
+
+    /// Client::SendBuyerGreeting: a buyer in another zone greets with the welcome message of
+    /// its `buyer` row; no row is "Welcome!". Before, only a buyer in this zone was found.
+    #[tokio::test]
+    async fn a_buyer_elsewhere_greets_from_its_row() {
+        crate::itest::with_scratch(&[("buyer", "id = 0")], |db| async move {
+            use mysql_async::prelude::Queryable;
+            let mut conn = db.conn().await.unwrap();
+            conn.query_drop(format!(
+                "INSERT INTO {} (char_id, char_entity_id, char_name, char_zone_id, char_zone_instance_id, transaction_date, welcome_message) VALUES (77, 0, 'Far', 2, 0, NOW(), 'Bring me ore')",
+                db.t("buyer")
+            ))
+            .await
+            .unwrap();
+            let (mut s, _) = crate::itest::server(0, db.clone(), vec![]);
+            let id = add(&mut s, "Seller", 5, 0);
+            let said = |s: &mut Server| {
+                let c = s.entity.clients.get_mut(&id).unwrap();
+                let t: Vec<String> = c
+                    .outbox
+                    .iter()
+                    .map(|(_, d)| String::from_utf8_lossy(d).to_string())
+                    .collect();
+                c.outbox.clear();
+                t
+            };
+            s.send_buyer_greeting(id, 77).await;
+            assert!(said(&mut s).iter().any(|m| m.contains("Bring me ore")));
+            s.send_buyer_greeting(id, 78).await;
+            assert!(said(&mut s).iter().any(|m| m.contains("Welcome!")));
+        })
+        .await;
     }
 
     fn add(s: &mut Server, name: &str, cid: u32, plat: i32) -> u16 {

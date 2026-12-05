@@ -857,7 +857,11 @@ impl ZoneTask {
     async fn on_packet(&mut self, w: u16, d: Vec<u8>) {
         let op = eop(w);
         if w == 0 {
-            // OP_PreLogoutReply / OP_LogoutReply share the unmapped wire opcode 0 in patch_RoF2.conf
+            // OP_PreLogoutReply / OP_LogoutReply share the unmapped wire opcode 0 in patch_RoF2.conf;
+            // so does every other opcode the zone has no RoF2 number for, but those carry a body
+            if !d.is_empty() {
+                return;
+            }
             self.zeros += 1;
             if let Some(z0) = self.zoning_zeros {
                 match self.zeros - z0 {
@@ -871,6 +875,7 @@ impl ZoneTask {
                     }
                     2 => {
                         self.zoning_zeros = None;
+                        eprintln!("[eq-bot] zoning on the OP_LogoutReply");
                         if let Err(e) = self.rezone().await {
                             eprintln!("[eq-bot] zoning failed: {e}");
                             self.publish(Event::Disconnected);

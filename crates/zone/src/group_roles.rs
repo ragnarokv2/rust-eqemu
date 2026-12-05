@@ -278,7 +278,7 @@ impl Server {
 
     // ---- notifications ----
 
-    /// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
+    /// Group::NotifyMainTank / Group::NotifyMainAssist / Group::NotifyPuller (SoD and later: `OP_GroupRoles`).
     pub(crate) fn notify_role(&mut self, gid: u32, client: u16, role: Role, toggle: u8) {
         let Some(name) = self
             .group_roles(gid)

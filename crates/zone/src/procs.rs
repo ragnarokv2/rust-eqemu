@@ -328,7 +328,7 @@ impl Server {
         p.skills.as_ref().is_none_or(|l| l.contains(&skill))
     }
 
-    /// `GetWeaponSpeedbyHand` in ms: the attack timer of the hand, at least `Combat:MinHastedDelay`.
+    /// `Mob::GetWeaponSpeedbyHand` in ms: the attack timer of the hand, at least `Combat:MinHastedDelay`.
     pub(crate) fn weapon_speed(&self, id: u16, hand: i32) -> u32 {
         let (timers, ranged_ms) = if let Some(c) = self.entity.clients.get(&id) {
             (&c.combat.timers, c.combat.ranged_ms)

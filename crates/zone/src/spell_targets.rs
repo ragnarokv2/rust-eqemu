@@ -1,4 +1,4 @@
-//! Spell target selection (zone/spells.cpp: DetermineSpellTargets, Mob::AESpell, BeamDirectional,
+//! Spell target selection (zone/spells.cpp: Mob::DetermineSpellTargets, Mob::AESpell, BeamDirectional,
 //! ConeDirectional; entity.cpp: GetTargetsForConeArea): from the spell's target type to the entities
 //! it touches, for a client or an NPC caster alike.
 //!

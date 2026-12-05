@@ -1483,27 +1483,27 @@ zone/client_packet.cpp Client::Handle_OP_DelegateAbility	present	crates/zone/src
 zone/client_packet.cpp Client::Handle_OP_DeleteItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	-	
 zone/client_packet.cpp Client::Handle_OP_DeleteSpell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_Disarm	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DisarmTraps	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DoGroupLeadershipAbility	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DuelAccept	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DuelDecline	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DumpName	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Dye	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzAddPlayer	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzChooseZoneReply	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzExpeditionInviteResponse	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzListTimers	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzMakeLeader	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzPlayerList	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzQuit	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzRemovePlayer	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DzSwapPlayer	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Emote	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Disarm	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DisarmTraps	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DoGroupLeadershipAbility	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DuelAccept	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DuelDecline	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DumpName	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Dye	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzAddPlayer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzChooseZoneReply	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzExpeditionInviteResponse	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzListTimers	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzMakeLeader	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzPlayerList	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzQuit	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzRemovePlayer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DzSwapPlayer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Emote	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_EndLootRequest	present	crates/zone/src/corpse.rs	-	
-zone/client_packet.cpp Client::Handle_OP_EnvDamage	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_EvolveItem	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_FaceChange	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_EnvDamage	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_EvolveItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_FaceChange	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_FeignDeath	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_FindPersonRequest	present	crates/zone/src/find_person.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Fishing	unknown		-	

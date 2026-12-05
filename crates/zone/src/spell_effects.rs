@@ -2210,6 +2210,34 @@ pub(crate) mod tests {
         spell
     }
 
+    /// SpellFinished -> SpellOnTarget(.., use_resist_adjust = true, resist_difficulty): a single target spell between
+    /// two players is resisted with its resist_difficulty, not pvp_resist_base. Before, a player's nuke on a player
+    /// used pvp_resist_base (here: always resisted).
+    #[tokio::test]
+    async fn a_players_nuke_on_a_player_uses_its_resist_difficulty() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.level = 10;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.current_hp = 500;
+        c.max_hp = 500;
+        c.position = [1.0; 4];
+        c.pp.pvp = 1;
+        let victim = s.entity.add_client(c);
+        s.entity.clients.get_mut(&caster).unwrap().pp.pvp = 1;
+        let mut nuke = spell(370, 0, -50, 0, true);
+        nuke.formula.resist_type = 1; // magic
+        nuke.formula.resist_difficulty = -1000;
+        nuke.formula.pvp_resist_base = 1000;
+        s.spells.insert_for_test(nuke.clone());
+        s.spell_finished(caster, victim, &Arc::new(nuke)).await;
+        assert!(
+            s.entity.clients[&victim].current_hp < 500,
+            "the nuke landed"
+        );
+    }
+
     pub(crate) fn zone_fixture() -> (Server, u16, u16) {
         crate::timer::set_for_test(0);
         let (mut s, _) = crate::itest::server(

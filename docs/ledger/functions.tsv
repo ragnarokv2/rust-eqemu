@@ -14498,7 +14498,7 @@ common/spdat.cpp IsGateSpell	present	crates/zone/src/quest_spell_preds.rs	-	evid
 common/spdat.cpp IsGroupCompleteHealSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsGroupHealOverTimeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsGroupOnlySpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsGroupSpell	present	crates/zone/src/spell_data.rs	-	
+common/spdat.cpp IsGroupSpell	present	crates/zone/src/buffs.rs	-	
 common/spdat.cpp IsHarmTouchSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHarmonySpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsHasteSpell	present	crates/zone/src/quest_spell_preds.rs	-	
@@ -14551,7 +14551,7 @@ common/spdat.cpp IsShadowStepSpell	present	crates/zone/src/quest_spell_preds.rs	
 common/spdat.cpp IsShortDurationBuff	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsSlowSpell	excluded	S1 bots: the spell type helpers of bots	-	evidence.tsv
 common/spdat.cpp IsSpellUsableInThisZoneType	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsStackableDOT	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsStackableDOT	present	crates/zone/src/buffs.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsStunSpell	present	crates/zone/src/quest_spell_preds.rs	-	
 common/spdat.cpp IsSuccorSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsSummonItemSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
@@ -14634,7 +14634,7 @@ common/strings.cpp Strings::ZoneTime	present	crates/eq-bot/src/scenario.rs	-
 common/strings.cpp wrap	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp CleanMobName	present	crates/zone/src/chat.rs	-	
 common/strings_legacy.cpp ConvertArray	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
-common/strings_legacy.cpp ConvertArrayF	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
+common/strings_legacy.cpp ConvertArrayF	present	crates/zone/src/pets.rs	-	evidence.tsv entry not needed (the scan says present)
 common/strings_legacy.cpp FormatName	present	crates/zone/src/gmcmd_dz.rs	-	
 common/strings_legacy.cpp IsAllowedWorldServerCharacterList	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/strings_legacy.cpp MakeLowerString	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

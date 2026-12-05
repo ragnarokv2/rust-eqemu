@@ -46,6 +46,12 @@ pub mod se {
     pub const CURRENT_ENDURANCE: i32 = 189;
     pub const DISPEL_BENEFICIAL: i32 = 209;
     pub const BLANK: i32 = 254;
+    pub const COMPLETE_HEAL: i32 = 101;
+    pub const BARD_AE_DOT: i32 = 334;
+    pub const MANA_BURN: i32 = 350;
+    pub const AC_V2: i32 = 416;
+    pub const GRAVITY_EFFECT: i32 = 424;
+    pub const IMPROVED_TAUNT: i32 = 444;
 }
 
 /// `RESIST_*` (common/spdat.h)

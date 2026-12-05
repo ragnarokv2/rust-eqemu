@@ -268,6 +268,9 @@ pub enum Effect {
     GetLost,
     /// STRING_FEIGNFAILED to everyone within 200
     FeignFailed,
+    /// `if (!mypet->UseBardSpellLogic()) mypet->InterruptSpell()` (an NPC's cast is never a bard's
+    /// gem song, so it always stops)
+    Interrupt,
 }
 
 /// The inputs of the command state machine that are not the pet's own state.
@@ -420,6 +423,7 @@ impl PetState {
                         e.push(Effect::Appearance(EA_STANDING));
                     } else {
                         self.set_order(PetOrder::Sit);
+                        e.push(Effect::Interrupt);
                         e.push(Effect::Appearance(1));
                     }
                 }
@@ -439,6 +443,7 @@ impl PetState {
                     e.push(Effect::Say(sid::PET_SIT_STRING, vec![]));
                     e.push(Effect::Button(button::SIT, 1));
                     self.set_order(PetOrder::Sit);
+                    e.push(Effect::Interrupt);
                     e.push(Effect::Appearance(1));
                 }
             }
@@ -566,6 +571,7 @@ impl PetState {
                         e.push(Effect::Appearance(3));
                         self.feigned = true;
                         e.push(Effect::ClearTarget);
+                        e.push(Effect::Interrupt);
                     }
                 }
             }
@@ -1097,9 +1103,10 @@ impl Server {
             }
             record.petpower = i32::from(act_power);
         }
-        // Live AA - Elemental Durability (the item bonuses of PetMaxHP are not computed)
-        let max_hp_pct =
-            self.aa_effect_sum(owner, SE_PET_MAX_HP) + self.buff_effect_sum(owner, SE_PET_MAX_HP).0;
+        // Live AA - Elemental Durability: aabonuses + itembonuses + spellbonuses .PetMaxHP
+        let max_hp_pct = self.aa_effect_sum(owner, SE_PET_MAX_HP)
+            + self.item_pet_max_hp(owner)
+            + self.buff_effect_sum(owner, SE_PET_MAX_HP).0;
         if max_hp_pct != 0 {
             t.max_hp += t.max_hp * max_hp_pct / 100;
             t.current_hp = t.max_hp;
@@ -1312,13 +1319,36 @@ impl Server {
                 }
             }
             if !activate {
-                // SPELL_UNSUMMON_SELF: the pet kills itself
-                self.remove_npc(id);
+                self.unsummon_self(id).await;
                 return None;
             }
         }
         self.send_pet_buffs(id);
         Some(id)
+    }
+
+    /// `itembonuses.PetMaxHP`: SE_PetMaxHP of the owner's worn and focus item spells
+    fn item_pet_max_hp(&self, owner: u16) -> i64 {
+        self.entity.clients.get(&owner).map_or(0, |c| {
+            c.vitals
+                .worn_all
+                .iter()
+                .filter(|f| f.id == SE_PET_MAX_HP)
+                .map(|f| i64::from(f.value))
+                .sum()
+        })
+    }
+
+    /// `CastSpell(SPELL_UNSUMMON_SELF, GetID())`, then `Kill()` if the pet is still alive: "Live like
+    /// behavior, damages self for 20K".
+    pub(crate) async fn unsummon_self(&mut self, id: u16) {
+        const SPELL_UNSUMMON_SELF: u32 = 892;
+        self.quest_cast_spell(id, id, SPELL_UNSUMMON_SELF, -1).await;
+        let hp = self.entity.npcs.get(&id).map_or(0, |n| n.current_hp);
+        if hp > 0 {
+            // Mob::Kill
+            self.apply_spell_damage(0, id, hp + 20, 0xFFFF, true).await;
+        }
     }
 
     /// AddNPC(npc, true, dont_queue = true): the spawn packet goes out now, not after 50 ms.
@@ -1510,16 +1540,19 @@ impl Server {
                     }
                 }
                 Effect::Report => {
-                    let ratio = self.entity.npcs.get(&pet).map_or(0, |n| n.hp_ratio());
+                    // ConvertArrayF(GetHPRatio()): "%0.2f"
+                    let ratio = self.entity.npcs.get(&pet).map_or(0.0, |n| {
+                        crate::special_attacks::hp_ratio(n.current_hp, n.max_hp)
+                    });
                     if let Some(c) = self.entity.clients.get_mut(&owner) {
                         c.message_string_args(
                             PET_RESPONSE,
                             sid::PET_REPORT_HP,
-                            &[ratio.to_string().as_bytes()],
+                            &[format!("{ratio:.2}").as_bytes()],
                         );
                     }
-                    // ShowBuffs: the pet buff window
-                    self.send_pet_buffs(pet);
+                    // mypet->ShowBuffs(this): the buff popup
+                    self.show_buffs_of(owner, crate::gmcmd_cmds::Tgt::Npc(pet));
                 }
                 Effect::GetLost => {
                     if let Some(n) = self.entity.npcs.get_mut(&pet) {
@@ -1528,6 +1561,7 @@ impl Server {
                         n.pet = None;
                     }
                 }
+                Effect::Interrupt => self.interrupt_active_spell(pet),
                 Effect::FeignFailed => {
                     let name = self.clean_name(pet);
                     self.pet_say_close_plain(pet, sid::STRING_FEIGNFAILED, &name);
@@ -2021,7 +2055,7 @@ impl Server {
             power: p.power,
             spell_id: p.spell_id,
             hp: n.current_hp,
-            mana: 0,
+            mana: n.mana,
             size: n.size,
             taunting: p.taunting,
             buffs,
@@ -2185,6 +2219,8 @@ impl Server {
         self.recalculate_buffs(pet);
         if let Some(n) = self.entity.npcs.get_mut(&pet) {
             n.current_hp = p.hp.clamp(0, n.max_hp);
+            // SetMana(m_petinfo.Mana / m_suspendedminion.Mana)
+            n.mana = p.mana.clamp(0, n.max_mana.max(0));
             if let Some(st) = n.pet.as_mut() {
                 st.taunting = p.taunting;
             }
@@ -2267,6 +2303,8 @@ impl Server {
             self.recalculate_buffs(pet);
             if let Some(n) = self.entity.npcs.get_mut(&pet) {
                 n.current_hp = p.hp.clamp(0, n.max_hp);
+                // SetMana(m_petinfo.Mana / m_suspendedminion.Mana)
+                n.mana = p.mana.clamp(0, n.max_mana.max(0));
                 if let Some(st) = n.pet.as_mut() {
                     st.taunting = p.taunting;
                 }
@@ -2511,6 +2549,7 @@ mod tests {
             e,
             vec![
                 Effect::Say(sid::PET_SIT_STRING, vec![]),
+                Effect::Interrupt,
                 Effect::Appearance(1)
             ]
         );
@@ -2731,6 +2770,35 @@ mod tests {
                 && u32::from_le_bytes(p[4..8].try_into().unwrap()) == sid::CANNOT_WAKE
         });
         assert!(told);
+    }
+
+    /// PET_HEALTHREPORT: the owner hears the pet's ratio as "%0.2f" and gets the ShowBuffs popup.
+    /// Before, the ratio was a whole number and the pet buff window was sent instead of the popup.
+    #[tokio::test]
+    async fn a_health_report_gives_two_decimals_and_the_buff_popup() {
+        let (mut s, owner, _other, pet) = fixture();
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        n.max_hp = 3;
+        n.current_hp = 2;
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        s.handle_pet_commands(owner, &[cmd::HEALTHREPORT.to_le_bytes(), [0; 4]].concat())
+            .await;
+        let out = &s.entity.clients[&owner].outbox;
+        assert!(out.iter().any(|(_, b)| b.windows(5).any(|w| w == b"66.67")));
+        assert!(out.iter().any(|(o, _)| *o == OP_OnLevelMessage));
+    }
+
+    /// PET_SITDOWN: a sitting pet stops the spell it was casting (`InterruptSpell`). Before, it went on
+    /// casting while it sat.
+    #[tokio::test]
+    async fn a_pet_told_to_sit_stops_casting() {
+        let (mut s, owner, _other, pet) = fixture();
+        let sp = Arc::new(crate::spell_effects::tests::spell(5, 0, 1, 0, false));
+        s.entity.npcs.get_mut(&pet).unwrap().mob.casting.active =
+            Some(crate::spells::Cast::npc(sp, pet, 3000, 0, 0));
+        s.handle_pet_commands(owner, &[cmd::SITDOWN.to_le_bytes(), [0; 4]].concat())
+            .await;
+        assert!(!s.entity.npcs[&pet].mob.casting.is_casting());
     }
 
     /// PET_GETLOST: a charmed pet (`Charmed()`) ignores it, so a charmed NPC is never depopped by it
@@ -3027,6 +3095,50 @@ mod tests {
         assert_eq!(s.pc_pet_rampage(pet), (30, 200));
         put(&mut s, pet, 7005, 466, 40, 0);
         assert_eq!(s.pc_pet_flurry_chance(pet), 40);
+    }
+
+    /// Client::SuspendMinion / GetPetState: the pet's mana goes with it (`m_suspendedminion.Mana`).
+    /// Before, it was saved as 0, and a suspended or zoned pet came back with whatever it spawned with.
+    #[tokio::test]
+    async fn a_suspended_pet_keeps_its_mana() {
+        let (mut s, owner, _other, pet) = fixture();
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        (n.mana, n.max_mana) = (9, 20);
+        n.pet.as_mut().unwrap().spell_id = 5;
+        s.suspend_minion(owner, 1).await;
+        let saved = s.entity.clients[&owner].suspended_pet.clone().unwrap();
+        assert_eq!(saved.mana, 9);
+    }
+
+    /// A target-lock pet with nothing to lock on unsummons itself: it casts SPELL_UNSUMMON_SELF and dies
+    /// (`Kill()`) when the spell did not kill it. Before, it was removed with no death.
+    #[tokio::test]
+    async fn an_unsummoned_target_lock_pet_dies() {
+        let (mut s, _owner, _other, pet) = fixture();
+        s.entity.npcs.get_mut(&pet).unwrap().max_hp = 50;
+        s.entity.npcs.get_mut(&pet).unwrap().current_hp = 50;
+        s.unsummon_self(pet).await;
+        assert!(s.entity.npcs.get(&pet).is_none_or(|n| n.current_hp <= 0));
+    }
+
+    /// MakePoweredPet: SE_PetMaxHP of a worn item (`itembonuses.PetMaxHP`) raises the pet's HP like the
+    /// AA and the buff do. Before, the item bonus was not counted.
+    #[test]
+    fn a_worn_pet_max_hp_effect_counts() {
+        let (mut s, owner, _other, _pet) = fixture();
+        let fx = |id, value| crate::spell_bonuses::Fx {
+            id,
+            value,
+            limit: 0,
+            base: value,
+            max: 0,
+            spell: 0,
+            slot: -1,
+            additive: false,
+        };
+        s.entity.clients.get_mut(&owner).unwrap().vitals.worn_all =
+            vec![fx(SE_PET_MAX_HP, 10), fx(0, 50), fx(SE_PET_MAX_HP, 5)];
+        assert_eq!(s.item_pet_max_hp(owner), 15);
     }
 
     /// SE_SuspendPet with a pet: only a summoned pet, only one at a time, only at peace; the pet

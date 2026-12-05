@@ -1662,7 +1662,6 @@ functions	zone/tradeskills.cpp ZoneDatabase::DisableRecipe	present	crates/zone/s
 functions	zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	crates/zone/src/data_bucket.rs	`GetRecipeComponentCount`
 functions	zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
 functions	zone/trap.cpp Trap::~Trap	excluded		a destructor
-functions	zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	(`UpdateAllTraps`)
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	// DeleteCharacterAAs: grant-only abilities stay
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	present	crates/zone/src/bandolier.rs	"DeleteCharacterBandolier",
 functions	zone/zonedb.cpp ZoneDatabase::DeleteCharacterCorpse	present	crates/zone/src/player_corpse.rs	"DeleteCharacterCorpse",
@@ -4236,6 +4235,43 @@ functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go 
 functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/tribute.cpp Client::RequestGuildActiveTributes	present	crates/zone/src/guild_tribute.rs	fn request_guild_active_tributes(&mut self, guild_id: u32, enabled: u32) {
+functions	zone/tribute.cpp Client::RequestGuildFavorAndTimer	present	crates/zone/src/guild_tribute.rs	fn request_guild_favor_and_timer(&mut self, guild_id: u32) {
+functions	zone/tribute.cpp Client::SendGuildTributeOptInToggle	present	crates/zone/src/guild_tribute.rs	fn opt_in_out_reply(
+functions	zone/tribute.cpp Client::SendGuildTributeDonateItemReply	present	crates/zone/src/guild_tribute.rs	pub async fn handle_guild_tribute_donate_item(&mut self, id: u16, d: &[u8]) {
+functions	zone/tribute.cpp Client::SendGuildTributeDonatePlatReply	present	crates/zone/src/guild_tribute.rs	pub async fn handle_guild_tribute_donate_plat(&mut self, id: u16, d: &[u8]) {
+functions	zone/tribute.cpp Client::LookupTributeItemID	present	crates/zone/src/tribute.rs	async fn tribute_by_id(&mut self, id: u32) -> Option<TributeData> {
+functions	zone/tribute.cpp Client::GetTributeList	present	crates/zone/src/tribute.rs	async fn tribute_by_id(&mut self, id: u32) -> Option<TributeData> {
+functions	zone/parcels.cpp Client::SendParcelRetrieveAck	present	crates/zone/src/parcels.rs	fn send_parcel_retrieve_ack(&mut self, id: u16) {
+functions	zone/parcels.cpp Client::FindNextFreeParcelSlotUsingMemory	present	crates/zone/src/parcels.rs	pub(crate) async fn find_next_free_parcel_slot(&self, char_id: u32) -> i32 {
+functions	zone/zone_loot.cpp Zone::GetLootTableEntries	present	crates/zone/src/loot.rs	/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
+functions	zone/zone_loot.cpp Zone::GetLootdropEntries	present	crates/zone/src/loot.rs	/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
+functions	zone/zone_base_data.cpp Zone::LoadBaseData	present	crates/zone/src/combat_data.rs	pub base: Vec<BaseData>,
+functions	zone/zone_base_data.cpp Zone::ReloadBaseData	present	crates/zone/src/gmcmd_rest32.rs	// base data, skill caps and the faction tables are one `CombatData`
+functions	zone/trap.cpp EntityList::IsTrapGroupSpawned	present	crates/zone/src/traps.rs	.any(|t| t.group == e.group_ as u8 && t.trap_id != e.id as u32)
+functions	zone/zone_event_scheduler.cpp ZoneEventScheduler::SyncEventDataWithActiveEvents	present	crates/zone/src/scheduler.rs	self.scheduler.sync_active();
+functions	zone/titles.cpp TitleManager::TitleManager	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/titles.cpp TitleManager::HasTitle	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/titles.cpp Client::CheckTitle	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/main.cpp main	present	crates/zone/src/main.rs	fn main
+functions	zone/special_attacks.cpp Mob::RogueAssassinate	excluded		only Perl calls it
+functions	zone/main.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
+functions	zone/main.cpp CheckForCompatibleQuestPlugins	excluded		S3 Perl: checks the Perl quest plugin files; the port has Lua only
+functions	zone/quest_db.cpp QuestDB::QuestDB	excluded		construction
+functions	zone/aggromanager.cpp AggroMeter::AggroMeter	excluded		construction
+functions	zone/cheat_manager.cpp CheatManager::SetClient	excluded		the Rust cheat state is a field of its client; no back pointer to set
+functions	zone/zone_loot.cpp Zone::ClearLootTables	excluded		teardown of the C++ loot maps before a reload; the Rust reload replaces them
+functions	zone/command.cpp command_bot	excluded		S1 bots
+functions	zone/command.cpp command_deinit	excluded		teardown of the command map; Rust drops it
+functions	zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	excluded		the sidecar API (no such program in the port)
+functions	zone/zone_cli.cpp ZoneCLI::RanTestCommand	excluded		upstream CLI test commands of the zone binary; the port has its own tests
+functions	zone/parcels.cpp Client::SendParcelDelete	present	crates/zone/src/parcels.rs	c.queue(OP_ShopDeleteParcel, b);
+functions	zone/parcels.cpp Client::DeleteParcel	present	crates/zone/src/parcels.rs	db.repo::<CharacterParcels>().delete_one(&mut c, pid).await
+functions	zone/titles.cpp TitleManager::CreateNewPlayerSuffix	present	crates/zone/src/gmcmd_rest3.rs	/// #set title / #set title_suffix (SetTitle, SetTitleSuffix); TitleManager::CreateNewPlayerTitle and
+functions	zone/queryserv.cpp QueryServ::Connect	present	crates/zone/src/lib.rs	pub fn qs_check_for_connect_state(&mut self) {
+functions	zone/queryserv.cpp QueryServ::SendPacket	present	crates/zone/src/lib.rs	pub fn qs_send_query(&self, query: &str) {
+functions	zone/queryserv.cpp QueryServ::QueryServ	present	crates/zone/src/lib.rs	pub fn qs_check_for_connect_state(&mut self) {
+functions	zone/queryserv.cpp QueryServ::~QueryServ	excluded		a destructor
 functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
@@ -4259,3 +4295,19 @@ functions	world/client.cpp Client::ClearDataBucketsCache	excluded		no data bucke
 functions	world/shared_task_manager.cpp SharedTaskManager::PurgeExpiredSharedTasks	present	crates/world/src/shared_tasks.rs	(t.members.is_empty(), t.is_expired())
 functions	world/shared_task_manager.cpp SharedTaskManager::PrintSharedTaskState	excluded		a log line helper
 functions	world/world_boot.cpp WorldBoot::CheckForPossibleConfigurationIssues	excluded		boot-time log warnings about the address settings only; nothing on the server changes
+functions	zone/loot.cpp NPC::GetItem	excluded		no caller (grep zone/ world/ common/, Lua included; the name matches only other classes' GetItem)
+functions	zone/parcels.cpp Client::AddParcel	excluded		no caller (only its declaration in client.h; grep zone/ world/ common/, Lua included); the parcel rows are inserted by do_parcel_send (parcels.rs)
+functions	zone/quest_parser_collection.cpp QuestParserCollection::AddVar	excluded		Perl only: only PerlembParser overrides it, QuestInterface::AddVar is empty for Lua (S3 Perl)
+functions	zone/command.cpp command_notavail	excluded		the dispatch pointer before command_init and after command_deinit; the port's command table is static (gmcmd_table.rs)
+functions	zone/zone_cli.cpp ZoneCLI::RanConsoleCommand	excluded		main.cpp's logging switch for a console command; the port matches each command by name in lib.rs
+functions	zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	excluded		a developer benchmark that fills and empties data_buckets with up to a million rows, not server behaviour
+functions	zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	excluded		a developer benchmark that fills and empties data_buckets with up to a million rows, not server behaviour
+functions	zone/dialogue_window.cpp DialogueWindow::Break	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"popup_break",
+functions	zone/dialogue_window.cpp DialogueWindow::Indent	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"popup_indent",
+functions	zone/dialogue_window.cpp DialogueWindow::Link	present	crates/eq-quest-lua/src/eq_lookup_api.rs	"popup_link",
+functions	zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightNoConnections	present	crates/eq-map/src/pathfinder.rs	// GetPolyHeightNoConnections
+functions	zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::ShowPath	present	crates/zone/src/gmcmd_rest18.rs	// ShowPath: the old nodes go first
+functions	zone/titles.cpp TitleManager::GetPrefix	present	crates/zone/src/titles.rs	if suffix { t.suffix } else { t.prefix }
+functions	zone/titles.cpp TitleManager::GetSuffix	present	crates/zone/src/titles.rs	if suffix { t.suffix } else { t.prefix }
+functions	zone/aura.cpp Aura::GetOwner	present	crates/zone/src/aura.rs	pub owner: u16,
+functions	shared_memory/main.cpp main	present	crates/tools/src/shared_memory.rs	pub fn main<L: SharedLayout>(layout: L) -> ExitCode {

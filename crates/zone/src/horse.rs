@@ -93,6 +93,7 @@ impl Server {
             );
             return;
         };
+        let runspeed = t.runspeed;
         let horse = self.add_npc(Npc::new(t, 0, position, None));
         // the C++ names it after NPC::NPC made the name unique, so this one stays as it is
         let exact = [name.as_slice(), b"`s_Mount00".as_slice()].concat();
@@ -103,6 +104,9 @@ impl Server {
         for ns in &mut self.npcs.spawn_queue {
             if ns.spawn.spawnId == u32::from(horse) {
                 crate::pod::strcpy(&mut ns.spawn.name, &exact);
+                // Horse::FillSpawnStruct (sent by Mob::CreateHorseSpawnPacket): no owner, the mount's own speed
+                ns.spawn.petOwnerId = 0;
+                ns.spawn.runspeed = runspeed;
             }
         }
         self.set_horse_id(id, horse);
@@ -222,6 +226,12 @@ mod tests {
         let n = &s.entity.npcs[&h];
         assert_eq!(n.name, b"Rider`s_Mount00".to_vec());
         assert_eq!(n.position, [5.0, 6.0, 7.0, 8.0]);
+        let ns = (s.npcs.spawn_queue.iter())
+            .find(|ns| ns.spawn.spawnId == u32::from(h))
+            .unwrap()
+            .spawn;
+        let (speed, owner) = (ns.runspeed, ns.petOwnerId);
+        assert_eq!((speed, owner), (2.0, 0));
         // a mount is no target (IsAttackAllowed) and survives a zone depop
         assert!(n.is_horse);
         assert!(!s.attack_allowed(id, h));

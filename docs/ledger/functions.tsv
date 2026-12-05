@@ -7371,7 +7371,7 @@ zone/mob.cpp Mob::SendAppearanceEffect	present	crates/zone/src/gmcmd_rest26.rs	-
 zone/mob.cpp Mob::SendAppearancePacket	present	crates/zone/src/gmcmd_more.rs	-	
 zone/mob.cpp Mob::SendHPUpdate	present	crates/zone/src/client_process.rs	-	
 zone/mob.cpp Mob::SendIllusionPacket	present	crates/zone/src/illusion.rs	-	
-zone/mob.cpp Mob::SendLevelAppearance	unknown		-	
+zone/mob.cpp Mob::SendLevelAppearance	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/mob.cpp Mob::SendRemovePlayerState	unknown		-	
 zone/mob.cpp Mob::SendRename	present	crates/zone/src/death.rs	-	
 zone/mob.cpp Mob::SendSavedAppearanceEffects	present	crates/zone/src/client_packet.rs	-	
@@ -7609,7 +7609,7 @@ zone/npc.cpp NPC::ReturnHandinItems	present	crates/eq-quest-lua/src/handin.rs	-
 zone/npc.cpp NPC::ScaleNPC	present	crates/zone/src/quest_act_npc.rs	-	
 zone/npc.cpp NPC::SendPayload	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/npc.cpp NPC::SendPositionToClients	present	crates/zone/src/zone_npcs.rs	-	
-zone/npc.cpp NPC::SetLevel	unknown		-	
+zone/npc.cpp NPC::SetLevel	present	crates/zone/src/gmcmd.rs	-	
 zone/npc.cpp NPC::SetNPCTintIndex	present	crates/zone/src/quest_mob_get.rs	-	
 zone/npc.cpp NPC::SetRecordLootStats	excluded	#lootsim counts the loot of a throwaway NPC; no record flag is needed	-	evidence.tsv
 zone/npc.cpp NPC::SetSimpleRoamBox	present	crates/zone/src/quest_act_npc.rs	-	

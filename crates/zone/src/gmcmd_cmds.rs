@@ -1057,12 +1057,44 @@ impl Server {
         }
         match t {
             Tgt::Client(i) => Box::pin(self.client_set_level(i, level)).await,
-            Tgt::Npc(i) => {
-                if let Some(n) = self.entity.npcs.get_mut(&i) {
-                    n.level = level;
-                }
-            }
+            Tgt::Npc(i) => self.npc_set_level(i, level),
         }
+    }
+
+    /// `NPC::SetLevel`: a higher level shows the level-up glow (`Mob::SendLevelAppearance`), then the zone is
+    /// told the new level (AppearanceType::WhoLevel)
+    pub(crate) fn npc_set_level(&mut self, id: u16, level: u8) {
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        let up = level > n.level;
+        n.level = level;
+        if up {
+            // LevelAppearance_Struct: spawn id, then (parm, value a, value b) five times, parms 0x4D..0x51
+            let p: [u32; 16] = [
+                u32::from(id),
+                0x4D,
+                1,
+                0,
+                0x4E,
+                2,
+                0,
+                0x4F,
+                1,
+                1,
+                0x50,
+                1,
+                1,
+                0x51,
+                2,
+                0,
+            ];
+            let b: Vec<u8> = p.iter().flat_map(|v| v.to_le_bytes()).collect();
+            self.entity
+                .queue_close_clients(id, false, 200.0, eq_rof2::ops::OP_LevelAppearance, &b);
+        }
+        // AppearanceType::WhoLevel
+        self.send_appearance(id, 1, u32::from(level), true);
     }
 
     /// Client::SetLevel(level, command = true), the skill caps and the who-level appearance

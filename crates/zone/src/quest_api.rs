@@ -1719,8 +1719,8 @@ impl Server {
             }
             HostAction::SetLevel { id, level } => {
                 let id = id as u16;
-                if let Some(n) = self.entity.npcs.get_mut(&id) {
-                    n.level = level;
+                if self.entity.npcs.contains_key(&id) {
+                    self.npc_set_level(id, level);
                 } else if self.entity.clients.contains_key(&id) {
                     Box::pin(self.client_set_level(id, level)).await;
                 }

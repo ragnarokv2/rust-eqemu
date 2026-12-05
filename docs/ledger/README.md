@@ -10,7 +10,7 @@ taken from the C++ tree by `eq-ledger extract`. The plan this belongs to is
 | Zone client opcodes | `zone-client-opcodes.tsv` | 331 | 8 | 323 | 323 | 0 | 0 | 40 |
 | World client opcodes | `world-client-opcodes.tsv` | 20 | 0 | 20 | 20 | 0 | 0 | 5 |
 | Server-to-server opcodes a program handles | `server-opcodes.tsv` | 385 | 0 | 385 | 385 | 0 | 0 | not counted |
-| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 109 |
+| GM commands | `gm-commands.tsv` | 164 | 1 | 163 | 163 | 0 | 0 | 99 |
 | `#set`, `#show` and `#find` sub commands | `gm-sub-commands.tsv` | 134 | 1 | 133 | 133 | 0 | 0 | 1 |
 | Quest events | `quest-events.tsv` | 150 | 8 | 142 | 142 | 0 | 0 | 69 |
 | Lua API | `lua-api.tsv` | 4680 | 112 | 4568 | 4538 | 30 | 0 | 4487 |

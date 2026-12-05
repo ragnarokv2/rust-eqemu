@@ -133,3 +133,76 @@ fn group7_gm_commands_with_state_answer_what_they_did() {
             .expect("camp");
     });
 }
+
+/// Commands that answer their usage line when said without arguments or with `help` (zone/gm_commands/ban.cpp,
+/// bugs.cpp, dye.cpp, emote.cpp, flagedit.cpp, givemoney.cpp, takeplatinum.cpp, nukebuffs.cpp, scale.cpp, rules.cpp).
+/// Before, no scenario said them, so a command missing from the table or answering differently went unseen.
+#[test]
+fn group7_gm_commands_usage_second_batch() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("usage2gm", "Usage2gm").await;
+        st.enter(&mut gm, "Usage2gm").await;
+        for (cmd, expect) in [
+            ("#ban", "Usage: #ban [Character Name] [Reason]"),
+            ("#bugs", "Usage: #bugs close [Bug ID]"),
+            ("#dye", "Command Syntax: #dye help"),
+            ("#emote", "Usage: #emote [Name] [Type] [Message]"),
+            ("#flagedit", "Usage: #flagedit lock"),
+            ("#givemoney", "Usage: #givemoney [Platinum]"),
+            ("#takeplatinum", "Usage: #takeplatinum [Platinum]"),
+            ("#nukebuffs help", "Usage: #nukebuffs beneficial"),
+            ("#scale", "Usage: #scale [Scale Type]"),
+            ("#rules", "Usage: #rules listsets"),
+        ] {
+            answers(&gm, cmd, expect).await;
+        }
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}
+
+/// Commands that change the GM itself and answer what they did (zone/gm_commands/givemoney.cpp,
+/// takeplatinum.cpp, nukebuffs.cpp: `Strings::Money` text, `GetTargetDescription` says "yourself").
+/// Before, no scenario said them.
+#[test]
+fn group7_gm_commands_on_self_answer_what_they_did() {
+    run_with(vec![], |st| async move {
+        let mut gm = st.new_gm("selfgm", "Selfgm").await;
+        st.enter(&mut gm, "Selfgm").await;
+        answers(
+            &gm,
+            "#givemoney 5 2 1",
+            "Added 5 platinum, 2 gold, and 1 silver to yourself.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#takeplatinum 3",
+            "Subtracted 3 platinum from yourself.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#takeplatinum 999999",
+            "Unable to subtract 999,999 platinum from yourself.",
+        )
+        .await;
+        answers(&gm, "#nukebuffs", "Faded all buffs for yourself.").await;
+        answers(
+            &gm,
+            "#nukebuffs beneficial",
+            "Faded all beneficial buffs for yourself.",
+        )
+        .await;
+        answers(
+            &gm,
+            "#nukebuffs detrimental",
+            "Faded all detrimental buffs for yourself.",
+        )
+        .await;
+        gm.camp(std::time::Duration::from_millis(500))
+            .await
+            .expect("camp");
+    });
+}

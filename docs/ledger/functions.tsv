@@ -1458,31 +1458,31 @@ zone/client_packet.cpp Client::Handle_OP_ClearBlockedBuffs	present	crates/zone/s
 zone/client_packet.cpp Client::Handle_OP_ClearNPCMarks	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_ClearSurname	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_ClickDoor	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_ClickObject	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClickObjectAction	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClientError	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClientTimeStamp	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ClientUpdate	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CombatAbility	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ConfirmDelete	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ClickObject	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClickObjectAction	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClientError	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClientTimeStamp	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ClientUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CombatAbility	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ConfirmDelete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Consent	present	crates/zone/src/player_corpse.rs	-	
-zone/client_packet.cpp Client::Handle_OP_ConsentDeny	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ConsentDeny	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Consider	present	crates/zone/src/faction.rs	-	
-zone/client_packet.cpp Client::Handle_OP_ConsiderCorpse	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Consume	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ControlBoat	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ConsiderCorpse	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Consume	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ControlBoat	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_CorpseDrag	present	crates/zone/src/player_corpse.rs	-	
 zone/client_packet.cpp Client::Handle_OP_CorpseDrop	present	crates/zone/src/player_corpse.rs	-	
-zone/client_packet.cpp Client::Handle_OP_CrashDump	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CreateObject	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CrystalCreate	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_CrystalReclaim	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Damage	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Death	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DelegateAbility	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_DeleteItem	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_CrashDump	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CreateObject	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CrystalCreate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_CrystalReclaim	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Damage	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Death	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DelegateAbility	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_DeleteItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_DeleteSpawn	present	crates/zone/src/client_packet.rs	-	
-zone/client_packet.cpp Client::Handle_OP_DeleteSpell	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_DeleteSpell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Disarm	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_DisarmTraps	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_DoGroupLeadershipAbility	unknown		-	

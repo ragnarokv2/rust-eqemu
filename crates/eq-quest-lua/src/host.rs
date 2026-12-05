@@ -1334,6 +1334,15 @@ pub enum ListOp {
     /// `DeleteNPCCorpses()` / `DeletePlayerCorpses()`
     DeleteNpcCorpses,
     DeletePlayerCorpses,
+    /// `ChannelMessage(from, channel, language, message)`: every client hears it (a say within 200 only)
+    ChannelMessage {
+        from: u32,
+        channel: u8,
+        language: u8,
+        message: String,
+    },
+    /// `ClearClientPetitionQueue()`
+    ClearClientPetitionQueue,
 }
 
 /// A question about the live zone that one mob's script call asks (answered as a number, a flag is 0 / 1).

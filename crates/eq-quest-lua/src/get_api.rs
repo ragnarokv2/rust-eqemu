@@ -261,6 +261,8 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("GetIntoxication", Client, Int),
     ("GetItemCooldown", Client, Int),
     ("GetDisciplineTimer", Client, Int),
+    ("GetMeleeMitigation", Mob, Int),
+    ("GetWeaponDamageBonus", Mob, Int),
 ];
 
 /// (Lua name, class): `MobOp::Set { key: name, args }` with the numeric arguments of the call
@@ -438,7 +440,14 @@ fn nums(args: &Variadic<Value>) -> [f64; 4] {
             Value::Integer(i) => *i as f64,
             Value::Number(n) => *n,
             Value::Boolean(b) => f64::from(u8::from(*b)),
-            Value::UserData(u) => u.borrow::<Ent>().map_or(0.0, |e| f64::from(e.r.id)),
+            // a mob by its entity id, a Lua_Item by its item id
+            Value::UserData(u) => u.borrow::<Ent>().map_or_else(
+                |_| {
+                    u.borrow::<crate::item_api::Item>()
+                        .map_or(0.0, |i| f64::from(i.id))
+                },
+                |e| f64::from(e.r.id),
+            ),
             _ => 0.0,
         };
     }

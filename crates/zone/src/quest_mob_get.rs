@@ -123,6 +123,10 @@ impl Server {
         if matches!(key, "LearnListCount" | "LearnListAt") {
             return self.quest_learn_get(id, key, args);
         }
+        // Client::GetWID (EntityList::GetClientByWID): the client's id in world
+        if key == "GetWID" {
+            return Some(f64::from(self.entity.clients.get(&id)?.wid));
+        }
         if matches!(
             key,
             "GetEnvironmentDamageModifier" | "GetInvulnerableEnvironmentDamage"
@@ -694,6 +698,17 @@ impl Server {
                     self.delete_player_corpse(id).await;
                 }
             }
+            // EntityList::ChannelMessage(from, chan, language, message): Language::MaxValue skill
+            ListOp::ChannelMessage {
+                from,
+                channel,
+                language,
+                message,
+            } => {
+                let msg = eq_db_repos::latin1_encode(&message);
+                self.entity_channel_message(from as u16, channel, language, 100, &msg);
+            }
+            ListOp::ClearClientPetitionQueue => self.clear_client_petition_queue().await,
         }
     }
 

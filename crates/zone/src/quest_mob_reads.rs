@@ -32,6 +32,8 @@ pub(crate) const KEYS: &[&str] = &[
     "CheckNPCFactionAlly",
     "IsEliteMaterialItem",
     "GetHerosForgeModel",
+    "GetMeleeMitigation",
+    "GetWeaponDamageBonus",
 ];
 
 fn b(v: bool) -> f64 {
@@ -192,6 +194,32 @@ impl Server {
                         _ => false,
                     })
             }
+            // Mob::GetMeleeMitigation: SE_MeleeMitigation of spells, items and AAs
+            "GetMeleeMitigation" => {
+                let m = m()?;
+                let f = |b: &eq_formulas::mob::StatBonuses| b.melee_mitigation_effect;
+                f64::from(f(&m.spellbonuses) + f(&m.itembonuses) + f(&m.aabonuses))
+            }
+            // Mob::GetWeaponDamageBonus(weapon item id, offhand): the uint8 answer
+            "GetWeaponDamageBonus" => {
+                let inst = self.get_item(args[0] as u32).map(|d| {
+                    crate::item_instance::ItemInstance::new(
+                        d,
+                        0,
+                        &mut crate::item_instance::Serials::default(),
+                    )
+                });
+                let v = if args[1] != 0.0 {
+                    crate::combat::weapon_damage_bonus_offhand(
+                        ms.level,
+                        inst.as_ref(),
+                        self.rules.b("Skills:UseAltSinisterStrikeFormula"),
+                    )
+                } else {
+                    crate::combat::weapon_damage_bonus(ms.level, inst.as_ref())
+                };
+                f64::from(v as u8)
+            }
             _ => return None,
         })
     }
@@ -288,6 +316,29 @@ mod tests {
             .more
             .effective_casting_level = 3;
         assert_eq!(get(&s, c, "GetCasterLevel", 0.0), Some(13.0));
+    }
+
+    /// `Mob:GetMeleeMitigation` (SE_MeleeMitigation of the buffs) and `Mob:GetWeaponDamageBonus` (no weapon:
+    /// 1 + (level - 28) / 3, as a uint8). Before, both calls were nil.
+    #[test]
+    fn melee_mitigation_and_the_weapon_damage_bonus() {
+        let (mut s, c, _) = zone_fixture();
+        let get = |s: &crate::Server, key: &str, a: [f64; 2]| s.quest_mob_reads(c, key, a);
+        assert_eq!(get(&s, "GetMeleeMitigation", [0.0; 2]), Some(0.0));
+        let sp = spell(991, 168, 12, 100, false);
+        s.spells.insert_for_test(sp.clone());
+        let row = CharacterBuffs {
+            spell_id: 991,
+            caster_level: 30,
+            ticsremaining: 50,
+            ..Default::default()
+        };
+        s.add_spell_buff(c, &sp, Buff { row, caster: c }).unwrap();
+        assert_eq!(get(&s, "GetMeleeMitigation", [0.0; 2]), Some(12.0));
+        // level 10: 1 + (10 - 28) / 3 = -5, a uint8 255 - 4
+        assert_eq!(get(&s, "GetWeaponDamageBonus", [0.0; 2]), Some(251.0));
+        s.entity.clients.get_mut(&c).unwrap().level = 60;
+        assert_eq!(get(&s, "GetWeaponDamageBonus", [0.0, 1.0]), Some(11.0));
     }
 
     #[test]

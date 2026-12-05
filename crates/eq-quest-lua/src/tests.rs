@@ -562,6 +562,9 @@ Two	X	5	"
         if id == NPC && key == "GetSpecialAbility" {
             return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
         }
+        if id == CLIENT && key == "GetWID" {
+            return Some(42.0);
+        }
         if id == CLIENT && key == "GetIP" {
             // 10.1.2.3 as in_addr.s_addr
             return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
@@ -8823,13 +8826,14 @@ end"#,
     );
 }
 
+/// The hate list reads; `GetDamageAmount` (the damage the entry did, 0 before: the call was nil).
 #[test]
 fn hate_list_reads_by_kind_amount_and_distance() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local out = {}
   out[#out + 1] = tostring(e.self:CheckAggro(e.other)) .. tostring(e.self:CheckAggro(e.self))
-  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self))
+  out[#out + 1] = tostring(e.self:GetHateAmount(e.other)) .. "/" .. tostring(e.self:GetHateAmount(e.self)) .. "/" .. tostring(e.self:GetDamageAmount(e.other))
   out[#out + 1] = tostring(e.self:GetHateListClientCount()) .. tostring(e.self:GetHateListNPCCount())
   out[#out + 1] = tostring(#e.self:GetHateListClients().entries) .. tostring(#e.self:GetHateListNPCs().entries) .. tostring(#e.self:GetShuffledHateList().entries) .. tostring(#e.self:GetHateListByDistance().entries)
   out[#out + 1] = e.self:GetHateTopClient():GetID() .. "," .. e.self:GetHateTopNPC():GetID()
@@ -8849,7 +8853,7 @@ end"#,
     assert!(
         host.calls()
             .iter()
-            .any(|c| c.contains("truefalse;50/0;11;1122;3,8;3,8;8,8")),
+            .any(|c| c.contains("truefalse;50/0/10;11;1122;3,8;3,8;8,8")),
         "{:?}",
         host.calls()
     );
@@ -10369,6 +10373,25 @@ end"#,
         host.calls()
             .iter()
             .any(|c| c.contains("3;7;8;,8;,7;8;,3;7;8;")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// `EntityList:GetClientByWID`: the client whose world id matches, the null client for none. Before, the
+/// call was nil (a Lua error).
+#[test]
+fn get_client_by_wid_finds_the_client_with_that_world_id() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local el = eq.get_entity_list()
+  e.self:Say(el:GetClientByWID(42):GetID() .. "," .. tostring(el:GetClientByWID(7).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("3,true")),
         "{:?}",
         host.calls()
     );

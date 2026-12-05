@@ -748,8 +748,8 @@ EntityList:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
 EntityList:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:CanAddHateForMob	present	crates/eq-quest-lua		method
-EntityList:ChannelMessage	missing			method
-EntityList:ClearClientPetitionQueue	missing			method
+EntityList:ChannelMessage	present	crates/eq-quest-lua		method
+EntityList:ClearClientPetitionQueue	present	crates/eq-quest-lua		method
 EntityList:ClearFeignAggro	present	crates/eq-quest-lua		method
 EntityList:DeleteNPCCorpses	present	crates/eq-quest-lua		method
 EntityList:DeletePlayerCorpses	present	crates/eq-quest-lua		method
@@ -768,7 +768,7 @@ EntityList:GetClientByAccID	present	crates/eq-quest-lua		method
 EntityList:GetClientByCharID	present	crates/eq-quest-lua		method
 EntityList:GetClientByID	present	crates/eq-quest-lua		method
 EntityList:GetClientByName	present	crates/eq-quest-lua		method
-EntityList:GetClientByWID	missing			method
+EntityList:GetClientByWID	present	crates/eq-quest-lua		method
 EntityList:GetClientList	present	crates/eq-quest-lua		method
 EntityList:GetCloseMobList	present	crates/eq-quest-lua		method, 2 overloads
 EntityList:GetCorpseByID	present	crates/eq-quest-lua		method
@@ -1675,7 +1675,7 @@ Mob:GetConsiderColor	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetCorruption	present	crates/eq-quest-lua		method
 Mob:GetDEX	present	crates/eq-quest-lua		method
 Mob:GetDR	present	crates/eq-quest-lua		method
-Mob:GetDamageAmount	missing			method
+Mob:GetDamageAmount	present	crates/eq-quest-lua		method
 Mob:GetDefaultRaceSize	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetDeity	present	crates/eq-quest-lua		method
 Mob:GetDeityName	present	crates/eq-quest-lua		method
@@ -1752,7 +1752,7 @@ Mob:GetMaxSTR	present	crates/eq-quest-lua		method
 Mob:GetMaxWIS	present	crates/eq-quest-lua		method
 Mob:GetMeleeDamageMod_SE	present	crates/eq-quest-lua		method
 Mob:GetMeleeMinDamageMod_SE	present	crates/eq-quest-lua		method
-Mob:GetMeleeMitigation	missing			method
+Mob:GetMeleeMitigation	present	crates/eq-quest-lua		method
 Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetModVulnerability	present	crates/eq-quest-lua		method
@@ -1804,7 +1804,7 @@ Mob:GetWaypointX	present	crates/eq-quest-lua		method
 Mob:GetWaypointY	present	crates/eq-quest-lua		method
 Mob:GetWaypointZ	present	crates/eq-quest-lua		method
 Mob:GetWeaponDamage	missing			method
-Mob:GetWeaponDamageBonus	missing			method
+Mob:GetWeaponDamageBonus	present	crates/eq-quest-lua		method
 Mob:GetX	present	crates/eq-quest-lua		method
 Mob:GetY	present	crates/eq-quest-lua		method
 Mob:GetZ	present	crates/eq-quest-lua		method

@@ -417,8 +417,6 @@ const SETTERS: &[(&str, Who)] = &[
     ("UntrainDiscAll", Client),
     ("LearnDisciplines", Client),
     ("SetDestructibleObject", Mob),
-    ("LockSharedTask", Client),
-    ("EndSharedTask", Client),
 ];
 
 fn allowed(e: &Ent, who: Who, name: &str) -> mlua::Result<bool> {

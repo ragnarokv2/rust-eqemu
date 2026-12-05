@@ -11002,7 +11002,7 @@ zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: e
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
-zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	2 definitions
+zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/task_manager.rs	-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	

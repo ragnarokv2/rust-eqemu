@@ -437,8 +437,18 @@ impl Server {
             }
             MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
             MobOp::MoveTo { pos, save_guard } => self.npc_move_to(id, pos, save_guard),
-            MobOp::SharedTaskLockEnd { end, flag } => {
-                self.quest_shared_task_lock_end(id, end, flag)
+            MobOp::SharedTaskLockEnd { end: false, flag } => self.lock_shared_task(id, flag),
+            MobOp::SharedTaskLockEnd { end: true, flag } => {
+                let t = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(crate::tasks::TASKSLOTEMPTY, |c| {
+                        c.tasks.active_shared_task.task_id
+                    });
+                if t != crate::tasks::TASKSLOTEMPTY {
+                    self.end_shared_task(id, t, flag);
+                }
             }
             MobOp::ShowZoneGlobalLoot => self.show_zone_global_loot(id),
             MobOp::Fling {
@@ -1315,29 +1325,6 @@ impl Server {
             b.extend(v.to_le_bytes());
         }
         c.queue(eq_rof2::ops::OP_Fling, b);
-    }
-
-    /// ClientTaskState::LockSharedTask (ServerOP_SharedTaskLock {source character, task, lock}) and
-    /// EndSharedTask (TaskManager::EndSharedTask: ServerOP_SharedTaskEnd {character, task, dz 0,
-    /// send_fail}): only with an active shared task.
-    pub(crate) fn quest_shared_task_lock_end(&mut self, id: u16, end: bool, flag: bool) {
-        let Some(c) = self.entity.clients.get(&id) else {
-            return;
-        };
-        let task_id = c.tasks.active_shared_task.task_id;
-        if task_id == crate::tasks::TASKSLOTEMPTY {
-            return;
-        }
-        let mut b = c.character_id.to_le_bytes().to_vec();
-        b.extend(task_id.to_le_bytes());
-        let op = if end {
-            b.extend(0u32.to_le_bytes());
-            0x0317
-        } else {
-            0x0316
-        };
-        b.extend([u8::from(flag), 0, 0, 0]);
-        self.world.send(op, &b);
     }
 
     /// Client::SetEXP(ExpSource::Quest, set_exp, set_aaxp, isrezzexp): the gain or loss message, the

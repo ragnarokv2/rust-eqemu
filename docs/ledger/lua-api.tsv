@@ -1669,7 +1669,7 @@ Mob:GetCasterLevel	present	crates/eq-quest-lua		method
 Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
-Mob:GetCleanName	present	crates/eq-quest-lua		method
+Mob:GetCleanName	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetCloseMobList	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetConsiderColor	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetCorruption	present	crates/eq-quest-lua		method
@@ -4026,7 +4026,7 @@ eq.count_spawned_npcs	present	crates/eq-quest-lua		function
 eq.create_door	present	crates/eq-quest-lua		function, 3 overloads
 eq.create_ground_object	present	crates/eq-quest-lua		function, 2 overloads
 eq.create_ground_object_from_model	present	crates/eq-quest-lua		function, 3 overloads
-eq.create_guild	present	crates/eq-quest-lua		function
+eq.create_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function
 eq.create_instance	present	crates/eq-quest-lua		function
 eq.create_npc	present	crates/eq-quest-lua		function
 eq.cross_zone_add_ldon_loss_by_char_id	present	crates/eq-quest-lua		function
@@ -4603,7 +4603,7 @@ eq.set_content_flag	present	crates/eq-quest-lua		function
 eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_npc.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
-eq.set_guild	present	crates/eq-quest-lua		function
+eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function
 eq.set_hotzone	present	crates/eq-quest-lua		function
 eq.set_next_hp_event	present	crates/eq-quest-lua		function
 eq.set_next_inc_hp_event	present	crates/eq-quest-lua		function

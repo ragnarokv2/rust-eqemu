@@ -17,7 +17,7 @@ unit	state	rust	eq-bot	note
 #chat	present	crates/zone/src/gmcmd_rest15.rs	tests/gm_commands.rs	command_chat
 #clearxtargets	present	crates/zone/src/gmcmd_rest.rs		command_clearxtargets
 #copycharacter	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_copycharacter
-#corpse	present	crates/zone/src/gmcmd_rest4.rs		command_corpse
+#corpse	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_corpse
 #corpsefix	present	crates/zone/src/gmcmd_gap_a.rs		command_corpsefix
 #countitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_countitem
 #damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs	command_damage
@@ -82,7 +82,7 @@ unit	state	rust	eq-bot	note
 #modifynpcstat	present	crates/zone/src/gmcmd_rest6.rs		command_modifynpcstat
 #movechar	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_movechar
 #movement	present	crates/zone/src/gmcmd_rest21.rs		command_movement
-#myskills	present	crates/zone/src/gmcmd_more.rs		command_myskills
+#myskills	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_myskills
 #mysql	present	crates/zone/src/gmcmd_gap_b.rs	tests/gm_commands.rs	command_mysql
 #mystats	present	crates/zone/src/gmcmd_more.rs		command_mystats
 #npccast	present	crates/zone/src/gmcmd_gap_b.rs		command_npccast
@@ -112,7 +112,7 @@ unit	state	rust	eq-bot	note
 #refreshgroup	present	crates/zone/src/gmcmd_gap_a.rs		command_refreshgroup
 #reload	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/full_flow.rs tests/gm_commands.rs	command_reload
 #removeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_removeitem
-#repop	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_repop
+#repop	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/uncovered.rs	command_repop
 #resetaa	present	crates/zone/src/gmcmd_rest19.rs	tests/gm_commands.rs	command_resetaa
 #resetaa_timer	present	crates/zone/src/gmcmd_rest.rs	tests/gm_commands.rs	command_resetaa_timer
 #resetdisc_timer	present	crates/zone/src/gmcmd_rest.rs		command_resetdisc_timer

@@ -38,7 +38,7 @@ OP_BoardBoat	present	crates/zone/src/client_packet.rs		connected; RoF2 0x4211; u
 OP_BookButton	present	crates/zone/src/ops_ad.rs		connected; RoF2 0x6146; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(BookButton_Struct)
 OP_Buff	present	crates/zone/src/client_packet.rs	src/soak.rs	connected; RoF2 0x659c; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(SpellBuffPacket_Struct)
 OP_BuffRemoveRequest	present	crates/zone/src/client_packet.rs		connected; RoF2 0x64f2; decoded by the RoF2 patch; upstream's handler tests VERIFY_PACKET_LENGTH(OP_BuffRemoveRequest,app,BuffRemoveRequest_Struct)
-OP_Bug	present	crates/zone/src/client_packet.rs		connected; RoF2 0x73f4; upstream's handler tests app->size!=sizeof(BugReport_Struct)
+OP_Bug	present	crates/zone/src/client_packet.rs	tests/uncovered.rs	connected; RoF2 0x73f4; upstream's handler tests app->size!=sizeof(BugReport_Struct)
 OP_Camp	present	crates/zone/src/client_packet.rs	src/bot.rs	connected; RoF2 0x28ec; upstream's handler reads nothing
 OP_CancelTask	present	crates/zone/src/client_packet.rs	src/soak.rs tests/full_flow.rs	connected; RoF2 0x39f0; upstream's handler tests app->size!=sizeof(CancelTask_Struct)
 OP_CancelTrade	present	crates/zone/src/client_packet.rs	src/bot.rs src/soak.rs tests/coverage.rs tests/full_flow.rs	connected; RoF2 0x354c; upstream's handler tests app->size!=sizeof(CancelTrade_Struct)

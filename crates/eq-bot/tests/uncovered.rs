@@ -650,3 +650,126 @@ fn group7_title_and_adventure_stats_requests_are_answered() {
         );
     });
 }
+
+/// Guilds from Lua: a character's script makes a guild it leads (`eq.create_guild`), another character's
+/// script joins it (`eq.set_guild`), and the membership is stored.
+#[test]
+fn group7_a_quest_creates_a_guild_and_puts_a_character_in_it() {
+    run_with(vec![], |st| async move {
+        let (lead, mem) = ("Luaguildlead", "Luaguildmem");
+        let mut a = st.new_character("luaguildlead", lead).await;
+        let mut b = st.new_character("luaguildmem", mem).await;
+        st.enter(&mut a, lead).await;
+        st.enter(&mut b, mem).await;
+        let p = st.prefix.clone();
+        let mut c = st.conn().await;
+        a.say("makeguild");
+        let mut gid: Option<u32> = None;
+        for _ in 0..20 {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            gid = c
+                .query_first(format!("SELECT id FROM {p}guilds WHERE name = 'Lua Guild'"))
+                .await
+                .unwrap();
+            if gid.is_some() {
+                break;
+            }
+        }
+        let gid = gid.expect("eq.create_guild made the guild");
+        b.say(&format!("joinguild {gid}"));
+        let joined = until_count(
+            &st,
+            &format!(
+                "SELECT COUNT(*) FROM {p}guild_members WHERE guild_id = {gid} AND char_id = (SELECT id FROM {p}character_data WHERE name = '{mem}')"
+            ),
+            1,
+            10,
+        )
+        .await;
+        assert_eq!(joined, 1, "eq.set_guild put the character in the guild");
+    });
+}
+
+/// A Lua mod (`mods/load_order.txt` next to the quests) defines `RegisterBug`: the client's bug report
+/// (OP_Bug) reaches the hook, which answers the reporter and takes the report over (`ignore_default`).
+#[test]
+fn group7_a_lua_mod_takes_a_bug_report_over() {
+    let tweaks = vec![
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Bugs:ReportingSystemActive', 'true')"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let name = "Bugbot";
+        let mut bot = st.new_character("bugbot", name).await;
+        st.enter(&mut bot, name).await;
+        // BugReport_Struct (8740 bytes): category name at 4, reporter at 68, the report at 2592
+        let mut bug = vec![0u8; 8740];
+        bug[4..9].copy_from_slice(b"Other");
+        bug[68..68 + name.len()].copy_from_slice(name.as_bytes());
+        let text = b"the bots found a bug";
+        bug[2592..2592 + text.len()].copy_from_slice(text);
+        let before = bot.with_model(|m| m.texts.len());
+        bot.send_raw(ops::OP_Bug, bug);
+        bot.wait_until(
+            |m| {
+                m.texts[before..]
+                    .iter()
+                    .any(|t| t.contains("mod took the bug: the bots found a bug"))
+            },
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the mod's RegisterBug answered the reporter");
+    });
+}
+
+/// A trap after `#repop` (`Zone::Repop`: ClearTrapPointers, UpdateAllTraps): it is set again and a player who
+/// walks into it springs it.
+#[test]
+fn group7_a_trap_is_set_again_after_a_repop() {
+    let tweaks = vec![
+        "INSERT INTO {p}traps (id, zone, version, x, y, z, effect, effectvalue, effectvalue2, skill, maxzdiff, radius, \
+         chance, message, respawn_time, respawn_var, level) \
+         SELECT 1900050, '{short}', 0, x + 40, y, z, 4, 5, 10, 0, 50, 15, 100, '', 60, 0, 10 \
+         FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let mut gm = st.new_gm("trapgm", "Trapgm").await;
+        st.enter(&mut gm, "Trapgm").await;
+        let name = "Trapbot";
+        let mut bot = st.new_character("trapbot", name).await;
+        st.enter(&mut bot, name).await;
+        // the repop reads the trap's row again (SetTrapData): put it 40 units east of the player first
+        let (x, y, z) = bot.with_model(|m| (m.me.x, m.me.y, m.me.z));
+        st.conn()
+            .await
+            .query_drop(format!(
+                "UPDATE {}traps SET x = {}, y = {}, z = {} WHERE id = 1900050",
+                st.prefix,
+                (x + 40.0).round(),
+                y.round(),
+                z.round()
+            ))
+            .await
+            .unwrap();
+        eq_bot::scenario::gm_say(&gm, "#repop", "repopping now")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let before = bot.with_model(|m| m.texts.len());
+        bot.move_to_and_wait(x + 40.0, y, z, Duration::from_secs(10))
+            .await
+            .expect("walk onto the trap");
+        bot.wait_until(
+            |m| {
+                m.texts[before..]
+                    .iter()
+                    .any(|t| t.contains("triggers a trap"))
+            },
+            Duration::from_secs(10),
+        )
+        .await
+        .expect("the trap is set again after the repop and springs");
+    });
+}

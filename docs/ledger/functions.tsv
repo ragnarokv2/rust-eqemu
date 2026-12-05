@@ -1003,7 +1003,7 @@ zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-
 zone/client.cpp Client::GarbleMessage	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::GetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/client.cpp Client::GetAAEXPPercentage	present	crates/zone/src/quest_mob_more.rs	-	
-zone/client.cpp Client::GetATKRating	unknown		-	
+zone/client.cpp Client::GetATKRating	present	crates/zone/src/stats_record.rs	-	
 zone/client.cpp Client::GetAccountAge	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::GetAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/client.cpp Client::GetAccountBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
@@ -1177,7 +1177,7 @@ zone/client.cpp Client::SendBotCommandHelpWindow	unknown		-
 zone/client.cpp Client::SendChatLineBreak	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::SendClearMercInfo	excluded	S2 mercenaries	-	evidence.tsv
 zone/client.cpp Client::SendColoredText	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
-zone/client.cpp Client::SendCrossZoneMessage	unknown		-	
+zone/client.cpp Client::SendCrossZoneMessage	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::SendDisciplineTimers	present	crates/zone/src/gmcmd_rest.rs	-	
@@ -3415,7 +3415,7 @@ zone/groups.cpp Group::AddToGroup	present	crates/zone/src/groups.rs	-	evidence.t
 zone/groups.cpp Group::AmIMainAssist	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIMainTank	excluded	S1 bots	-	evidence.tsv
 zone/groups.cpp Group::AmIPuller	excluded	no caller: grep of AmIPuller over zone/ world/ common/ finds only the declaration in zone/groups.h	-	evidence.tsv
-zone/groups.cpp Group::AnyMemberHasDzLockout	unknown		-	
+zone/groups.cpp Group::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
 zone/groups.cpp Group::BalanceHP	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/groups.cpp Group::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
@@ -10530,7 +10530,7 @@ zone/questmgr.cpp QuestManager::~QuestManager	excluded	the quest state is held b
 zone/raids.cpp Raid::AddBot	excluded	S1 bots	-	evidence.tsv
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
+zone/raids.cpp Raid::AnyMemberHasDzLockout	present	crates/eq-quest-lua/src/host.rs	-	
 zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
 zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	

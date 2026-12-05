@@ -1266,6 +1266,35 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 .unwrap_or(0);
             Some(if n > 0 { "1" } else { "0" }.to_string())
         }
+        DataCall::MembersHaveDzLockout {
+            raid,
+            id,
+            expedition,
+            event,
+        } => {
+            // the members in the zone and out of it alike: their saved lockouts
+            let (table, member, by) = if raid {
+                ("raid_members", "m.charid", "m.raidid = {id} AND m.bot_id = 0")
+            } else {
+                ("group_id", "m.character_id", "m.group_id = {id}")
+            };
+            let n = db
+                .raw(&format!(
+                    "SELECT COUNT(*) FROM {l} l JOIN {m} m ON {member} = l.character_id WHERE {by} \
+                     AND l.expire_time > NOW() AND l.expedition_name = '{e}' AND l.event_name = '{ev}'",
+                    l = db.t("character_expedition_lockouts"),
+                    m = db.t(table),
+                    by = by.replace("{id}", &id.to_string()),
+                    e = esc(&expedition),
+                    ev = esc(&event),
+                ))
+                .await
+                .first()
+                .and_then(|r| cell(r, 0))
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            Some(if n > 0 { "1" } else { "0" }.to_string())
+        }
         DataCall::HasDzLockout {
             char_id,
             expedition,
@@ -2028,6 +2057,63 @@ mod db_tests {
             assert_eq!(get(4).await.as_deref(), Some("25"));
             assert_eq!(get(5).await.as_deref(), Some("0"));
         })
+        .await;
+    }
+
+    /// `Group::AnyMemberHasDzLockout` / `Raid::AnyMemberHasDzLockout`: any member's unexpired saved lockout,
+    /// in the zone or not; a raid's bots do not count.
+    #[tokio::test]
+    async fn group_and_raid_lockout_check_reads_every_members_rows() {
+        crate::itest::with_scratch(
+            &[
+                ("character_expedition_lockouts", ""),
+                ("group_id", ""),
+                ("raid_members", ""),
+            ],
+            |db| async move {
+                db.raw(&format!(
+                    "INSERT INTO {} (character_id, expire_time, duration, from_expedition_uuid, expedition_name, event_name) \
+                     VALUES (8, DATE_ADD(NOW(), INTERVAL 1 HOUR), 3600, 'u', 'Exp', 'Boss'), \
+                     (9, DATE_SUB(NOW(), INTERVAL 1 HOUR), 3600, 'u', 'Exp', 'Old'), \
+                     (10, DATE_ADD(NOW(), INTERVAL 1 HOUR), 3600, 'u', 'Exp', 'Boss')",
+                    db.t("character_expedition_lockouts")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (group_id, name, character_id, bot_id, merc_id) VALUES \
+                     (3, 'A', 7, 0, 0), (3, 'B', 8, 0, 0), (4, 'C', 9, 0, 0)",
+                    db.t("group_id")
+                ))
+                .await;
+                db.raw(&format!(
+                    "INSERT INTO {} (raidid, charid, bot_id, groupid, _class, level, name, isgroupleader, israidleader, islooter, \
+                     is_marker, is_assister, note) VALUES \
+                     (5, 8, 0, 0, 1, 1, 'B', 0, 0, 0, 0, 0, ''), (6, 10, 1, 0, 1, 1, 'Bot', 0, 0, 0, 0, 0, '')",
+                    db.t("raid_members")
+                ))
+                .await;
+                let has = |raid: bool, id: u32, event: &str| {
+                    let db = db.clone();
+                    let event = event.to_string();
+                    async move {
+                        run(
+                            &db,
+                            DataCall::MembersHaveDzLockout {
+                                raid,
+                                id,
+                                expedition: "Exp".into(),
+                                event,
+                            },
+                        )
+                        .await
+                    }
+                };
+                assert_eq!(has(false, 3, "Boss").await.as_deref(), Some("1"));
+                assert_eq!(has(false, 4, "Old").await.as_deref(), Some("0"), "expired");
+                assert_eq!(has(true, 5, "Boss").await.as_deref(), Some("1"));
+                assert_eq!(has(true, 6, "Boss").await.as_deref(), Some("0"), "a bot row");
+            },
+        )
         .await;
     }
 

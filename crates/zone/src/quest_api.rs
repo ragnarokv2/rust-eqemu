@@ -1839,7 +1839,7 @@ impl Server {
                 character_id,
                 messages,
             } => {
-                self.dz_tell_character(character_id, &messages);
+                self.dz_tell_character(character_id, &messages).await;
             }
             HostAction::DzOp { dz_id, op } => self.dz_apply_op(dz_id, op).await,
             HostAction::MovePcDynamicZone {

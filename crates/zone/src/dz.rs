@@ -575,12 +575,32 @@ impl Server {
         self.dz_reload(dz_id).await;
     }
 
-    /// What a request tells its leader (Client::SendCrossZoneMessageString): in this zone only
-    pub fn dz_tell_character(&mut self, char_id: u32, msgs: &[(u32, Vec<String>)]) {
+    /// What a request tells its leader (`Client::SendCrossZoneMessageString`, `Client::SendCrossZoneMessage`
+    /// for a plain text): a leader in another zone hears it through world by name (`ServerOP_CZClientMessageString`,
+    /// `ServerOP_CZMessage`). Fixed vs C++: its CZMessage names the character by update type 0 (by character id)
+    /// with id 0, which no zone finds; here it is the character name type (5).
+    pub async fn dz_tell_character(&mut self, char_id: u32, msgs: &[(u32, Vec<String>)]) {
         let Some(c) = self
             .dz_client_by_char(char_id)
             .and_then(|id| self.entity.clients.get_mut(&id))
         else {
+            let name = self
+                .db
+                .raw(&format!(
+                    "SELECT name FROM {} WHERE id = {char_id}",
+                    self.db.t("character_data")
+                ))
+                .await
+                .first()
+                .and_then(|r| r.first().cloned().flatten())
+                .map(|b| eq_db_repos::latin1_decode(&b))
+                .unwrap_or_default();
+            if name.is_empty() {
+                return;
+            }
+            for (id, args) in msgs {
+                self.world_tell_by_name(&name, *id, args);
+            }
             return;
         };
         for (id, args) in msgs {
@@ -595,6 +615,41 @@ impl Server {
                 };
                 text(c, color, *id, &a);
             }
+        }
+    }
+
+    /// One leader message through world: a text (`id` 0) as CZMessage_Struct, a string id as
+    /// CZClientMessageString_Struct (packed: string_id, u16 chat_type, client_name[64], args_size, args)
+    fn world_tell_by_name(&mut self, name: &str, id: u32, args: &[String]) {
+        let n = name.len().min(63);
+        if id == 0 {
+            let text = args.first().map_or("", String::as_str);
+            let mut b = vec![0u8; 588];
+            b[0] = 5;
+            b[8..12].copy_from_slice(&RED.to_le_bytes());
+            let t = text.len().min(511);
+            b[12..12 + t].copy_from_slice(&text.as_bytes()[..t]);
+            b[524..524 + n].copy_from_slice(&name.as_bytes()[..n]);
+            self.world.send(crate::czww::OP_CZ_MESSAGE, &b);
+        } else {
+            let color = if id == str_id::DZ_AVAILABLE {
+                SYSTEM
+            } else {
+                RED
+            };
+            let mut a = vec![];
+            for s in args {
+                a.extend_from_slice(s.as_bytes());
+                a.push(0);
+            }
+            let mut b = id.to_le_bytes().to_vec();
+            b.extend((color as u16).to_le_bytes());
+            let mut nm = [0u8; 64];
+            nm[..n].copy_from_slice(&name.as_bytes()[..n]);
+            b.extend(nm);
+            b.extend((a.len() as u32).to_le_bytes());
+            b.extend(a);
+            self.world.send(0x4509, &b);
         }
     }
 
@@ -2494,6 +2549,42 @@ mod tests {
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].0, OP_DZ_GET_MEMBER_STATUSES);
         assert_eq!(&asked[0].1[..4], &5u32.to_le_bytes());
+    }
+
+    /// A leader in another zone hears a request's messages through world by name; the receiving zone's
+    /// handler finds the character by that name.
+    #[tokio::test]
+    async fn a_leader_elsewhere_hears_through_world() {
+        use crate::servertalk::LinkEvent;
+        let (mut s, client, _npc) = crate::spell_effects::tests::zone_fixture();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        s.world.on_event(&LinkEvent::Connected(tx));
+        s.world_tell_by_name("Lead", 0, &["plain text".into()]);
+        s.world_tell_by_name(
+            "Lead",
+            str_id::DZ_EVENT_TIMER,
+            &["Two".into(), "Boss".into()],
+        );
+        let mut got = vec![];
+        while let Ok(f) = rx.try_recv() {
+            let (op, b) = eq_servertalk::parse_message(&f[5..]).unwrap();
+            got.push((op, b.to_vec()));
+        }
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].0, crate::czww::OP_CZ_MESSAGE);
+        assert_eq!(got[1].0, 0x4509);
+        // played back to a zone where "Lead" is: the client gets both
+        let name = s.cl(client).unwrap().name.clone();
+        let rename = |b: &[u8], at: usize| {
+            let mut b = b.to_vec();
+            b[at..at + 64].fill(0);
+            b[at..at + name.len()].copy_from_slice(&name);
+            b
+        };
+        s.cl(client).unwrap().outbox.clear();
+        s.world_cz_message(got[0].0, &rename(&got[0].1, 524));
+        s.world_cz_message(got[1].0, &rename(&got[1].1, 6));
+        assert_eq!(s.cl(client).unwrap().outbox.len(), 2);
     }
 
     /// `DynamicZone::SendWorldPendingInvite`: zoning with an unanswered invite has world keep it; a client

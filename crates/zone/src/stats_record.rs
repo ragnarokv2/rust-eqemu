@@ -33,7 +33,7 @@ const SKILL_POTTERY: usize = 69;
 
 /// `Client::GetPrimarySkillValue`: the skill of the weapon in the primary slot (hand to hand without one),
 /// 0 for the unknown skill of a type that has none.
-fn primary_skill_value(c: &Client) -> u32 {
+pub(crate) fn primary_skill_value(c: &Client) -> u32 {
     use eq_formulas::mob::skill as sk;
     let skill = match c
         .items
@@ -56,6 +56,17 @@ fn primary_skill_value(c: &Client) -> u32 {
         let skills = c.pp.skills;
         skills.get(skill).copied().unwrap_or(0)
     }
+}
+
+/// `Client::GetATKRating`: offense, strength over 66 and the primary weapon's skill, at least 10
+pub(crate) fn atk_rating(c: &Client) -> u32 {
+    let skills = c.pp.skills;
+    let offense = skills.get(SKILL_OFFENSE).copied().unwrap_or(0);
+    let rating = (f64::from(offense) * 1.345
+        + (f64::from(c.vitals.stats[0]) - 66.0) * 0.9
+        + f64::from(primary_skill_value(c)) * 2.69)
+        .max(0.0) as u32;
+    rating.max(10)
 }
 
 /// The row `Client::RecordStats` fills (without `character_id`, `created_at` and `updated_at`).
@@ -214,6 +225,23 @@ mod tests {
     use super::*;
     use crate::client::{Client, ClientState, ConnState};
     use mysql_async::prelude::Queryable;
+
+    /// `Client::GetATKRating`: offense * 1.345 + (STR - 66) * 0.9 + the hand to hand skill * 2.69 unarmed,
+    /// never under 10.
+    #[test]
+    fn atk_rating_from_offense_strength_and_the_weapon_skill() {
+        let rules = crate::rules::Rules::default();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &rules);
+        c.vitals.stats[0] = 100;
+        c.pp.skills[SKILL_OFFENSE] = 100;
+        c.pp.skills[SKILL_HAND_TO_HAND] = 50;
+        // 134.5 + 30.6 + 134.5 = 299.6
+        assert_eq!(atk_rating(&c), 299);
+        c.vitals.stats[0] = 10;
+        c.pp.skills[SKILL_OFFENSE] = 0;
+        c.pp.skills[SKILL_HAND_TO_HAND] = 0;
+        assert_eq!(atk_rating(&c), 10);
+    }
 
     fn fixture() -> (Server, u16) {
         let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);

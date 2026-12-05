@@ -131,25 +131,25 @@ impl UserData for Spawn {
     }
 }
 
-/// `Group:/Raid:DoesAnyMemberHaveExpeditionLockout(expedition, event[, max_check_count])`: some member in the zone
-/// has the lockout (the count is deprecated upstream)
+/// `Group:/Raid:DoesAnyMemberHaveExpeditionLockout(expedition, event[, max_check_count])`: some member of the
+/// group or raid, in this zone or not, has the lockout (the count is deprecated upstream)
 fn any_member_has_lockout(
     host: &Rc<dyn QuestHost>,
-    members: &[u32],
+    raid: bool,
+    id: u32,
     expedition: &str,
     event: &str,
 ) -> bool {
-    members.iter().any(|&m| {
-        host.mob(m).is_some_and(|i| {
-            host.data_call(DataCall::HasDzLockout {
-                char_id: i.character_id,
+    id != 0
+        && host
+            .data_call(DataCall::MembersHaveDzLockout {
+                raid,
+                id,
                 expedition: expedition.to_string(),
                 event: event.to_string(),
             })
             .as_deref()
-                == Some("1")
-        })
-    })
+            == Some("1")
 }
 
 /// `Lua_Raid`: the raid the zone sent with the client (id 0 = a null raid)
@@ -177,8 +177,13 @@ impl UserData for Raid {
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",
             |_, r, (expedition, event, _max): (String, String, Option<i32>)| {
-                let ids: Vec<u32> = r.members.iter().map(|m| m.1).filter(|&i| i != 0).collect();
-                Ok(any_member_has_lockout(&r.host, &ids, &expedition, &event))
+                Ok(any_member_has_lockout(
+                    &r.host,
+                    true,
+                    r.id,
+                    &expedition,
+                    &event,
+                ))
             },
         );
         m.add_method("RaidCount", |_, r, ()| Ok(r.members.len()));
@@ -329,8 +334,13 @@ impl UserData for Group {
         m.add_method(
             "DoesAnyMemberHaveExpeditionLockout",
             |_, g, (expedition, event, _max): (String, String, Option<i32>)| {
-                let ids: Vec<u32> = g.members.iter().copied().filter(|&i| i != 0).collect();
-                Ok(any_member_has_lockout(&g.host, &ids, &expedition, &event))
+                Ok(any_member_has_lockout(
+                    &g.host,
+                    false,
+                    g.id,
+                    &expedition,
+                    &event,
+                ))
             },
         );
         m.add_method("GroupCount", |_, g, ()| Ok(g.members.len()));

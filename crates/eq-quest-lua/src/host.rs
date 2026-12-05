@@ -1854,6 +1854,11 @@ pub enum MobOp {
         to_instance: u32,
         loc: [f32; 4],
     },
+    /// `NPC:MoveTo(x, y, z, h, save_guard)` / `eq.move_to`: the NPC walks there (`NPC::MoveTo`)
+    MoveTo {
+        pos: [f32; 4],
+        save_guard: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

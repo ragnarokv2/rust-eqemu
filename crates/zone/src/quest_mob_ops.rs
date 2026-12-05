@@ -431,6 +431,7 @@ impl Server {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
             MobOp::DialogueWindow(markdown) => self.dialogue_window(id, &markdown),
+            MobOp::MoveTo { pos, save_guard } => self.npc_move_to(id, pos, save_guard),
             MobOp::SharedTaskLockEnd { end, flag } => {
                 self.quest_shared_task_lock_end(id, end, flag)
             }

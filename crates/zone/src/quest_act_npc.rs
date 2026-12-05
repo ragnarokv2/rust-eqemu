@@ -6,6 +6,68 @@ use crate::Server;
 use crate::movement::{self, Mode};
 
 impl Server {
+    /// NPC::MoveTo(position, saveguardspot): a quest sends the NPC walking to the spot. On a grid the
+    /// grid pauses (QuestControlGrid) and resumes after, else it roams there (QuestControlNoGrid); the
+    /// spot's z is fixed to the ground, and with `save_guard` it becomes the guard point (heading -1:
+    /// facing the spot, 0: a small value, so that the NPC counts as guarding).
+    pub(crate) fn npc_move_to(&mut self, id: u16, position: [f32; 4], save_guard: bool) {
+        let updates = &mut vec![];
+        let Some(zone) = self.zone.as_mut() else {
+            return;
+        };
+        let sp = &mut zone.spawns;
+        let ctx = movement::Ctx {
+            map: sp.map.as_ref(),
+            water: sp.water.as_ref(),
+            pathing: sp.pathing.as_mut(),
+            rules: &self.rules,
+            frame_time: sp.frame_time,
+            now: crate::timer::current_time(),
+            out: updates,
+        };
+        let Some(n) = self.entity.npcs.get_mut(&id) else {
+            return;
+        };
+        if n.wp.grid != 0 {
+            if n.wp.grid < 0 {
+                // stopped by a quest command: it moves again
+                n.wp.grid = -n.wp.grid;
+            }
+            n.ai_walking_timer.disable();
+            if n.wp.cur_wp >= 0 {
+                n.wp.save_wp = n.wp.cur_wp;
+                n.wp.cur_wp = movement::WP_QUEST_CONTROL_GRID;
+            }
+        } else {
+            n.wp.roamer = true;
+            n.wp.save_wp = 0;
+            n.wp.cur_wp = movement::WP_QUEST_CONTROL_NO_GRID;
+        }
+        let dest = eq_map::Vec3::new(position[0], position[1], position[2]);
+        let z = movement::get_fixed_z(&ctx, n, dest, 0);
+        n.wp.current = [position[0], position[1], z, position[3]];
+        if save_guard {
+            let mut g = n.wp.current;
+            if g[3] == 0.0 {
+                g[3] = 0.0001;
+            }
+            if g[3] == -1.0 {
+                g[3] = eq_map::position::calculate_heading_angle_between_positions(
+                    n.position[0],
+                    n.position[1],
+                    position[0],
+                    position[1],
+                );
+            }
+            n.guard_point = g;
+        }
+        n.wp.cur_wp_pause = 0;
+        n.time_until_can_move = 0;
+        if n.ai_walking_timer.enabled() {
+            n.ai_walking_timer.start(100);
+        }
+    }
+
     pub(crate) async fn quest_act_npc(&mut self, id: u16, op: NpcOp) {
         match op {
             NpcOp::UpdateWaypoint(wp) => {
@@ -261,6 +323,39 @@ mod tests {
     use crate::client::{Client, ClientState, ConnState};
     use crate::npc::Npc;
     use crate::npc_types::NpcType;
+
+    /// NPC:MoveTo / eq.move_to (NPC::MoveTo): the NPC is sent walking to the spot under quest
+    /// control, with the spot as the guard point when asked; a grid NPC keeps its waypoint to go
+    /// back to. Before, the NPC was teleported there.
+    #[test]
+    fn move_to_sends_the_npc_walking() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let t = Arc::new(NpcType::default());
+        let id = s.add_npc(Npc::new(t.clone(), 0, [0.0; 4], None));
+        s.npc_move_to(id, [10.0, 0.0, 5.0, -1.0], true);
+        let n = &s.entity.npcs[&id];
+        assert_eq!(n.position, [0.0; 4], "not teleported");
+        assert_eq!(n.wp.cur_wp, crate::movement::WP_QUEST_CONTROL_NO_GRID);
+        assert!(n.wp.roamer);
+        assert_eq!(&n.wp.current[..3], &[10.0, 0.0, 5.0]);
+        assert_ne!(n.guard_point[3], -1.0, "the heading faces the spot");
+        let g = s.add_npc(Npc::new(t, 0, [0.0; 4], None));
+        {
+            let n = s.entity.npcs.get_mut(&g).unwrap();
+            (n.wp.grid, n.wp.cur_wp) = (-7, 3);
+        }
+        s.npc_move_to(g, [1.0, 1.0, 1.0, 0.0], false);
+        let n = &s.entity.npcs[&g];
+        assert_eq!((n.wp.grid, n.wp.save_wp), (7, 3));
+        assert_eq!(n.wp.cur_wp, crate::movement::WP_QUEST_CONTROL_GRID);
+    }
 
     /// Lua `NPC:ReloadSpells()` reads the NPC's spell effects list again (id 0: none), `NPC:PickPocket(client)` lets
     /// a thief far under the NPC's level fail with the pick pocket answer. Before, both calls were nil.

@@ -10432,7 +10432,7 @@ zone/questmgr.cpp QuestManager::me	unknown		-
 zone/questmgr.cpp QuestManager::message	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::movegrp	unknown		-	
 zone/questmgr.cpp QuestManager::movepc	unknown		-	
-zone/questmgr.cpp QuestManager::moveto	unknown		-	
+zone/questmgr.cpp QuestManager::moveto	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::nexttaskinset	unknown		-	
 zone/questmgr.cpp QuestManager::npcfeature	unknown		-	
 zone/questmgr.cpp QuestManager::npcgender	unknown		-	
@@ -11259,7 +11259,7 @@ zone/waypoints.cpp NPC::CalculateNewWaypoint	present	crates/zone/src/movement.rs
 zone/waypoints.cpp NPC::DisplayWaypointInfo	present	crates/zone/src/gmcmd_show2.rs	-	
 zone/waypoints.cpp NPC::GetClosestWaypoint	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp NPC::GetClosestWaypoints	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp NPC::MoveTo	unknown		-	
+zone/waypoints.cpp NPC::MoveTo	present	crates/eq-quest-lua/src/api.rs	-	
 zone/waypoints.cpp NPC::NextGuardPosition	present	crates/zone/src/pets.rs	-	
 zone/waypoints.cpp NPC::PauseWandering	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/waypoints.cpp NPC::RestoreGuardSpotCharm	unknown		-	

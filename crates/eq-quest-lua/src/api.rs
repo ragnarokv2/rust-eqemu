@@ -3844,8 +3844,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
-    for name in ["GMMove", "MoveTo"] {
-        m.add_method(name, |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
+    // NPC:MoveTo(x, y, z, h, save_guard): NPC::MoveTo, the NPC walks there
+    m.add_method(
+        "MoveTo",
+        |_, e, (x, y, z, h, save): (f32, f32, f32, Option<f32>, Option<bool>)| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::MoveTo {
+                        pos: [x, y, z, h.unwrap_or(0.0)],
+                        save_guard: save.unwrap_or(false),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "GMMove",
+        |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
             if e.r.kind != EntKind::Null {
                 let heading = h.or_else(|| info(e).map(|i| i.pos[3])).unwrap_or(0.0);
                 e.host.act(HostAction::Teleport {
@@ -3854,8 +3871,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 });
             }
             Ok(())
-        });
-    }
+        },
+    );
     // CastSpell(spell_id, target_id[, slot[, cast_time[, mana_cost ...]]]): true when the cast started
     m.add_method(
         "CastSpell",
@@ -6033,11 +6050,16 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Option<f32>,
         Option<bool>
     )| {
-        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
-            let h = a.3.unwrap_or(0.0);
-            inn.host.act(HostAction::Teleport {
+        // QuestManager::moveto: the owner NPC walks there (NPC::MoveTo)
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::MobOp {
                 id: o.id,
-                pos: [a.0, a.1, a.2, h],
+                op: MobOp::MoveTo {
+                    pos: [a.0, a.1, a.2, a.3.unwrap_or(0.0)],
+                    save_guard: a.4.unwrap_or(false),
+                },
             });
         }
         Ok(())

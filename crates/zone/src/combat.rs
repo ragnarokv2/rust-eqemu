@@ -463,6 +463,7 @@ impl Client {
 /// What the formulas' `Mob` takes from the shared mob state, for a client and an NPC alike.
 pub(crate) fn mob_base(m: &crate::mob::MobState) -> Mob {
     Mob {
+        entity_id: m.id,
         level: m.level,
         class: m.class_,
         race: m.race,
@@ -868,6 +869,14 @@ pub(crate) fn resolve_chance(
         return (hit, None);
     }
     f.apply_damage_table(a, r, &mut hit, rng);
+    // LuaMod::CommonOutgoingHitSuccess: a Lua mod may take the rest of the hit over
+    let mobs = [("self", &*a), ("other", d)];
+    if r.mods
+        .ignore("CommonOutgoingHitSuccess", &mobs, &[], Some(&mut hit))
+        .is_some()
+    {
+        return (hit, None);
+    }
     // CommonOutgoingHitSuccess: SPA 186 minimum, SPA 220 / 418 flat damage, SPA 185 / 459 / 482
     let skill = hit.skill;
     let extra_mincap = f.outgoing_archery_backstab(a, r, d, &mut hit, rng);
@@ -3073,6 +3082,66 @@ mod tests {
         crate::timer::set_for_test(1000 + 2 * delay + 2);
         s.client_melee_tick(id).await;
         assert!(damage(&mut s) > 0);
+    }
+
+    /// The Lua mods' melee hooks (LuaMod::CheckHitChance, AvoidDamage, MeleeMitigation, ApplyDamageTable,
+    /// TryCriticalHit, CommonOutgoingHitSuccess): with IgnoreDefault each swing hits for what the mods made of it.
+    #[tokio::test]
+    async fn lua_mods_take_the_melee_hit_over() {
+        use crate::client::{ClientState, ConnState};
+        use crate::npc_types::NpcType;
+        use std::sync::Arc;
+
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let mut z = crate::zone::Zone::new(&s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0);
+        z.can_combat = true;
+        s.zone = Some(z);
+        crate::timer::set_for_test(1000);
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.class_ = 1;
+        c.level = 1;
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        c.position = [1.1, 6.0, 3.0, 256.0];
+        c.current_hp = 50;
+        let id = s.entity.add_client(c);
+        let t = NpcType {
+            class_: 1,
+            level: 7,
+            max_hp: 100_000,
+            current_hp: 100_000,
+            ..Default::default()
+        };
+        let npc = s.add_npc(Npc::new(Arc::new(t), 0, [1.0, 2.0, 3.0, 0.0], None));
+        let dir = crate::quest::tests::mods_dir(
+            "melee",
+            "function CheckHitChance(e) return { IgnoreDefault = true, ReturnValue = true } end
+             function AvoidDamage(e) return { IgnoreDefault = true, ReturnValue = false } end
+             function MeleeMitigation(e)
+               e.hit.damage_done = 50
+               return { IgnoreDefault = true, hit = e.hit }
+             end
+             function ApplyDamageTable(e) return { IgnoreDefault = true } end
+             function TryCriticalHit(e) return { IgnoreDefault = true } end
+             function CommonOutgoingHitSuccess(e)
+               e.hit.damage_done = e.hit.damage_done + e.other:GetLevel()
+               return { IgnoreDefault = true, hit = e.hit }
+             end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.combat.target = Some(npc);
+        c.combat.auto_attack = true;
+        s.refresh_client_attack_timers(id);
+        let delay = s.entity.clients[&id].combat.timers.primary.duration();
+        crate::timer::set_for_test(1000 + delay + 1);
+        s.client_melee_tick(id).await;
+        let lost = 100_000 - s.entity.npcs[&npc].current_hp;
+        assert!(lost > 0 && lost % 57 == 0, "lost {lost}");
     }
 
     /// TryDoubleMeleeRoundEffect (SE 471): at 100 percent the primary hand's rounds run twice a tick.

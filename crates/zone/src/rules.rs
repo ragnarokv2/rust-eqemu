@@ -106,7 +106,10 @@ impl Rules {
     pub fn reset(&mut self) {
         let fresh = Rules::with_defaults(self.defaults);
         self.values = fresh.values;
+        // the Lua mods' bridge is not a rule: it stays
+        let mods = std::mem::take(&mut self.formula.mods);
         self.formula = fresh.formula;
+        self.formula.mods = mods;
     }
 
     /// The rules the formulas read.

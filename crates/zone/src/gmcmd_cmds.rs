@@ -1404,9 +1404,18 @@ impl Server {
         };
         let (old_exp, old_level) = (c.pp.exp, c.level);
         let m = crate::combat::client_mob(c, &self.combat_data, &self.rules);
+        let aa = u64::from(c.pp.expAA);
+        let (xp, _) = crate::death::mod_set_exp(
+            &self.rules,
+            &m,
+            crate::death::EXP_SOURCE_GM,
+            (u64::from(c.pp.exp), u64::from(set_exp)),
+            (aa, aa),
+            false,
+        );
         let r = &self.rules.formula;
         let exp_for = |l: u16| self.rules.f().exp_for_level(&m, r, l);
-        let mut set_exp = set_exp;
+        let mut set_exp = xp.min(u64::from(u32::MAX)) as u32;
         let mut check = u16::from(c.level) + 1;
         while set_exp >= exp_for(check) {
             check += 1;

@@ -389,6 +389,22 @@ impl Server {
             .to_stat_bonuses()
             .heroic_cha;
         let char_id = c.character_id;
+        // LuaMod::UpdatePersonalFaction: a Lua mod may set the change (ignore_default + return_value)
+        let amount = match self.mod_hook("UpdatePersonalFaction", &[id], |s| {
+            use eq_quest_lua::ModVal::Num;
+            vec![
+                ("self", s.mod_mob(id)),
+                ("npc_value", Num(f64::from(amount))),
+                ("faction_id", Num(f64::from(faction_id))),
+                ("current_value", Num(f64::from(before))),
+                ("temp", Num(f64::from(temp))),
+                ("this_faction_min", Num(f64::from(min))),
+                ("this_faction_max", Num(f64::from(max))),
+            ]
+        }) {
+            Some(o) if o.ignore_default => o.num().unwrap_or(0.0) as i32,
+            _ => amount,
+        };
         let Some(z) = self.zone.as_mut() else { return };
         let (after, write) = self.rules.f().update_personal_faction(
             &m,
@@ -718,6 +734,54 @@ mod tests {
         assert_eq!(association_value(-0.01, 10), -1);
         assert_eq!(association_value(0.0, 10), 1);
         assert_eq!(association_value(-1.0, 7), -7);
+    }
+
+    /// LuaMod::UpdatePersonalFaction: a Lua mod sees the hit (value, faction, current value, range) and with
+    /// ignore_default sets it; a hit made 0 changes nothing and says nothing.
+    #[tokio::test]
+    async fn a_lua_mod_sets_a_personal_faction_hit() {
+        use crate::client::{ClientState, ConnState};
+        use eq_formulas::faction::Faction;
+        crate::timer::set_for_test(10_000);
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let id = s.entity.add_client(c);
+        let f = Faction {
+            base: 0,
+            min: -2000,
+            max: 2000,
+            mods: Default::default(),
+        };
+        std::sync::Arc::make_mut(&mut s.combat_data)
+            .factions
+            .insert(291, f);
+        let dir = crate::quest::tests::mods_dir(
+            "faction",
+            "function UpdatePersonalFaction(e)
+               e.self:Message(15, 'faction ' .. e.npc_value .. ' ' .. e.faction_id .. ' '
+                 .. e.current_value .. ' ' .. e.this_faction_min .. ' ' .. e.this_faction_max)
+               return { ignore_default = true, return_value = 0 }
+             end",
+        );
+        crate::quest::tests::start_with_mods(&mut s, &dir);
+        s.faction_hit(id, 291, 10, 0).await;
+        s.quest_flush().await;
+        let out = &s.entity.clients[&id].outbox;
+        let text = b"faction 10 291 0 -2000 2000";
+        assert!(
+            out.iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text))
+        );
+        assert_eq!(out.len(), 1, "no faction message for a hit of 0");
     }
 
     #[tokio::test]

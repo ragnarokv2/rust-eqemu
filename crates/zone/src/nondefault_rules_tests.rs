@@ -188,7 +188,7 @@ fn client_max_level_caps_the_experience() {
         c.race = 1;
         c.client_max_level = cml;
         let m = crate::combat::client_mob(&c, &s.combat_data, &s.rules);
-        crate::death::set_exp(&mut c, &s.combat_data, &s.rules, u64::MAX);
+        crate::death::set_exp(&mut c, &s.combat_data, &s.rules, u64::MAX, 0);
         let want = s.rules.f().exp_for_level(&m, &s.rules.formula, capped_at);
         let got = c.pp.exp;
         assert_eq!(got, want, "own maximum {cml}");

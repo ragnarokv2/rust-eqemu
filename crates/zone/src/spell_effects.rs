@@ -2074,8 +2074,8 @@ pub(crate) mod tests {
     }
 
     /// Lua mods' damage and spell hooks: `IsImmuneToSpell` keeps a spell from landing, `CommonDamage` sets a
-    /// hit's damage and `HealDamage` a heal's amount (each with `ignore_default`); without it the zone's own
-    /// numbers stand.
+    /// hit's damage, `HealDamage` a heal's amount and `CalcSpellEffectValue_formula` an effect's value (each with
+    /// `ignore_default`); without it the zone's own numbers stand.
     #[tokio::test]
     async fn lua_mods_set_damage_heals_and_spell_immunity() {
         let (mut s, caster, npc) = zone_fixture();
@@ -2089,7 +2089,12 @@ pub(crate) mod tests {
                  return { ignore_default = true, return_value = e.value + 2 + e.attacker:GetLevel() }
                end
              end
-             function HealDamage(e) return { ignore_default = true, return_value = e.value * 2 } end",
+             function HealDamage(e) return { ignore_default = true, return_value = e.value * 2 } end
+             function CalcSpellEffectValue_formula(e)
+               if e.spell_id == 364 then
+                 return { IgnoreDefault = true, ReturnValue = e.base_value * 3 + e.caster_level - 10 }
+               end
+             end",
         );
         crate::quest::tests::start_with_mods(&mut s, &dir);
         let mut nuke = spell(361, 0, -30, 0, true);
@@ -2099,7 +2104,9 @@ pub(crate) mod tests {
         let mut other = spell(363, 0, -10, 0, true);
         other.formula.no_resist = 1;
         let heal = spell(362, 0, 5, 0, false);
-        for sp in [&nuke, &immune, &other, &heal] {
+        let mut tripled = spell(364, 0, -5, 0, true);
+        tripled.formula.no_resist = 1;
+        for sp in [&nuke, &immune, &other, &heal, &tripled] {
             s.spells.insert_for_test(sp.clone());
         }
         let hp = |s: &Server, id: u16| s.entity.mob_ref(id).unwrap().current_hp;
@@ -2114,6 +2121,10 @@ pub(crate) mod tests {
         s.land_spell(caster, caster, &sp_mob(&s, caster), &heal)
             .await;
         assert_eq!(hp(&s, caster), 30);
+        // CalcSpellEffectValue_formula: the mod's value for the effect
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &tripled)
+            .await;
+        assert_eq!(hp(&s, npc), 33);
     }
 
     /// `Mob::CalcSpellPowerDistanceMod`: a distance modifier spell's values scale from its min distance mod to

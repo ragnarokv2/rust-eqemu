@@ -10,10 +10,12 @@ macro_rules! rules {
             /// Rules the table does not name (a fork's own, `Category:Name` -> the `rule_values` text):
             /// `set` keeps them here so a fork's formulas can read them.
             pub extra: std::collections::BTreeMap<String, String>,
+            /// the Lua mods' hooks (`LuaParser`), set by the zone
+            pub mods: crate::mods::Mods,
         }
         impl Default for Rules {
             fn default() -> Self {
-                Self { $($field: $def,)* extra: Default::default() }
+                Self { $($field: $def,)* extra: Default::default(), mods: Default::default() }
             }
         }
         impl Rules {

@@ -912,6 +912,11 @@ pub enum HostAction {
         door_id: u32,
         op: DoorOp,
     },
+    /// `eq.set_time(hour, minute[, update_world])`: Zone::SetTime (the hour and minute cast to uint8)
+    SetTime {
+        hour: u8,
+        minute: u8,
+    },
     /// `eq.update_spawn_timer(spawn2_id, milliseconds)`
     UpdateSpawnTimer {
         spawn2_id: u32,

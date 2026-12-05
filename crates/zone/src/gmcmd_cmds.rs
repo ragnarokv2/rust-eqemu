@@ -1772,7 +1772,7 @@ impl Server {
     /// Zone::SetTime(hour, minute, update_world = false): this zone keeps the time itself
     /// ("localized") and its clients get it at once. The C++ sends it to the world server, which
     /// sets it for every zone (ServerOP_SetWorldTime); that is not ported.
-    fn zone_set_time(&mut self, hour: u8, minute: u8) {
+    pub(crate) fn zone_set_time(&mut self, hour: u8, minute: u8) {
         let Some(z) = self.zone.as_mut() else { return };
         let now = crate::unix_now();
         let Some(mut t) = z.zone_time.get_current_eq_time_of_day(now) else {

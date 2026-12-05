@@ -3901,6 +3901,7 @@ fn start_stop_spawn_timers_conditions_quest_say_and_groups() {
   eq.start(20)
   eq.stop()
   eq.update_spawn_timer(2623, 1000)
+  eq.set_time(300, 5, false)
   eq.spawn_condition("qeynos2", 0, 3, 1)
   e.self:QuestSay(e.other, "hello", {speak_mode = 2, message_type = 12})
   local g = e.other:GetGroup()
@@ -3938,6 +3939,10 @@ end"#,
             A::UpdateSpawnTimer {
                 spawn2_id: 2623,
                 ms: 1000
+            },
+            A::SetTime {
+                hour: 44,
+                minute: 5
             },
             A::SpawnCondition {
                 zone: "qeynos2".into(),

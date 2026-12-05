@@ -5085,6 +5085,13 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
             Ok(())
         }
     );
+    def!("set_time", |_l, inn, a: (i64, i64, Option<bool>)| {
+        inn.host.act(HostAction::SetTime {
+            hour: a.0 as u8,
+            minute: a.1 as u8,
+        });
+        Ok(())
+    });
     def!("update_spawn_timer", |_l, inn, a: (u32, u32)| {
         inn.host.act(HostAction::UpdateSpawnTimer {
             spawn2_id: a.0,

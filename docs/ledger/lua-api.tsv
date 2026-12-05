@@ -4611,7 +4611,7 @@ eq.set_proximity	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_proximity_range	present	crates/eq-quest-lua		function, 3 overloads
 eq.set_rule	missing			function
 eq.set_sky	present	crates/eq-quest-lua		function
-eq.set_time	missing			function, 2 overloads
+eq.set_time	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
 eq.signal	present	crates/eq-quest-lua		function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua		function, 2 overloads

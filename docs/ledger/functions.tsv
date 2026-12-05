@@ -11418,7 +11418,7 @@ zone/zone.cpp Zone::SetInstanceTimer	present	crates/zone/src/instance_zone.rs	-
 zone/zone.cpp Zone::SetIsHotzone	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	
 zone/zone.cpp Zone::SetQuestHotReloadQueued	unknown		-	
 zone/zone.cpp Zone::SetSecondsBeforeIdle	unknown		-	
-zone/zone.cpp Zone::SetTime	present	crates/zone/src/gmcmd_cmds.rs	-	
+zone/zone.cpp Zone::SetTime	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::SetTimer	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/zone.cpp Zone::SetUCSServerAvailable	unknown		-	
 zone/zone.cpp Zone::SetVariable	present	crates/eq-quest-lua/src/host.rs	-	

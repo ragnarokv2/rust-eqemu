@@ -7301,7 +7301,7 @@ zone/mob.cpp Mob::GetPositionalDmgTakenAmt	present	crates/eq-formulas/src/combat
 zone/mob.cpp Mob::GetRacePlural	present	crates/zone/src/npc_emotes.rs	-	
 zone/mob.cpp Mob::GetScopedBucketKeys	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetSeeInvisibleLevelFromNPCStat	present	crates/zone/src/spell_invis.rs	-	
-zone/mob.cpp Mob::GetSkillByItemType	unknown		-	
+zone/mob.cpp Mob::GetSkillByItemType	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillDmgAmt	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillDmgTaken	present	crates/eq-formulas/src/combat.rs	-	
 zone/mob.cpp Mob::GetSkillReuseTime	present	crates/zone/src/spell_melee.rs	-	

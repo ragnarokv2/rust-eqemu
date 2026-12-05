@@ -401,6 +401,15 @@ pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
             || matches!(c.class_, class::MONK | class::BEASTLORD | 26 | 34))
 }
 
+/// `Mob::GetSkillByItemType`: the melee skills of `weapon_skill`, a bow's Archery and a thrown item's Throwing
+pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
+    match itemtype {
+        5 => skill::ARCHERY,
+        7 | 19 => skill::THROWING,
+        t => weapon_skill(t),
+    }
+}
+
 pub(crate) fn weapon_skill(itemtype: u8) -> usize {
     match itemtype {
         0 => skill::ONE_HAND_SLASHING,
@@ -2589,6 +2598,17 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::GetSkillByItemType` (the skill limit of a spell proc): a bow is Archery, a thrown item Throwing,
+    /// martial and unknown types Hand to Hand. Before, a ranged weapon's proc was limited as Hand to Hand.
+    #[test]
+    fn skill_by_item_type_knows_the_ranged_weapons() {
+        assert_eq!(skill_by_item_type(5), skill::ARCHERY);
+        assert_eq!(skill_by_item_type(7), skill::THROWING);
+        assert_eq!(skill_by_item_type(19), skill::THROWING);
+        assert_eq!(skill_by_item_type(0), skill::ONE_HAND_SLASHING);
+        assert_eq!(skill_by_item_type(45), skill::HAND_TO_HAND);
+    }
     use crate::random::Scripted;
 
     /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and

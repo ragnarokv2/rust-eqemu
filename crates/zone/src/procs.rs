@@ -812,7 +812,7 @@ impl Server {
         }
         let ranged = hand == SLOT_RANGE;
         let skill = weapon.map_or(SKILL_HAND_TO_HAND, |w| {
-            crate::combat::weapon_skill(w.ItemType) as i32
+            crate::combat::skill_by_item_type(w.ItemType) as i32
         });
         // the ranged slot tries the SE_RangedProc buffs (`Mob::HasRangedProcs`: there are some)
         let (effects, kind): (&[i32], ProcKind) = if ranged {

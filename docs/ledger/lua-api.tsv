@@ -683,7 +683,7 @@ Door:GetDoorParam	present	crates/eq-quest-lua		method
 Door:GetDzSwitchID	present	crates/eq-quest-lua		method
 Door:GetGuildID	present	crates/eq-quest-lua		method
 Door:GetHeading	present	crates/eq-quest-lua		method
-Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Door:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Door:GetIncline	present	crates/eq-quest-lua		method
 Door:GetInvertState	present	crates/eq-quest-lua		method
 Door:GetKeyItem	present	crates/eq-quest-lua		method
@@ -725,7 +725,7 @@ Entity:CastToMerc	missing			method
 Entity:CastToMob	present	crates/eq-quest-lua		method
 Entity:CastToNPC	present	crates/eq-quest-lua		method
 Entity:CastToObject	present	crates/eq-quest-lua		method
-Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Entity:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Entity:IsAura	present	crates/eq-quest-lua		method
 Entity:IsBeacon	present	crates/eq-quest-lua		method
 Entity:IsBot	present	crates/eq-quest-lua		method
@@ -979,7 +979,7 @@ Expedition:AddLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:AddReplayLockout	present	crates/eq-quest-lua		method
 Expedition:AddReplayLockoutDuration	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:GetDynamicZoneID	present	crates/eq-quest-lua		method
-Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Expedition:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Expedition:GetLeaderName	present	crates/eq-quest-lua		method
 Expedition:GetLockouts	present	crates/eq-quest-lua		method
@@ -987,7 +987,7 @@ Expedition:GetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
 Expedition:GetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:GetMemberCount	present	crates/eq-quest-lua		method
 Expedition:GetMembers	present	crates/eq-quest-lua		method
-Expedition:GetName	present	crates/eq-quest-lua	tests/gm_events_npc_life.rs	method
+Expedition:GetName	present	crates/eq-quest-lua	tests/gm_events_loot.rs tests/gm_events_npc_life.rs	method
 Expedition:GetSecondsRemaining	present	crates/eq-quest-lua		method
 Expedition:GetUUID	present	crates/eq-quest-lua		method
 Expedition:GetZoneID	present	crates/eq-quest-lua		method
@@ -1056,7 +1056,7 @@ Group:DisbandGroup	present	crates/eq-quest-lua		method
 Group:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Group:GetAverageLevel	present	crates/eq-quest-lua		method
 Group:GetHighestLevel	present	crates/eq-quest-lua		method
-Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Group:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Group:GetLeader	present	crates/eq-quest-lua		method
 Group:GetLeaderName	present	crates/eq-quest-lua		method
 Group:GetLowestLevel	present	crates/eq-quest-lua		method
@@ -1314,14 +1314,14 @@ ItemInst:GetEvolveLoreID	present	crates/eq-quest-lua		method
 ItemInst:GetEvolveProgression	present	crates/eq-quest-lua		method
 ItemInst:GetEvolveUniqueID	present	crates/eq-quest-lua		method
 ItemInst:GetExp	present	crates/eq-quest-lua		method
-ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+ItemInst:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 ItemInst:GetItem	present	crates/eq-quest-lua		method, 2 overloads
 ItemInst:GetItemID	present	crates/eq-quest-lua		method
 ItemInst:GetItemLink	present	crates/eq-quest-lua		method
 ItemInst:GetItemScriptID	present	crates/eq-quest-lua		method
 ItemInst:GetItemType	present	crates/eq-quest-lua		method
 ItemInst:GetMaxEvolveLvl	present	crates/eq-quest-lua		method
-ItemInst:GetName	present	crates/eq-quest-lua	tests/gm_events_npc_life.rs	method
+ItemInst:GetName	present	crates/eq-quest-lua	tests/gm_events_loot.rs tests/gm_events_npc_life.rs	method
 ItemInst:GetPrice	present	crates/eq-quest-lua		method
 ItemInst:GetSerialNumber	present	crates/eq-quest-lua		method
 ItemInst:GetTaskDeliveredCount	present	crates/eq-quest-lua		method
@@ -1669,7 +1669,7 @@ Mob:GetCasterLevel	present	crates/eq-quest-lua		method
 Mob:GetClass	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetClassName	present	crates/eq-quest-lua		method
 Mob:GetClassPlural	present	crates/eq-quest-lua		method
-Mob:GetCleanName	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Mob:GetCleanName	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Mob:GetCloseMobList	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetConsiderColor	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetCorruption	present	crates/eq-quest-lua		method
@@ -1757,7 +1757,7 @@ Mob:GetMobTypeIdentifier	present	crates/eq-quest-lua		method
 Mob:GetModSkillDmgTaken	present	crates/eq-quest-lua		method
 Mob:GetModVulnerability	present	crates/eq-quest-lua		method
 Mob:GetNPCTypeID	present	crates/eq-quest-lua		method
-Mob:GetName	present	crates/eq-quest-lua	tests/gm_events_npc_life.rs	method
+Mob:GetName	present	crates/eq-quest-lua	tests/gm_events_loot.rs tests/gm_events_npc_life.rs	method
 Mob:GetNimbusEffect1	present	crates/eq-quest-lua		method
 Mob:GetNimbusEffect2	present	crates/eq-quest-lua		method
 Mob:GetNimbusEffect3	present	crates/eq-quest-lua		method
@@ -2133,7 +2133,7 @@ Object:GetDBID	present	crates/eq-quest-lua		method
 Object:GetEntityVariable	present	crates/eq-quest-lua		method
 Object:GetEntityVariables	present	crates/eq-quest-lua		method
 Object:GetHeading	present	crates/eq-quest-lua		method
-Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Object:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Object:GetIcon	present	crates/eq-quest-lua		method
 Object:GetItemID	present	crates/eq-quest-lua		method
 Object:GetModelName	present	crates/eq-quest-lua		method
@@ -2739,7 +2739,7 @@ Raid:GetClientByIndex	present	crates/eq-quest-lua		method
 Raid:GetGroup	present	crates/eq-quest-lua		method, 2 overloads
 Raid:GetGroupNumber	present	crates/eq-quest-lua		method
 Raid:GetHighestLevel	present	crates/eq-quest-lua		method
-Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Raid:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Raid:GetLeader	present	crates/eq-quest-lua		method
 Raid:GetLeaderName	present	crates/eq-quest-lua		method
 Raid:GetLowestLevel	present	crates/eq-quest-lua		method
@@ -2947,7 +2947,7 @@ Spawn:Enable	present	crates/eq-quest-lua		method
 Spawn:Enabled	present	crates/eq-quest-lua		method
 Spawn:ForceDespawn	present	crates/eq-quest-lua		method
 Spawn:GetHeading	present	crates/eq-quest-lua		method
-Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
+Spawn:GetID	present	crates/eq-quest-lua	tests/common/mod.rs tests/gm_events_loot.rs	method
 Spawn:GetKillCount	present	crates/eq-quest-lua		method
 Spawn:GetSpawnCondition	present	crates/eq-quest-lua		method
 Spawn:GetVariance	present	crates/eq-quest-lua		method
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	present	crates/eq-quest-lua		function
-eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_loot.rs tests/gm_events_npc.rs tests/gm_events_npc_life.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua	tests/common/mod.rs tests/uncovered.rs	function

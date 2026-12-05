@@ -20,7 +20,7 @@ unit	state	rust	eq-bot	note
 #corpse	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_corpse
 #corpsefix	present	crates/zone/src/gmcmd_gap_a.rs		command_corpsefix
 #countitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_countitem
-#damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_npc_life.rs	command_damage
+#damage	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_loot.rs tests/gm_events_npc_life.rs	command_damage
 #databuckets	present	crates/zone/src/gmcmd_rest12.rs		command_databuckets
 #dbspawn2	present	crates/zone/src/gmcmd_gap_b.rs		command_dbspawn2
 #delacct	present	crates/zone/src/gmcmd_gap_b.rs		command_delacct
@@ -136,7 +136,7 @@ unit	state	rust	eq-bot	note
 #spawneditmass	present	crates/zone/src/gmcmd_rest26.rs		command_spawneditmass
 #spawnfix	present	crates/zone/src/gmcmd_more.rs		command_spawnfix
 #stun	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_stun
-#summon	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs	command_summon
+#summon	present	crates/zone/src/gmcmd_cmds.rs	tests/coverage.rs tests/gm_events_loot.rs	command_summon
 #summonburiedplayercorpse	present	crates/zone/src/gmcmd_rest9.rs		command_summonburiedplayercorpse
 #summonitem	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_summonitem
 #suspend	present	crates/zone/src/gmcmd_rest2.rs	tests/gm_commands.rs	command_suspend

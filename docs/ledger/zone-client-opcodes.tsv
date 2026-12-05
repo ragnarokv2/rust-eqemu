@@ -59,8 +59,8 @@ OP_CombatAbility	present	crates/zone/src/client_packet.rs	tests/uncovered.rs	con
 OP_ConfirmDelete	present	crates/zone/src/client_packet.rs		connected; RoF2 0x43a3; upstream's handler reads nothing
 OP_Consent	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x1fd1; upstream's handler tests app->size<64
 OP_ConsentDeny	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x7a45; upstream's handler tests app->size<64
-OP_Consider	present	crates/zone/src/client_packet.rs		connected; RoF2 0x742b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consider_Struct)
-OP_ConsiderCorpse	present	crates/zone/src/client_packet.rs		connected; RoF2 0x5204; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consider_Struct)
+OP_Consider	present	crates/zone/src/client_packet.rs	tests/gm_events_loot.rs	connected; RoF2 0x742b; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consider_Struct)
+OP_ConsiderCorpse	present	crates/zone/src/client_packet.rs	tests/gm_events_loot.rs	connected; RoF2 0x5204; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consider_Struct)
 OP_Consume	present	crates/zone/src/client_packet.rs	tests/coverage.rs	connected; RoF2 0x4b70; decoded by the RoF2 patch; upstream's handler tests app->size!=sizeof(Consume_Struct)
 OP_ControlBoat	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0ae7; upstream's handler tests app->size!=sizeof(ControlBoat_Struct)
 OP_CorpseDrag	present	crates/zone/src/client_packet.rs		connected; RoF2 0x0904; upstream's handler tests VERIFY_PACKET_LENGTH(OP_CorpseDrag,app,CorpseDrag_Struct)

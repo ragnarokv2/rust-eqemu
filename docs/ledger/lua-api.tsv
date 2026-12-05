@@ -206,7 +206,7 @@ Client:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 Client:AssignTask	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs tests/soak.rs	method, 3 overloads
 Client:AssignToInstance	present	crates/eq-quest-lua		method
 Client:AutoSplitEnabled	present	crates/eq-quest-lua		method
-Client:BreakInvis	missing			method
+Client:BreakInvis	present	crates/eq-quest-lua		method
 Client:CalcATK	missing			method
 Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	missing			method, 2 overloads
@@ -238,8 +238,8 @@ Client:DeleteAccountBucket	present	crates/eq-quest-lua		method
 Client:DeleteBucket	present	crates/eq-quest-lua		method
 Client:DeleteItemInInventory	present	crates/eq-quest-lua		method, 2 overloads
 Client:DescribeSpecialAbilities	missing			method
-Client:DiaWind	missing			method
-Client:DialogueWindow	missing			method
+Client:DiaWind	present	crates/eq-quest-lua		method
+Client:DialogueWindow	present	crates/eq-quest-lua		method
 Client:DisableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaManaRegen	present	crates/eq-quest-lua		method
@@ -490,12 +490,12 @@ Client:RemoveRadiantCrystals	present	crates/eq-quest-lua		method
 Client:ResetAA	present	crates/eq-quest-lua		method
 Client:ResetAllCastbarCooldowns	present	crates/eq-quest-lua		method
 Client:ResetAllDisciplineTimers	present	crates/eq-quest-lua		method
-Client:ResetAlternateAdvancementRank	missing			method
+Client:ResetAlternateAdvancementRank	present	crates/eq-quest-lua		method
 Client:ResetCastbarCooldownBySlot	present	crates/eq-quest-lua		method
 Client:ResetCastbarCooldownBySpellID	present	crates/eq-quest-lua		method
 Client:ResetDisciplineTimer	present	crates/eq-quest-lua		method
 Client:ResetItemCooldown	present	crates/eq-quest-lua		method
-Client:ResetLeadershipAA	missing			method
+Client:ResetLeadershipAA	present	crates/eq-quest-lua		method
 Client:ResetTrade	missing			method
 Client:RewardFaction	present	crates/eq-quest-lua		method
 Client:Save	present	crates/eq-quest-lua		method, 2 overloads
@@ -512,7 +512,7 @@ Client:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendSound	present	crates/eq-quest-lua		method
 Client:SendToGuildHall	present	crates/eq-quest-lua		method
 Client:SendToInstance	missing			method
-Client:SendWebLink	missing			method
+Client:SendWebLink	present	crates/eq-quest-lua		method
 Client:SendZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
 Client:SetAAEXPPercentage	present	crates/eq-quest-lua		method
@@ -537,7 +537,7 @@ Client:SetConsumption	present	crates/eq-quest-lua		method
 Client:SetDeity	present	crates/eq-quest-lua		method
 Client:SetDuelTarget	present	crates/eq-quest-lua		method
 Client:SetDueling	present	crates/eq-quest-lua		method
-Client:SetEXP	missing			method, 2 overloads
+Client:SetEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetEXPEnabled	present	crates/eq-quest-lua		method
 Client:SetEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
 Client:SetEbonCrystals	present	crates/eq-quest-lua		method
@@ -610,7 +610,7 @@ Client:UpdateGroupAAs	missing			method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method
 Client:UseAugmentContainer	missing			method
-Client:UseDiscipline	missing			method
+Client:UseDiscipline	present	crates/eq-quest-lua		method
 Client:WorldKick	present	crates/eq-quest-lua		method
 ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 ClientVersion.RoF	present	crates/eq-quest-lua		constant

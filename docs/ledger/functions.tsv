@@ -1214,7 +1214,7 @@ zone/client.cpp Client::SendTargetCommand	unknown		-
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
 zone/client.cpp Client::SendToInstance	unknown		-	
 zone/client.cpp Client::SendTopLevelInventory	unknown		-	
-zone/client.cpp Client::SendWebLink	unknown		-	
+zone/client.cpp Client::SendWebLink	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::SendWindow	unknown		-	
 zone/client.cpp Client::SendXTargetPacket	present	crates/zone/src/xtargets.rs	-	
 zone/client.cpp Client::SendXTargetUpdates	present	crates/zone/src/xtargets.rs	-	
@@ -1734,7 +1734,7 @@ zone/client_packet.cpp Client::SendMobPositions	present	crates/eq-bot/src/bot.rs
 zone/client_packet.cpp Client::SetSharedTaskId	unknown		-	
 zone/client_packet.cpp Client::SyncWorldPositionsToClient	present	crates/zone/src/afk.rs	-	
 zone/client_packet.cpp MapOpcodes	unknown		-	
-zone/client_process.cpp Client::BreakInvis	unknown		-	
+zone/client_process.cpp Client::BreakInvis	present	crates/zone/src/spell_invis.rs	-	
 zone/client_process.cpp Client::BulkSendInventoryItems	present	crates/zone/src/inventory.rs	-	
 zone/client_process.cpp Client::BulkSendMerchantInventory	present	crates/zone/src/merchant.rs	-	
 zone/client_process.cpp Client::CalcRestState	present	crates/zone/src/client_process.rs	-	
@@ -1957,7 +1957,7 @@ zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/effects.cpp Client::TrainDiscipline	present	crates/zone/src/item_scroll.rs	-	
-zone/effects.cpp Client::UseDiscipline	present	crates/zone/src/spells.rs	-	
+zone/effects.cpp Client::UseDiscipline	present	crates/zone/src/quest_mob_more.rs	-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
 zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	
 zone/effects.cpp EntityList::AETaunt	present	crates/zone/src/spell_tail.rs	-	

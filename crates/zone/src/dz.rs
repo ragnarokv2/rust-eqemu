@@ -1409,12 +1409,13 @@ impl Server {
         }
     }
 
-    /// Handle_OP_DzListTimers
+    /// Handle_OP_DzListTimers -> Client::DzListTimers: the character's replay timers only (not
+    /// the event lockouts), one DZ_TIMER line each, or DZ_NO_TIMERS.
     pub async fn handle_dz_list_timers(&mut self, id: u16) {
         let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
         let l = self.db.dz_character_lockouts(char_id).await;
         let now = unix_now() as i64;
-        let live: Vec<&DzLockout> = l.iter().filter(|l| !l.is_expired(now)).collect();
+        let live = replay_timers(&l, now);
         if let Some(c) = self.cl(id) {
             if live.is_empty() {
                 c.message_string(YELLOW, str_id::DZ_NO_TIMERS);
@@ -1434,7 +1435,6 @@ impl Server {
                 );
             }
         }
-        self.dz_send_lockout_timers(id).await;
     }
 
     /// DynamicZone::MovePCInto: the client enters the dynamic zone's instance
@@ -1661,9 +1661,35 @@ impl TaskDzRequest {
     }
 }
 
+/// The lockouts Client::DzListTimers lists: the live replay timers.
+fn replay_timers(l: &[DzLockout], now: i64) -> Vec<&DzLockout> {
+    l.iter()
+        .filter(|l| l.is_replay() && !l.is_expired(now))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Client::DzListTimers lists the replay timers, not the event lockouts. Before, every live
+    /// lockout was listed (and the lockout window sent again).
+    #[test]
+    fn list_timers_names_only_the_replay_timers() {
+        let lock = |event: &str, expire_time| DzLockout {
+            expedition: "Exp".into(),
+            event: event.into(),
+            expire_time,
+            ..Default::default()
+        };
+        let l = [
+            lock(crate::dz_db::REPLAY_TIMER, 500),
+            lock("Boss", 500),
+            lock(crate::dz_db::REPLAY_TIMER, 50),
+        ];
+        let got = replay_timers(&l, 100);
+        assert_eq!(got, [&l[0]]);
+    }
 
     fn dz() -> Dz {
         Dz {

@@ -1731,6 +1731,20 @@ impl Server {
         }
     }
 
+    /// The hit counters of a melee swing: `CommonDamage` counts an incoming attempt on the defender and an
+    /// outgoing attempt on the attacker, hit or miss; `CommonOutgoingHitSuccess` an outgoing success on a hit.
+    #[inline(never)]
+    fn count_melee_hits(&mut self, source: u16, target: u16, damage: i64) {
+        use crate::spell_mods::{
+            NUMHIT_INCOMING_HIT_ATTEMPTS, NUMHIT_OUTGOING_HIT_ATTEMPTS, NUMHIT_OUTGOING_HIT_SUCCESS,
+        };
+        self.check_numhits_type(target, NUMHIT_INCOMING_HIT_ATTEMPTS);
+        self.check_numhits_type(source, NUMHIT_OUTGOING_HIT_ATTEMPTS);
+        if damage > 0 {
+            self.check_numhits_type(source, NUMHIT_OUTGOING_HIT_SUCCESS);
+        }
+    }
+
     /// The tail of an attack: hate and damage credit on an NPC defender (`AddToHateList`), then
     /// the damage itself (`Damage`). Shared by melee swings and the special attacks.
     pub(crate) async fn deliver_hit(
@@ -1740,6 +1754,7 @@ impl Server {
         hit: DamageHitInfo,
         hate: Option<i64>,
     ) {
+        self.count_melee_hits(source, target, hit.damage_done);
         {
             let mut first_hate = false;
             let hate_mod = self.hate_mod(source);

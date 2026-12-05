@@ -29,6 +29,10 @@ const ENDURANCE_ABSORB_PCT_DAMAGE: i32 = 521;
 /// `NumHit::IncomingDamage`, `NumHit::IncomingHitSuccess`
 pub(crate) const NUMHIT_INCOMING_DAMAGE: i32 = 8;
 pub(crate) const NUMHIT_INCOMING_HIT_SUCCESS: i32 = 6;
+/// `NumHit::IncomingHitAttempts`, `OutgoingHitAttempts`, `OutgoingHitSuccess`
+pub(crate) const NUMHIT_INCOMING_HIT_ATTEMPTS: i32 = 1;
+pub(crate) const NUMHIT_OUTGOING_HIT_ATTEMPTS: i32 = 2;
+pub(crate) const NUMHIT_OUTGOING_HIT_SUCCESS: i32 = 5;
 const MITIGATE_DOT: i32 = 450;
 const MELEE_THRESHOLD_GUARD: i32 = 451;
 const SPELL_THRESHOLD_GUARD: i32 = 452;
@@ -2928,6 +2932,50 @@ mod tests {
         assert!(
             s.entity.clients[&client].buffs.slots[0].is_none(),
             "two hits"
+        );
+    }
+
+    /// The attempt counters count every swing, hit or miss (`CommonDamage`: incoming on the defender, outgoing on
+    /// the attacker); the outgoing success counter only a hit (`CommonOutgoingHitSuccess`).
+    #[tokio::test]
+    async fn swing_attempt_and_success_counters() {
+        let (mut s, client, npc) = world();
+        for (id, kind) in [
+            (952, NUMHIT_INCOMING_HIT_ATTEMPTS),
+            (953, NUMHIT_OUTGOING_HIT_ATTEMPTS),
+            (954, NUMHIT_OUTGOING_HIT_SUCCESS),
+        ] {
+            let mut sp = ds_spell(id, 254, 0, 0);
+            sp.numhits_type = kind;
+            s.spells.insert_for_test(sp);
+        }
+        buff_at(&mut s, npc, 0, 952, |r| r.numhits = 5);
+        buff_at(&mut s, client, 0, 953, |r| r.numhits = 5);
+        buff_at(&mut s, client, 1, 954, |r| r.numhits = 5);
+        let left = |s: &mut Server, id: u16, slot: usize| {
+            s.buffs_mut(id).unwrap().slots[slot]
+                .as_ref()
+                .map(|b| b.row.numhits)
+        };
+        // a miss
+        s.deliver_hit(client, npc, hit(0), None).await;
+        assert_eq!(
+            (
+                left(&mut s, npc, 0),
+                left(&mut s, client, 0),
+                left(&mut s, client, 1)
+            ),
+            (Some(4), Some(4), Some(5))
+        );
+        // a hit
+        s.deliver_hit(client, npc, hit(5), None).await;
+        assert_eq!(
+            (
+                left(&mut s, npc, 0),
+                left(&mut s, client, 0),
+                left(&mut s, client, 1)
+            ),
+            (Some(3), Some(3), Some(4))
         );
     }
 

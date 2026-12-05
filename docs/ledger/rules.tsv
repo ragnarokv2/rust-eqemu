@@ -41,8 +41,8 @@ Character:EnduranceRegenMultiplier	present	crates/zone/src/vitals.rs	-	int
 Character:OldMinMana	present	crates/zone/src/vitals.rs	-	bool
 Character:HealOnLevel	present	crates/zone/src/vitals.rs	-	bool
 Character:FeignKillsPet	present	crates/zone/src/feign.rs	-	bool
-Character:ItemManaRegenCap	present	crates/zone/src/vitals.rs	-	int
-Character:ItemHealthRegenCap	present	crates/zone/src/vitals.rs	-	int
+Character:ItemManaRegenCap	present	crates/zone/src/mob_info.rs	-	int
+Character:ItemHealthRegenCap	present	crates/zone/src/mob_info.rs	-	int
 Character:ItemDamageShieldCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAccuracyCap	present	crates/zone/src/bonuses.rs	-	int
 Character:ItemAvoidanceCap	present	crates/zone/src/bonuses.rs	-	int

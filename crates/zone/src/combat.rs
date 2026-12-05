@@ -1014,6 +1014,12 @@ impl Server {
         }
         // Mob::SetTarget: EVENT_TARGET_CHANGE when the target is another one (the script gets the new one, or nobody)
         let now = self.entity.clients[&id].combat.target;
+        // Mob::SetTarget -> Mob::DisplayInfo: a GM's dev tools show the new target
+        if now != before
+            && let Some(t) = now
+        {
+            self.display_info(id, t);
+        }
         if now != before
             && self
                 .quests

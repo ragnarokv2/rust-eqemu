@@ -7501,10 +7501,10 @@ zone/mob_appearance.cpp Mob::SetMobTextureProfile	present	crates/zone/src/gmcmd_
 zone/mob_appearance.cpp Mob::SetSlotTint	present	crates/zone/src/quest_mob_more.rs	-	
 zone/mob_appearance.cpp Mob::WearChange	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob_appearance.cpp NPC::GetEquippedItemFromTextureSlot	present	crates/zone/src/npc.rs	-	
-zone/mob_info.cpp GetMobAttributeByString	unknown		-	
-zone/mob_info.cpp Mob::DisplayInfo	unknown		-	
-zone/mob_info.cpp NPCCommandsMenu	unknown		-	
-zone/mob_info.cpp WriteDisplayInfoSection	unknown		-	
+zone/mob_info.cpp GetMobAttributeByString	present	crates/zone/src/mob_info.rs	-	
+zone/mob_info.cpp Mob::DisplayInfo	present	crates/zone/src/combat.rs	-	
+zone/mob_info.cpp NPCCommandsMenu	present	crates/zone/src/mob_info.rs	-	
+zone/mob_info.cpp WriteDisplayInfoSection	present	crates/zone/src/mob_info.rs	-	
 zone/mob_movement_manager.cpp AdjustRoute	present	crates/zone/src/movement.rs	-	
 zone/mob_movement_manager.cpp MobMovementManager::AddClient	excluded	registry plumbing; updates go out by iterating the clients	-	evidence.tsv
 zone/mob_movement_manager.cpp MobMovementManager::AddMob	excluded	registry plumbing; each NPC carries its own command queue	-	evidence.tsv
@@ -7636,8 +7636,8 @@ zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCDynamical
 zone/npc_scale_manager.cpp NpcScaleManager::ApplyGlobalBaseScalingToNPCStatically	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::GetClassLevelDamageMod	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::GetGlobalScaleDataForTypeLevel	present	crates/zone/src/npc_scale.rs	-	
-zone/npc_scale_manager.cpp NpcScaleManager::GetNPCScalingType	present	crates/zone/src/npc_scale.rs	-	
-zone/npc_scale_manager.cpp NpcScaleManager::GetNPCScalingTypeName	unknown		-	
+zone/npc_scale_manager.cpp NpcScaleManager::GetNPCScalingType	present	crates/zone/src/mob_info.rs	-	
+zone/npc_scale_manager.cpp NpcScaleManager::GetNPCScalingTypeName	present	crates/zone/src/mob_info.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::IsAutoScaled	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::LoadScaleData	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::ResetNPCScaling	excluded	resets modify_stat_ entity variables the Rust scale manager never sets	-	evidence.tsv

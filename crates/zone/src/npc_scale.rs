@@ -68,7 +68,7 @@ pub fn class_level_damage_mod(level: u32, class: u32) -> u32 {
 }
 
 /// NpcScaleManager::GetNPCScalingType: 2 raid, 1 named (rare, a `#` or a capital first letter), else 0
-fn scaling_type(n: &Npc) -> i32 {
+pub(crate) fn scaling_type(n: &Npc) -> i32 {
     if n.npc_type.raid_target {
         2
     } else if n.npc_type.rare_spawn

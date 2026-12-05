@@ -183,6 +183,7 @@ pub mod merchant;
 pub mod metrics;
 pub mod misc_ops;
 pub mod mob;
+mod mob_info;
 pub mod movement;
 pub mod names;
 pub mod net;

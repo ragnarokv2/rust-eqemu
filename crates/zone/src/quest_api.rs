@@ -1114,6 +1114,27 @@ impl Server {
                     self.quest_read_book_by_name(id as u16, &name, ty).await;
                 }
                 eq_quest_lua::MobOp::ResetTrade => self.quest_reset_trade(id as u16).await,
+                eq_quest_lua::MobOp::SetBindPoint2 {
+                    to_zone,
+                    to_instance,
+                    loc,
+                } => {
+                    let xyz = [loc[0], loc[1], loc[2]];
+                    self.set_bind_point_to(id as u16, to_zone, to_instance, xyz, Some(loc[3]))
+                        .await;
+                }
+                eq_quest_lua::MobOp::SetExp {
+                    exp,
+                    aa_exp,
+                    resexp,
+                } => self.quest_set_exp(id as u16, exp, aa_exp, resexp).await,
+                eq_quest_lua::MobOp::UseAugmentContainer(slot) => {
+                    // Object::HandleAugmentation(this, {container_slot, augment_slot -1}, no world object)
+                    Box::pin(self.handle_augmentation(id as u16, slot, -1, false)).await;
+                }
+                eq_quest_lua::MobOp::ShowZoneShardMenu => {
+                    self.show_zone_shard_menu(id as u16).await;
+                }
                 eq_quest_lua::MobOp::ProjectileAnimation {
                     to,
                     item_id,
@@ -1171,6 +1192,20 @@ impl Server {
                 op => self.quest_mob_op(id as u16, op),
             },
             HostAction::Act { id, op } => self.quest_act(id as u16, op).await,
+            HostAction::DoorOp {
+                door_id,
+                op: eq_quest_lua::DoorOp::CreateDatabaseEntry,
+            } => {
+                let eid = self
+                    .entity
+                    .doors
+                    .iter()
+                    .find(|(_, d)| u32::from(d.door_id) == door_id)
+                    .map(|(&eid, _)| eid);
+                if let Some(eid) = eid {
+                    self.door_save(eid).await;
+                }
+            }
             HostAction::DoorOp { door_id, op } => self.quest_door_op(door_id, op),
             HostAction::CorpseOp {
                 id,

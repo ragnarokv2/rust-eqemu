@@ -1346,10 +1346,29 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         Ok(info(e).map_or(0.0, |i| dist(i.pos, x, y, Some(z))))
     });
     m.add_method("HasItem", |_, e, id: u32| {
+        // Corpse::HasItem: an item of the loot
+        if e.r.kind == EntKind::Corpse {
+            let items = e.host.corpse_info(e.r.id).map(|c| c.items);
+            return Ok(id != 0 && items.is_some_and(|v| v.iter().any(|i| i.0 == id)));
+        }
         client_only(e, "HasItem")?;
         Ok(e.host.client_has_item(e.r.id, id))
     });
     m.add_method("CountItem", |_, e, id: u32| {
+        // Corpse::CountItem: a stack of the loot counts its charges, anything else 1
+        if e.r.kind == EntKind::Corpse {
+            let Some(c) = e.host.corpse_info(e.r.id) else {
+                return Ok(0);
+            };
+            let charges = c.charges.iter().chain(std::iter::repeat(&0));
+            return Ok(c
+                .items
+                .iter()
+                .zip(charges)
+                .filter(|(i, _)| id != 0 && i.0 == id)
+                .map(|(_, &n)| u32::from(n.max(1)))
+                .sum());
+        }
         client_only(e, "CountItem")?;
         Ok(e.host.client_count_item(e.r.id, id))
     });
@@ -2003,6 +2022,84 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         e.host.act(HostAction::MobOp { id: e.r.id, op });
         Ok(())
     });
+    m.add_method("ShowZoneShardMenu", |_, e, ()| {
+        client_only(e, "ShowZoneShardMenu")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ShowZoneShardMenu,
+        });
+        Ok(())
+    });
+    // SendItemScale(inst): Client::SendItemScale, an instance of this client's inventory is scaled again and
+    // sent (GetSlotByItemInst: another instance is not found, as in GetSlotByItemInst above)
+    m.add_method("SendItemScale", |_, e, inst: AnyUserData| {
+        client_only(e, "SendItemScale")?;
+        let it = inst.borrow::<ItemInst>()?;
+        if let (Some(_), Some((client, slot, bag))) = (it.info.as_ref(), it.origin)
+            && client == e.r.id
+        {
+            e.host.act(HostAction::ItemSet {
+                client,
+                slot: i32::from(slot),
+                bag: bag.map_or(-1, i32::from),
+                key: "SendItemScale",
+                num: 0,
+                text: String::new(),
+            });
+        }
+        Ok(())
+    });
+    m.add_method("UseAugmentContainer", |_, e, slot: i32| {
+        client_only(e, "UseAugmentContainer")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UseAugmentContainer(slot),
+        });
+        Ok(())
+    });
+    m.add_method("LockSharedTask", |_, e, lock: bool| {
+        client_only(e, "LockSharedTask")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SharedTaskLockEnd {
+                end: false,
+                flag: lock,
+            },
+        });
+        Ok(())
+    });
+    m.add_method("EndSharedTask", |_, e, send_fail: Option<bool>| {
+        client_only(e, "EndSharedTask")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::SharedTaskLockEnd {
+                end: true,
+                flag: send_fail.unwrap_or(false),
+            },
+        });
+        Ok(())
+    });
+    // ReloadDataBuckets(): Mob::LoadDataBucketsCache. The port keeps no bucket cache (data_bucket.rs reads
+    // the table each time), so there is nothing to reload: true for a client with a character
+    m.add_method("ReloadDataBuckets", |_, e, ()| {
+        client_only(e, "ReloadDataBuckets")?;
+        Ok(info(e).is_some_and(|i| i.character_id != 0))
+    });
+    m.add_method(
+        "SetEXP",
+        |_, e, (exp, aa_exp, resexp): (u64, u64, Option<bool>)| {
+            client_only(e, "SetEXP")?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::SetExp {
+                    exp,
+                    aa_exp,
+                    resexp: resexp.unwrap_or(false),
+                },
+            });
+            Ok(())
+        },
+    );
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {
@@ -3221,6 +3318,30 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             }
             return Ok(());
         }
+        if e.r.kind == EntKind::Corpse {
+            // Corpse:AddItem(item_id, charges[, slot[, aug1 .. aug5]])
+            let n = |i: usize| match args.iter().nth(i) {
+                Some(Value::Integer(v)) => *v,
+                Some(Value::Number(v)) => *v as i64,
+                _ => 0,
+            };
+            e.host.act(HostAction::CorpseOp {
+                id: e.r.id,
+                op: crate::host::CorpseOp::AddItem {
+                    item_id: n(0) as u32,
+                    charges: n(1) as u16,
+                    slot: n(2) as i16,
+                    augs: [
+                        n(3) as u32,
+                        n(4) as u32,
+                        n(5) as u32,
+                        n(6) as u32,
+                        n(7) as u32,
+                    ],
+                },
+            });
+            return Ok(());
+        }
         client_only(e, "AddItem")?;
         let t = match args.into_iter().next() {
             Some(Value::Table(t)) => Some(t),
@@ -3731,8 +3852,25 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         }
         Ok(())
     });
-    for name in ["GMMove", "MoveTo"] {
-        m.add_method(name, |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
+    // NPC:MoveTo(x, y, z, h, save_guard): NPC::MoveTo, the NPC walks there
+    m.add_method(
+        "MoveTo",
+        |_, e, (x, y, z, h, save): (f32, f32, f32, Option<f32>, Option<bool>)| {
+            if e.r.kind == EntKind::Npc {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::MoveTo {
+                        pos: [x, y, z, h.unwrap_or(0.0)],
+                        save_guard: save.unwrap_or(false),
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
+    m.add_method(
+        "GMMove",
+        |_, e, (x, y, z, h): (f32, f32, f32, Option<f32>)| {
             if e.r.kind != EntKind::Null {
                 let heading = h.or_else(|| info(e).map(|i| i.pos[3])).unwrap_or(0.0);
                 e.host.act(HostAction::Teleport {
@@ -3741,8 +3879,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 });
             }
             Ok(())
-        });
-    }
+        },
+    );
     // CastSpell(spell_id, target_id[, slot[, cast_time[, mana_cost ...]]]): true when the cast started
     m.add_method(
         "CastSpell",
@@ -5978,11 +6116,16 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         Option<f32>,
         Option<bool>
     )| {
-        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner) {
-            let h = a.3.unwrap_or(0.0);
-            inn.host.act(HostAction::Teleport {
+        // QuestManager::moveto: the owner NPC walks there (NPC::MoveTo)
+        if let Some(o) = inn.st.borrow().running.last().and_then(|r| r.owner)
+            && o.kind == EntKind::Npc
+        {
+            inn.host.act(HostAction::MobOp {
                 id: o.id,
-                pos: [a.0, a.1, a.2, h],
+                op: MobOp::MoveTo {
+                    pos: [a.0, a.1, a.2, a.3.unwrap_or(0.0)],
+                    save_guard: a.4.unwrap_or(false),
+                },
             });
         }
         Ok(())

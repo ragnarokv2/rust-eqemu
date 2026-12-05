@@ -220,6 +220,7 @@ impl Server {
                     to_zone,
                     instance,
                     [a[1] as f32, a[2] as f32, a[3] as f32],
+                    None,
                 )
                 .await;
             }
@@ -483,6 +484,26 @@ mod tests {
         s.quest_mob_more_set(cid, "SetEXPEnabled", [0.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!(s.entity.clients[&cid].exp_enabled, before);
+    }
+
+    /// Client:SetBindPoint with a heading (Client::SetBindPoint2) binds with that heading, not the
+    /// client's. Before, the sixth argument was dropped.
+    #[tokio::test]
+    async fn bind_point_with_a_heading() {
+        let (mut s, _id, cid) = server_with_npc();
+        s.entity.clients.get_mut(&cid).unwrap().position = [1.0, 2.0, 3.0, 77.0];
+        s.quest_do(eq_quest_lua::HostAction::MobOp {
+            id: u32::from(cid),
+            op: eq_quest_lua::MobOp::SetBindPoint2 {
+                to_zone: 13,
+                to_instance: 5,
+                loc: [10.0, 20.0, 30.0, 128.0],
+            },
+        })
+        .await;
+        let b = { s.entity.clients[&cid].pp.binds[0] };
+        assert_eq!((b.zone_id, b.instance_id), (13, 5));
+        assert_eq!((b.x, b.y, b.z, b.heading), (10.0, 20.0, 30.0, 128.0));
     }
 
     #[tokio::test]

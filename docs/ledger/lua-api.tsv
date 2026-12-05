@@ -231,7 +231,7 @@ Client:CountAugmentEquippedByID	present	crates/eq-quest-lua		method
 Client:CountItem	present	crates/eq-quest-lua		method
 Client:CountItemEquippedByID	present	crates/eq-quest-lua		method
 Client:CreateExpedition	present	crates/eq-quest-lua		method, 3 overloads
-Client:CreateExpeditionFromTemplate	missing			method
+Client:CreateExpeditionFromTemplate	present	crates/eq-quest-lua		method
 Client:CreateTaskDynamicZone	present	crates/eq-quest-lua		method
 Client:DecreaseByID	present	crates/eq-quest-lua		method
 Client:DeleteAccountBucket	present	crates/eq-quest-lua		method
@@ -253,7 +253,7 @@ Client:EnableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaManaRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaRegens	present	crates/eq-quest-lua		method
 Client:EnableTitleSet	present	crates/eq-quest-lua		method
-Client:EndSharedTask	missing			method, 2 overloads
+Client:EndSharedTask	present	crates/eq-quest-lua		method, 2 overloads
 Client:Escape	present	crates/eq-quest-lua		method
 Client:FailTask	present	crates/eq-quest-lua		method
 Client:FilteredMessage	present	crates/eq-quest-lua		method
@@ -449,7 +449,7 @@ Client:LearnRecipe	present	crates/eq-quest-lua		method
 Client:LeaveGroup	present	crates/eq-quest-lua		method
 Client:LoadPEQZoneFlags	present	crates/eq-quest-lua		method
 Client:LoadZoneFlags	present	crates/eq-quest-lua		method
-Client:LockSharedTask	missing			method
+Client:LockSharedTask	present	crates/eq-quest-lua		method
 Client:MarkSingleCompassLoc	present	crates/eq-quest-lua		method, 2 overloads
 Client:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 Client:MaxSkill	present	crates/eq-quest-lua		method
@@ -477,7 +477,7 @@ Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
 Client:ReadBookByName	present	crates/eq-quest-lua		method
 Client:RefundAA	present	crates/eq-quest-lua		method
-Client:ReloadDataBuckets	missing			method
+Client:ReloadDataBuckets	present	crates/eq-quest-lua		method
 Client:RemoveAAPoints	present	crates/eq-quest-lua		method
 Client:RemoveAllExpeditionLockouts	present	crates/eq-quest-lua		method, 2 overloads
 Client:RemoveAlternateCurrencyValue	present	crates/eq-quest-lua		method
@@ -503,7 +503,7 @@ Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpells	present	crates/eq-quest-lua		method
 Client:SendColoredText	present	crates/eq-quest-lua		method
 Client:SendGMCommand	present	crates/eq-quest-lua		method, 2 overloads
-Client:SendItemScale	missing			method
+Client:SendItemScale	present	crates/eq-quest-lua		method
 Client:SendMarqueeMessage	present	crates/eq-quest-lua		method, 3 overloads
 Client:SendOPTranslocateConfirm	present	crates/eq-quest-lua		method
 Client:SendPEQZoneFlagInfo	present	crates/eq-quest-lua		method
@@ -537,7 +537,7 @@ Client:SetConsumption	present	crates/eq-quest-lua		method
 Client:SetDeity	present	crates/eq-quest-lua		method
 Client:SetDuelTarget	present	crates/eq-quest-lua		method
 Client:SetDueling	present	crates/eq-quest-lua		method
-Client:SetEXP	missing			method, 2 overloads
+Client:SetEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:SetEXPEnabled	present	crates/eq-quest-lua		method
 Client:SetEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
 Client:SetEbonCrystals	present	crates/eq-quest-lua		method
@@ -573,7 +573,7 @@ Client:SetThirst	present	crates/eq-quest-lua		method
 Client:SetTint	present	crates/eq-quest-lua		method
 Client:SetTitleSuffix	present	crates/eq-quest-lua		method
 Client:SetZoneFlag	present	crates/eq-quest-lua		method
-Client:ShowZoneShardMenu	missing			method
+Client:ShowZoneShardMenu	present	crates/eq-quest-lua		method
 Client:Signal	present	crates/eq-quest-lua		method
 Client:Sit	present	crates/eq-quest-lua		method
 Client:Stand	present	crates/eq-quest-lua		method
@@ -609,7 +609,7 @@ Client:UpdateAdmin	present	crates/eq-quest-lua		method, 2 overloads
 Client:UpdateGroupAAs	present	crates/eq-quest-lua		method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method
-Client:UseAugmentContainer	missing			method
+Client:UseAugmentContainer	present	crates/eq-quest-lua		method
 Client:UseDiscipline	missing			method
 Client:WorldKick	present	crates/eq-quest-lua		method
 ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
@@ -665,7 +665,7 @@ Database.Content	present	crates/eq-quest-lua		constant
 Database.Default	present	crates/eq-quest-lua		constant
 Database:close	present	crates/eq-quest-lua		method
 Database:prepare	present	crates/eq-quest-lua		method
-Door:CreateDatabaseEntry	missing			method
+Door:CreateDatabaseEntry	present	crates/eq-quest-lua		method
 Door:ForceClose	present	crates/eq-quest-lua		method, 2 overloads
 Door:ForceOpen	present	crates/eq-quest-lua		method, 2 overloads
 Door:GetClientVersionMask	present	crates/eq-quest-lua		method
@@ -3976,7 +3976,7 @@ Zones:SetInstanceTimer	present	crates/eq-quest-lua		method
 Zones:SetIsHotzone	present	crates/eq-quest-lua		method
 Zones:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Zones:SetVariable	present	crates/eq-quest-lua		method
-Zones:ShowZoneGlobalLoot	missing			method
+Zones:ShowZoneGlobalLoot	present	crates/eq-quest-lua		method
 Zones:Signal	present	crates/eq-quest-lua		method
 Zones:StopAllTimers	present	crates/eq-quest-lua		method
 Zones:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method

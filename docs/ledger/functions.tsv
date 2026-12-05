@@ -5,17 +5,17 @@ zone/aa.cpp Client::AutoGrantAAPoints	present	crates/zone/src/aa.rs	-
 zone/aa.cpp Client::FinishAlternateAdvancementPurchase	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::GrantAllAAPoints	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::GrantAlternateAdvancementAbility	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::GroupLeadershipAAHealthEnhancement	unknown		-	
-zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	unknown		-	
-zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	unknown		-	
-zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	unknown		-	
+zone/aa.cpp Client::GroupLeadershipAAHealthEnhancement	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/aa.cpp Client::HasAlreadyPurchasedRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::IncrementAlternateAdvancementRank	present	crates/zone/src/quest_mob_get.rs	-	
 zone/aa.cpp Client::InspectBuffs	present	crates/zone/src/leadership.rs	-	
-zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	unknown		-	
+zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::ListPurchasedAAs	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/aa.cpp Client::PurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::RefundAA	unknown		-	
+zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::ResetAA	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementRank	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aa.cpp Client::ResetAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
@@ -28,29 +28,29 @@ zone/aa.cpp Client::SendAlternateAdvancementStats	present	crates/zone/src/aa.rs	
 zone/aa.cpp Client::SendAlternateAdvancementTable	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::SendAlternateAdvancementTimer	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::SendAlternateAdvancementTimers	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Client::SendClearLeadershipAA	unknown		-	
-zone/aa.cpp Client::SendClearPlayerAA	unknown		-	
+zone/aa.cpp Client::SendClearLeadershipAA	present	crates/zone/src/aa.rs	-	evidence.tsv
+zone/aa.cpp Client::SendClearPlayerAA	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Client::TogglePassiveAlternativeAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::TogglePurchaseAlternativeAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Client::UseTogglePassiveHotkey	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::CanPurchaseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::CanUseAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Mob::CheckAATimer	unknown		-	
+zone/aa.cpp Mob::CheckAATimer	present	crates/zone/src/spell_immunity.rs	-	evidence.tsv
 zone/aa.cpp Mob::ExpendAlternateAdvancementCharge	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::GetAA	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Mob::GetAAByAAID	unknown		-	
+zone/aa.cpp Mob::GetAAByAAID	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/aa.cpp Mob::GetAlternateAdvancementCooldownReduction	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::SetAA	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Mob::TemporaryPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/aa.cpp Mob::TypesTemporaryPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/aa.cpp Mob::WakeTheDead	present	crates/zone/src/spell_pets.rs	-	
-zone/aa.cpp SwarmPet::GetOwner	unknown		-	
-zone/aa.cpp SwarmPet::SwarmPet	unknown		-	
-zone/aa.cpp SwarmPet::~SwarmPet	unknown		-	
-zone/aa.cpp Zone::GetAlternateAdvancementAbility	unknown		-	
+zone/aa.cpp SwarmPet::GetOwner	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
+zone/aa.cpp SwarmPet::SwarmPet	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
+zone/aa.cpp SwarmPet::~SwarmPet	excluded	a destructor: the SwarmInfo is dropped with its NPC	-	evidence.tsv
+zone/aa.cpp Zone::GetAlternateAdvancementAbility	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Zone::GetAlternateAdvancementAbilityAndRank	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp Zone::GetAlternateAdvancementAbilityByRank	present	crates/zone/src/aa.rs	-	
-zone/aa.cpp Zone::GetAlternateAdvancementRank	unknown		-	
+zone/aa.cpp Zone::GetAlternateAdvancementRank	present	crates/zone/src/aa.rs	-	evidence.tsv
 zone/aa.cpp Zone::LoadAlternateAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp ZoneDatabase::LoadAlternateAdvancement	present	crates/zone/src/aa.rs	-	
 zone/aa.cpp ZoneDatabase::LoadAlternateAdvancementAbilities	present	crates/zone/src/aa.rs	-	
@@ -176,29 +176,29 @@ zone/attack.cpp NPC::Attack	present	crates/zone/src/combat.rs	-
 zone/attack.cpp NPC::Damage	present	crates/zone/src/death.rs	-	
 zone/attack.cpp NPC::Death	present	crates/zone/src/adventure.rs	-	
 zone/attack.cpp NPC::SetAttackTimer	present	crates/zone/src/combat.rs	-	
-zone/aura.cpp Aura::Aura	unknown		-	
+zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::GetOwner	unknown		-	
 zone/aura.cpp Aura::Process	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::ProcessEnterTrap	unknown		-	
 zone/aura.cpp Aura::ProcessExitTrap	unknown		-	
 zone/aura.cpp Aura::ProcessOnAllFriendlies	unknown		-	
-zone/aura.cpp Aura::ProcessOnAllGroupMembers	unknown		-	
+zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessOnGroupMembersPets	unknown		-	
 zone/aura.cpp Aura::ProcessSpawns	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::ProcessTotem	unknown		-	
 zone/aura.cpp Aura::ShouldISpawnFor	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Mob::AddAura	unknown		-	
+zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Mob::AddTrap	unknown		-	
 zone/aura.cpp Mob::CanSpawnAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::MakeAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::RemoveAllAuras	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::RemoveAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp ZoneDatabase::GetAuraEntry	present	crates/zone/src/aura.rs	-	
-zone/beacon.cpp Beacon::AELocationSpell	unknown		-	
-zone/beacon.cpp Beacon::Beacon	unknown		-	
+zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	-	evidence.tsv
+zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	-	evidence.tsv
 zone/beacon.cpp Beacon::Process	present	crates/zone/src/beacons.rs	-	
-zone/beacon.cpp Beacon::~Beacon	unknown		-	
+zone/beacon.cpp Beacon::~Beacon	excluded	a destructor	-	evidence.tsv
 zone/bonuses.cpp Client::CalcBonuses	present	crates/zone/src/combat.rs	-	
 zone/bonuses.cpp Client::CalcEdibleBonuses	present	crates/zone/src/bonuses.rs	-	
 zone/bonuses.cpp Client::CalcItemScale	present	crates/zone/src/item_scripts.rs	-	2 definitions
@@ -967,7 +967,7 @@ zone/client.cpp Client::CountItem	present	crates/eq-quest-lua/src/host.rs	-
 zone/client.cpp Client::CreateCompassPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/client.cpp Client::CreateDzSwitchListPacket	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::CreateExpedition	present	crates/zone/src/quest_instances.rs	-	evidence.tsv
-zone/client.cpp Client::CreateExpeditionFromTemplate	unknown		-	
+zone/client.cpp Client::CreateExpeditionFromTemplate	present	crates/eq-quest-lua/src/expedition_api.rs	-	
 zone/client.cpp Client::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::DecrementAggroCount	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::DeleteAccountBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
@@ -1192,7 +1192,7 @@ zone/client.cpp Client::SendGroupCreatePacket	unknown		-
 zone/client.cpp Client::SendGroupJoinAcknowledge	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendGroupLeaderChangePacket	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/client.cpp Client::SendHPUpdateMarquee	present	crates/zone/src/vitals.rs	-	
-zone/client.cpp Client::SendItemScale	unknown		-	
+zone/client.cpp Client::SendItemScale	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::SendLogoutPackets	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::SendManaUpdate	present	crates/zone/src/hooks.rs	-	
 zone/client.cpp Client::SendMarqueeMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
@@ -1273,7 +1273,7 @@ zone/client.cpp Client::ShowDevToolsMenu	present	crates/zone/src/gmcmd_rest26.rs
 zone/client.cpp Client::ShowSkillsWindow	unknown		-	
 zone/client.cpp Client::ShowSpells	present	crates/zone/src/gmcmd_rest8.rs	-	evidence.tsv
 zone/client.cpp Client::ShowXTargets	present	crates/zone/src/gmcmd_rest3.rs	-	evidence.tsv
-zone/client.cpp Client::ShowZoneShardMenu	present	crates/zone/src/zone_shard.rs	-	
+zone/client.cpp Client::ShowZoneShardMenu	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::Signal	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/client.cpp Client::Sit	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::SlotConvert	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
@@ -1302,7 +1302,7 @@ zone/client.cpp Client::UpdatePersonalFaction	present	crates/eq-formulas/src/for
 zone/client.cpp Client::UpdateRestTimer	unknown		-	
 zone/client.cpp Client::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/client.cpp Client::UpdateXTargetType	present	crates/zone/src/group_roles.rs	-	
-zone/client.cpp Client::UseAugmentContainer	unknown		-	
+zone/client.cpp Client::UseAugmentContainer	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::VoiceMacroReceived	present	crates/zone/src/ops_w3.rs	-	
 zone/client.cpp Client::WhoAll	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::WorldKick	present	crates/zone/src/client.rs	-	
@@ -1786,58 +1786,58 @@ zone/command.cpp command_load_shared_memory	present	crates/zone/src/gmcmd_rest16
 zone/command.cpp command_notavail	unknown		-	
 zone/command.cpp command_realdispatch	present	crates/zone/src/gmcmd.rs	-	
 zone/corpse.cpp Corpse::AddConsentName	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::AddItem	unknown		-	
-zone/corpse.cpp Corpse::AddLooter	unknown		-	
+zone/corpse.cpp Corpse::AddItem	present	crates/eq-quest-lua/src/host.rs	-	
+zone/corpse.cpp Corpse::AddLooter	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::AllowPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::Bury	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::CalcCorpseName	present	crates/zone/src/death.rs	-	
 zone/corpse.cpp Corpse::CanPlayerLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::CastRezz	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::CheckIsOwnerOnline	unknown		-	
+zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::CompleteResurrection	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::Corpse	present	crates/zone/src/corpse.rs	-	3 definitions
-zone/corpse.cpp Corpse::CountItem	unknown		-	
-zone/corpse.cpp Corpse::CountItems	unknown		-	
+zone/corpse.cpp Corpse::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
+zone/corpse.cpp Corpse::CountItems	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::Delete	present	crates/eq-quest-lua/src/api.rs	-	
-zone/corpse.cpp Corpse::DepopNPCCorpse	unknown		-	
+zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::DepopPlayerCorpse	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::EndLoot	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::FillSpawnStruct	unknown		-	
+zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/death.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetEquipmentColor	unknown		-	
 zone/corpse.cpp Corpse::GetEquippedItemFromTextureSlot	unknown		-	
-zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	unknown		-	
+zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::GetItemIDBySlot	unknown		-	
-zone/corpse.cpp Corpse::GetLootList	unknown		-	
+zone/corpse.cpp Corpse::GetItemIDBySlot	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::GetLootList	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetWornItem	present	crates/zone/src/data_bucket.rs	-	
-zone/corpse.cpp Corpse::HasItem	unknown		-	
+zone/corpse.cpp Corpse::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/corpse.cpp Corpse::IsEmpty	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	
-zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	unknown		-	
+zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::LootCorpseItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MakeLootRequestPackets	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::MoveItemToCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::MovePlayerCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	unknown		-	
+zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::Process	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::QueryLoot	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/corpse.cpp Corpse::RemoveCash	unknown		-	
+zone/corpse.cpp Corpse::RemoveCash	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::RemoveConsentName	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::RemoveItem	present	crates/zone/src/corpse.rs	-	2 definitions
-zone/corpse.cpp Corpse::RemoveItemByID	unknown		-	
+zone/corpse.cpp Corpse::RemoveItemByID	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::ResetDecayTimer	present	crates/zone/src/quest_corpses.rs	-	
 zone/corpse.cpp Corpse::Save	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::SendEndLootErrorPacket	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::SendLootReqErrorPacket	present	crates/zone/src/corpse.rs	-	
-zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	unknown		-	
-zone/corpse.cpp Corpse::SetCash	unknown		-	
-zone/corpse.cpp Corpse::SetDecayTimer	unknown		-	
+zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::SetCash	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
+zone/corpse.cpp Corpse::SetDecayTimer	present	crates/zone/src/quest_corpses.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::SetRezTimer	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::Spawn	present	crates/zone/src/worldops.rs	-	
 zone/corpse.cpp Corpse::Summon	present	crates/zone/src/gm_opcodes.rs	-	
-zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	unknown		-	
+zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded	never called upstream (declared and defined in corpse.h/.cpp only)	-	evidence.tsv
 zone/corpse.cpp Corpse::UpdateEquipmentLight	unknown		-	
-zone/corpse.cpp Corpse::~Corpse	unknown		-	
+zone/corpse.cpp Corpse::~Corpse	excluded	a destructor: the corpse is dropped with the entity list	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Break	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/dialogue_window.cpp DialogueWindow::ColorMessage	present	crates/zone/src/gmcmd_sub_gap.rs	-	
@@ -1847,34 +1847,34 @@ zone/dialogue_window.cpp DialogueWindow::Render	present	crates/eq-quest-lua/src/
 zone/dialogue_window.cpp DialogueWindow::Table	present	crates/zone/src/gmcmd_more.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableCell	present	crates/zone/src/gmcmd_sub_gap.rs	-	
 zone/dialogue_window.cpp DialogueWindow::TableRow	present	crates/zone/src/gmcmd_sub_gap.rs	-	
-zone/doors.cpp Doors::CreateDatabaseEntry	present	crates/zone/src/gmcmd_rest29.rs	-	
-zone/doors.cpp Doors::Doors	unknown		-	2 definitions
+zone/doors.cpp Doors::CreateDatabaseEntry	present	crates/eq-quest-lua/src/host.rs	-	
+zone/doors.cpp Doors::Doors	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::ForceClose	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::ForceOpen	present	crates/zone/src/doors.rs	-	
-zone/doors.cpp Doors::GetHeading	unknown		-	
+zone/doors.cpp Doors::GetHeading	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::GetIsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	-	
-zone/doors.cpp Doors::GetX	unknown		-	
-zone/doors.cpp Doors::GetY	unknown		-	
-zone/doors.cpp Doors::GetZ	unknown		-	
+zone/doors.cpp Doors::GetX	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/doors.cpp Doors::GetY	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/doors.cpp Doors::GetZ	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::HandleClick	present	crates/zone/src/client.rs	-	
-zone/doors.cpp Doors::HasDestinationZone	unknown		-	
-zone/doors.cpp Doors::IsDestinationZoneSame	unknown		-	
+zone/doors.cpp Doors::HasDestinationZone	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/doors.cpp Doors::IsDestinationZoneSame	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/doors.cpp Doors::IsDoorBetween	present	crates/zone/src/gmcmd_rest29.rs	-	
-zone/doors.cpp Doors::IsDoorBlacklisted	unknown		-	
+zone/doors.cpp Doors::IsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	-	evidence.tsv
 zone/doors.cpp Doors::Open	present	crates/zone/src/doors.rs	-	
 zone/doors.cpp Doors::Process	present	crates/zone/src/doors.rs	-	
-zone/doors.cpp Doors::SetDisableTimer	unknown		-	
-zone/doors.cpp Doors::SetDoorName	unknown		-	
-zone/doors.cpp Doors::SetIncline	unknown		-	
-zone/doors.cpp Doors::SetInvertState	unknown		-	
-zone/doors.cpp Doors::SetLocation	unknown		-	
-zone/doors.cpp Doors::SetOpenType	unknown		-	
-zone/doors.cpp Doors::SetPosition	unknown		-	
-zone/doors.cpp Doors::SetSize	unknown		-	
-zone/doors.cpp Doors::ToggleState	unknown		-	
-zone/doors.cpp Doors::~Doors	unknown		-	
-zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	unknown		-	
-zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	unknown		-	
+zone/doors.cpp Doors::SetDisableTimer	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetDoorName	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetIncline	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetInvertState	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetLocation	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetOpenType	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetPosition	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs	-	evidence.tsv
+zone/doors.cpp Doors::ToggleState	excluded	S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds	-	evidence.tsv
+zone/doors.cpp Doors::~Doors	excluded	a destructor: the Door is dropped with the entity list	-	evidence.tsv
+zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/doors.cpp ZoneDatabase::LoadDoors	present	crates/zone/src/doors.rs	-	
 zone/dynamic_zone.cpp DynamicZone::AddCharacterLockout	present	crates/zone/src/dz_db.rs	-	2 definitions
 zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	unknown		-	
@@ -2781,99 +2781,99 @@ zone/embperl.cpp xs_init	excluded	S3 Perl	-
 zone/encounter.cpp Encounter::Encounter	unknown		-	
 zone/encounter.cpp Encounter::Process	unknown		-	
 zone/encounter.cpp Encounter::~Encounter	unknown		-	
-zone/entity.cpp BulkZoneSpawnPacket::AddSpawn	unknown		-	
-zone/entity.cpp BulkZoneSpawnPacket::BulkZoneSpawnPacket	unknown		-	
-zone/entity.cpp BulkZoneSpawnPacket::SendBuffer	unknown		-	
-zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	unknown		-	
+zone/entity.cpp BulkZoneSpawnPacket::AddSpawn	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/entity.cpp BulkZoneSpawnPacket::BulkZoneSpawnPacket	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/entity.cpp BulkZoneSpawnPacket::SendBuffer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	excluded	a destructor	-	evidence.tsv
 zone/entity.cpp Entity::CastToBeacon	unknown		-	2 definitions
-zone/entity.cpp Entity::CastToBot	unknown		-	2 definitions
-zone/entity.cpp Entity::CastToClient	unknown		-	2 definitions
+zone/entity.cpp Entity::CastToBot	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToCorpse	present	crates/eq-quest-lua/src/mob_api.rs	-	2 definitions
-zone/entity.cpp Entity::CastToDoors	unknown		-	2 definitions
+zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToEncounter	unknown		-	2 definitions
-zone/entity.cpp Entity::CastToMerc	unknown		-	2 definitions
-zone/entity.cpp Entity::CastToMob	unknown		-	2 definitions
-zone/entity.cpp Entity::CastToNPC	unknown		-	2 definitions
-zone/entity.cpp Entity::CastToObject	unknown		-	2 definitions
+zone/entity.cpp Entity::CastToMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp Entity::CastToTrap	unknown		-	2 definitions
-zone/entity.cpp Entity::CheckCoordLosNoZLeaps	unknown		-	
-zone/entity.cpp Entity::Entity	unknown		-	
-zone/entity.cpp Entity::~Entity	unknown		-	
+zone/entity.cpp Entity::CheckCoordLosNoZLeaps	present	crates/zone/src/ai.rs	-	evidence.tsv
+zone/entity.cpp Entity::Entity	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp Entity::~Entity	excluded	a destructor	-	evidence.tsv
 zone/entity.cpp EntityList::AddArea	present	crates/zone/src/quest_prox.rs	-	
-zone/entity.cpp EntityList::AddBeacon	unknown		-	
+zone/entity.cpp EntityList::AddBeacon	present	crates/zone/src/beacons.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AddClient	unknown		-	
 zone/entity.cpp EntityList::AddCorpse	present	crates/zone/src/player_corpse.rs	-	
 zone/entity.cpp EntityList::AddDoor	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::AddEncounter	unknown		-	
 zone/entity.cpp EntityList::AddGroup	unknown		-	2 definitions
 zone/entity.cpp EntityList::AddHealAggro	present	crates/zone/src/spell_hate.rs	-	
-zone/entity.cpp EntityList::AddLootToNPCS	unknown		-	
-zone/entity.cpp EntityList::AddMerc	unknown		-	
+zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	-	evidence.tsv
+zone/entity.cpp EntityList::AddMerc	excluded	S2 mercenaries	-	evidence.tsv
 zone/entity.cpp EntityList::AddNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::AddObject	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::AddProximity	unknown		-	
 zone/entity.cpp EntityList::AddRaid	unknown		-	2 definitions
 zone/entity.cpp EntityList::AddTempPetsToHateList	unknown		-	
 zone/entity.cpp EntityList::AddTempPetsToHateListOnOwnerDamage	unknown		-	
-zone/entity.cpp EntityList::AddToSpawnQueue	unknown		-	
-zone/entity.cpp EntityList::AddTrap	unknown		-	
+zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs	-	evidence.tsv
+zone/entity.cpp EntityList::AddTrap	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::AggroZone	unknown		-	
-zone/entity.cpp EntityList::BeaconProcess	unknown		-	
-zone/entity.cpp EntityList::CameraEffect	unknown		-	
-zone/entity.cpp EntityList::CanAddHateForMob	unknown		-	
+zone/entity.cpp EntityList::BeaconProcess	present	crates/zone/src/beacons.rs	-	evidence.tsv
+zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::CanAddHateForMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ChannelMessage	present	crates/zone/src/chat.rs	-	2 definitions
 zone/entity.cpp EntityList::ChannelMessageFromWorld	present	crates/zone/src/chat.rs	-	
 zone/entity.cpp EntityList::CheckGroupList	unknown		-	
 zone/entity.cpp EntityList::CheckNPCsClose	present	crates/zone/src/adventure.rs	-	
 zone/entity.cpp EntityList::CheckSpawnQueue	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::CheckToClearTraderAndBuyerTables	unknown		-	
-zone/entity.cpp EntityList::Clear	unknown		-	
+zone/entity.cpp EntityList::Clear	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ClearAggro	present	crates/zone/src/spell_last.rs	-	
-zone/entity.cpp EntityList::ClearAreas	unknown		-	
+zone/entity.cpp EntityList::ClearAreas	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ClearClientPetitionQueue	present	crates/zone/src/petitions.rs	-	
 zone/entity.cpp EntityList::ClearFeignAggro	present	crates/zone/src/feign.rs	-	
 zone/entity.cpp EntityList::ClearWaterAggro	unknown		-	
 zone/entity.cpp EntityList::ClearZoneFeignAggro	present	crates/zone/src/feign.rs	-	
 zone/entity.cpp EntityList::CorpseFix	present	crates/zone/src/gmcmd_gap_a.rs	-	
-zone/entity.cpp EntityList::CorpseProcess	unknown		-	
+zone/entity.cpp EntityList::CorpseProcess	present	crates/zone/src/death.rs	-	evidence.tsv
 zone/entity.cpp EntityList::CountSpawnedNPCs	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/entity.cpp EntityList::CreateDoor	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/entity.cpp EntityList::CreateGroundObject	present	crates/zone/src/quest_api.rs	-	
-zone/entity.cpp EntityList::CreateGroundObjectFromModel	unknown		-	
+zone/entity.cpp EntityList::CreateGroundObjectFromModel	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DamageArea	present	crates/eq-quest-lua/src/host.rs	-	
-zone/entity.cpp EntityList::DeleteNPCCorpses	unknown		-	
-zone/entity.cpp EntityList::DeletePlayerCorpses	unknown		-	
-zone/entity.cpp EntityList::DeleteQGlobal	unknown		-	
+zone/entity.cpp EntityList::DeleteNPCCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::DeletePlayerCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::DeleteQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/entity.cpp EntityList::Depop	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::DepopAll	unknown		-	
 zone/entity.cpp EntityList::DespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	-	
 zone/entity.cpp EntityList::DespawnGridNodes	present	crates/zone/src/gmcmd_rest33.rs	-	
 zone/entity.cpp EntityList::DestroyTempPets	present	crates/zone/src/pet_kinds.rs	-	
 zone/entity.cpp EntityList::DoorProcess	present	crates/zone/src/doors.rs	-	
-zone/entity.cpp EntityList::DoubleAggro	unknown		-	
+zone/entity.cpp EntityList::DoubleAggro	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::DuelMessage	present	crates/zone/src/pvp.rs	-	
 zone/entity.cpp EntityList::EncounterProcess	unknown		-	
-zone/entity.cpp EntityList::EntityList	unknown		-	
+zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::ExpeditionWarning	present	crates/zone/src/instance_zone.rs	-	
-zone/entity.cpp EntityList::Fighting	unknown		-	
+zone/entity.cpp EntityList::Fighting	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::FilteredMessageClose	present	crates/zone/src/filtered_msgs.rs	-	
 zone/entity.cpp EntityList::FilteredMessageCloseString	present	crates/zone/src/filtered_msgs.rs	-	
-zone/entity.cpp EntityList::FilteredMessageString	unknown		-	
-zone/entity.cpp EntityList::FindCorpseDragger	unknown		-	
-zone/entity.cpp EntityList::FindDoor	unknown		-	
+zone/entity.cpp EntityList::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	-	evidence.tsv
+zone/entity.cpp EntityList::FindCorpseDragger	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
+zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::FindNearbyObject	unknown		-	
 zone/entity.cpp EntityList::FindObject	unknown		-	
 zone/entity.cpp EntityList::ForceGroupUpdate	unknown		-	
 zone/entity.cpp EntityList::GateAllClientsToSafeReturn	present	crates/zone/src/instance_zone.rs	-	
-zone/entity.cpp EntityList::GetBotList	unknown		-	
-zone/entity.cpp EntityList::GetBotListByCharacterID	unknown		-	
-zone/entity.cpp EntityList::GetBotListByClientName	unknown		-	
-zone/entity.cpp EntityList::GetClientByAccID	unknown		-	
-zone/entity.cpp EntityList::GetClientByCharID	unknown		-	
-zone/entity.cpp EntityList::GetClientByLSID	unknown		-	
-zone/entity.cpp EntityList::GetClientByName	unknown		-	
+zone/entity.cpp EntityList::GetBotList	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetBotListByCharacterID	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetBotListByClientName	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientByLSID	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetClientByWID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
-zone/entity.cpp EntityList::GetClientList	unknown		-	
+zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/entity.cpp EntityList::GetClosestBanker	present	crates/zone/src/inventory.rs	-	
 zone/entity.cpp EntityList::GetClosestCorpse	unknown		-	
@@ -2882,61 +2882,61 @@ zone/entity.cpp EntityList::GetCorpseByDBID	unknown		-
 zone/entity.cpp EntityList::GetCorpseByName	present	crates/zone/src/player_corpse.rs	-	
 zone/entity.cpp EntityList::GetCorpseByOwner	present	crates/zone/src/spell_corpse.rs	-	
 zone/entity.cpp EntityList::GetCorpseByOwnerWithinRange	unknown		-	
-zone/entity.cpp EntityList::GetCorpseList	unknown		-	
-zone/entity.cpp EntityList::GetDoorsByDBID	unknown		-	
-zone/entity.cpp EntityList::GetDoorsByDoorID	unknown		-	
-zone/entity.cpp EntityList::GetDoorsList	unknown		-	
+zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetDoorsByDBID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityBeacon	unknown		-	
-zone/entity.cpp EntityList::GetEntityCorpse	unknown		-	2 definitions
-zone/entity.cpp EntityList::GetEntityDoor	unknown		-	
+zone/entity.cpp EntityList::GetEntityCorpse	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetEntityDoor	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetEntityEncounter	unknown		-	
-zone/entity.cpp EntityList::GetEntityMerc	unknown		-	
-zone/entity.cpp EntityList::GetEntityMob	unknown		-	2 definitions
-zone/entity.cpp EntityList::GetEntityObject	unknown		-	
-zone/entity.cpp EntityList::GetEntityTrap	unknown		-	
+zone/entity.cpp EntityList::GetEntityMerc	excluded	S2 mercenaries	-	evidence.tsv
+zone/entity.cpp EntityList::GetEntityMob	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetEntityObject	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetEntityTrap	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetExcludedNPCsByIDs	unknown		-	
 zone/entity.cpp EntityList::GetFilteredEntityList	unknown		-	
-zone/entity.cpp EntityList::GetFreeID	unknown		-	
-zone/entity.cpp EntityList::GetGroupByClient	unknown		-	
-zone/entity.cpp EntityList::GetGroupByID	unknown		-	
-zone/entity.cpp EntityList::GetGroupByLeaderName	unknown		-	
-zone/entity.cpp EntityList::GetGroupByMob	unknown		-	
+zone/entity.cpp EntityList::GetFreeID	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetGroupByLeaderName	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetGroupByMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetGroupByMobName	unknown		-	
 zone/entity.cpp EntityList::GetID	unknown		-	
 zone/entity.cpp EntityList::GetMob	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
-zone/entity.cpp EntityList::GetMobByNpcTypeID	unknown		-	
-zone/entity.cpp EntityList::GetMobList	unknown		-	
-zone/entity.cpp EntityList::GetNPCByNPCTypeID	unknown		-	
-zone/entity.cpp EntityList::GetNPCBySpawnID	unknown		-	
-zone/entity.cpp EntityList::GetNPCList	unknown		-	
-zone/entity.cpp EntityList::GetNPCsByIDs	unknown		-	
-zone/entity.cpp EntityList::GetObjectByDBID	unknown		-	
-zone/entity.cpp EntityList::GetObjectList	unknown		-	
-zone/entity.cpp EntityList::GetRaidByBot	unknown		-	
-zone/entity.cpp EntityList::GetRaidByBotName	unknown		-	
-zone/entity.cpp EntityList::GetRaidByClient	unknown		-	
-zone/entity.cpp EntityList::GetRaidByID	unknown		-	
+zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRaidByBot	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetRaidByBotName	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetRaidByName	unknown		-	
-zone/entity.cpp EntityList::GetRandomBot	unknown		-	
-zone/entity.cpp EntityList::GetRandomClient	unknown		-	
-zone/entity.cpp EntityList::GetRandomMob	unknown		-	
-zone/entity.cpp EntityList::GetRandomNPC	unknown		-	
-zone/entity.cpp EntityList::GetSpawnByID	unknown		-	
-zone/entity.cpp EntityList::GetSpawnList	unknown		-	
+zone/entity.cpp EntityList::GetRandomBot	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetForMez	unknown		-	
-zone/entity.cpp EntityList::GetTargetsForConeArea	unknown		-	
+zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetsForVirusEffect	unknown		-	
 zone/entity.cpp EntityList::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::GroupProcess	unknown		-	
-zone/entity.cpp EntityList::HalveAggro	unknown		-	
+zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::HideCorpses	present	crates/zone/src/ops_w3.rs	-	
 zone/entity.cpp EntityList::IsInSameGroupOrRaidGroup	present	crates/zone/src/spell_last.rs	-	
-zone/entity.cpp EntityList::IsMobInZone	unknown		-	
-zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	unknown		-	
+zone/entity.cpp EntityList::IsMobInZone	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::IsNPCSpawned	unknown		-	
-zone/entity.cpp EntityList::LimitAddNPC	unknown		-	
+zone/entity.cpp EntityList::LimitAddNPC	present	crates/zone/src/zone_npcs.rs	-	evidence.tsv
 zone/entity.cpp EntityList::LimitCheckGroup	present	crates/zone/src/spawngroup.rs	-	
-zone/entity.cpp EntityList::LimitCheckName	unknown		-	
+zone/entity.cpp EntityList::LimitCheckName	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
 zone/entity.cpp EntityList::LimitCheckType	present	crates/zone/src/spawngroup.rs	-	
 zone/entity.cpp EntityList::LimitRemoveNPC	unknown		-	
 zone/entity.cpp EntityList::ListNPCCorpses	unknown		-	
@@ -2953,65 +2953,65 @@ zone/entity.cpp EntityList::MessageStatus	present	crates/zone/src/entity.rs	-
 zone/entity.cpp EntityList::MessageString	unknown		-	
 zone/entity.cpp EntityList::MobProcess	present	crates/zone/src/client_process.rs	-	
 zone/entity.cpp EntityList::MovePlayerCorpsesToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/entity.cpp EntityList::ObjectProcess	unknown		-	
+zone/entity.cpp EntityList::ObjectProcess	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/entity.cpp EntityList::OpenDoorsNear	present	crates/zone/src/doors.rs	-	
 zone/entity.cpp EntityList::Process	unknown		-	
 zone/entity.cpp EntityList::ProcessMove	present	crates/zone/src/quest_prox.rs	-	2 definitions
 zone/entity.cpp EntityList::ProcessProximitySay	present	crates/zone/src/quest_prox.rs	-	
 zone/entity.cpp EntityList::QuestJournalledSayClose	unknown		-	
-zone/entity.cpp EntityList::QueueClients	unknown		-	
+zone/entity.cpp EntityList::QueueClients	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::QueueClientsByTarget	present	crates/zone/src/target_buffs.rs	-	
 zone/entity.cpp EntityList::QueueClientsByXTarget	present	crates/zone/src/xtargets.rs	-	
-zone/entity.cpp EntityList::QueueClientsGuild	unknown		-	
-zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	unknown		-	
-zone/entity.cpp EntityList::QueueClientsStatus	unknown		-	
+zone/entity.cpp EntityList::QueueClientsGuild	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
+zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
+zone/entity.cpp EntityList::QueueClientsStatus	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/entity.cpp EntityList::QueueCloseClients	present	crates/zone/src/filtered_msgs.rs	-	
-zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	unknown		-	
+zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RaidProcess	unknown		-	
 zone/entity.cpp EntityList::RefreshAutoXTargets	unknown		-	
 zone/entity.cpp EntityList::RefreshClientXTargets	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::ReloadAllClientsTaskState	unknown		-	
 zone/entity.cpp EntityList::ReloadMerchants	unknown		-	
-zone/entity.cpp EntityList::RemoveAllBots	unknown		-	
-zone/entity.cpp EntityList::RemoveAllClients	unknown		-	
-zone/entity.cpp EntityList::RemoveAllCorpses	unknown		-	
+zone/entity.cpp EntityList::RemoveAllBots	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveAllClients	present	crates/zone/src/entity.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveAllCorpses	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllCorpsesByCharID	present	crates/zone/src/spell_corpse.rs	-	
 zone/entity.cpp EntityList::RemoveAllDoors	unknown		-	
 zone/entity.cpp EntityList::RemoveAllEncounters	unknown		-	
 zone/entity.cpp EntityList::RemoveAllGroups	unknown		-	
 zone/entity.cpp EntityList::RemoveAllLocalities	unknown		-	
-zone/entity.cpp EntityList::RemoveAllMercs	unknown		-	
+zone/entity.cpp EntityList::RemoveAllMercs	excluded	S2 mercenaries	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAllMobs	unknown		-	
 zone/entity.cpp EntityList::RemoveAllNPCs	unknown		-	
 zone/entity.cpp EntityList::RemoveAllObjects	unknown		-	
 zone/entity.cpp EntityList::RemoveAllRaids	unknown		-	
-zone/entity.cpp EntityList::RemoveAllTraps	unknown		-	
-zone/entity.cpp EntityList::RemoveArea	unknown		-	
+zone/entity.cpp EntityList::RemoveAllTraps	present	crates/zone/src/traps.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveArea	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveAuraFromMobs	present	crates/zone/src/aura.rs	-	
 zone/entity.cpp EntityList::RemoveClient	unknown		-	2 definitions
 zone/entity.cpp EntityList::RemoveCorpse	unknown		-	
 zone/entity.cpp EntityList::RemoveCorpseByDBID	unknown		-	
 zone/entity.cpp EntityList::RemoveDebuffs	unknown		-	
 zone/entity.cpp EntityList::RemoveDoor	unknown		-	
-zone/entity.cpp EntityList::RemoveEntity	unknown		-	
+zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromAutoXTargets	unknown		-	
 zone/entity.cpp EntityList::RemoveFromHateLists	present	crates/zone/src/pet_kinds.rs	-	
-zone/entity.cpp EntityList::RemoveFromTargets	unknown		-	
+zone/entity.cpp EntityList::RemoveFromTargets	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveFromTargetsFadingMemories	present	crates/zone/src/spell_melee.rs	-	
 zone/entity.cpp EntityList::RemoveFromXTargets	unknown		-	
-zone/entity.cpp EntityList::RemoveGroup	unknown		-	
-zone/entity.cpp EntityList::RemoveMerc	unknown		-	
+zone/entity.cpp EntityList::RemoveGroup	present	crates/zone/src/groups.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RemoveMerc	excluded	S2 mercenaries	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveMob	present	crates/zone/src/client_process.rs	-	
 zone/entity.cpp EntityList::RemoveMobFromCloseLists	unknown		-	
 zone/entity.cpp EntityList::RemoveNPC	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::RemoveNumbers	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
-zone/entity.cpp EntityList::RemoveObject	unknown		-	
+zone/entity.cpp EntityList::RemoveObject	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RemoveProximity	unknown		-	
 zone/entity.cpp EntityList::RemoveTrap	unknown		-	
-zone/entity.cpp EntityList::ReplaceWithTarget	unknown		-	
-zone/entity.cpp EntityList::RespawnAllDoors	unknown		-	
+zone/entity.cpp EntityList::ReplaceWithTarget	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::RespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/entity.cpp EntityList::RestoreCorpse	unknown		-	
-zone/entity.cpp EntityList::RezzAllCorpsesByCharID	unknown		-	
+zone/entity.cpp EntityList::RezzAllCorpsesByCharID	present	crates/zone/src/spell_corpse.rs	-	evidence.tsv
 zone/entity.cpp EntityList::Save	unknown		-	
 zone/entity.cpp EntityList::SaveAllClientsTaskState	unknown		-	
 zone/entity.cpp EntityList::ScanCloseMobs	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
@@ -3022,35 +3022,35 @@ zone/entity.cpp EntityList::SendFindableNPCList	present	crates/zone/src/client_p
 zone/entity.cpp EntityList::SendGroupJoin	unknown		-	
 zone/entity.cpp EntityList::SendGroupLeave	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::SendIllusionWearChange	present	crates/zone/src/appearance_ops.rs	-	
-zone/entity.cpp EntityList::SendMerchantEnd	unknown		-	
+zone/entity.cpp EntityList::SendMerchantEnd	present	crates/zone/src/merchant.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendMerchantInventory	unknown		-	
 zone/entity.cpp EntityList::SendNimbusEffects	present	crates/zone/src/client_packet.rs	-	
 zone/entity.cpp EntityList::SendPetitionToAdmins	present	crates/zone/src/petitions.rs	-	2 definitions
 zone/entity.cpp EntityList::SendTraders	unknown		-	
 zone/entity.cpp EntityList::SendUntargetable	unknown		-	
 zone/entity.cpp EntityList::SendZoneAppearance	present	crates/zone/src/client_packet.rs	-	
-zone/entity.cpp EntityList::SendZoneCorpses	unknown		-	
+zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneCorpsesBulk	unknown		-	
 zone/entity.cpp EntityList::SendZoneObjects	present	crates/zone/src/doors.rs	-	
-zone/entity.cpp EntityList::SendZonePVPUpdates	unknown		-	
+zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/entity.cpp EntityList::SendZoneSpawns	unknown		-	
 zone/entity.cpp EntityList::SendZoneSpawnsBulk	present	crates/zone/src/client_packet.rs	-	
-zone/entity.cpp EntityList::SignalAllBotsByOwnerCharacterID	unknown		-	
-zone/entity.cpp EntityList::SignalAllBotsByOwnerName	unknown		-	
-zone/entity.cpp EntityList::SignalAllClients	unknown		-	
-zone/entity.cpp EntityList::SignalBotByBotID	unknown		-	
-zone/entity.cpp EntityList::SignalBotByBotName	unknown		-	
+zone/entity.cpp EntityList::SignalAllBotsByOwnerCharacterID	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::SignalAllBotsByOwnerName	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::SignalAllClients	present	crates/eq-quest-lua/src/entity_list_api.rs	-	evidence.tsv
+zone/entity.cpp EntityList::SignalBotByBotID	excluded	S1 bots	-	evidence.tsv
+zone/entity.cpp EntityList::SignalBotByBotName	excluded	S1 bots	-	evidence.tsv
 zone/entity.cpp EntityList::SignalMobsByNPCID	present	crates/zone/src/quest.rs	-	
 zone/entity.cpp EntityList::StopMobAI	unknown		-	
-zone/entity.cpp EntityList::TrapProcess	unknown		-	
+zone/entity.cpp EntityList::TrapProcess	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/entity.cpp EntityList::TryWakeTheDead	present	crates/zone/src/spell_pets.rs	-	
 zone/entity.cpp EntityList::UnMarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/entity.cpp EntityList::UpdateFindableNPCState	present	crates/zone/src/zone_npcs.rs	-	
 zone/entity.cpp EntityList::UpdateHoTT	present	crates/zone/src/group_roles.rs	-	
-zone/entity.cpp EntityList::UpdateQGlobal	unknown		-	
+zone/entity.cpp EntityList::UpdateQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/entity.cpp EntityList::UpdateWho	present	crates/zone/src/entity.rs	-	
 zone/entity.cpp EntityList::ZoneWho	present	crates/zone/src/chat.rs	-	
-zone/entity.cpp EntityList::~EntityList	unknown		-	
+zone/entity.cpp EntityList::~EntityList	excluded	a destructor: the entity list is dropped with the server	-	evidence.tsv
 zone/exp.cpp Client::AddEXP	present	crates/zone/src/death.rs	-	
 zone/exp.cpp Client::AddLeadershipEXP	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::AddLevelBasedExp	present	crates/zone/src/quest.rs	-	
@@ -3065,7 +3065,7 @@ zone/exp.cpp Client::GetEXPForLevel	present	crates/eq-formulas/src/formulas.rs	-
 zone/exp.cpp Client::GetExperienceForKill	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::GetRequiredAAExperience	present	crates/eq-formulas/src/formulas.rs	-	
 zone/exp.cpp Client::SendLeadershipEXPUpdate	present	crates/zone/src/leadership.rs	-	
-zone/exp.cpp Client::SetEXP	present	crates/zone/src/death.rs	-	
+zone/exp.cpp Client::SetEXP	present	crates/eq-quest-lua/src/host.rs	-	
 zone/exp.cpp Client::SetLeadershipEXP	present	crates/zone/src/leadership.rs	-	
 zone/exp.cpp Client::SetLevel	present	crates/zone/src/gmcmd_cmds.rs	-	
 zone/exp.cpp GetConLevelModifierPercent	present	crates/eq-formulas/src/formulas.rs	-	
@@ -3092,7 +3092,7 @@ zone/fearpath.cpp Mob::CheckFlee	present	crates/zone/src/ai.rs	-
 zone/fearpath.cpp Mob::FleeInfo	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/fearpath.cpp Mob::GetFleeRatio	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::ProcessFlee	present	crates/zone/src/ai.rs	-	
-zone/fearpath.cpp Mob::StopFleeing	unknown		-	
+zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	-	evidence.tsv
 zone/forage.cpp Client::CanFish	present	crates/zone/src/fishing.rs	-	
 zone/forage.cpp Client::ForageItem	present	crates/zone/src/fishing.rs	-	
 zone/forage.cpp Client::GoFish	present	crates/zone/src/fishing.rs	-	
@@ -3587,31 +3587,31 @@ zone/guild_mgr.cpp ZoneGuildManager::UpdateRankName	present	crates/zone/src/clie
 zone/guild_mgr.cpp ZoneGuildManager::UpdateRankPermission	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::VerifyAndClearInvite	present	crates/zone/src/guilds.rs	-	evidence.tsv
 zone/guild_mgr.cpp ZoneGuildManager::~ZoneGuildManager	excluded	trivial: destructor that only calls ClearGuilds (frees the guild map); Rust drops the HashMap	-	evidence.tsv
-zone/hate_list.cpp HateList::AddEntToHateList	unknown		-	
+zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::AreaRampage	present	crates/zone/src/special_attacks.rs	-	
 zone/hate_list.cpp HateList::DamageHateList	present	crates/zone/src/quest_act.rs	-	
 zone/hate_list.cpp HateList::DoFactionHits	present	crates/zone/src/death.rs	-	
-zone/hate_list.cpp HateList::Find	unknown		-	
+zone/hate_list.cpp HateList::Find	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetClosestEntOnHateList	present	crates/zone/src/combat.rs	-	
 zone/hate_list.cpp HateList::GetDamageTopOnHateList	present	crates/zone/src/death.rs	-	
 zone/hate_list.cpp HateList::GetEntHateAmount	present	crates/eq-quest-lua/src/hate_api.rs	-	
-zone/hate_list.cpp HateList::GetEscapingMobOnHateList	unknown		-	
-zone/hate_list.cpp HateList::GetFilteredHateList	unknown		-	
-zone/hate_list.cpp HateList::GetHateListCount	unknown		-	
+zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded	never called upstream (only declared in hate_list.h and defined)	-	evidence.tsv
+zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::GetHateRatio	present	crates/zone/src/aggro_meter.rs	-	
 zone/hate_list.cpp HateList::GetMobWithMostHateOnList	present	crates/zone/src/combat.rs	-	2 definitions
-zone/hate_list.cpp HateList::GetRandomMobOnHateList	unknown		-	
-zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	unknown		-	
-zone/hate_list.cpp HateList::HateList	unknown		-	
-zone/hate_list.cpp HateList::IsEntOnHateList	unknown		-	
-zone/hate_list.cpp HateList::IsHateListEmpty	unknown		-	
-zone/hate_list.cpp HateList::PrintHateListToClient	unknown		-	
-zone/hate_list.cpp HateList::RemoveEntFromHateList	unknown		-	
+zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::HateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::IsEntOnHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::IsHateListEmpty	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::RemoveEntFromHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
 zone/hate_list.cpp HateList::RemoveStaleEntries	present	crates/zone/src/hate_list.rs	-	
 zone/hate_list.cpp HateList::SetHateAmountOnEnt	present	crates/zone/src/hate_list.rs	-	
-zone/hate_list.cpp HateList::SpellCast	unknown		-	
-zone/hate_list.cpp HateList::WipeHateList	unknown		-	
-zone/hate_list.cpp HateList::~HateList	unknown		-	
+zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	-	evidence.tsv
+zone/hate_list.cpp HateList::~HateList	excluded	a destructor: the list is dropped with its mob	-	evidence.tsv
 zone/heal_rotation.cpp HealRotation::AddMemberToPool	unknown		-	
 zone/heal_rotation.cpp HealRotation::AddTargetToPool	unknown		-	
 zone/heal_rotation.cpp HealRotation::AdvanceRotation	unknown		-	
@@ -3659,8 +3659,8 @@ zone/horse.cpp Client::SummonHorse	present	crates/zone/src/horse.rs	-
 zone/horse.cpp Horse::BuildHorseType	present	crates/zone/src/horse.rs	-	
 zone/horse.cpp Horse::FillSpawnStruct	unknown		-	
 zone/horse.cpp Horse::GetHorseType	present	crates/zone/src/horse.rs	-	
-zone/horse.cpp Horse::Horse	unknown		-	
-zone/horse.cpp Horse::IsHorseSpell	unknown		-	
+zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	-	evidence.tsv
+zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	-	evidence.tsv
 zone/horse.cpp Mob::CreateHorseSpawnPacket	unknown		-	
 zone/inventory.cpp BandolierSlotToWeaponSlot	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Bot::GetAugmentIDAt	excluded	S1 bots	-	evidence.tsv
@@ -3717,22 +3717,22 @@ zone/inventory.cpp GetDisenchantedBagID	unknown		-
 zone/inventory.cpp IsSummonedBagID	unknown		-	
 zone/inventory.cpp MakeItemLink	excluded	no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)	-	evidence.tsv
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
-zone/loot.cpp NPC::AddLootCash	unknown		-	
+zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::AddLootDrop	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/loot.cpp NPC::AddLootDropTable	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::AddLootTable	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 zone/loot.cpp NPC::CheckGlobalLootTables	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::CheckTrivialMinMaxLevelDrop	present	crates/zone/src/loot.rs	-	
-zone/loot.cpp NPC::ClearLootItems	unknown		-	
+zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::CountItem	present	crates/zone/src/gmcmd_more.rs	-	
-zone/loot.cpp NPC::GetFirstLootSlotByItemID	unknown		-	
+zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::GetItem	unknown		-	
-zone/loot.cpp NPC::GetLootItemIDBySlot	unknown		-	
+zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::HasItem	unknown		-	
 zone/loot.cpp NPC::MeetsLootDropLevelRequirements	present	crates/zone/src/loot.rs	-	
 zone/loot.cpp NPC::QueryLoot	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/loot.cpp NPC::RemoveItem	present	crates/zone/src/gmcmd_rest6.rs	-	
-zone/loot.cpp NPC::RemoveLootCash	unknown		-	
+zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp ZoneDatabase::LoadGlobalLoot	present	crates/zone/src/loot.rs	-	
 zone/lua_bit.cpp barg	excluded	counted in lua-api	-	
 zone/lua_bit.cpp bit_bnot	excluded	counted in lua-api	-	
@@ -7347,7 +7347,7 @@ zone/mob.cpp Mob::JoinHealRotationTargetPool	excluded	bot heal rotations only	-	
 zone/mob.cpp Mob::Kill	present	crates/zone/src/gm_opcodes.rs	-	
 zone/mob.cpp Mob::LeaveHealRotationTargetPool	excluded	bot heal rotations only	-	evidence.tsv
 zone/mob.cpp Mob::ListAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/mob.cpp Mob::LoadDataBucketsCache	excluded	no data bucket cache: the buckets are read from the table on each call	-	evidence.tsv
+zone/mob.cpp Mob::LoadDataBucketsCache	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/mob.cpp Mob::MakeSpawnUpdate	present	crates/zone/src/client.rs	-	
 zone/mob.cpp Mob::MeleeLifeTap	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::Mob	present	crates/zone/src/client.rs	-	
@@ -7642,68 +7642,68 @@ zone/npc_scale_manager.cpp NpcScaleManager::IsAutoScaled	present	crates/zone/src
 zone/npc_scale_manager.cpp NpcScaleManager::LoadScaleData	present	crates/zone/src/npc_scale.rs	-	
 zone/npc_scale_manager.cpp NpcScaleManager::ResetNPCScaling	excluded	resets modify_stat_ entity variables the Rust scale manager never sets	-	evidence.tsv
 zone/npc_scale_manager.cpp NpcScaleManager::ScaleNPC	present	crates/zone/src/npc_scale.rs	-	
-zone/object.cpp Object::ClearEntityVariables	unknown		-	
+zone/object.cpp Object::ClearEntityVariables	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
 zone/object.cpp Object::Close	present	crates/zone/src/world_containers.rs	-	
-zone/object.cpp Object::CreateDeSpawnPacket	unknown		-	
+zone/object.cpp Object::CreateDeSpawnPacket	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/object.cpp Object::CreateSpawnPacket	present	crates/zone/src/doors.rs	-	
-zone/object.cpp Object::Delete	unknown		-	
-zone/object.cpp Object::DeleteEntityVariable	unknown		-	
+zone/object.cpp Object::Delete	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::DeleteEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
 zone/object.cpp Object::DeleteItem	present	crates/zone/src/quest_objects.rs	-	
-zone/object.cpp Object::Depop	unknown		-	
-zone/object.cpp Object::EntityVariableExists	unknown		-	
-zone/object.cpp Object::FixZ	unknown		-	
-zone/object.cpp Object::GetDBID	unknown		-	
-zone/object.cpp Object::GetEntityVariable	unknown		-	
-zone/object.cpp Object::GetEntityVariables	unknown		-	
-zone/object.cpp Object::GetHeading	unknown		-	
-zone/object.cpp Object::GetHeadingData	unknown		-	
-zone/object.cpp Object::GetIcon	unknown		-	
-zone/object.cpp Object::GetItem	unknown		-	
-zone/object.cpp Object::GetItemID	unknown		-	
-zone/object.cpp Object::GetLocation	unknown		-	
-zone/object.cpp Object::GetModelName	unknown		-	
-zone/object.cpp Object::GetObjectData	unknown		-	
-zone/object.cpp Object::GetSize	unknown		-	
-zone/object.cpp Object::GetSolidType	unknown		-	
-zone/object.cpp Object::GetTiltX	unknown		-	
-zone/object.cpp Object::GetTiltY	unknown		-	
-zone/object.cpp Object::GetType	unknown		-	
-zone/object.cpp Object::GetX	unknown		-	
-zone/object.cpp Object::GetY	unknown		-	
-zone/object.cpp Object::GetZ	unknown		-	
+zone/object.cpp Object::Depop	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::EntityVariableExists	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::FixZ	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/object.cpp Object::GetDBID	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetEntityVariables	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetHeading	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetHeadingData	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/object.cpp Object::GetIcon	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetItem	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/object.cpp Object::GetItemID	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetLocation	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/object.cpp Object::GetModelName	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetObjectData	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/object.cpp Object::GetSize	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::GetSolidType	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::GetTiltX	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::GetTiltY	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::GetType	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetX	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetY	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::GetZ	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
 zone/object.cpp Object::HandleClick	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Object	present	crates/zone/src/doors.rs	-	5 definitions
-zone/object.cpp Object::PopItem	unknown		-	
-zone/object.cpp Object::Process	unknown		-	
+zone/object.cpp Object::PopItem	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/object.cpp Object::Process	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/object.cpp Object::PutItem	present	crates/zone/src/world_containers.rs	-	
 zone/object.cpp Object::RandomSpawn	present	crates/zone/src/doors.rs	-	
-zone/object.cpp Object::Repop	unknown		-	
-zone/object.cpp Object::ResetState	unknown		-	
+zone/object.cpp Object::Repop	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::ResetState	excluded	never called upstream	-	evidence.tsv
 zone/object.cpp Object::Save	present	crates/eq-quest-lua/src/object_api.rs	-	
-zone/object.cpp Object::SetDisplayName	unknown		-	
-zone/object.cpp Object::SetEntityVariable	unknown		-	
-zone/object.cpp Object::SetHeading	unknown		-	
+zone/object.cpp Object::SetDisplayName	present	crates/zone/src/doors.rs	-	evidence.tsv
+zone/object.cpp Object::SetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetHeading	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
 zone/object.cpp Object::SetID	present	crates/zone/src/quest_objects.rs	-	
-zone/object.cpp Object::SetIcon	unknown		-	
-zone/object.cpp Object::SetItemID	unknown		-	
-zone/object.cpp Object::SetLocation	unknown		-	
-zone/object.cpp Object::SetModelName	unknown		-	
-zone/object.cpp Object::SetObjectData	unknown		-	
-zone/object.cpp Object::SetSize	unknown		-	
-zone/object.cpp Object::SetSolidType	unknown		-	
-zone/object.cpp Object::SetTiltX	unknown		-	
-zone/object.cpp Object::SetTiltY	unknown		-	
-zone/object.cpp Object::SetType	unknown		-	
-zone/object.cpp Object::SetX	unknown		-	
-zone/object.cpp Object::SetY	unknown		-	
-zone/object.cpp Object::SetZ	unknown		-	
-zone/object.cpp Object::VarSave	unknown		-	
-zone/object.cpp Object::~Object	unknown		-	
-zone/object.cpp ObjectType::GetName	unknown		-	
-zone/object.cpp ObjectType::IsValid	unknown		-	
-zone/object.cpp ZoneDatabase::AddObject	unknown		-	
-zone/object.cpp ZoneDatabase::DeleteObject	unknown		-	
-zone/object.cpp ZoneDatabase::LoadGroundSpawns	unknown		-	
+zone/object.cpp Object::SetIcon	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetItemID	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetLocation	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetModelName	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetObjectData	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/object.cpp Object::SetSize	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::SetSolidType	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::SetTiltX	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::SetTiltY	excluded	S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it	-	evidence.tsv
+zone/object.cpp Object::SetType	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetX	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetY	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::SetZ	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::VarSave	present	crates/eq-quest-lua/src/object_api.rs	-	evidence.tsv
+zone/object.cpp Object::~Object	excluded	a destructor: the object is dropped with the entity list	-	evidence.tsv
+zone/object.cpp ObjectType::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
+zone/object.cpp ObjectType::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
+zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs	-	evidence.tsv
+zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
+zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/object.cpp ZoneDatabase::UpdateObject	present	crates/zone/src/quest_objects.rs	-	
 zone/oriented_bounding_box.cpp CreateRotateMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateScaleMatrix	unknown		-	
@@ -10078,30 +10078,30 @@ zone/perlpacket.cpp PerlPacket::SetShort	excluded	S3 Perl	-
 zone/perlpacket.cpp PerlPacket::SetString	excluded	S3 Perl	-	
 zone/perlpacket.cpp PerlPacket::Zero	excluded	S3 Perl	-	
 zone/perlpacket.cpp PerlPacket::~PerlPacket	excluded	S3 Perl	-	
-zone/petitions.cpp Petition::Petition	unknown		-	
+zone/petitions.cpp Petition::Petition	present	crates/zone/src/petitions.rs	-	evidence.tsv
 zone/petitions.cpp Petition::SendPetitionToPlayer	present	crates/zone/src/petitions.rs	-	
-zone/petitions.cpp PetitionList::AddPetition	unknown		-	
-zone/petitions.cpp PetitionList::ClearPetitions	unknown		-	
-zone/petitions.cpp PetitionList::DeletePetition	unknown		-	
-zone/petitions.cpp PetitionList::DeletePetitionByCharName	unknown		-	
-zone/petitions.cpp PetitionList::FindPetitionByAccountName	unknown		-	
-zone/petitions.cpp PetitionList::GetPetitionByID	unknown		-	
-zone/petitions.cpp PetitionList::GetTotalPetitions	unknown		-	
-zone/petitions.cpp PetitionList::ReadDatabase	unknown		-	
+zone/petitions.cpp PetitionList::AddPetition	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::ClearPetitions	excluded	the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request	-	evidence.tsv
+zone/petitions.cpp PetitionList::DeletePetition	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::DeletePetitionByCharName	present	crates/zone/src/ops_misc.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::FindPetitionByAccountName	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::GetPetitionByID	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::GetTotalPetitions	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::ReadDatabase	excluded	the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request	-	evidence.tsv
 zone/petitions.cpp PetitionList::UpdateGMQueue	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/petitions.cpp PetitionList::UpdatePetition	unknown		-	
-zone/petitions.cpp PetitionList::UpdateZoneListQueue	unknown		-	
-zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	unknown		-	
-zone/petitions.cpp ZoneDatabase::InsertPetitionToDB	unknown		-	
-zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	unknown		-	
-zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	unknown		-	
+zone/petitions.cpp PetitionList::UpdatePetition	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp PetitionList::UpdateZoneListQueue	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::InsertPetitionToDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	excluded	the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request	-	evidence.tsv
+zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	present	crates/zone/src/petitions.rs	-	evidence.tsv
 zone/pets.cpp GetRandPetName	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::GetPet	present	crates/zone/src/pets.rs	-	
-zone/pets.cpp Mob::HasPet	unknown		-	
-zone/pets.cpp Mob::MakePet	unknown		-	
+zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	-	evidence.tsv
+zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	-	evidence.tsv
 zone/pets.cpp Mob::MakePoweredPet	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp Mob::SetPet	present	crates/zone/src/quest_mob_get.rs	-	
-zone/pets.cpp Mob::SetPetID	unknown		-	
+zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	-	evidence.tsv
 zone/pets.cpp NPC::GetPetState	unknown		-	
 zone/pets.cpp NPC::SetPetState	present	crates/zone/src/pets.rs	-	
 zone/pets.cpp NPC::TryDepopTargetLockedPets	present	crates/zone/src/combat.rs	-	
@@ -10111,20 +10111,20 @@ zone/pets.cpp ZoneDatabase::GetBasePetItems	present	crates/zone/src/pets.rs	-
 zone/pets.cpp ZoneDatabase::GetBeastlordPetData	unknown		-	
 zone/pets.cpp ZoneDatabase::GetPetEntry	unknown		-	
 zone/pets.cpp ZoneDatabase::GetPoweredPetEntry	present	crates/zone/src/pets.rs	-	
-zone/position.cpp CalculateHeadingAngleBetweenPositions	unknown		-	
+zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp Distance	present	crates/zone/src/cheat_manager.rs	-	3 definitions
 zone/position.cpp DistanceNoZ	present	crates/zone/src/quest.rs	-	2 definitions
 zone/position.cpp DistanceSquared	present	crates/zone/src/spell_tail.rs	-	3 definitions
 zone/position.cpp DistanceSquaredNoZ	present	crates/zone/src/pets.rs	-	2 definitions
-zone/position.cpp GetReciprocalHeading	unknown		-	2 definitions
-zone/position.cpp IsHeadingEqual	unknown		-	
-zone/position.cpp IsOrigin	unknown		-	2 definitions
-zone/position.cpp IsPositionEqual	unknown		-	3 definitions
+zone/position.cpp GetReciprocalHeading	present	crates/eq-map/src/position.rs	-	evidence.tsv
+zone/position.cpp IsHeadingEqual	present	crates/eq-map/src/position.rs	-	evidence.tsv
+zone/position.cpp IsOrigin	present	crates/eq-map/src/position.rs	-	evidence.tsv
+zone/position.cpp IsPositionEqual	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp IsPositionEqualWithinCertainZ	present	crates/zone/src/quest_act_npc.rs	-	2 definitions
-zone/position.cpp IsPositionWithinSimpleCylinder	unknown		-	2 definitions
+zone/position.cpp IsPositionWithinSimpleCylinder	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp IsWithinAxisAlignedBox	present	crates/zone/src/bind_effects.rs	-	2 definitions
 zone/position.cpp IsWithinCircularArc	present	crates/eq-map/src/position.rs	-	
-zone/position.cpp IsWithinSquare	unknown		-	
+zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp to_string	present	crates/eq-bot/src/bin/eq-bot-run.rs	-	3 definitions
 zone/qglobals.cpp QGlobalCache::AddGlobal	unknown		-	
 zone/qglobals.cpp QGlobalCache::Combine	present	crates/zone/src/gmcmd_rest17.rs	-	
@@ -10432,7 +10432,7 @@ zone/questmgr.cpp QuestManager::me	unknown		-
 zone/questmgr.cpp QuestManager::message	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/questmgr.cpp QuestManager::movegrp	unknown		-	
 zone/questmgr.cpp QuestManager::movepc	unknown		-	
-zone/questmgr.cpp QuestManager::moveto	unknown		-	
+zone/questmgr.cpp QuestManager::moveto	present	crates/eq-quest-lua/src/api.rs	-	
 zone/questmgr.cpp QuestManager::nexttaskinset	unknown		-	
 zone/questmgr.cpp QuestManager::npcfeature	unknown		-	
 zone/questmgr.cpp QuestManager::npcgender	unknown		-	
@@ -10673,44 +10673,44 @@ zone/spawn2.cpp Spawn2::Spawn2	present	crates/zone/src/spawn2.rs	-
 zone/spawn2.cpp Spawn2::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::despawnTimer	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp Spawn2::resetTimer	present	crates/zone/src/spawn2.rs	-	
-zone/spawn2.cpp Spawn2::~Spawn2	unknown		-	
-zone/spawn2.cpp SpawnCondition::SpawnCondition	unknown		-	
+zone/spawn2.cpp Spawn2::~Spawn2	excluded	a destructor: the spawn point is dropped with the zone's list	-	evidence.tsv
+zone/spawn2.cpp SpawnCondition::SpawnCondition	present	crates/zone/src/spawn2.rs	-	evidence.tsv
 zone/spawn2.cpp SpawnConditionManager::Check	present	crates/zone/src/spawn2.rs	-	
-zone/spawn2.cpp SpawnConditionManager::ExecEvent	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::FindNearestEvent	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::GetCondition	unknown		-	
+zone/spawn2.cpp SpawnConditionManager::ExecEvent	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::FindNearestEvent	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::GetCondition	present	crates/zone/src/spawn2.rs	-	evidence.tsv
 zone/spawn2.cpp SpawnConditionManager::LoadSpawnConditions	present	crates/zone/src/zone_npcs.rs	-	
 zone/spawn2.cpp SpawnConditionManager::LoadSpawnEvent	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp SpawnConditionManager::Process	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp SpawnConditionManager::ReloadEvent	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawn2.cpp SpawnConditionManager::SetCondition	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::SpawnConditionManager	unknown		-	
+zone/spawn2.cpp SpawnConditionManager::SetCondition	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::SpawnConditionManager	present	crates/zone/src/spawn2.rs	-	evidence.tsv
 zone/spawn2.cpp SpawnConditionManager::ToggleEvent	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	unknown		-	
-zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	unknown		-	
-zone/spawn2.cpp SpawnEvent::SpawnEvent	unknown		-	
-zone/spawn2.cpp Zone::CountSpawn2	unknown		-	
+zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	present	crates/zone/src/worldserver.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	present	crates/zone/src/worldserver.rs	-	evidence.tsv
+zone/spawn2.cpp SpawnEvent::SpawnEvent	present	crates/zone/src/spawn2.rs	-	evidence.tsv
+zone/spawn2.cpp Zone::CountSpawn2	excluded	only the zone's web API (api_service.cpp) calls it	-	evidence.tsv
 zone/spawn2.cpp Zone::Despawn	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/spawn2.cpp Zone::SpawnConditionChanged	present	crates/zone/src/spawn2.rs	-	
 zone/spawn2.cpp ZoneDatabase::CreateSpawn2	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/spawn2.cpp ZoneDatabase::PopulateZoneSpawnList	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawngroup.cpp SpawnEntry::SpawnEntry	unknown		-	
-zone/spawngroup.cpp SpawnGroup::AddSpawnEntry	unknown		-	
+zone/spawngroup.cpp SpawnEntry::SpawnEntry	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroup::AddSpawnEntry	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
 zone/spawngroup.cpp SpawnGroup::GetNPCType	present	crates/zone/src/spawngroup.rs	-	
-zone/spawngroup.cpp SpawnGroup::SpawnGroup	unknown		-	
-zone/spawngroup.cpp SpawnGroup::~SpawnGroup	unknown		-	
-zone/spawngroup.cpp SpawnGroupList::AddSpawnGroup	unknown		-	
-zone/spawngroup.cpp SpawnGroupList::ClearSpawnGroups	unknown		-	
-zone/spawngroup.cpp SpawnGroupList::GetSpawnGroup	unknown		-	
+zone/spawngroup.cpp SpawnGroup::SpawnGroup	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroup::~SpawnGroup	excluded	a destructor	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroupList::AddSpawnGroup	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroupList::ClearSpawnGroups	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
+zone/spawngroup.cpp SpawnGroupList::GetSpawnGroup	present	crates/zone/src/spawngroup.rs	-	evidence.tsv
 zone/spawngroup.cpp SpawnGroupList::ReloadSpawnGroups	present	crates/zone/src/zone_npcs.rs	-	
-zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	unknown		-	
+zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	excluded	a destructor	-	evidence.tsv
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroups	present	crates/zone/src/spawngroup.rs	-	
 zone/spawngroup.cpp ZoneDatabase::LoadSpawnGroupsByID	present	crates/zone/src/spawngroup.rs	-	
 zone/special_attacks.cpp Client::DoClassAttacks	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::OPCombatAbility	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Client::RangedAttack	present	crates/zone/src/quest_act.rs	-	
 zone/special_attacks.cpp Client::ThrowingAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::CanDoSpecialAttack	unknown		-	
+zone/special_attacks.cpp Mob::CanDoSpecialAttack	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 zone/special_attacks.cpp Mob::DoArcheryAttackDmg	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::DoMeleeSkillAttackDmg	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/special_attacks.cpp Mob::DoSpecialAttackDamage	present	crates/zone/src/special_attacks.rs	-	
@@ -10971,7 +10971,7 @@ zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	unknown		-
 zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
-zone/task_client_state.cpp ClientTaskState::LockSharedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	unknown		-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -11002,7 +11002,7 @@ zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: e
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	unknown		-	
 zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
-zone/task_manager.cpp TaskManager::EndSharedTask	unknown		-	2 definitions
+zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	
@@ -11070,9 +11070,9 @@ zone/tradeskills.cpp Client::TradeskillExecute	present	crates/zone/src/tradeskil
 zone/tradeskills.cpp Object::HandleAugmentation	present	crates/zone/src/augments.rs	-	
 zone/tradeskills.cpp Object::HandleAutoCombine	present	crates/zone/src/hooks.rs	-	
 zone/tradeskills.cpp Object::HandleCombine	present	crates/zone/src/tradeskills.rs	-	
-zone/tradeskills.cpp ZoneDatabase::DisableRecipe	unknown		-	
+zone/tradeskills.cpp ZoneDatabase::DisableRecipe	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/tradeskills.cpp ZoneDatabase::EnableRecipe	present	crates/zone/src/gmcmd_rest5.rs	-	
-zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	unknown		-	
+zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentItemIDs	present	crates/zone/src/data_bucket.rs	-	
 zone/tradeskills.cpp ZoneDatabase::GetTradeRecipe	present	crates/zone/src/tradeskills.rs	-	2 definitions
 zone/tradeskills.cpp ZoneDatabase::UpdateRecipeMadecount	present	crates/zone/src/tradeskills.rs	-	
@@ -11156,13 +11156,13 @@ zone/trap.cpp EntityList::FindNearbyTrap	present	crates/zone/src/traps.rs	-
 zone/trap.cpp EntityList::GetTrapInfo	present	crates/zone/src/gmcmd_rest23.rs	-	
 zone/trap.cpp EntityList::GetTrapTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::IsTrapGroupSpawned	unknown		-	
-zone/trap.cpp EntityList::UpdateAllTraps	unknown		-	
+zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/trap.cpp Trap::CreateHiddenTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::Process	present	crates/zone/src/traps.rs	-	
-zone/trap.cpp Trap::Trap	unknown		-	
+zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/trap.cpp Trap::Trigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::UpdateTrap	present	crates/zone/src/traps.rs	-	
-zone/trap.cpp Trap::~Trap	unknown		-	
+zone/trap.cpp Trap::~Trap	excluded	a destructor	-	evidence.tsv
 zone/trap.cpp ZoneDatabase::LoadTraps	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp ZoneDatabase::SetTrapData	present	crates/zone/src/traps.rs	-	
 zone/tribute.cpp Client::AddTributePoints	present	crates/zone/src/tribute.rs	-	
@@ -11237,150 +11237,150 @@ zone/water_map_v2.cpp WaterMapV2::Load	unknown		-
 zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	unknown		-	
 zone/water_map_v2.cpp WaterMapV2::WaterMapV2	unknown		-	
 zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	unknown		-	
-zone/waypoints.cpp Bot::RunTo	unknown		-	
-zone/waypoints.cpp Bot::WalkTo	unknown		-	
+zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
+zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions
 zone/waypoints.cpp Mob::FixZ	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::GetFixedZ	present	crates/zone/src/gmcmd_edit.rs	-	
 zone/waypoints.cpp Mob::GetZOffset	present	crates/zone/src/gmcmd_gap_a.rs	-	
 zone/waypoints.cpp Mob::NavigateTo	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp Mob::RotateTo	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp Mob::RotateToRunning	unknown		-	
-zone/waypoints.cpp Mob::RotateToWalking	unknown		-	
-zone/waypoints.cpp Mob::RunTo	unknown		-	
+zone/waypoints.cpp Mob::RotateToRunning	present	crates/zone/src/movement.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::RotateToWalking	present	crates/zone/src/movement.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::SendTo	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp Mob::SendToFixZ	unknown		-	
-zone/waypoints.cpp Mob::StopNavigation	unknown		-	
+zone/waypoints.cpp Mob::SendToFixZ	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/waypoints.cpp Mob::StopNavigation	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp Mob::TryMoveAlong	present	crates/eq-quest-lua/src/mob_api.rs	-	2 definitions
-zone/waypoints.cpp Mob::WalkTo	unknown		-	
+zone/waypoints.cpp Mob::WalkTo	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/waypoints.cpp NPC::AI_SetRoambox	present	crates/zone/src/gmcmd_rest4.rs	-	2 definitions
 zone/waypoints.cpp NPC::AssignWaypoints	present	crates/eq-quest-lua/src/host.rs	-	
 zone/waypoints.cpp NPC::CalculateNewWaypoint	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp NPC::DisplayWaypointInfo	present	crates/zone/src/gmcmd_show2.rs	-	
 zone/waypoints.cpp NPC::GetClosestWaypoint	present	crates/zone/src/movement.rs	-	
 zone/waypoints.cpp NPC::GetClosestWaypoints	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp NPC::MoveTo	unknown		-	
+zone/waypoints.cpp NPC::MoveTo	present	crates/eq-quest-lua/src/api.rs	-	
 zone/waypoints.cpp NPC::NextGuardPosition	present	crates/zone/src/pets.rs	-	
 zone/waypoints.cpp NPC::PauseWandering	present	crates/zone/src/quest_mob_ops.rs	-	
-zone/waypoints.cpp NPC::RestoreGuardSpotCharm	unknown		-	
+zone/waypoints.cpp NPC::RestoreGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
 zone/waypoints.cpp NPC::ResumeWandering	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/waypoints.cpp NPC::SaveGuardSpot	present	crates/zone/src/npc.rs	-	2 definitions
-zone/waypoints.cpp NPC::SaveGuardSpotCharm	unknown		-	
+zone/waypoints.cpp NPC::SaveGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	-	evidence.tsv
 zone/waypoints.cpp NPC::SetWaypointPause	present	crates/eq-quest-lua/src/host.rs	-	
 zone/waypoints.cpp NPC::StopWandering	present	crates/eq-quest-lua/src/host.rs	-	
 zone/waypoints.cpp NPC::UpdateWaypoint	present	crates/zone/src/movement.rs	-	
-zone/waypoints.cpp ZoneDatabase::AddWaypoint	unknown		-	
-zone/waypoints.cpp ZoneDatabase::AddWaypointForSpawn	unknown		-	
-zone/waypoints.cpp ZoneDatabase::DeleteWaypoint	unknown		-	
-zone/waypoints.cpp ZoneDatabase::GetFreeGrid	unknown		-	
-zone/waypoints.cpp ZoneDatabase::GetHighestGrid	unknown		-	
-zone/waypoints.cpp ZoneDatabase::GetHighestWaypoint	unknown		-	
+zone/waypoints.cpp ZoneDatabase::AddWaypoint	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::AddWaypointForSpawn	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::DeleteWaypoint	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::GetFreeGrid	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::GetHighestGrid	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::GetHighestWaypoint	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
 zone/waypoints.cpp ZoneDatabase::GetRandomWaypointFromGrid	present	crates/zone/src/zone_npcs.rs	-	
-zone/waypoints.cpp ZoneDatabase::GridExistsInZone	unknown		-	
-zone/waypoints.cpp ZoneDatabase::ModifyGrid	unknown		-	
-zone/waypoints.cpp wp_distance_pred	unknown		-	
+zone/waypoints.cpp ZoneDatabase::GridExistsInZone	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp ZoneDatabase::ModifyGrid	present	crates/zone/src/gmcmd_edit.rs	-	evidence.tsv
+zone/waypoints.cpp wp_distance_pred	present	crates/zone/src/movement.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::Connect	present	crates/queryserv/src/lib.rs	-	
-zone/worldserver.cpp WorldServer::Connected	unknown		-	
-zone/worldserver.cpp WorldServer::GetIP	unknown		-	
-zone/worldserver.cpp WorldServer::GetPort	unknown		-	
-zone/worldserver.cpp WorldServer::GetScheduler	unknown		-	
+zone/worldserver.cpp WorldServer::Connected	present	crates/zone/src/servertalk.rs	-	evidence.tsv
+zone/worldserver.cpp WorldServer::GetIP	excluded	never called upstream (no caller of worldserver.GetIP)	-	evidence.tsv
+zone/worldserver.cpp WorldServer::GetPort	excluded	never called upstream (no caller of worldserver.GetPort)	-	evidence.tsv
+zone/worldserver.cpp WorldServer::GetScheduler	present	crates/zone/src/worldserver.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::HandleLFGMatches	present	crates/zone/src/lfg.rs	-	
 zone/worldserver.cpp WorldServer::HandleLFPMatches	present	crates/zone/src/lfg.rs	-	
 zone/worldserver.cpp WorldServer::HandleMessage	present	crates/zone/src/chat.rs	-	
-zone/worldserver.cpp WorldServer::NextGroupID	unknown		-	
+zone/worldserver.cpp WorldServer::NextGroupID	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::OnConnected	present	crates/tools/src/bin/eqlaunch.rs	-	
-zone/worldserver.cpp WorldServer::Process	unknown		-	
+zone/worldserver.cpp WorldServer::Process	present	crates/zone/src/hot_reload.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/worldserver.cpp WorldServer::ProcessReload	present	crates/zone/src/gmcmd_rest32.rs	-	
-zone/worldserver.cpp WorldServer::QueueReload	unknown		-	
-zone/worldserver.cpp WorldServer::RequestTellQueue	unknown		-	
+zone/worldserver.cpp WorldServer::QueueReload	present	crates/zone/src/hot_reload.rs	-	evidence.tsv entry not needed (the scan says present)
+zone/worldserver.cpp WorldServer::RequestTellQueue	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::RezzPlayer	present	crates/zone/src/player_corpse.rs	-	
 zone/worldserver.cpp WorldServer::SendChannelMessage	present	crates/eq-quest-lua/src/host.rs	-	
 zone/worldserver.cpp WorldServer::SendEmoteMessage	present	crates/zone/src/gmcmd_rest16.rs	-	2 definitions
-zone/worldserver.cpp WorldServer::SendPacket	unknown		-	
+zone/worldserver.cpp WorldServer::SendPacket	present	crates/zone/src/servertalk.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::SendReload	present	crates/zone/src/hot_reload.rs	-	
-zone/worldserver.cpp WorldServer::SendReloadTasks	unknown		-	
+zone/worldserver.cpp WorldServer::SendReloadTasks	excluded	never called upstream (declared in worldserver.h only)	-	evidence.tsv
 zone/worldserver.cpp WorldServer::SendVoiceMacro	present	crates/zone/src/ops_w3.rs	-	
-zone/worldserver.cpp WorldServer::SetScheduler	unknown		-	
+zone/worldserver.cpp WorldServer::SetScheduler	present	crates/zone/src/scheduler.rs	-	evidence.tsv
 zone/worldserver.cpp WorldServer::SetZoneData	present	crates/zone/src/zone_boot.rs	-	
 zone/worldserver.cpp WorldServer::StopLFP	present	crates/zone/src/lfg.rs	-	
-zone/worldserver.cpp WorldServer::UpdateLFP	unknown		-	2 definitions
-zone/worldserver.cpp WorldServer::WorldServer	unknown		-	
-zone/worldserver.cpp WorldServer::~WorldServer	unknown		-	
+zone/worldserver.cpp WorldServer::UpdateLFP	present	crates/zone/src/lfg.rs	-	evidence.tsv
+zone/worldserver.cpp WorldServer::WorldServer	present	crates/zone/src/servertalk.rs	-	evidence.tsv
+zone/worldserver.cpp WorldServer::~WorldServer	excluded	a destructor: the link task ends with the zone	-	evidence.tsv
 zone/xtargetautohaters.cpp XTargetAutoHaters::contains_mob	unknown		-	
 zone/xtargetautohaters.cpp XTargetAutoHaters::decrement_count	unknown		-	
 zone/xtargetautohaters.cpp XTargetAutoHaters::demerge	unknown		-	
 zone/xtargetautohaters.cpp XTargetAutoHaters::increment_count	unknown		-	
 zone/xtargetautohaters.cpp XTargetAutoHaters::merge	unknown		-	
-zone/zone.cpp Zone::AddAuth	unknown		-	
+zone/zone.cpp Zone::AddAuth	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::Bootup	present	crates/zone/src/lib.rs	-	
-zone/zone.cpp Zone::ChangeWeather	unknown		-	
-zone/zone.cpp Zone::ClearBlockedSpells	unknown		-	
-zone/zone.cpp Zone::ClearEXPModifier	unknown		-	
-zone/zone.cpp Zone::ClearEXPModifierByCharacterID	unknown		-	
+zone/zone.cpp Zone::ChangeWeather	present	crates/zone/src/zone.rs	-	evidence.tsv
+zone/zone.cpp Zone::ClearBlockedSpells	present	crates/zone/src/blocked_spells.rs	-	evidence.tsv
+zone/zone.cpp Zone::ClearEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
+zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded	never called upstream (no caller of zone->ClearEXPModifierByCharacterID)	-	evidence.tsv
 zone/zone.cpp Zone::ClearNPCTypeCache	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::ClearSpawnTimers	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
 zone/zone.cpp Zone::ClearVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::CompareDataBucket	present	crates/zone/src/spell_gates.rs	-	
-zone/zone.cpp Zone::CountAuth	unknown		-	
-zone/zone.cpp Zone::DeleteBucket	unknown		-	
-zone/zone.cpp Zone::DeleteQGlobal	unknown		-	
+zone/zone.cpp Zone::CountAuth	excluded	only the zone's web API (api_service.cpp) calls it	-	evidence.tsv
+zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::DeleteQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/zone.cpp Zone::DeleteVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Depop	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/zone.cpp Zone::DisableRespawnTimers	present	crates/zone/src/quest_api.rs	-	
 zone/zone.cpp Zone::DoAdventureActions	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureAssassinationCountIncrease	present	crates/zone/src/adventure.rs	-	
 zone/zone.cpp Zone::DoAdventureCountIncrease	present	crates/zone/src/adventure.rs	-	
-zone/zone.cpp Zone::DoesAlternateCurrencyExist	unknown		-	
+zone/zone.cpp Zone::DoesAlternateCurrencyExist	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetAAEXPModifier	present	crates/zone/src/death.rs	-	
-zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	unknown		-	
+zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetAAName	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
-zone/zone.cpp Zone::GetAuth	unknown		-	
-zone/zone.cpp Zone::GetBucket	unknown		-	
-zone/zone.cpp Zone::GetBucketExpires	unknown		-	
-zone/zone.cpp Zone::GetBucketRemaining	unknown		-	
+zone/zone.cpp Zone::GetAuth	present	crates/zone/src/zone.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetClosestZonePoint	present	crates/zone/src/zoning.rs	-	2 definitions
 zone/zone.cpp Zone::GetClosestZonePointWithoutZone	present	crates/zone/src/zoning.rs	-	
 zone/zone.cpp Zone::GetCurrencyID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
 zone/zone.cpp Zone::GetCurrencyItemID	present	crates/zone/src/alt_currency.rs	-	
 zone/zone.cpp Zone::GetDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/zone.cpp Zone::GetEXPModifier	present	crates/zone/src/client.rs	-	
-zone/zone.cpp Zone::GetEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::GetInitgridsTimer	unknown		-	
-zone/zone.cpp Zone::GetInstanceTimeRemaining	unknown		-	
-zone/zone.cpp Zone::GetPausedTimers	unknown		-	
-zone/zone.cpp Zone::GetSecondsBeforeIdle	unknown		-	
-zone/zone.cpp Zone::GetSpawnKillCount	unknown		-	
+zone/zone.cpp Zone::GetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetInitgridsTimer	present	crates/zone/src/quest_spawn2.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetInstanceTimeRemaining	present	crates/eq-quest-lua/src/item_fields.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetPausedTimers	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetSecondsBeforeIdle	present	crates/eq-quest-lua/src/item_fields.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetSpawnKillCount	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetSpellBlockedMessage	present	crates/zone/src/blocked_spells.rs	-	
 zone/zone.cpp Zone::GetTempMerchantQuantity	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::GetTimeSync	present	crates/zone/src/zone_boot.rs	-	
-zone/zone.cpp Zone::GetTimerDuration	unknown		-	
-zone/zone.cpp Zone::GetTimerRemainingTime	unknown		-	
-zone/zone.cpp Zone::GetTimers	unknown		-	
+zone/zone.cpp Zone::GetTimerDuration	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetTimerRemainingTime	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::GetTimers	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::GetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetVariables	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::GetZoneDescription	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/zone.cpp Zone::HasGraveyard	unknown		-	
-zone/zone.cpp Zone::HasTimer	unknown		-	
+zone/zone.cpp Zone::HasGraveyard	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::HasTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::HasWeather	present	crates/zone/src/quest_zone_fields.rs	-	
 zone/zone.cpp Zone::Init	present	crates/zone/src/data_bucket.rs	-	
-zone/zone.cpp Zone::IsIdleWhenEmpty	unknown		-	
-zone/zone.cpp Zone::IsLoaded	unknown		-	
-zone/zone.cpp Zone::IsPausedTimer	unknown		-	
+zone/zone.cpp Zone::IsIdleWhenEmpty	present	crates/eq-quest-lua/src/item_fields.rs	-	evidence.tsv
+zone/zone.cpp Zone::IsLoaded	present	crates/zone/src/lib.rs	-	evidence.tsv
+zone/zone.cpp Zone::IsPausedTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::IsQuestHotReloadQueued	present	crates/zone/src/lib.rs	-	
 zone/zone.cpp Zone::IsSpecialBindLocation	present	crates/zone/src/bind_effects.rs	-	
 zone/zone.cpp Zone::IsSpellBlocked	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::IsWaterZone	present	crates/eq-quest-lua/src/data_api.rs	-	
-zone/zone.cpp Zone::IsZone	unknown		-	
+zone/zone.cpp Zone::IsZone	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadAdventureFlavor	present	crates/zone/src/adventure.rs	-	
-zone/zone.cpp Zone::LoadAlternateCurrencies	unknown		-	
-zone/zone.cpp Zone::LoadDynamicZoneTemplates	unknown		-	
+zone/zone.cpp Zone::LoadAlternateCurrencies	present	crates/zone/src/alt_currency.rs	-	evidence.tsv
+zone/zone.cpp Zone::LoadDynamicZoneTemplates	present	crates/zone/src/quest_instances.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadGrids	present	crates/zone/src/zone_npcs.rs	-	
 zone/zone.cpp Zone::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	
-zone/zone.cpp Zone::LoadLDoNTrapEntries	unknown		-	
+zone/zone.cpp Zone::LoadLDoNTrapEntries	present	crates/zone/src/ldon.rs	-	evidence.tsv
 zone/zone.cpp Zone::LoadLDoNTraps	present	crates/zone/src/ldon.rs	-	
 zone/zone.cpp Zone::LoadLevelEXPMods	present	crates/zone/src/zone_npcs.rs	-	
-zone/zone.cpp Zone::LoadMercenarySpells	unknown		-	
-zone/zone.cpp Zone::LoadMercenaryTemplates	unknown		-	
+zone/zone.cpp Zone::LoadMercenarySpells	excluded	S2 mercenaries	-	evidence.tsv
+zone/zone.cpp Zone::LoadMercenaryTemplates	excluded	S2 mercenaries	-	evidence.tsv
 zone/zone.cpp Zone::LoadMerchants	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::LoadNPCEmotes	present	crates/zone/src/npc_emotes.rs	-	
 zone/zone.cpp Zone::LoadNewMerchantData	present	crates/zone/src/merchant.rs	-	
@@ -11395,43 +11395,43 @@ zone/zone.cpp Zone::Process	present	crates/zone/src/instance_zone.rs	-
 zone/zone.cpp Zone::ReloadContentFlags	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::ReloadMaps	present	crates/zone/src/gmcmd_rest32.rs	-	
 zone/zone.cpp Zone::ReloadStaticData	present	crates/zone/src/gmcmd_rest32.rs	-	
-zone/zone.cpp Zone::RemoveAuth	unknown		-	2 definitions
+zone/zone.cpp Zone::RemoveAuth	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::Repop	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::RequestUCSServerStatus	present	crates/zone/src/zone_boot.rs	-	
-zone/zone.cpp Zone::ResetAuth	unknown		-	
-zone/zone.cpp Zone::ResetShutdownTimer	unknown		-	
-zone/zone.cpp Zone::ResumeTimer	unknown		-	
+zone/zone.cpp Zone::ResetAuth	excluded	called only from Zone::~Zone: the auth list is dropped with the Zone value	-	evidence.tsv
+zone/zone.cpp Zone::ResetShutdownTimer	present	crates/zone/src/zoning.rs	-	evidence.tsv
+zone/zone.cpp Zone::ResumeTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 zone/zone.cpp Zone::SaveTempItem	present	crates/zone/src/merchant.rs	-	
 zone/zone.cpp Zone::SaveZoneCFG	present	crates/zone/src/gmcmd_gap_b.rs	-	
 zone/zone.cpp Zone::SendDiscordMessage	present	crates/eq-quest-lua/src/host.rs	-	2 definitions
-zone/zone.cpp Zone::SendPayload	unknown		-	
+zone/zone.cpp Zone::SendPayload	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::SendReloadMessage	present	crates/zone/src/gmcmd_rest32.rs	-	
-zone/zone.cpp Zone::SetAAEXPModifier	unknown		-	
-zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::SetBucket	unknown		-	
+zone/zone.cpp Zone::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetDate	present	crates/zone/src/gmcmd_rest23.rs	-	
-zone/zone.cpp Zone::SetEXPModifier	unknown		-	
-zone/zone.cpp Zone::SetEXPModifierByCharacterID	unknown		-	
-zone/zone.cpp Zone::SetIdleWhenEmpty	unknown		-	
-zone/zone.cpp Zone::SetInstanceTimeRemaining	unknown		-	
+zone/zone.cpp Zone::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetIdleWhenEmpty	present	crates/zone/src/zone.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetInstanceTimeRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetInstanceTimer	present	crates/zone/src/instance_zone.rs	-	
 zone/zone.cpp Zone::SetIsHotzone	present	crates/eq-quest-lua/src/name_lookup_api.rs	-	
-zone/zone.cpp Zone::SetQuestHotReloadQueued	unknown		-	
-zone/zone.cpp Zone::SetSecondsBeforeIdle	unknown		-	
+zone/zone.cpp Zone::SetQuestHotReloadQueued	present	crates/zone/src/misc_ops.rs	-	evidence.tsv
+zone/zone.cpp Zone::SetSecondsBeforeIdle	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetTime	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::SetTimer	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/zone.cpp Zone::SetUCSServerAvailable	unknown		-	
+zone/zone.cpp Zone::SetUCSServerAvailable	present	crates/zone/src/worldserver.rs	-	evidence.tsv
 zone/zone.cpp Zone::SetVariable	present	crates/eq-quest-lua/src/host.rs	-	
 zone/zone.cpp Zone::Shutdown	present	crates/zone/src/entity.rs	-	
-zone/zone.cpp Zone::Signal	unknown		-	
+zone/zone.cpp Zone::Signal	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::StartShutdownTimer	present	crates/zone/src/zone_boot.rs	-	
-zone/zone.cpp Zone::StopAllTimers	unknown		-	
-zone/zone.cpp Zone::StopShutdownTimer	unknown		-	
-zone/zone.cpp Zone::StopTimer	unknown		-	
-zone/zone.cpp Zone::UpdateQGlobal	unknown		-	
-zone/zone.cpp Zone::VariableExists	unknown		-	
+zone/zone.cpp Zone::StopAllTimers	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::StopShutdownTimer	excluded	only the sidecar API and the zone's CLI tests call it (no such programs in the port)	-	evidence.tsv
+zone/zone.cpp Zone::StopTimer	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+zone/zone.cpp Zone::UpdateQGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/zone.cpp Zone::VariableExists	present	crates/eq-quest-lua/src/data_api.rs	-	evidence.tsv
 zone/zone.cpp Zone::Zone	present	crates/zone/src/instance_zone.rs	-	
-zone/zone.cpp Zone::weatherSend	unknown		-	
+zone/zone.cpp Zone::weatherSend	present	crates/zone/src/zone.rs	-	evidence.tsv
 zone/zone.cpp Zone::~Zone	present	crates/zone/src/zone_boot.rs	-	
 zone/zone.cpp ZoneDatabase::GetDecayTimes	present	crates/zone/src/corpse.rs	-	
 zone/zone.cpp ZoneDatabase::LoadStaticZonePoints	present	crates/zone/src/zone_boot.rs	-	
@@ -11613,37 +11613,37 @@ zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	unknown		-	
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	unknown		-	
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
-zone/zoning.cpp Client::ClearPEQZoneFlag	unknown		-	
-zone/zoning.cpp Client::ClearZoneFlag	unknown		-	
+zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	evidence.tsv
 zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	
-zone/zoning.cpp Client::Gate	unknown		-	
+zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToBind	present	crates/zone/src/bind_effects.rs	-	
-zone/zoning.cpp Client::GoToDeath	unknown		-	
+zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	-	evidence.tsv
 zone/zoning.cpp Client::GoToSafeCoords	present	crates/zone/src/quest_mob_get.rs	-	
-zone/zoning.cpp Client::Handle_OP_ZoneChange	unknown		-	
+zone/zoning.cpp Client::Handle_OP_ZoneChange	present	crates/zone/src/zoning.rs	-	evidence.tsv
 zone/zoning.cpp Client::HasPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	
-zone/zoning.cpp Client::HasZoneFlag	unknown		-	
+zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/zoning.cpp Client::LoadPEQZoneFlags	present	crates/zone/src/gmcmd_rest5.rs	-	
 zone/zoning.cpp Client::LoadZoneFlags	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::MovePC	present	crates/zone/src/doors.rs	-	4 definitions
 zone/zoning.cpp Client::MoveZone	present	crates/eq-quest-lua/src/eq_world_api.rs	-	
-zone/zoning.cpp Client::MoveZoneGroup	unknown		-	
-zone/zoning.cpp Client::MoveZoneInstance	unknown		-	
-zone/zoning.cpp Client::MoveZoneInstanceGroup	unknown		-	
-zone/zoning.cpp Client::MoveZoneInstanceRaid	unknown		-	
-zone/zoning.cpp Client::MoveZoneRaid	unknown		-	
+zone/zoning.cpp Client::MoveZoneGroup	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneInstance	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneInstanceGroup	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneInstanceRaid	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
+zone/zoning.cpp Client::MoveZoneRaid	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
 zone/zoning.cpp Client::ProcessMovePC	present	crates/zone/src/zone_shard.rs	-	
 zone/zoning.cpp Client::SendPEQZoneFlagInfo	present	crates/zone/src/gmcmd_rest24.rs	-	
 zone/zoning.cpp Client::SendZoneCancel	present	crates/zone/src/zoning.rs	-	
 zone/zoning.cpp Client::SendZoneError	present	crates/zone/src/zoning.rs	-	
 zone/zoning.cpp Client::SendZoneFlagInfo	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/zoning.cpp Client::SetBindPoint	present	crates/zone/src/bind_effects.rs	-	
-zone/zoning.cpp Client::SetBindPoint2	unknown		-	
-zone/zoning.cpp Client::SetPEQZoneFlag	unknown		-	
+zone/zoning.cpp Client::SetBindPoint2	present	crates/eq-quest-lua/src/get_api.rs	-	
+zone/zoning.cpp Client::SetPEQZoneFlag	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zoning.cpp Client::SetZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	-	
-zone/zoning.cpp Client::ZonePC	unknown		-	
+zone/zoning.cpp Client::ZonePC	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/zoning.cpp Mob::Gate	present	crates/zone/src/bind_effects.rs	-	
-zone/zoning.cpp NPC::Gate	unknown		-	
+zone/zoning.cpp NPC::Gate	present	crates/zone/src/bind_effects.rs	-	evidence.tsv
 world/adventure.cpp Adventure::AddPlayer	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::Adventure	present	crates/world/src/adventure.rs	-	evidence.tsv
 world/adventure.cpp Adventure::CreateInstance	present	crates/world/src/adventure.rs	-	evidence.tsv
@@ -12756,7 +12756,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	unknown		-
 common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	unknown		-	2 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::LoadRepositoryResult	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::LoadTemplate	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::LoadTemplate	present	crates/zone/src/quest_instances.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveAllMembers	present	crates/world/src/dz_mgr.rs	-	

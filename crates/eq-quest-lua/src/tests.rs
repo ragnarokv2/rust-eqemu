@@ -8157,6 +8157,42 @@ function event_npc_slay(e) e.self:Say("slew " .. e.other:GetID()) end"#,
     );
 }
 
+/// Corpse:HasItem / CountItem read the loot (no charges known: each item counts 1) and AddItem changes
+/// it. Before, the calls reached the Client methods and failed on a corpse.
+#[test]
+fn corpse_has_count_and_add_item() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  e.self:Say(tostring(c:HasItem(5)) .. tostring(c:HasItem(7)) .. " " .. c:CountItem(5) .. " " .. c:CountItem(7))
+  c:AddItem(1001, 2, 22)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Corpse),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::corpse(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls()[0].contains("truefalse 2 0"),
+        "{:?}",
+        host.calls()
+    );
+    assert!(host.actions().contains(&HostAction::CorpseOp {
+        id: CLIENT,
+        op: crate::CorpseOp::AddItem {
+            item_id: 1001,
+            charges: 2,
+            slot: 22,
+            augs: [0; 5],
+        },
+    }));
+}
+
 #[test]
 fn corpse_getters_and_changes() {
     let (q, host, _d) = setup(
@@ -11263,5 +11299,98 @@ end"#,
     assert!(
         log.contains("solo_") && log.contains("_abc_qeynos"),
         "{log}"
+    );
+}
+
+/// Client:ShowZoneShardMenu asks the zone for the shard menu. Before, the method was missing.
+#[test]
+fn show_zone_shard_menu_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:ShowZoneShardMenu()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::ShowZoneShardMenu,
+    }));
+}
+
+/// Door:CreateDatabaseEntry asks the zone to save the door. Before, the method was missing.
+#[test]
+fn door_create_database_entry() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  eq.get_entity_list():FindDoor(15):CreateDatabaseEntry()
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::DoorOp {
+        door_id: 15,
+        op: crate::DoorOp::CreateDatabaseEntry,
+    }));
+}
+
+/// Client:UseAugmentContainer asks the zone to run the sealer bag of that slot. Before, the method was missing.
+#[test]
+fn use_augment_container_asks_the_zone() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:UseAugmentContainer(25)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().contains(&HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::UseAugmentContainer(25),
+    }));
+}
+
+/// Client:CreateExpeditionFromTemplate asks the zone for an expedition from the template; a refusal is a
+/// null expedition. Before, the method was missing.
+#[test]
+fn create_expedition_from_template() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:CreateExpeditionFromTemplate(12).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}
+
+/// Client:ReloadDataBuckets is true for a client with a character (no cache to reload in the port).
+/// Before, the method was missing.
+#[test]
+fn reload_data_buckets() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:ReloadDataBuckets()))
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            character_id: 21,
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
     );
 }

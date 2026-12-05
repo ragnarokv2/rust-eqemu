@@ -1268,3 +1268,403 @@ functions	zone/client.cpp Client::UpdateClientXTarget	present	crates/zone/src/xt
 functions	zone/client_packet.cpp Client::IsFilteredAFKPacket	present	crates/zone/src/client.rs	if self.afk_idle && op == OP_ClientUpdate {
 functions	zone/client_packet.cpp Client::ReloadExpansionProfileSetting	present	crates/zone/src/client_packet.rs	pp.expansions = if rules.b("World:UseClientBasedExpansionSettings") {
 functions	zone/client_packet.cpp Client::SetSharedTaskId	present	crates/zone/src/shared_tasks.rs	c.shared_task_id = sid;
+functions	zone/doors.cpp Doors::Doors	present	crates/zone/src/doors.rs	pub fn new(row: DoorRow) -> Door {
+functions	zone/doors.cpp Doors::~Doors	excluded		a destructor: the Door is dropped with the entity list
+functions	zone/doors.cpp Doors::GetX	present	crates/zone/src/doors.rs	d.xPos = self.row.pos_x;
+functions	zone/doors.cpp Doors::GetY	present	crates/zone/src/doors.rs	self.row.pos_y
+functions	zone/doors.cpp Doors::GetZ	present	crates/zone/src/doors.rs	self.row.pos_z
+functions	zone/doors.cpp Doors::GetHeading	present	crates/zone/src/doors.rs	d.heading = self.row.heading;
+functions	zone/doors.cpp Doors::HasDestinationZone	present	crates/zone/src/doors.rs	pub has_dest: bool,
+functions	zone/doors.cpp Doors::IsDestinationZoneSame	present	crates/zone/src/doors.rs	pub same_dest: bool,
+functions	zone/doors.cpp Doors::IsDoorBlacklisted	present	crates/zone/src/los_cheat.rs	const BLACKLISTED_DOORS: [&str; 2] = ["TOGGLE", "PNDRESSER101"];
+functions	zone/doors.cpp Doors::SetDisableTimer	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetDisableTimer(v) => {
+functions	zone/doors.cpp Doors::SetDoorName	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetName(v) => {
+functions	zone/doors.cpp Doors::SetIncline	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetIncline(v) => {
+functions	zone/doors.cpp Doors::SetInvertState	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetInvertState(v) => {
+functions	zone/doors.cpp Doors::SetLocation	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetPos { x, y, z } => {
+functions	zone/doors.cpp Doors::SetPosition	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetPos { x, y, z } => {
+functions	zone/doors.cpp Doors::SetOpenType	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetOpenType(v) => {
+functions	zone/doors.cpp Doors::SetSize	present	crates/zone/src/quest_mob_ops.rs	DoorOp::SetSize(v) => {
+functions	zone/doors.cpp Doors::ToggleState	excluded		S3 Perl: only QuestManager::toggledoorstate calls it, which only embparser_api.cpp (Perl) binds
+functions	zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(id), 0) + 1 FROM `{doors}`
+functions	zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	SELECT COALESCE(MAX(doorid), 0) FROM `{doors}` WHERE zone
+functions	zone/corpse.cpp Corpse::~Corpse	excluded		a destructor: the corpse is dropped with the entity list
+functions	zone/corpse.cpp Corpse::AddLooter	present	crates/zone/src/quest_corpses.rs	CorpseOp::AddLooter(char_id) =>
+functions	zone/corpse.cpp Corpse::CheckIsOwnerOnline	present	crates/zone/src/player_corpse.rs	CheckIsOwnerOnline
+functions	zone/corpse.cpp Corpse::CountItems	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("CountItems"
+functions	zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	DepopNPCCorpse
+functions	zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/death.rs	spawn.spawn.max_hp = 120;
+functions	zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetFirstSlotByItemID"
+functions	zone/corpse.cpp Corpse::GetItemIDBySlot	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetItemIDBySlot"
+functions	zone/corpse.cpp Corpse::GetLootList	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"
+functions	zone/corpse.cpp Corpse::LoadPlayerCorpseDecayTime	present	crates/zone/src/player_corpse.rs	.get_decay_timer(&mut conn, cc.id)
+functions	zone/corpse.cpp Corpse::MovePlayerCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	MovePlayerCorpseToNonInstance
+functions	zone/corpse.cpp Corpse::SendWorldSpawnPlayerCorpseInZone	present	crates/zone/src/gmcmd_rest30.rs	SendWorldSpawnPlayerCorpseInZone
+functions	zone/corpse.cpp Corpse::RemoveCash	present	crates/zone/src/quest_corpses.rs	CorpseOp::RemoveCash =>
+functions	zone/corpse.cpp Corpse::RemoveItemByID	present	crates/zone/src/quest_corpses.rs	CorpseOp::RemoveItemById { item_id, quantity } =>
+functions	zone/corpse.cpp Corpse::SetCash	present	crates/zone/src/quest_corpses.rs	CorpseOp::SetCash {
+functions	zone/corpse.cpp Corpse::SetDecayTimer	present	crates/zone/src/quest_corpses.rs	CorpseOp::SetDecayTimer(ms) => c.decay.start(ms),
+functions	zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded		never called upstream (declared and defined in corpse.h/.cpp only)
+functions	zone/aa.cpp Client::GroupLeadershipAAHealthEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::GroupLeadershipAAHealthRegeneration	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::GroupLeadershipAAManaEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::GroupLeadershipAAOffenseEnhancement	present	crates/zone/src/leadership.rs	fn lead_bonus_of(&self, id: u16) -> LeadBonus {
+functions	zone/aa.cpp Client::IsEffectinAlternateAdvancementRankEffects	present	crates/zone/src/aa.rs	r.effects.iter().any(|e| e.effect_id == 476)
+functions	zone/aa.cpp Client::RefundAA	present	crates/zone/src/aa.rs	Client::ResetAA and RefundAA
+functions	zone/aa.cpp Client::SendClearLeadershipAA	present	crates/zone/src/aa.rs	c.queue(OP_ClearLeadershipAbilities, vec![]);
+functions	zone/aa.cpp Client::SendClearPlayerAA	present	crates/zone/src/aa.rs	c.queue(OP_ClearAA, vec![]);
+functions	zone/aa.cpp Mob::CheckAATimer	present	crates/zone/src/spell_immunity.rs	c.combat.warcry.active()
+functions	zone/aa.cpp Mob::GetAAByAAID	present	crates/zone/src/quest_mob_get.rs	"GetAA" | "GetAAByAAID" => {
+functions	zone/aa.cpp SwarmPet::SwarmPet	present	crates/zone/src/pet_kinds.rs	pub struct SwarmInfo {
+functions	zone/aa.cpp SwarmPet::~SwarmPet	excluded		a destructor: the SwarmInfo is dropped with its NPC
+functions	zone/aa.cpp SwarmPet::GetOwner	present	crates/zone/src/pet_kinds.rs	pub(crate) fn swarm_owner(&self, id: u16) -> Option<u16> {
+functions	zone/aa.cpp Zone::GetAlternateAdvancementAbility	present	crates/zone/src/aa.rs	pub fn ability(&self, id: i32) -> Option<&Ability> {
+functions	zone/aa.cpp Zone::GetAlternateAdvancementRank	present	crates/zone/src/aa.rs	pub fn rank(&self, id: i32) -> Option<&Rank> {
+functions	zone/zoning.cpp Client::ClearPEQZoneFlag	present	crates/zone/src/data_bucket.rs	SetPEQZoneFlag / ClearPEQZoneFlag
+functions	zone/zoning.cpp Client::SetPEQZoneFlag	present	crates/zone/src/data_bucket.rs	SetPEQZoneFlag / ClearPEQZoneFlag
+functions	zone/zoning.cpp Client::ClearZoneFlag	present	crates/zone/src/gmcmd_gap_a.rs	// Client::SetZoneFlag / ClearZoneFlag
+functions	zone/zoning.cpp Client::HasZoneFlag	present	crates/eq-quest-lua/src/api.rs	m.add_method("HasZoneFlag"
+functions	zone/zoning.cpp Client::Gate	present	crates/zone/src/bind_effects.rs	/// Mob::Gate: a client goes to the bind
+functions	zone/zoning.cpp NPC::Gate	present	crates/zone/src/bind_effects.rs	self.message_close_string(from, range, CHAT_SPELLS, GATES, &[&name]);
+functions	zone/zoning.cpp Client::GoToDeath	present	crates/zone/src/player_skills.rs	// GoToDeath: to the bind point
+functions	zone/zoning.cpp Client::Handle_OP_ZoneChange	present	crates/zone/src/zoning.rs	/// Handle_OP_ZoneChange
+functions	zone/zoning.cpp Client::MoveZoneGroup	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneGroup", 1)
+functions	zone/zoning.cpp Client::MoveZoneRaid	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneRaid", 2)
+functions	zone/zoning.cpp Client::MoveZoneInstance	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstance", 0u8)
+functions	zone/zoning.cpp Client::MoveZoneInstanceGroup	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstanceGroup", 1)
+functions	zone/zoning.cpp Client::MoveZoneInstanceRaid	present	crates/eq-quest-lua/src/act_api.rs	("MoveZoneInstanceRaid", 2)
+functions	zone/zoning.cpp Client::ZonePC	present	crates/zone/src/doors.rs	ZonePC's OP_RequestClientZoneChange
+functions	zone/petitions.cpp Petition::Petition	present	crates/zone/src/petitions.rs	async fn load_petition(&self, petid: u32) -> Option<Petition> {
+functions	zone/petitions.cpp PetitionList::AddPetition	present	crates/zone/src/petitions.rs	/// Handle_OP_Petition: /petition text
+functions	zone/petitions.cpp ZoneDatabase::InsertPetitionToDB	present	crates/zone/src/petitions.rs	INSERT INTO `{table}` (`petid`, `charname`
+functions	zone/petitions.cpp PetitionList::FindPetitionByAccountName	present	crates/zone/src/petitions.rs	WHERE `accountname` = '{}' LIMIT 1
+functions	zone/petitions.cpp PetitionList::GetPetitionByID	present	crates/zone/src/petitions.rs	async fn load_petition(&self, petid: u32) -> Option<Petition> {
+functions	zone/petitions.cpp PetitionList::GetTotalPetitions	present	crates/zone/src/petitions.rs	async fn petition_total(&self) -> i32 {
+functions	zone/petitions.cpp PetitionList::UpdatePetition	present	crates/zone/src/petitions.rs	async fn update_petition(&self, p: &Petition) {
+functions	zone/petitions.cpp ZoneDatabase::UpdatePetitionToDB	present	crates/zone/src/petitions.rs	/// UpdatePetitionToDB
+functions	zone/petitions.cpp PetitionList::UpdateZoneListQueue	present	crates/zone/src/petitions.rs	/// UpdateGMQueue and UpdateZoneListQueue
+functions	zone/petitions.cpp PetitionList::DeletePetition	present	crates/zone/src/petitions.rs	"DELETE FROM `{}` WHERE `petid` = {petid}",
+functions	zone/petitions.cpp ZoneDatabase::DeletePetitionFromDB	present	crates/zone/src/petitions.rs	"DELETE FROM `{}` WHERE `petid` = {petid}",
+functions	zone/petitions.cpp PetitionList::DeletePetitionByCharName	present	crates/zone/src/ops_misc.rs	/// `Handle_OP_PDeletePetition`: the character name of the petition to remove.
+functions	zone/petitions.cpp PetitionList::ClearPetitions	excluded		the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request
+functions	zone/petitions.cpp PetitionList::ReadDatabase	excluded		the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request
+functions	zone/petitions.cpp ZoneDatabase::RefreshPetitionsFromDB	excluded		the port keeps no petition list in memory: petitions.rs reads and writes the petitions table on each request
+functions	zone/hate_list.cpp HateList::HateList	present	crates/zone/src/hate_list.rs	pub struct HateList(Vec<Entry>, Vec<(u16, bool)>);
+functions	zone/hate_list.cpp HateList::~HateList	excluded		a destructor: the list is dropped with its mob
+functions	zone/hate_list.cpp HateList::AddEntToHateList	present	crates/zone/src/hate_list.rs	pub fn add(&mut self, id: u16, hate: i64, damage: i64) {
+functions	zone/hate_list.cpp HateList::Find	present	crates/zone/src/hate_list.rs	pub fn contains(&self, id: u16) -> bool {
+functions	zone/hate_list.cpp HateList::IsEntOnHateList	present	crates/zone/src/hate_list.rs	pub fn contains(&self, id: u16) -> bool {
+functions	zone/hate_list.cpp HateList::IsHateListEmpty	present	crates/zone/src/hate_list.rs	pub fn is_empty(&self) -> bool {
+functions	zone/hate_list.cpp HateList::RemoveEntFromHateList	present	crates/zone/src/hate_list.rs	pub fn remove(&mut self, id: u16) {
+functions	zone/hate_list.cpp HateList::WipeHateList	present	crates/zone/src/hate_list.rs	pub fn clear(&mut self) {
+functions	zone/hate_list.cpp HateList::GetHateListCount	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetHateListCount"
+functions	zone/hate_list.cpp HateList::GetFilteredHateList	present	crates/eq-quest-lua/src/hate_api.rs	GetFilteredHateList() with no filter
+functions	zone/hate_list.cpp HateList::GetRandomMobOnHateList	present	crates/zone/src/npc_spells.rs	fn hate_random(&mut self, id: u16) -> Option<u16> {
+functions	zone/hate_list.cpp HateList::GetSummonedPetCountOnHateList	present	crates/zone/src/spell_restriction.rs	hate_list.GetSummonedPetCountOnHateList()
+functions	zone/hate_list.cpp HateList::PrintHateListToClient	present	crates/zone/src/gmcmd_more.rs	fn show_hate_list(&mut self, id: u16) {
+functions	zone/hate_list.cpp HateList::SpellCast	present	crates/zone/src/spell_targets.rs	CastAction::HateList => {
+functions	zone/hate_list.cpp HateList::GetEscapingMobOnHateList	excluded		never called upstream (only declared in hate_list.h and defined)
+functions	zone/waypoints.cpp Mob::RunTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::WalkTo	present	crates/zone/src/movement.rs	pub fn navigate_to(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::RotateToRunning	present	crates/zone/src/movement.rs	pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::RotateToWalking	present	crates/zone/src/movement.rs	pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
+functions	zone/waypoints.cpp Mob::StopNavigation	present	crates/zone/src/movement.rs	pub fn stop_navigation(n: &mut Npc) {
+functions	zone/waypoints.cpp Mob::SendToFixZ	present	crates/eq-quest-lua/src/act_api.rs	("SendToFixZ", true)
+functions	zone/waypoints.cpp NPC::SaveGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	n.guard_point_charm = n.guard_point;
+functions	zone/waypoints.cpp NPC::RestoreGuardSpotCharm	present	crates/zone/src/pet_kinds.rs	n.guard_point = n.guard_point_charm;
+functions	zone/waypoints.cpp wp_distance_pred	present	crates/zone/src/movement.rs	d.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+functions	zone/waypoints.cpp ZoneDatabase::AddWaypoint	present	crates/zone/src/gmcmd_edit.rs	"INSERT INTO {t} (gridid, zoneid, `number`, x, y, z, heading, pause) VALUES ({grid}, {zone}, {waypoint}
+functions	zone/waypoints.cpp ZoneDatabase::GetHighestWaypoint	present	crates/zone/src/gmcmd_edit.rs	SELECT COALESCE(MAX(`number`), 0) FROM {t} WHERE `zoneid` = {zone} AND `gridid` = {grid}
+functions	zone/waypoints.cpp ZoneDatabase::DeleteWaypoint	present	crates/zone/src/gmcmd_edit.rs	DELETE FROM {t} WHERE `gridid` = {grid} AND `zoneid` = {zone} AND `number` = {waypoint}
+functions	zone/waypoints.cpp ZoneDatabase::AddWaypointForSpawn	present	crates/zone/src/gmcmd_edit.rs	// AddWaypointForSpawn: the spawn's grid
+functions	zone/waypoints.cpp ZoneDatabase::GetFreeGrid	present	crates/zone/src/gmcmd_edit.rs	SELECT COALESCE(MAX(`id`), 0) FROM {grid_t} WHERE `zoneid` = {zone}
+functions	zone/waypoints.cpp ZoneDatabase::GetHighestGrid	present	crates/zone/src/gmcmd_edit.rs	SELECT COALESCE(MAX(`id`), 0) FROM {grid_t} WHERE `zoneid` = {zone}
+functions	zone/waypoints.cpp ZoneDatabase::GridExistsInZone	present	crates/zone/src/gmcmd_edit.rs	SELECT COUNT(*) FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}
+functions	zone/waypoints.cpp ZoneDatabase::ModifyGrid	present	crates/zone/src/gmcmd_edit.rs	DELETE FROM {grid_t} WHERE `id` = {grid} AND `zoneid` = {zone}
+functions	zone/waypoints.cpp Bot::RunTo	excluded		S1 bots
+functions	zone/waypoints.cpp Bot::WalkTo	excluded		S1 bots
+functions	zone/worldserver.cpp WorldServer::WorldServer	present	crates/zone/src/servertalk.rs	pub async fn run_link(
+functions	zone/worldserver.cpp WorldServer::~WorldServer	excluded		a destructor: the link task ends with the zone
+functions	zone/worldserver.cpp WorldServer::Connected	present	crates/zone/src/servertalk.rs	pub fn connected(&self) -> bool {
+functions	zone/worldserver.cpp WorldServer::SendPacket	present	crates/zone/src/servertalk.rs	pub fn send(&self, opcode: u16, data: &[u8]) -> bool {
+functions	zone/worldserver.cpp WorldServer::Process	present	crates/zone/src/worldserver.rs	/// WorldServer::Process: the first queued reload
+functions	zone/worldserver.cpp WorldServer::QueueReload	present	crates/zone/src/worldserver.rs	WorldServer::QueueReload
+functions	zone/worldserver.cpp WorldServer::NextGroupID	present	crates/zone/src/groups.rs	pub fn next_group_id(&mut self, world: &mut crate::servertalk::Link) -> u32 {
+functions	zone/worldserver.cpp WorldServer::RequestTellQueue	present	crates/zone/src/client_packet.rs	self.world.send(OP_REQUEST_TELL_QUEUE, pod::bytes(&rq));
+functions	zone/worldserver.cpp WorldServer::UpdateLFP	present	crates/zone/src/lfg.rs	worldserver.cpp `UpdateLFP`
+functions	zone/worldserver.cpp WorldServer::GetScheduler	present	crates/zone/src/worldserver.rs	Deferred::SchedulerReload => {
+functions	zone/worldserver.cpp WorldServer::SetScheduler	present	crates/zone/src/scheduler.rs	pub(crate) async fn scheduler_load(&mut self) {
+functions	zone/worldserver.cpp WorldServer::SendReloadTasks	excluded		never called upstream (declared in worldserver.h only)
+functions	zone/worldserver.cpp WorldServer::GetIP	excluded		never called upstream (no caller of worldserver.GetIP)
+functions	zone/worldserver.cpp WorldServer::GetPort	excluded		never called upstream (no caller of worldserver.GetPort)
+functions	zone/object.cpp Object::~Object	excluded		a destructor: the object is dropped with the entity list
+functions	zone/object.cpp Object::ClearEntityVariables	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("ClearEntityVariables"
+functions	zone/object.cpp Object::DeleteEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("DeleteEntityVariable"
+functions	zone/object.cpp Object::EntityVariableExists	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("EntityVariableExists"
+functions	zone/object.cpp Object::GetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("GetEntityVariable"
+functions	zone/object.cpp Object::GetEntityVariables	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("GetEntityVariables"
+functions	zone/object.cpp Object::SetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	"SetEntityVariable",
+functions	zone/object.cpp Object::GetDBID	present	crates/eq-quest-lua/src/object_api.rs	read!("GetDBID", 0u32, |i| i.db_id);
+functions	zone/object.cpp Object::GetType	present	crates/eq-quest-lua/src/object_api.rs	read!("GetType", 0u32, |i| i.kind);
+functions	zone/object.cpp Object::GetIcon	present	crates/eq-quest-lua/src/object_api.rs	read!("GetIcon", 0u32, |i| i.icon);
+functions	zone/object.cpp Object::GetItemID	present	crates/eq-quest-lua/src/object_api.rs	read!("GetItemID", 0u32, |i| i.item_id);
+functions	zone/object.cpp Object::GetModelName	present	crates/eq-quest-lua/src/object_api.rs	read!("GetModelName", String::new(), |i| i.model);
+functions	zone/object.cpp Object::GetX	present	crates/eq-quest-lua/src/object_api.rs	read!("GetX", 0.0f32, |i| i.pos[0]);
+functions	zone/object.cpp Object::GetY	present	crates/eq-quest-lua/src/object_api.rs	read!("GetY", 0.0f32, |i| i.pos[1]);
+functions	zone/object.cpp Object::GetZ	present	crates/eq-quest-lua/src/object_api.rs	read!("GetZ", 0.0f32, |i| i.pos[2]);
+functions	zone/object.cpp Object::GetHeading	present	crates/eq-quest-lua/src/object_api.rs	read!("GetHeading", 0.0f32, |i| i.pos[3]);
+functions	zone/object.cpp Object::SetX	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetX"
+functions	zone/object.cpp Object::SetY	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetY"
+functions	zone/object.cpp Object::SetZ	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetZ"
+functions	zone/object.cpp Object::SetHeading	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetHeading"
+functions	zone/object.cpp Object::SetLocation	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetLocation"
+functions	zone/object.cpp Object::SetType	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetType(v));
+functions	zone/object.cpp Object::SetIcon	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetIcon(v));
+functions	zone/object.cpp Object::SetModelName	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetModel(v));
+functions	zone/object.cpp Object::SetItemID	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetItemId(v));
+functions	zone/object.cpp Object::Delete	present	crates/eq-quest-lua/src/object_api.rs	("Delete", ObjectOp::Depop),
+functions	zone/object.cpp Object::Depop	present	crates/eq-quest-lua/src/object_api.rs	("Depop", ObjectOp::Depop),
+functions	zone/object.cpp Object::Repop	present	crates/eq-quest-lua/src/object_api.rs	("Repop", ObjectOp::Repop),
+functions	zone/object.cpp Object::VarSave	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("VarSave"
+functions	zone/object.cpp Object::Process	present	crates/zone/src/doors.rs	pub fn door_object_process(&mut self) {
+functions	zone/object.cpp Object::FixZ	present	crates/zone/src/doors.rs	pub(crate) fn fix_object_z(
+functions	zone/object.cpp Object::SetDisplayName	present	crates/zone/src/doors.rs	fn set_name(&mut self, name: &str) {
+functions	zone/object.cpp Object::GetItem	present	crates/zone/src/doors.rs	pub async fn handle_click_object(&mut self, id: u16, d: &[u8]) {
+functions	zone/object.cpp Object::PopItem	present	crates/zone/src/doors.rs	pub async fn handle_click_object(&mut self, id: u16, d: &[u8]) {
+functions	zone/object.cpp Object::CreateDeSpawnPacket	present	crates/zone/src/gmcmd_rest29.rs	let gone = crate::doors::Object::click_packet(o.data.drop_id, 0);
+functions	zone/object.cpp Object::GetObjectData	present	crates/zone/src/gmcmd_rest29.rs	fn object_edit_menu(&mut self, id: u16, eid: u16) {
+functions	zone/object.cpp Object::GetHeadingData	present	crates/zone/src/gmcmd_rest29.rs	fn object_edit_menu(&mut self, id: u16, eid: u16) {
+functions	zone/object.cpp Object::GetLocation	present	crates/zone/src/gmcmd_rest29.rs	fn object_edit_menu(&mut self, id: u16, eid: u16) {
+functions	zone/object.cpp Object::SetObjectData	present	crates/zone/src/gmcmd_rest29.rs	fn object_property(&mut self, id: u16, eid: u16, db_id: u32, sub: &str, sep: &Sep) {
+functions	zone/object.cpp Object::GetSize	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetSize	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::GetSolidType	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetSolidType	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::GetTiltX	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::GetTiltY	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetTiltX	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetTiltY	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::ResetState	excluded		never called upstream
+functions	zone/object.cpp ObjectType::GetName	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
+functions	zone/object.cpp ObjectType::IsValid	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
+functions	zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs	else `AddObject`
+functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
+functions	zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	pub async fn load_ground_spawns(&mut self) {
+functions	zone/zone.cpp Zone::DeleteBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("DeleteBucket", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetAAEXPModifierByCharacterID", "MemAAEXPModifierByChar"),
+functions	zone/zone.cpp Zone::GetBucket	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetBucket", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetBucketExpires", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("GetBucketRemaining", |_, z, key: String| {
+functions	zone/zone.cpp Zone::GetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("GetEXPModifierByCharacterID", "MemEXPModifierByChar"),
+functions	zone/zone.cpp Zone::GetInstanceTimeRemaining	present	crates/eq-quest-lua/src/item_fields.rs	"GetInstanceTimeRemaining",
+functions	zone/zone.cpp Zone::GetPausedTimers	present	crates/eq-quest-lua/src/bindings.rs	for (name, paused) in [("GetTimers", false), ("GetPausedTimers", true)] {
+functions	zone/zone.cpp Zone::GetSecondsBeforeIdle	present	crates/eq-quest-lua/src/item_fields.rs	"GetSecondsBeforeIdle",
+functions	zone/zone.cpp Zone::GetSpawnKillCount	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetSpawnKillCount", |_, e, ()| {
+functions	zone/zone.cpp Zone::GetTimerDuration	present	crates/eq-quest-lua/src/bindings.rs	for (name, remaining) in [("GetTimerRemainingTime", true), ("GetTimerDuration", false)]
+functions	zone/zone.cpp Zone::GetTimerRemainingTime	present	crates/eq-quest-lua/src/bindings.rs	for (name, remaining) in [("GetTimerRemainingTime", true), ("GetTimerDuration", false)]
+functions	zone/zone.cpp Zone::GetTimers	present	crates/eq-quest-lua/src/bindings.rs	for (name, paused) in [("GetTimers", false), ("GetPausedTimers", true)] {
+functions	zone/zone.cpp Zone::HasGraveyard	present	crates/eq-quest-lua/src/eq_lookup_api.rs	m.add_method("HasGraveyard", |_, z, ()| {
+functions	zone/zone.cpp Zone::HasTimer	present	crates/eq-quest-lua/src/bindings.rs	"HasTimer",
+functions	zone/zone.cpp Zone::IsIdleWhenEmpty	present	crates/eq-quest-lua/src/item_fields.rs	"IsIdleWhenEmpty",
+functions	zone/zone.cpp Zone::IsPausedTimer	present	crates/eq-quest-lua/src/bindings.rs	"IsPausedTimer",
+functions	zone/zone.cpp Zone::ResumeTimer	present	crates/eq-quest-lua/src/bindings.rs	"ResumeTimer",
+functions	zone/zone.cpp Zone::SendPayload	present	crates/eq-quest-lua/src/data_api.rs	"SendPayload",
+functions	zone/zone.cpp Zone::SetAAEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
+functions	zone/zone.cpp Zone::SetAAEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetAAEXPModifierByCharacterID", true),
+functions	zone/zone.cpp Zone::SetBucket	present	crates/eq-quest-lua/src/data_api.rs	"SetBucket",
+functions	zone/zone.cpp Zone::SetEXPModifier	present	crates/eq-quest-lua/src/exp_mod_api.rs	for (name, aa) in [("SetEXPModifier", false), ("SetAAEXPModifier", true)] {
+functions	zone/zone.cpp Zone::SetEXPModifierByCharacterID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("SetEXPModifierByCharacterID", false),
+functions	zone/zone.cpp Zone::SetInstanceTimeRemaining	present	crates/eq-quest-lua/src/data_api.rs	("SetInstanceTimeRemaining", "instance_time_remaining"),
+functions	zone/zone.cpp Zone::Signal	present	crates/eq-quest-lua/src/data_api.rs	("Signal", "signal"),
+functions	zone/zone.cpp Zone::StopAllTimers	present	crates/eq-quest-lua/src/bindings.rs	"StopAllTimers",
+functions	zone/zone.cpp Zone::StopTimer	present	crates/eq-quest-lua/src/bindings.rs	for (name, stop) in [("StopTimer", true), ("PauseTimer", false)] {
+functions	zone/zone.cpp Zone::VariableExists	present	crates/eq-quest-lua/src/data_api.rs	m.add_method("VariableExists", |_, z, name: String| {
+functions	zone/zone.cpp Zone::AddAuth	present	crates/zone/src/zone.rs	pub fn add_auth(&mut self, s: &ServerZoneIncomingClient_Struct) {
+functions	zone/zone.cpp Zone::RemoveAuth	present	crates/zone/src/zone.rs	pub fn remove_auth_lsid(&mut self, lsid: u32) {
+functions	zone/zone.cpp Zone::GetAuth	present	crates/zone/src/zone.rs	pub fn get_auth(&mut self, name: &[u8]) -> Option<ClientAuth> {
+functions	zone/zone.cpp Zone::CountAuth	excluded		only the zone's web API (api_service.cpp) calls it
+functions	zone/zone.cpp Zone::ResetAuth	excluded		called only from Zone::~Zone: the auth list is dropped with the Zone value
+functions	zone/zone.cpp Zone::ChangeWeather	present	crates/zone/src/zone.rs	pub fn change_weather(
+functions	zone/zone.cpp Zone::weatherSend	present	crates/zone/src/zone.rs	the weather changed and must be sent to the clients (weatherSend)
+functions	zone/zone.cpp Zone::ClearBlockedSpells	present	crates/zone/src/blocked_spells.rs	z.blocked_spells = rows.iter().map(BlockedSpell::from_row).collect();
+functions	zone/zone.cpp Zone::ClearEXPModifier	present	crates/zone/src/exp_modifiers.rs	the per-character experience modifiers
+functions	zone/zone.cpp Zone::ClearEXPModifierByCharacterID	excluded		never called upstream (no caller of zone->ClearEXPModifierByCharacterID)
+functions	zone/zone.cpp Zone::DeleteQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/zone.cpp Zone::UpdateQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/zone.cpp Zone::DoesAlternateCurrencyExist	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
+functions	zone/zone.cpp Zone::LoadAlternateCurrencies	present	crates/zone/src/alt_currency.rs	pub(crate) async fn alt_currencies(&mut self) -> Vec<(u32, u32)> {
+functions	zone/zone.cpp Zone::GetInitgridsTimer	present	crates/zone/src/quest_spawn2.rs	spawns.initgrids_timer.enabled()
+functions	zone/zone.cpp Zone::IsLoaded	present	crates/zone/src/lib.rs	pub fn is_zone_loaded(&self) -> bool {
+functions	zone/zone.cpp Zone::IsZone	present	crates/zone/src/dz.rs	fn dz_zone_ident(&self) -> (u32, u16) {
+functions	zone/zone.cpp Zone::LoadDynamicZoneTemplates	present	crates/zone/src/quest_instances.rs	Zone::dz_template_cache is the table, read here
+functions	zone/zone.cpp Zone::LoadLDoNTrapEntries	present	crates/zone/src/ldon.rs	`LoadLDoNTrapEntries`
+functions	zone/zone.cpp Zone::LoadMercenarySpells	excluded		S2 mercenaries
+functions	zone/zone.cpp Zone::LoadMercenaryTemplates	excluded		S2 mercenaries
+functions	zone/zone.cpp Zone::ResetShutdownTimer	present	crates/zone/src/zoning.rs	// zone->ResetShutdownTimer()
+functions	zone/zone.cpp Zone::StopShutdownTimer	excluded		only the sidecar API and the zone's CLI tests call it (no such programs in the port)
+functions	zone/zone.cpp Zone::SetIdleWhenEmpty	present	crates/zone/src/zone.rs	z.idle_when_empty = r.idle_when_empty != 0;
+functions	zone/zone.cpp Zone::SetSecondsBeforeIdle	present	crates/zone/src/zone.rs	pub seconds_before_idle: u32,
+functions	zone/zone.cpp Zone::SetQuestHotReloadQueued	present	crates/zone/src/misc_ops.rs	self.quest_hot_reload_queued = true;
+functions	zone/zone.cpp Zone::SetUCSServerAvailable	present	crates/zone/src/worldserver.rs	z.set_ucs_server_available(u.available != 0, u.timestamp)
+functions	zone/entity.cpp EntityList::CanAddHateForMob	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("CanAddHateForMob", |_, l, who: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::DeleteNPCCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, player) in [("DeleteNPCCorpses", false), ("DeletePlayerCorpses", true)] {
+functions	zone/entity.cpp EntityList::DeletePlayerCorpses	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, player) in [("DeleteNPCCorpses", false), ("DeletePlayerCorpses", true)] {
+functions	zone/entity.cpp EntityList::DoubleAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {
+functions	zone/entity.cpp EntityList::EntityList	present	crates/eq-quest-lua/src/api.rs	crate::bindings::class_lookup(lua, &["EntityList"], key)
+functions	zone/entity.cpp EntityList::Fighting	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("Fighting", |_, l, who: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::FindDoor	present	crates/eq-quest-lua/src/api.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
+functions	zone/entity.cpp EntityList::GetClientByAccID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetClientByAccID", |lua, l, acct: u32| {
+functions	zone/entity.cpp EntityList::GetClientByCharID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByCharID", |lua, l, cid: u32| {
+functions	zone/entity.cpp EntityList::GetClientByName	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByName", |lua, l, name: String| {
+functions	zone/entity.cpp EntityList::GetClientList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetCorpseList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetCorpseList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetDoorsByDBID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetDoorsByDBID", |lua, l, db_id: u32| {
+functions	zone/entity.cpp EntityList::GetDoorsByDoorID	present	crates/eq-quest-lua/src/api.rs	for name in ["FindDoor", "GetDoorsByDoorID"] {
+functions	zone/entity.cpp EntityList::GetDoorsList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetDoorsList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetGroupByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetGroupByClient", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetGroupByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetGroupByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetGroupByLeaderName	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetGroupByLeaderName", |lua, l, name: String| {
+functions	zone/entity.cpp EntityList::GetGroupByMob	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetGroupByMob", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetMobByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobByNpcTypeID", move |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetMobList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetMobList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetNPCByNPCTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCByNPCTypeID", move |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetNPCBySpawnID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCBySpawnID", |lua, l, spawn_id: u32| {
+functions	zone/entity.cpp EntityList::GetNPCList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetNPCList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetNPCsByIDs	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, in_list) in [("GetNPCsByIDs", false), ("GetNPCsByExcludedIDs", true)] {
+functions	zone/entity.cpp EntityList::GetObjectByDBID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectByDBID", |lua, l, db_id: u32| {
+functions	zone/entity.cpp EntityList::GetObjectList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetObjectList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::GetRaidByClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRaidByClient", |lua, l, c: Option<AnyUserData>| {
+functions	zone/entity.cpp EntityList::GetRaidByID	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("GetRaidByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetRandomClient	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetRandomClient", |lua, l, args: Variadic<f32>| {
+functions	zone/entity.cpp EntityList::GetRandomMob	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
+functions	zone/entity.cpp EntityList::GetRandomNPC	present	crates/eq-quest-lua/src/entity_list_api.rs	for (name, npcs_only) in [("GetRandomMob", false), ("GetRandomNPC", true)] {
+functions	zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnByID", |lua, l, id: u32| {
+functions	zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetSpawnList", |lua, l, ()| {
+functions	zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	for (name, double) in [("HalveAggro", false), ("DoubleAggro", true)] {
+functions	zone/entity.cpp EntityList::IsMobSpawnedByNpcTypeID	present	crates/eq-quest-lua/src/api.rs	m.add_method("IsMobSpawnedByNpcTypeID", move |_, l, id: u32| {
+functions	zone/entity.cpp EntityList::RemoveFromTargets	present	crates/eq-quest-lua/src/entity_list_api.rs	("RemoveFromTargets", ListOp::RemoveFromTargets),
+functions	zone/entity.cpp EntityList::ReplaceWithTarget	present	crates/eq-quest-lua/src/entity_list_api.rs	"ReplaceWithTarget",
+functions	zone/entity.cpp EntityList::SignalAllClients	present	crates/eq-quest-lua/src/entity_list_api.rs	m.add_method("SignalAllClients", |_, l, signal: i32| {
+functions	zone/entity.cpp EntityList::AddBeacon	present	crates/zone/src/beacons.rs	pub(crate) fn add_beacon(
+functions	zone/entity.cpp EntityList::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	pub(crate) fn filtered_message_string(
+functions	zone/entity.cpp EntityList::GetFreeID	present	crates/zone/src/entity.rs	pub fn get_free_id(&mut self) -> u16 {
+functions	zone/entity.cpp EntityList::QueueClients	present	crates/zone/src/entity.rs	pub fn queue_clients(
+functions	zone/entity.cpp EntityList::RemoveEntity	present	crates/zone/src/entity.rs	pub fn remove_entity(&mut self, id: u16, decay: Option<u8>) -> Removed {
+functions	zone/entity.cpp EntityList::RemoveGroup	present	crates/zone/src/groups.rs	pub fn remove_group(&mut self, id: u32) -> Option<Group> {
+functions	zone/entity.cpp EntityList::RespawnAllDoors	present	crates/zone/src/gmcmd_rest29.rs	pub(crate) fn respawn_all_doors(&mut self) {
+functions	zone/entity.cpp EntityList::SendMerchantEnd	present	crates/zone/src/merchant.rs	pub async fn send_merchant_end(&mut self, id: u16) {
+functions	zone/entity.cpp EntityList::TrapProcess	present	crates/zone/src/traps.rs	pub(crate) async fn trap_process(&mut self) {
+functions	zone/entity.cpp Entity::CheckCoordLosNoZLeaps	present	crates/zone/src/ai.rs	// CheckCoordLosNoZLeaps(x, y, z, rx, ry, rz, 1.0): both ends 5 up
+functions	zone/entity.cpp EntityList::AddLootToNPCS	present	crates/zone/src/adventure.rs	// AddLootToNPCS: not pets, chests or the untargetable, spread one at a time
+functions	zone/entity.cpp EntityList::AddToSpawnQueue	present	crates/zone/src/zone_npcs.rs	// AddToSpawnQueue
+functions	zone/entity.cpp EntityList::CameraEffect	present	crates/eq-quest-lua/src/api.rs	// CameraEffect(duration, intensity[, client[, global]])
+functions	zone/entity.cpp EntityList::ClearAreas	present	crates/eq-quest-lua/src/act_api.rs	ClearAreas,
+functions	zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	//! ConeDirectional; entity.cpp: GetTargetsForConeArea): from the spell's target type to the entities
+functions	zone/entity.cpp EntityList::LimitAddNPC	present	crates/zone/src/zone_npcs.rs	// LimitAddNPC (after AddNPC: it needs the entity id)
+functions	zone/entity.cpp EntityList::ObjectProcess	present	crates/zone/src/doors.rs	//! MakeDoorSpawnPacket, SendZoneObjects, DoorProcess, ObjectProcess) and client_packet.cpp
+functions	zone/entity.cpp EntityList::QueueClientsGuild	present	crates/zone/src/guild_tribute.rs	/// `QueueClientsGuild`
+functions	zone/entity.cpp EntityList::QueueClientsStatus	present	crates/zone/src/client_process.rs	// QueueClientsStatus(this, .., Admin(), Max): clients at or above our status
+functions	zone/entity.cpp EntityList::RemoveArea	present	crates/eq-quest-lua/src/act_api.rs	RemoveArea(i32),
+functions	zone/entity.cpp EntityList::RemoveObject	present	crates/zone/src/doors.rs	// RemoveObject: the entity is dropped at once and its id goes back to the pool
+functions	zone/entity.cpp EntityList::SendZoneCorpses	present	crates/zone/src/ops_w3.rs	/// Handle_OP_HideCorpse + EntityList::HideCorpses / SendZoneCorpses.
+functions	zone/entity.cpp EntityList::SendZonePVPUpdates	present	crates/zone/src/client_packet.rs	// corpses, PVP and seasonal updates: no corpses here; SendZonePVPUpdates is per client below
+functions	zone/entity.cpp EntityList::~EntityList	excluded		a destructor: the entity list is dropped with the server
+functions	zone/entity.cpp Entity::~Entity	excluded		a destructor
+functions	zone/entity.cpp BulkZoneSpawnPacket::~BulkZoneSpawnPacket	excluded		a destructor
+functions	zone/entity.cpp EntityList::DeleteQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/entity.cpp EntityList::UpdateQGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/entity.cpp EntityList::AddMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::GetEntityMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::RemoveAllMercs	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::RemoveMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp Entity::CastToMerc	excluded		S2 mercenaries
+functions	zone/entity.cpp EntityList::GetBotList	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetBotListByCharacterID	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetBotListByClientName	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetRaidByBot	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetRaidByBotName	excluded		S1 bots
+functions	zone/entity.cpp EntityList::GetRandomBot	excluded		S1 bots
+functions	zone/entity.cpp EntityList::RemoveAllBots	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalAllBotsByOwnerCharacterID	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalAllBotsByOwnerName	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalBotByBotID	excluded		S1 bots
+functions	zone/entity.cpp EntityList::SignalBotByBotName	excluded		S1 bots
+functions	zone/entity.cpp Entity::CastToBot	excluded		S1 bots
+functions	zone/entity.cpp BulkZoneSpawnPacket::BulkZoneSpawnPacket	present	crates/zone/src/client_packet.rs	c.queue(OP_ZoneSpawns, b);
+functions	zone/entity.cpp BulkZoneSpawnPacket::AddSpawn	present	crates/zone/src/client_packet.rs	c.queue(OP_ZoneSpawns, b);
+functions	zone/entity.cpp BulkZoneSpawnPacket::SendBuffer	present	crates/zone/src/client_packet.rs	c.queue(OP_ZoneSpawns, b);
+functions	zone/entity.cpp EntityList::RezzAllCorpsesByCharID	present	crates/zone/src/spell_corpse.rs	/// `Client::SummonAndRezzAllCorpses` (SE_SummonAndResAllCorpses)
+functions	zone/entity.cpp EntityList::FindCorpseDragger	present	crates/zone/src/player_corpse.rs	let dragger = self
+functions	zone/entity.cpp EntityList::QueueClientsGuildBankItemUpdate	present	crates/zone/src/guild_bank.rs	GuildBankManager::SendGuildBankItemUpdate: to every client of the guild in this zone.
+functions	zone/entity.cpp EntityList::QueueToGroupsForNPCHealthAA	present	crates/zone/src/leadership.rs	pub(crate) fn queue_npc_health_aa(&mut self, mob: u16, packet: &[u8]) {
+functions	zone/entity.cpp EntityList::CreateGroundObjectFromModel	present	crates/zone/src/quest_api.rs	eq.create_door / create_ground_object_from_model
+functions	zone/entity.cpp EntityList::GetClientByLSID	present	crates/zone/src/entity.rs	pub fn by_lsid(&self, lsid: u32) -> Option<u16> {
+functions	zone/entity.cpp EntityList::LimitCheckName	present	crates/zone/src/spawngroup.rs	pub fn limit_check_type(l: &LimitList, npc_type: u32, count: i32) -> bool {
+functions	zone/entity.cpp EntityList::AddTrap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
+functions	zone/entity.cpp EntityList::RemoveAllTraps	present	crates/zone/src/traps.rs	self.traps.traps.clear();
+functions	zone/entity.cpp EntityList::GetEntityTrap	present	crates/zone/src/traps.rs	pub(crate) fn find_nearby_trap(
+functions	zone/entity.cpp EntityList::Clear	present	crates/zone/src/entity.rs	/// entity_list.Clear() in ~Zone: the clients go (their streams close).
+functions	zone/entity.cpp EntityList::RemoveAllClients	present	crates/zone/src/entity.rs	/// entity_list.Clear() in ~Zone: the clients go (their streams close).
+functions	zone/entity.cpp EntityList::RemoveAllCorpses	present	crates/zone/src/entity.rs	self.entity.corpses.clear();
+functions	zone/entity.cpp EntityList::BeaconProcess	present	crates/zone/src/beacons.rs	pub(crate) async fn process_beacons(&mut self) {
+functions	zone/entity.cpp EntityList::CorpseProcess	present	crates/zone/src/death.rs	pub(crate) async fn process_corpses(&mut self) {
+functions	zone/entity.cpp EntityList::GetEntityMob	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+functions	zone/entity.cpp EntityList::GetEntityCorpse	present	crates/zone/src/entity.rs	pub corpses: BTreeMap<u16, crate::death::NpcCorpse>,
+functions	zone/entity.cpp EntityList::GetEntityDoor	present	crates/zone/src/entity.rs	pub doors: BTreeMap<u16, crate::doors::Door>,
+functions	zone/entity.cpp EntityList::GetEntityObject	present	crates/zone/src/entity.rs	pub objects: BTreeMap<u16, crate::doors::Object>,
+functions	zone/entity.cpp EntityList::IsMobInZone	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+functions	zone/entity.cpp Entity::Entity	present	crates/zone/src/entity.rs	pub struct EntityList {
+functions	zone/entity.cpp Entity::CastToClient	present	crates/zone/src/entity.rs	pub clients: BTreeMap<u16, Client>,
+functions	zone/entity.cpp Entity::CastToNPC	present	crates/zone/src/entity.rs	pub npcs: BTreeMap<u16, crate::npc::Npc>,
+functions	zone/entity.cpp Entity::CastToMob	present	crates/zone/src/entity.rs	pub fn mob_ref(&self, id: u16) -> Option<&crate::mob::MobState> {
+functions	zone/entity.cpp Entity::CastToDoors	present	crates/zone/src/entity.rs	pub doors: BTreeMap<u16, crate::doors::Door>,
+functions	zone/entity.cpp Entity::CastToObject	present	crates/zone/src/entity.rs	pub objects: BTreeMap<u16, crate::doors::Object>,
+functions	zone/spawn2.cpp Spawn2::~Spawn2	excluded		a destructor: the spawn point is dropped with the zone's list
+functions	zone/spawn2.cpp SpawnCondition::SpawnCondition	present	crates/zone/src/spawn2.rs	pub struct SpawnCondition {
+functions	zone/spawn2.cpp SpawnEvent::SpawnEvent	present	crates/zone/src/spawn2.rs	pub struct SpawnEvent {
+functions	zone/spawn2.cpp SpawnConditionManager::SpawnConditionManager	present	crates/zone/src/spawn2.rs	impl Default for SpawnConditionManager {
+functions	zone/spawn2.cpp SpawnConditionManager::ExecEvent	present	crates/zone/src/spawn2.rs	pub fn exec_value(&self, e: &SpawnEvent, tod: &TimeOfDay_Struct) -> Option<(u16, i16)> {
+functions	zone/spawn2.cpp SpawnConditionManager::FindNearestEvent	present	crates/zone/src/spawn2.rs	pub fn find_nearest_event(&mut self) {
+functions	zone/spawn2.cpp SpawnConditionManager::GetCondition	present	crates/zone/src/spawn2.rs	pub fn get_local(&self, condition: u16) -> i16 {
+functions	zone/spawn2.cpp SpawnConditionManager::SetCondition	present	crates/zone/src/spawn2.rs	pub fn set_condition(
+functions	zone/spawn2.cpp SpawnConditionManager::UpdateSpawnCondition	present	crates/zone/src/worldserver.rs	/// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
+functions	zone/spawn2.cpp SpawnConditionManager::UpdateSpawnEvent	present	crates/zone/src/worldserver.rs	/// ServerOP_SpawnCondition / ServerOP_SpawnEvent (they touch the database)
+functions	zone/spawn2.cpp Zone::CountSpawn2	excluded		only the zone's web API (api_service.cpp) calls it
+functions	zone/spawngroup.cpp SpawnEntry::SpawnEntry	present	crates/zone/src/spawngroup.rs	pub struct SpawnEntry {
+functions	zone/spawngroup.cpp SpawnGroup::SpawnGroup	present	crates/zone/src/spawngroup.rs	pub struct SpawnGroup {
+functions	zone/spawngroup.cpp SpawnGroup::~SpawnGroup	excluded		a destructor
+functions	zone/spawngroup.cpp SpawnGroupList::~SpawnGroupList	excluded		a destructor
+functions	zone/spawngroup.cpp SpawnGroup::AddSpawnEntry	present	crates/zone/src/spawngroup.rs	/// Rows of both queries into `list` (AddSpawnGroup replaces; entries of unknown groups are skipped).
+functions	zone/spawngroup.cpp SpawnGroupList::AddSpawnGroup	present	crates/zone/src/spawngroup.rs	/// Rows of both queries into `list` (AddSpawnGroup replaces; entries of unknown groups are skipped).
+functions	zone/spawngroup.cpp SpawnGroupList::ClearSpawnGroups	present	crates/zone/src/spawngroup.rs	pub async fn load_spawn_groups(
+functions	zone/spawngroup.cpp SpawnGroupList::GetSpawnGroup	present	crates/zone/src/spawngroup.rs	/// SpawnGroupList (a std::map by id).
+functions	zone/position.cpp CalculateHeadingAngleBetweenPositions	present	crates/eq-map/src/position.rs	pub fn calculate_heading_angle_between_positions(x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+functions	zone/position.cpp GetReciprocalHeading	present	crates/eq-map/src/position.rs	pub fn get_reciprocal_heading(heading: f32) -> f32 {
+functions	zone/position.cpp IsHeadingEqual	present	crates/eq-map/src/position.rs	pub fn is_heading_equal(h1: f32, h2: f32) -> bool {
+functions	zone/position.cpp IsOrigin	present	crates/eq-map/src/position.rs	pub fn is_origin(p: &Vec3) -> bool {
+functions	zone/position.cpp IsPositionEqual	present	crates/eq-map/src/position.rs	pub fn is_position_equal(a: &Vec3, b: &Vec3) -> bool {
+functions	zone/position.cpp IsPositionWithinSimpleCylinder	present	crates/eq-map/src/position.rs	pub fn is_position_within_simple_cylinder(
+functions	zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	pub fn is_within_square(center: &Vec4, area: u32, position: &Vec4) -> bool {
+functions	zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	pub(crate) async fn make_aura(&mut self, owner: u16, spell_id: u16) {
+functions	zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	`ProcessOnAllGroupMembers`' validity of one mob
+functions	zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	// AddAura: only a client's window hears of it
+functions	zone/beacon.cpp Beacon::Beacon	present	crates/zone/src/beacons.rs	//! `Beacon` (zone/beacon.cpp)
+functions	zone/beacon.cpp Beacon::AELocationSpell	present	crates/zone/src/beacons.rs	(`AELocationSpell` was called on it)
+functions	zone/beacon.cpp Beacon::~Beacon	excluded		a destructor
+functions	zone/fearpath.cpp Mob::StopFleeing	present	crates/zone/src/ai.rs	// StopFleeing (no spell fear or blindness here)
+functions	zone/horse.cpp Horse::Horse	present	crates/zone/src/horse.rs	pub(crate) async fn summon_horse(&mut self, id: u16, spell_id: u16) {
+functions	zone/horse.cpp Horse::IsHorseSpell	present	crates/zone/src/horse.rs	A horse spell (spell effect 113) names a row of the `horses` table
+functions	zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::RemoveLootCash	present	crates/eq-quest-lua/src/api.rs	NPC::AddLootTable, RemoveItem, ClearLootItems, AddLootCash, RemoveLootCash
+functions	zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetFirstLootSlotByItemID"
+functions	zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetLootItemIDBySlot"
+functions	zone/pets.cpp Mob::HasPet	present	crates/eq-quest-lua/src/get_api.rs	("HasPet", Mob, Bool),
+functions	zone/pets.cpp Mob::MakePet	present	crates/zone/src/pets.rs	`MakePet(spell_id, spell.teleport_zone)`
+functions	zone/pets.cpp Mob::SetPetID	present	crates/zone/src/pets.rs	// Depop(false), SetPetID(0)
+functions	zone/special_attacks.cpp Mob::CanDoSpecialAttack	present	crates/zone/src/special_attacks.rs	// CanDoSpecialAttack
+functions	zone/tradeskills.cpp ZoneDatabase::DisableRecipe	present	crates/zone/src/data_bucket.rs	`EnableRecipe` / `DisableRecipe`
+functions	zone/tradeskills.cpp ZoneDatabase::GetRecipeComponentCount	present	crates/zone/src/data_bucket.rs	`GetRecipeComponentCount`
+functions	zone/trap.cpp Trap::Trap	present	crates/zone/src/traps.rs	self.traps.traps.push(Trap::from_row(e));
+functions	zone/trap.cpp Trap::~Trap	excluded		a destructor
+functions	zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	(`UpdateAllTraps`)

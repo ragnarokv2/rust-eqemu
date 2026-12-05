@@ -2732,7 +2732,7 @@ Packet:WriteInt8	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overl
 Packet:WriteString	present	crates/eq-quest-lua	tests/common/mod.rs	method, 2 overloads
 Packet.null (property)	present	crates/eq-quest-lua		property
 Packet.valid (property)	present	crates/eq-quest-lua		property
-Raid:BalanceHP	missing			method
+Raid:BalanceHP	present	crates/eq-quest-lua		method
 Raid:CastGroupSpell	present	crates/eq-quest-lua		method
 Raid:DoesAnyMemberHaveExpeditionLockout	present	crates/eq-quest-lua		method, 2 overloads
 Raid:GetClientByIndex	present	crates/eq-quest-lua		method

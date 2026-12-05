@@ -10531,7 +10531,7 @@ zone/raids.cpp Raid::AddBot	unknown		-
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	unknown		-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
-zone/raids.cpp Raid::BalanceHP	unknown		-	
+zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
 zone/raids.cpp Raid::BalanceMana	unknown		-	
 zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
 zone/raids.cpp Raid::ChangeLootType	unknown		-	

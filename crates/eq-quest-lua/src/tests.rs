@@ -10431,3 +10431,16 @@ end"#,
         }
     )));
 }
+
+/// Raid:BalanceHP exists and does nothing, like the C++ (no caster). Before, the method was missing.
+#[test]
+fn raid_balance_hp_is_a_no_op() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:GetRaid():BalanceHP(10, 1)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(host.actions().is_empty());
+}

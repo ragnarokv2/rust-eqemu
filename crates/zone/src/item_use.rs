@@ -702,6 +702,54 @@ impl Server {
         }
     }
 
+    /// Client::QuestReadBook(text, type) and Client::ReadBookByName(book_name, type): the book window of the
+    /// client with that text (the books table's text, garbled by the character's language skill)
+    pub(crate) async fn quest_read_book(&mut self, id: u16, by_name: bool, arg: &str, ty: u8) {
+        let mut text = if by_name {
+            let db = self.db.clone();
+            let w = format!("`name` = '{}'", eq_db_repos::escape(arg));
+            let books: Vec<Books> = ok(
+                async {
+                    let mut c = db.conn().await?;
+                    db.repo::<Books>().get_where(&mut c, &w).await
+                }
+                .await,
+                "GetBook",
+            );
+            let Some(book) = books.into_iter().next() else {
+                return;
+            };
+            let mut text = eq_db_repos::latin1_encode(&book.txtfile);
+            if text.is_empty() {
+                return;
+            }
+            // a language the character does not know well garbles the text
+            if (0..28).contains(&book.language) {
+                let known = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(MAX_LANGUAGE, |c| c.pp.languages[book.language as usize]);
+                if known < MAX_LANGUAGE {
+                    self.garble_message(&mut text, MAX_LANGUAGE - known);
+                }
+            }
+            text
+        } else {
+            if arg.is_empty() {
+                return;
+            }
+            eq_db_repos::latin1_encode(arg)
+        };
+        // BookText_Struct {window 0xFF, type, invslot 0, target_id 0, can_cast 0, can_scribe 0, booktext}
+        let mut p = vec![0xFF, ty, 0, 0, 0, 0, 0, 0, 0, 0];
+        p.append(&mut text);
+        p.push(0);
+        if let Some(c) = self.entity.clients.get_mut(&id) {
+            c.queue(OP_ReadBook, p);
+        }
+    }
+
     /// Client::GarbleMessage: letters change with `variance` percent chance (text links are kept).
     pub(crate) fn garble_message(&mut self, message: &mut [u8], variance: u8) {
         const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -775,6 +823,21 @@ mod tests {
             .items
             .inv
             .put_item(slot, inst);
+    }
+
+    /// Client::QuestReadBook sends the text in a BookText_Struct (window 255, the type, invslot 0); an empty text
+    /// and a book name the database does not have send nothing.
+    #[tokio::test]
+    async fn a_quest_book_is_sent_with_the_given_text() {
+        let (mut s, id) = fixture();
+        s.quest_read_book(id, false, "", 2).await;
+        s.quest_read_book(id, true, "nobook", 2).await;
+        assert!(out(&mut s, id, OP_ReadBook).is_empty());
+        s.quest_read_book(id, false, "Hello", 2).await;
+        let sent = out(&mut s, id, OP_ReadBook);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(&sent[0][..4], &[0xFF, 2, 0, 0]);
+        assert_eq!(&sent[0][10..], b"Hello ");
     }
 
     fn out(s: &mut Server, id: u16, op: eq_rof2::EmuOp) -> Vec<Vec<u8>> {

@@ -275,6 +275,8 @@ const SETTERS: &[(&str, Who)] = &[
     ("SetGMStatus", Client),
     ("SetEXP", Client),
     ("Escape", Client),
+    ("LockSharedTask", Client),
+    ("EndSharedTask", Client),
     ("ClearXTargets", Client),
     ("ResetTrade", Client),
     ("SetStats", Client),

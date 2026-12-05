@@ -382,6 +382,9 @@ impl QuestHost for Fake {
             crate::DataCall::ItemOnCorpse { item_id, .. } => {
                 Some(if item_id == 300 { "1" } else { "0" }.into())
             }
+            crate::DataCall::BucketGet { key, .. } if key.contains("_fresh_") => {
+                Some(String::new())
+            }
             crate::DataCall::BucketGet { key, .. } => Some(format!("got {key}")),
             crate::DataCall::BucketExpires { key, .. } => Some(format!("exp {key}")),
             crate::DataCall::BucketRemaining { key, .. } => Some(format!("rem {key}")),
@@ -6528,7 +6531,7 @@ fn stats_trade_xtarget_material_dye_and_ornamentation_calls() {
     let (q, host, _d) = setup(
         r#"function event_say(e)
   local c = e.other
-  c:Escape() e.self:Say(tostring(c:CanEnterZone("qeynos2")) .. tostring(c:CanEnterZone("", 1)))
+  c:Escape() c:LockSharedTask(true) c:EndSharedTask() c:EndSharedTask(true) e.self:Say(tostring(c:CanEnterZone("qeynos2")) .. tostring(c:CanEnterZone("", 1)))
   c:SetStats(0, 70) c:IncStats(1, 3) c:ClearXTargets() c:ResetTrade() c:SetMaterial(7, 1001)
   c:SetPrimaryWeaponOrnamentation(55) c:SetSecondaryWeaponOrnamentation(56)
   c:DyeArmorBySlot(2, 10, 20, 30) c:DyeArmorBySlot(3, 1, 2, 3, 1)
@@ -6558,6 +6561,9 @@ end"#,
         keys,
         vec![
             ("Escape", 0, 0, 0),
+            ("LockSharedTask", 1, 0, 0),
+            ("EndSharedTask", 0, 0, 0),
+            ("EndSharedTask", 1, 0, 0),
             ("SetStats", 0, 70, 0),
             ("IncStats", 1, 3, 0),
             ("ClearXTargets", 0, 0, 0),
@@ -9885,6 +9891,52 @@ end"#,
         host.calls().iter().any(|c| c.contains("1,6,0,0")),
         "{:?}",
         host.calls()
+    );
+}
+
+#[test]
+fn read_book_and_send_to_instance_calls() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local c = e.other
+  c:QuestReadBook("Hi", 2) c:ReadBookByName("tome", 1)
+  c:SendToInstance("Solo", "qeynos2", 0, 1, 2, 3, 4, "fresh", 3600)
+end"#,
+    );
+    host.mobs.borrow_mut().insert(
+        CLIENT,
+        MobInfo {
+            kind: Some(EntKind::Client),
+            name: "Pc".into(),
+            ..Default::default()
+        },
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let acts = host.actions();
+    assert!(acts.iter().any(
+        |a| matches!(a, HostAction::ReadBook { by_name: false, text, typ: 2, .. } if text == "Hi")
+    ));
+    assert!(acts.iter().any(
+        |a| matches!(a, HostAction::ReadBook { by_name: true, text, typ: 1, .. } if text == "tome")
+    ));
+    assert!(
+        host.instance_log
+            .borrow()
+            .iter()
+            .any(|l| l.contains("Create")),
+        "{:?}",
+        host.instance_log
+    );
+    assert!(
+        acts.iter().any(|a| matches!(
+            a,
+            HostAction::MovePcInstance {
+                instance_id: 41,
+                ..
+            }
+        )),
+        "{acts:?}"
     );
 }
 

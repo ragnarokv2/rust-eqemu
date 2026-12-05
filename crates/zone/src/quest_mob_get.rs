@@ -860,6 +860,8 @@ impl Server {
             | "UpdateAdmin"
             | "SetEXP"
             | "Escape"
+            | "LockSharedTask"
+            | "EndSharedTask"
             | "ClearXTargets"
             | "ResetTrade"
             | "SetStats"

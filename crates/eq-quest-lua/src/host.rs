@@ -926,6 +926,13 @@ pub enum HostAction {
         key: &'static str,
         value: i64,
     },
+    /// `Client:QuestReadBook(text, type)` / `ReadBookByName(book_name, type)` (`by_name`): the book window
+    ReadBook {
+        client: u32,
+        by_name: bool,
+        text: String,
+        typ: u8,
+    },
     /// `eq.create_guild(name, leader)` (`create`) / `eq.set_guild(guild_id, rank)` of the initiator
     Guild {
         client: u32,

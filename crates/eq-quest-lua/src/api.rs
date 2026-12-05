@@ -2156,6 +2156,32 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         });
     }
+    m.add_method(
+        "QuestReadBook",
+        |_, e, (text, typ): (String, Option<u8>)| {
+            client_only(e, "QuestReadBook")?;
+            e.host.act(HostAction::ReadBook {
+                client: e.r.id,
+                by_name: false,
+                text,
+                typ: typ.unwrap_or(0),
+            });
+            Ok(())
+        },
+    );
+    m.add_method(
+        "ReadBookByName",
+        |_, e, (name, typ): (String, Option<u8>)| {
+            client_only(e, "ReadBookByName")?;
+            e.host.act(HostAction::ReadBook {
+                client: e.r.id,
+                by_name: true,
+                text: name,
+                typ: typ.unwrap_or(0),
+            });
+            Ok(())
+        },
+    );
     m.add_method("SendWebLink", |_, e, url: String| {
         client_only(e, "SendWebLink")?;
         e.host.act(HostAction::MobOp {

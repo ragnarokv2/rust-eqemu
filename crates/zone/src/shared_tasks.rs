@@ -32,6 +32,8 @@ pub const OP_SHARED_TASK_PLAYER_LIST: u16 = 0x0313;
 pub const OP_SHARED_TASK_MEMBER_CHANGE: u16 = 0x0314;
 pub const OP_SHARED_TASK_KICK_PLAYERS: u16 = 0x0315;
 pub const OP_SHARED_TASK_FAILED: u16 = 0x0319;
+pub const OP_SHARED_TASK_LOCK: u16 = 0x0316;
+pub const OP_SHARED_TASK_END: u16 = 0x0317;
 /// `TaskStr::REQUEST_HAVE`, `NOT_MEET_REQ`
 const STR_REQUEST_HAVE: u32 = 8935;
 const STR_NOT_MEET_REQ: u32 = 8938;
@@ -115,6 +117,32 @@ impl Server {
         put(&mut p, 4, c.tasks.active_shared_task.task_id);
         p[8] = 1;
         self.world.send(OP_SHARED_TASK_QUIT, &p);
+    }
+
+    /// `Client::LockSharedTask(lock)`: world locks (or opens) the active shared task; nothing without one
+    pub fn lock_shared_task(&mut self, id: u16, lock: bool) {
+        let Some(c) = self.cl(id) else { return };
+        if c.tasks.active_shared_task.task_id == TASKSLOTEMPTY {
+            return;
+        }
+        let mut p = vec![0u8; 12];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, c.tasks.active_shared_task.task_id);
+        p[8] = u8::from(lock);
+        self.world.send(OP_SHARED_TASK_LOCK, &p);
+    }
+
+    /// `Client::EndSharedTask(send_fail)`: world ends the active shared task for everybody; nothing without one
+    pub fn end_shared_task(&mut self, id: u16, send_fail: bool) {
+        let Some(c) = self.cl(id) else { return };
+        if c.tasks.active_shared_task.task_id == TASKSLOTEMPTY {
+            return;
+        }
+        let mut p = vec![0u8; 16];
+        put(&mut p, 0, c.character_id);
+        put(&mut p, 4, c.tasks.active_shared_task.task_id);
+        p[12] = u8::from(send_fail);
+        self.world.send(OP_SHARED_TASK_END, &p);
     }
 
     /// `ClientTaskState::KickPlayersSharedTask` (/kickplayers task)
@@ -705,6 +733,33 @@ mod tests {
         let st = &s.entity.clients[&id].tasks.active_shared_task;
         assert_eq!((st.task_id, st.was_rewarded), (7, true));
         assert!(sent(&mut s, id, OP_TaskActivityComplete) >= 2);
+    }
+
+    /// `Client::LockSharedTask` and `EndSharedTask` send the character and the task to world; without a shared
+    /// task they send nothing.
+    #[tokio::test]
+    async fn locking_and_ending_the_shared_task_go_to_world() {
+        let (mut s, id, mut rx) = world();
+        s.lock_shared_task(id, true);
+        s.end_shared_task(id, true);
+        assert!(to_world(&mut rx).is_empty());
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(&mut rx);
+        s.lock_shared_task(id, true);
+        s.end_shared_task(id, true);
+        let w = to_world(&mut rx);
+        assert_eq!(w[0].0, OP_SHARED_TASK_LOCK);
+        assert_eq!(
+            (u32_at(&w[0].1, 0), u32_at(&w[0].1, 4), w[0].1[8]),
+            (21, 7, 1)
+        );
+        assert_eq!(w[1].0, OP_SHARED_TASK_END);
+        assert_eq!(
+            (u32_at(&w[1].1, 0), u32_at(&w[1].1, 4), w[1].1[12]),
+            (21, 7, 1)
+        );
     }
 
     /// Leaving asks world, world's quit removes the task and tells the client.

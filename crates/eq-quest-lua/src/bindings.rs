@@ -909,6 +909,41 @@ end
 function Client:GetAugmentIDsBySlotID(slot)
     return self:GetInventory():GetAugmentIDsBySlotID(slot)
 end
+-- Client:SendToInstance(instance_type, zone_short_name, instance_version, x, y, z, heading, instance_identifier,
+-- duration): Client::SendToInstance. The instance of "<type>_<owner>_<identifier>_<zone>" is kept in a data bucket
+-- (created for the duration when there is none), the client is assigned to it and moved there.
+-- shortcut: a failure to create the instance gives the one message (the C++ has a second one for no free id)
+function Client:SendToInstance(instance_type, zone_short_name, instance_version, x, y, z, heading, instance_identifier, duration)
+    local zone_id = eq.get_zone_id_by_name(zone_short_name)
+    local t = string.lower(instance_type)
+    local owner = "public"
+    if t:find("solo", 1, true) then
+        owner = self:GetCleanName()
+    elseif t:find("group", 1, true) then
+        local g = self:GetGroup()
+        owner = tostring(g.valid and g:GetID() or 0)
+    elseif t:find("raid", 1, true) then
+        local r = self:GetRaid()
+        owner = tostring(r.valid and r:GetID() or 0)
+    elseif t:find("guild", 1, true) then
+        owner = tostring(self:GuildID() > 0 and self:GuildID() or 0)
+    end
+    local key = t .. "_" .. owner .. "_" .. instance_identifier .. "_" .. zone_short_name
+    local current = eq.get_data(key)
+    local instance_id
+    if #current > 0 then
+        instance_id = tonumber(current) or 0
+    else
+        instance_id = eq.create_instance(zone_short_name, instance_version, duration)
+        if instance_id == 0 then
+            self:Message(0, "Server was unable to create a new instance.")
+            return
+        end
+        eq.set_data(key, tostring(instance_id), tostring(duration))
+    end
+    self:AssignToInstance(instance_id)
+    self:MovePCInstance(zone_id, instance_id, x, y, z, heading)
+end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
 -- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
 function Client:IsNameChangeAllowed()

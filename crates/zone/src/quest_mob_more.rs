@@ -501,6 +501,9 @@ impl Server {
                     );
                 }
             }
+            // Client::LockSharedTask(lock) / EndSharedTask([send_fail])
+            "LockSharedTask" => self.lock_shared_task(id, a[0] != 0.0),
+            "EndSharedTask" => self.end_shared_task(id, a[0] != 0.0),
             // Client::Escape
             "Escape" => self.client_escape(id),
             // Client::ResetLeadershipAA

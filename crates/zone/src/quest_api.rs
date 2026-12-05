@@ -532,6 +532,15 @@ impl Server {
             }
             HostAction::DepopZone { start_timer } => self.zone_depop(start_timer).await,
             HostAction::RepopZone { forced } => self.zone_repop(forced).await,
+            HostAction::ReadBook {
+                client,
+                by_name,
+                text,
+                typ,
+            } => {
+                self.quest_read_book(client as u16, by_name, &text, typ)
+                    .await
+            }
             HostAction::Guild {
                 client,
                 create,

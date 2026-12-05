@@ -1957,7 +1957,7 @@ zone/effects.cpp Client::SendDisciplineTimer	present	crates/zone/src/gmcmd_rest.
 zone/effects.cpp Client::SendDisciplineUpdate	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/effects.cpp Client::TrainDiscBySpellID	present	crates/zone/src/quest_mob_get.rs	-	
 zone/effects.cpp Client::TrainDiscipline	present	crates/eq-quest-lua/src/handin.rs	-	
-zone/effects.cpp Client::UseDiscipline	present	crates/zone/src/spells.rs	-	
+zone/effects.cpp Client::UseDiscipline	present	crates/eq-quest-lua/src/host.rs	-	
 zone/effects.cpp EntityList::AEAttack	present	crates/zone/src/spell_melee.rs	-	
 zone/effects.cpp EntityList::AESpell	present	crates/zone/src/quest_act.rs	-	
 zone/effects.cpp EntityList::AETaunt	present	crates/zone/src/spell_tail.rs	-	

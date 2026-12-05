@@ -610,7 +610,7 @@ Client:UpdateGroupAAs	present	crates/eq-quest-lua		method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method
 Client:UseAugmentContainer	present	crates/eq-quest-lua		method
-Client:UseDiscipline	missing			method
+Client:UseDiscipline	present	crates/eq-quest-lua		method
 Client:WorldKick	present	crates/eq-quest-lua		method
 ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 ClientVersion.RoF	present	crates/eq-quest-lua		constant

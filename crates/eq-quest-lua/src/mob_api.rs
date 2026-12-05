@@ -486,6 +486,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(ask(e, MobQuery::TryFinishingBlow { defender, damage }) != 0)
         },
     );
+    // Client::UseDiscipline(spell_id, target_id): false when the client may not use it now; else the
+    // discipline is cast at the target (its reuse timer starts with the cast)
+    m.add_method("UseDiscipline", move |_, e, (spell, target): (u32, u32)| {
+        crate::api::client_only(e, "UseDiscipline")?;
+        let ok = ask(e, MobQuery::UseDiscipline { spell, target }) != 0;
+        if ok {
+            e.host.act(crate::host::HostAction::MobOp {
+                id: e.r.id,
+                op: crate::MobOp::Set {
+                    key: "UseDiscipline",
+                    args: [f64::from(spell), f64::from(target), 0.0, 0.0],
+                },
+            });
+        }
+        Ok(ok)
+    });
     m.add_method(
         "GetFcDamageAmtIncoming",
         move |_, e, (caster, spell): (Option<AnyUserData>, u32)| {

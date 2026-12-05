@@ -611,6 +611,7 @@ Two	X	5	"
             Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
             Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),
             Q::IsImmuneToSpell { caster, .. } => i64::from(caster == CLIENT),
+            Q::UseDiscipline { spell, .. } => i64::from(spell == 900),
             _ => 7,
         }
     }
@@ -9168,6 +9169,55 @@ end"#,
         host.calls().iter().any(|c| c.contains(&want)),
         "{want} {:?}",
         host.calls()
+    );
+}
+
+/// `Client:UseDiscipline(spell, target)`: the host's checks answer; a discipline it may use is cast (the
+/// "UseDiscipline" set with spell and target), one it may not is not. On an NPC it is a nil method.
+#[test]
+fn use_discipline_asks_then_casts() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:UseDiscipline(900, 7)) .. tostring(e.other:UseDiscipline(901, 7)))
+  e.self:UseDiscipline(900, 7)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(
+        host.calls().iter().any(|c| c.contains("truefalse")),
+        "{:?}",
+        host.calls()
+    );
+    let casts: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter(|a| {
+            matches!(
+                a,
+                HostAction::MobOp {
+                    op: crate::MobOp::Set {
+                        key: "UseDiscipline",
+                        ..
+                    },
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert_eq!(
+        casts,
+        vec![HostAction::MobOp {
+            id: CLIENT,
+            op: crate::MobOp::Set {
+                key: "UseDiscipline",
+                args: [900.0, 7.0, 0.0, 0.0]
+            }
+        }]
+    );
+    assert!(
+        q.errors().iter().any(|e| e.contains("UseDiscipline")),
+        "{:?}",
+        q.errors()
     );
 }
 

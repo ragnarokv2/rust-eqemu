@@ -1513,6 +1513,11 @@ pub enum MobQuery {
         against: u32,
         item_id: u32,
     },
+    /// `Client::UseDiscipline(spell_id, target_id)`'s checks: may the client use it now (1) or not (0)
+    UseDiscipline {
+        spell: u32,
+        target: u32,
+    },
 }
 
 /// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.

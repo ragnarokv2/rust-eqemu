@@ -540,6 +540,31 @@ impl Server {
         target
     }
 
+    /// `Client::UseDiscipline(spell, target)` from a script: the cast of the Discipline slot, as the client's own.
+    pub(crate) fn quest_use_discipline(
+        &mut self,
+        id: u16,
+        spell: u32,
+        target: u32,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(self.quest_use_discipline_body(id, spell, target))
+    }
+
+    async fn quest_use_discipline_body(&mut self, id: u16, spell: u32, target: u32) {
+        let p = CastSpell_Struct {
+            slot: DISCIPLINE_SLOT,
+            spell_id: spell,
+            inventoryslot: 0xFFFF_FFFF,
+            target_id: target,
+            cs_unknown1: 0,
+            cs_unknown2: 0,
+            y_pos: 0.0,
+            x_pos: 0.0,
+            z_pos: 0.0,
+        };
+        Box::pin(self.handle_cast_spell(id, pod::bytes(&p))).await;
+    }
+
     pub(crate) async fn handle_cast_spell(&mut self, id: u16, packet: &[u8]) {
         if self.client_ai_controlled(id) {
             if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -874,7 +899,11 @@ impl Server {
     /// not (the caller interrupts the cast). Ok: the reuse timer the finished cast starts, as (discipline
     /// timer id, persistent timer, seconds), or None for a discipline without a reuse time.
     /// (A bard's instant discipline in the middle of a song is finished beside the song by the caller.)
-    fn use_discipline(&mut self, id: u16, spell_id: u16) -> Result<Option<(u32, u32, u32)>, ()> {
+    pub(crate) fn use_discipline(
+        &mut self,
+        id: u16,
+        spell_id: u16,
+    ) -> Result<Option<(u32, u32, u32)>, ()> {
         const MELEE_SILENCE: u32 = 5806;
         const SNEAK_RESTRICT: u32 = 9240;
         const DISC_LEVEL_USE_ERROR: u32 = 13004;
@@ -2237,6 +2266,31 @@ mod knight_tests {
                 .iter()
                 .any(|(_, b)| String::from_utf8_lossy(b).contains("too fatigued"))
         );
+    }
+
+    /// Lua `Client:UseDiscipline(spell, target)`: the script's question runs the checks (not learned: false),
+    /// and the cast that follows is the Discipline slot's, as the client's own.
+    #[tokio::test]
+    async fn a_script_uses_a_learned_discipline() {
+        let (mut s, client, npc) = world(1);
+        let mut d = spell(4501, -100, 5, true);
+        d.extra.ints.is_discipline = 1;
+        s.spells.insert_for_test(d);
+        let q = |spell| eq_quest_lua::MobQuery::UseDiscipline {
+            spell,
+            target: u32::from(npc),
+        };
+        assert_eq!(s.quest_mob_query_mut(client, q(4501)), Some(0));
+        s.entity
+            .clients
+            .get_mut(&client)
+            .unwrap()
+            .pp
+            .disciplines
+            .values[0] = 4501;
+        assert_eq!(s.quest_mob_query_mut(client, q(4501)), Some(1));
+        s.quest_use_discipline(client, 4501, u32::from(npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000 - 100);
     }
 
     /// `Client::UseDiscipline`: a bard in the middle of a song uses a discipline without a cast time. It lands

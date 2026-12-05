@@ -163,6 +163,14 @@ impl Server {
                     .is_some_and(|c| c.gminvul);
                 self.weapon_damage_rolled(id, &d, view.as_ref(), gm)
             }
+            // Client::UseDiscipline up to its CastSpell (the cast follows as the "UseDiscipline" set)
+            MobQuery::UseDiscipline { spell: sp, .. } => {
+                if !self.entity.clients.contains_key(&id) {
+                    return Some(0);
+                }
+                let sp = u16::try_from(sp).ok()?;
+                i64::from(self.use_discipline(id, sp).is_ok())
+            }
             _ => return None,
         })
     }

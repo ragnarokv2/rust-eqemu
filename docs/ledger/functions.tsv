@@ -10553,40 +10553,40 @@ zone/raids.cpp Raid::GetLowestLevel	present	crates/zone/src/quest_mob_get.rs	-
 zone/raids.cpp Raid::GetMembers	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetMembersWithNotes	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetPlayerIndex	present	crates/zone/src/raids.rs	-	evidence.tsv
-zone/raids.cpp Raid::GetRaidDetails	unknown		-	
-zone/raids.cpp Raid::GetRaidMainAssistOne	unknown		-	
+zone/raids.cpp Raid::GetRaidDetails	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::GetRaidMainAssistOne	excluded	no caller: grep of GetRaidMainAssistOne over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h	-	evidence.tsv
 zone/raids.cpp Raid::GetTotalRaidDamage	present	crates/zone/src/death.rs	-	
-zone/raids.cpp Raid::GroupCount	unknown		-	
+zone/raids.cpp Raid::GroupCount	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::GroupUpdate	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::HealGroup	unknown		-	
-zone/raids.cpp Raid::IsAssister	unknown		-	
-zone/raids.cpp Raid::IsEngaged	unknown		-	
-zone/raids.cpp Raid::IsGroupLeader	unknown		-	2 definitions
-zone/raids.cpp Raid::IsMarker	unknown		-	
-zone/raids.cpp Raid::IsRaidMember	unknown		-	2 definitions
+zone/raids.cpp Raid::HealGroup	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
+zone/raids.cpp Raid::IsAssister	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
+zone/raids.cpp Raid::IsEngaged	excluded	S1 bots	-	evidence.tsv
+zone/raids.cpp Raid::IsGroupLeader	present	crates/eq-quest-lua/src/group_api.rs	-	evidence.tsv
+zone/raids.cpp Raid::IsMarker	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
+zone/raids.cpp Raid::IsRaidMember	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/raids.cpp Raid::LearnMembers	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::LoadLeadership	present	crates/zone/src/leadership.rs	-	
-zone/raids.cpp Raid::LockRaid	unknown		-	
-zone/raids.cpp Raid::MemberZoned	unknown		-	
+zone/raids.cpp Raid::LockRaid	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::MemberZoned	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/raids.cpp Raid::MoveMember	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::Process	unknown		-	
+zone/raids.cpp Raid::Process	excluded	trivial: only reads the forceDisband/disbandCheck flags and the member names, and EntityList::RaidProcess ignores its result	-	evidence.tsv
 zone/raids.cpp Raid::QueueClients	unknown		-	
-zone/raids.cpp Raid::QueuePacket	unknown		-	
-zone/raids.cpp Raid::Raid	unknown		-	2 definitions
+zone/raids.cpp Raid::QueuePacket	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::Raid	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidClearNPCMarks	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::RaidCount	unknown		-	
-zone/raids.cpp Raid::RaidGroupSay	unknown		-	2 definitions
+zone/raids.cpp Raid::RaidCount	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/raids.cpp Raid::RaidGroupSay	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RaidMarkNPC	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::RaidMessageString	present	crates/zone/src/corpse.rs	-	
-zone/raids.cpp Raid::RaidSay	unknown		-	2 definitions
+zone/raids.cpp Raid::RaidSay	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::RemoveMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::RemoveRaidDelegates	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::RemoveRaidLooter	unknown		-	
 zone/raids.cpp Raid::SaveGroupLeaderAA	present	crates/zone/src/leadership.rs	-	
-zone/raids.cpp Raid::SaveRaidLeaderAA	unknown		-	
-zone/raids.cpp Raid::SaveRaidMOTD	unknown		-	
+zone/raids.cpp Raid::SaveRaidLeaderAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/raids.cpp Raid::SaveRaidMOTD	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SaveRaidNote	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::SendAllRaidLeadershipAA	unknown		-	
+zone/raids.cpp Raid::SendAllRaidLeadershipAA	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendAssistTarget	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::SendBulkRaid	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::SendEndurancePacketFrom	present	crates/zone/src/party_health.rs	-	

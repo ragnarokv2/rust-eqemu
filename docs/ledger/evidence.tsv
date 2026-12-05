@@ -2980,3 +2980,61 @@ functions	common/database.cpp Database::GetAgreementFlag	present	crates/zone/src
 functions	common/database.cpp Database::SetAgreementFlag	present	crates/zone/src/gmcmd_rest5.rs	async fn cmd_acceptrules(&mut self, id: u16) {
 functions	common/database.cpp Database::GetGroupIDByCharID	present	crates/zone/src/data_bucket.rs	// GetGroupIDByCharID / GetRaidIDByCharID answer only when there is exactly one row
 functions	common/database.cpp Database::GetRaidIDByCharID	present	crates/zone/src/data_bucket.rs	// GetGroupIDByCharID / GetRaidIDByCharID answer only when there is exactly one row
+functions	common/emu_constants.cpp EQ::constants::GetAppearanceTypeName	present	crates/zone/src/gmcmd_more.rs	const APPEARANCE_TYPES: [(u32, &str); 42] = [
+functions	common/emu_constants.cpp EQ::constants::GetConsiderLevelName	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_consider_level_name",
+functions	common/emu_constants.cpp EQ::constants::GetEmoteTypeName	present	crates/zone/src/gmcmd_rest20.rs	fn emote_type_name(t: u32) -> &'static str {
+functions	common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageName	present	crates/eq-quest-lua/src/eq_spell_api.rs	"get_environmental_damage_name",
+functions	common/emu_constants.cpp EQ::constants::GetLanguageName	present	crates/zone/src/gm_names.rs	pub const LANGUAGE_NAMES: &[&str] = &[
+functions	common/emu_constants.cpp EQ::constants::GetSpawnAnimationName	present	crates/zone/src/gmcmd_rest21.rs	const ANIMATIONS: [&str; 5] = ["Standing", "Sitting", "Crouching", "Laying", "Looting"];
+functions	common/emu_constants.cpp EQ::constants::GetSpawnAnimationMap	present	crates/zone/src/gmcmd_rest21.rs	const ANIMATIONS: [&str; 5] = ["Standing", "Sitting", "Crouching", "Laying", "Looting"];
+functions	common/emu_constants.cpp EQ::constants::GetStuckBehaviorName	present	crates/zone/src/gmcmd_npcedit.rs	"Warp To Target",
+functions	common/emu_constants.cpp Bug::GetName	present	crates/zone/src/gm_tables.rs	pub const BUG_CATEGORIES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp Bug::GetID	present	crates/zone/src/gm_tables.rs	pub const BUG_CATEGORIES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp Bug::IsValid	present	crates/zone/src/gm_tables.rs	pub const BUG_CATEGORIES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp ComparisonType::GetName	present	crates/zone/src/gm_tables.rs	pub const COMPARISON_TYPES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp ComparisonType::IsValid	present	crates/zone/src/gm_tables.rs	pub const COMPARISON_TYPES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp SpecialAbility::GetName	present	crates/zone/src/gm_tables.rs	pub const SPECIAL_ABILITIES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp SpecialAbility::IsValid	present	crates/zone/src/gm_tables.rs	pub const SPECIAL_ABILITIES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp Stance::GetName	present	crates/zone/src/gm_tables.rs	pub const STANCES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp Stance::IsValid	present	crates/zone/src/gm_tables.rs	pub const STANCES: &[(u32, &str)] = &[
+functions	common/emu_constants.cpp LDoNTheme::GetBitmask	present	crates/zone/src/gm_tables.rs	pub const LDON_THEMES: &[(u32, &str, u32)] = &[
+functions	common/emu_versions.cpp EQ::versions::ClientVersionName	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertClientVersionBitToClientVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertClientVersionToClientVersionBit	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertClientVersionToMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertClientVersionToOfflinePCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertMobVersionToClientVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertOfflinePCMobVersionToClientVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertOfflinePCMobVersionToPCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ConvertPCMobVersionToOfflinePCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::IsValidClientVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::IsValidMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::IsValidNonPCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::IsValidOfflinePCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::IsValidPCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::MobVersionName	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ValidateClientVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ValidateMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ValidateNonPCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ValidateOfflinePCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/emu_versions.cpp EQ::versions::ValidatePCMobVersion	excluded		S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only
+functions	common/eq_limits.cpp EQ::InitializeDynamicLookups	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::behavior::DynamicGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::behavior::DynamicLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::behavior::DynamicNonGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::behavior::InitializeDynamicLookups	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::behavior::StaticLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::constants::DynamicGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::constants::DynamicLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::constants::DynamicNonGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::constants::InitializeDynamicLookups	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::inventory::DynamicGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::inventory::DynamicNonGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::inventory::InitializeDynamicLookups	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::inventory::StaticLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::spells::DynamicGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::spells::DynamicLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::spells::DynamicNonGMLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::spells::InitializeDynamicLookups	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/eq_limits.cpp EQ::spells::StaticLookup	excluded		S4 client versions other than RoF2: the per client version limit tables; the port has the RoF2 limits as constants
+functions	common/emu_versions.cpp EQ::expansions::ExpansionName	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) const EXPANSION_NAMES: [&str; 27] = [

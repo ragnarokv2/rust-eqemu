@@ -731,6 +731,8 @@ pub enum HostAction {
         finish_delay: u32,
         zone_wide: bool,
         unk020: u32,
+        /// kept as a nimbus effect (Mob::SetNimbusEffect)
+        perm_effect: bool,
         client: u32,
     },
     /// `eq.set_proximity(min_x, max_x, min_y, max_y[, min_z, max_z[, enable_say]])` for the running NPC

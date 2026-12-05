@@ -788,14 +788,10 @@ impl Server {
             // Mob::SetNimbusEffect (add)
             MobOp::Nimbus { effect, add } => {
                 if let Some(m) = self.entity.mob_mut(id) {
-                    let n = &mut m.combat.nimbus;
                     if add {
-                        // SetNimbusEffect: the first free of the three
-                        if let Some(slot) = n.iter_mut().find(|v| **v == 0) {
-                            *slot = effect as u32;
-                        }
-                    } else if let Some(slot) = n.iter_mut().find(|v| **v == effect as u32) {
-                        *slot = 0;
+                        m.combat.set_nimbus_effect(effect as u32);
+                    } else {
+                        m.combat.clear_nimbus_effect(effect as u32);
                     }
                 }
                 self.send_nimbus(id, effect as u32, add);
@@ -1621,8 +1617,8 @@ mod tests {
         }
         assert_eq!(
             s.entity.npcs[&id].combat.nimbus,
-            [5, 6, 7],
-            "a fourth effect has no slot"
+            [5, 6, 8],
+            "a fourth effect takes the third slot (Mob::SetNimbusEffect)"
         );
         s.quest_mob_op(
             id,
@@ -1631,7 +1627,7 @@ mod tests {
                 add: false,
             },
         );
-        assert_eq!(s.entity.npcs[&id].combat.nimbus, [5, 0, 7]);
+        assert_eq!(s.entity.npcs[&id].combat.nimbus, [5, 0, 8]);
         s.quest_mob_op(id, MobOp::RemoveAllNimbus);
         assert_eq!(s.entity.npcs[&id].combat.nimbus, [0; 3]);
     }

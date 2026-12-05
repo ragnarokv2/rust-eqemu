@@ -651,6 +651,18 @@ impl Server {
         {
             n.level = n.npc_type.level;
         }
+        // BuffFadeBySlot: the spell's nimbus goes (Mob::RemoveNimbusEffect)
+        if let Some(e) = self
+            .spells
+            .get(buff.row.spell_id)
+            .map(|s| s.extra.ints.nimbus_effect)
+            .filter(|&e| e > 0)
+        {
+            if let Some(m) = self.entity.mob_mut(id) {
+                m.combat.clear_nimbus_effect(e as u32);
+            }
+            self.send_nimbus(id, e as u32, false);
+        }
         // BuffFadeBySlot -> SE_SummonHorse: the rider dismounts
         if self
             .spells

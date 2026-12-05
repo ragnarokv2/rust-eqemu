@@ -10619,32 +10619,32 @@ zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	-	evid
 zone/raids.cpp Raid::SendRaidMarker	unknown		-	
 zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidMove	excluded	no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)	-	evidence.tsv
-zone/raids.cpp Raid::SendRaidMoveAll	unknown		-	
+zone/raids.cpp Raid::SendRaidMoveAll	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidNotes	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::SendRaidNotesToWorld	unknown		-	
+zone/raids.cpp Raid::SendRaidNotesToWorld	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRaidRemove	unknown		-	
-zone/raids.cpp Raid::SendRaidRemoveAll	unknown		-	
-zone/raids.cpp Raid::SendRaidUnlock	unknown		-	
-zone/raids.cpp Raid::SendRaidUnlockTo	unknown		-	
+zone/raids.cpp Raid::SendRaidRemoveAll	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidUnlock	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SendRaidUnlockTo	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SendRemoveAllRaidXTargets	present	crates/zone/src/raid_roles.rs	-	2 definitions
 zone/raids.cpp Raid::SendRemoveRaidXTargets	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::SetDirtyAutoHaters	unknown		-	
-zone/raids.cpp Raid::SetGroupLeader	unknown		-	
-zone/raids.cpp Raid::SetGroupMentor	unknown		-	
+zone/raids.cpp Raid::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/raids.cpp Raid::SetGroupLeader	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SetGroupMentor	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::SetNewRaidLeader	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::SetRaidDetails	unknown		-	
-zone/raids.cpp Raid::SetRaidLeader	unknown		-	
+zone/raids.cpp Raid::SetRaidDetails	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::SplitMoney	present	crates/zone/src/titles.rs	-	
 zone/raids.cpp Raid::TeleportGroup	unknown		-	
 zone/raids.cpp Raid::TeleportRaid	unknown		-	
 zone/raids.cpp Raid::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
 zone/raids.cpp Raid::UpdateLevel	unknown		-	
-zone/raids.cpp Raid::UpdateRaidAAs	unknown		-	
+zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::UpdateRaidXTargets	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::UpdateXTargetType	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::UpdateXtargetMarkedNPC	present	crates/zone/src/raid_roles.rs	-	
-zone/raids.cpp Raid::VerifyRaid	unknown		-	
-zone/raids.cpp Raid::~Raid	unknown		-	
+zone/raids.cpp Raid::VerifyRaid	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
+zone/raids.cpp Raid::~Raid	excluded	trivial: empty destructor	-	evidence.tsv
 zone/raycast_mesh.cpp MyRaycastMesh::MyRaycastMesh	unknown		-	
 zone/raycast_mesh.cpp MyRaycastMesh::serialize	unknown		-	
 zone/raycast_mesh.cpp computePlane	present	crates/eq-map/src/raycast.rs	-	

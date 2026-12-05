@@ -759,3 +759,16 @@ functions	zone/raids.cpp Raid::SendRaidMOTD	present	crates/zone/src/raids.rs	fn 
 functions	zone/raids.cpp Raid::SendRaidMOTDToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_MOTD, &w);
 functions	zone/raids.cpp Raid::SendRaidMarkerTo	present	crates/zone/src/raid_roles.rs	pub(crate) fn raid_send_delegates_to(&mut self, rid: u32, to: u16) {
 functions	zone/raids.cpp Raid::SendRaidMove	excluded		no caller: grep of SendRaidMove( over zone/ world/ common/ finds only the definition and the declaration in zone/raids.h (callers use SendRaidMoveAll)
+functions	zone/raids.cpp Raid::SendRaidMoveAll	present	crates/zone/src/raids.rs	// SendRaidMoveAll
+functions	zone/raids.cpp Raid::SendRaidNotesToWorld	present	crates/zone/src/raids.rs	self.world.send(OP_RAID_NOTE, &rid.to_le_bytes());
+functions	zone/raids.cpp Raid::SendRaidRemoveAll	present	crates/zone/src/raids.rs	fn send_raid_remove_all(&mut self, rid: u32, who: &str) {
+functions	zone/raids.cpp Raid::SendRaidUnlock	present	crates/zone/src/raids.rs	async fn raid_set_lock(&mut self, rid: u32, lock: bool) {
+functions	zone/raids.cpp Raid::SendRaidUnlockTo	present	crates/zone/src/raids.rs	fn send_raid_lock_to(&mut self, rid: u32, to: u16) {
+functions	zone/raids.cpp Raid::SetDirtyAutoHaters	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/raids.cpp Raid::SetGroupLeader	present	crates/zone/src/raids.rs	self.raid_world_send(OP_RAID_GROUP_LEADER, rid, old_group, &n);
+functions	zone/raids.cpp Raid::SetGroupMentor	present	crates/zone/src/leadership.rs	"UPDATE {} SET mentoree = '{}', mentor_percent = {percent} WHERE gid = {gid} AND rid = {rid} LIMIT 1",
+functions	zone/raids.cpp Raid::SetRaidDetails	present	crates/zone/src/raids.rs	async fn raid_db_save_details(&self, r: &Raid) {
+functions	zone/raids.cpp Raid::SetRaidLeader	present	crates/zone/src/raids.rs	async fn raid_set_leader(&mut self, rid: u32, name: &str) {
+functions	zone/raids.cpp Raid::UpdateRaidAAs	present	crates/zone/src/leadership.rs	fn raid_update_aas(&mut self, rid: u32) -> Vec<(u32, [u32; 16])> {
+functions	zone/raids.cpp Raid::VerifyRaid	present	crates/zone/src/raid_roles.rs	fn raid_assisters(&self, rid: u32) -> [String; MAX_RAID_MAIN_ASSISTERS] {
+functions	zone/raids.cpp Raid::~Raid	excluded		trivial: empty destructor

@@ -129,7 +129,6 @@ impl Server {
             }
             "TaskSetSelector" => {
                 self.task_set_selector(id, a[1] as u16, a[0] as i64 as i32, a[2] != 0.0)
-                    .await
             }
             _ => {}
         }
@@ -137,7 +136,7 @@ impl Server {
 
     /// `TaskManager::TaskSetSelector`; the offer rules of the quest selector apply to the set's entries
     /// (the request cooldown timer is not kept: shortcut as `handle_task_quest_set_selector`)
-    pub(crate) async fn task_set_selector(
+    pub(crate) fn task_set_selector(
         &mut self,
         id: u16,
         mob_id: u16,
@@ -166,7 +165,6 @@ impl Server {
             .filter(|&&t| shared || all || c.tasks.is_task_enabled(t))
             .map(|&t| t as u32)
             .collect();
-        self.handle_task_quest_set_selector(id, mob_id, &offers, ignore_cooldown)
-            .await;
+        self.handle_task_quest_set_selector(id, mob_id, &offers, ignore_cooldown);
     }
 }

@@ -839,8 +839,8 @@ async fn karma_grows_every_interval() {
 
 /// `TaskSystem:RequestCooldownTimerSeconds`: a task request starts the cooldown (and tells the client),
 /// a new task selector is refused while it runs unless the script ignores the cooldown.
-#[tokio::test(flavor = "current_thread")]
-async fn the_task_request_cooldown_follows_the_rule() {
+#[test]
+fn the_task_request_cooldown_follows_the_rule() {
     use crate::client::{Client, ClientState, ConnState};
     crate::timer::set_for_test(0);
     let mut s = fixture();
@@ -861,14 +861,14 @@ async fn the_task_request_cooldown_follows_the_rule() {
     assert!(s.has_task_request_cooldown(id));
     // the selector says no (the 6011 string) while it runs, and goes on when told to ignore it
     s.entity.clients.get_mut(&id).unwrap().outbox.clear();
-    s.handle_task_quest_set_selector(id, 1, &[], false).await;
+    s.handle_task_quest_set_selector(id, 1, &[], false);
     let refused = s.entity.clients[&id]
         .outbox
         .iter()
         .any(|(o, _)| *o == eq_rof2::ops::OP_FormattedMessage);
     assert!(refused);
     s.entity.clients.get_mut(&id).unwrap().outbox.clear();
-    s.handle_task_quest_set_selector(id, 1, &[], true).await;
+    s.handle_task_quest_set_selector(id, 1, &[], true);
     assert!(
         !s.entity.clients[&id]
             .outbox

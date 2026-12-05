@@ -2681,8 +2681,18 @@ impl Server {
                         c.message(ty, &msg);
                     }
                 }
+                Action::TaskSelector {
+                    client_id,
+                    mob_id,
+                    tasks,
+                    ignore_cooldown,
+                } => self.handle_task_quest_set_selector(
+                    client_id as u16,
+                    mob_id as u16,
+                    &tasks,
+                    ignore_cooldown,
+                ),
                 Action::AddExp(..)
-                | Action::TaskSelector { .. }
                 | Action::Summon(..)
                 | Action::Do(_)
                 | Action::AssignTask { .. }
@@ -2891,20 +2901,6 @@ impl Server {
                     false,
                     crate::inventory_profile::invslot::slotCursor as u16,
                     (0, 0, 0),
-                )
-                .await;
-            } else if let Action::TaskSelector {
-                client_id,
-                mob_id,
-                tasks,
-                ignore_cooldown,
-            } = a
-            {
-                self.handle_task_quest_set_selector(
-                    client_id as u16,
-                    mob_id as u16,
-                    &tasks,
-                    ignore_cooldown,
                 )
                 .await;
             } else if let Action::AssignTask {

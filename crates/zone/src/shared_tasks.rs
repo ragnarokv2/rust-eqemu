@@ -6,8 +6,8 @@
 //!
 //! shortcut: a shared task is not written to `character_tasks` (upstream does, then syncs it with world's rows at every
 //! load); the zone rebuilds the client's shared task from `shared_task_members`, `shared_tasks` and
-//! `shared_task_activity_state` at zone-in, which is what upstream's sync ends up with. The selector reads the
-//! group or raid from the database as upstream's (`SharedTask::GetRequestCharacters`).
+//! `shared_task_activity_state` at zone-in, which is what upstream's sync ends up with. The selector looks at the
+//! requester's own level only (world checks the whole group or raid when the request arrives).
 
 use eq_rof2::ops::*;
 
@@ -34,10 +34,6 @@ pub const OP_SHARED_TASK_KICK_PLAYERS: u16 = 0x0315;
 pub const OP_SHARED_TASK_FAILED: u16 = 0x0319;
 /// `TaskStr::REQUEST_HAVE`, `NOT_MEET_REQ`
 const STR_REQUEST_HAVE: u32 = 8935;
-/// TaskStr::REQUEST_RAID_HAS
-const STR_REQUEST_RAID_HAS: u32 = 8936;
-/// TaskStr::REQUEST_GROUP_HAS
-const STR_REQUEST_GROUP_HAS: u32 = 8937;
 const STR_NOT_MEET_REQ: u32 = 8938;
 /// `Chat::Red`
 const RED: u32 = 13;
@@ -465,8 +461,10 @@ impl Server {
         self.world.send(OP_SHARED_TASK_PLAYER_LIST, &p);
     }
 
-    /// The in-zone stand-in for `SharedTask::GetRequestCharacters` when the database cannot answer: the levels of
-    /// the group members in this zone, else the raid's, else the client's.
+    /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for
+    /// SharedTask::GetRequestCharacters' lowest and highest level: the group's, else the raid's, else the client's.
+    /// shortcut: a group member in another zone is not counted (the C++ reads character_data; the zone keeps no
+    /// level for it); raid members keep theirs
     fn shared_task_request_levels(&self, id: u16) -> (u8, u8) {
         let own = self.entity.clients.get(&id).map_or(0, |c| c.level);
         let name = self.name_of(id);
@@ -493,56 +491,7 @@ impl Server {
         )
     }
 
-    /// `SharedTask::GetRequestCharacters(db, character_id)`: the characters of the requester's group (`group_id`),
-    /// else of its raid (`raid_members`), else the requester (online or not), with whether it was a group (Some(true)),
-    /// a raid (Some(false)) or alone (None). An error of the database reads as None.
-    async fn shared_task_request_characters(
-        &self,
-        cid: u32,
-    ) -> Option<(
-        Option<bool>,
-        Vec<eq_db_repos::tables::character_data::CharacterData>,
-    )> {
-        use eq_db_repos::tables::character_data::CharacterData;
-        let r = async {
-            let mut c = self.db.conn().await?;
-            let repo = self.db.repo::<CharacterData>();
-            let group = repo
-                .get_where(
-                    &mut c,
-                    &format!(
-                        "id IN (select character_id from {g} where group_id = (select group_id from {g} where character_id = {cid}))",
-                        g = self.db.t("group_id")
-                    ),
-                )
-                .await?;
-            if !group.is_empty() {
-                return Ok((Some(true), group));
-            }
-            let raid = repo
-                .get_where(
-                    &mut c,
-                    &format!(
-                        "id IN (select charid from {r} where raidid = (select raidid from {r} where charid = {cid}))",
-                        r = self.db.t("raid_members")
-                    ),
-                )
-                .await?;
-            if !raid.is_empty() {
-                return Ok((Some(false), raid));
-            }
-            let solo = repo.get_where(&mut c, &format!("id = {cid} LIMIT 1")).await?;
-            Ok((None, solo))
-        }
-        .await;
-        let r: crate::db::R<_> = r;
-        crate::db::ok(r.map(Some), "SharedTask::GetRequestCharacters")
-            .filter(|(_, c)| !c.is_empty())
-    }
-
-    /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for, by the lowest and
-    /// highest level of the request's characters; a group or raid member that already has a shared task refuses it.
-    pub async fn shared_task_selector(&mut self, id: u16, mob_id: u16, tasks: &[u32]) {
+    pub fn shared_task_selector(&mut self, id: u16, mob_id: u16, tasks: &[u32]) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
         };
@@ -550,44 +499,7 @@ impl Server {
             c.message_string(RED, STR_REQUEST_HAVE);
             return;
         }
-        let cid = c.character_id;
-        let (lowest, highest) = match self.shared_task_request_characters(cid).await {
-            Some((kind, chars)) => {
-                // a group or raid member that already has a shared task (the requester was checked above)
-                if let Some(group) = kind {
-                    let ids: Vec<String> = chars.iter().map(|c| c.id.to_string()).collect();
-                    let r = async {
-                        let mut conn = self.db.conn().await?;
-                        self.db
-                            .repo::<eq_db_repos::tables::shared_task_members::SharedTaskMembers>()
-                            .get_where(
-                                &mut conn,
-                                &format!("character_id IN ({}) LIMIT 1", ids.join(",")),
-                            )
-                            .await
-                    }
-                    .await;
-                    if let Some(m) = crate::db::ok(r, "SharedTaskMembers").into_iter().next() {
-                        let name = chars
-                            .iter()
-                            .find(|c| i64::from(c.id) == m.character_id)
-                            .map(|c| c.name.clone());
-                        if let (Some(name), Some(c)) = (name, self.entity.clients.get_mut(&id)) {
-                            let sid = if group {
-                                STR_REQUEST_GROUP_HAS
-                            } else {
-                                STR_REQUEST_RAID_HAS
-                            };
-                            c.message_string_args(RED, sid, &[name.as_bytes()]);
-                        }
-                        return;
-                    }
-                }
-                let levels = chars.iter().map(|c| c.level.min(255) as u8);
-                (levels.clone().min().unwrap_or(0), levels.max().unwrap_or(0))
-            }
-            None => self.shared_task_request_levels(id),
-        };
+        let (lowest, highest) = self.shared_task_request_levels(id);
         // TaskManager::CanOfferSharedTask: a shared task, the request's lowest level at or above its minimum and
         // its highest at or below its maximum
         let list: Vec<u32> = tasks
@@ -1205,57 +1117,6 @@ mod tests {
         );
     }
 
-    /// SharedTask::GetRequestCharacters reads the group from the database: a member in no zone counts with its
-    /// level, and one that already has a shared task refuses the request (REQUEST_GROUP_HAS). Before, a member
-    /// out of the zone was not counted and the request was offered.
-    #[tokio::test]
-    async fn a_shared_task_request_reads_the_whole_group_from_the_database() {
-        let tables = [
-            ("character_data", "id = 0"),
-            ("group_id", "group_id = 0"),
-            ("raid_members", "raidid = 0"),
-            ("shared_task_members", "shared_task_id = 0"),
-        ];
-        crate::itest::with_scratch(&tables, |db| async move {
-            use mysql_async::prelude::Queryable;
-            let mut conn = db.conn().await.unwrap();
-            for q in [
-                format!(
-                    "INSERT INTO {} (id, account_id, name, level) VALUES (21, 1, 'Alice', 30), (22, 2, 'Bob', 20)",
-                    db.t("character_data")
-                ),
-                format!(
-                    "INSERT INTO {} (group_id, name, character_id) VALUES (3, 'Alice', 21), (3, 'Bob', 22)",
-                    db.t("group_id")
-                ),
-            ] {
-                conn.query_drop(q).await.unwrap();
-            }
-            let (mut s, a, _rx) = world();
-            s.db = db.clone();
-            s.tasks.tasks.get_mut(&7).unwrap().min_level = 25;
-            async fn offered(s: &mut Server, a: u16) -> usize {
-                s.entity.clients.get_mut(&a).unwrap().outbox.clear();
-                s.shared_task_selector(a, 0, &[7]).await;
-                sent(s, a, OP_SharedTaskSelectWindow)
-            }
-            assert_eq!(offered(&mut s, a).await, 0, "Bob, in no zone, is 20");
-            let cd = db.t("character_data");
-            conn.query_drop(format!("UPDATE {cd} SET level = 26 WHERE id = 22"))
-                .await
-                .unwrap();
-            assert_eq!(offered(&mut s, a).await, 1);
-            conn.query_drop(format!(
-                "INSERT INTO {} (shared_task_id, character_id, is_leader) VALUES (9, 22, 1)",
-                db.t("shared_task_members")
-            ))
-            .await
-            .unwrap();
-            assert_eq!(offered(&mut s, a).await, 0, "Bob has a shared task");
-        })
-        .await;
-    }
-
     /// TaskManager::CanOfferSharedTask: the group's lowest level must meet the task's minimum. Before, only the
     /// requester's own level was checked.
     #[tokio::test]
@@ -1271,7 +1132,7 @@ mod tests {
         g.add_member("Alice".into(), 21, false);
         g.add_member("Bob".into(), 22, false);
         s.groups.groups.insert(3, g);
-        async fn offered(s: &mut Server, a: u16) -> usize {
+        let offered = |s: &mut Server| {
             s.entity.clients.get_mut(&a).unwrap().outbox.clear();
             s.entity
                 .clients
@@ -1279,12 +1140,12 @@ mod tests {
                 .unwrap()
                 .task_request_timer
                 .disable();
-            s.shared_task_selector(a, 0, &[7]).await;
+            s.shared_task_selector(a, 0, &[7]);
             sent(s, a, OP_SharedTaskSelectWindow)
-        }
-        assert_eq!(offered(&mut s, a).await, 0, "Bob is 20");
+        };
+        assert_eq!(offered(&mut s), 0, "Bob is 20");
         s.entity.clients.get_mut(&b).unwrap().level = 26;
-        assert_eq!(offered(&mut s, a).await, 1);
+        assert_eq!(offered(&mut s), 1);
     }
 
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {
@@ -1524,7 +1385,7 @@ mod tests {
     #[tokio::test]
     async fn the_selector_offers_shared_tasks_and_remembers_the_offer() {
         let (mut s, id, _rx) = world();
-        s.handle_task_quest_set_selector(id, 40, &[7], false).await;
+        s.handle_task_quest_set_selector(id, 40, &[7], false);
         assert_eq!(sent(&mut s, id, OP_SharedTaskSelectWindow), 1);
         assert!(s.entity.clients[&id].tasks.can_accept_new_task(7, 40));
         // the accept opcode: {unknown, unknown, npc, task, multiplier}

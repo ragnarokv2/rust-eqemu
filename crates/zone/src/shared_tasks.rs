@@ -110,11 +110,24 @@ impl Server {
             return;
         };
         let count = count.min(act.goal_count - done);
+        let new_count = (done + count).max(0);
+        let shared_id = c.shared_task_id;
         let mut p = vec![0u8; 20];
         put(&mut p, 0, c.character_id);
         put(&mut p, 4, task.id);
         put(&mut p, 8, activity_id as u32);
-        put(&mut p, 12, (done + count).max(0) as u32);
+        put(&mut p, 12, new_count as u32);
+        // ClientTaskState::SyncSharedTaskZoneClientDoneCountState: the members here take the
+        // count at once (before world's update comes back)
+        if shared_id != 0 {
+            for m in self.entity.clients.values_mut() {
+                if m.shared_task_id == shared_id
+                    && let Some(a) = m.tasks.active_shared_task.activity.get_mut(activity_id)
+                {
+                    a.done_count = new_count;
+                }
+            }
+        }
         self.world.send(OP_SHARED_TASK_UPDATE, &p);
     }
 
@@ -1187,6 +1200,32 @@ mod tests {
                 .iter()
                 .all(|(op, _)| *op == OP_SHARED_TASK_REQUEST)
         );
+    }
+
+    /// ClientTaskState::SyncSharedTaskZoneClientDoneCountState: a shared task update sets the
+    /// count of every member of the same shared task in this zone at once. Before, they waited
+    /// for world's update.
+    #[tokio::test]
+    async fn shared_members_here_take_the_count_at_once() {
+        let (mut s, id, mut rx) = world();
+        s.cl(id).unwrap().requesting_shared_task = true;
+        s.accept_task_at(id, 7, 0, false, Some(5)).await;
+        s.cl(id).unwrap().requesting_shared_task = false;
+        let _ = to_world(&mut rx);
+        let task = s.tasks.get_task(7).cloned().unwrap();
+        let mut c = Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        c.character_id = 22;
+        c.tasks.accept_task_slot(&task, 5).unwrap();
+        c.shared_task_id = 4;
+        let b = s.entity.add_client(c);
+        s.cl(id).unwrap().shared_task_id = 4;
+        s.send_shared_task_update(id, &task, 0, 1);
+        for m in [id, b] {
+            assert_eq!(
+                s.entity.clients[&m].tasks.active_shared_task.activity[0].done_count,
+                1
+            );
+        }
     }
 
     /// A kill goes to world as an absolute count; the count only changes when world sends it back to everybody,

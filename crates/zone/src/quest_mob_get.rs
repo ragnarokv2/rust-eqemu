@@ -1314,6 +1314,9 @@ impl Server {
                 }
             }
             "Escape" => self.client_escape(id),
+            // NPC::RecalculateSkills: nothing to do, `combat::npc_mob` sets the skills from the class, level and
+            // the same double attack / dual wield overrides each time it builds the NPC
+            "RecalculateSkills" => {}
             // Mob::RemovePet = SetPet(nullptr): the pet loses its owner and stays in the zone
             "RemovePet" => {
                 if let Some(p) = self.pet_of(id)

@@ -843,14 +843,28 @@ impl Server {
             .unwrap_or(id)
     }
 
+    /// `Mob::GetCleanName` (CleanMobName): `_` becomes a space, only letters and the backquote stay
     pub(crate) fn clean_name(&self, id: u16) -> Vec<u8> {
-        if let Some(c) = self.entity.clients.get(&id) {
-            remove_numbers(&c.name)
+        let name = if let Some(c) = self.entity.clients.get(&id) {
+            &c.name
         } else if let Some(n) = self.entity.npcs.get(&id) {
-            remove_numbers(&n.name)
+            &n.name
         } else {
-            vec![]
-        }
+            return vec![];
+        };
+        let end = name
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(name.len())
+            .min(63);
+        name[..end]
+            .iter()
+            .filter_map(|&b| match b {
+                b'_' => Some(b' '),
+                b if b.is_ascii_alphabetic() || b == b'`' => Some(b),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Mob::SayString(Client *to, type, string_id, args...): the pet "says" a eqstr to its owner.
@@ -1362,7 +1376,8 @@ impl Server {
                     .get(&target)
                     .map(|n| n.pet.as_ref().map(|p| p.owner));
                 if let Some(owner) = target_owner {
-                    match owner.filter(|o| self.entity.clients.contains_key(o)) {
+                    // GetOwner: a player or an NPC that is still here
+                    match owner.filter(|o| self.entity.mob_ref(*o).is_some()) {
                         Some(o) => {
                             let nm = self.clean_name(o);
                             self.pet_say_close(target, sid::PET_LEADERIS, &[nm]);
@@ -2658,6 +2673,64 @@ mod tests {
         }
         // but it still reports health and can be sent away
         assert!(!s.command(cmd::GETLOST, &c).is_empty());
+    }
+
+    /// PET_LEADER on the pet of an NPC: the pet names its NPC owner (before, only a player owner counted and the
+    /// pet said it follows no one), by its clean name (`_` as a space).
+    #[tokio::test]
+    async fn an_npcs_pet_names_its_npc_leader() {
+        let (mut s, owner, _other, _pet) = fixture();
+        s.entity.clients.get_mut(&owner).unwrap().position = [0.0; 4];
+        let mut boss = Npc::new(Arc::new(Default::default()), 0, [0.0; 4], None);
+        boss.name = b"Lord_Bob".to_vec();
+        let boss = s.add_npc(boss);
+        let mut st = PetState::new(boss, b"Lord_Bob".to_vec(), pet_type::NORMAL, 5, 0);
+        st.owner_npc = true;
+        let mut minion = Npc::new(Arc::new(Default::default()), 0, [1.0, 0.0, 0.0, 0.0], None);
+        minion.pet = Some(st);
+        let minion = s.add_npc(minion);
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        let mut p = cmd::LEADER.to_le_bytes().to_vec();
+        p.extend(u32::from(minion).to_le_bytes());
+        s.handle_pet_commands(owner, &p).await;
+        let said = s.entity.clients[&owner]
+            .outbox
+            .iter()
+            .any(|(_, b)| b.windows(8).any(|w| w == b"Lord Bob"));
+        assert!(said);
+    }
+
+    /// AI_Process: a pet whose target is mezzed tells its owner CANNOT_WAKE and drops the target from its hate.
+    #[tokio::test]
+    async fn a_pet_lets_its_mezzed_target_be() {
+        let (mut s, owner, _other, pet) = fixture();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mob = s.add_npc(Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [5.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        n.combat.hate.add(mob, 10, 0);
+        n.combat.target = Some(mob);
+        s.entity.npcs.get_mut(&mob).unwrap().buffs.mezzed = true;
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        s.npc_melee_tick(pet).await;
+        let n = &s.entity.npcs[&pet];
+        assert!(!n.combat.hate.contains(mob) && n.combat.target.is_none());
+        let told = s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+            *o == OP_FormattedMessage
+                && p.len() > 12
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == sid::CANNOT_WAKE
+        });
+        assert!(told);
     }
 
     /// PET_GETLOST: a charmed pet (`Charmed()`) ignores it, so a charmed NPC is never depopped by it

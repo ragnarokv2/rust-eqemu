@@ -677,7 +677,8 @@ pub(crate) fn resist_spell<F: Formulas + ?Sized>(
         && let Some(ow) = own_owner
     {
         target_resist = target_resist.max(f.get_resist(ow, resist_type));
-        level = ow.as_ref().level.max(mob.level) as i32;
+        // the owner's level, even when the pet is higher
+        level = ow.as_ref().level as i32;
     }
     let mut resist_chance = 0;
     let caster_level = if o.level_override > 0 {

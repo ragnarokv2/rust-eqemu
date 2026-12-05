@@ -301,24 +301,33 @@ impl Server {
                 self.quest_event_npc(crate::quest::Event::Attack, target, init, "", 0, &[]);
             }
         }
-        // Mob::GetInvul: an invulnerable NPC takes nothing (a script's SetInvul)
-        if self
-            .entity
-            .npcs
-            .get(&target)
-            .is_some_and(|n| n.invulnerable)
-        {
-            return;
-        }
-        // Divine Aura: nothing hurts the mob while the buff stands
-        if hit.damage_done > 0
-            && self
+        // Mob::CommonDamage: an invulnerable NPC (a script's SetInvul) or a mob under Divine Aura takes nothing, and the
+        // hit goes on as an invulnerable one (-5, the client prints its line); Cazic Touch and the spells that may
+        // be cast while not standing pass
+        let ignore_invul = spell.is_some_and(|(id, _)| {
+            id == 982 || self.spells.get(id).is_some_and(|e| e.cast_not_standing)
+        });
+        let invul_hit;
+        let hit = if !ignore_invul
+            && hit.damage_done > 0
+            && (self
                 .entity
-                .mob_ref(target)
-                .is_some_and(|m| m.buffs.divine_aura)
+                .npcs
+                .get(&target)
+                .is_some_and(|n| n.invulnerable)
+                || self
+                    .entity
+                    .mob_ref(target)
+                    .is_some_and(|m| m.buffs.divine_aura))
         {
-            return;
-        }
+            invul_hit = DamageHitInfo {
+                damage_done: eq_formulas::combat::DMG_INVULNERABLE,
+                ..hit.clone()
+            };
+            &invul_hit
+        } else {
+            hit
+        };
         // `SpecialAbility::RangedAttackImmunity` (Mob::CommonDamage): an arrow or a thrown weapon does nothing
         // to the mob, the hit goes on as an invulnerable one
         let ranged_immune;
@@ -1677,6 +1686,39 @@ mod tests {
         assert_eq!(shown, [-5, -5]);
         s.apply_damage(client, npc, &hit(1), None, false).await;
         assert_eq!(hp(&s), full - 20, "a sword");
+    }
+
+    /// `Mob::CommonDamage`: a hit on an invulnerable NPC (SetInvul) or one under Divine Aura does nothing, and the
+    /// attacker is shown the invulnerable hit (-5).
+    #[tokio::test]
+    async fn a_hit_on_an_invulnerable_mob_shows_as_one() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let full = s.entity.npcs[&npc].current_hp;
+        let hit = DamageHitInfo {
+            damage_done: 10,
+            skill: 1,
+            ..Default::default()
+        };
+        let shown = |s: &Server| -> Vec<i32> {
+            s.entity.clients[&client]
+                .outbox
+                .iter()
+                .filter(|(o, _)| *o == OP_Damage)
+                .map(|(_, b)| i32::from_le_bytes([b[7], b[8], b[9], b[10]]))
+                .collect()
+        };
+        s.entity.npcs.get_mut(&npc).unwrap().invulnerable = true;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.apply_damage(client, npc, &hit, None, false).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, full);
+        assert_eq!(shown(&s), [-5]);
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        n.invulnerable = false;
+        n.buffs.divine_aura = true;
+        s.entity.clients.get_mut(&client).unwrap().outbox.clear();
+        s.apply_damage(client, npc, &hit, None, false).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, full);
+        assert_eq!(shown(&s), [-5]);
     }
 
     /// `Mob::CommonDamage`: a hit wakes a mezzed NPC (the mez buff fades, "%1 has been awakened by %2." to the

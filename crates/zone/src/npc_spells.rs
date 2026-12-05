@@ -1180,6 +1180,15 @@ impl Server {
                 {
                     continue;
                 }
+                // AI_Process: `if (DivineAura()) return;` ahead of the engaged and pursue casting
+                if self
+                    .entity
+                    .npcs
+                    .get(&id)
+                    .is_some_and(|n| n.buffs.divine_aura)
+                {
+                    continue;
+                }
                 if close {
                     // NPC::AI_EngagedCastCheck
                     // AI_EngagedCastCheck

@@ -210,7 +210,7 @@ impl Server {
     }
 
     /// The charm's duration: resist and charisma shorten it unless the spell has a fixed one, and
-    /// `Character:MaxCharmDurationForPlayerCharacter` caps it.
+    /// `Character:MaxCharmDurationForPlayerCharacter` caps it for a charmed player (`IsOfClientBot`).
     fn charm_duration(
         &mut self,
         target: u16,
@@ -222,6 +222,7 @@ impl Server {
             let cha = self.spell_mob(target).map_or(0, |m| m.cha);
             let fixed = spell.formula.no_resist != 0;
             let max_player = self.rules.i("Character:MaxCharmDurationForPlayerCharacter");
+            let player = self.entity.clients.contains_key(&target);
             if let Some(b) = self
                 .buffs_mut(target)
                 .and_then(|b| b.slots.get_mut(buff_slot as usize))
@@ -231,7 +232,7 @@ impl Server {
                     let resist_mod = (effectiveness as i32 + cha / 25).min(100);
                     b.row.ticsremaining = resist_mod * b.row.ticsremaining / 100;
                 }
-                if b.row.ticsremaining > max_player {
+                if player && b.row.ticsremaining > max_player {
                     b.row.ticsremaining = max_player;
                 }
             }

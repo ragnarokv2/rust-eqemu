@@ -470,8 +470,10 @@ impl Server {
                 s,
                 Some(m),
                 None,
+                // SpellOnTarget: IsRoot false on the first landing (the root's break checks pass true); the caster's
+                // charisma counts for a charm, mez or fear
                 ResistOptions {
-                    is_root: s.effect_id.contains(&ROOT),
+                    charisma_check: s.effect_id.iter().any(|e| matches!(*e, 22 | 23 | 31)),
                     use_resist_override: resist_adjust.is_some(),
                     resist_override: resist_adjust.unwrap_or(0),
                     ..Default::default()
@@ -531,8 +533,20 @@ impl Server {
             self.break_feign_death_when_cast_on(target, resist <= 0.0);
         }
         if resist <= 0.0 {
+            // SpellOnTarget: TARGET_RESISTED (PHYSICAL_RESIST_FAIL for a physical spell) to the caster, YOU_RESIST to
+            // the target, both Chat::SpellFailure with the spell's name
+            const RESIST_PHYSICAL: i32 = 9;
+            let name = entry.name.as_bytes();
+            let caster_says = if s.resist_type == RESIST_PHYSICAL {
+                5817
+            } else {
+                425
+            };
             if let Some(c) = self.entity.clients.get_mut(&caster) {
-                c.message(13, "Your target resisted the spell.");
+                c.message_string_args(289, caster_says, &[name]);
+            }
+            if let Some(c) = self.entity.clients.get_mut(&target) {
+                c.message_string_args(289, 426, &[name]);
             }
             return;
         }
@@ -1946,6 +1960,10 @@ impl Server {
                         }
                         continue;
                     }
+                    // a positive SE_CurrentHP in a buff is a regeneration: the regen bonus heals it, not the tick
+                    if effect == se::CURRENT_HP && amount > 0 {
+                        continue;
+                    }
                     // GetActDoTDamage / GetActSpellHealing for the tick
                     let amount = if amount < 0 {
                         self.act_dot_damage(buff.caster, &entry, amount, id)
@@ -2581,6 +2599,69 @@ pub(crate) mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.combat.hate.contains(caster));
         assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    /// SpellOnTarget: a fully resisted spell tells the caster TARGET_RESISTED with the spell's name (Chat::SpellFailure).
+    #[tokio::test]
+    async fn a_resisted_spell_names_itself_to_the_caster() {
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            let mut t = (*n.npc_type).clone();
+            t.combat.resists = [32000; 7];
+            n.npc_type = Arc::new(t);
+            n.mob.level = 60;
+        }
+        let mut nuke = spell(354, 0, -10, 0, true);
+        nuke.formula.resist_type = 1;
+        nuke.name = "Bolt".into();
+        s.spells.insert_for_test(nuke.clone());
+        s.entity.clients.get_mut(&caster).unwrap().outbox.clear();
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &nuke).await;
+        let told = s.entity.clients[&caster].outbox.iter().any(|(o, p)| {
+            *o == eq_rof2::ops::OP_FormattedMessage
+                && p.len() > 12
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == 425
+                && p.windows(4).any(|w| w == b"Bolt")
+        });
+        assert!(told);
+    }
+
+    /// `DoBuffTic`: a positive SE_CurrentHP in a buff is a regeneration the regen bonus carries (`HPRegen`);
+    /// the buff tic itself heals nothing (before, it healed a second time, with crits and messages).
+    #[tokio::test]
+    async fn a_regen_buff_heals_through_the_regen_bonus_only() {
+        let (mut s, caster, npc) = zone_fixture();
+        let mut regen = spell(353, 0, 10, 10, false);
+        regen.formula.good_effect = 1;
+        s.spells.insert_for_test(regen.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &regen).await;
+        let n = s.entity.npcs.get_mut(&npc).unwrap();
+        assert_eq!(n.buffs.stats.hp_regen, 10);
+        n.current_hp = n.max_hp / 2;
+        let before = n.current_hp;
+        crate::timer::set_for_test(6001);
+        s.process_spell_ticks().await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, before);
+    }
+
+    /// `Character:MaxCharmDurationForPlayerCharacter` (15 tics) caps a charm on a player only: a player's charm
+    /// of an NPC keeps its full duration.
+    #[tokio::test]
+    async fn the_player_charm_cap_does_not_shorten_a_charm_of_an_npc() {
+        let (mut s, caster, npc) = zone_fixture();
+        let sp = charm_spell(311, 20);
+        s.spells.insert_for_test(sp.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        let tics: Vec<i32> = s.entity.npcs[&npc]
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.row.ticsremaining)
+            .collect();
+        assert_eq!(tics.len(), 1);
+        assert!(tics[0] > 15, "{tics:?}");
     }
 
     /// `NPC::ModifyStatsOnCharm`: the charm stats replace the NPC's while charmed (0 keeps the normal value) and

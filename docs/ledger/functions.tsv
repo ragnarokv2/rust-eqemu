@@ -7264,7 +7264,7 @@ zone/mob.cpp Mob::GetBucket	present	crates/zone/src/zonedb.rs	-
 zone/mob.cpp Mob::GetBucketExpires	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetBucketRemaining	present	crates/eq-quest-lua/src/data_api.rs	-	
 zone/mob.cpp Mob::GetClassPlural	present	crates/zone/src/npc_emotes.rs	-	
-zone/mob.cpp Mob::GetCleanName	present	crates/zone/src/quest.rs	-	
+zone/mob.cpp Mob::GetCleanName	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::GetCloseMobList	present	crates/eq-quest-lua/src/entity_list_api.rs	-	
 zone/mob.cpp Mob::GetCrippBlowChance	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::GetCritDmgMod	present	crates/eq-formulas/src/formulas.rs	-	

@@ -2700,6 +2700,39 @@ mod tests {
         assert!(said);
     }
 
+    /// AI_Process: a pet whose target is mezzed tells its owner CANNOT_WAKE and drops the target from its hate.
+    #[tokio::test]
+    async fn a_pet_lets_its_mezzed_target_be() {
+        let (mut s, owner, _other, pet) = fixture();
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 0, 0, "qeynos2", 0, 0,
+        ));
+        let mob = s.add_npc(Npc::new(
+            Arc::new(crate::npc_types::NpcType {
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [5.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let n = s.entity.npcs.get_mut(&pet).unwrap();
+        n.combat.hate.add(mob, 10, 0);
+        n.combat.target = Some(mob);
+        s.entity.npcs.get_mut(&mob).unwrap().buffs.mezzed = true;
+        s.entity.clients.get_mut(&owner).unwrap().outbox.clear();
+        s.npc_melee_tick(pet).await;
+        let n = &s.entity.npcs[&pet];
+        assert!(!n.combat.hate.contains(mob) && n.combat.target.is_none());
+        let told = s.entity.clients[&owner].outbox.iter().any(|(o, p)| {
+            *o == OP_FormattedMessage
+                && p.len() > 12
+                && u32::from_le_bytes(p[4..8].try_into().unwrap()) == sid::CANNOT_WAKE
+        });
+        assert!(told);
+    }
+
     /// PET_GETLOST: a charmed pet (`Charmed()`) ignores it, so a charmed NPC is never depopped by it
     #[test]
     fn a_charmed_pet_ignores_get_lost() {

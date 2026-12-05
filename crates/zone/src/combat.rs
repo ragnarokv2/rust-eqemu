@@ -1493,6 +1493,29 @@ impl Server {
     }
 
     pub(crate) async fn npc_melee_tick(&mut self, id: u16) {
+        // AI_Process: a pet whose target is mezzed lets it be (CANNOT_WAKE to a player owner) and drops its hate
+        if let Some((owner, target)) = self
+            .entity
+            .npcs
+            .get(&id)
+            .and_then(|n| Some((n.pet.as_ref()?.owner, n.combat.target?)))
+            && self.entity.mob_ref(target).is_some_and(|m| m.buffs.mezzed)
+        {
+            let (pn, tn) = (self.clean_name(id), self.clean_name(target));
+            if let Some(c) = self.entity.clients.get_mut(&owner) {
+                c.message_string_args(
+                    crate::pets::NPC_QUEST_SAY,
+                    crate::pets::sid::CANNOT_WAKE,
+                    &[&pn, &tn],
+                );
+            }
+            if let Some(n) = self.entity.npcs.get_mut(&id) {
+                n.combat.hate.remove(target);
+                // the next AI pass fights the new top of the list, if any
+                n.combat.target = n.combat.hate.target();
+            }
+            return;
+        }
         let Some(z) = self.zone.as_mut().filter(|z| z.can_combat) else {
             return;
         };

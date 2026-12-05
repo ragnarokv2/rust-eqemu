@@ -852,7 +852,7 @@ pub(crate) fn resolve(
     riposte: bool,
     rng: &mut impl EqRandom,
 ) -> (DamageHitInfo, Option<i32>) {
-    resolve_with(f, a, d, r, hit, riposte, rng, &mut Vec::new())
+    resolve_with(f, a, d, r, hit, riposte, rng, &mut Vec::new(), None)
 }
 
 /// `resolve`, also collecting the defensive skills `AvoidDamage` asked a client to skill up.
@@ -866,8 +866,9 @@ pub(crate) fn resolve_with(
     riposte: bool,
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
+    pen: Option<eq_formulas::combat::ArmorPen>,
 ) -> (DamageHitInfo, Option<i32>) {
-    resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0)
+    resolve_chance(f, a, d, r, hit, riposte, rng, ups, 0, pen)
 }
 
 /// `Combat:RogueBackstabHasteCorrection` (`Mob::RogueBackstab`): haste shortens the backstab timer by at most 2 s
@@ -908,6 +909,8 @@ pub(crate) fn resolve_chance(
     rng: &mut impl EqRandom,
     ups: &mut Vec<usize>,
     chance_mod: i32,
+    // the armor penetration of the attack options (an NPC's flurry or rampage)
+    pen: Option<eq_formulas::combat::ArmorPen>,
 ) -> (DamageHitInfo, Option<i32>) {
     if hit.base_damage < 0 {
         hit.damage_done = DMG_INVULNERABLE;
@@ -938,7 +941,7 @@ pub(crate) fn resolve_chance(
         hit.damage_done = 0;
         return (hit, None);
     }
-    f.melee_mitigation(d, r, a, &mut hit, None, rng);
+    f.melee_mitigation(d, r, a, &mut hit, pen.as_ref(), rng);
     if hit.damage_done <= 0 {
         return (hit, None);
     }
@@ -2150,6 +2153,7 @@ impl Server {
             riposte,
             &mut FormulaRandom(rng),
             &mut ups,
+            self.attack_ctx.armor_pen(),
         );
         self.melee_hit_messages(source, target, &hit, stun.is_some());
         // the defender's riposte, block, parry and dodge skill-ups (a client only)

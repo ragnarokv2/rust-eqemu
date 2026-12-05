@@ -434,6 +434,9 @@ pub(crate) struct AttackCtx {
     pub damage_flat: i64,
     /// the rampage damage modifier in percent (`GetSpecialAbilityParam(Rampage, 2)`), 0 = none
     pub spec_mod: i32,
+    /// `ExtraAttackOptions::armor_pen_percent` (0..1) and `armor_pen_flat` (parameters 4 and 5)
+    pub armor_pen_percent: f32,
+    pub armor_pen_flat: i32,
 }
 impl Default for AttackCtx {
     fn default() -> Self {
@@ -442,6 +445,8 @@ impl Default for AttackCtx {
             damage_percent: 1.0,
             damage_flat: 0,
             spec_mod: 0,
+            armor_pen_percent: 0.0,
+            armor_pen_flat: 0,
         }
     }
 }
@@ -454,6 +459,16 @@ pub(crate) enum Special {
 }
 
 impl AttackCtx {
+    /// What MeleeMitigation reads of the options: None when they carry no armor penetration.
+    pub fn armor_pen(&self) -> Option<eq_formulas::combat::ArmorPen> {
+        (self.armor_pen_percent != 0.0 || self.armor_pen_flat != 0).then_some(
+            eq_formulas::combat::ArmorPen {
+                armor_pen_percent: self.armor_pen_percent,
+                armor_pen_flat: self.armor_pen_flat,
+            },
+        )
+    }
+
     /// `CombatDamage_Struct::special`
     pub fn packet_special(&self) -> u8 {
         match self.special {
@@ -466,7 +481,9 @@ impl AttackCtx {
 
 /// The attack options an NPC's special ability parameters give `Flurry` (parameter 2 is the
 /// damage percent) or `Rampage` and `AreaRampage` (parameter 2 is the damage modifier); parameter
-/// 3 is the flat damage for all three. Armor penetration and crit options (4 to 7) are not ported.
+/// 3 is the flat damage for all three, 4 and 5 the armor penetration (percent, flat).
+/// shortcut: the crit options (6 and 7: crit_percent, crit_flat) are not ported; upgrade when TryCriticalHit
+/// takes the options.
 fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
     let mut o = AttackCtx {
         special,
@@ -481,6 +498,12 @@ fn extra_options(params: &[i32], flurry: bool, special: Special) -> AttackCtx {
     }
     if params[3] > 0 {
         o.damage_flat = i64::from(params[3]);
+    }
+    if params.get(4).is_some_and(|&p| p > 0) {
+        o.armor_pen_percent = params[4] as f32 / 100.0;
+    }
+    if let Some(&p) = params.get(5).filter(|&&p| p > 0) {
+        o.armor_pen_flat = p;
     }
     o
 }
@@ -1250,6 +1273,7 @@ impl Server {
             &mut FormulaRandom(z.spawns.random.as_mut()),
             &mut Vec::new(),
             chance_mod,
+            None,
         );
         // CommonOutgoingHitSuccess's messages (MessageCloseString, 200 units)
         for (bit, string) in [(1u8, 143u32), (2, 5745), (4, 1016)] {
@@ -3671,6 +3695,16 @@ mod tests {
         assert_eq!(
             extra_options(&p, false, Special::AreaRampage).packet_special(),
             1
+        ); // no armor penetration: MeleeMitigation gets no options
+        assert_eq!(flurry.armor_pen(), None);
+        // parameters 4 and 5: the armor penetration MeleeMitigation reads
+        let pen = extra_options(&[20, 3, 0, 0, 25, 10, 0, 0, 0], true, Special::None);
+        assert_eq!(
+            pen.armor_pen(),
+            Some(eq_formulas::combat::ArmorPen {
+                armor_pen_percent: 0.25,
+                armor_pen_flat: 10
+            })
         );
     }
 

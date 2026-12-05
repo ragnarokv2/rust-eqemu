@@ -455,7 +455,9 @@ impl Server {
         }
     }
 
-    /// (`Mob::TriggerDefensiveProcs`; its block/parry/riposte/dodge skill procs are not ported)
+    /// (`Mob::TriggerDefensiveProcs`)
+    /// shortcut: its block/parry/riposte/dodge skill procs (SE_SkillProc on a defensive skill, mob.cpp
+    /// 5654-5681) are not ported; upgrade when AvoidDamage reports which skill avoided the swing.
     /// `Mob::TryDefensiveProc` through `TriggerDefensiveProcs(on, hand, false)`: the target `defender` of
     /// `attacker`'s rounds tries its defensive procs against the attacker (none: `Mob::HasDefensiveProcs`).
     pub(crate) async fn trigger_defensive_procs(

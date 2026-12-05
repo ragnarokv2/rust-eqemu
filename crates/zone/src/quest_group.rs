@@ -154,6 +154,8 @@ impl Server {
                     inst.evolving.current_amount.wrapping_add(num as u64);
             }
             "SetEvolveProgression" => inst.evolving.progression = f64::from_bits(num as u64),
+            // ItemInstance::SetScaling
+            "SetScaling" => inst.scaling = num != 0,
             _ => return,
         }
         let inst = inst.clone();
@@ -267,6 +269,27 @@ mod tests {
         s.quest_item_set(id, 24, -1, "SetCharges", 3, "").await;
         s.quest_inv_delete(id, 23, 0).await;
         assert!(s.cl(id).unwrap().items.inv.get(23).is_none());
+    }
+
+    /// ItemInst:SetScaling sets the flag of the item in the slot. Before, the method was missing.
+    #[tokio::test]
+    async fn item_set_scaling() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        let c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        let id = s.entity.add_client(c);
+        let d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        let inst = crate::item_instance::ItemInstance::new(
+            std::sync::Arc::new(d),
+            1,
+            &mut crate::item_instance::Serials::default(),
+        );
+        s.cl(id).unwrap().items.inv.put_item(23, inst);
+        s.quest_item_set(id, 23, -1, "SetScaling", 1, "").await;
+        assert!(s.cl(id).unwrap().items.inv.get(23).unwrap().scaling);
     }
 
     #[tokio::test]

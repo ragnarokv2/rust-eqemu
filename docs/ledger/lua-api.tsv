@@ -1350,7 +1350,7 @@ ItemInst:SetExp	present	crates/eq-quest-lua		method
 ItemInst:SetInstNoDrop	present	crates/eq-quest-lua		method
 ItemInst:SetPrice	present	crates/eq-quest-lua		method
 ItemInst:SetScale	present	crates/eq-quest-lua		method
-ItemInst:SetScaling	missing			method
+ItemInst:SetScaling	present	crates/eq-quest-lua		method
 ItemInst:SetTimer	missing		tests/gm_events_more.rs	method
 ItemInst:StopTimer	missing		tests/gm_events_more.rs	method
 ItemInst.null (property)	present	crates/eq-quest-lua		property

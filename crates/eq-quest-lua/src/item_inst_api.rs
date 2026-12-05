@@ -218,6 +218,10 @@ pub(crate) fn add_setters<M: UserDataMethods<ItemInst>>(m: &mut M) {
             Ok(())
         });
     }
+    m.add_method_mut("SetScaling", |lua, i, v: bool| {
+        set(lua, i, "SetScaling", i64::from(v), String::new(), |_| {});
+        Ok(())
+    });
     m.add_method_mut("SetPrice", |lua, i, p: u32| {
         set(lua, i, "SetPrice", i64::from(p), String::new(), |x| {
             ext_mut(x).price = p;

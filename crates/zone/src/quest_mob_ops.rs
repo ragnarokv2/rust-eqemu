@@ -423,6 +423,23 @@ impl Server {
             MobOp::TranslocateConfirm { caster, spell_id } => {
                 self.send_translocate_confirm(id, caster as u16, spell_id);
             }
+            MobOp::UpdateGroupAas { points, kind } => {
+                // Client::UpdateGroupAAs
+                if let Some(c) = self.entity.clients.get_mut(&id) {
+                    match kind {
+                        0 => {
+                            c.pp.group_leadership_points =
+                                c.pp.group_leadership_points.wrapping_add_signed(points)
+                        }
+                        1 => {
+                            c.pp.raid_leadership_points =
+                                c.pp.raid_leadership_points.wrapping_add_signed(points)
+                        }
+                        _ => {}
+                    }
+                    crate::leadership::send_leadership_exp_update(c);
+                }
+            }
             MobOp::FaceTarget(to) => {
                 // Mob::FaceTarget: an NPC turns by the movement manager (a client's heading is its
                 // own, so a client turning is not ported)
@@ -1507,6 +1524,38 @@ mod tests {
         assert_eq!(s.quest_mob_get(cid, "CanEnterZone", [0.0, -1.0]), Some(0.0));
         s.entity.clients.get_mut(&cid).unwrap().admin = 255;
         assert_eq!(s.quest_mob_get(cid, "CanEnterZone", [0.0, -1.0]), Some(1.0));
+    }
+
+    /// Client:UpdateGroupAAs adds group (0) or raid (1) leadership points and sends the update.
+    /// Before, the method was missing.
+    #[test]
+    fn update_group_aas_adds_leadership_points() {
+        use crate::client::{Client, ClientState, ConnState};
+        let (mut s, _) = server_with_npc();
+        let mut c = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        c.client_state = ClientState::Connected;
+        c.conn_state = ConnState::ClientConnectFinished;
+        let cid = s.entity.add_client(c);
+        s.quest_mob_op(cid, MobOp::UpdateGroupAas { points: 3, kind: 0 });
+        s.quest_mob_op(cid, MobOp::UpdateGroupAas { points: 2, kind: 1 });
+        s.quest_mob_op(
+            cid,
+            MobOp::UpdateGroupAas {
+                points: -1,
+                kind: 0,
+            },
+        );
+        let c = &s.entity.clients[&cid];
+        assert_eq!(
+            (c.pp.group_leadership_points, c.pp.raid_leadership_points),
+            (2, 2)
+        );
+        let updates = c
+            .outbox
+            .iter()
+            .filter(|(op, _)| *op == eq_rof2::ops::OP_LeadershipExpUpdate)
+            .count();
+        assert_eq!(updates, 3);
     }
 
     /// Client:MarkSingleCompassLoc / ClearCompassMark remember the spot and send the compass; the area regens

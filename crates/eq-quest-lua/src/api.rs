@@ -1928,6 +1928,14 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 .is_some_and(|v| v != 0.0))
         },
     );
+    m.add_method("UpdateGroupAAs", |_, e, (points, kind): (i32, u32)| {
+        client_only(e, "UpdateGroupAAs")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UpdateGroupAas { points, kind },
+        });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

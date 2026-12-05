@@ -1706,6 +1706,11 @@ pub enum MobOp {
         caster: u32,
         spell_id: u16,
     },
+    /// `Client:UpdateGroupAAs(points, type)`: group (0) or raid (1) leadership points (`Client::UpdateGroupAAs`)
+    UpdateGroupAas {
+        points: i32,
+        kind: u32,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

@@ -1294,7 +1294,7 @@ zone/client.cpp Client::UncompleteTask	present	crates/eq-quest-lua/src/task_api.
 zone/client.cpp Client::Undye	present	crates/zone/src/appearance_ops.rs	-	
 zone/client.cpp Client::UpdateAdmin	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateClientXTarget	unknown		-	
-zone/client.cpp Client::UpdateGroupAAs	unknown		-	
+zone/client.cpp Client::UpdateGroupAAs	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLDoNPoints	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::UpdateLDoNWinLoss	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::UpdateLFP	present	crates/zone/src/lfg.rs	-	

@@ -1203,6 +1203,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if t == 0 { null() } else { kind_of(&e.host, t) },
         )
     });
+    // GetBucketKey(): the Lua binding answers an empty string, as in the C++
+    m.add_method("GetBucketKey", |_, _, ()| Ok(String::new()));
     // GetHateList(): { entries = {{ent = , damage = , hate = , frenzy = }, ...} }
     m.add_method("GetHateList", |lua, e, ()| {
         let t = lua.create_table()?;
@@ -1217,6 +1219,8 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             h.set("damage", damage)?;
             h.set("hate", hate)?;
             h.set("frenzy", false)?;
+            h.set("null", false)?;
+            h.set("valid", true)?;
             entries.set(k + 1, h)?;
         }
         crate::api::iterable(lua, &entries)?;

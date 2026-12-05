@@ -5,6 +5,8 @@ lua-api	HateEntry.ent (property)	present	crates/eq-quest-lua/src/api.rs	h.set("e
 lua-api	HateEntry.damage (property)	present	crates/eq-quest-lua/src/api.rs	h.set("damage"
 lua-api	HateEntry.hate (property)	present	crates/eq-quest-lua/src/api.rs	h.set("hate"
 lua-api	HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api.rs	h.set("frenzy"
+lua-api	HateEntry.null (property)	present	crates/eq-quest-lua/src/api.rs	h.set("null"
+lua-api	HateEntry.valid (property)	present	crates/eq-quest-lua/src/api.rs	h.set("valid"
 lua-api	ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Client))
 lua-api	NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Npc))
 lua-api	CorpseList.entries (property)	present	crates/eq-quest-lua/src/api.rs	l.list(lua, l.host.entities(EntKind::Corpse))

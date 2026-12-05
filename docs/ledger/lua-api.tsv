@@ -1077,8 +1077,8 @@ HateEntry.damage (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 HateEntry.ent (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 HateEntry.frenzy (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 HateEntry.hate (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-HateEntry.null (property)	missing			property
-HateEntry.valid (property)	missing			property
+HateEntry.null (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
+HateEntry.valid (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 HateList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 Inventory:CalcBagIdx	present	crates/eq-quest-lua		method
 Inventory:CalcMaterialFromSlot	present	crates/eq-quest-lua		method
@@ -1656,7 +1656,7 @@ Mob:GetBeardColor	present	crates/eq-quest-lua		method
 Mob:GetBodyType	present	crates/eq-quest-lua		method
 Mob:GetBucket	present	crates/eq-quest-lua		method
 Mob:GetBucketExpires	present	crates/eq-quest-lua		method
-Mob:GetBucketKey	missing			method
+Mob:GetBucketKey	present	crates/eq-quest-lua		method
 Mob:GetBucketRemaining	present	crates/eq-quest-lua		method
 Mob:GetBuffSlotFromType	present	crates/eq-quest-lua		method
 Mob:GetBuffSpellIDs	present	crates/eq-quest-lua		method

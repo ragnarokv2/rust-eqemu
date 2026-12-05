@@ -4175,7 +4175,8 @@ end"#,
             },
             A::SetTime {
                 hour: 44,
-                minute: 5
+                minute: 5,
+                update_world: false
             },
             A::MobOp {
                 id: 3,

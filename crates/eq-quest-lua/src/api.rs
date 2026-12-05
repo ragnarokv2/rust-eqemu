@@ -5551,6 +5551,7 @@ pub(crate) fn install_eq(lua: &Lua, eq: &mlua::Table, me: Weak<Inner>) -> mlua::
         inn.host.act(HostAction::SetTime {
             hour: a.0 as u8,
             minute: a.1 as u8,
+            update_world: a.2.unwrap_or(true),
         });
         Ok(())
     });

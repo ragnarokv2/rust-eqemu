@@ -1690,35 +1690,35 @@ zone/client_packet.cpp Client::Handle_OP_Sneak	present	crates/zone/src/client_pa
 zone/client_packet.cpp Client::Handle_OP_SpawnAppearance	present	crates/zone/src/combat.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Split	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Surname	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_SwapSpell	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TGB	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TargetCommand	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_SwapSpell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TGB	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TargetCommand	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_TargetMouse	present	crates/zone/src/target_buffs.rs	-	
-zone/client_packet.cpp Client::Handle_OP_TaskHistoryRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TaskTimers	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Taunt	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TestBuff	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_TaskHistoryRequest	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TaskTimers	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Taunt	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TestBuff	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Track	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_TrackTarget	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_TrackUnknown	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TradeAcceptClick	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TradeBusy	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_TrackUnknown	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TradeAcceptClick	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TradeBusy	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_TradeRequest	present	crates/zone/src/trade.rs	-	
-zone/client_packet.cpp Client::Handle_OP_TradeRequestAck	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TradeSkillCombine	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TradeSkillRecipeInspect	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_TradeRequestAck	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TradeSkillCombine	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TradeSkillRecipeInspect	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Trader	present	crates/zone/src/trader.rs	-	
 zone/client_packet.cpp Client::Handle_OP_TraderBuy	present	crates/zone/src/trader.rs	-	
 zone/client_packet.cpp Client::Handle_OP_TraderShop	present	crates/zone/src/trader.rs	-	
 zone/client_packet.cpp Client::Handle_OP_Translocate	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_TributeItem	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TributeMoney	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TributeNPC	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TributeToggle	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_TributeUpdate	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_UnderWorld	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_TributeItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TributeMoney	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TributeNPC	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TributeToggle	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_TributeUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_UnderWorld	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_UpdateAura	present	crates/zone/src/aura.rs	-	
-zone/client_packet.cpp Client::Handle_OP_VetClaimRequest	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_VetClaimRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_VoiceMacroIn	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_WearChange	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_WhoAllRequest	unknown		-	

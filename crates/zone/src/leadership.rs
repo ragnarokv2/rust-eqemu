@@ -678,7 +678,8 @@ pub struct LeadBonus {
 pub const RAID_SET_LEADER_ABILITIES: u32 = 14;
 
 impl Server {
-    /// `Raid::LoadLeadership` (a raid new to this zone): the leader ranks and the mentors from `raid_leaders`
+    /// `Raid::LoadLeadership` (a raid new to this zone, Database::GetRaidLeadershipInfo and the
+    /// raid form of GetGroupLeadershipInfo): the leader ranks and the mentors from `raid_leaders`
     /// (`leadershipaa` is stored raw here, unlike the group's `group_leaders`).
     pub(crate) async fn raid_load_leadership(&mut self, rid: u32) {
         use mysql_async::prelude::Queryable;

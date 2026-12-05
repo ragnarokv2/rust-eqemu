@@ -113,6 +113,8 @@ pub struct Client {
     pub fear_run: Option<Box<crate::npc::Npc>>,
     /// `GetOwner()` of a client an NPC charmed (SE_Charm): the AI fights for it (`client_charm.rs`)
     pub charmed_by: Option<u16>,
+    /// link dead and run by the zone (`AI_Start(CLIENT_LD_TIMEOUT)`): it fights back what hits it
+    pub ld_ai: bool,
     /// `charm_cast_timer` (3.5 s): how often a charmed client casts (`Client::AI_SpellCast`)
     pub charm_cast: crate::timer::Timer,
     /// `charm_class_attacks_timer` (3 s): how often a charmed client uses its class attack
@@ -423,6 +425,7 @@ impl Client {
             requested_shared_task_removal: false,
             fear_run: None,
             charmed_by: None,
+            ld_ai: false,
             charm_cast: crate::timer::Timer::new(3500),
             charm_class_attacks: crate::timer::Timer::new(3000),
             shared_task_id: 0,

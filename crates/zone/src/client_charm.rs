@@ -114,6 +114,17 @@ enum Move {
 }
 
 impl Server {
+    /// `AI_Start(CLIENT_LD_TIMEOUT)` of a link dead client: the zone runs it, and it fights back whoever hits
+    /// it (Client::AI_Process with no owner) until the link dead timer takes it out
+    pub(crate) fn client_linkdead_ai_start(&mut self, id: u16) {
+        self.client_ai_start(id);
+        if let Some(c) = self.entity.clients.get_mut(&id)
+            && c.fear_run.is_some()
+        {
+            c.ld_ai = true;
+        }
+    }
+
     /// `Client::AI_Process` of the charmed clients (the charm part; the fear run is `client_fear_process`): a
     /// charmed client takes on its owner's target, fights what it hates most (the closest while rooted) with its
     /// own melee (`client_melee_tick`, only in combat range and facing it), runs to it, casts (`AI_SpellCast`),
@@ -123,7 +134,9 @@ impl Server {
             .entity
             .clients
             .iter()
-            .filter(|(_, c)| c.charmed_by.is_some() && c.fear_run.is_some() && !c.combat.dead)
+            .filter(|(_, c)| {
+                (c.charmed_by.is_some() || c.ld_ai) && c.fear_run.is_some() && !c.combat.dead
+            })
             .map(|(&id, _)| id)
             .collect();
         for id in ids {
@@ -146,8 +159,18 @@ impl Server {
         let Some(c) = self.entity.clients.get(&id) else {
             return Move::Stay;
         };
-        let owner = c.charmed_by.unwrap_or(0);
         let rooted = c.buffs.rooted;
+        // a link dead client has no owner: it fights what hates it and otherwise stands
+        if c.charmed_by.is_none() && c.ld_ai {
+            if c.combat.hate.is_empty() {
+                let c = self.entity.clients.get_mut(&id).unwrap();
+                c.combat.auto_attack = false;
+                c.combat.target = None;
+                return Move::Stay;
+            }
+            return Box::pin(self.client_ai_fight(id, rooted)).await;
+        }
+        let owner = c.charmed_by.unwrap_or(0);
         let Some(o) = self
             .entity
             .npcs
@@ -188,6 +211,15 @@ impl Server {
                 Move::Stop
             };
         }
+        Box::pin(self.client_ai_fight(id, rooted)).await
+    }
+
+    /// `Client::AI_Process` engaged: fight what it hates most (the closest while rooted) with its own melee,
+    /// facing it in range, running to it otherwise, casting (`AI_SpellCast`)
+    async fn client_ai_fight(&mut self, id: u16, rooted: bool) -> Move {
+        let Some(c) = self.entity.clients.get(&id) else {
+            return Move::Stay;
+        };
         // the most hated, or while rooted the closest on the list
         let target = if rooted {
             let p = c.position;
@@ -387,5 +419,33 @@ mod tests {
         assert_eq!(s(7, 1), Some(sk::KICK));
         assert_eq!(s(9, 50), Some(sk::BACKSTAB));
         assert_eq!(s(12, 50), None);
+    }
+
+    /// `AI_Start(CLIENT_LD_TIMEOUT)`: a link dead client hates who hits it and turns on it with its melee;
+    /// nobody hitting it, it stands.
+    #[tokio::test]
+    async fn a_link_dead_client_fights_back() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().position = [0.0, 0.0, 0.0, 0.0];
+        s.entity.npcs.get_mut(&npc).unwrap().position = [3.0, 0.0, 0.0, 0.0];
+        s.client_linkdead_ai_start(client);
+        assert!(s.entity.clients[&client].ld_ai);
+        crate::timer::set_for_test(100_000);
+        s.client_charm_process().await;
+        assert!(
+            !s.entity.clients[&client].combat.auto_attack,
+            "nothing to fight"
+        );
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 5,
+            ..Default::default()
+        };
+        s.apply_melee_damage(npc, client, &hit).await;
+        assert!(s.entity.clients[&client].combat.hate.contains(npc));
+        crate::timer::set_for_test(200_000);
+        s.client_charm_process().await;
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.combat.target, Some(npc));
+        assert!(c.combat.auto_attack, "in reach it swings");
     }
 }

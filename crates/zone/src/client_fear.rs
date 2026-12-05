@@ -140,7 +140,9 @@ impl Server {
                 };
                 Self::sync_stand_in(c, &mut n);
                 // a casting client waits: the think timer is only checked when it is not
+                // (a link dead client fights in client_charm_process; it runs only when feared)
                 if c.charmed_by.is_none()
+                    && (!c.ld_ai || c.buffs.feared)
                     && !c.casting.is_casting()
                     && !c.combat.dead
                     && n.ai_think_timer.check()

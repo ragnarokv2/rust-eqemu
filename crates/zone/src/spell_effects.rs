@@ -251,6 +251,8 @@ impl Server {
         }
         if let Some(c) = self.entity.clients.get_mut(&id) {
             c.mob.buffs.fill_profile(&mut c.pp);
+            // Mob::CalcBonuses on a buff change: the stats and the maximums follow at once (not at the next tic)
+            c.calc_max_values(&self.combat_data, &self.rules);
         }
         self.calc_invisible_levels(id);
     }
@@ -2059,6 +2061,25 @@ pub(crate) mod tests {
     use eq_db_repos::tables::spells_new::SpellsNew;
     use std::sync::Arc;
 
+    /// `Mob::CalcBonuses` on a buff change: the client's stats (the stats window, tradeskill and attack
+    /// rating reads) follow a buff landing and fading at once, not at the next tic.
+    #[tokio::test]
+    async fn a_buff_refreshes_the_clients_stats_at_once() {
+        let (mut s, client, _npc) = zone_fixture();
+        s.entity.clients.get_mut(&client).unwrap().pp.STR = 75;
+        s.spells.insert_for_test(spell(4500, 4, 20, 10, false));
+        assert!(s.spell_on_target(client, client, 4500).await);
+        assert_eq!(s.entity.clients[&client].vitals.stats[0], 95);
+        let slot = s.entity.clients[&client]
+            .buffs
+            .slots
+            .iter()
+            .position(|b| b.as_ref().is_some_and(|b| b.row.spell_id == 4500))
+            .unwrap();
+        s.fade_spell_buff(client, slot);
+        assert_eq!(s.entity.clients[&client].vitals.stats[0], 75);
+    }
+
     /// `Mob::BuffFadeNonPersistDeath` of an NPC: its buffs that do not persist through death fade too.
     #[tokio::test]
     async fn an_npcs_non_persistent_buffs_fade() {
@@ -2407,6 +2428,65 @@ pub(crate) mod tests {
         assert_eq!(s.entity.clients[&client].charmed_by, None);
         assert!(!s.client_ai_controlled(client));
         assert!(!s.attack_allowed(client, other));
+    }
+
+    /// A link dead client (AI_Start(CLIENT_LD_TIMEOUT)) runs to whoever hit it when out of reach, and casts its
+    /// memorized detrimental spells on it (Client::AI_SpellCast).
+    #[tokio::test]
+    async fn a_link_dead_client_runs_to_its_attacker_and_casts() {
+        let (mut s, client, _npc) = zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let enemy = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 1000,
+                current_hp: 1000,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 60.0, 1.0, 0.0],
+            None,
+        ));
+        let mut nuke = spell(372, 0, -25, 0, true);
+        nuke.formula.no_resist = 1;
+        nuke.range = 200.0;
+        nuke.formula.target_type = crate::spell_targets::st::TARGET;
+        nuke.formula.classes[5] = 1;
+        nuke.formula.mana = 10;
+        nuke.formula.recast_time = 5000;
+        s.spells.insert_for_test(nuke);
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.position = [1.0, 1.0, 1.0, 0.0];
+            c.pp.mem_spells[0] = 372;
+            c.pp.gm = 1;
+        }
+        s.client_linkdead_ai_start(client);
+        let hit = eq_formulas::combat::DamageHitInfo {
+            damage_done: 1,
+            ..Default::default()
+        };
+        s.apply_melee_damage(enemy, client, &hit).await;
+        crate::timer::set_for_test(10_000);
+        s.client_charm_process().await;
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.combat.target, Some(enemy));
+        assert!(!c.combat.auto_attack, "out of reach: no swing");
+        // the nuke from its gem
+        assert_eq!(s.entity.npcs[&enemy].current_hp, 975);
+        // and it runs at the enemy
+        let start = s.entity.clients[&client].position[1];
+        s.zone.as_mut().unwrap().spawns.frame_time = 0.1;
+        for step in 1..=20 {
+            crate::timer::set_for_test(10_000 + step * 100);
+            s.client_fear_process();
+        }
+        assert!(
+            s.entity.clients[&client].position[1] > start + 1.0,
+            "moved toward the enemy: {:?}",
+            s.entity.clients[&client].position
+        );
     }
 
     /// SE_Charm: the NPC becomes the caster's charmed pet (nothing hates it, it hates nothing), a

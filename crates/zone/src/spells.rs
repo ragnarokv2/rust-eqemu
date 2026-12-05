@@ -1556,9 +1556,8 @@ impl Server {
     /// The instant AA of Client::ActivateAlternateAdvancementAbility (a bard's 0 cast time AA while
     /// casting, or any AA the `aa_instant_cast` hook names): DoCastingChecksOnCaster, then
     /// SpellFinished(.., CastingSlot::AltAbility, mana, .., timer, duration, false, rank) at once:
-    /// no begin-cast packet and the current cast goes on. A failure says nothing and resets nothing.
-    /// shortcut: DoCastingChecksOnCaster checks only the stun (mez, fear, silence, divine aura,
-    /// caster requirements and the in/out of combat flags are not tracked by this port yet).
+    /// no begin-cast packet and the current cast goes on. A failure resets nothing; the caster hears what
+    /// DoCastingChecksOnCaster says (silenced, amnesia, the caster requirement, the combat state).
     pub(crate) async fn instant_aa_cast(
         &mut self,
         id: u16,
@@ -1567,12 +1566,37 @@ impl Server {
         rank: i32,
         timer: (u32, u32),
     ) -> bool {
+        // Mob::DoCastingChecksOnCaster
+        let disc = self.rules.f().is_discipline(entry.id, &entry.formula);
+        let muted = !disc && {
+            let chance = self.focus_effect(id, crate::spell_mods::FocusKind::Mute, &entry);
+            chance != 0 && self.roll_percent(i64::from(chance))
+        };
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return false;
         };
-        if (c.combat.stun.active() || c.buffs.mezzed) && !entry.cast_not_standing {
+        if ((c.combat.stun.active() || c.buffs.mezzed || c.buffs.divine_aura)
+            && !entry.cast_not_standing)
+            || c.buffs.feared
+        {
             return false;
         }
+        // SILENCED_STRING (also the mute focus, SE 357), MELEE_SILENCE
+        if (c.buffs.silenced || muted) && !disc {
+            c.message_string(13, 207);
+            return false;
+        }
+        if c.buffs.amnesiac && disc {
+            c.message_string(13, 5806);
+            return false;
+        }
+        // the caster requirement and the in/out of combat fields (the linked timers are the gems' only)
+        if self.caster_requirement_stops(id, &entry) {
+            return false;
+        }
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return false;
+        };
         let cast = Cast {
             mana: entry.formula.mana.max(0) as u32,
             spell: entry,
@@ -1860,6 +1884,46 @@ mod tests {
 
     /// The roll that decides whether a hit or a step breaks a cast reads Channeling (13), as spells.cpp does;
     /// it read slot 18, which is Divination.
+    /// An instant AA (a bard's 0 cast time AA): DoCastingChecksOnCaster stops it when silenced (a spell),
+    /// under amnesia (a discipline) or feared, and the caster is told.
+    #[tokio::test]
+    async fn an_instant_aa_runs_the_caster_checks() {
+        let (mut s, client, npc) = crate::spell_effects::tests::zone_fixture();
+        let entry = Arc::new(crate::spell_effects::tests::spell(4400, 0, 0, 0, false));
+        let told = |s: &mut Server, id: u32| {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            let hit = c.outbox.iter().any(|(_, b)| {
+                b.len() >= 8 && (b[0..4] == id.to_le_bytes() || b[4..8] == id.to_le_bytes())
+            });
+            c.outbox.clear();
+            hit
+        };
+        s.entity.clients.get_mut(&client).unwrap().buffs.silenced = true;
+        assert!(
+            !s.instant_aa_cast(client, entry.clone(), npc, 1, (0, 0))
+                .await
+        );
+        assert!(told(&mut s, 207), "SILENCED_STRING");
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.buffs.silenced = false;
+        c.buffs.feared = true;
+        assert!(
+            !s.instant_aa_cast(client, entry.clone(), npc, 1, (0, 0))
+                .await
+        );
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.buffs.feared = false;
+        c.buffs.amnesiac = true;
+        let mut disc = crate::spell_effects::tests::spell(4401, 0, 0, 0, false);
+        disc.extra.ints.is_discipline = 1;
+        let disc = Arc::new(disc);
+        s.spells.insert_for_test((*disc).clone());
+        if s.rules.f().is_discipline(disc.id, &disc.formula) {
+            assert!(!s.instant_aa_cast(client, disc, npc, 1, (0, 0)).await);
+            assert!(told(&mut s, 5806), "MELEE_SILENCE");
+        }
+    }
+
     #[test]
     fn the_interrupt_roll_reads_the_channeling_skill() {
         assert_eq!(eq_formulas::mob::skill::CHANNELING, 13);

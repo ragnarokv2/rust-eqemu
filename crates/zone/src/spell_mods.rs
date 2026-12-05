@@ -769,7 +769,7 @@ impl Server {
         self.focus_effect_from(caster, kind, spell, from_tic, None)
     }
 
-    /// (also NPC::GetFocusEffect: an NPC's buff foci; shortcut: an NPC's item foci are not read here)
+    /// (also NPC::GetFocusEffect: an NPC's buff foci and, with Spells:NPC_UseFocusFromItems, its items' foci)
     /// `GetFocusEffect(type, spell_id, caster)`: `spell_caster` is who cast the spell (the target-side foci).
     pub(crate) fn focus_effect_from(
         &mut self,
@@ -813,6 +813,17 @@ impl Server {
                             item_foci.push((id as u16, name.clone()));
                         }
                     }
+                }
+            }
+        }
+        // NPC::GetFocusEffect: an NPC's equipped items with Spells:NPC_UseFocusFromItems (no augments)
+        if let Some(n) = self.entity.npcs.get(&caster)
+            && self.rules.b("Spells:NPC_UseFocusFromItems")
+        {
+            for item in n.equipment.iter().flatten() {
+                let id = { item.Focus.Effect };
+                if id > 1 {
+                    item_foci.push((id as u16, item.name().into_bytes()));
                 }
             }
         }
@@ -2400,6 +2411,32 @@ mod tests {
         // the formulas read them from the caster's Mob
         let m = s.spell_mob_for(client, &nuke).unwrap();
         assert_eq!(m.focus[focus::MANA_COST], 10);
+    }
+
+    /// `NPC::GetFocusEffect`: an NPC's equipped focus item counts with Spells:NPC_UseFocusFromItems only.
+    #[test]
+    fn an_npcs_focus_item_counts_under_the_rule() {
+        let (mut s, _client, npc) = world();
+        let mut focus = sp(610);
+        focus.formula.effect_id[0] = IMPROVED_DAMAGE;
+        focus.formula.base_value[0] = 25;
+        s.spells.insert_for_test(focus);
+        let mut d: eq_rof2::structs::emu::ItemData = eq_rof2::pod::zeroed();
+        d.ID = 9010;
+        d.Focus.Effect = 610;
+        s.entity.npcs.get_mut(&npc).unwrap().equipment[2] = Some(Arc::new(d));
+        let mut nuke = sp(12);
+        nuke.formula.detrimental = true;
+        let level = s.entity.npcs[&npc].level;
+        nuke.formula.classes = [level; 16];
+        nuke.formula.classes[7] = 255; // not a bard song
+        assert_eq!(
+            s.focus_effect(npc, FocusKind::Damage, &nuke),
+            0,
+            "the rule is off"
+        );
+        s.rules.set("Spells:NPC_UseFocusFromItems", "true");
+        assert_eq!(s.focus_effect(npc, FocusKind::Damage, &nuke), 25);
     }
 
     /// The real Burning Affliction II (2367): +100 % damage (limit 100), max level 44 (5 percent less per level

@@ -1062,7 +1062,7 @@ Group:GetLeaderName	present	crates/eq-quest-lua		method
 Group:GetLowestLevel	present	crates/eq-quest-lua		method
 Group:GetMember	present	crates/eq-quest-lua		method
 Group:GetMemberRole	present	crates/eq-quest-lua		method, 2 overloads
-Group:GetTotalGroupDamage	missing			method
+Group:GetTotalGroupDamage	present	crates/eq-quest-lua		method
 Group:GroupCount	present	crates/eq-quest-lua		method
 Group:GroupMessage	present	crates/eq-quest-lua		method, 2 overloads
 Group:IsGroupMember	present	crates/eq-quest-lua		method, 2 overloads
@@ -2744,7 +2744,7 @@ Raid:GetLeader	present	crates/eq-quest-lua		method
 Raid:GetLeaderName	present	crates/eq-quest-lua		method
 Raid:GetLowestLevel	present	crates/eq-quest-lua		method
 Raid:GetMember	present	crates/eq-quest-lua		method
-Raid:GetTotalRaidDamage	missing			method
+Raid:GetTotalRaidDamage	present	crates/eq-quest-lua		method
 Raid:GroupCount	present	crates/eq-quest-lua		method
 Raid:IsGroupLeader	present	crates/eq-quest-lua		method, 2 overloads
 Raid:IsLeader	present	crates/eq-quest-lua		method, 2 overloads

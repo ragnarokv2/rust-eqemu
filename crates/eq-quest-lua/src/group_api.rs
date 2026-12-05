@@ -54,6 +54,24 @@ pub(crate) fn add_group_methods<M: UserDataMethods<Group>>(m: &mut M) {
                 .unwrap_or(0.0) as u32
         })
     });
+    // GetTotalGroupDamage(mob): the damage the members in the zone did to it (its hate list)
+    m.add_method("GetTotalGroupDamage", |_, g, other: Option<AnyUserData>| {
+        let id = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
+            .filter(|r| r.kind != EntKind::Null)
+            .map_or(0, |r| r.id);
+        Ok(if g.id == 0 || id == 0 {
+            0
+        } else {
+            g.host
+                .mob_get(
+                    0,
+                    "Group:GetTotalGroupDamage",
+                    [f64::from(g.id), f64::from(id)],
+                )
+                .unwrap_or(0.0) as u32
+        })
+    });
     m.add_method("DisbandGroup", |_, g, ()| {
         if g.id != 0 {
             g.host.act(HostAction::GroupOp(GroupOp::Disband(g.id)));
@@ -148,6 +166,24 @@ pub(crate) fn add_raid_methods<M: UserDataMethods<Raid>>(m: &mut M) {
             r.host
                 .mob_get_str(0, "Raid:GetLeaderName", [f64::from(r.id), 0.0])
                 .unwrap_or_default()
+        })
+    });
+    // GetTotalRaidDamage(mob): the damage the members in the zone did to it (its hate list)
+    m.add_method("GetTotalRaidDamage", |_, r, other: Option<AnyUserData>| {
+        let id = other
+            .and_then(|o| o.borrow::<Ent>().ok().map(|e| e.r))
+            .filter(|e| e.kind != EntKind::Null)
+            .map_or(0, |e| e.id);
+        Ok(if r.id == 0 || id == 0 {
+            0
+        } else {
+            r.host
+                .mob_get(
+                    0,
+                    "Raid:GetTotalRaidDamage",
+                    [f64::from(r.id), f64::from(id)],
+                )
+                .unwrap_or(0.0) as u32
         })
     });
     // GetLowestLevel: the lowest level of any member row, 1000 for a raid with none

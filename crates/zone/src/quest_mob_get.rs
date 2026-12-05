@@ -709,6 +709,31 @@ impl Server {
                     .map_or(0.0, |m| f64::from(m.roles))
             }
             "Raid:GetLeader" => f64::from(client(&self.raids.raids.get(&gid)?.leader)?),
+            // Group / Raid::GetTotalGroupDamage(other): the damage on other's hate list of the members in
+            // the zone (CheckAggro + GetHateAmount(member, true))
+            "Group:GetTotalGroupDamage" | "Raid:GetTotalRaidDamage" => {
+                let names: Vec<&str> = if key.starts_with("Group") {
+                    let g = self.groups.get_group(gid)?;
+                    g.members.iter().map(|m| m.name.as_str()).collect()
+                } else {
+                    let r = self.raids.raids.get(&gid)?;
+                    r.members.iter().map(|m| m.name.as_str()).collect()
+                };
+                let ids: Vec<u16> = names
+                    .into_iter()
+                    .filter(|n| !n.is_empty())
+                    .filter_map(client)
+                    .collect();
+                let other = self.entity.npcs.get(&(args[1] as i64 as u16));
+                other.map_or(0.0, |n| {
+                    n.combat
+                        .hate
+                        .entries()
+                        .filter(|(id, _, _)| ids.contains(id))
+                        .map(|(_, dmg, _)| dmg as u32 as f64)
+                        .sum()
+                })
+            }
             // QuestManager::MerchantCountItem(npc_type_id, item): the charges of the item on the merchant's
             // temporary (sold back) list; 0 for no such merchant (class 41) or item
             "MerchantCountItem" => {
@@ -2234,7 +2259,7 @@ mod tests {
 
     #[test]
     fn group_and_raid_reads_use_the_group_id() {
-        let (mut s, _) = server_with_npc([0.0; 4]);
+        let (mut s, npc) = server_with_npc([0.0; 4]);
         let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
         c.name = b"Tester".to_vec();
         let id = s.entity.add_client(c);
@@ -2273,6 +2298,20 @@ mod tests {
             .get_mut(&9)
             .unwrap()
             .add_member("Other".into(), 2, false);
+        // Group:GetTotalGroupDamage: the members' damage on the NPC's hate list, nobody else's
+        {
+            let h = &mut s.entity.npcs.get_mut(&npc).unwrap().combat.hate;
+            h.add(id, 1, 50);
+            h.add(other, 1, 20);
+            h.add(999, 1, 99);
+        }
+        let dmg = |s: &Server, k: &str, g: f64| s.quest_mob_get(0, k, [g, f64::from(npc)]);
+        assert_eq!(dmg(&s, "Group:GetTotalGroupDamage", 9.0), Some(70.0));
+        assert_eq!(
+            dmg(&s, "Group:GetTotalGroupDamage", 10.0),
+            None,
+            "no such group"
+        );
         let lvl = |s: &Server, t: f64| s.quest_mob_get(id, "QuestGetLevel", [t, 0.0]);
         assert_eq!(
             [0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|t| lvl(&s, t)),
@@ -2289,6 +2328,11 @@ mod tests {
         }
         s.raids.raids.insert(4, r);
         assert_eq!(low(&s), Some(12.0));
+        assert_eq!(
+            dmg(&s, "Raid:GetTotalRaidDamage", 4.0),
+            Some(0.0),
+            "A and B are not here"
+        );
         assert_eq!(s.quest_mob_get(0, "Raid:GetLowestLevel", [5.0, 0.0]), None);
     }
 

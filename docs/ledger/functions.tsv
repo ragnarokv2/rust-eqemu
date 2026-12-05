@@ -180,16 +180,16 @@ zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::GetOwner	unknown		-	
 zone/aura.cpp Aura::Process	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Aura::ProcessEnterTrap	unknown		-	
-zone/aura.cpp Aura::ProcessExitTrap	unknown		-	
-zone/aura.cpp Aura::ProcessOnAllFriendlies	unknown		-	
+zone/aura.cpp Aura::ProcessEnterTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
+zone/aura.cpp Aura::ProcessExitTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
+zone/aura.cpp Aura::ProcessOnAllFriendlies	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	-	evidence.tsv
-zone/aura.cpp Aura::ProcessOnGroupMembersPets	unknown		-	
+zone/aura.cpp Aura::ProcessOnGroupMembersPets	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessSpawns	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Aura::ProcessTotem	unknown		-	
+zone/aura.cpp Aura::ProcessTotem	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ShouldISpawnFor	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	-	evidence.tsv
-zone/aura.cpp Mob::AddTrap	unknown		-	
+zone/aura.cpp Mob::AddTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Mob::CanSpawnAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::MakeAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::RemoveAllAuras	present	crates/zone/src/aura.rs	-	
@@ -866,16 +866,16 @@ zone/botspellsai.cpp Bot::HasBotSpellEntry	excluded	S1 bots	-
 zone/botspellsai.cpp Bot::IsValidSpellRange	excluded	S1 bots	-	
 zone/botspellsai.cpp IsSpellInBotList	excluded	S1 bots	-	
 zone/botspellsai.cpp ZoneDatabase::GetBotSpells	excluded	S1 bots	-	
-zone/cheat_manager.cpp CheatManager::CheatDetected	unknown		-	
-zone/cheat_manager.cpp CheatManager::CheckMemTimer	unknown		-	
-zone/cheat_manager.cpp CheatManager::ClientProcess	unknown		-	
-zone/cheat_manager.cpp CheatManager::GetExemptStatus	unknown		-	
-zone/cheat_manager.cpp CheatManager::MovementCheck	unknown		-	2 definitions
-zone/cheat_manager.cpp CheatManager::ProcessItemVerifyRequest	unknown		-	
-zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	unknown		-	
-zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	unknown		-	
+zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ClientProcess	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::GetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::MovementCheck	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ProcessItemVerifyRequest	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::SetClient	unknown		-	
-zone/cheat_manager.cpp CheatManager::SetExemptStatus	unknown		-	
+zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
 zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
 zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	unknown		-	
@@ -1763,17 +1763,17 @@ zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/l
 zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
 zone/client_process.cpp Client::WithCustomer	present	crates/zone/src/trader.rs	-	
 zone/client_process.cpp CoinTypeCoppers	present	crates/zone/src/trade.rs	-	evidence.tsv
-zone/combat_record.cpp CombatRecord::GetDamageReceived	unknown		-	
-zone/combat_record.cpp CombatRecord::GetDamageReceivedPerSecond	unknown		-	
-zone/combat_record.cpp CombatRecord::GetEndTime	unknown		-	
-zone/combat_record.cpp CombatRecord::GetHealedReceivedPerSecond	unknown		-	
-zone/combat_record.cpp CombatRecord::GetHealingReceived	unknown		-	
-zone/combat_record.cpp CombatRecord::GetStartTime	unknown		-	
-zone/combat_record.cpp CombatRecord::InCombat	unknown		-	
-zone/combat_record.cpp CombatRecord::ProcessHPEvent	unknown		-	
-zone/combat_record.cpp CombatRecord::Start	unknown		-	
-zone/combat_record.cpp CombatRecord::Stop	unknown		-	
-zone/combat_record.cpp CombatRecord::TimeInCombat	unknown		-	
+zone/combat_record.cpp CombatRecord::GetDamageReceived	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetDamageReceivedPerSecond	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetEndTime	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetHealedReceivedPerSecond	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetHealingReceived	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetStartTime	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::InCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::ProcessHPEvent	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::Start	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/command.cpp GetCommandStatus	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/command.cpp command_add	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_apply_shared_memory	present	crates/zone/src/gmcmd_rest16.rs	-	
@@ -10126,16 +10126,16 @@ zone/position.cpp IsWithinAxisAlignedBox	present	crates/zone/src/bind_effects.rs
 zone/position.cpp IsWithinCircularArc	present	crates/eq-map/src/position.rs	-	
 zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp to_string	present	crates/eq-bot/src/bin/eq-bot-run.rs	-	3 definitions
-zone/qglobals.cpp QGlobalCache::AddGlobal	unknown		-	
+zone/qglobals.cpp QGlobalCache::AddGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/qglobals.cpp QGlobalCache::Combine	present	crates/zone/src/gmcmd_rest17.rs	-	
 zone/qglobals.cpp QGlobalCache::GetQGlobals	present	crates/zone/src/data_bucket.rs	-	
-zone/qglobals.cpp QGlobalCache::LoadBy	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByCharID	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByGlobalContext	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByNPCID	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByZoneID	unknown		-	
-zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	unknown		-	
-zone/qglobals.cpp QGlobalCache::RemoveGlobal	unknown		-	
+zone/qglobals.cpp QGlobalCache::LoadBy	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByCharID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByGlobalContext	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByNPCID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByZoneID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::RemoveGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/queryserv.cpp QueryServ::Connect	unknown		-	
 zone/queryserv.cpp QueryServ::HandleMessage	present	crates/queryserv/src/events.rs	-	
 zone/queryserv.cpp QueryServ::QueryServ	unknown		-	
@@ -11047,16 +11047,16 @@ zone/titles.cpp Client::CheckTitle	unknown		-
 zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::SetAATitle	present	crates/zone/src/titles.rs	-	
-zone/titles.cpp Client::SetTitleSuffix	unknown		-	
+zone/titles.cpp Client::SetTitleSuffix	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::CreateNewPlayerSuffix	unknown		-	
 zone/titles.cpp TitleManager::CreateNewPlayerTitle	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/titles.cpp TitleManager::GetEligibleTitles	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::GetPrefix	unknown		-	
 zone/titles.cpp TitleManager::GetSuffix	unknown		-	
 zone/titles.cpp TitleManager::HasTitle	unknown		-	
-zone/titles.cpp TitleManager::IsNewAATitleAvailable	unknown		-	
+zone/titles.cpp TitleManager::IsNewAATitleAvailable	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::IsNewTradeSkillTitleAvailable	present	crates/zone/src/titles.rs	-	
-zone/titles.cpp TitleManager::LoadTitles	unknown		-	
+zone/titles.cpp TitleManager::LoadTitles	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::MakeTitlesPacket	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::TitleManager	unknown		-	
 zone/tradeskills.cpp Client::CanIncreaseTradeskill	present	crates/zone/src/tradeskills.rs	-	
@@ -11188,33 +11188,33 @@ zone/tribute.cpp Client::TributeItem	present	crates/zone/src/tribute.rs	-
 zone/tribute.cpp Client::TributeMoney	present	crates/zone/src/tribute.rs	-	
 zone/tribute.cpp ZoneDatabase::LoadTributes	present	crates/zone/src/live_opcodes.rs	-	
 zone/tune.cpp Mob::TuneACSum	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneAttackAnimation	unknown		-	
+zone/tune.cpp Mob::TuneAttackAnimation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneCalcEvasionBonus	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneCheckHitChance	unknown		-	
-zone/tune.cpp Mob::TuneClientAttack	unknown		-	
+zone/tune.cpp Mob::TuneCheckHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneClientAttack	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneClientGetMaxDamage	present	crates/zone/src/gmcmd_rest28.rs	-	
 zone/tune.cpp Mob::TuneClientGetMeanDamage	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneClientGetMinDamage	unknown		-	
-zone/tune.cpp Mob::TuneCommonOutgoingHitSuccess	unknown		-	
-zone/tune.cpp Mob::TuneDoAttack	unknown		-	
-zone/tune.cpp Mob::TuneGetACByPctMitigation	unknown		-	
-zone/tune.cpp Mob::TuneGetACMitigationPct	unknown		-	
-zone/tune.cpp Mob::TuneGetATKByPctMitigation	unknown		-	
-zone/tune.cpp Mob::TuneGetAccuracy	unknown		-	
-zone/tune.cpp Mob::TuneGetAccuracyByHitChance	unknown		-	
+zone/tune.cpp Mob::TuneClientGetMinDamage	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneCommonOutgoingHitSuccess	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneDoAttack	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetACByPctMitigation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetACMitigationPct	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetATKByPctMitigation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetAccuracy	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetAccuracyByHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneGetAvoidMeleeChance	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneGetAvoidance	unknown		-	
-zone/tune.cpp Mob::TuneGetAvoidanceByHitChance	unknown		-	
+zone/tune.cpp Mob::TuneGetAvoidance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetAvoidanceByHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneGetHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneGetOffense	unknown		-	
-zone/tune.cpp Mob::TuneGetStats	unknown		-	
-zone/tune.cpp Mob::TuneGetTotalDefense	unknown		-	
+zone/tune.cpp Mob::TuneGetOffense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetStats	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetTotalDefense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneGetTotalToHit	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneMeleeMitigation	unknown		-	
+zone/tune.cpp Mob::TuneMeleeMitigation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneNPCAttack	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::Tunecompute_defense	unknown		-	
-zone/tune.cpp Mob::Tunecompute_tohit	unknown		-	
-zone/tune.cpp Mob::Tuneoffense	unknown		-	
+zone/tune.cpp Mob::Tunecompute_defense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::Tunecompute_tohit	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::Tuneoffense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/water_map.cpp WaterMap::LoadWaterMapfile	present	crates/eq-map/src/water.rs	-	
 zone/water_map_v1.cpp WaterMapV1::BSPReturnRegionType	present	crates/eq-map/src/water.rs	-	
 zone/water_map_v1.cpp WaterMapV1::InLava	present	crates/eq-map/src/water.rs	-	evidence.tsv

@@ -4105,3 +4105,60 @@ functions	zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	excluded		teardo
 functions	zone/fastmath.cpp FastMath::FastMath	excluded		C++ infrastructure: Rust uses std math
 functions	zone/raycast_mesh.cpp MyRaycastMesh::serialize	excluded		the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file
 functions	zone/raycast_mesh.cpp serializeRaycastMesh	excluded		the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file
+functions	zone/combat_record.cpp CombatRecord::Start	present	crates/zone/src/combat_record.rs	pub fn start(&mut self, now: i64) {
+functions	zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	pub fn stop(&mut self, now: i64) {
+functions	zone/combat_record.cpp CombatRecord::InCombat	present	crates/zone/src/combat_record.rs	pub fn in_combat(&self) -> bool {
+functions	zone/combat_record.cpp CombatRecord::ProcessHPEvent	present	crates/zone/src/combat_record.rs	pub fn process_hp_event(&mut self, hp: i64, current_hp: i64) {
+functions	zone/combat_record.cpp CombatRecord::GetStartTime	present	crates/zone/src/combat_record.rs	pub fn start_time(&self) -> i64 {
+functions	zone/combat_record.cpp CombatRecord::GetEndTime	present	crates/zone/src/combat_record.rs	pub fn end_time(&self) -> i64 {
+functions	zone/combat_record.cpp CombatRecord::GetDamageReceived	present	crates/zone/src/combat_record.rs	pub fn damage_received(&self) -> i64 {
+functions	zone/combat_record.cpp CombatRecord::GetHealingReceived	present	crates/zone/src/combat_record.rs	pub fn healing_received(&self) -> i64 {
+functions	zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat_record.rs	pub fn time_in_combat(&self) -> f64 {
+functions	zone/combat_record.cpp CombatRecord::GetDamageReceivedPerSecond	present	crates/zone/src/combat_record.rs	pub fn damage_per_second(&self) -> f32 {
+functions	zone/combat_record.cpp CombatRecord::GetHealedReceivedPerSecond	present	crates/zone/src/combat_record.rs	pub fn heal_per_second(&self) -> f32 {
+functions	zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	pub fn cheat_detected(&mut self, id: u16, t: Cheat, p1: [f32; 3], p2: [f32; 3]) {
+functions	zone/cheat_manager.cpp CheatManager::ProcessItemVerifyRequest	present	crates/zone/src/cheat_manager.rs	pub fn process_item_verify_request(&mut self, slot: i32, target: u32) {
+functions	zone/cheat_manager.cpp CheatManager::ClientProcess	present	crates/zone/src/cheat_manager.rs	pub fn client_process(&mut self, now: u32) {
+functions	zone/cheat_manager.cpp CheatManager::GetExemptStatus	present	crates/zone/src/cheat_manager.rs	pub fn exempt(&self, t: Exempt) -> bool {
+functions	zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	pub fn cheat_set_exempt(&mut self, id: u16, t: Exempt, v: bool) {
+functions	zone/cheat_manager.cpp CheatManager::MovementCheck	present	crates/zone/src/cheat_manager.rs	pub fn cheat_movement_check(&mut self, id: u16, new_pos: [f32; 3]) {
+functions	zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	present	crates/zone/src/cheat_manager.rs	pub fn cheat_movement_check_timed(&mut self, id: u16, between: u32) {
+functions	zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	pub fn cheat_check_mem_timer(&mut self, id: u16) {
+functions	zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	present	crates/zone/src/cheat_manager.rs	pub fn process_spawn_appearance(&mut self, appearance_type: u16, parameter: u32, now: 
+functions	zone/aura.cpp Aura::ProcessOnAllFriendlies	present	crates/zone/src/aura.rs	async fn aura_process_kind(&mut self, id: u16, owner: u16) {
+functions	zone/aura.cpp Aura::ProcessOnGroupMembersPets	present	crates/zone/src/aura.rs	| aura_type::ON_GROUP_MEMBERS_PETS => {
+functions	zone/aura.cpp Aura::ProcessTotem	present	crates/zone/src/aura.rs	async fn aura_process_kind(&mut self, id: u16, owner: u16) {
+functions	zone/aura.cpp Aura::ProcessEnterTrap	present	crates/zone/src/aura.rs	async fn aura_process_kind(&mut self, id: u16, owner: u16) {
+functions	zone/aura.cpp Aura::ProcessExitTrap	present	crates/zone/src/aura.rs	async fn aura_process_kind(&mut self, id: u16, owner: u16) {
+functions	zone/aura.cpp Mob::AddTrap	present	crates/zone/src/aura.rs	pub(crate) async fn make_aura(&mut self, owner: u16, spell_id: u16) {
+functions	zone/titles.cpp TitleManager::IsNewAATitleAvailable	present	crates/zone/src/titles.rs	/// `TitleManager::IsNewTradeSkillTitleAvailable` / `IsNewAATitleAvailable`
+functions	zone/titles.cpp Client::SetTitleSuffix	present	crates/zone/src/titles.rs	/// `Client::SetAATitle` / `SetTitleSuffix`: the title in the profile and to everybody
+functions	zone/titles.cpp TitleManager::LoadTitles	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/tune.cpp Mob::TuneAttackAnimation	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneCheckHitChance	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneClientAttack	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneClientGetMinDamage	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneCommonOutgoingHitSuccess	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneDoAttack	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetACByPctMitigation	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetACMitigationPct	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetATKByPctMitigation	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetAccuracy	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetAccuracyByHitChance	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetAvoidance	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetAvoidanceByHitChance	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetOffense	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetStats	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneGetTotalDefense	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::TuneMeleeMitigation	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::Tunecompute_defense	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::Tunecompute_tohit	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/tune.cpp Mob::Tuneoffense	present	crates/zone/src/gmcmd_rest28.rs	pub(crate) fn cmd_tune(&mut self, id: u16, sep: &Sep) {
+functions	zone/qglobals.cpp QGlobalCache::AddGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::LoadBy	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::LoadByCharID	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::LoadByGlobalContext	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::LoadByNPCID	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::LoadByZoneID	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)
+functions	zone/qglobals.cpp QGlobalCache::RemoveGlobal	excluded		the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)

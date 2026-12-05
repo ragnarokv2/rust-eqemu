@@ -5894,7 +5894,7 @@ fn hate_list_entries_and_set_hate() {
     e.self:SetHate(h.ent, 7, 9)
     if h.valid and not h.null then n = n + 1 end
   end
-  e.self:Say(tostring(n) .. "[" .. e.self:GetBucketKey() .. "]")
+  e.self:Say(tostring(n) .. "[" .. e.self:GetBucketKey() .. "]" .. tostring((e.self:GetBuffStatValueBySlot(0, "hp"))) .. tostring((e.self:GetBuffStatValueBySpell(1, "hp"))))
 end"#,
     );
     host.mobs.borrow_mut().insert(
@@ -5909,7 +5909,11 @@ end"#,
     host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
     q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
-    assert!(host.calls()[0].contains("131[]"), "{:?}", host.calls());
+    assert!(
+        host.calls()[0].contains("131[]nilnil"),
+        "{:?}",
+        host.calls()
+    );
     assert_eq!(
         host.actions(),
         vec![HostAction::MobOp {

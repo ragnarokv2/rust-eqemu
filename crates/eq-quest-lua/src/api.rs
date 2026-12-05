@@ -1203,6 +1203,10 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             if t == 0 { null() } else { kind_of(&e.host, t) },
         )
     });
+    // GetBuffStatValueBySlot / BySpell(slot | spell, identifier): luabind binds them as void, so a script
+    // always gets nothing back
+    m.add_method("GetBuffStatValueBySlot", |_, _, _: (u8, String)| Ok(()));
+    m.add_method("GetBuffStatValueBySpell", |_, _, _: (i32, String)| Ok(()));
     // GetBucketKey(): the Lua binding answers an empty string, as in the C++
     m.add_method("GetBucketKey", |_, _, ()| Ok(String::new()));
     // GetHateList(): { entries = {{ent = , damage = , hate = , frenzy = }, ...} }

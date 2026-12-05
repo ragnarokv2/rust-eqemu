@@ -1660,8 +1660,8 @@ Mob:GetBucketKey	present	crates/eq-quest-lua		method
 Mob:GetBucketRemaining	present	crates/eq-quest-lua		method
 Mob:GetBuffSlotFromType	present	crates/eq-quest-lua		method
 Mob:GetBuffSpellIDs	present	crates/eq-quest-lua		method
-Mob:GetBuffStatValueBySlot	missing			method
-Mob:GetBuffStatValueBySpell	missing			method
+Mob:GetBuffStatValueBySlot	present	crates/eq-quest-lua		method
+Mob:GetBuffStatValueBySpell	present	crates/eq-quest-lua		method
 Mob:GetBuffs	present	crates/eq-quest-lua		method
 Mob:GetCHA	present	crates/eq-quest-lua		method
 Mob:GetCR	present	crates/eq-quest-lua		method

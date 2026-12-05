@@ -143,6 +143,8 @@ pub struct SpellData {
     pub reflectable: bool,
     /// `no_detrimental_spell_aggro`
     pub no_detrimental_spell_aggro: bool,
+    /// `damage_shield_type`: the `damageshieldtypes` row of the spell (0: none)
+    pub damage_shield_type: u8,
 }
 
 impl SpellData {
@@ -346,6 +348,7 @@ impl SpellData {
             hate_added: r.HateAdded,
             reflectable: r.reflectable != 0,
             no_detrimental_spell_aggro: r.field198 != 0,
+            damage_shield_type: 0,
             formula: Spell {
                 valid: true,
                 detrimental: r.goodEffect == 0,
@@ -475,6 +478,21 @@ impl Spells {
         let mut entries = HashMap::new();
         let repo = db.repo::<SpellsNew>();
         let mut conn = db.conn().await.ok();
+        // SharedDatabase::LoadDamageShieldTypes
+        let mut ds_types = HashMap::new();
+        if let Some(c) = conn.as_mut() {
+            match db
+                .repo::<eq_db_repos::tables::damageshieldtypes::Damageshieldtypes>()
+                .all(c)
+                .await
+            {
+                Ok(rows) => ds_types.extend(rows.into_iter().map(|r| (r.spellid, r.r#type))),
+                Err(e) => {
+                    crate::db::note_err(&e);
+                    crate::log!(Error, "MySQL query failed (LoadDamageShieldTypes): {e}");
+                }
+            }
+        }
         // Limit how many full database rows are in memory at once.
         for start in (2..records.min(u32::from(u16::MAX))).step_by(1024) {
             let end = (start + 1023).min(u32::from(u16::MAX) - 1);
@@ -508,7 +526,9 @@ impl Spells {
             };
             entries.extend(rows.into_iter().map(|r| {
                 let id = r.id as u16;
-                (id, Arc::new(SpellData::from_row(r, id)))
+                let mut s = SpellData::from_row(r, id);
+                s.damage_shield_type = ds_types.get(&u32::from(id)).copied().unwrap_or(0);
+                (id, Arc::new(s))
             }));
         }
         if failed_reads == 0 {

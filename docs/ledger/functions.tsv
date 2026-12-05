@@ -14380,7 +14380,7 @@ common/shareddb.cpp SharedDatabase::GetSharedPlatinum	present	crates/zone/src/zo
 common/shareddb.cpp SharedDatabase::GetSpellsCount	unknown		-	
 common/shareddb.cpp SharedDatabase::IterateItems	unknown		-	
 common/shareddb.cpp SharedDatabase::LoadCharacterInspectMessage	unknown		-	
-common/shareddb.cpp SharedDatabase::LoadDamageShieldTypes	unknown		-	
+common/shareddb.cpp SharedDatabase::LoadDamageShieldTypes	present	crates/zone/src/spell_data.rs	-	
 common/shareddb.cpp SharedDatabase::LoadItems	present	crates/tools/src/shared_memory.rs	-	2 definitions
 common/shareddb.cpp SharedDatabase::LoadSpells	present	crates/tools/src/shared_memory.rs	-	2 definitions
 common/shareddb.cpp SharedDatabase::SaveCharacterInspectMessage	unknown		-	

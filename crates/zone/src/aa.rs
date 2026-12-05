@@ -913,21 +913,18 @@ impl Server {
         if value == 0 || (ability.charges > 0 && charges < 1) {
             return;
         }
+        let slot = self.entity.clients.get(&id).map_or(rank.spell_type, |c| {
+            c.aa_slot(Some(ability.id), rank.spell_type)
+        });
         if self
             .hooks
             .clone()
-            .aa_activate(
-                self,
-                id,
-                ability.id as u32,
-                rank.spell_type as u32,
-                rank.recast_time,
-            )
+            .aa_activate(self, id, ability.id as u32, slot as u32, rank.recast_time)
             .await
         {
             return;
         }
-        let timer_type = rank.spell_type as u32 + crate::ptimer::AA_START;
+        let timer_type = slot as u32 + crate::ptimer::AA_START;
         let now = crate::unix_now() as u32;
         // the cooldown
         let Some(c) = self.cl(id) else { return };
@@ -1090,7 +1087,7 @@ impl Server {
         if let Some(next) = data.next_of(rank)
             && let Some(p) = env.rank_packet(ability.id, next.current_value)
         {
-            c.queue(OP_SendAATable, p);
+            c.queue_aa_rank(p);
         }
         c.aa.bonuses = env.calc_bonuses(&c.aa);
         c.calc_bonuses(&self.combat_data, &self.rules);
@@ -1175,7 +1172,12 @@ impl Server {
         let Some(rank) = zone.aa.rank(rank_id) else {
             return;
         };
-        let (spell_type, ability) = (rank.spell_type, rank.ability);
+        let ability = rank.ability;
+        let spell_type = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(rank.spell_type, |c| c.aa_slot(ability, rank.spell_type));
         if let Some(a) = ability {
             self.expend_aa_charge(id, a).await;
         }
@@ -1342,10 +1344,29 @@ impl Client {
         self.queue(OP_RespondAA, p);
     }
 
+    /// The slot the client's timer of `ability` uses: the fork's (`aa_timer_slots`) or the rank's `spell_type`
+    pub fn aa_slot(&self, ability: Option<i32>, spell_type: i32) -> i32 {
+        ability
+            .and_then(|a| self.aa_timer_slots.get(&a))
+            .copied()
+            .unwrap_or(spell_type)
+    }
+
+    /// An AARankInfo body with the fork's timer slot of its ability (`seq` at 28, `spell_type` at 44)
+    fn queue_aa_rank(&mut self, mut p: Vec<u8>) {
+        if p.len() >= 48 {
+            let ability = i32::from_le_bytes(p[28..32].try_into().unwrap());
+            if let Some(&s) = self.aa_timer_slots.get(&ability) {
+                p[44..48].copy_from_slice(&s.to_le_bytes());
+            }
+        }
+        self.queue(OP_SendAATable, p);
+    }
+
     /// Client::SendAlternateAdvancementTable
     pub fn send_aa_table(&mut self, env: &Env) {
         for p in env.table_packets(&self.aa) {
-            self.queue(OP_SendAATable, p);
+            self.queue_aa_rank(p);
         }
     }
 
@@ -1381,7 +1402,7 @@ impl Client {
                 && send_message_and_save
                 && let Some(p) = env.rank_packet(ability.id, next.current_value)
             {
-                self.queue(OP_SendAATable, p);
+                self.queue_aa_rank(p);
             }
         }
         let cost = if ignore_cost { 0 } else { rank.cost };
@@ -1432,7 +1453,19 @@ impl Server {
         let Some((data, rules, required)) = self.aa_parts(id) else {
             return;
         };
+        let abilities: Vec<i32> = data
+            .abilities
+            .values()
+            .filter(|a| a.classes as u32 == 0xFFF_FFFF && !a.grant_only)
+            .filter(|a| {
+                data.rank(a.first_rank_id)
+                    .is_some_and(|r| r.recast_time > 0)
+            })
+            .map(|a| a.id)
+            .collect();
+        let slots = self.hooks.clone().aa_timer_slots(self, id, &abilities);
         let Some(c) = self.cl(id) else { return };
+        c.aa_timer_slots = slots;
         let env = Env {
             data: &data,
             rules,
@@ -1586,10 +1619,15 @@ impl Server {
             .zone
             .as_ref()
             .and_then(|z| z.aa.rank(rank_id))
-            .map(|r| r.spell_type)
+            .map(|r| (r.ability, r.spell_type))
         else {
             return;
         };
+        let rank = self
+            .entity
+            .clients
+            .get(&id)
+            .map_or(rank.1, |c| c.aa_slot(rank.0, rank.1));
         self.send_aa_timer(id, rank as u32, 0, crate::unix_now() as u32);
         if let Some(c) = self.cl(id) {
             c.ptimers.clear(rank as u32 + crate::ptimer::AA_START);
@@ -1620,12 +1658,16 @@ impl Server {
             return;
         };
         let Some(c) = self.cl(id) else { return };
+        let aa_slots = c.aa_timer_slots.clone();
         let types: Vec<u32> =
             c.aa.ranks
                 .iter()
                 .filter_map(|(&ability, &(value, _))| data.ability_and_rank(ability, value as i32))
                 .filter(|(a, _)| a.reset_on_death)
-                .map(|(_, r)| r.spell_type as u32 + crate::ptimer::AA_START)
+                .map(|(a, r)| {
+                    aa_slots.get(&a.id).copied().unwrap_or(r.spell_type) as u32
+                        + crate::ptimer::AA_START
+                })
                 .collect();
         for ty in types {
             c.ptimers.clear(ty);

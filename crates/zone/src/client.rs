@@ -248,6 +248,9 @@ pub struct Client {
     pub suspended_pet_unread: bool,
     /// Client::p_timers (the `timers` table)
     pub ptimers: crate::ptimer::PTimers,
+    /// ability id -> the AA timer slot the client is told for it (`Hooks::aa_timer_slots`); an ability
+    /// not in the map uses its rank's `spell_type`
+    pub aa_timer_slots: std::collections::HashMap<i32, i32>,
     /// the LDoN adventure state (adventure.rs)
     pub adventure: crate::adventure::AdventureClient,
     /// `Hooks::class_mask` of the character (0: its one class)
@@ -495,6 +498,7 @@ impl Client {
             global_chat_limiter: Timer::new(rules.i("Chat:IntervalDurationMS") as u32),
             hpupdate_timer: Timer::new(2000),
             ptimers: Default::default(),
+            aa_timer_slots: Default::default(),
             adventure: Default::default(),
             blocked_buffs: Default::default(),
             pet_blocked_buffs: Default::default(),

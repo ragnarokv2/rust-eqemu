@@ -12,6 +12,7 @@
 use eq_rof2::ops::OP_SomeItemPacketMaybe;
 
 use crate::Server;
+use crate::item_data::ItemData;
 use crate::spell_data::SpellData;
 use eq_rof2::structs::emu::Arrow_Struct;
 
@@ -111,6 +112,29 @@ impl Server {
         .await;
     }
 
+    /// `Mob::SendItemAnimation`: the picture of a client's arrow or thrown item flying at the target (its own item
+    /// type and model, the heading to the target, tilt 125, arc 50), when the damage is done at once.
+    pub(crate) fn send_item_animation(&mut self, from: u16, to: u16, slot: i16, skill: usize) {
+        let Some(item) = (self.entity.clients.get(&from))
+            .and_then(|c| c.items.inv.get(slot))
+            .map(|i| i.item.clone())
+        else {
+            return;
+        };
+        self.send_arrow(
+            from,
+            to,
+            &item,
+            item.ItemType,
+            skill,
+            4.0,
+            0.0,
+            0.0,
+            0.0,
+            None,
+        );
+    }
+
     /// `Mob::ProjectileAnimation` with its `skillInUse`: a skill (not 0) shows the item type of the skill
     /// (`GetItemTypeBySkill`) in place of the item's own.
     #[allow(clippy::too_many_arguments)]
@@ -127,9 +151,6 @@ impl Server {
         id_file: Option<&str>,
         skill: usize,
     ) {
-        let (Some(src), Some(dst)) = (self.combat_body(from), self.combat_body(to)) else {
-            return;
-        };
         let wanted = if item_id == 0 { ARROW_ITEM } else { item_id };
         self.load_items(vec![wanted]).await;
         let Some(item) = self.get_item(wanted) else {
@@ -141,6 +162,29 @@ impl Server {
             crate::combat::item_type_by_skill(skill)
         } else {
             item.ItemType
+        };
+        self.send_arrow(
+            from, to, &item, item_type, skill, speed, angle, tilt, arc, id_file,
+        );
+    }
+
+    /// The `Arrow_Struct` of ProjectileAnimation / SendItemAnimation to the clients near `from`.
+    #[allow(clippy::too_many_arguments)]
+    fn send_arrow(
+        &mut self,
+        from: u16,
+        to: u16,
+        item: &ItemData,
+        item_type: u8,
+        skill: usize,
+        speed: f32,
+        angle: f32,
+        tilt: f32,
+        arc: f32,
+        id_file: Option<&str>,
+    ) {
+        let (Some(src), Some(dst)) = (self.combat_body(from), self.combat_body(to)) else {
+            return;
         };
         let speed = if speed == 0.0 { 4.0 } else { speed };
         // CalculateHeadingToTarget
@@ -159,6 +203,7 @@ impl Server {
         p.target_id = u32::from(to);
         p.item_id = item.ID;
         p.item_type = item_type;
+        p.skill = skill as u8;
         p.velocity = speed;
         p.launch_angle = angle;
         p.tilt = if tilt == 0.0 { 125.0 } else { tilt };

@@ -2774,6 +2774,34 @@ pub(crate) mod tests {
         assert_eq!(left(&s), Some(-1000));
     }
 
+    /// `ApplySpellBuff` with a set duration lands the whole spell (here an illusion), then keeps the set time.
+    #[tokio::test]
+    async fn a_timed_quest_buff_runs_the_spells_effects() {
+        let (mut s, caster, _npc) = zone_fixture();
+        let mut buff = spell(102, 58, 60, 10, false);
+        buff.formula.good_effect = 1;
+        buff.formula.target_type = 6; // self
+        s.spells.insert_for_test(buff);
+        s.quest_act(
+            caster,
+            eq_quest_lua::ActOp::ApplySpellBuff {
+                spell: 102,
+                duration: 50,
+            },
+        )
+        .await;
+        let c = &s.entity.clients[&caster];
+        assert_eq!(c.race, 60, "the illusion took");
+        let left: Vec<i32> = c
+            .buffs
+            .slots
+            .iter()
+            .flatten()
+            .map(|b| b.row.ticsremaining)
+            .collect();
+        assert_eq!(left, [50]);
+    }
+
     /// SE_BardAEDot: a pulse (not a buff's first tic) damages a target that stands still; a moving one takes
     /// nothing unless `Spells:PreNerfBardAEDoT`.
     #[tokio::test]

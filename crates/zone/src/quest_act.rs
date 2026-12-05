@@ -70,17 +70,26 @@ impl Server {
                 if entry.formula.buff_duration == 0 {
                     return;
                 }
-                if duration == 0 {
-                    self.spell_on_target(id, id, entry.id).await;
-                } else {
-                    // shortcut: a set duration adds the buff slot (apply_spell_buff), the spell's other
-                    // effects run only for the normal duration
+                self.spell_on_target(id, id, entry.id).await;
+                if duration != 0 {
+                    // SpellOnTarget(.., duration): the buff lands with all its effects, then keeps the set time
                     let d = if duration <= -1 {
                         PERMANENT_BUFF_DURATION
                     } else {
                         duration
                     };
-                    self.apply_spell_buff(id, entry.id, d);
+                    let mut set = false;
+                    if let Some(b) = self.buffs_mut(id) {
+                        for b in b.slots.iter_mut().flatten() {
+                            if b.row.spell_id == entry.id {
+                                b.row.ticsremaining = d;
+                                set = true;
+                            }
+                        }
+                    }
+                    if set {
+                        self.send_buffs_to_own_client(id);
+                    }
                 }
             }
             // Mob::SetBuffDuration

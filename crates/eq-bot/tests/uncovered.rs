@@ -1009,3 +1009,159 @@ fn group7_the_tradeskill_window_finds_and_shows_a_recipe() {
         );
     });
 }
+
+/// An alternate currency merchant (class 70) beside the start point: currency 90 is counted in rations (1425), its one
+/// ware is Journeyman's Boots (2300) for 5.
+fn alt_merchant_tables() -> Vec<String> {
+    vec![
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 2300)".into(),
+        "INSERT INTO {p}alternate_currency (id, item_id) VALUES (90, 1425)".into(),
+        "INSERT INTO {p}npc_types (id, name, level, race, class, hp, gender, bodytype, merchant_id, alt_currency_id) \
+         VALUES (1900070, 'Alt_Merchant_Cov', 50, 1, 70, 100, 0, 1, 1900070, 90)"
+            .into(),
+        "INSERT INTO {p}merchantlist (merchantid, slot, item, alt_currency_cost, probability) VALUES (1900070, 1, 2300, 5, 100)"
+            .into(),
+        "INSERT INTO {p}spawngroup (id, name) VALUES (1900070, 'cov1900070')".into(),
+        "INSERT INTO {p}spawnentry (spawngroupID, npcID, chance) VALUES (1900070, 1900070, 100)".into(),
+        "INSERT INTO {p}spawn2 (id, spawngroupID, zone, version, x, y, z, heading, respawntime, variance) \
+         SELECT 1900070, 1900070, '{short}', 0, x + 3, y, z, 0, 10, 0 FROM {p}start_zones WHERE zone_id = {zid} LIMIT 1"
+            .into(),
+        "REPLACE INTO {p}rule_values (ruleset_id, rule_name, rule_value) VALUES (1, 'Merchant:EnableAltCurrencySell', 'true')"
+            .into(),
+    ]
+}
+
+/// The alternate currency merchant's window: its list (OP_AltCurrencyMerchantRequest), a purchase that takes the
+/// currency (OP_AltCurrencyPurchase), the sell price of the ware (OP_AltCurrencySellSelection) and its sale back
+/// (OP_AltCurrencySell), then currency made into items and the items back into currency (OP_AltCurrencyReclaim).
+#[test]
+fn group7_an_alternate_currency_merchant_buys_and_sells() {
+    run_with(alt_merchant_tables(), |st| async move {
+        let name = "Altbot";
+        let mut bot = st.new_character("altbot", name).await;
+        let p = st.prefix.clone();
+        let cid = format!("(SELECT id FROM {p}character_data WHERE name = '{name}')");
+        st.conn()
+            .await
+            .query_drop(format!(
+                "INSERT INTO {p}character_alt_currency (char_id, currency_id, amount) SELECT id, 90, 20 FROM {p}character_data WHERE name = '{name}'"
+            ))
+            .await
+            .unwrap();
+        st.enter(&mut bot, name).await;
+        let t = Duration::from_secs(5);
+        bot.wait_until(
+            |m| {
+                m.spawns
+                    .values()
+                    .any(|s| s.info.name.contains("Alt_Merchant"))
+            },
+            Duration::from_secs(15),
+        )
+        .await
+        .expect("the merchant spawns");
+        let (npc, x, y, z) = bot.with_model(|m| {
+            let s = m
+                .spawns
+                .values()
+                .find(|s| s.info.name.contains("Alt_Merchant"))
+                .unwrap();
+            (s.info.id, s.info.x, s.info.y, s.info.z)
+        });
+        bot.move_to_and_wait(x - 2.0, y, z, Duration::from_secs(10))
+            .await
+            .expect("walk to the merchant");
+        let amount = |n: u32| {
+            format!(
+                "SELECT COUNT(*) FROM {p}character_alt_currency WHERE char_id = {cid} AND currency_id = 90 AND amount = {n}"
+            )
+        };
+
+        let since = bot.op_count(ops::OP_AltCurrencyMerchantReply);
+        bot.send_raw(
+            ops::OP_AltCurrencyMerchantRequest,
+            npc.to_le_bytes().to_vec(),
+        );
+        assert!(
+            bot.wait_op(ops::OP_AltCurrencyMerchantReply, since, t)
+                .await,
+            "the merchant's list is sent"
+        );
+
+        // AltCurrencyPurchaseItem_Struct {merchant_entity_id, item_id, unknown}
+        let mut buy = npc.to_le_bytes().to_vec();
+        buy.extend(2300u32.to_le_bytes());
+        buy.extend(0u32.to_le_bytes());
+        bot.send_raw(ops::OP_AltCurrencyPurchase, buy);
+        assert_eq!(
+            until_count(&st, &amount(15), 1, 10).await,
+            1,
+            "the boots cost 5 of the 20"
+        );
+        bot.wait_until(
+            |m| m.inv.values().any(|i| *i == 2300),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("the boots are in the inventory");
+        let slot = bot.item_slot(2300).unwrap();
+
+        // RoF2 AltCurrencySelectItem_Struct {merchant_entity_id, inventory_slot (typeless), 40 bytes}
+        let typeless = |slot: i16| -> Vec<u8> {
+            [slot, -1, -1, 0]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect()
+        };
+        let mut select = npc.to_le_bytes().to_vec();
+        select.extend(typeless(slot));
+        select.resize(48, 0);
+        let since = bot.op_count(ops::OP_AltCurrencySellSelection);
+        bot.send_raw(ops::OP_AltCurrencySellSelection, select);
+        assert!(
+            bot.wait_op(ops::OP_AltCurrencySellSelection, since, t)
+                .await,
+            "the sell price is sent"
+        );
+
+        // RoF2 AltCurrencySellItem_Struct {merchant_entity_id, inventory_slot, charges, cost}
+        let mut sell = npc.to_le_bytes().to_vec();
+        sell.extend(typeless(slot));
+        sell.extend(1u32.to_le_bytes());
+        sell.extend(0u32.to_le_bytes());
+        let since = bot.op_count(ops::OP_AltCurrencySell);
+        bot.send_raw(ops::OP_AltCurrencySell, sell);
+        assert!(
+            bot.wait_op(ops::OP_AltCurrencySell, since, t).await,
+            "the sale is answered"
+        );
+        bot.forget_slot(slot);
+
+        // AltCurrencyReclaim_Struct {currency_id, unknown, count, reclaim_flag}: 3 units out as items, then back
+        let before: u32 = st
+            .conn()
+            .await
+            .query_first(format!("SELECT amount FROM {p}character_alt_currency WHERE char_id = {cid} AND currency_id = 90"))
+            .await
+            .unwrap()
+            .unwrap();
+        let reclaim = |count: u32, flag: u32| -> Vec<u8> {
+            [90u32, 0, count, flag]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect()
+        };
+        bot.send_raw(ops::OP_AltCurrencyReclaim, reclaim(3, 0));
+        assert_eq!(
+            until_count(&st, &amount(before - 3), 1, 10).await,
+            1,
+            "3 units became rations"
+        );
+        bot.send_raw(ops::OP_AltCurrencyReclaim, reclaim(0, 1));
+        assert_eq!(
+            until_count(&st, &amount(before), 1, 10).await,
+            1,
+            "the rations went back to the count"
+        );
+    });
+}

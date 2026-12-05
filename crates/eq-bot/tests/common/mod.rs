@@ -169,6 +169,8 @@ const EMPTY: &[&str] = &[
     "faction_association",
     "global_loot",
     "alternate_currency",
+    // Client::GetAlternateCurrencyValue (the alt currency merchant scenario)
+    "character_alt_currency",
     "aa_ability",
     "ldon_trap_templates",
     "ldon_trap_entries",

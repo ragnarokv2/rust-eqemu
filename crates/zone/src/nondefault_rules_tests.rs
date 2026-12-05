@@ -380,8 +380,9 @@ impl eq_formulas::rng::EqRandom for NoRoll {
     }
 }
 
-// Mob::CheckStackConflict / GetSpellResurrectionSicknessCheck: Spells:ResurrectionEffectBlock decides what a stacking
-// conflict with the resurrection sickness does (0 as any buff, 1 the new buff is refused, 2 it takes a slot of its own).
+// Mob::CheckStackConflict: every buff stacks with the resurrection sickness (IsResurrectionEffects returns 0 before
+// any check, so GetSpellResurrectionSicknessCheck's Spells:ResurrectionEffectBlock never decides). Before, the rule
+// refused a weaker buff or gave it a slot of its own.
 #[test]
 fn resurrection_effect_block() {
     use crate::buffs::{Buff, Stack, compare_res};
@@ -394,7 +395,7 @@ fn resurrection_effect_block() {
         row: buff_row(id),
         caster: c,
     };
-    let run = |rule: i32| {
+    let run = |rule: Option<i32>| {
         compare_res(
             s.rules.f(),
             (&old, &b(756)),
@@ -406,16 +407,19 @@ fn resurrection_effect_block() {
             &mut NoRoll,
         )
     };
-    assert_eq!(run(0), Stack::Reject, "a weaker buff is refused as any");
-    assert_eq!(run(1), Stack::Reject);
-    assert_eq!(run(2), Stack::Coexist, "the sickness does not block it");
-    // the rule applies only to the resurrection sickness
-    // the upstream default is 2
-    assert_eq!(s.res_block_rule(756), 2);
-    assert_eq!(s.res_block_rule(991), 0);
+    assert_eq!(
+        run(None),
+        Stack::Reject,
+        "a weaker buff is refused by any other buff"
+    );
+    assert_eq!(run(Some(1)), Stack::Coexist);
+    assert_eq!(run(Some(2)), Stack::Coexist);
+    // only the resurrection sickness is one (the rule is still read: the upstream default is 2)
+    assert_eq!(s.res_block_rule(756), Some(2));
+    assert_eq!(s.res_block_rule(991), None);
     let mut s = s;
     s.rules.set("Spells:ResurrectionEffectBlock", "1");
-    assert_eq!(s.res_block_rule(756), 1);
+    assert_eq!(s.res_block_rule(756), Some(1));
 }
 
 // Client::SendHPUpdateMarquee: Character:MarqueeHPUpdates shows "Health: n%%" (the C++ leaves the "%%") on a change.

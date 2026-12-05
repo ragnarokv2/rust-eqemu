@@ -782,7 +782,8 @@ fn group7_small_window_requests_are_answered() {
     let tweaks = vec![
         "INSERT INTO {p}books (name, txtfile, language) VALUES ('BotBook', 'A tale of bots', 0)"
             .to_string(),
-        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+        // the ration, and the Ebon Crystal (Zone:EbonCrystalItemID)
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id IN (1425, 40902)".to_string(),
     ];
     run_with(tweaks, |st| async move {
         let (name, other) = ("Askbot", "Busybot");
@@ -790,6 +791,15 @@ fn group7_small_window_requests_are_answered() {
         let mut busy = st.new_character("busybot", other).await;
         // a ration in the primary hand: what the bandolier below records
         give(&st, name, 13, 1425, 1).await;
+        // five Ebon Crystals to turn into items and back
+        st.conn()
+            .await
+            .query_drop(format!(
+                "REPLACE INTO {p}character_currency (id, ebon_crystals) SELECT id, 5 FROM {p}character_data WHERE name = '{name}'",
+                p = st.prefix
+            ))
+            .await
+            .unwrap();
         st.enter(&mut bot, name).await;
         st.enter(&mut busy, other).await;
         let t = Duration::from_secs(5);
@@ -904,6 +914,37 @@ fn group7_small_window_requests_are_answered() {
         remove[0..4].copy_from_slice(&1u32.to_le_bytes());
         bot.send_raw(ops::OP_Bandolier, remove);
         assert_eq!(until_count(&st, &sql, 0, 10).await, 0, "and removed");
+
+        // the augmentation window's name of an item (RoF2 AugmentInfo_Struct {itemid, window, info[64], unknown})
+        let mut info = 1425u32.to_le_bytes().to_vec();
+        info.resize(76, 0);
+        let since = bot.op_count(ops::OP_AugmentInfo);
+        bot.send_raw(ops::OP_AugmentInfo, info);
+        assert!(
+            bot.wait_op(ops::OP_AugmentInfo, since, t).await,
+            "the item's name is sent"
+        );
+
+        // two Ebon Crystals out of the count (CrystalReclaim_Struct {type 5 = ebon, amount}), then all reclaimed
+        let ebon = |n: u32| {
+            format!(
+                "SELECT COUNT(*) FROM {p}character_currency WHERE id = {cid} AND ebon_crystals = {n}"
+            )
+        };
+        let mut create = 5u32.to_le_bytes().to_vec();
+        create.extend(2u32.to_le_bytes());
+        bot.send_raw(ops::OP_CrystalCreate, create);
+        assert_eq!(
+            until_count(&st, &ebon(3), 1, 10).await,
+            1,
+            "two crystals became items"
+        );
+        bot.send_raw(ops::OP_CrystalReclaim, vec![]);
+        assert_eq!(
+            until_count(&st, &ebon(5), 1, 10).await,
+            1,
+            "the items went back to the count"
+        );
     });
 }
 

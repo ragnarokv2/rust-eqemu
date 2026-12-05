@@ -939,9 +939,13 @@ impl Server {
         }
     }
 
-    /// Mob::ShowBuffs: a popup table of the target's buffs
     fn show_buffs(&mut self, id: u16) {
         let t = self.any_target(id);
+        self.show_buffs_of(id, t);
+    }
+
+    /// Mob::ShowBuffs: a popup table of `t`'s buffs for client `id`
+    pub(crate) fn show_buffs_of(&mut self, id: u16, t: Tgt) {
         let mut rows = vec![
             ["Slot", "Spell", "Spell ID", "Duration", "Hits"]
                 .map(String::from)

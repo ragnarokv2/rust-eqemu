@@ -203,21 +203,37 @@ impl Server {
         b
     }
 
-    /// OP_DzCompass: the compass of every dynamic zone the client belongs to whose compass is in this zone
+    /// OP_DzCompass (Client::SendDzCompassUpdate): the compass of every dynamic zone the client
+    /// belongs to whose compass is in this zone, and for one with a switch id the first door
+    /// (lowest door id) here with that switch
     pub fn dz_compass_packet(&self, char_id: u32, quest: Option<[f32; 3]>) -> Vec<u8> {
         let cur = self.zone.as_ref().map_or(0, |z| z.zone_id);
         let mut entries = vec![];
+        let entry = |d: &Dz, switch_id: i32, [x, y, z]: [f32; 3]| {
+            let mut e = vec![];
+            e.extend((d.zone_id as u16).to_le_bytes());
+            e.extend((d.instance_id as u16).to_le_bytes());
+            e.extend(u32::from(d.kind).to_le_bytes());
+            e.extend(switch_id.to_le_bytes());
+            for v in [y, x, z] {
+                e.extend(v.to_le_bytes());
+            }
+            e
+        };
         for d in self.dzs.values().filter(|d| d.has_member(char_id)) {
             if d.compass.zone_id != 0 && d.compass.zone_id == cur {
-                let mut e = vec![];
-                e.extend((d.zone_id as u16).to_le_bytes());
-                e.extend((d.instance_id as u16).to_le_bytes());
-                e.extend(u32::from(d.kind).to_le_bytes());
-                e.extend(0u32.to_le_bytes());
-                for v in [d.compass.y, d.compass.x, d.compass.z] {
-                    e.extend(v.to_le_bytes());
-                }
-                entries.push(e);
+                entries.push(entry(d, 0, [d.compass.x, d.compass.y, d.compass.z]));
+            }
+            if d.switch_id != 0
+                && let Some(door) = self
+                    .entity
+                    .doors
+                    .values()
+                    .filter(|o| o.row.dz_switch_id == d.switch_id)
+                    .min_by_key(|o| o.door_id)
+            {
+                let r = &door.row;
+                entries.push(entry(d, d.switch_id, [r.pos_x, r.pos_y, r.pos_z]));
             }
         }
         // the compass set by `MarkSingleCompassLoc`: no dynamic zone ids
@@ -2040,6 +2056,33 @@ mod tests {
         s.quest_move_pc_dynamic_zone(id, "3", 7, true);
         let (_, p) = s.cl(id).unwrap().outbox.last().unwrap().clone();
         assert_eq!(&p[..4], &str_id::DZ_WAY_IS_BLOCKED.to_le_bytes());
+    }
+
+    /// Client::SendDzCompassUpdate: a dynamic zone with a switch id points the compass at the
+    /// lowest door here with that switch. Before, only the dynamic zone's own compass was sent.
+    #[tokio::test]
+    async fn the_compass_points_at_the_dz_switch_door() {
+        let (mut s, _) = switch_fixture();
+        for (eid, doorid, x) in [(40u16, 7, 70.0), (41, 3, 30.0)] {
+            let row = eq_db_repos::tables::doors::Doors {
+                doorid,
+                dz_switch_id: 9,
+                pos_x: x,
+                pos_y: 1.0,
+                pos_z: 2.0,
+                ..Default::default()
+            };
+            let mut d = crate::doors::Door::new(row);
+            d.entity_id = eid;
+            s.entity.doors.insert(eid, d);
+        }
+        let p = s.dz_compass_packet(2, None);
+        // dz 10 and 11 both have switch 9: one entry each, at door 3
+        assert_eq!(&p[4..8], &2u32.to_le_bytes());
+        let e = &p[8..32];
+        assert_eq!(&e[8..12], &9i32.to_le_bytes());
+        assert_eq!(&e[12..16], &1.0f32.to_le_bytes(), "y");
+        assert_eq!(&e[16..20], &30.0f32.to_le_bytes(), "x");
     }
 
     #[tokio::test]

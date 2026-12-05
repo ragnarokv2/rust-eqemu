@@ -1182,7 +1182,7 @@ zone/client.cpp Client::SendCrossZoneMessageString	present	crates/zone/src/dz.rs
 zone/client.cpp Client::SendCrystalCounts	present	crates/zone/src/augments.rs	-	evidence.tsv
 zone/client.cpp Client::SendDisciplineTimers	present	crates/zone/src/gmcmd_rest.rs	-	
 zone/client.cpp Client::SendDynamicZoneUpdates	unknown		-	
-zone/client.cpp Client::SendDzCompassUpdate	unknown		-	
+zone/client.cpp Client::SendDzCompassUpdate	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendDzLockoutTimers	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::SendEnduranceUpdate	present	crates/zone/src/vitals.rs	-	evidence.tsv
 zone/client.cpp Client::SendFactionMessage	present	crates/zone/src/faction.rs	-	

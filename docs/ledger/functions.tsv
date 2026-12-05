@@ -1803,8 +1803,8 @@ zone/corpse.cpp Corpse::DepopNPCCorpse	present	crates/zone/src/corpse.rs	-	evide
 zone/corpse.cpp Corpse::DepopPlayerCorpse	present	crates/zone/src/gmcmd_rest4.rs	-	
 zone/corpse.cpp Corpse::EndLoot	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::FillSpawnStruct	present	crates/zone/src/death.rs	-	evidence.tsv
-zone/corpse.cpp Corpse::GetEquipmentColor	unknown		-	
-zone/corpse.cpp Corpse::GetEquippedItemFromTextureSlot	unknown		-	
+zone/corpse.cpp Corpse::GetEquipmentColor	present	crates/zone/src/player_corpse.rs	-	
+zone/corpse.cpp Corpse::GetEquippedItemFromTextureSlot	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
 zone/corpse.cpp Corpse::GetItem	present	crates/zone/src/corpse.rs	-	
 zone/corpse.cpp Corpse::GetItemIDBySlot	present	crates/eq-quest-lua/src/mob_api.rs	-	evidence.tsv
@@ -1836,7 +1836,7 @@ zone/corpse.cpp Corpse::SetRezTimer	present	crates/zone/src/player_corpse.rs	-
 zone/corpse.cpp Corpse::Spawn	present	crates/zone/src/worldops.rs	-	
 zone/corpse.cpp Corpse::Summon	present	crates/zone/src/gm_opcodes.rs	-	
 zone/corpse.cpp Corpse::SyncEntityVariablesToCorpseDB	excluded	never called upstream (declared and defined in corpse.h/.cpp only)	-	evidence.tsv
-zone/corpse.cpp Corpse::UpdateEquipmentLight	unknown		-	
+zone/corpse.cpp Corpse::UpdateEquipmentLight	present	crates/zone/src/player_corpse.rs	-	
 zone/corpse.cpp Corpse::~Corpse	excluded	a destructor: the corpse is dropped with the entity list	-	evidence.tsv
 zone/dialogue_window.cpp DialogueWindow::Break	unknown		-	
 zone/dialogue_window.cpp DialogueWindow::CenterMessage	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	
@@ -3726,7 +3726,7 @@ zone/loot.cpp NPC::CheckTrivialMinMaxLevelDrop	present	crates/zone/src/loot.rs	-
 zone/loot.cpp NPC::ClearLootItems	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::CountItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/loot.cpp NPC::GetFirstLootSlotByItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/loot.cpp NPC::GetItem	unknown		-	
+zone/loot.cpp NPC::GetItem	excluded	no caller (grep zone/ world/ common/, Lua included; the name matches only other classes' GetItem)	-	evidence.tsv
 zone/loot.cpp NPC::GetLootItemIDBySlot	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/loot.cpp NPC::HasItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/loot.cpp NPC::MeetsLootDropLevelRequirements	present	crates/zone/src/loot.rs	-	

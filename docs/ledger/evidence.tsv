@@ -4260,3 +4260,4 @@ functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared
 functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client.cpp Client::GetATKRating	excluded		only the zone's web API (api_service.cpp) calls it; bots have their own
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
+functions	zone/loot.cpp NPC::GetItem	excluded		no caller (grep zone/ world/ common/, Lua included; the name matches only other classes' GetItem)

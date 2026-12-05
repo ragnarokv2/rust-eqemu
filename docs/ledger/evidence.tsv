@@ -699,3 +699,23 @@ functions	zone/groups.cpp Group::SetGroupPullerTarget	present	crates/zone/src/gr
 functions	zone/groups.cpp Group::SetGroupTankTarget	present	crates/zone/src/group_roles.rs	/// Group::SetGroupAssistTarget / SetGroupTankTarget / SetGroupPullerTarget
 functions	zone/groups.cpp Group::SetMainAssist	present	crates/zone/src/groups.rs	group.roles.main_assist = row.assist;
 functions	zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	group.roles.puller = row.puller;
+functions	zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	// TeleportGroup(sender, zone_id, instance_id, x, y, z, h): every client member but the sender
+functions	zone/groups.cpp Group::UnDelegateMainAssist	present	crates/zone/src/group_roles.rs	/// Group::UnDelegateMainTank / UnDelegateMainAssist / UnDelegatePuller
+functions	zone/groups.cpp Group::UnDelegatePuller	present	crates/zone/src/group_roles.rs	/// Group::UnDelegateMainTank / UnDelegateMainAssist / UnDelegatePuller
+functions	zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/groups.rs	pub async fn client_connect_group(&mut self, id: u16) {
+functions	zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	pub(crate) fn group_zone_clients(&self, gid: u32) -> Vec<u16> {
+functions	zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	// Group::DisbandGroup: the members' marks go (and the pointers to the marked NPCs)
+functions	zone/raids.cpp Raid::AddBot	excluded		S1 bots
+functions	zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	SE_BALANCE_HP | SE_BALANCE_MANA => {
+functions	zone/raids.cpp Raid::ChangeLootType	present	crates/zone/src/raids.rs	async fn raid_set_loot_type(&mut self, rid: u32, t: u32) {
+functions	zone/raids.cpp Raid::CheckGroupMentor	excluded		trivial: only caches the mentoree Client pointer of a raid group; Rust keeps the mentoree by name (Raid::group_mentor) and resolves it when exp is paid
+functions	zone/raids.cpp Raid::ClearGroupMentor	present	crates/zone/src/leadership.rs	(String::new(), 0)
+functions	zone/raids.cpp Raid::EmptyRaidMembers	present	crates/zone/src/raids.rs	let mut raid = Raid::new(rid, "");
+functions	zone/raids.cpp Raid::FindNextRaidDelegateSlot	present	crates/zone/src/raid_roles.rs	let slot = taken.iter().position(|n| n.is_empty());
+functions	zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api.rs	m.add_method("GetClientByIndex", |lua, r, i: i64| {
+functions	zone/raids.cpp Raid::GetClientNameByIndex	present	crates/zone/src/adventure.rs	r.members.iter().map(|m| m.name.clone()).collect()
+functions	zone/raids.cpp Raid::GetGroupLeader	present	crates/zone/src/raids.rs	pub fn group_leader(&self, gid: u32) -> Option<&RaidMember> {
+functions	zone/raids.cpp Raid::GetHighestLevel	present	crates/zone/src/raids.rs	let highest = r.members.iter().map(|m| m.level).max().unwrap_or(1);
+functions	zone/raids.cpp Raid::GetMembers	present	crates/zone/src/raids.rs	pub members: Vec<RaidMember>,
+functions	zone/raids.cpp Raid::GetMembersWithNotes	present	crates/zone/src/raids.rs	pub notes: Vec<(String, String)>,
+functions	zone/raids.cpp Raid::GetPlayerIndex	present	crates/zone/src/raids.rs	pub fn member(&self, name: &str) -> Option<&RaidMember> {

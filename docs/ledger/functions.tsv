@@ -3486,17 +3486,17 @@ zone/groups.cpp Group::SetMainTank	present	crates/zone/src/groups.rs	-
 zone/groups.cpp Group::SetNPCMarker	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::SetPuller	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::SplitMoney	present	crates/zone/src/titles.rs	-	
-zone/groups.cpp Group::TeleportGroup	unknown		-	
-zone/groups.cpp Group::UnDelegateMainAssist	unknown		-	
+zone/groups.cpp Group::TeleportGroup	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/groups.cpp Group::UnDelegateMainAssist	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::UnDelegateMainTank	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::UnDelegateMarkNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::UnDelegatePuller	unknown		-	
+zone/groups.cpp Group::UnDelegatePuller	present	crates/zone/src/group_roles.rs	-	evidence.tsv
 zone/groups.cpp Group::UnMarkNPC	present	crates/zone/src/group_roles.rs	-	
 zone/groups.cpp Group::UpdateGroupAAs	present	crates/zone/src/leadership.rs	-	
-zone/groups.cpp Group::UpdatePlayer	unknown		-	
+zone/groups.cpp Group::UpdatePlayer	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/groups.cpp Group::UpdateXTargetMarkedNPC	present	crates/zone/src/group_roles.rs	-	
-zone/groups.cpp Group::VerifyGroup	unknown		-	
-zone/groups.cpp Group::~Group	unknown		-	
+zone/groups.cpp Group::VerifyGroup	present	crates/zone/src/group_roles.rs	-	evidence.tsv
+zone/groups.cpp Group::~Group	present	crates/zone/src/groups.rs	-	evidence.tsv
 zone/guild.cpp Client::RefreshGuildInfo	unknown		-	
 zone/guild.cpp Client::SendGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/guild.cpp Client::SendGuildDeletePacket	unknown		-	
@@ -10527,32 +10527,32 @@ zone/questmgr.cpp QuestManager::whisper	unknown		-
 zone/questmgr.cpp QuestManager::write	unknown		-	
 zone/questmgr.cpp QuestManager::ze	unknown		-	
 zone/questmgr.cpp QuestManager::~QuestManager	unknown		-	
-zone/raids.cpp Raid::AddBot	unknown		-	
+zone/raids.cpp Raid::AddBot	excluded	S1 bots	-	evidence.tsv
 zone/raids.cpp Raid::AddMember	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::AddRaidLooter	unknown		-	
 zone/raids.cpp Raid::AnyMemberHasDzLockout	unknown		-	
 zone/raids.cpp Raid::BalanceHP	present	crates/eq-quest-lua/src/api.rs	-	
-zone/raids.cpp Raid::BalanceMana	unknown		-	
+zone/raids.cpp Raid::BalanceMana	present	crates/zone/src/spell_tail.rs	-	evidence.tsv
 zone/raids.cpp Raid::CastGroupSpell	present	crates/zone/src/quest_group.rs	-	
-zone/raids.cpp Raid::ChangeLootType	unknown		-	
-zone/raids.cpp Raid::CheckGroupMentor	unknown		-	
-zone/raids.cpp Raid::ClearGroupMentor	unknown		-	
+zone/raids.cpp Raid::ChangeLootType	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::CheckGroupMentor	excluded	trivial: only caches the mentoree Client pointer of a raid group; Rust keeps the mentoree by name (Raid::group_mentor) and resolves it when exp is paid	-	evidence.tsv
+zone/raids.cpp Raid::ClearGroupMentor	present	crates/zone/src/leadership.rs	-	evidence.tsv
 zone/raids.cpp Raid::DelegateAbilityAssist	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::DelegateAbilityMark	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::DisbandRaid	present	crates/zone/src/raids.rs	-	
-zone/raids.cpp Raid::EmptyRaidMembers	unknown		-	
-zone/raids.cpp Raid::FindNextRaidDelegateSlot	unknown		-	
+zone/raids.cpp Raid::EmptyRaidMembers	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::FindNextRaidDelegateSlot	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetAvgLevel	present	crates/zone/src/quest_mob_get.rs	-	
-zone/raids.cpp Raid::GetClientByIndex	unknown		-	
-zone/raids.cpp Raid::GetClientNameByIndex	unknown		-	
+zone/raids.cpp Raid::GetClientByIndex	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/raids.cpp Raid::GetClientNameByIndex	present	crates/zone/src/adventure.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetFreeGroup	present	crates/zone/src/raids.rs	-	
 zone/raids.cpp Raid::GetGroup	present	crates/zone/src/party_health.rs	-	2 definitions
-zone/raids.cpp Raid::GetGroupLeader	unknown		-	
-zone/raids.cpp Raid::GetHighestLevel	unknown		-	
+zone/raids.cpp Raid::GetGroupLeader	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::GetHighestLevel	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetLowestLevel	present	crates/zone/src/quest_mob_get.rs	-	
-zone/raids.cpp Raid::GetMembers	unknown		-	
-zone/raids.cpp Raid::GetMembersWithNotes	unknown		-	
-zone/raids.cpp Raid::GetPlayerIndex	unknown		-	2 definitions
+zone/raids.cpp Raid::GetMembers	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::GetMembersWithNotes	present	crates/zone/src/raids.rs	-	evidence.tsv
+zone/raids.cpp Raid::GetPlayerIndex	present	crates/zone/src/raids.rs	-	evidence.tsv
 zone/raids.cpp Raid::GetRaidDetails	unknown		-	
 zone/raids.cpp Raid::GetRaidMainAssistOne	unknown		-	
 zone/raids.cpp Raid::GetTotalRaidDamage	present	crates/zone/src/death.rs	-	

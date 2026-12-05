@@ -24,6 +24,14 @@ the harness works here.
 | `EQBOT_RUST_BIN` | a `cargo build --release` of this tree | a folder with `rust-login`, `rust-world`, `rust-zone` |
 | `EQBOT_COMPARE_OUT` | `$EQBOT_SOAK_OUT`, else the temp folder's `eqbot-soak` | where `compare_<time>.md` and `.json` go |
 
+## On GitHub
+
+The Acceptance workflow's job "comparison, Rust side (linux-x64)" runs the Rust side on every push: a release
+build, 5 bots for 2 minutes, on the PEQ dump. The report goes to the job summary and to two notices (the table,
+and what the bots and the log scan found), and the files to the artifact `compare-rust-linux-x64`. It fails only
+when no bot finishes a loop; the figures are a baseline of a shared runner, to read across runs, not a limit.
+The C++ side is not built there yet (see `docs/superpowers/specs/2026-12-05-differential-probes-design.md`).
+
 ## What runs
 
 - **The same way for both.** Each stack runs as programs (the login server, world and the zone processes), from

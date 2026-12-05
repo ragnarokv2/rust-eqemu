@@ -545,6 +545,26 @@ mod tests {
             .collect()
     }
 
+    /// `Mob::SendWearChangeAndLighting` at zone-in: a wear change per texture slot and the light appearance.
+    /// Before, a client zoning in sent neither.
+    #[tokio::test(flavor = "current_thread")]
+    async fn wear_changes_and_light_go_out() {
+        let (mut s, id) = gm(0);
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.send_wear_change_and_lighting(id);
+        let ops: Vec<eq_rof2::EmuOp> = s.entity.clients[&id]
+            .outbox
+            .iter()
+            .map(|(op, _)| *op)
+            .collect();
+        let wear = ops
+            .iter()
+            .filter(|&&op| op == eq_rof2::ops::OP_WearChange)
+            .count();
+        assert_eq!(wear, 9, "{ops:?}");
+        assert!(ops.contains(&eq_rof2::ops::OP_SpawnAppearance));
+    }
+
     /// `NPC::SetLevel` (Lua SetLevel, #level on an NPC): a higher level plays the level-up glow to the clients
     /// near, every change tells the zone the new level. Before, only the number changed.
     #[tokio::test(flavor = "current_thread")]

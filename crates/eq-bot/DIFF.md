@@ -93,7 +93,7 @@ multi-thread runtime a timer could fire at once), which had made ground spawns r
 
 ### Not ported yet (differences that are the missing feature, not a bug in what exists)
 - Equipment materials in spawns: the own spawn's primary-hand material and tint use byte differ (bytes 163 and 308 of the
-  spawn) and `OP_WearChange` (9) is not sent; the same feature.
+  spawn). (`OP_WearChange` (9) at zone-in is sent now: `Mob::SendWearChangeAndLighting`.)
 - Hunger and thirst (`DoStaminaHungerUpdate`, `OP_Stamina`): `character_data.hunger_level` / `thirst_level` differ after a long run.
 - `OP_SendFindableNPCs` (93), `OP_AggroMeterTargetInfo`/`OP_AggroMeterUpdate`, `OP_TargetBuffs`, `OP_TargetHoTT`,
   `OP_XTargetResponse` (3 vs 1), `OP_PlayerStateAdd`, `OP_MobRename`.

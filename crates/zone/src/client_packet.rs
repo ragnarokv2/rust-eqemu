@@ -1386,6 +1386,23 @@ impl Server {
         }
     }
 
+    /// `Mob::SendWearChangeAndLighting(LastTexture)`: a wear change for each texture slot, then the active light
+    /// (`Mob::UpdateActiveLight`: a player's brightest worn light, an NPC's own) as AppearanceType::Light
+    pub(crate) fn send_wear_change_and_lighting(&mut self, id: u16) {
+        for slot in 0..=8 {
+            self.send_wear_change(id, slot);
+        }
+        let light = if let Some(c) = self.entity.clients.get(&id) {
+            c.items.inv.find_brightest_light_type()
+        } else if let Some(n) = self.entity.npcs.get(&id) {
+            n.light
+        } else {
+            return;
+        };
+        // AppearanceType::Light
+        self.send_appearance(id, 5, u32::from(light), true);
+    }
+
     /// Mob::MakeBuffsPacket(for_target = false) for a client: OP_BuffCreate with every buff
     pub(crate) fn send_buffs_packet(&mut self, id: u16) {
         if let Some(b) = self.make_buffs_packet(id)
@@ -1663,6 +1680,10 @@ impl Server {
             }
         }
         self.send_illusion_wear_changes(id);
+        // Mob::SendWearChangeAndLighting(LastTexture) of the client and of its pet
+        for who in std::iter::once(id).chain(self.pet_of(id)) {
+            self.send_wear_change_and_lighting(who);
+        }
         if let Some(c) = self.cl(id) {
             c.conn_state = ConnState::ClientConnectFinished;
         }
@@ -3067,7 +3088,9 @@ mod exp_bar_tests {
             .filter(|(op, _)| *op == eq_rof2::ops::OP_WearChange)
             .map(|(_, b)| u16::from_le_bytes([b[0], b[1]]))
             .collect();
-        assert_eq!(wear, vec![ids[1]; 7]);
+        assert_eq!(wear.iter().filter(|&&w| w == ids[1]).count(), 7);
+        // and its own wear changes, one per texture slot (Mob::SendWearChangeAndLighting)
+        assert_eq!(wear.iter().filter(|&&w| w == ids[0]).count(), 9);
         let effects: Vec<Vec<u8>> = s.entity.clients[&ids[0]]
             .outbox
             .iter()

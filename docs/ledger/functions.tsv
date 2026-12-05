@@ -7378,7 +7378,7 @@ zone/mob.cpp Mob::SendSavedAppearanceEffects	present	crates/zone/src/client_pack
 zone/mob.cpp Mob::SendSpellEffect	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::SendStatsWindow	present	crates/zone/src/stats_window.rs	-	
 zone/mob.cpp Mob::SendTargetable	present	crates/zone/src/zone_npcs.rs	-	
-zone/mob.cpp Mob::SendWearChangeAndLighting	unknown		-	
+zone/mob.cpp Mob::SendWearChangeAndLighting	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::SentPositionPacket	present	crates/zone/src/spell_corpse.rs	-	
 zone/mob.cpp Mob::SetAppearance	present	crates/zone/src/pets.rs	-	
 zone/mob.cpp Mob::SetAppearanceEffects	present	crates/zone/src/gmcmd_rest26.rs	-	
@@ -7431,7 +7431,7 @@ zone/mob.cpp Mob::TrySpellTrigger	present	crates/zone/src/spell_triggers.rs	-
 zone/mob.cpp Mob::TrySympatheticProc	unknown		-	
 zone/mob.cpp Mob::TryTriggerOnCastRequirement	present	crates/zone/src/spell_restriction.rs	-	
 zone/mob.cpp Mob::TryTwincast	present	crates/zone/src/spells.rs	-	
-zone/mob.cpp Mob::UpdateActiveLight	unknown		-	
+zone/mob.cpp Mob::UpdateActiveLight	present	crates/zone/src/client_packet.rs	-	
 zone/mob.cpp Mob::WipeHateList	present	crates/zone/src/quest_api.rs	-	
 zone/mob.cpp Mob::ZeroInvisibleVars	present	crates/zone/src/combat.rs	-	
 zone/mob.cpp Mob::_GetFearSpeed	present	crates/zone/src/ai.rs	-	

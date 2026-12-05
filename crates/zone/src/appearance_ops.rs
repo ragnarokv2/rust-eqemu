@@ -31,6 +31,7 @@ impl Server {
         }
     }
 
+    /// (the per-mob part, Mob::SendIllusionWearChange, is the loop body; players only)
     /// `EntityList::SendIllusionWearChange(client)`: a client that zones in is sent the look of every other
     /// player under an illusion (a buff, an item or an AA with SE_Illusion), slot by slot. shortcut: players
     /// only, an NPC under an illusion sends none here.

@@ -545,6 +545,47 @@ mod tests {
             .collect()
     }
 
+    /// `NPC::SetLevel` (Lua SetLevel, #level on an NPC): a higher level plays the level-up glow to the clients
+    /// near, every change tells the zone the new level. Before, only the number changed.
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_npc_level_change_shows_the_glow_going_up() {
+        let (mut s, id) = gm(250);
+        let t = std::sync::Arc::new(crate::npc_types::NpcType {
+            level: 10,
+            ..Default::default()
+        });
+        let npc = s.add_npc(crate::npc::Npc::new(t, 0, [1.0, 0.0, 0.0, 0.0], None));
+        let ops = |s: &mut Server| -> Vec<eq_rof2::EmuOp> {
+            let c = s.entity.clients.get_mut(&id).unwrap();
+            c.outbox.drain(..).map(|(op, _)| op).collect()
+        };
+        ops(&mut s);
+        s.npc_set_level(npc, 20);
+        let sent = ops(&mut s);
+        assert!(sent.contains(&eq_rof2::ops::OP_LevelAppearance), "{sent:?}");
+        assert!(sent.contains(&eq_rof2::ops::OP_SpawnAppearance));
+        assert_eq!(s.entity.npcs[&npc].level, 20);
+        s.npc_set_level(npc, 5);
+        let sent = ops(&mut s);
+        assert!(!sent.contains(&eq_rof2::ops::OP_LevelAppearance));
+        assert!(sent.contains(&eq_rof2::ops::OP_SpawnAppearance));
+    }
+
+    /// `#gearup` without the optional `tool_gearup_armor_sets` table names the SQL file to source (upstream
+    /// downloads and runs it). Before, the command was unknown.
+    #[tokio::test(flavor = "current_thread")]
+    async fn gearup_without_its_table_names_the_sql_file() {
+        let (mut s, id) = gm(250);
+        said(&mut s, id);
+        s.command_dispatch(id, b"#gearup", false).await;
+        let t = said(&mut s, id);
+        assert!(
+            t.iter()
+                .any(|l| l.contains("2020_07_20_tool_gearup_armor_sets.sql")),
+            "{t:?}"
+        );
+    }
+
     /// `#spawn`: a missing gender is the race's default (Mob::GetDefaultGender), "-" is 0
     #[tokio::test(flavor = "current_thread")]
     async fn spawn_takes_the_race_default_gender() {
@@ -630,8 +671,7 @@ mod tests {
     async fn unknown_commands_and_ported_stubs() {
         let (mut s, id) = gm(255);
         assert_eq!(s.command_dispatch(id, b"#nosuchcommand", false).await, -2);
-        assert_eq!(s.command_dispatch(id, b"#gearup", false).await, 0);
-        assert_eq!(said(&mut s, id), ["The command #gearup is not ported yet."]);
+        // every command of the table is ported now (#gearup was the last one this test used as a stub)
     }
 
     #[tokio::test(flavor = "current_thread")]

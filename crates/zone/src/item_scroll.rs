@@ -191,6 +191,7 @@ impl Server {
             self.give_back(id, item_id).await;
             return false;
         }
+        // Client::GetNextAvailableSpellBookSlot
         // GetNextAvailableSpellBookSlot: the first slot without a valid spell
         let slot = self.entity.clients.get(&id).and_then(|c| {
             let b = c.pp.spell_book;

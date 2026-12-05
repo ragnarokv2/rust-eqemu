@@ -124,6 +124,7 @@ pub struct Combat {
     pub hate: HateList,
     /// `RampageArray`: entity ids that hit this NPC, in order (scrubbed in `clear_combat_target`)
     pub rampage: Vec<u16>,
+    /// Mob::IsEnraged
     pub(crate) enraged: bool,
     pub(crate) enrage: TimerState,
     /// `classattack_timer` (1000 ms from creation)
@@ -185,6 +186,7 @@ fn extra_attacks(m: &Mob, kind: u8) -> (i32, i32) {
 }
 
 impl Combat {
+    /// Mob::AddRampage: the `rampage` push below.
     /// `Mob::AddToHateList` bookkeeping on the NPC: the entry, and `AddRampage` for an NPC with
     /// the rampage ability (an id already on the array is not added again).
     pub fn add_hate(&mut self, id: u16, hate: i64, damage: i64, rampage: bool) {
@@ -366,10 +368,12 @@ pub(crate) fn in_range(a: Body, b: Body, hitbox_mod: f32, los: bool) -> bool {
     dx * dx + dy * dy <= limit && (a.flying || dz * dz <= 500.0 || los)
 }
 
+/// Mob::HeadingAngleToMob: the heading angle from a to b
 pub(crate) fn heading(a: Body, b: Body) -> f32 {
     calculate_heading_angle_between_positions(a.pos[0], a.pos[1], b.pos[0], b.pos[1])
 }
 
+/// Mob::IsFacingMob
 pub(crate) fn is_facing(a: Body, b: Body) -> bool {
     let angle = heading(a, b);
     let h = a.pos[3];
@@ -395,6 +399,15 @@ pub(crate) fn can_dual_wield(c: &Client, data: &CombatData) -> bool {
         && (main.is_some()
             || off.is_some()
             || matches!(c.class_, class::MONK | class::BEASTLORD | 26 | 34))
+}
+
+/// `Mob::GetSkillByItemType`: the melee skills of `weapon_skill`, a bow's Archery and a thrown item's Throwing
+pub(crate) fn skill_by_item_type(itemtype: u8) -> usize {
+    match itemtype {
+        5 => skill::ARCHERY,
+        7 | 19 => skill::THROWING,
+        t => weapon_skill(t),
+    }
 }
 
 pub(crate) fn weapon_skill(itemtype: u8) -> usize {
@@ -679,7 +692,7 @@ fn fist(c: &Client, rules: &Rules) -> (i64, i32) {
     )
 }
 
-/// `Mob::GetHandToHandDamage` and `GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
+/// `Mob::GetHandToHandDamage` and `Mob::GetHandToHandDelay` of a (class, level, race) with the hand to hand skill and
 /// whether it wears the monk epic (item 10652 in the hands slot): (damage, delay).
 pub(crate) fn fist_of(
     (class_, level_, race): (u8, u8, u16),
@@ -1008,6 +1021,8 @@ impl Server {
         }
     }
 
+    /// `Client::SetAttackTimer`: the primary and dual wield timers of the weapons (or the fist), hasted, with
+    /// Hundred Hands and the minimum hasted delay
     pub(crate) fn refresh_client_attack_timers(&mut self, id: u16) {
         let Some(c) = self
             .entity
@@ -1076,6 +1091,7 @@ impl Server {
                     return;
                 }
                 if let Some(m) = self.entity.mob_mut(id) {
+                    // Mob::ZeroInvisibleVars(T_INVISIBLE)
                     (m.invisible, m.nobuff_invisible) = (0, 0); // ZeroInvisibleVars(T_INVISIBLE)
                 }
                 if let Some(c) = self.cl(id) {
@@ -1185,6 +1201,7 @@ impl Server {
         // sitting down or crouching breaks a cast that is not a bard's song (UseBardSpellLogic), lying down
         // breaks any; with no cast in the air a pulsing song ends without a word (InterruptSpell in song mode)
         if matches!(parameter, 110 | 111 | 115) {
+            // Mob::UseBardSpellLogic: a bard's song from a gem
             let bard_cast = parameter != 115
                 && c.class_ == 8
                 && c.casting
@@ -1326,6 +1343,7 @@ impl Server {
                     Box::pin(self.melee_swing(id, target, SLOT_PRIMARY)).await;
                 }
             }
+            // Mob::CanThisClassTripleAttack: classic level 60 war/rng/mnk/ber, else the triple attack skill
             let triple = if self.rules.b("Combat:ClassicTripleAttack") {
                 m.level >= 60
                     && matches!(
@@ -1463,6 +1481,7 @@ impl Server {
         if m.special[DISABLE_MELEE] != 0 {
             return;
         }
+        // NPC::SetAttackTimer: the type's delay, hasted, with Hundred Hands
         let haste = self.rules.f().haste(&m, &self.rules.formula, None);
         let units = n.npc_type.combat.attack_delay as i32;
         let hh = m.itembonuses.hundred_hands + m.spellbonuses.hundred_hands;
@@ -1495,6 +1514,7 @@ impl Server {
             // flurry, rampage or area rampage: one of them a round
             Box::pin(self.npc_special_round(id, target)).await;
         }
+        // Mob::DoOffHandAttackRounds
         if secondary
             && self.rules.f().check_dual_wield(
                 &m,
@@ -2549,6 +2569,7 @@ pub(crate) fn weapon_damage_bonus_offhand(
     i64::from(bonus as u8)
 }
 
+/// `Mob::DoDamageCaps`
 fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
     let level = i32::from(level);
     let stop = rules.i("Combat:LevelToStopDamageCaps");
@@ -2577,6 +2598,17 @@ fn damage_cap(level: u8, class: u8, base: i64, rules: &Rules) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Mob::GetSkillByItemType` (the skill limit of a spell proc): a bow is Archery, a thrown item Throwing,
+    /// martial and unknown types Hand to Hand. Before, a ranged weapon's proc was limited as Hand to Hand.
+    #[test]
+    fn skill_by_item_type_knows_the_ranged_weapons() {
+        assert_eq!(skill_by_item_type(5), skill::ARCHERY);
+        assert_eq!(skill_by_item_type(7), skill::THROWING);
+        assert_eq!(skill_by_item_type(19), skill::THROWING);
+        assert_eq!(skill_by_item_type(0), skill::ONE_HAND_SLASHING);
+        assert_eq!(skill_by_item_type(45), skill::HAND_TO_HAND);
+    }
     use crate::random::Scripted;
 
     /// What the client says of itself by OP_SpawnAppearance: an invisibility or a hide it dropped, /anon and

@@ -1210,6 +1210,7 @@ impl Server {
         self.reset_aa_timer(id, rank_id);
     }
 
+    /// (the hiding half is Mob::CancelSneakHide)
     /// Mob::CommonBreakInvisible: invisibility spells and hiding end
     pub(crate) fn common_break_invisible(&mut self, id: u16) {
         self.break_invisible_spells(id);

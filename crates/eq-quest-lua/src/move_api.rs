@@ -71,6 +71,7 @@ pub(crate) fn add_methods<M: UserDataMethods<Ent>>(m: &mut M) {
         });
         Ok(())
     });
+    // NPC::ClearLastName: ChangeLastName with an empty name
     m.add_method("ClearLastName", |_, e, ()| {
         if e.r.kind == EntKind::Npc {
             e.host.act(HostAction::ClientOp {

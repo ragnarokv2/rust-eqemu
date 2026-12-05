@@ -11,6 +11,7 @@ use crate::structs::emu::PlayerProfile_Struct;
 use crate::timer::Timer;
 
 const LONG_SLOTS: usize = 42;
+/// Client::GetCurrentSongSlots: RoF2's short buff (song) slots
 const SHORT_SLOTS: usize = 20;
 
 #[derive(Clone)]
@@ -83,6 +84,7 @@ impl Buffs {
         match result {
             Ok(rows) => {
                 buffs.loaded = true;
+                // Client::InitializeBuffSlots: every long and short slot starts empty
                 buffs.slots.resize_with(LONG_SLOTS + SHORT_SLOTS, || None);
                 for row in rows {
                     let slot = usize::from(row.slot_id);
@@ -144,6 +146,7 @@ impl Buffs {
         self.dirty = true;
     }
 
+    /// Mob::BuffDetachCaster: a caster that is gone no longer owns its buffs
     pub(crate) fn detach_caster(&mut self, id: u16) {
         for buff in self.slots.iter_mut().flatten() {
             if buff.caster == id {
@@ -415,6 +418,7 @@ impl Server {
     ) -> Option<usize> {
         let mob = self.spell_mob(id)?;
         let npc = mob.is_npc;
+        // Client::GetFirstBuffSlot / Client::GetLastBuffSlot / Mob::GetLastBuffSlot: a song in the short slots, another buff in the long ones, an NPC's in 0..MaxBuffSlotsNPC
         let (start, end) = if npc {
             (0, NpcSlots::of(&self.rules).buff)
         } else if spell.short_buff {
@@ -436,6 +440,7 @@ impl Server {
             .collect();
         let buffs = self.entity.mob_mut(id).map(|m| &mut m.buffs)?;
         if buffs.slots.len() < end {
+            // NPC::InitializeBuffSlots: the slots are made empty, lazily on the first buff
             buffs.slots.resize_with(end, || None);
         }
         let zone = self.zone.as_mut()?;
@@ -667,6 +672,7 @@ impl Server {
         }
     }
 
+    /// Client::MakeBuffFadePacket (fade) and Client::SendBuffDurationPacket (not fade) as OP_Buff
     fn queue_buff_packet(&mut self, id: u16, slot: usize, buff: &Buff, fade: bool) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;

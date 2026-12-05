@@ -125,6 +125,7 @@ impl Server {
                 self.scale_npc(&mut n, true, override_special_abilities);
                 self.entity.npcs.insert(id, n);
             }
+            // NPC::SetSwarmTarget: only an NPC with swarm info
             NpcOp::SetSwarmTarget(target) => {
                 if let Some(s) = self.entity.npcs.get_mut(&id).and_then(|n| n.swarm.as_mut()) {
                     s.target = target as u16;
@@ -292,6 +293,7 @@ impl Server {
                 }
             }
             if ch == 'S' && remove {
+                // Mob::StopSpecialAbilityTimer
                 // StopSpecialAbilityTimer(Summon)
                 n.combat.summon = None;
             }

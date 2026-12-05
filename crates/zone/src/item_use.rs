@@ -66,6 +66,7 @@ impl Server {
         }
     }
 
+    /// (Mob::SendSpellBarEnable)
     /// Client::SendSpellBarEnable
     pub(crate) fn send_spell_bar_enable(&mut self, id: u16, spell_id: i32) {
         self.send_spell_mana(id, u16::try_from(spell_id).unwrap_or(0), -1, false);
@@ -188,6 +189,7 @@ impl Server {
             .map(|a| (a.item.RecastType, a.item.RecastDelay, a.item.ID, true))
     }
 
+    /// Client::HasItemRecastTimer
     /// HasItemRecastTimer's timer test
     fn item_recast_active(&mut self, id: u16, recast_type: i32, item_id: u32) -> bool {
         let now = crate::unix_now() as u32;

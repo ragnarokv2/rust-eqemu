@@ -349,6 +349,7 @@ impl Server {
                 }
             }
             "Buff:Max" => ms.map_or(0.0, |m| m.buffs.slots.len() as f64),
+            // Mob::GetBuffSlotFromType
             "GetBuffSlotFromType" => {
                 // the first buff with an effect of that type (-1: none)
                 let kind = args[0] as i64 as i32;
@@ -459,10 +460,12 @@ impl Server {
             "SeeInvisibleUndead" => b(ms?.see_invis_undead),
             "SeeHide" => b(t?.see_hide != 0),
             "SeeImprovedHide" => b(t?.see_improved_hide != 0),
+            // Mob::GetSpecialAbility
             "GetSpecialAbility" => {
                 let a = usize::try_from(args[0] as i64).ok()?;
                 b(*fm()?.special.get(a)?)
             }
+            // Mob::GetSpecialAbilityParam
             "GetSpecialAbilityParam" => {
                 let (a, p) = (
                     usize::try_from(args[0] as i64).ok()?,
@@ -507,6 +510,7 @@ impl Server {
             "GetPetType" => b(npc.and_then(|n| n.pet.as_ref()).map_or(255, |p| p.pet_type)),
             "GetPet" => b(self.pet_of(id).unwrap_or(0)),
             "GetUltimateOwner" => b(self.ultimate_owner(id)),
+            // Mob::GetMobTypeIdentifier: a client's character id, an NPC's type id
             "GetMobTypeIdentifier" => match (c, t) {
                 (Some(c), _) => b(c.character_id),
                 (_, Some(t)) => b(t.npc_id),
@@ -569,6 +573,7 @@ impl Server {
                     0.0
                 }
             }
+            // Client::GetSpellIDByBookSlot
             "GetSpellIDByBookSlot" => {
                 let s = args[0] as i64;
                 // the C++ lets slot 720 through (one past the book); that reads as nothing here
@@ -711,9 +716,11 @@ impl Server {
             "GetIntoxication" => f64::from(c?.pp.intoxication as i32),
             "GetNPCFactionID" => f64::from(t?.combat.faction),
             "IsMultiQuestEnabled" => f64::from(t?.multiquest_enabled),
+            // NPC::HasAISpellEffect
             "HasAISpellEffect" => {
                 f64::from(npc?.spell_effects.iter().any(|e| f64::from(e.0) == args[0]))
             }
+            // Mob::HasSpecialAbilities
             "HasSpecialAbilities" => f64::from(npc?.ai.special.iter().any(|v| *v != 0)),
             "GetSpellFocusDMG" => f64::from(npc?.spell_focus.0),
             "GetSpellFocusHeal" => f64::from(npc?.spell_focus.1),
@@ -756,6 +763,7 @@ impl Server {
             }
             "GetNPCHate" => npc?.combat.hate.hate_of(args[0] as u16) as f64,
             "GetSwarmOwner" => f64::from(npc?.swarm.as_ref().map_or(0, |s| s.owner)),
+            // NPC::GetSwarmTarget
             "GetSwarmTarget" => f64::from(npc?.swarm.as_ref().map_or(0, |s| s.target)),
             "IsLDoNTrapped" => f64::from(npc?.ldon.trapped),
             "GetLDoNTrapType" => f64::from(npc?.ldon.trap_type),
@@ -848,6 +856,7 @@ impl Server {
         }
     }
 
+    /// (Mob::GetOwner)
     /// the entity that owns a pet or a swarm pet (`GetOwnerID` when that mob is in the zone)
     pub(crate) fn owner_of(&self, id: u16) -> Option<u16> {
         let n = self.entity.npcs.get(&id)?;
@@ -1029,6 +1038,7 @@ impl Server {
         };
         let raw = m.class_;
         Some(match key {
+            // Mob::GetArchetype (the class switch) and Mob::GetArchetypeName
             "GetArchetypeName" => match class {
                 3..=5 | 8 | 15 => "Hybrid",
                 2 | 6 | 10..=14 => "Caster",
@@ -1327,6 +1337,7 @@ impl Server {
                     "UnmemSpell" => (0..crate::zonedb::SPELL_GEM_COUNT)
                         .filter(|&g| g as i64 == a[0] as i64)
                         .collect(),
+                    // Client::UnmemSpellBySpellID: the first gem with the spell
                     "UnmemSpellBySpellID" => (0..crate::zonedb::SPELL_GEM_COUNT)
                         .filter(|&g| mem[g] == n)
                         .take(1)
@@ -1347,6 +1358,7 @@ impl Server {
                     "UnscribeSpell" => (0..crate::zonedb::SPELLBOOK_SIZE)
                         .filter(|&g| g as i64 == a[0] as i64)
                         .collect(),
+                    // Client::UnscribeSpellBySpellID: the first book slot with the spell
                     "UnscribeSpellBySpellID" => (0..crate::zonedb::SPELLBOOK_SIZE)
                         .filter(|&g| self.spells.is_valid(book[g]) && book[g] == n)
                         .take(1)
@@ -1388,6 +1400,7 @@ impl Server {
                     }
                 }
             }
+            // Client::UntrainDisc / Client::UntrainDiscBySpellID
             "UntrainDisc" | "UntrainDiscBySpellID" => {
                 let Some(vals) = self
                     .entity
@@ -1408,6 +1421,7 @@ impl Server {
                     self.untrain_disc(id, slot).await;
                 }
             }
+            // Client::UntrainDiscAll
             "UntrainDiscAll" => {
                 let Some(c) = self.entity.clients.get_mut(&id) else {
                     return;
@@ -1492,6 +1506,27 @@ impl Server {
                 if self.entity.clients.contains_key(&id) {
                     self.set_hide_me(id, a[0] != 0.0).await;
                 }
+            }
+            // Mob::RestoreHealth of a client: Client::SetMaxHP (nothing for a dead client; the hit points to
+            // the max, then Save), then SendHPUpdate. An NPC goes the sync way (Mob::SetMaxHP)
+            "RestoreHealth" if self.entity.clients.contains_key(&id) => {
+                if self.entity.clients[&id].combat.dead {
+                    return;
+                }
+                if let Some((_, max)) = self.mob_hp(id) {
+                    self.set_hp_and_send(id, max);
+                }
+                Box::pin(self.client_save(id, 0)).await;
+            }
+            // Client::AddPVPPoints: the current and career points, Save, then SendPVPStats
+            "AddPVPPoints" => {
+                let Some(c) = self.entity.clients.get_mut(&id) else {
+                    return;
+                };
+                c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(n);
+                c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(n);
+                Box::pin(self.client_save(id, 0)).await;
+                self.send_pvp_stats(id);
             }
             // eq.collect_items(item, true): QuestManager::collectitems_processSlot deletes each match
             "CollectItemsRemove" => {
@@ -1852,6 +1887,7 @@ impl Server {
                 return;
             }
             // Mob::UnStun: a running stun timer stops (a client is told with OP_Stun 0)
+            // NPC::UnStun is Mob::UnStun: the stun timer stops
             "UnStun" => {
                 if let Some(m) = self.mob_mut(id)
                     && m.combat.stun.active()
@@ -1859,6 +1895,7 @@ impl Server {
                     m.combat.stun.stop();
                     if let Some(c) = self.entity.clients.get_mut(&id) {
                         let mut packet: eq_rof2::structs::emu::Stun_Struct = eq_rof2::pod::zeroed();
+                        // Client::UnStun: OP_Stun with duration 0
                         packet.duration = 0;
                         c.queue(eq_rof2::ops::OP_Stun, eq_rof2::pod::bytes(&packet).to_vec());
                     }
@@ -1918,14 +1955,6 @@ impl Server {
                 }
                 return;
             }
-            "AddPVPPoints" => {
-                if let Some(c) = self.entity.clients.get_mut(&id) {
-                    let p = a[0] as i64 as u32;
-                    c.pp.PVPCurrentPoints = c.pp.PVPCurrentPoints.wrapping_add(p);
-                    c.pp.PVPCareerPoints = c.pp.PVPCareerPoints.wrapping_add(p);
-                }
-                return;
-            }
             "SetHunger" | "SetThirst" => {
                 if let Some(c) = self.entity.clients.get_mut(&id) {
                     let v = a[0] as i64 as i32;
@@ -1962,6 +1991,7 @@ impl Server {
                     ));
                 }
             }
+            // NPC::RemoveSpellEffectFromNPCList
             "RemoveAISpellEffect" => n.spell_effects.retain(|e| f64::from(e.0) != a[0]),
             "SetSp2" => n.spawn_group_id = a[0] as i64 as u32,
             // NPC::pet_spell_id: kept on the pet state, so only a pet remembers it (shortcut)
@@ -2001,6 +2031,7 @@ impl Server {
             "SetLDoNLocked" => n.ldon.locked = a[0] != 0.0,
             "SetLDoNLockedSkill" => n.ldon.locked_skill = a[0] as i64 as u16,
             "SetLDoNTrapDetected" => n.ldon.detected = a[0] != 0.0,
+            // NPC::SetNPCTintIndex
             // SetNPCTintIndex: only the appearance packet (the stored index is not changed)
             "SetNPCTintIndex" => {
                 // AppearanceType::NPCTintIndex
@@ -2715,6 +2746,23 @@ mod tests {
         s.quest_mob_set_async(id, "AddPVPPoints", [6.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.PVPCurrentPoints }, 6);
+        // Client::AddPVPPoints ends with SendPVPStats. Before, the client was not told
+        assert!(
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(op, _)| *op == eq_rof2::ops::OP_PVPStats)
+        );
+        // Client::SetMaxHP through RestoreHealth: a dead client keeps its hit points. Before, it was healed
+        s.entity.clients.get_mut(&id).unwrap().max_hp = 100;
+        let max = 100;
+        s.set_hp_and_send(id, 1);
+        s.entity.clients.get_mut(&id).unwrap().combat.dead = true;
+        s.quest_mob_set_async(id, "RestoreHealth", [0.0; 4]).await;
+        assert_eq!(s.mob_hp(id).unwrap().0, 1);
+        s.entity.clients.get_mut(&id).unwrap().combat.dead = false;
+        s.quest_mob_set_async(id, "RestoreHealth", [0.0; 4]).await;
+        assert_eq!(s.mob_hp(id).unwrap().0, max);
         s.quest_mob_set_async(id, "SetHunger", [123.0, 0.0, 0.0, 0.0])
             .await;
         assert_eq!({ s.entity.clients[&id].pp.hunger_level }, 123);

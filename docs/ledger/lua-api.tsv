@@ -1580,8 +1580,8 @@ Mob:ChangeSize	present	crates/eq-quest-lua		method, 2 overloads
 Mob:ChangeTexture	present	crates/eq-quest-lua		method
 Mob:Charmed	present	crates/eq-quest-lua		method
 Mob:CheckAggro	present	crates/eq-quest-lua		method
-Mob:CheckAggroAmount	missing			method, 2 overloads
-Mob:CheckHealAggroAmount	missing			method, 2 overloads
+Mob:CheckAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
+Mob:CheckHealAggroAmount	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckLoS	present	crates/eq-quest-lua		method
 Mob:CheckLoSToLoc	present	crates/eq-quest-lua		method, 2 overloads
 Mob:CheckNumHitsRemaining	present	crates/eq-quest-lua		method
@@ -1634,13 +1634,13 @@ Mob:GetAAByAAID	present	crates/eq-quest-lua		method
 Mob:GetAC	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetAGI	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Mob:GetATK	present	crates/eq-quest-lua		method
-Mob:GetActDoTDamage	missing			method, 2 overloads
-Mob:GetActReflectedSpellDamage	missing			method
+Mob:GetActDoTDamage	present	crates/eq-quest-lua		method, 2 overloads
+Mob:GetActReflectedSpellDamage	present	crates/eq-quest-lua		method
 Mob:GetActSpellCasttime	present	crates/eq-quest-lua		method
-Mob:GetActSpellCost	missing			method
-Mob:GetActSpellDamage	missing			method, 2 overloads
+Mob:GetActSpellCost	present	crates/eq-quest-lua		method
+Mob:GetActSpellDamage	present	crates/eq-quest-lua		method, 2 overloads
 Mob:GetActSpellDuration	present	crates/eq-quest-lua		method
-Mob:GetActSpellHealing	missing			method, 3 overloads
+Mob:GetActSpellHealing	present	crates/eq-quest-lua		method, 3 overloads
 Mob:GetActSpellRange	present	crates/eq-quest-lua		method
 Mob:GetAggroRange	present	crates/eq-quest-lua		method
 Mob:GetAllowBeneficial	present	crates/eq-quest-lua		method
@@ -1689,7 +1689,7 @@ Mob:GetExtraHaste	present	crates/eq-quest-lua		method
 Mob:GetEyeColor1	present	crates/eq-quest-lua		method
 Mob:GetEyeColor2	present	crates/eq-quest-lua		method
 Mob:GetFR	present	crates/eq-quest-lua		method
-Mob:GetFcDamageAmtIncoming	missing			method
+Mob:GetFcDamageAmtIncoming	present	crates/eq-quest-lua		method
 Mob:GetFlurryChance	present	crates/eq-quest-lua		method
 Mob:GetGender	present	crates/eq-quest-lua		method
 Mob:GetGlobal	present	crates/eq-quest-lua		method
@@ -1803,7 +1803,7 @@ Mob:GetWaypointPause	present	crates/eq-quest-lua		method
 Mob:GetWaypointX	present	crates/eq-quest-lua		method
 Mob:GetWaypointY	present	crates/eq-quest-lua		method
 Mob:GetWaypointZ	present	crates/eq-quest-lua		method
-Mob:GetWeaponDamage	missing			method
+Mob:GetWeaponDamage	present	crates/eq-quest-lua		method
 Mob:GetWeaponDamageBonus	present	crates/eq-quest-lua		method
 Mob:GetX	present	crates/eq-quest-lua		method
 Mob:GetY	present	crates/eq-quest-lua		method
@@ -1842,7 +1842,7 @@ Mob:IsFamiliar	present	crates/eq-quest-lua		method
 Mob:IsFeared	present	crates/eq-quest-lua		method
 Mob:IsFindable	present	crates/eq-quest-lua		method
 Mob:IsHorse	present	crates/eq-quest-lua		method
-Mob:IsImmuneToSpell	missing			method
+Mob:IsImmuneToSpell	present	crates/eq-quest-lua		method
 Mob:IsIntelligenceCasterClass	present	crates/eq-quest-lua		method
 Mob:IsInvisible	present	crates/eq-quest-lua		method, 2 overloads
 Mob:IsMeleeDisabled	present	crates/eq-quest-lua		method
@@ -1886,7 +1886,7 @@ Mob:RangedAttack	present	crates/eq-quest-lua		method
 Mob:RemoveAllNimbusEffects	present	crates/eq-quest-lua		method
 Mob:RemoveNimbusEffect	present	crates/eq-quest-lua		method
 Mob:RemovePet	present	crates/eq-quest-lua		method
-Mob:ResistSpell	missing			method, 4 overloads
+Mob:ResistSpell	present	crates/eq-quest-lua		method, 4 overloads
 Mob:RestoreEndurance	present	crates/eq-quest-lua		method
 Mob:RestoreHealth	present	crates/eq-quest-lua		method
 Mob:RestoreMana	present	crates/eq-quest-lua		method
@@ -1946,7 +1946,7 @@ Mob:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Mob:SetTimerMS	present	crates/eq-quest-lua		method
 Mob:Shout	present	crates/eq-quest-lua		method, 2 overloads
 Mob:Signal	present	crates/eq-quest-lua		method
-Mob:SpellEffect	missing			method
+Mob:SpellEffect	present	crates/eq-quest-lua		method
 Mob:SpellFinished	present	crates/eq-quest-lua		method, 6 overloads
 Mob:Spin	present	crates/eq-quest-lua		method
 Mob:StopAllTimers	present	crates/eq-quest-lua		method
@@ -1956,7 +1956,7 @@ Mob:Stun	present	crates/eq-quest-lua		method
 Mob:TarGlobal	present	crates/eq-quest-lua		method
 Mob:TempName	present	crates/eq-quest-lua		method, 2 overloads
 Mob:ThrowingAttack	present	crates/eq-quest-lua		method
-Mob:TryFinishingBlow	missing			method
+Mob:TryFinishingBlow	present	crates/eq-quest-lua		method
 Mob:TryMoveAlong	present	crates/eq-quest-lua		method, 2 overloads
 Mob:UnStun	present	crates/eq-quest-lua		method
 Mob:WalkTo	present	crates/eq-quest-lua		method
@@ -4012,7 +4012,7 @@ eq.check_name_filter	present	crates/eq-quest-lua		function
 eq.check_title	present	crates/eq-quest-lua		function
 eq.clear_areas	present	crates/eq-quest-lua		function
 eq.clear_npctype_cache	present	crates/eq-quest-lua		function
-eq.clear_opcode	missing			function
+eq.clear_opcode	present	crates/eq-quest-lua		function
 eq.clear_proximity	present	crates/eq-quest-lua		function
 eq.clear_spawn_timers	present	crates/eq-quest-lua		function
 eq.clock	present	crates/eq-quest-lua		function
@@ -4254,8 +4254,8 @@ eq.get_player_buried_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count	present	crates/eq-quest-lua		function
 eq.get_player_corpse_count_by_zone_id	present	crates/eq-quest-lua		function
 eq.get_qglobals	present	crates/eq-quest-lua		function, 4 overloads
-eq.get_quest_item	missing			function
-eq.get_quest_spell	missing			function
+eq.get_quest_item	present	crates/eq-quest-lua		function
+eq.get_quest_spell	present	crates/eq-quest-lua		function
 eq.get_race_bitmask	present	crates/eq-quest-lua		function
 eq.get_race_name	present	crates/eq-quest-lua		function
 eq.get_raid_id_by_char_id	present	crates/eq-quest-lua		function
@@ -4544,7 +4544,7 @@ eq.load_encounter_with_data	present	crates/eq-quest-lua		function
 eq.log	present	crates/eq-quest-lua		function
 eq.log_combat	present	crates/eq-quest-lua		function
 eq.log_spells	present	crates/eq-quest-lua		function
-eq.map_opcodes	missing			function
+eq.map_opcodes	present	crates/eq-quest-lua		function
 eq.marquee	present	crates/eq-quest-lua		function, 3 overloads
 eq.merchant_count_item	present	crates/eq-quest-lua		function
 eq.merchant_set_item	present	crates/eq-quest-lua		function, 2 overloads
@@ -4565,7 +4565,7 @@ eq.popup_table_cell	present	crates/eq-quest-lua		function, 2 overloads
 eq.popup_table_row	present	crates/eq-quest-lua		function
 eq.process_mobs_while_zone_empty	present	crates/eq-quest-lua		function
 eq.rain	present	crates/eq-quest-lua		function
-eq.register_item_event	missing			function, 2 overloads
+eq.register_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.register_spell_event	present	crates/eq-quest-lua		function, 2 overloads
@@ -4640,7 +4640,7 @@ eq.uncomplete_task	present	crates/eq-quest-lua		function
 eq.unique_spawn	present	crates/eq-quest-lua		function, 2 overloads
 eq.unload_encounter	present	crates/eq-quest-lua		function
 eq.unload_encounter_with_data	present	crates/eq-quest-lua		function
-eq.unregister_item_event	missing			function, 2 overloads
+eq.unregister_item_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_npc_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_player_event	present	crates/eq-quest-lua		function, 2 overloads
 eq.unregister_spell_event	present	crates/eq-quest-lua		function, 2 overloads

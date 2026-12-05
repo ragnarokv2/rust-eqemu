@@ -287,6 +287,7 @@ impl Server {
             .clients
             .get(&caster)
             .and_then(|c| c.casting.song.as_ref())
+            // Mob::IsActiveBardSong: the caster's pulsing song is this spell
             .is_some_and(|s| s.spell.id == entry.id);
         if song {
             return false;
@@ -503,11 +504,42 @@ impl Server {
         if !self.check_spell_level_restriction(target, caster, entry) {
             return;
         }
+        Box::pin(self.spell_effect(
+            caster,
+            target,
+            m,
+            entry,
+            &defender,
+            resist,
+            imod,
+            reflect_effectiveness,
+            true,
+        ))
+        .await;
+    }
+
+    /// `Mob::SpellEffect` on `target`: the buff (of a timed spell), the spell effect event, the effects with
+    /// `resist` (the partial effectiveness) and the cast-on-land spells. `on_target`: called by SpellOnTarget,
+    /// which also sends the action packet and raises EVENT_CAST_ON between the buff and the effects.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn spell_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        m: &Mob,
+        entry: &SpellData,
+        defender: &Mob,
+        resist: f32,
+        imod: u32,
+        reflect_effectiveness: i32,
+        on_target: bool,
+    ) {
+        let s = &entry.formula;
         let r = &self.rules.formula;
         let duration = self
             .rules
             .f()
-            .calc_buff_duration(r, entry.id, s, m, &defender, 0);
+            .calc_buff_duration(r, entry.id, s, m, defender, 0);
         let duration = if duration > 0 {
             self.rules.f().act_spell_duration(m, entry.id, s, duration)
         } else {
@@ -539,7 +571,7 @@ impl Server {
                 },
                 caster,
             };
-            self.init_buff_runes(&mut buff, entry, &defender, caster);
+            self.init_buff_runes(&mut buff, entry, defender, caster);
             let Some(slot) = self.add_spell_buff(target, entry, buff) else {
                 return;
             };
@@ -556,7 +588,7 @@ impl Server {
             }
         }
 
-        let from = self.combat_body(caster);
+        let from = self.combat_body(caster).filter(|_| on_target);
         if let Some(from) = from {
             let mut action: Action_Struct = pod::zeroed();
             action.target = target;
@@ -598,7 +630,7 @@ impl Server {
         }
 
         // EVENT_CAST_ON (EventMob on the target: a client's player script or an NPC's script)
-        {
+        if on_target {
             let data = format!("{} {} {} {}", entry.id, caster, m.level, target);
             if self.entity.clients.contains_key(&target) {
                 self.quest_event_player_ex(
@@ -659,7 +691,7 @@ impl Server {
             target,
             m,
             entry,
-            &defender,
+            defender,
             resist,
             imod,
             buff_slot,
@@ -1355,6 +1387,7 @@ impl Server {
         }
     }
 
+    /// `Mob::TryRootFadeByDamage`: direct spell damage may break the first detrimental root of the target
     fn break_root_from_damage(&mut self, caster: u16, target: u16, spell: u16) {
         let Some((from, to)) = self.spell_mob(caster).zip(self.spell_mob(target)) else {
             return;
@@ -1428,6 +1461,7 @@ impl Server {
         }
     }
 
+    /// Client::Stun (OP_Stun with the duration) / NPC::Stun (StopNavigation) on top of Mob::Stun
     pub(crate) fn spell_stun(&mut self, id: u16, duration: i64, max_level: i32, detrimental: bool) {
         let Some(mob) = self.spell_mob(id) else {
             return;
@@ -1520,6 +1554,7 @@ impl Server {
         }
     }
 
+    /// Mob::BuffProcess (with DoBuffTic) for every mob on the 6 s tic
     pub(crate) async fn process_spell_ticks(&mut self) {
         self.flush_fade_casts().await;
         self.process_endurance_upkeep();

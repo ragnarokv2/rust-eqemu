@@ -150,9 +150,11 @@ impl Server {
                 {
                     return;
                 }
+                // Mob::SetSpecialAbilityParam
                 n.ai.special_param[ability as usize][param as usize] = value;
                 n.sync_special_abilities();
             }
+            // Mob::ModSkillDmgTaken: -1 (ALL_SKILLS) is the last slot
             MobOp::ModSkillDmgTaken { skill, value } => {
                 let slot = if skill == -1 {
                     SLOTS - 1
@@ -343,6 +345,7 @@ impl Server {
                     m.gender = gender;
                 }
             }
+            // Mob::BuffFadeAll
             MobOp::BuffFadeAll => {
                 let slots: Vec<usize> = self
                     .entity
@@ -391,6 +394,7 @@ impl Server {
                     n.sync_special_abilities();
                 }
             }
+            // Mob::SetTargetable: on a change, SendTargetable to all
             MobOp::SetTargetable(on) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id)
                     && n.targetable != on
@@ -415,7 +419,8 @@ impl Server {
             // applied by the async dispatch in quest_api.rs
             MobOp::MeleeSkillAttack { .. }
             | MobOp::ProjectileAnimation { .. }
-            | MobOp::RangedAttackDmg { .. } => {}
+            | MobOp::RangedAttackDmg { .. }
+            | MobOp::SpellEffect { .. } => {}
             MobOp::SetGmStatus(_)
             | MobOp::UpdateAdmin(_)
             | MobOp::QuestReadBook { .. }
@@ -521,6 +526,7 @@ impl Server {
                     time_cancast: 0,
                 },
             ),
+            // NPC::RemoveSpellFromNPCList: every entry of the spell goes
             MobOp::RemoveAiSpell(spell_id) => {
                 if let Some(ai) = self
                     .entity
@@ -531,6 +537,7 @@ impl Server {
                     ai.spells.retain(|s| s.spell_id != spell_id);
                 }
             }
+            // Mob::CopyHateList: each entry, with its hate and damage, goes to the other NPC
             MobOp::CopyHateList(to) => {
                 let to = to as u16;
                 let entries: Vec<(u16, i64, i64)> = self
@@ -545,6 +552,7 @@ impl Server {
                     }
                 }
             }
+            // Mob::SetInvisible
             MobOp::SetInvisible(state) => {
                 if state == 0 {
                     if let Some(m) = self.entity.mob_mut(id) {
@@ -636,6 +644,7 @@ impl Server {
                     c.flymode = mode as u8;
                 }
             }
+            // Mob::SetFlyMode
             MobOp::SetFlyMode(mode) => {
                 if let Some(n) = self.entity.npcs.get_mut(&id) {
                     n.flymode = mode;
@@ -678,11 +687,18 @@ impl Server {
                 }
             }
             MobOp::AreaRegen { which, value } => {
-                // Client::Enable/DisableArea*Regen: the appearance types 35 (HP), 36 (mana), 37 (endurance)
-                // carry the value per mille (the client does the regenerating)
+                // Client::EnableAreaHPRegen, Client::EnableAreaManaRegen, Client::EnableAreaEndRegen,
+                // Client::EnableAreaRegens, Client::DisableAreaHPRegen, Client::DisableAreaManaRegen,
+                // Client::DisableAreaEndRegen, Client::DisableAreaRegens: the appearance types 35 (HP), 36 (mana),
+                // 37 (endurance) carry the value per mille, and the client keeps the multiplier for its server
+                // side regen
                 let v = value.map_or(1000, |v| v as u32);
                 for (i, typ) in [35u16, 36, 37].into_iter().enumerate() {
                     if which == 3 || usize::from(which) == i {
+                        // the multiplier the server's own regen uses (Calc*Regen)
+                        if let Some(c) = self.entity.clients.get_mut(&id) {
+                            c.vitals.area_regen[i] = value.map_or(1.0, |v| v as f32 * 0.001);
+                        }
                         let mut sa: crate::structs::emu::SpawnAppearance_Struct =
                             crate::pod::zeroed();
                         (sa.spawn_id, sa.r#type, sa.parameter) = (id, typ, v);
@@ -716,9 +732,13 @@ impl Server {
                         && !self.rules.f().is_discipline(spell, &entry.formula);
                     let hit = match kind {
                         K::Slot(s) => s as usize == slot,
+                        // Mob::BuffFadeBeneficial
                         K::Beneficial => beneficial,
+                        // Mob::BuffFadeDetrimental
                         K::Detrimental => !beneficial,
+                        // Mob::BuffFadeDetrimentalByCaster
                         K::DetrimentalByCaster(c) => !beneficial && u32::from(caster) == c,
+                        // Mob::BuffFadeSongs
                         K::Songs => song,
                     };
                     if hit {
@@ -754,6 +774,8 @@ impl Server {
                     m.combat.melee_disabled = on;
                 }
             }
+            // Mob::AddNimbusEffect / Mob::RemoveNimbusEffect: the first free nimbus slot, then OP_AddNimbusEffect to the clients
+            // Mob::SetNimbusEffect (add)
             MobOp::Nimbus { effect, add } => {
                 if let Some(m) = self.entity.mob_mut(id) {
                     let n = &mut m.combat.nimbus;
@@ -768,6 +790,7 @@ impl Server {
                 }
                 self.send_nimbus(id, effect as u32, add);
             }
+            // Mob::RemoveAllNimbusEffects
             MobOp::RemoveAllNimbus => {
                 let all = self
                     .entity
@@ -1989,6 +2012,23 @@ mod tests {
             })
             .collect();
         assert_eq!(sent, [(35, 2500), (36, 2500), (37, 2500), (36, 1000)]);
+        // the server's own HP regen follows the multiplier (Client::CalcHPRegen's AreaHPRegen). Before, only the
+        // packets were sent and the server regen stayed at 1.0
+        assert_eq!(s.entity.clients[&cid].vitals.area_regen, [2.5, 1.0, 2.5]);
+        let hp = |s: &crate::Server| {
+            s.entity.clients[&cid].calc_hp_regen(&s.combat_data, &s.rules, false)
+        };
+        s.entity.clients.get_mut(&cid).unwrap().level = 50;
+        let boosted = hp(&s);
+        s.quest_mob_op(
+            cid,
+            MobOp::AreaRegen {
+                which: 3,
+                value: None,
+            },
+        );
+        assert_eq!(s.entity.clients[&cid].vitals.area_regen, [1.0; 3]);
+        assert!(boosted > hp(&s), "{boosted} {}", hp(&s));
     }
 
     /// Mob:BuffFade*: by slot, the beneficial or the detrimental ones, the detrimental ones of one caster, the songs.

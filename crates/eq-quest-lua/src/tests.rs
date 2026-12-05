@@ -603,6 +603,11 @@ Two	X	5	"
                 threshold,
             } => i64::from(kind == 7 && (!offensive || threshold == 50)),
             Q::HateDamageTop => i64::from(CLIENT),
+            // the reads of the live zone state: a doubled spell value, half resisted, immune
+            Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
+            Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),
+            Q::IsImmuneToSpell { caster, .. } => i64::from(caster == CLIENT),
+            _ => 7,
         }
     }
     fn item_field(&self, item_id: u32, name: &str) -> Option<crate::ItemVal> {
@@ -1421,6 +1426,40 @@ end"#,
     assert!(host.calls()[0].ends_with(" 3 0 None"), "{:?}", host.calls());
 }
 
+/// Raid:TeleportRaid / Raid:TeleportGroup move the sender too (Raid::TeleportRaid has no sender check).
+/// Before, the sender stayed behind.
+#[test]
+fn raid_teleports_move_the_sender_too() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local r = e.other:GetRaid()
+  r:TeleportRaid(e.other, 202, 3, 1, 2, 3, 4)
+  r:TeleportGroup(e.other, 202, 0, 5, 6, 7, 8, 0)
+end"#,
+    );
+    {
+        let mut m = host.mobs.borrow_mut();
+        let c = m.get_mut(&3).unwrap();
+        c.raid_id = 9;
+        c.raid_members = vec![("Tester".into(), 3, 0), ("Guard_Bob00".into(), 7, 1)];
+    }
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let moved: Vec<(u32, u32)> = host
+        .actions()
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::MovePcInstance {
+                client,
+                instance_id,
+                ..
+            } => Some((*client, *instance_id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(moved, vec![(CLIENT, 3), (CLIENT, 0)]);
+}
+
 #[test]
 fn client_state_reads_and_guild_rank() {
     let (q, host, _d) = setup(
@@ -1578,20 +1617,81 @@ end"#,
         vec![
             "say 7 1001 3 false true 0 false 4/3/2/1 mob3 None",
             "summon 3 1001 -1 [0, 0, 0, 0, 0]",
-            "exp 3 99",
+        ]
+    );
+    // the experience comes with the reward window (Client::QuestReward)
+    assert_eq!(
+        host.actions(),
+        vec![
+            HostAction::GiveCash {
+                client: 3,
+                copper: 1,
+                silver: 2,
+                gold: 3,
+                platinum: 4
+            },
+            HostAction::QuestReward {
+                client: 3,
+                target: NPC,
+                coin: [1, 2, 3, 4],
+                items: [0; 8],
+                exp: 99,
+                faction: false,
+                reward_faction: (0, 0),
+            }
+        ]
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+}
+
+/// Client:QuestReward(target, table): the items list (up to the first nil) and a {faction, amount} pair go to
+/// the reward; the legacy faction flag of the positional form too. Before, the faction and the reward window
+/// were left out.
+#[test]
+fn quest_reward_table_items_and_faction() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:QuestReward(e.self, {exp = 5, items = {11, 12}, faction = {77, 10}})
+  e.other:QuestReward(e.self, 0, 0, 0, 0, 13, 0, true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let rewards: Vec<HostAction> = host
+        .actions()
+        .into_iter()
+        .filter(|a| matches!(a, HostAction::QuestReward { .. }))
+        .collect();
+    assert_eq!(
+        rewards,
+        vec![
+            HostAction::QuestReward {
+                client: CLIENT,
+                target: NPC,
+                coin: [0; 4],
+                items: [11, 12, -1, -1, -1, -1, -1, -1],
+                exp: 5,
+                faction: false,
+                reward_faction: (77, 10),
+            },
+            HostAction::QuestReward {
+                client: CLIENT,
+                target: NPC,
+                coin: [0; 4],
+                items: [13, 0, 0, 0, 0, 0, 0, 0],
+                exp: 0,
+                faction: true,
+                reward_faction: (0, 0),
+            }
         ]
     );
     assert_eq!(
-        host.actions(),
-        vec![HostAction::GiveCash {
-            client: 3,
-            copper: 1,
-            silver: 2,
-            gold: 3,
-            platinum: 4
-        }]
+        host.calls()
+            .iter()
+            .filter(|c| c.starts_with("summon 3"))
+            .count(),
+        3
     );
-    assert!(q.errors().is_empty(), "{:?}", q.errors());
 }
 
 fn item(id: u32, charges: i32) -> ItemInfo {
@@ -8895,6 +8995,34 @@ end"#,
     );
 }
 
+/// The Mob reads of the live zone state (`GetActSpellDamage`, `ResistSpell`, `IsImmuneToSpell`, the aggro,
+/// cost, focus, finishing blow and weapon damage ones) reach the host's query with their arguments. Before,
+/// all twelve were nil.
+#[test]
+fn live_state_mob_reads_reach_the_host() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local out = {}
+  out[#out + 1] = e.self:GetActSpellDamage(5, -100) .. "/" .. e.self:GetActSpellDamage(5, -100, e.other)
+  out[#out + 1] = tostring(e.self:ResistSpell(1, 5, e.other)) .. tostring(e.self:IsImmuneToSpell(5, e.other))
+  out[#out + 1] = e.self:GetActDoTDamage(5, 1, e.other) .. e.self:GetActSpellHealing(5, 1)
+    .. e.self:GetActReflectedSpellDamage(5, 1, 50) .. e.self:GetActSpellCost(5, 10)
+    .. e.self:CheckAggroAmount(5) .. e.self:CheckHealAggroAmount(5, 100)
+    .. e.self:GetFcDamageAmtIncoming(e.other, 5) .. e.self:GetWeaponDamage(e.other, nil)
+    .. tostring(e.self:TryFinishingBlow(e.other, 100))
+  e.self:Say(table.concat(out, ";"))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let want = format!("-200/{};50true;77777777true", CLIENT as i64 - 200);
+    assert!(
+        host.calls().iter().any(|c| c.contains(&want)),
+        "{want} {:?}",
+        host.calls()
+    );
+}
+
 /// The hate list reads; `GetDamageAmount` (the damage the entry did, 0 before: the call was nil).
 #[test]
 fn hate_list_reads_by_kind_amount_and_distance() {
@@ -10535,6 +10663,8 @@ fn process_mobs_while_zone_empty_sets_the_zone_override() {
   eq.process_mobs_while_zone_empty(false)
   eq.reloadzonestaticdata()
   eq.clear_npctype_cache(-1)
+  eq.clear_opcode(12)
+  eq.map_opcodes()
 end"#,
     );
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
@@ -10557,6 +10687,14 @@ end"#,
             HostAction::ZoneSet {
                 key: "clear_npctype_cache",
                 value: -1
+            },
+            HostAction::ZoneSet {
+                key: "clear_opcode",
+                value: 12
+            },
+            HostAction::ZoneSet {
+                key: "map_opcodes",
+                value: 0
             }
         ]
     );
@@ -11083,6 +11221,77 @@ end"#,
             m(CLIENT, None, 6, 2, 1, 50, "b"),
             m(CLIENT, Some("Bob"), 7, 0, 0, 100, "c"),
         ]
+    );
+}
+
+/// eq.get_quest_item() / eq.get_quest_spell(): the item of the running item event and the spell of the running
+/// spell event; null in other events. Before, neither function existed.
+#[test]
+fn quest_item_and_spell_of_the_running_event() {
+    let d = Dir::new();
+    d.put(
+        "global/items/4001.lua",
+        "function event_item_click(e) e.owner:Message(9, 'item ' .. eq.get_quest_item():GetID() .. ' ' .. tostring(eq.get_quest_spell().valid)) end",
+    );
+    d.put(
+        "global/spells/2000.lua",
+        "function event_spell_effect(e) e.target:Message(9, 'spell ' .. eq.get_quest_spell():ID() .. ' ' .. tostring(eq.get_quest_item().valid)) return 0 end",
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let c = Some(EntRef::client(CLIENT));
+    let item = ItemInfo {
+        id: 4001,
+        ..Default::default()
+    };
+    q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None);
+    q.event_spell(Event::SpellEffectClient, c, 2000, "9 12 45 3");
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("item 4001 false"), "{calls}");
+    assert!(calls.contains("spell 2000 false"), "{calls}");
+}
+
+/// eq.register_item_event / eq.unregister_item_event: an encounter's handler for an item id runs on that
+/// item's event until it is unregistered. Before, neither function existed.
+#[test]
+fn register_and_unregister_item_event() {
+    let d = Dir::new();
+    d.put(
+        "global/encounters/watch.lua",
+        r#"function event_encounter_load(e)
+  eq.register_item_event(Event.item_click, 4001, function(ev) ev.owner:Message(4, "enc " .. ev.self:GetID()) return 3 end)
+end
+function event_encounter_unload(e)
+  eq.unregister_item_event(Event.item_click, 4001)
+end"#,
+    );
+    let (q, host) = engine(&d);
+    host.add_mob(CLIENT, EntKind::Client, "Pc", [0.0; 4]);
+    let c = Some(EntRef::client(CLIENT));
+    let item = ItemInfo {
+        id: 4001,
+        ..Default::default()
+    };
+    q.load_encounter("watch", None);
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None)
+            .0,
+        3
+    );
+    q.unload_encounter("watch", None);
+    assert_eq!(
+        q.event_item(Event::ItemClick, c, &item, "4001", "", 23, 0, None)
+            .0,
+        0
+    );
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert_eq!(
+        host.calls()
+            .iter()
+            .filter(|c| c.contains("enc 4001"))
+            .count(),
+        1
     );
 }
 

@@ -75,6 +75,23 @@ const HIDE_REUSE: i32 = 8;
 const SNEAK_REUSE: i32 = 7;
 
 // zone/common.h: animations (DoAnim)
+/// `NPC::CanTalk`: the races (common/races.h values of its case labels) that speak, sorted
+const TALKING_RACES: [u16; 241] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18, 19, 20, 23, 25, 32, 39, 40, 44, 49, 51,
+    53, 54, 55, 56, 57, 58, 62, 64, 65, 66, 67, 70, 71, 77, 78, 79, 81, 82, 86, 90, 92, 93, 94, 95,
+    98, 99, 101, 103, 110, 111, 112, 123, 126, 127, 128, 130, 131, 136, 138, 139, 140, 144, 150,
+    151, 152, 153, 156, 183, 184, 187, 188, 189, 195, 196, 198, 202, 205, 208, 217, 219, 226, 229,
+    230, 235, 236, 238, 239, 240, 241, 242, 243, 244, 246, 247, 251, 254, 255, 256, 257, 266, 267,
+    270, 271, 277, 278, 283, 284, 286, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
+    300, 304, 320, 322, 323, 324, 325, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341,
+    342, 359, 360, 361, 362, 364, 365, 366, 368, 369, 385, 386, 392, 393, 394, 395, 396, 397, 398,
+    400, 402, 406, 408, 411, 413, 417, 420, 425, 433, 453, 454, 458, 467, 470, 473, 486, 489, 490,
+    491, 495, 496, 497, 498, 499, 520, 521, 522, 523, 524, 526, 527, 529, 532, 561, 562, 563, 564,
+    565, 566, 568, 570, 574, 575, 579, 587, 588, 602, 604, 605, 607, 610, 617, 622, 624, 626, 637,
+    638, 639, 640, 645, 646, 653, 658, 663, 664, 667, 670, 678, 695, 708, 718, 722, 724, 728, 729,
+    731,
+];
+
 const ANIM_KICK: u8 = 1;
 const ANIM_1H_PIERCING: u8 = 2;
 const ANIM_1H_WEAPON: u8 = 5;
@@ -1788,7 +1805,17 @@ impl Server {
                 let rampage = n.rampage_ability();
                 n.combat.add_hate(taunter, amount, 0, rampage);
             }
-            // who->SayString(SUCCESSFUL_TAUNT) (an NPC that can talk) is not ported
+            // who->SayString(SUCCESSFUL_TAUNT, taunter): an NPC of a race that speaks (NPC::CanTalk)
+            let talks = self
+                .entity
+                .npcs
+                .get(&who)
+                .is_some_and(|n| TALKING_RACES.binary_search(&n.race).is_ok());
+            if talks {
+                let name = self.clean_name(taunter);
+                // SUCCESSFUL_TAUNT: "I'll teach you to interfere with me %3."
+                self.pet_say_close(who, 1095, &[name]);
+            }
         } else if let Some(c) = self.entity.clients.get_mut(&taunter) {
             c.message_string(CHAT_SKILLS, FAILED_TAUNT);
         }
@@ -2623,6 +2650,7 @@ impl Server {
             return false;
         }
         let duration = if p[0] > 0 { p[0] as u32 } else { 6000 };
+        // Mob::StartSpecialAbilityTimer(Summon, duration): a new timer or a restart
         match n.combat.summon.as_mut() {
             None => n.combat.summon = Some(crate::timer::Timer::new(duration)),
             Some(t) => {
@@ -2895,7 +2923,7 @@ impl Server {
         dx * dx + dy * dy <= reach * size
     }
 
-    /// `DoMainHandAttackRounds` for an NPC.
+    /// `Mob::DoMainHandAttackRounds` for an NPC.
     pub(crate) async fn npc_main_hand_rounds(&mut self, id: u16, target: u16, rampage: bool) {
         let Some(n) = self.entity.npcs.get(&id) else {
             return;
@@ -4225,6 +4253,34 @@ mod tests {
         hate(&mut s, imm, other, 500);
         s.taunt(tank, imm, true, 0, false, 0);
         assert_eq!(s.entity.npcs[&imm].combat.hate.target(), Some(other));
+    }
+
+    /// A taunted NPC of a race that speaks answers SUCCESSFUL_TAUNT (1095, the GENERIC_STRINGID_SAY argument) to the
+    /// clients near
+    /// (`NPC::CanTalk`); one that does not (race 0) stays quiet. Before, no NPC said anything.
+    #[tokio::test]
+    async fn a_taunted_npc_that_can_talk_answers() {
+        let mut s = server_with_zone(&[]);
+        let tank = add_client(&mut s, class::WARRIOR, 50, NEAR);
+        let said = |s: &mut Server| {
+            let c = s.entity.clients.get_mut(&tank).unwrap();
+            let n = c
+                .outbox
+                .iter()
+                .filter(|(op, d)| {
+                    *op == OP_FormattedMessage && d.windows(5).any(|w| w == b"1095\0")
+                })
+                .count();
+            c.outbox.clear();
+            n
+        };
+        for (race, want) in [(1u16, 1), (0, 0)] {
+            let n = add_npc(&mut s, 50, 100_000, "", npc_at(2.0, 0.0));
+            s.entity.npcs.get_mut(&n).unwrap().race = race;
+            said(&mut s);
+            s.taunt(tank, n, true, 0, false, 0);
+            assert_eq!(said(&mut s), want, "race {race}");
+        }
     }
 
     // ---- ranged ---------------------------------------------------------------------------

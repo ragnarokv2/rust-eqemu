@@ -197,6 +197,7 @@ impl FocusKind {
         }
     }
 
+    /// (Mob::CanFocusUseRandomEffectivenessByType)
     /// `CanFocusUseRandomEffectivenessByType`
     fn random_effectiveness(self) -> bool {
         matches!(
@@ -567,6 +568,7 @@ pub fn focus_allows(focus: &SpellData, target: &SpellData, level: i32) -> bool {
     focus_limits(&effs, target, &who).is_some()
 }
 
+/// (Mob::GetFocusRandomEffectivenessValue)
 /// `GetFocusRandomEffectivenessValue`: the best focus takes the limit (or the base), others roll.
 fn random_effectiveness_value(
     base: i32,
@@ -591,6 +593,7 @@ impl Server {
             .map_or(lo, |z| z.spawns.random.int(lo, hi))
     }
 
+    /// (Mob::CalcFocusEffect / Mob::CalcAAFocus)
     /// `CalcFocusEffect` / `CalcAAFocus` for the effects of one focus: its value for `kind` when the
     /// limits pass.
     fn calc_focus(
@@ -608,6 +611,7 @@ impl Server {
         let Some(level_modifier) = focus_limits(effs, target, who) else {
             return 0;
         };
+        // Mob::IsFocusProcLimitTimerActive
         // SE 511 Ff_FocusTimerMin: the focus is off while its timer runs, and starts it when it applies
         let timer_ms = effs.iter().find(|e| e.id == 511).map_or(0, |e| e.limit);
         if let (Some((mob, key)), true) = (who.timer, effs.iter().any(|e| e.id == 511))
@@ -726,6 +730,7 @@ impl Server {
                 }
             }
         }
+        // Mob::SetFocusProcLimitTimer
         // the best-focus pass only picks; the rolled pass that follows starts the timer
         if timer_ms > 0
             && !best_focus
@@ -758,6 +763,7 @@ impl Server {
         self.focus_effect_from(caster, kind, spell, from_tic, None)
     }
 
+    /// (also NPC::GetFocusEffect: an NPC's buff foci; shortcut: an NPC's item foci are not read here)
     /// `GetFocusEffect(type, spell_id, caster)`: `spell_caster` is who cast the spell (the target-side foci).
     pub(crate) fn focus_effect_from(
         &mut self,
@@ -1036,6 +1042,7 @@ impl Server {
         })
     }
 
+    /// (Mob::TryTriggerOnCastFocusEffect)
     /// `TryTriggerOnCastFocusEffect`: the spells that the SE_TriggerOnCast foci of the caster's worn items, augments and
     /// buffs (not AA ranks) fire after `spell` (a bard song fires none), with the buff slot that rolled it.
     pub(crate) fn trigger_on_cast_spells(&mut self, caster: u16, spell: &SpellData) -> Vec<u16> {

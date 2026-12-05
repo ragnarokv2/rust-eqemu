@@ -693,6 +693,7 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
             zone_id,
             duration,
         } => {
+            // Mob::InsertQuestGlobal: REPLACE INTO quest_globals, expdate now + duration or NULL
             let exp = match qg_duration(&duration) {
                 None => "NULL".to_string(),
                 Some(d) => format!("UNIX_TIMESTAMP() + {d}"),

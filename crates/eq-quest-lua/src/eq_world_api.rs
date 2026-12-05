@@ -266,6 +266,33 @@ pub(crate) fn install(lua: &Lua, eq: &Table, me: Weak<Inner>) -> mlua::Result<()
             Ok(())
         })?,
     )?;
+    // clear_opcode(op) / map_opcodes(): ClearMappedOpcode / MapOpcodes of the zone's handler tables
+    let m = me.clone();
+    eq.set(
+        "clear_opcode",
+        lua.create_function(move |_, op: i64| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "clear_opcode",
+                    value: op,
+                });
+            }
+            Ok(())
+        })?,
+    )?;
+    let m = me.clone();
+    eq.set(
+        "map_opcodes",
+        lua.create_function(move |_, ()| {
+            if let Some(i) = m.upgrade() {
+                i.host.act(HostAction::ZoneSet {
+                    key: "map_opcodes",
+                    value: 0,
+                });
+            }
+            Ok(())
+        })?,
+    )?;
     // clear_npctype_cache(npc_type_id): QuestManager::ClearNPCTypeCache
     let m = me.clone();
     eq.set(

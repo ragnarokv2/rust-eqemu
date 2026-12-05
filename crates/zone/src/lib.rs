@@ -77,6 +77,7 @@ mod gmcmd_find;
 mod gmcmd_find_data;
 mod gmcmd_gap_a;
 mod gmcmd_gap_b;
+mod gmcmd_gearup;
 mod gmcmd_more;
 mod gmcmd_npcedit;
 mod gmcmd_npcspawn;
@@ -297,6 +298,7 @@ mod quest_mob_get;
 mod quest_mob_more;
 mod quest_mob_ops;
 mod quest_mob_query;
+mod quest_mob_query_mut;
 mod quest_objects;
 pub mod quest_prox;
 mod quest_spell_fields;
@@ -463,6 +465,9 @@ pub struct Server {
     pub numclients: u32,
     /// client opcodes with no handler: name -> times received (logged once, summed at shutdown)
     pub unhandled_opcodes: std::collections::BTreeMap<String, u32>,
+    /// ClearMappedOpcode (eq.clear_opcode): the opcodes whose handler is taken away until MapOpcodes
+    /// (eq.map_opcodes); they go the unhandled opcode way
+    pub cleared_opcodes: std::collections::HashSet<eq_rof2::EmuOp>,
     pub events: Events,
     pub running: bool,
     pub world_was_connected: bool,
@@ -676,6 +681,7 @@ impl Server {
             zone: None,
             numclients: 0,
             unhandled_opcodes: Default::default(),
+            cleared_opcodes: Default::default(),
             events,
             running: true,
             world_was_connected: false,

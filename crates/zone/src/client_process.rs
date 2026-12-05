@@ -288,6 +288,7 @@ impl Server {
             if npc.race == RACE_BOAT || npc.race == RACE_ROWBOAT {
                 // a controllable boat: the delta of the steerer, the old position with it to the clients
                 // near the boat (not the steerer; upstream builds the update before the move), then the move
+                // Mob::SetDelta: the steered boat's delta
                 npc.delta = [
                     ppu.delta_x,
                     ppu.delta_y,
@@ -797,7 +798,11 @@ impl Server {
                 Box::pin(self.on_disconnect(id, false)).await;
                 return false;
             }
-            // LinkDead()
+            // Client::LinkDead: the group hears it (Chat::Yellow) before the member leaves it.
+            // shortcut: AI_Start(CLIENT_LD_TIMEOUT) (a linkdead client fighting back) and the dz member status
+            // LinkDead are not ported; port them with the client melee AI and the dz status sync
+            let name = self.name_of(id);
+            self.message_group_type(id, 15, &format!("{name} has gone linkdead."));
             let ld_ms = self.rules.i("Zone:ClientLinkdeadMS") as u32;
             if let Some(c) = self.cl(id) {
                 c.linkdead_timer.start(ld_ms);

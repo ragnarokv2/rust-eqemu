@@ -41,11 +41,13 @@ impl Server {
         }
     }
 
+    /// Client::FindEmptyMemSlot: the first gem without a valid spell
     pub(crate) fn find_empty_mem_slot(&self, id: u16) -> Option<usize> {
         let c = self.entity.clients.get(&id)?;
         (0..SPELL_GEM_COUNT).find(|&g| !self.spells.is_valid(c.pp.mem_spells[g]))
     }
 
+    /// Client::FindMemmedSpellBySpellID: the gem that holds the spell
     pub(crate) fn find_memmed_spell(&self, id: u16, spell_id: u16) -> Option<usize> {
         let c = self.entity.clients.get(&id)?;
         (0..SPELL_GEM_COUNT).find(|&g| c.pp.mem_spells[g] == u32::from(spell_id))

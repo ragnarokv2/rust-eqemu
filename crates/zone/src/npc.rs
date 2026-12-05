@@ -178,6 +178,7 @@ pub fn destructible_from_special_abilities(s: &str) -> bool {
     d
 }
 
+/// what NPC::GetRoamboxMaxX, NPC::GetRoamboxMaxY, NPC::GetRoamboxMinX, NPC::GetRoamboxMinY, NPC::GetRoamboxDistance, NPC::GetRoamboxDestinationX, NPC::GetRoamboxDestinationY, NPC::GetRoamboxDestinationZ, NPC::GetRoamboxDelay and NPC::GetRoamboxMinDelay return
 /// m_roambox
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Roambox {
@@ -236,6 +237,7 @@ pub struct Npc {
     pub feettexture: u8,
     pub multitexture: bool,
     pub herosforgemodel: u32,
+    /// read where upstream calls NPC::GetMeleeTexture1 and NPC::GetMeleeTexture2
     pub d_melee_texture1: u32,
     pub d_melee_texture2: u32,
     pub armor_tint: [u32; 9],
@@ -623,6 +625,7 @@ impl Npc {
         (0.2 * s as f64 * z_offset_factor(self.get_model()) as f64) as f32
     }
 
+    /// (`Mob::_GetWalkSpeed` for an NPC; a client's walk speed is not ported, see run_speed.rs)
     /// Mob::GetWalkspeed / GetRunspeed without buffs (movement.rs adds the buffs' speed modifier).
     pub fn walkspeed_int(&self) -> i32 {
         if self.base_walkspeed < 1 {
@@ -673,6 +676,7 @@ impl Npc {
     /// NPC::GetEquipmentMaterial (no texture profile). A worn loot item goes to
     /// Mob::GetEquipmentMaterial: the weapon IDFile number or the armor Material.
     pub fn equipment_material(&self, slot: u8) -> u32 {
+        // NPC::GetEquippedItemFromTextureSlot
         let inv = crate::inventory_profile::InventoryProfile::calc_slot_from_material(slot);
         if let Some(item) = usize::try_from(inv)
             .ok()

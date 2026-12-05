@@ -124,6 +124,7 @@ pub enum Cmd {
         z: f64,
         heading: f64,
     },
+    /// StopMovingCommand (queued inline where MobMovementManager::PushStopMoving is called)
     Stop,
     EvadeCombat,
 }
@@ -243,6 +244,7 @@ pub fn fill_command_struct(
     u
 }
 
+/// MobMovementManager::SendCommandToClients (the delivery loop is in zone_npcs.rs)
 /// SendCommandToClients for an NPC: queued for the server to deliver (the clients' side
 /// of the distance test happens there, with the mob position captured here).
 fn send(ctx: &mut Ctx, n: &Npc, dh: f64, anim: i32, range: u8) {
@@ -320,6 +322,7 @@ pub fn get_fixed_z(ctx: &Ctx, n: &Npc, dest: Vec3, z_find_offset: i32) -> f32 {
     if ctx.in_liquid(v3(&n.position)) {
         return new_z;
     }
+    // Mob::FindDestGroundZ: the map's best z at the destination raised by the offset
     // FindDestGroundZ(destination, (-GetZOffset() / 2) + z_find_offset)
     let mut d = dest;
     d.z += (-n.z_offset() / 2.0) + z_find_offset as f32;
@@ -421,6 +424,7 @@ pub fn can_path_to(ctx: &mut Ctx, n: &Npc, x: f32, y: f32, z: f32) -> bool {
 
 // ---- MobMovementManager ---------------------------------------------------------------------
 
+/// MobMovementManager::PushMoveTo / MobMovementManager::PushSwimTo (`kind` picks the command)
 fn push_move(n: &mut Npc, kind: MoveKind, x: f32, y: f32, z: f32, mode: Mode) {
     n.mv.commands.push_back(Cmd::Move {
         kind,
@@ -437,6 +441,7 @@ fn push_move(n: &mut Npc, kind: MoveKind, x: f32, y: f32, z: f32, mode: Mode) {
     });
 }
 
+/// MobMovementManager::PushTeleportTo
 fn push_teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     n.mv.commands.push_back(Cmd::Teleport {
         x: x as f64,
@@ -446,6 +451,7 @@ fn push_teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     });
 }
 
+/// MobMovementManager::PushRotateTo
 /// PushRotateTo
 fn push_rotate(n: &mut Npc, to: f32, mode: Mode) {
     let from = fix_heading(n.position[3]);
@@ -476,6 +482,7 @@ pub fn rotate_to(n: &mut Npc, to: f32, mode: Mode) {
     push_rotate(n, to, mode);
 }
 
+/// (`Mob::Teleport` calls it with the mob's own heading)
 /// MobMovementManager::Teleport: the queue is replaced by the teleport.
 pub fn teleport(n: &mut Npc, x: f32, y: f32, z: f32, heading: f32) {
     n.mv.commands.clear();
@@ -550,6 +557,7 @@ fn update_path(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     let dest = Vec3::new(x, y, z);
     let here = v3(&n.position);
     if n.is_boat {
+        // MobMovementManager::UpdatePathBoat
         // UpdatePathBoat
         let to = calculate_heading_angle_between_positions(n.position[0], n.position[1], x, y);
         push_rotate(n, to, mode);
@@ -632,6 +640,7 @@ fn push_route(
     }
 }
 
+/// MobMovementManager::UpdatePathGround
 fn update_path_ground(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     let opts = path_opts(ctx, n);
     let (mut partial, mut stuck) = (false, false);
@@ -665,6 +674,7 @@ fn update_path_ground(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: 
     }
 }
 
+/// MobMovementManager::UpdatePathUnderwater
 fn update_path_underwater(ctx: &mut Ctx, n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
     let here = v3(&n.position);
     let dest = Vec3::new(x, y, z);
@@ -714,6 +724,7 @@ fn handle_stuck(n: &mut Npc, x: f32, y: f32, z: f32, mode: Mode) {
             n.mv.commands.push_back(Cmd::Stop);
         }
         2 => n.mv.commands.push_back(Cmd::Stop),
+        // MobMovementManager::PushEvadeCombat
         3 => n.mv.commands.push_back(Cmd::EvadeCombat),
         _ => {}
     }

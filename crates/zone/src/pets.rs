@@ -1705,6 +1705,7 @@ impl Server {
         }
     }
 
+    /// (`Mob::SetOwnerID(0)`: a non-charmed pet without an owner depops)
     /// Each pass before the NPCs move: a pet whose owner is gone or dead depops (SetOwnerID(0) on
     /// a non-charmed pet), and a stopped or regrouping pet is not engaged.
     pub(crate) fn pets_tick(&mut self) {

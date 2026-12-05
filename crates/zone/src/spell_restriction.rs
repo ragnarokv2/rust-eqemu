@@ -56,6 +56,7 @@ impl RMob {
     fn has_spell(&self, s: u16) -> bool {
         self.spells.contains(&s)
     }
+    /// Mob::HasBuffWithSpellGroup
     fn has_group(&self, g: i32) -> bool {
         self.groups.contains(&g)
     }
@@ -488,6 +489,7 @@ impl Server {
         !allowed
     }
 
+    /// Mob::DoCastingChecksOnCaster: caster requirement, combat state, zone restrictions
     pub(crate) fn caster_requirement_fails(
         &mut self,
         caster: u16,
@@ -584,6 +586,7 @@ impl Server {
         true
     }
 
+    /// Mob::DoCastingChecksOnTarget
     pub(crate) fn target_restriction_fails(
         &mut self,
         caster: u16,

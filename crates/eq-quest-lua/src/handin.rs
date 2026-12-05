@@ -278,6 +278,7 @@ impl Handins {
                 m.copper = m.copper.wrapping_sub(h.money.copper);
             }
         }
+        // NPC::ResetMultiQuest
         // ResetMultiQuest: a met requirement empties the bucket
         if requirement_met && multi {
             st.hand_in = Handin::default();

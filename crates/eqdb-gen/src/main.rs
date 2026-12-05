@@ -559,7 +559,8 @@ async fn main() {
         } else {
             match header_columns(&headers, table) {
                 Ok(c) => c,
-                // the one intentional omission: launcher has no generated header
+                // an older tree has no launcher header (a newer one keys it by name, which the integer key
+                // test below skips; world reads the table itself, crates/world/src/db.rs)
                 Err(_) if table == "launcher" => {
                     println!("skip {table}: no base_{table}_repository.h");
                     continue;

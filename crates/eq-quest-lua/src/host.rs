@@ -1131,6 +1131,18 @@ pub enum HostAction {
         language_skill: u8,
         message: String,
     },
+    /// The tail of `Client:QuestReward` after the coin and the items (Client::QuestReward): RewardFaction of
+    /// `reward_faction` (faction id, amount), the NPC's faction hit when `faction`, the experience, then the
+    /// QuestReward_Struct in OP_Sound (the reward window)
+    QuestReward {
+        client: u32,
+        target: u32,
+        coin: [u32; 4],
+        items: [i32; 8],
+        exp: u32,
+        faction: bool,
+        reward_faction: (u32, i32),
+    },
 }
 
 /// What a script reads about a door (`Lua_Door`): a snapshot of `Doors`.
@@ -1441,6 +1453,66 @@ pub enum MobQuery {
     },
     /// `Mob::GetHateDamageTop(other)`: the entity id (0 = none)
     HateDamageTop,
+    /// `GetActSpellDamage(spell, value[, target])` (0 = no target), and the DoT and heal ones
+    ActSpellDamage {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActDotDamage {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActSpellHealing {
+        spell: u32,
+        value: i64,
+        target: u32,
+    },
+    ActReflectedSpellDamage {
+        spell: u32,
+        value: i64,
+        effectiveness: i32,
+    },
+    ActSpellCost {
+        spell: u32,
+        cost: i32,
+    },
+    CheckAggroAmount {
+        spell: u32,
+        is_proc: bool,
+    },
+    CheckHealAggroAmount {
+        spell: u32,
+        heal: i64,
+    },
+    /// the mob is the target
+    IsImmuneToSpell {
+        spell: u32,
+        caster: u32,
+    },
+    /// the answer is the f32 bits of the effectiveness
+    ResistSpell {
+        resist_type: u8,
+        spell: u32,
+        caster: u32,
+        use_resist_override: bool,
+        resist_override: i32,
+        charisma_check: bool,
+    },
+    TryFinishingBlow {
+        defender: u32,
+        damage: i64,
+    },
+    FcDamageAmtIncoming {
+        caster: u32,
+        spell: u32,
+    },
+    /// `GetWeaponDamage(against, weapon)` by the weapon's item id (0 = none)
+    WeaponDamage {
+        against: u32,
+        item_id: u32,
+    },
 }
 
 /// What `Mob:CheckLoS` / `Mob:CheckLoSToLoc` look at.
@@ -1832,6 +1904,13 @@ pub enum MobOp {
         ignore_los: bool,
         clip_through_walls: bool,
         calculate_speed: bool,
+    },
+    /// `Mob:SpellEffect(caster, spell_id, partial)`: the spell's buff and effects on the mob at `partial`
+    /// percent (no resist, no action packet); caster 0 is the mob itself
+    SpellEffect {
+        caster: u32,
+        spell: u32,
+        partial: f32,
     },
     /// `Zone:ShowZoneGlobalLoot(client)`: the global loot window to the client (`Zone::ShowZoneGlobalLoot`)
     ShowZoneGlobalLoot,

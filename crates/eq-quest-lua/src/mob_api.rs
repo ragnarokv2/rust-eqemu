@@ -164,6 +164,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             id,
         })
     });
+    // NPC::GetSpawnKillCount: the kill count of the NPC's spawn2 (0 without one)
     m.add_method("GetSpawnKillCount", |_, e, ()| {
         let id = if e.r.kind == EntKind::Npc {
             info(e).map_or(0, |i| i.spawn_point_id)
@@ -176,6 +177,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             e.host.spawn_info(id).map_or(0, |s| s.kill_count)
         })
     });
+    // NPC::SendPayload is the NPC case
     // SendPayload(payload_id, payload_value): EVENT_PAYLOAD of the NPC or the client
     m.add_method(
         "SendPayload",
@@ -369,6 +371,159 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             },
         );
     }
+    // the reads that are worked out on the zone's live state (a roll, the numhits of a focus): MobQuery
+    let ask = |e: &Ent, q: MobQuery| {
+        if e.r.kind == EntKind::Null {
+            0
+        } else {
+            e.host.mob_query(e.r.id, q)
+        }
+    };
+    let ent = |o: Option<AnyUserData>| target(o).id;
+    // GetActSpellDamage(spell, value[, target]) / GetActDoTDamage(spell, value, target[, from_buff_tic]) /
+    // GetActSpellHealing(spell, value[, target[, from_buff_tic]]). shortcut: from_buff_tic is not passed on
+    // (the DoT counts as a tick, the heal as a direct one)
+    for name in ["GetActSpellDamage", "GetActDoTDamage", "GetActSpellHealing"] {
+        m.add_method(
+            name,
+            move |_, e, (spell, value, t, _tic): (u32, i64, Option<AnyUserData>, Option<bool>)| {
+                let target = ent(t);
+                Ok(ask(
+                    e,
+                    match name {
+                        "GetActSpellDamage" => MobQuery::ActSpellDamage {
+                            spell,
+                            value,
+                            target,
+                        },
+                        "GetActDoTDamage" => MobQuery::ActDotDamage {
+                            spell,
+                            value,
+                            target,
+                        },
+                        _ => MobQuery::ActSpellHealing {
+                            spell,
+                            value,
+                            target,
+                        },
+                    },
+                ))
+            },
+        );
+    }
+    m.add_method(
+        "GetActReflectedSpellDamage",
+        move |_, e, (spell, value, effectiveness): (u32, i64, i32)| {
+            Ok(ask(
+                e,
+                MobQuery::ActReflectedSpellDamage {
+                    spell,
+                    value,
+                    effectiveness,
+                },
+            ))
+        },
+    );
+    m.add_method("GetActSpellCost", move |_, e, (spell, cost): (u32, i32)| {
+        Ok(ask(e, MobQuery::ActSpellCost { spell, cost }))
+    });
+    m.add_method(
+        "CheckAggroAmount",
+        move |_, e, (spell, is_proc): (u32, Option<bool>)| {
+            let is_proc = is_proc.unwrap_or(false);
+            Ok(ask(e, MobQuery::CheckAggroAmount { spell, is_proc }))
+        },
+    );
+    m.add_method(
+        "CheckHealAggroAmount",
+        move |_, e, (spell, heal): (u32, Option<u32>)| {
+            let heal = i64::from(heal.unwrap_or(0));
+            Ok(ask(e, MobQuery::CheckHealAggroAmount { spell, heal }))
+        },
+    );
+    m.add_method(
+        "IsImmuneToSpell",
+        move |_, e, (spell, caster): (u32, Option<AnyUserData>)| {
+            let caster = ent(caster);
+            Ok(ask(e, MobQuery::IsImmuneToSpell { spell, caster }) != 0)
+        },
+    );
+    // ResistSpell(resist_type, spell, caster[, use_resist_override[, resist_override[, charisma_check]]])
+    #[allow(clippy::type_complexity)]
+    m.add_method(
+        "ResistSpell",
+        move |_,
+              e,
+              (resist_type, spell, caster, use_override, resist_override, charisma): (
+            u8,
+            u32,
+            Option<AnyUserData>,
+            Option<bool>,
+            Option<i32>,
+            Option<bool>,
+        )| {
+            if e.r.kind == EntKind::Null {
+                return Ok(0.0);
+            }
+            let bits = ask(
+                e,
+                MobQuery::ResistSpell {
+                    resist_type,
+                    spell,
+                    caster: ent(caster),
+                    use_resist_override: use_override.unwrap_or(false),
+                    resist_override: resist_override.unwrap_or(0),
+                    charisma_check: charisma.unwrap_or(false),
+                },
+            );
+            Ok(f64::from(f32::from_bits(bits as u32)))
+        },
+    );
+    m.add_method(
+        "TryFinishingBlow",
+        move |_, e, (defender, damage): (Option<AnyUserData>, i64)| {
+            let defender = ent(defender);
+            Ok(ask(e, MobQuery::TryFinishingBlow { defender, damage }) != 0)
+        },
+    );
+    m.add_method(
+        "GetFcDamageAmtIncoming",
+        move |_, e, (caster, spell): (Option<AnyUserData>, u32)| {
+            let caster = ent(caster);
+            Ok(ask(e, MobQuery::FcDamageAmtIncoming { caster, spell }))
+        },
+    );
+    m.add_method(
+        "GetWeaponDamage",
+        move |_, e, (against, weapon): (Option<AnyUserData>, Option<AnyUserData>)| {
+            let item_id = weapon
+                .and_then(|w| {
+                    w.borrow::<crate::api::ItemInst>()
+                        .ok()
+                        .and_then(|i| i.info.as_ref().map(|i| i.id))
+                })
+                .unwrap_or(0);
+            let against = ent(against);
+            Ok(ask(e, MobQuery::WeaponDamage { against, item_id }))
+        },
+    );
+    // SpellEffect(caster, spell_id, partial)
+    m.add_method(
+        "SpellEffect",
+        |_, e, (caster, spell, partial): (Option<AnyUserData>, u32, f64)| {
+            if e.r.kind != EntKind::Null {
+                e.host.act(HostAction::MobOp {
+                    id: e.r.id,
+                    op: MobOp::SpellEffect {
+                        caster: target(caster).id,
+                        spell,
+                        partial: partial as f32,
+                    },
+                });
+            }
+            Ok(())
+        },
+    );
     // NPC::SetNPCFactionID(id)
     m.add_method("SetNPCFactionID", |_, e, id: i32| {
         if e.r.kind == EntKind::Npc {
@@ -769,6 +924,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(())
         },
     );
+    // Mob::GetBuffSpellIDs
     // GetBuffSpellIDs: the spell of every buff, in slot order
     m.add_method("GetBuffSpellIDs", |lua, e, ()| {
         let t = lua.create_table()?;

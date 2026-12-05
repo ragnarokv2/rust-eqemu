@@ -3987,3 +3987,25 @@ functions	common/skill_caps.cpp SkillCaps::ReloadSkillCaps	present	crates/zone/s
 functions	common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	excluded		construction
 functions	common/say_link.cpp EQ::SayLinkEngine::Reset	excluded		the Rust link functions keep no engine state to reset
 functions	common/skill_caps.cpp SkillCaps::SetContentDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/say_link.cpp EQ::saylink::DegenerateLinkBody	present	crates/zone/src/gmcmd_cmds.rs	let open = msg.iter().position(|&b| b == 0x12);
+functions	common/item_data.cpp EQ::ItemData::IsQuestItem	present	crates/zone/src/trade.rs	} else if it.QuestItemFlag != 0 {
+functions	common/database_instances.cpp Database::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	function eq.flag_instance_by_group_leader(zone_id, version)
+functions	common/database_instances.cpp Database::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	-- eq.flag_instance_by_group_leader(zone_id, version) / eq.flag_instance_by_raid_leader(zone_id, version):
+functions	common/database_instances.cpp Database::GetInstanceIDs	present	crates/eq-quest-lua/src/eq_lookup_api.rs	("get_instance_ids", false),
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	present	crates/zone/src/gmcmd_dz.rs	fn dz_type_name(kind: u8) -> &'static str {
+functions	common/emu_constants.cpp EQ::constants::GetConsiderColorMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::constants::GetConsiderLevelMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::constants::GetEmoteEventTypeMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::constants::GetEmoteTypeMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::constants::GetStuckBehaviorMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::constants::GetWeatherTypeMap	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp PetCommand::IsValid	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp PetType::IsValid	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp Stance::GetIndex	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/emu_constants.cpp EQ::invtype::GetInvTypeSize	excluded		only the EQ::InventorySlot class (no caller) and the other client versions call it
+functions	common/item_data.cpp EQ::ItemData::IsTypeShield	excluded		S1 bots: only bot.cpp calls it
+functions	common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/extprofile.cpp InitExtendedProfile	excluded		no caller (grep zone/ world/ common/, Lua included)
+functions	common/extprofile.cpp SetExtendedProfile	excluded		no caller (grep zone/ world/ common/, Lua included)

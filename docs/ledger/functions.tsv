@@ -12683,11 +12683,11 @@ common/database_instances.cpp Database::CheckInstanceExpired	present	crates/zone
 common/database_instances.cpp Database::CleanupInstanceCorpses	present	crates/world/src/db.rs	-	
 common/database_instances.cpp Database::CreateInstance	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::DeleteInstance	present	crates/world/src/adventure.rs	-	
-common/database_instances.cpp Database::FlagInstanceByGroupLeader	unknown		-	
-common/database_instances.cpp Database::FlagInstanceByRaidLeader	unknown		-	
+common/database_instances.cpp Database::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+common/database_instances.cpp Database::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetCharactersInInstance	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::GetInstanceID	present	crates/zone/src/instances.rs	-	
-common/database_instances.cpp Database::GetInstanceIDs	unknown		-	
+common/database_instances.cpp Database::GetInstanceIDs	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetInstanceVersion	present	crates/zone/src/zone_boot.rs	-	
 common/database_instances.cpp Database::GetInstanceZoneID	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetTimeRemainingInstance	present	crates/zone/src/instances.rs	-	
@@ -12744,7 +12744,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerPacket	present	crates/
 common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerRemoveAllMembersPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetDatabaseMemberCount	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	present	crates/zone/src/gmcmd_dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberIds	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
@@ -12793,15 +12793,15 @@ common/emu_constants.cpp ComparisonType::GetName	present	crates/zone/src/gm_tabl
 common/emu_constants.cpp ComparisonType::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetAppearanceTypeMap	present	crates/zone/src/gmcmd_more.rs	-	
 common/emu_constants.cpp EQ::constants::GetAppearanceTypeName	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetConsiderColorMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetConsiderColorMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetConsiderColorName	present	crates/zone/src/quest_mob_get.rs	-	
-common/emu_constants.cpp EQ::constants::GetConsiderLevelMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetConsiderLevelMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetConsiderLevelName	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetEmoteEventTypeMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetEmoteEventTypeMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetEmoteEventTypeName	present	crates/zone/src/gmcmd_rest20.rs	-	
-common/emu_constants.cpp EQ::constants::GetEmoteTypeMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetEmoteTypeMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetEmoteTypeName	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageName	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetFlyModeMap	present	crates/zone/src/gm_names.rs	-	
 common/emu_constants.cpp EQ::constants::GetFlyModeName	present	crates/zone/src/stats_window.rs	-	
@@ -12809,21 +12809,21 @@ common/emu_constants.cpp EQ::constants::GetLanguageMap	present	crates/zone/src/g
 common/emu_constants.cpp EQ::constants::GetLanguageName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetSpawnAnimationMap	present	crates/zone/src/gmcmd_rest21.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetSpawnAnimationName	present	crates/zone/src/gmcmd_rest21.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetStuckBehaviorMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetStuckBehaviorMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetStuckBehaviorName	present	crates/zone/src/gmcmd_npcedit.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetWeatherTypeMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetWeatherTypeMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetWeatherTypeName	unknown		-	
-common/emu_constants.cpp EQ::invtype::GetInvTypeSize	unknown		-	
+common/emu_constants.cpp EQ::invtype::GetInvTypeSize	excluded	only the EQ::InventorySlot class (no caller) and the other client versions call it	-	evidence.tsv
 common/emu_constants.cpp LDoNTheme::GetBitmask	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp LDoNTheme::GetName	present	crates/zone/src/data_bucket.rs	-	
 common/emu_constants.cpp LDoNTheme::IsValid	present	crates/zone/src/gmcmd_rest20.rs	-	
 common/emu_constants.cpp PetCommand::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
-common/emu_constants.cpp PetCommand::IsValid	unknown		-	
+common/emu_constants.cpp PetCommand::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp PetType::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
-common/emu_constants.cpp PetType::IsValid	unknown		-	
+common/emu_constants.cpp PetType::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp SpecialAbility::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp SpecialAbility::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
-common/emu_constants.cpp Stance::GetIndex	unknown		-	
+common/emu_constants.cpp Stance::GetIndex	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp Stance::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Stance::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansion	unknown		-	
@@ -13065,8 +13065,8 @@ common/evolving_items.cpp EvolvingItemsManager::LoadEvolvingItems	present	crates
 common/evolving_items.cpp EvolvingItemsManager::LoadPlayerEvent	present	crates/zone/src/player_events_more.rs	-	
 common/evolving_items.cpp EvolvingItemsManager::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/evolving_items.cpp EvolvingItemsManager::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
-common/extprofile.cpp InitExtendedProfile	unknown		-	
-common/extprofile.cpp SetExtendedProfile	unknown		-	
+common/extprofile.cpp InitExtendedProfile	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/extprofile.cpp SetExtendedProfile	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/faction.cpp CalculateFaction	present	crates/eq-formulas/src/formulas.rs	-	
 common/faction.cpp FactionValueToString	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/faction.cpp IsOfEqualRace	present	crates/eq-formulas/src/formulas.rs	-	
@@ -13246,13 +13246,13 @@ common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_da
 common/item_data.cpp EQ::ItemData::IsClassEquipable	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsEquipable	present	crates/zone/src/item_data.rs	-	
 common/item_data.cpp EQ::ItemData::IsPetUsable	present	crates/zone/src/trade.rs	-	evidence.tsv
-common/item_data.cpp EQ::ItemData::IsQuestItem	unknown		-	
+common/item_data.cpp EQ::ItemData::IsQuestItem	present	crates/zone/src/trade.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsRaceEquipable	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsType1HWeapon	unknown		-	
 common/item_data.cpp EQ::ItemData::IsType2HWeapon	unknown		-	
-common/item_data.cpp EQ::ItemData::IsTypeShield	unknown		-	
-common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	unknown		-	
-common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	unknown		-	
+common/item_data.cpp EQ::ItemData::IsTypeShield	excluded	S1 bots: only bot.cpp calls it	-	evidence.tsv
+common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::AddGUIDToMap	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::AvailableAugmentSlot	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 common/item_instance.cpp EQ::ItemInstance::AvailableWearSlot	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -14318,7 +14318,7 @@ common/say_link.cpp EQ::SayLinkEngine::Reset	excluded	the Rust link functions ke
 common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	excluded	construction	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::generate_body	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::generate_text	present	crates/zone/src/inventory.rs	-	evidence.tsv
-common/say_link.cpp EQ::saylink::DegenerateLinkBody	unknown		-	
+common/say_link.cpp EQ::saylink::DegenerateLinkBody	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv
 common/say_link.cpp EQ::saylink::GenerateLinkBody	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp Saylink::Create	present	crates/eq-quest-lua/src/api.rs	-	
 common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api.rs	-	

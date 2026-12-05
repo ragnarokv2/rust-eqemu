@@ -732,8 +732,6 @@ functions	zone/groups.cpp Group::IsGroupMember	present	crates/zone/src/groups.rs
 functions	zone/groups.cpp Group::IsNPCMarker	present	crates/zone/src/group_roles.rs	pub(crate) fn group_set_marker(&mut self, gid: u32, name: &str) {
 functions	zone/groups.cpp Group::JoinRaidXTarget	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
 functions	zone/groups.cpp Group::LearnMembers	present	crates/zone/src/groups.rs	pub async fn db_load_members(db: &crate::db::Db, gid: u32) -> Vec<GroupId> {
-functions	zone/groups.cpp Group::NotifyMainAssist	present	crates/zone/src/group_roles.rs	/// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
-functions	zone/groups.cpp Group::NotifyPuller	present	crates/zone/src/group_roles.rs	/// Group::NotifyMainTank / NotifyMainAssist / NotifyPuller (SoD and later: `OP_GroupRoles`).
 functions	zone/groups.cpp Group::NotifyPullerTarget	present	crates/zone/src/group_roles.rs	pub(crate) fn notify_role_target(&mut self, gid: u32, client: u16, role: Role) {
 functions	zone/groups.cpp Group::Process	excluded		trivial: only reads and resets the disbandcheck flag, and EntityList::GroupProcess ignores its result; Rust keeps no disbandcheck flag
 functions	zone/groups.cpp Group::QueuePacket	present	crates/zone/src/group_roles.rs	cl.queue(OP_MarkNPC, packet.clone());
@@ -4317,3 +4315,9 @@ functions	zone/titles.cpp TitleManager::GetPrefix	present	crates/zone/src/titles
 functions	zone/titles.cpp TitleManager::GetSuffix	present	crates/zone/src/titles.rs	if suffix { t.suffix } else { t.prefix }
 functions	zone/aura.cpp Aura::GetOwner	present	crates/zone/src/aura.rs	pub owner: u16,
 functions	shared_memory/main.cpp main	present	crates/tools/src/shared_memory.rs	pub fn main<L: SharedLayout>(layout: L) -> ExitCode {
+rules	Character:EnableBardMelody	excluded		upstream reads Spells:EnableBardMelody (spells.cpp) instead; this name is never read at 1d9cb5c
+rules	Skills:SelfLanguageLearning	excluded		upstream reads Client:SelfLanguageLearning (client.cpp) instead; this name is never read at 1d9cb5c
+rules	Spells:AvgSpellProcsPerMinute	excluded		upstream reads Casting:AvgSpellProcsPerMinute (spell_effects.cpp) instead; this name is never read at 1d9cb5c
+rules	TaskSystem:KeepOneRecordPerCompletedTask	excluded		upstream reads TasksSystem:KeepOneRecordPerCompletedTask (task_client_state.cpp) instead; this name is never read at 1d9cb5c
+server-opcodes	zone ServerOP_QGlobalUpdate	excluded		the Rust zone keeps no quest-global cache to refresh: set_global writes quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalGet), so a change in one zone is seen by the next read in any other
+server-opcodes	zone ServerOP_QGlobalDelete	excluded		the Rust zone keeps no quest-global cache to refresh: delete_global deletes from quest_globals and every read queries the table (crates/zone/src/data_bucket.rs, DataCall::GlobalDelete), so a delete in one zone is seen by the next read in any other

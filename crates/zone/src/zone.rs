@@ -660,8 +660,8 @@ mod tests {
         assert!(z.load_zone_cfg(&s, &r, "qeynos2", 0));
         let nz = z.new_zone_packet(b"Testchar");
         assert_eq!(nz.len(), 740); // sizeof(NewZone_Struct)
-        assert_eq!(&nz[..9], b"Testchar ");
-        assert_eq!(&nz[64..72], b"qeynos2 ");
+        assert_eq!(&nz[..9], b"Testchar\0");
+        assert_eq!(&nz[64..72], b"qeynos2\0");
         z.zone_point_list = vec![
             ZonePoint {
                 number: 1,

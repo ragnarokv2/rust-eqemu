@@ -693,13 +693,13 @@ fn a_mana_drain_works_at_full_mana() {
     let (mut c, s) = client(30, 11);
     c.max_hp = 100;
     c.set_combat_hp(100);
-    c.vitals_tic(&s.combat_data, &s.rules);
+    c.vitals_tic(&s.combat_data, &s.rules, false);
     assert!(c.max_mana > 100, "the fixture has mana: {}", c.max_mana);
     c.mana = c.max_mana;
-    c.vitals_tic(&s.combat_data, &s.rules);
+    c.vitals_tic(&s.combat_data, &s.rules, false);
     assert_eq!(c.mana, c.max_mana, "no drain: full stays full");
     c.buffs.mana_regen = -40;
-    c.vitals_tic(&s.combat_data, &s.rules);
+    c.vitals_tic(&s.combat_data, &s.rules, false);
     assert!(c.mana < c.max_mana, "{} < {}", c.mana, c.max_mana);
 }
 
@@ -732,4 +732,18 @@ fn a_lich_buff_stops_the_long_sit_regen() {
     assert_eq!(c.calc_hp_regen(d, r, true), 15);
     c.buffs.lich = true;
     assert_eq!(c.calc_hp_regen(d, r, true), 2);
+}
+
+/// `Client::CalcRestState`: a sitting client past its rest timer rests, unless a buff blocks it. Before, no
+/// buff stopped rest regen.
+#[test]
+fn a_blocked_rest_gives_no_rest_regen() {
+    crate::timer::set_for_test(0);
+    let (mut c, s) = client(1, 1);
+    crate::timer::set_for_test(10);
+    c.combat.sitting = true;
+    c.vitals_tic(&s.combat_data, &s.rules, false);
+    assert!(c.vitals.ooc_regen, "sitting, timer done");
+    c.vitals_tic(&s.combat_data, &s.rules, true);
+    assert!(!c.vitals.ooc_regen, "a buff blocks it");
 }

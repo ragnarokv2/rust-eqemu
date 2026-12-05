@@ -553,8 +553,9 @@ impl Client {
             .adjust_end_regen(&self.regen_mob(), &rules.formula, regen, in_combat)
     }
 
-    /// Client::CalcRestState
-    fn calc_rest_state(&mut self, rules: &Rules) {
+    /// `Client::CalcRestState`; `rest_blocked`: a detrimental buff with tics left whose spell does not allow
+    /// rest (`IsRestAllowedSpell`), which the server reads off the buffs (`Server::rest_blocked`).
+    fn calc_rest_state(&mut self, rules: &Rules, rest_blocked: bool) {
         if !rules.b("Character:RestRegenEnabled") {
             return;
         }
@@ -566,7 +567,9 @@ impl Client {
             return;
         }
         self.pp.RestTimer = 0;
-        // detrimental buffs would stop it: buffs are not ported
+        if rest_blocked {
+            return;
+        }
         self.vitals.ooc_regen = true;
     }
 
@@ -681,12 +684,17 @@ impl Client {
 
     /// The per-tic work of Client::Process: CalcMaxHP/Mana/Endurance, CalcRestState and the three
     /// regens. The returned bytes go to the clients that target this one (OP_MobHealth).
-    pub fn vitals_tic(&mut self, data: &CombatData, rules: &Rules) -> Option<Vec<u8>> {
+    pub fn vitals_tic(
+        &mut self,
+        data: &CombatData,
+        rules: &Rules,
+        rest_blocked: bool,
+    ) -> Option<Vec<u8>> {
         if self.combat.dead {
             return None;
         }
         self.calc_max_values(data, rules);
-        self.calc_rest_state(rules);
+        self.calc_rest_state(rules, rest_blocked);
         // DoHPRegen
         let regen = self.calc_hp_regen(data, rules, false);
         self.set_hp(self.combat_hp() + regen);

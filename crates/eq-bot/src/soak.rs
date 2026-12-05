@@ -81,6 +81,25 @@ impl StepKind {
         StepKind::CampRelog,
     ];
 
+    /// The steps a vanilla C++ server (built without Lua or Perl, as DIFF.md builds it) and the Rust
+    /// one can both do with stock PEQ content: no quest script, no soak-only items or spells.
+    pub const COMPARABLE: &[StepKind] = &[
+        StepKind::ZoneIn,
+        StepKind::Walk,
+        StepKind::Say,
+        StepKind::Target,
+        StepKind::Combat,
+        StepKind::Loot,
+        StepKind::Group,
+        StepKind::ZoneNeighbour,
+        StepKind::CampRelog,
+    ];
+
+    /// The step of a [`StepKind::name`].
+    pub fn from_name(name: &str) -> Option<StepKind> {
+        StepKind::ALL.iter().copied().find(|k| k.name() == name)
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
             StepKind::ZoneIn => "zone_in",
@@ -116,6 +135,9 @@ pub struct StepLatency {
     pub median_ms: f64,
     pub p95_ms: f64,
     pub max_ms: f64,
+    /// the first success of the run: for a zone-in, the one that waited for the zone to boot
+    #[serde(default)]
+    pub first_ms: f64,
 }
 
 /// A finding: server error, panic, stuck bot, or desync (deduplicated by cause).
@@ -130,7 +152,7 @@ pub struct Finding {
 }
 
 /// Complete soak test report.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct SoakReport {
     pub timestamp: String,
     pub num_bots: usize,
@@ -407,6 +429,11 @@ pub struct SoakConfig {
     pub char_spec: CharSpec,
     pub timeout: Duration,
     pub output_dir: PathBuf,
+    /// the steps each loop runs, in the loop's order; `None` runs them all. Logging in and zoning in
+    /// always runs; without `CampRelog` a bot stays logged in from one loop to the next. A run against a
+    /// server that lacks a system (the vanilla C++ build of DIFF.md has no Lua) names the steps both
+    /// servers can do ([`StepKind::COMPARABLE`]).
+    pub steps: Option<Vec<StepKind>>,
 }
 
 /// `$EQBOT_SOAK_OUT`, else a folder in the temp dir.
@@ -438,6 +465,7 @@ impl SoakConfig {
             },
             timeout: Duration::from_secs(40),
             output_dir: default_output_dir(),
+            steps: None,
         }
     }
 }
@@ -470,6 +498,12 @@ impl ServerLogCollector {
         l.iter()
             .filter(|line| {
                 let lower = line.to_lowercase();
+                // a line the server logged at an informational level is not an error, even when it quotes
+                // one ("No map for [qeynos] (No such file or directory (os error 2))")
+                let level = lower.split('|').nth(1).map(str::trim);
+                if matches!(level, Some("info" | "detail" | "debug")) {
+                    return false;
+                }
                 (lower.contains("error")
                     || lower.contains("panic")
                     || lower.contains("fatal")
@@ -731,9 +765,11 @@ fn calculate_latency(durs: &[Duration], failures: usize) -> StepLatency {
             median_ms: 0.0,
             p95_ms: 0.0,
             max_ms: 0.0,
+            first_ms: 0.0,
         };
     }
     let mut ms: Vec<f64> = durs.iter().map(|d| d.as_secs_f64() * 1000.0).collect();
+    let first_ms = ms[0];
     ms.sort_by(|a, b| a.total_cmp(b));
 
     let count = ms.len();
@@ -750,6 +786,7 @@ fn calculate_latency(durs: &[Duration], failures: usize) -> StepLatency {
         median_ms,
         p95_ms,
         max_ms,
+        first_ms,
     }
 }
 
@@ -775,6 +812,11 @@ pub fn bot_char_name(idx: usize) -> String {
 }
 
 impl BotWorker {
+    /// Whether the run's step list has `k` (no list: every step).
+    fn on(&self, k: StepKind) -> bool {
+        self.cfg.steps.as_ref().is_none_or(|s| s.contains(&k))
+    }
+
     fn username(&self) -> String {
         format!("soak_user_{}", self.idx)
     }
@@ -836,149 +878,192 @@ impl BotWorker {
             };
 
             // 2. Walk between points
-            let t0 = Instant::now();
-            match self.step_walk(&bot).await {
-                Ok(_) => self.metrics.record_step(StepKind::Walk, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Walk, t0.elapsed(), false);
-                    self.record_finding("Desync", "walk", &e);
+            if self.on(StepKind::Walk) {
+                let t0 = Instant::now();
+                match self.step_walk(&bot).await {
+                    Ok(_) => self.metrics.record_step(StepKind::Walk, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Walk, t0.elapsed(), false);
+                        self.record_finding("Desync", "walk", &e);
+                    }
                 }
             }
 
             // 3. Say (echo)
-            let t0 = Instant::now();
-            match self.step_say(&bot).await {
-                Ok(_) => self.metrics.record_step(StepKind::Say, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics.record_step(StepKind::Say, t0.elapsed(), false);
-                    self.record_finding("Desync", "say", &e);
+            if self.on(StepKind::Say) {
+                let t0 = Instant::now();
+                match self.step_say(&bot).await {
+                    Ok(_) => self.metrics.record_step(StepKind::Say, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics.record_step(StepKind::Say, t0.elapsed(), false);
+                        self.record_finding("Desync", "say", &e);
+                    }
                 }
             }
 
             // 4. Target NPC
-            let t0 = Instant::now();
-            let target_res = self.step_target(&bot).await;
-            match &target_res {
-                Ok(_) => self
-                    .metrics
-                    .record_step(StepKind::Target, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Target, t0.elapsed(), false);
-                    self.record_finding("Desync", "target", e);
+            if self.on(StepKind::Target) {
+                let t0 = Instant::now();
+                let target_res = self.step_target(&bot).await;
+                match &target_res {
+                    Ok(_) => self
+                        .metrics
+                        .record_step(StepKind::Target, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Target, t0.elapsed(), false);
+                        self.record_finding("Desync", "target", e);
+                    }
                 }
             }
 
             // 5. Fight and kill low NPC
-            let t0 = Instant::now();
-            let combat_res = self.step_combat(&bot).await;
-            match &combat_res {
-                Ok(_) => self
-                    .metrics
-                    .record_step(StepKind::Combat, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Combat, t0.elapsed(), false);
-                    self.record_finding("StuckBot", "combat", e);
+            let combat_res = if self.on(StepKind::Combat) {
+                let t0 = Instant::now();
+                let combat_res = self.step_combat(&bot).await;
+                match &combat_res {
+                    Ok(_) => self
+                        .metrics
+                        .record_step(StepKind::Combat, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Combat, t0.elapsed(), false);
+                        self.record_finding("StuckBot", "combat", e);
+                    }
                 }
-            }
+                combat_res
+            } else {
+                Ok(None)
+            };
 
             // 6. Loot corpse
-            let t0 = Instant::now();
-            match self.step_loot(&bot, combat_res.ok().flatten()).await {
-                Ok(_) => self.metrics.record_step(StepKind::Loot, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Loot, t0.elapsed(), false);
-                    self.record_finding("Desync", "loot", &e);
+            if self.on(StepKind::Loot) {
+                let t0 = Instant::now();
+                match self.step_loot(&bot, combat_res.ok().flatten()).await {
+                    Ok(_) => self.metrics.record_step(StepKind::Loot, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Loot, t0.elapsed(), false);
+                        self.record_finding("Desync", "loot", &e);
+                    }
                 }
             }
 
             // 7. Buy and sell at merchant
-            let t0 = Instant::now();
-            match self.step_merchant(&bot).await {
-                Ok(_) => self
-                    .metrics
-                    .record_step(StepKind::Merchant, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Merchant, t0.elapsed(), false);
-                    self.record_finding("Desync", "merchant", &e);
+            if self.on(StepKind::Merchant) {
+                let t0 = Instant::now();
+                match self.step_merchant(&bot).await {
+                    Ok(_) => self
+                        .metrics
+                        .record_step(StepKind::Merchant, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Merchant, t0.elapsed(), false);
+                        self.record_finding("Desync", "merchant", &e);
+                    }
                 }
             }
 
             // 8. Cast a spell
-            let t0 = Instant::now();
-            match self.step_spell(&bot).await {
-                Ok(_) => self
-                    .metrics
-                    .record_step(StepKind::Spell, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Spell, t0.elapsed(), false);
-                    self.record_finding("Desync", "spell", &e);
+            if self.on(StepKind::Spell) {
+                let t0 = Instant::now();
+                match self.step_spell(&bot).await {
+                    Ok(_) => self
+                        .metrics
+                        .record_step(StepKind::Spell, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Spell, t0.elapsed(), false);
+                        self.record_finding("Desync", "spell", &e);
+                    }
                 }
             }
 
             // 8b. Guild chat, a task, a tradeskill combine, a door click, a pet
-            let t0 = Instant::now();
-            let r = self.step_guild(&bot).await;
-            self.rec(StepKind::Guild, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_task(&bot).await;
-            self.rec(StepKind::Task, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_tradeskill(&bot).await;
-            self.rec(StepKind::Tradeskill, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_world_combine(&bot).await;
-            self.rec(StepKind::WorldCombine, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_door(&bot).await;
-            self.rec(StepKind::Door, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_pet(&bot).await;
-            self.rec(StepKind::Pet, t0, "Desync", &r);
+            if self.on(StepKind::Guild) {
+                let t0 = Instant::now();
+                let r = self.step_guild(&bot).await;
+                self.rec(StepKind::Guild, t0, "Desync", &r);
+            }
+            if self.on(StepKind::Task) {
+                let t0 = Instant::now();
+                let r = self.step_task(&bot).await;
+                self.rec(StepKind::Task, t0, "Desync", &r);
+            }
+            if self.on(StepKind::Tradeskill) {
+                let t0 = Instant::now();
+                let r = self.step_tradeskill(&bot).await;
+                self.rec(StepKind::Tradeskill, t0, "Desync", &r);
+            }
+            if self.on(StepKind::WorldCombine) {
+                let t0 = Instant::now();
+                let r = self.step_world_combine(&bot).await;
+                self.rec(StepKind::WorldCombine, t0, "Desync", &r);
+            }
+            if self.on(StepKind::Door) {
+                let t0 = Instant::now();
+                let r = self.step_door(&bot).await;
+                self.rec(StepKind::Door, t0, "Desync", &r);
+            }
+            if self.on(StepKind::Pet) {
+                let t0 = Instant::now();
+                let r = self.step_pet(&bot).await;
+                self.rec(StepKind::Pet, t0, "Desync", &r);
+            }
             // 8c. what the newer systems do between two players: a trade (completed, or cancelled by either
             // side), a duel and a parcel exchange
-            let t0 = Instant::now();
-            let r = self.step_trade(&bot).await;
-            self.rec(StepKind::Trade, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_duel(&bot).await;
-            self.rec(StepKind::Duel, t0, "Desync", &r);
-            let t0 = Instant::now();
-            let r = self.step_parcel(&bot).await;
-            self.rec(StepKind::Parcel, t0, "Desync", &r);
-
+            if self.on(StepKind::Trade) {
+                let t0 = Instant::now();
+                let r = self.step_trade(&bot).await;
+                self.rec(StepKind::Trade, t0, "Desync", &r);
+            }
+            if self.on(StepKind::Duel) {
+                let t0 = Instant::now();
+                let r = self.step_duel(&bot).await;
+                self.rec(StepKind::Duel, t0, "Desync", &r);
+            }
+            if self.on(StepKind::Parcel) {
+                let t0 = Instant::now();
+                let r = self.step_parcel(&bot).await;
+                self.rec(StepKind::Parcel, t0, "Desync", &r);
+            }
             // 9. Group up in pairs and /gsay
-            let t0 = Instant::now();
-            match self.step_group(&bot).await {
-                Ok(_) => self
-                    .metrics
-                    .record_step(StepKind::Group, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::Group, t0.elapsed(), false);
-                    self.record_finding("Desync", "group", &e);
+            if self.on(StepKind::Group) {
+                let t0 = Instant::now();
+                match self.step_group(&bot).await {
+                    Ok(_) => self
+                        .metrics
+                        .record_step(StepKind::Group, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::Group, t0.elapsed(), false);
+                        self.record_finding("Desync", "group", &e);
+                    }
                 }
             }
 
             // 10. Zone to neighbour zone and back
-            let t0 = Instant::now();
-            match self.step_zone_neighbour(&bot).await {
-                Ok(_) => self
-                    .metrics
-                    .record_step(StepKind::ZoneNeighbour, t0.elapsed(), true),
-                Err(e) => {
-                    self.metrics
-                        .record_step(StepKind::ZoneNeighbour, t0.elapsed(), false);
-                    self.record_finding("StuckBot", "zone_neighbour", &e);
+            if self.on(StepKind::ZoneNeighbour) {
+                let t0 = Instant::now();
+                match self.step_zone_neighbour(&bot).await {
+                    Ok(_) => self
+                        .metrics
+                        .record_step(StepKind::ZoneNeighbour, t0.elapsed(), true),
+                    Err(e) => {
+                        self.metrics
+                            .record_step(StepKind::ZoneNeighbour, t0.elapsed(), false);
+                        self.record_finding("StuckBot", "zone_neighbour", &e);
+                    }
                 }
             }
 
-            // 11. Camp and relog
+            // 11. Camp and relog (without it the bot stays in for the next loop)
+            if !self.on(StepKind::CampRelog) {
+                bot_opt = Some(bot);
+                self.metrics.loops.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             let t0 = Instant::now();
             match self.step_camp_relog(bot).await {
                 Ok(new_bot) => {
@@ -2276,5 +2361,23 @@ impl BotWorker {
                 self.step_login_and_zone_in().await
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod log_scan_tests {
+    use super::ServerLogCollector;
+
+    /// A zone without map files logs "No map for [qeynos] (... os error 2)" at Info; the scan counted it as a
+    /// server error. Before, every comparison run reported one error per zone with no map.
+    #[test]
+    fn info_lines_quoting_an_error_are_not_errors() {
+        let c = ServerLogCollector::new();
+        c.push("[zone2]   Zone |    Info    | rust_zone::zone_npcs No map for [qeynos] (No such file or directory (os error 2))".into());
+        c.push("[zone2]   Zone |    Error   | rust_zone::db query failed".into());
+        c.push("thread 'main' panicked at src/main.rs:1".into());
+        let e = c.scan_errors();
+        assert_eq!(e.len(), 2, "{e:?}");
+        assert!(e[0].contains("query failed"));
     }
 }

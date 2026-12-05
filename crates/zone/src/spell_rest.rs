@@ -313,6 +313,22 @@ impl Server {
         success: bool,
         hand: i32,
     ) {
+        Box::pin(self.try_skill_proc_chance_of(id, on, skill, reuse_ms, success, hand, id)).await;
+    }
+
+    /// `Mob::TrySkillProc` with the chance (`GetSkillProcChances`) taken from the weapon of `chance_of`: the
+    /// owner for an attack, the attacker for a defensive skill proc (`IsDefensive`).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn try_skill_proc_chance_of(
+        &mut self,
+        id: u16,
+        on: u16,
+        skill: i32,
+        reuse_ms: u32,
+        success: bool,
+        hand: i32,
+        chance_of: u16,
+    ) {
         let Some(m) = self.entity.mob_ref(id) else {
             return;
         };
@@ -334,7 +350,7 @@ impl Server {
         }
         let per_minute = self.rules.r("Combat:AvgProcsPerMinute");
         let chance = if reuse_ms == 0 && hand != 0 {
-            let mut c = self.weapon_speed(id, hand) as f32 * per_minute / 60000.0;
+            let mut c = self.weapon_speed(chance_of, hand) as f32 * per_minute / 60000.0;
             if hand == crate::procs::SLOT_SECONDARY {
                 c /= 2.0;
             }

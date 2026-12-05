@@ -12,8 +12,8 @@
 //! Ported below: proc limit timers (`proc_reuse_time`), the skill limiter of procs (`PassLimitToSkill`),
 //! AA procs (`aabonuses.*Proc`), NPC innate procs (`PermaProcs`), the `ProcChanceSPA` / `SpellProcChance`
 //! bonuses, `NumHits` of procs, the quest event `EVENT_WEAPON_PROC`; the skill procs (`TrySkillProc`) are
-//! `try_skill_proc`; the twin proc of `ExecWeaponProc` (SE_FcTwincast). Not ported: the level override of buff
-//! procs.
+//! `try_skill_proc`, the defender's (block, parry, riposte, dodge) `defensive_skill_procs`, the twin proc of
+//! `ExecWeaponProc` (SE_FcTwincast). Not ported: the level override of buff procs.
 
 use std::sync::Arc;
 
@@ -464,8 +464,6 @@ impl Server {
     }
 
     /// (`Mob::TriggerDefensiveProcs`)
-    /// shortcut: its block/parry/riposte/dodge skill procs (SE_SkillProc on a defensive skill, mob.cpp
-    /// 5654-5681) are not ported; upgrade when AvoidDamage reports which skill avoided the swing.
     /// `Mob::TryDefensiveProc` through `TriggerDefensiveProcs(on, hand, false)`: the target `defender` of
     /// `attacker`'s rounds tries its defensive procs against the attacker (none: `Mob::HasDefensiveProcs`).
     pub(crate) async fn trigger_defensive_procs(
@@ -541,6 +539,37 @@ impl Server {
                 Box::pin(self.exec_weapon_proc(defender, p.spell, attacker)).await;
                 self.proc_fired(defender, &p, ProcKind::Defensive);
             }
+        }
+    }
+
+    /// `Mob::TriggerDefensiveProcs`, its defensive skill procs: a swing that the defender blocked, parried,
+    /// riposted or dodged (`damage` -1 to -4) runs the attacker's `TryCastOnSkillUse` for that skill (the C++
+    /// asks it of the attacker), then the defender's skill procs for it against the attacker, attempt and
+    /// success, at the attacker's weapon speed in `hand` (`TrySkillProc(.., IsDefensive)`).
+    pub(crate) async fn defensive_skill_procs(
+        &mut self,
+        attacker: u16,
+        defender: u16,
+        hand: i32,
+        damage: i64,
+    ) {
+        use eq_formulas::combat::{DMG_BLOCKED, DMG_DODGED, DMG_PARRIED, DMG_RIPOSTED};
+        use eq_formulas::mob::skill;
+        let skill = match damage {
+            DMG_BLOCKED => skill::BLOCK,
+            DMG_PARRIED => skill::PARRY,
+            DMG_RIPOSTED => skill::RIPOSTE,
+            DMG_DODGED => skill::DODGE,
+            _ => return,
+        } as i32;
+        Box::pin(self.try_cast_on_skill_use(attacker, defender, skill)).await;
+        for success in [false, true] {
+            Box::pin(
+                self.try_skill_proc_chance_of(
+                    defender, attacker, skill, 0, success, hand, attacker,
+                ),
+            )
+            .await;
         }
     }
 
@@ -1373,6 +1402,83 @@ mod tests {
         s.try_skill_proc(client, npc, 28, 60000, true, SLOT_PRIMARY)
             .await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 960);
+    }
+
+    /// `Mob::DoSpecialAttackDamage` tries the attacker's skill procs (`TrySkillProc(who, skill, ReuseTime * 1000)`):
+    /// a kick with an SE_SkillProcAttempt buff for the kick skill lands its proc. Before, a special attack (kick,
+    /// bash, backstab, frenzy, the monk attacks) never tried a skill proc.
+    #[tokio::test]
+    async fn a_special_attack_tries_the_skill_procs() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(820, 40));
+        let mut base = SpellData::from_row(SpellsNew::default(), 822);
+        base.formula.effect_id = [254; 12];
+        base.formula.effect_id[0] = 427;
+        base.formula.base_value[0] = 820;
+        base.formula.effect_id[1] = 428;
+        base.formula.base_value[1] = 30;
+        base.limit_value[0] = 100;
+        s.spells.insert_for_test(base);
+        s.buffs_mut(client).unwrap().stats.skill_proc = [822, 0, 0, 0];
+        s.entity.clients.get_mut(&client).unwrap().combat.target = Some(npc);
+        // a 60 second reuse: a window of 60000 ms, a certain proc
+        s.do_special_attack_damage(client, npc, 30, 1, 0, 0, 60)
+            .await;
+        let hp = s.entity.npcs[&npc].current_hp;
+        assert!((950..=960).contains(&hp), "the kick and its proc: {hp}");
+    }
+
+    /// `Mob::Taunt` (the modern system): a taunt with an SE_SkillProcAttempt buff for the taunt skill lands its
+    /// proc over the 5 second taunt window. Before, a taunt never tried a skill proc.
+    #[tokio::test]
+    async fn a_taunt_tries_the_skill_procs() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(820, 40));
+        let mut base = SpellData::from_row(SpellsNew::default(), 822);
+        base.formula.effect_id = [254; 12];
+        base.formula.effect_id[0] = 427;
+        base.formula.base_value[0] = 820;
+        base.formula.effect_id[1] = 428;
+        base.formula.base_value[1] = 73;
+        // a proc mod of 100 times: certain over a 5000 ms window
+        base.limit_value[0] = 10_000;
+        s.spells.insert_for_test(base);
+        s.buffs_mut(client).unwrap().stats.skill_proc = [822, 0, 0, 0];
+        let before = s.entity.npcs[&npc].current_hp;
+        s.taunt(client, npc, true, 0, true, 0).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp,
+            before - 40,
+            "the taunt's proc"
+        );
+    }
+
+    /// `Mob::TriggerDefensiveProcs`: a swing the defender blocked tries the defender's skill procs for Block
+    /// against the attacker; a swing that landed does not. Before, block, parry, riposte and dodge never tried
+    /// a skill proc.
+    #[tokio::test]
+    async fn a_blocked_swing_tries_the_defenders_skill_procs() {
+        let (mut s, client, npc) = world();
+        s.spells.insert_for_test(nuke(820, 40));
+        let mut base = SpellData::from_row(SpellsNew::default(), 822);
+        base.formula.effect_id = [254; 12];
+        base.formula.effect_id[0] = 427;
+        base.formula.base_value[0] = 820;
+        base.formula.effect_id[1] = 428;
+        base.formula.base_value[1] = 11;
+        // a proc mod of 100 times: certain at any weapon speed
+        base.limit_value[0] = 10_000;
+        s.spells.insert_for_test(base);
+        s.buffs_mut(client).unwrap().stats.skill_proc = [822, 0, 0, 0];
+        let before = s.entity.npcs[&npc].current_hp;
+        s.defensive_skill_procs(npc, client, SLOT_PRIMARY, 5).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, before, "a landed hit");
+        s.defensive_skill_procs(npc, client, SLOT_PRIMARY, -1).await;
+        assert_eq!(
+            s.entity.npcs[&npc].current_hp,
+            before - 40,
+            "the block's proc"
+        );
     }
 
     /// EVENT_WEAPON_PROC of the weapon's item script: the target and the proc's spell; a non-zero answer

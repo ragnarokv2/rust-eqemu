@@ -398,7 +398,7 @@ impl Server {
         }
     }
 
-    /// `Client::AddEbonCrystals` / `AddRadiantCrystals`: the counts, saved, sent, and "You receive ..."
+    /// `Client::AddEbonCrystals` / `Client::AddRadiantCrystals`: the counts, saved, sent, and "You receive ..."
     pub(crate) async fn add_crystals(&mut self, id: u16, ebon: u32, radiant: u32, reclaim: bool) {
         let (ebon_item, rad_item) = (
             self.rules.i("Zone:EbonCrystalItemID") as u32,

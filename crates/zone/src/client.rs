@@ -1006,7 +1006,7 @@ mod tests {
         let mut want = vec![0u8, 0, 0];
         want.extend(15u32.to_le_bytes());
         want.extend([0u8; 4 + 1 + 12]);
-        want.extend(b"hi ");
+        want.extend(b"hi\0");
         assert_eq!(b, want);
     }
 }

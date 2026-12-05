@@ -9,7 +9,9 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 
 ## 1. Pick a target
 
-- Candidates: notes that say what is missing (`grep -rn "Not ported" crates/zone/src`), an audit list, a bug the user reported.
+- Candidates: `scripts/candidates.sh [file regex]` (functions the ledger has as `unknown` with no snake_case
+  twin in `crates/` and a rule read or a message in their body), notes that say what is missing
+  (`grep -rn "Not ported" crates/zone/src`: they go stale, check them), an audit list, a bug the user reported.
 - Check each against the branch you are on, not `main`: a note or an audit made from another commit can be stale. Grep for the C++ function name in the Rust tree (the ledger's `docs/ledger/functions.tsv` says `present` or `unknown` for it) before starting.
 - Prefer what players meet often: spells, pets, loot, groups, songs.
 - A side-by-side read is the richest source once the `shortcut:` notes run out: one upstream file (`attack.cpp`,
@@ -34,9 +36,11 @@ One loop per fix. Small commits, each with its own test, each through the whole 
 - One test with a doc comment that ends "Before, <what used to happen>." Use the fixtures in `reference.md`.
 - Stack: keep big structs off the by-value paths. A field like a whole `StatBonuses` (4.8 KB) inline in `Npc` or `Client`
   grows every frame that moves one; box it (`Option<Box<_>>` when it is usually empty) and put new large match arms in
-  `#[inline(never)]` helpers; await a big future as `crate::client_packet::heap(|| self.f(..)).await`, not
-  `Box::pin(self.f(..)).await` (a debug build makes the future in the caller's frame first). `client_process::stack_tests::spell_path_fits_800k_of_stack` catches this without a
-  database; `STACK_PROBE=<bytes> cargo test -p rust-zone --lib stack_probe` measures it. Never raise the budget.
+  `#[inline(never)]` helpers. Await a big future in a match arm as `crate::client_packet::heap(|| self.x(..)).await`,
+  not `Box::pin(self.x(..)).await` (a debug build builds the whole future in the caller's frame first), and do not
+  return a `Mob` by value on the spell path (`spell_mob_for` gives `Box<Mob>`).
+  `client_process::stack_tests::spell_path_fits_800k_of_stack` catches this without a database (run it alone: inside
+  the whole lib run it can pass when alone it overflows); `STACK_PROBE=<bytes> cargo test -p rust-zone --lib stack_probe` measures it. Never raise the budget.
 - Writes that move items or coin: zone writes go through `DbWriter` (queued, per character, no order across characters);
   a direct write must flush the character's queue first, and between two characters write what the receiver gets before
   what the giver loses (a crash can then duplicate, never lose). Save coin where upstream's `TakeMoneyFromPP` /

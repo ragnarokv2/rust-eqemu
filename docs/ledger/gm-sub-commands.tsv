@@ -1,136 +1,136 @@
 # `#set`, `#show` and `#find` sub commands. Written by `eq-ledger write`; do not edit. See README.md.
 unit	state	rust	eq-bot	note
-#find aa	present	crates/zone/src/gmcmd_find_data.rs		FindAA
-#find account	present	crates/zone/src/gmcmd_find_data.rs		FindAccount
-#find body_type	present	crates/zone/src/gmcmd_more.rs		FindBodyType
+#find aa	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindAA
+#find account	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindAccount
+#find body_type	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	FindBodyType
 #find bot	excluded	S1 bots		FindBot
-#find bug_category	present	crates/zone/src/gmcmd_find.rs		FindBugCategory
-#find character	present	crates/zone/src/gmcmd_find_data.rs		FindCharacter
-#find class	present	crates/zone/src/gmcmd_find.rs		FindClass
-#find comparison_type	present	crates/zone/src/gmcmd_find.rs		FindComparisonType
-#find currency	present	crates/zone/src/gmcmd_find_data.rs		FindCurrency
-#find deity	present	crates/zone/src/gmcmd_find.rs		FindDeity
-#find emote	present	crates/zone/src/gmcmd_find_data.rs		FindEmote
-#find faction	present	crates/zone/src/gmcmd_find_data.rs		FindFaction
-#find item	present	crates/zone/src/gmcmd_cmds.rs		FindItem
-#find language	present	crates/zone/src/gmcmd_more.rs		FindLanguage
-#find ldon_theme	present	crates/zone/src/gmcmd_find.rs		FindLDoNTheme
-#find npctype	present	crates/zone/src/gmcmd_cmds.rs		FindNPCType
-#find object_type	present	crates/zone/src/gmcmd_find.rs		FindObjectType
-#find race	present	crates/zone/src/gmcmd_find.rs		FindRace
-#find recipe	present	crates/zone/src/gmcmd_find_data.rs		FindRecipe
-#find skill	present	crates/zone/src/gmcmd_more.rs		FindSkill
-#find special_ability	present	crates/zone/src/gmcmd_find.rs		FindSpecialAbility
-#find spell	present	crates/zone/src/gmcmd_more.rs		FindSpell
-#find stance	present	crates/zone/src/gmcmd_find.rs		FindStance
-#find task	present	crates/zone/src/gmcmd_find_data.rs		FindTask
-#find zone	present	crates/zone/src/gmcmd_cmds.rs		FindZone
-#set aa_exp	present	crates/zone/src/gmcmd_cmds.rs		SetAAEXP
-#set aa_points	present	crates/zone/src/gmcmd_more.rs		SetAAPoints
-#set adventure_points	present	crates/zone/src/gmcmd_rest20.rs		SetAdventurePoints
-#set alternate_currency	present	crates/zone/src/gmcmd_rest20.rs		SetAlternateCurrency
-#set animation	present	crates/zone/src/gmcmd_rest21.rs		SetAnimation
-#set anon	present	crates/zone/src/gmcmd_more.rs		SetAnon
-#set auto_login	present	crates/zone/src/gmcmd_rest22.rs		SetAutoLogin
-#set bind_point	present	crates/zone/src/gmcmd_rest10.rs		SetBindPoint
-#set checksum	present	crates/zone/src/gmcmd_rest26.rs		SetChecksum
-#set class_permanent	present	crates/zone/src/gmcmd_sub_gap.rs		SetClassPermanent
-#set crystals	present	crates/zone/src/gmcmd_rest17.rs		SetCrystals
-#set date	present	crates/zone/src/gmcmd_rest23.rs		SetDate
-#set endurance	present	crates/zone/src/gmcmd_more.rs		SetEndurance
-#set endurance_full	present	crates/zone/src/gmcmd_cmds.rs		SetEnduranceFull
-#set exp	present	crates/zone/src/gmcmd_cmds.rs		SetEXP
-#set flymode	present	crates/zone/src/gmcmd_more.rs		SetFlymode
-#set frozen	present	crates/zone/src/gmcmd_set2.rs		SetFrozen
-#set gender	present	crates/zone/src/gmcmd_set2.rs		SetGender
-#set gender_permanent	present	crates/zone/src/gmcmd_sub_gap.rs		SetGenderPermanent
-#set gm	present	crates/zone/src/gmcmd_cmds.rs		SetGM
-#set gm_speed	present	crates/zone/src/gmcmd_more.rs		SetGMSpeed
-#set gm_status	present	crates/zone/src/gmcmd_sub_gap.rs		SetGMStatus
-#set god_mode	present	crates/zone/src/gmcmd_rest15.rs		SetGodMode
-#set haste	present	crates/zone/src/gmcmd_rest24.rs		SetHaste
-#set hero_model	present	crates/zone/src/gmcmd_rest25.rs		SetHeroModel
-#set hide_me	present	crates/zone/src/gmcmd_cmds.rs		SetHideMe
-#set hp	present	crates/zone/src/gmcmd_cmds.rs		SetHP
-#set hp_full	present	crates/zone/src/gmcmd_cmds.rs		SetHPFull
-#set invulnerable	present	crates/zone/src/gmcmd_cmds.rs		SetInvulnerable
-#set language	present	crates/zone/src/gmcmd_more.rs		SetLanguage
-#set last_name	present	crates/zone/src/gmcmd_more.rs		SetLastName
+#find bug_category	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindBugCategory
+#find character	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindCharacter
+#find class	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindClass
+#find comparison_type	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindComparisonType
+#find currency	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindCurrency
+#find deity	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindDeity
+#find emote	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindEmote
+#find faction	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindFaction
+#find item	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	FindItem
+#find language	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	FindLanguage
+#find ldon_theme	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindLDoNTheme
+#find npctype	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	FindNPCType
+#find object_type	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindObjectType
+#find race	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindRace
+#find recipe	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindRecipe
+#find skill	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	FindSkill
+#find special_ability	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindSpecialAbility
+#find spell	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	FindSpell
+#find stance	present	crates/zone/src/gmcmd_find.rs	tests/gm_sub_commands.rs	FindStance
+#find task	present	crates/zone/src/gmcmd_find_data.rs	tests/gm_sub_commands.rs	FindTask
+#find zone	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	FindZone
+#set aa_exp	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetAAEXP
+#set aa_points	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetAAPoints
+#set adventure_points	present	crates/zone/src/gmcmd_rest20.rs	tests/gm_sub_commands.rs	SetAdventurePoints
+#set alternate_currency	present	crates/zone/src/gmcmd_rest20.rs	tests/gm_sub_commands.rs	SetAlternateCurrency
+#set animation	present	crates/zone/src/gmcmd_rest21.rs	tests/gm_sub_commands.rs	SetAnimation
+#set anon	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetAnon
+#set auto_login	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	SetAutoLogin
+#set bind_point	present	crates/zone/src/gmcmd_rest10.rs	tests/gm_sub_commands.rs	SetBindPoint
+#set checksum	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	SetChecksum
+#set class_permanent	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetClassPermanent
+#set crystals	present	crates/zone/src/gmcmd_rest17.rs	tests/gm_sub_commands.rs	SetCrystals
+#set date	present	crates/zone/src/gmcmd_rest23.rs	tests/gm_sub_commands.rs	SetDate
+#set endurance	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetEndurance
+#set endurance_full	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetEnduranceFull
+#set exp	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetEXP
+#set flymode	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetFlymode
+#set frozen	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	SetFrozen
+#set gender	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	SetGender
+#set gender_permanent	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetGenderPermanent
+#set gm	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetGM
+#set gm_speed	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetGMSpeed
+#set gm_status	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetGMStatus
+#set god_mode	present	crates/zone/src/gmcmd_rest15.rs	tests/gm_sub_commands.rs	SetGodMode
+#set haste	present	crates/zone/src/gmcmd_rest24.rs	tests/gm_sub_commands.rs	SetHaste
+#set hero_model	present	crates/zone/src/gmcmd_rest25.rs	tests/gm_sub_commands.rs	SetHeroModel
+#set hide_me	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetHideMe
+#set hp	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetHP
+#set hp_full	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetHPFull
+#set invulnerable	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetInvulnerable
+#set language	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetLanguage
+#set last_name	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetLastName
 #set level	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs tests/gm_events_more.rs	SetLevel
-#set loginserver_info	present	crates/zone/src/gmcmd_sub_gap.rs		SetLoginserverInfo
-#set mana	present	crates/zone/src/gmcmd_more.rs		SetMana
-#set mana_full	present	crates/zone/src/gmcmd_cmds.rs		SetManaFull
-#set motd	present	crates/zone/src/gmcmd_rest22.rs		SetMOTD
+#set loginserver_info	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetLoginserverInfo
+#set mana	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetMana
+#set mana_full	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetManaFull
+#set motd	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	SetMOTD
 #set name	present	crates/zone/src/gmcmd_rest26.rs		SetName
-#set ooc_mute	present	crates/zone/src/gmcmd_rest8.rs		SetOOCMute
-#set password	present	crates/zone/src/gmcmd_sub_gap.rs		SetPassword
-#set pvp	present	crates/zone/src/gmcmd_rest19.rs		SetPVP
-#set pvp_points	present	crates/zone/src/gmcmd_rest20.rs		SetPVPPoints
-#set race	present	crates/zone/src/gmcmd_set2.rs		SetRace
-#set race_permanent	present	crates/zone/src/gmcmd_sub_gap.rs		SetRacePermanent
-#set server_locked	present	crates/zone/src/gmcmd_rest22.rs		SetServerLocked
-#set skill	present	crates/zone/src/gmcmd_cmds.rs		SetSkill
-#set skill_all	present	crates/zone/src/gmcmd_more.rs		SetSkillAll
-#set skill_all_max	present	crates/zone/src/gmcmd_more.rs		SetSkillAllMax
-#set start_zone	present	crates/zone/src/gmcmd_rest10.rs		SetStartZone
-#set temporary_name	present	crates/zone/src/gmcmd_rest25.rs		SetTemporaryName
-#set temporary_name	present	crates/zone/src/gmcmd_rest25.rs		SetTemporaryName
-#set texture	present	crates/zone/src/gmcmd_set2.rs		SetTexture
-#set time	present	crates/zone/src/gmcmd_cmds.rs		SetTime
-#set time_zone	present	crates/zone/src/gmcmd_rest23.rs		SetTimeZone
-#set title	present	crates/zone/src/gmcmd_rest3.rs		SetTitle
-#set title_suffix	present	crates/zone/src/gmcmd_rest3.rs		SetTitleSuffix
-#set weather	present	crates/zone/src/gmcmd_cmds.rs		SetWeather
-#set zone	present	crates/zone/src/gmcmd_rest31.rs		SetZoneData
-#show aa_points	present	crates/zone/src/gmcmd_more.rs		ShowAAPoints
-#show aas	present	crates/zone/src/gmcmd_sub_gap.rs		ShowAAs
-#show aggro	present	crates/zone/src/gmcmd_rest26.rs		ShowAggro
-#show auto_login	present	crates/zone/src/gmcmd_rest22.rs		ShowAutoLogin
-#show buffs	present	crates/zone/src/gmcmd_more.rs		ShowBuffs
-#show buried_corpse_count	present	crates/zone/src/gmcmd_set2.rs		ShowBuriedCorpseCount
-#show client_version_summary	present	crates/zone/src/gmcmd_rest22.rs		ShowClientVersionSummary
-#show content_flags	present	crates/zone/src/gmcmd_rest3.rs		ShowContentFlags
-#show currencies	present	crates/zone/src/gmcmd_rest20.rs		ShowCurrencies
-#show distance	present	crates/zone/src/gmcmd_more.rs		ShowDistance
-#show emotes	present	crates/zone/src/gmcmd_rest20.rs		ShowEmotes
-#show field_of_view	present	crates/zone/src/gmcmd_set2.rs		ShowFieldOfView
-#show flags	present	crates/zone/src/gmcmd_rest3.rs		ShowFlags
-#show group_info	present	crates/zone/src/gmcmd_sub_gap.rs		ShowGroupInfo
-#show hatelist	present	crates/zone/src/gmcmd_more.rs		ShowHateList
-#show inventory	present	crates/zone/src/gmcmd_more.rs		ShowInventory
-#show ip_lookup	present	crates/zone/src/gmcmd_rest22.rs		ShowIPLookup
-#show keyring	present	crates/zone/src/gmcmd_rest8.rs		ShowKeyring
-#show line_of_sight	present	crates/zone/src/gmcmd_set2.rs		ShowLineOfSight
-#show network	present	crates/zone/src/gmcmd_rest27.rs		ShowNetwork
-#show network_stats	present	crates/zone/src/gmcmd_rest27.rs		ShowNetworkStats
-#show npc_global_loot	present	crates/zone/src/gmcmd_rest26.rs		ShowNPCGlobalLoot
-#show npc_stats	present	crates/zone/src/gmcmd_cmds.rs		ShowNPCStats
-#show npc_type	present	crates/zone/src/gmcmd_rest26.rs		ShowNPCType
-#show peqzone_flags	present	crates/zone/src/gmcmd_rest24.rs		ShowPEQZoneFlags
-#show petition	present	crates/zone/src/gmcmd_sub_gap.rs		ShowPetition
-#show petition_info	present	crates/zone/src/gmcmd_sub_gap.rs		ShowPetitionInfo
-#show proximity	present	crates/zone/src/gmcmd_rest26.rs		ShowProximity
-#show quest_errors	present	crates/zone/src/gmcmd_sub_gap.rs		ShowQuestErrors
-#show quest_globals	present	crates/zone/src/gmcmd_rest17.rs		ShowQuestGlobals
-#show recipe	present	crates/zone/src/gmcmd_sub_gap.rs		ShowRecipe
-#show server_info	present	crates/zone/src/gmcmd_rest27.rs		ShowServerInfo
-#show skills	present	crates/zone/src/gmcmd_more.rs		ShowSkills
-#show spawn_status	present	crates/zone/src/gmcmd_rest20.rs		ShowSpawnStatus
-#show special_abilities	present	crates/zone/src/gmcmd_show2.rs		ShowSpecialAbilities
-#show spells	present	crates/zone/src/gmcmd_rest8.rs		ShowSpells
-#show spells_list	present	crates/zone/src/gmcmd_sub_gap.rs		ShowSpellsList
+#set ooc_mute	present	crates/zone/src/gmcmd_rest8.rs	tests/gm_sub_commands.rs	SetOOCMute
+#set password	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetPassword
+#set pvp	present	crates/zone/src/gmcmd_rest19.rs	tests/gm_sub_commands.rs	SetPVP
+#set pvp_points	present	crates/zone/src/gmcmd_rest20.rs	tests/gm_sub_commands.rs	SetPVPPoints
+#set race	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	SetRace
+#set race_permanent	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	SetRacePermanent
+#set server_locked	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	SetServerLocked
+#set skill	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetSkill
+#set skill_all	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetSkillAll
+#set skill_all_max	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetSkillAllMax
+#set start_zone	present	crates/zone/src/gmcmd_rest10.rs	tests/gm_sub_commands.rs	SetStartZone
+#set temporary_name	present	crates/zone/src/gmcmd_rest25.rs	tests/gm_sub_commands.rs	SetTemporaryName
+#set temporary_name	present	crates/zone/src/gmcmd_rest25.rs	tests/gm_sub_commands.rs	SetTemporaryName
+#set texture	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	SetTexture
+#set time	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetTime
+#set time_zone	present	crates/zone/src/gmcmd_rest23.rs	tests/gm_sub_commands.rs	SetTimeZone
+#set title	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	SetTitle
+#set title_suffix	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	SetTitleSuffix
+#set weather	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetWeather
+#set zone	present	crates/zone/src/gmcmd_rest31.rs	tests/gm_sub_commands.rs	SetZoneData
+#show aa_points	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	ShowAAPoints
+#show aas	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowAAs
+#show aggro	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	ShowAggro
+#show auto_login	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	ShowAutoLogin
+#show buffs	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	ShowBuffs
+#show buried_corpse_count	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	ShowBuriedCorpseCount
+#show client_version_summary	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	ShowClientVersionSummary
+#show content_flags	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	ShowContentFlags
+#show currencies	present	crates/zone/src/gmcmd_rest20.rs	tests/gm_sub_commands.rs	ShowCurrencies
+#show distance	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	ShowDistance
+#show emotes	present	crates/zone/src/gmcmd_rest20.rs	tests/gm_sub_commands.rs	ShowEmotes
+#show field_of_view	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	ShowFieldOfView
+#show flags	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	ShowFlags
+#show group_info	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowGroupInfo
+#show hatelist	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	ShowHateList
+#show inventory	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	ShowInventory
+#show ip_lookup	present	crates/zone/src/gmcmd_rest22.rs	tests/gm_sub_commands.rs	ShowIPLookup
+#show keyring	present	crates/zone/src/gmcmd_rest8.rs	tests/gm_sub_commands.rs	ShowKeyring
+#show line_of_sight	present	crates/zone/src/gmcmd_set2.rs	tests/gm_sub_commands.rs	ShowLineOfSight
+#show network	present	crates/zone/src/gmcmd_rest27.rs	tests/gm_sub_commands.rs	ShowNetwork
+#show network_stats	present	crates/zone/src/gmcmd_rest27.rs	tests/gm_sub_commands.rs	ShowNetworkStats
+#show npc_global_loot	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	ShowNPCGlobalLoot
+#show npc_stats	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	ShowNPCStats
+#show npc_type	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	ShowNPCType
+#show peqzone_flags	present	crates/zone/src/gmcmd_rest24.rs	tests/gm_sub_commands.rs	ShowPEQZoneFlags
+#show petition	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowPetition
+#show petition_info	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowPetitionInfo
+#show proximity	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	ShowProximity
+#show quest_errors	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowQuestErrors
+#show quest_globals	present	crates/zone/src/gmcmd_rest17.rs	tests/gm_sub_commands.rs	ShowQuestGlobals
+#show recipe	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowRecipe
+#show server_info	present	crates/zone/src/gmcmd_rest27.rs	tests/gm_sub_commands.rs	ShowServerInfo
+#show skills	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	ShowSkills
+#show spawn_status	present	crates/zone/src/gmcmd_rest20.rs	tests/gm_sub_commands.rs	ShowSpawnStatus
+#show special_abilities	present	crates/zone/src/gmcmd_show2.rs	tests/gm_sub_commands.rs	ShowSpecialAbilities
+#show spells	present	crates/zone/src/gmcmd_rest8.rs	tests/gm_sub_commands.rs	ShowSpells
+#show spells_list	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowSpellsList
 #show stats	present	crates/zone/src/gmcmd_cmds.rs	tests/uncovered.rs	ShowStats
-#show timers	present	crates/zone/src/gmcmd_rest3.rs		ShowTimers
-#show traps	present	crates/zone/src/gmcmd_rest23.rs		ShowTraps
-#show uptime	present	crates/zone/src/gmcmd_rest3.rs		ShowUptime
-#show variable	present	crates/zone/src/gmcmd_rest7.rs		ShowVariable
-#show version	present	crates/zone/src/gmcmd_rest3.rs		ShowVersion
-#show waypoints	present	crates/zone/src/gmcmd_show2.rs		ShowWaypoints
-#show who	present	crates/zone/src/gmcmd_cmds.rs		ShowWho
-#show xtargets	present	crates/zone/src/gmcmd_rest3.rs		ShowXTargets
-#show zone_data	present	crates/zone/src/gmcmd_sub_gap.rs		ShowZoneData
-#show zone_global_loot	present	crates/zone/src/gmcmd_rest26.rs		ShowZoneGlobalLoot
-#show zone_loot	present	crates/zone/src/gmcmd_sub_gap.rs		ShowZoneLoot
-#show zone_points	present	crates/zone/src/gmcmd_rest26.rs		ShowZonePoints
-#show zone_status	present	crates/zone/src/gmcmd_cmds.rs		ShowZoneStatus
-#show zone_variables	present	crates/zone/src/gmcmd_rest7.rs		ShowZoneVariables
+#show timers	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	ShowTimers
+#show traps	present	crates/zone/src/gmcmd_rest23.rs	tests/gm_sub_commands.rs	ShowTraps
+#show uptime	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	ShowUptime
+#show variable	present	crates/zone/src/gmcmd_rest7.rs	tests/gm_sub_commands.rs	ShowVariable
+#show version	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	ShowVersion
+#show waypoints	present	crates/zone/src/gmcmd_show2.rs	tests/gm_sub_commands.rs	ShowWaypoints
+#show who	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	ShowWho
+#show xtargets	present	crates/zone/src/gmcmd_rest3.rs	tests/gm_sub_commands.rs	ShowXTargets
+#show zone_data	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowZoneData
+#show zone_global_loot	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	ShowZoneGlobalLoot
+#show zone_loot	present	crates/zone/src/gmcmd_sub_gap.rs	tests/gm_sub_commands.rs	ShowZoneLoot
+#show zone_points	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_sub_commands.rs	ShowZonePoints
+#show zone_status	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	ShowZoneStatus
+#show zone_variables	present	crates/zone/src/gmcmd_rest7.rs	tests/gm_sub_commands.rs	ShowZoneVariables

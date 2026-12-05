@@ -100,6 +100,16 @@ impl Hooks {
     }
 }
 
+/// The client UDP port: 9000, as world/main.cpp hard-codes it, or `EQEMU_WORLD_UDP_PORT` when set. The
+/// variable is what the test-only C++ patch of crates/eq-bot/DIFF.md reads, so a harness that runs both
+/// servers side by side (crates/eq-bot/tests/compare_cpp.rs) starts them the same way.
+fn client_udp_port() -> u16 {
+    std::env::var("EQEMU_WORLD_UDP_PORT")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(9000)
+}
+
 fn die(msg: &str) -> ! {
     eq_log::error!("{msg}");
     std::process::exit(1);
@@ -307,7 +317,7 @@ async fn run_with(dir: std::path::PathBuf, hooks: Hooks, hosted: Option<Hosted>)
         }
         tokio::spawn(world::ls_client(i, host, port, tx.clone()));
     }
-    w.start_client_listener(&bind, 9000).await;
+    w.start_client_listener(&bind, client_udp_port()).await;
     match hosted {
         // the host has the signal handler and stops its zones before it sends Ev::Shutdown
         Some(h) => {

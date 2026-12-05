@@ -45,7 +45,7 @@ unit	state	rust	eq-bot	note
 #faction	present	crates/zone/src/gmcmd_rest2.rs		command_faction
 #factionassociation	present	crates/zone/src/gmcmd_rest2.rs		command_faction_association
 #feature	present	crates/zone/src/gmcmd_rest6.rs		command_feature
-#find	present	crates/zone/src/gmcmd_cmds.rs		command_find
+#find	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	command_find
 #fish	present	crates/zone/src/gmcmd_more.rs		command_fish
 #fixmob	present	crates/zone/src/gmcmd_rest9.rs		command_fixmob
 #flagedit	present	crates/zone/src/gmcmd_gap_a.rs		command_flagedit
@@ -73,7 +73,7 @@ unit	state	rust	eq-bot	note
 #killallnpcs	present	crates/zone/src/gmcmd_more.rs		command_killallnpcs
 #list	present	crates/zone/src/gmcmd_rest6.rs		command_list
 #load_shared_memory	present	crates/zone/src/gmcmd_rest16.rs		command_load_shared_memory
-#loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs	command_loc
+#loc	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs tests/gm_events.rs tests/gm_sub_commands.rs	command_loc
 #logs	present	crates/zone/src/gmcmd_rest16.rs		command_logs
 #lootsim	present	crates/zone/src/gmcmd_rest26.rs	tests/gm_commands.rs	command_lootsim
 #makepet	present	crates/zone/src/gmcmd_rest4.rs	tests/gm_commands.rs	command_makepet
@@ -93,7 +93,7 @@ unit	state	rust	eq-bot	note
 #npcsay	present	crates/zone/src/gmcmd_more.rs		command_npcsay
 #npcshout	present	crates/zone/src/gmcmd_more.rs		command_npcshout
 #npcspawn	present	crates/zone/src/gmcmd_more.rs		command_npcspawn
-#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events_npc.rs tests/uncovered.rs	command_npctypespawn
+#npctypespawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events_npc.rs tests/gm_sub_commands.rs tests/uncovered.rs	command_npctypespawn
 #nudge	present	crates/zone/src/gmcmd_rest5.rs	tests/gm_commands.rs	command_nudge
 #nukebuffs	present	crates/zone/src/gmcmd_more.rs		command_nukebuffs
 #nukeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_nukeitem
@@ -128,8 +128,8 @@ unit	state	rust	eq-bot	note
 #sendzonespawns	present	crates/zone/src/gmcmd_more.rs		command_sendzonespawns
 #sensetrap	present	crates/zone/src/gmcmd_rest2.rs		command_sensetrap
 #serverrules	present	crates/zone/src/gmcmd_rest20.rs		command_serverrules
-#set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events.rs tests/gm_events_more.rs	command_set
-#show	present	crates/zone/src/gmcmd_cmds.rs	tests/uncovered.rs	command_show
+#set	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/gm_events.rs tests/gm_events_more.rs tests/gm_sub_commands.rs	command_set
+#show	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs tests/uncovered.rs	command_show
 #shutdown	present	crates/zone/src/gmcmd_rest16.rs		command_shutdown
 #size	present	crates/zone/src/gmcmd_rest6.rs		command_feature
 #spawn	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_spawn

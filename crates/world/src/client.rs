@@ -933,7 +933,21 @@ impl World {
             return true;
         }
         let cc: CharCreate_Struct = read_padded(d);
-        let name = lossy(&self.client(id).map_or(vec![], |c| c.char_name.clone()));
+        // Fixed vs C++ (the name approved earlier stayed on the connection and nothing looked at
+        // whose row it names: after a failed create freed the name and another account took it, a
+        // second OP_CharacterCreate replaced or deleted that account's character). The approved
+        // name is used once, and only while its reserved row is this account's.
+        let name = lossy(
+            &self
+                .client_mut(id)
+                .map_or(vec![], |c| std::mem::take(&mut c.char_name)),
+        );
+        if name.is_empty() || self.db.account_id_by_char(&name).await != self.client_account_id(id)
+        {
+            eq_log::error!("[client] OP_CharacterCreate without a name reserved by the account");
+            self.queue(id, op::OP_ApproveName, vec![0]);
+            return true;
+        }
         if !self.op_char_create(id, &name, cc).await {
             self.db
                 .delete_character(&name, &self.rules, self.hooks.extra_character_tables())

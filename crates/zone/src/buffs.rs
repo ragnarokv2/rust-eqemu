@@ -574,7 +574,7 @@ impl Server {
                 let blocker = self.spells.get(blocking).map(|b| b.name.clone());
                 let target_name = self.entity.mob_ref(id).map(|m| {
                     String::from_utf8_lossy(&m.name)
-                        .trim_end_matches(' ')
+                        .trim_end_matches('\0')
                         .to_string()
                 });
                 if let (Some(blocker), Some(target_name), Some(c)) = (

@@ -19,6 +19,7 @@ use crate::client::Client;
 use crate::tasks::*;
 
 #[derive(Clone, Debug, Default)]
+
 pub struct TaskManager {
     pub tasks: HashMap<u32, TaskInformation>,
     /// The last load of the task definitions failed and none are held from an earlier one: which

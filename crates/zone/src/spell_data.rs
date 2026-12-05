@@ -18,7 +18,8 @@ pub struct Spells {
     entries: Arc<HashMap<u16, Arc<SpellData>>>,
 }
 
-/// The spell columns only a script reads (`Lua_Spell`), kept boxed so `SpellData` stays small.
+/// The spell columns a script reads (`Lua_Spell`), kept boxed so `SpellData` stays small; the zone reads the
+/// distance columns too (`SpellData::is_distance_modifier`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpellExtra {
     pub player_1: String,

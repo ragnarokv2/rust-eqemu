@@ -847,11 +847,6 @@ impl Server {
             return;
         }
         let mana = f.mana.max(0) as u32;
-        let c = &self.entity.clients[&id];
-        if i64::from(mana) > c.mana {
-            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
-            return;
-        }
         // the target must pass the spell's restriction
         if self.target_restriction_fails(id, target, &entry) {
             self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
@@ -879,6 +874,14 @@ impl Server {
                 FIZZLE
             };
             self.send_cast_interrupt(id, spell_id, slot, msg);
+            return;
+        }
+        // DoCastSpell, after the fizzle roll: too little mana is INSUFFICIENT_MANA, then the interrupt
+        // (Mob::DoSpellInterrupt)
+        if i64::from(mana) > self.entity.clients[&id].mana {
+            let c = self.entity.clients.get_mut(&id).unwrap();
+            c.message_string(13, INSUFFICIENT_MANA);
+            self.send_cast_interrupt(id, spell_id, slot, INTERRUPTED);
             return;
         }
         let duration = self
@@ -1350,8 +1353,8 @@ impl Server {
             None
         };
         let interrupted = casted
+            // (no mana check: SpellFinished takes what is left when the cost is more)
             && ((c.combat.stun.active() || c.buffs.mezzed)
-                || c.mana < i64::from(cast.mana)
                 || (!entry.uninterruptible
                     && regain.is_some_and(|chance| {
                         self.zone.as_mut().unwrap().spawns.random.real(0.0, 100.0)
@@ -2206,6 +2209,24 @@ mod knight_tests {
             .map(|(_, b)| u32::from_le_bytes(b[4..8].try_into().unwrap()))
             .collect();
         assert_eq!(seen, [1219]);
+    }
+
+    /// DoCastSpell: a cast without the mana for it is INSUFFICIENT_MANA (199) and does not land.
+    #[tokio::test]
+    async fn too_little_mana_says_so() {
+        let (mut s, client, npc) = world(5);
+        let mut sp = spell(703, -100, 5, true);
+        sp.formula.mana = 50;
+        s.spells.insert_for_test(sp);
+        let c = s.entity.clients.get_mut(&client).unwrap();
+        c.pp.mem_spells[0] = 703;
+        c.mana = 10;
+        s.handle_cast_spell(client, &gem_cast(0, 703, npc)).await;
+        assert_eq!(s.entity.npcs[&npc].current_hp, 10_000);
+        assert!(s.entity.clients[&client].outbox.iter().any(|(o, p)| {
+            *o == eq_rof2::ops::OP_SimpleMessage
+                && u32::from_le_bytes(p[0..4].try_into().unwrap()) == INSUFFICIENT_MANA
+        }));
     }
 
     /// A spell's reuse time of more than a second is a persistent timer (`pTimerSpellStart + spell`): it

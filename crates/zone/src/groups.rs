@@ -659,6 +659,33 @@ impl Server {
         {
             return;
         }
+        // Client::GroupFollow: an inviter in a raid takes the invitee into its raid group (the
+        // ungrouped when that group is full); within the same raid it is a move. (The auto
+        // XTarget haters are not merged into the raid's.)
+        if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes())
+            && let Some(rid) = self.raid_of_client(inviter_id)
+        {
+            let Some(r) = self.raids.raids.get(&rid) else {
+                return;
+            };
+            let g = r.group_of(&inviter_name);
+            let room = r.group_count(g) < crate::groups::MAX_GROUP_MEMBERS;
+            if self.raid_of_client(id) == Some(rid) {
+                if room {
+                    self.raid_move_member(rid, &invitee_name, g).await;
+                }
+                return;
+            }
+            if r.count() < crate::raids::MAX_RAID_MEMBERS {
+                let g = if room {
+                    g
+                } else {
+                    crate::raids::RAID_GROUPLESS
+                };
+                self.raid_add_member(rid, id, g, false, false, false).await;
+                return;
+            }
+        }
         if let Some(inviter_id) = self.entity.by_name(inviter_name.as_bytes()) {
             let inviter_char_id = self.cl(inviter_id).map_or(0, |c| c.character_id);
             let gid = if let Some(g) = self.groups.get_group_by_client_name(&inviter_name) {

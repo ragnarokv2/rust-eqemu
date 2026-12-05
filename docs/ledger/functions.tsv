@@ -1069,7 +1069,7 @@ zone/client.cpp Client::GotoPlayerGroup	present	crates/zone/src/quest_group.rs	-
 zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_group.rs	-	evidence.tsv
 zone/client.cpp Client::GrantNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GrantPetNameChange	present	crates/zone/src/pet_rename.rs	-	
-zone/client.cpp Client::GroupFollow	unknown		-	
+zone/client.cpp Client::GroupFollow	present	crates/zone/src/groups.rs	-	
 zone/client.cpp Client::GuildBankAck	present	crates/zone/src/guild_bank.rs	-	
 zone/client.cpp Client::GuildBankDepositAck	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/client.cpp Client::HandleLDoNDisarm	present	crates/zone/src/ldon.rs	-	

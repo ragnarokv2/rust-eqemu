@@ -1412,28 +1412,28 @@ zone/client_packet.cpp Client::Handle_Connect_OP_WorldObjectsSent	present	crates
 zone/client_packet.cpp Client::Handle_Connect_OP_ZoneComplete	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_Connect_OP_ZoneEntry	present	crates/zone/src/dz_db.rs	-	
 zone/client_packet.cpp Client::Handle_OP_AAAction	present	crates/zone/src/client_packet.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_AcceptNewTask	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureInfoRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureLeaderboardRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureMerchantPurchase	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureMerchantRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureMerchantSell	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AdventureStatsRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AggroMeterLockTarget	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AltCurrencyMerchantRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AltCurrencyPurchase	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AltCurrencyReclaim	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AltCurrencySell	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AltCurrencySellSelection	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Animation	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ApplyPoison	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_AcceptNewTask	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureInfoRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureLeaderboardRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureMerchantPurchase	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureMerchantRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureMerchantSell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AdventureStatsRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AggroMeterLockTarget	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AltCurrencyMerchantRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AltCurrencyPurchase	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AltCurrencyReclaim	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AltCurrencySell	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AltCurrencySellSelection	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Animation	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ApplyPoison	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Assist	present	crates/zone/src/player_skills.rs	-	
 zone/client_packet.cpp Client::Handle_OP_AssistGroup	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_AugmentInfo	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AugmentItem	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AutoAttack	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_AutoAttack2	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_AugmentInfo	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AugmentItem	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AutoAttack	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_AutoAttack2	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_AutoFire	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_Bandolier	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_BankerChange	unknown		-	

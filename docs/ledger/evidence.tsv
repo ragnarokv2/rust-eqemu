@@ -1138,3 +1138,23 @@ functions	zone/client.cpp Client::GetScribedSpells	present	crates/zone/src/quest
 functions	zone/client.cpp Client::GetSkillTrainLevel	present	crates/zone/src/quest_mob_get.rs	"GetSkillTrainLevel" => {
 functions	zone/client.cpp Client::GetStartZone	present	crates/zone/src/quest_mob_get.rs	"GetStartZone" => b(c?.pp.binds[4].zone_id),
 functions	zone/client.cpp Client::GotoPlayerRaid	present	crates/zone/src/quest_group.rs	// Client::GotoPlayerGroup / GotoPlayerRaid: every member in this zone goes
+functions	zone/client.cpp Client::GuildBankDepositAck	present	crates/zone/src/guild_bank.rs	fn bank_deposit_ack(
+functions	zone/client.cpp Client::HasDzLockout	present	crates/zone/src/data_bucket.rs	DataCall::HasDzLockout {
+functions	zone/client.cpp Client::HasMoney	present	crates/zone/src/barter.rs	if total > b.get_carried_money() {
+functions	zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api.rs	m.add_method("HasRecipeLearned"
+functions	zone/client.cpp Client::IncStats	present	crates/zone/src/quest_mob_get.rs	"SetStats" 
+functions	zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	pub(crate) fn xtarget_refresh_client(
+functions	zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	let enabled = c.dev_tools_enabled && c.get_gm() && self.rules.b("World:EnableDevTools");
+functions	zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	pub fn is_dragging_corpse(
+functions	zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	("IsEXPEnabled", crate::host::STATE_EXP_ENABLED),
+functions	zone/client.cpp Client::IsLeadershipEXPOn	present	crates/zone/src/leadership.rs	pub(crate) fn leadership_exp_ctx(
+functions	zone/client.cpp Client::IsLockSavePosition	present	crates/zone/src/client_process.rs	if !c.lock_save_position {
+functions	zone/client.cpp Client::IsXTarget	present	crates/zone/src/xtargets.rs	pub fn has(&self, id: u16) -> bool {
+functions	zone/client.cpp Client::JoinGroupXTargets	present	crates/zone/src/xtargets.rs	fn xtarget_haters(
+functions	zone/client.cpp Client::KeyRingClear	present	crates/zone/src/data_bucket.rs	DataCall::KeyRingClear { char_id } => {
+functions	zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api.rs	m.add_method("KeyRingList"
+functions	zone/client.cpp Client::KeyRingRemove	present	crates/zone/src/data_bucket.rs	DataCall::KeyRingRemove { char_id, item_id } => {
+functions	zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/xtargets.rs	fn xtarget_haters(
+functions	zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/xtargets.rs	// a raid shares its haters (Raid::UpdateRaidXTargets), else the group does
+functions	zone/client.cpp Client::LoadAccountFlags	present	crates/zone/src/data_bucket.rs	async fn account_lookup(
+functions	zone/client.cpp Client::NPCSpawn	excluded		S3 Perl

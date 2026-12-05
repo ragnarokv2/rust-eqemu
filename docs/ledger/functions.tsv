@@ -1071,48 +1071,48 @@ zone/client.cpp Client::GrantNameChange	present	crates/zone/src/pet_rename.rs	-
 zone/client.cpp Client::GrantPetNameChange	present	crates/zone/src/pet_rename.rs	-	
 zone/client.cpp Client::GroupFollow	unknown		-	
 zone/client.cpp Client::GuildBankAck	present	crates/zone/src/guild_bank.rs	-	
-zone/client.cpp Client::GuildBankDepositAck	unknown		-	
+zone/client.cpp Client::GuildBankDepositAck	present	crates/zone/src/guild_bank.rs	-	evidence.tsv
 zone/client.cpp Client::HandleLDoNDisarm	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::HandleLDoNOpen	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::HandleLDoNPickLock	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::HandleLDoNSenseTraps	present	crates/zone/src/ldon.rs	-	
-zone/client.cpp Client::HasDzLockout	unknown		-	
-zone/client.cpp Client::HasMoney	unknown		-	
-zone/client.cpp Client::HasRecipeLearned	unknown		-	
+zone/client.cpp Client::HasDzLockout	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::HasMoney	present	crates/zone/src/barter.rs	-	evidence.tsv
+zone/client.cpp Client::HasRecipeLearned	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/client.cpp Client::HasSkill	present	crates/eq-formulas/src/mob.rs	-	
-zone/client.cpp Client::IncStats	unknown		-	
+zone/client.cpp Client::IncStats	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/client.cpp Client::IncreaseLanguageSkill	present	crates/zone/src/gm_training.rs	-	
 zone/client.cpp Client::IncrementAggroCount	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::InitInnates	present	crates/zone/src/client_packet.rs	-	
 zone/client.cpp Client::InvokeChangeNameWindow	unknown		-	
 zone/client.cpp Client::InvokeChangePetName	present	crates/zone/src/pet_rename.rs	-	
-zone/client.cpp Client::IsClientXTarget	unknown		-	
-zone/client.cpp Client::IsDevToolsEnabled	unknown		-	
+zone/client.cpp Client::IsClientXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/client.cpp Client::IsDevToolsEnabled	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/client.cpp Client::IsDiscovered	present	crates/zone/src/discovery.rs	-	
-zone/client.cpp Client::IsDraggingCorpse	unknown		-	
-zone/client.cpp Client::IsEXPEnabled	unknown		-	
-zone/client.cpp Client::IsLeadershipEXPOn	unknown		-	
-zone/client.cpp Client::IsLockSavePosition	unknown		-	
+zone/client.cpp Client::IsDraggingCorpse	present	crates/zone/src/client.rs	-	evidence.tsv
+zone/client.cpp Client::IsEXPEnabled	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/client.cpp Client::IsLeadershipEXPOn	present	crates/zone/src/leadership.rs	-	evidence.tsv
+zone/client.cpp Client::IsLockSavePosition	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/client.cpp Client::IsNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::IsOnAdventure	present	crates/zone/src/adventure.rs	-	
 zone/client.cpp Client::IsPetNameChangeAllowed	present	crates/eq-quest-lua/src/bindings.rs	-	
-zone/client.cpp Client::IsXTarget	unknown		-	
+zone/client.cpp Client::IsXTarget	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::ItemTimerCheck	present	crates/eq-quest-lua/src/item_inst_api.rs	-	
-zone/client.cpp Client::JoinGroupXTargets	unknown		-	
+zone/client.cpp Client::JoinGroupXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::KeyRingAdd	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::KeyRingCheck	present	crates/zone/src/items_small.rs	-	
-zone/client.cpp Client::KeyRingClear	unknown		-	
-zone/client.cpp Client::KeyRingList	unknown		-	
+zone/client.cpp Client::KeyRingClear	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+zone/client.cpp Client::KeyRingList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/client.cpp Client::KeyRingLoad	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::KeyRingRemove	unknown		-	
+zone/client.cpp Client::KeyRingRemove	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::Kick	present	crates/zone/src/client.rs	-	
 zone/client.cpp Client::LDoNChest_SkillCheck	present	crates/zone/src/ldon.rs	-	
 zone/client.cpp Client::LearnDisciplines	present	crates/eq-quest-lua/src/api.rs	-	
 zone/client.cpp Client::LeaveAdventure	present	crates/zone/src/adventure.rs	-	
-zone/client.cpp Client::LeaveGroupXTargets	unknown		-	
-zone/client.cpp Client::LeaveRaidXTargets	unknown		-	
+zone/client.cpp Client::LeaveGroupXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
+zone/client.cpp Client::LeaveRaidXTargets	present	crates/zone/src/xtargets.rs	-	evidence.tsv
 zone/client.cpp Client::LinkDead	unknown		-	
-zone/client.cpp Client::LoadAccountFlags	unknown		-	
+zone/client.cpp Client::LoadAccountFlags	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/client.cpp Client::LocateCorpse	present	crates/zone/src/spell_corpse.rs	-	
 zone/client.cpp Client::MarkSingleCompassLoc	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::MaxSkill	present	crates/eq-quest-lua/src/host.rs	-	
@@ -1122,7 +1122,7 @@ zone/client.cpp Client::MerchantRejectMessage	present	crates/zone/src/merchant.r
 zone/client.cpp Client::Message	present	crates/eq-bot/src/wire.rs	-	
 zone/client.cpp Client::MessageString	present	crates/zone/src/chat.rs	-	3 definitions
 zone/client.cpp Client::MovePCDynamicZone	unknown		-	2 definitions
-zone/client.cpp Client::NPCSpawn	unknown		-	
+zone/client.cpp Client::NPCSpawn	excluded	S3 Perl	-	evidence.tsv
 zone/client.cpp Client::NewAdventure	unknown		-	
 zone/client.cpp Client::NotifyNewTitlesAvailable	unknown		-	
 zone/client.cpp Client::OpenLFGuildWindow	present	crates/zone/src/quest_mob_get.rs	-	

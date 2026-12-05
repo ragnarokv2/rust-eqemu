@@ -6253,14 +6253,14 @@ zone/lua_packet.cpp Lua_Packet::operator=	excluded	counted in lua-api	-
 zone/lua_packet.cpp Lua_Packet::~Lua_Packet	excluded	counted in lua-api	-	
 zone/lua_packet.cpp lua_register_packet	excluded	counted in lua-api	-	
 zone/lua_packet.cpp lua_register_packet_opcodes	excluded	counted in lua-api	-	
-zone/lua_parser.cpp LuaParser::AddVar	unknown		-	
-zone/lua_parser.cpp LuaParser::ApplyDamageTable	unknown		-	
-zone/lua_parser.cpp LuaParser::AvoidDamage	unknown		-	
+zone/lua_parser.cpp LuaParser::AddVar	present	crates/eq-quest-lua/src/lib.rs	-	
+zone/lua_parser.cpp LuaParser::ApplyDamageTable	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::AvoidDamage	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::CalcSpellEffectValue_formula	unknown		-	
+zone/lua_parser.cpp LuaParser::CalcSpellEffectValue_formula	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::CheckHitChance	present	crates/eq-formulas/src/mods.rs	-	
-zone/lua_parser.cpp LuaParser::CommonDamage	unknown		-	
-zone/lua_parser.cpp LuaParser::CommonOutgoingHitSuccess	unknown		-	
+zone/lua_parser.cpp LuaParser::CommonDamage	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::CommonOutgoingHitSuccess	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::ConvertLuaEvent	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::DispatchEventBot	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::DispatchEventItem	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
@@ -6283,10 +6283,10 @@ zone/lua_parser.cpp LuaParser::EventNPC	present	crates/eq-quest-lua/src/lib.rs	-
 zone/lua_parser.cpp LuaParser::EventPlayer	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::EventSpell	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::EventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	
-zone/lua_parser.cpp LuaParser::GetEXPForLevel	unknown		-	
-zone/lua_parser.cpp LuaParser::GetExperienceForKill	unknown		-	
-zone/lua_parser.cpp LuaParser::GetRequiredAAExperience	unknown		-	
-zone/lua_parser.cpp LuaParser::GetVar	unknown		-	
+zone/lua_parser.cpp LuaParser::GetEXPForLevel	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::GetExperienceForKill	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::GetRequiredAAExperience	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::GetVar	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::GlobalBotHasQuestSub	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::GlobalMercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::GlobalPlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
@@ -6295,9 +6295,9 @@ zone/lua_parser.cpp LuaParser::HasEncounterSub	present	crates/eq-quest-lua/src/l
 zone/lua_parser.cpp LuaParser::HasFunction	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::HasGlobalQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::HasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser.cpp LuaParser::HealDamage	unknown		-	
+zone/lua_parser.cpp LuaParser::HealDamage	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::Init	present	crates/eq-quest-lua/src/lib.rs	-	
-zone/lua_parser.cpp LuaParser::IsImmuneToSpell	unknown		-	
+zone/lua_parser.cpp LuaParser::IsImmuneToSpell	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::ItemHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadBotScript	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadEncounterScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
@@ -6314,18 +6314,18 @@ zone/lua_parser.cpp LuaParser::LoadScript	present	crates/eq-quest-lua/src/lib.rs
 zone/lua_parser.cpp LuaParser::LoadSpellScript	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LoadZoneScript	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::LuaParser	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::MapFunctions	unknown		-	
-zone/lua_parser.cpp LuaParser::MeleeMitigation	unknown		-	
+zone/lua_parser.cpp LuaParser::MapFunctions	present	crates/eq-quest-lua/src/bindings.rs	-	
+zone/lua_parser.cpp LuaParser::MeleeMitigation	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::MercHasQuestSub	excluded	S2 mercenaries	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::PlayerHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
+zone/lua_parser.cpp LuaParser::RegisterBug	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::ReloadQuests	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser.cpp LuaParser::RemoveEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::SetAAEXP	unknown		-	
-zone/lua_parser.cpp LuaParser::SetEXP	present	crates/zone/src/death.rs	-	
+zone/lua_parser.cpp LuaParser::SetAAEXP	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::SetEXP	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::SpellHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
-zone/lua_parser.cpp LuaParser::TryCriticalHit	unknown		-	
-zone/lua_parser.cpp LuaParser::UpdatePersonalFaction	unknown		-	
+zone/lua_parser.cpp LuaParser::TryCriticalHit	present	crates/eq-quest-lua/src/mods.rs	-	
+zone/lua_parser.cpp LuaParser::UpdatePersonalFaction	present	crates/eq-quest-lua/src/mods.rs	-	
 zone/lua_parser.cpp LuaParser::ZoneHasQuestSub	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::_EventBot	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::_EventEncounter	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
@@ -6336,7 +6336,7 @@ zone/lua_parser.cpp LuaParser::_EventPlayer	present	crates/eq-quest-lua/src/lib.
 zone/lua_parser.cpp LuaParser::_EventSpell	present	crates/eq-quest-lua/src/lib.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::_EventZone	present	crates/eq-quest-lua/src/zone_events.rs	-	evidence.tsv
 zone/lua_parser.cpp LuaParser::~LuaParser	excluded	a destructor	-	evidence.tsv
-zone/lua_parser.cpp PushErrorHandler	unknown		-	
+zone/lua_parser.cpp PushErrorHandler	present	crates/eq-quest-lua/src/lib.rs	-	
 zone/lua_parser_events.cpp handle_bot_cast	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_combat	excluded	S1 bots	-	evidence.tsv
 zone/lua_parser_events.cpp handle_bot_damage	excluded	S1 bots	-	evidence.tsv

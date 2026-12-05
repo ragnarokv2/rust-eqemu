@@ -112,7 +112,13 @@ impl QuestEngine {
             .collect()
     }
 
-    /// `LuaParser::<hook>`: every mod that defines `hook` runs with the event table `e`.
+    /// `LuaParser::<hook>`: every mod that defines `hook` runs with the event table `e`. The hooks:
+    /// `LuaParser::MeleeMitigation`, `LuaParser::ApplyDamageTable`, `LuaParser::AvoidDamage`,
+    /// `LuaParser::CheckHitChance`, `LuaParser::TryCriticalHit`, `LuaParser::CommonOutgoingHitSuccess`,
+    /// `LuaParser::GetRequiredAAExperience`, `LuaParser::GetEXPForLevel`, `LuaParser::GetExperienceForKill`,
+    /// `LuaParser::CalcSpellEffectValue_formula`, `LuaParser::UpdatePersonalFaction`, `LuaParser::RegisterBug`,
+    /// `LuaParser::CommonDamage`, `LuaParser::HealDamage`, `LuaParser::IsImmuneToSpell`, `LuaParser::SetEXP`,
+    /// `LuaParser::SetAAEXP`.
     pub fn mod_hook(&self, hook: &str, e: &[(&str, ModVal)]) -> ModOut {
         let mut out = ModOut {
             tables: e

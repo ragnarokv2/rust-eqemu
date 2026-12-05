@@ -333,6 +333,7 @@ impl UserData for Ent {
 }
 
 /// `luabind::module(L, "eq")` + the `Event` class, as globals.
+/// (LuaParser::MapFunctions: the classes and functions a fresh state gets)
 pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
     let r: mlua::Result<()> = (|| {
         let g = lua.globals();

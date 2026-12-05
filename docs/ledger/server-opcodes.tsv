@@ -241,7 +241,7 @@ zone ServerOP_CZSignal	present	crates/zone/src/czww.rs	-	0x4506 zone/worldserver
 zone ServerOP_CZSpell	present	crates/zone/src/czww.rs	-	0x4507 zone/worldserver.cpp
 zone ServerOP_CZTaskUpdate	present	crates/zone/src/czww.rs	-	0x4508 zone/worldserver.cpp
 zone ServerOP_CameraShake	present	crates/zone/src/worldserver.rs	-	0x4000 zone/worldserver.cpp
-zone ServerOP_ChangeSharedMem	missing		-	0x0065 zone/worldserver.cpp
+zone ServerOP_ChangeSharedMem	present	crates/zone/src/worldserver.rs	-	0x0065 zone/worldserver.cpp
 zone ServerOP_ChangeWID	present	crates/zone/src/worldserver.rs	-	0x0029 zone/worldserver.cpp
 zone ServerOP_ChannelMessage	present	crates/zone/src/chat.rs	-	0x0002 zone/worldserver.cpp
 zone ServerOP_Consent	present	crates/zone/src/worldserver.rs	-	0x0039 zone/worldserver.cpp
@@ -321,8 +321,8 @@ zone ServerOP_OnlineGuildMembersResponse	present	crates/zone/src/guilds.rs	-	0x0
 zone ServerOP_ParcelDelivery	present	crates/zone/src/worldserver.rs	-	0x0090 zone/worldserver.cpp
 zone ServerOP_ParcelPrune	present	crates/zone/src/worldserver.rs	-	0x0091 zone/worldserver.cpp
 zone ServerOP_Petition	present	crates/zone/src/chat.rs	-	0x001e zone/worldserver.cpp
-zone ServerOP_QGlobalDelete	missing		-	0x0062 zone/worldserver.cpp
-zone ServerOP_QGlobalUpdate	missing		-	0x0061 zone/worldserver.cpp
+zone ServerOP_QGlobalDelete	present	crates/zone/src/worldserver.rs	-	0x0062 zone/worldserver.cpp
+zone ServerOP_QGlobalUpdate	present	crates/zone/src/worldserver.rs	-	0x0061 zone/worldserver.cpp
 zone ServerOP_QueryServGeneric	present	crates/zone/src/worldserver.rs	-	0x4002 zone/worldserver.cpp
 zone ServerOP_RaidAdd	present	crates/zone/src/raids.rs	-	0x0100 zone/worldserver.cpp
 zone ServerOP_RaidChangeGroup	present	crates/zone/src/raids.rs	-	0x010c zone/worldserver.cpp

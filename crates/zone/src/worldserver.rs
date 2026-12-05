@@ -437,6 +437,15 @@ impl Server {
             0x4007 => self.defer(Deferred::SchedulerReload),
             // ServerOP_HotReloadQuests
             0x4001 => self.world_hot_reload_quests(d),
+            // ServerOP_ChangeSharedMem (hotfix name): the items and spells are read again. The hotfix name
+            // picks upstream's shared memory files; this zone reads both from the database.
+            0x0065 => {
+                self.defer(Deferred::Reload(crate::hot_reload::kind::ITEMS));
+                self.defer(Deferred::Reload(crate::hot_reload::kind::SPELLS));
+            }
+            // ServerOP_QGlobalUpdate / QGlobalDelete: upstream updates its cache of another zone's quest
+            // global; this zone keeps no cache (the quest globals are read from the table on every call)
+            0x0061 | 0x0062 => {}
             _ => self.world_handle_client_message(op, d),
         }
     }
@@ -649,6 +658,28 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ServerOP_ChangeSharedMem queues the item and spell reloads; ServerOP_QGlobalUpdate / QGlobalDelete are
+    /// taken and dropped (no quest global cache). Before, all three fell through to the client messages.
+    #[test]
+    fn shared_mem_change_reloads_items_and_spells_and_qglobals_are_dropped() {
+        use crate::hot_reload::kind;
+        let (mut s, _) = crate::itest::server(0, crate::itest::dead_db(), vec![]);
+        s.world_handle_message(0x0065, b"hotfix_\0");
+        let kinds: Vec<i32> = s
+            .deferred
+            .iter()
+            .filter_map(|d| match d {
+                Deferred::Reload(k) => Some(*k),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, [kind::ITEMS, kind::SPELLS]);
+        let before = s.deferred.len();
+        s.world_handle_message(0x0061, &[0u8; 220]);
+        s.world_handle_message(0x0062, &[0u8; 80]);
+        assert_eq!(s.deferred.len(), before);
+    }
 
     #[test]
     fn uptime_text_like_strings_cpp() {

@@ -4,9 +4,8 @@
 //!
 //! SpawnPlayerCorpse loads the corpse row and puts the corpse in the zone; RefreshCensorship
 //! reloads the profanity list (profanity.rs).
-//! Not acted on, by design: QGlobalUpdate/Delete (the upstream cache of quest globals is told of a
-//! change another zone made; quest globals are read from the table on every call here, so there is
-//! no cache to update). ServerOP_RaidNote is handled in raids.rs.
+//! QGlobalUpdate/Delete are dropped in worldserver.rs (no quest global cache here). ServerOP_RaidNote is
+//! handled in raids.rs.
 
 use eq_rof2::ops::{OP_CameraEffect, OP_GMKill, OP_VoiceMacroOut};
 

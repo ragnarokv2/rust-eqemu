@@ -3905,3 +3905,37 @@ functions	common/shared_tasks.cpp SharedTask::GetActivityState	present	crates/wo
 functions	common/shared_tasks.cpp SharedTask::SetSharedTaskActivityState	present	crates/world/src/shared_tasks.rs	pub state: Vec<ActivityEntry>,
 functions	common/shared_tasks.cpp SharedTask::GetDbSharedTask	present	crates/world/src/shared_tasks.rs	pub accepted_time: i64,
 functions	common/shared_tasks.cpp SharedTask::SetDbSharedTask	present	crates/world/src/shared_tasks.rs	pub accepted_time: i64,
+functions	common/server_event_scheduler.cpp ServerEventScheduler::BuildStartTimeFromEvent	present	crates/eq-db-repos/src/scheduler.rs	pub fn start_time(e: &Event, now: &Tm) -> Tm {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::BuildEndTimeFromEvent	present	crates/eq-db-repos/src/scheduler.rs	pub fn end_time(e: &Event, now: &Tm) -> Tm {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::CheckIfEventsChanged	present	crates/eq-db-repos/src/scheduler.rs	pub fn changed(&mut self, events: Vec<Event>) -> bool {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::IsEventActive	present	crates/eq-db-repos/src/scheduler.rs	pub fn is_active(&self, e: &Event) -> bool {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::RemoveActiveEvent	present	crates/eq-db-repos/src/scheduler.rs	pub fn remove_active(&mut self, e: &Event) {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::ValidateEventReadyToActivate	present	crates/eq-db-repos/src/scheduler.rs	pub fn ready(e: &Event, now: &Tm) -> bool {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::LoadScheduledEvents	present	crates/zone/src/scheduler.rs	pub(crate) async fn scheduler_load(&mut self) {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::ServerEventScheduler	present	crates/eq-db-repos/src/scheduler.rs	pub fn new() -> Self {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::LoadProfanityList	present	crates/zone/src/profanity.rs	pub async fn load_profanity(&mut self) {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::load_database_entries	present	crates/zone/src/profanity.rs	pub async fn load_profanity(&mut self) {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::RedactMessage	present	crates/zone/src/profanity.rs	pub fn redact(list: &[Vec<u8>], message: &mut [u8]) {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::ContainsCensoredLanguage	present	crates/zone/src/profanity.rs	pub fn redact(list: &[Vec<u8>], message: &mut [u8]) {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::AddProfanity	present	crates/zone/src/gmcmd_rest26.rs	"add" => {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::RemoveProfanity	present	crates/zone/src/gmcmd_rest26.rs	"DELETE FROM `{table}` WHERE LOWER(`word`) = '{}'",
+functions	common/profanity_manager.cpp EQ::ProfanityManager::DeleteProfanityList	present	crates/zone/src/gmcmd_rest26.rs	.raw_ok(&format!("DELETE FROM `{table}`"))
+functions	common/profanity_manager.cpp EQ::ProfanityManager::clear_database_entries	present	crates/zone/src/gmcmd_rest26.rs	.raw_ok(&format!("DELETE FROM `{table}`"))
+functions	common/profanity_manager.cpp EQ::ProfanityManager::GetProfanityList	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) async fn cmd_profanity(&mut self, id: u16, sep: &Sep) {
+functions	common/profanity_manager.cpp EQ::ProfanityManager::UpdateProfanityList	present	crates/zone/src/gmcmd_rest26.rs	pub(crate) async fn cmd_profanity(&mut self, id: u16, sep: &Sep) {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::SetSettingsDefaults	present	crates/queryserv/src/events.rs	/// SetSettingsDefaults: the event types that start disabled.
+functions	common/events/player_event_logs.cpp PlayerEventLogs::LoadEtlIds	present	crates/queryserv/src/events.rs	pub fn etl_tables(t: Tables) -> Vec<(i32, String)> {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::ProcessRetentionTruncation	present	crates/queryserv/src/events.rs	pub fn retention(&self, t: Tables) -> Vec<Stmt> {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::GetSettings	present	crates/queryserv/src/events.rs	pub fn settings_packet(settings: &[Setting]) -> Vec<u8> {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::LoadPlayerEventSettingsFromQS	present	crates/queryserv/src/events.rs	pub fn decode_settings(p: &[u8]) -> Option<Vec<Setting>> {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::GetDiscordPayloadFromEvent	present	crates/ucs/src/discord.rs	pub fn payload(packet: &[u8]) -> String {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::GetDiscordWebhookUrlFromEventType	present	crates/ucs/src/discord.rs	fn webhook_url(&self, id: i32) -> String {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::AddToQueue	present	crates/zone/src/player_events.rs	pub fn record_player_event(&mut self, client_id: u16, event: i32, data: String) {
+functions	common/events/player_event_logs.cpp PlayerEventLogs::FillPlayerEvent	present	crates/zone/src/player_events.rs	pub fn record_player_event(&mut self, client_id: u16, event: i32, data: String) {
+functions	common/server_event_scheduler.cpp ServerEventScheduler::SetDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/server_event_scheduler.cpp ServerEventScheduler::ValidateDatabaseConnection	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/events/player_event_logs.cpp PlayerEventLogs::SetDatabase	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseConnection	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/events/player_event_logs.cpp PlayerEventLogs::LoadDatabaseConnection	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
+functions	common/profanity_manager.cpp EQ::ProfanityManager::IsCensorshipActive	excluded		the redaction runs whenever the list is not empty; no separate flag
+functions	common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	excluded		the list is deduplicated when it is loaded (load_profanity)

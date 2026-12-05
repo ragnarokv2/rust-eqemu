@@ -13030,25 +13030,25 @@ common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::Fo
 common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatWithNodata	present	crates/ucs/src/discord.rs	-	
 common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::FormatZoningEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/events/player_event_discord_formatter.cpp PlayerEventDiscordFormatter::GetCurrentTimestamp	excluded	only a commented-out line of BuildBaseEmbed calls it; the embed timestamp stays empty	-	evidence.tsv
-common/events/player_event_logs.cpp PlayerEventLogs::AddToQueue	unknown		-	
+common/events/player_event_logs.cpp PlayerEventLogs::AddToQueue	present	crates/zone/src/player_events.rs	-	evidence.tsv
 common/events/player_event_logs.cpp PlayerEventLogs::BuildPlayerEventPacket	present	crates/queryserv/src/events.rs	-	
-common/events/player_event_logs.cpp PlayerEventLogs::FillPlayerEvent	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::GetDiscordPayloadFromEvent	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::GetDiscordWebhookUrlFromEventType	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::GetSettings	unknown		-	
+common/events/player_event_logs.cpp PlayerEventLogs::FillPlayerEvent	present	crates/zone/src/player_events.rs	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::GetDiscordPayloadFromEvent	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::GetDiscordWebhookUrlFromEventType	present	crates/ucs/src/discord.rs	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::GetSettings	present	crates/queryserv/src/events.rs	-	evidence.tsv
 common/events/player_event_logs.cpp PlayerEventLogs::Init	present	crates/queryserv/src/lib.rs	-	
 common/events/player_event_logs.cpp PlayerEventLogs::IsEventDiscordEnabled	present	crates/world/src/player_events.rs	-	
 common/events/player_event_logs.cpp PlayerEventLogs::IsEventEnabled	present	crates/world/src/client.rs	-	
-common/events/player_event_logs.cpp PlayerEventLogs::LoadDatabaseConnection	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::LoadEtlIds	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::LoadPlayerEventSettingsFromQS	unknown		-	
+common/events/player_event_logs.cpp PlayerEventLogs::LoadDatabaseConnection	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::LoadEtlIds	present	crates/queryserv/src/events.rs	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::LoadPlayerEventSettingsFromQS	present	crates/queryserv/src/events.rs	-	evidence.tsv
 common/events/player_event_logs.cpp PlayerEventLogs::Process	present	crates/queryserv/src/lib.rs	-	
 common/events/player_event_logs.cpp PlayerEventLogs::ProcessBatchQueue	present	crates/queryserv/src/etl.rs	-	
-common/events/player_event_logs.cpp PlayerEventLogs::ProcessRetentionTruncation	unknown		-	
+common/events/player_event_logs.cpp PlayerEventLogs::ProcessRetentionTruncation	present	crates/queryserv/src/events.rs	-	evidence.tsv
 common/events/player_event_logs.cpp PlayerEventLogs::ReloadSettings	present	crates/queryserv/src/lib.rs	-	
-common/events/player_event_logs.cpp PlayerEventLogs::SetDatabase	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::SetSettingsDefaults	unknown		-	
-common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseConnection	unknown		-	
+common/events/player_event_logs.cpp PlayerEventLogs::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::SetSettingsDefaults	present	crates/queryserv/src/events.rs	-	evidence.tsv
+common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseConnection	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/evolving_items.cpp EvolvingItemsManager::CalculateProgression	present	crates/eq-rof2/src/item.rs	-	
 common/evolving_items.cpp EvolvingItemsManager::DetermineTransferResults	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
 common/evolving_items.cpp EvolvingItemsManager::DoLootChecks	present	crates/zone/src/evolving_items.rs	-	evidence.tsv
@@ -14222,18 +14222,18 @@ common/proc_launcher.cpp ProcLauncher::TerminateAll	excluded	C++ infrastructure:
 common/process.cpp Process::execute	present	crates/eq-db-update/src/dump.rs	-	
 common/process.cpp random_string	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/process/process.cpp Process::execute	present	crates/eq-db-update/src/dump.rs	-	
-common/profanity_manager.cpp EQ::ProfanityManager::AddProfanity	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::ContainsCensoredLanguage	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::DeleteProfanityList	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::GetProfanityList	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::IsCensorshipActive	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::LoadProfanityList	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::RedactMessage	unknown		-	2 definitions
-common/profanity_manager.cpp EQ::ProfanityManager::RemoveProfanity	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::UpdateProfanityList	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::clear_database_entries	unknown		-	
-common/profanity_manager.cpp EQ::ProfanityManager::load_database_entries	unknown		-	
+common/profanity_manager.cpp EQ::ProfanityManager::AddProfanity	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::ContainsCensoredLanguage	present	crates/zone/src/profanity.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::DeleteProfanityList	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::GetProfanityList	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::IsCensorshipActive	excluded	the redaction runs whenever the list is not empty; no separate flag	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::LoadProfanityList	present	crates/zone/src/profanity.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::RedactMessage	present	crates/zone/src/profanity.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::RemoveProfanity	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::UpdateProfanityList	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	excluded	the list is deduplicated when it is loaded (load_profanity)	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::clear_database_entries	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
+common/profanity_manager.cpp EQ::ProfanityManager::load_database_entries	present	crates/zone/src/profanity.rs	-	evidence.tsv
 common/ptimer.cpp PTimerList::Clear	present	crates/zone/src/ptimer.rs	-	2 definitions
 common/ptimer.cpp PTimerList::ClearOffline	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/ptimer.cpp PTimerList::Disable	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
@@ -14324,16 +14324,16 @@ common/say_link.cpp Saylink::Create	present	crates/eq-quest-lua/src/api.rs	-
 common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api.rs	-	
 common/serialize_buffer.cpp SerializeBuffer::Grow	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/serialize_buffer.cpp SerializeBuffer::Reset	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
-common/server_event_scheduler.cpp ServerEventScheduler::BuildEndTimeFromEvent	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::BuildStartTimeFromEvent	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::CheckIfEventsChanged	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::IsEventActive	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::LoadScheduledEvents	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::RemoveActiveEvent	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::ServerEventScheduler	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::SetDatabase	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::ValidateDatabaseConnection	unknown		-	
-common/server_event_scheduler.cpp ServerEventScheduler::ValidateEventReadyToActivate	unknown		-	
+common/server_event_scheduler.cpp ServerEventScheduler::BuildEndTimeFromEvent	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::BuildStartTimeFromEvent	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::CheckIfEventsChanged	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::IsEventActive	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::LoadScheduledEvents	present	crates/zone/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::RemoveActiveEvent	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::ServerEventScheduler	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::ValidateDatabaseConnection	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/server_event_scheduler.cpp ServerEventScheduler::ValidateEventReadyToActivate	present	crates/eq-db-repos/src/scheduler.rs	-	evidence.tsv
 common/serverinfo.cpp EQ::GetCPUs	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/serverinfo.cpp EQ::GetOS	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/serverinfo.cpp EQ::GetPID	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv

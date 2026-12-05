@@ -212,7 +212,7 @@ Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	present	crates/eq-quest-lua		method, 2 overloads
 Client:CalcPriceMod	present	crates/eq-quest-lua		method
 Client:CampAllBots	missing			method, 2 overloads
-Client:CanEnterZone	missing			method, 2 overloads
+Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua		method
@@ -238,8 +238,8 @@ Client:DeleteAccountBucket	present	crates/eq-quest-lua		method
 Client:DeleteBucket	present	crates/eq-quest-lua		method
 Client:DeleteItemInInventory	present	crates/eq-quest-lua		method, 2 overloads
 Client:DescribeSpecialAbilities	present	crates/eq-quest-lua		method
-Client:DiaWind	missing			method
-Client:DialogueWindow	missing			method
+Client:DiaWind	present	crates/eq-quest-lua		method
+Client:DialogueWindow	present	crates/eq-quest-lua		method
 Client:DisableAreaEndRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:DisableAreaManaRegen	present	crates/eq-quest-lua		method
@@ -261,7 +261,7 @@ Client:FindEmptyMemSlot	present	crates/eq-quest-lua		method
 Client:FindMemmedSpellBySlot	present	crates/eq-quest-lua		method
 Client:FindMemmedSpellBySpellID	present	crates/eq-quest-lua		method
 Client:FindSpellBookSlotBySpellID	present	crates/eq-quest-lua		method
-Client:Fling	missing			method, 6 overloads
+Client:Fling	present	crates/eq-quest-lua		method, 6 overloads
 Client:ForageItem	present	crates/eq-quest-lua		method, 2 overloads
 Client:Freeze	present	crates/eq-quest-lua		method
 Client:GetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
@@ -316,7 +316,7 @@ Client:GetClientVersion	present	crates/eq-quest-lua		method
 Client:GetClientVersionBit	present	crates/eq-quest-lua		method
 Client:GetCorpseCount	present	crates/eq-quest-lua		method
 Client:GetCorpseID	present	crates/eq-quest-lua		method
-Client:GetCorpseItemAt	missing			method
+Client:GetCorpseItemAt	present	crates/eq-quest-lua		method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
 Client:GetDiscSlotBySpellID	present	crates/eq-quest-lua		method
 Client:GetDisciplineTimer	present	crates/eq-quest-lua		method
@@ -490,7 +490,7 @@ Client:RemoveRadiantCrystals	present	crates/eq-quest-lua		method
 Client:ResetAA	present	crates/eq-quest-lua		method
 Client:ResetAllCastbarCooldowns	present	crates/eq-quest-lua		method
 Client:ResetAllDisciplineTimers	present	crates/eq-quest-lua		method
-Client:ResetAlternateAdvancementRank	missing			method
+Client:ResetAlternateAdvancementRank	present	crates/eq-quest-lua		method
 Client:ResetCastbarCooldownBySlot	present	crates/eq-quest-lua		method
 Client:ResetCastbarCooldownBySpellID	present	crates/eq-quest-lua		method
 Client:ResetDisciplineTimer	present	crates/eq-quest-lua		method
@@ -502,16 +502,16 @@ Client:Save	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpell	present	crates/eq-quest-lua		method, 2 overloads
 Client:ScribeSpells	present	crates/eq-quest-lua		method
 Client:SendColoredText	present	crates/eq-quest-lua		method
-Client:SendGMCommand	missing			method, 2 overloads
+Client:SendGMCommand	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendItemScale	missing			method
 Client:SendMarqueeMessage	present	crates/eq-quest-lua		method, 3 overloads
-Client:SendOPTranslocateConfirm	missing			method
+Client:SendOPTranslocateConfirm	present	crates/eq-quest-lua		method
 Client:SendPEQZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SendPath	present	crates/eq-quest-lua		method
 Client:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendSound	present	crates/eq-quest-lua		method
 Client:SendToGuildHall	present	crates/eq-quest-lua		method
-Client:SendToInstance	missing			method
+Client:SendToInstance	present	crates/eq-quest-lua		method
 Client:SendWebLink	present	crates/eq-quest-lua		method
 Client:SendZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads
@@ -606,7 +606,7 @@ Client:UntrainDisc	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscAll	present	crates/eq-quest-lua		method, 2 overloads
 Client:UntrainDiscBySpellID	present	crates/eq-quest-lua		method, 2 overloads
 Client:UpdateAdmin	present	crates/eq-quest-lua		method, 2 overloads
-Client:UpdateGroupAAs	missing			method
+Client:UpdateGroupAAs	present	crates/eq-quest-lua		method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method
 Client:UseAugmentContainer	missing			method
@@ -983,8 +983,8 @@ Expedition:GetID	present	crates/eq-quest-lua	tests/common/mod.rs	method
 Expedition:GetInstanceID	present	crates/eq-quest-lua	tests/common/mod.rs tests/full_flow.rs	method
 Expedition:GetLeaderName	present	crates/eq-quest-lua		method
 Expedition:GetLockouts	present	crates/eq-quest-lua		method
-Expedition:GetLootEventByNPCTypeID	missing			method
-Expedition:GetLootEventBySpawnID	missing			method
+Expedition:GetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
+Expedition:GetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:GetMemberCount	present	crates/eq-quest-lua		method
 Expedition:GetMembers	present	crates/eq-quest-lua		method
 Expedition:GetName	present	crates/eq-quest-lua		method
@@ -1000,8 +1000,8 @@ Expedition:RemoveCompass	present	crates/eq-quest-lua		method
 Expedition:RemoveLockout	present	crates/eq-quest-lua		method
 Expedition:SetCompass	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:SetLocked	present	crates/eq-quest-lua		method, 3 overloads
-Expedition:SetLootEventByNPCTypeID	missing			method
-Expedition:SetLootEventBySpawnID	missing			method
+Expedition:SetLootEventByNPCTypeID	present	crates/eq-quest-lua		method
+Expedition:SetLootEventBySpawnID	present	crates/eq-quest-lua		method
 Expedition:SetReplayLockoutOnMemberJoin	present	crates/eq-quest-lua		method
 Expedition:SetSafeReturn	present	crates/eq-quest-lua		method, 2 overloads
 Expedition:SetSecondsRemaining	present	crates/eq-quest-lua		method
@@ -1193,7 +1193,7 @@ Item:Focus_Effect	present	crates/eq-quest-lua		method
 Item:Focus_Level	present	crates/eq-quest-lua		method
 Item:Focus_Level2	present	crates/eq-quest-lua		method
 Item:Focus_Type	present	crates/eq-quest-lua		method
-Item:Fulfilment	missing			method
+Item:Fulfilment	present	crates/eq-quest-lua		method
 Item:GuildFavor	present	crates/eq-quest-lua		method
 Item:HP	present	crates/eq-quest-lua		method
 Item:Haste	present	crates/eq-quest-lua		method
@@ -1289,7 +1289,7 @@ Item:null	present	crates/eq-quest-lua		method
 Item:valid	present	crates/eq-quest-lua		method
 ItemInst:AddEvolveAmount	present	crates/eq-quest-lua		method
 ItemInst:AddExp	present	crates/eq-quest-lua		method
-ItemInst:ClearTimers	missing			method
+ItemInst:ClearTimers	present	crates/eq-quest-lua		method
 ItemInst:Clone	present	crates/eq-quest-lua		method
 ItemInst:ContainsAugmentByID	present	crates/eq-quest-lua		method
 ItemInst:CountAugmentByID	present	crates/eq-quest-lua		method
@@ -1339,7 +1339,7 @@ ItemInst:IsStackable	present	crates/eq-quest-lua		method
 ItemInst:IsType	present	crates/eq-quest-lua		method
 ItemInst:IsWeapon	present	crates/eq-quest-lua		method
 ItemInst:ItemSay	present	crates/eq-quest-lua		method, 2 overloads
-ItemInst:RemoveTaskDeliveredItems	missing			method
+ItemInst:RemoveTaskDeliveredItems	present	crates/eq-quest-lua		method
 ItemInst:SetAttuned	present	crates/eq-quest-lua		method
 ItemInst:SetCharges	present	crates/eq-quest-lua		method
 ItemInst:SetColor	present	crates/eq-quest-lua		method
@@ -1351,8 +1351,8 @@ ItemInst:SetInstNoDrop	present	crates/eq-quest-lua		method
 ItemInst:SetPrice	present	crates/eq-quest-lua		method
 ItemInst:SetScale	present	crates/eq-quest-lua		method
 ItemInst:SetScaling	present	crates/eq-quest-lua		method
-ItemInst:SetTimer	missing		tests/gm_events_more.rs	method
-ItemInst:StopTimer	missing		tests/gm_events_more.rs	method
+ItemInst:SetTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
+ItemInst:StopTimer	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 ItemInst.null (property)	present	crates/eq-quest-lua		property
 ItemInst.valid (property)	present	crates/eq-quest-lua		property
 JournalMode.Log1	present	crates/eq-quest-lua		constant

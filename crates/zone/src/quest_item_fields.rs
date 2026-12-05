@@ -127,6 +127,8 @@ pub(crate) fn item_field(d: &ItemData, name: &str) -> Option<ItemVal> {
         "Focus_Level" => Int(i64::from({ d.Focus.Level })),
         "Focus_Level2" => Int(i64::from({ d.Focus.Level2 })),
         "Focus_Type" => Int(i64::from({ d.Focus.Type })),
+        // ItemData::Fulfilment: no item load sets it, so it reads 0
+        "Fulfilment" => Int(0),
         "GuildFavor" => Int(i64::from({ d.GuildFavor })),
         "HP" => Int(i64::from({ d.HP })),
         "Haste" => Int(i64::from({ d.Haste })),
@@ -265,5 +267,12 @@ mod tests {
         assert_eq!(item_field(&d, "Click_Effect"), Some(ItemVal::Int(4000)));
         assert_eq!(item_field(&d, "Worn_Type"), Some(ItemVal::Int(3)));
         assert_eq!(item_field(&d, "Bogus"), None);
+    }
+
+    /// Item:Fulfilment reads 0 like the C++, whose item load never sets it. Before, the method was missing.
+    #[test]
+    fn fulfilment_is_zero() {
+        let d = test_item(77, |_| {});
+        assert_eq!(item_field(&d, "Fulfilment"), Some(ItemVal::Int(0)));
     }
 }

@@ -1014,6 +1014,23 @@ pub async fn run(db: &Db, call: DataCall) -> Option<String> {
                 );
             }
             // ZoneDatabase::GetCharacterCorpseCount / GetCharacterCorpseID(character, nth corpse)
+            if what == "corpse_item_at" {
+                // ZoneDatabase::GetCharacterCorpseItemAt: Corpse::GetWornItem of the loaded corpse
+                let sql = format!(
+                    "SELECT i.item_id FROM {} i JOIN {} c ON c.id = i.corpse_id \
+                     WHERE i.corpse_id = {id} AND i.equip_slot = {} LIMIT 1",
+                    db.t("character_corpse_items"),
+                    db.t("character_corpses"),
+                    name.parse::<u16>().unwrap_or(0)
+                );
+                return Some(
+                    db.raw(&sql)
+                        .await
+                        .first()
+                        .and_then(|r| cell(r, 0))
+                        .unwrap_or_else(|| "0".into()),
+                );
+            }
             if what == "corpse_count" || what == "corpse_nth" {
                 let t = db.t("character_corpses");
                 let sql = if what == "corpse_count" {

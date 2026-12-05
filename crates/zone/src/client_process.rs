@@ -687,6 +687,9 @@ impl Server {
                 let hooks = self.hooks.clone();
                 Box::pin(hooks.client_tick(self, id)).await;
             }
+            if self.cl(id).is_some_and(|c| c.item_quest_timer.check()) {
+                self.item_timer_check(id);
+            }
             let task_periodic = self.cl(id).is_some_and(|c| c.task_periodic_timer.check());
             if task_periodic {
                 Box::pin(self.task_periodic_checks(id)).await;

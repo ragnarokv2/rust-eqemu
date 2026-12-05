@@ -81,6 +81,28 @@ impl UserData for Expedition {
             Ok(e.info().seconds_remaining)
         });
         m.add_method("IsLocked", |_, e, _: ()| Ok(e.info().locked));
+        // Get/SetLootEventByNPCTypeID / BySpawnID: DynamicZone::Get/SetLootEvent (DzLootEvent::Type
+        // NpcType 0, Entity 1); only the dynamic zone of this zone keeps them
+        for (name, kind) in [
+            ("GetLootEventByNPCTypeID", 0u8),
+            ("GetLootEventBySpawnID", 1),
+        ] {
+            m.add_method(name, move |_, e, id: u32| {
+                let a = [f64::from(id), f64::from(e.id) * 2.0 + f64::from(kind)];
+                Ok(e.host
+                    .mob_get_str(0, "Dz:GetLootEvent", a)
+                    .unwrap_or_default())
+            });
+        }
+        for (name, kind) in [
+            ("SetLootEventByNPCTypeID", 0u8),
+            ("SetLootEventBySpawnID", 1),
+        ] {
+            m.add_method(name, move |_, e, (id, event): (u32, String)| {
+                e.op(DzOpKind::SetLootEvent { id, kind, event });
+                Ok(())
+            });
+        }
         m.add_method("HasMember", |_, e, name: String| {
             Ok(e.info()
                 .members

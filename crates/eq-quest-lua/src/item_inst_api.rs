@@ -242,6 +242,36 @@ pub(crate) fn add_setters<M: UserDataMethods<ItemInst>>(m: &mut M) {
             Ok(())
         },
     );
+    // RemoveTaskDeliveredItems(): ItemInstance::RemoveTaskDeliveredItems, the count left after the task
+    // deliveries (a stack keeps that many charges) and the delivered count goes to 0
+    m.add_method_mut("RemoveTaskDeliveredItems", |lua, i, ()| {
+        let Some(info) = i.info.as_ref() else {
+            return Ok(0);
+        };
+        let stackable = info.stackable;
+        let count = if stackable { info.charges } else { 1 } - ext(i).task_delivered_count;
+        set(lua, i, "RemoveTaskDeliveredItems", 0, String::new(), |x| {
+            if stackable {
+                x.charges = i32::from(count as i16);
+            }
+            ext_mut(x).task_delivered_count = 0;
+        });
+        Ok(count)
+    });
+    // SetTimer(name, ms) / StopTimer(name) / ClearTimers(): ItemInstance's script timers; the item's
+    // EVENT_TIMER names the timer that ran out (Client::ItemTimerCheck)
+    m.add_method_mut("SetTimer", |lua, i, (name, ms): (String, u32)| {
+        set(lua, i, "SetTimer", i64::from(ms), name, |_| {});
+        Ok(())
+    });
+    m.add_method_mut("StopTimer", |lua, i, name: String| {
+        set(lua, i, "StopTimer", 0, name, |_| {});
+        Ok(())
+    });
+    m.add_method_mut("ClearTimers", |lua, i, ()| {
+        set(lua, i, "ClearTimers", 0, String::new(), |_| {});
+        Ok(())
+    });
     m.add_method_mut("SetScaling", |lua, i, v: bool| {
         set(lua, i, "SetScaling", i64::from(v), String::new(), |_| {});
         Ok(())

@@ -31,6 +31,8 @@ pub const CORPSE_END: i16 = 56;
 
 /// string_ids.h
 const LOOT_LORE_ERROR: u32 = 371;
+/// You are not allowed to loot the item: %1.
+const LOOT_NOT_ALLOWED: u32 = 3562;
 const LOOTED_MESSAGE: u32 = 467;
 /// --%1 has looted a %2--
 const OTHER_LOOTED_MESSAGE: u32 = 466;
@@ -699,6 +701,25 @@ impl Server {
         let loot_data = format!("{} {} {corpse_name} {lootee}", inst.id(), inst.charges);
         let info = crate::item_scripts::item_info(&inst);
         let corpse_ref = eq_quest_lua::EntRef::corpse(u32::from(lootee));
+        // dynamic zones may prevent looting by non-members or based on lockouts
+        let npc_type_id = self
+            .entity
+            .corpses
+            .get(&lootee)
+            .filter(|cp| cp.player.is_none())
+            .map(|cp| cp.loot.npc_type_id);
+        let dz_denied = match npc_type_id {
+            Some(t) => !self.dz_can_client_loot_corpse(id, t, lootee).await,
+            None => false,
+        };
+        if dz_denied && let Some(c) = self.cl(id) {
+            let name = crate::pod::cstr(&inst.item.Name);
+            c.message_string_args(
+                crate::inventory::chat_color::LOOT,
+                LOOT_NOT_ALLOWED,
+                &[&name],
+            );
+        }
         // EVENT_LOOT_ZONE of the zone controller NPC first, then the player's EVENT_LOOT
         let controller_stops = self.zone_controller_loot(id, &loot_data, info.clone(), corpse_ref);
         let mut prevent_loot = self.quest_event_player_ex(
@@ -709,7 +730,8 @@ impl Server {
             Some(info),
             Some(corpse_ref),
         ) != 0
-            || controller_stops;
+            || controller_stops
+            || dz_denied;
         // EVENT_LOOT_ZONE: the zone script
         if self.quest_event_zone(
             crate::quest::Event::LootZone,

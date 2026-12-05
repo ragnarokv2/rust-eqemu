@@ -535,6 +535,9 @@ pub struct Server {
     pub raids: raids::RaidManager,
     /// the dynamic zones this zone knows (dz.rs)
     pub dzs: std::collections::HashMap<u32, dz_db::Dz>,
+    /// DynamicZone::m_loot_events of the dynamic zone this zone is: (dz id, id, type 0 npc type /
+    /// 1 entity, event), kept apart from `dzs` because a reload replaces those
+    pub dz_loot_events: Vec<(u32, u32, u8, String)>,
     pub guilds: guilds::GuildManager,
     /// shared by the zones of a process that share their content; a zone that changes it gets its own
     /// copy (`Arc::make_mut`)
@@ -714,6 +717,7 @@ impl Server {
             groups: groups::GroupManager::default(),
             raids: raids::RaidManager::default(),
             dzs: Default::default(),
+            dz_loot_events: Vec::new(),
             guilds: guilds::GuildManager::default(),
             combat_data: Default::default(),
             chaotic_stab: false,

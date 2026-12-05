@@ -11022,3 +11022,37 @@ end"#,
         ]
     );
 }
+
+/// Client:GetCorpseItemAt asks for the corpse's slot; corpse 0 is 0 without a lookup.
+/// Before, the method was missing.
+#[test]
+fn corpse_item_at_looks_up_the_slot() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(e.other:GetCorpseItemAt(0, 1) .. " " .. e.other:GetCorpseItemAt(31, 2))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let log = host.data_log.borrow().join("|");
+    assert_eq!(log.matches("corpse_item_at").count(), 1, "{log}");
+    assert!(log.contains("id: 31") && log.contains("\"2\""), "{log}");
+}
+
+/// Client:SendToInstance reads the instance of its data bucket and moves the client there.
+/// Before, the method was missing.
+#[test]
+fn send_to_instance_uses_the_bucket() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:SendToInstance("Solo", "qeynos", 0, 1, 2, 3, 4, "abc", 3600)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let log = host.data_log.borrow().join("|");
+    assert!(
+        log.contains("solo_") && log.contains("_abc_qeynos"),
+        "{log}"
+    );
+}

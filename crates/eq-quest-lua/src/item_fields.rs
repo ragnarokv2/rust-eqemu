@@ -245,6 +245,7 @@ pub(crate) const ITEM_FIELDS: &[&str] = &[
     "Focus_Level",
     "Focus_Level2",
     "Focus_Type",
+    "Fulfilment",
     "GuildFavor",
     "HP",
     "Haste",

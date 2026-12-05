@@ -267,6 +267,16 @@ impl Server {
                 self.is_disc_tome(args[0] as i64 as u32),
             )));
         }
+        if key == "CanEnterZone" {
+            // Client::CanEnterZone: args are the zone id (-1 this zone, 0 an unknown name) and the version
+            // (a name no zone has stands for the unknown one: still true for a GM status)
+            let name = match args[0] as i64 {
+                -1 => "",
+                zid => self.store.zone_name(zid as u32).unwrap_or("\0"),
+            };
+            let ok = self.can_enter_zone(id, name, args[1] as i32);
+            return Some(f64::from(u8::from(ok)));
+        }
         if key == "CalcEXP" {
             return self.quest_calc_exp(id, args[0] as i64 as u8, args[1] != 0.0);
         }
@@ -956,6 +966,11 @@ impl Server {
                 "TaskName" => Some(self.quest_task_name(args[0] as i64 as u32)),
                 // eq.get_aa_name: Zone::GetAAName ("" without a zone)
                 "AAName" => Some(self.aa_name(args[0] as i32)),
+                // Expedition:GetLootEventBy*: args[1] is dz id * 2 + type
+                "Dz:GetLootEvent" => {
+                    let a = args[1] as i64;
+                    Some(self.dz_loot_event((a / 2) as u32, gid, (a % 2) as u8))
+                }
                 // EQ::invslot::GetInvPossessionsSlotName
                 "InvSlotName" => {
                     Some(crate::inventory::possessions_slot_name(args[0] as i64 as i16).to_string())

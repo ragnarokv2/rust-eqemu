@@ -948,6 +948,41 @@ function Client:SetSpellDurationRaid(spell_id, duration, level, pets, group_only
         m:SetBuffDuration(spell_id, duration or 0)
     end
 end
+-- Client:SendToInstance(type, zone, version, x, y, z, heading, identifier, duration): Client::SendToInstance,
+-- the instance kept in the data bucket "<type>_<who>_<identifier>_<zone>" (who: the name for solo, else
+-- the group / raid / guild id, else public), made when there is none, then the client is moved in.
+-- shortcut: both failures of the instance creation give the second message
+function Client:SendToInstance(instance_type, zone_short_name, version, x, y, z, heading, identifier, duration)
+    local zone_id = eq.get_zone_id_by_name(zone_short_name)
+    local t = string.lower(instance_type)
+    local who = "public"
+    if t:find("solo", 1, true) then
+        who = self:GetCleanName()
+    elseif t:find("group", 1, true) then
+        local g = self:GetGroup()
+        who = tostring(g.valid and g:GetID() or 0)
+    elseif t:find("raid", 1, true) then
+        local r = self:GetRaid()
+        who = tostring(r.valid and r:GetID() or 0)
+    elseif t:find("guild", 1, true) then
+        who = tostring(self:GuildID())
+    end
+    local bucket = string.format("%s_%s_%s_%s", t, who, identifier, zone_short_name)
+    local value = eq.get_data(bucket)
+    local instance_id
+    if value ~= "" then
+        instance_id = math.floor(tonumber(value:match("^%s*-?%d+")) or 0)
+    else
+        instance_id = eq.create_instance(zone_short_name, version, duration)
+        if instance_id == 0 then
+            self:Message(0, "Server was unable to create a new instance.")
+            return
+        end
+        eq.set_data(bucket, tostring(instance_id), tostring(duration))
+    end
+    self:AssignToInstance(instance_id)
+    self:MovePCInstance(zone_id, instance_id, x, y, z, heading)
+end
 -- Client:IsNameChangeAllowed(): Client::IsNameChangeAllowed, the rule Character:AlwaysAllowNameChange or the
 -- character's NameChangesAllowed bucket (GrantNameChange sets it, a rename or ClearNameChange takes it)
 function Client:IsNameChangeAllowed()

@@ -1889,6 +1889,116 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
             .unwrap_or_default())
     });
+    m.add_method("ResetAlternateAdvancementRank", |_, e, aa_id: i32| {
+        client_only(e, "ResetAlternateAdvancementRank")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::ResetAaRank(aa_id),
+        });
+        Ok(())
+    });
+    m.add_method(
+        "SendOPTranslocateConfirm",
+        |_, e, (caster, spell_id): (AnyUserData, i32)| {
+            client_only(e, "SendOPTranslocateConfirm")?;
+            let caster = caster.borrow::<Ent>()?.r.id;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::TranslocateConfirm {
+                    caster,
+                    spell_id: spell_id as u16,
+                },
+            });
+            Ok(())
+        },
+    );
+    // CanEnterZone(zone_short_name[, instance_version]): "" is this zone, -1 this zone's version
+    m.add_method(
+        "CanEnterZone",
+        |_, e, (name, version): (String, Option<i32>)| {
+            client_only(e, "CanEnterZone")?;
+            let zone_id = if name.is_empty() {
+                -1.0
+            } else {
+                f64::from(e.host.zone_id_by_name(&name))
+            };
+            let a = [zone_id, f64::from(version.unwrap_or(-1))];
+            Ok(e.host
+                .mob_get(e.r.id, "CanEnterZone", a)
+                .is_some_and(|v| v != 0.0))
+        },
+    );
+    m.add_method("UpdateGroupAAs", |_, e, (points, kind): (i32, u32)| {
+        client_only(e, "UpdateGroupAAs")?;
+        e.host.act(HostAction::MobOp {
+            id: e.r.id,
+            op: MobOp::UpdateGroupAas { points, kind },
+        });
+        Ok(())
+    });
+    for name in ["DialogueWindow", "DiaWind"] {
+        m.add_method(name, move |_, e, markdown: String| {
+            client_only(e, name)?;
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::DialogueWindow(markdown),
+            });
+            Ok(())
+        });
+    }
+    // SendGMCommand(message[, ignore_status]): Client::SendGMCommand, true when command_dispatch runs
+    // it. The command itself runs after the script's call returns. shortcut: before the zone has
+    // loaded its commands (the first command of the zone) the answer is true.
+    m.add_method(
+        "SendGMCommand",
+        |_, e, (message, ignore): (String, Option<bool>)| {
+            client_only(e, "SendGMCommand")?;
+            let ignore_status = ignore.unwrap_or(false);
+            let code = e
+                .host
+                .gm_command_check(e.r.id, &message, ignore_status)
+                .unwrap_or(0);
+            e.host.act(HostAction::MobOp {
+                id: e.r.id,
+                op: MobOp::GmCommand {
+                    message,
+                    ignore_status,
+                },
+            });
+            Ok(code >= 0)
+        },
+    );
+    // Fling(x, y, z[, ignore_los[, clip_through_walls]]): the speed is worked out; Fling(value, x, y, z[,
+    // ignore_los[, clip_through_walls]]): `value` is the speed
+    m.add_method("Fling", |_, e, a: Variadic<Value>| {
+        client_only(e, "Fling")?;
+        let f = |i: usize| match a.get(i) {
+            Some(Value::Integer(n)) => *n as f32,
+            Some(Value::Number(n)) => *n as f32,
+            _ => 0.0,
+        };
+        let b = |i: usize| matches!(a.get(i), Some(Value::Boolean(true)));
+        let with_value = matches!(a.get(3), Some(Value::Integer(_) | Value::Number(_)));
+        let op = if with_value {
+            MobOp::Fling {
+                value: f(0),
+                pos: [f(1), f(2), f(3)],
+                ignore_los: b(4),
+                clip_through_walls: b(5),
+                calculate_speed: false,
+            }
+        } else {
+            MobOp::Fling {
+                value: 0.0,
+                pos: [f(0), f(1), f(2)],
+                ignore_los: b(3),
+                clip_through_walls: b(4),
+                calculate_speed: true,
+            }
+        };
+        e.host.act(HostAction::MobOp { id: e.r.id, op });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {
@@ -2972,6 +3082,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
                 name: String::new(),
             })
             .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0))
+    });
+    // GetCorpseItemAt(corpse_id, slot): Client::GetCorpseItemAt, the item id in that equip slot of the
+    // corpse (0 for corpse 0 or an empty slot)
+    m.add_method("GetCorpseItemAt", |_, e, (corpse, slot): (i32, i32)| {
+        client_only(e, "GetCorpseItemAt")?;
+        if corpse == 0 {
+            return Ok(0);
+        }
+        Ok(e.host
+            .data_call(DataCall::NameLookup {
+                what: "corpse_item_at",
+                id: corpse as u32,
+                name: (slot as u16).to_string(),
+            })
+            .and_then(|v| v.parse::<u32>().ok())
             .unwrap_or(0))
     });
     m.add_method("GetCorpseID", |_, e, nth: i32| {

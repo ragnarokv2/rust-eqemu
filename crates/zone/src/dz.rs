@@ -553,7 +553,77 @@ impl Server {
             }
             RemoveAllMembers => self.dz_remove_all_members(dz_id).await,
             SetDuration(s) => self.dz_set_duration(dz_id, s).await,
+            SetLootEvent { id, kind, event } => self.dz_set_loot_event(dz_id, id, kind, event),
         }
+    }
+
+    /// DynamicZone::IsCurrentZoneDz: this zone is an instance and the dz's
+    fn dz_is_current_zone(&self, dz_id: u32) -> bool {
+        let instance = self.zone.as_ref().map_or(0, |z| z.instance_id);
+        instance != 0
+            && self
+                .dzs
+                .get(&dz_id)
+                .is_some_and(|d| d.instance_id == instance)
+    }
+
+    /// DynamicZone::SetLootEvent (type 0 npc type id, 1 entity id)
+    pub(crate) fn dz_set_loot_event(&mut self, dz_id: u32, id: u32, kind: u8, event: String) {
+        if id == 0 || !self.dz_is_current_zone(dz_id) {
+            return;
+        }
+        let e = &mut self.dz_loot_events;
+        match e
+            .iter_mut()
+            .find(|l| l.0 == dz_id && l.1 == id && l.2 == kind)
+        {
+            Some(l) => l.3 = event,
+            None => e.push((dz_id, id, kind, event)),
+        }
+    }
+
+    /// DynamicZone::GetLootEvent ("" when none)
+    pub(crate) fn dz_loot_event(&self, dz_id: u32, id: u32, kind: u8) -> String {
+        if id == 0 || !self.dz_is_current_zone(dz_id) {
+            return String::new();
+        }
+        self.dz_loot_events
+            .iter()
+            .find(|l| l.0 == dz_id && l.1 == id && l.2 == kind)
+            .map_or(String::new(), |l| l.3.clone())
+    }
+
+    /// DynamicZone::CanClientLootCorpse for an NPC corpse in this zone's dynamic zone: members only,
+    /// and in an expedition a corpse with a loot event needs the client's lockout of that event
+    /// from this expedition (by its uuid).
+    pub(crate) async fn dz_can_client_loot_corpse(
+        &self,
+        id: u16,
+        npc_type_id: u32,
+        entity_id: u16,
+    ) -> bool {
+        let Some(dz) = self.dz_here() else {
+            return true;
+        };
+        let char_id = self.entity.clients.get(&id).map_or(0, |c| c.character_id);
+        if !dz.has_member(char_id) {
+            return false;
+        }
+        if dz.kind != DZ_TYPE_EXPEDITION {
+            return true;
+        }
+        let mut event = self.dz_loot_event(dz.id, u32::from(entity_id), 1);
+        if event.is_empty() {
+            event = self.dz_loot_event(dz.id, npc_type_id, 0);
+        }
+        if event.is_empty() {
+            return true;
+        }
+        self.db
+            .dz_character_lockouts(char_id)
+            .await
+            .iter()
+            .any(|l| l.expedition == dz.name && l.event == event && l.uuid == dz.uuid)
     }
 
     /// `ClientTaskState::CreateTaskDynamicZone` (Client:CreateTaskDynamicZone): the shared task's dynamic zone is made
@@ -1804,6 +1874,51 @@ mod tests {
             s.dzs.insert(d.id, d);
         }
         (s, id)
+    }
+
+    /// Expedition:Set/GetLootEvent* keep the events of this zone's expedition only, and
+    /// DynamicZone::CanClientLootCorpse refuses a non-member, and a member without the event's
+    /// lockout from this expedition. Before, the methods were missing and any client could loot.
+    #[tokio::test]
+    async fn loot_events_guard_the_corpses_of_the_expedition() {
+        let (mut s, _) = crate::itest::server(
+            0,
+            crate::itest::dead_db(),
+            vec![crate::itest::test_zone_row()],
+        );
+        s.zone = Some(crate::zone::Zone::new(
+            &s.store, &s.rules, 2, 21, 0, "qeynos2", 0, 0,
+        ));
+        let mut d = dz();
+        d.kind = DZ_TYPE_EXPEDITION;
+        d.zone_id = 2;
+        d.instance_id = 21;
+        s.dzs.insert(d.id, d);
+        let mut other = dz();
+        other.id = 6;
+        other.instance_id = 22;
+        s.dzs.insert(6, other);
+        let mut client = |char_id| {
+            let mut c = crate::client::Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+            c.character_id = char_id;
+            s.entity.add_client(c)
+        };
+        let (member, stranger) = (client(2), client(9));
+        let set = |id, kind, event: &str| eq_quest_lua::DzOpKind::SetLootEvent {
+            id,
+            kind,
+            event: event.into(),
+        };
+        s.dz_apply_op(5, set(1001, 0, "Boss")).await;
+        s.dz_apply_op(5, set(1001, 0, "Boss2")).await;
+        s.dz_apply_op(6, set(1001, 0, "Elsewhere")).await;
+        assert_eq!(s.dz_loot_event(5, 1001, 0), "Boss2");
+        assert_eq!(s.dz_loot_event(5, 1001, 1), "");
+        assert_eq!(s.dz_loot_event(6, 1001, 0), "");
+        assert!(!s.dz_can_client_loot_corpse(stranger, 7, 40).await);
+        assert!(s.dz_can_client_loot_corpse(member, 7, 40).await);
+        // the event needs a lockout (none without a database)
+        assert!(!s.dz_can_client_loot_corpse(member, 1001, 40).await);
     }
 
     #[tokio::test]

@@ -151,6 +151,10 @@ const EMPTY: &[&str] = &[
     "timers",
     "faction_values",
     "adventure_members",
+    // OP_AdventureStatsRequest
+    "adventure_stats",
+    // Horse::GetHorseType, read when a mount spell is cast
+    "horses",
     "raid_details",
     "guild_ranks",
     "guild_permissions",

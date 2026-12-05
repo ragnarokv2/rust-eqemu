@@ -110,7 +110,7 @@ unit	state	rust	eq-bot	note
 #raidloot	present	crates/zone/src/gmcmd_gap_b.rs		command_raidloot
 #randomfeatures	present	crates/zone/src/gmcmd_rest26.rs		command_randomfeatures
 #refreshgroup	present	crates/zone/src/gmcmd_gap_a.rs		command_refreshgroup
-#reload	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/full_flow.rs	command_reload
+#reload	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs tests/full_flow.rs tests/gm_commands.rs	command_reload
 #removeitem	present	crates/zone/src/gmcmd_more.rs	tests/gm_commands.rs	command_removeitem
 #repop	present	crates/zone/src/gmcmd_cmds.rs	src/scenario.rs	command_repop
 #resetaa	present	crates/zone/src/gmcmd_rest19.rs	tests/gm_commands.rs	command_resetaa

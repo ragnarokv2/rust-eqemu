@@ -1968,6 +1968,37 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(code >= 0)
         },
     );
+    // Fling(x, y, z[, ignore_los[, clip_through_walls]]): the speed is worked out; Fling(value, x, y, z[,
+    // ignore_los[, clip_through_walls]]): `value` is the speed
+    m.add_method("Fling", |_, e, a: Variadic<Value>| {
+        client_only(e, "Fling")?;
+        let f = |i: usize| match a.get(i) {
+            Some(Value::Integer(n)) => *n as f32,
+            Some(Value::Number(n)) => *n as f32,
+            _ => 0.0,
+        };
+        let b = |i: usize| matches!(a.get(i), Some(Value::Boolean(true)));
+        let with_value = matches!(a.get(3), Some(Value::Integer(_) | Value::Number(_)));
+        let op = if with_value {
+            MobOp::Fling {
+                value: f(0),
+                pos: [f(1), f(2), f(3)],
+                ignore_los: b(4),
+                clip_through_walls: b(5),
+                calculate_speed: false,
+            }
+        } else {
+            MobOp::Fling {
+                value: 0.0,
+                pos: [f(0), f(1), f(2)],
+                ignore_los: b(3),
+                clip_through_walls: b(4),
+                calculate_speed: true,
+            }
+        };
+        e.host.act(HostAction::MobOp { id: e.r.id, op });
+        Ok(())
+    });
     m.add_method("ResetTrade", |_, e, ()| {
         client_only(e, "ResetTrade")?;
         e.host.act(HostAction::MobOp {

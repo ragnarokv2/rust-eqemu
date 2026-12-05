@@ -1718,6 +1718,14 @@ pub enum MobOp {
         message: String,
         ignore_status: bool,
     },
+    /// `Client:Fling([value,] x, y, z[, ignore_los[, clip_through_walls]])` (`Client::Fling`)
+    Fling {
+        value: f32,
+        pos: [f32; 3],
+        ignore_los: bool,
+        clip_through_walls: bool,
+        calculate_speed: bool,
+    },
 }
 
 /// What a script reads about a dynamic zone (the Expedition object's getters).

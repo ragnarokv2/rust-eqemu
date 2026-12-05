@@ -261,7 +261,7 @@ Client:FindEmptyMemSlot	present	crates/eq-quest-lua		method
 Client:FindMemmedSpellBySlot	present	crates/eq-quest-lua		method
 Client:FindMemmedSpellBySpellID	present	crates/eq-quest-lua		method
 Client:FindSpellBookSlotBySpellID	present	crates/eq-quest-lua		method
-Client:Fling	missing			method, 6 overloads
+Client:Fling	present	crates/eq-quest-lua		method, 6 overloads
 Client:ForageItem	present	crates/eq-quest-lua		method, 2 overloads
 Client:Freeze	present	crates/eq-quest-lua		method
 Client:GetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads

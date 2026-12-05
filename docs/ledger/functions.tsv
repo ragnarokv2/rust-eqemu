@@ -996,7 +996,7 @@ zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-
 zone/client.cpp Client::FilteredMessage	present	crates/zone/src/filtered_msgs.rs	-	
 zone/client.cpp Client::FilteredMessageCheck	present	crates/zone/src/filtered_msgs.rs	-	
 zone/client.cpp Client::FilteredMessageString	present	crates/zone/src/filtered_msgs.rs	-	2 definitions
-zone/client.cpp Client::Fling	unknown		-	
+zone/client.cpp Client::Fling	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::FriendsWho	present	crates/zone/src/ops_ad.rs	-	
 zone/client.cpp Client::GMHideMe	present	crates/zone/src/chat.rs	-	
 zone/client.cpp Client::GMKill	present	crates/zone/src/worldops.rs	-	

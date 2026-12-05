@@ -219,7 +219,8 @@ impl Server {
                     .get(&t)
                     .is_some_and(|c| c.tasks.is_task_active(task_id))
                 {
-                    self.complete_task(t, task_id).await;
+                    // Client::CompleteTask: every activity to its goal, which completes the task
+                    Box::pin(self.client_complete_task(t, task_id)).await;
                     self.gm_msg(
                         id,
                         &format!("Successfully completed {name} (ID {task_id}) for {d}."),

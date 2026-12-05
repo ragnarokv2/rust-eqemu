@@ -8861,6 +8861,35 @@ end"#,
     );
 }
 
+/// Client:LockSharedTask(lock) / Client:EndSharedTask([send_fail]) reach the zone. Before, both were missing.
+#[test]
+fn lock_and_end_shared_task() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.other:LockSharedTask(true)
+  e.other:EndSharedTask()
+  e.other:EndSharedTask(true)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let set = |key, v| HostAction::MobOp {
+        id: CLIENT,
+        op: MobOp::Set {
+            key,
+            args: [v, 0.0, 0.0, 0.0],
+        },
+    };
+    assert_eq!(
+        host.actions(),
+        vec![
+            set("LockSharedTask", 1.0),
+            set("EndSharedTask", 0.0),
+            set("EndSharedTask", 1.0)
+        ]
+    );
+}
+
 #[test]
 fn group_leader_roles_disband_and_message() {
     let (q, host, _d) = setup(

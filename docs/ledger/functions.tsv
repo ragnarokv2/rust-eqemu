@@ -3670,8 +3670,8 @@ zone/inventory.cpp Client::CheckLoreConflict	present	crates/zone/src/inventory.r
 zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
-zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
-zone/inventory.cpp Client::DropInst	unknown		-	
+zone/inventory.cpp Client::DisenchantSummonedBags	present	crates/zone/src/inventory.rs	-	
+zone/inventory.cpp Client::DropInst	present	crates/zone/src/trade.rs	-	
 zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/appearance_ops.rs	-	
@@ -3709,12 +3709,12 @@ zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
-zone/inventory.cpp CopyBagContents	unknown		-	
+zone/inventory.cpp CopyBagContents	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	excluded	S3 Perl	-	evidence.tsv
 zone/inventory.cpp EQ::InventoryProfile::GetItemStatValue	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	excluded	S3 Perl	-	evidence.tsv
-zone/inventory.cpp GetDisenchantedBagID	unknown		-	
-zone/inventory.cpp IsSummonedBagID	unknown		-	
+zone/inventory.cpp GetDisenchantedBagID	present	crates/zone/src/inventory.rs	-	
+zone/inventory.cpp IsSummonedBagID	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp MakeItemLink	excluded	no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)	-	evidence.tsv
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
 zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -10939,17 +10939,17 @@ zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/s
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CancelAllTasks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::CompleteTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CompleteTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	unknown		-	
+zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::EndSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::FailTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::FindTask	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10963,7 +10963,7 @@ zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	present	crates/z
 zone/task_client_state.cpp ClientTaskState::HasActiveTasks	excluded	no caller: declared in task_client_state.h, called nowhere (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::HasExploreTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	unknown		-	
+zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded	no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
@@ -10971,7 +10971,7 @@ zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	unknown		-
 zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
-zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10983,8 +10983,8 @@ zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
-zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	
+zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -10993,14 +10993,14 @@ zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client	-	evidence.tsv
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
+zone/task_manager.cpp TaskManager::CanOfferSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
 zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
@@ -11017,7 +11017,7 @@ zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_man
 zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_manager.cpp TaskManager::SendActiveTaskDescription	unknown		-	
+zone/task_manager.cpp TaskManager::SendActiveTaskDescription	present	crates/zone/src/alt_currency.rs	-	
 zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -11037,10 +11037,10 @@ zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_ma
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
+zone/tasks.cpp Client::RemoveClientTaskState	present	crates/zone/src/alt_currency.rs	-	
 zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/tasks.cpp Client::SendTaskComplete	excluded	no caller: the whole function is compiled out under #if 0 in tasks.cpp	-	evidence.tsv
-zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/alt_currency.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	

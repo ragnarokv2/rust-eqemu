@@ -1558,12 +1558,17 @@ impl Server {
             hand = SLOT_PRIMARY;
         }
         let first_hit = pending.first().is_some_and(|p| p.2.0.damage_done > 0);
-        for (source, target, (hit, hate)) in pending.into_iter().rev() {
+        for (i, (source, target, (hit, hate))) in pending.into_iter().enumerate().rev() {
             let damage = hit.damage_done;
             Box::pin(self.deliver_hit(source, target, hit, hate)).await;
             self.melee_life_tap(source, damage).await;
             // Client::Attack / NPC::Attack: CommonBreakInvisibleFromCombat
             self.common_break_invisible_from_combat(source);
+            // Client::Attack / NPC::Attack: TriggerDefensiveProcs(other, Hand, true, damage_done)
+            if !self.has_died(source) && !self.has_died(target) {
+                let hand = if i == 0 { first.2 } else { SLOT_PRIMARY };
+                Box::pin(self.defensive_skill_procs(source, target, hand, damage)).await;
+            }
         }
         for (source, target, skill) in skill_ripostes.into_iter().rev() {
             if !self.has_died(source) && !self.has_died(target) {

@@ -7422,7 +7422,7 @@ zone/mob.cpp Mob::StopSpecialAbilityTimer	unknown		-
 zone/mob.cpp Mob::TarGlobal	unknown		-	
 zone/mob.cpp Mob::Teleport	unknown		-	2 definitions
 zone/mob.cpp Mob::TempName	present	crates/zone/src/gmcmd_rest25.rs	-	
-zone/mob.cpp Mob::TriggerDefensiveProcs	unknown		-	
+zone/mob.cpp Mob::TriggerDefensiveProcs	present	crates/zone/src/procs.rs	-	
 zone/mob.cpp Mob::TryDoubleMeleeRoundEffect	unknown		-	
 zone/mob.cpp Mob::TryFadeEffect	present	crates/zone/src/spell_cures.rs	-	
 zone/mob.cpp Mob::TrySpellOnDeath	present	crates/zone/src/death.rs	-	

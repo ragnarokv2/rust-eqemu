@@ -11029,7 +11029,7 @@ zone/task_manager.cpp TaskManager::SendTaskSelector	present	crates/zone/src/task
 zone/task_manager.cpp TaskManager::SharedTaskSelector	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskRemoveLocalIfNotExists	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskState	present	crates/zone/src/shared_tasks.rs	-	
-zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv
+zone/task_manager.cpp TaskManager::SyncClientSharedTaskStateToLocal	present	crates/zone/src/shared_tasks.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/task_manager.cpp TaskManager::SyncClientSharedTaskWithPersistedState	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::TaskQuestSetSelector	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::TaskSetSelector	present	crates/zone/src/quest_tasks.rs	-	

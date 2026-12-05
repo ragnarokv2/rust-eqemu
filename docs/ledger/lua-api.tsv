@@ -4539,7 +4539,7 @@ eq.is_very_fast_heal_spell	present	crates/eq-quest-lua		function
 eq.is_virus_spell	present	crates/eq-quest-lua		function
 eq.item_link	present	crates/eq-quest-lua		function, 10 overloads
 eq.last_task_in_set	present	crates/eq-quest-lua		function
-eq.load_encounter	present	crates/eq-quest-lua		function
+eq.load_encounter	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function
 eq.load_encounter_with_data	present	crates/eq-quest-lua		function
 eq.log	present	crates/eq-quest-lua		function
 eq.log_combat	present	crates/eq-quest-lua		function
@@ -4600,7 +4600,7 @@ eq.set_aa_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overl
 eq.set_anim	present	crates/eq-quest-lua		function
 eq.set_auto_login_character_name_by_account_id	present	crates/eq-quest-lua		function
 eq.set_content_flag	missing			function
-eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_npc.rs	function, 2 overloads
+eq.set_data	present	crates/eq-quest-lua	tests/gm_events.rs tests/gm_events_npc.rs tests/quest_events_g7b.rs	function, 2 overloads
 eq.set_exp_modifier_by_char_id	present	crates/eq-quest-lua		function, 2 overloads
 eq.set_global	present	crates/eq-quest-lua		function
 eq.set_guild	present	crates/eq-quest-lua		function
@@ -4613,7 +4613,7 @@ eq.set_rule	missing			function
 eq.set_sky	present	crates/eq-quest-lua		function
 eq.set_time	missing			function, 2 overloads
 eq.set_timer	present	crates/eq-quest-lua	tests/soak.rs	function, 4 overloads
-eq.signal	present	crates/eq-quest-lua		function, 2 overloads
+eq.signal	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function, 2 overloads
 eq.silent_say_link	present	crates/eq-quest-lua		function, 2 overloads
 eq.snow	present	crates/eq-quest-lua		function
 eq.spawn2	present	crates/eq-quest-lua		function
@@ -4638,7 +4638,7 @@ eq.track_npc	missing			function
 eq.train_discs	missing			function, 2 overloads
 eq.uncomplete_task	present	crates/eq-quest-lua		function
 eq.unique_spawn	present	crates/eq-quest-lua		function, 2 overloads
-eq.unload_encounter	present	crates/eq-quest-lua		function
+eq.unload_encounter	present	crates/eq-quest-lua	tests/quest_events_g7b.rs	function
 eq.unload_encounter_with_data	present	crates/eq-quest-lua		function
 eq.unregister_item_event	missing			function, 2 overloads
 eq.unregister_npc_event	present	crates/eq-quest-lua		function, 2 overloads

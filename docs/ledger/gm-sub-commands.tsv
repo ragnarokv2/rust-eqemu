@@ -53,7 +53,7 @@ unit	state	rust	eq-bot	note
 #set hide_me	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetHideMe
 #set hp	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetHP
 #set hp_full	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetHPFull
-#set invulnerable	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs	SetInvulnerable
+#set invulnerable	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_sub_commands.rs tests/quest_events_g7b.rs	SetInvulnerable
 #set language	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetLanguage
 #set last_name	present	crates/zone/src/gmcmd_more.rs	tests/gm_sub_commands.rs	SetLastName
 #set level	present	crates/zone/src/gmcmd_cmds.rs	tests/gm_events.rs tests/gm_events_more.rs	SetLevel

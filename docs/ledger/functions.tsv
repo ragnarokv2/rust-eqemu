@@ -12409,11 +12409,11 @@ shared_memory/items.cpp LoadItems	present	crates/tools/src/shared_memory.rs	-
 shared_memory/main.cpp MakeDirectory	unknown		-	
 shared_memory/main.cpp main	unknown		-	
 shared_memory/spells.cpp LoadSpells	present	crates/tools/src/shared_memory.rs	-	
-client_files/export/main.cpp ExportBaseData	unknown		-	
-client_files/export/main.cpp ExportDBStrings	unknown		-	
-client_files/export/main.cpp ExportSkillCaps	unknown		-	
-client_files/export/main.cpp ExportSpells	unknown		-	
-client_files/export/main.cpp main	unknown		-	
+client_files/export/main.cpp ExportBaseData	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp ExportSkillCaps	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp ExportSpells	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
+client_files/export/main.cpp main	present	crates/eq-devtools/src/client_files.rs	-	evidence.tsv
 client_files/import/main.cpp GetSpellColumns	unknown		-	
 client_files/import/main.cpp ImportBaseData	unknown		-	
 client_files/import/main.cpp ImportDBStrings	unknown		-	

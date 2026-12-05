@@ -4189,3 +4189,8 @@ functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::NodeInfo	excluded		pa
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNode	excluded		pathfinder_waypoint.cpp is not compiled upstream
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNodes	excluded		pathfinder_waypoint.cpp is not compiled upstream
 functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	excluded		pathfinder_waypoint.cpp is not compiled upstream
+functions	client_files/export/main.cpp ExportSpells	present	crates/eq-devtools/src/client_files.rs	"spells_us.txt",
+functions	client_files/export/main.cpp ExportSkillCaps	present	crates/eq-devtools/src/client_files.rs	"SkillCaps.txt",
+functions	client_files/export/main.cpp ExportBaseData	present	crates/eq-devtools/src/client_files.rs	"BaseData.txt",
+functions	client_files/export/main.cpp ExportDBStrings	present	crates/eq-devtools/src/client_files.rs	"dbstr_us.txt",
+functions	client_files/export/main.cpp main	present	crates/eq-devtools/src/client_files.rs	pub fn selected(kind: &str) -> Vec<usize> {

@@ -11799,32 +11799,32 @@ world/clientlist.cpp ClientList::DisconnectByIP	present	crates/world/src/client.
 world/clientlist.cpp ClientList::FindByAccountID	present	crates/world/src/client.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::FindCLEByAccountID	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::FindCLEByCharacterID	present	crates/world/src/cle.rs	-	evidence.tsv
-world/clientlist.cpp ClientList::FindCharacter	unknown		-	
-world/clientlist.cpp ClientList::Get	unknown		-	
+world/clientlist.cpp ClientList::FindCharacter	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::Get	excluded	no caller: grep of world/ zone/ common/ for ClientList Get(ip, port) finds only the definition	-	evidence.tsv
 world/clientlist.cpp ClientList::GetCLEIP	present	crates/world/src/client.rs	-	
-world/clientlist.cpp ClientList::GetClientCount	unknown		-	
+world/clientlist.cpp ClientList::GetClientCount	present	crates/world/src/world.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::GetClientList	present	crates/world/src/console_cmds2.rs	-	
-world/clientlist.cpp ClientList::GetClients	unknown		-	
+world/clientlist.cpp ClientList::GetClients	present	crates/world/src/world.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::GetGuildClientList	present	crates/world/src/console_cmds2.rs	-	
-world/clientlist.cpp ClientList::GetGuildClientsWithTributeOptIn	unknown		-	
-world/clientlist.cpp ClientList::GetGuildZoneServers	unknown		-	
-world/clientlist.cpp ClientList::IsAccountInGame	unknown		-	
+world/clientlist.cpp ClientList::GetGuildClientsWithTributeOptIn	present	crates/world/src/guilds.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::GetGuildZoneServers	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::IsAccountInGame	present	crates/world/src/cle.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::OnTick	unknown		-	
 world/clientlist.cpp ClientList::Process	present	crates/world/src/client.rs	-	
-world/clientlist.cpp ClientList::RebuildZoneServerCaches	unknown		-	
-world/clientlist.cpp ClientList::RemoveCLEReferances	unknown		-	
-world/clientlist.cpp ClientList::SendCLEList	unknown		-	
+world/clientlist.cpp ClientList::RebuildZoneServerCaches	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::RemoveCLEReferances	present	crates/world/src/cle.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::SendCLEList	present	crates/world/src/who.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::SendCharacterMessage	present	crates/world/src/shared_tasks.rs	-	3 definitions
 world/clientlist.cpp ClientList::SendCharacterMessageID	present	crates/world/src/shared_tasks.rs	-	3 definitions
-world/clientlist.cpp ClientList::SendClientVersionSummary	unknown		-	
-world/clientlist.cpp ClientList::SendFriendsWho	unknown		-	
-world/clientlist.cpp ClientList::SendLFGMatches	unknown		-	
-world/clientlist.cpp ClientList::SendOnlineGuildMembers	unknown		-	
+world/clientlist.cpp ClientList::SendClientVersionSummary	present	crates/world/src/who.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::SendFriendsWho	present	crates/world/src/who.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::SendLFGMatches	present	crates/world/src/who.rs	-	evidence.tsv
+world/clientlist.cpp ClientList::SendOnlineGuildMembers	present	crates/world/src/who.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::SendPacket	present	crates/world/src/cle.rs	-	
 world/clientlist.cpp ClientList::SendWhoAll	present	crates/world/src/who.rs	-	
-world/clientlist.cpp ClientList::UpdateClientGuild	unknown		-	
+world/clientlist.cpp ClientList::UpdateClientGuild	present	crates/world/src/guilds.rs	-	evidence.tsv
 world/clientlist.cpp ClientList::ZoneBootup	present	crates/world/src/client.rs	-	
-world/clientlist.cpp ClientList::~ClientList	unknown		-	
+world/clientlist.cpp ClientList::~ClientList	excluded	trivial: empty destructor	-	evidence.tsv
 world/console.cpp ConsoleAcceptMessages	excluded	S6b telnet console	-	
 world/console.cpp ConsoleApi	excluded	S6b telnet console	-	
 world/console.cpp ConsoleAuction	excluded	S6b telnet console	-	
@@ -11889,12 +11889,12 @@ world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	unknow
 world/dynamic_zone_manager.cpp DynamicZoneManager::TryCreate	present	crates/world/src/dz_mgr.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::callGetGuildDetails	unknown		-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::get	present	crates/world/src/console_cmds2.rs	-	
-world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::message	unknown		-	
+world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::message	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::reload	unknown		-	
-world/eqemu_api_world_data_service.cpp callGetClientList	unknown		-	
-world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	unknown		-	
+world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
+world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp callGetZoneList	unknown		-	
-world/eqemu_api_world_data_service.cpp getReloadTypes	unknown		-	
+world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	-	evidence.tsv
 world/eqemu_api_world_data_service.cpp getServerCounts	unknown		-	
 world/eql_config.cpp EQLConfig::EQLConfig	unknown		-	
 world/eql_config.cpp EQLConfig::GetDynamicCount	unknown		-	

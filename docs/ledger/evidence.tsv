@@ -938,3 +938,23 @@ functions	world/clientlist.cpp ClientList::DisconnectByIP	present	crates/world/s
 functions	world/clientlist.cpp ClientList::FindByAccountID	present	crates/world/src/client.rs	pub fn find_client_by_account_id(
 functions	world/clientlist.cpp ClientList::FindCLEByAccountID	present	crates/world/src/cle.rs	pub fn find_cle_by_account_id(
 functions	world/clientlist.cpp ClientList::FindCLEByCharacterID	present	crates/world/src/cle.rs	pub fn find_cle_by_character_id(
+functions	world/clientlist.cpp ClientList::FindCharacter	present	crates/world/src/cle.rs	pub fn find_character(
+functions	world/clientlist.cpp ClientList::Get	excluded		no caller: grep of world/ zone/ common/ for ClientList Get(ip, port) finds only the definition
+functions	world/clientlist.cpp ClientList::GetClientCount	present	crates/world/src/world.rs	pub numplayers: u32,
+functions	world/clientlist.cpp ClientList::GetClients	present	crates/world/src/world.rs	pub cles: Vec<Cle>,
+functions	world/clientlist.cpp ClientList::GetGuildClientsWithTributeOptIn	present	crates/world/src/guilds.rs	.filter(|c| c.guild_id == guild_id && c.guild_tribute_opt_in)
+functions	world/clientlist.cpp ClientList::GetGuildZoneServers	present	crates/world/src/cle.rs	pub fn guild_zone_servers(
+functions	world/clientlist.cpp ClientList::IsAccountInGame	present	crates/world/src/cle.rs	pub fn is_account_in_game(
+functions	world/clientlist.cpp ClientList::RebuildZoneServerCaches	present	crates/world/src/cle.rs	pub fn rebuild_zone_server_caches(
+functions	world/clientlist.cpp ClientList::RemoveCLEReferances	present	crates/world/src/cle.rs	if c.cle == Some(id) {
+functions	world/clientlist.cpp ClientList::SendCLEList	present	crates/world/src/who.rs	pub fn send_cle_list(
+functions	world/clientlist.cpp ClientList::SendClientVersionSummary	present	crates/world/src/who.rs	pub fn send_client_version_summary(
+functions	world/clientlist.cpp ClientList::SendFriendsWho	present	crates/world/src/who.rs	pub async fn friends_who(
+functions	world/clientlist.cpp ClientList::SendLFGMatches	present	crates/world/src/who.rs	pub fn lfg_matches(
+functions	world/clientlist.cpp ClientList::SendOnlineGuildMembers	present	crates/world/src/who.rs	pub fn send_online_guild_members(
+functions	world/clientlist.cpp ClientList::UpdateClientGuild	present	crates/world/src/guilds.rs	for c in self.cles.iter_mut().filter(|c| c.char_id == s.char_id) {
+functions	world/clientlist.cpp ClientList::~ClientList	excluded		trivial: empty destructor
+functions	world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::message	present	crates/world/src/console_cmds2.rs	json!({ "message": format!("Reloading [{n}] globally") })
+functions	world/eqemu_api_world_data_service.cpp callGetClientList	present	crates/world/src/console_cmds2.rs	"get_client_list" => {
+functions	world/eqemu_api_world_data_service.cpp callGetDatabaseSchema	present	crates/world/src/console_cmds2.rs	"get_database_schema" => {
+functions	world/eqemu_api_world_data_service.cpp getReloadTypes	present	crates/world/src/console_cmds2.rs	"get_reload_types" => Value::Array(

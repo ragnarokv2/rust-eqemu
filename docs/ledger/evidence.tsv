@@ -4219,3 +4219,33 @@ functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go 
 functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
 functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/tribute.cpp Client::RequestGuildActiveTributes	present	crates/zone/src/guild_tribute.rs	fn request_guild_active_tributes(&mut self, guild_id: u32, enabled: u32) {
+functions	zone/tribute.cpp Client::RequestGuildFavorAndTimer	present	crates/zone/src/guild_tribute.rs	fn request_guild_favor_and_timer(&mut self, guild_id: u32) {
+functions	zone/tribute.cpp Client::SendGuildTributeOptInToggle	present	crates/zone/src/guild_tribute.rs	fn opt_in_out_reply(
+functions	zone/tribute.cpp Client::SendGuildTributeDonateItemReply	present	crates/zone/src/guild_tribute.rs	pub async fn handle_guild_tribute_donate_item(&mut self, id: u16, d: &[u8]) {
+functions	zone/tribute.cpp Client::SendGuildTributeDonatePlatReply	present	crates/zone/src/guild_tribute.rs	pub async fn handle_guild_tribute_donate_plat(&mut self, id: u16, d: &[u8]) {
+functions	zone/tribute.cpp Client::LookupTributeItemID	present	crates/zone/src/tribute.rs	async fn tribute_by_id(&mut self, id: u32) -> Option<TributeData> {
+functions	zone/tribute.cpp Client::GetTributeList	present	crates/zone/src/tribute.rs	async fn tribute_by_id(&mut self, id: u32) -> Option<TributeData> {
+functions	zone/parcels.cpp Client::SendParcelRetrieveAck	present	crates/zone/src/parcels.rs	fn send_parcel_retrieve_ack(&mut self, id: u16) {
+functions	zone/parcels.cpp Client::FindNextFreeParcelSlotUsingMemory	present	crates/zone/src/parcels.rs	pub(crate) async fn find_next_free_parcel_slot(&self, char_id: u32) -> i32 {
+functions	zone/zone_loot.cpp Zone::GetLootTableEntries	present	crates/zone/src/loot.rs	/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
+functions	zone/zone_loot.cpp Zone::GetLootdropEntries	present	crates/zone/src/loot.rs	/// Zone::m_loottables, m_loottable_entries, m_lootdrops and m_lootdrop_entries.
+functions	zone/zone_base_data.cpp Zone::LoadBaseData	present	crates/zone/src/combat_data.rs	pub base: Vec<BaseData>,
+functions	zone/zone_base_data.cpp Zone::ReloadBaseData	present	crates/zone/src/gmcmd_rest32.rs	// base data, skill caps and the faction tables are one `CombatData`
+functions	zone/trap.cpp EntityList::IsTrapGroupSpawned	present	crates/zone/src/traps.rs	.any(|t| t.group == e.group_ as u8 && t.trap_id != e.id as u32)
+functions	zone/zone_event_scheduler.cpp ZoneEventScheduler::SyncEventDataWithActiveEvents	present	crates/zone/src/scheduler.rs	self.scheduler.sync_active();
+functions	zone/titles.cpp TitleManager::TitleManager	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/titles.cpp TitleManager::HasTitle	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/titles.cpp Client::CheckTitle	present	crates/zone/src/titles.rs	async fn eligible_titles(&mut self, id: u16) -> Vec<Titles> {
+functions	zone/main.cpp main	present	crates/zone/src/main.rs	fn main
+functions	zone/special_attacks.cpp Mob::RogueAssassinate	excluded		only Perl calls it
+functions	zone/main.cpp UpdateWindowTitle	excluded		the console window title (Windows only)
+functions	zone/main.cpp CheckForCompatibleQuestPlugins	excluded		S3 Perl: checks the Perl quest plugin files; the port has Lua only
+functions	zone/quest_db.cpp QuestDB::QuestDB	excluded		construction
+functions	zone/aggromanager.cpp AggroMeter::AggroMeter	excluded		construction
+functions	zone/cheat_manager.cpp CheatManager::SetClient	excluded		the Rust cheat state is a field of its client; no back pointer to set
+functions	zone/zone_loot.cpp Zone::ClearLootTables	excluded		teardown of the C++ loot maps before a reload; the Rust reload replaces them
+functions	zone/command.cpp command_bot	excluded		S1 bots
+functions	zone/command.cpp command_deinit	excluded		teardown of the command map; Rust drops it
+functions	zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	excluded		the sidecar API (no such program in the port)
+functions	zone/zone_cli.cpp ZoneCLI::RanTestCommand	excluded		upstream CLI test commands of the zone binary; the port has its own tests

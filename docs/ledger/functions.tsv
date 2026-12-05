@@ -75,7 +75,7 @@ zone/aggro.cpp Mob::PassCharismaCheck	present	crates/zone/src/pet_kinds.rs	-
 zone/aggro.cpp Mob::RemoveFromFeignMemory	present	crates/zone/src/feign.rs	-	
 zone/aggro.cpp Mob::RogueEvade	present	crates/zone/src/special_attacks.rs	-	
 zone/aggro.cpp NPC::DescribeAggro	present	crates/zone/src/gmcmd_rest26.rs	-	
-zone/aggromanager.cpp AggroMeter::AggroMeter	unknown		-	
+zone/aggromanager.cpp AggroMeter::AggroMeter	excluded	construction	-	evidence.tsv
 zone/api_service.cpp ApiGetClientListDetail	present	crates/zone/src/api_service.rs	-	
 zone/api_service.cpp ApiGetCorpseListDetail	present	crates/zone/src/api_service.rs	-	
 zone/api_service.cpp ApiGetDoorListDetail	present	crates/zone/src/api_service.rs	-	
@@ -874,7 +874,7 @@ zone/cheat_manager.cpp CheatManager::MovementCheck	present	crates/zone/src/cheat
 zone/cheat_manager.cpp CheatManager::ProcessItemVerifyRequest	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
-zone/cheat_manager.cpp CheatManager::SetClient	unknown		-	
+zone/cheat_manager.cpp CheatManager::SetClient	excluded	the Rust cheat state is a field of its client; no back pointer to set	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
 zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
@@ -1777,8 +1777,8 @@ zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat
 zone/command.cpp GetCommandStatus	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/command.cpp command_add	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_apply_shared_memory	present	crates/zone/src/gmcmd_rest16.rs	-	
-zone/command.cpp command_bot	unknown		-	
-zone/command.cpp command_deinit	unknown		-	
+zone/command.cpp command_bot	excluded	S1 bots	-	evidence.tsv
+zone/command.cpp command_deinit	excluded	teardown of the command map; Rust drops it	-	evidence.tsv
 zone/command.cpp command_help	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_hotfix	present	crates/zone/src/gmcmd_rest16.rs	-	
 zone/command.cpp command_init	present	crates/zone/src/gmcmd.rs	-	
@@ -7011,10 +7011,10 @@ zone/lua_zone.cpp Lua_Zone::StopTimer	excluded	counted in lua-api	-
 zone/lua_zone.cpp Lua_Zone::VariableExists	excluded	counted in lua-api	-	
 zone/lua_zone.cpp lua_register_zone	excluded	counted in lua-api	-	
 zone/main.cpp CatchSignal	present	crates/eq-servertalk/src/lib.rs	-	
-zone/main.cpp CheckForCompatibleQuestPlugins	unknown		-	
+zone/main.cpp CheckForCompatibleQuestPlugins	excluded	S3 Perl: checks the Perl quest plugin files; the port has Lua only	-	evidence.tsv
 zone/main.cpp Shutdown	present	crates/eq-bot/src/bot.rs	-	
-zone/main.cpp UpdateWindowTitle	unknown		-	
-zone/main.cpp main	unknown		-	
+zone/main.cpp UpdateWindowTitle	excluded	the console window title (Windows only)	-	evidence.tsv
+zone/main.cpp main	present	crates/zone/src/main.rs	-	evidence.tsv
 zone/map.cpp Map::CheckLoS	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::DoCollisionCheck	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::FindBestZ	present	crates/eq-map/src/map.rs	-	
@@ -7716,7 +7716,7 @@ zone/parcels.cpp Client::DoParcelCancel	present	crates/zone/src/parcels.rs	-
 zone/parcels.cpp Client::DoParcelRetrieve	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::DoParcelSend	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::FindNextFreeParcelSlot	present	crates/zone/src/parcels.rs	-	
-zone/parcels.cpp Client::FindNextFreeParcelSlotUsingMemory	unknown		-	
+zone/parcels.cpp Client::FindNextFreeParcelSlotUsingMemory	present	crates/zone/src/parcels.rs	-	evidence.tsv
 zone/parcels.cpp Client::LoadParcels	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendBulkParcels	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendParcel	present	crates/zone/src/parcels.rs	-	
@@ -7724,7 +7724,7 @@ zone/parcels.cpp Client::SendParcelAck	present	crates/zone/src/parcels.rs	-
 zone/parcels.cpp Client::SendParcelDelete	unknown		-	
 zone/parcels.cpp Client::SendParcelDeliveryToWorld	present	crates/zone/src/parcels.rs	-	
 zone/parcels.cpp Client::SendParcelIconStatus	present	crates/zone/src/parcels.rs	-	
-zone/parcels.cpp Client::SendParcelRetrieveAck	unknown		-	
+zone/parcels.cpp Client::SendParcelRetrieveAck	present	crates/zone/src/parcels.rs	-	evidence.tsv
 zone/parcels.cpp Client::SendParcelStatus	present	crates/zone/src/parcels.rs	-	
 zone/pathfinder_interface.cpp IPathfinder::Load	present	crates/eq-map/src/pathfinder.rs	-	
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	excluded	teardown: the Rust navmesh is dropped	-	evidence.tsv
@@ -10142,7 +10142,7 @@ zone/queryserv.cpp QueryServ::QueryServ	unknown		-
 zone/queryserv.cpp QueryServ::SendPacket	unknown		-	
 zone/queryserv.cpp QueryServ::SendQuery	present	crates/zone/src/lib.rs	-	
 zone/queryserv.cpp QueryServ::~QueryServ	unknown		-	
-zone/quest_db.cpp QuestDB::QuestDB	unknown		-	2 definitions
+zone/quest_db.cpp QuestDB::QuestDB	excluded	construction	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::AddVar	unknown		-	
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSub	excluded	S1 bots	-	evidence.tsv
 zone/quest_parser_collection.cpp QuestParserCollection::BotHasQuestSubGlobal	excluded	S1 bots	-	evidence.tsv
@@ -10721,7 +10721,7 @@ zone/special_attacks.cpp Mob::InstillDoubt	present	crates/zone/src/player_skills
 zone/special_attacks.cpp Mob::MonkSpecialAttack	present	crates/zone/src/special_attacks.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/special_attacks.cpp Mob::ProjectileAttack	present	crates/zone/src/special_attacks.rs	-	
-zone/special_attacks.cpp Mob::RogueAssassinate	unknown		-	
+zone/special_attacks.cpp Mob::RogueAssassinate	excluded	only Perl calls it	-	evidence.tsv
 zone/special_attacks.cpp Mob::RogueBackstab	present	crates/zone/src/combat.rs	-	
 zone/special_attacks.cpp Mob::SendItemAnimation	unknown		-	
 zone/special_attacks.cpp Mob::Taunt	present	crates/zone/src/special_attacks.rs	-	
@@ -11043,7 +11043,7 @@ zone/tasks.cpp Client::SendTaskComplete	excluded	no caller: the whole function i
 zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/alt_currency.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
-zone/titles.cpp Client::CheckTitle	unknown		-	
+zone/titles.cpp Client::CheckTitle	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::SetAATitle	present	crates/zone/src/titles.rs	-	
@@ -11053,12 +11053,12 @@ zone/titles.cpp TitleManager::CreateNewPlayerTitle	present	crates/zone/src/gmcmd
 zone/titles.cpp TitleManager::GetEligibleTitles	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::GetPrefix	unknown		-	
 zone/titles.cpp TitleManager::GetSuffix	unknown		-	
-zone/titles.cpp TitleManager::HasTitle	unknown		-	
+zone/titles.cpp TitleManager::HasTitle	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::IsNewAATitleAvailable	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::IsNewTradeSkillTitleAvailable	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::LoadTitles	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::MakeTitlesPacket	present	crates/zone/src/titles.rs	-	
-zone/titles.cpp TitleManager::TitleManager	unknown		-	
+zone/titles.cpp TitleManager::TitleManager	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/tradeskills.cpp Client::CanIncreaseTradeskill	present	crates/zone/src/tradeskills.rs	-	
 zone/tradeskills.cpp Client::CheckIncreaseTradeskill	present	crates/zone/src/tradeskills.rs	-	
 zone/tradeskills.cpp Client::CheckTradeskillLoreConflict	present	crates/zone/src/tradeskills.rs	-	
@@ -11155,7 +11155,7 @@ zone/trap.cpp EntityList::ClearTrapPointers	unknown		-
 zone/trap.cpp EntityList::FindNearbyTrap	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp EntityList::GetTrapInfo	present	crates/zone/src/gmcmd_rest23.rs	-	
 zone/trap.cpp EntityList::GetTrapTrigger	present	crates/zone/src/traps.rs	-	
-zone/trap.cpp EntityList::IsTrapGroupSpawned	unknown		-	
+zone/trap.cpp EntityList::IsTrapGroupSpawned	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/trap.cpp EntityList::UpdateAllTraps	present	crates/zone/src/traps.rs	-	evidence.tsv
 zone/trap.cpp Trap::CreateHiddenTrigger	present	crates/zone/src/traps.rs	-	
 zone/trap.cpp Trap::Process	present	crates/zone/src/traps.rs	-	
@@ -11169,16 +11169,16 @@ zone/tribute.cpp Client::AddTributePoints	present	crates/zone/src/tribute.rs	-
 zone/tribute.cpp Client::ChangeTributeSettings	present	crates/zone/src/tribute.rs	-	
 zone/tribute.cpp Client::DoGuildTributeUpdate	present	crates/zone/src/guild_tribute.rs	-	
 zone/tribute.cpp Client::DoTributeUpdate	present	crates/zone/src/tribute.rs	-	
-zone/tribute.cpp Client::GetTributeList	unknown		-	
-zone/tribute.cpp Client::LookupTributeItemID	unknown		-	
-zone/tribute.cpp Client::RequestGuildActiveTributes	unknown		-	
-zone/tribute.cpp Client::RequestGuildFavorAndTimer	unknown		-	
+zone/tribute.cpp Client::GetTributeList	present	crates/zone/src/tribute.rs	-	evidence.tsv
+zone/tribute.cpp Client::LookupTributeItemID	present	crates/zone/src/tribute.rs	-	evidence.tsv
+zone/tribute.cpp Client::RequestGuildActiveTributes	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
+zone/tribute.cpp Client::RequestGuildFavorAndTimer	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 zone/tribute.cpp Client::SendGuildActiveTributes	present	crates/zone/src/guild_tribute.rs	-	
 zone/tribute.cpp Client::SendGuildFavorAndTimer	present	crates/zone/src/guild_tribute.rs	-	
 zone/tribute.cpp Client::SendGuildTributeDetails	present	crates/zone/src/guild_tribute.rs	-	
-zone/tribute.cpp Client::SendGuildTributeDonateItemReply	unknown		-	
-zone/tribute.cpp Client::SendGuildTributeDonatePlatReply	unknown		-	
-zone/tribute.cpp Client::SendGuildTributeOptInToggle	unknown		-	
+zone/tribute.cpp Client::SendGuildTributeDonateItemReply	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
+zone/tribute.cpp Client::SendGuildTributeDonatePlatReply	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
+zone/tribute.cpp Client::SendGuildTributeOptInToggle	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 zone/tribute.cpp Client::SendGuildTributes	present	crates/zone/src/live_opcodes.rs	-	
 zone/tribute.cpp Client::SendTributeDetails	present	crates/zone/src/tribute.rs	-	
 zone/tribute.cpp Client::SendTributeTimer	present	crates/zone/src/tribute.rs	-	
@@ -11436,19 +11436,19 @@ zone/zone.cpp Zone::~Zone	present	crates/zone/src/zone_boot.rs	-
 zone/zone.cpp ZoneDatabase::GetDecayTimes	present	crates/zone/src/corpse.rs	-	
 zone/zone.cpp ZoneDatabase::LoadStaticZonePoints	present	crates/zone/src/zone_boot.rs	-	
 zone/zone_base_data.cpp Zone::GetBaseData	present	crates/eq-formulas/src/formulas.rs	-	
-zone/zone_base_data.cpp Zone::LoadBaseData	unknown		-	
-zone/zone_base_data.cpp Zone::ReloadBaseData	unknown		-	
+zone/zone_base_data.cpp Zone::LoadBaseData	present	crates/zone/src/combat_data.rs	-	evidence.tsv
+zone/zone_base_data.cpp Zone::ReloadBaseData	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
 zone/zone_cli.cpp ZoneCLI::CommandHandler	present	crates/zone/src/lib.rs	-	
 zone/zone_cli.cpp ZoneCLI::RanConsoleCommand	unknown		-	
-zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	unknown		-	
-zone/zone_cli.cpp ZoneCLI::RanTestCommand	unknown		-	
+zone/zone_cli.cpp ZoneCLI::RanSidecarCommand	excluded	the sidecar API (no such program in the port)	-	evidence.tsv
+zone/zone_cli.cpp ZoneCLI::RanTestCommand	excluded	upstream CLI test commands of the zone binary; the port has its own tests	-	evidence.tsv
 zone/zone_event_scheduler.cpp ZoneEventScheduler::Process	present	crates/zone/src/scheduler.rs	-	
-zone/zone_event_scheduler.cpp ZoneEventScheduler::SyncEventDataWithActiveEvents	unknown		-	
-zone/zone_loot.cpp Zone::ClearLootTables	unknown		-	
+zone/zone_event_scheduler.cpp ZoneEventScheduler::SyncEventDataWithActiveEvents	present	crates/zone/src/scheduler.rs	-	evidence.tsv
+zone/zone_loot.cpp Zone::ClearLootTables	excluded	teardown of the C++ loot maps before a reload; the Rust reload replaces them	-	evidence.tsv
 zone/zone_loot.cpp Zone::GetLootTable	present	crates/zone/src/loot.rs	-	
-zone/zone_loot.cpp Zone::GetLootTableEntries	unknown		-	
+zone/zone_loot.cpp Zone::GetLootTableEntries	present	crates/zone/src/loot.rs	-	evidence.tsv
 zone/zone_loot.cpp Zone::GetLootdrop	present	crates/zone/src/loot.rs	-	
-zone/zone_loot.cpp Zone::GetLootdropEntries	unknown		-	
+zone/zone_loot.cpp Zone::GetLootdropEntries	present	crates/zone/src/loot.rs	-	evidence.tsv
 zone/zone_loot.cpp Zone::LoadLootDrops	present	crates/zone/src/zone_state.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTable	present	crates/zone/src/loot.rs	-	
 zone/zone_loot.cpp Zone::LoadLootTables	present	crates/zone/src/loot.rs	-	

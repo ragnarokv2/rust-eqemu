@@ -1316,8 +1316,9 @@ impl GuildManager {
 
 impl crate::Server {
     /// `ZoneGuildManager::ProcessWorldPacket` (zone/guild_mgr.cpp): the guild messages of world.
-    /// BaseGuildManager::SetGuildURL / SetGuildChannel (the row and the cache, then the guild
-    /// refresh), then ZoneGuildManager::SendToWorldGuildURL / SendToWorldGuildChannel.
+    /// BaseGuildManager::SetGuildURL / BaseGuildManager::SetGuildChannel (the row and the cache,
+    /// then the guild refresh), then ZoneGuildManager::SendToWorldGuildURL /
+    /// ZoneGuildManager::SendToWorldGuildChannel.
     pub(crate) async fn set_guild_url_or_channel(&mut self, gid: u32, url: bool, text: &str) {
         let Some(g) = self.guilds.guilds.get_mut(&gid) else {
             return;
@@ -1347,7 +1348,7 @@ impl crate::Server {
         self.world.send(op, pod::bytes(&m));
     }
 
-    /// EntityList::SendGuildURL / SendGuildChannel: Client::SendGuildURL / SendGuildChannel to
+    /// EntityList::SendGuildURL / EntityList::SendGuildChannel: Client::SendGuildURL / SendGuildChannel to
     /// the guild's clients here (OP_GuildUpdate with the guild's current text).
     pub(crate) fn send_guild_url_or_channel(&mut self, gid: u32, url: bool) {
         if gid == GUILD_NONE {

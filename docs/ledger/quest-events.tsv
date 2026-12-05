@@ -2,12 +2,12 @@
 unit	state	rust	eq-bot	note
 EVENT_SAY	present	crates/zone/src/chat.rs	tests/common/mod.rs tests/full_flow.rs tests/soak.rs tests/uncovered.rs	event_say
 EVENT_TRADE	present	crates/zone/src/quest.rs	tests/common/mod.rs	event_trade
-EVENT_DEATH	present	crates/zone/src/death.rs		event_death
+EVENT_DEATH	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_death
 EVENT_SPAWN	present	crates/zone/src/zone_npcs.rs	tests/soak.rs	event_spawn
-EVENT_ATTACK	present	crates/zone/src/death.rs		event_attack
-EVENT_COMBAT	present	crates/zone/src/ai.rs		event_combat
-EVENT_AGGRO	present	crates/zone/src/ai.rs		event_aggro
-EVENT_SLAY	present	crates/zone/src/death.rs		event_slay
+EVENT_ATTACK	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_attack
+EVENT_COMBAT	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs	event_combat
+EVENT_AGGRO	present	crates/zone/src/ai.rs	tests/gm_events_npc_life.rs	event_aggro
+EVENT_SLAY	present	crates/zone/src/death.rs	tests/gm_events_npc_life.rs	event_slay
 EVENT_NPC_SLAY	present	crates/zone/src/death.rs		event_npc_slay
 EVENT_WAYPOINT_ARRIVE	present	crates/zone/src/zone_npcs.rs		event_waypoint_arrive
 EVENT_WAYPOINT_DEPART	present	crates/zone/src/zone_npcs.rs		event_waypoint_depart
@@ -80,9 +80,9 @@ EVENT_LEAVE_AREA	present	crates/zone/src/quest_prox.rs		event_leave_area
 EVENT_RESPAWN	present	crates/zone/src/respawn.rs		event_respawn
 EVENT_DEATH_COMPLETE	present	crates/zone/src/death.rs	tests/soak.rs	event_death_complete
 EVENT_UNHANDLED_OPCODE	present	crates/zone/src/client_packet.rs	tests/common/mod.rs	event_unhandled_opcode
-EVENT_TICK	present	crates/zone/src/quest.rs		event_tick
-EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs		event_spawn_zone
-EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs		event_death_zone
+EVENT_TICK	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs	event_tick
+EVENT_SPAWN_ZONE	present	crates/zone/src/zone_npcs.rs	tests/gm_events_npc_life.rs	event_spawn_zone
+EVENT_DEATH_ZONE	present	crates/zone/src/quest.rs	tests/gm_events_npc_life.rs	event_death_zone
 EVENT_USE_SKILL	present	crates/zone/src/special_attacks.rs		event_use_skill
 EVENT_COMBINE_VALIDATE	present	crates/zone/src/tradeskills.rs		event_combine_validate
 EVENT_BOT_COMMAND	excluded	S1 bots		event_bot_command

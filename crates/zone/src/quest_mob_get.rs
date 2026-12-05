@@ -694,6 +694,16 @@ impl Server {
                     self.delete_player_corpse(id).await;
                 }
             }
+            // EntityList::ChannelMessage(from, chan, language, message): Language::MaxValue skill
+            ListOp::ChannelMessage {
+                from,
+                channel,
+                language,
+                message,
+            } => {
+                let msg = eq_db_repos::latin1_encode(&message);
+                self.entity_channel_message(from as u16, channel, language, 100, &msg);
+            }
         }
     }
 

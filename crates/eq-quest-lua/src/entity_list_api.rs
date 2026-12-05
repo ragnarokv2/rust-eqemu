@@ -490,6 +490,23 @@ pub(crate) fn add_methods<M: UserDataMethods<EntityList>>(m: &mut M) {
             Ok(n)
         });
     }
+    // ChannelMessage(from, channel, language, message)
+    m.add_method(
+        "ChannelMessage",
+        |_, l, (from, channel, language, message): (AnyUserData, u8, u8, String)| {
+            if let Ok(f) = from.borrow::<Ent>()
+                && f.r.kind != EntKind::Null
+            {
+                l.host.act(HostAction::ListOp(ListOp::ChannelMessage {
+                    from: f.r.id,
+                    channel,
+                    language,
+                    message,
+                }));
+            }
+            Ok(())
+        },
+    );
 }
 
 /// `EntityList::GetCloseMobList(mob)` (the `m_close_mobs` of `EntityList::ScanCloseMobs`, taken fresh: each

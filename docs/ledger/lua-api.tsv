@@ -748,7 +748,7 @@ EntityList:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
 EntityList:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 EntityList:AreaTaunt	present	crates/eq-quest-lua		method, 3 overloads
 EntityList:CanAddHateForMob	present	crates/eq-quest-lua		method
-EntityList:ChannelMessage	missing			method
+EntityList:ChannelMessage	present	crates/eq-quest-lua		method
 EntityList:ClearClientPetitionQueue	missing			method
 EntityList:ClearFeignAggro	present	crates/eq-quest-lua		method
 EntityList:DeleteNPCCorpses	present	crates/eq-quest-lua		method

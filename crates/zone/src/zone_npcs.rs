@@ -1168,14 +1168,17 @@ impl Server {
             self.entity
                 .queue_clients(None, false, OP_NewSpawn, pod::bytes(&ns));
             let sid = ns.spawn.spawnId as u16;
-            let Some(n) = self.entity.npcs.get_mut(&sid) else {
+            if !self.entity.npcs.contains_key(&sid) {
                 log!(
                     Error,
                     "Error in EntityList::CheckSpawnQueue: Unable to find NPC for spawnId [{sid}]"
                 );
                 continue;
+            }
+            self.send_armor_appearance(sid, None);
+            let Some(n) = self.entity.npcs.get_mut(&sid) else {
+                continue;
             };
-            // SendArmorAppearance: no items or texture profiles here, so no wear changes
             let (guard_anim, targetable) = (n.guard_anim, n.targetable);
             if n.appearance != guard_anim {
                 n.appearance = guard_anim;

@@ -4211,3 +4211,11 @@ functions	eqlaunch/worldserver.cpp WorldServer::WorldServer	present	crates/tools
 functions	eqlaunch/zone_launch.cpp ZoneLaunch::ZoneLaunch	present	crates/tools/src/bin/eqlaunch.rs	fn zone_request(&mut self, command: u8, name: String, port: u16) {
 functions	eqlaunch/zone_launch.cpp ZoneLaunch::~ZoneLaunch	excluded		a destructor
 functions	eqlaunch/worldserver.cpp WorldServer::~WorldServer	excluded		a destructor
+functions	zone/mob_appearance.cpp Mob::GetTextureProfileMaterial	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	zone/mob_appearance.cpp Mob::GetTextureProfileColor	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	zone/mob_appearance.cpp Mob::GetTextureProfileHeroForgeModel	excluded		mob_texture_profile is never assigned upstream (always zero), so this is always 0; send_armor_appearance (quest_mob_more.rs) and the material reads skip it
+functions	zone/guild.cpp Client::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild.cpp EntityList::SendGuildMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild.cpp EntityList::SendGuildMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberAdd	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)
+functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded		join/leave go through ServerOP_GuildCharRefresh and the whole member list (shortcut comment in crates/zone/src/guilds.rs)

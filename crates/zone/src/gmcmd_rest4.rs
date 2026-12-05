@@ -257,17 +257,7 @@ impl Server {
                 let bury = sep.is_number(2) && crate::gmcmd::to_bool(&sep.a(2));
                 let d = self.target_desc(id, Tgt::Client(t), false);
                 self.gm_msg(id, &format!("Depopping all player corpses for {d}."));
-                let cid = self.entity.clients.get(&t).map_or(0, |c| c.character_id);
-                let ids: Vec<u16> = self
-                    .entity
-                    .corpses
-                    .iter()
-                    .filter(|(_, c)| c.player.as_ref().is_some_and(|p| p.character_id == cid))
-                    .map(|(&i, _)| i)
-                    .collect();
-                for i in ids {
-                    self.depop_player_corpse_cmd(i, bury).await;
-                }
+                self.client_depop_all_corpses(t, bury).await;
             }
             "inspectloot" => {
                 let Some(t) = self.corpse_target(id) else {
@@ -285,6 +275,45 @@ impl Server {
     }
 
     /// Corpse::DepopPlayerCorpse, then Corpse::Bury (the row is buried: `is_buried` is set)
+    /// Client::DepopAllCorpses (world tells the other zones, ServerDepopAllPlayersCorpses_Struct,
+    /// and the corpses here go), then with `bury` Client::BuryPlayerCorpses
+    /// (ZoneDatabase::BuryAllCharacterCorpses: every corpse of the character, in any zone).
+    pub(crate) async fn client_depop_all_corpses(&mut self, client: u16, bury: bool) {
+        let cid = self
+            .entity
+            .clients
+            .get(&client)
+            .map_or(0, |c| c.character_id);
+        let (zone, inst) = self
+            .zone
+            .as_ref()
+            .map_or((0, 0), |z| (z.zone_id, z.instance_id as u16));
+        let mut b = cid.to_le_bytes().to_vec();
+        b.extend(zone.to_le_bytes());
+        b.extend(inst.to_le_bytes());
+        b.extend([0u8; 2]);
+        self.world
+            .send(crate::servertalk::OP_DEPOP_ALL_PLAYERS_CORPSES, &b);
+        for c in self.entity.corpses.values_mut() {
+            if let Some(p) = c.player.as_mut()
+                && p.character_id == cid
+            {
+                if bury {
+                    // buried below: the depop must not save it back unburied
+                    p.db_id = 0;
+                }
+                c.loot.depop = true;
+            }
+        }
+        if bury {
+            let sql = format!(
+                "UPDATE `{}` SET `is_buried` = 1 WHERE `charid` = {cid}",
+                self.db.t("character_corpses")
+            );
+            self.db.raw(&sql).await;
+        }
+    }
+
     pub(crate) async fn depop_player_corpse_cmd(&mut self, corpse: u16, bury: bool) {
         let db_id = self
             .entity
@@ -645,6 +674,18 @@ mod tests {
             run(&mut s, a, "#corpse depopall").await,
             ["You must target a player to use this command."]
         );
+        // Client::DepopAllCorpses: world is told, the corpses here go. Before, other zones
+        // kept their copies
+        let (link, mut rx) = crate::servertalk::test_link();
+        s.world = link;
+        let other = s.entity.clients.keys().copied().find(|&i| i != a).unwrap();
+        s.entity.clients.get_mut(&a).unwrap().combat.target = Some(other);
+        assert_eq!(run(&mut s, a, "#corpse depopall").await.len(), 1);
+        let ops: Vec<u16> = std::iter::from_fn(|| rx.try_recv().ok())
+            .map(|f| u16::from_le_bytes([f[9], f[10]]))
+            .collect();
+        assert!(ops.contains(&crate::servertalk::OP_DEPOP_ALL_PLAYERS_CORPSES));
+        s.entity.clients.get_mut(&a).unwrap().combat.target = None;
         assert_eq!(
             run(&mut s, a, "#roambox").await,
             ["You need a valid NPC target for this command"]

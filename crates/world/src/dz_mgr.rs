@@ -49,7 +49,7 @@ pub struct DzRequest {
     pub leader_id: u32,
 }
 
-fn new_uuid() -> String {
+pub(crate) fn new_uuid() -> String {
     let n: u128 = rand::random();
     let h = format!("{n:032x}");
     format!(

@@ -863,7 +863,7 @@ impl Server {
     }
 
     /// Raid::MoveMember (and the group-leader bookkeeping of RaidCommandMoveGroup)
-    async fn raid_move_member(&mut self, rid: u32, name: &str, new_group: u32) {
+    pub(crate) async fn raid_move_member(&mut self, rid: u32, name: &str, new_group: u32) {
         let Some(r) = self.raids.raids.get_mut(&rid) else {
             return;
         };
@@ -1935,6 +1935,26 @@ mod tests {
             assert_eq!(rows, [g, RAID_GROUPLESS]);
         })
         .await;
+    }
+
+    /// Client::GroupFollow: a group invite from a raid member brings the invitee into the raid,
+    /// in the inviter's raid group. Before, a separate group was formed outside the raid.
+    #[tokio::test]
+    async fn a_group_invite_from_a_raider_joins_the_raid() {
+        let (mut s, ids) = fixture(3);
+        s.handle_raid_command(ids[0], &cmd(CMD_ACCEPT_INVITE, "Raider0", "Raider1", 0))
+            .await;
+        let rid = s.raids.by_member("Raider0").unwrap().id;
+        let g = s.raids.raids[&rid].group_of("Raider0");
+        s.cl(ids[2]).unwrap().pending_group_invite = Some("Raider0".into());
+        let mut gg: GroupGeneric_Struct = pod::zeroed();
+        strcpy(&mut gg.name1, b"Raider0");
+        strcpy(&mut gg.name2, b"Raider2");
+        s.handle_group_follow(ids[2], pod::bytes(&gg)).await;
+        let r = &s.raids.raids[&rid];
+        assert!(r.member("Raider2").is_some());
+        assert_eq!(r.group_of("Raider2"), g);
+        assert!(s.groups.get_group_by_client_name("Raider2").is_none());
     }
 
     #[tokio::test]

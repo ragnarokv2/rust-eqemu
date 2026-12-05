@@ -17,6 +17,7 @@ pub mod adventure;
 pub mod afk;
 pub mod aggro;
 pub mod ai;
+pub mod api_service;
 pub mod bard;
 pub mod barter;
 pub mod bash_stun;
@@ -315,6 +316,7 @@ pub mod random;
 mod rule_read_tests;
 pub mod scheduler;
 pub mod shared_tasks;
+pub mod sidecar_api;
 pub mod spell_client_ops;
 pub mod spell_crit;
 pub mod task_timers;
@@ -519,6 +521,8 @@ pub struct Server {
     /// optional metrics (`server.metrics.port`; None = off, see metrics.rs)
     pub metrics: Option<std::sync::Arc<metrics::ZoneMetrics>>,
     metrics_task: Option<tokio::task::JoinHandle<()>>,
+    /// the websocket API of the Spire admin tool (api_service.rs)
+    pub api: api_service::ApiService,
     /// item data, the item serial numbers (inventory.rs)
     pub items: inventory::Items,
     /// EntityList's NPCs
@@ -711,6 +715,7 @@ impl Server {
             loop_stats: None,
             metrics: None,
             metrics_task: None,
+            api: api_service::ApiService::new(),
             items: inventory::Items::default(),
             npcs: zone_npcs::NpcList::default(),
             merchants: merchant::Merchants::default(),
@@ -1078,6 +1083,7 @@ impl Server {
             return;
         }
         self.start_metrics_server().await;
+        self.start_api_service().await;
         log!(
             Info,
             "Starting EQ Network server on port [{}]",
@@ -1330,6 +1336,10 @@ async fn run_with(
     if args.first().map(String::as_str) == Some("tests:zone-state") {
         return s.cli_test_zone_state("soldungb").await;
     }
+    // ZoneCLI::SidecarServeHttp
+    if args.first().map(String::as_str) == Some("sidecar:serve-http") {
+        return s.sidecar_serve_http(&args[1..]).await;
+    }
     s.load_player_event_settings().await;
     s.load_profanity().await;
     s.purge_quest_globals().await;
@@ -1400,6 +1410,9 @@ pub async fn serve(
     let mut stream_tick = tokio::time::interval(Duration::from_micros(16_667));
     stream_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let Some(mut udp_rx) = s.udp_rx.take() else {
+        return 1;
+    };
+    let Some(mut api_rx) = s.api.rx.take() else {
         return 1;
     };
     let stats = s.loop_stats.clone();
@@ -1485,6 +1498,9 @@ pub async fn serve(
                     st.link_wall_us.push(t0.elapsed().as_micros() as u32);
                     st.link_cpu_us.push((loop_stats::thread_cpu() - c0).as_micros() as u32);
                 }
+            }
+            Some(call) = api_rx.recv() => {
+                s.api_call(call).await;
             }
             sig = &mut shutdown => {
                 if s.hosted.is_some() {

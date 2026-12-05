@@ -212,7 +212,7 @@ Client:CalcCurrentWeight	present	crates/eq-quest-lua		method
 Client:CalcEXP	missing			method, 2 overloads
 Client:CalcPriceMod	missing			method
 Client:CampAllBots	missing			method, 2 overloads
-Client:CanEnterZone	missing			method, 2 overloads
+Client:CanEnterZone	present	crates/eq-quest-lua		method, 2 overloads
 Client:CanHaveSkill	present	crates/eq-quest-lua		method
 Client:CashReward	present	crates/eq-quest-lua		method
 Client:ChangeLastName	present	crates/eq-quest-lua		method
@@ -253,8 +253,8 @@ Client:EnableAreaHPRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaManaRegen	present	crates/eq-quest-lua		method
 Client:EnableAreaRegens	present	crates/eq-quest-lua		method
 Client:EnableTitleSet	present	crates/eq-quest-lua		method
-Client:EndSharedTask	missing			method, 2 overloads
-Client:Escape	missing			method
+Client:EndSharedTask	present	crates/eq-quest-lua		method, 2 overloads
+Client:Escape	present	crates/eq-quest-lua		method
 Client:FailTask	present	crates/eq-quest-lua		method
 Client:FilteredMessage	missing			method
 Client:FindEmptyMemSlot	present	crates/eq-quest-lua		method
@@ -281,7 +281,7 @@ Client:GetAllMoney	present	crates/eq-quest-lua		method
 Client:GetAlternateCurrencyValue	present	crates/eq-quest-lua		method
 Client:GetAnon	present	crates/eq-quest-lua		method
 Client:GetAugmentIDAt	present	crates/eq-quest-lua		method
-Client:GetAugmentIDsBySlotID	missing			method
+Client:GetAugmentIDsBySlotID	present	crates/eq-quest-lua		method
 Client:GetAutoLoginCharacterName	present	crates/eq-quest-lua		method
 Client:GetBandolierItemID	present	crates/eq-quest-lua		method
 Client:GetBandolierItemIcon	present	crates/eq-quest-lua		method
@@ -316,7 +316,7 @@ Client:GetClientVersion	present	crates/eq-quest-lua		method
 Client:GetClientVersionBit	present	crates/eq-quest-lua		method
 Client:GetCorpseCount	present	crates/eq-quest-lua		method
 Client:GetCorpseID	present	crates/eq-quest-lua		method
-Client:GetCorpseItemAt	missing			method
+Client:GetCorpseItemAt	present	crates/eq-quest-lua		method
 Client:GetDeityBitmask	present	crates/eq-quest-lua		method
 Client:GetDiscSlotBySpellID	present	crates/eq-quest-lua		method
 Client:GetDisciplineTimer	present	crates/eq-quest-lua		method
@@ -348,7 +348,7 @@ Client:GetIPString	present	crates/eq-quest-lua		method
 Client:GetInstrumentMod	missing			method
 Client:GetIntoxication	present	crates/eq-quest-lua		method
 Client:GetInventory	present	crates/eq-quest-lua		method
-Client:GetInventorySlots	missing			method
+Client:GetInventorySlots	present	crates/eq-quest-lua		method
 Client:GetInvulnerableEnvironmentDamage	present	crates/eq-quest-lua		method
 Client:GetItemCooldown	present	crates/eq-quest-lua		method
 Client:GetItemIDAt	present	crates/eq-quest-lua		method
@@ -378,7 +378,7 @@ Client:GetRaceAbbreviation	present	crates/eq-quest-lua		method
 Client:GetRaceBitmask	present	crates/eq-quest-lua		method
 Client:GetRadiantCrystals	present	crates/eq-quest-lua		method
 Client:GetRaid	present	crates/eq-quest-lua		method
-Client:GetRaidOrGroupOrSelf	missing			method, 2 overloads
+Client:GetRaidOrGroupOrSelf	present	crates/eq-quest-lua		method, 2 overloads
 Client:GetRaidPoints	present	crates/eq-quest-lua		method
 Client:GetRawItemAC	present	crates/eq-quest-lua		method
 Client:GetRawSkill	present	crates/eq-quest-lua		method
@@ -449,7 +449,7 @@ Client:LearnRecipe	present	crates/eq-quest-lua		method
 Client:LeaveGroup	present	crates/eq-quest-lua		method
 Client:LoadPEQZoneFlags	present	crates/eq-quest-lua		method
 Client:LoadZoneFlags	present	crates/eq-quest-lua		method
-Client:LockSharedTask	missing			method
+Client:LockSharedTask	present	crates/eq-quest-lua		method
 Client:MarkSingleCompassLoc	present	crates/eq-quest-lua		method, 2 overloads
 Client:Marquee	present	crates/eq-quest-lua		method, 3 overloads
 Client:MaxSkill	present	crates/eq-quest-lua		method
@@ -472,10 +472,10 @@ Client:PlayMP3	present	crates/eq-quest-lua		method
 Client:Popup	present	crates/eq-quest-lua		method, 7 overloads
 Client:PushItemOnCursor	present	crates/eq-quest-lua		method
 Client:PutItemInInventory	present	crates/eq-quest-lua		method
-Client:QuestReadBook	missing			method
+Client:QuestReadBook	present	crates/eq-quest-lua		method
 Client:QuestReward	present	crates/eq-quest-lua		method, 9 overloads
 Client:QueuePacket	present	crates/eq-quest-lua	tests/common/mod.rs	method, 4 overloads
-Client:ReadBookByName	missing			method
+Client:ReadBookByName	present	crates/eq-quest-lua		method
 Client:RefundAA	present	crates/eq-quest-lua		method
 Client:ReloadDataBuckets	missing			method
 Client:RemoveAAPoints	present	crates/eq-quest-lua		method
@@ -511,7 +511,7 @@ Client:SendPath	present	crates/eq-quest-lua		method
 Client:SendPayload	present	crates/eq-quest-lua		method, 2 overloads
 Client:SendSound	present	crates/eq-quest-lua		method
 Client:SendToGuildHall	present	crates/eq-quest-lua		method
-Client:SendToInstance	missing			method
+Client:SendToInstance	present	crates/eq-quest-lua		method
 Client:SendWebLink	present	crates/eq-quest-lua		method
 Client:SendZoneFlagInfo	present	crates/eq-quest-lua		method
 Client:SetAAEXPModifier	present	crates/eq-quest-lua		method, 3 overloads

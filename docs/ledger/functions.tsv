@@ -989,7 +989,7 @@ zone/client.cpp Client::EnableAreaHPRegen	unknown		-
 zone/client.cpp Client::EnableAreaManaRegen	unknown		-	
 zone/client.cpp Client::EnableAreaRegens	unknown		-	
 zone/client.cpp Client::EnteringMessages	present	crates/zone/src/client_packet.rs	-	
-zone/client.cpp Client::Escape	unknown		-	
+zone/client.cpp Client::Escape	present	crates/zone/src/quest_mob_more.rs	-	
 zone/client.cpp Client::ExpeditionSay	unknown		-	
 zone/client.cpp Client::FastQueuePacket	unknown		-	
 zone/client.cpp Client::FillSpawnStruct	present	crates/zone/src/client.rs	-	
@@ -1037,7 +1037,7 @@ zone/client.cpp Client::GetGroupAAs	unknown		-
 zone/client.cpp Client::GetGuildPublicNote	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::GetIPExemption	unknown		-	
 zone/client.cpp Client::GetIPString	present	crates/eq-quest-lua/src/api.rs	-	
-zone/client.cpp Client::GetInventorySlots	unknown		-	
+zone/client.cpp Client::GetInventorySlots	present	crates/zone/src/data_bucket.rs	-	
 zone/client.cpp Client::GetItemCooldown	unknown		-	
 zone/client.cpp Client::GetLDoNLossesTheme	unknown		-	
 zone/client.cpp Client::GetLDoNPointsTheme	unknown		-	
@@ -1132,11 +1132,11 @@ zone/client.cpp Client::ProcessAggroMeter	present	crates/zone/src/aggro_meter.rs
 zone/client.cpp Client::ProcessAlternateCurrencyQueue	unknown		-	
 zone/client.cpp Client::ProcessInspectRequest	unknown		-	
 zone/client.cpp Client::ProcessXTargetAutoHaters	present	crates/zone/src/xtargets.rs	-	
-zone/client.cpp Client::QuestReadBook	unknown		-	
+zone/client.cpp Client::QuestReadBook	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::QuestReward	unknown		-	2 definitions
 zone/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
 zone/client.cpp Client::ReadBook	present	crates/zone/src/item_use.rs	-	
-zone/client.cpp Client::ReadBookByName	unknown		-	
+zone/client.cpp Client::ReadBookByName	present	crates/zone/src/item_use.rs	-	
 zone/client.cpp Client::ReconnectUCS	unknown		-	
 zone/client.cpp Client::RegisterBug	present	crates/zone/src/ops_misc.rs	-	
 zone/client.cpp Client::ReloadCharacterFaction	unknown		-	
@@ -1212,7 +1212,7 @@ zone/client.cpp Client::SendRules	present	crates/zone/src/gmcmd_rest20.rs	-
 zone/client.cpp Client::SendSound	present	crates/zone/src/death.rs	-	
 zone/client.cpp Client::SendTargetCommand	unknown		-	
 zone/client.cpp Client::SendToGuildHall	present	crates/zone/src/guild_hall.rs	-	
-zone/client.cpp Client::SendToInstance	unknown		-	
+zone/client.cpp Client::SendToInstance	present	crates/eq-quest-lua/src/bindings.rs	-	
 zone/client.cpp Client::SendTopLevelInventory	unknown		-	
 zone/client.cpp Client::SendWebLink	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/client.cpp Client::SendWindow	unknown		-	
@@ -11612,7 +11612,7 @@ zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	unknown		-
 zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	unknown		-	
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	unknown		-	
-zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/zoning.rs	-	
+zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
 zone/zoning.cpp Client::ClearPEQZoneFlag	unknown		-	
 zone/zoning.cpp Client::ClearZoneFlag	unknown		-	
 zone/zoning.cpp Client::DoZoneSuccess	present	crates/zone/src/zoning.rs	-	

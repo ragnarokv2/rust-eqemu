@@ -1117,7 +1117,9 @@ impl Server {
                     | 119
                     | 171
             ) && !(effect == 192 && !timed)
-                && (timed || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
+                // a mana tap takes its mana at the landing, a buff or not (IsManaTapSpell)
+                && ((timed && !(effect == se::CURRENT_MANA && is_mana_tap(entry)))
+                    || !matches!(effect, se::CURRENT_HP | se::CURRENT_MANA))
             {
                 // SE_CurrentHP of a DoT: "so dots with hit counters tic down on initial cast" (the amount is
                 // not used)
@@ -1218,7 +1220,9 @@ impl Server {
                         Box::pin(self.spell_hit_points(caster, target, hp, entry.id, false)).await;
                     }
                 }
-                se::CURRENT_MANA | 358 => self.change_spell_mana(target, amount),
+                se::CURRENT_MANA | 358 => {
+                    self.current_mana_effect(caster, target, entry, effect, amount)
+                }
                 27 | 154 | 209 | 291 => self.dispel_effect(caster, target, entry, i, amount),
                 192 => self.hate_effect(caster, target, amount),
                 189 | 198 => self.endurance_effect(target, amount),
@@ -1633,7 +1637,47 @@ impl Server {
         }
     }
 
+    /// SpellEffect SE_CurrentMana / SE_CurrentManaOnce: a bard's mana never changes; a mana tap (on a target that
+    /// is no pure melee class) gives the caster what it takes (`|value|`); anything else changes the target's mana.
+    #[inline(never)]
+    pub(crate) fn current_mana_effect(
+        &mut self,
+        caster: u16,
+        target: u16,
+        entry: &SpellData,
+        effect: i32,
+        amount: i64,
+    ) {
+        let Some(class) = self.entity.mob_ref(target).map(|m| m.class_) else {
+            return;
+        };
+        if class == crate::bard::BARD {
+            return;
+        }
+        if effect == se::CURRENT_MANA && is_mana_tap(entry) {
+            // Mob::IsPureMeleeClass: warrior, monk, rogue, berserker
+            if matches!(class, 1 | 7 | 9 | 16) {
+                return;
+            }
+            self.change_spell_mana(target, amount);
+            if self.entity.mob_ref(caster).is_some() {
+                self.change_spell_mana(caster, amount.abs());
+            }
+            return;
+        }
+        self.change_spell_mana(target, amount);
+    }
+
     pub(crate) fn change_spell_mana(&mut self, id: u16, delta: i64) {
+        // an NPC: its mana, held to its maximum
+        if let Some(n) = self.entity.npcs.get_mut(&id) {
+            n.mob.mana = n
+                .mob
+                .mana
+                .saturating_add(delta)
+                .clamp(0, n.mob.max_mana.max(0));
+            return;
+        }
         let Some(mob) = self.spell_mob(id).filter(|m| m.is_client) else {
             return;
         };
@@ -2031,6 +2075,11 @@ pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
         + aa.map_or(0, |b| b.flat_max_hp_change);
     n.mob.max_hp = max;
     n.mob.current_hp = n.mob.current_hp.min(max);
+}
+
+/// `IsManaTapSpell`: SE_CurrentMana on a tap target (ST_Tap, 13)
+pub(crate) fn is_mana_tap(entry: &SpellData) -> bool {
+    entry.formula.target_type == 13 && entry.formula.effect_id.contains(&se::CURRENT_MANA)
 }
 
 /// `IsDistanceModifierSpell`
@@ -2602,6 +2651,34 @@ pub(crate) mod tests {
         assert!(n.pet.is_none() && !n.p_depop);
         assert!(n.combat.hate.contains(caster));
         assert!(n.buffs.slots.iter().flatten().next().is_none());
+    }
+
+    /// SE_CurrentMana: a drain lowers an NPC's mana; a mana tap gives the caster what it takes; a bard's mana does
+    /// not move.
+    #[tokio::test]
+    async fn mana_drains_taps_and_bards() {
+        let (mut s, caster, npc) = zone_fixture();
+        {
+            let n = s.entity.npcs.get_mut(&npc).unwrap();
+            n.mob.class_ = 2;
+            (n.mob.mana, n.mob.max_mana) = (100, 100);
+        }
+        let mut drain = spell(355, 15, -30, 0, true);
+        drain.formula.no_resist = 1;
+        s.spells.insert_for_test(drain.clone());
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &drain).await;
+        assert_eq!(s.entity.npcs[&npc].mob.mana, 70);
+        let mut tap = spell(356, 15, -20, 0, true);
+        tap.formula.no_resist = 1;
+        tap.formula.target_type = 13;
+        s.spells.insert_for_test(tap.clone());
+        let before = s.entity.clients[&caster].mana;
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &tap).await;
+        assert_eq!(s.entity.npcs[&npc].mob.mana, 50);
+        assert!(s.entity.clients[&caster].mana > before, "the caster gains");
+        s.entity.npcs.get_mut(&npc).unwrap().mob.class_ = crate::bard::BARD;
+        s.land_spell(caster, npc, &sp_mob(&s, caster), &drain).await;
+        assert_eq!(s.entity.npcs[&npc].mob.mana, 50, "a bard");
     }
 
     /// SpellOnTarget: a fully resisted spell tells the caster TARGET_RESISTED with the spell's name (Chat::SpellFailure).

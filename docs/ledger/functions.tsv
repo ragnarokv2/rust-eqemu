@@ -7339,7 +7339,7 @@ zone/mob.cpp Mob::IsInGroupOrRaid	excluded	bot code and a pet exp path where it 
 zone/mob.cpp Mob::IsIntelligenceCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsInvisible	present	crates/eq-quest-lua/src/api.rs	-	
 zone/mob.cpp Mob::IsNimbusEffectActive	present	crates/zone/src/client_packet.rs	-	
-zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spells.rs	-	
+zone/mob.cpp Mob::IsPureMeleeClass	present	crates/zone/src/spell_effects.rs	-	
 zone/mob.cpp Mob::IsTargetedFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/mob.cpp Mob::IsWarriorClass	present	crates/eq-formulas/src/formulas.rs	-	
 zone/mob.cpp Mob::IsWisdomCasterClass	present	crates/eq-formulas/src/formulas.rs	-	
@@ -14520,7 +14520,7 @@ common/spdat.cpp IsLichSpell	excluded	S1 bots: the spell type helpers of bots	-	
 common/spdat.cpp IsLifetapSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsMagicRuneSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsManaCostReductionSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
-common/spdat.cpp IsManaTapSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
+common/spdat.cpp IsManaTapSpell	present	crates/zone/src/spell_effects.rs	-	evidence.tsv entry not needed (the scan says present)
 common/spdat.cpp IsMesmerizeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsNoDetrimentalSpellAggroSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv
 common/spdat.cpp IsPBAENukeSpell	present	crates/zone/src/quest_spell_preds.rs	-	evidence.tsv

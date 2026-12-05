@@ -1275,6 +1275,10 @@ pub enum ObjectOp {
     Depop,
     /// `Repop`: the clients get it again
     Repop,
+    /// `Save` / `VarSave`: the object row is written (a new one is added), a container's contents too
+    Save,
+    /// `SetID(id)`: the object's id and drop id (the id the clients click it by)
+    SetId(u16),
 }
 
 /// What a `Group` call changes (`HostAction::GroupOp`).
@@ -1727,6 +1731,17 @@ pub enum MobOp {
         angle: f32,
         tilt: f32,
         arc: f32,
+    },
+    /// `Mob:DoArcheryAttackDmg(other[, range_weapon[, ammo[, weapon_damage[, chance_mod[, focus]]]]])` and
+    /// `Mob:DoThrowingAttackDmg(other[, range_weapon[, item[, ...]]])`: the items by item id (0 = none)
+    RangedAttackDmg {
+        target: u32,
+        throwing: bool,
+        range_id: u32,
+        ammo_id: u32,
+        weapon_damage: i32,
+        chance_mod: i32,
+        focus: i32,
     },
 }
 

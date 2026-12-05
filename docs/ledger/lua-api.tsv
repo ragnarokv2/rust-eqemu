@@ -1538,7 +1538,7 @@ Mob:ApplySpellBuff	present	crates/eq-quest-lua		method, 3 overloads
 Mob:AreaAttack	present	crates/eq-quest-lua		method, 5 overloads
 Mob:AreaSpell	present	crates/eq-quest-lua		method, 4 overloads
 Mob:Attack	present	crates/eq-quest-lua		method, 6 overloads
-Mob:AttackAnimation	missing			method
+Mob:AttackAnimation	present	crates/eq-quest-lua		method
 Mob:BehindMob	present	crates/eq-quest-lua		method, 4 overloads
 Mob:BuffCount	present	crates/eq-quest-lua		method, 3 overloads
 Mob:BuffFadeAll	present	crates/eq-quest-lua		method
@@ -1613,11 +1613,11 @@ Mob:DeleteEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	met
 Mob:Depop	present	crates/eq-quest-lua		method, 2 overloads
 Mob:DivineAura	present	crates/eq-quest-lua		method
 Mob:DoAnim	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoArcheryAttackDmg	missing			method, 6 overloads
+Mob:DoArcheryAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
 Mob:DoKnockback	present	crates/eq-quest-lua		method
 Mob:DoMeleeSkillAttackDmg	present	crates/eq-quest-lua		method, 4 overloads
 Mob:DoSpecialAttackDamage	present	crates/eq-quest-lua		method, 4 overloads
-Mob:DoThrowingAttackDmg	missing			method, 6 overloads
+Mob:DoThrowingAttackDmg	present	crates/eq-quest-lua		method, 6 overloads
 Mob:DoubleAggro	present	crates/eq-quest-lua		method
 Mob:Emote	present	crates/eq-quest-lua		method
 Mob:EntityVariableExists	present	crates/eq-quest-lua		method
@@ -2143,10 +2143,10 @@ Object:GetY	present	crates/eq-quest-lua		method
 Object:GetZ	present	crates/eq-quest-lua		method
 Object:IsGroundSpawn	present	crates/eq-quest-lua		method
 Object:Repop	present	crates/eq-quest-lua		method
-Object:Save	missing			method
+Object:Save	present	crates/eq-quest-lua		method
 Object:SetEntityVariable	present	crates/eq-quest-lua	tests/gm_events_more.rs	method
 Object:SetHeading	present	crates/eq-quest-lua		method
-Object:SetID	missing			method
+Object:SetID	present	crates/eq-quest-lua		method
 Object:SetIcon	present	crates/eq-quest-lua		method
 Object:SetItemID	present	crates/eq-quest-lua		method
 Object:SetLocation	present	crates/eq-quest-lua		method
@@ -2156,7 +2156,7 @@ Object:SetX	present	crates/eq-quest-lua		method
 Object:SetY	present	crates/eq-quest-lua		method
 Object:SetZ	present	crates/eq-quest-lua		method
 Object:StartDecay	present	crates/eq-quest-lua		method
-Object:VarSave	missing			method
+Object:VarSave	present	crates/eq-quest-lua		method
 Object.null (property)	present	crates/eq-quest-lua		property
 Object.valid (property)	present	crates/eq-quest-lua		property
 ObjectList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv

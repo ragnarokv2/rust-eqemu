@@ -10559,6 +10559,36 @@ end"#,
     }));
 }
 
+/// `Mob:AttackAnimation(hand, weapon)`: an NPC without a weapon swings 1H Blunt (animation 5), the secondary
+/// hand plays the dual wield animation (6); the answer is the skill. Before, the call was nil.
+#[test]
+fn attack_animation_answers_the_skill_and_plays_the_swing() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local w = e.other:GetInventory():GetItem(13)
+  e.self:Say(e.self:AttackAnimation(13, nil) .. "," .. e.other:AttackAnimation(14, w))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("0,28")),
+        "{:?}",
+        host.calls()
+    );
+    let a = host.actions();
+    assert!(a.contains(&HostAction::DoAnim {
+        id: NPC,
+        anim: 5,
+        speed: 0
+    }));
+    assert!(a.contains(&HostAction::DoAnim {
+        id: CLIENT,
+        anim: 6,
+        speed: 0
+    }));
+}
+
 /// Zone:GetZoneDescription names the process, the zone and its instance.
 /// Before, the method was missing.
 #[test]

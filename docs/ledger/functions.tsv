@@ -105,7 +105,7 @@ zone/attack.cpp Mob::AffectMagicalDamage	present	crates/zone/src/spell_mods.rs	-
 zone/attack.cpp Mob::ApplyDamageTable	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::ApplyMeleeDamageMods	present	crates/eq-formulas/src/combat.rs	-	
 zone/attack.cpp Mob::Attack	present	crates/zone/src/player_skills.rs	-	
-zone/attack.cpp Mob::AttackAnimation	unknown		-	
+zone/attack.cpp Mob::AttackAnimation	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/attack.cpp Mob::AvoidDamage	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckDoubleAttack	present	crates/eq-formulas/src/formulas.rs	-	
 zone/attack.cpp Mob::CheckDualWield	present	crates/eq-formulas/src/formulas.rs	-	
@@ -7679,11 +7679,11 @@ zone/object.cpp Object::PutItem	present	crates/zone/src/world_containers.rs	-
 zone/object.cpp Object::RandomSpawn	present	crates/zone/src/doors.rs	-	
 zone/object.cpp Object::Repop	unknown		-	
 zone/object.cpp Object::ResetState	unknown		-	
-zone/object.cpp Object::Save	present	crates/zone/src/world_containers.rs	-	
+zone/object.cpp Object::Save	present	crates/eq-quest-lua/src/object_api.rs	-	
 zone/object.cpp Object::SetDisplayName	unknown		-	
 zone/object.cpp Object::SetEntityVariable	unknown		-	
 zone/object.cpp Object::SetHeading	unknown		-	
-zone/object.cpp Object::SetID	unknown		-	
+zone/object.cpp Object::SetID	present	crates/zone/src/quest_objects.rs	-	
 zone/object.cpp Object::SetIcon	unknown		-	
 zone/object.cpp Object::SetItemID	unknown		-	
 zone/object.cpp Object::SetLocation	unknown		-	
@@ -7704,7 +7704,7 @@ zone/object.cpp ObjectType::IsValid	unknown		-
 zone/object.cpp ZoneDatabase::AddObject	unknown		-	
 zone/object.cpp ZoneDatabase::DeleteObject	unknown		-	
 zone/object.cpp ZoneDatabase::LoadGroundSpawns	unknown		-	
-zone/object.cpp ZoneDatabase::UpdateObject	unknown		-	
+zone/object.cpp ZoneDatabase::UpdateObject	present	crates/zone/src/quest_objects.rs	-	
 zone/oriented_bounding_box.cpp CreateRotateMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateScaleMatrix	unknown		-	
 zone/oriented_bounding_box.cpp CreateTranslateMatrix	unknown		-	

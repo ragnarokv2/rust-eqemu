@@ -2074,7 +2074,7 @@ impl Server {
         });
         quests.set_watch(self.cfg.quest_watch);
         // PathManager: m_lua_mods_path = resolve_path("mods"), next to the server
-        quests.set_mods_dir(Some(PathBuf::from("mods")));
+        quests.set_mods_dir(Some(self.cfg.dir.join("mods")));
         self.rules.formula.mods = eq_formulas::mods::Mods(Some(quests.mod_bridge()));
         self.quests = Some(quests);
     }

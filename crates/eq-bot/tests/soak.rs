@@ -239,6 +239,8 @@ const EMPTY_TABLES: &[&str] = &[
     "gm_ips",
     "ip_exemptions",
     "keyring",
+    // Client::ReadBook
+    "books",
     "object_contents",
     "petitions",
     "player_event_logs",

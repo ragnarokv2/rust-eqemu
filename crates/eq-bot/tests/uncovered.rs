@@ -773,3 +773,90 @@ fn group7_a_trap_is_set_again_after_a_repop() {
         .expect("the trap is set again after the repop and springs");
     });
 }
+
+/// Small requests of a player's windows, each answered: the guild message of the day (none, outside a guild),
+/// the title list, the key ring, a cleared surname, a save, a book's text and an item link's item window; and a
+/// "busy" answer to a trade request reaches the other player.
+#[test]
+fn group7_small_window_requests_are_answered() {
+    use eq_rof2::structs::rof2;
+    let tweaks = vec![
+        "INSERT INTO {p}books (name, txtfile, language) VALUES ('BotBook', 'A tale of bots', 0)"
+            .to_string(),
+        "INSERT IGNORE INTO {p}items SELECT * FROM items WHERE id = 1425".to_string(),
+    ];
+    run_with(tweaks, |st| async move {
+        let (name, other) = ("Askbot", "Busybot");
+        let mut bot = st.new_character("askbot", name).await;
+        let mut busy = st.new_character("busybot", other).await;
+        st.enter(&mut bot, name).await;
+        st.enter(&mut busy, other).await;
+        let t = Duration::from_secs(5);
+        let asks: [(eq_rof2::EmuOp, Vec<u8>, eq_rof2::EmuOp); 3] = [
+            (ops::OP_GetGuildMOTD, vec![], ops::OP_GetGuildMOTDReply),
+            (ops::OP_RequestTitles, vec![], ops::OP_SendTitleList),
+            (ops::OP_ClearSurname, vec![], ops::OP_GMLastName),
+        ];
+        for (op, body, reply) in asks {
+            let since = bot.op_count(reply);
+            bot.send_raw(op, body);
+            assert!(
+                bot.wait_op(reply, since, t).await,
+                "{op:?} is answered with {reply:?}"
+            );
+        }
+        let before = bot.with_model(|m| m.texts.len());
+        bot.send_raw(ops::OP_KeyRing, vec![]);
+        bot.wait_until(
+            |m| {
+                m.texts[before..]
+                    .iter()
+                    .any(|x| x.contains("Keys on Keyring:"))
+            },
+            t,
+        )
+        .await
+        .expect("the key ring is listed");
+        // a save asked by the client (nothing comes back; the character is still served below)
+        bot.send_raw(ops::OP_Save, vec![]);
+
+        // the book's text (BookRequest_Struct of RoF2, no inventory slot)
+        let mut book: rof2::BookRequest_Struct = eq_rof2::pod::zeroed();
+        book.window = 0xFFFF_FFFF;
+        book.invslot.Slot = -1;
+        book.invslot.SubIndex = -1;
+        book.invslot.AugIndex = -1;
+        for (i, b) in b"BotBook".iter().enumerate() {
+            book.txtfile[i] = *b as i8;
+        }
+        let since = bot.op_count(ops::OP_ReadBook);
+        bot.send_raw(ops::OP_ReadBook, eq_rof2::pod::bytes(&book).to_vec());
+        assert!(
+            bot.wait_op(ops::OP_ReadBook, since, t).await,
+            "the book's text is sent"
+        );
+
+        // an item link: the item's window (OP_ItemPacket)
+        let mut link: rof2::ItemViewRequest_Struct = eq_rof2::pod::zeroed();
+        link.item_id = 1425;
+        let since = bot.op_count(ops::OP_ItemPacket);
+        bot.send_raw(ops::OP_ItemLinkClick, eq_rof2::pod::bytes(&link).to_vec());
+        assert!(
+            bot.wait_op(ops::OP_ItemPacket, since, t).await,
+            "the linked item is sent"
+        );
+
+        // TradeBusy_Struct {to_mob_id, from_mob_id, type, unknown}: the other player is told
+        let (me, them) = (bot.with_model(|m| m.me.id), busy.with_model(|m| m.me.id));
+        let mut tb = Vec::with_capacity(12);
+        tb.extend(u32::from(them).to_le_bytes());
+        tb.extend(u32::from(me).to_le_bytes());
+        tb.extend([1u8, 0, 0, 0]);
+        let since = busy.op_count(ops::OP_TradeBusy);
+        bot.send_raw(ops::OP_TradeBusy, tb);
+        assert!(
+            busy.wait_op(ops::OP_TradeBusy, since, t).await,
+            "the other player is told busy"
+        );
+    });
+}

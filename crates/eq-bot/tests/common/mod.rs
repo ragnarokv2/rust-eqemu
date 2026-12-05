@@ -181,6 +181,8 @@ const EMPTY: &[&str] = &[
     "dynamic_zone_templates",
     // a door click that opens a locked door writes the key ring
     "keyring",
+    // Client::ReadBook
+    "books",
     // zone state saving (the zone saves it when it goes to sleep)
     "zone_state_spawns",
     // Client::RecordStats at zone-in and on disconnect

@@ -183,6 +183,7 @@ impl TaskManager {
                 description: dt.description,
                 reward: dt.reward_text,
                 item_link: String::new(),
+                reward_shown: String::new(),
                 completion_emote: dt.completion_emote,
                 reward_id_list: dt.reward_id_list,
                 cash_reward: dt.cash_reward,
@@ -661,7 +662,14 @@ impl TaskManager {
         buf.write_u32(task.id);
         buf.write_u8(if bring_up_task_journal { 1 } else { 0 });
         buf.write_u32(task.type_ as u32);
-        buf.write_u32(0); // reward_type
+        // the radiant (4) and ebon (5) crystals are DoN rewards: their type in the header, their points in the
+        // trailer (ALT_CURRENCY_ID_RADIANT / ALT_CURRENCY_ID_EBON)
+        let is_don = matches!(task.reward_point_type, 4 | 5);
+        buf.write_u32(if is_don {
+            task.reward_point_type as u32
+        } else {
+            0
+        });
 
         // title
         buf.write_string(&task.title);
@@ -681,13 +689,17 @@ impl TaskManager {
         buf.write_u32(if task.faction_reward != 0 { 1 } else { 0 });
 
         // reward string
-        buf.write_string(&task.reward);
+        buf.write_string(if task.reward_shown.is_empty() {
+            &task.reward
+        } else {
+            &task.reward_shown
+        });
 
         // item_link string
         buf.write_string(&task.item_link);
 
         // Trailer: 5 bytes
-        buf.write_u32(0); // points
+        buf.write_u32(if is_don { task.reward_points as u32 } else { 0 });
         buf.write_u8(0); // has_reward_selection
 
         buf.into_vec()
@@ -983,7 +995,74 @@ impl Server {
     }
 
     pub async fn load_tasks(&mut self) -> Result<(), String> {
-        self.tasks.load_tasks(&self.db).await
+        let r = self.tasks.load_tasks(&self.db).await;
+        self.task_reward_links().await;
+        r
+    }
+
+    /// The reward links of TaskManager::SendActiveTaskDescription, made once as the C++ caches `item_link`: the
+    /// first reward item's task-use link; for a reward in an alternate currency (not the DoN crystals) the
+    /// currency item's link and the text "Name (points)"
+    pub(crate) async fn task_reward_links(&mut self) {
+        let first_item = |t: &TaskInformation| -> u32 {
+            t.reward_id_list
+                .split('|')
+                .next()
+                .and_then(|s| s.trim().parse::<u32>().ok())
+                .unwrap_or(0)
+        };
+        let ids: Vec<u32> = self
+            .tasks
+            .tasks
+            .values()
+            .filter(|t| t.item_link.is_empty())
+            .map(first_item)
+            .filter(|&i| i != 0)
+            .collect();
+        let currency = self.tasks.tasks.values().any(|t| {
+            t.reward_point_type > 0 && t.reward_points > 0 && !matches!(t.reward_point_type, 4 | 5)
+        });
+        let currencies = if currency {
+            self.alt_currencies().await
+        } else {
+            vec![]
+        };
+        let mut all = ids;
+        all.extend(currencies.iter().map(|&(_, item)| item));
+        if all.is_empty() {
+            return;
+        }
+        self.load_items(all).await;
+        let task_ids: Vec<u32> = self.tasks.tasks.keys().copied().collect();
+        for id in task_ids {
+            let Some(t) = self.tasks.tasks.get(&id) else {
+                continue;
+            };
+            let (item, ty, points) = (first_item(t), t.reward_point_type, t.reward_points);
+            let link = (t.item_link.is_empty() && item != 0)
+                .then(|| self.get_item(item))
+                .flatten()
+                .map(|d| crate::inventory::item_link_task(&d, None));
+            let shown = (ty > 0 && points > 0 && !matches!(ty, 4 | 5))
+                .then(|| currencies.iter().find(|(c, _)| *c as i32 == ty))
+                .flatten()
+                .and_then(|&(_, ci)| self.get_item(ci))
+                .map(|d| {
+                    use crate::item_data::ItemDataExt;
+                    let text = format!("{} ({points})", d.name());
+                    (crate::inventory::item_link_task(&d, Some(&text)), text)
+                });
+            let Some(t) = self.tasks.tasks.get_mut(&id) else {
+                continue;
+            };
+            if let Some(l) = link {
+                t.item_link = l;
+            }
+            if let Some((l, text)) = shown {
+                t.item_link = l;
+                t.reward_shown = text;
+            }
+        }
     }
 
     /// `Client::HasTaskRequestCooldownTimer`: a GM never has one (and is told so).
@@ -1448,8 +1527,8 @@ impl Server {
             }
         }
 
-        // Fire TaskUpdate event
-        let upd_str = format!("{count} {activity_id} {task_id}");
+        // EVENT_TASK_UPDATE (ClientTaskState::IncrementDoneCount): the activity's new done count, its id, the task
+        let upd_str = format!("{done} {activity_id} {task_id}");
         self.quest_event_player(crate::quest::Event::TaskUpdate, client_id, &upd_str);
         // PlayerEvent::TASK_UPDATE (the activity is not done yet) / TASK_COMPLETE (the task is)
         let pe_kind = if is_task_complete {
@@ -1480,7 +1559,8 @@ impl Server {
         }
 
         if is_task_complete {
-            self.complete_task(client_id, task_id).await;
+            self.complete_task(client_id, task_id, (done, activity_id))
+                .await;
         } else if task.type_ != TaskType::Shared {
             self.queue_task_state(client_id).await;
         }
@@ -1533,7 +1613,93 @@ impl Server {
         }
     }
 
-    pub async fn complete_task(&mut self, client_id: u16, task_id: u32) {
+    /// ClientTaskState::LockSharedTask: ServerOP_SharedTaskLock (ServerSharedTaskLock_Struct {source_character_id,
+    /// task_id, lock}) for the client's shared task, if it has one
+    pub(crate) fn lock_shared_task(&mut self, id: u16, lock: bool) {
+        let Some((cid, task_id)) = self
+            .entity
+            .clients
+            .get(&id)
+            .map(|c| (c.character_id, c.tasks.active_shared_task.task_id))
+            .filter(|&(_, t)| t != TASKSLOTEMPTY)
+        else {
+            return;
+        };
+        let mut b = cid.to_le_bytes().to_vec();
+        b.extend(task_id.to_le_bytes());
+        b.extend([u8::from(lock), 0, 0, 0]);
+        self.world.send(0x0316, &b);
+    }
+
+    /// TaskManager::EndSharedTask(client, task_id, send_fail): ServerOP_SharedTaskEnd
+    /// (ServerSharedTaskEnd_Struct {character_id, task_id, dz_id 0, send_fail}); world ends it for every member
+    pub(crate) fn end_shared_task(&mut self, id: u16, task_id: u32, send_fail: bool) {
+        let Some(cid) = self.entity.clients.get(&id).map(|c| c.character_id) else {
+            return;
+        };
+        let mut b = cid.to_le_bytes().to_vec();
+        b.extend(task_id.to_le_bytes());
+        b.extend(0u32.to_le_bytes());
+        b.extend([u8::from(send_fail), 0, 0, 0]);
+        self.world.send(0x0317, &b);
+    }
+
+    /// Client::RemoveClientTaskState / ClientTaskState::CancelAllTasks (before a task reload): OP_CancelTask for the
+    /// task slot and the shared task slot (whatever they hold) and for each held quest, nothing removed from the
+    /// tables; the slots are emptied for the state read next
+    pub(crate) fn cancel_all_tasks(&mut self, id: u16) {
+        let task = self.tasks.build_cancel_task(TASKSLOTTASK, TaskType::Task);
+        let shared = self
+            .tasks
+            .build_cancel_task(TASKSLOTSHAREDTASK, TaskType::Shared);
+        let quests: Vec<Vec<u8>> = self.entity.clients.get(&id).map_or(vec![], |c| {
+            c.tasks
+                .active_quests
+                .iter()
+                .enumerate()
+                .filter(|(_, q)| q.task_id != TASKSLOTEMPTY)
+                .map(|(i, _)| self.tasks.build_cancel_task(i, TaskType::Quest))
+                .collect()
+        });
+        let Some(c) = self.cl(id) else { return };
+        c.queue(OP_CancelTask, task);
+        c.queue(OP_CancelTask, shared);
+        for q in quests {
+            c.queue(OP_CancelTask, q);
+        }
+        c.tasks = crate::tasks::ClientTaskState::new();
+    }
+
+    /// ClientTaskState::CompleteTask (Client::CompleteTask): each activity of the task gets its goal count through
+    /// ClientTaskState::UpdateTaskActivity's checks (the client holds the task, the activity is not hidden), which
+    /// completes the task the usual way. False for an unknown task.
+    pub(crate) async fn client_complete_task(&mut self, id: u16, task_id: u32) -> bool {
+        let Some(goals) = self.tasks.get_task(task_id).map(|t| {
+            t.activities
+                .iter()
+                .map(|a| a.goal_count)
+                .collect::<Vec<i32>>()
+        }) else {
+            return false;
+        };
+        for (activity_id, count) in goals.into_iter().enumerate() {
+            let ok = self.entity.clients.get(&id).is_some_and(|c| {
+                c.tasks.get_task(task_id).is_some_and(|t| {
+                    t.activity
+                        .get(activity_id)
+                        .is_some_and(|a| a.activity_state != ActivityState::Hidden)
+                })
+            });
+            if ok {
+                Box::pin(self.update_task_activity(id, task_id, activity_id, count)).await;
+            }
+        }
+        true
+    }
+
+    /// `last`: the done count and id of the activity that completed the task, for EVENT_TASK_COMPLETE
+    /// (ClientTaskState::DispatchEventTaskComplete)
+    pub async fn complete_task(&mut self, client_id: u16, task_id: u32, last: (i32, usize)) {
         let Some(task) = self.tasks.get_task(task_id).cloned() else {
             return;
         };
@@ -1543,7 +1709,7 @@ impl Server {
         self.add_replay_timer(client_id, &task).await;
 
         // Fire TaskComplete event
-        let complete_str = format!("0 0 {task_id}");
+        let complete_str = format!("{} {} {task_id}", last.0, last.1);
         let event_res =
             self.quest_event_player(crate::quest::Event::TaskComplete, client_id, &complete_str);
 
@@ -1824,10 +1990,13 @@ impl Server {
                 {
                     continue;
                 }
+                // a filter without a mob (explore) never meets a match list
+                let no_mob = mob.type_id == 0 && mob.name.is_empty();
                 if !act.npc_match_list.is_empty()
-                    && !is_in_match_list_partial(&act.npc_match_list, &mob.name)
-                    && !is_in_match_list_partial(&act.npc_match_list, &mob.clean)
-                    && !is_in_match_list_u32(&act.npc_match_list, mob.type_id)
+                    && (no_mob
+                        || !is_in_match_list_partial(&act.npc_match_list, &mob.name)
+                            && !is_in_match_list_partial(&act.npc_match_list, &mob.clean)
+                            && !is_in_match_list_u32(&act.npc_match_list, mob.type_id))
                 {
                     continue;
                 }
@@ -1838,9 +2007,43 @@ impl Server {
         to_update
     }
 
-    pub async fn handle_task_loot(&mut self, client_id: u16, item_id: u32) {
-        self.update_tasks_for_item(client_id, TaskActivityType::Loot, item_id, 1)
-            .await;
+    /// ClientTaskState::UpdateTasksOnLoot: the corpse is the filter's mob (its name, clean name and NPC type id
+    /// meet the activity's match list), the item and the count (a stack's charges, else 1) are the update's
+    pub async fn handle_task_loot(
+        &mut self,
+        client_id: u16,
+        corpse: u16,
+        item_id: u32,
+        count: i32,
+    ) {
+        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+            return;
+        }
+        let Some(mob) = self.entity.corpses.get(&corpse).map(|cp| {
+            let name =
+                String::from_utf8_lossy(&crate::pod::cstr(&cp.spawn.spawn.name)).into_owned();
+            TaskMob {
+                type_id: cp.loot.npc_type_id,
+                clean: crate::quest::clean_mob_name(&name),
+                name,
+                pos: None,
+            }
+        }) else {
+            return;
+        };
+        let updates = self.task_updates_for_mob(
+            client_id,
+            TaskActivityType::Loot,
+            item_id,
+            count,
+            &mob,
+            None,
+        );
+        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+        for (task_id, act_id) in pairs {
+            self.update_task_activity(client_id, task_id, act_id, count)
+                .await;
+        }
     }
 
     /// Client::UpdateTasksForItem(type, item, count): the Loot, Fish, Forage and TradeSkill activities
@@ -1998,55 +2201,29 @@ impl Server {
         max_taken
     }
 
+    /// ClientTaskState::UpdateTasksOnExplore: CanUpdate with no mob at the client's position: an Explore
+    /// activity with an area counts inside its box (with TaskSystem:EnableTaskProximity), one without anywhere
+    /// in its zone
     pub async fn handle_task_explore(&mut self, client_id: u16, pos: [f32; 3]) {
-        if !self.rules.b("TaskSystem:EnableTaskSystem") {
+        if !self.rules.b("TaskSystem:EnableTaskSystem")
+            || !self
+                .entity
+                .clients
+                .get(&client_id)
+                .is_some_and(|c| c.tasks.has_explore_task)
+        {
             return;
         }
-        let current_zone_id = self.zone.as_ref().map_or(0, |z| z.zone_id as i32);
-        let updates = {
-            let Some(c) = self.entity.clients.get(&client_id) else {
-                return;
-            };
-            if !c.tasks.has_explore_task {
-                return;
-            }
-            let mut to_update = Vec::new();
-            let all_tasks = c.tasks.all_active_tasks();
-            for ti in all_tasks {
-                let Some(task) = self.tasks.get_task(ti.task_id) else {
-                    continue;
-                };
-                for (act_id, act) in task.activities.iter().enumerate() {
-                    if act.activity_type != TaskActivityType::Explore {
-                        continue;
-                    }
-                    if ti.activity[act_id].activity_state != ActivityState::Active {
-                        continue;
-                    }
-                    if !act.zone_ids.is_empty() && !act.zone_ids.contains(&current_zone_id) {
-                        continue;
-                    }
-                    let inside = if act.has_area {
-                        pos[0] >= act.min_x
-                            && pos[0] <= act.max_x
-                            && pos[1] >= act.min_y
-                            && pos[1] <= act.max_y
-                            && pos[2] >= act.min_z
-                            && pos[2] <= act.max_z
-                    } else {
-                        let dx = pos[0] - act.min_x;
-                        let dy = pos[1] - act.min_y;
-                        let dz = pos[2] - act.min_z;
-                        dx * dx + dy * dy + dz * dz <= 50.0 * 50.0
-                    };
-                    if inside {
-                        to_update.push((ti.task_id, act_id));
-                    }
-                }
-            }
-            to_update
+        let mob = TaskMob {
+            type_id: 0,
+            name: String::new(),
+            clean: String::new(),
+            pos: Some(pos),
         };
-        for (task_id, act_id) in self.one_per_task(updates) {
+        let updates =
+            self.task_updates_for_mob(client_id, TaskActivityType::Explore, 0, 1, &mob, None);
+        let pairs = self.one_per_task(updates.iter().map(|&(t, a, _)| (t, a)).collect());
+        for (task_id, act_id) in pairs {
             self.update_task_activity(client_id, task_id, act_id, 1)
                 .await;
         }
@@ -2062,14 +2239,26 @@ impl Server {
         let mut pos = [0.0; 3];
 
         if let Some(c) = self.entity.clients.get(&client_id) {
-            if c.tasks.active_task.task_id != TASKSLOTEMPTY {
-                let tid = c.tasks.active_task.task_id;
-                if let Some(task) = self.tasks.get_task(tid)
-                    && task.duration > 0
-                    && now >= c.tasks.active_task.accepted_time + task.duration
-                {
-                    failed.push((tid, 0, TaskType::Task, task.title.clone()));
-                }
+            // ClientTaskState::TaskOutOfTime: a duration that has run out since the task was accepted
+            let out_of_time = |ti: &ClientTaskInformation| {
+                ti.task_id != TASKSLOTEMPTY
+                    && self
+                        .tasks
+                        .get_task(ti.task_id)
+                        .is_some_and(|t| t.duration > 0 && ti.accepted_time + t.duration <= now)
+            };
+            // ClientTaskState::TaskPeriodicChecks: the Task slot, else the first quest out of time: one failure
+            // per call (so each failure message is seen); shared tasks are world's
+            if out_of_time(&c.tasks.active_task) {
+                failed.push((c.tasks.active_task.task_id, TASKSLOTTASK, TaskType::Task));
+            } else if let Some((i, q)) = c
+                .tasks
+                .active_quests
+                .iter()
+                .enumerate()
+                .find(|(_, q)| out_of_time(q))
+            {
+                failed.push((q.task_id, i, TaskType::Quest));
             }
             if c.tasks.has_explore_task {
                 check_explore = true;
@@ -2077,15 +2266,15 @@ impl Server {
             }
         }
 
-        for (tid, slot, task_type, title) in failed {
+        for (tid, slot, task_type) in failed {
+            // Client::SendTaskFailed: EVENT_TASK_FAIL, then OP_TaskActivityComplete with task_completed 0
+            self.quest_event_player(crate::quest::Event::TaskFail, client_id, &tid.to_string());
+            let pkt = self
+                .tasks
+                .build_task_activity_complete(slot, task_type, tid, 0, false, false);
             if let Some(c) = self.cl(client_id) {
-                c.message(
-                    crate::worldserver::chat::RED,
-                    &format!("You have failed the task '{}'.", title),
-                );
+                c.queue(OP_TaskActivityComplete, pkt);
             }
-            let tid_str = tid.to_string();
-            self.quest_event_player(crate::quest::Event::TaskFail, client_id, &tid_str);
             self.cancel_task(client_id, slot, task_type).await;
         }
 
@@ -2149,9 +2338,17 @@ impl Server {
         Some((slot, ty))
     }
 
-    /// ClientTaskState::FailTask: the failure packet and EVENT_TASK_FAIL, then the task is removed
-    /// (shared tasks are not ported).
+    /// ClientTaskState::FailTask: the failure packet and EVENT_TASK_FAIL, then the task is removed; the shared
+    /// task (checked after the Task slot) is failed by world for every member (TaskManager::EndSharedTask).
     pub async fn fail_task(&mut self, client_id: u16, task_id: u32) {
+        if self.entity.clients.get(&client_id).is_some_and(|c| {
+            c.tasks.active_task.task_id != task_id
+                && task_id != TASKSLOTEMPTY
+                && c.tasks.active_shared_task.task_id == task_id
+        }) {
+            self.end_shared_task(client_id, task_id, true);
+            return;
+        }
         let Some((slot, ty)) = self.active_task_slot(client_id, task_id) else {
             return;
         };

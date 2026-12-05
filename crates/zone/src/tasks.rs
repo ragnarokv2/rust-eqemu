@@ -329,6 +329,8 @@ pub struct TaskInformation {
     pub description: String,
     pub reward: String,
     pub item_link: String,
+    /// the reward text the window shows in place of `reward` (an alternate currency's "Name (points)")
+    pub reward_shown: String,
     pub completion_emote: String,
     pub reward_id_list: String,
     pub cash_reward: u32,

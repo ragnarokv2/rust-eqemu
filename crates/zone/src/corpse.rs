@@ -854,7 +854,12 @@ impl Server {
         }
         if player_db_id.is_none() {
             self.tell_party_of_loot(id, &link);
-            self.handle_task_loot(id, li.item_id).await;
+            let count = if inst.is_stackable() {
+                i32::from(inst.charges)
+            } else {
+                1
+            };
+            self.handle_task_loot(id, lootee, li.item_id, count).await;
         }
         // SendItemLink (OP_ItemLinkText) has no RoF2 opcode
     }

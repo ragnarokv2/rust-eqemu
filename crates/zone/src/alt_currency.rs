@@ -957,7 +957,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        s.complete_task(id, 31).await;
+        s.complete_task(id, 31, (0, 0)).await;
         assert_eq!(s.alt_currency_value(id, CURRENCY).await, 7);
         let said = s.entity.clients[&id].outbox.iter().any(|(o, b)| {
             *o == eq_rof2::ops::OP_SpecialMesg
@@ -988,13 +988,217 @@ mod tests {
                 .filter(|t| t.task_id == 32)
                 .count()
         };
-        s.complete_task(id, 32).await;
-        s.complete_task(id, 32).await;
+        s.complete_task(id, 32, (0, 0)).await;
+        s.complete_task(id, 32, (0, 0)).await;
         assert_eq!(count(&s), 1);
         s.rules
             .set("TaskSystem:KeepOneRecordPerCompletedTask", "false");
-        s.complete_task(id, 32).await;
+        s.complete_task(id, 32, (0, 0)).await;
         assert_eq!(count(&s), 2);
+    }
+
+    /// ClientTaskState::TaskPeriodicChecks: a quest whose duration ran out fails with Client::SendTaskFailed's
+    /// packet and leaves its slot. Before, only the Task slot timed out, with a chat line.
+    #[tokio::test]
+    async fn a_quest_out_of_time_fails() {
+        use crate::tasks::{ClientTaskInformation, TaskInformation, TaskType};
+        let (mut s, id, _npc) = world();
+        s.rules.set("TaskSystem:EnableTaskSystem", "true");
+        s.tasks.tasks.insert(
+            33,
+            TaskInformation {
+                id: 33,
+                type_: TaskType::Quest,
+                duration: 10,
+                ..Default::default()
+            },
+        );
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_quests[0] = ClientTaskInformation {
+            task_id: 33,
+            accepted_time: 1,
+            ..Default::default()
+        };
+        s.entity.clients.get_mut(&id).unwrap().outbox.clear();
+        s.task_periodic_checks(id).await;
+        let c = &s.entity.clients[&id];
+        assert!(
+            c.outbox
+                .iter()
+                .any(|(o, _)| *o == eq_rof2::ops::OP_TaskActivityComplete)
+        );
+        assert_ne!(c.tasks.active_quests[0].task_id, 33);
+    }
+
+    /// ClientTaskState::CompleteTask: a task the client does not hold is not completed (nor rewarded); a held
+    /// one completes through its activities. Before, any task id was recorded as completed and rewarded.
+    #[tokio::test]
+    async fn complete_task_needs_the_task() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskInformation,
+        };
+        let (mut s, id, _npc) = world();
+        s.tasks.tasks.insert(
+            34,
+            TaskInformation {
+                id: 34,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    goal_count: 2,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let done = |s: &Server| {
+            s.entity.clients[&id]
+                .tasks
+                .completed_tasks
+                .iter()
+                .any(|t| t.task_id == 34)
+        };
+        s.quest_mob_set_async(id, "CompleteTask", [34.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(!done(&s), "not held");
+        let mut t = ClientTaskInformation {
+            task_id: 34,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_task = t;
+        s.quest_mob_set_async(id, "CompleteTask", [34.0, 0.0, 0.0, 0.0])
+            .await;
+        assert!(done(&s));
+    }
+
+    /// EVENT_TASK_UPDATE carries the activity's new done count (ClientTaskState::IncrementDoneCount) and
+    /// EVENT_TASK_COMPLETE the done count and id of the activity that completed the task
+    /// (DispatchEventTaskComplete). Before, the update carried the increment and the completion "0 0".
+    #[tokio::test]
+    async fn task_events_carry_the_done_counts() {
+        use crate::tasks::{
+            ActivityInformation, ActivityState, ClientTaskInformation, TaskInformation,
+        };
+        let (mut s, id, _npc) = world();
+        let dir = std::env::temp_dir().join(format!("zz_task_events_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("global")).unwrap();
+        std::fs::write(
+            dir.join("global/global_player.lua"),
+            "function event_task_update(e) e.self:Message(15, 'upd ' .. e.count .. ' ' .. e.activity_id .. ' ' .. e.task_id) end
+             function event_task_complete(e) e.self:Message(15, 'done ' .. e.count .. ' ' .. e.activity_id .. ' ' .. e.task_id) end",
+        )
+        .unwrap();
+        s.quests = Some(crate::quest::Quests::start(
+            vec![dir.clone()],
+            vec![],
+            "qeynos2",
+            0,
+            s.spells.valid(),
+            std::collections::HashMap::new(),
+            (2, 0, "North Qeynos".into()),
+            None,
+        ));
+        s.tasks.tasks.insert(
+            35,
+            TaskInformation {
+                id: 35,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    goal_count: 3,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 35,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&id).unwrap().tasks.active_task = t;
+        s.update_task_activity(id, 35, 0, 2).await;
+        s.quest_flush().await;
+        s.update_task_activity(id, 35, 0, 1).await;
+        s.quest_flush().await;
+        let has = |s: &Server, text: &str| {
+            s.entity.clients[&id]
+                .outbox
+                .iter()
+                .any(|(_, b)| b.windows(text.len()).any(|w| w == text.as_bytes()))
+        };
+        assert!(has(&s, "upd 2 0 35"));
+        assert!(has(&s, "upd 3 0 35"));
+        assert!(has(&s, "done 3 0 35"));
+        s.quests = None;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// ClientTaskState::CancelAllTasks (Client::RemoveClientTaskState before a task reload): OP_CancelTask for the
+    /// task slot, the shared slot and each held quest, and the slots empty. Before, a reload replaced the state
+    /// without telling the client's task window.
+    #[tokio::test]
+    async fn cancel_all_tasks_clears_the_window() {
+        use crate::tasks::ClientTaskInformation;
+        let (mut s, id, _npc) = world();
+        let c = s.entity.clients.get_mut(&id).unwrap();
+        c.tasks.active_task.task_id = 40;
+        c.tasks.active_quests[2] = ClientTaskInformation {
+            task_id: 41,
+            ..Default::default()
+        };
+        c.outbox.clear();
+        s.cancel_all_tasks(id);
+        let c = &s.entity.clients[&id];
+        let n = c
+            .outbox
+            .iter()
+            .filter(|(o, _)| *o == eq_rof2::ops::OP_CancelTask)
+            .count();
+        assert_eq!(n, 3);
+        assert_eq!(c.tasks.active_task.task_id, 0);
+        assert!(c.tasks.active_quests.iter().all(|q| q.task_id == 0));
+    }
+
+    /// TaskManager::SendActiveTaskDescription: the first reward item's task-use link (hash 14505DC2), an
+    /// alternate currency reward shown as "Name (points)" with its link, and the DoN crystals' type and points in
+    /// the header and the trailer. Before, the link was empty and the type and points 0.
+    #[tokio::test]
+    async fn task_description_carries_the_reward_links_and_don_points() {
+        use crate::tasks::TaskInformation;
+        let (mut s, _id, _npc) = world();
+        s.alt_currency_list = Some(vec![(7, CURRENCY_ITEM)]);
+        for (id, ty, list) in [(50u32, 0, "9100"), (51, 7, ""), (52, 5, "")] {
+            s.tasks.tasks.insert(
+                id,
+                TaskInformation {
+                    id,
+                    reward_id_list: list.into(),
+                    reward_point_type: ty,
+                    reward_points: if ty == 0 { 0 } else { 12 },
+                    ..Default::default()
+                },
+            );
+        }
+        s.task_reward_links().await;
+        let t = |id| s.tasks.tasks[&id].clone();
+        assert!(!t(50).item_link.is_empty());
+        let mut named = item(9100, false, 0);
+        crate::pod::strcpy(&mut named.Name, b"Wares");
+        let l = crate::inventory::item_link_task(&named, None);
+        assert!(l.contains("14505DC2") && l.contains("Wares"), "{l}");
+        assert!(
+            t(51).reward_shown.ends_with("(12)"),
+            "{}",
+            t(51).reward_shown
+        );
+        assert!(!t(51).item_link.is_empty());
+        let d = s.tasks.build_task_description(&t(52), 0, 0, false);
+        // header: slot, id, open_window (1 byte), type, reward_type
+        assert_eq!(u32_at(&d, 13), 5);
+        // trailer: points (4) then has_reward_selection (1)
+        assert_eq!(u32_at(&d, d.len() - 5), 12);
     }
 
     /// eq.collect_items: QuestManager::collectitems counts a stack's charges and a single item as 1 in the

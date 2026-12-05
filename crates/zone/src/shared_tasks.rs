@@ -297,6 +297,35 @@ impl Server {
     }
 
     /// `TaskManager::SharedTaskSelector`: the shared tasks of the list the client may ask for
+    /// SharedTask::GetRequestCharacters' lowest and highest level: the group's, else the raid's, else the client's.
+    /// shortcut: a group member in another zone is not counted (the C++ reads character_data; the zone keeps no
+    /// level for it); raid members keep theirs
+    fn shared_task_request_levels(&self, id: u16) -> (u8, u8) {
+        let own = self.entity.clients.get(&id).map_or(0, |c| c.level);
+        let name = self.name_of(id);
+        let mut levels: Vec<u8> = vec![];
+        if let Some(g) = self.groups.get_group_by_client_name(&name) {
+            levels = g
+                .members
+                .iter()
+                .filter_map(|m| self.entity.by_name(m.name.as_bytes()))
+                .filter_map(|m| self.entity.clients.get(&m).map(|c| c.level))
+                .collect();
+        }
+        if levels.is_empty()
+            && let Some(r) = self.raids.by_member(&name)
+        {
+            levels = r.members.iter().map(|m| m.level).collect();
+        }
+        if levels.is_empty() {
+            levels.push(own);
+        }
+        (
+            levels.iter().copied().min().unwrap_or(own),
+            levels.iter().copied().max().unwrap_or(own),
+        )
+    }
+
     pub fn shared_task_selector(&mut self, id: u16, mob_id: u16, tasks: &[u32]) {
         let Some(c) = self.entity.clients.get_mut(&id) else {
             return;
@@ -305,19 +334,24 @@ impl Server {
             c.message_string(RED, STR_REQUEST_HAVE);
             return;
         }
-        let level = c.level;
+        let (lowest, highest) = self.shared_task_request_levels(id);
+        // TaskManager::CanOfferSharedTask: a shared task, the request's lowest level at or above its minimum and
+        // its highest at or below its maximum
         let list: Vec<u32> = tasks
             .iter()
             .copied()
             .filter(|&t| {
                 self.tasks.get_task(t).is_some_and(|task| {
                     task.type_ == TaskType::Shared
-                        && (task.min_level == 0 || level >= task.min_level)
-                        && (task.max_level == 0 || level <= task.max_level)
+                        && (task.min_level == 0 || lowest >= task.min_level)
+                        && (task.max_level == 0 || highest <= task.max_level)
                 })
             })
             .take(crate::tasks::MAXCHOOSERENTRIES)
             .collect();
+        let Some(c) = self.entity.clients.get_mut(&id) else {
+            return;
+        };
         if list.is_empty() {
             c.message_string(RED, STR_NOT_MEET_REQ);
             return;
@@ -747,6 +781,168 @@ mod tests {
             0,
             "a shared task goes through the client with the experience"
         );
+    }
+
+    /// ClientTaskState::UpdateTasksOnLoot: a Loot activity whose match list names the NPC counts the item looted
+    /// from that NPC's corpse (by part of the corpse's name), with the stack's count, and not from another
+    /// NPC's. Before, the match list was ignored for loot.
+    #[tokio::test]
+    async fn loot_counts_from_the_named_npc_corpse() {
+        use crate::tasks::{ActivityState, ClientTaskInformation, TaskInformation};
+        let (mut s, a, _rx) = world();
+        s.tasks.tasks.insert(
+            9,
+            TaskInformation {
+                id: 9,
+                activity_count: 1,
+                activities: vec![ActivityInformation {
+                    activity_type: TaskActivityType::Loot,
+                    npc_match_list: "orc".into(),
+                    item_id_list: "1001".into(),
+                    goal_count: 10,
+                    req_activity_id: -1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 9,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        s.entity.clients.get_mut(&a).unwrap().tasks.active_task = t;
+        for (id, name) in [
+            (900u16, &b"a_orc_pawn`s_corpse900"[..]),
+            (901, b"a_bat`s_corpse901"),
+        ] {
+            let mut spawn: crate::structs::emu::NewSpawn_Struct = crate::pod::zeroed();
+            crate::pod::strcpy(&mut spawn.spawn.name, name);
+            s.entity.corpses.insert(
+                id,
+                crate::death::Corpse {
+                    position: [0.0; 4],
+                    spawn,
+                    decay: crate::timer::Timer::new(1000),
+                    loot: crate::corpse::CorpseLoot::empty(1, 1000),
+                    player: None,
+                },
+            );
+        }
+        let done = |s: &Server| s.entity.clients[&a].tasks.active_task.activity[0].done_count;
+        s.handle_task_loot(a, 901, 1001, 3).await;
+        assert_eq!(done(&s), 0, "another NPC's corpse");
+        s.handle_task_loot(a, 900, 1001, 3).await;
+        assert_eq!(done(&s), 3);
+    }
+
+    /// ClientTaskState::UpdateTasksOnExplore: an Explore activity without an area counts anywhere in its zone, one
+    /// with an area only inside the box. Before, one without an area counted within 50 units of its min corner.
+    #[tokio::test]
+    async fn explore_counts_anywhere_without_an_area_and_inside_one() {
+        use crate::tasks::{ActivityState, ClientTaskInformation, TaskInformation};
+        let (mut s, a, _rx) = world();
+        let explore = |area: bool| ActivityInformation {
+            activity_type: TaskActivityType::Explore,
+            has_area: area,
+            min_x: 0.0,
+            max_x: 10.0,
+            min_y: 0.0,
+            max_y: 10.0,
+            min_z: 0.0,
+            max_z: 10.0,
+            goal_count: 1,
+            req_activity_id: -1,
+            ..Default::default()
+        };
+        s.tasks.tasks.insert(
+            10,
+            TaskInformation {
+                id: 10,
+                activity_count: 2,
+                activities: vec![explore(false), explore(true)],
+                ..Default::default()
+            },
+        );
+        let mut t = ClientTaskInformation {
+            task_id: 10,
+            ..Default::default()
+        };
+        t.activity[0].activity_state = ActivityState::Active;
+        t.activity[1].activity_state = ActivityState::Active;
+        s.rules.set("TaskSystem:UpdateOneElementPerTask", "false");
+        let c = s.entity.clients.get_mut(&a).unwrap();
+        c.tasks.active_task = t;
+        c.tasks.has_explore_task = true;
+        s.handle_task_explore(a, [500.0, 500.0, 5.0]).await;
+        let done =
+            |s: &Server, i: usize| s.entity.clients[&a].tasks.active_task.activity[i].done_count;
+        assert_eq!((done(&s, 0), done(&s, 1)), (1, 0));
+        s.handle_task_explore(a, [5.0, 5.0, 5.0]).await;
+        // the second activity done completes the task
+        let c = &s.entity.clients[&a];
+        assert!(c.tasks.completed_tasks.iter().any(|t| t.task_id == 10));
+    }
+
+    /// ClientTaskState::LockSharedTask / EndSharedTask and FailTask of the shared task: ServerOP_SharedTaskLock
+    /// (0x0316) and ServerOP_SharedTaskEnd (0x0317, the fail flag at 12) for the client's shared task. Before,
+    /// there were no Client:LockSharedTask / EndSharedTask and a failed shared task was only failed locally.
+    #[tokio::test]
+    async fn shared_task_lock_end_and_fail_go_to_world() {
+        let (mut s, a, mut rx) = world();
+        s.entity
+            .clients
+            .get_mut(&a)
+            .unwrap()
+            .tasks
+            .active_shared_task
+            .task_id = 7;
+        s.quest_mob_set_async(a, "LockSharedTask", [1.0, 0.0, 0.0, 0.0])
+            .await;
+        s.quest_mob_set_async(a, "EndSharedTask", [0.0; 4]).await;
+        s.fail_task(a, 7).await;
+        let w: Vec<(u16, Vec<u8>)> = to_world(&mut rx)
+            .into_iter()
+            .filter(|(op, _)| *op == 0x0316 || *op == 0x0317)
+            .collect();
+        assert_eq!(w.len(), 3, "{w:?}");
+        assert_eq!(
+            (w[0].0, u32_at(&w[0].1, 0), u32_at(&w[0].1, 4), w[0].1[8]),
+            (0x0316, 21, 7, 1)
+        );
+        assert_eq!((w[1].0, u32_at(&w[1].1, 4), w[1].1[12]), (0x0317, 7, 0));
+        assert_eq!((w[2].0, u32_at(&w[2].1, 4), w[2].1[12]), (0x0317, 7, 1));
+    }
+
+    /// TaskManager::CanOfferSharedTask: the group's lowest level must meet the task's minimum. Before, only the
+    /// requester's own level was checked.
+    #[tokio::test]
+    async fn a_shared_task_is_offered_by_the_groups_levels() {
+        let (mut s, a, _rx) = world();
+        s.tasks.tasks.get_mut(&7).unwrap().min_level = 25;
+        let mut c = Client::new("127.0.0.1:2".parse().unwrap(), 0, &s.rules);
+        c.character_id = 22;
+        c.name = b"Bob".to_vec();
+        c.level = 20;
+        let b = s.entity.add_client(c);
+        let mut g = crate::groups::Group::new(3, "Alice".into());
+        g.add_member("Alice".into(), 21, false);
+        g.add_member("Bob".into(), 22, false);
+        s.groups.groups.insert(3, g);
+        let offered = |s: &mut Server| {
+            s.entity.clients.get_mut(&a).unwrap().outbox.clear();
+            s.entity
+                .clients
+                .get_mut(&a)
+                .unwrap()
+                .task_request_timer
+                .disable();
+            s.shared_task_selector(a, 0, &[7]);
+            sent(s, a, OP_SharedTaskSelectWindow)
+        };
+        assert_eq!(offered(&mut s), 0, "Bob is 20");
+        s.entity.clients.get_mut(&b).unwrap().level = 26;
+        assert_eq!(offered(&mut s), 1);
     }
 
     fn to_world(rx: &mut Rx) -> Vec<(u16, Vec<u8>)> {

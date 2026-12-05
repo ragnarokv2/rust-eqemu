@@ -180,16 +180,16 @@ zone/aura.cpp Aura::Aura	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::Depop	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Aura::GetOwner	unknown		-	
 zone/aura.cpp Aura::Process	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Aura::ProcessEnterTrap	unknown		-	
-zone/aura.cpp Aura::ProcessExitTrap	unknown		-	
-zone/aura.cpp Aura::ProcessOnAllFriendlies	unknown		-	
+zone/aura.cpp Aura::ProcessEnterTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
+zone/aura.cpp Aura::ProcessExitTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
+zone/aura.cpp Aura::ProcessOnAllFriendlies	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessOnAllGroupMembers	present	crates/zone/src/aura.rs	-	evidence.tsv
-zone/aura.cpp Aura::ProcessOnGroupMembersPets	unknown		-	
+zone/aura.cpp Aura::ProcessOnGroupMembersPets	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ProcessSpawns	present	crates/zone/src/aura.rs	-	
-zone/aura.cpp Aura::ProcessTotem	unknown		-	
+zone/aura.cpp Aura::ProcessTotem	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Aura::ShouldISpawnFor	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::AddAura	present	crates/zone/src/aura.rs	-	evidence.tsv
-zone/aura.cpp Mob::AddTrap	unknown		-	
+zone/aura.cpp Mob::AddTrap	present	crates/zone/src/aura.rs	-	evidence.tsv
 zone/aura.cpp Mob::CanSpawnAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::MakeAura	present	crates/zone/src/aura.rs	-	
 zone/aura.cpp Mob::RemoveAllAuras	present	crates/zone/src/aura.rs	-	
@@ -866,16 +866,16 @@ zone/botspellsai.cpp Bot::HasBotSpellEntry	excluded	S1 bots	-
 zone/botspellsai.cpp Bot::IsValidSpellRange	excluded	S1 bots	-	
 zone/botspellsai.cpp IsSpellInBotList	excluded	S1 bots	-	
 zone/botspellsai.cpp ZoneDatabase::GetBotSpells	excluded	S1 bots	-	
-zone/cheat_manager.cpp CheatManager::CheatDetected	unknown		-	
-zone/cheat_manager.cpp CheatManager::CheckMemTimer	unknown		-	
-zone/cheat_manager.cpp CheatManager::ClientProcess	unknown		-	
-zone/cheat_manager.cpp CheatManager::GetExemptStatus	unknown		-	
-zone/cheat_manager.cpp CheatManager::MovementCheck	unknown		-	2 definitions
-zone/cheat_manager.cpp CheatManager::ProcessItemVerifyRequest	unknown		-	
-zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	unknown		-	
-zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	unknown		-	
+zone/cheat_manager.cpp CheatManager::CheatDetected	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::CheckMemTimer	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ClientProcess	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::GetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::MovementCheck	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ProcessItemVerifyRequest	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ProcessMovementHistory	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
+zone/cheat_manager.cpp CheatManager::ProcessSpawnApperance	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cheat_manager.cpp CheatManager::SetClient	unknown		-	
-zone/cheat_manager.cpp CheatManager::SetExemptStatus	unknown		-	
+zone/cheat_manager.cpp CheatManager::SetExemptStatus	present	crates/zone/src/cheat_manager.rs	-	evidence.tsv
 zone/cli/cli_benchmark_databuckets.cpp RunBenchmarkCycle	unknown		-	
 zone/cli/cli_benchmark_databuckets.cpp ZoneCLI::BenchmarkDatabuckets	unknown		-	
 zone/cli/cli_sidecar_serve_http.cpp ZoneCLI::SidecarServeHttp	unknown		-	
@@ -1763,17 +1763,17 @@ zone/client_process.cpp Client::SendGuildLFGuildStatus	present	crates/zone/src/l
 zone/client_process.cpp Client::SendLFGuildStatus	present	crates/zone/src/lfg.rs	-	evidence.tsv
 zone/client_process.cpp Client::WithCustomer	present	crates/zone/src/trader.rs	-	
 zone/client_process.cpp CoinTypeCoppers	present	crates/zone/src/trade.rs	-	evidence.tsv
-zone/combat_record.cpp CombatRecord::GetDamageReceived	unknown		-	
-zone/combat_record.cpp CombatRecord::GetDamageReceivedPerSecond	unknown		-	
-zone/combat_record.cpp CombatRecord::GetEndTime	unknown		-	
-zone/combat_record.cpp CombatRecord::GetHealedReceivedPerSecond	unknown		-	
-zone/combat_record.cpp CombatRecord::GetHealingReceived	unknown		-	
-zone/combat_record.cpp CombatRecord::GetStartTime	unknown		-	
-zone/combat_record.cpp CombatRecord::InCombat	unknown		-	
-zone/combat_record.cpp CombatRecord::ProcessHPEvent	unknown		-	
-zone/combat_record.cpp CombatRecord::Start	unknown		-	
-zone/combat_record.cpp CombatRecord::Stop	unknown		-	
-zone/combat_record.cpp CombatRecord::TimeInCombat	unknown		-	
+zone/combat_record.cpp CombatRecord::GetDamageReceived	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetDamageReceivedPerSecond	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetEndTime	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetHealedReceivedPerSecond	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetHealingReceived	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::GetStartTime	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::InCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::ProcessHPEvent	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::Start	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::Stop	present	crates/zone/src/combat_record.rs	-	evidence.tsv
+zone/combat_record.cpp CombatRecord::TimeInCombat	present	crates/zone/src/combat_record.rs	-	evidence.tsv
 zone/command.cpp GetCommandStatus	present	crates/zone/src/gmcmd_find_data.rs	-	
 zone/command.cpp command_add	present	crates/zone/src/gmcmd.rs	-	
 zone/command.cpp command_apply_shared_memory	present	crates/zone/src/gmcmd_rest16.rs	-	
@@ -3086,7 +3086,7 @@ zone/expedition_request.cpp ExpeditionRequest::SendLeaderMemberInExpedition	unkn
 zone/expedition_request.cpp ExpeditionRequest::SendLeaderMemberReplayLockout	unknown		-	
 zone/expedition_request.cpp ExpeditionRequest::SendLeaderMessage	unknown		-	
 zone/expedition_request.cpp ExpeditionRequest::Validate	present	crates/zone/src/dz_db.rs	-	
-zone/fastmath.cpp FastMath::FastMath	unknown		-	
+zone/fastmath.cpp FastMath::FastMath	excluded	C++ infrastructure: Rust uses std math	-	evidence.tsv
 zone/fearpath.cpp Mob::CalculateNewFearpoint	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::CheckFlee	present	crates/zone/src/ai.rs	-	
 zone/fearpath.cpp Mob::FleeInfo	present	crates/zone/src/gmcmd_gap_b.rs	-	
@@ -3670,8 +3670,8 @@ zone/inventory.cpp Client::CheckLoreConflict	present	crates/zone/src/inventory.r
 zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	-	
 zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
-zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
-zone/inventory.cpp Client::DropInst	unknown		-	
+zone/inventory.cpp Client::DisenchantSummonedBags	present	crates/zone/src/inventory.rs	-	
+zone/inventory.cpp Client::DropInst	present	crates/zone/src/trade.rs	-	
 zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/appearance_ops.rs	-	
@@ -3709,12 +3709,12 @@ zone/inventory.cpp Client::SummonItemIntoInventory	present	crates/zone/src/quest
 zone/inventory.cpp Client::SwapItem	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::SwapItemResync	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::TryStacking	present	crates/zone/src/corpse.rs	-	
-zone/inventory.cpp CopyBagContents	unknown		-	
+zone/inventory.cpp CopyBagContents	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::GetCustomItemData	excluded	S3 Perl	-	evidence.tsv
 zone/inventory.cpp EQ::InventoryProfile::GetItemStatValue	present	crates/eq-quest-lua/src/mob_api.rs	-	
 zone/inventory.cpp EQ::InventoryProfile::SetCustomItemData	excluded	S3 Perl	-	evidence.tsv
-zone/inventory.cpp GetDisenchantedBagID	unknown		-	
-zone/inventory.cpp IsSummonedBagID	unknown		-	
+zone/inventory.cpp GetDisenchantedBagID	present	crates/zone/src/inventory.rs	-	
+zone/inventory.cpp IsSummonedBagID	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp MakeItemLink	excluded	no caller: only named in comments of the packet struct headers (grep zone/ world/ common/)	-	evidence.tsv
 zone/loot.cpp NPC::AddItem	present	crates/zone/src/loot.rs	-	2 definitions
 zone/loot.cpp NPC::AddLootCash	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -7025,8 +7025,8 @@ zone/map.cpp Map::LineIntersectsZone	present	crates/eq-map/src/map.rs	-
 zone/map.cpp Map::LineIntersectsZoneNoZLeaps	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::Load	present	crates/eq-map/src/map.rs	-	
 zone/map.cpp Map::LoadMapFile	present	crates/eq-map/src/map.rs	-	
-zone/map.cpp Map::Map	unknown		-	
-zone/map.cpp Map::~Map	unknown		-	
+zone/map.cpp Map::Map	present	crates/eq-map/src/map.rs	-	evidence.tsv
+zone/map.cpp Map::~Map	excluded	a destructor	-	evidence.tsv
 zone/merc.cpp Client::CheckCanHireMerc	excluded	S2 mercenaries	-	
 zone/merc.cpp Client::CheckCanRetainMerc	excluded	S2 mercenaries	-	
 zone/merc.cpp Client::CheckCanSpawnMerc	excluded	S2 mercenaries	-	
@@ -7705,11 +7705,11 @@ zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs
 zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	-	evidence.tsv
 zone/object.cpp ZoneDatabase::UpdateObject	present	crates/zone/src/quest_objects.rs	-	
-zone/oriented_bounding_box.cpp CreateRotateMatrix	unknown		-	
-zone/oriented_bounding_box.cpp CreateScaleMatrix	unknown		-	
-zone/oriented_bounding_box.cpp CreateTranslateMatrix	unknown		-	
-zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	unknown		-	
-zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	unknown		-	
+zone/oriented_bounding_box.cpp CreateRotateMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp CreateScaleMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp CreateTranslateMatrix	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp OrientedBoundingBox::ContainsPoint	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/oriented_bounding_box.cpp OrientedBoundingBox::OrientedBoundingBox	present	crates/eq-map/src/water.rs	-	evidence.tsv
 zone/parcels.cpp Client::AddParcel	unknown		-	
 zone/parcels.cpp Client::DeleteParcel	unknown		-	
 zone/parcels.cpp Client::DoParcelCancel	present	crates/zone/src/parcels.rs	-	
@@ -7727,35 +7727,35 @@ zone/parcels.cpp Client::SendParcelIconStatus	present	crates/zone/src/parcels.rs
 zone/parcels.cpp Client::SendParcelRetrieveAck	unknown		-	
 zone/parcels.cpp Client::SendParcelStatus	present	crates/zone/src/parcels.rs	-	
 zone/pathfinder_interface.cpp IPathfinder::Load	present	crates/eq-map/src/pathfinder.rs	-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Clear	excluded	teardown: the Rust navmesh is dropped	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::DebugCommand	present	crates/zone/src/gmcmd_rest18.rs	-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindPath	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindRoute	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightNoConnections	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightOnPath	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetRandomLocation	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetPolyHeightOnPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::Load	present	crates/eq-map/src/pathfinder.rs	-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::PathfinderNavmesh	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::PathfinderNavmesh	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::ShowPath	unknown		-	
-zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::~PathfinderNavmesh	unknown		-	
-zone/pathfinder_null.cpp PathfinderNull::FindPath	unknown		-	
-zone/pathfinder_null.cpp PathfinderNull::FindRoute	unknown		-	
-zone/pathfinder_null.cpp PathfinderNull::GetRandomLocation	unknown		-	
+zone/pathfinder_nav_mesh.cpp PathfinderNavmesh::~PathfinderNavmesh	excluded	a destructor	-	evidence.tsv
+zone/pathfinder_null.cpp PathfinderNull::FindPath	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_null.cpp PathfinderNull::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_null.cpp PathfinderNull::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp DigitToWord	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::BuildGraph	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::BuildGraph	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::DebugCommand	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindPathNodeByCoordinates	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindRoute	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::GetRandomLocation	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::Load	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV2	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV3	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindPathNodeByCoordinates	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::FindRoute	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::GetRandomLocation	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::Load	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV2	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::LoadV3	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::NodeInfo	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::PathfinderWaypoint	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::PathfinderWaypoint	present	crates/eq-map/src/pathfinder.rs	-	evidence.tsv
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNode	unknown		-	
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNodes	unknown		-	
 zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	unknown		-	
-zone/pathfinder_waypoint.cpp PathfinderWaypoint::~PathfinderWaypoint	unknown		-	
+zone/pathfinder_waypoint.cpp PathfinderWaypoint::~PathfinderWaypoint	excluded	a destructor	-	evidence.tsv
 zone/pathing.cpp Client::SendPathPacket	present	crates/zone/src/find_person.rs	-	
 zone/pathing.cpp CullPoints	present	crates/zone/src/find_person.rs	-	
 zone/perl_bot.cpp Perl_Bot_AddBotItem	excluded	S1 bots	-	9 definitions
@@ -10126,16 +10126,16 @@ zone/position.cpp IsWithinAxisAlignedBox	present	crates/zone/src/bind_effects.rs
 zone/position.cpp IsWithinCircularArc	present	crates/eq-map/src/position.rs	-	
 zone/position.cpp IsWithinSquare	present	crates/eq-map/src/position.rs	-	evidence.tsv
 zone/position.cpp to_string	present	crates/eq-bot/src/bin/eq-bot-run.rs	-	3 definitions
-zone/qglobals.cpp QGlobalCache::AddGlobal	unknown		-	
+zone/qglobals.cpp QGlobalCache::AddGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/qglobals.cpp QGlobalCache::Combine	present	crates/zone/src/gmcmd_rest17.rs	-	
 zone/qglobals.cpp QGlobalCache::GetQGlobals	present	crates/zone/src/data_bucket.rs	-	
-zone/qglobals.cpp QGlobalCache::LoadBy	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByCharID	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByGlobalContext	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByNPCID	unknown		-	
-zone/qglobals.cpp QGlobalCache::LoadByZoneID	unknown		-	
-zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	unknown		-	
-zone/qglobals.cpp QGlobalCache::RemoveGlobal	unknown		-	
+zone/qglobals.cpp QGlobalCache::LoadBy	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByCharID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByGlobalContext	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByNPCID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::LoadByZoneID	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::PurgeExpiredGlobals	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
+zone/qglobals.cpp QGlobalCache::RemoveGlobal	excluded	the port keeps no quest global cache: the globals are read from the quest_globals table on each call (data_bucket.rs)	-	evidence.tsv
 zone/queryserv.cpp QueryServ::Connect	unknown		-	
 zone/queryserv.cpp QueryServ::HandleMessage	present	crates/queryserv/src/events.rs	-	
 zone/queryserv.cpp QueryServ::QueryServ	unknown		-	
@@ -10359,7 +10359,7 @@ zone/questmgr.cpp QuestManager::doanim	present	crates/eq-quest-lua/src/api.rs	-
 zone/questmgr.cpp QuestManager::echo	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::emote	excluded	only Perl calls it (the port runs Lua quests only)	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/zone/src/quest_spawn2.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/questmgr.cpp QuestManager::enabledtaskcount	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabletask	present	crates/eq-quest-lua/src/task_api.rs	-	evidence.tsv
 zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
@@ -10645,15 +10645,15 @@ zone/raids.cpp Raid::UpdateXTargetType	present	crates/zone/src/raid_roles.rs	-
 zone/raids.cpp Raid::UpdateXtargetMarkedNPC	present	crates/zone/src/raid_roles.rs	-	
 zone/raids.cpp Raid::VerifyRaid	present	crates/zone/src/raid_roles.rs	-	evidence.tsv
 zone/raids.cpp Raid::~Raid	excluded	trivial: empty destructor	-	evidence.tsv
-zone/raycast_mesh.cpp MyRaycastMesh::MyRaycastMesh	unknown		-	
-zone/raycast_mesh.cpp MyRaycastMesh::serialize	unknown		-	
+zone/raycast_mesh.cpp MyRaycastMesh::MyRaycastMesh	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp MyRaycastMesh::serialize	excluded	the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file	-	evidence.tsv
 zone/raycast_mesh.cpp computePlane	present	crates/eq-map/src/raycast.rs	-	
 zone/raycast_mesh.cpp createRaycastMesh	present	crates/eq-map/src/raycast.rs	-	
-zone/raycast_mesh.cpp intersectLineSegmentAABB	unknown		-	
-zone/raycast_mesh.cpp intersectRayAABB	unknown		-	
-zone/raycast_mesh.cpp loadRaycastMesh	unknown		-	
-zone/raycast_mesh.cpp rayIntersectsTriangle	unknown		-	
-zone/raycast_mesh.cpp serializeRaycastMesh	unknown		-	
+zone/raycast_mesh.cpp intersectLineSegmentAABB	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp intersectRayAABB	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp loadRaycastMesh	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp rayIntersectsTriangle	present	crates/eq-map/src/raycast.rs	-	evidence.tsv
+zone/raycast_mesh.cpp serializeRaycastMesh	excluded	the map cache file of the C++ (serialized raycast mesh) is not written; the Rust zone builds the mesh from the map file	-	evidence.tsv
 zone/shared_task_zone_messaging.cpp SharedTaskZoneMessaging::HandleWorldMessage	present	crates/zone/src/shared_tasks.rs	-	
 zone/sidecar_api/loot_simulator_controller.cpp SidecarApi::LootSimulatorController	unknown		-	
 zone/sidecar_api/sidecar_api.cpp CatchSidecarSignal	unknown		-	
@@ -10939,17 +10939,17 @@ zone/task_client_state.cpp ClientTaskState::AddReplayTimer	present	crates/zone/s
 zone/task_client_state.cpp ClientTaskState::AreTasksCompleted	present	crates/eq-quest-lua/src/task_api.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanAcceptNewTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::CanUpdate	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::CancelAllTasks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CancelAllTasks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CancelTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ClientTaskState	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::CompleteTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::CompleteTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::CompletedTasksInSet	present	crates/zone/src/quest_tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/task_client_state.cpp ClientTaskState::DisableTask	present	crates/zone/src/tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	unknown		-	
+zone/task_client_state.cpp ClientTaskState::DispatchEventTaskComplete	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnableTask	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::EnabledTaskCount	present	crates/zone/src/quest_tasks.rs	-	
-zone/task_client_state.cpp ClientTaskState::EndSharedTask	unknown		-	
+zone/task_client_state.cpp ClientTaskState::EndSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::FailTask	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::FindTask	present	crates/zone/src/quest_mob_get.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::GetActiveSharedTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10963,7 +10963,7 @@ zone/task_client_state.cpp ClientTaskState::HasActiveSharedTask	present	crates/z
 zone/task_client_state.cpp ClientTaskState::HasActiveTasks	excluded	no caller: declared in task_client_state.h, called nowhere (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::HasExploreTask	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::HasSlotForTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	unknown		-	
+zone/task_client_state.cpp ClientTaskState::IncrementDoneCount	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::IsTaskActive	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityActive	present	crates/zone/src/quest_api.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::IsTaskActivityCompleted	excluded	no caller: only the Client::IsTaskActivityCompleted wrapper in client.h, which nothing calls (grep zone/ world/ common/, Lua and Perl included)	-	evidence.tsv
@@ -10971,7 +10971,7 @@ zone/task_client_state.cpp ClientTaskState::IsTaskCompleted	unknown		-
 zone/task_client_state.cpp ClientTaskState::IsTaskEnabled	present	crates/zone/src/tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::KickPlayersSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::ListTaskTimers	present	crates/zone/src/task_timers.rs	-	
-zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	
+zone/task_client_state.cpp ClientTaskState::LockSharedTask	present	crates/zone/src/quest_mob_get.rs	-	
 zone/task_client_state.cpp ClientTaskState::ProcessTaskProximities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::RecordCompletedTask	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::RemoveTask	present	crates/zone/src/tasks.rs	-	evidence.tsv
@@ -10983,8 +10983,8 @@ zone/task_client_state.cpp ClientTaskState::SharedTaskIncrementDoneCount	present
 zone/task_client_state.cpp ClientTaskState::ShowClientTaskInfoMessage	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::ShowClientTasks	present	crates/zone/src/gmcmd_rest20.rs	-	
 zone/task_client_state.cpp ClientTaskState::SyncSharedTaskZoneClientDoneCountState	unknown		-	
-zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	unknown		-	
+zone/task_client_state.cpp ClientTaskState::TaskOutOfTime	present	crates/zone/src/task_manager.rs	-	
+zone/task_client_state.cpp ClientTaskState::TaskPeriodicChecks	present	crates/zone/src/alt_currency.rs	-	
 zone/task_client_state.cpp ClientTaskState::TaskTimeLeft	present	crates/zone/src/quest_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UncompleteTask	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UnlockActivities	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -10993,16 +10993,16 @@ zone/task_client_state.cpp ClientTaskState::UpdateTasks	present	crates/zone/src/
 zone/task_client_state.cpp ClientTaskState::UpdateTasksByNPC	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksForItem	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnDeliver	present	crates/zone/src/trade.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnExplore	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnKill	present	crates/zone/src/task_manager.rs	-	
-zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	unknown		-	
+zone/task_client_state.cpp ClientTaskState::UpdateTasksOnLoot	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnSpeakWith	present	crates/zone/src/task_manager.rs	-	
 zone/task_client_state.cpp ClientTaskState::UpdateTasksOnTouch	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_client_state.cpp ClientTaskState::~ClientTaskState	excluded	trivial: empty destructor; the Rust ClientTaskState is a plain value dropped with its client	-	evidence.tsv
 zone/task_client_state.cpp DeleteCompletedTaskFromDatabase	present	crates/zone/src/task_manager.rs	-	
-zone/task_manager.cpp TaskManager::CanOfferSharedTask	unknown		-	
+zone/task_manager.cpp TaskManager::CanOfferSharedTask	present	crates/zone/src/shared_tasks.rs	-	
 zone/task_manager.cpp TaskManager::EndCurrentDzTask	present	crates/zone/src/dz.rs	-	
-zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/quest_mob_ops.rs	-	2 definitions
+zone/task_manager.cpp TaskManager::EndSharedTask	present	crates/zone/src/task_manager.rs	-	2 definitions
 zone/task_manager.cpp TaskManager::FirstTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::GetActivityCount	present	crates/zone/src/tasks.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::GetCurrentDzTaskID	present	crates/eq-quest-lua/src/host.rs	-	
@@ -11017,7 +11017,7 @@ zone/task_manager.cpp TaskManager::LoadTaskSets	present	crates/zone/src/task_man
 zone/task_manager.cpp TaskManager::LoadTasks	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::NextTaskInSet	present	crates/zone/src/task_manager.rs	-	
 zone/task_manager.cpp TaskManager::SaveClientState	present	crates/zone/src/task_manager.rs	-	evidence.tsv
-zone/task_manager.cpp TaskManager::SendActiveTaskDescription	unknown		-	
+zone/task_manager.cpp TaskManager::SendActiveTaskDescription	present	crates/zone/src/alt_currency.rs	-	
 zone/task_manager.cpp TaskManager::SendActiveTaskToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendActiveTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/task_manager.cpp TaskManager::SendCompletedTasksToClient	present	crates/zone/src/task_manager.rs	-	evidence.tsv
@@ -11037,26 +11037,26 @@ zone/task_manager.cpp TaskManager::ValidateLevel	present	crates/zone/src/task_ma
 zone/tasks.cpp Client::HasTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::LoadClientTaskState	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/tasks.cpp Client::PurgeTaskTimers	present	crates/zone/src/gmcmd_rest30.rs	-	
-zone/tasks.cpp Client::RemoveClientTaskState	unknown		-	
+zone/tasks.cpp Client::RemoveClientTaskState	present	crates/zone/src/alt_currency.rs	-	
 zone/tasks.cpp Client::SendTaskActivityComplete	present	crates/zone/src/task_manager.rs	-	evidence.tsv
 zone/tasks.cpp Client::SendTaskComplete	excluded	no caller: the whole function is compiled out under #if 0 in tasks.cpp	-	evidence.tsv
-zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/task_manager.rs	-	evidence.tsv
+zone/tasks.cpp Client::SendTaskFailed	present	crates/zone/src/alt_currency.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/tasks.cpp Client::SendTaskRequestCooldownTimerMessage	present	crates/zone/src/task_manager.rs	-	
 zone/tasks.cpp Client::StartTaskRequestCooldownTimer	present	crates/zone/src/task_manager.rs	-	
 zone/titles.cpp Client::CheckTitle	unknown		-	
 zone/titles.cpp Client::EnableTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::RemoveTitle	present	crates/eq-quest-lua/src/api.rs	-	
 zone/titles.cpp Client::SetAATitle	present	crates/zone/src/titles.rs	-	
-zone/titles.cpp Client::SetTitleSuffix	unknown		-	
+zone/titles.cpp Client::SetTitleSuffix	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::CreateNewPlayerSuffix	unknown		-	
 zone/titles.cpp TitleManager::CreateNewPlayerTitle	present	crates/zone/src/gmcmd_rest3.rs	-	
 zone/titles.cpp TitleManager::GetEligibleTitles	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::GetPrefix	unknown		-	
 zone/titles.cpp TitleManager::GetSuffix	unknown		-	
 zone/titles.cpp TitleManager::HasTitle	unknown		-	
-zone/titles.cpp TitleManager::IsNewAATitleAvailable	unknown		-	
+zone/titles.cpp TitleManager::IsNewAATitleAvailable	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::IsNewTradeSkillTitleAvailable	present	crates/zone/src/titles.rs	-	
-zone/titles.cpp TitleManager::LoadTitles	unknown		-	
+zone/titles.cpp TitleManager::LoadTitles	present	crates/zone/src/titles.rs	-	evidence.tsv
 zone/titles.cpp TitleManager::MakeTitlesPacket	present	crates/zone/src/titles.rs	-	
 zone/titles.cpp TitleManager::TitleManager	unknown		-	
 zone/tradeskills.cpp Client::CanIncreaseTradeskill	present	crates/zone/src/tradeskills.rs	-	
@@ -11188,55 +11188,55 @@ zone/tribute.cpp Client::TributeItem	present	crates/zone/src/tribute.rs	-
 zone/tribute.cpp Client::TributeMoney	present	crates/zone/src/tribute.rs	-	
 zone/tribute.cpp ZoneDatabase::LoadTributes	present	crates/zone/src/live_opcodes.rs	-	
 zone/tune.cpp Mob::TuneACSum	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneAttackAnimation	unknown		-	
+zone/tune.cpp Mob::TuneAttackAnimation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneCalcEvasionBonus	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneCheckHitChance	unknown		-	
-zone/tune.cpp Mob::TuneClientAttack	unknown		-	
+zone/tune.cpp Mob::TuneCheckHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneClientAttack	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneClientGetMaxDamage	present	crates/zone/src/gmcmd_rest28.rs	-	
 zone/tune.cpp Mob::TuneClientGetMeanDamage	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneClientGetMinDamage	unknown		-	
-zone/tune.cpp Mob::TuneCommonOutgoingHitSuccess	unknown		-	
-zone/tune.cpp Mob::TuneDoAttack	unknown		-	
-zone/tune.cpp Mob::TuneGetACByPctMitigation	unknown		-	
-zone/tune.cpp Mob::TuneGetACMitigationPct	unknown		-	
-zone/tune.cpp Mob::TuneGetATKByPctMitigation	unknown		-	
-zone/tune.cpp Mob::TuneGetAccuracy	unknown		-	
-zone/tune.cpp Mob::TuneGetAccuracyByHitChance	unknown		-	
+zone/tune.cpp Mob::TuneClientGetMinDamage	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneCommonOutgoingHitSuccess	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneDoAttack	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetACByPctMitigation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetACMitigationPct	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetATKByPctMitigation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetAccuracy	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetAccuracyByHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneGetAvoidMeleeChance	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneGetAvoidance	unknown		-	
-zone/tune.cpp Mob::TuneGetAvoidanceByHitChance	unknown		-	
+zone/tune.cpp Mob::TuneGetAvoidance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetAvoidanceByHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneGetHitChance	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneGetOffense	unknown		-	
-zone/tune.cpp Mob::TuneGetStats	unknown		-	
-zone/tune.cpp Mob::TuneGetTotalDefense	unknown		-	
+zone/tune.cpp Mob::TuneGetOffense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetStats	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::TuneGetTotalDefense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneGetTotalToHit	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::TuneMeleeMitigation	unknown		-	
+zone/tune.cpp Mob::TuneMeleeMitigation	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/tune.cpp Mob::TuneNPCAttack	present	crates/zone/src/gmcmd_rest28.rs	-	
-zone/tune.cpp Mob::Tunecompute_defense	unknown		-	
-zone/tune.cpp Mob::Tunecompute_tohit	unknown		-	
-zone/tune.cpp Mob::Tuneoffense	unknown		-	
+zone/tune.cpp Mob::Tunecompute_defense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::Tunecompute_tohit	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
+zone/tune.cpp Mob::Tuneoffense	present	crates/zone/src/gmcmd_rest28.rs	-	evidence.tsv
 zone/water_map.cpp WaterMap::LoadWaterMapfile	present	crates/eq-map/src/water.rs	-	
 zone/water_map_v1.cpp WaterMapV1::BSPReturnRegionType	present	crates/eq-map/src/water.rs	-	
-zone/water_map_v1.cpp WaterMapV1::InLava	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InLiquid	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InPvP	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InVWater	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InWater	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::InZoneLine	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::Load	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::ReturnRegionType	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::WaterMapV1	unknown		-	
-zone/water_map_v1.cpp WaterMapV1::~WaterMapV1	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InLava	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InLiquid	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InPvP	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InVWater	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InWater	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::InZoneLine	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::Load	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::WaterMapV2	unknown		-	
-zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	unknown		-	
+zone/water_map_v1.cpp WaterMapV1::InLava	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InLiquid	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InPvP	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InVWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::InZoneLine	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::Load	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::ReturnRegionType	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::WaterMapV1	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v1.cpp WaterMapV1::~WaterMapV1	excluded	a destructor	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InLava	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InLiquid	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InPvP	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InVWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InWater	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::InZoneLine	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::Load	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::ReturnRegionType	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::WaterMapV2	present	crates/eq-map/src/water.rs	-	evidence.tsv
+zone/water_map_v2.cpp WaterMapV2::~WaterMapV2	excluded	a destructor	-	evidence.tsv
 zone/waypoints.cpp Bot::RunTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Bot::WalkTo	excluded	S1 bots	-	evidence.tsv
 zone/waypoints.cpp Mob::CalculateDistance	present	crates/zone/src/movement.rs	-	2 definitions
@@ -11494,7 +11494,7 @@ zone/zonedb.cpp ZoneDatabase::DeleteCharacterAAs	present	crates/zone/src/aa.rs	-
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterBandolier	present	crates/zone/src/bandolier.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::DeleteCharacterLeadershipAbilities	unknown		-	
+zone/zonedb.cpp ZoneDatabase::DeleteCharacterLeadershipAbilities	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterMaterialColor	present	crates/zone/src/appearance_ops.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterMemorizedSpell	present	crates/zone/src/spell_book.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DeleteCharacterSpell	unknown		-	
@@ -11505,14 +11505,14 @@ zone/zonedb.cpp ZoneDatabase::DeleteMerchantTemp	present	crates/zone/src/merchan
 zone/zonedb.cpp ZoneDatabase::DeleteWorldContainer	present	crates/zone/src/tradeskills.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DivergeCharacterInvSnapshotFromInventory	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::DivergeCharacterInventoryFromInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetBlockedSpellsCount	present	crates/zone/src/blocked_spells.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterBuriedCorpseCount	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseCount	present	crates/zone/src/data_bucket.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseDecayTimer	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseID	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetCharacterCorpseItemAt	present	crates/zone/src/data_bucket.rs	-	
-zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::GetEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetFactionData	present	crates/eq-formulas/src/formulas.rs	-	
 zone/zonedb.cpp ZoneDatabase::GetFactionIDsForNPC	present	crates/zone/src/combat_data.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::GetFactionName	present	crates/zone/src/combat_data.rs	-	evidence.tsv
@@ -11531,7 +11531,7 @@ zone/zonedb.cpp ZoneDatabase::LoadCharacterBandolier	present	crates/zone/src/zon
 zone/zonedb.cpp ZoneDatabase::LoadCharacterBindPoint	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterCorpses	present	crates/zone/src/player_corpse.rs	-	
-zone/zonedb.cpp ZoneDatabase::LoadCharacterCurrency	unknown		-	
+zone/zonedb.cpp ZoneDatabase::LoadCharacterCurrency	present	crates/zone/src/zonedb.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::LoadCharacterData	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterDisciplines	present	crates/zone/src/client_packet.rs	-	
 zone/zonedb.cpp ZoneDatabase::LoadCharacterEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	
@@ -11559,7 +11559,7 @@ zone/zonedb.cpp ZoneDatabase::NoRentExpired	present	crates/zone/src/inventory_db
 zone/zonedb.cpp ZoneDatabase::ParseCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::QGlobalPurge	present	crates/zone/src/profanity.rs	-	
 zone/zonedb.cpp ZoneDatabase::RefreshGroupFromDB	present	crates/zone/src/gmcmd_gap_a.rs	-	
-zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	unknown		-	
+zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::RemoveTempFactions	present	crates/zone/src/combat_data.rs	-	
 zone/zonedb.cpp ZoneDatabase::RestoreCharacterInvSnapshot	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveAuras	present	crates/zone/src/aura.rs	-	
@@ -11569,7 +11569,7 @@ zone/zonedb.cpp ZoneDatabase::SaveCharacterBinds	present	crates/zone/src/zonedb.
 zone/zonedb.cpp ZoneDatabase::SaveCharacterCorpse	present	crates/zone/src/player_corpse.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterCurrency	present	crates/zone/src/zonedb.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterData	present	crates/zone/src/zonedb.rs	-	
-zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	unknown		-	
+zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/zone/src/gmcmd_rest.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SaveCharacterEXPModifier	present	crates/zone/src/exp_modifiers.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterInvSnapshot	present	crates/zone/src/inventory_db.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveCharacterLanguage	present	crates/zone/src/gm_training.rs	-	evidence.tsv
@@ -11586,9 +11586,9 @@ zone/zonedb.cpp ZoneDatabase::SaveMerchantTemp	present	crates/zone/src/merchant.
 zone/zonedb.cpp ZoneDatabase::SavePetInfo	present	crates/zone/src/pets.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveWorldContainer	present	crates/zone/src/world_containers.rs	-	
 zone/zonedb.cpp ZoneDatabase::SaveZoneCFG	present	crates/zone/src/gmcmd_gap_b.rs	-	
-zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToGraveyard	unknown		-	
-zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToNonInstance	unknown		-	
-zone/zonedb.cpp ZoneDatabase::SetAAEXPModifierByCharID	unknown		-	
+zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToGraveyard	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SendCharacterCorpseToNonInstance	present	crates/zone/src/gmcmd_rest30.rs	-	evidence.tsv
+zone/zonedb.cpp ZoneDatabase::SetAAEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SetCharacterFactionLevel	present	crates/zone/src/faction.rs	-	
 zone/zonedb.cpp ZoneDatabase::SetEXPModifierByCharID	present	crates/zone/src/exp_modifiers.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::SetSpecialAttkFlag	present	crates/zone/src/quest_act_npc.rs	-	evidence.tsv
@@ -11602,14 +11602,14 @@ zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpse	present	crates/zone/src/play
 zone/zonedb.cpp ZoneDatabase::UpdateCharacterCorpseConsent	unknown		-	
 zone/zonedb.cpp ZoneDatabase::UpdateGMStatus	present	crates/zone/src/quest_mob_ops.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateItemRecast	present	crates/zone/src/item_use.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::UpdateKarma	unknown		-	
+zone/zonedb.cpp ZoneDatabase::UpdateKarma	present	crates/zone/src/client_process.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::UpdateRespawnTime	present	crates/zone/src/zone_npcs.rs	-	
-zone/zonedb.cpp ZoneDatabase::UpdateSpawn2Status	unknown		-	
+zone/zonedb.cpp ZoneDatabase::UpdateSpawn2Status	present	crates/zone/src/quest_spawn2.rs	-	
 zone/zonedb.cpp ZoneDatabase::UpdateTraderItemPrice	present	crates/zone/src/trader.rs	-	
 zone/zonedb.cpp ZoneDatabase::ValidateCharacterInvSnapshotTimestamp	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::ZDBInitVars	unknown		-	
+zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded	constructor reset of the C++ caches; the Rust Db has none	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::ZeroPlayerProfileCurrency	present	crates/zone/src/zonedb.rs	-	evidence.tsv
-zone/zonedb.cpp ZoneDatabase::ZoneDatabase	unknown		-	2 definitions
+zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded	construction	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::getZoneShutDownDelay	present	crates/zone/src/quest_zone_rows.rs	-	evidence.tsv
 zone/zonedb.cpp ZoneDatabase::~ZoneDatabase	excluded	a destructor	-	evidence.tsv
 zone/zoning.cpp Client::CanEnterZone	present	crates/zone/src/quest_mob_get.rs	-	
@@ -12443,26 +12443,26 @@ common/base_packet.cpp DumpPacketAscii	excluded	C++ infrastructure: Rust uses by
 common/base_packet.cpp DumpPacketBin	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/base_packet.cpp DumpPacketHex	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
 common/bazaar.cpp Bazaar::GetSearchResults	present	crates/zone/src/bazaar.rs	-	
-common/bodytypes.cpp BodyType::GetName	unknown		-	
-common/bodytypes.cpp BodyType::IsValid	unknown		-	
-common/classes.cpp ClassArmorType	unknown		-	
+common/bodytypes.cpp BodyType::GetName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
+common/bodytypes.cpp BodyType::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/classes.cpp ClassArmorType	excluded	S1 bots: only the bot heal rotations call it	-	evidence.tsv
 common/classes.cpp GetClassIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/classes.cpp GetPlayerClassAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/classes.cpp GetPlayerClassBit	present	crates/eq-formulas/src/formulas.rs	-	
 common/classes.cpp GetPlayerClassValue	present	crates/zone/src/item_data.rs	-	
 common/classes.cpp IsCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsChainClass	unknown		-	
-common/classes.cpp IsClothClass	unknown		-	
+common/classes.cpp IsChainClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/classes.cpp IsClothClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsHeroicINTCasterClass	unknown		-	
-common/classes.cpp IsHeroicWISCasterClass	unknown		-	
+common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
+common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	-	evidence.tsv
 common/classes.cpp IsHybridClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsINTCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
-common/classes.cpp IsLeatherClass	unknown		-	
+common/classes.cpp IsLeatherClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsNonSpellFighterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsPlateClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/classes.cpp IsPlayerClass	present	crates/eq-formulas/src/formulas.rs	-	
-common/classes.cpp IsSpellFighterClass	unknown		-	
+common/classes.cpp IsSpellFighterClass	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/classes.cpp IsWISCasterClass	present	crates/zone/src/spell_restriction.rs	-	evidence.tsv
 common/cli/eqemu_command_handler.cpp DisplayDebug	unknown		-	
 common/cli/eqemu_command_handler.cpp HandleMenu	present	crates/loginserver/src/cli.rs	-	
@@ -12532,19 +12532,19 @@ common/database.cpp Database::ClearAllGroups	present	crates/eq-db-repos/src/ext/
 common/database.cpp Database::ClearAllRaidDetails	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaidLeaders	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearAllRaids	present	crates/eq-db-repos/src/ext/groups_raids.rs	-	evidence.tsv
-common/database.cpp Database::ClearBuyerDetails	unknown		-	
-common/database.cpp Database::ClearGroup	unknown		-	
-common/database.cpp Database::ClearGroupLeader	unknown		-	
+common/database.cpp Database::ClearBuyerDetails	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearGroup	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearGroupLeader	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::ClearGuildOnlineStatus	present	crates/world/src/db.rs	-	evidence.tsv
-common/database.cpp Database::ClearInvSnapshots	unknown		-	
+common/database.cpp Database::ClearInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/database.cpp Database::ClearMerchantTemp	present	crates/world/src/db.rs	-	evidence.tsv
-common/database.cpp Database::ClearRaid	unknown		-	
-common/database.cpp Database::ClearRaidDetails	unknown		-	
-common/database.cpp Database::ClearRaidLeader	unknown		-	
-common/database.cpp Database::ClearTraderDetails	unknown		-	
+common/database.cpp Database::ClearRaid	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearRaidDetails	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearRaidLeader	present	crates/world/src/db.rs	-	evidence.tsv
+common/database.cpp Database::ClearTraderDetails	present	crates/world/src/db.rs	-	evidence.tsv
 common/database.cpp Database::Connect	unknown		-	
 common/database.cpp Database::CopyCharacter	present	crates/eq-db-repos/src/copy_character.rs	-	
-common/database.cpp Database::CountInvSnapshots	unknown		-	
+common/database.cpp Database::CountInvSnapshots	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/database.cpp Database::CreateAccount	present	crates/world/src/db.rs	-	
 common/database.cpp Database::Database	unknown		-	2 definitions
 common/database.cpp Database::Decode	present	crates/zone/src/leadership.rs	-	
@@ -12580,7 +12580,7 @@ common/database.cpp Database::GetRaidLeadershipInfo	unknown		-
 common/database.cpp Database::GetServerType	present	crates/zone/src/zone.rs	-	
 common/database.cpp Database::GetVariable	present	crates/world/src/world.rs	-	
 common/database.cpp Database::IsNameUsed	present	crates/zone/src/gm_opcodes.rs	-	
-common/database.cpp Database::IsPetNameUsed	unknown		-	
+common/database.cpp Database::IsPetNameUsed	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/database.cpp Database::LoadVariables	present	crates/zone/src/db.rs	-	
 common/database.cpp Database::LoginIP	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::MoveCharacterToZone	present	crates/world/src/dbchar.rs	-	evidence.tsv
@@ -12597,7 +12597,7 @@ common/database.cpp Database::SetIPExemption	present	crates/eq-quest-lua/src/hos
 common/database.cpp Database::SetIngame	present	crates/zone/src/zonedb.rs	-	
 common/database.cpp Database::SetLFG	unknown		-	
 common/database.cpp Database::SetLFP	unknown		-	
-common/database.cpp Database::SetLocalPassword	unknown		-	
+common/database.cpp Database::SetLocalPassword	present	crates/zone/src/gmcmd_sub_gap.rs	-	evidence.tsv
 common/database.cpp Database::SetLoginFlags	present	crates/world/src/dbchar.rs	-	evidence.tsv
 common/database.cpp Database::SetRaidGroupLeaderInfo	unknown		-	
 common/database.cpp Database::SetVariable	unknown		-	
@@ -12605,7 +12605,7 @@ common/database.cpp Database::SourceDatabaseTableFromUrl	unknown		-
 common/database.cpp Database::SourceSqlFromUrl	unknown		-	
 common/database.cpp Database::UpdateAdventureStatsEntry	present	crates/eq-db-repos/src/ext/account_features.rs	-	evidence.tsv
 common/database.cpp Database::UpdateLiveChar	present	crates/world/src/dbchar.rs	-	evidence.tsv
-common/database.cpp Database::UpdateName	unknown		-	
+common/database.cpp Database::UpdateName	present	crates/zone/src/gm_opcodes.rs	-	evidence.tsv
 common/database.cpp Database::UpdateNameByID	unknown		-	
 common/database.cpp Database::~Database	excluded	a destructor	-	evidence.tsv
 common/database/database_dump_service.cpp DatabaseDumpService::BuildCredentialsFile	present	crates/eq-db-update/src/dump.rs	-	evidence.tsv
@@ -12669,7 +12669,7 @@ common/database/database_update.cpp DatabaseUpdate::HasPendingUpdates	present	cr
 common/database/database_update.cpp DatabaseUpdate::InjectBotsVersionColumn	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::InjectCustomVersionColumn	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::SetContentDatabase	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
-common/database/database_update.cpp DatabaseUpdate::SetDatabase	unknown		-	
+common/database/database_update.cpp DatabaseUpdate::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::SetSkipBackup	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::ShouldRunMigration	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
 common/database/database_update.cpp DatabaseUpdate::UpdateManifest	present	crates/eq-db-update/src/lib.rs	-	evidence.tsv
@@ -12683,11 +12683,11 @@ common/database_instances.cpp Database::CheckInstanceExpired	present	crates/zone
 common/database_instances.cpp Database::CleanupInstanceCorpses	present	crates/world/src/db.rs	-	
 common/database_instances.cpp Database::CreateInstance	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::DeleteInstance	present	crates/world/src/adventure.rs	-	
-common/database_instances.cpp Database::FlagInstanceByGroupLeader	unknown		-	
-common/database_instances.cpp Database::FlagInstanceByRaidLeader	unknown		-	
+common/database_instances.cpp Database::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
+common/database_instances.cpp Database::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetCharactersInInstance	present	crates/zone/src/instances.rs	-	
 common/database_instances.cpp Database::GetInstanceID	present	crates/zone/src/instances.rs	-	
-common/database_instances.cpp Database::GetInstanceIDs	unknown		-	
+common/database_instances.cpp Database::GetInstanceIDs	present	crates/eq-quest-lua/src/eq_lookup_api.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetInstanceVersion	present	crates/zone/src/zone_boot.rs	-	
 common/database_instances.cpp Database::GetInstanceZoneID	present	crates/zone/src/instances.rs	-	evidence.tsv
 common/database_instances.cpp Database::GetTimeRemainingInstance	present	crates/zone/src/instances.rs	-	
@@ -12718,14 +12718,14 @@ common/dbcore.cpp DBcore::ping	excluded	C++ infrastructure: Rust uses mysql_asyn
 common/dbcore.cpp DBcore::~DBcore	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/deity.cpp Deity::GetBitmask	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/deity.cpp Deity::GetName	present	crates/eq-quest-lua/src/api.rs	-	
-common/deity.cpp Deity::IsValid	unknown		-	
+common/deity.cpp Deity::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/discord/discord.cpp Discord::FormatDiscordMessage	present	crates/zone/src/log_relay.rs	-	
-common/discord/discord.cpp Discord::SendPlayerEventMessage	unknown		-	
+common/discord/discord.cpp Discord::SendPlayerEventMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/discord/discord.cpp Discord::SendWebhookMessage	present	crates/ucs/src/discord.rs	-	
-common/discord/discord.cpp Discord::ValidateWebhookUrl	unknown		-	
+common/discord/discord.cpp Discord::ValidateWebhookUrl	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
-common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	unknown		-	
+common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	present	crates/ucs/src/discord.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -12744,7 +12744,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerPacket	present	crates/
 common/dynamic_zone_base.cpp DynamicZoneBase::CreateServerRemoveAllMembersPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetDatabaseMemberCount	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	present	crates/zone/src/gmcmd_dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberIds	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
@@ -12785,7 +12785,7 @@ common/dynamic_zone_lockout.cpp DzLockout::GetSecondsRemaining	present	crates/zo
 common/dynamic_zone_lockout.cpp DzLockout::GetTimeRemainingStrs	present	crates/zone/src/dz_db.rs	-	
 common/dynamic_zone_lockout.cpp DzLockout::IsSame	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::serialize	unknown		-	
-common/emu_constants.cpp AccountStatus::GetName	unknown		-	
+common/emu_constants.cpp AccountStatus::GetName	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv
 common/emu_constants.cpp Bug::GetID	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Bug::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Bug::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
@@ -12793,15 +12793,15 @@ common/emu_constants.cpp ComparisonType::GetName	present	crates/zone/src/gm_tabl
 common/emu_constants.cpp ComparisonType::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetAppearanceTypeMap	present	crates/zone/src/gmcmd_more.rs	-	
 common/emu_constants.cpp EQ::constants::GetAppearanceTypeName	present	crates/zone/src/gmcmd_more.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetConsiderColorMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetConsiderColorMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetConsiderColorName	present	crates/zone/src/quest_mob_get.rs	-	
-common/emu_constants.cpp EQ::constants::GetConsiderLevelMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetConsiderLevelMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetConsiderLevelName	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetEmoteEventTypeMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetEmoteEventTypeMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetEmoteEventTypeName	present	crates/zone/src/gmcmd_rest20.rs	-	
-common/emu_constants.cpp EQ::constants::GetEmoteTypeMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetEmoteTypeMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetEmoteTypeName	present	crates/zone/src/gmcmd_rest20.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetEnvironmentalDamageName	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetFlyModeMap	present	crates/zone/src/gm_names.rs	-	
 common/emu_constants.cpp EQ::constants::GetFlyModeName	present	crates/zone/src/stats_window.rs	-	
@@ -12809,29 +12809,29 @@ common/emu_constants.cpp EQ::constants::GetLanguageMap	present	crates/zone/src/g
 common/emu_constants.cpp EQ::constants::GetLanguageName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetSpawnAnimationMap	present	crates/zone/src/gmcmd_rest21.rs	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetSpawnAnimationName	present	crates/zone/src/gmcmd_rest21.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetStuckBehaviorMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetStuckBehaviorMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetStuckBehaviorName	present	crates/zone/src/gmcmd_npcedit.rs	-	evidence.tsv
-common/emu_constants.cpp EQ::constants::GetWeatherTypeMap	unknown		-	
+common/emu_constants.cpp EQ::constants::GetWeatherTypeMap	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp EQ::constants::GetWeatherTypeName	unknown		-	
-common/emu_constants.cpp EQ::invtype::GetInvTypeSize	unknown		-	
+common/emu_constants.cpp EQ::invtype::GetInvTypeSize	excluded	only the EQ::InventorySlot class (no caller) and the other client versions call it	-	evidence.tsv
 common/emu_constants.cpp LDoNTheme::GetBitmask	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp LDoNTheme::GetName	present	crates/zone/src/data_bucket.rs	-	
 common/emu_constants.cpp LDoNTheme::IsValid	present	crates/zone/src/gmcmd_rest20.rs	-	
 common/emu_constants.cpp PetCommand::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
-common/emu_constants.cpp PetCommand::IsValid	unknown		-	
+common/emu_constants.cpp PetCommand::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp PetType::GetName	present	crates/eq-quest-lua/src/mob_misc_api.rs	-	
-common/emu_constants.cpp PetType::IsValid	unknown		-	
+common/emu_constants.cpp PetType::IsValid	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp SpecialAbility::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp SpecialAbility::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
-common/emu_constants.cpp Stance::GetIndex	unknown		-	
+common/emu_constants.cpp Stance::GetIndex	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_constants.cpp Stance::GetName	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_constants.cpp Stance::IsValid	present	crates/zone/src/gm_tables.rs	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansion	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionBit	unknown		-	
+common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ConvertClientVersionToExpansionsMask	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertExpansionBitToExpansion	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionBit	unknown		-	
-common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionsMask	unknown		-	
+common/emu_versions.cpp EQ::expansions::ConvertExpansionBitToExpansion	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/emu_versions.cpp EQ::expansions::ConvertExpansionToExpansionsMask	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/emu_versions.cpp EQ::expansions::ExpansionName	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/emu_versions.cpp EQ::versions::ClientVersionName	excluded	S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only	-	evidence.tsv
 common/emu_versions.cpp EQ::versions::ConvertClientVersionBitToClientVersion	excluded	S4 client versions other than RoF2: client and mob version conversions; the port serves RoF2 only	-	evidence.tsv
@@ -12936,11 +12936,11 @@ common/eqdb.cpp EQDB::insert_id	excluded	C++ infrastructure: Rust uses mysql_asy
 common/eqdb.cpp EQDB::query	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/eqdb_res.cpp EQDBRes::fetch_row_array	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
 common/eqdb_res.cpp EQDBRes::fetch_row_hash	excluded	C++ infrastructure: Rust uses mysql_async and crates/eq-db-repos	-	evidence.tsv
-common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	unknown		-	
+common/eqemu_config.cpp EQEmuConfig::CheckUcsConfigConversion	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/eqemu_config.cpp EQEmuConfig::Dump	unknown		-	
 common/eqemu_config.cpp EQEmuConfig::GetByName	present	crates/world/src/web_interface.rs	-	
-common/eqemu_config.cpp EQEmuConfig::GetUCSHost	unknown		-	
-common/eqemu_config.cpp EQEmuConfig::GetUCSPort	unknown		-	
+common/eqemu_config.cpp EQEmuConfig::GetUCSHost	present	crates/zone/src/config.rs	-	evidence.tsv
+common/eqemu_config.cpp EQEmuConfig::GetUCSPort	present	crates/zone/src/config.rs	-	evidence.tsv
 common/eqemu_config.cpp EQEmuConfig::parse_config	present	crates/world/src/config.rs	-	
 common/eqemu_exception.cpp Exception::Exception	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/eqemu_exception.cpp Exception::full_description	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -12969,11 +12969,11 @@ common/eqemu_logsys.cpp EQEmuLogSys::SilenceConsoleLogging	excluded	C++ infrastr
 common/eqemu_logsys.cpp EQEmuLogSys::StartFileLogs	present	crates/eq-log/src/sys.rs	-	evidence.tsv
 common/eqemu_logsys.cpp str_end	excluded	C++ infrastructure: Rust uses crates/eq-log	-	evidence.tsv
 common/eqtime.cpp EQTime::AddMinutes	present	crates/zone/src/eqtime.rs	-	
-common/eqtime.cpp EQTime::EQTime	unknown		-	2 definitions
+common/eqtime.cpp EQTime::EQTime	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::GetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::IsDayTime	present	crates/zone/src/blocked_spells.rs	-	
 common/eqtime.cpp EQTime::IsInbetweenTime	present	crates/zone/src/eqtime.rs	-	
-common/eqtime.cpp EQTime::IsNightTime	unknown		-	
+common/eqtime.cpp EQTime::IsNightTime	present	crates/zone/src/blocked_spells.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::IsTimeBefore	present	crates/zone/src/eqtime.rs	-	
 common/eqtime.cpp EQTime::SetCurrentEQTimeOfDay	present	crates/zone/src/eqtime.rs	-	evidence.tsv
 common/eqtime.cpp EQTime::ToString	present	crates/zone/src/eqtime.rs	-	
@@ -13065,10 +13065,10 @@ common/evolving_items.cpp EvolvingItemsManager::LoadEvolvingItems	present	crates
 common/evolving_items.cpp EvolvingItemsManager::LoadPlayerEvent	present	crates/zone/src/player_events_more.rs	-	
 common/evolving_items.cpp EvolvingItemsManager::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
 common/evolving_items.cpp EvolvingItemsManager::SetDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
-common/extprofile.cpp InitExtendedProfile	unknown		-	
-common/extprofile.cpp SetExtendedProfile	unknown		-	
+common/extprofile.cpp InitExtendedProfile	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/extprofile.cpp SetExtendedProfile	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/faction.cpp CalculateFaction	present	crates/eq-formulas/src/formulas.rs	-	
-common/faction.cpp FactionValueToString	unknown		-	
+common/faction.cpp FactionValueToString	present	crates/zone/src/gmcmd_rest26.rs	-	evidence.tsv
 common/faction.cpp IsOfEqualRace	present	crates/eq-formulas/src/formulas.rs	-	
 common/faction.cpp IsOfIndiffRace	present	crates/eq-formulas/src/formulas.rs	-	
 common/file.cpp File::Exists	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -13077,15 +13077,15 @@ common/file.cpp File::GetContents	excluded	C++ infrastructure: Rust uses std, to
 common/file.cpp File::GetCwd	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/file.cpp File::Makedir	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::BaseGuildManager	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::CheckGMStatus	unknown		-	
+common/guild_base.cpp BaseGuildManager::CheckGMStatus	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CheckPermission	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::ClearGuilds	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::CreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::CreateGuildRepoFromGuildInfo	unknown		-	
+common/guild_base.cpp BaseGuildManager::CreateGuildRepoFromGuildInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::DeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::DoesAccountContainAGuildLeader	unknown		-	
 common/guild_base.cpp BaseGuildManager::FindGuildByLeader	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::ForceRankUpdate	unknown		-	
+common/guild_base.cpp BaseGuildManager::ForceRankUpdate	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetAltFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetBankerFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetCharInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13093,7 +13093,7 @@ common/guild_base.cpp BaseGuildManager::GetDisplayedRank	unknown		-
 common/guild_base.cpp BaseGuildManager::GetEntireGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildBankerStatus	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildByGuildID	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::GetGuildChannel	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetGuildChannel	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildIDByCharacterID	unknown		-	
 common/guild_base.cpp BaseGuildManager::GetGuildIDByName	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildMOTD	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13102,16 +13102,16 @@ common/guild_base.cpp BaseGuildManager::GetGuildName	present	crates/zone/src/gui
 common/guild_base.cpp BaseGuildManager::GetGuildNameByID	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildRankName	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetGuildTributeTimeRemaining	present	crates/world/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::GetGuildURL	unknown		-	
+common/guild_base.cpp BaseGuildManager::GetGuildURL	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GetRankName	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GuildExists	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::GuildInfo::GuildInfo	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::IsCharacterInGuild	unknown		-	
-common/guild_base.cpp BaseGuildManager::IsGuildLeader	unknown		-	
+common/guild_base.cpp BaseGuildManager::IsGuildLeader	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::LoadGuilds	present	crates/world/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::LocalDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::MakeGuildList	present	crates/world/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::QueryWithLogging	unknown		-	
+common/guild_base.cpp BaseGuildManager::QueryWithLogging	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::RankInfo::RankInfo	unknown		-	
 common/guild_base.cpp BaseGuildManager::RefreshGuild	present	crates/world/src/guilds.rs	-	
 common/guild_base.cpp BaseGuildManager::RenameGuild	present	crates/zone/src/gmcmd_rest11.rs	-	evidence.tsv
@@ -13124,13 +13124,13 @@ common/guild_base.cpp BaseGuildManager::SetGuildMOTD	present	crates/zone/src/gui
 common/guild_base.cpp BaseGuildManager::SetGuildRank	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::SetGuildURL	unknown		-	
 common/guild_base.cpp BaseGuildManager::SetPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::SetTributeFlag	unknown		-	
+common/guild_base.cpp BaseGuildManager::SetTributeFlag	excluded	no caller (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::StoreGuildDB	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbAltFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbBankerFlag	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::UpdateDbGuild	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbGuild	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildChannel	unknown		-	
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildFavor	present	crates/world/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbGuildLeader	present	crates/zone/src/guild_ops.rs	-	evidence.tsv
@@ -13143,7 +13143,7 @@ common/guild_base.cpp BaseGuildManager::UpdateDbMemberOnline	present	crates/zone
 common/guild_base.cpp BaseGuildManager::UpdateDbMemberTributeEnabled	present	crates/zone/src/guild_tribute.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbPublicNote	present	crates/zone/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbRenameGuild	present	crates/zone/src/gmcmd_rest11.rs	-	evidence.tsv
-common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	unknown		-	
+common/guild_base.cpp BaseGuildManager::UpdateDbTributeFlag	excluded	only SetTributeFlag calls it, which nothing calls (grep zone/ world/ common/)	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::UpdateDbTributeTimeRemaining	present	crates/world/src/guilds.rs	-	evidence.tsv
 common/guild_base.cpp BaseGuildManager::_CreateGuild	present	crates/zone/src/guild_tribute.rs	-	
 common/guild_base.cpp BaseGuildManager::_StoreGuildDB	present	crates/zone/src/guilds.rs	-	evidence.tsv
@@ -13156,8 +13156,8 @@ common/inventory_profile.cpp EQ::InventoryProfile::CalcSlotId	present	crates/eq-
 common/inventory_profile.cpp EQ::InventoryProfile::CanItemFitInContainer	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::CheckNoDrop	present	crates/zone/src/doors.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::CleanDirty	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::CountAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::CountItemEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
@@ -13168,8 +13168,8 @@ common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	present
 common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetItem	present	crates/eq-quest-lua/src/api.rs	-	2 definitions
 common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInst	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	unknown		-	
-common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	unknown		-	
+common/inventory_profile.cpp EQ::InventoryProfile::GetSlotByItemInstCollection	excluded	only GetSlotByItemInst calls it (the Lua GetSlotByItemInst answers the slots of the instances it handed out)	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::HasAugmentEquippedByID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasEvolvingItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::HasItem	present	crates/eq-quest-lua/src/host.rs	-	
 common/inventory_profile.cpp EQ::InventoryProfile::HasItemByLoreGroup	present	crates/eq-quest-lua/src/host.rs	-	
@@ -13246,13 +13246,13 @@ common/item_data.cpp EQ::ItemData::IsClassCommon	present	crates/zone/src/item_da
 common/item_data.cpp EQ::ItemData::IsClassEquipable	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsEquipable	present	crates/zone/src/item_data.rs	-	
 common/item_data.cpp EQ::ItemData::IsPetUsable	present	crates/zone/src/trade.rs	-	evidence.tsv
-common/item_data.cpp EQ::ItemData::IsQuestItem	unknown		-	
+common/item_data.cpp EQ::ItemData::IsQuestItem	present	crates/zone/src/trade.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsRaceEquipable	present	crates/zone/src/item_data.rs	-	evidence.tsv
 common/item_data.cpp EQ::ItemData::IsType1HWeapon	unknown		-	
 common/item_data.cpp EQ::ItemData::IsType2HWeapon	unknown		-	
-common/item_data.cpp EQ::ItemData::IsTypeShield	unknown		-	
-common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	unknown		-	
-common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	unknown		-	
+common/item_data.cpp EQ::ItemData::IsTypeShield	excluded	S1 bots: only bot.cpp calls it	-	evidence.tsv
+common/item_data.cpp EQ::item::ConvertAugTypeBitToAugType	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/item_data.cpp EQ::item::ConvertAugTypeToAugTypeBit	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::AddGUIDToMap	present	crates/zone/src/item_instance.rs	-	
 common/item_instance.cpp EQ::ItemInstance::AvailableAugmentSlot	present	crates/eq-quest-lua/src/eq_misc.rs	-	
 common/item_instance.cpp EQ::ItemInstance::AvailableWearSlot	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -13279,9 +13279,9 @@ common/item_instance.cpp EQ::ItemInstance::GetItem	present	crates/eq-quest-lua/s
 common/item_instance.cpp EQ::ItemInstance::GetItemAgi	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemArmorClass	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemAttack	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	unknown		-	
-common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageBody	unknown		-	2 definitions
-common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageRace	unknown		-	2 definitions
+common/item_instance.cpp EQ::ItemInstance::GetItemBackstabDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageBody	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
+common/item_instance.cpp EQ::ItemInstance::GetItemBaneDamageRace	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemCR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemCha	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemClairvoyance	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
@@ -13291,7 +13291,7 @@ common/item_instance.cpp EQ::ItemInstance::GetItemDSMitigation	excluded	never ca
 common/item_instance.cpp EQ::ItemInstance::GetItemDamageShield	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemDex	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemElementalDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemElementalFlag	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemEndur	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemFR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemGuildFavor	unknown		-	
@@ -13314,13 +13314,13 @@ common/item_instance.cpp EQ::ItemInstance::GetItemHeroicWis	excluded	never calle
 common/item_instance.cpp EQ::ItemInstance::GetItemID	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemInt	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemMagical	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemMagical	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemMana	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemManaRegen	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemPR	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemRecommendedLevel	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemRegen	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::GetItemRequiredLevel	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::GetItemRequiredLevel	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemSkillsStat	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemSpellDamage	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::GetItemSta	excluded	never called upstream (only itself, for the augments)	-	evidence.tsv
@@ -13344,7 +13344,7 @@ common/item_instance.cpp EQ::ItemInstance::IsClassEquipable	present	crates/zone/
 common/item_instance.cpp EQ::ItemInstance::IsDroppable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsEquipable	present	crates/zone/src/item_data.rs	-	2 definitions
 common/item_instance.cpp EQ::ItemInstance::IsNoneEmptyContainer	present	crates/zone/src/item_instance.rs	-	evidence.tsv
-common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	unknown		-	
+common/item_instance.cpp EQ::ItemInstance::IsOrnamentationAugment	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsRaceEquipable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsSlotAllowed	present	crates/zone/src/item_instance.rs	-	evidence.tsv
 common/item_instance.cpp EQ::ItemInstance::IsStackable	present	crates/zone/src/item_instance.rs	-	evidence.tsv
@@ -13636,9 +13636,9 @@ common/json_config.cpp EQ::JsonConfigFile::GetVariableString	excluded	C++ infras
 common/json_config.cpp EQ::JsonConfigFile::JsonConfigFile	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
 common/json_config.cpp EQ::JsonConfigFile::Load	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
 common/json_config.cpp EQ::JsonConfigFile::Save	excluded	C++ infrastructure: Rust reads its JSON config with serde_json	-	evidence.tsv
-common/light_source.cpp EQ::LightSourceProfile::Clear	unknown		-	
-common/light_source.cpp EQ::LightSource_Struct::Clear	unknown		-	
-common/light_source.cpp EQ::LightSource_Struct::LightSource_Struct	unknown		-	
+common/light_source.cpp EQ::LightSourceProfile::Clear	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/light_source.cpp EQ::LightSource_Struct::Clear	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/light_source.cpp EQ::LightSource_Struct::LightSource_Struct	excluded	construction	-	evidence.tsv
 common/light_source.cpp EQ::lightsource::IsLevelGreater	present	crates/zone/src/inventory_profile.rs	-	
 common/light_source.cpp EQ::lightsource::TypeToLevel	present	crates/zone/src/inventory_profile.rs	-	
 common/md5.cpp MD5::Final	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14258,7 +14258,7 @@ common/ptimer.cpp PersistentTimer::SetTimer	present	crates/zone/src/ptimer.rs	-	
 common/ptimer.cpp PersistentTimer::Start	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::Store	present	crates/zone/src/ptimer.rs	-	evidence.tsv
 common/ptimer.cpp PersistentTimer::get_current_time	excluded	C++ infrastructure: Rust uses std time	-	evidence.tsv
-common/races.cpp GetGenderName	unknown		-	
+common/races.cpp GetGenderName	present	crates/zone/src/gmcmd_npcedit.rs	-	evidence.tsv
 common/races.cpp GetPlayerRaceAbbreviation	present	crates/zone/src/quest_mob_get.rs	-	
 common/races.cpp GetPlayerRaceBit	present	crates/eq-quest-lua/src/eq_spell_api.rs	-	
 common/races.cpp GetPlayerRaceValue	present	crates/zone/src/aa.rs	-	
@@ -14266,16 +14266,16 @@ common/races.cpp GetRaceGenderDefaultHeight	present	crates/eq-quest-lua/src/host
 common/races.cpp GetRaceIDFromPlayerRaceValue	present	crates/zone/src/bazaar.rs	-	
 common/races.cpp GetRaceIDName	present	crates/eq-quest-lua/src/api.rs	-	
 common/races.cpp IsPlayerRace	present	crates/eq-quest-lua/src/get_api.rs	-	
-common/races.cpp RaceAppearance::IsValidBeard	unknown		-	
-common/races.cpp RaceAppearance::IsValidBeardColor	unknown		-	
-common/races.cpp RaceAppearance::IsValidDetail	unknown		-	
-common/races.cpp RaceAppearance::IsValidEyeColor	unknown		-	
-common/races.cpp RaceAppearance::IsValidFace	unknown		-	
-common/races.cpp RaceAppearance::IsValidHair	unknown		-	
-common/races.cpp RaceAppearance::IsValidHairColor	unknown		-	
-common/races.cpp RaceAppearance::IsValidHeritage	unknown		-	
-common/races.cpp RaceAppearance::IsValidTattoo	unknown		-	
-common/races.cpp RaceAppearance::IsValidWoad	unknown		-	
+common/races.cpp RaceAppearance::IsValidBeard	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidBeardColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidDetail	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidEyeColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidFace	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidHair	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidHairColor	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidHeritage	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidTattoo	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
+common/races.cpp RaceAppearance::IsValidWoad	excluded	S1 bots: only the bot commands (zone/bot_commands/) call it	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::RDTSC_Collector	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getAverage	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
 common/rdtsc.cpp RDTSC_Collector::getTotalDuration	excluded	C++ infrastructure: Rust uses std, tokio and its crates	-	evidence.tsv
@@ -14309,17 +14309,17 @@ common/rulesys.cpp RuleManager::_FindRule	present	crates/zone/src/rules.rs	-	evi
 common/rulesys.cpp RuleManager::_GetRuleName	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
 common/rulesys.cpp RuleManager::_GetRuleNotes	excluded	only UpdateInjectedRules and RestoreRuleNotes read the notes, and world does not run them (crates/world/src/lib.rs)	-	evidence.tsv
 common/rulesys.cpp RuleManager::_SaveRule	present	crates/zone/src/gmcmd_rest13.rs	-	evidence.tsv
-common/say_link.cpp EQ::SayLinkEngine::GenerateLink	unknown		-	
+common/say_link.cpp EQ::SayLinkEngine::GenerateLink	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::GenerateQuestSaylink	present	crates/eq-quest-lua/src/api.rs	-	
-common/say_link.cpp EQ::SayLinkEngine::GetOrSaveSaylink	unknown		-	
+common/say_link.cpp EQ::SayLinkEngine::GetOrSaveSaylink	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
 common/say_link.cpp EQ::SayLinkEngine::InjectSaylinksIfNotExist	present	crates/eq-quest-lua/src/saylink_inject.rs	-	
-common/say_link.cpp EQ::SayLinkEngine::LoadCachedSaylinks	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::Reset	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::generate_body	unknown		-	
-common/say_link.cpp EQ::SayLinkEngine::generate_text	unknown		-	
-common/say_link.cpp EQ::saylink::DegenerateLinkBody	unknown		-	
-common/say_link.cpp EQ::saylink::GenerateLinkBody	unknown		-	
+common/say_link.cpp EQ::SayLinkEngine::LoadCachedSaylinks	present	crates/zone/src/data_bucket.rs	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::Reset	excluded	the Rust link functions keep no engine state to reset	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::SayLinkEngine	excluded	construction	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::generate_body	present	crates/zone/src/inventory.rs	-	evidence.tsv
+common/say_link.cpp EQ::SayLinkEngine::generate_text	present	crates/zone/src/inventory.rs	-	evidence.tsv
+common/say_link.cpp EQ::saylink::DegenerateLinkBody	present	crates/zone/src/gmcmd_cmds.rs	-	evidence.tsv
+common/say_link.cpp EQ::saylink::GenerateLinkBody	present	crates/zone/src/inventory.rs	-	evidence.tsv
 common/say_link.cpp Saylink::Create	present	crates/eq-quest-lua/src/api.rs	-	
 common/say_link.cpp Saylink::Silent	present	crates/eq-quest-lua/src/api.rs	-	
 common/serialize_buffer.cpp SerializeBuffer::Grow	excluded	C++ infrastructure: Rust uses byte vectors and the readers and writers of crates/eq-rof2	-	evidence.tsv
@@ -14405,18 +14405,18 @@ common/skill_caps.cpp SkillCaps::GetSkillCap	present	crates/eq-formulas/src/form
 common/skill_caps.cpp SkillCaps::GetSkillCapMaxLevel	present	crates/zone/src/tradeskills.rs	-	
 common/skill_caps.cpp SkillCaps::GetSkillTrainLevel	present	crates/zone/src/gm_training.rs	-	
 common/skill_caps.cpp SkillCaps::LoadSkillCaps	present	crates/zone/src/combat_data.rs	-	
-common/skill_caps.cpp SkillCaps::ReloadSkillCaps	unknown		-	
-common/skill_caps.cpp SkillCaps::SetContentDatabase	unknown		-	
-common/skills.cpp EQ::SkillProfile::GetSkill	unknown		-	
-common/skills.cpp EQ::SkillProfile::SkillProfile	unknown		-	
-common/skills.cpp EQ::skills::GetBaseDamage	unknown		-	
+common/skill_caps.cpp SkillCaps::ReloadSkillCaps	present	crates/zone/src/gmcmd_rest32.rs	-	evidence.tsv
+common/skill_caps.cpp SkillCaps::SetContentDatabase	excluded	trivial: setter or accessor of a database pointer; Rust passes the Db	-	evidence.tsv
+common/skills.cpp EQ::SkillProfile::GetSkill	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/skills.cpp EQ::SkillProfile::SkillProfile	excluded	no caller (grep zone/ world/ common/, Lua included)	-	evidence.tsv
+common/skills.cpp EQ::skills::GetBaseDamage	present	crates/zone/src/special_attacks.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::GetExtraDamageSkills	unknown		-	
-common/skills.cpp EQ::skills::GetSkillMeleePushForce	unknown		-	
-common/skills.cpp EQ::skills::GetSkillName	unknown		-	
+common/skills.cpp EQ::skills::GetSkillMeleePushForce	present	crates/zone/src/combat.rs	-	evidence.tsv
+common/skills.cpp EQ::skills::GetSkillName	present	crates/zone/src/gm_names.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::GetSkillTypeMap	present	crates/zone/src/gm_names.rs	-	
 common/skills.cpp EQ::skills::IsBardInstrumentSkill	present	crates/eq-formulas/src/formulas.rs	-	
-common/skills.cpp EQ::skills::IsCastingSkill	unknown		-	
-common/skills.cpp EQ::skills::IsSpecializedSkill	unknown		-	
+common/skills.cpp EQ::skills::IsCastingSkill	present	crates/zone/src/spells.rs	-	evidence.tsv
+common/skills.cpp EQ::skills::IsSpecializedSkill	present	crates/world/src/charcreate.rs	-	evidence.tsv
 common/skills.cpp EQ::skills::IsTradeskill	present	crates/world/src/charcreate.rs	-	evidence.tsv
 common/spdat.cpp AegolismStackingIsArmorClassSpell	present	crates/zone/src/spell_data.rs	-	
 common/spdat.cpp AegolismStackingIsSymbolSpell	present	crates/zone/src/spell_data.rs	-	

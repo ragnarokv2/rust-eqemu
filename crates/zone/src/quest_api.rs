@@ -850,22 +850,7 @@ impl Server {
                 .await;
             }
             HostAction::Spawn2Enabled { spawn2_id, enabled } => {
-                if let Some(z) = self.zone.as_mut()
-                    && let Some(s) = z
-                        .spawns
-                        .spawn2_list
-                        .iter_mut()
-                        .find(|s| s.spawn2_id == spawn2_id)
-                {
-                    s.enabled = enabled;
-                }
-                self.db
-                    .raw(&format!(
-                        "UPDATE {} SET enabled = {} WHERE id = {spawn2_id}",
-                        self.db.t("spawn2"),
-                        u8::from(enabled)
-                    ))
-                    .await;
+                self.quest_spawn2_status(spawn2_id, enabled).await;
             }
             HostAction::SignalClient { client, signal } => {
                 self.quest_event_player(Event::Signal, client as u16, &signal.to_string());

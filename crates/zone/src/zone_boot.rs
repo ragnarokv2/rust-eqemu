@@ -437,6 +437,7 @@ impl Server {
         if self.rules.b("TaskSystem:EnableTaskSystem") {
             // an error is logged and remembered there (`TaskManager::unread`)
             let _ = self.tasks.load_tasks(&self.db).await;
+            self.task_reward_links().await;
         }
         let Some(z) = self.zone.as_mut() else {
             return false;

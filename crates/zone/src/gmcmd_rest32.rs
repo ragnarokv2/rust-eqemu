@@ -283,6 +283,7 @@ impl Server {
             };
             self.queue_task_state(id).await;
             self.writer.flush(cid).await;
+            self.cancel_all_tasks(id);
         }
         let _ = self.load_tasks().await;
         for id in ids {

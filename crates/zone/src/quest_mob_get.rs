@@ -1506,9 +1506,23 @@ impl Server {
                     self.set_start_zone(id, n, a[1] as f32, a[2] as f32, a[3] as f32, 0.0);
                 }
             }
+            // ClientTaskState::CompleteTask (task_manager.rs)
             "CompleteTask" => {
                 if self.entity.clients.contains_key(&id) {
-                    self.complete_task(id, n).await;
+                    self.client_complete_task(id, n).await;
+                }
+            }
+            // Client:LockSharedTask(lock) / Client:EndSharedTask([send_fail]): ClientTaskState::LockSharedTask /
+            // ClientTaskState::EndSharedTask of the client's shared task
+            "LockSharedTask" => self.lock_shared_task(id, a[0] != 0.0),
+            "EndSharedTask" => {
+                let t = self
+                    .entity
+                    .clients
+                    .get(&id)
+                    .map_or(0, |c| c.tasks.active_shared_task.task_id);
+                if t != crate::tasks::TASKSLOTEMPTY {
+                    self.end_shared_task(id, t, a[0] != 0.0);
                 }
             }
             "FailTask" => {

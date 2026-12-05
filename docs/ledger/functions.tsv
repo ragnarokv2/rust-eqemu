@@ -1916,7 +1916,7 @@ zone/dynamic_zone.cpp DynamicZone::MovePCInto	present	crates/zone/src/dz.rs	-
 zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	-	evidence.tsv
-zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	evidence.tsv entry not needed (the scan says present)
 zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::ProcessSetSwitchID	present	crates/zone/src/dz.rs	-	evidence.tsv
@@ -11864,11 +11864,11 @@ world/console.cpp RegisterConsoleFunctions	excluded	S6b telnet console	-
 world/dynamic_zone.cpp DynamicZone::CacheMemberStatuses	present	crates/world/src/dz_process.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::CheckExpireWarning	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::CheckLeader	present	crates/world/src/dz_process.rs	-	
-world/dynamic_zone.cpp DynamicZone::ChooseNewLeader	unknown		-	
+world/dynamic_zone.cpp DynamicZone::ChooseNewLeader	present	crates/zone/src/dz.rs	-	
 world/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::GetDatabase	excluded	trivial: accessor returning the world database global; Rust uses World::db	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::Process	present	crates/world/src/dz_mgr.rs	-	
-world/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	unknown		-	
+world/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	
 world/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SendZoneMemberStatuses	present	crates/world/src/dz_process.rs	-	
@@ -11878,14 +11878,14 @@ world/dynamic_zone.cpp DynamicZone::SendZonesExpireWarning	present	crates/world/
 world/dynamic_zone.cpp DynamicZone::SendZonesLeaderChanged	present	crates/world/src/dz_mgr.rs	-	evidence.tsv
 world/dynamic_zone.cpp DynamicZone::SetNewLeader	present	crates/world/src/dz_mgr.rs	-	
 world/dynamic_zone.cpp DynamicZone::SetSecondsRemaining	present	crates/world/src/dz_process.rs	-	
-world/dynamic_zone_manager.cpp DynamicZoneManager::CacheAllFromDatabase	unknown		-	
-world/dynamic_zone_manager.cpp DynamicZoneManager::CacheNewDynamicZone	unknown		-	
+world/dynamic_zone_manager.cpp DynamicZoneManager::CacheAllFromDatabase	excluded	world keeps no dynamic zone cache (crates/world/src/dz.rs): its dz pass and answers read the database	-	evidence.tsv
+world/dynamic_zone_manager.cpp DynamicZoneManager::CacheNewDynamicZone	excluded	world keeps no dynamic zone cache: ServerOP_DzCreated has nothing to cache (the zones reload from the database)	-	evidence.tsv
 world/dynamic_zone_manager.cpp DynamicZoneManager::DynamicZoneManager	present	crates/world/src/world.rs	-	evidence.tsv
 world/dynamic_zone_manager.cpp DynamicZoneManager::HandleZoneMessage	present	crates/world/src/dz.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::LoadTemplates	present	crates/world/src/shared_tasks.rs	-	evidence.tsv
 world/dynamic_zone_manager.cpp DynamicZoneManager::Process	present	crates/world/src/dz_process.rs	-	
 world/dynamic_zone_manager.cpp DynamicZoneManager::PurgeExpiredDynamicZones	present	crates/world/src/dz_process.rs	-	
-world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	unknown		-	
+world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	excluded	answers from world's cache, which the port does not keep; each zone asks per dynamic zone (ServerOP_DzGetMemberStatuses, dz_send_member_statuses)	-	evidence.tsv
 world/dynamic_zone_manager.cpp DynamicZoneManager::TryCreate	present	crates/world/src/dz_mgr.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::callGetGuildDetails	present	crates/world/src/console_cmds2.rs	-	
 world/eqemu_api_world_data_service.cpp EQEmuApiWorldDataService::get	present	crates/world/src/console_cmds2.rs	-	

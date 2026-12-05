@@ -4242,3 +4242,6 @@ functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src
 functions	zone/entity.cpp EntityList::EncounterProcess	excluded		only sweeps encounters flagged remove_me; the quest engine's unload_encounter drops them at once
 functions	zone/zonedb.cpp ZoneDatabase::AddBuyLine	excluded		no caller upstream
 functions	zone/zonedb.cpp ZoneDatabase::UpdateBuyLine	excluded		no caller upstream
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::CacheAllFromDatabase	excluded		world keeps no dynamic zone cache (crates/world/src/dz.rs): its dz pass and answers read the database
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::CacheNewDynamicZone	excluded		world keeps no dynamic zone cache: ServerOP_DzCreated has nothing to cache (the zones reload from the database)
+functions	world/dynamic_zone_manager.cpp DynamicZoneManager::SendBulkMemberStatuses	excluded		answers from world's cache, which the port does not keep; each zone asks per dynamic zone (ServerOP_DzGetMemberStatuses, dz_send_member_statuses)

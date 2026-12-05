@@ -1498,6 +1498,19 @@ impl Server {
         for id in scanners {
             self.handle_door_open(id);
         }
+        // ClearFeignMemory: each remembered client still here lets go of the NPC (RemoveXTarget)
+        let forgotten: Vec<(u16, Vec<u16>)> = self
+            .entity
+            .npcs
+            .iter_mut()
+            .filter(|(_, n)| !n.combat.feign_forgotten.is_empty())
+            .map(|(id, n)| (*id, std::mem::take(&mut n.combat.feign_forgotten)))
+            .collect();
+        for (id, cids) in forgotten {
+            for cid in cids {
+                self.client_remove_xtarget(cid, id);
+            }
+        }
         // EVENT_WAYPOINT_ARRIVE (the waypoint number the NPC reached)
         let arrivals: Vec<(u16, i32)> = self
             .entity

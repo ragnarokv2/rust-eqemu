@@ -3,9 +3,9 @@
 //! fear point to fear point with the same movement engine an NPC uses, run on a stand-in `Npc`
 //! (`Client::fear_run`) whose position follows the client's. Input that would act for the client is ignored
 //! while it runs (`IsAIControlled`: position updates, casting, item clicks, auto attack, chat, animations).
-//! `Character:ProcessFearedProximity` keeps the proximity events of a running client. Not ported: the charm
-//! side of `AI_Process` (a charmed client attacking for its owner: no client charm), restoring the target and the sitting animation on release (the client
-//! stands).
+//! `Character:ProcessFearedProximity` keeps the proximity events of a running client. The charm side of
+//! `AI_Process` is `client_charm.rs`. Not ported: restoring the target and the sitting animation on release (the
+//! client stands).
 
 use std::sync::Arc;
 
@@ -62,7 +62,8 @@ impl Server {
         };
         (n.current_hp, n.max_hp) = (hp, max);
         n.buffs.rooted = c.buffs.rooted;
-        n.buffs.feared = true;
+        // a charmed client's stand-in only walks where the charm AI sends it (client_charm.rs)
+        n.buffs.feared = c.charmed_by.is_none() || c.buffs.feared;
         n.buffs.speed = c.buffs.speed;
     }
 
@@ -139,7 +140,11 @@ impl Server {
                 };
                 Self::sync_stand_in(c, &mut n);
                 // a casting client waits: the think timer is only checked when it is not
-                if !c.casting.is_casting() && !c.combat.dead && n.ai_think_timer.check() {
+                if c.charmed_by.is_none()
+                    && !c.casting.is_casting()
+                    && !c.combat.dead
+                    && n.ai_think_timer.check()
+                {
                     crate::ai::engaged_step(&mut ctx, &mut n, sp.random.as_mut(), None);
                 }
                 movement::process(&mut ctx, &mut n);

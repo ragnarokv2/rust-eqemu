@@ -147,6 +147,7 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .position(|&s| !is_spell(s))
             .map_or(-1, |p| p as i64))
     });
+    // Client::GetDiscSlotBySpellID
     m.add_method("GetDiscSlotBySpellID", |_, e, spell: i64| {
         crate::api::client_only(e, "GetDiscSlotBySpellID")?;
         Ok(e.host

@@ -106,6 +106,7 @@ impl Server {
             let Some(n) = self.entity.npcs.get(&nid) else {
                 continue;
             };
+            // Mob::IsOnFeignMemory
             let has_aggro = n.combat.hate.contains(id) || n.combat.feign_memory.contains(&id);
             if !has_aggro || n.ai.special[FEIGN_DEATH_IMMUNITY] != 0 {
                 continue;
@@ -269,6 +270,14 @@ impl crate::combat::Combat {
         if self.feign_memory.is_empty() {
             self.feign_remember = crate::timer::Timer::disabled();
         }
+    }
+
+    /// `Mob::ClearFeignMemory`: the memory empties and its timer stops; the ids wait in `feign_forgotten`
+    /// for the server's `RemoveXTarget` (the caller resets the last-fighting delay).
+    pub(crate) fn clear_feign_memory(&mut self) {
+        self.feign_forgotten
+            .extend(std::mem::take(&mut self.feign_memory));
+        self.feign_remember = crate::timer::Timer::disabled();
     }
 }
 

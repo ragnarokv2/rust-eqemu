@@ -712,6 +712,7 @@ impl Db {
 
     /// The names of the requester's raid (leader first, then by raid group) or group (leader first), or
     /// just the requester.
+    /// (`ExpeditionRequest::CanRaidRequest`, `ExpeditionRequest::CanGroupRequest`)
     async fn request_names(&self, char_id: u32, name: &str) -> (bool, String, Vec<String>) {
         let Ok(mut c) = self.conn().await else {
             return (false, name.to_string(), vec![name.to_string()]);
@@ -772,6 +773,7 @@ impl Db {
         req.leader_name = leader_name;
         // a raid larger than the expedition: the leader and the lowest groups first, all checked
         let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        // ExpeditionRequest::CanMembersJoin
         let entries = {
             let Ok(mut c) = self.conn().await else {
                 return req;
@@ -813,6 +815,7 @@ impl Db {
             return req;
         }
         let ids: Vec<u32> = entries.iter().map(|e| e.id).collect();
+        // ExpeditionRequest::CheckMembersForConflicts, ExpeditionRequest::SaveLeaderLockouts
         let lockouts = self.dz_lockouts_of(&ids, &dz.name).await;
         let mut leader_replay = false;
         if let Some(ll) = lockouts.get(&req.leader_id) {
@@ -825,6 +828,7 @@ impl Db {
             if e.dz_id != 0 {
                 conflicts = true;
                 req.messages.push(Text(format!(
+                    // ExpeditionRequest::SendLeaderMemberInExpedition
                     "{char_name} attempted to create an expedition but {} already belongs to one.",
                     e.name
                 )));
@@ -838,6 +842,7 @@ impl Db {
                     conflicts = true;
                     req.messages.push(if is_solo {
                         Str(
+                            // ExpeditionRequest::SendLeaderMemberReplayLockout
                             str_id::DZ_REPLAY_YOU,
                             vec![d.to_string(), h.to_string(), m.to_string()],
                         )
@@ -853,6 +858,7 @@ impl Db {
                 {
                     conflicts = true;
                     req.messages.push(Str(
+                        // ExpeditionRequest::SendLeaderMemberEventLockout
                         str_id::DZ_EVENT_TIMER,
                         vec![
                             e.name.clone(),
@@ -865,6 +871,7 @@ impl Db {
                 }
             }
         }
+        // ExpeditionRequest::IsPlayerCountValidated (the leader hears `req.messages`: ExpeditionRequest::SendLeaderMessage)
         let count_ok = gm_bypass || req.members.len() as u32 >= dz.min_players;
         if !conflicts && !count_ok {
             req.messages.push(Str(

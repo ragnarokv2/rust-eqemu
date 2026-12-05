@@ -511,6 +511,7 @@ impl Npc {
                 max_end: 0,
                 buffs: Default::default(),
                 casting: Default::default(),
+                spell_power_distance_mod: 0,
                 combat: Default::default(),
             },
             npc_type: t.clone(),

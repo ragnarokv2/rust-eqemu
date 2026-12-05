@@ -116,6 +116,9 @@ impl CombatData {
         };
         let base = ok(db.repo::<BaseRow>().all(&mut conn).await, "LoadBaseData");
         let caps = ok(db.repo::<SkillCaps>().all(&mut conn).await, "LoadSkillCaps");
+        // Zone::LoadNPCFactions, Zone::LoadNPCFaction, Zone::LoadNPCFactionAssociations,
+        // Zone::LoadNPCFactionAssociation, Zone::LoadFactionAssociations, Zone::LoadFactionAssociation: every row at
+        // boot instead of the zone's NPCs' ones as they spawn (what a later spawn needs is already there)
         let npc = ok(
             db.repo::<NpcFaction>().all(&mut conn).await,
             "LoadNPCFaction",
@@ -218,6 +221,7 @@ impl CombatData {
 
     /// `NPC::primary_faction` from `SetNPCFactionID` -> `GetFactionIDsForNPC`: a non-positive
     /// npc_faction_id is its own (special) primary faction.
+    /// (`Zone::GetNPCFaction(id)->primaryfaction`)
     pub fn primary_faction(&self, npc_faction_id: i32) -> i32 {
         if npc_faction_id <= 0 {
             npc_faction_id

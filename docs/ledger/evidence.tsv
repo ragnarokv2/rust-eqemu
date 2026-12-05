@@ -2850,6 +2850,7 @@ functions	queryserv/zoneserver.cpp ZoneServer::~ZoneServer	excluded		teardown
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	present	crates/zone/src/dz.rs	pub async fn dz_add_member(&mut self, dz_id: u32, add: DzMember) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::RemoveInternalMember	present	crates/zone/src/dz.rs	pub async fn dz_remove_member(&mut self, dz_id: u32, char_id: u32) -> bool {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	present	crates/zone/src/dz.rs	pub async fn handle_dz_swap_player(&mut self, id: u16, d: &[u8]) {
+functions	common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	present	crates/zone/src/dz.rs	pub(crate) fn dz_set_member_status(&mut self, char_id: u32, status: u8) {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	present	crates/zone/src/dz_db.rs	pub fn member_by_name(&self, name: &str) -> Option<&DzMember> {
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::CreateInstance	present	crates/zone/src/dz_db.rs	.create_instance(iid, dz.zone_id, dz.version, dz.duration)
 functions	common/dynamic_zone_base.cpp DynamicZoneBase::DynamicZoneBase	present	crates/zone/src/dz_db.rs	pub struct Dz {
@@ -3933,6 +3934,8 @@ functions	common/events/player_event_logs.cpp PlayerEventLogs::ValidateDatabaseC
 functions	common/events/player_event_logs.cpp PlayerEventLogs::LoadDatabaseConnection	excluded		trivial: setter or accessor of a database pointer; Rust passes the Db
 functions	common/profanity_manager.cpp EQ::ProfanityManager::IsCensorshipActive	excluded		the redaction runs whenever the list is not empty; no separate flag
 functions	common/profanity_manager.cpp EQ::ProfanityManager::check_for_existing_entry	excluded		the list is deduplicated when it is loaded (load_profanity)
+functions	zone/lua_mod.cpp PutExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is sent
+functions	zone/lua_mod.cpp GetExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is read back
 functions	common/classes.cpp IsHeroicWISCasterClass	present	crates/zone/src/bonuses.rs	let caster = matches!(class, 2 | 3 | 4 | 6 | 10 | 15);
 functions	common/classes.cpp IsHeroicINTCasterClass	present	crates/zone/src/bonuses.rs	if matches!(class, 5 | 11 | 12 | 13 | 14) {
 functions	common/skills.cpp EQ::skills::GetSkillMeleePushForce	present	crates/zone/src/combat.rs	pub(crate) fn melee_push(
@@ -4168,5 +4171,21 @@ functions	zone/zonedb.cpp ZoneDatabase::SaveCharacterDiscipline	present	crates/z
 functions	zone/zonedb.cpp ZoneDatabase::RemoveBuyLine	present	crates/zone/src/barter.rs	async fn remove_buy_line(&mut self, id: u16, slot: u32) {
 functions	zone/zonedb.cpp ZoneDatabase::ZoneDatabase	excluded		construction
 functions	zone/zonedb.cpp ZoneDatabase::ZDBInitVars	excluded		constructor reset of the C++ caches; the Rust Db has none
-functions	zone/lua_mod.cpp PutExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is sent
-functions	zone/lua_mod.cpp GetExtraAttackOptions	excluded		the port's melee hooks get no ExtraAttackOptions (the hits that reach them carry none), so no opts table is read back
+lua-api	NPCLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs	m.add_method("GetLootList"
+functions	zone/aggro.cpp EntityList::GetHatedCount	excluded		only mercenaries call it (merc.cpp, lua_merc/perl_merc); mercenaries are not ported
+functions	zone/aggro.cpp Mob::CheckPositioningLosFN	excluded		only bots call it (bot.cpp combat positioning); bots are not ported
+functions	zone/dynamic_zone.cpp DynamicZone::DynamicZone	excluded		a C++ constructor; the Rust Dz is a plain struct (dz_db.rs)
+functions	zone/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	excluded		the zone's dynamic zones are a map by id (dz_of_client / dz lookups in dz.rs)
+functions	zone/dynamic_zone.cpp DynamicZone::GetDatabase	excluded		the C++ base-class accessor for the database pointer; the Rust Server holds its db
+functions	zone/dynamic_zone.cpp FindDynamicZone	excluded		a C++ lookup helper over the zone's map; the Rust map is read directly
+functions	zone/dynamic_zone.cpp DynamicZone::HasCharacterLockout	excluded		no caller upstream; the lockout checks are Dz::has_lockout and dz_character_lockouts
+functions	zone/encounter.cpp Encounter::Encounter	excluded		a C++ constructor; an encounter is a name the quest engine keeps (eq.load_encounter)
+functions	zone/encounter.cpp Encounter::Process	excluded		it only reports remove_me to the entity list; a Rust encounter is dropped when its quest unloads it
+functions	zone/encounter.cpp Encounter::~Encounter	excluded		a C++ destructor
+functions	zone/expedition_request.cpp ExpeditionRequest::ExpeditionRequest	excluded		a C++ constructor; the request is Request::default() in dz_request (dz_db.rs)
+functions	zone/pathfinder_waypoint.cpp DigitToWord	excluded		pathfinder_waypoint.cpp is not in zone/CMakeLists.txt upstream (the grid pathfinder was dropped); the navmesh pathfinder is ported
+functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::DebugCommand	excluded		pathfinder_waypoint.cpp is not compiled upstream; #path is the navmesh pathfinder's
+functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::NodeInfo	excluded		pathfinder_waypoint.cpp is not compiled upstream
+functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNode	excluded		pathfinder_waypoint.cpp is not compiled upstream
+functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowNodes	excluded		pathfinder_waypoint.cpp is not compiled upstream
+functions	zone/pathfinder_waypoint.cpp PathfinderWaypoint::ShowPath	excluded		pathfinder_waypoint.cpp is not compiled upstream

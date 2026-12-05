@@ -610,7 +610,7 @@ Client:UpdateGroupAAs	present	crates/eq-quest-lua		method
 Client:UpdateLDoNPoints	present	crates/eq-quest-lua		method
 Client:UpdateTaskActivity	present	crates/eq-quest-lua		method
 Client:UseAugmentContainer	present	crates/eq-quest-lua		method
-Client:UseDiscipline	missing			method
+Client:UseDiscipline	present	crates/eq-quest-lua		method
 Client:WorldKick	present	crates/eq-quest-lua		method
 ClientList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
 ClientVersion.RoF	present	crates/eq-quest-lua		constant
@@ -2120,7 +2120,7 @@ NPC:StartSwarmTimer	present	crates/eq-quest-lua		method
 NPC:StopWandering	present	crates/eq-quest-lua		method
 NPC:UpdateWaypoint	present	crates/eq-quest-lua		method
 NPCList.entries (property)	present	crates/eq-quest-lua/src/api.rs		evidence.tsv
-NPCLootList.entries (property)	missing			property
+NPCLootList.entries (property)	present	crates/eq-quest-lua/src/mob_api.rs		evidence.tsv
 Object:ClearEntityVariables	present	crates/eq-quest-lua		method
 Object:ClearUser	present	crates/eq-quest-lua		method
 Object:Close	present	crates/eq-quest-lua		method

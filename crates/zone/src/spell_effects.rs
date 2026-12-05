@@ -753,13 +753,16 @@ impl Server {
 
         let mut trigger_done = false;
         let mut summoned: Option<crate::item_instance::ItemInstance> = None;
-        // shortcut: the distance is the caster's to the target at the landing, not the AE center's at the cast
-        let distance_mod = match (self.mob_pos(caster), self.mob_pos(target)) {
-            (Some(a), Some(b)) => {
-                let d2: f32 = (0..3).map(|k| (a[k] - b[k]).powi(2)).sum();
-                spell_power_distance_mod(entry, d2.sqrt())
+        // Mob::SpellEffect: the SpellPowerDistanceMod the cast set (`note_distance_mods`); any other spell clears it
+        let distance_mod = if is_distance_modifier_spell(entry) {
+            self.entity
+                .mob_ref(target)
+                .map_or(0, |m| m.spell_power_distance_mod)
+        } else {
+            if let Some(m) = self.entity.mob_mut(target) {
+                m.spell_power_distance_mod = 0;
             }
-            _ => 0,
+            0
         };
         for (i, &effect) in s.effect_id.iter().enumerate() {
             // spellbonuses.NegateEffects: a buff of the target that negates this effect keeps it from applying
@@ -1997,13 +2000,50 @@ pub(crate) fn npc_calc_max_hp(n: &mut crate::npc::Npc) {
     n.mob.current_hp = n.mob.current_hp.min(max);
 }
 
+/// `IsDistanceModifierSpell`
+pub(crate) fn is_distance_modifier_spell(entry: &SpellData) -> bool {
+    let e = &entry.extra.ints;
+    e.max_dist > e.min_dist && (e.max_dist_mod != 0.0 || e.min_dist_mod != 0.0)
+}
+
+impl Server {
+    /// `CalcSpellPowerDistanceMod` on the mobs a cast picked (SpellFinished, AESpell): a single target by its
+    /// distance from the caster, the targets of an area spell by theirs from its center.
+    pub(crate) fn note_distance_mods(
+        &mut self,
+        caster: u16,
+        center: u16,
+        entry: &SpellData,
+        targets: &[u16],
+    ) {
+        if !is_distance_modifier_spell(entry) {
+            return;
+        }
+        let single = crate::spell_targets::cast_action(entry.formula.target_type, entry.range)
+            == crate::spell_targets::CastAction::Single;
+        let Some(origin) = self.mob_pos(if single { caster } else { center }) else {
+            return;
+        };
+        for &t in targets {
+            let Some(p) = self.mob_pos(t) else {
+                continue;
+            };
+            let d2: f32 = (0..3).map(|k| (p[k] - origin[k]).powi(2)).sum();
+            let m = spell_power_distance_mod(entry, d2.sqrt());
+            if let Some(mob) = self.entity.mob_mut(t) {
+                mob.spell_power_distance_mod = m;
+            }
+        }
+    }
+}
+
 /// `Mob::CalcSpellPowerDistanceMod`: for a distance modifier spell (`IsDistanceModifierSpell`), the percent of its
 /// effect values at `distance`: from the min distance mod to the max one along the clamped distance (0: no change).
 pub(crate) fn spell_power_distance_mod(entry: &SpellData, distance: f32) -> i32 {
-    let e = &entry.extra.ints;
-    if e.max_dist <= e.min_dist || (e.max_dist_mod == 0.0 && e.min_dist_mod == 0.0) {
+    if !is_distance_modifier_spell(entry) {
         return 0;
     }
+    let e = &entry.extra.ints;
     let d = distance.clamp(e.min_dist, e.max_dist);
     let m = e.min_dist_mod
         + (d - e.min_dist) * ((e.max_dist_mod - e.min_dist_mod) / (e.max_dist - e.min_dist));
@@ -2128,7 +2168,9 @@ pub(crate) mod tests {
     }
 
     /// `Mob::CalcSpellPowerDistanceMod`: a distance modifier spell's values scale from its min distance mod to
-    /// its max one along the distance (clamped); a nuke at half the range does 1.5 times its damage.
+    /// its max one along the distance (clamped), measured when the cast picks its targets: a single target from
+    /// the caster (a nuke at half the range does 1.5 times its damage), an area spell's from its center. A spell
+    /// that is no distance modifier clears the mod.
     #[tokio::test]
     async fn a_distance_modifier_spell_scales_with_the_distance() {
         let (mut s, caster, npc) = zone_fixture();
@@ -2145,8 +2187,35 @@ pub(crate) mod tests {
         s.entity.clients.get_mut(&caster).unwrap().position = [0.0, 0.0, 0.0, 0.0];
         s.entity.npcs.get_mut(&npc).unwrap().position = [50.0, 0.0, 0.0, 0.0];
         s.spells.insert_for_test(sp.clone());
-        s.land_spell(caster, npc, &sp_mob(&s, caster), &sp).await;
+        s.spell_finished(caster, npc, &Arc::new(sp.clone())).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 85);
+        assert_eq!(s.entity.npcs[&npc].spell_power_distance_mod, 150);
+        // an area spell centered on the NPC: a second NPC 25 from it takes 1.25 times, whatever the caster's distance
+        let other = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            }),
+            0,
+            [75.0, 0.0, 0.0, 0.0],
+            None,
+        ));
+        let mut ae = sp.clone();
+        ae.id = 342;
+        ae.formula.target_type = crate::spell_targets::st::AE_TARGET;
+        ae.range = 200.0;
+        ae.aoe_range = 30.0;
+        s.note_distance_mods(caster, npc, &ae, &[npc, other]);
+        assert_eq!(s.entity.npcs[&other].spell_power_distance_mod, 125);
+        assert_eq!(s.entity.npcs[&npc].spell_power_distance_mod, 100);
+        // another spell clears it
+        let plain = spell(343, 0, -1, 0, true);
+        s.land_spell(caster, other, &sp_mob(&s, caster), &plain)
+            .await;
+        assert_eq!(s.entity.npcs[&other].spell_power_distance_mod, 0);
     }
 
     /// `Mob::CalcMaxHP` on an NPC: SE 214 (percent, in hundredths) then SE 69 (flat) raise its maximum
@@ -2236,6 +2305,77 @@ pub(crate) mod tests {
         let mut left = worn(&mut s);
         left.sort();
         assert_eq!(left, vec![403, 404]);
+    }
+
+    /// An NPC's charm on a client (client_charm.rs): the client is its pet and the zone's (`IsAIControlled`); it
+    /// takes on its owner's target, faces and fights it in range, casts a memorized nuke at it
+    /// (`Client::AI_SpellCast`), is on its owner's side for `IsAttackAllowed`; the fade gives it control back.
+    #[tokio::test]
+    async fn an_npc_charms_a_client_that_fights_for_it_until_the_fade() {
+        let (mut s, client, owner) = zone_fixture();
+        s.zone.as_mut().unwrap().can_combat = true;
+        let enemy = s.add_npc(Npc::new(
+            Arc::new(NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 1000,
+                current_hp: 1000,
+                ..Default::default()
+            }),
+            0,
+            [1.0, 4.0, 1.0, 0.0],
+            None,
+        ));
+        let mut nuke = spell(370, 0, -25, 0, true);
+        nuke.formula.no_resist = 1;
+        nuke.range = 200.0;
+        nuke.formula.target_type = crate::spell_targets::st::TARGET;
+        // a druid (class 6) spell of level 1, cast from gem 0
+        nuke.formula.classes[5] = 1;
+        nuke.formula.mana = 10;
+        nuke.formula.recast_time = 5000;
+        s.spells.insert_for_test(nuke);
+        let mut charm = charm_spell(371, 0);
+        charm.formula.buff_duration = 100;
+        s.spells.insert_for_test(charm.clone());
+        {
+            let c = s.entity.clients.get_mut(&client).unwrap();
+            c.position = [1.0, 1.0, 1.0, 0.0];
+            c.pp.mem_spells[0] = 370;
+            // a GM never fizzles: the gem cast lands every time
+            c.pp.gm = 1;
+        }
+        s.land_spell(owner, client, &sp_mob(&s, owner), &charm)
+            .await;
+        assert_eq!(s.entity.clients[&client].charmed_by, Some(owner));
+        assert!(s.client_ai_controlled(client));
+        // another player is fair game for the charmed one (it is on the NPC's side), not after the charm
+        let mut other = Client::new("127.0.0.1:0".parse().unwrap(), 0, &s.rules);
+        other.client_state = ClientState::Connected;
+        other.conn_state = ConnState::ClientConnectFinished;
+        other.current_hp = 20;
+        let other = s.entity.add_client(other);
+        assert!(s.attack_allowed(client, other));
+        // the owner fights the enemy: the charmed client takes it on
+        let o = s.entity.npcs.get_mut(&owner).unwrap();
+        o.combat.hate.add(enemy, 10, 0);
+        o.combat.target = Some(enemy);
+        crate::timer::set_for_test(10_000);
+        s.client_charm_process().await;
+        let c = &s.entity.clients[&client];
+        assert!(c.combat.hate.contains(enemy));
+        assert_eq!(c.combat.target, Some(enemy));
+        assert!(c.combat.auto_attack, "in combat range it swings");
+        // AI_SpellCast: the memorized nuke landed on the enemy
+        assert_eq!(s.entity.npcs[&enemy].current_hp, 975);
+        // from its gem: the mana is spent and the gem waits for its recast
+        let c = &s.entity.clients[&client];
+        assert_eq!(c.mana, 40);
+        assert!(c.casting.recast.contains_key(&370));
+        s.buff_fade_by_spell_id(client, 371);
+        assert_eq!(s.entity.clients[&client].charmed_by, None);
+        assert!(!s.client_ai_controlled(client));
+        assert!(!s.attack_allowed(client, other));
     }
 
     /// SE_Charm: the NPC becomes the caster's charmed pet (nothing hates it, it hates nothing), a

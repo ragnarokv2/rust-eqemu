@@ -1224,7 +1224,9 @@ impl Server {
                 self.add_beacon(pos, id, &spell, adjust);
             }
         } else {
-            for t in self.spell_target_list(id, target, &spell) {
+            let targets = self.spell_target_list(id, target, &spell);
+            self.note_distance_mods(id, target, &spell, &targets);
+            for t in targets {
                 self.land_spell_with(id, t, &mob, &spell, Some(adjust))
                     .await;
             }

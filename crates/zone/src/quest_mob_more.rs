@@ -224,6 +224,13 @@ impl Server {
                 )
                 .await;
             }
+            // Client::UseDiscipline(spell, target): the cast (its checks passed when the script asked)
+            "UseDiscipline" => {
+                if self.entity.clients.contains_key(&id) {
+                    self.quest_use_discipline(id, a[0] as u32, a[1] as u32)
+                        .await;
+                }
+            }
             // Client::TrainDisc(item_id): TrainDiscipline of the tome
             "TrainDisc" => {
                 if self.entity.clients.contains_key(&id) {

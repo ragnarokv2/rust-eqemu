@@ -611,6 +611,7 @@ Two	X	5	"
             Q::ActSpellDamage { value, target, .. } => value * 2 + i64::from(target),
             Q::ResistSpell { .. } => i64::from(50.0f32.to_bits()),
             Q::IsImmuneToSpell { caster, .. } => i64::from(caster == CLIENT),
+            Q::UseDiscipline { spell, .. } => i64::from(spell == 900),
             _ => 7,
         }
     }
@@ -5315,7 +5316,8 @@ fn npc_loot_methods_reach_the_host() {
   e.self:RemoveLootCash()
   e.self:Say(e.self:CountLoot() .. "," .. e.self:GetLoottableID() .. "," ..
     e.self:GetLootItemIDBySlot(4) .. "," .. e.self:GetFirstLootSlotByItemID(5) .. "," ..
-    e.self:GetFirstLootSlotByItemID(404) .. "," .. tostring(e.self:HasItem(5)) .. "," ..
+    e.self:GetFirstLootSlotByItemID(404) .. "," .. table.concat(e.self:GetLootList().entries, "+") .. "," ..
+    tostring(e.self:HasItem(5)) .. "," ..
     tostring(e.self:HasItem(404)) .. "," .. e.self:CountItem(60200) .. "," .. e.self:CountItem(5))
 end"#,
     );
@@ -5341,7 +5343,7 @@ end"#,
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     assert!(
-        host.calls()[0].contains("3,321,5,4,0,true,false,21,1"),
+        host.calls()[0].contains("3,321,5,4,0,60200+5,true,false,21,1"),
         "{:?}",
         host.calls()
     );
@@ -9172,6 +9174,55 @@ end"#,
     );
 }
 
+/// `Client:UseDiscipline(spell, target)`: the host's checks answer; a discipline it may use is cast (the
+/// "UseDiscipline" set with spell and target), one it may not is not. On an NPC it is a nil method.
+#[test]
+fn use_discipline_asks_then_casts() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:UseDiscipline(900, 7)) .. tostring(e.other:UseDiscipline(901, 7)))
+  e.self:UseDiscipline(900, 7)
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "hi", 0, &[]);
+    assert!(
+        host.calls().iter().any(|c| c.contains("truefalse")),
+        "{:?}",
+        host.calls()
+    );
+    let casts: Vec<_> = host
+        .actions()
+        .into_iter()
+        .filter(|a| {
+            matches!(
+                a,
+                HostAction::MobOp {
+                    op: crate::MobOp::Set {
+                        key: "UseDiscipline",
+                        ..
+                    },
+                    ..
+                }
+            )
+        })
+        .collect();
+    assert_eq!(
+        casts,
+        vec![HostAction::MobOp {
+            id: CLIENT,
+            op: crate::MobOp::Set {
+                key: "UseDiscipline",
+                args: [900.0, 7.0, 0.0, 0.0]
+            }
+        }]
+    );
+    assert!(
+        q.errors().iter().any(|e| e.contains("UseDiscipline")),
+        "{:?}",
+        q.errors()
+    );
+}
+
 /// The hate list reads; `GetDamageAmount` (the damage the entry did, 0 before: the call was nil).
 #[test]
 fn hate_list_reads_by_kind_amount_and_distance() {
@@ -11178,7 +11229,8 @@ end"#,
 }
 
 /// eq.spawn_circle / eq.spawn_grid: QuestManager::SpawnCircle's points on the circle, SpawnGrid's rows and
-/// columns (5 NPCs: 3 columns, 5 / 3 = 1 row, so 3 spawn as in the C++). Before, neither function existed.
+/// columns (5 NPCs: 3 columns, 5 / 3 = 1 row, so 3 spawn as in the C++). Each NPC is then put on the ground
+/// (`FixZ`: SendToFixZ at its spot). Before, neither function existed.
 #[test]
 fn spawn_circle_and_grid_place_the_npcs() {
     let (q, host, _d) = setup(
@@ -11187,6 +11239,7 @@ fn spawn_circle_and_grid_place_the_npcs() {
   eq.spawn_grid(8, 0, 0, 3, 4, 2, 5)
 end"#,
     );
+    host.next_spawn.set(100);
     q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
     assert!(q.errors().is_empty(), "{:?}", q.errors());
     let pos: Vec<[i32; 2]> = host
@@ -11211,6 +11264,18 @@ end"#,
             [2, 0]
         ]
     );
+    let fixed: Vec<u32> = host
+        .actions()
+        .iter()
+        .filter_map(|a| match a {
+            HostAction::Act {
+                id,
+                op: ActOp::SendTo { fix_z: true, .. },
+            } => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fixed, (100..107).collect::<Vec<_>>());
 }
 
 /// eq.flag_instance_by_group_leader(zone, version): an initiator with no instance of the zone joins the

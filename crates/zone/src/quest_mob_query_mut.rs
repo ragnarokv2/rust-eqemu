@@ -113,8 +113,8 @@ impl Server {
                 );
                 i64::from(v.to_bits())
             }
-            // Mob::TryFinishingBlow(defender, damage): whether it fires (the script's damage is a copy).
-            // shortcut: the FINISHING_BLOW messages are not sent
+            // Mob::TryFinishingBlow(defender, damage): whether it fires (the script's damage is a copy); when it does,
+            // "%1 scores a Finishing Blow!!" to those close by (Chat::MeleeCrit, FilterMeleeCrits)
             MobQuery::TryFinishingBlow { defender, damage } => {
                 let (Some(a), Some(d)) = (self.fighter(id), self.fighter(defender as u16)) else {
                     return Some(0);
@@ -122,13 +122,28 @@ impl Server {
                 let z = self.zone.as_mut()?;
                 let mut rng = FormulaRandom(z.spawns.random.as_mut());
                 let mut damage = damage;
-                i64::from(self.rules.f().try_finishing_blow(
+                let fired = self.rules.f().try_finishing_blow(
                     &a,
                     &self.rules.formula,
                     &d,
                     &mut damage,
                     &mut rng,
-                ))
+                );
+                if fired {
+                    let name = self.clean_name(id);
+                    let range = self.rules.i("Range:CriticalDamage") as f32;
+                    self.filtered_message_close_string(
+                        id,
+                        false,
+                        range,
+                        301,
+                        crate::filtered_msgs::F_MELEE_CRITS,
+                        eq_formulas::combat::FINISHING_BLOW_MSG as u32,
+                        None,
+                        &[&name],
+                    );
+                }
+                i64::from(fired)
             }
             // Mob::GetFcDamageAmtIncoming
             // the mob is the target: SPA 297 and 484 foci for the caster's spell
@@ -162,6 +177,14 @@ impl Server {
                     .get(&(against as u16))
                     .is_some_and(|c| c.gminvul);
                 self.weapon_damage_rolled(id, &d, view.as_ref(), gm)
+            }
+            // Client::UseDiscipline up to its CastSpell (the cast follows as the "UseDiscipline" set)
+            MobQuery::UseDiscipline { spell: sp, .. } => {
+                if !self.entity.clients.contains_key(&id) {
+                    return Some(0);
+                }
+                let sp = u16::try_from(sp).ok()?;
+                i64::from(self.use_discipline(id, sp).is_ok())
             }
             _ => return None,
         })
@@ -226,6 +249,33 @@ mod tests {
         // an unknown spell does nothing
         s.quest_spell_effect(npc, c, 9999, 100.0).await;
         assert_eq!(s.entity.npcs[&npc].current_hp, 70);
+    }
+
+    /// Lua `Mob:TryFinishingBlow(defender, damage)`: a blow that fires says "%1 scores a Finishing Blow!!"
+    /// (FINISHING_BLOW 1009) to those close by; one that does not says nothing.
+    #[tokio::test]
+    async fn a_scripted_finishing_blow_is_announced() {
+        let (mut s, c, npc) = zone_fixture();
+        s.rules.set("Combat:FinishingBlowOnlyWhenFleeing", "false");
+        let q = MobQuery::TryFinishingBlow {
+            defender: u32::from(npc),
+            damage: 10,
+        };
+        s.entity.clients.get_mut(&c).unwrap().outbox.clear();
+        assert_eq!(s.quest_mob_query_mut(c, q), Some(0));
+        assert!(s.entity.clients[&c].outbox.is_empty());
+        {
+            let cl = s.entity.clients.get_mut(&c).unwrap();
+            cl.aa.bonuses.finishing_blow = [1000, 500];
+            cl.aa.bonuses.finishing_blow_lvl = [60, 0];
+        }
+        s.entity.npcs.get_mut(&npc).unwrap().current_hp = 5;
+        assert_eq!(s.quest_mob_query_mut(c, q), Some(1));
+        let said = s.entity.clients[&c].outbox.iter().any(|(op, b)| {
+            *op == eq_rof2::ops::OP_FormattedMessage
+                && b.windows(4).any(|w| w == 1009u32.to_le_bytes())
+        });
+        assert!(said);
     }
 
     /// A slow on an NPC with `slow_mitigation` 50 tells the client caster SLOW_PARTIALLY_SUCCESSFUL (9030),

@@ -138,7 +138,9 @@ impl Server {
                 done("Content Flags")
             }
             3 | 10 | 25 => {
-                // base data, skill caps and the faction tables are one `CombatData`
+                // base data, skill caps and the faction tables are one `CombatData` (ServerReload::Factions:
+                // Zone::ClearNPCFactions + Zone::ReloadNPCFactions, Zone::ClearFactionAssociations +
+                // Zone::ReloadFactionAssociations)
                 if self.db.conn().await.is_err() {
                     return vec!["Not reloaded: no database connection".into()];
                 }

@@ -41,6 +41,7 @@ impl Server {
         }
     }
     /// `QuestHost::mob_get` keys `GetItemCooldown` (args: item id) and `GetDisciplineTimer` (timer id): seconds left
+    /// (`Client::GetDisciplineTimer`)
     pub(crate) fn quest_cooldown_get(&self, id: u16, key: &str, args: [f64; 2]) -> Option<f64> {
         let c = self.entity.clients.get(&id)?;
         let now = crate::unix_now() as u32;
@@ -98,6 +99,7 @@ impl Server {
                 self.send_item_recast_timer(id, d.RecastType, item, secs, true);
                 self.rewrite_item_recast_stamps(id, item, now.wrapping_add(secs));
             }
+            // Client::ResetDisciplineTimer
             "ResetDisciplineTimer" => {
                 let t = arg as u32;
                 if let Some(c) = self.entity.clients.get_mut(&id) {
@@ -105,6 +107,7 @@ impl Server {
                 }
                 self.send_discipline_timer(id, t, 0);
             }
+            // Client::ResetAllDisciplineTimers
             "ResetAllDisciplineTimers" => {
                 for ty in DISC_START..=DISC_END {
                     if let Some(c) = self.entity.clients.get_mut(&id) {

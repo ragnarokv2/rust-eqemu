@@ -152,6 +152,7 @@ pub enum FocusKind {
 }
 
 impl FocusKind {
+    /// `Mob::IsFocusEffect`: the effects a focus kind is made of
     fn effects(self) -> &'static [i32] {
         match self {
             FocusKind::Damage => &[IMPROVED_DAMAGE, IMPROVED_DAMAGE2],

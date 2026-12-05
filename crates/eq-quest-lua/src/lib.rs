@@ -1570,6 +1570,7 @@ impl Inner {
                 .and_then(|s| s.trim().parse::<f64>().ok())
                 .map_or(0, |n| n as i32),
             Ok(_) => 0,
+            // PushErrorHandler (debug.traceback): mlua's error text carries the stack traceback
             Err(e) => {
                 self.add_error(e.to_string());
                 0
@@ -1713,6 +1714,7 @@ impl Inner {
                             trade.set(format!("item{n}"), lua.create_userdata(slot(i, it))?)?;
                         }
                     }
+                    // LuaParser::AddVar / LuaParser::GetVar of "platinum.<id>" ...: the coin of the trade itself
                     trade.set("platinum", tr.platinum)?;
                     trade.set("gold", tr.gold)?;
                     trade.set("silver", tr.silver)?;

@@ -220,6 +220,7 @@ impl Server {
         if !affect_caster {
             targets.retain(|&t| t != caster);
         }
+        self.note_distance_mods(caster, center, &entry, &targets);
         if max_targets > 0 {
             targets.truncate(max_targets as usize);
         }

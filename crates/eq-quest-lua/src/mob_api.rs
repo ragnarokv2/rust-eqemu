@@ -486,6 +486,22 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             Ok(ask(e, MobQuery::TryFinishingBlow { defender, damage }) != 0)
         },
     );
+    // Client::UseDiscipline(spell_id, target_id): false when the client may not use it now; else the
+    // discipline is cast at the target (its reuse timer starts with the cast)
+    m.add_method("UseDiscipline", move |_, e, (spell, target): (u32, u32)| {
+        crate::api::client_only(e, "UseDiscipline")?;
+        let ok = ask(e, MobQuery::UseDiscipline { spell, target }) != 0;
+        if ok {
+            e.host.act(crate::host::HostAction::MobOp {
+                id: e.r.id,
+                op: crate::MobOp::Set {
+                    key: "UseDiscipline",
+                    args: [f64::from(spell), f64::from(target), 0.0, 0.0],
+                },
+            });
+        }
+        Ok(ok)
+    });
     m.add_method(
         "GetFcDamageAmtIncoming",
         move |_, e, (caster, spell): (Option<AnyUserData>, u32)| {
@@ -604,17 +620,34 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             .and_then(|c| c.items.iter().find(|i| i.0 == item).map(|i| i.2))
             .unwrap_or(0))
     });
-    // GetLootList: a list with `entries` (an iterable) of the item ids
+    // GetLootList: a list with `entries` (an iterable) of the item ids; an NPC's (NPCLootList, `NPC::GetLootList`)
+    // names each item once
     m.add_method("GetLootList", move |lua, e, ()| {
         let t = lua.create_table()?;
         let entries = lua.create_table()?;
-        for (i, it) in corpse(e)
-            .map(|c| c.items)
-            .unwrap_or_default()
-            .into_iter()
-            .enumerate()
-        {
-            entries.set(i + 1, it.0)?;
+        let ids: Vec<u32> = if e.r.kind == crate::host::EntKind::Npc {
+            let mut ids = vec![];
+            for (id, _) in e
+                .host
+                .mob(e.r.id)
+                .map(|m| m.loot.clone())
+                .unwrap_or_default()
+            {
+                if !ids.contains(&id) {
+                    ids.push(id);
+                }
+            }
+            ids
+        } else {
+            corpse(e)
+                .map(|c| c.items)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|i| i.0)
+                .collect()
+        };
+        for (i, id) in ids.into_iter().enumerate() {
+            entries.set(i + 1, id)?;
         }
         crate::api::iterable(lua, &entries)?;
         t.set("entries", entries)?;

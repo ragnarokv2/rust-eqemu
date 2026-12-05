@@ -333,6 +333,7 @@ impl UserData for Ent {
 }
 
 /// `luabind::module(L, "eq")` + the `Event` class, as globals.
+/// (LuaParser::MapFunctions: the classes and functions a fresh state gets)
 pub(crate) fn install(lua: &Lua, me: Weak<Inner>) {
     let r: mlua::Result<()> = (|| {
         let g = lua.globals();
@@ -812,12 +813,16 @@ function eq.fail_task(task_id)
     if c then c:FailTask(task_id) end
 end
 -- eq.spawn_circle(npc_id, x, y, z, h, radius, points) / eq.spawn_grid(npc_id, x, y, z, h, spacing, count):
--- QuestManager::SpawnCircle / SpawnGrid, each NPC as eq.spawn2 makes it (loot, global loot).
--- shortcut: the C++'s FixZ of each NPC is left to the zone's movement, add it when a spawn shows floating
+-- QuestManager::SpawnCircle / SpawnGrid, each NPC as eq.spawn2 makes it (loot, global loot), then put on the
+-- ground (the C++'s FixZ: SendToFixZ at its own spot)
+local function spawn_fixed(npc_id, x, y, z, h)
+    local n = eq.spawn2(npc_id, 0, 0, x, y, z, h)
+    if n.valid then n:SendToFixZ(x, y, z) end
+end
 function eq.spawn_circle(npc_id, x, y, z, h, radius, points)
     for i = 0, points - 1 do
         local angle = 2 * math.pi * i / points
-        eq.spawn2(npc_id, 0, 0, x + radius * math.cos(angle), y + radius * math.sin(angle), z, h)
+        spawn_fixed(npc_id, x + radius * math.cos(angle), y + radius * math.sin(angle), z, h)
     end
 end
 function eq.spawn_grid(npc_id, x, y, z, h, spacing, count)
@@ -830,7 +835,7 @@ function eq.spawn_grid(npc_id, x, y, z, h, spacing, count)
     for row = 0, rows - 1 do
         for column = 0, columns - 1 do
             if spawned >= count then break end
-            eq.spawn2(npc_id, 0, 0, start_x + column * spacing, start_y + row * spacing, z, h)
+            spawn_fixed(npc_id, start_x + column * spacing, start_y + row * spacing, z, h)
             spawned = spawned + 1
         end
     end

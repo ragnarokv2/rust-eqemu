@@ -45,6 +45,8 @@ pub struct AiState {
     pub engaged: bool,
     /// `NPC::combat_event` (EVENT_COMBAT 1 was sent): pursuit waits for it
     pub combat_event: bool,
+    /// the size of the target it runs to (`CheckLosFN(x, y, z, target->GetSize())` of a flier's straight flight)
+    pub target_size: f32,
     /// EVENT_AGGRO / EVENT_COMBAT were already sent by the swing that drew the NPC in
     pub quest_sent: bool,
     /// `SetPrimaryAggro` / `SetAssistAggro`
@@ -78,6 +80,7 @@ impl AiState {
             special_param,
             engaged: false,
             combat_event: false,
+            target_size: 0.0,
             quest_sent: false,
             primary_aggro: false,
             assist_aggro: false,
@@ -482,6 +485,7 @@ pub(crate) fn engaged_step(
         if rooted {
             movement::rotate_to(n, crate::combat::heading(from, to), Mode::Running);
         } else {
+            n.ai.target_size = to.size;
             movement::navigate_to(ctx, n, to.pos[0], to.pos[1], to.pos[2], Mode::Running);
         }
     }

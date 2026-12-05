@@ -270,7 +270,9 @@ impl Server {
                     self.end_song(id, true);
                     continue;
                 }
-                for t in self.spell_target_list(id, target, &spell) {
+                let targets = self.spell_target_list(id, target, &spell);
+                self.note_distance_mods(id, target, &spell, &targets);
+                for t in targets {
                     Box::pin(self.land_spell(id, t, &mob, &spell)).await;
                 }
             }

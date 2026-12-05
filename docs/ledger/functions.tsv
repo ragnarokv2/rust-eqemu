@@ -13162,7 +13162,7 @@ common/inventory_profile.cpp EQ::InventoryProfile::DeleteItem	present	crates/zon
 common/inventory_profile.cpp EQ::InventoryProfile::FindBrightestLightType	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::FindFirstFreeSlotThatFitsItemWithStacking	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
-common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
+common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlot	present	crates/world/src/charcreate.rs	-	evidence.tsv entry not needed (the scan says present)
 common/inventory_profile.cpp EQ::InventoryProfile::FindFreeSlotForTradeItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetAugmentIDsBySlotID	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv
 common/inventory_profile.cpp EQ::InventoryProfile::GetCursorItem	present	crates/zone/src/inventory_profile.rs	-	evidence.tsv

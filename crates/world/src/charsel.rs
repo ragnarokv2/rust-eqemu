@@ -164,6 +164,10 @@ pub struct ItemInfo {
     pub max_charges: i32,
     pub stackable: bool,
     pub heros_forge_model: i32,
+    /// BagSlots, BagType, ItemType (InventoryProfile::FindFreeSlot)
+    pub bag_slots: u8,
+    pub bag_type: u8,
+    pub item_type: u8,
 }
 
 /// EQ::InventoryProfile::CalcSlotFromMaterial for the nine texture slots
@@ -188,7 +192,7 @@ impl World {
         let list: Vec<String> = ids.iter().map(|i| i.to_string()).collect();
         self.db
             .rows(&format!(
-                "SELECT id, itemclass, material, elitematerial, idfile, color, maxcharges, stackable, herosforgemodel FROM {} WHERE id IN ({})",
+                "SELECT id, itemclass, material, elitematerial, idfile, color, maxcharges, stackable, herosforgemodel, bagslots, bagtype, itemtype FROM {} WHERE id IN ({})",
                 self.db.t("items"),
                 list.join(",")
             ))
@@ -206,6 +210,9 @@ impl World {
                     max_charges: c.i32(6, 0),
                     stackable: c.i32(7, 0) != 0,
                     heros_forge_model: c.i32(8, 0),
+                    bag_slots: c.u8(9, 0),
+                    bag_type: c.u8(10, 0),
+                    item_type: c.u8(11, 0),
                 }
             })
             .collect()

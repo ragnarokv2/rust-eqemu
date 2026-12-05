@@ -231,7 +231,7 @@ Client:CountAugmentEquippedByID	present	crates/eq-quest-lua		method
 Client:CountItem	present	crates/eq-quest-lua		method
 Client:CountItemEquippedByID	present	crates/eq-quest-lua		method
 Client:CreateExpedition	present	crates/eq-quest-lua		method, 3 overloads
-Client:CreateExpeditionFromTemplate	missing			method
+Client:CreateExpeditionFromTemplate	present	crates/eq-quest-lua		method
 Client:CreateTaskDynamicZone	present	crates/eq-quest-lua		method
 Client:DecreaseByID	present	crates/eq-quest-lua		method
 Client:DeleteAccountBucket	present	crates/eq-quest-lua		method

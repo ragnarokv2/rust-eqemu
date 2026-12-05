@@ -10566,3 +10566,21 @@ end"#,
         op: MobOp::UseAugmentContainer(25),
     }));
 }
+
+/// Client:CreateExpeditionFromTemplate asks the zone for an expedition from the template; a refusal is a
+/// null expedition. Before, the method was missing.
+#[test]
+fn create_expedition_from_template() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  e.self:Say(tostring(e.other:CreateExpeditionFromTemplate(12).null))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, Some(EntRef::client(CLIENT)), "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    assert!(
+        host.calls().iter().any(|c| c.contains("true")),
+        "{:?}",
+        host.calls()
+    );
+}

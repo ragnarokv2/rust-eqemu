@@ -1783,6 +1783,14 @@ pub enum ExpCall {
         zone: u32,
         instance: u32,
     },
+    /// `Client:CreateExpeditionFromTemplate(template_id)`: an expedition from a `dynamic_zone_templates` row
+    CreateFromTemplate {
+        requester: u32,
+        character_id: u32,
+        character_name: String,
+        gm: bool,
+        template_id: u32,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -967,7 +967,7 @@ zone/client.cpp Client::CountItem	present	crates/eq-quest-lua/src/host.rs	-
 zone/client.cpp Client::CreateCompassPacket	unknown		-	
 zone/client.cpp Client::CreateDzSwitchListPacket	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::CreateExpedition	unknown		-	2 definitions
-zone/client.cpp Client::CreateExpeditionFromTemplate	unknown		-	
+zone/client.cpp Client::CreateExpeditionFromTemplate	present	crates/eq-quest-lua/src/expedition_api.rs	-	
 zone/client.cpp Client::CreateTaskDynamicZone	present	crates/zone/src/dz.rs	-	
 zone/client.cpp Client::DecrementAggroCount	present	crates/zone/src/vitals.rs	-	
 zone/client.cpp Client::DeleteAccountBucket	unknown		-	
@@ -12756,7 +12756,7 @@ common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	unknown		-
 common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	unknown		-	2 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::LoadRepositoryResult	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::LoadTemplate	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::LoadTemplate	present	crates/zone/src/quest_instances.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveAllMembers	present	crates/world/src/dz_mgr.rs	-	

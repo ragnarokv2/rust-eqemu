@@ -3671,7 +3671,7 @@ zone/inventory.cpp Client::CreateBandolier	present	crates/zone/src/bandolier.rs	
 zone/inventory.cpp Client::DecreaseByID	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DeleteItemInInventory	present	crates/zone/src/inventory.rs	-	
 zone/inventory.cpp Client::DisenchantSummonedBags	unknown		-	
-zone/inventory.cpp Client::DropInst	unknown		-	
+zone/inventory.cpp Client::DropInst	present	crates/zone/src/trade.rs	-	
 zone/inventory.cpp Client::DropItem	present	crates/eq-quest-lua/src/api.rs	-	
 zone/inventory.cpp Client::DyeArmor	present	crates/zone/src/appearance_ops.rs	-	
 zone/inventory.cpp Client::DyeArmorBySlot	present	crates/zone/src/appearance_ops.rs	-	

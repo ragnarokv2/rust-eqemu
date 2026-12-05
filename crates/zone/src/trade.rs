@@ -638,6 +638,9 @@ impl Server {
         }
     }
 
+    /// Client::ResetTrade's item half: each trade slot back to a free slot, the cursor when there is none.
+    /// Fixed vs C++: Client::DropInst (no room: the item dropped on the ground as an object, a NODROP item
+    /// deleted) is not copied; the cursor keeps the item, so nothing the player owned is lost.
     pub(crate) async fn trade_return_items(&mut self, id: u16) {
         for slot in invslot::TRADE_BEGIN..=invslot::TRADE_END {
             let Some(c) = self.cl(id) else { return };

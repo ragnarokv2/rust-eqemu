@@ -314,6 +314,7 @@ impl Server {
         self.quest_mob_removed(id);
         self.npcs.limits.remove(&id);
         for c in self.entity.clients.values_mut() {
+            // EntityList::RemoveMobFromCloseLists
             c.last_seen_mob_position.remove(&id);
             // Client::TrackingID: the id may be reused
             if c.tracking.id == id {

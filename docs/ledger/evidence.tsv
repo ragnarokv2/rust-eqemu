@@ -4239,3 +4239,6 @@ functions	zone/guild_mgr.cpp ZoneGuildManager::SendToWorldMemberRemove	excluded	
 functions	zone/client.cpp Client::AddRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client.cpp Client::RemoveRespawnOption	excluded		no caller: declared in zone/client.h and defined in client.cpp only (grep zone/ world/ common/, Lua and Perl included)
 functions	zone/client_packet.cpp Client::GetSharedTaskId	present	crates/zone/src/client.rs	pub shared_task_id: i64,
+functions	zone/entity.cpp EntityList::EncounterProcess	excluded		only sweeps encounters flagged remove_me; the quest engine's unload_encounter drops them at once
+functions	zone/zonedb.cpp ZoneDatabase::AddBuyLine	excluded		no caller upstream
+functions	zone/zonedb.cpp ZoneDatabase::UpdateBuyLine	excluded		no caller upstream

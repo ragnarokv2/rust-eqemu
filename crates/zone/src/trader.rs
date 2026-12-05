@@ -877,6 +877,7 @@ impl Server {
             .trader_rows(char_id)
             .await
             .into_iter()
+            // ZoneDatabase::LoadSingleTraderItem
             .filter(|r| r.item_sn == serial)
             .collect();
         self.load_trader_items(&rows).await;

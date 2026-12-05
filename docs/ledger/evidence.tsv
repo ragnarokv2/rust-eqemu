@@ -286,3 +286,56 @@ functions	zone/worldserver.cpp WorldServer::SetScheduler	present	crates/zone/src
 functions	zone/worldserver.cpp WorldServer::SendReloadTasks	excluded		never called upstream (declared in worldserver.h only)
 functions	zone/worldserver.cpp WorldServer::GetIP	excluded		never called upstream (no caller of worldserver.GetIP)
 functions	zone/worldserver.cpp WorldServer::GetPort	excluded		never called upstream (no caller of worldserver.GetPort)
+functions	zone/object.cpp Object::~Object	excluded		a destructor: the object is dropped with the entity list
+functions	zone/object.cpp Object::ClearEntityVariables	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("ClearEntityVariables"
+functions	zone/object.cpp Object::DeleteEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("DeleteEntityVariable"
+functions	zone/object.cpp Object::EntityVariableExists	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("EntityVariableExists"
+functions	zone/object.cpp Object::GetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("GetEntityVariable"
+functions	zone/object.cpp Object::GetEntityVariables	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("GetEntityVariables"
+functions	zone/object.cpp Object::SetEntityVariable	present	crates/eq-quest-lua/src/object_api.rs	"SetEntityVariable",
+functions	zone/object.cpp Object::GetDBID	present	crates/eq-quest-lua/src/object_api.rs	read!("GetDBID", 0u32, |i| i.db_id);
+functions	zone/object.cpp Object::GetType	present	crates/eq-quest-lua/src/object_api.rs	read!("GetType", 0u32, |i| i.kind);
+functions	zone/object.cpp Object::GetIcon	present	crates/eq-quest-lua/src/object_api.rs	read!("GetIcon", 0u32, |i| i.icon);
+functions	zone/object.cpp Object::GetItemID	present	crates/eq-quest-lua/src/object_api.rs	read!("GetItemID", 0u32, |i| i.item_id);
+functions	zone/object.cpp Object::GetModelName	present	crates/eq-quest-lua/src/object_api.rs	read!("GetModelName", String::new(), |i| i.model);
+functions	zone/object.cpp Object::GetX	present	crates/eq-quest-lua/src/object_api.rs	read!("GetX", 0.0f32, |i| i.pos[0]);
+functions	zone/object.cpp Object::GetY	present	crates/eq-quest-lua/src/object_api.rs	read!("GetY", 0.0f32, |i| i.pos[1]);
+functions	zone/object.cpp Object::GetZ	present	crates/eq-quest-lua/src/object_api.rs	read!("GetZ", 0.0f32, |i| i.pos[2]);
+functions	zone/object.cpp Object::GetHeading	present	crates/eq-quest-lua/src/object_api.rs	read!("GetHeading", 0.0f32, |i| i.pos[3]);
+functions	zone/object.cpp Object::SetX	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetX"
+functions	zone/object.cpp Object::SetY	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetY"
+functions	zone/object.cpp Object::SetZ	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetZ"
+functions	zone/object.cpp Object::SetHeading	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetHeading"
+functions	zone/object.cpp Object::SetLocation	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("SetLocation"
+functions	zone/object.cpp Object::SetType	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetType(v));
+functions	zone/object.cpp Object::SetIcon	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetIcon(v));
+functions	zone/object.cpp Object::SetModelName	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetModel(v));
+functions	zone/object.cpp Object::SetItemID	present	crates/eq-quest-lua/src/object_api.rs	o.op(ObjectOp::SetItemId(v));
+functions	zone/object.cpp Object::Delete	present	crates/eq-quest-lua/src/object_api.rs	("Delete", ObjectOp::Depop),
+functions	zone/object.cpp Object::Depop	present	crates/eq-quest-lua/src/object_api.rs	("Depop", ObjectOp::Depop),
+functions	zone/object.cpp Object::Repop	present	crates/eq-quest-lua/src/object_api.rs	("Repop", ObjectOp::Repop),
+functions	zone/object.cpp Object::VarSave	present	crates/eq-quest-lua/src/object_api.rs	m.add_method("VarSave"
+functions	zone/object.cpp Object::Process	present	crates/zone/src/doors.rs	pub fn door_object_process(&mut self) {
+functions	zone/object.cpp Object::FixZ	present	crates/zone/src/doors.rs	pub(crate) fn fix_object_z(
+functions	zone/object.cpp Object::SetDisplayName	present	crates/zone/src/doors.rs	fn set_name(&mut self, name: &str) {
+functions	zone/object.cpp Object::GetItem	present	crates/zone/src/doors.rs	pub async fn handle_click_object(&mut self, id: u16, d: &[u8]) {
+functions	zone/object.cpp Object::PopItem	present	crates/zone/src/doors.rs	pub async fn handle_click_object(&mut self, id: u16, d: &[u8]) {
+functions	zone/object.cpp Object::CreateDeSpawnPacket	present	crates/zone/src/gmcmd_rest29.rs	let gone = crate::doors::Object::click_packet(o.data.drop_id, 0);
+functions	zone/object.cpp Object::GetObjectData	present	crates/zone/src/gmcmd_rest29.rs	fn object_edit_menu(&mut self, id: u16, eid: u16) {
+functions	zone/object.cpp Object::GetHeadingData	present	crates/zone/src/gmcmd_rest29.rs	fn object_edit_menu(&mut self, id: u16, eid: u16) {
+functions	zone/object.cpp Object::GetLocation	present	crates/zone/src/gmcmd_rest29.rs	fn object_edit_menu(&mut self, id: u16, eid: u16) {
+functions	zone/object.cpp Object::SetObjectData	present	crates/zone/src/gmcmd_rest29.rs	fn object_property(&mut self, id: u16, eid: u16, db_id: u32, sub: &str, sep: &Sep) {
+functions	zone/object.cpp Object::GetSize	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetSize	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::GetSolidType	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetSolidType	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::GetTiltX	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::GetTiltY	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetTiltX	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::SetTiltY	excluded		S3 Perl: only perl_object.cpp (and the zone's web API, api_service.cpp) call it
+functions	zone/object.cpp Object::ResetState	excluded		never called upstream
+functions	zone/object.cpp ObjectType::GetName	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
+functions	zone/object.cpp ObjectType::IsValid	present	crates/zone/src/gm_tables.rs	pub const OBJECT_TYPES: &[(u32, &str)] = &[
+functions	zone/object.cpp ZoneDatabase::AddObject	present	crates/zone/src/quest_objects.rs	else `AddObject`
+functions	zone/object.cpp ZoneDatabase::DeleteObject	present	crates/zone/src/gmcmd_rest29.rs	"DELETE FROM `{}` WHERE id = {db_id} AND zoneid = {} AND version = {}",
+functions	zone/object.cpp ZoneDatabase::LoadGroundSpawns	present	crates/zone/src/doors.rs	pub async fn load_ground_spawns(&mut self) {

@@ -111,7 +111,7 @@ pub(crate) struct Reply {
 /// What the engine thread sends back while an event runs: a question for the zone (read the live
 /// zone; the zone thread answers it while it waits), then the event's result.
 enum Back {
-    Ask(Box<dyn FnOnce(&Server) + Send>),
+    Ask(Box<dyn FnOnce(&mut Server) + Send>),
     Done(Reply),
 }
 
@@ -341,7 +341,10 @@ impl ThreadHost {
 
     /// Reads the live zone from the script thread: the zone thread runs `f` while it waits for the
     /// event (None outside an event, or when the caller has no server to ask, as in unit tests).
-    fn ask<T: Send + 'static>(&self, f: impl FnOnce(&Server) -> T + Send + 'static) -> Option<T> {
+    fn ask<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Server) -> T + Send + 'static,
+    ) -> Option<T> {
         let back = self.back.borrow().clone()?;
         let (tx, rx) = channel();
         back.send(Back::Ask(Box::new(move |s| {
@@ -1608,7 +1611,11 @@ impl Quests {
 
     /// Sends one event and waits for its result, answering the script thread's questions about the
     /// zone (`ThreadHost::ask`) from `srv` meanwhile (without one they get no answer).
-    fn call_on(&self, srv: Option<&Server>, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
+    fn call_on(
+        &self,
+        mut srv: Option<&mut Server>,
+        make: impl FnOnce(Sender<Back>) -> Req,
+    ) -> Reply {
         let none = Reply {
             ret: 0,
             actions: vec![],
@@ -1625,7 +1632,7 @@ impl Quests {
             match rrx.recv() {
                 Ok(Back::Done(r)) => return r,
                 Ok(Back::Ask(f)) => {
-                    if let Some(s) = srv {
+                    if let Some(s) = srv.as_deref_mut() {
                         f(s);
                     }
                 }
@@ -1763,7 +1770,7 @@ impl Quests {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn event_item(
         &self,
-        srv: Option<&Server>,
+        srv: Option<&mut Server>,
         snap: Snapshot,
         client: EntRef,
         item: ItemInfo,
@@ -1873,6 +1880,22 @@ impl Server {
 
     /// QuestParserCollection::EventNPC. `init` is the other party (`e.other`), `extra` the C++
     /// extra_pointers (death: corpse, killed npc). Returns the event's result (0 = none).
+    /// One event on the script thread, its questions about the zone answered from `self` meanwhile (the
+    /// quest engine is lent out for the call, so the answers may change the zone: rolls, numhits).
+    fn quest_call(&mut self, make: impl FnOnce(Sender<Back>) -> Req) -> Reply {
+        let Some(q) = self.quests.take() else {
+            return Reply {
+                ret: 0,
+                actions: vec![],
+            };
+        };
+        let r = q.call_on(Some(self), make);
+        if self.quests.is_none() {
+            self.quests = Some(q);
+        }
+        r
+    }
+
     pub fn quest_event_npc(
         &mut self,
         event: Event,
@@ -1897,7 +1920,7 @@ impl Server {
         extra_data: u32,
         extra: &[EntRef],
     ) -> i32 {
-        let Some(q) = self.quests.as_ref() else {
+        if self.quests.is_none() {
             return 0;
         };
         let mut snap = self.snap_begin();
@@ -1915,7 +1938,7 @@ impl Server {
             snap.insert(npc as u32, self.npc_info(n));
         }
         let (data, extra_v) = (data.to_string(), extra.to_vec());
-        let r = q.call_on(Some(&*self), |reply| Req::Npc {
+        let r = self.quest_call(|reply| Req::Npc {
             event,
             npc: npc as u32,
             init,
@@ -1939,7 +1962,7 @@ impl Server {
         item: eq_quest_lua::ItemInfo,
         corpse: EntRef,
     ) -> i32 {
-        let Some(q) = self.quests.as_ref() else {
+        if self.quests.is_none() {
             return 0;
         };
         let mut snap = self.snap_begin();
@@ -1948,7 +1971,7 @@ impl Server {
         self.snap_add(&mut snap, corpse.id);
         let init = Some(EntRef::client(u32::from(looter)));
         let data = data.to_string();
-        let r = q.call_on(Some(&*self), |reply| Req::NpcLootZone {
+        let r = self.quest_call(|reply| Req::NpcLootZone {
             npc: u32::from(npc),
             init,
             data,
@@ -1993,7 +2016,7 @@ impl Server {
         };
         let mut snap = self.snap_begin();
         self.snap_add(&mut snap, u32::from(npc));
-        let r = q.call_on(Some(&*self), |reply| Req::NpcLoot {
+        let r = self.quest_call(|reply| Req::NpcLoot {
             npc: u32::from(npc),
             item,
             augments: augs,
@@ -2005,13 +2028,13 @@ impl Server {
 
     /// EVENT_TRADE: `from` handed `trade` to the NPC.
     pub fn quest_event_trade(&mut self, npc: u16, from: u16, trade: TradeData) -> i32 {
-        let Some(q) = self.quests.as_ref() else {
+        if self.quests.is_none() {
             return 0;
         };
         let mut snap = self.snap_begin();
         self.snap_add(&mut snap, u32::from(npc));
         self.snap_add(&mut snap, u32::from(from));
-        let r = q.call_on(Some(&*self), |reply| Req::Npc {
+        let r = self.quest_call(|reply| Req::Npc {
             event: Event::Trade,
             npc: npc as u32,
             init: Some(EntRef::client(from as u32)),
@@ -2173,7 +2196,7 @@ impl Server {
         other: Option<EntRef>,
         extra_items: Vec<ItemInfo>,
     ) -> i32 {
-        let Some(q) = self.quests.as_ref() else {
+        if self.quests.is_none() {
             return 0;
         };
         let mut snap = self.snap_begin();
@@ -2182,7 +2205,7 @@ impl Server {
             self.snap_add(&mut snap, o.id);
         }
         let data = data.to_string();
-        let r = q.call_on(Some(&*self), |reply| Req::Player {
+        let r = self.quest_call(|reply| Req::Player {
             event,
             client: client as u32,
             data,
@@ -2234,7 +2257,7 @@ impl Server {
             snap.insert(u32::from(n.id), self.npc_info(n));
         }
         let data = data.to_string();
-        let r = q.call_on(Some(&*self), |reply| Req::Zone {
+        let r = self.quest_call(|reply| Req::Zone {
             event,
             data,
             extra_data,
@@ -2262,7 +2285,7 @@ impl Server {
         spell_id: u16,
         data: &str,
     ) -> i32 {
-        let Some(q) = self.quests.as_ref() else {
+        if self.quests.is_none() {
             return 0;
         };
         let target = if self.entity.clients.contains_key(&target) {
@@ -2273,7 +2296,7 @@ impl Server {
         let mut snap = self.snap_begin();
         self.snap_add(&mut snap, target.id);
         let data = data.to_string();
-        let r = q.call_on(Some(&*self), |reply| Req::Spell {
+        let r = self.quest_call(|reply| Req::Spell {
             event,
             target,
             spell_id: u32::from(spell_id),
@@ -2312,8 +2335,8 @@ impl Server {
         if self.quests.as_ref().is_some_and(|q| q.timer_due()) {
             // the timers that fire name their own mobs: the script thread asks for them
             let snap = self.snap_begin();
-            if let Some(q) = self.quests.as_ref() {
-                let r = q.call_on(Some(&*self), |reply| Req::Timers { snap, reply });
+            if self.quests.is_some() {
+                let r = self.quest_call(|reply| Req::Timers { snap, reply });
                 self.quest_apply(r.actions);
             }
         }

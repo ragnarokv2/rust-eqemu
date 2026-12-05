@@ -899,3 +899,121 @@ functions	common/guild_base.cpp BaseGuildManager::UpdateDbCreateGuild	present	cr
 functions	common/guild_base.cpp BaseGuildManager::UpdateDbDeleteGuild	present	crates/zone/src/guilds.rs	pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
 functions	common/guild_base.cpp BaseGuildManager::LocalDeleteGuild	present	crates/zone/src/guilds.rs	pub async fn delete_guild(&mut self, db: &Db, guild_id: u32) -> bool {
 functions	common/guild_base.cpp BaseGuildManager::GetGuildMembers	present	crates/zone/src/guilds.rs	pub async fn get_entire_guild(db: &Db, guild_id: u32) -> Vec<CharGuildInfo> {
+functions	zone/questmgr.cpp QuestManager::AssignGroupToInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("assign_group_to_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::AssignRaidToInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("assign_raid_to_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::AssignToInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("assign_to_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::AssignToInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("assign_to_instance_by_char_id", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::CheckInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("check_instance_by_char_id", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::CreateDoor	present	crates/eq-quest-lua/src/api.rs	def!("create_door", |_l,
+functions	zone/questmgr.cpp QuestManager::CreateGroundObject	present	crates/eq-quest-lua/src/api.rs	def!("create_ground_object", |_l,
+functions	zone/questmgr.cpp QuestManager::CreateGroundObjectFromModel	present	crates/eq-quest-lua/src/api.rs	def!("create_ground_object_from_model", |_l,
+functions	zone/questmgr.cpp QuestManager::CreateInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("create_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::DestroyInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("destroy_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::DisableRecipe	present	crates/eq-quest-lua/src/recipe_api.rs	("disable_recipe", "recipe_disable"),
+functions	zone/questmgr.cpp QuestManager::EnableRecipe	present	crates/eq-quest-lua/src/recipe_api.rs	("enable_recipe", "recipe_enable"),
+functions	zone/questmgr.cpp QuestManager::FactionValue	present	crates/eq-quest-lua/src/bindings.rs	function eq.faction_value()
+functions	zone/questmgr.cpp QuestManager::FlagInstanceByGroupLeader	present	crates/eq-quest-lua/src/bindings.rs	function eq.flag_instance_by_group_leader(zone_id, version)
+functions	zone/questmgr.cpp QuestManager::FlagInstanceByRaidLeader	present	crates/eq-quest-lua/src/bindings.rs	function eq.flag_instance_by_raid_leader(zone_id, version)
+functions	zone/questmgr.cpp QuestManager::GetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("get_aa_exp_modifier_by_char_id", true),
+functions	zone/questmgr.cpp QuestManager::GetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("get_exp_modifier_by_char_id", false),
+functions	zone/questmgr.cpp QuestManager::GetEncounter	present	crates/eq-quest-lua/src/api.rs	def!("get_encounter", |_l, inn, _a: ()| Ok(
+functions	zone/questmgr.cpp QuestManager::GetInstanceID	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_id", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::GetInstanceIDByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_id_by_char_id", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::GetInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_timer", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::GetInstanceTimerByID	present	crates/eq-quest-lua/src/instance_api.rs	def!("get_instance_timer_by_id", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::GetPausedTimers	present	crates/eq-quest-lua/src/api.rs	def!("get_paused_timers", |l, inn, a: Option<AnyUserData>| {
+functions	zone/questmgr.cpp QuestManager::GetRecipeMadeCount	present	crates/eq-quest-lua/src/recipe_api.rs	("get_recipe_made_count", "recipe_made"),
+functions	zone/questmgr.cpp QuestManager::GetTimers	present	crates/eq-quest-lua/src/api.rs	def!("get_timers", |l, inn, a: Option<AnyUserData>| {
+functions	zone/questmgr.cpp QuestManager::GetZoneID	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_id", |_l, inn, _a: ()| Ok(inn.host.zone_ids().0));
+functions	zone/questmgr.cpp QuestManager::GetZoneLongName	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_long_name", |_l, inn, _a: ()| Ok(inn
+functions	zone/questmgr.cpp QuestManager::GetZoneLongNameByID	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_long_name_by_id", |_l, inn, a: u32| Ok(inn
+functions	zone/questmgr.cpp QuestManager::GetZoneShortName	present	crates/eq-quest-lua/src/api.rs	def!("get_zone_short_name", |_l, inn, _a: ()| Ok(inn
+functions	zone/questmgr.cpp QuestManager::HasRecipeLearned	present	crates/eq-quest-lua/src/recipe_api.rs	("has_recipe_learned", "recipe_learned"),
+functions	zone/questmgr.cpp QuestManager::ModifyNPCStat	present	crates/eq-quest-lua/src/api.rs	def!("modify_npc_stat", |_l, inn, a: (String, String)| {
+functions	zone/questmgr.cpp QuestManager::RemoveAllFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("remove_all_from_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::RemoveFromInstance	present	crates/eq-quest-lua/src/instance_api.rs	def!("remove_from_instance", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::RemoveFromInstanceByCharID	present	crates/eq-quest-lua/src/instance_api.rs	def!("remove_from_instance_by_char_id", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::SetAAEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("set_aa_exp_modifier_by_char_id", true),
+functions	zone/questmgr.cpp QuestManager::SetAutoLoginCharacterNameByAccountID	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("set_auto_login_character_name_by_account_id", |i,
+functions	zone/questmgr.cpp QuestManager::SetEXPModifierByCharID	present	crates/eq-quest-lua/src/exp_mod_api.rs	("set_exp_modifier_by_char_id", false),
+functions	zone/questmgr.cpp QuestManager::SpawnGrid	present	crates/eq-quest-lua/src/bindings.rs	function eq.spawn_grid(npc_id, x, y, z, h, spacing, count)
+functions	zone/questmgr.cpp QuestManager::UpdateInstanceTimer	present	crates/eq-quest-lua/src/instance_api.rs	def!("update_instance_timer", |inn, a, arg| {
+functions	zone/questmgr.cpp QuestManager::ZoneGroup	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, scope) in [("zone", 0u8), ("zone_group", 1), ("zone_raid", 2)] {
+functions	zone/questmgr.cpp QuestManager::ZoneRaid	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, scope) in [("zone", 0u8), ("zone_group", 1), ("zone_raid", 2)] {
+functions	zone/questmgr.cpp QuestManager::activespeakactivity	present	crates/eq-quest-lua/src/api.rs	def!("active_speak_activity", |_l, inn, task: i32| speak(
+functions	zone/questmgr.cpp QuestManager::activetasksinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("active_tasks_in_set", "ActiveTasksInSet", true);
+functions	zone/questmgr.cpp QuestManager::addldonloss	present	crates/eq-quest-lua/src/api.rs	("add_ldon_loss", false, false),
+functions	zone/questmgr.cpp QuestManager::addldonpoints	present	crates/eq-quest-lua/src/api.rs	def!("add_ldon_points", |_l, inn, a: (u32, i32)| {
+functions	zone/questmgr.cpp QuestManager::addldonwin	present	crates/eq-quest-lua/src/api.rs	("add_ldon_win", true, false),
+functions	zone/questmgr.cpp QuestManager::aretaskscompleted	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("are_tasks_completed", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::attack	present	crates/eq-quest-lua/src/api.rs	def!("attack", |_l, inn, a: String| {
+functions	zone/questmgr.cpp QuestManager::clear_proximity	present	crates/eq-quest-lua/src/api.rs	def!("clear_proximity", |_l, inn, _a: ()| {
+functions	zone/questmgr.cpp QuestManager::completedtasksinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("completed_tasks_in_set", "CompletedTasksInSet", true);
+functions	zone/questmgr.cpp QuestManager::depop	present	crates/eq-quest-lua/src/api.rs	def!("depop", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::depop_withtimer	present	crates/eq-quest-lua/src/api.rs	def!("depop_with_timer", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::depopall	present	crates/eq-quest-lua/src/api.rs	def!("depop_all", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::depopzone	present	crates/eq-quest-lua/src/api.rs	def!("depop_zone", |_l, inn, start: Option<bool>| {
+functions	zone/questmgr.cpp QuestManager::disable_proximity_say	present	crates/eq-quest-lua/src/api.rs	("disable_proximity_say", false),
+functions	zone/questmgr.cpp QuestManager::disable_spawn2	present	crates/eq-quest-lua/src/api.rs	def!("disable_spawn2", |_l, inn, id: u32| {
+functions	zone/questmgr.cpp QuestManager::enable_proximity_say	present	crates/eq-quest-lua/src/api.rs	("enable_proximity_say", true),
+functions	zone/questmgr.cpp QuestManager::enable_spawn2	present	crates/eq-quest-lua/src/api.rs	def!("enable_spawn2", |_l, inn, id: u32| {
+functions	zone/questmgr.cpp QuestManager::enabledtaskcount	present	crates/eq-quest-lua/src/task_api.rs	set_get!("enabled_task_count", "EnabledTaskCount", true);
+functions	zone/questmgr.cpp QuestManager::enabletitle	present	crates/eq-quest-lua/src/api.rs	def!("enable_title", |_l, inn, set: i32| {
+functions	zone/questmgr.cpp QuestManager::follow	present	crates/eq-quest-lua/src/api.rs	def!("follow", |_l, inn, a: (u32, Option<i32>)| {
+functions	zone/questmgr.cpp QuestManager::get_spawn_condition	present	crates/eq-quest-lua/src/api.rs	def!("get_spawn_condition", |_l, inn, a: (String, u32, u16)| {
+functions	zone/questmgr.cpp QuestManager::getbodytypename	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_body_type_name", "body_type_name", false),
+functions	zone/questmgr.cpp QuestManager::getcharnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_char_name_by_id", "char_name", false),
+functions	zone/questmgr.cpp QuestManager::getclassname	present	crates/eq-quest-lua/src/api.rs	def!("get_class_name", |_l, inn, a: (u8, Option<u8>)| {
+functions	zone/questmgr.cpp QuestManager::getcleannpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_clean_npc_name_by_id", "clean_npc_name", false),
+functions	zone/questmgr.cpp QuestManager::getcurrencyid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_currency_id", |i, item: u32| {
+functions	zone/questmgr.cpp QuestManager::getcurrencyitemid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_currency_item_id", |i, currency: u32| {
+functions	zone/questmgr.cpp QuestManager::getfactionname	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_faction_name", "faction_name", false),
+functions	zone/questmgr.cpp QuestManager::getgroupidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_group_id_by_char_id", "group_id", true),
+functions	zone/questmgr.cpp QuestManager::getguildidbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_guild_id_by_char_id", "guild_id", true),
+functions	zone/questmgr.cpp QuestManager::getguildnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_guild_name_by_id", "guild_name", false),
+functions	zone/questmgr.cpp QuestManager::getinventoryslotname	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_inventory_slot_name", |i, slot: i32| {
+functions	zone/questmgr.cpp QuestManager::getitemname	present	crates/eq-quest-lua/src/api.rs	def!("get_item_name", |_l, inn, id: u32| {
+functions	zone/questmgr.cpp QuestManager::getitemstat	present	crates/eq-quest-lua/src/api.rs	def!("get_item_stat", |_l, inn, a: (u32, String)| {
+functions	zone/questmgr.cpp QuestManager::getlanguagename	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_language_name", "language_name", false),
+functions	zone/questmgr.cpp QuestManager::getldonthemename	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_ldon_theme_name", "ldon_theme_name", false),
+functions	zone/questmgr.cpp QuestManager::getnpcnamebyid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_npc_name_by_id", "npc_name", false),
+functions	zone/questmgr.cpp QuestManager::getplayerburiedcorpsecount	present	crates/eq-quest-lua/src/api.rs	("get_player_buried_corpse_count", true),
+functions	zone/questmgr.cpp QuestManager::getplayercorpsecount	present	crates/eq-quest-lua/src/api.rs	("get_player_corpse_count", false),
+functions	zone/questmgr.cpp QuestManager::getplayercorpsecountbyzoneid	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("get_player_corpse_count_by_zone_id", |i, a: (u32, u32)| {
+functions	zone/questmgr.cpp QuestManager::getracename	present	crates/eq-quest-lua/src/api.rs	def!("get_race_name", |_l, inn, a: u16| Ok(inn.host.race_name(a)));
+functions	zone/questmgr.cpp QuestManager::getraididbycharid	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_raid_id_by_char_id", "raid_id", true),
+functions	zone/questmgr.cpp QuestManager::getskillname	present	crates/eq-quest-lua/src/name_lookup_api.rs	("get_skill_name", "skill_name", false),
+functions	zone/questmgr.cpp QuestManager::getspellname	present	crates/eq-quest-lua/src/api.rs	def!("get_spell_name", |_l, inn, a: u32| {
+functions	zone/questmgr.cpp QuestManager::gettaskactivitydonecount	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("get_task_activity_done_count", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::gettaskname	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("get_task_name", |lua, i, a| {
+functions	zone/questmgr.cpp QuestManager::hastimer	present	crates/eq-quest-lua/src/api.rs	def!("has_timer", |_l, inn, a: String| {
+functions	zone/questmgr.cpp QuestManager::isdisctome	present	crates/eq-quest-lua/src/eq_lookup_api.rs	def!("is_disc_tome", |i, item: u32| {
+functions	zone/questmgr.cpp QuestManager::isdooropen	present	crates/eq-quest-lua/src/api.rs	def!("is_door_open", |_l, inn, door_id: u32| {
+functions	zone/questmgr.cpp QuestManager::istaskactivityactive	present	crates/eq-quest-lua/src/api.rs	def!("is_task_activity_active", |_l, inn, a: (i64, i64)| {
+functions	zone/questmgr.cpp QuestManager::istaskappropriate	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("is_task_appropriate", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::istaskcompleted	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("is_task_completed", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::itemlink	present	crates/eq-quest-lua/src/api.rs	def!("item_link", |_l, inn, a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::lasttaskinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("last_task_in_set", "LastTaskInSet", false);
+functions	zone/questmgr.cpp QuestManager::nexttaskinset	present	crates/eq-quest-lua/src/task_api.rs	set_get!("next_task_in_set", "NextTaskInSet", false);
+functions	zone/questmgr.cpp QuestManager::removeldonloss	present	crates/eq-quest-lua/src/api.rs	("remove_ldon_loss", false, true),
+functions	zone/questmgr.cpp QuestManager::removeldonwin	present	crates/eq-quest-lua/src/api.rs	("remove_ldon_win", true, true),
+functions	zone/questmgr.cpp QuestManager::repopzone	present	crates/eq-quest-lua/src/api.rs	def!("repop_zone", |_l, inn, forced: Option<bool>| {
+functions	zone/questmgr.cpp QuestManager::resettaskactivity	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("reset_task_activity", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::scribespells	present	crates/eq-quest-lua/src/bindings.rs	function eq.scribe_spells(max_level, min_level)
+functions	zone/questmgr.cpp QuestManager::set_proximity_range	present	crates/eq-quest-lua/src/bindings.rs	function eq.set_proximity_range(x_range, y_range, z_range, enable_say)
+functions	zone/questmgr.cpp QuestManager::setnexthpevent	present	crates/eq-quest-lua/src/api.rs	("set_next_hp_event", false),
+functions	zone/questmgr.cpp QuestManager::setnextinchpevent	present	crates/eq-quest-lua/src/api.rs	("set_next_inc_hp_event", true),
+functions	zone/questmgr.cpp QuestManager::setsky	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
+functions	zone/questmgr.cpp QuestManager::settime	present	crates/eq-quest-lua/src/api.rs	def!("set_time", |_l, inn, a: (i64, i64, Option<bool>)| {
+functions	zone/questmgr.cpp QuestManager::signal	present	crates/eq-quest-lua/src/api.rs	def!("signal", |_l, inn, a: (u32, i32, Option<i32>)| {
+functions	zone/questmgr.cpp QuestManager::snow	present	crates/eq-quest-lua/src/eq_world_api.rs	for (name, key) in [("rain", "rain"), ("snow", "snow"), ("set_sky", "sky")] {
+functions	zone/questmgr.cpp QuestManager::spawn_condition	present	crates/eq-quest-lua/src/api.rs	def!("spawn_condition", |_l, inn, a: (String, u32, u16, i16)| {
+functions	zone/questmgr.cpp QuestManager::start	present	crates/eq-quest-lua/src/api.rs	def!("start", |_l, inn, grid: i32| {
+functions	zone/questmgr.cpp QuestManager::stop	present	crates/eq-quest-lua/src/api.rs	def!("stop", |_l, inn, _a: ()| {
+functions	zone/questmgr.cpp QuestManager::stopalltimers	present	crates/eq-quest-lua/src/api.rs	def!("stop_all_timers", |_l, inn, _a: Variadic<Value>| {
+functions	zone/questmgr.cpp QuestManager::summonburiedplayercorpse	present	crates/eq-quest-lua/src/api.rs	def!("summon_buried_player_corpse", |_l,
+functions	zone/questmgr.cpp QuestManager::tasksetselector	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("task_set_selector", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::tasktimeleft	present	crates/eq-quest-lua/src/task_api.rs	set_get!("task_time_left", "TaskTimeLeft", true);
+functions	zone/questmgr.cpp QuestManager::toggle_spawn_event	present	crates/eq-quest-lua/src/api.rs	def!("toggle_spawn_event", |_l,
+functions	zone/questmgr.cpp QuestManager::uncompletetask	present	crates/eq-quest-lua/src/task_api.rs	with_inner!("uncomplete_task", |_, i, a| {
+functions	zone/questmgr.cpp QuestManager::unique_spawn	present	crates/eq-quest-lua/src/api.rs	for (name, unique) in [("spawn2", false), ("unique_spawn", true)] {

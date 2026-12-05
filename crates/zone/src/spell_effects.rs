@@ -583,6 +583,7 @@ impl Server {
                 return;
             };
             buff_slot = slot as i32;
+            self.start_virus(target, slot, entry);
             if entry.formula.effect_id.contains(&ROOT) {
                 let rb = [&m.aabonuses, &m.itembonuses, &m.spellbonuses]
                     .iter()

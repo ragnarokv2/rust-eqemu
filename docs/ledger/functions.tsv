@@ -2925,7 +2925,7 @@ zone/entity.cpp EntityList::GetSpawnByID	present	crates/eq-quest-lua/src/api.rs	
 zone/entity.cpp EntityList::GetSpawnList	present	crates/eq-quest-lua/src/api.rs	-	evidence.tsv
 zone/entity.cpp EntityList::GetTargetForMez	unknown		-	
 zone/entity.cpp EntityList::GetTargetsForConeArea	present	crates/zone/src/spell_targets.rs	-	evidence.tsv
-zone/entity.cpp EntityList::GetTargetsForVirusEffect	unknown		-	
+zone/entity.cpp EntityList::GetTargetsForVirusEffect	present	crates/zone/src/virus.rs	-	
 zone/entity.cpp EntityList::GroupMessage	present	crates/zone/src/groups.rs	-	
 zone/entity.cpp EntityList::GroupProcess	unknown		-	
 zone/entity.cpp EntityList::HalveAggro	present	crates/eq-quest-lua/src/act_api.rs	-	evidence.tsv
@@ -10781,7 +10781,7 @@ zone/spell_effects.cpp Mob::SetBuffDuration	present	crates/zone/src/quest_act.rs
 zone/spell_effects.cpp Mob::SetFocusProcLimitTimer	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::SetProcLimitTimer	present	crates/zone/src/procs.rs	-	
 zone/spell_effects.cpp Mob::SpellEffect	present	crates/zone/src/bind_effects.rs	-	
-zone/spell_effects.cpp Mob::SpreadVirusEffect	unknown		-	
+zone/spell_effects.cpp Mob::SpreadVirusEffect	present	crates/zone/src/virus.rs	-	
 zone/spell_effects.cpp Mob::TryDeathSave	present	crates/zone/src/death.rs	-	
 zone/spell_effects.cpp Mob::TryDispel	present	crates/zone/src/spell_dispel.rs	-	
 zone/spell_effects.cpp Mob::TryDivineSave	present	crates/zone/src/death.rs	-	
@@ -10790,7 +10790,7 @@ zone/spell_effects.cpp Mob::TrySpellProjectile	present	crates/zone/src/spell_pro
 zone/spell_effects.cpp Mob::TryTriggerOnCastFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerOnCastProc	present	crates/zone/src/spells.rs	-	
 zone/spell_effects.cpp Mob::TryTriggerThreshHold	present	crates/zone/src/spell_triggers.rs	-	
-zone/spell_effects.cpp Mob::VirusEffectProcess	unknown		-	
+zone/spell_effects.cpp Mob::VirusEffectProcess	present	crates/zone/src/virus.rs	-	
 zone/spell_effects.cpp NPC::GetFocusEffect	present	crates/zone/src/spell_mods.rs	-	
 zone/spells.cpp CalcBuffDuration_formula	present	crates/eq-formulas/src/formulas.rs	-	
 zone/spells.cpp Client::CheckFizzle	present	crates/zone/src/spells.rs	-	
@@ -14567,7 +14567,7 @@ common/spdat.cpp IsTeleportSpell	unknown		-
 common/spdat.cpp IsTranslocateSpell	unknown		-	
 common/spdat.cpp IsValidSpell	present	crates/eq-formulas/src/formulas.rs	-	
 common/spdat.cpp IsVeryFastHealSpell	unknown		-	
-common/spdat.cpp IsVirusSpell	unknown		-	
+common/spdat.cpp IsVirusSpell	present	crates/zone/src/virus.rs	-	
 common/spdat.cpp SpellBreaksMez	unknown		-	
 common/spdat.cpp SpellEffectsCount	unknown		-	
 common/spdat_bot.cpp BotRequiresLoSToCast	unknown		-	

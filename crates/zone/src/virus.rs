@@ -1,0 +1,272 @@
+//! Virus buffs (`Mob::VirusEffectProcess`, `Mob::SpreadVirusEffect`, `EntityList::GetTargetsForVirusEffect`): a spell
+//! whose `viral_targets` (the shortest spread time, seconds), `viral_timer` (the longest) and `viral_range` (the
+//! radius) are all set spreads from whoever carries it, at a random time between the two, to the mobs in range
+//! that do not have it yet, cast by the original caster with the time the carrier's buff has left. No line of
+//! sight, no target limit; nothing spreads in a zone whose buff timers are suspended.
+
+use crate::Server;
+use crate::spell_data::SpellData;
+
+/// `IsVirusSpell`
+pub(crate) fn is_virus(s: &SpellData) -> bool {
+    let e = &s.extra.ints;
+    e.viral_targets != 0 && e.viral_timer != 0 && e.viral_range != 0
+}
+
+/// Who spreads to whom: a client, an NPC, a pet (or swarm pet) of an NPC, a pet of a player.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Client,
+    Npc,
+    NpcPet,
+    PcPet,
+}
+
+impl Server {
+    fn spread_time(&mut self, s: &SpellData) -> i32 {
+        let e = &s.extra.ints;
+        self.zone.as_mut().map_or(e.viral_targets, |z| {
+            z.spawns.random.int(e.viral_targets, e.viral_timer)
+        })
+    }
+
+    /// A virus buff landed in `slot` of `target` (`Mob::SpellEffect`): its first spread time.
+    pub(crate) fn start_virus(&mut self, target: u16, slot: usize, s: &SpellData) {
+        if !is_virus(s) {
+            return;
+        }
+        let t = self.spread_time(s);
+        if let Some(b) = self.buffs_mut(target) {
+            b.virus.retain(|v| v.0 != slot);
+            b.virus.push((slot, s.id, t));
+        }
+    }
+
+    fn virus_kind(&self, id: u16) -> Option<Kind> {
+        if self.entity.clients.contains_key(&id) {
+            return Some(Kind::Client);
+        }
+        let n = self.entity.npcs.get(&id)?;
+        if n.aura.is_some() {
+            return None;
+        }
+        let owner_npc = match (&n.pet, &n.swarm) {
+            (Some(p), _) => Some(p.owner_npc),
+            (None, Some(sw)) => Some(self.entity.npcs.contains_key(&sw.owner)),
+            _ => None,
+        };
+        Some(match owner_npc {
+            None => Kind::Npc,
+            Some(true) => Kind::NpcPet,
+            Some(false) => Kind::PcPet,
+        })
+    }
+
+    /// `EntityList::GetTargetsForVirusEffect`: the mobs within `range` of `spreader` that `spell` of `caster`
+    /// may spread to: never what the caster could not attack (a detrimental virus) or could attack (a beneficial
+    /// one of a caster that is not an NPC), and each kind of spreader only to its own side.
+    fn virus_targets(&self, spreader: u16, caster: u16, spell: &SpellData) -> Vec<u16> {
+        let (Some(from), Some(pos)) = (self.virus_kind(spreader), self.mob_pos(spreader)) else {
+            return vec![];
+        };
+        let range = spell.extra.ints.viral_range as f32;
+        let detrimental = !spell.is_beneficial();
+        let caster_npc = self.entity.npcs.contains_key(&caster);
+        let ids: Vec<u16> = self
+            .entity
+            .clients
+            .keys()
+            .chain(self.entity.npcs.keys())
+            .copied()
+            .collect();
+        let mut out = vec![];
+        for id in ids {
+            let Some(to) = self.virus_kind(id).filter(|_| id != spreader) else {
+                continue;
+            };
+            let player = to == Kind::Client;
+            if (spell.pcnpc_only == 1 && !player) || (spell.pcnpc_only == 2 && player) {
+                continue;
+            }
+            let Some(p) = self.mob_pos(id) else {
+                continue;
+            };
+            let d2: f32 = (0..3).map(|k| (p[k] - pos[k]).powi(2)).sum();
+            if d2.sqrt() > range {
+                continue;
+            }
+            let attackable = self.attack_allowed(caster, id);
+            if (detrimental && !attackable) || (!detrimental && !caster_npc && attackable) {
+                continue;
+            }
+            let ok = match from {
+                Kind::Npc => matches!(to, Kind::Npc | Kind::NpcPet),
+                Kind::NpcPet => to != Kind::Client,
+                Kind::Client | Kind::PcPet => matches!(to, Kind::Client | Kind::PcPet),
+            };
+            if ok {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    /// `Mob::VirusEffectProcess` for every mob that carries a virus, each second (`viral_timer`).
+    pub(crate) async fn process_viruses(&mut self) {
+        let suspended = self
+            .zone
+            .as_ref()
+            .is_some_and(|z| z.newzone_data.suspend_buffs != 0);
+        let mut due = vec![];
+        for m in self
+            .entity
+            .clients
+            .values_mut()
+            .map(|c| &mut c.mob)
+            .chain(self.entity.npcs.values_mut().map(|n| &mut n.mob))
+        {
+            if !m.buffs.virus.is_empty() && m.buffs.viral.check() {
+                if suspended {
+                    m.buffs.virus.clear();
+                } else {
+                    due.push(m.id);
+                }
+            }
+        }
+        for id in due {
+            let Some(m) = self.entity.mob_ref(id) else {
+                continue;
+            };
+            // the buffs still up, each with its caster and the tics it has left
+            let up: Vec<(usize, u16, i32, u16, i32)> = m
+                .buffs
+                .virus
+                .iter()
+                .filter_map(|&(slot, spell, t)| {
+                    let b = m.buffs.slots.get(slot)?.as_ref()?;
+                    (b.row.spell_id == spell).then_some((
+                        slot,
+                        spell,
+                        t,
+                        b.caster,
+                        b.row.ticsremaining,
+                    ))
+                })
+                .collect();
+            let mut keep = vec![];
+            let mut spread = vec![];
+            for (slot, spell, mut t, caster, tics) in up {
+                if t > 0 {
+                    t -= 1;
+                }
+                if t <= 0 {
+                    let Some(s) = self.spells.get(spell).cloned() else {
+                        continue;
+                    };
+                    t = self.spread_time(&s);
+                    spread.push((s, caster, tics));
+                }
+                keep.push((slot, spell, t));
+            }
+            if let Some(b) = self.buffs_mut(id) {
+                b.virus = keep;
+            }
+            for (s, caster, tics) in spread {
+                self.spread_virus(id, &s, caster, tics).await;
+            }
+        }
+    }
+
+    /// `Mob::SpreadVirusEffect`: the original caster lands the virus on each target that lacks it, with the
+    /// spreader's time left. shortcut: the target's client sees the spell's own duration until its next buff update.
+    async fn spread_virus(&mut self, spreader: u16, s: &SpellData, caster: u16, tics: i32) {
+        if tics == 0 || self.entity.mob_ref(caster).is_none() {
+            return;
+        }
+        for t in self.virus_targets(spreader, caster, s) {
+            let has = |srv: &Server| {
+                srv.entity.mob_ref(t).is_some_and(|m| {
+                    m.buffs
+                        .slots
+                        .iter()
+                        .flatten()
+                        .any(|b| b.row.spell_id == s.id)
+                })
+            };
+            if has(self) {
+                continue;
+            }
+            self.spell_on_target(caster, t, s.id).await;
+            if let Some(b) = self.buffs_mut(t)
+                && let Some(buff) = b
+                    .slots
+                    .iter_mut()
+                    .flatten()
+                    .find(|b| b.row.spell_id == s.id)
+            {
+                buff.row.ticsremaining = tics;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::npc::Npc;
+    use crate::npc_types::NpcType;
+    use crate::spell_effects::tests::{spell, zone_fixture};
+    use std::sync::Arc;
+
+    /// A detrimental virus on an NPC spreads after its spread time to another NPC in range (with the time the
+    /// carrier's buff has left), not to one out of range, and the client caster is not a target for it.
+    #[tokio::test]
+    async fn a_virus_spreads_to_the_npcs_in_range() {
+        let (mut s, caster, npc) = zone_fixture();
+        let add = |s: &mut crate::Server, x: f32| {
+            let t = NpcType {
+                class_: 1,
+                level: 10,
+                max_hp: 100,
+                current_hp: 100,
+                ..Default::default()
+            };
+            s.add_npc(Npc::new(Arc::new(t), 0, [x, 1.0, 1.0, 0.0], None))
+        };
+        let near = add(&mut s, 20.0);
+        let far = add(&mut s, 200.0);
+        let mut sp = spell(350, 0, -1, 10, true);
+        sp.formula.no_resist = 1;
+        let e = &mut sp.extra.ints;
+        (e.viral_targets, e.viral_timer, e.viral_range) = (1, 1, 50);
+        assert!(super::is_virus(&sp));
+        s.spells.insert_for_test(sp.clone());
+        s.entity.clients.get_mut(&caster).unwrap().position = [1.0, 1.0, 1.0, 0.0];
+        let m = s.spell_mob(caster).unwrap();
+        s.land_spell(caster, npc, &m, &sp).await;
+        assert_eq!(s.entity.npcs[&npc].buffs.virus.len(), 1);
+        let tics = |s: &crate::Server, id: u16| {
+            s.entity.mob_ref(id).and_then(|m| {
+                m.buffs
+                    .slots
+                    .iter()
+                    .flatten()
+                    .find(|b| b.row.spell_id == 350)
+                    .map(|b| b.row.ticsremaining)
+            })
+        };
+        s.entity
+            .npcs
+            .get_mut(&npc)
+            .unwrap()
+            .buffs
+            .slots
+            .iter_mut()
+            .flatten()
+            .for_each(|b| b.row.ticsremaining = 4);
+        crate::timer::set_for_test(1001);
+        s.process_viruses().await;
+        assert_eq!(tics(&s, near), Some(4));
+        assert_eq!(tics(&s, far), None);
+        assert_eq!(tics(&s, caster), None);
+    }
+}

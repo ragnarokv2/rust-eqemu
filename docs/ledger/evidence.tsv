@@ -898,3 +898,23 @@ functions	world/client.cpp Client::HandleCharacterCreateRequestPacket	present	cr
 functions	world/client.cpp Client::HandleChecksumPacket	present	crates/world/src/client.rs	async fn handle_checksum(
 functions	world/client.cpp Client::HandleDeleteCharacterPacket	present	crates/world/src/client.rs	op::OP_DeleteCharacter => {
 functions	world/client.cpp Client::HandleEnterWorldPacket	present	crates/world/src/client.rs	async fn handle_enter_world(
+functions	world/client.cpp Client::HandleGenerateRandomNamePacket	present	crates/world/src/client.rs	async fn handle_random_name(
+functions	world/client.cpp Client::HandleNameApprovalPacket	present	crates/world/src/client.rs	async fn handle_name_approval(
+functions	world/client.cpp Client::HandleSendLoginInfoPacket	present	crates/world/src/client.rs	async fn handle_login_info(
+functions	world/client.cpp Client::HandleZoneChangePacket	present	crates/world/src/client.rs	op::OP_ZoneChange => {
+functions	world/client.cpp Client::OPCharCreate	present	crates/world/src/charcreate.rs	pub async fn op_char_create(
+functions	world/client.cpp Client::RecordPossibleHack	present	crates/world/src/client.rs	async fn record_possible_hack(
+functions	world/client.cpp Client::SendEnterWorld	present	crates/world/src/client.rs	async fn send_enter_world(
+functions	world/client.cpp Client::SendExpansionInfo	present	crates/world/src/client.rs	fn send_expansion_info(
+functions	world/client.cpp Client::SendGuildList	present	crates/world/src/client.rs	let g = self.guilds.make_guild_list();
+functions	world/client.cpp Client::SendGuildTributeFavorAndTimer	excluded		no caller: grep of world/ zone/ common/ finds no call of the world Client method (world sends through WorldGuildManager::SendGuildTributeFavorAndTimer; zone has its own Client)
+functions	world/client.cpp Client::SendGuildTributeOptInToggle	excluded		no caller: grep of world/ zone/ common/ finds no call of the world Client method (the only other definition is zone/tribute.cpp's own Client)
+functions	world/client.cpp Client::SendMaxCharCreate	present	crates/world/src/client.rs	self.queue(id, op::OP_SendMaxCharacters, to_vec(&mc));
+functions	world/client.cpp Client::SendPostEnterWorld	present	crates/world/src/client.rs	self.queue(id, op::OP_PostEnterWorld, vec![]);
+functions	world/client.cpp Client::SetClassLanguages	present	crates/world/src/charcreate.rs	fn class_languages(
+functions	world/client.cpp Client::SetClassStartingSkills	present	crates/world/src/charcreate.rs	fn class_skills(
+functions	world/client.cpp Client::SetRaceStartingSkills	present	crates/world/src/charcreate.rs	fn race_skills(
+functions	world/client.cpp Client::SetRacialLanguages	present	crates/world/src/charcreate.rs	fn racial_languages(
+functions	world/client.cpp Client::TellClientZoneUnavailable	present	crates/world/src/client.rs	pub async fn tell_client_zone_unavailable(
+functions	world/cliententry.cpp ClientListEntry::Camp	present	crates/world/src/cle.rs	pub fn cle_camp(
+functions	world/cliententry.cpp ClientListEntry::CheckStale	present	crates/world/src/cle.rs	if c.stale > 20 {

@@ -11742,39 +11742,39 @@ world/client.cpp Client::HandleCharacterCreateRequestPacket	present	crates/world
 world/client.cpp Client::HandleChecksumPacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::HandleDeleteCharacterPacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::HandleEnterWorldPacket	present	crates/world/src/client.rs	-	evidence.tsv
-world/client.cpp Client::HandleGenerateRandomNamePacket	unknown		-	
-world/client.cpp Client::HandleNameApprovalPacket	unknown		-	
+world/client.cpp Client::HandleGenerateRandomNamePacket	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::HandleNameApprovalPacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::HandlePacket	present	crates/world/src/client.rs	-	
-world/client.cpp Client::HandleSendLoginInfoPacket	unknown		-	
-world/client.cpp Client::HandleZoneChangePacket	unknown		-	
+world/client.cpp Client::HandleSendLoginInfoPacket	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::HandleZoneChangePacket	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::LoadDataBucketsCache	unknown		-	
-world/client.cpp Client::OPCharCreate	unknown		-	
+world/client.cpp Client::OPCharCreate	present	crates/world/src/charcreate.rs	-	evidence.tsv
 world/client.cpp Client::Process	present	crates/loginserver/src/lib.rs	-	
 world/client.cpp Client::QueuePacket	present	crates/eq-quest-lua/src/host.rs	-	
-world/client.cpp Client::RecordPossibleHack	unknown		-	
+world/client.cpp Client::RecordPossibleHack	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::SendApproveWorld	present	crates/world/src/charsel.rs	-	
 world/client.cpp Client::SendCharInfo	present	crates/world/src/client.rs	-	
-world/client.cpp Client::SendEnterWorld	unknown		-	
-world/client.cpp Client::SendExpansionInfo	unknown		-	
-world/client.cpp Client::SendGuildList	unknown		-	
-world/client.cpp Client::SendGuildTributeFavorAndTimer	unknown		-	
-world/client.cpp Client::SendGuildTributeOptInToggle	unknown		-	
+world/client.cpp Client::SendEnterWorld	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::SendExpansionInfo	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::SendGuildList	present	crates/world/src/client.rs	-	evidence.tsv
+world/client.cpp Client::SendGuildTributeFavorAndTimer	excluded	no caller: grep of world/ zone/ common/ finds no call of the world Client method (world sends through WorldGuildManager::SendGuildTributeFavorAndTimer; zone has its own Client)	-	evidence.tsv
+world/client.cpp Client::SendGuildTributeOptInToggle	excluded	no caller: grep of world/ zone/ common/ finds no call of the world Client method (the only other definition is zone/tribute.cpp's own Client)	-	evidence.tsv
 world/client.cpp Client::SendLogServer	present	crates/world/src/charsel.rs	-	
-world/client.cpp Client::SendMaxCharCreate	unknown		-	
+world/client.cpp Client::SendMaxCharCreate	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::SendMembership	present	crates/world/src/charsel.rs	-	
 world/client.cpp Client::SendMembershipSettings	present	crates/world/src/charsel.rs	-	
-world/client.cpp Client::SendPostEnterWorld	unknown		-	
+world/client.cpp Client::SendPostEnterWorld	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::SendUnsupportedClientPacket	present	crates/world/src/charsel.rs	-	
-world/client.cpp Client::SetClassLanguages	unknown		-	
-world/client.cpp Client::SetClassStartingSkills	unknown		-	
-world/client.cpp Client::SetRaceStartingSkills	unknown		-	
-world/client.cpp Client::SetRacialLanguages	unknown		-	
+world/client.cpp Client::SetClassLanguages	present	crates/world/src/charcreate.rs	-	evidence.tsv
+world/client.cpp Client::SetClassStartingSkills	present	crates/world/src/charcreate.rs	-	evidence.tsv
+world/client.cpp Client::SetRaceStartingSkills	present	crates/world/src/charcreate.rs	-	evidence.tsv
+world/client.cpp Client::SetRacialLanguages	present	crates/world/src/charcreate.rs	-	evidence.tsv
 world/client.cpp Client::StoreCharacter	present	crates/world/src/charcreate.rs	-	
-world/client.cpp Client::TellClientZoneUnavailable	unknown		-	
+world/client.cpp Client::TellClientZoneUnavailable	present	crates/world/src/client.rs	-	evidence.tsv
 world/client.cpp Client::~Client	present	crates/eq-bot/src/soak.rs	-	
-world/cliententry.cpp ClientListEntry::Camp	unknown		-	
+world/cliententry.cpp ClientListEntry::Camp	present	crates/world/src/cle.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::CheckAuth	present	crates/world/src/cle.rs	-	
-world/cliententry.cpp ClientListEntry::CheckStale	unknown		-	
+world/cliententry.cpp ClientListEntry::CheckStale	present	crates/world/src/cle.rs	-	evidence.tsv
 world/cliententry.cpp ClientListEntry::ClearVars	unknown		-	
 world/cliententry.cpp ClientListEntry::ClientListEntry	unknown		-	2 definitions
 world/cliententry.cpp ClientListEntry::LSUpdate	unknown		-	

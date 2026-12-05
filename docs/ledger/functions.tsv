@@ -1877,76 +1877,76 @@ zone/doors.cpp ZoneDatabase::GetDoorsCountPlusOne	present	crates/zone/src/gmcmd_
 zone/doors.cpp ZoneDatabase::GetDoorsDBCountPlusOne	present	crates/zone/src/gmcmd_rest29.rs	-	evidence.tsv
 zone/doors.cpp ZoneDatabase::LoadDoors	present	crates/zone/src/doors.rs	-	
 zone/dynamic_zone.cpp DynamicZone::AddCharacterLockout	present	crates/zone/src/dz_db.rs	-	2 definitions
-zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::AddClientsLockout	present	crates/zone/src/quest_dz_lockouts.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CacheAllFromDatabase	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::CacheNewDynamicZone	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::CacheNewDynamicZone	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CanClientLootCorpse	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::ConfirmLeaderCommand	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CreateExpireWarningPacket	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CreateInfoPacket	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CreateInvitePacket	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CreateLeaderNamePacket	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CreateMemberListPacket	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::CreateMemberNamePacket	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::ConfirmLeaderCommand	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::CreateExpireWarningPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::CreateInfoPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::CreateInvitePacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::CreateLeaderNamePacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::CreateMemberListPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::CreateMemberNamePacket	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::CreateMemberStatusPacket	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::DynamicZone	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::DzAddPlayer	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::DzAddPlayerContinue	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::DzAddPlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzAddPlayerContinue	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::DzInviteResponse	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::DzKickPlayers	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::DzMakeLeader	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::DzPlayerList	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::DzQuit	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::DzRemovePlayer	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::DzSwapPlayer	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::DzMakeLeader	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzPlayerList	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzQuit	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzRemovePlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::DzSwapPlayer	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::FindDynamicZoneByID	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::FindExpeditionByCharacter	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::FindExpeditionByZone	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::GetCharacterLockouts	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::GetCurrentInstanceID	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::FindExpeditionByCharacter	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::FindExpeditionByZone	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::GetCharacterLockouts	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::GetCurrentInstanceID	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::GetCurrentZoneID	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::GetDatabase	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::GetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	
-zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::HandleLockoutUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::HandleWorldMessage	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::HasCharacterLockout	unknown		-	2 definitions
 zone/dynamic_zone.cpp DynamicZone::IsCurrentZoneDz	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::MovePCInto	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::ProcessAddConflicts	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::ProcessSetSwitchID	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::ProcessCompassChange	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessLeaderChanged	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessMemberAddRemove	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessMemberStatusChange	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessRemoveAllMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::ProcessSetSwitchID	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::RemoveCharacterLockouts	present	crates/zone/src/dz_db.rs	-	2 definitions
 zone/dynamic_zone.cpp DynamicZone::RequestMemberStatuses	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SaveLockouts	present	crates/zone/src/dz_db.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SendClientInvite	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendCompassUpdateToZoneMembers	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	unknown		-	2 definitions
-zone/dynamic_zone.cpp DynamicZone::SendLeaderNameToZoneMembers	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendMemberListToZoneMembers	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendMemberNameToZoneMembers	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendMemberStatusToZoneMembers	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendMembersExpireWarning	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendServerPacket	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SendUpdatesToZoneMembers	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::SendClientWindowUpdate	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendCompassUpdateToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendLeaderMessage	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendLeaderNameToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendMemberListToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendMemberNameToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendMemberStatusToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendMembersExpireWarning	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendServerPacket	present	crates/zone/src/dz.rs	-	evidence.tsv
+zone/dynamic_zone.cpp DynamicZone::SendUpdatesToZoneMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SendWorldMakeLeaderRequest	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SendWorldPendingInvite	unknown		-	
 zone/dynamic_zone.cpp DynamicZone::SendWorldPlayerInvite	unknown		-	
-zone/dynamic_zone.cpp DynamicZone::SetLocked	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::SetLocked	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::SetLootEvent	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SetSecondsRemaining	present	crates/world/src/dz_process.rs	-	
 zone/dynamic_zone.cpp DynamicZone::SetUpdatedDuration	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::StartAllClientRemovalTimers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp DynamicZone::TryAddClient	present	crates/zone/src/dz.rs	-	
 zone/dynamic_zone.cpp DynamicZone::TryCreate	present	crates/zone/src/dz.rs	-	
-zone/dynamic_zone.cpp DynamicZone::UpdateMembers	unknown		-	
+zone/dynamic_zone.cpp DynamicZone::UpdateMembers	present	crates/zone/src/dz.rs	-	evidence.tsv
 zone/dynamic_zone.cpp FindDynamicZone	unknown		-	
-zone/dynamic_zone.cpp SendWorldCharacterLockout	unknown		-	
+zone/dynamic_zone.cpp SendWorldCharacterLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 zone/effects.cpp Client::GetDiscSlotBySpellID	unknown		-	
 zone/effects.cpp Client::GetDisciplineTimer	unknown		-	
 zone/effects.cpp Client::HasDisciplineLearned	unknown		-	
@@ -12727,10 +12727,10 @@ common/discord/discord_manager.cpp DiscordManager::ProcessMessageQueue	present	c
 common/discord/discord_manager.cpp DiscordManager::QueuePlayerEventMessage	present	crates/ucs/src/discord.rs	-	
 common/discord/discord_manager.cpp DiscordManager::QueueWebhookMessage	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::AddInternalMember	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	unknown		-	2 definitions
-common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::AddLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::AddLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::AddMember	present	crates/world/src/dz_mgr.rs	-	
-common/dynamic_zone_base.cpp DynamicZoneBase::AddMemberFromRepositoryResult	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::AddMemberFromRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::Create	present	crates/zone/src/dz_db.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::CreateInstance	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::CreateLockoutDurationPacket	unknown		-	
@@ -12747,43 +12747,43 @@ common/dynamic_zone_base.cpp DynamicZoneBase::GetDatabaseMemberCount	unknown		-
 common/dynamic_zone_base.cpp DynamicZoneBase::GetDynamicZoneTypeName	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberData	unknown		-	2 definitions
 common/dynamic_zone_base.cpp DynamicZoneBase::GetMemberIds	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::GetSerialized	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutDuration	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::GetSerialized	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutDuration	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::HandleLockoutUpdate	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::HasDatabaseMember	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	unknown		-	2 definitions
-common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::LoadRepositoryResult	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::HasLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::HasMember	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::HasReplayLockout	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::LoadRepositoryResult	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::LoadTemplate	present	crates/zone/src/quest_instances.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberAddRemove	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::ProcessMemberStatusChange	unknown		-	
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveAllMembers	present	crates/world/src/dz_mgr.rs	-	
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveInternalMember	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::RemoveLockout	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::RemoveLockout	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::RemoveMember	present	crates/world/src/dz_mgr.rs	-	3 definitions
-common/dynamic_zone_base.cpp DynamicZoneBase::SaveMembers	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SaveToDatabase	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	unknown		-	2 definitions
+common/dynamic_zone_base.cpp DynamicZoneBase::SaveMembers	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SaveToDatabase	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SetCompass	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetInternalMemberStatus	present	crates/zone/src/dz.rs	-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SetLeader	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SetLocked	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::SetLeader	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SetLocked	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SetMemberStatus	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SetReplayOnJoin	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SetSafeReturn	unknown		-	2 definitions
-common/dynamic_zone_base.cpp DynamicZoneBase::SetSwitchID	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SetZoneInLocation	unknown		-	2 definitions
+common/dynamic_zone_base.cpp DynamicZoneBase::SetReplayOnJoin	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SetSafeReturn	present	crates/zone/src/dz.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SetSwitchID	present	crates/zone/src/dz_db.rs	-	evidence.tsv
+common/dynamic_zone_base.cpp DynamicZoneBase::SetZoneInLocation	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::SwapMember	unknown		-	
-common/dynamic_zone_base.cpp DynamicZoneBase::SyncCharacterLockouts	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::SyncCharacterLockouts	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_base.cpp DynamicZoneBase::Unserialize	present	crates/world/src/dz_mgr.rs	-	
-common/dynamic_zone_base.cpp DynamicZoneBase::UpdateLockoutDuration	unknown		-	
+common/dynamic_zone_base.cpp DynamicZoneBase::UpdateLockoutDuration	present	crates/zone/src/dz.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::AddLockoutTime	unknown		-	
 common/dynamic_zone_lockout.cpp DzLockout::Create	unknown		-	
 common/dynamic_zone_lockout.cpp DzLockout::DzLockout	unknown		-	2 definitions
-common/dynamic_zone_lockout.cpp DzLockout::GetSecondsRemaining	unknown		-	
+common/dynamic_zone_lockout.cpp DzLockout::GetSecondsRemaining	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::GetTimeRemainingStrs	present	crates/zone/src/dz_db.rs	-	
-common/dynamic_zone_lockout.cpp DzLockout::IsSame	unknown		-	2 definitions
+common/dynamic_zone_lockout.cpp DzLockout::IsSame	present	crates/zone/src/dz_db.rs	-	evidence.tsv
 common/dynamic_zone_lockout.cpp DzLockout::serialize	unknown		-	
 common/emu_constants.cpp AccountStatus::GetName	unknown		-	
 common/emu_constants.cpp Bug::GetID	unknown		-	

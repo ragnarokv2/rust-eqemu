@@ -58,6 +58,7 @@ const GETTERS: &[(&str, Who, Ty)] = &[
     ("CanClassEquipItem", Mob, Bool),
     ("CanRaceEquipItem", Mob, Bool),
     ("GetAllowBeneficial", Mob, Bool),
+    ("IsBeneficialAllowed", Mob, Bool),
     ("GetNPCFactionID", Npc, Int),
     ("GetPetOrder", Mob, Int),
     ("GetActSpellDuration", Mob, Int),
@@ -467,6 +468,57 @@ pub(crate) fn add_ent_methods<M: UserDataMethods<Ent>>(m: &mut M) {
             })
         });
     }
+    // HasNPCSpecialAtk(letters): every letter's special ability is set (Mob::HasNPCSpecialAtk); an unknown
+    // letter is false, an empty string true
+    m.add_method("HasNPCSpecialAtk", |_, e, parse: String| {
+        const LETTERS: &[(char, u32)] = &[
+            ('E', 2),
+            ('F', 5),
+            ('R', 3),
+            ('r', 4),
+            ('S', 1),
+            ('T', 6),
+            ('Q', 7),
+            ('b', 9),
+            ('m', 10),
+            ('U', 12),
+            ('M', 13),
+            ('C', 14),
+            ('N', 15),
+            ('I', 16),
+            ('D', 17),
+            ('A', 19),
+            ('B', 20),
+            ('f', 21),
+            ('O', 22),
+            ('W', 23),
+            ('H', 24),
+            ('G', 25),
+            ('g', 26),
+            ('d', 27),
+            ('Y', 11),
+            ('L', 8),
+            ('t', 29),
+            ('n', 30),
+            ('p', 31),
+            ('J', 32),
+            ('j', 33),
+            ('o', 34),
+            ('Z', 35),
+            ('e', 36),
+            ('h', 37),
+        ];
+        if !allowed(e, Mob, "HasNPCSpecialAtk")? {
+            return Ok(false);
+        }
+        Ok(parse.chars().all(|ch| {
+            LETTERS.iter().find(|l| l.0 == ch).is_some_and(|&(_, ab)| {
+                e.host
+                    .mob_get(e.r.id, "GetSpecialAbility", [f64::from(ab), 0.0])
+                    .is_some_and(|v| v != 0.0)
+            })
+        }))
+    });
     // GetConsiderColor(mob | level): the color name of the other's level against this mob's
     m.add_method("GetConsiderColor", |lua, e, other: Value| {
         let level = match &other {

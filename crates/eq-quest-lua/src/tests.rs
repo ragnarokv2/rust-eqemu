@@ -558,6 +558,10 @@ Two	X	5	"
                 _ => None,
             };
         }
+        // the NPC has Summon (1) and Enrage (2) only
+        if id == NPC && key == "GetSpecialAbility" {
+            return Some(f64::from(u8::from(matches!(args[0] as u32, 1 | 2))));
+        }
         if id == CLIENT && key == "GetIP" {
             // 10.1.2.3 as in_addr.s_addr
             return Some(f64::from(u32::from_le_bytes([10, 1, 2, 3])));
@@ -10270,4 +10274,19 @@ end"#,
         ),
         "{acts:?}"
     );
+}
+
+#[test]
+fn has_npc_special_atk_needs_every_letter() {
+    let (q, host, _d) = setup(
+        r#"function event_say(e)
+  local s = e.self
+  e.self:Say(table.concat({tostring(s:HasNPCSpecialAtk("SE")), tostring(s:HasNPCSpecialAtk("SER")),
+    tostring(s:HasNPCSpecialAtk("S?")), tostring(s:HasNPCSpecialAtk(""))}, ","))
+end"#,
+    );
+    q.event_npc(Event::Say, NPC, None, "x", 0, &[]);
+    assert!(q.errors().is_empty(), "{:?}", q.errors());
+    let calls = host.calls().join("|");
+    assert!(calls.contains("true,false,false,true"), "{calls}");
 }

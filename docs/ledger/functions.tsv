@@ -68,7 +68,7 @@ zone/aggro.cpp Mob::CheckWillAggro	present	crates/zone/src/aggro.rs	-
 zone/aggro.cpp Mob::ClearFeignMemory	unknown		-	
 zone/aggro.cpp Mob::CombatRange	present	crates/eq-quest-lua/src/host.rs	-	
 zone/aggro.cpp Mob::IsAttackAllowed	present	crates/zone/src/special_attacks.rs	-	
-zone/aggro.cpp Mob::IsBeneficialAllowed	unknown		-	
+zone/aggro.cpp Mob::IsBeneficialAllowed	present	crates/zone/src/quest_mob_reads.rs	-	
 zone/aggro.cpp Mob::IsOnFeignMemory	unknown		-	
 zone/aggro.cpp Mob::IsPetAggroExempt	present	crates/zone/src/aggro.rs	-	
 zone/aggro.cpp Mob::PassCharismaCheck	present	crates/zone/src/pet_kinds.rs	-	
@@ -7534,7 +7534,7 @@ zone/mob_movement_manager.cpp MobMovementManager::UpdatePathBoat	unknown		-
 zone/mob_movement_manager.cpp MobMovementManager::UpdatePathGround	unknown		-	
 zone/mob_movement_manager.cpp MobMovementManager::UpdatePathUnderwater	unknown		-	
 zone/mob_movement_manager.cpp MobMovementManager::~MobMovementManager	unknown		-	
-zone/npc.cpp Mob::HasNPCSpecialAtk	unknown		-	
+zone/npc.cpp Mob::HasNPCSpecialAtk	present	crates/eq-quest-lua/src/get_api.rs	-	
 zone/npc.cpp Mob::NPCSpecialAttacks	unknown		-	
 zone/npc.cpp NPC::AICheckCloseBeneficialSpells	present	crates/zone/src/npc_spells.rs	-	
 zone/npc.cpp NPC::AIYellForHelp	present	crates/zone/src/aggro.rs	-	

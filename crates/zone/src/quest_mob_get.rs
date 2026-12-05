@@ -683,7 +683,7 @@ impl Server {
     }
 
     /// the entity that owns a pet or a swarm pet (`GetOwnerID` when that mob is in the zone)
-    fn owner_of(&self, id: u16) -> Option<u16> {
+    pub(crate) fn owner_of(&self, id: u16) -> Option<u16> {
         let n = self.entity.npcs.get(&id)?;
         let o = n
             .pet

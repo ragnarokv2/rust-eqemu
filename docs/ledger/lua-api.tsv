@@ -1810,7 +1810,7 @@ Mob:GetY	present	crates/eq-quest-lua		method
 Mob:GetZ	present	crates/eq-quest-lua		method
 Mob:GotoBind	present	crates/eq-quest-lua		method
 Mob:HalveAggro	present	crates/eq-quest-lua		method
-Mob:HasNPCSpecialAtk	missing			method
+Mob:HasNPCSpecialAtk	present	crates/eq-quest-lua		method
 Mob:HasOwner	present	crates/eq-quest-lua		method
 Mob:HasPet	present	crates/eq-quest-lua		method
 Mob:HasProcs	present	crates/eq-quest-lua		method
@@ -1827,7 +1827,7 @@ Mob:IsAlwaysAggro	present	crates/eq-quest-lua		method
 Mob:IsAmnesiad	present	crates/eq-quest-lua		method
 Mob:IsAnimation	present	crates/eq-quest-lua		method
 Mob:IsAttackAllowed	present	crates/eq-quest-lua		method, 2 overloads
-Mob:IsBeneficialAllowed	missing			method
+Mob:IsBeneficialAllowed	present	crates/eq-quest-lua		method
 Mob:IsBerserk	present	crates/eq-quest-lua		method
 Mob:IsBlind	present	crates/eq-quest-lua		method
 Mob:IsBoat	present	crates/eq-quest-lua		method

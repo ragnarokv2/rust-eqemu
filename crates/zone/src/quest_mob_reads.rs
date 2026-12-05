@@ -27,6 +27,7 @@ pub(crate) const KEYS: &[&str] = &[
     "CanClassEquipItem",
     "CanRaceEquipItem",
     "GetAllowBeneficial",
+    "IsBeneficialAllowed",
     "GetReverseFactionCon",
     "CheckNPCFactionAlly",
     "IsEliteMaterialItem",
@@ -170,6 +171,27 @@ impl Server {
                 ))
             }
             "GetAllowBeneficial" => b(ms.allow_beneficial || m()?.special[38] != 0),
+            // Mob::IsBeneficialAllowed(target): the target allows it, or by the owners (a pet counts as
+            // its owner): the same mob, two players by their PVP flags or a duel, two NPCs; never between
+            // a player and an NPC
+            "IsBeneficialAllowed" => {
+                let t = args[0] as i64 as u16;
+                self.entity.mob_ref(t)?;
+                if self.quest_mob_reads(t, "GetAllowBeneficial", [0.0; 2]) == Some(1.0) {
+                    return Some(1.0);
+                }
+                let (a, b2) = (
+                    self.owner_of(id).unwrap_or(id),
+                    self.owner_of(t).unwrap_or(t),
+                );
+                let is_client = |i| self.entity.clients.contains_key(&i);
+                b(a == b2
+                    || match (is_client(a), is_client(b2)) {
+                        (true, true) => self.pvp_allowed(a, b2, true),
+                        (false, false) => true,
+                        _ => false,
+                    })
+            }
             _ => return None,
         })
     }
@@ -296,7 +318,14 @@ mod tests {
         assert!(get(&s, c, "GetReverseFactionCon", f64::from(npc)).is_some());
         // SetAllowBeneficial
         assert_eq!(get(&s, npc, "GetAllowBeneficial", 0.0), Some(0.0));
+        // IsBeneficialAllowed: a player and an NPC never, an NPC on itself always, until the NPC allows it
+        let (cf, nf) = (f64::from(c), f64::from(npc));
+        assert_eq!(get(&s, c, "IsBeneficialAllowed", nf), Some(0.0));
+        assert_eq!(get(&s, npc, "IsBeneficialAllowed", cf), Some(0.0));
+        assert_eq!(get(&s, npc, "IsBeneficialAllowed", nf), Some(1.0));
+        assert_eq!(get(&s, c, "IsBeneficialAllowed", 0.0), None, "no target");
         s.quest_mob_set(npc, "SetAllowBeneficial", [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(get(&s, c, "IsBeneficialAllowed", nf), Some(1.0));
         assert_eq!(get(&s, npc, "GetAllowBeneficial", 0.0), Some(1.0));
         // MessageString: the string id and type reach the client
         s.entity.clients.get_mut(&c).unwrap().outbox.clear();

@@ -402,20 +402,15 @@ impl World {
             .await;
     }
 
-    /// Database::DeleteInstance: the players and the respawn rows of the instance go
+    /// Database::DeleteInstance at the end of an adventure (adventure_sql::delete_instance)
     async fn adv_delete_instance(&self, id: u16) {
-        for (table, col) in [
-            ("instance_list_player", "id"),
-            ("respawn_times", "instance_id"),
-            ("spawn_condition_values", "instance_id"),
-            ("instance_list", "id"),
-        ] {
-            self.db
-                .exec(&format!(
-                    "DELETE FROM {} WHERE {col} = {id}",
-                    self.db.t(table)
-                ))
-                .await;
+        let sql = delete_instance_sql(
+            &|t| self.db.t(t),
+            id,
+            self.rules.b("Zone:StateSavingOnShutdown"),
+        );
+        for q in sql {
+            self.db.exec(&q).await;
         }
     }
 
@@ -1237,8 +1232,73 @@ fn finish_packet(name: &[u8], win: bool, points: i32, theme: i32) -> Vec<u8> {
     p
 }
 
+/// Database::DeleteInstance: the players, respawn and spawn condition rows, the dynamic zone, the instance's data
+/// buckets (and saved zone state with Zone:StateSavingOnShutdown) go, and the corpses left there are buried
+/// (CharacterCorpsesRepository::BuryInstance). The instance_list row stays for the expiry purge, as upstream.
+fn delete_instance_sql(t: &dyn Fn(&str) -> String, id: u16, state_saving: bool) -> Vec<String> {
+    let mut sql = vec![
+        format!("DELETE FROM {} WHERE id = {id}", t("instance_list_player")),
+        format!(
+            "DELETE FROM {} WHERE instance_id = {id}",
+            t("respawn_times")
+        ),
+        format!(
+            "DELETE FROM {} WHERE instance_id = {id}",
+            t("spawn_condition_values")
+        ),
+        format!(
+            "DELETE {m} FROM {m} INNER JOIN {z} ON {m}.dynamic_zone_id = {z}.id WHERE {z}.instance_id = {id}",
+            m = t("dynamic_zone_members"),
+            z = t("dynamic_zones")
+        ),
+        format!(
+            "DELETE FROM {} WHERE instance_id = {id}",
+            t("dynamic_zones")
+        ),
+        format!(
+            "UPDATE `{}` SET is_buried = 1, instance_id = 0 WHERE instance_id = {id}",
+            t("character_corpses")
+        ),
+        format!("DELETE FROM {} WHERE instance_id = {id}", t("data_buckets")),
+    ];
+    if state_saving {
+        sql.push(format!(
+            "DELETE FROM {} WHERE `instance_id` = {id}",
+            t("zone_state_spawns")
+        ));
+    }
+    sql
+}
+
 #[cfg(test)]
 mod tests {
+
+    /// Database::DeleteInstance at an adventure's end buries the corpses left in the instance and keeps the
+    /// instance_list row for the expiry purge. Before, the corpses stayed in a gone instance and the row (and
+    /// with it the id) was freed at once.
+    #[test]
+    fn an_ended_adventure_buries_its_corpses_and_keeps_the_instance_row() {
+        let sql = super::delete_instance_sql(&|t: &str| t.to_string(), 7, false);
+        assert!(sql.iter().any(
+            |q| q.contains("UPDATE `character_corpses` SET is_buried = 1")
+                && q.ends_with("instance_id = 7")
+        ));
+        assert!(
+            sql.iter()
+                .any(|q| q == "DELETE FROM data_buckets WHERE instance_id = 7")
+        );
+        assert!(
+            !sql.iter()
+                .any(|q| q.starts_with("DELETE FROM instance_list "))
+        );
+        assert!(!sql.iter().any(|q| q.contains("zone_state_spawns")));
+        assert!(
+            super::delete_instance_sql(&|t: &str| t.to_string(), 7, true)
+                .iter()
+                .any(|q| q.contains("zone_state_spawns"))
+        );
+    }
+
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::*;

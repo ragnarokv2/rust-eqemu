@@ -1567,27 +1567,27 @@ zone/client_packet.cpp Client::Handle_OP_GuildWar	present	crates/zone/src/ops_ad
 zone/client_packet.cpp Client::Handle_OP_Heartbeat	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_Hide	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_HideCorpse	present	crates/zone/src/ops_w3.rs	-	evidence.tsv
-zone/client_packet.cpp Client::Handle_OP_Ignore	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Illusion	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_InspectAnswer	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_InspectMessageUpdate	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_InspectRequest	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_Ignore	present	crates/zone/src/ops_ad.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Illusion	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_InspectAnswer	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_InspectMessageUpdate	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_InspectRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_InstillDoubt	present	crates/zone/src/player_skills.rs	-	
-zone/client_packet.cpp Client::Handle_OP_ItemLinkClick	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ItemLinkResponse	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ItemName	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ItemPreview	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ItemPreviewRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_ItemVerifyRequest	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_Jump	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_KeyRing	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_KickPlayers	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LDoNButton	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LDoNDisarmTraps	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LDoNInspect	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LDoNOpen	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LDoNPickLock	unknown		-	
-zone/client_packet.cpp Client::Handle_OP_LDoNSenseTraps	unknown		-	
+zone/client_packet.cpp Client::Handle_OP_ItemLinkClick	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ItemLinkResponse	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ItemName	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ItemPreview	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ItemPreviewRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_ItemVerifyRequest	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_Jump	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_KeyRing	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_KickPlayers	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LDoNButton	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LDoNDisarmTraps	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LDoNInspect	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LDoNOpen	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LDoNPickLock	present	crates/zone/src/client_packet.rs	-	evidence.tsv
+zone/client_packet.cpp Client::Handle_OP_LDoNSenseTraps	present	crates/zone/src/client_packet.rs	-	evidence.tsv
 zone/client_packet.cpp Client::Handle_OP_LFGCommand	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_LFGGetMatchesRequest	unknown		-	
 zone/client_packet.cpp Client::Handle_OP_LFGuild	unknown		-	
